@@ -4,7 +4,7 @@
 
 This document defines Feylore's visual language, information architecture, interaction model, responsive behavior, and UX principles.
 
-It is a product-level design guide, not a component implementation specification.
+This is the authoritative visual, interaction and UI implementation guide. AGENTS.md governs engineering and execution discipline; feature specifications govern behavior. Existing component and token contracts remain authoritative until deliberately revised. Apply this guide to new work and approved redesigns, not as authorization to rewrite every screen.
 
 The goal is consistency without forcing every media domain into the same visual structure.
 
@@ -83,54 +83,14 @@ Only then choose UI components. Do not default to a generic "modern UI" pattern.
 
 # 2. Information Architecture
 
-Feylore's primary navigation is:
+Navigation reflects the current enabled modules, collection views and user permissions. Inspect the actual router and shell before changing navigation; the following are conceptual groups, not a mandatory sidebar inventory.
 
-- Home
-- Shelves
-- Universes
-- Books
-- Audiobooks
-- Music
-- Movies
-- TV
-- Photos
-- TTRPG
+- Primary experiences: Home, Shelves, Universes and enabled media views.
+- Secondary experiences: Activity, Downloads, Stats, Calendar and other approved personal or social destinations.
+- Global functions: Search, Add/import, Profile and Settings.
+- Administration is a separate permission-gated operational surface.
 
-Secondary application destinations are:
-
-- Activity
-- Downloads
-- Stats
-
-Global application functions include:
-
-- Search
-- Add/import
-- Profile
-- Settings
-
-The conceptual hierarchy is:
-
-Content:
-
-- Books
-- Audiobooks
-- Music
-- Movies
-- TV
-- Photos
-- TTRPG
-
-Organization:
-
-- Shelves
-- Universes
-
-Application:
-
-- Activity
-- Downloads
-- Stats
+Photos remain deferred from V1. Do not introduce a destination merely because a feature has a database entity. Preserve deep links, browser navigation and shareable URL state where appropriate. Permission-filtered navigation never replaces backend authorization.
 
 # 3. Shelves
 
@@ -149,7 +109,7 @@ A Shelf may contain:
 - TTRPG material
 - Other supported library entities
 
-Shelves are not restricted to one media type.
+Shelves are not restricted to one media type. Basic shelves use explicit membership; advanced shelves use saved rules. Visibility is separate from edit permissions.
 
 Shelves are not a generic metadata concept and should not be conflated with external collections, series, franchises, or universes.
 
@@ -188,6 +148,14 @@ For example, a Universe can provide a unified view of related books, audiobooks,
 
 Universe membership should therefore feel like a relationship/view rather than another generic folder hierarchy.
 
+## Specialized shelf presentations
+
+Treat Shelves as meaningful collection views rather than filesystem directories. Reuse shelf presentation, filtering, ordering and metadata capabilities when they meet a specialized library experience's needs.
+
+Presentation does not establish a new media identity or ownership boundary. Do not duplicate content merely to display it in another context. Changes to Audiobook or TTRPG persistence require a separately approved architecture decision.
+
+Keep the existing Universes terminology and contracts until an approved product decision changes them. Specialized shelf views may carry contextual metadata and custom ordering; presentation alone does not change Work identity.
+
 # 5. Application Shell
 
 The application shell should establish a stable Feylore environment while allowing content-focused experiences to take over the screen when appropriate.
@@ -205,7 +173,7 @@ The default top-level header should provide:
 - Add/import action
 - Profile
 
-The application should not permanently reserve large areas of the screen for secondary controls.
+The application should not permanently reserve large areas of the screen for secondary controls. No permanent right-hand rail in the core layout unless a specific feature genuinely requires one.
 
 Content should receive the majority of available space.
 
@@ -366,6 +334,12 @@ into an identical card design.
 
 The presentation should reflect the content.
 
+Use artwork-led grids and readable list views. Keep filters, search, sorting and view controls consistent across domains while allowing meaningful domain-specific differences.
+
+Use stable artwork aspect ratios appropriate to the content: book covers, square albums and video artwork need not share one shape. Preserve item identity and meaningful text when artwork is missing.
+
+Paginate or virtualize large collections as appropriate. Do not fetch an entire library merely to render a grid. Preserve filters and scroll position where practical.
+
 Artwork, title, creator, and meaningful metadata should generally receive visual priority.
 
 Progress should be visible but should not dominate the artwork.
@@ -472,6 +446,12 @@ The detail experience may include:
 
 The exact composition depends on the media domain.
 
+Lead with artwork, identity, meaningful metadata and the primary user action. Secondary actions should remain discoverable without competing with reading, listening or watching.
+
+Use tabs or sections for genuinely distinct content such as overview, metadata, journal and statistics where supported. Do not render empty or unimplemented tabs merely to match a mockup.
+
+Show relationships and series in their appropriate context. Avoid presenting external metadata as owned content or a nonexistent representation as playable.
+
 Do not treat every title as merely a database record with an identical metadata form.
 
 Creative works should feel like content, not CRUD entities.
@@ -496,6 +476,14 @@ These experiences may hide or greatly reduce:
 - Nonessential controls
 
 The content experience owns the screen.
+
+Reading and playback are primary experiences, not generic detail-page widgets.
+
+Keep reader controls unobtrusive and accessible. Respect typography, progress, annotations, bookmarks and offline behavior. Do not conflate EPUB Media Overlays, TTS and audiobook playback.
+
+Audio controls should support the existing queue, seek, progress and resume contracts. Video controls should accommodate the video experience rather than force identical audio UI. Preserve playback across navigation where supported.
+
+Do not show a successful download, playback or synchronization state before the underlying operation confirms it. Distinguish local availability, remote availability and metadata-only records.
 
 This state should be reversible through an obvious and accessible exit/back action.
 
@@ -653,6 +641,10 @@ Examples include:
 
 Stats should be useful without turning Home into an analytics dashboard.
 
+Every statistic should describe meaningful library or user activity. Use existing semantic chart tokens and consistent formatting. Provide accessible labels and explanations for unfamiliar metrics.
+
+Do not add decorative KPIs to ordinary library pages. Respect privacy and authorization before displaying personal activity or aggregates. Missing data must not be represented as a measured zero unless that is semantically correct.
+
 Do not invent metrics simply because they are easy to calculate.
 
 # 23. Responsive Design
@@ -683,7 +675,7 @@ The interaction model should be intentionally designed for each input environmen
 
 # 24. Accessibility
 
-Accessibility is a foundational requirement.
+Accessibility is a foundational requirement. WCAG 2.2 AA is the design target, not a claim of audited compliance. Test text resizing, visible focus, logical tab order and accessible names. Announce important asynchronous changes without excessive live-region noise.
 
 The interface must support:
 
@@ -788,11 +780,12 @@ The Solar icon pack by [480 Design](https://www.figma.com/community/file/1166831
 
 Dark mode is the **primary design experience**. Light mode is a first-class parallel expression of the same design system, not a simple color invert.
 
-## Modes and themes (V1)
+## Modes and themes
 
 - **Light** and **dark** are the only supported modes in V1.
 - Both modes are expressions of the **default Feylore theme** (neutral-to-plum surfaces, violet/plum/mauve accents).
-- V1 does **not** include a theme marketplace, theme editor, user-selectable alternate visual themes, or runtime theme engine.
+- Alternate themes are a future capability; instance defaults and personal theme selection are intended directions, not claims of implemented functionality or a commitment to a particular release.
+- Theme marketplaces, arbitrary user CSS, executable theme packages and a theme editor require separate approval.
 
 ## Semantic tokens vs theme values
 
@@ -856,9 +849,15 @@ construction. Native `<meter>` is preferred for single-series distributions
 
 ## Future extensibility
 
-Structure themes so a future engine can add `themes/other.css` remapping the same semantic tokens via a root attribute (e.g. `data-visual-theme`) without rewriting components. Decorative mood or atmosphere beyond the default palette is deferred to that future identity layer.
+Structure themes so a future engine can add `themes/other.css` remapping the same semantic tokens via a root attribute (e.g. `data-visual-theme`) without rewriting components. Decorative mood or atmosphere beyond the default palette belongs to that future identity layer.
 
-# 29. Component Philosophy
+Keep component structure independent of palette selection. Dark mode is the primary design experience, but components must not assume dark backgrounds in their implementation.
+
+Plan for instance defaults and user-selectable themes through semantic tokens. Theme changes should not require per-page CSS rewrites. Cover overlays, menus, inputs, focus, charts, artwork fallbacks and disabled states as well as ordinary surfaces.
+
+Do not implement arbitrary user CSS or executable theme packages without a separate security and product decision. Reader color schemes are separate from application themes.
+
+# 29. Component Philosophy and Shared UI Kit
 
 Shared components should represent genuinely shared interactions.
 
@@ -881,6 +880,44 @@ A Book card, Album card, Movie card, and TTRPG item may share implementation pri
 
 Consistency means consistent behavior, design language, and principles — not identical components or presentation for every task.
 
+## Shared primitives
+
+Build a small internal kit incrementally from demonstrated reuse. Inspect existing components before creating new ones. Do not build a second component library alongside the first.
+
+| Primitive | Responsibility |
+| --- | --- |
+| Button / IconButton | Action hierarchy, disabled and pending states, accessible names |
+| Input / Textarea / Select | Labels, validation, descriptions and consistent sizing |
+| Checkbox / Radio / Switch | Distinct selection and immediate-setting semantics |
+| Dialog / Confirmation | Focus management, dismissal and destructive-action confirmation |
+| Popover / Menu | Contextual actions and anchored content |
+| Tabs | Related views with consistent navigation and keyboard behavior |
+| Tooltip | Supplemental labels, never the sole source of essential information |
+| Badge | Compact status or classification when meaningful |
+| Progress | Determinate or indeterminate progress with accessible labels |
+| Empty / Error / Loading state | Consistent recovery and feedback |
+| Media artwork | Aspect ratio, fallback, loading and image behavior |
+| Media grid / list | Reusable collection presentation and density controls |
+| Page header / Section header | Title, context and action hierarchy |
+
+These names describe responsibilities, not mandated new component names or a requirement to implement all primitives immediately.
+
+Components should expose meaningful variants and native attributes, not arbitrary styling switches. Keep domain-specific composition outside generic primitives. Do not move business logic into the UI kit.
+
+## Interaction contracts
+
+Use one clear primary action per task context. Secondary and destructive actions should have appropriate hierarchy.
+
+- Buttons perform actions; links navigate.
+- Use switches for immediate binary settings and checkboxes for selections or submitted form values.
+- Provide clear pending, success, failure and disabled states.
+- Prevent accidental duplicate submissions without hiding errors.
+- Preserve entered form values after recoverable failures.
+- Explain unavailable actions when the reason matters.
+- Use optimistic updates only when rollback and error handling are reliable.
+
+Dialogs are for focused decisions, not an alternative to normal page navigation. Manage focus, support Escape where appropriate and restore focus to the initiating control.
+
 # 30. Loading, Empty, Error, and Offline States
 
 Loading, empty, error, and offline states are designed experiences.
@@ -900,6 +937,14 @@ Empty states should explain what the user can do next.
 Errors should be understandable and should not expose internal implementation details.
 
 Offline states should clearly communicate which content remains available locally.
+
+Distinguish initial loading, background refresh, empty results, missing permissions and actual errors.
+
+Use skeletons when they preserve layout and communicate loading. Avoid indefinite skeletons for failed requests. Keep existing content visible during background refresh when safe.
+
+An empty library is not the same as a filtered search with no results. Offer an appropriate next action, such as importing media, clearing filters or retrying a failed request.
+
+Do not expose raw stack traces, filesystem paths, credentials or sensitive upstream errors in user-facing messages.
 
 # 31. Personalization
 
@@ -952,58 +997,77 @@ Do not make the user understand Feylore's internal data model in order to use th
 
 ---
 
-# 33. Foundation Implementation Reference
+# 33. CSS Implementation
 
-## Stack (August 2026)
+Prefer native CSS, semantic HTML and React components. Do not introduce a comprehensive UI framework without approval.
 
-- TypeScript + Node.js 24 LTS
-- Fastify 5, Vite 8, React 19.2, React Router 8
-- PostgreSQL 16, Drizzle ORM, pg-boss, i18next
+Reuse the semantic color vocabulary in §28. Additional status, spacing, typography, radius and motion tokens should be introduced only for demonstrated reusable roles; do not create a parallel palette or token system.
 
-See [docs/ARCHITECTURE.md](./docs/ARCHITECTURE.md) for full architecture.
+Follow the existing stylesheet organization and naming conventions. Keep feature styles scoped, shared primitives reusable and selectors predictable. Avoid deeply nested selectors, specificity escalation and unnecessary `!important` declarations.
 
-## Documentation
+Use logical properties where appropriate, CSS Grid and Flexbox for layout, and intrinsic sizing before fixed dimensions. Prefer CSS for hover, focus, responsive layout and visual state rather than JavaScript-driven styling.
 
-| Document                                         | Purpose                       |
-| ------------------------------------------------ | ----------------------------- |
-| [docs/V1-SCOPE.md](./docs/V1-SCOPE.md)           | Product scope authority       |
-| [docs/ARCHITECTURE.md](./docs/ARCHITECTURE.md)   | System architecture           |
-| [docs/DEVELOPMENT.md](./docs/DEVELOPMENT.md)     | Dev setup and commands        |
-| [docs/API.md](./docs/API.md)                     | API conventions               |
-| [docs/AUTHORIZATION.md](./docs/AUTHORIZATION.md) | Roles and permissions         |
-| [docs/MEDIA-MODEL.md](./docs/MEDIA-MODEL.md)     | Files, metadata, user state   |
-| [docs/DESIGN-SYSTEM.md](./docs/DESIGN-SYSTEM.md) | Visual and interaction design |
+# 34. Typography and Font Management
 
-## Commands
+| Role | Default family | Use |
+| --- | --- | --- |
+| Display / serif | Libre Baskerville | Titles and library character |
+| UI / sans | Source Sans 3 | Chrome, navigation and controls |
+| Body reading | Literata | Long-form reading |
+| Metadata / technical | IBM Plex Mono | IDs and technical facts |
 
-```bash
-pnpm install && pnpm db:migrate && pnpm db:seed && pnpm dev
-pnpm test && pnpm typecheck && pnpm lint && pnpm build
-```
+Families may be substituted; hierarchy remains stable. Do not render all secondary metadata in monospace merely because a technical font exists.
 
----
+Typography should establish hierarchy before borders, cards or color. Use a restrained scale, readable line lengths and comfortable line heights. Avoid excessive uppercase, tiny secondary text and low-contrast labels.
 
-# 34. Carried-Forward Interaction Contracts
+Distinguish application typography from publication typography. Reader preferences must not unexpectedly change the application shell. Preserve publisher styling where appropriate and respect reader overrides.
 
-## Selection and cross-domain actions
+### Font management direction
 
-Domain collection views must support selection and bulk actions. Selected entities may participate in cross-domain actions such as Add to Shelf. Drag-and-drop is an enhancement, not the sole mechanism—every drag operation needs an accessible alternative.
+Support instance-managed font uploads and allow user uploads when enabled by the instance. Uploaded fonts may be available to other users of the instance; do not impose private-only font libraries by default.
 
-## Sidebar behavior
+Font selection remains a personal preference unless an instance default applies. Provide fallbacks when a font is unavailable or removed. Keep application and reader font choices independently configurable.
 
-Global navigation in the primary sidebar; collapses to icons. When a domain is active, contextual/module navigation may appear without changing global IA. No right-hand rail in the core layout.
+Treat fonts as untrusted uploads. Validate supported formats and size, use managed storage and safe identifiers, and serve through the appropriate access boundary. Provide reasonable quotas and duplicate handling. Do not distribute uploaded fonts outside the instance automatically.
 
-## Shelves
+This section describes intended capabilities, not a claim that font management already exists. Exact formats, quotas and permissions require implementation decisions.
 
-Shelves are cross-domain, not a Books feature. Basic shelves use explicit membership. Advanced shelves use saved rules (evaluated when domain entities exist). Visibility (private/public) is separate from edit permissions.
+# 35. UI Implementation and Review
 
-## Typography roles
+Before editing, inspect the relevant page, existing shared components, stylesheet conventions and feature specification. Identify reusable patterns and the smallest coherent change.
 
-| Role                 | Use                                               |
-| -------------------- | ------------------------------------------------- |
-| Display / serif      | Titles, library character — **Libre Baskerville** |
-| UI / sans            | Chrome, navigation, controls — **Source Sans 3**  |
-| Body reading         | Long-form reading — **Literata**                  |
-| Metadata / technical | IDs, secondary facts — **IBM Plex Mono**          |
+When a mockup is provided, preserve its hierarchy, density, layout and visual intent while using actual supported behavior. Do not invent backend functionality to fill visual gaps.
 
-Families may be substituted; hierarchy is stable.
+Validate changed screens at relevant desktop and mobile sizes, with keyboard navigation and representative loading, empty and error states. Check dark mode and other implemented themes when affected.
+
+Use targeted tests for changed behavior. Do not run release builds or unrelated full-suite verification merely because a UI component changed. Report browser checks that could not be performed.
+
+A UI change is complete when the requested behavior is implemented, the visual hierarchy is coherent, existing components and tokens are reused appropriately, responsive and accessible interaction is considered, and relevant validation is reported accurately.
+
+Do not claim future theme, font, reader or media capabilities are implemented simply because a control or design specification exists.
+
+# 36. Internationalization and Content
+
+Use existing i18n namespaces and English source strings. Do not generate translation content automatically. Avoid concatenating translated sentence fragments. Allow text expansion and use locale-aware formatting for dates, numbers and durations.
+
+Use concise, human-readable labels. Prefer domain terminology over internal implementation names. Avoid exposing database IDs, WEM terminology or job internals unless the audience genuinely needs them.
+
+# 37. People, Settings and Administration
+
+Reuse canonical identity and library relationships. Do not fabricate library links or publication dates. Keep profile and series presentation consistent with the relevant media context.
+
+### Settings and administration
+
+Organize settings by user intent. Use readable forms and clear descriptions rather than decorative dashboards. Separate personal preferences from global configuration. Explain the consequences of destructive operations and require appropriate confirmation.
+
+# 38. Documentation and Implementation References
+
+- `../AGENTS.md` — engineering and agent execution discipline.
+- `V1-SCOPE.md` — product scope and approved feature boundaries.
+- `ARCHITECTURE.md` — system architecture.
+- `DEVELOPMENT.md` — development setup and commands.
+- `API.md` and `AUTHORIZATION.md` — API and permission contracts.
+- `MEDIA-MODEL.md` — media identity, files, metadata and user state.
+- `STATS.md` — statistics behavior and metric definitions.
+
+Paths are relative to this document in `docs/`. Verify implementation references against the repository before changing code. Package manifests and CI configuration define actual toolchain versions. This guide does not prescribe release validation commands.
