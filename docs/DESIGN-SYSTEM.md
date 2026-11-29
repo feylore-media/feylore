@@ -21,7 +21,7 @@ When a design decision is ambiguous, prefer the option that:
 
 # 1. Product Character
 
-Feylore is a **dark-first, editorial, sophisticated library** application.
+Feylore is an **editorial, sophisticated library** application. The reference Feylore theme is dark-first; other themes may have different appearances while preserving the shared experience.
 
 Feylore should feel:
 
@@ -56,15 +56,15 @@ Consistency should come from the **design language**, not from forcing every int
 
 Choose the UI pattern based on the user's task and the amount of complexity involved:
 
-| Task | Pattern |
-| --- | --- |
-| Sorting | Compact menu |
-| Quick status change | Inline control |
-| Destructive action | Overflow menu |
+| Task                    | Pattern                            |
+| ----------------------- | ---------------------------------- |
+| Sorting                 | Compact menu                       |
+| Quick status change     | Inline control                     |
+| Destructive action      | Overflow menu                      |
 | Collection organization | Exposed controls where appropriate |
-| Contextual action | Hover or selection |
-| Complex configuration | Dialog |
-| Secondary option | Progressive disclosure |
+| Contextual action       | Hover or selection                 |
+| Complex configuration   | Dialog                             |
+| Secondary option        | Progressive disclosure             |
 
 Do not force every interaction into cards, pills, large buttons, or modal dialogs merely for visual consistency. Controls should appear where the user expects them, contain only the complexity appropriate to the task, and adapt to what the user is currently doing.
 
@@ -175,6 +175,8 @@ The default top-level header should provide:
 
 The application should not permanently reserve large areas of the screen for secondary controls. No permanent right-hand rail in the core layout unless a specific feature genuinely requires one.
 
+For UI 1.0, use the approved full-height desktop sidebar composition: place the brand with the sidebar and align the header with the content area. Preserve existing destinations, permission and module filtering, collapse behavior, search, add/import and account actions. The mockup's destination list and copy are illustrative.
+
 Content should receive the majority of available space.
 
 # 6. Sidebar
@@ -258,6 +260,8 @@ For example:
 - Music may emphasize recently played/history rather than treating an album as a percentage-complete work.
 
 Home should be configurable over time, but the default experience should provide useful content without requiring the user to construct a dashboard.
+
+At sufficient width Home may place real, available contextual content such as activity and upcoming events in a secondary column. This is Home composition, not a permanent global rail. At narrower widths the column flows into the page in a useful reading order; empty sections need not reserve space. Fictional titles, quotes and decorative illustrations in the reference are not required content.
 
 # 8. Activity
 
@@ -673,6 +677,8 @@ Do not simply shrink the desktop layout.
 
 The interaction model should be intentionally designed for each input environment.
 
+Retain the existing mobile navigation until a dedicated responsive design pass establishes and verifies a replacement. Do not infer mobile behavior or fixed pixel dimensions from the desktop reference.
+
 # 24. Accessibility
 
 Accessibility is a foundational requirement. WCAG 2.2 AA is the design target, not a claim of audited compliance. Test text resizing, visible focus, logical tab order and accessible names. Announce important asynchronous changes without excessive live-region noise.
@@ -753,24 +759,24 @@ Implementation: `src/web/components/icons/` — `Icon` wrapper, `NavIcon`, `Shel
 
 ## Variants
 
-| Variant | Solar weight | Use |
-| --- | --- | --- |
-| Outline | `Outline` | Default UI actions: add, close, drag, back, inactive nav, toolbar controls |
+| Variant      | Solar weight  | Use                                                                                           |
+| ------------ | ------------- | --------------------------------------------------------------------------------------------- |
+| Outline      | `Outline`     | Default UI actions: add, close, drag, back, inactive nav, toolbar controls                    |
 | Line duotone | `LineDuotone` | Selective identity: active sidebar nav, selected shelf icons, shelf/media identity in headers |
 
 Two-tone is **restrained**, not decorative. Most icons stay single-color outline. Do not use duotone for every control or list row.
 
 ## Color tokens
 
-Icon components are **mode-agnostic**. Palette values live only in `src/web/styles/themes/feylore.css`. Components reference semantic tokens; never hard-code hex in TSX or module CSS.
+Icon components are **theme- and mode-agnostic**. Theme definitions provide palette values through semantic tokens; components do not hard-code theme colors in TSX or module CSS.
 
-| Token | Role |
-| --- | --- |
-| `--color-icon` | Default icon color (typically muted text) |
-| `--color-icon-identity` | Duotone primary — warm rose/pink |
-| `--color-icon-identity-secondary` | Duotone secondary — muted antique gold |
+| Token                             | Role                                      |
+| --------------------------------- | ----------------------------------------- |
+| `--color-icon`                    | Default icon color (typically muted text) |
+| `--color-icon-identity`           | Duotone primary identity color            |
+| `--color-icon-identity-secondary` | Duotone secondary identity color          |
 
-Dark (`:root`, default) carries the canonical rose/gold expression. Light (`[data-theme="light"]`) remaps the same token names with independently tuned values.
+The current Feylore dark (`:root`) and light (`[data-theme="light"]`) appearances map the same icon roles to independently tuned values. Other themes may choose different identity colors.
 
 ## Attribution
 
@@ -778,36 +784,35 @@ The Solar icon pack by [480 Design](https://www.figma.com/community/file/1166831
 
 # 28. Theme Architecture
 
-Dark mode is the **primary design experience**. Light mode is a first-class parallel expression of the same design system, not a simple color invert.
+Separate three layers: the **application design system** owns component structure, navigation, composition, interactions, accessibility and responsive behavior; the **theme contract** defines semantic customization points, inheritance, compatibility, validation and fallback; **individual themes** supply an aesthetic through that contract. Structural spacing and breakpoints remain shared unless an explicit customization point is established. Themes must not need parallel layouts or components.
 
 ## Modes and themes
 
-- **Light** and **dark** are the only supported modes in V1.
-- Both modes are expressions of the **default Feylore theme** (neutral-to-plum surfaces, violet/plum/mauve accents).
-- Alternate themes are a future capability; instance defaults and personal theme selection are intended directions, not claims of implemented functionality or a commitment to a particular release.
+- Today the application supports light, dark and system appearance preferences within one theme. The reference Feylore theme is dark-first; its light appearance is independently designed, not a color inversion.
+- The intended ecosystem includes approximately ten built-in themes and additional plugin-provided themes. Theme identity is separate from appearance mode; light, dark and theme-specific modes must be representable without assuming every theme supports every mode. UI 1.0 establishes the foundation, not all themes or a plugin distribution system.
 - Theme marketplaces, arbitrary user CSS, executable theme packages and a theme editor require separate approval.
 
 ## Semantic tokens vs theme values
 
 Separate **semantic tokens** (role names) from **theme-specific values** (hex/rgb):
 
-| Token | Role |
-| --- | --- |
-| `--color-paper` | Deepest app background |
-| `--color-surface` | Primary UI surfaces |
-| `--color-surface-muted` | Hover, secondary regions |
-| `--color-surface-raised` | Menus, raised rows |
-| `--color-text` | Primary text |
-| `--color-text-muted` | Secondary text, metadata |
-| `--color-border` | Structural borders |
-| `--color-divider` | Hairline separation |
-| `--color-accent` | Primary interactive emphasis |
-| `--color-accent-muted` | Secondary emphasis |
-| `--color-accent-subtle` | Low-opacity focus/hover backgrounds |
-| `--color-icon` | Default icon stroke/fill |
-| `--color-icon-identity` | Duotone primary (rose/pink identity) |
-| `--color-icon-identity-secondary` | Duotone secondary (muted antique gold) |
-| `--color-danger` | Destructive/error |
+| Token                             | Role                                |
+| --------------------------------- | ----------------------------------- |
+| `--color-paper`                   | Deepest app background              |
+| `--color-surface`                 | Primary UI surfaces                 |
+| `--color-surface-muted`           | Hover, secondary regions            |
+| `--color-surface-raised`          | Menus, raised rows                  |
+| `--color-text`                    | Primary text                        |
+| `--color-text-muted`              | Secondary text, metadata            |
+| `--color-border`                  | Structural borders                  |
+| `--color-divider`                 | Hairline separation                 |
+| `--color-accent`                  | Primary interactive emphasis        |
+| `--color-accent-muted`            | Secondary emphasis                  |
+| `--color-accent-subtle`           | Low-opacity focus/hover backgrounds |
+| `--color-icon`                    | Default icon stroke/fill            |
+| `--color-icon-identity`           | Duotone primary identity color      |
+| `--color-icon-identity-secondary` | Duotone secondary identity color    |
+| `--color-danger`                  | Destructive/error                   |
 
 Implementation: `src/web/styles/tokens.css` (contract, non-color defaults) and `src/web/styles/themes/feylore.css` (default theme values). Components consume semantic tokens only — never hard-coded colors in module CSS.
 
@@ -815,13 +820,11 @@ Implementation: `src/web/styles/tokens.css` (contract, non-color defaults) and `
 
 ## Token discipline
 
-Use a **small semantic vocabulary**, not a token explosion (~15 color roles in V1). Adding a token requires a new semantic role, not a new shade or component-specific need. If the difference is appearance only, adjust the theme file or compose with opacity — do not add `--color-nav-hover`, `--color-book-link`, or similar.
+Use a small semantic vocabulary. Add tokens for demonstrated reusable roles, not isolated shades or individual components. Existing tokens are a starting point, not a complete contract. UI 1.0.2 must assess coverage for backgrounds and surfaces; primary, secondary and muted text; primary and secondary accents; borders and dividers; hover, active, selected, disabled and focus; success, warning, error and information; font families, weights and supported scale adjustments; radii, shadows and elevation; artwork and fallbacks; progress; overlays, dialogs and menus; and reader/player surfaces where appropriate. Existing tokens or documented compositions may satisfy a role; each need not require a new token. Validate focus and state distinction as well as contrast.
 
 ## Default Feylore palette
 
-**Surfaces:** deep neutral-to-plum charcoals (muted, low-chroma). Not pure black, not warm brown. Surfaces stay neutral so cover artwork and photos remain visually dominant.
-
-**Accents:** warm violets, plums, mauves, and restrained pink/rose for links, focus rings, active nav, and key interactive emphasis. Accents are a **visual identity layer** defined in the theme file and refinable without changing component structure. Avoid saturated neon purple, candy pink, and fantasy/game UI tropes. Rose/pink is accent-tier only — never a surface color.
+For the **reference Feylore theme**, the approved mockup is the visual target: warm plum and rose-black backgrounds, subdued rose-plum tinted surfaces and borders, blush text and restrained pink accents. Use lighter editorial hierarchy, aligned content, restrained borders and refined panel radii; preserve readable contrast and artwork prominence. These choices do not constrain other themes to plum, rose, serif headings or identical radii. Fictional content, decorative illustrations and screenshot dimensions are illustrative.
 
 Shadows (`--shadow-md`) are exception-only; prefer dividers and tonal surfaces.
 
@@ -833,12 +836,12 @@ Stats charts (see `docs/STATS.md`) are hand-rolled SVG with no chart dependency.
 They reuse the existing semantic tokens — no data-viz-specific color tokens are
 added, per token discipline above:
 
-| Role | Token |
-| --- | --- |
+| Role                                       | Token                            |
+| ------------------------------------------ | -------------------------------- |
 | Primary series (completions, heat density) | `--color-accent`, used sparingly |
-| Secondary series (plays) | `--color-accent-muted` |
-| Axes, tick labels, captions | `--color-text-muted` |
-| Gridlines, cell outlines | `--color-divider` |
+| Secondary series (plays)                   | `--color-accent-muted`           |
+| Axes, tick labels, captions                | `--color-text-muted`             |
+| Gridlines, cell outlines                   | `--color-divider`                |
 
 Rules: quiet grids; data-first titles instead of decorations; tabular numerals
 (`font-variant-numeric: tabular-nums`) for all axes and counts; month/heat
@@ -849,13 +852,11 @@ construction. Native `<meter>` is preferred for single-series distributions
 
 ## Future extensibility
 
-Structure themes so a future engine can add `themes/other.css` remapping the same semantic tokens via a root attribute (e.g. `data-visual-theme`) without rewriting components. Decorative mood or atmosphere beyond the default palette belongs to that future identity layer.
+Built-in and future plugin-provided themes should use the same declarative, versioned contract. A definition needs a stable namespaced identity, display metadata, contract version, supported appearances and token values. Define required roles and optional roles with inheritance from a known compatible base; validate effective resolved values and fall back per token to that base. Reject invalid values and incompatible contract versions, and recover a missing or removed selection to a safe built-in theme and appearance. Never silently interpret an incompatible definition as compatible. Exact schema, allowable value grammar, version migration, plugin packaging and upgrade policy require a separate implementation decision.
 
-Keep component structure independent of palette selection. Dark mode is the primary design experience, but components must not assume dark backgrounds in their implementation.
+Resolve theme selection in order: personal choice, instance default, application default. Persist personal choices server-side and cache locally for startup; appearance preference remains separate from theme identity. Per-appearance persistence details and recovery UX require implementation design. Require accessibility and contrast validation for built-in themes and report diagnostics for third-party themes, including focus and disabled states; retain non-color state cues. Validate and bound untrusted third-party definitions before use: allowlisted declarative values and supported assets only, with no arbitrary JavaScript, unrestricted CSS, automatic external font requests or injection as an ordinary theme mechanism. Plugin execution, distribution, trust and permissions are separate decisions.
 
-Plan for instance defaults and user-selectable themes through semantic tokens. Theme changes should not require per-page CSS rewrites. Cover overlays, menus, inputs, focus, charts, artwork fallbacks and disabled states as well as ordinary surfaces.
-
-Do not implement arbitrary user CSS or executable theme packages without a separate security and product decision. Reader color schemes are separate from application themes.
+Today `tokens.css` supplies non-color defaults, `themes/feylore.css` defines one dark/light palette, and `ThemeProvider`/`useTheme` apply an appearance preference. User settings and the instance default store light/dark/system; there is no theme registry, identity, contract version, plugin loader or resolved-token validation. Reader preferences remain separate from application theme choices. These are architectural directions, not claims of current functionality.
 
 # 29. Component Philosophy and Shared UI Kit
 
@@ -884,21 +885,21 @@ Consistency means consistent behavior, design language, and principles — not i
 
 Build a small internal kit incrementally from demonstrated reuse. Inspect existing components before creating new ones. Do not build a second component library alongside the first.
 
-| Primitive | Responsibility |
-| --- | --- |
-| Button / IconButton | Action hierarchy, disabled and pending states, accessible names |
-| Input / Textarea / Select | Labels, validation, descriptions and consistent sizing |
-| Checkbox / Radio / Switch | Distinct selection and immediate-setting semantics |
-| Dialog / Confirmation | Focus management, dismissal and destructive-action confirmation |
-| Popover / Menu | Contextual actions and anchored content |
-| Tabs | Related views with consistent navigation and keyboard behavior |
-| Tooltip | Supplemental labels, never the sole source of essential information |
-| Badge | Compact status or classification when meaningful |
-| Progress | Determinate or indeterminate progress with accessible labels |
-| Empty / Error / Loading state | Consistent recovery and feedback |
-| Media artwork | Aspect ratio, fallback, loading and image behavior |
-| Media grid / list | Reusable collection presentation and density controls |
-| Page header / Section header | Title, context and action hierarchy |
+| Primitive                     | Responsibility                                                      |
+| ----------------------------- | ------------------------------------------------------------------- |
+| Button / IconButton           | Action hierarchy, disabled and pending states, accessible names     |
+| Input / Textarea / Select     | Labels, validation, descriptions and consistent sizing              |
+| Checkbox / Radio / Switch     | Distinct selection and immediate-setting semantics                  |
+| Dialog / Confirmation         | Focus management, dismissal and destructive-action confirmation     |
+| Popover / Menu                | Contextual actions and anchored content                             |
+| Tabs                          | Related views with consistent navigation and keyboard behavior      |
+| Tooltip                       | Supplemental labels, never the sole source of essential information |
+| Badge                         | Compact status or classification when meaningful                    |
+| Progress                      | Determinate or indeterminate progress with accessible labels        |
+| Empty / Error / Loading state | Consistent recovery and feedback                                    |
+| Media artwork                 | Aspect ratio, fallback, loading and image behavior                  |
+| Media grid / list             | Reusable collection presentation and density controls               |
+| Page header / Section header  | Title, context and action hierarchy                                 |
 
 These names describe responsibilities, not mandated new component names or a requirement to implement all primitives immediately.
 
@@ -1009,14 +1010,14 @@ Use logical properties where appropriate, CSS Grid and Flexbox for layout, and i
 
 # 34. Typography and Font Management
 
-| Role | Default family | Use |
-| --- | --- | --- |
-| Display / serif | Libre Baskerville | Titles and library character |
-| UI / sans | Source Sans 3 | Chrome, navigation and controls |
-| Body reading | Literata | Long-form reading |
-| Metadata / technical | IBM Plex Mono | IDs and technical facts |
+| Role                 | Default family    | Use                                                 |
+| -------------------- | ----------------- | --------------------------------------------------- |
+| Display              | Libre Baskerville | Titles and library character in the reference theme |
+| UI / sans            | Source Sans 3     | Chrome, navigation and controls                     |
+| Body reading         | Literata          | Long-form reading                                   |
+| Metadata / technical | IBM Plex Mono     | IDs and technical facts                             |
 
-Families may be substituted; hierarchy remains stable. Do not render all secondary metadata in monospace merely because a technical font exists.
+These are current defaults, not mandatory families for every theme. Families and supported scale and weight adjustments may vary through the theme contract; hierarchy and readability remain stable. Do not render all secondary metadata in monospace merely because a technical font exists.
 
 Typography should establish hierarchy before borders, cards or color. Use a restrained scale, readable line lengths and comfortable line heights. Avoid excessive uppercase, tiny secondary text and low-contrast labels.
 
@@ -1038,7 +1039,7 @@ Before editing, inspect the relevant page, existing shared components, styleshee
 
 When a mockup is provided, preserve its hierarchy, density, layout and visual intent while using actual supported behavior. Do not invent backend functionality to fill visual gaps.
 
-Validate changed screens at relevant desktop and mobile sizes, with keyboard navigation and representative loading, empty and error states. Check dark mode and other implemented themes when affected.
+Validate changed screens at relevant desktop and mobile sizes, with keyboard navigation and representative loading, empty and error states. For UI 1.0 compare the reference Feylore theme to the approved mockup; check a light appearance and a visually distinct alternate theme configuration against the shared contract and their own aesthetic. The alternate may be a development-only fixture. Browser verification accompanies every visually significant slice; preserve consistent baseline data and viewports as specified in [UI-1.0-RECONCILIATION.md](./UI-1.0-RECONCILIATION.md).
 
 Use targeted tests for changed behavior. Do not run release builds or unrelated full-suite verification merely because a UI component changed. Report browser checks that could not be performed.
 

@@ -2,6 +2,10 @@ import { z } from "zod";
 
 export const themePreferenceSchema = z.enum(["light", "dark", "system"]);
 export type ThemePreference = z.infer<typeof themePreferenceSchema>;
+export const themeIdentitySchema = z
+  .string()
+  .regex(/^[a-z0-9-]+:[a-z0-9-]+$/)
+  .max(100);
 
 export const activityVisibilitySchema = z.enum([
   "private",
@@ -14,12 +18,14 @@ export type ActivityVisibilitySetting = z.infer<
 
 export const appearanceSettingsSchema = z.object({
   theme: themePreferenceSchema,
+  themeId: themeIdentitySchema.nullable(),
 });
 
 export type AppearanceSettings = z.infer<typeof appearanceSettingsSchema>;
 
 export const appearanceSettingsUpdateSchema = z.object({
   theme: themePreferenceSchema.optional(),
+  themeId: themeIdentitySchema.nullable().optional(),
 });
 
 export type AppearanceSettingsUpdate = z.infer<
@@ -38,9 +44,7 @@ export const privacySettingsUpdateSchema = z.object({
   profileVisibility: z.enum(["public", "members", "private"]).optional(),
 });
 
-export type PrivacySettingsUpdate = z.infer<
-  typeof privacySettingsUpdateSchema
->;
+export type PrivacySettingsUpdate = z.infer<typeof privacySettingsUpdateSchema>;
 
 export const readerSettingsSchema = z.object({
   progressSyncEnabled: z.boolean(),

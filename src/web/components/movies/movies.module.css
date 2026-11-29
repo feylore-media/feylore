@@ -167,7 +167,8 @@
 }
 
 .cardTitle {
-  font-weight: 600;
+  font-family: var(--font-ui);
+  font-weight: 500;
   font-size: 0.9375rem;
   line-height: 1.3;
 }

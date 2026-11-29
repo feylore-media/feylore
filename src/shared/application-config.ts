@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { themePreferenceSchema } from "./settings.js";
+import { themePreferenceSchema, themeIdentitySchema } from "./settings.js";
 
 export const applicationLocaleSchema = z.enum(["en", "en-GB", "fr", "de"]);
 export type ApplicationLocale = z.infer<typeof applicationLocaleSchema>;
@@ -8,6 +8,7 @@ export const applicationGeneralSchema = z.object({
   displayName: z.string().min(1).max(100),
   defaultLocale: applicationLocaleSchema,
   defaultTheme: themePreferenceSchema,
+  defaultThemeId: themeIdentitySchema.default("feylore:default"),
 });
 
 export type ApplicationGeneral = z.infer<typeof applicationGeneralSchema>;
@@ -42,6 +43,7 @@ export const DEFAULT_APPLICATION_GENERAL: ApplicationGeneral = {
   displayName: "Feylore",
   defaultLocale: "en",
   defaultTheme: "dark",
+  defaultThemeId: "feylore:default",
 };
 
 export const DEFAULT_APPLICATION_APPEARANCE: ApplicationAppearance = {
@@ -93,6 +95,7 @@ export const publicInstanceSchema = z.object({
   displayName: z.string(),
   defaultLocale: applicationLocaleSchema,
   defaultTheme: themePreferenceSchema,
+  defaultThemeId: themeIdentitySchema,
   logoUrl: z.string().nullable(),
   faviconUrl: z.string().nullable(),
   profiles: z.object({
@@ -106,14 +109,13 @@ export const DEFAULT_PUBLIC_INSTANCE: PublicInstance = {
   displayName: DEFAULT_APPLICATION_GENERAL.displayName,
   defaultLocale: DEFAULT_APPLICATION_GENERAL.defaultLocale,
   defaultTheme: DEFAULT_APPLICATION_GENERAL.defaultTheme,
+  defaultThemeId: DEFAULT_APPLICATION_GENERAL.defaultThemeId,
   logoUrl: null,
   faviconUrl: null,
   profiles: { customCssEnabled: DEFAULT_APPLICATION_PROFILES.customCssEnabled },
 };
 
-export function normalizeApplicationConfig(
-  raw: unknown,
-): ApplicationConfig {
+export function normalizeApplicationConfig(raw: unknown): ApplicationConfig {
   const parsed = applicationConfigSchema.safeParse(raw);
   if (parsed.success) return parsed.data;
 

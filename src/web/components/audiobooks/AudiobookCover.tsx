@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useArtworkFailure } from "../ui/useArtworkFailure";
 import styles from "./audiobooks.module.css";
 
 export interface AudiobookCoverProps {
@@ -22,7 +22,7 @@ export function AudiobookCover({
   loading = false,
   className,
 }: AudiobookCoverProps) {
-  const [imgError, setImgError] = useState(false);
+  const { failed: imgError, onError } = useArtworkFailure(coverFileId);
   const wrapClass = [
     styles.coverWrap,
     size === "small" ? styles.coverWrapSmall : "",
@@ -47,7 +47,7 @@ export function AudiobookCover({
           alt={title}
           className={styles.coverImg}
           loading="lazy"
-          onError={() => setImgError(true)}
+          onError={onError}
         />
       </div>
     );

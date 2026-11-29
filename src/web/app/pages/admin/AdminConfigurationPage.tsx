@@ -5,6 +5,7 @@ import { PERMISSIONS } from "@shared/permissions";
 import type { ApplicationGeneral } from "@shared/application-config";
 import { api } from "../../api";
 import { Button } from "../../../components/primitives";
+import { themeRegistry } from "../../../theme/registry";
 import styles from "../pages.module.css";
 
 const LOCALE_OPTIONS = [
@@ -94,10 +95,13 @@ export function AdminConfigurationPage() {
     setSaving(true);
     setMessage(null);
     try {
-      const res = await api<{ data: PresencePolicy }>("/admin/system/presence", {
-        method: "PATCH",
-        body: JSON.stringify(presence),
-      });
+      const res = await api<{ data: PresencePolicy }>(
+        "/admin/system/presence",
+        {
+          method: "PATCH",
+          body: JSON.stringify(presence),
+        },
+      );
       setPresence(res.data);
       setMessage(t("configurationSaved"));
     } catch {
@@ -116,7 +120,9 @@ export function AdminConfigurationPage() {
   return (
     <div>
       <h2 className={styles.adminPageTitle}>{t("configurationTitle")}</h2>
-      <p className={styles.adminPageDescription}>{t("configurationDescription")}</p>
+      <p className={styles.adminPageDescription}>
+        {t("configurationDescription")}
+      </p>
 
       <section className={styles.settingsSection}>
         <h3>{t("configurationGeneralTitle")}</h3>
@@ -135,7 +141,9 @@ export function AdminConfigurationPage() {
           />
         </div>
         <div className={styles.formField}>
-          <label htmlFor="defaultLocale">{t("configurationDefaultLocale")}</label>
+          <label htmlFor="defaultLocale">
+            {t("configurationDefaultLocale")}
+          </label>
           <select
             id="defaultLocale"
             value={config.defaultLocale}
@@ -155,6 +163,33 @@ export function AdminConfigurationPage() {
             {LOCALE_OPTIONS.map((opt) => (
               <option key={opt.value} value={opt.value}>
                 {opt.label}
+              </option>
+            ))}
+          </select>
+        </div>
+        <div className={styles.formField}>
+          <label htmlFor="defaultThemeId">
+            {t("configurationVisualTheme")}
+          </label>
+          <select
+            id="defaultThemeId"
+            value={config.defaultThemeId}
+            disabled={!canWrite}
+            onChange={(e) =>
+              setConfig((prev) =>
+                prev
+                  ? {
+                      ...prev,
+                      defaultThemeId: e.target
+                        .value as ApplicationGeneral["defaultThemeId"],
+                    }
+                  : prev,
+              )
+            }
+          >
+            {themeRegistry.map((entry) => (
+              <option key={entry.id} value={entry.id}>
+                {entry.name}
               </option>
             ))}
           </select>
@@ -214,7 +249,9 @@ export function AdminConfigurationPage() {
                   checked={presence.enabled}
                   disabled={!canWrite}
                   onChange={(e) =>
-                    setPresence((prev) => (prev ? { ...prev, enabled: e.target.checked } : prev))
+                    setPresence((prev) =>
+                      prev ? { ...prev, enabled: e.target.checked } : prev,
+                    )
                   }
                 />{" "}
                 {t("presenceEnabled", { defaultValue: "Presence enabled" })}
@@ -222,7 +259,9 @@ export function AdminConfigurationPage() {
             </div>
             <div className={styles.formField}>
               <label htmlFor="presence-reading-recency">
-                {t("presenceReadingRecency", { defaultValue: "Reading recency (hours)" })}
+                {t("presenceReadingRecency", {
+                  defaultValue: "Reading recency (hours)",
+                })}
               </label>
               <input
                 id="presence-reading-recency"
@@ -233,14 +272,18 @@ export function AdminConfigurationPage() {
                 disabled={!canWrite}
                 onChange={(e) =>
                   setPresence((prev) =>
-                    prev ? { ...prev, readingRecencyHours: Number(e.target.value) } : prev,
+                    prev
+                      ? { ...prev, readingRecencyHours: Number(e.target.value) }
+                      : prev,
                   )
                 }
               />
             </div>
             <div className={styles.formField}>
               <label htmlFor="presence-disconnect">
-                {t("presenceDisconnect", { defaultValue: "Playback disconnect timeout (minutes)" })}
+                {t("presenceDisconnect", {
+                  defaultValue: "Playback disconnect timeout (minutes)",
+                })}
               </label>
               <input
                 id="presence-disconnect"
@@ -251,14 +294,21 @@ export function AdminConfigurationPage() {
                 disabled={!canWrite}
                 onChange={(e) =>
                   setPresence((prev) =>
-                    prev ? { ...prev, playbackDisconnectMinutes: Number(e.target.value) } : prev,
+                    prev
+                      ? {
+                          ...prev,
+                          playbackDisconnectMinutes: Number(e.target.value),
+                        }
+                      : prev,
                   )
                 }
               />
             </div>
             <div className={styles.formField}>
               <label htmlFor="presence-paused-grace">
-                {t("presencePausedGrace", { defaultValue: "Paused playback grace (minutes)" })}
+                {t("presencePausedGrace", {
+                  defaultValue: "Paused playback grace (minutes)",
+                })}
               </label>
               <input
                 id="presence-paused-grace"
@@ -269,7 +319,12 @@ export function AdminConfigurationPage() {
                 disabled={!canWrite}
                 onChange={(e) =>
                   setPresence((prev) =>
-                    prev ? { ...prev, pausedPlaybackGraceMinutes: Number(e.target.value) } : prev,
+                    prev
+                      ? {
+                          ...prev,
+                          pausedPlaybackGraceMinutes: Number(e.target.value),
+                        }
+                      : prev,
                   )
                 }
               />
@@ -294,17 +349,21 @@ export function AdminConfigurationPage() {
         <ul className={styles.list}>
           <li className={styles.listItem}>
             {t("configurationAuthInternal")}:{" "}
-            {authMethods?.internal ? t("configurationEnabled") : t("configurationDisabled")}
+            {authMethods?.internal
+              ? t("configurationEnabled")
+              : t("configurationDisabled")}
           </li>
           <li className={styles.listItem}>
             {t("configurationAuthOidc")}:{" "}
             {authMethods?.oidc
-              ? authMethods.oidcLabel ?? t("configurationEnabled")
+              ? (authMethods.oidcLabel ?? t("configurationEnabled"))
               : t("configurationDisabled")}
           </li>
           <li className={styles.listItem}>
             {t("configurationAuthRecovery")}:{" "}
-            {authMethods?.recovery ? t("configurationEnabled") : t("configurationDisabled")}
+            {authMethods?.recovery
+              ? t("configurationEnabled")
+              : t("configurationDisabled")}
           </li>
           <li className={styles.listItem}>
             {t("configurationAuthPasswordReset")}:{" "}
@@ -315,7 +374,9 @@ export function AdminConfigurationPage() {
           {uploadLimits && (
             <li className={styles.listItem}>
               {t("configurationUploadLimits", {
-                maxBytes: Math.round(uploadLimits.maxUploadBytes / (1024 * 1024)),
+                maxBytes: Math.round(
+                  uploadLimits.maxUploadBytes / (1024 * 1024),
+                ),
                 maxFiles: uploadLimits.maxUploadFiles,
               })}
             </li>

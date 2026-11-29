@@ -72,6 +72,19 @@ Existing discovery, jobs, storage services and domain processors are foundations
 
 Follow DESIGN-SYSTEM.md. Improve existing interfaces incrementally rather than replacing the entire frontend.
 
+Implementation milestones and the approved design reconciliation are recorded in [UI-1.0-RECONCILIATION.md](./UI-1.0-RECONCILIATION.md). These are internal milestones, not releases. Capture browsing, detail, settings and administration references immediately before their respective migrations. UI 1.0.2 through 1.0.5 may overlap.
+
+- [x] Document the initial cross-frontend component and CSS inventory, reconciliation alternatives, and UI 1.0.1–1.0.9 roadmap.
+- [x] Approve design direction and reconcile DESIGN-SYSTEM.md, including the multi-theme architectural direction.
+- [ ] Confirm inventory migration priorities and resolve the detailed theme contract decisions for implementation.
+- [ ] Complete theme persistence validation in a browser across reloads and devices, versioned token validation and third-party diagnostics. User and instance identities now persist using existing settings storage; no schema migration was needed.
+- [ ] Continue Home and shell refinement, shared media and form primitives, preview coverage, accessibility and cross-theme interaction testing; the initial slice is not complete.
+- [ ] Complete safe local asset slots and theme-aware branding; verify all theme selection and fallback paths in the application.
+- [x] Capture isolated Books browsing references before the initial toolbar migration.
+- [ ] Complete Books browsing migration across filters, views, selection, loading and responsive states; the first shared input/select migration is partial.
+- [x] Capture a minimum viable isolated shell and Home reference with populated and empty states at desktop and mobile sizes.
+- [ ] Capture browsing, details, settings, administration and interaction states as those interfaces are migrated.
+
 - [ ] Inventory shared components and duplicated interaction patterns.
 - [ ] Consolidate buttons, icon buttons, inputs, selects, toggles and other form controls.
 - [ ] Consolidate menus, popovers, dialogs, tooltips and feedback states.
@@ -81,6 +94,8 @@ Follow DESIGN-SYSTEM.md. Improve existing interfaces incrementally rather than r
 - [ ] Refine application shell, sidebar and Home against approved design direction.
 - [ ] Improve library browsing and detail-page composition while preserving domain-specific layouts.
 - [ ] Review mobile, keyboard, touch, light/dark and accessible interaction states.
+- [ ] Define visual reference states for Shell, Home, Library and a representative Detail page against the approved mockup.
+- [ ] Remove or migrate superseded CSS and components as each area moves to UI 1.0.
 - [ ] Consider a lightweight development-only component preview surface; avoid a new framework without demonstrated need.
 
 ### 1.4 Themes and fonts 1.0
@@ -89,6 +104,7 @@ Native capabilities first; design extension contracts that can later support plu
 
 - [ ] Define a declarative theme contract and registry using existing semantic tokens.
 - [ ] Register the default Feylore theme with light and dark expressions.
+- [ ] Plan approximately ten built-in themes separately from UI 1.0 and define safe future plugin-theme distribution and compatibility.
 - [ ] Support instance default theme and personal selection.
 - [ ] Support administrator-managed theme installation, validation, preview and removal.
 - [ ] Provide reset and safe fallback behavior for missing or invalid themes.

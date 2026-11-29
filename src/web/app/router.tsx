@@ -18,6 +18,7 @@ import { AppShell } from "./shell";
 import { ShelfDnDProvider } from "../components/shelves/ShelfDnDProvider";
 import { LoadingState, PlaceholderPage } from "../components/states";
 import { HomePage } from "./pages/HomePage";
+import { UiPreviewPage } from "./pages/dev/UiPreviewPage";
 import { DownloadsPage } from "./pages/DownloadsPage";
 import { LoginPage, ResetPasswordPage, SetupPage } from "./pages/AuthPages";
 import { ShelvesPage } from "./pages/ShelvesPage";
@@ -471,6 +472,16 @@ function Bootstrap() {
             </RequireAdminAccess>
           }
         />
+        {import.meta.env.DEV && (
+          <Route
+            path="dev/ui"
+            element={
+              <RequireAdminAccess>
+                <UiPreviewPage />
+              </RequireAdminAccess>
+            }
+          />
+        )}
         <Route path="settings" element={<SettingsLayout />}>
           <Route index element={<Navigate to="/settings/account" replace />} />
           <Route path="account" element={<SettingsAccountPage />} />

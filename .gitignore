@@ -30,3 +30,13 @@ Desktop.ini
 # Local IDE configuration
 .idea/
 .vscode/
+
+tests/*
+!tests/fixtures/
+tests/fixtures/*
+!tests/fixtures/visual-home.html
+!tests/fixtures/visual-home.tsx
+!tests/theme-registry.test.ts
+!tests/theme-persistence.test.ts
+tests/visual-baseline/
+docs/seed_media

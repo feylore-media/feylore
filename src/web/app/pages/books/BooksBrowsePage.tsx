@@ -1,5 +1,4 @@
 import { useState } from "react";
-import { Link } from "react-router";
 import { useTranslation } from "react-i18next";
 import { useBooksQuery } from "../../../hooks/books/useBooksQuery";
 import { BookCard } from "../../../components/books/BookCard";
@@ -11,7 +10,9 @@ import {
   DraggableBookCard,
   DraggableBookListRow,
 } from "../../../components/shelves/DraggableBook";
-import { Button } from "../../../components/primitives";
+import { usePermission } from "../../auth-context";
+import { PERMISSIONS } from "@shared/permissions";
+import { Button, ButtonLink } from "../../../components/primitives";
 import styles from "../../../components/books/books.module.css";
 
 interface BooksBrowsePageProps {
@@ -35,6 +36,7 @@ export function BooksBrowsePage({
   lockView = false,
 }: BooksBrowsePageProps) {
   const { t } = useTranslation("books");
+  const canWrite = usePermission(PERMISSIONS.BOOKS_WRITE);
   const [layout, setLayout] = useState<"grid" | "list">("grid");
   const [selectionMode, setSelectionMode] = useState(false);
   const [selected, setSelected] = useState<Set<string>>(new Set());
@@ -79,11 +81,17 @@ export function BooksBrowsePage({
   }
 
   const showEmptyLibrary =
-    !loading && books.length === 0 && !hasActiveFilters && defaultView === "all" && !defaultFavorite;
+    !loading &&
+    books.length === 0 &&
+    !hasActiveFilters &&
+    defaultView === "all" &&
+    !defaultFavorite;
 
   return (
     <div>
-      <h1 className={styles.pageTitle}>{t(TITLE_KEYS[pageTitleKey as keyof typeof TITLE_KEYS] ?? pageTitleKey)}</h1>
+      <h1 className={styles.pageTitle}>
+        {t(TITLE_KEYS[pageTitleKey as keyof typeof TITLE_KEYS] ?? pageTitleKey)}
+      </h1>
 
       <BooksFilterBar
         rawQ={rawQ}
@@ -112,7 +120,7 @@ export function BooksBrowsePage({
 
       {loading ? (
         <BookGridSkeleton />
-      ) : books.length === 0 ? (
+      ) : error && books.length === 0 ? null : books.length === 0 ? (
         <div className={styles.emptyInline}>
           <h2 className={styles.emptyInlineTitle}>
             {showEmptyLibrary ? t("noBooks") : t("noResults")}
@@ -126,15 +134,13 @@ export function BooksBrowsePage({
                 {t("clearFilters")}
               </Button>
             )}
-            <Link to="/books/import">
-              <Button type="button" variant="primary">
+            {canWrite && (
+              <ButtonLink to="/books/import" variant="primary">
                 {t("import")}
-              </Button>
-            </Link>
-            {showEmptyLibrary && (
-              <Link to="/books/new">
-                <Button type="button">{t("newBook")}</Button>
-              </Link>
+              </ButtonLink>
+            )}
+            {showEmptyLibrary && canWrite && (
+              <ButtonLink to="/books/new">{t("newBook")}</ButtonLink>
             )}
           </div>
         </div>
@@ -145,9 +151,9 @@ export function BooksBrowsePage({
               <BookCard
                 key={book.id}
                 book={book}
-                selectionMode
                 selected={selected.has(book.id)}
                 onToggleSelect={toggleSelect}
+                selectionMode={selectionMode}
               />
             ) : (
               <DraggableBookCard key={book.id} book={book} />
@@ -161,7 +167,7 @@ export function BooksBrowsePage({
               <BookListRow
                 key={book.id}
                 book={book}
-                selectionMode
+                selectionMode={selectionMode}
                 selected={selected.has(book.id)}
                 onToggleSelect={toggleSelect}
               />

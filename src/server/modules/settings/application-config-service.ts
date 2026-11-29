@@ -24,11 +24,7 @@ const APPLICATION_KEY = "application";
 const LOGO_MAX_BYTES = 2 * 1024 * 1024;
 const FAVICON_MAX_BYTES = 512 * 1024;
 
-const LOGO_MEDIA_TYPES = new Set([
-  "image/jpeg",
-  "image/png",
-  "image/webp",
-]);
+const LOGO_MEDIA_TYPES = new Set(["image/jpeg", "image/png", "image/webp"]);
 
 const FAVICON_MEDIA_TYPES = new Set([
   "image/jpeg",
@@ -116,9 +112,8 @@ export class ApplicationConfigService {
       displayName: config.general.displayName,
       defaultLocale: config.general.defaultLocale,
       defaultTheme: config.general.defaultTheme,
-      logoUrl: config.appearance.logoFileId
-        ? "/api/v1/instance/logo"
-        : null,
+      defaultThemeId: config.general.defaultThemeId,
+      logoUrl: config.appearance.logoFileId ? "/api/v1/instance/logo" : null,
       faviconUrl: config.appearance.faviconFileId
         ? "/api/v1/instance/favicon"
         : null,
@@ -150,6 +145,16 @@ export class ApplicationConfigService {
   async updateGeneral(
     patch: ApplicationGeneralUpdate,
   ): Promise<ApplicationGeneral> {
+    if (
+      patch.defaultThemeId !== undefined &&
+      patch.defaultThemeId !== "feylore:default" &&
+      !(
+        patch.defaultThemeId === "feylore-dev:monochrome" &&
+        process.env.NODE_ENV !== "production"
+      )
+    ) {
+      throw new ValidationError("Unknown theme");
+    }
     const current = await this.getConfig();
     const next: ApplicationConfig = {
       ...current,
@@ -159,12 +164,12 @@ export class ApplicationConfigService {
     return next.general;
   }
 
-  async updateAppearance(
-    patch: ApplicationAppearanceUpdate,
-  ): Promise<ApplicationAppearance & {
-    logoUrl: string | null;
-    faviconUrl: string | null;
-  }> {
+  async updateAppearance(patch: ApplicationAppearanceUpdate): Promise<
+    ApplicationAppearance & {
+      logoUrl: string | null;
+      faviconUrl: string | null;
+    }
+  > {
     const current = await this.getConfig();
     const next: ApplicationConfig = {
       ...current,
@@ -186,7 +191,10 @@ export class ApplicationConfigService {
     return next.profiles;
   }
 
-  async uploadLogo(data: Buffer, declaredType: string): Promise<
+  async uploadLogo(
+    data: Buffer,
+    declaredType: string,
+  ): Promise<
     ApplicationAppearance & {
       logoUrl: string | null;
       faviconUrl: string | null;
@@ -241,9 +249,7 @@ export class ApplicationConfigService {
     return this.updateAppearance({ faviconFileId: null });
   }
 
-  async getBrandingFileId(
-    kind: "logo" | "favicon",
-  ): Promise<string | null> {
+  async getBrandingFileId(kind: "logo" | "favicon"): Promise<string | null> {
     const config = await this.getConfig();
     return kind === "logo"
       ? config.appearance.logoFileId

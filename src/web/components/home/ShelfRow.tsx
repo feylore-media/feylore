@@ -19,8 +19,9 @@ export function ShelfRow({
   children,
   emptyMessage,
 }: ShelfRowProps) {
-  const hasChildren =
-    Array.isArray(children) ? children.length > 0 : Boolean(children);
+  const hasChildren = Array.isArray(children)
+    ? children.length > 0
+    : Boolean(children);
 
   if (!hasChildren && !emptyMessage) return null;
 
@@ -38,7 +39,14 @@ export function ShelfRow({
         )}
       </div>
       {hasChildren ? (
-        <div className={styles.shelfRowTrack}>{children}</div>
+        <div
+          className={styles.shelfRowTrack}
+          role="region"
+          aria-label={title}
+          tabIndex={0}
+        >
+          {children}
+        </div>
       ) : emptyMessage ? (
         <p className={styles.shelfRowEmpty}>{emptyMessage}</p>
       ) : null}

@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { api } from "../../app/api";
 import type { BooksQueryFilters } from "../../hooks/books/useBooksQuery";
-import { Button } from "../primitives";
+import { Button, Input, SearchField, Select } from "../primitives";
 import styles from "./books.module.css";
 
 interface SeriesOption {
@@ -41,47 +41,48 @@ export function BooksFilterBar({
 
   useEffect(() => {
     if (moreOpen) {
-      void api<{ data: SeriesOption[] }>("/books/series").then((r) =>
-        setSeriesList(r.data),
-      );
+      void api<{ data: SeriesOption[] }>("/books/series")
+        .then((r) => setSeriesList(r.data))
+        .catch(() => setSeriesList([]));
     }
   }, [moreOpen]);
 
   return (
     <div className={styles.filterBar}>
-      <input
-        className={styles.filterInput}
-        placeholder={t("searchPlaceholder")}
+      <SearchField
         value={rawQ}
-        onChange={(e) => onSearchChange(e.target.value)}
-        aria-label={t("searchPlaceholder")}
+        onChange={onSearchChange}
+        label={t("searchPlaceholder")}
+        clearLabel={t("clearSearch")}
       />
       <div className={styles.filterSortGroup}>
-      <select
-        className={styles.filterInput}
-        value={filters.sort ?? "title"}
-        onChange={(e) =>
-          onFilterChange({ sort: e.target.value as BooksQueryFilters["sort"] })
-        }
-        aria-label={t("sortLabel")}
-      >
-        <option value="title">{t("sortTitle")}</option>
-        <option value="addedAt">{t("sortAdded")}</option>
-        <option value="updatedAt">{t("sortUpdated")}</option>
-      </select>
-      <select
-        className={styles.filterInput}
-        value={filters.order ?? "asc"}
-        onChange={(e) =>
-          onFilterChange({
-            order: e.target.value as "asc" | "desc",
-          })
-        }
-        aria-label={t("orderLabel")}
-      >
-        <option value="asc">{t("orderAsc")}</option>
-        <option value="desc">{t("orderDesc")}</option>
-      </select>
+        <Select
+          className={styles.filterInput}
+          value={filters.sort ?? "title"}
+          onChange={(e) =>
+            onFilterChange({
+              sort: e.target.value as BooksQueryFilters["sort"],
+            })
+          }
+          aria-label={t("sortLabel")}
+        >
+          <option value="title">{t("sortTitle")}</option>
+          <option value="addedAt">{t("sortAdded")}</option>
+          <option value="updatedAt">{t("sortUpdated")}</option>
+        </Select>
+        <Select
+          className={styles.filterInput}
+          value={filters.order ?? "asc"}
+          onChange={(e) =>
+            onFilterChange({
+              order: e.target.value as "asc" | "desc",
+            })
+          }
+          aria-label={t("orderLabel")}
+        >
+          <option value="asc">{t("orderAsc")}</option>
+          <option value="desc">{t("orderDesc")}</option>
+        </Select>
       </div>
       <Button
         type="button"
@@ -102,21 +103,17 @@ export function BooksFilterBar({
       </button>
       {moreOpen && (
         <div className={styles.filterMore}>
-          <input
+          <Input
             className={styles.filterInput}
             placeholder={t("filterAuthor")}
             value={filters.author ?? ""}
-            onChange={(e) =>
-              onFilterChange({ author: e.target.value || undefined })
-            }
+            onChange={(e) => onFilterChange({ author: e.target.value })}
             aria-label={t("filterAuthor")}
           />
-          <select
+          <Select
             className={styles.filterInput}
             value={filters.series ?? ""}
-            onChange={(e) =>
-              onFilterChange({ series: e.target.value || undefined })
-            }
+            onChange={(e) => onFilterChange({ series: e.target.value })}
             aria-label={t("filterSeries")}
           >
             <option value="">{t("filterSeriesAny")}</option>
@@ -125,14 +122,12 @@ export function BooksFilterBar({
                 {s.name}
               </option>
             ))}
-          </select>
-          <input
+          </Select>
+          <Input
             className={styles.filterInput}
             placeholder={t("filterGenre")}
             value={filters.genre ?? ""}
-            onChange={(e) =>
-              onFilterChange({ genre: e.target.value || undefined })
-            }
+            onChange={(e) => onFilterChange({ genre: e.target.value })}
             aria-label={t("filterGenre")}
           />
           <label>
@@ -141,14 +136,14 @@ export function BooksFilterBar({
               checked={filters.favorite === true}
               onChange={(e) =>
                 onFilterChange({
-                  favorite: e.target.checked ? true : undefined,
+                  favorite: e.target.checked,
                 })
               }
             />{" "}
             {t("favoritesOnly")}
           </label>
           {!lockView && (
-            <select
+            <Select
               className={styles.filterInput}
               value={filters.view ?? "all"}
               onChange={(e) =>
@@ -160,7 +155,7 @@ export function BooksFilterBar({
             >
               <option value="all">{t("readingStateAll")}</option>
               <option value="continue">{t("readingStateInProgress")}</option>
-            </select>
+            </Select>
           )}
           <Button type="button" onClick={onClearFilters}>
             {t("clearFilters")}

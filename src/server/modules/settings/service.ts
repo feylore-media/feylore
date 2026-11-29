@@ -1,6 +1,7 @@
 import type { Database } from "../../db/client.js";
 import * as schema from "../../db/schema.js";
-import { eq } from "drizzle-orm";
+import { eq, sql } from "drizzle-orm";
+import { ValidationError } from "../../../shared/errors.js";
 import type {
   AppearanceSettings,
   AppearanceSettingsUpdate,
@@ -68,17 +69,43 @@ export class SettingsService {
     const row = await this.db.query.users.findFirst({
       where: eq(schema.users.id, userId),
     });
+    const prefs = await this.db.query.userPreferences.findFirst({
+      where: eq(schema.userPreferences.userId, userId),
+    });
+    const value = prefs?.settingsJson?.visualThemeId;
+    const themeId = typeof value === "string" ? value : null;
     const theme = row?.theme ?? "system";
     if (theme === "light" || theme === "dark" || theme === "system") {
-      return { theme };
+      return { theme, themeId };
     }
-    return { theme: "system" };
+    return { theme: "system", themeId };
   }
 
   async updateAppearanceSettings(
     userId: string,
     update: AppearanceSettingsUpdate,
   ): Promise<AppearanceSettings> {
+    if (update.themeId !== undefined) {
+      if (
+        update.themeId !== null &&
+        update.themeId !== "feylore:default" &&
+        !(
+          update.themeId === "feylore-dev:monochrome" &&
+          process.env.NODE_ENV !== "production"
+        )
+      ) {
+        throw new ValidationError("Unknown theme");
+      }
+      await this.db
+        .insert(schema.userPreferences)
+        .values({ userId, settingsJson: { visualThemeId: update.themeId } })
+        .onConflictDoUpdate({
+          target: schema.userPreferences.userId,
+          set: {
+            settingsJson: sql`jsonb_set(coalesce(${schema.userPreferences.settingsJson}, '{}'::jsonb), '{visualThemeId}', ${JSON.stringify(update.themeId)}::jsonb, true)`,
+          },
+        });
+    }
     if (update.theme !== undefined) {
       await this.db
         .update(schema.users)
@@ -98,10 +125,13 @@ export class SettingsService {
       }),
     ]);
     const v = prefs?.privacyActivity ?? "private";
-    const activityVisibility = v === "friends" || v === "public" ? v : "private";
+    const activityVisibility =
+      v === "friends" || v === "public" ? v : "private";
     const visibility = user?.profileVisibility;
     const profileVisibility =
-      visibility === "members" || visibility === "private" ? visibility : "public";
+      visibility === "members" || visibility === "private"
+        ? visibility
+        : "public";
     return { activityVisibility, profileVisibility };
   }
 
@@ -126,7 +156,10 @@ export class SettingsService {
     if (update.profileVisibility !== undefined) {
       await this.db
         .update(schema.users)
-        .set({ profileVisibility: update.profileVisibility, updatedAt: new Date() })
+        .set({
+          profileVisibility: update.profileVisibility,
+          updatedAt: new Date(),
+        })
         .where(eq(schema.users.id, userId));
     }
     return this.getPrivacySettings(userId);

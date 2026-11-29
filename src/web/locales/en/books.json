@@ -16,6 +16,7 @@
   "noResults": "No books match your filters",
   "noResultsDetail": "Try adjusting your search or filters, or import new books into your library.",
   "searchPlaceholder": "Search books…",
+  "clearSearch": "Clear search",
   "searchAuthors": "Search authors…",
   "sortLabel": "Sort by",
   "sortTitle": "Title",

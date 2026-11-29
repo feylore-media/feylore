@@ -13,6 +13,8 @@ import { Logo } from "../components/brand/Logo";
 import { NavIcon, type NavIconName } from "../components/icons/NavIcon";
 import { Icon } from "../components/icons/Icon";
 import { UiSearchIcon } from "../components/icons/ui-icons";
+import { UiSettingsIcon } from "../components/icons/ui-icons";
+import { useInstanceDisplayName } from "./instance-context";
 import {
   PlaybackProvider,
   isPlayerVisible,
@@ -88,6 +90,7 @@ function ShellMiniPlayer() {
 
 export function AppShell() {
   const { t } = useTranslation(["nav", "common"]);
+  const displayName = useInstanceDisplayName();
   const canReadModules = usePermission(PERMISSIONS.SYSTEM_SETTINGS_READ);
   const [collapsed, setCollapsed] = useState(false);
   const [searchQuery, setSearchQuery] = useState("");
@@ -143,6 +146,16 @@ export function AppShell() {
       <div className={`${styles.shell} ${collapsed ? styles.collapsed : ""}`}>
         <aside className={styles.sidebar} aria-label="Primary navigation">
           <div className={styles.sidebarHeader}>
+            {!collapsed && (
+              <Link
+                to="/"
+                className={styles.sidebarBrand}
+                aria-label="Feylore home"
+              >
+                <Logo size="sm" />
+                <span>{displayName}</span>
+              </Link>
+            )}
             <button
               type="button"
               className={styles.sidebarToggle}
@@ -174,7 +187,11 @@ export function AppShell() {
               <AdminSearchInput />
             </div>
           ) : (
-            <form className={styles.search} onSubmit={submitSearch} role="search">
+            <form
+              className={styles.search}
+              onSubmit={submitSearch}
+              role="search"
+            >
               <div className={styles.searchField}>
                 <Icon icon={UiSearchIcon} size="sm" />
                 <input
@@ -198,11 +215,52 @@ export function AppShell() {
         </main>
 
         <nav className={styles.mobileNav} aria-label="Mobile navigation">
-          <Link to="/">{t("nav:home")}</Link>
-          <Link to="/shelves">{t("nav:shelves")}</Link>
-          <Link to="/search">{t("common:search")}</Link>
-          <Link to="/downloads">{t("nav:downloads")}</Link>
-          <Link to="/settings">{t("common:settings")}</Link>
+          <NavLink
+            to="/"
+            end
+            className={({ isActive }) =>
+              isActive ? styles.mobileActive : undefined
+            }
+          >
+            <NavIcon name="home" />
+            {t("nav:home")}
+          </NavLink>
+          <NavLink
+            to="/shelves"
+            className={({ isActive }) =>
+              isActive ? styles.mobileActive : undefined
+            }
+          >
+            <NavIcon name="shelves" />
+            {t("nav:shelves")}
+          </NavLink>
+          <NavLink
+            to="/search"
+            className={({ isActive }) =>
+              isActive ? styles.mobileActive : undefined
+            }
+          >
+            <Icon icon={UiSearchIcon} size="md" />
+            {t("common:search")}
+          </NavLink>
+          <NavLink
+            to="/downloads"
+            className={({ isActive }) =>
+              isActive ? styles.mobileActive : undefined
+            }
+          >
+            <NavIcon name="downloads" />
+            {t("nav:downloads")}
+          </NavLink>
+          <NavLink
+            to="/settings"
+            className={({ isActive }) =>
+              isActive ? styles.mobileActive : undefined
+            }
+          >
+            <Icon icon={UiSettingsIcon} size="md" />
+            {t("common:settings")}
+          </NavLink>
         </nav>
 
         <ShellMiniPlayer />

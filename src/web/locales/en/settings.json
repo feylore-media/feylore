@@ -12,6 +12,8 @@
   "metadata": "Metadata",
   "conversion": "Conversion",
   "theme": "Theme",
+  "visualTheme": "Visual theme",
+  "followInstanceTheme": "Follow instance default",
   "themeSystem": "System",
   "themeLight": "Light",
   "themeDark": "Dark",
