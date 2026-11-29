@@ -207,7 +207,13 @@ export interface AppContext {
 export function createContext(config: AppConfig, db: Database): AppContext {
   const authz = new AuthorizationService(db);
   const devices = new DeviceService(db);
-  const auth = new AuthService(db, config.SESSION_SECRET, authz, devices);
+  const auth = new AuthService(
+    db,
+    config.SESSION_SECRET,
+    authz,
+    devices,
+    config.SEED_MODE,
+  );
   const authPolicy = new AuthPolicyService(config.auth, config.oidc);
   const mail = new MailService(config.smtp);
   const passwordReset = new PasswordResetService(

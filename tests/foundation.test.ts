@@ -1,5 +1,4 @@
 import { describe, it, expect, beforeAll, afterAll } from "vitest";
-import { hash } from "@node-rs/argon2";
 import { eq } from "drizzle-orm";
 import fs from "node:fs/promises";
 import path from "node:path";
@@ -14,6 +13,7 @@ import { PERMISSIONS, ROLE_NAMES } from "../src/shared/permissions.js";
 import { MetadataProviderRegistry } from "../src/server/modules/metadata/registry.js";
 import { MetadataService } from "../src/server/modules/metadata/service.js";
 import { stubProvider } from "../src/providers/stub/provider.js";
+import { ensureTestUser } from "./helpers/test-user.js";
 
 const DATABASE_URL =
   process.env.DATABASE_URL ??
@@ -69,45 +69,23 @@ describe("Feylore foundation integration", () => {
 
     const db2 = createDb(pool);
 
-    const adminId = generateId();
-    await db2
-      .delete(schema.users)
-      .where(eq(schema.users.email, "admin@test.local"));
-    await db2.insert(schema.users).values({
-      id: adminId,
-      email: "admin@test.local",
-      username: "admin",
-      displayName: "Admin",
-      passwordHash: await hash("password123"),
-    });
     const adminRole = await db2.query.roles.findFirst({
       where: eq(schema.roles.name, ROLE_NAMES.ADMIN),
     });
-    if (adminRole) {
-      await db2
-        .insert(schema.userRoles)
-        .values({ userId: adminId, roleId: adminRole.id });
-    }
-
-    const memberId = generateId();
-    await db2
-      .delete(schema.users)
-      .where(eq(schema.users.email, "member@test.local"));
-    await db2.insert(schema.users).values({
-      id: memberId,
-      email: "member@test.local",
-      username: "member",
-      displayName: "Member",
-      passwordHash: await hash("password123"),
+    await ensureTestUser(db2, "admin@test.local", {
+      username: "admin",
+      displayName: "Admin",
+      roleId: adminRole?.id,
     });
+
     const memberRole = await db2.query.roles.findFirst({
       where: eq(schema.roles.name, ROLE_NAMES.MEMBER),
     });
-    if (memberRole) {
-      await db2
-        .insert(schema.userRoles)
-        .values({ userId: memberId, roleId: memberRole.id });
-    }
+    await ensureTestUser(db2, "member@test.local", {
+      username: "member",
+      displayName: "Member",
+      roleId: memberRole?.id,
+    });
 
     const adminLogin = await app.inject({
       method: "POST",
@@ -340,14 +318,12 @@ describe("Feylore foundation integration", () => {
   it.skipIf(!dbAvailable)("job cancel is distinct from failed", async () => {
     const db = createDb(pool);
     const jobId = generateId();
-    await db
-      .insert(schema.jobRuns)
-      .values({
-        id: jobId,
-        type: "library.scan",
-        taskKey: jobId,
-        status: "queued",
-      });
+    await db.insert(schema.jobRuns).values({
+      id: jobId,
+      type: "library.scan",
+      taskKey: jobId,
+      status: "queued",
+    });
     const cancelRes = await app.inject({
       method: "POST",
       url: `/api/v1/jobs/${jobId}/cancel`,

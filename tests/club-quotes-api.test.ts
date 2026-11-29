@@ -1,5 +1,6 @@
 import { describe, it, expect, beforeAll, afterAll } from "vitest";
 import { hash } from "@node-rs/argon2";
+import { randomBytes } from "node:crypto";
 import { eq } from "drizzle-orm";
 import { buildApp } from "../src/server/http/app.js";
 import { createPool, createDb } from "../src/server/db/client.js";
@@ -69,26 +70,27 @@ describe.skipIf(!dbAvailable)("Club quotes API", () => {
     const memberId = generateId();
     const otherId = generateId();
     const passwordHash = await hash("password123");
+    const suffix = randomBytes(5).toString("hex");
 
     await db.insert(schema.users).values([
       {
         id: ownerId,
-        email: "quoteowner@test.local",
-        username: "quoteowner",
+        email: `quoteowner${suffix}@test.local`,
+        username: `quoteowner${suffix}`,
         displayName: "Quote Owner",
         passwordHash,
       },
       {
         id: memberId,
-        email: "quotemember@test.local",
-        username: "quotemember",
+        email: `quotemember${suffix}@test.local`,
+        username: `quotemember${suffix}`,
         displayName: "Quote Member",
         passwordHash,
       },
       {
         id: otherId,
-        email: "quoteother@test.local",
-        username: "quoteother",
+        email: `quoteother${suffix}@test.local`,
+        username: `quoteother${suffix}`,
         displayName: "Quote Other",
         passwordHash,
       },
@@ -97,11 +99,12 @@ describe.skipIf(!dbAvailable)("Club quotes API", () => {
     for (const userId of [ownerId, memberId, otherId]) {
       await db.insert(schema.userRoles).values({
         userId,
-        roleId: (
-          await db.query.roles.findFirst({
-            where: eq(schema.roles.name, userId === ownerId ? ROLE_NAMES.ADMIN : ROLE_NAMES.MEMBER),
-          })
-        )!.id,
+        roleId: (await db.query.roles.findFirst({
+          where: eq(
+            schema.roles.name,
+            userId === ownerId ? ROLE_NAMES.ADMIN : ROLE_NAMES.MEMBER,
+          ),
+        }))!.id,
       });
     }
 
@@ -113,7 +116,10 @@ describe.skipIf(!dbAvailable)("Club quotes API", () => {
           origin: "http://localhost:5173",
           "content-type": "application/json",
         },
-        payload: { email: `${username}@test.local`, password: "password123" },
+        payload: {
+          email: `${username}${suffix}@test.local`,
+          password: "password123",
+        },
       });
       expect(res.statusCode).toBe(200);
       return res.headers["set-cookie"]?.toString() ?? "";
@@ -153,7 +159,11 @@ describe.skipIf(!dbAvailable)("Club quotes API", () => {
     const book = await createBook(app, ownerCookie, "Quote Test Book");
     bookId = book.id;
     bookSlug = book.slug;
-    await built.ctx.libraryMembership.ensureWorkMembership(otherId, "book", bookId);
+    await built.ctx.libraryMembership.ensureWorkMembership(
+      otherId,
+      "book",
+      bookId,
+    );
 
     await app.inject({
       method: "POST",
@@ -265,14 +275,20 @@ describe.skipIf(!dbAvailable)("Club quotes API", () => {
       where: eq(schema.clubQuotes.id, res.json().data.id),
     });
     expect(savedQuote?.text).toBe("Shared highlight");
-    expect(list.json().data.quotes[0]).toMatchObject({ locked: true, text: "" });
+    expect(list.json().data.quotes[0]).toMatchObject({
+      locked: true,
+      text: "",
+    });
     const memberList = await app.inject({
       method: "GET",
       url: `/api/v1/clubs/${clubId}/quotes`,
       headers: { cookie: memberCookie, origin: "http://localhost:5173" },
     });
     expect(memberList.statusCode).toBe(200);
-    expect(memberList.json().data.quotes[0]).toMatchObject({ locked: true, text: "" });
+    expect(memberList.json().data.quotes[0]).toMatchObject({
+      locked: true,
+      text: "",
+    });
   });
 
   it("rejects sharing another member's annotation", async () => {

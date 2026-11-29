@@ -1,5 +1,4 @@
 import { describe, it, expect, beforeAll, afterAll } from "vitest";
-import { hash } from "@node-rs/argon2";
 import { eq } from "drizzle-orm";
 import fs from "node:fs/promises";
 import path from "node:path";
@@ -12,6 +11,7 @@ import { seed } from "../src/server/db/seed.js";
 import { generateId } from "../src/server/security/crypto.js";
 import { ROLE_NAMES } from "../src/shared/permissions.js";
 import { runMediaProcess } from "../src/server/modules/jobs/handlers/media-process.js";
+import { ensureTestUser } from "./helpers/test-user.js";
 
 const DATABASE_URL =
   process.env.DATABASE_URL ??
@@ -43,7 +43,11 @@ async function waitForJob(
       headers: { cookie },
     });
     const status = res.json().data.status;
-    if (status === "completed" || status === "failed" || status === "cancelled") {
+    if (
+      status === "completed" ||
+      status === "failed" ||
+      status === "cancelled"
+    ) {
       return res.json().data;
     }
     await new Promise((r) => setTimeout(r, 200));
@@ -77,9 +81,8 @@ describe("Job handlers", () => {
     pool = built.pool;
     await ctx.jobs.start();
 
-    const { registerJobHandlers } = await import(
-      "../src/server/modules/jobs/service.js"
-    );
+    const { registerJobHandlers } =
+      await import("../src/server/modules/jobs/service.js");
     await registerJobHandlers(
       ctx.jobs,
       ctx.files,
@@ -105,14 +108,9 @@ describe("Job handlers", () => {
       ctx.ingest.getPipeline(),
     );
 
-    const userId = generateId();
-    await db.delete(schema.users).where(eq(schema.users.email, "jobs@test.local"));
-    await db.insert(schema.users).values({
-      id: userId,
-      email: "jobs@test.local",
+    const userId = await ensureTestUser(db, "jobs@test.local", {
       username: "jobsuser",
       displayName: "Jobs User",
-      passwordHash: await hash("password123"),
     });
     await db.insert(schema.userPreferences).values({ userId });
 
@@ -120,7 +118,9 @@ describe("Job handlers", () => {
       where: eq(schema.roles.name, ROLE_NAMES.ADMIN),
     });
     if (adminRole) {
-      await db.insert(schema.userRoles).values({ userId, roleId: adminRole.id });
+      await db
+        .insert(schema.userRoles)
+        .values({ userId, roleId: adminRole.id });
     }
 
     const login = await app.inject({
@@ -152,27 +152,29 @@ describe("Job handlers", () => {
     if (pool) await pool.end();
   });
 
-  it.skipIf(!dbAvailable)("media.process fails with explicit message when unregistered", async () => {
-    const { clearMediaProcessors } = await import(
-      "../src/server/modules/playback/processors/registry.js"
-    );
-    clearMediaProcessors();
-    const jobId = generateId();
-    await ctx.db.insert(schema.jobRuns).values({
-      id: jobId,
-      type: "media.process",
-      taskKey: jobId,
-      status: "queued",
-      payload: { domain: "audiobooks" },
-    });
-    await runMediaProcess(ctx.jobs, ctx.db, {
-      feyloreJobId: jobId,
-      domain: "audiobooks",
-    });
-    const job = await ctx.jobs.getJob(jobId);
-    expect(job?.status).toBe("failed");
-    expect(job?.error).toBe("No media processor for domain");
-  });
+  it.skipIf(!dbAvailable)(
+    "media.process fails with explicit message when unregistered",
+    async () => {
+      const { clearMediaProcessors } =
+        await import("../src/server/modules/playback/processors/registry.js");
+      clearMediaProcessors();
+      const jobId = generateId();
+      await ctx.db.insert(schema.jobRuns).values({
+        id: jobId,
+        type: "media.process",
+        taskKey: jobId,
+        status: "queued",
+        payload: { domain: "audiobooks" },
+      });
+      await runMediaProcess(ctx.jobs, ctx.db, {
+        feyloreJobId: jobId,
+        domain: "audiobooks",
+      });
+      const job = await ctx.jobs.getJob(jobId);
+      expect(job?.status).toBe("failed");
+      expect(job?.error).toBe("No media processor for domain");
+    },
+  );
 
   it.skipIf(!dbAvailable)("search.index reindexes books", async () => {
     const enqueue = await app.inject({
@@ -202,26 +204,29 @@ describe("Job handlers", () => {
     expect(hit.href).toMatch(/^\/books\//);
   });
 
-  it.skipIf(!dbAvailable)("artwork.fetch fails safely for invalid URL", async () => {
-    const enqueue = await app.inject({
-      method: "POST",
-      url: "/api/v1/jobs",
-      headers: {
-        cookie,
-        origin: "http://localhost:5173",
-        "content-type": "application/json",
-      },
-      payload: {
-        type: "artwork.fetch",
-        payload: {
-          bookId,
-          representationId: generateId(),
-          coverUrl: "https://invalid.example.test/cover.jpg",
+  it.skipIf(!dbAvailable)(
+    "artwork.fetch fails safely for invalid URL",
+    async () => {
+      const enqueue = await app.inject({
+        method: "POST",
+        url: "/api/v1/jobs",
+        headers: {
+          cookie,
+          origin: "http://localhost:5173",
+          "content-type": "application/json",
         },
-      },
-    });
-    expect(enqueue.statusCode).toBe(202);
-    const job = await waitForJob(app, cookie, enqueue.json().data.id);
-    expect(job.status).toBe("failed");
-  });
+        payload: {
+          type: "artwork.fetch",
+          payload: {
+            bookId,
+            representationId: generateId(),
+            coverUrl: "https://invalid.example.test/cover.jpg",
+          },
+        },
+      });
+      expect(enqueue.statusCode).toBe(202);
+      const job = await waitForJob(app, cookie, enqueue.json().data.id);
+      expect(job.status).toBe("failed");
+    },
+  );
 });

@@ -1,5 +1,4 @@
 import { describe, it, expect, beforeAll, afterAll } from "vitest";
-import { hash } from "@node-rs/argon2";
 import { eq } from "drizzle-orm";
 import fs from "node:fs/promises";
 import path from "node:path";
@@ -9,8 +8,8 @@ import { createPool, createDb } from "../src/server/db/client.js";
 import { migrate } from "drizzle-orm/node-postgres/migrator";
 import * as schema from "../src/server/db/schema.js";
 import { seed } from "../src/server/db/seed.js";
-import { generateId } from "../src/server/security/crypto.js";
 import { ROLE_NAMES } from "../src/shared/permissions.js";
+import { ensureTestUser } from "./helpers/test-user.js";
 
 const DATABASE_URL =
   process.env.DATABASE_URL ??
@@ -58,14 +57,9 @@ describe("Club discussion API", () => {
     pool = built.pool;
 
     async function setupUser(email: string, username: string) {
-      const userId = generateId();
-      await db.delete(schema.users).where(eq(schema.users.email, email));
-      await db.insert(schema.users).values({
-        id: userId,
-        email,
+      const userId = await ensureTestUser(db, email, {
         username,
         displayName: username,
-        passwordHash: await hash("password123"),
       });
       await db.insert(schema.userPreferences).values({ userId });
       const role = await db.query.roles.findFirst({

@@ -60,6 +60,7 @@ const envSchema = z.object({
     .default("development"),
   PORT: z.coerce.number().default(3000),
   HOST: z.string().default("0.0.0.0"),
+  SEED_MODE: z.enum(["none", "demo"]).default("none"),
   DATABASE_URL: z.string().min(1),
   SESSION_SECRET: z
     .string()

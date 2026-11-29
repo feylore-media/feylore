@@ -2,7 +2,6 @@ name: Nightly
 on:
   push:
     branches: [develop]
-  pull_request:
   workflow_dispatch:
 permissions:
   contents: read
@@ -27,9 +26,6 @@ jobs:
           tags: |
             type=raw,value=nightly,enable=${{ github.ref == 'refs/heads/develop' }}
             type=sha,format=long,enable=${{ github.ref == 'refs/heads/develop' }}
-            type=semver,pattern={{version}}
-            type=semver,pattern={{major}}.{{minor}},enable=${{ startsWith(github.ref, 'refs/tags/v') && !contains(github.ref, '-') }}
-            type=raw,value=latest,enable=${{ startsWith(github.ref, 'refs/tags/v') && !contains(github.ref, '-') }}
       - uses: docker/build-push-action@v6
         with:
           context: .
@@ -50,7 +46,7 @@ jobs:
           scanners: secret
           exit-code: '1'
       - uses: docker/login-action@v3
-        if: github.event_name == 'push' && (github.ref == 'refs/heads/develop' || startsWith(github.ref, 'refs/tags/v'))
+        if: github.event_name == 'push' && github.ref == 'refs/heads/develop'
         with:
           registry: ghcr.io
           username: ${{ github.actor }}
@@ -59,33 +55,15 @@ jobs:
         with:
           context: .
           platforms: linux/amd64,linux/arm64
-          push: ${{ github.event_name == 'push' && (github.ref == 'refs/heads/develop' || startsWith(github.ref, 'refs/tags/v')) }}
+          push: ${{ github.event_name == 'push' && github.ref == 'refs/heads/develop' }}
           tags: ${{ steps.metadata.outputs.tags }}
           labels: ${{ steps.metadata.outputs.labels }}
           build-args: |
             VERSION=${{ github.ref_name }}
             REVISION=${{ github.sha }}
             BUILD_DATE=${{ steps.date.outputs.value }}
-            CHANNEL=${{ github.ref == 'refs/heads/develop' && 'nightly' || (contains(github.ref, '-') && 'prerelease' || 'stable') }}
+            CHANNEL=nightly
           cache-from: type=gha
           cache-to: type=gha,mode=max
           sbom: true
           provenance: mode=max
-  release:
-    if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
-    needs: image
-    runs-on: ubuntu-latest
-    permissions:
-      contents: write
-      packages: read
-    steps:
-      - uses: actions/checkout@v4
-      - name: Verify public visibility and publish release assets
-        env:
-          GH_TOKEN: ${{ github.token }}
-        shell: bash
-        run: |
-          set -euo pipefail
-          test "$(gh api repos/feylore-media/feylore --jq .private)" = false
-          test "$(gh api orgs/feylore-media/packages/container/feylore --jq .visibility)" = public
-          gh release create "$GITHUB_REF_NAME" compose.yaml .env.example --verify-tag --generate-notes
