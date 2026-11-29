@@ -64,6 +64,19 @@ jobs:
       contents: read
       packages: write
 
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_USER: feylore
+          POSTGRES_PASSWORD: feylore
+          POSTGRES_DB: feylore
+        ports: ['5432:5432']
+        options: >-
+          --health-cmd "pg_isready -U feylore"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 20
     steps:
       - uses: actions/checkout@v4
 
@@ -99,6 +112,30 @@ jobs:
           cache-from: type=gha
           cache-to: type=gha,mode=max
 
+      - name: Smoke test application image
+        shell: bash
+        run: |
+          set -euo pipefail
+          trap 'docker rm -f feylore-smoke >/dev/null 2>&1 || true' EXIT
+          docker run --rm --entrypoint node feylore:scan -e "require('@node-rs/argon2').hash('test').then(() => process.exit(0))"
+          docker run -d --name feylore-smoke --network host \
+            -e DATABASE_URL=postgresql://feylore:feylore@localhost:5432/feylore \
+            -e SESSION_SECRET=ci-session-secret-at-least-32-characters \
+            -e APP_URL=http://localhost:3000 feylore:scan
+          for port in 3000 3001; do
+            ready=false
+            for attempt in {1..60}; do
+              if curl --fail --silent "http://127.0.0.1:$port/health/ready" >/dev/null; then
+                ready=true
+                break
+              fi
+              sleep 2
+            done
+            if [ "$ready" != true ]; then
+              docker logs feylore-smoke
+              exit 1
+            fi
+          done
       - name: Scan image vulnerabilities
         uses: aquasecurity/trivy-action@v0.34.0
         with:

@@ -16,12 +16,13 @@ This is an active backlog, not a changelog or a specification. Completed impleme
 
 ### 1.1 Repository maintenance
 
-- [ ] Adopt revised AGENTS.md and DESIGN-SYSTEM.md; remove competing guidance.
-- [ ] Reconcile documentation references and outdated implementation status.
-- [ ] Review CI, nightly and stable release workflows; eliminate redundant validation and obsolete preview paths.
+- [x] Adopt revised agent and design guidance; reconcile competing references.
+- [x] Reconcile active documentation references and distinguish implementation from verification.
+- [x] Review CI, nightly and stable release workflows; eliminate redundant validation and obsolete preview paths.
 - [ ] Ensure isolated test databases and no temporary test exclusions.
-- [ ] Preserve mandatory release validation, multi-architecture distribution and installation assets.
-- [ ] Update draft release notes with completed deployment and demo seed work.
+- [ ] Eliminate database fallbacks and silent database-unavailable skips in automated validation; many tests use `DATABASE_URL` or default local databases, and `vitest.config.ts` aliases test URLs to it. Require explicit disposable test databases, deterministic fixtures and cleanup; verify full-suite coverage.
+- [x] Preserve mandatory release validation, multi-architecture distribution and installation assets in workflow definitions.
+- [x] Update draft release notes with implemented deployment, migration and demo seed work.
 
 ### 1.2 Ingest 1.0 — shared pipeline and operational experience
 
@@ -169,7 +170,7 @@ No marketplace, external runtime or arbitrary code execution is committed to 0.1
 
 ### 3.3 Clubs and federation
 
-- [ ] Design opt-in federation for Clubs, not media-file sharing.
+- [ ] Design opt-in federation for Clubs and social features, not media-file sharing.
 - [ ] Define instance, user and Club controls independently; enabling federation must not publish existing private content automatically.
 - [ ] Define remote domain allowlist/blocklist policy with wildcard handling.
 - [ ] Define private Club membership, remote moderation, reports, revocation and privacy boundaries.

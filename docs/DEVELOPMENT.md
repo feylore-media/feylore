@@ -116,3 +116,11 @@ For development with filesystem ingest:
 | `./library/books` | Default Books library mount (`LIBRARY_BOOKS_ROOT`) |
 
 `pnpm dev` starts the API, Vite, and ingest worker (watcher + job handlers). Browser upload uses multipart `POST /api/v1/ingest/upload`; limits are config-only (`MAX_UPLOAD_BYTES`, `MAX_UPLOAD_FILES`).
+
+## Branches and validation
+
+Use feature or fix branches for individual changes and open integration pull requests against `develop`. `develop` is the integration branch; `main` is reserved for release-ready code. Stable releases are created only by stable version tags on commits belonging to `main`.
+
+CI validates pull requests targeting `develop`, and can also be dispatched or called by other workflows. Nightly builds run on a schedule from `develop` or by manual dispatch; stable releases use the release workflow. Routine local work should use targeted tests; integration pull requests and stable releases require full application validation. Docker and multi-architecture release checks belong to distribution workflows, not routine local development.
+
+Recommended GitHub branch protection (repository settings, not enforced by this document): require pull requests and review for `develop` and `main`; require the CI validation check on `develop`, require up-to-date branches or a merge queue, restrict direct pushes and force pushes, and prevent deletion. For `main`, require a reviewed promotion from `develop` and a required full validation check appropriate to that promotion. CI currently triggers automatically only for PRs targeting `develop`; configure a separate required validation mechanism for `main` before making it a required check there. Restrict stable tag creation to authorized maintainers and require signed commits or tags if the project adopts signing.
