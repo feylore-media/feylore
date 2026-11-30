@@ -11,6 +11,9 @@ import { ShieldMinimalisticIcon } from "@solar-icons/react/outline/shield-minima
 import { LogoutIcon } from "@solar-icons/react/outline/logout";
 import { MagnifierIcon } from "@solar-icons/react/outline/magnifier";
 import { InfoCircleIcon } from "@solar-icons/react/outline/info-circle";
+import { WidgetIcon } from "@solar-icons/react/outline/widget";
+import { ListIcon } from "@solar-icons/react/outline/list";
+import { CheckCircleIcon } from "@solar-icons/react/outline/check-circle";
 
 export const UiAddIcon = AddIcon;
 export const UiBackIcon = AltArrowLeftIcon;
@@ -26,3 +29,6 @@ export const UiAdminIcon = ShieldMinimalisticIcon;
 export const UiLogoutIcon = LogoutIcon;
 export const UiSearchIcon = MagnifierIcon;
 export const UiInfoIcon = InfoCircleIcon;
+export const UiGridViewIcon = WidgetIcon;
+export const UiListViewIcon = ListIcon;
+export const UiSelectedIcon = CheckCircleIcon;

@@ -6,10 +6,19 @@ import {
 } from "../../../components/primitives";
 import { themeRegistry } from "../../../theme/registry";
 import { useThemeContext } from "../../../theme/ThemeProvider";
+import { useState } from "react";
+import {
+  LibraryLayoutControl,
+  LibraryFilters,
+  LibraryToolbar,
+} from "../../../components/ui/LibraryToolbar";
 
 /** Development-only surface for inspecting real shared controls. */
 export function UiPreviewPage() {
   const theme = useThemeContext();
+  const [layout, setLayout] = useState<"grid" | "list">("grid");
+  const [filtersOpen, setFiltersOpen] = useState(false);
+  const [filter, setFilter] = useState("");
   return (
     <main style={{ display: "grid", gap: "var(--space-6)", maxWidth: "50rem" }}>
       <header>
@@ -90,6 +99,17 @@ export function UiPreviewPage() {
             <option value="added">Recently added</option>
           </Select>
         </label>
+        <LibraryToolbar>
+          <LibraryLayoutControl
+            value={layout}
+            onChange={setLayout}
+            gridLabel="Grid"
+            listLabel="List"
+          />
+          <LibraryFilters open={filtersOpen} onOpenChange={setFiltersOpen} label="Filters" description="Changes apply immediately." clearLabel="Clear" doneLabel="Done" activeCount={filter ? 1 : 0} onClear={() => setFilter("")}>
+            <Input aria-label="Example filter" value={filter} onChange={(event) => setFilter(event.target.value)} />
+          </LibraryFilters>
+        </LibraryToolbar>
       </section>
     </main>
   );

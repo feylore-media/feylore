@@ -102,8 +102,8 @@ export function AudiobookDetailHero({
           </p>
         )}
         {progressPct != null && (
-          <p className={styles.detailProgress}>
-            {t("progressPercent", { percent: progressPct })}
+          <div className={styles.detailProgress}>
+            <span>{t("progressPercent", { percent: progressPct })}</span>
             <div
               className={styles.progressBar}
               style={{ marginTop: "var(--space-2)" }}
@@ -113,7 +113,7 @@ export function AudiobookDetailHero({
                 style={{ width: `${progressPct}%` }}
               />
             </div>
-          </p>
+          </div>
         )}
         <AudiobookActions
           audiobook={audiobook}

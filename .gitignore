@@ -39,4 +39,4 @@ tests/fixtures/*
 !tests/theme-registry.test.ts
 !tests/theme-persistence.test.ts
 tests/visual-baseline/
-docs/seed_media
+seed_media/

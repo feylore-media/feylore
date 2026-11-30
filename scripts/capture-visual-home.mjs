@@ -133,10 +133,23 @@ try {
       deviceScaleFactor: 1,
       mobile: false,
     });
-    for (const scenario of ["populated", "empty"]) {
+    for (const scenario of process.env.VISUAL_LOADING
+      ? ["loading"]
+      : process.env.VISUAL_ERROR
+        ? ["error"]
+        : ["detail", "audiobooks", "movies", "tv", "tv-detail", "movie-detail", "audio-detail"].includes(process.env.VISUAL_PAGE)
+          ? ["populated"]
+          : ["populated", "empty"]) {
       const params = new URLSearchParams();
       if (process.env.VISUAL_PAGE === "books") params.set("page", "books");
+      if (process.env.VISUAL_PAGE === "detail") params.set("page", "detail");
+      if (process.env.VISUAL_PAGE === "audiobooks")
+        params.set("page", "audiobooks");
+      if (["movies", "tv", "tv-detail", "movie-detail", "audio-detail"].includes(process.env.VISUAL_PAGE)) params.set("page", process.env.VISUAL_PAGE);
       if (scenario === "empty") params.set("empty", "1");
+      if (scenario === "error") params.set("error", "1");
+      if (scenario === "loading") params.set("pending", "1");
+      if (process.env.VISUAL_WRITE) params.set("write", "1");
       if (process.env.VISUAL_APPEARANCE)
         params.set("appearance", process.env.VISUAL_APPEARANCE);
       const query = params.size ? `?${params}` : "";
@@ -144,13 +157,21 @@ try {
         url: `http://127.0.0.1:5199/tests/fixtures/visual-home.html${query}`,
       });
       const expected =
-        process.env.VISUAL_PAGE === "books"
-          ? scenario === "empty"
-            ? "No books"
-            : "The Long Way Through"
-          : scenario === "empty"
-            ? "Welcome to your library"
-            : "The Long Way Through";
+        scenario === "loading"
+          ? "Library"
+          : scenario === "error"
+            ? "Could not load books"
+            : ["movies", "movie-detail"].includes(process.env.VISUAL_PAGE) ? "A Quiet Evening" : ["tv", "tv-detail"].includes(process.env.VISUAL_PAGE) ? "A Quiet Series" : ["audiobooks", "audio-detail"].includes(process.env.VISUAL_PAGE)
+              ? "The Listening Room"
+              : process.env.VISUAL_PAGE === "detail"
+                ? "The Long Way Through"
+                : process.env.VISUAL_PAGE === "books"
+                  ? scenario === "empty"
+                    ? "No books"
+                    : "The Long Way Through"
+                  : scenario === "empty"
+                    ? "Welcome to your library"
+                    : "The Long Way Through";
       await waitFor(
         () =>
           evaluate(
@@ -158,16 +179,38 @@ try {
           ),
         scenario,
       );
+      if (scenario === "loading")
+        await waitFor(
+          () => evaluate(`!!document.querySelector('[class*="skeletonGrid"]')`),
+          "loading skeleton",
+        );
       await evaluate(
-        "new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)))",
+        "document.fonts.ready.then(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(() => setTimeout(resolve, 250)))))",
       );
-      const { data } = await send("Page.captureScreenshot", { format: "png" });
+      const { data } = await send("Page.captureScreenshot", {
+        format: "png",
+        captureBeyondViewport: false,
+      });
       await writeFile(
         path.join(output, `${scenario}-${viewport.name}.png`),
         Buffer.from(data, "base64"),
       );
+      if (process.env.VISUAL_PAGE === "books" && scenario === "empty") {
+        const visible = await evaluate(
+          `!!Array.from(document.querySelectorAll('a')).find((a) => a.textContent.trim() === 'Import')`,
+        );
+        if (visible !== Boolean(process.env.VISUAL_WRITE))
+          throw new Error("Empty-library action permission mismatch");
+      }
       if (
-        process.env.VISUAL_PAGE !== "books" &&
+        scenario === "error" &&
+        (await evaluate(
+          `document.body.textContent.includes('No books yet') || document.body.textContent.includes('No books match your filters')`,
+        ))
+      )
+        throw new Error("Error must not appear as an empty library");
+      if (
+        !process.env.VISUAL_PAGE &&
         scenario === "populated" &&
         viewport.name === "desktop"
       ) {
@@ -202,11 +245,96 @@ try {
           "rail keyboard focus",
         );
       }
-      if (
-        process.env.VISUAL_PAGE === "books" &&
-        scenario === "populated" &&
-        viewport.name === "desktop"
-      ) {
+      if (process.env.VISUAL_PAGE === "audiobooks") {
+        await evaluate(
+          `document.querySelector('button[aria-label="List"]').click()`,
+        );
+        await waitFor(
+          () =>
+            evaluate(
+              `document.querySelector('button[aria-label="List"]').getAttribute('aria-pressed') === 'true'`,
+            ),
+          "audiobook list",
+        );
+        await evaluate(
+          `Array.from(document.querySelectorAll('button')).find((button) => button.textContent.trim() === 'More filters').click()`,
+        );
+        await waitFor(
+          () =>
+            evaluate(
+              `!!document.querySelector('input[aria-label="Narrator"]')`,
+            ),
+          "narrator filter",
+        );
+        await evaluate(
+          `(() => { const input = document.querySelector('input[aria-label="Narrator"]'); const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set; setter.call(input, 'Taylor'); input.dispatchEvent(new Event('input', { bubbles: true })); })()`,
+        );
+        await waitFor(
+          () =>
+            evaluate(
+              `document.querySelector('input[aria-label="Narrator"]').value === 'Taylor'`,
+            ),
+          "narrator entered",
+        );
+        await evaluate(
+          `(() => { const input = document.querySelector('input[aria-label="Narrator"]'); const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set; setter.call(input, ''); input.dispatchEvent(new Event('input', { bubbles: true })); })()`,
+        );
+        await waitFor(
+          () =>
+            evaluate(
+              `document.querySelector('input[aria-label="Narrator"]').value === ''`,
+            ),
+          "narrator cleared",
+        );
+        await evaluate(`Array.from(document.querySelectorAll('[role="dialog"] button')).find((button) => button.textContent.trim() === 'Done').click()`);
+        await waitFor(() => evaluate(`!document.querySelector('[role="dialog"]')`), "audiobook filters closed");
+      }
+      if (["movies", "tv"].includes(process.env.VISUAL_PAGE)) {
+        await evaluate(`Array.from(document.querySelectorAll('button')).find((button) => button.textContent.trim() === 'Filters').click()`);
+        await waitFor(() => evaluate(`!!document.querySelector('[role="dialog"] input[aria-label="Genre"]')`), "genre dialog");
+        await evaluate(`(() => { const input = document.querySelector('[role="dialog"] input[aria-label="Genre"]'); const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set; setter.call(input, 'Drama'); input.dispatchEvent(new Event('input', { bubbles: true })); })()`);
+        await waitFor(() => evaluate(`document.querySelector('[role="dialog"] input[aria-label="Genre"]').value === 'Drama'`), "genre applied");
+        await evaluate(`(() => { const input = document.querySelector('[role="dialog"] input[aria-label="Genre"]'); const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set; setter.call(input, ''); input.dispatchEvent(new Event('input', { bubbles: true })); })()`);
+        await waitFor(() => evaluate(`document.querySelector('[role="dialog"] input[aria-label="Genre"]').value === ''`), "genre cleared");
+        await send("Input.dispatchKeyEvent", { type: "keyDown", key: "Escape", code: "Escape", windowsVirtualKeyCode: 27 });
+        await send("Input.dispatchKeyEvent", { type: "keyUp", key: "Escape", code: "Escape", windowsVirtualKeyCode: 27 });
+        await waitFor(() => evaluate(`!document.querySelector('[role="dialog"]')`), "genre dialog dismissed");
+        await waitFor(() => evaluate(`document.activeElement?.textContent.trim() === 'Filters'`), "filter trigger focus restored");
+      }
+      if (process.env.VISUAL_PAGE === "detail") {
+        await evaluate(
+          `Array.from(document.querySelectorAll('button')).find((button) => button.textContent.trim() === 'Add to Shelf').click()`,
+        );
+        await waitFor(
+          () => evaluate(`document.body.textContent.includes('Fixture shelf')`),
+          "detail shelf menu",
+        );
+        await send("Input.dispatchKeyEvent", {
+          type: "keyDown",
+          key: "Escape",
+          code: "Escape",
+          windowsVirtualKeyCode: 27,
+        });
+        await send("Input.dispatchKeyEvent", {
+          type: "keyUp",
+          key: "Escape",
+          code: "Escape",
+          windowsVirtualKeyCode: 27,
+        });
+        await waitFor(
+          () =>
+            evaluate(`!document.body.textContent.includes('Fixture shelf')`),
+          "detail shelf menu dismissed",
+        );
+      }
+      if (process.env.VISUAL_PAGE === "books" && scenario === "populated") {
+        await waitFor(
+          () =>
+            evaluate(
+              `!!document.querySelector('[role="progressbar"][aria-valuenow="42"]')`,
+            ),
+          "accessible reading progress",
+        );
         await evaluate(
           `(() => { const input = document.querySelector('input[type="search"]'); const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set; setter.call(input, 'Garden'); input.dispatchEvent(new Event('input', { bubbles: true })); })()`,
         );
@@ -217,6 +345,23 @@ try {
             ),
           "search entered",
         );
+        await waitFor(
+          () =>
+            evaluate(
+              `document.body.textContent.includes('The Paper Garden') && !document.body.textContent.includes('The Northern Shore')`,
+            ),
+          "search results",
+        );
+        await evaluate(
+          `(() => { const input = document.querySelector('input[type="search"]'); const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set; setter.call(input, 'no matching title'); input.dispatchEvent(new Event('input', { bubbles: true })); })()`,
+        );
+        await waitFor(
+          () =>
+            evaluate(
+              `document.body.textContent.includes('No books match your filters')`,
+            ),
+          "no search results",
+        );
         await evaluate(
           `document.querySelector('button[aria-label="Clear search"]').click()`,
         );
@@ -226,6 +371,35 @@ try {
               `document.querySelector('input[type="search"]').value === ''`,
             ),
           "search cleared",
+        );
+        await waitFor(
+          () =>
+            evaluate(
+              `document.body.textContent.includes('The Northern Shore')`,
+            ),
+          "unfiltered results restored",
+        );
+        await evaluate(
+          `document.querySelector('input[type="search"]').focus()`,
+        );
+        await send("Input.dispatchKeyEvent", {
+          type: "keyDown",
+          key: "Tab",
+          code: "Tab",
+          windowsVirtualKeyCode: 9,
+        });
+        await send("Input.dispatchKeyEvent", {
+          type: "keyUp",
+          key: "Tab",
+          code: "Tab",
+          windowsVirtualKeyCode: 9,
+        });
+        await waitFor(
+          () =>
+            evaluate(
+              `document.activeElement?.getAttribute('aria-label') === 'Sort by' && document.activeElement.matches(':focus-visible')`,
+            ),
+          "keyboard focus on sort",
         );
         await evaluate(
           `Array.from(document.querySelectorAll('button')).find((button) => button.textContent.trim() === 'More filters').click()`,
@@ -254,6 +428,85 @@ try {
               `document.querySelector('input[aria-label="Author"]').value === ''`,
             ),
           "author filter cleared",
+        );
+        await evaluate(`Array.from(document.querySelectorAll('[role="dialog"] button')).find((button) => button.textContent.trim() === 'Done').click()`);
+        await waitFor(() => evaluate(`!document.querySelector('[role="dialog"]')`), "book filters closed");
+        await evaluate(
+          `(() => { const select = document.querySelector('select[aria-label="Order"]'); select.value = 'desc'; select.dispatchEvent(new Event('change', { bubbles: true })); })()`,
+        );
+        await waitFor(
+          () =>
+            evaluate(
+              `document.querySelector('select[aria-label="Order"]').value === 'desc'`,
+            ),
+          "sort direction changed",
+        );
+        await waitFor(
+          () =>
+            evaluate(
+              `document.body.textContent.indexOf('Stories from the Library, Volume 8') < document.body.textContent.indexOf('The Long Way Through')`,
+            ),
+          "sorted results",
+        );
+        await evaluate(
+          `document.querySelector('button[aria-label="List"]').click()`,
+        );
+        await waitFor(
+          () =>
+            evaluate(
+              `document.querySelector('button[aria-label="List"]').getAttribute('aria-pressed') === 'true'`,
+            ),
+          "list layout",
+        );
+        await evaluate(
+          "new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)))",
+        );
+        const listImage = await send("Page.captureScreenshot", {
+          format: "png",
+        });
+        await writeFile(
+          path.join(output, `list-${viewport.name}.png`),
+          Buffer.from(listImage.data, "base64"),
+        );
+        await evaluate(
+          `Array.from(document.querySelectorAll('button')).find((button) => button.textContent.trim() === 'Select').click()`,
+        );
+        await waitFor(
+          () =>
+            evaluate(
+              `!!Array.from(document.querySelectorAll('button[aria-pressed="false"]')).find((button) => button.textContent.includes('The Long Way'))`,
+            ),
+          "selection mode",
+        );
+        await evaluate(
+          `Array.from(document.querySelectorAll('button[aria-pressed="false"]')).find((button) => button.textContent.includes('The Long Way')).click()`,
+        );
+        await waitFor(
+          () =>
+            evaluate(
+              `!!document.querySelector('[aria-label="Selection actions"]')`,
+            ),
+          "selection actions",
+        );
+        await evaluate(
+          "new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)))",
+        );
+        const selectionImage = await send("Page.captureScreenshot", {
+          format: "png",
+        });
+        await writeFile(
+          path.join(output, `selection-${viewport.name}.png`),
+          Buffer.from(selectionImage.data, "base64"),
+        );
+        await evaluate(
+          `Array.from(document.querySelectorAll('button')).find((button) => button.textContent.trim() === 'Cancel selection').click()`,
+        );
+        await waitFor(
+          () =>
+            evaluate(
+              `!document.querySelector('[aria-label="Selection actions"]')`,
+            ),
+          "selection cancelled",
         );
       }
     }

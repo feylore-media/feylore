@@ -83,7 +83,7 @@ export function MoviesBrowsePage({
 
       {loading ? (
         <MovieGridSkeleton />
-      ) : movies.length === 0 ? (
+      ) : error && movies.length === 0 ? null : movies.length === 0 ? (
         <div className={styles.emptyInline}>
           <h2 className={styles.emptyInlineTitle}>
             {showEmptyLibrary ? t("noMovies") : t("noResults")}

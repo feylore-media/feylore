@@ -5,8 +5,9 @@ import { useTranslation } from "react-i18next";
 import { api } from "../../api";
 import { useTvShowDetail } from "../../../hooks/tv/useTvShowDetail";
 import { TvCover } from "../../../components/tv/TvCover";
-import { Button } from "../../../components/primitives";
+import { Button, ButtonLink } from "../../../components/primitives";
 import { ErrorState, LoadingState } from "../../../components/states";
+import { WorkIdentity } from "../../../components/work-detail/WorkIdentity";
 import {
   tvEpisodePath,
   tvSeasonPath,
@@ -63,11 +64,7 @@ export function TvShowPage() {
     <div>
       <NavBackLink to="/tv/browse">{t("backToLibrary")}</NavBackLink>
 
-      <div className={styles.detailHero}>
-        <div className={styles.detailHeroCover}>
-          <TvCover coverFileId={show.coverFileId} title={show.title} />
-        </div>
-        <div className={styles.detailInfo}>
+      <WorkIdentity className={styles.detailHero} artworkClassName={styles.detailHeroCover} bodyClassName={styles.detailInfo} artwork={<TvCover coverFileId={show.coverFileId} title={show.title} />}>
           <h1 className={styles.detailTitle}>{show.title}</h1>
           {show.subtitle && (
             <p className={styles.detailSubtitle}>{show.subtitle}</p>
@@ -92,24 +89,22 @@ export function TvShowPage() {
           )}
           <div className={styles.detailActions}>
             {continueEp && (
-              <Link
+              <ButtonLink
                 to={tvEpisodePath(
                   show.slug,
                   continueEp.seasonNumber,
                   continueEp.episodeNumber,
                 )}
+                variant="primary"
               >
-                <Button type="button" variant="primary">
-                  {t("continueWatching")}
-                </Button>
-              </Link>
+                {t("continueWatching")}
+              </ButtonLink>
             )}
             <Button type="button" onClick={() => void toggleFavorite()}>
               {show.userState.favorite ? t("unfavorite") : t("favorite")}
             </Button>
           </div>
-        </div>
-      </div>
+      </WorkIdentity>
 
       {show.description ? (
         <section className={styles.detailSection}>

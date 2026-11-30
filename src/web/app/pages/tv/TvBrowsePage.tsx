@@ -1,8 +1,10 @@
 import { useTranslation } from "react-i18next";
+import { useState } from "react";
 import { useTvShows } from "../../../hooks/tv/useTvShows";
 import { ShowCard } from "../../../components/tv/ShowCard";
 import { ShowGrid, ShowGridSkeleton } from "../../../components/tv/ShowGrid";
-import { Button } from "../../../components/primitives";
+import { Button, Input, SearchField, Select } from "../../../components/primitives";
+import { LibraryFilters, LibrarySearch, LibraryToolbar } from "../../../components/ui/LibraryToolbar";
 import styles from "../../../components/tv/tv.module.css";
 
 interface TvBrowsePageProps {
@@ -19,6 +21,7 @@ export function TvBrowsePage({
   lockView = false,
 }: TvBrowsePageProps) {
   const { t } = useTranslation("tv");
+  const [filtersOpen, setFiltersOpen] = useState(false);
 
   const {
     shows,
@@ -61,15 +64,9 @@ export function TvBrowsePage({
     <div>
       <h1 className={styles.pageTitle}>{t(pageTitleKey)}</h1>
 
-      <div className={styles.filterBar}>
-        <input
-          className={styles.filterInput}
-          placeholder={t("searchPlaceholder")}
-          value={rawQ}
-          onChange={(e) => setSearchInput(e.target.value)}
-          aria-label={t("searchPlaceholder")}
-        />
-        <select
+      <LibraryToolbar>
+        <LibrarySearch><SearchField value={rawQ} onChange={setSearchInput} label={t("searchPlaceholder")} clearLabel={t("clearSearch")} /></LibrarySearch>
+        <Select
           className={styles.filterInput}
           value={filters.sort ?? "title"}
           onChange={(e) =>
@@ -83,8 +80,8 @@ export function TvBrowsePage({
           <option value="addedAt">{t("sortAdded")}</option>
           <option value="updatedAt">{t("sortUpdated")}</option>
           <option value="premiereDate">{t("sortPremiere")}</option>
-        </select>
-        <select
+        </Select>
+        <Select
           className={styles.filterInput}
           value={filters.order ?? "asc"}
           onChange={(e) =>
@@ -96,12 +93,13 @@ export function TvBrowsePage({
         >
           <option value="asc">{t("orderAsc")}</option>
           <option value="desc">{t("orderDesc")}</option>
-        </select>
-        <input
+        </Select>
+        <LibraryFilters open={filtersOpen} onOpenChange={setFiltersOpen} label={t("filters")} description={t("filtersImmediate")} clearLabel={t("clearFilters")} doneLabel={t("filtersDone")} activeCount={[filters.genre, filters.favorite === true, filters.view === "continue" && !lockView].filter(Boolean).length} onClear={clearFilters}>
+        <Input
           className={styles.filterInput}
           placeholder={t("filterGenre")}
           value={filters.genre ?? ""}
-          onChange={(e) => setFilter({ genre: e.target.value || undefined })}
+          onChange={(e) => setFilter({ genre: e.target.value })}
           aria-label={t("filterGenre")}
         />
         <label>
@@ -110,14 +108,14 @@ export function TvBrowsePage({
             checked={filters.favorite === true}
             onChange={(e) =>
               setFilter({
-                favorite: e.target.checked ? true : undefined,
+                favorite: e.target.checked,
               })
             }
           />{" "}
           {t("favoritesOnly")}
         </label>
         {!lockView && (
-          <select
+          <Select
             className={styles.filterInput}
             value={filters.view ?? "all"}
             onChange={(e) =>
@@ -129,18 +127,10 @@ export function TvBrowsePage({
           >
             <option value="all">{t("watchStateAll")}</option>
             <option value="continue">{t("watchStateInProgress")}</option>
-          </select>
+          </Select>
         )}
-        {hasActiveFilters && (
-          <button
-            type="button"
-            className={styles.expandBtn}
-            onClick={clearFilters}
-          >
-            {t("clearFilters")}
-          </button>
-        )}
-      </div>
+        </LibraryFilters>
+      </LibraryToolbar>
 
       {error && (
         <div className={styles.errorBanner} role="alert">
@@ -153,7 +143,7 @@ export function TvBrowsePage({
 
       {loading ? (
         <ShowGridSkeleton />
-      ) : shows.length === 0 ? (
+      ) : error && shows.length === 0 ? null : shows.length === 0 ? (
         <div className={styles.emptyInline}>
           <h2 className={styles.emptyInlineTitle}>
             {showEmptyLibrary ? t("noShows") : t("noResults")}

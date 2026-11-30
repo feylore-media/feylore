@@ -2,7 +2,8 @@ import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { api } from "../../app/api";
 import type { AudiobooksQueryFilters } from "../../hooks/audiobooks/useAudiobooksQuery";
-import { Button } from "../primitives";
+import { Input, SearchField, Select } from "../primitives";
+import { LibraryFilters, LibraryLayoutControl, LibrarySearch, LibraryToolbar } from "../ui/LibraryToolbar";
 import styles from "./audiobooks.module.css";
 
 interface SeriesOption {
@@ -34,25 +35,25 @@ export function AudiobooksFilterBar({
   const { t } = useTranslation("audiobooks");
   const [moreOpen, setMoreOpen] = useState(false);
   const [seriesList, setSeriesList] = useState<SeriesOption[]>([]);
+  const activeFilterCount = [filters.author, filters.narrator, filters.series, filters.genre, filters.favorite === true, filters.view === "continue" && !lockView].filter(Boolean).length;
 
   useEffect(() => {
     if (moreOpen) {
-      void api<{ data: SeriesOption[] }>("/audiobooks/series").then((r) =>
-        setSeriesList(r.data),
-      );
+      void api<{ data: SeriesOption[] }>("/audiobooks/series")
+        .then((r) => setSeriesList(r.data))
+        .catch(() => setSeriesList([]));
     }
   }, [moreOpen]);
 
   return (
-    <div className={styles.filterBar}>
-      <input
-        className={styles.filterInput}
-        placeholder={t("searchPlaceholder")}
+    <LibraryToolbar>
+      <LibrarySearch><SearchField
         value={rawQ}
-        onChange={(e) => onSearchChange(e.target.value)}
-        aria-label={t("searchPlaceholder")}
-      />
-      <select
+        onChange={onSearchChange}
+        label={t("searchPlaceholder")}
+        clearLabel={t("clearSearch")}
+      /></LibrarySearch>
+      <Select
         className={styles.filterInput}
         value={filters.sort ?? "title"}
         onChange={(e) =>
@@ -66,8 +67,8 @@ export function AudiobooksFilterBar({
         <option value="author">{t("sortAuthor")}</option>
         <option value="addedAt">{t("sortAdded")}</option>
         <option value="updatedAt">{t("sortUpdated")}</option>
-      </select>
-      <select
+      </Select>
+      <Select
         className={styles.filterInput}
         value={filters.order ?? "asc"}
         onChange={(e) =>
@@ -79,47 +80,32 @@ export function AudiobooksFilterBar({
       >
         <option value="asc">{t("orderAsc")}</option>
         <option value="desc">{t("orderDesc")}</option>
-      </select>
-      <Button
-        type="button"
-        onClick={() => onLayoutChange(layout === "grid" ? "list" : "grid")}
-      >
-        {layout === "grid" ? t("listView") : t("gridView")}
-      </Button>
-      <button
-        type="button"
-        className={styles.filterToggle}
-        onClick={() => setMoreOpen((o) => !o)}
-        aria-expanded={moreOpen}
-      >
-        {moreOpen ? t("fewerFilters") : t("moreFilters")}
-      </button>
-      {moreOpen && (
-        <div className={styles.filterMore}>
-          <input
+      </Select>
+      <LibraryLayoutControl
+        value={layout}
+        onChange={onLayoutChange}
+        gridLabel={t("gridView")}
+        listLabel={t("listView")}
+      />
+      <LibraryFilters open={moreOpen} onOpenChange={setMoreOpen} label={t("moreFilters")} description={t("filtersImmediate")} clearLabel={t("clearFilters")} doneLabel={t("filtersDone")} activeCount={activeFilterCount} onClear={onClearFilters}>
+          <Input
             className={styles.filterInput}
             placeholder={t("filterAuthor")}
             value={filters.author ?? ""}
-            onChange={(e) =>
-              onFilterChange({ author: e.target.value || undefined })
-            }
+            onChange={(e) => onFilterChange({ author: e.target.value })}
             aria-label={t("filterAuthor")}
           />
-          <input
+          <Input
             className={styles.filterInput}
             placeholder={t("filterNarrator")}
             value={filters.narrator ?? ""}
-            onChange={(e) =>
-              onFilterChange({ narrator: e.target.value || undefined })
-            }
+            onChange={(e) => onFilterChange({ narrator: e.target.value })}
             aria-label={t("filterNarrator")}
           />
-          <select
+          <Select
             className={styles.filterInput}
             value={filters.series ?? ""}
-            onChange={(e) =>
-              onFilterChange({ series: e.target.value || undefined })
-            }
+            onChange={(e) => onFilterChange({ series: e.target.value })}
             aria-label={t("filterSeries")}
           >
             <option value="">{t("filterSeriesAny")}</option>
@@ -128,14 +114,12 @@ export function AudiobooksFilterBar({
                 {s.name}
               </option>
             ))}
-          </select>
-          <input
+          </Select>
+          <Input
             className={styles.filterInput}
             placeholder={t("filterGenre")}
             value={filters.genre ?? ""}
-            onChange={(e) =>
-              onFilterChange({ genre: e.target.value || undefined })
-            }
+            onChange={(e) => onFilterChange({ genre: e.target.value })}
             aria-label={t("filterGenre")}
           />
           <label>
@@ -144,14 +128,14 @@ export function AudiobooksFilterBar({
               checked={filters.favorite === true}
               onChange={(e) =>
                 onFilterChange({
-                  favorite: e.target.checked ? true : undefined,
+                  favorite: e.target.checked,
                 })
               }
             />{" "}
             {t("favoritesOnly")}
           </label>
           {!lockView && (
-            <select
+            <Select
               className={styles.filterInput}
               value={filters.view ?? "all"}
               onChange={(e) =>
@@ -163,13 +147,9 @@ export function AudiobooksFilterBar({
             >
               <option value="all">{t("listeningStateAll")}</option>
               <option value="continue">{t("listeningStateInProgress")}</option>
-            </select>
+            </Select>
           )}
-          <Button type="button" onClick={onClearFilters}>
-            {t("clearFilters")}
-          </Button>
-        </div>
-      )}
-    </div>
+      </LibraryFilters>
+    </LibraryToolbar>
   );
 }

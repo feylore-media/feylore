@@ -285,8 +285,8 @@ export function MovieDetailPage() {
             <p className={styles.detailMeta}>{movie.genres.join(", ")}</p>
           )}
           {progressPct != null && (
-            <p className={styles.detailMeta}>
-              {t("progressPercent", { percent: progressPct })}
+            <div className={styles.detailMeta}>
+              <span>{t("progressPercent", { percent: progressPct })}</span>
               <div
                 className={styles.progressBar}
                 style={{ marginTop: "var(--space-2)", position: "static" }}
@@ -296,7 +296,7 @@ export function MovieDetailPage() {
                   style={{ width: `${progressPct}%` }}
                 />
               </div>
-            </p>
+            </div>
           )}
           <div className={styles.detailActions}>
             {primaryRepresentationId && (

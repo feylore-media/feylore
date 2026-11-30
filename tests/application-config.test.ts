@@ -85,6 +85,7 @@ describe("ApplicationConfigService", () => {
       displayName: "My Library",
       defaultLocale: "fr",
       defaultTheme: "light",
+      defaultThemeId: "feylore:default",
       logoUrl: null,
       faviconUrl: null,
       profiles: { customCssEnabled: false },

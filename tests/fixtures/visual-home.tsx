@@ -4,8 +4,17 @@ import { MemoryRouter, Route, Routes } from "react-router";
 import type { HomeResponse } from "../../src/shared/home";
 import { HomePage } from "../../src/web/app/pages/HomePage";
 import { BooksBrowsePage } from "../../src/web/app/pages/books/BooksBrowsePage";
+import { BookDetailLayout } from "../../src/web/app/pages/books/detail/BookDetailLayout";
+import { BookOverviewPage } from "../../src/web/app/pages/books/detail/BookOverviewPage";
+import { AudiobooksBrowsePage } from "../../src/web/app/pages/audiobooks/AudiobooksBrowsePage";
+import { MoviesBrowsePage } from "../../src/web/app/pages/movies/MoviesBrowsePage";
+import { TvBrowsePage } from "../../src/web/app/pages/tv/TvBrowsePage";
+import { TvShowPage } from "../../src/web/app/pages/tv/TvShowPage";
+import { MovieDetailPage } from "../../src/web/app/pages/movies/MovieDetailPage";
+import { AudiobookDetailPage } from "../../src/web/app/pages/audiobooks/AudiobookDetailPage";
 import { AppShell } from "../../src/web/app/shell";
 import { AuthProvider } from "../../src/web/app/auth-context";
+import { ShelfDnDProvider } from "../../src/web/components/shelves/ShelfDnDProvider";
 import "../../src/web/i18n";
 import "../../src/web/styles/tokens.css";
 import "../../src/web/styles/themes/feylore.css";
@@ -93,6 +102,18 @@ const books = [
     coverFileId: null,
   },
 ];
+const browsingBooks = [
+  ...books,
+  ...Array.from({ length: 8 }, (_, index) => ({
+    ...book,
+    id: `browse-book-${index + 1}`,
+    slug: `browse-book-${index + 1}`,
+    title: `Stories from the Library, Volume ${index + 1}`,
+    coverFileId: index === 6 ? null : `cover-${(index % 7) + 1}`,
+    authors: index === 7 ? [] : ["Alex Reader"],
+    progress: index % 2 === 0 ? null : book.progress,
+  })),
+];
 const audiobooks = [
   audiobook,
   {
@@ -115,6 +136,18 @@ const movies = [
 ];
 const empty = new URLSearchParams(location.search).has("empty");
 const showBooks = new URLSearchParams(location.search).get("page") === "books";
+const showDetail =
+  new URLSearchParams(location.search).get("page") === "detail";
+const showAudiobooks =
+  new URLSearchParams(location.search).get("page") === "audiobooks";
+const showMovies = new URLSearchParams(location.search).get("page") === "movies";
+const showTv = new URLSearchParams(location.search).get("page") === "tv";
+const showTvDetail = new URLSearchParams(location.search).get("page") === "tv-detail";
+const showMovieDetail = new URLSearchParams(location.search).get("page") === "movie-detail";
+const showAudioDetail = new URLSearchParams(location.search).get("page") === "audio-detail";
+const writeAccess = new URLSearchParams(location.search).has("write");
+const failBooks = new URLSearchParams(location.search).has("error");
+const pendingBooks = new URLSearchParams(location.search).has("pending");
 const appearance = new URLSearchParams(location.search).get("appearance");
 if (appearance === "light") document.documentElement.dataset.theme = "light";
 applyVisualTheme(
@@ -157,10 +190,109 @@ window.fetch = async (input) => {
   if (url.startsWith("/api/v1/")) {
     let response: unknown;
     if (url === "/api/v1/home") response = { data };
+    else if (url === "/api/v1/books/visual-book")
+      response = {
+        data: {
+          ...book,
+          subtitle: "A story of journeys and belonging",
+          description:
+            "An archivist follows a trail of letters through a quiet library and discovers the stories connecting a community.",
+          authors: [
+            {
+              id: "author-1",
+              name: "Alex Reader",
+              sortOrder: 0,
+              peopleId: null,
+              peopleSlug: null,
+            },
+          ],
+          genres: ["Fiction"],
+          series: { id: "series-1", name: "Library Stories", position: 1 },
+          expressions: [],
+          manifestations: [],
+          representations: [],
+          relationships: [],
+          userState: {
+            favorite: false,
+            rating: null,
+            progress: book.progress,
+            progressRepresentationId: null,
+          },
+          overrides: {},
+          physicalHolding: null,
+          metadataFields: [],
+          customFields: [],
+          seriesBooks: [],
+          journalSummary: {
+            bookmarkCount: 0,
+            annotationCount: 0,
+            journalEntryCount: 0,
+            recent: [],
+          },
+          readingState: {
+            progress: book.progress,
+            progressRepresentationId: null,
+            progressUpdatedAt: null,
+            activeRepresentationLabel: "EPUB",
+            finished: false,
+            started: true,
+            canContinueInReader: true,
+            readerTargetRepresentationId: null,
+          },
+        },
+      };
+    else if (url === "/api/v1/books/visual-book/shelves")
+      response = { data: [] };
+    else if (url === "/api/v1/books/visual-book/metadata/fetch")
+      response = { data: { jobId: null } };
+    else if (url === "/api/v1/books/visual-book/review")
+      response = { data: { review: null } };
+    else if (url === "/api/v1/books/visual-book/review/config")
+      response = { data: {} };
+    else if (url.startsWith("/api/v1/books/visual-book/history"))
+      response = { data: [], page: { nextCursor: null } };
     else if (url === "/api/v1/books/series") response = { data: [] };
-    else if (url.startsWith("/api/v1/books?"))
-      response = { data: empty ? [] : books, page: { nextCursor: null } };
-    else if (url === "/api/v1/upcoming")
+    else if (url === "/api/v1/audiobooks/series") response = { data: [] };
+    else if (url.startsWith("/api/v1/audiobooks?"))
+      response = { data: empty ? [] : audiobooks, page: { nextCursor: null } };
+    else if (url === "/api/v1/audiobooks/visual-audio") response = { data: { ...audiobook, authors: [{ id: "author", name: "Morgan Author", peopleSlug: null }], narrators: [{ id: "narrator", name: "Taylor Narrator", peopleSlug: null }], expressions: [], manifestations: [], representations: [], relationships: [], userState: { favorite: false, rating: null, progress: audiobook.progress, progressRepresentationId: null }, overrides: {} } };
+    else if (url.startsWith("/api/v1/movies?")) response = { data: empty ? [] : movies, page: { nextCursor: null } };
+    else if (url === "/api/v1/movies/visual-movie") response = { data: { ...movie, credits: [], collections: [], representations: [], userState: { favorite: false, rating: null, progress: movie.progress, progressRepresentationId: null }, overrides: {} } };
+    else if (url === "/api/v1/downloads") response = { data: [] };
+    else if (url.startsWith("/api/v1/tv/shows?")) response = { data: empty ? [] : [{ ...movie, id: "show-1", slug: "show-1", title: "A Quiet Series", premiereDate: "2024", episodeCount: 8, continueEpisode: null }], page: { nextCursor: null } };
+    else if (url === "/api/v1/tv/shows/show-1") response = { data: { ...movie, id: "show-1", slug: "show-1", title: "A Quiet Series", premiereDate: "2024", genres: ["Drama"], credits: [], seasons: [], seasonProgress: [], continueEpisode: null, userState: { favorite: false, rating: null }, overrides: {} } };
+    else if (url.startsWith("/api/v1/shelves?"))
+      response = { data: [{ id: "fixture-shelf", name: "Fixture shelf" }] };
+    else if (url === "/api/v1/shelves/fixture-shelf/items") {
+      Object.assign(window, { fixtureDropCompleted: true });
+      response = { data: {} };
+    } else if (url.startsWith("/api/v1/books?")) {
+      if (pendingBooks) return new Promise<Response>(() => {});
+      if (failBooks)
+        return new Response(
+          JSON.stringify({ error: { message: "Fixture failure" } }),
+          { status: 503, headers: { "Content-Type": "application/json" } },
+        );
+      const params = new URL(url, location.origin).searchParams;
+      const query = (params.get("q") ?? "").toLowerCase();
+      const author = (params.get("author") ?? "").toLowerCase();
+      const matches = browsingBooks.filter(
+        (item) =>
+          item.title.toLowerCase().includes(query) &&
+          item.authors.some((name) => name.toLowerCase().includes(author)),
+      );
+      if (!author) {
+        for (const item of browsingBooks) {
+          if (
+            item.authors.length === 0 &&
+            item.title.toLowerCase().includes(query)
+          )
+            matches.push(item);
+        }
+      }
+      if (params.get("order") === "desc") matches.reverse();
+      response = { data: empty ? [] : matches, page: { nextCursor: null } };
+    } else if (url === "/api/v1/upcoming")
       response = {
         data: empty
           ? []
@@ -181,7 +313,7 @@ window.fetch = async (input) => {
             username: "reader",
             displayName: "Reader",
             email: "reader@example.invalid",
-            permissions: [],
+            permissions: writeAccess ? ["books.write"] : [],
             roleNames: [],
           },
         },
@@ -199,14 +331,38 @@ window.fetch = async (input) => {
 };
 
 createRoot(document.getElementById("root")!).render(
-  <MemoryRouter initialEntries={[showBooks ? "/books/library" : "/"]}>
+  <MemoryRouter
+    initialEntries={[
+      showDetail
+        ? "/books/visual-book"
+        : showBooks
+          ? "/books/library"
+          : showAudiobooks
+            ? "/audiobooks/library"
+            : showMovies ? "/movies/library" : showTv ? "/tv/library" : showTvDetail ? "/tv/shows/show-1" : showMovieDetail ? "/movies/visual-movie" : showAudioDetail ? "/audiobooks/visual-audio" : "/",
+    ]}
+  >
     <AuthProvider>
-      <Routes>
-        <Route element={<AppShell />}>
-          <Route path="/books/library" element={<BooksBrowsePage />} />
-          <Route path="/" element={<HomePage />} />
-        </Route>
-      </Routes>
+      <ShelfDnDProvider>
+        <Routes>
+          <Route element={<AppShell />}>
+            <Route path="/books/library" element={<BooksBrowsePage />} />
+            <Route path="/movies/library" element={<MoviesBrowsePage />} />
+            <Route path="/tv/library" element={<TvBrowsePage />} />
+            <Route path="/tv/shows/:slug" element={<TvShowPage />} />
+            <Route path="/movies/:slug" element={<MovieDetailPage />} />
+            <Route path="/audiobooks/:slug" element={<AudiobookDetailPage />} />
+            <Route
+              path="/audiobooks/library"
+              element={<AudiobooksBrowsePage />}
+            />
+            <Route path="/books/:slug" element={<BookDetailLayout />}>
+              <Route index element={<BookOverviewPage />} />
+            </Route>
+            <Route path="/" element={<HomePage />} />
+          </Route>
+        </Routes>
+      </ShelfDnDProvider>
     </AuthProvider>
   </MemoryRouter>,
 );

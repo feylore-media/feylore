@@ -3,6 +3,7 @@ import { useTranslation } from "react-i18next";
 import { api } from "../../app/api";
 import type { BooksQueryFilters } from "../../hooks/books/useBooksQuery";
 import { Button, Input, SearchField, Select } from "../primitives";
+import { LibraryFilters, LibraryLayoutControl, LibrarySearch, LibraryToolbar } from "../ui/LibraryToolbar";
 import styles from "./books.module.css";
 
 interface SeriesOption {
@@ -38,6 +39,13 @@ export function BooksFilterBar({
   const { t } = useTranslation("books");
   const [moreOpen, setMoreOpen] = useState(false);
   const [seriesList, setSeriesList] = useState<SeriesOption[]>([]);
+  const activeFilterCount = [
+    filters.author,
+    filters.series,
+    filters.genre,
+    filters.favorite === true,
+    filters.view === "continue" && !lockView,
+  ].filter(Boolean).length;
 
   useEffect(() => {
     if (moreOpen) {
@@ -48,13 +56,13 @@ export function BooksFilterBar({
   }, [moreOpen]);
 
   return (
-    <div className={styles.filterBar}>
-      <SearchField
+    <LibraryToolbar>
+      <LibrarySearch><SearchField
         value={rawQ}
         onChange={onSearchChange}
         label={t("searchPlaceholder")}
         clearLabel={t("clearSearch")}
-      />
+      /></LibrarySearch>
       <div className={styles.filterSortGroup}>
         <Select
           className={styles.filterInput}
@@ -84,25 +92,16 @@ export function BooksFilterBar({
           <option value="desc">{t("orderDesc")}</option>
         </Select>
       </div>
-      <Button
-        type="button"
-        onClick={() => onLayoutChange(layout === "grid" ? "list" : "grid")}
-      >
-        {layout === "grid" ? t("listView") : t("gridView")}
-      </Button>
+      <LibraryLayoutControl
+        value={layout}
+        onChange={onLayoutChange}
+        gridLabel={t("gridView")}
+        listLabel={t("listView")}
+      />
       <Button type="button" onClick={onToggleSelectionMode}>
         {selectionMode ? t("cancelSelection") : t("selectMode")}
       </Button>
-      <button
-        type="button"
-        className={styles.filterToggle}
-        onClick={() => setMoreOpen((o) => !o)}
-        aria-expanded={moreOpen}
-      >
-        {moreOpen ? t("fewerFilters") : t("moreFilters")}
-      </button>
-      {moreOpen && (
-        <div className={styles.filterMore}>
+      <LibraryFilters open={moreOpen} onOpenChange={setMoreOpen} label={t("moreFilters")} description={t("filtersImmediate")} clearLabel={t("clearFilters")} doneLabel={t("filtersDone")} activeCount={activeFilterCount} onClear={onClearFilters}>
           <Input
             className={styles.filterInput}
             placeholder={t("filterAuthor")}
@@ -157,11 +156,7 @@ export function BooksFilterBar({
               <option value="continue">{t("readingStateInProgress")}</option>
             </Select>
           )}
-          <Button type="button" onClick={onClearFilters}>
-            {t("clearFilters")}
-          </Button>
-        </div>
-      )}
-    </div>
+      </LibraryFilters>
+    </LibraryToolbar>
   );
 }

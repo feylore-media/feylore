@@ -1,0 +1,31 @@
+.toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-3);
+  padding-block-end: var(--space-3);
+  margin-block-end: var(--space-4);
+  border-bottom: 1px solid var(--color-divider);
+}
+.layout {
+  display: inline-flex;
+  gap: var(--space-1);
+}
+.layout button {
+  min-width: 2.5rem;
+  padding-inline: var(--space-2);
+}
+.layout button[aria-pressed="true"] {
+  background: var(--color-accent-subtle);
+  border-color: var(--color-accent);
+  color: var(--color-text);
+}
+
+.search { flex: 1 1 14rem; min-width: 0; }
+.filters { display: grid; gap: var(--space-3); }
+.filters input:not([type="checkbox"]), .filters select { width: 100%; }
+
+@media (max-width: 640px) {
+  .toolbar { gap: var(--space-2); }
+  .search { flex-basis: 100%; }
+}

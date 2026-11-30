@@ -77,11 +77,16 @@ Implementation milestones and the approved design reconciliation are recorded in
 - [x] Document the initial cross-frontend component and CSS inventory, reconciliation alternatives, and UI 1.0.1–1.0.9 roadmap.
 - [x] Approve design direction and reconcile DESIGN-SYSTEM.md, including the multi-theme architectural direction.
 - [ ] Confirm inventory migration priorities and resolve the detailed theme contract decisions for implementation.
-- [ ] Complete theme persistence validation in a browser across reloads and devices, versioned token validation and third-party diagnostics. User and instance identities now persist using existing settings storage; no schema migration was needed.
+- [ ] Complete theme persistence validation across devices and measure startup flashing; authenticated browser checks cover reload, new session, instance default, user override, system/light appearance and unavailable cached identity. Versioned token validation and third-party diagnostics remain incomplete.
 - [ ] Continue Home and shell refinement, shared media and form primitives, preview coverage, accessibility and cross-theme interaction testing; the initial slice is not complete.
 - [ ] Complete safe local asset slots and theme-aware branding; verify all theme selection and fallback paths in the application.
 - [x] Capture isolated Books browsing references before the initial toolbar migration.
+- [x] Capture Book detail before the initial shared identity composition change; capture desktop and mobile after in three appearances.
+- [ ] Continue Book detail migration and validate tabs, reader actions, journal and metadata interactions; the initial composition is not a complete detail migration.
+- [ ] Continue Audiobooks browsing migration beyond the initial shared toolbar, with domain-specific states and accessibility checks.
+- [ ] Add an efficient library API contract for collection and filtered-result totals; do not load every record to compute counts.
 - [ ] Complete Books browsing migration across filters, views, selection, loading and responsive states; the first shared input/select migration is partial.
+- [ ] Replace the Books browsing drag handles without losing drag-to-shelf behavior; a handle-free prototype reached the drop target but did not complete the drop in the browser fixture, so the existing handle was retained pending investigation.
 - [x] Capture a minimum viable isolated shell and Home reference with populated and empty states at desktop and mobile sizes.
 - [ ] Capture browsing, details, settings, administration and interaction states as those interfaces are migrated.
 

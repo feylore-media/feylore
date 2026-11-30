@@ -88,9 +88,27 @@ export function BooksBrowsePage({
     !defaultFavorite;
 
   return (
-    <div>
+    <div
+      className={
+        selectionMode && selected.size > 0
+          ? styles.browseWithSelection
+          : undefined
+      }
+    >
       <h1 className={styles.pageTitle}>
         {t(TITLE_KEYS[pageTitleKey as keyof typeof TITLE_KEYS] ?? pageTitleKey)}
+        {!loading &&
+          !error &&
+          !hasActiveFilters &&
+          !rawQ &&
+          filters.view === "all" &&
+          defaultView === "all" &&
+          !defaultFavorite &&
+          nextCursor === null && (
+            <span className={styles.pageCount}>
+              {t("bookCount", { count: books.length })}
+            </span>
+          )}
       </h1>
 
       <BooksFilterBar
