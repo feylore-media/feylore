@@ -1,20 +1,22 @@
-# Feylore — Development Backlog
+# Feylore — V1 Development Backlog
 
-**Last updated:** 2026-11-29  
-**Current development version:** 0.1.2  
-**Product authority:** [V1-SCOPE.md](./V1-SCOPE.md)  
-**Design authority:** [DESIGN-SYSTEM.md](./DESIGN-SYSTEM.md)
+**Updated:** 2026-11-30  
+**Development version:** 0.1.2 (last reported)  
+**Product authority:** [V1-SCOPE.md](./V1-SCOPE.md) · **Design:** [DESIGN-SYSTEM.md](./DESIGN-SYSTEM.md)  
+**Future:** [todo_v2.md](./todo_v2.md) · **Technical deferrals:** [deffered_scopes.md](./deffered_scopes.md)
 
-This is an active backlog, not a changelog or a specification. Completed implementation details belong in feature documentation, release notes and Git history. The original implementation-pass tracker is retained in [todo-implementation-history.md](./todo-implementation-history.md).
+V1 is not yet a working end-to-end product. Reader implementation is outstanding. This backlog combines implementation, defect repair and acceptance verification; unchecked does not mean absent code. Existing checked tasks below are historical reported completions, not fresh verification. No release dates are assigned. Reconcile with the repository and feature specifications before implementation.
 
-- Unchecked items represent remaining work or verification, not necessarily absent infrastructure.
-- Current release priorities take precedence over the historical implementation sequence.
-- Later work is not authorized merely because it appears here. Confirm scope before implementation.
-- Proposed changes that conflict with V1-SCOPE require an explicit product decision and corresponding documentation update.
+## 1. Release priorities
 
-## 1. Current development — 0.1.2
+- [ ] Establish a real Books vertical slice: install → import or catalog physical book → browse/search → open EPUB → read → resume → history.
+- [ ] Complete shared pipeline, reader, account fixes and operational visibility before treating UI polish as release readiness.
+- [ ] Complete remaining media, organization, social and administration workflows; run production-style validation.
+- [ ] Resolve scope decisions recorded below and update V1-SCOPE.md before implementing disputed changes.
 
-### 1.1 Repository maintenance
+## 2. Existing active initiatives — 0.1.2
+
+### 2.1 Repository maintenance
 
 - [x] Adopt revised agent and design guidance; reconcile competing references.
 - [x] Reconcile active documentation references and distinguish implementation from verification.
@@ -24,7 +26,7 @@ This is an active backlog, not a changelog or a specification. Completed impleme
 - [x] Preserve mandatory release validation, multi-architecture distribution and installation assets in workflow definitions.
 - [x] Update draft release notes with implemented deployment, migration and demo seed work.
 
-### 1.2 Ingest 1.0 — shared pipeline and operational experience
+### 2.2 Ingest 1.0 — shared pipeline and operational experience
 
 Existing discovery, jobs, storage services and domain processors are foundations, not a completed ingest product. Treat this as a substantive feature pass. Inventory and reuse existing behavior before replacing it.
 
@@ -68,7 +70,7 @@ Existing discovery, jobs, storage services and domain processors are foundations
 
 **First-pass boundary:** prioritize a reliable shared lifecycle and end-to-end Books workflow. Extend other existing processors through the same contracts where feasible; do not claim full media coverage without verification. Full cross-domain format coverage remains V1 follow-up. No arbitrary executable pipeline plugins in this pass.
 
-### 1.3 UI 1.0 — shared interface foundation
+### 2.3 UI 1.0 — shared interface foundation
 
 Follow DESIGN-SYSTEM.md. Improve existing interfaces incrementally rather than replacing the entire frontend.
 
@@ -103,7 +105,7 @@ Implementation milestones and the approved design reconciliation are recorded in
 - [ ] Remove or migrate superseded CSS and components as each area moves to UI 1.0.
 - [ ] Consider a lightweight development-only component preview surface; avoid a new framework without demonstrated need.
 
-### 1.4 Themes and fonts 1.0
+### 2.4 Themes and fonts 1.0
 
 Native capabilities first; design extension contracts that can later support plugins. This expands the original V1 theme boundary and requires corresponding scope documentation.
 
@@ -122,7 +124,7 @@ Native capabilities first; design extension contracts that can later support plu
 
 First pass: declarative theme values, not arbitrary CSS/JavaScript execution, a marketplace or a full visual theme editor.
 
-### 1.5 Statistics widgets 1.0
+### 2.5 Statistics widgets 1.0
 
 Reuse the existing statistics fact store, aggregation services and visibility rules. Do not build a parallel analytics system.
 
@@ -138,7 +140,7 @@ Reuse the existing statistics fact store, aggregation services and visibility ru
 
 First pass: built-in widgets and bounded configuration, not a free-form dashboard builder or third-party executable widgets.
 
-### 1.6 Release readiness — when feature scope is complete
+### 2.6 Release readiness — when feature scope is complete
 
 - [ ] Resolve confirmed regressions and assess outstanding validation failures.
 - [ ] Run normal full CI with no exclusions.
@@ -146,7 +148,7 @@ First pass: built-in widgets and bounded configuration, not a free-form dashboar
 - [ ] Verify production distribution, security checks and installation documentation.
 - [ ] Finalize release notes and obtain explicit publication approval.
 
-## 2. Known defects and validation debt
+## 3. Known defects and validation debt
 
 The last reported 0.1.2 full-suite run was not green (884 passed, two failed, eight skipped following storage fixture setup failure). Focused storage and duplicate-ingest reruns passed; ingest pipeline failures remained. These are reported observations, not independently reproduced findings.
 
@@ -159,48 +161,114 @@ The last reported 0.1.2 full-suite run was not green (884 passed, two failed, ei
 
 Do not expand unrelated feature tasks into blanket defect remediation. Record new confirmed failures here and distinguish local environment failures from application regressions.
 
-## 3. Larger platform initiatives — sequencing to be decided
 
-### 3.1 Plugins and extension architecture
+## 4. Product completion checklist
 
-Plugins are a substantial platform initiative, not merely metadata provider configuration. Native ingest processors, themes and widgets should inform extension contracts before a general runtime is selected.
+### 4.1 Foundation, deployment and scale
 
-- [ ] Inventory existing registries, provider adapters, job handlers and extension points.
-- [ ] Define extension categories: metadata, ingest, conversion, integrations, themes, widgets and specialized shelf presentations; assess notifications and federation separately.
-- [ ] Distinguish declarative packages, trusted built-in extensions and executable third-party code.
-- [ ] Define manifest, identity, versioning, compatibility and capability contracts.
-- [ ] Design installation, enable/disable, configuration, update, rollback and removal lifecycle.
-- [ ] Design instance permissions, user consent where applicable, secret handling and auditability.
-- [ ] Define filesystem, network, database, job and user-data access boundaries.
-- [ ] Evaluate isolation, resource limits, failure containment and recovery.
-- [ ] Define safe frontend extension surfaces and prevent arbitrary UI code injection by default.
-- [ ] Decide packaging, distribution, trust and signing policy before external execution is supported.
-- [ ] Provide developer documentation and contract tests after the architecture is approved.
+- [ ] Verify clean production install, migrations, upgrades, backup/restore guidance, configuration and health checks.
+- [ ] Verify pg-boss durability, worker restart recovery, bounded concurrency, cancellation, retry and progress; use structured correlated logging without secrets.
+- [ ] Adopt or verify React Query and React Virtual for bounded fetching and large collections; measure rather than assume performance.
+- [ ] Create opt-in realistic demo seeds, approximately ten legally redistributable samples per supported file type/module; avoid unrealistic mount proliferation.
+- [ ] Build reproducible stress fixtures for 100k+ books and 100k+ music items, plus mixed ingest of 50k books and 1k movies; measure memory, query latency, queue throughput and recovery. Record dataset licensing and hardware.
+- [ ] Verify storage policies, scan versus ingest distinction, file authorization and representation-safe deletion.
 
-No marketplace, external runtime or arbitrary code execution is committed to 0.1.2. Plugin release allocation remains undecided.
+### 4.2 Identity, settings and navigation
 
-### 3.2 Library organization and specialized shelves
+- [ ] Fix account/profile save; verify validation, persistence and errors.
+- [ ] Complete login/logout, password change/recovery strategy, OIDC configuration and linking/unlinking, sessions/devices and role permissions.
+- [ ] Finish personal settings for account, appearance, playback, reading, downloads, privacy, language and notifications.
+- [ ] Implement profile avatar upload, crop, preview and safe storage; finish responsive profile presentation.
+- [ ] Fix People enablement/navigation and 404; verify module toggles across routes, search and permissions.
+- [ ] Create custom 404 and appropriate disabled-module, forbidden and unavailable states.
+- [ ] Disable Photos and TTRPG by default; retain opt-in V1 TTRPG support. Do not expose unfinished Photos as functional.
+- [ ] Review page-specific settings and distinguish personal preferences from instance configuration.
 
-- [ ] Resolve Audiobook and TTRPG presentation/persistence boundaries using existing specialized shelves (Universals/Universes terminology to be reconciled).
-- [ ] Define contextual metadata, custom ordering and specialized browse presentations without duplicating Works or files.
-- [ ] Preserve semantic relationships, Series ordering and independent representation deletion.
-- [ ] Review migration implications and existing domain behavior before changing identity models.
-- [ ] Complete TTRPG classification, system/publisher/edition metadata, resource sections and filtering.
-- [ ] Support campaign organization, assignment, ordering and resource views using existing library items.
-- [ ] Integrate campaign context with Clubs and evaluate TTRPG metadata sources.
+### 4.3 Books and physical library
 
-### 3.3 Clubs and federation
+- [ ] Verify book browsing, authors, series, editions, genres, artwork, identifiers, collections and metadata editing.
+- [ ] Complete Files & Editions: resolved bibliographic fields, technical file facts, custom metadata values and safe replace/remove representation actions.
+- [ ] Complete physical ownership as a V1 workflow: catalog without digital files, manual or ISBN-based identification, mark/remove ownership, identify edition, ownership filters and shelf rules; verify user isolation and deletion safety.
+- [ ] Implement multiple physical copies and detailed copy management in V1 using Work → Edition → Item; reconcile with existing WEM/Representation and physical_holdings without duplicating identities. Support unknown editions, condition, location, signed-copy attributes and notes; design edition-grouped physical/digital presentation, item CRUD, migration, ownership predicates and deletion safety. Review lending and barcode workflows separately.
+- [ ] Verify related audiobook enrichment in both directions and independent deletion.
+- [ ] Implement common import wizard for books and other supported domains; replace text-only Add Audiobook flow; support review, destination, duplicates and job status.
+- [ ] Verify supported formats, conversion policy, embedded metadata and sidecar behavior; do not equate ingest support with reader support.
 
-- [ ] Design opt-in federation for Clubs and social features, not media-file sharing.
-- [ ] Define instance, user and Club controls independently; enabling federation must not publish existing private content automatically.
-- [ ] Define remote domain allowlist/blocklist policy with wildcard handling.
-- [ ] Define private Club membership, remote moderation, reports, revocation and privacy boundaries.
-- [ ] Evaluate Hardcover Club API integration and future ActivityPub compatibility without committing to a protocol prematurely.
-- [ ] Resolve artwork exchange, remote identity and data-retention policies.
+### 4.4 Reader — implementation required
 
-Federation is proposed future work; protocol and release scope are not yet approved.
+- [ ] Inspect READER.md and existing code; identify reusable infrastructure, then implement actual EPUB reading rather than treating reader as verification-only.
+- [ ] Implement authorized file opening, reader navigation/TOC, pagination or scrolling, responsive controls and independent typography/preferences.
+- [ ] Implement representation-independent locators, Readium locator integration and EPUB CFI preservation where available; persist, restore and recover positions.
+- [ ] Implement bookmarks, highlights/annotations, explicit quote and Journal workflows; keep private content private and support explicit Club sharing.
+- [ ] Implement and verify EPUB Media Overlays and read-aloud against reader specification; integrate overlay generation with pipeline where supported.
+- [ ] Verify offline download/open/read/resume, reconnect and same-user cross-device progress; handle missing files and changed editions.
+- [ ] Test actual reading end to end on mobile and desktop; PDF/CBZ rendering remains V2 unless scope changes.
 
-## 4. Remaining V1 scope
+### 4.5 Shelves, relationships and discovery
+
+- [ ] Complete static and dynamic shelves, scope-aware membership, shared rules, drag/drop and bulk actions.
+- [ ] Implement shelf nesting with cycle prevention and basic ordering; save current filters/view as a shelf with explicit static/dynamic semantics.
+- [ ] Complete Universe shelves and specialized presentation, contextual metadata and custom ordering; reconcile Universals terminology.
+- [ ] Resolve Audiobook and TTRPG specialized-shelf boundaries before changing identity models; preserve canonical Works, Series and factual relationships.
+- [ ] Verify People credits, typed one-hop Related projections, visibility, bounded pagination and counts.
+- [ ] Implement global search, command palette, domain qualifiers including person:, ranking, filtering and permission-aware results.
+- [ ] Define full-text boundary (catalog metadata versus indexed publication contents), implement approved indexing with access filtering and deletion/reindex behavior; assess storage and scale.
+- [ ] Implement shelf cloning in V1: copy configuration, rules, presentation and ordering; copy static membership references without duplicating Works/files. Define nested-child cloning behavior and enforce destination permissions.
+
+### 4.6 Media domains and playback
+
+- [ ] Verify shared audio/video playback: play/pause, seek, queue, current item, history, progress/resume and mobile/background behavior.
+- [ ] Complete Audiobooks: narrators, series, metadata, artwork, search, ratings/favorites, listening history and offline playback; preserve independent identity and temporal position.
+- [ ] Complete Podcasts within audio: feeds, shows, episodes, subscriptions, metadata, artwork, playback, progress/history, downloads and offline use; verify feed safety.
+- [ ] Complete Music: artists, albums, tracks, playlists, queue, genres, identifiers, artwork, metadata, search/filter/sort, favorites, history and offline playback.
+- [ ] Complete Movies: cast/crew, collections, metadata, artwork, ratings/favorites, playback, history, downloads and search.
+- [ ] Complete TV: show/season/episode hierarchy, metadata, artwork, ratings/favorites, playback/progress, history, downloads and search.
+- [ ] Complete Live TV under TV: channels, metadata, discovery, live playback and supported EPG/schedules.
+- [ ] Complete TTRPG opt-in: classification, system/publisher/edition, resource sections, campaign assignment and ordering, Club context; PDF remains a format, not a domain.
+- [ ] Verify manual import and in-place scan per domain; resolve scope conflict over automated ingest coverage for Movies/TV/Music before claiming support.
+
+### 4.7 Home, activity, personal state and statistics
+
+- [ ] Complete personalized Home: continue reading/listening/watching, recently added/finished, favorites, recent activity and shortcuts; no fake recommendation data.
+- [ ] Implement user-scoped activity events and UI with privacy controls; separate personal consumption activity, ingest state and admin audit logs.
+- [ ] Verify per-user favorites, ratings, progress, completion, history, bookmarks and downloads across domains; metadata refresh must not overwrite them.
+- [ ] Fix Stats date picker and verify range filters, timezone boundaries and authoritative aggregation.
+- [ ] Complete Goals with domain metrics, finish/consume/progress, periods, shared rules and distinct counts; unknown sensitive metadata remains unknown.
+- [ ] Complete Achievement definitions/grants, idempotency, provenance, source privacy, recent profile display and achievement.earned event.
+- [ ] Complete standalone personal Journal and real quote entities or explicitly approve a narrower boundary.
+- [ ] Complete public/private profiles and basic sharing/rating visibility; verify viewer-aware stats and activity.
+
+### 4.8 Clubs, Calendar and notifications
+
+- [ ] Verify general, book, video/watch and TTRPG Club contexts, membership, invites, roles, settings, moderation and persistent discussion.
+- [ ] Complete Club Read occurrences/rereads, current read, schedules/check-ins, spoiler-safe anchors and explicit Journal/quote sharing.
+- [ ] Complete Selection Rounds: nominations, external candidates, immutable snapshots, voting periods, simple/ranked/random selection, auditable results and recoverable transitions.
+- [ ] Review Club Library label as Past Reads for book context; use domain-appropriate history labels and preserve queued/shared-work semantics where distinct.
+- [ ] Complete completed-read wrap-ups, member reading presence, derived Club stats and permission-gated defaults.
+- [ ] Verify watch/listen session launch within existing playback boundary; no advanced synchronized parties required.
+- [ ] Implement canonical Calendar/Upcoming for Club and other approved V1 events, including occurrence timing and visibility; wishlist/release tracking remains V2.
+- [ ] Implement basic notification infrastructure for V1 events, mentions/invites and preferences; verify privacy and deduplication.
+
+### 4.9 Administration and operations
+
+- [ ] Replace placeholder Dashboard, Status, Book Conversion, Integrations and Audit Log with working surfaces.
+- [ ] Review common Pipeline header for Operations and Conversion; expose ingest, scan, jobs, conversion, metadata, artwork/overlay and indexing with distinct semantics.
+- [ ] Provide page-specific admin settings, module-specific settings and permission-gated sections; review shared module capability/settings contract.
+- [ ] Verify user CRUD/disable/delete, roles, assignments, libraries, storage, ingest roots, scan/job controls and global configuration.
+- [ ] Complete metadata provider configuration, integration adapters, health, audit records, confirmations and bulk actions; no direct DB editing required.
+- [ ] Verify provenance, provider matching, canonical overrides, refresh, artwork and domain-specific metadata coverage; resolve deferred write-back and enrichment boundaries.
+
+### 4.10 Cross-cutting acceptance and release
+
+- [ ] Verify PWA installation, responsive navigation, downloads, device-aware cache/removal and offline reading/playback across supported domains.
+- [ ] Verify i18n English fallback, en-GB, French/German structure and Crowdin workflow without AI-generated translations.
+- [ ] Audit accessibility, keyboard/touch, loading/empty/error/offline states and light/dark themes.
+- [ ] Run full isolated CI, security regression tests, real production-style installation and upgrade, mixed-media stress and end-to-end workflows; no silent skips.
+- [ ] Require each enabled V1 module to pass import/catalog, browse/search, applicable consumption, user state and administration workflows before release.
+- [ ] Obtain explicit release approval; distinguish private demo versions from V1 readiness.
+
+## 5. Existing verification debt (retained)
+
 
 Reconcile against the repository before implementation. Some requirements may already have partial or complete implementations.
 
@@ -231,12 +299,12 @@ Reconcile against the repository before implementation. Some requirements may al
 - [ ] Verify profile viewing and privacy boundaries; existing profile routes are not proof of complete authorization.
 - [ ] Complete remaining Goals consumption/progress candidate providers and meaningful metrics where supported.
 - [ ] Ensure unknown sensitive creator metadata remains unknown; never infer it silently.
-- [ ] Resolve Challenges V1/V2 scope conflict before implementation; preserve shared Goals/rules architecture.
+- [ ] Audit existing Goals/rules and Achievement implementations for both users and Clubs; verify grants, metrics, provenance, privacy and event integration, fixing gaps rather than rebuilding. Challenges mechanics are V2; reconcile module registration.
 - [ ] Preserve Achievement grants, provenance and visibility; richer showcase remains future work unless approved.
 
 ### Reading, playback and offline
 
-- [ ] Verify reader capabilities against READER.md, including Media Overlays, read-aloud and locator recovery.
+- [ ] Implement the reader against READER.md; verify Media Overlays, read-aloud and locator recovery after implementation.
 - [ ] Review playback progress, resume, mobile/background behavior and representation independence.
 - [ ] Improve download and offline UX, cache management and device-aware behavior.
 - [ ] Review PWA installation, mobile navigation and offline reading/playback flows.
@@ -262,22 +330,18 @@ Security is a release concern throughout development, not a final cosmetic pass.
 - [ ] Review translation infrastructure and external translation workflow for French/German; do not generate translation content automatically.
 - [ ] Complete V1 production readiness review when the product scope is actually complete.
 
-## 5. Deferred and future work
 
-See V1-SCOPE §28 and the existing deferred implementation notes (`deffered_scopes.md`). This list groups future work; it does not assign release numbers.
+## 6. Scope decisions and technical deferral reconciliation
 
-- Photos, magazines, news/RSS, expanded podcasts and non-EPUB reader formats (PDF/CBZ).
-- Advanced offline and cross-client synchronization, including KOReader integrations.
-- Connected services such as Hardcover, StoryGraph, Letterboxd and other supported integrations; distinguish provider adapters from account synchronization.
-- Challenges/Bingo, richer Achievement presentation, Buddy Reads/Watches/Lists and advanced Club sessions, subject to scope reconciliation.
-- Richer profiles, presence, following/friends, direct recommendations and shared taste/history; no broad social network in V1.
-- Wishlist, physical ownership, list import/export, shelf cloning/mirroring/reordering and portable configuration.
-- Richer recommendations, People discovery, additional providers and metadata curation.
-- Calendar subscriptions, iCal/RSS, saved searches, followed-media notifications and external calendar integration.
-- Advanced theme editing, widget layout customization and external plugin distribution after safe extension contracts exist.
-- Deployment configuration tooling and advanced migration/import/export tooling.
+- [ ] Physical ownership is V1; Wishlist and release-driven acquisition/calendar workflows are V2. Multiple copies and detailed copy management are V1 under Work → Edition → Item.
+- [ ] V1 shelf nesting, ordering, save-view, Universe shelves and cloning are approved; mirroring is V2.
+- [ ] Resolve full-text content scope, cross-domain automated ingest, specialized shelves, theme/font/widget expansion. External executable plugins are V2.
+- [ ] Reconcile every historical deferral in deffered_scopes.md against V1 requirements; do not interpret pass deferral as product deferral.
+- [ ] Review missing video metadata enrichment, TV scan processor, EPUB cover embedding, tag write-back, podcast streaming/cache and technical detail APIs against actual supported workflows.
+- [ ] Establish V1 native extension contracts for declarative themes, pipeline insertion hooks and metadata parsers; external executable plugins are V2. Review federation prerequisites in V1 only where needed to avoid incompatible identity, privacy or Club boundaries; federation itself is V2.
+- [ ] Update V1-SCOPE.md to reflect approved ownership and other decisions; correct stale implementation order and references to V2 sections.
 
-## 6. Backlog maintenance
+## 7. Backlog maintenance
 
 - Keep release priorities at the top; move completed items into release notes or feature documentation.
 - Record acceptance criteria in the relevant feature specification when a task becomes substantial.
