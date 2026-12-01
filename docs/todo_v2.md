@@ -132,3 +132,52 @@ V2 builds richer experiences on top of these foundations rather than replacing t
 
 
 Physical book ownership and multiple-copy management (Work → Edition → Item), shelf nesting, ordering, cloning, saved views and Universe shelves, user-scoped activity, actual EPUB reading and the shared processing pipeline also belong in V1. Club-specific member reading presence is V1 under the September revision; broader presence is V2. Goals-owned Achievement grants remain V1; challenge mechanics and richer showcases are V2 candidates.
+
+AI-assisted ingestion
+- [ ] MCP integration for unresolved ingestion decisions, prioritizing batch exception analysis over individual file judgments.
+- [ ] Configurable scope, sampling, privacy and resource limits for local and remote AI clients.
+- [ ] Individual file analysis as an explicitly enabled capability.
+- [ ] Batch recommendations for recurring metadata conflicts, classification issues and processing failures.
+- [ ] Deterministic validation and administrative approval of recommendations.
+- [ ] Feylore remains solely responsible for processing, enforcing policies, accessing metadata providers and executing jobs. AI cannot override presets or directly modify library records.
+Publication structure
+- [ ] TOC stripping and rewriting.
+- [ ] TOC generation from document headings.
+- [ ] Chapter detection, splitting and merging.
+- [ ] Chapter title normalization.
+- [ ] Front and back matter removal.
+- [ ] Internal hyperlink and anchor repair.
+- [ ] EPUB structural validation and repair.
+- [ ] Page list generation and correction.
+Publication formatting
+- [ ] Margin editing.
+- [ ] Padding and paragraph spacing.
+- [ ] Line height and indentation normalization.
+- [ ] Font replacement and embedded font removal.
+- [ ] CSS stripping, rewriting and normalization.
+- [ ] Heading style normalization.
+- [ ] Image resizing and compression.
+- [ ] Embedded cover replacement.
+- [ ] Configurable find-and-replace rules.
+- [ ] Unicode and character normalization.
+These would modify the actual publication, rather than simply changing the reader's presentation settings.
+Transformation management
+- [ ] Reusable publication transformation presets.
+- [ ] File-type-specific transformation rules.
+- [ ] Conditional transformations within import policies.
+- [ ] Manual and bulk transformation jobs.
+- [ ] Before-and-after previews.
+- [ ] Publication revision history and rollback.
+- [ ] Reading position and annotation migration.
+- [ ] Dependent artifact invalidation and regeneration.
+- [ ] Post-transformation validation.
+Calibre interoperability
+- [ ] Investigate compatibility with Calibre conversion options and presets.
+- [ ] Investigate support for Calibre file-type plugins.
+- [ ] Investigate support for Calibre conversion input/output plugins.
+- [ ] Investigate support for Calibre metadata reader/writer plugins.
+- [ ] Investigate support for Calibre metadata source plugins.
+- [ ] Isolated Python execution environment for compatible plugins.
+- [ ] Plugin dependency and version management.
+- [ ] Plugin permissions, resource limits and execution timeouts.
+- [ ] Compatibility reporting for unsupported plugins.

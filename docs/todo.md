@@ -30,6 +30,20 @@ V1 is not yet a working end-to-end product. Reader implementation is outstanding
 
 Existing discovery, jobs, storage services and domain processors are foundations, not a completed ingest product. Treat this as a substantive feature pass. Inventory and reuse existing behavior before replacing it.
 
+## Ingestion and background processing
+
+- [ ] Complete ingestion architecture requirements.
+      See todo_ingestion.md.
+
+- [ ] Complete Tasks & Jobs platform requirements.
+      See todo_tasks.md.
+
+- [ ] Pass cross-module ingestion acceptance tests.
+
+- [ ] Pass large-library stress and recovery tests.
+
+- [ ] Reconcile ingestion implementation with V1-SCOPE.md.
+
 **Discovery and identification**
 
 - [ ] Define a shared ingest lifecycle and durable state contract using existing ingest records where appropriate.
