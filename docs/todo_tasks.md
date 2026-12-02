@@ -1,0 +1,250 @@
+# Feylore — Tasks & Jobs implementation backlog
+
+Companion: `todo_ingestion.md`. Shared pg-boss-backed task platform for all modules. Proposed default cadence: Monday storage reconciliation; Tuesday metadata/cache and dataset checks; Wednesday search/artwork; Thursday integrity/orphans; Friday statistics/goals; Saturday backup verification; Sunday cleanup/retention. Daily configured backups, hourly staging reconciliation, continuous watchers, and adaptive enrichment are separate from weekly jobs. Exact times and operational defaults require validation.
+
+## Working rules
+
+- All unchecked items require implementation or evidence of existing compliance; do not rebuild working services.
+- Audit first, record code paths and tests, then close requirements individually. IDs are stable; cross-reference rather than duplicate work.
+- V1 unless explicitly deferred. No destructive migration or source-file mutation without policy and verification.
+
+## TASK-00 — Audit and ownership
+
+- [ ] **TASK-00.01** Inventory pg-boss setup, existing jobs, schedules and logging
+- [ ] **TASK-00.02** Map job producers and workers across modules
+- [ ] **TASK-00.03** Identify duplicate scheduling mechanisms
+- [ ] **TASK-00.04** Verify deployment and migration behavior
+- [ ] **TASK-00.05** Record existing capabilities and missing tests
+- [ ] **TASK-00.06** Reconcile V1 and deferred task scope
+
+**Acceptance:** Existing working infrastructure is reused; ownership is documented.
+
+## TASK-01 — Task registry
+
+- [ ] **TASK-01.01** Define versioned task definition contract
+- [ ] **TASK-01.02** Allow modules and processors to register tasks independently
+- [ ] **TASK-01.03** Declare input schema, permissions, resource class and retry policy
+- [ ] **TASK-01.04** Declare scheduling eligibility and concurrency scope
+- [ ] **TASK-01.05** Support manual, event-driven, cron and adaptive execution
+- [ ] **TASK-01.06** Validate task configuration and unknown versions
+- [ ] **TASK-01.07** Register built-in tasks through shared contract
+
+**Acceptance:** New module task can register without editing central scheduler logic.
+
+## TASK-02 — Durable task and job model
+
+- [ ] **TASK-02.01** Distinguish user-facing task, executable job and worker
+- [ ] **TASK-02.02** Link parent tasks, batches and child jobs
+- [ ] **TASK-02.03** Persist lifecycle, progress, timestamps and outcome
+- [ ] **TASK-02.04** Use pg-boss for execution, application records for durable history
+- [ ] **TASK-02.05** Record correlation IDs and configuration snapshots
+- [ ] **TASK-02.06** Define idempotency and execution leases
+- [ ] **TASK-02.07** Index active and historical queries
+- [ ] **TASK-02.08** Migrate without losing existing task history
+
+**Acceptance:** Queue cleanup does not erase user-visible task history.
+
+## TASK-03 — Resource and priority controls
+
+- [ ] **TASK-03.01** Support interactive, normal, bulk and maintenance priorities
+- [ ] **TASK-03.02** Prevent starvation with fair scheduling
+- [ ] **TASK-03.03** Set global and resource-class concurrency
+- [ ] **TASK-03.04** Allow per-processor heavy job limits
+- [ ] **TASK-03.05** Enforce temporary disk and free-space thresholds
+- [ ] **TASK-03.06** Coordinate API budgets with ingestion provider controls
+- [ ] **TASK-03.07** Support global ingestion pause independent of backups
+- [ ] **TASK-03.08** Expose low-resource, balanced and performance presets
+- [ ] **TASK-03.09** Apply live safety limits to running workloads at safe boundaries
+
+**Acceptance:** Heavy conversion cannot monopolize all workers or exceed configured limits.
+
+## TASK-04 — Cron and adaptive scheduling
+
+- [ ] **TASK-04.01** Persist schedules and instance timezone
+- [ ] **TASK-04.02** Support daily, weekly and raw cron editor
+- [ ] **TASK-04.03** Validate cron expressions and preview next executions
+- [ ] **TASK-04.04** Define DST and timezone-change behavior
+- [ ] **TASK-04.05** Prevent overlapping runs by default
+- [ ] **TASK-04.06** Support skip or run-once missed execution policy
+- [ ] **TASK-04.07** Avoid replay storms after downtime
+- [ ] **TASK-04.08** Use durable scheduler ownership across replicas
+- [ ] **TASK-04.09** Support enable/disable and run now
+- [ ] **TASK-04.10** Keep deferred enrichment fixed random 31–150 minutes per ING-12
+- [ ] **TASK-04.11** Honor task dependencies and resource availability
+
+**Acceptance:** Restart and multiple schedulers do not duplicate scheduled executions.
+
+## TASK-05 — Lifecycle and recovery
+
+- [ ] **TASK-05.01** Support start, pause, resume, graceful stop and cancel where applicable
+- [ ] **TASK-05.02** Distinguish stopping new work from interrupting active work
+- [ ] **TASK-05.03** Support retry failed units and restart from safe checkpoint
+- [ ] **TASK-05.04** Preserve completed work
+- [ ] **TASK-05.05** Recover expired leases and reconcile artifacts
+- [ ] **TASK-05.06** Bound retries with backoff and classify permanent errors
+- [ ] **TASK-05.07** Expose unsupported cancellation clearly
+- [ ] **TASK-05.08** Restrict force interruption to safe recovery path
+- [ ] **TASK-05.09** Handle worker shutdown and deployment restarts
+- [ ] **TASK-05.10** Avoid Docker socket or arbitrary command execution
+
+**Acceptance:** Worker termination and cancellation leave consistent durable state.
+
+## TASK-06 — Administration and monitoring
+
+- [ ] **TASK-06.01** Build active tasks, schedules, queues, workers and history pages
+- [ ] **TASK-06.02** Show next run, last success, duration and outcome
+- [ ] **TASK-06.03** Show progress, throughput, queue depth and oldest job age
+- [ ] **TASK-06.04** Provide task-specific controls and logs
+- [ ] **TASK-06.05** Support filters, pagination and virtualized large lists
+- [ ] **TASK-06.06** Show blocked reason and resource contention
+- [ ] **TASK-06.07** Provide weekly calendar view
+- [ ] **TASK-06.08** Enforce authorization and audit control actions
+
+**Acceptance:** Administrator can identify and safely control a stalled bulk import.
+
+## TASK-07 — Structured logging and diagnostics
+
+- [ ] **TASK-07.01** Audit existing logger and adopt structured logging consistently
+- [ ] **TASK-07.02** Separate operational logs, durable task history and security audit
+- [ ] **TASK-07.03** Correlate batch, item, stage, task, job and worker IDs
+- [ ] **TASK-07.04** Capture processor/provider errors and durations
+- [ ] **TASK-07.05** Redact credentials, tokens and sensitive paths where appropriate
+- [ ] **TASK-07.06** Support configurable retention and bounded log storage
+- [ ] **TASK-07.07** Preserve unresolved failure diagnostics
+- [ ] **TASK-07.08** Expose redacted diagnostic export
+- [ ] **TASK-07.09** Track worker health, retry rates, provider failures and temporary storage
+- [ ] **TASK-07.10** Avoid unbounded per-file success logging
+
+**Acceptance:** A failed stage is traceable across worker and task history without leaking secrets.
+
+## TASK-08 — Maintenance presets and calendar
+
+- [ ] **TASK-08.01** Create versioned weekly maintenance presets
+- [ ] **TASK-08.02** Distribute expensive jobs across days rather than one nightly burst
+- [ ] **TASK-08.03** Allow administrator changes to ordinary schedules
+- [ ] **TASK-08.04** Use instance timezone and configurable maintenance windows
+- [ ] **TASK-08.05** Separate continuous/event-driven work from cron reconciliation
+- [ ] **TASK-08.06** Keep disabled modules from scheduling irrelevant tasks
+- [ ] **TASK-08.07** Expose effective schedule preview
+- [ ] **TASK-08.08** Avoid overlap between conflicting storage, indexing and backup jobs
+
+**Acceptance:** Default calendar spreads load; small hosts can run maintenance without blocking normal use.
+
+## TASK-09 — Storage maintenance
+
+- [ ] **TASK-09.01** Register hourly staging reconciliation alongside watchers
+- [ ] **TASK-09.02** Register weekly media filesystem reconciliation
+- [ ] **TASK-09.03** Detect missing and orphaned files without destructive default actions
+- [ ] **TASK-09.04** Register temporary artifact cleanup with lease checks
+- [ ] **TASK-09.05** Register artwork and derivative cleanup
+- [ ] **TASK-09.06** Register optional integrity sampling and monthly comprehensive audit
+- [ ] **TASK-09.07** Respect read-only, external and hash-disabled mount policies
+- [ ] **TASK-09.08** Report missing media and cleanup results
+
+**Acceptance:** Maintenance never deletes active artifacts or external media unexpectedly.
+
+## TASK-10 — Metadata and datasets
+
+- [ ] **TASK-10.01** Register cache expiry and size maintenance
+- [ ] **TASK-10.02** Register provider health and deferred retry operations
+- [ ] **TASK-10.03** Register dataset update checks and optional download/index jobs
+- [ ] **TASK-10.04** Register alias renormalization and explicit metadata refresh
+- [ ] **TASK-10.05** Register deferred enrichment task with fixed jitter
+- [ ] **TASK-10.06** Reuse provider budgets across scheduled and manual tasks
+- [ ] **TASK-10.07** Aggregate provider and dataset failures
+
+**Acceptance:** Scheduled metadata work cannot bypass ingestion API protections.
+
+## TASK-11 — Search and library maintenance
+
+- [ ] **TASK-11.01** Register incremental indexing event consumers
+- [ ] **TASK-11.02** Register weekly search reconciliation
+- [ ] **TASK-11.03** Support explicit full rebuild with progress and resource controls
+- [ ] **TASK-11.04** Detect orphaned records and inconsistent relationships
+- [ ] **TASK-11.05** Register duplicate review tasks without automatic destructive merges
+- [ ] **TASK-11.06** Register library statistics reconciliation
+
+**Acceptance:** Search repairs are idempotent and do not require full rebuild for ordinary changes.
+
+## TASK-12 — User and club maintenance
+
+- [ ] **TASK-12.01** Register daily reading/listening statistics reconciliation
+- [ ] **TASK-12.02** Register goals and achievement reconciliation
+- [ ] **TASK-12.03** Keep normal progress updates event-driven
+- [ ] **TASK-12.04** Register club goal and membership consistency tasks where supported
+- [ ] **TASK-12.05** Respect user privacy and club permissions
+- [ ] **TASK-12.06** Defer release calendar and federation-specific jobs until corresponding features exist
+
+**Acceptance:** Scheduled reconciliation repairs drift without delaying ordinary user updates.
+
+## TASK-13 — System maintenance and backups
+
+- [ ] **TASK-13.01** Register abandoned job recovery and worker health monitoring
+- [ ] **TASK-13.02** Register database backup only when configured
+- [ ] **TASK-13.03** Support daily backup schedule and periodic verification
+- [ ] **TASK-13.04** Validate backup destination, retention and free space
+- [ ] **TASK-13.05** Document restore procedure and test restoration
+- [ ] **TASK-13.06** Register job history and log retention
+- [ ] **TASK-13.07** Register safe temporary cleanup
+- [ ] **TASK-13.08** Coordinate backup and migration locks
+- [ ] **TASK-13.09** Do not assume backup success without verification
+
+**Acceptance:** A verified backup can be restored; maintenance cannot erase unresolved diagnostics.
+
+## TASK-14 — Plugin task registration
+
+- [ ] **TASK-14.01** Allow bundled processors to register task capabilities
+- [ ] **TASK-14.02** Validate task schema, permissions and resource requirements
+- [ ] **TASK-14.03** Record implementation version in execution history
+- [ ] **TASK-14.04** Disable unavailable implementations safely
+- [ ] **TASK-14.05** Prevent plugins from bypassing scheduler and resource controls
+- [ ] **TASK-14.06** Prepare contract for V2 external executable plugins without loading arbitrary code
+
+**Acceptance:** Storyteller adapter can register work through the same task infrastructure.
+
+## TASK-15 — Reporting and notifications
+
+- [ ] **TASK-15.01** Persist task outcome and detailed report independently of notification
+- [ ] **TASK-15.02** Notify initiator and configured recipients
+- [ ] **TASK-15.03** Group exceptions and suppress routine per-item success notifications
+- [ ] **TASK-15.04** Notify systemic failures early
+- [ ] **TASK-15.05** Aggregate recurring maintenance failures
+- [ ] **TASK-15.06** Expose retry and report export actions
+- [ ] **TASK-15.07** Prevent notification storms with deduplication
+- [ ] **TASK-15.08** Link ingestion reports to ING-17
+
+**Acceptance:** Dismissed notifications do not remove task history or actionable failures.
+
+## TASK-16 — Performance and recovery tests
+
+- [ ] **TASK-16.01** Test concurrent tasks and worker replicas
+- [ ] **TASK-16.02** Test schedule overlap and missed runs
+- [ ] **TASK-16.03** Test timezone and DST transitions
+- [ ] **TASK-16.04** Test pause, resume, cancellation and retry
+- [ ] **TASK-16.05** Test worker crash and stale lease recovery
+- [ ] **TASK-16.06** Test database restart and deployment interruption
+- [ ] **TASK-16.07** Test resource contention with ingestion and maintenance
+- [ ] **TASK-16.08** Test 100k+ queued work units without unbounded memory
+- [ ] **TASK-16.09** Test logging retention and redaction
+- [ ] **TASK-16.10** Test backup restore and failed backup reporting
+- [ ] **TASK-16.11** Measure queue latency, throughput and UI responsiveness
+- [ ] **TASK-16.12** Use synthetic jobs and mocked providers for stress tests
+
+**Acceptance:** No duplicate side effects or replay storms; measured resource bounds and recovery evidence.
+
+## TASK-17 — Release and setup foundations
+
+- [ ] **TASK-17.01** Document task registry and scheduling contracts
+- [ ] **TASK-17.02** Provide configuration validation and import/export APIs
+- [ ] **TASK-17.03** Expose reusable maintenance and host presets for future setup wizard
+- [ ] **TASK-17.04** Document default schedules and operational controls
+- [ ] **TASK-17.05** Cross-reference ingestion dependencies and master release checklist
+- [ ] **TASK-17.06** Defer wizard UI and external executable task installation
+
+**Acceptance:** V1 task platform supports ingestion and existing module maintenance without external cron scripts.
+
+## Completion
+
+- [ ] Record implementation evidence, migration results and test artifacts for every requirement.
+- [ ] Link this backlog from `todo.md` and reconcile `V1-SCOPE.md`; move deferred items to `todo_v2.md`.
+- [ ] Document unresolved release blockers explicitly.
