@@ -170,6 +170,7 @@ export class BooksIngestProcessor implements IngestDomainProcessor {
         representationId: ctx.representationId,
         manifestationId: ctx.manifestationId,
         capabilities: this.capabilities,
+        embeddedOnly: inferFormatFromPath(ctx.originalFilename) === "epub",
       },
       this.jobs,
       this.metadataFormatting,

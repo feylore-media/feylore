@@ -48,6 +48,7 @@ export interface BookMetadataResolutionInput {
   userId?: string;
   mode?: BookMetadataResolutionMode;
   capabilities?: CapabilityRegistry;
+  embeddedOnly?: boolean;
 }
 
 export interface BookMetadataResolutionResult {
@@ -170,7 +171,8 @@ export async function runBookMetadataResolution(
     ReturnType<MetadataService["refreshMetadata"]>
   > = [];
   try {
-    providerResults = await metadata.refreshMetadata(
+    if (!input.embeddedOnly) {
+      providerResults = await metadata.refreshMetadata(
       "book",
       bookId,
       {
@@ -183,7 +185,10 @@ export async function runBookMetadataResolution(
       },
       "books",
     );
-    if (providerResults.length > 0) log.push(`providers:${providerResults.length}`);
+      if (providerResults.length > 0) log.push(`providers:${providerResults.length}`);
+    } else {
+      log.push("providers-skipped-embedded-only");
+    }
   } catch (err) {
     log.push(
       `providers-failed:${err instanceof Error ? err.message : "unknown"}`,

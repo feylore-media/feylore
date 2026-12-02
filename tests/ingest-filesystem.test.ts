@@ -23,6 +23,7 @@ describe.skipIf(!ingestDbAvailable)("Ingest filesystem", () => {
   });
 
   it("discovers nested paths and organizes to library (not mirroring ingest tree)", async () => {
+    const providerFetch = vi.spyOn(testCtx.ctx.metadata, "refreshMetadata");
     const ingestLoc = await testCtx.ctx.db.query.storageLocations.findFirst({
       where: eq(schema.storageLocations.id, testCtx.ingestStorageId),
     });
@@ -53,6 +54,8 @@ describe.skipIf(!ingestDbAvailable)("Ingest filesystem", () => {
     const item = await testCtx.ctx.ingest.items.getById(result.item.id);
     expect(item?.status).toBe("completed");
     expect(item?.terminalState).toBeNull();
+    expect(providerFetch).not.toHaveBeenCalled();
+    providerFetch.mockRestore();
     expect(item?.destinationRelativePath).not.toContain("incoming/2026");
 
     const file = await testCtx.ctx.files.getFile(item!.fileId!);
