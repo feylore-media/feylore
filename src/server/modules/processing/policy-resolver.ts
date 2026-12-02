@@ -8,6 +8,9 @@ import {
   buildDestinationRelativePath,
   type ProcessingTemplateMetadata,
 } from "../../../shared/processing-templates.js";
+import type { CapabilityRegistry } from "../ingest/capability-registry.js";
+import { createBundledCapabilities } from "../ingest/bundled-capabilities.js";
+import { executionScope } from "../../db/execution-fence.js";
 
 const COMICS_EXTENSIONS = new Set([".cbz", ".cbr"]);
 
@@ -34,7 +37,7 @@ export function resolveProcessingModuleFromFilename(
 }
 
 export class ProcessingPolicyResolver {
-  constructor(private readonly policies: ProcessingPolicyService) {}
+  constructor(private readonly policies: ProcessingPolicyService, private readonly capabilities: CapabilityRegistry = createBundledCapabilities()) {}
 
   async getPolicyForModule(
     moduleId: ProcessingModuleId,
@@ -74,6 +77,31 @@ export class ProcessingPolicyResolver {
       renameFiles: params.policy.fileOperations.renameFiles,
       originalFilename: params.originalFilename,
     });
+  }
+
+  async buildIngestPath(params: {
+    moduleId: ProcessingModuleId;
+    policy: ModuleProcessingPolicy;
+    metadata: ProcessingTemplateMetadata;
+    originalFilename: string;
+    extension: string;
+  }): Promise<{ relativePath: string; implementation: string }> {
+    const ext = params.extension.toLowerCase();
+    const format = ["epub", "pdf", "cbz", "cbr", "mobi", "azw3"].includes(ext)
+      ? ext : ["music", "audiobooks"].includes(params.moduleId) ? "audio" : "video";
+    const signal = executionScope.getStore()?.controller.signal ?? new AbortController().signal;
+    const result = await this.capabilities.execute({
+      module: params.moduleId, format, operation: "destination-name",
+      before: [], primary: "feylore.naming.templates", after: [],
+    }, {
+      pathTemplate: params.policy.pathTemplate, titleTemplate: params.policy.titleTemplate,
+      metadata: params.metadata, moduleId: params.moduleId, extension: params.extension,
+      renameFiles: params.policy.fileOperations.renameFiles, originalFilename: params.originalFilename,
+    }, signal);
+    const selected = result.at(-1);
+    if (selected?.outcome !== "completed") throw new Error("Naming capability did not complete");
+    const value = selected.value as { relativePath: string };
+    return { relativePath: value.relativePath, implementation: `${selected.capabilityId}@${selected.implementationVersion}` };
   }
 
   archiveOriginalIfEnabled(

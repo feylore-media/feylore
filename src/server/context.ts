@@ -89,6 +89,7 @@ import { MailService } from "./modules/mail/service.js";
 import { PasswordResetService } from "./modules/auth/password-reset.js";
 import { ProcessingPolicyService } from "./modules/processing/policy-service.js";
 import { ProcessingPolicyResolver } from "./modules/processing/policy-resolver.js";
+import { createBundledCapabilities } from "./modules/ingest/bundled-capabilities.js";
 import { PeopleService } from "./modules/people/service.js";
 import { PersonCanonicalService } from "./modules/people/person-canonical.js";
 import { PresenceService } from "./modules/presence/service.js";
@@ -242,7 +243,8 @@ export function createContext(config: AppConfig, db: Database): AppContext {
   const metadataPersistence = new MetadataPersistenceService(db);
   const applicationConfig = new ApplicationConfigService(db, files);
   const processing = new ProcessingPolicyService(db, systemSettings);
-  const processingPolicyResolver = new ProcessingPolicyResolver(processing);
+  const ingestionCapabilities = createBundledCapabilities();
+  const processingPolicyResolver = new ProcessingPolicyResolver(processing, ingestionCapabilities);
   const jobs = new JobService(db, config.DATABASE_URL, undefined, config.JOB_ATTEMPT_RETENTION_DAYS);
   const search = new PostgresSearchIndex(db);
   const downloads = new DownloadService(db);
@@ -550,6 +552,7 @@ export function createContext(config: AppConfig, db: Database): AppContext {
     representations,
     processingPolicyResolver,
     metadataFormatting,
+    ingestionCapabilities,
   );
 
   const ratingsConfig = new RatingConfigService(db);

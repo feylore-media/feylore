@@ -38,11 +38,10 @@ import type { ProcessingPolicyResolver } from "../processing/policy-resolver.js"
 import type { MetadataFormattingService } from "../metadata/formatting.js";
 import { IngestWatcher } from "./watcher.js";
 import { recoverIncompleteIngestItems } from "./recovery.js";
-import { createBundledCapabilities } from "./bundled-capabilities.js";
+import type { CapabilityRegistry } from "./capability-registry.js";
 import { SystemSettingsService } from "../settings/system-service.js";
 
 export class IngestService {
-  readonly capabilities = createBundledCapabilities();
   readonly items: IngestItemService;
   private readonly router: IngestDomainRouter;
   private pipeline: IngestPipelineService | null = null;
@@ -70,6 +69,7 @@ export class IngestService {
     private readonly representations: RepresentationService,
     private readonly processingPolicyResolver: ProcessingPolicyResolver,
     private readonly metadataFormatting: MetadataFormattingService,
+    readonly capabilities: CapabilityRegistry,
   ) {
     this.items = new IngestItemService(db);
     const booksProcessor = new BooksIngestProcessor(
@@ -85,6 +85,7 @@ export class IngestService {
       jobs,
       processingPolicyResolver,
       metadataFormatting,
+      capabilities,
     );
     const musicProcessor = new MusicIngestProcessor(
       music,

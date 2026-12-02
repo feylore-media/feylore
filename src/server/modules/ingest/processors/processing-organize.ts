@@ -49,15 +49,16 @@ export async function organizeIngestFile(params: {
 
   const ext = path.extname(originalFilename).replace(/^\./, "") || "bin";
 
-  const destRelative = processingPolicy.fileOperations.organizeIntoLibrary
-    ? processingPolicyResolver.buildOrganizePath({
+  const naming = processingPolicy.fileOperations.organizeIntoLibrary
+    ? await processingPolicyResolver.buildIngestPath({
         moduleId,
         policy: processingPolicy,
         metadata,
         originalFilename,
         extension: ext,
       })
-    : buildInPlaceDestinationPath(originalFilename);
+    : { relativePath: buildInPlaceDestinationPath(originalFilename), implementation: "core.in-place" };
+  const destRelative = naming.relativePath;
 
   normalizeRelativePath(destRelative);
 
@@ -85,5 +86,5 @@ export async function organizeIngestFile(params: {
     mediaType: sourceFile.mediaType ?? undefined,
   });
   await representations.relinkContentFile(ctx.representationId, ctx.fileId, fileId);
-  return { destinationRelativePath: destRelative, fileId, log: ["destination-verified", "source-retained"] };
+  return { destinationRelativePath: destRelative, fileId, log: ["destination-verified", "source-retained", naming.implementation] };
 }

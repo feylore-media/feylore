@@ -26,6 +26,9 @@ import {
 import { resolveSourceCategory } from "./source-category.js";
 import type { CanonicalFieldId } from "../../../shared/metadata-fields.js";
 import { detectIsbn } from "./extractors/epub-opf.js";
+import { readEpubContainer, readEpubZipFromFile } from "./extractors/epub-opf.js";
+import type { CapabilityRegistry } from "../ingest/capability-registry.js";
+import { executionScope } from "../../db/execution-fence.js";
 
 function extractRemoteCoverUrl(cover: unknown): string | undefined {
   if (typeof cover !== "object" || cover === null || !("url" in cover)) {
@@ -44,6 +47,7 @@ export interface BookMetadataResolutionInput {
   manifestationId: string;
   userId?: string;
   mode?: BookMetadataResolutionMode;
+  capabilities?: CapabilityRegistry;
 }
 
 export interface BookMetadataResolutionResult {
@@ -93,9 +97,24 @@ export async function runBookMetadataResolution(
   if (mode === "ingest") {
     if (format === "epub") {
       try {
-        const extracted = await extractEpubOpfFromFile(files, fileId);
-        opfData = extracted.bibliographic;
-        epubZip = extracted.zip;
+        if (input.capabilities) {
+          const { zip } = await readEpubZipFromFile(files, fileId);
+          const { opfXml, opfDir } = await readEpubContainer(zip);
+          const signal = executionScope.getStore()?.controller.signal ?? new AbortController().signal;
+          const results = await input.capabilities.execute({
+            module: "books", format: "epub", operation: "opf-metadata",
+            before: [], primary: "feylore.epub.opf", after: [],
+          }, { xml: opfXml, directory: opfDir }, signal);
+          const result = results.at(-1);
+          if (result?.outcome !== "completed") throw new Error("OPF extraction did not complete");
+          opfData = result.value as EpubOpfBibliographic;
+          epubZip = zip;
+          log.push(`capability:${result.capabilityId}@${result.implementationVersion}`);
+        } else {
+          const extracted = await extractEpubOpfFromFile(files, fileId);
+          opfData = extracted.bibliographic;
+          epubZip = extracted.zip;
+        }
         await metadata.storeTechnicalMetadata(
           fileId,
           EXTRACTOR_EPUB_OPF,
@@ -109,6 +128,7 @@ export async function runBookMetadataResolution(
         });
         log.push("opf");
       } catch (err) {
+        if (input.capabilities) throw err;
         log.push(`opf-failed:${err instanceof Error ? err.message : "unknown"}`);
       }
     }

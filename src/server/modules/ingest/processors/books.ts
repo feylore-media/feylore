@@ -27,6 +27,7 @@ import { IngestFileLifecycle } from "../file-lifecycle.js";
 import type { ProcessingPolicyResolver } from "../../processing/policy-resolver.js";
 import type { MetadataFormattingService } from "../../metadata/formatting.js";
 import { resolveProcessingModuleFromFilename } from "../../processing/policy-resolver.js";
+import type { CapabilityRegistry } from "../capability-registry.js";
 
 const BOOK_EXTENSIONS = new Set([
   ".epub",
@@ -54,6 +55,7 @@ export class BooksIngestProcessor implements IngestDomainProcessor {
     private readonly jobs: JobService,
     private readonly processingPolicyResolver: ProcessingPolicyResolver,
     private readonly metadataFormatting: MetadataFormattingService,
+    private readonly capabilities: CapabilityRegistry,
   ) {}
 
   detect(
@@ -167,6 +169,7 @@ export class BooksIngestProcessor implements IngestDomainProcessor {
         bookId: ctx.workId,
         representationId: ctx.representationId,
         manifestationId: ctx.manifestationId,
+        capabilities: this.capabilities,
       },
       this.jobs,
       this.metadataFormatting,
