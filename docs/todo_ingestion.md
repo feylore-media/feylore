@@ -164,6 +164,10 @@ Wave 1C should implement the fixed stage and capability contracts, policy snapsh
 
 ## ING-05 — Plugin-native architecture
 
+Wave 1C work in progress introduces stage identifiers, a capability selection prototype and independently callable OPF parsing and naming adapters. Selection validates route, position, dependency order and output schema. This prototype is not yet connected to ingestion execution or administration. It does not enforce core gates or resource admission and must not be treated as an executable production pipeline. Policy skips, artifact controls, full stage contracts and cancellation during execution remain open.
+
+Wave 1D depends on completing those contracts and integrating them with shared execution. Then add durable batch, item, attempt and artifact records, followed by bounded intake reconciliation and checkpoint recovery tests.
+
 - [ ] **ING-05.01** Define fixed ten-stage registry with typed versioned contracts
 - [ ] **ING-05.02** Register built-in processors through same capability registry as adapters
 - [ ] **ING-05.03** Keep processors self-contained with owned dependencies and tests

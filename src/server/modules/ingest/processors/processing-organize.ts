@@ -7,6 +7,7 @@ import type { RepresentationService } from "../../representations/service.js";
 import { buildInPlaceDestinationPath } from "../organizers/books.js";
 import { IngestFileLifecycle } from "../file-lifecycle.js";
 import type { IngestContext, OrganizationResult } from "../domain-processor.js";
+import { normalizeRelativePath } from "../../../security/paths.js";
 
 export async function organizeIngestFile(params: {
   ctx: IngestContext;
@@ -57,6 +58,8 @@ export async function organizeIngestFile(params: {
         extension: ext,
       })
     : buildInPlaceDestinationPath(originalFilename);
+
+  normalizeRelativePath(destRelative);
 
   const sameLocation = sourceFile.storageLocationId === libraryStorageLocationId;
 

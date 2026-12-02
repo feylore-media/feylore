@@ -38,9 +38,11 @@ import type { ProcessingPolicyResolver } from "../processing/policy-resolver.js"
 import type { MetadataFormattingService } from "../metadata/formatting.js";
 import { IngestWatcher } from "./watcher.js";
 import { recoverIncompleteIngestItems } from "./recovery.js";
+import { createBundledCapabilities } from "./bundled-capabilities.js";
 import { SystemSettingsService } from "../settings/system-service.js";
 
 export class IngestService {
+  readonly capabilities = createBundledCapabilities();
   readonly items: IngestItemService;
   private readonly router: IngestDomainRouter;
   private pipeline: IngestPipelineService | null = null;

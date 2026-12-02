@@ -17,6 +17,11 @@ import { generateId } from "../security/crypto.js";
 import { NotFoundError, AppError } from "../../shared/errors.js";
 
 export async function registerIngestRoutes(app: FastifyInstance, ctx: AppContext) {
+  app.get("/api/v1/ingest/capabilities", async (request) => {
+    const user = requireAuth(request);
+    ctx.authz.require(user, PERMISSIONS.SYSTEM_SETTINGS_READ);
+    return { data: ctx.ingest.capabilities.list() };
+  });
   app.get("/api/v1/ingest/upload-limits", async () => ({
     data: ctx.ingest.getUploadLimits(),
   }));
