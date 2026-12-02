@@ -242,7 +242,7 @@ Do not expand unrelated feature tasks into blanket defect remediation. Record ne
 - [ ] Complete TV: show/season/episode hierarchy, metadata, artwork, ratings/favorites, playback/progress, history, downloads and search.
 - [ ] Complete Live TV under TV: channels, metadata, discovery, live playback and supported EPG/schedules.
 - [ ] Complete TTRPG opt-in: classification, system/publisher/edition, resource sections, campaign assignment and ordering, Club context; PDF remains a format, not a domain.
-- [ ] Verify manual import and in-place scan per domain; resolve scope conflict over automated ingest coverage for Movies/TV/Music before claiming support.
+- [ ] Verify manual import, in-place scan and automated ingestion per domain against the [audited format matrix](todo_ingestion.md#module-and-format-matrix).
 
 ### 4.7 Home, activity, personal state and statistics
 
@@ -350,7 +350,7 @@ Security is a release concern throughout development, not a final cosmetic pass.
 
 - [ ] Physical ownership is V1; Wishlist and release-driven acquisition/calendar workflows are V2. Multiple copies and detailed copy management are V1 under Work → Edition → Item.
 - [ ] V1 shelf nesting, ordering, save-view, Universe shelves and cloning are approved; mirroring is V2.
-- [ ] Resolve full-text content scope, cross-domain automated ingest, specialized shelves, theme/font/widget expansion. External executable plugins are V2.
+- [ ] Resolve full-text content scope, specialized shelves, theme/font/widget expansion. External executable plugins are V2.
 - [ ] Reconcile every historical deferral in deffered_scopes.md against V1 requirements; do not interpret pass deferral as product deferral.
 - [ ] Review missing video metadata enrichment, TV scan processor, EPUB cover embedding, tag write-back, podcast streaming/cache and technical detail APIs against actual supported workflows.
 - [ ] Establish V1 native extension contracts for declarative themes, pipeline insertion hooks and metadata parsers; external executable plugins are V2. Review federation prerequisites in V1 only where needed to avoid incompatible identity, privacy or Club boundaries; federation itself is V2.

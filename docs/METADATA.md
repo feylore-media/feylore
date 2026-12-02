@@ -118,7 +118,7 @@ For each compatible scalar field, group normalized candidates and count distinct
 
 ### Weighted resolution
 
-Use existing provider weights, subject to implementation audit. Sum the configured weight of each independent supporting source rather than its raw result count. A value with four sources totaling twelve points can defeat a value with seven sources totaling seven points. Weights must be validated and their semantics consistent with the existing provider configuration. Switching strategy does not bypass identity compatibility or user protection.
+Wave 0 found per-field source ordering. Numeric weights and vote aggregation require implementation in shared Metadata configuration. Weighted resolution sums one validated weight per independent supporting source. Four independent sources totaling twelve points can defeat seven totaling seven points. Identity compatibility and field protection apply to either strategy. See the [repository audit](todo_ingestion.md#repository-audit).
 
 | Example candidate | Independent votes | Weighted points |
 |---|---:|---:|
@@ -288,7 +288,7 @@ Provider requests disclose only necessary lookup data; do not transmit local pat
 | Scenario | Required result |
 |---|---|
 | 7 of 12 independent title votes | Consensus selects the seven-vote title |
-| Weighted alternative | Existing configured weights determine the winner |
+| Weighted alternative | Configured weights determine the winner for compatible, independent sources |
 | Local dump, cache and API for one provider | One upstream contribution |
 | en / eng / English | One canonical language |
 | Configured genre aliases | Canonical deduplicated genres; blank remains valid |

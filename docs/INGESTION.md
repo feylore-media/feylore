@@ -1,6 +1,6 @@
 # Feylore — Ingestion architecture
 
-**Status:** V1 target architecture; implementation verification pending.  
+**Status:** V1 target architecture. [Wave 0 findings](todo_ingestion.md#repository-audit) establish the implementation baseline.
 **Implementation backlog:** [todo_ingestion.md](todo_ingestion.md)  
 **Related backlog:** [todo_tasks.md](todo_tasks.md)
 
@@ -10,7 +10,7 @@ Ingestion turns incoming media into usable, correctly identified, safely stored 
 
 This document defines required behavior, not a claim that the current repository implements it. MUST denotes a required invariant; SHOULD denotes a preferred default or implementation approach. Existing services and schemas must be audited and reused before introducing replacements.
 
-V1 targets supported formats across enabled media modules, including books, audiobooks, music, movies and television. Other modules participate through registered capabilities. The supported-format matrix must be verified against actual implementations; ingestion support does not imply reader or player support. Reconcile older books-only automated-ingestion scope in V1-SCOPE.md explicitly before release.
+V1 targets supported formats across enabled media modules, including books, audiobooks, music, movies and television. Other modules participate through registered capabilities. See the [V1 scope](V1-SCOPE.md#ingestion-across-enabled-media-modules) and [audited module and format matrix](todo_ingestion.md#module-and-format-matrix). Reader and player support have separate acceptance criteria.
 
 ### Ownership of related specifications
 
@@ -22,7 +22,7 @@ V1 targets supported formats across enabled media modules, including books, audi
 | TASKS_AND_JOBS.md | Task registry, pg-boss, scheduling, workers, leases, resource limits and logs |
 | PLUGINS.md | Capability registration, compatibility, configuration, permissions and extension lifecycle |
 
-The four companion specifications are planned documents. Cross-references describe intended ownership; they do not imply those documents already exist. Implementation requirements live in the TODO backlogs, not in a second competing checklist here.
+The companion specifications own their respective contracts. Implementation requirements live in the TODO backlogs.
 
 ## 2. Architectural principles
 
@@ -285,4 +285,4 @@ Use legal open datasets or synthetic fixtures and mock remote providers for stre
 
 V1 includes plugin-native internal processors, bundled adapters, file-type profiles, ordered hooks, EPUB 3.3 normalization target, EPUB Media Overlays, local datasets, deferred enrichment, external mount partial processing and shared task integration. Storyteller becomes default only for verified supported capabilities. Arbitrary external executable plugin loading, advanced TOC stripping/regeneration and the first-time setup wizard UI are deferred. Future judgment-assistance integrations are not part of this pipeline's V1 execution authority.
 
-Before implementation, audit existing provider weights, aliases, naming, identity models, ingest_items, storage and pg-boss services. Verify Storyteller interfaces and licensing, dataset formats/licensing, actual module format coverage and storage/index benchmarks. Reconcile the master V1 scope with cross-module automation. Exact schema names beyond known existing records, scheduler mechanics, batch sizes and preset values remain implementation decisions. Record evidence against stable ING/TASK requirements; do not mark existing features complete without verification.
+Wave 0 reconciled cross-module scope and traced the existing services. Remaining verification includes Storyteller interfaces and licensing, dataset formats/licensing, end-to-end format coverage and storage/index benchmarks. Exact schema names beyond known existing records, scheduler mechanics, batch sizes and preset values remain implementation decisions. Record evidence against stable ING/TASK requirements.
