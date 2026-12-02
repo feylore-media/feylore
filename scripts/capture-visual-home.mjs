@@ -137,7 +137,15 @@ try {
       ? ["loading"]
       : process.env.VISUAL_ERROR
         ? ["error"]
-        : ["detail", "audiobooks", "movies", "tv", "tv-detail", "movie-detail", "audio-detail"].includes(process.env.VISUAL_PAGE)
+        : [
+              "detail",
+              "audiobooks",
+              "movies",
+              "tv",
+              "tv-detail",
+              "movie-detail",
+              "audio-detail",
+            ].includes(process.env.VISUAL_PAGE)
           ? ["populated"]
           : ["populated", "empty"]) {
       const params = new URLSearchParams();
@@ -145,11 +153,18 @@ try {
       if (process.env.VISUAL_PAGE === "detail") params.set("page", "detail");
       if (process.env.VISUAL_PAGE === "audiobooks")
         params.set("page", "audiobooks");
-      if (["movies", "tv", "tv-detail", "movie-detail", "audio-detail"].includes(process.env.VISUAL_PAGE)) params.set("page", process.env.VISUAL_PAGE);
+      if (
+        ["movies", "tv", "tv-detail", "movie-detail", "audio-detail"].includes(
+          process.env.VISUAL_PAGE,
+        )
+      )
+        params.set("page", process.env.VISUAL_PAGE);
       if (scenario === "empty") params.set("empty", "1");
       if (scenario === "error") params.set("error", "1");
       if (scenario === "loading") params.set("pending", "1");
       if (process.env.VISUAL_WRITE) params.set("write", "1");
+      if (process.env.VISUAL_PLAYBACK_FAILURE)
+        params.set("playback-failure", "1");
       if (process.env.VISUAL_APPEARANCE)
         params.set("appearance", process.env.VISUAL_APPEARANCE);
       const query = params.size ? `?${params}` : "";
@@ -161,17 +176,23 @@ try {
           ? "Library"
           : scenario === "error"
             ? "Could not load books"
-            : ["movies", "movie-detail"].includes(process.env.VISUAL_PAGE) ? "A Quiet Evening" : ["tv", "tv-detail"].includes(process.env.VISUAL_PAGE) ? "A Quiet Series" : ["audiobooks", "audio-detail"].includes(process.env.VISUAL_PAGE)
-              ? "The Listening Room"
-              : process.env.VISUAL_PAGE === "detail"
-                ? "The Long Way Through"
-                : process.env.VISUAL_PAGE === "books"
-                  ? scenario === "empty"
-                    ? "No books"
-                    : "The Long Way Through"
-                  : scenario === "empty"
-                    ? "Welcome to your library"
-                    : "The Long Way Through";
+            : ["movies", "movie-detail"].includes(process.env.VISUAL_PAGE)
+              ? "A Quiet Evening"
+              : ["tv", "tv-detail"].includes(process.env.VISUAL_PAGE)
+                ? "A Quiet Series"
+                : ["audiobooks", "audio-detail"].includes(
+                      process.env.VISUAL_PAGE,
+                    )
+                  ? "The Listening Room"
+                  : process.env.VISUAL_PAGE === "detail"
+                    ? "The Long Way Through"
+                    : process.env.VISUAL_PAGE === "books"
+                      ? scenario === "empty"
+                        ? "No books"
+                        : "The Long Way Through"
+                      : scenario === "empty"
+                        ? "Welcome to your library"
+                        : "The Long Way Through";
       await waitFor(
         () =>
           evaluate(
@@ -286,20 +307,87 @@ try {
             ),
           "narrator cleared",
         );
-        await evaluate(`Array.from(document.querySelectorAll('[role="dialog"] button')).find((button) => button.textContent.trim() === 'Done').click()`);
-        await waitFor(() => evaluate(`!document.querySelector('[role="dialog"]')`), "audiobook filters closed");
+        await evaluate(
+          `Array.from(document.querySelectorAll('[role="dialog"] button')).find((button) => button.textContent.trim() === 'Done').click()`,
+        );
+        await waitFor(
+          () => evaluate(`!document.querySelector('[role="dialog"]')`),
+          "audiobook filters closed",
+        );
+        await waitFor(
+          () =>
+            evaluate(
+              `document.activeElement?.textContent.trim() === 'More filters'`,
+            ),
+          "audiobook filter focus restored",
+        );
       }
       if (["movies", "tv"].includes(process.env.VISUAL_PAGE)) {
-        await evaluate(`Array.from(document.querySelectorAll('button')).find((button) => button.textContent.trim() === 'Filters').click()`);
-        await waitFor(() => evaluate(`!!document.querySelector('[role="dialog"] input[aria-label="Genre"]')`), "genre dialog");
-        await evaluate(`(() => { const input = document.querySelector('[role="dialog"] input[aria-label="Genre"]'); const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set; setter.call(input, 'Drama'); input.dispatchEvent(new Event('input', { bubbles: true })); })()`);
-        await waitFor(() => evaluate(`document.querySelector('[role="dialog"] input[aria-label="Genre"]').value === 'Drama'`), "genre applied");
-        await evaluate(`(() => { const input = document.querySelector('[role="dialog"] input[aria-label="Genre"]'); const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set; setter.call(input, ''); input.dispatchEvent(new Event('input', { bubbles: true })); })()`);
-        await waitFor(() => evaluate(`document.querySelector('[role="dialog"] input[aria-label="Genre"]').value === ''`), "genre cleared");
-        await send("Input.dispatchKeyEvent", { type: "keyDown", key: "Escape", code: "Escape", windowsVirtualKeyCode: 27 });
-        await send("Input.dispatchKeyEvent", { type: "keyUp", key: "Escape", code: "Escape", windowsVirtualKeyCode: 27 });
-        await waitFor(() => evaluate(`!document.querySelector('[role="dialog"]')`), "genre dialog dismissed");
-        await waitFor(() => evaluate(`document.activeElement?.textContent.trim() === 'Filters'`), "filter trigger focus restored");
+        await evaluate(
+          `Array.from(document.querySelectorAll('button')).find((button) => button.textContent.trim() === 'Filters').click()`,
+        );
+        await waitFor(
+          () =>
+            evaluate(
+              `!!document.querySelector('[role="dialog"] input[aria-label="Genre"]')`,
+            ),
+          "genre dialog",
+        );
+        await evaluate(
+          `(() => { const input = document.querySelector('[role="dialog"] input[aria-label="Genre"]'); const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set; setter.call(input, 'Drama'); input.dispatchEvent(new Event('input', { bubbles: true })); })()`,
+        );
+        await waitFor(
+          () =>
+            evaluate(
+              `document.querySelector('[role="dialog"] input[aria-label="Genre"]').value === 'Drama'`,
+            ),
+          "genre applied",
+        );
+        await evaluate(
+          `(() => { const input = document.querySelector('[role="dialog"] input[aria-label="Genre"]'); const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set; setter.call(input, ''); input.dispatchEvent(new Event('input', { bubbles: true })); })()`,
+        );
+        await waitFor(
+          () =>
+            evaluate(
+              `document.querySelector('[role="dialog"] input[aria-label="Genre"]').value === ''`,
+            ),
+          "genre cleared",
+        );
+        await send("Input.dispatchKeyEvent", {
+          type: "keyDown",
+          key: "Escape",
+          code: "Escape",
+          windowsVirtualKeyCode: 27,
+        });
+        await send("Input.dispatchKeyEvent", {
+          type: "keyUp",
+          key: "Escape",
+          code: "Escape",
+          windowsVirtualKeyCode: 27,
+        });
+        await waitFor(
+          () => evaluate(`!document.querySelector('[role="dialog"]')`),
+          "genre dialog dismissed",
+        );
+        await waitFor(
+          () =>
+            evaluate(
+              `document.activeElement?.textContent.trim() === 'Filters'`,
+            ),
+          "filter trigger focus restored",
+        );
+      }
+      if (["audiobooks", "movies", "tv"].includes(process.env.VISUAL_PAGE)) {
+        await evaluate(
+          `(() => { const select = document.querySelector('select[aria-label="Order"]'); select.value = 'desc'; select.dispatchEvent(new Event('change', { bubbles: true })); })()`,
+        );
+        await waitFor(
+          () =>
+            evaluate(
+              `document.querySelector('select[aria-label="Order"]').value === 'desc'`,
+            ),
+          "media sort direction",
+        );
       }
       if (process.env.VISUAL_PAGE === "detail") {
         await evaluate(
@@ -326,6 +414,54 @@ try {
             evaluate(`!document.body.textContent.includes('Fixture shelf')`),
           "detail shelf menu dismissed",
         );
+      }
+      if (
+        ["audio-detail", "movie-detail", "tv-detail"].includes(
+          process.env.VISUAL_PAGE,
+        )
+      ) {
+        await evaluate(
+          `Array.from(document.querySelectorAll('button')).find((button) => button.textContent.trim() === 'Favorite').click()`,
+        );
+        await waitFor(
+          () =>
+            evaluate(
+              `Array.from(document.querySelectorAll('button')).some((button) => button.textContent.trim() === 'Unfavorite')`,
+            ),
+          "favorite updated",
+        );
+        if (
+          process.env.VISUAL_PLAYBACK_FAILURE &&
+          process.env.VISUAL_PAGE !== "tv-detail"
+        ) {
+          const label =
+            process.env.VISUAL_PAGE === "audio-detail"
+              ? "Continue Listening"
+              : "Continue Watching";
+          await evaluate(
+            `Array.from(document.querySelectorAll('button')).find((button) => button.textContent.trim() === ${JSON.stringify(label)}).click()`,
+          );
+          await waitFor(
+            () =>
+              evaluate(
+                `document.querySelector('[role="alert"]')?.textContent.includes('Fixture playback unavailable')`,
+              ),
+            "playback failure handled",
+          );
+        }
+        if (
+          process.env.VISUAL_PLAYBACK_FAILURE &&
+          process.env.VISUAL_PAGE === "tv-detail"
+        ) {
+          await evaluate(
+            `Array.from(document.querySelectorAll('a')).find((link) => link.textContent.trim() === 'Continue Watching').click()`,
+          );
+          await waitFor(
+            () =>
+              evaluate(`document.body.textContent.includes('Fixture episode')`),
+            "TV episode navigation",
+          );
+        }
       }
       if (process.env.VISUAL_PAGE === "books" && scenario === "populated") {
         await waitFor(
@@ -429,8 +565,20 @@ try {
             ),
           "author filter cleared",
         );
-        await evaluate(`Array.from(document.querySelectorAll('[role="dialog"] button')).find((button) => button.textContent.trim() === 'Done').click()`);
-        await waitFor(() => evaluate(`!document.querySelector('[role="dialog"]')`), "book filters closed");
+        await evaluate(
+          `Array.from(document.querySelectorAll('[role="dialog"] button')).find((button) => button.textContent.trim() === 'Done').click()`,
+        );
+        await waitFor(
+          () => evaluate(`!document.querySelector('[role="dialog"]')`),
+          "book filters closed",
+        );
+        await waitFor(
+          () =>
+            evaluate(
+              `document.activeElement?.textContent.trim() === 'More filters'`,
+            ),
+          "book filter focus restored",
+        );
         await evaluate(
           `(() => { const select = document.querySelector('select[aria-label="Order"]'); select.value = 'desc'; select.dispatchEvent(new Event('change', { bubbles: true })); })()`,
         );

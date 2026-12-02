@@ -100,6 +100,10 @@ Implementation milestones and the approved design reconciliation are recorded in
 - [x] Capture Book detail before the initial shared identity composition change; capture desktop and mobile after in three appearances.
 - [ ] Continue Book detail migration and validate tabs, reader actions, journal and metadata interactions; the initial composition is not a complete detail migration.
 - [ ] Continue Audiobooks browsing migration beyond the initial shared toolbar, with domain-specific states and accessibility checks.
+- [x] Share responsive search and filter dialogs across Books, Audiobooks, Movies and TV, retaining domain query contracts and shelf drag handles.
+- [x] Apply shared identity composition to audiobook, movie and TV show detail; share accessible card progress presentation across the four libraries.
+- [x] Capture Wave A browsing/detail desktop and mobile references in dark, light and alternate themes; exercise filter dismissal/focus return, sorting, detail favorites and TV episode navigation in isolated fixtures.
+- [ ] Finish Wave A interaction coverage: real playable media, TV seasons/episodes, movie collections/editions, audiobook secondary actions, touch dragging, contextual menus and comprehensive keyboard/contrast checks. Fixture playback checks currently cover failed manifests only.
 - [ ] Add an efficient library API contract for collection and filtered-result totals; do not load every record to compute counts.
 - [ ] Complete Books browsing migration across filters, views, selection, loading and responsive states; the first shared input/select migration is partial.
 - [ ] Replace the Books browsing drag handles without losing drag-to-shelf behavior; a handle-free prototype reached the drop target but did not complete the drop in the browser fixture, so the existing handle was retained pending investigation.
@@ -174,7 +178,6 @@ The last reported 0.1.2 full-suite run was not green (884 passed, two failed, ei
 - [ ] Recheck historical September typecheck, lint, Readium build and migration-tool issues before treating them as current defects; see archived tracker.
 
 Do not expand unrelated feature tasks into blanket defect remediation. Record new confirmed failures here and distinguish local environment failures from application regressions.
-
 
 ## 4. Product completion checklist
 
@@ -283,7 +286,6 @@ Do not expand unrelated feature tasks into blanket defect remediation. Record ne
 
 ## 5. Existing verification debt (retained)
 
-
 Reconcile against the repository before implementation. Some requirements may already have partial or complete implementations.
 
 ### Platform and administration
@@ -343,7 +345,6 @@ Security is a release concern throughout development, not a final cosmetic pass.
 - [ ] Audit loading, empty, error, offline and permission-denied states.
 - [ ] Review translation infrastructure and external translation workflow for French/German; do not generate translation content automatically.
 - [ ] Complete V1 production readiness review when the product scope is actually complete.
-
 
 ## 6. Scope decisions and technical deferral reconciliation
 

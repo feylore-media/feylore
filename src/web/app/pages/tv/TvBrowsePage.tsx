@@ -3,8 +3,17 @@ import { useState } from "react";
 import { useTvShows } from "../../../hooks/tv/useTvShows";
 import { ShowCard } from "../../../components/tv/ShowCard";
 import { ShowGrid, ShowGridSkeleton } from "../../../components/tv/ShowGrid";
-import { Button, Input, SearchField, Select } from "../../../components/primitives";
-import { LibraryFilters, LibrarySearch, LibraryToolbar } from "../../../components/ui/LibraryToolbar";
+import {
+  Button,
+  Input,
+  SearchField,
+  Select,
+} from "../../../components/primitives";
+import {
+  LibraryFilters,
+  LibrarySearch,
+  LibraryToolbar,
+} from "../../../components/ui/LibraryToolbar";
 import styles from "../../../components/tv/tv.module.css";
 
 interface TvBrowsePageProps {
@@ -65,7 +74,14 @@ export function TvBrowsePage({
       <h1 className={styles.pageTitle}>{t(pageTitleKey)}</h1>
 
       <LibraryToolbar>
-        <LibrarySearch><SearchField value={rawQ} onChange={setSearchInput} label={t("searchPlaceholder")} clearLabel={t("clearSearch")} /></LibrarySearch>
+        <LibrarySearch>
+          <SearchField
+            value={rawQ}
+            onChange={setSearchInput}
+            label={t("searchPlaceholder")}
+            clearLabel={t("clearSearch")}
+          />
+        </LibrarySearch>
         <Select
           className={styles.filterInput}
           value={filters.sort ?? "title"}
@@ -94,41 +110,56 @@ export function TvBrowsePage({
           <option value="asc">{t("orderAsc")}</option>
           <option value="desc">{t("orderDesc")}</option>
         </Select>
-        <LibraryFilters open={filtersOpen} onOpenChange={setFiltersOpen} label={t("filters")} description={t("filtersImmediate")} clearLabel={t("clearFilters")} doneLabel={t("filtersDone")} activeCount={[filters.genre, filters.favorite === true, filters.view === "continue" && !lockView].filter(Boolean).length} onClear={clearFilters}>
-        <Input
-          className={styles.filterInput}
-          placeholder={t("filterGenre")}
-          value={filters.genre ?? ""}
-          onChange={(e) => setFilter({ genre: e.target.value })}
-          aria-label={t("filterGenre")}
-        />
-        <label>
-          <input
-            type="checkbox"
-            checked={filters.favorite === true}
-            onChange={(e) =>
-              setFilter({
-                favorite: e.target.checked,
-              })
-            }
-          />{" "}
-          {t("favoritesOnly")}
-        </label>
-        {!lockView && (
-          <Select
+        <LibraryFilters
+          open={filtersOpen}
+          onOpenChange={setFiltersOpen}
+          label={t("filters")}
+          description={t("filtersImmediate")}
+          clearLabel={t("clearFilters")}
+          doneLabel={t("filtersDone")}
+          activeCount={
+            [
+              filters.genre,
+              filters.favorite === true,
+              filters.view === "continue" && !lockView,
+            ].filter(Boolean).length
+          }
+          onClear={clearFilters}
+        >
+          <Input
             className={styles.filterInput}
-            value={filters.view ?? "all"}
-            onChange={(e) =>
-              setFilter({
-                view: e.target.value as typeof filters.view,
-              })
-            }
-            aria-label={t("watchStateAll")}
-          >
-            <option value="all">{t("watchStateAll")}</option>
-            <option value="continue">{t("watchStateInProgress")}</option>
-          </Select>
-        )}
+            placeholder={t("filterGenre")}
+            value={filters.genre ?? ""}
+            onChange={(e) => setFilter({ genre: e.target.value })}
+            aria-label={t("filterGenre")}
+          />
+          <label>
+            <input
+              type="checkbox"
+              checked={filters.favorite === true}
+              onChange={(e) =>
+                setFilter({
+                  favorite: e.target.checked,
+                })
+              }
+            />{" "}
+            {t("favoritesOnly")}
+          </label>
+          {!lockView && (
+            <Select
+              className={styles.filterInput}
+              value={filters.view ?? "all"}
+              onChange={(e) =>
+                setFilter({
+                  view: e.target.value as typeof filters.view,
+                })
+              }
+              aria-label={t("watchStateAll")}
+            >
+              <option value="all">{t("watchStateAll")}</option>
+              <option value="continue">{t("watchStateInProgress")}</option>
+            </Select>
+          )}
         </LibraryFilters>
       </LibraryToolbar>
 

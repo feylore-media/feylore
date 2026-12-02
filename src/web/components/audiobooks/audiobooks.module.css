@@ -21,19 +21,19 @@
   font-weight: 700;
   padding: var(--space-2) var(--space-3);
   margin-bottom: var(--space-2);
-  color: var(--color-ink);
+  color: var(--color-text);
 }
 
 .moduleSidebar a {
   padding: var(--space-2) var(--space-3);
   text-decoration: none;
-  color: var(--color-ink-muted);
+  color: var(--color-text-muted);
   border-radius: var(--radius-sm);
   font-size: 0.9375rem;
 }
 
 .moduleSidebar a:hover {
-  color: var(--color-ink);
+  color: var(--color-text);
   background: var(--color-surface-muted);
 }
 
@@ -75,7 +75,7 @@
 
 .homeOverviewText {
   margin: 0;
-  color: var(--color-ink-muted);
+  color: var(--color-text-muted);
   font-size: 1rem;
 }
 
@@ -104,7 +104,7 @@
 .shelfRowSubtitle {
   margin: var(--space-1) 0 0;
   font-size: var(--text-sm);
-  color: var(--color-ink-muted);
+  color: var(--color-text-muted);
 }
 
 .shelfRowSeeAll {
@@ -135,7 +135,7 @@
 
 .shelfRowEmpty {
   font-size: var(--text-sm);
-  color: var(--color-ink-muted);
+  color: var(--color-text-muted);
   margin: 0;
 }
 
@@ -174,7 +174,7 @@
 
 .shelfPreviewMeta {
   font-size: 0.8125rem;
-  color: var(--color-ink-muted);
+  color: var(--color-text-muted);
 }
 
 .shelvesPreviewRow {
@@ -235,7 +235,7 @@
   font-family: var(--font-display);
   font-size: 2rem;
   font-weight: 700;
-  color: var(--color-ink-muted);
+  color: var(--color-text-muted);
   background: var(--color-surface-muted);
 }
 
@@ -344,7 +344,7 @@
 .cardQuickActionBtn {
   padding: var(--space-1) var(--space-3);
   background: var(--color-surface);
-  color: var(--color-ink);
+  color: var(--color-text);
   border: 1px solid var(--color-border);
   border-radius: var(--radius-sm);
   font-size: var(--text-sm);
@@ -371,7 +371,7 @@
 
 .cardMeta {
   font-size: var(--text-sm);
-  color: var(--color-ink-muted);
+  color: var(--color-text-muted);
   display: -webkit-box;
   -webkit-line-clamp: 1;
   -webkit-box-orient: vertical;
@@ -380,7 +380,7 @@
 
 .cardSeries {
   font-size: 0.8125rem;
-  color: var(--color-ink-muted);
+  color: var(--color-text-muted);
 }
 
 .cardFavorite {
@@ -472,7 +472,7 @@
   margin-bottom: var(--space-4);
   text-decoration: none;
   font-size: 0.9375rem;
-  color: var(--color-ink-muted);
+  color: var(--color-text-muted);
 }
 
 .backLink:hover {
@@ -509,7 +509,7 @@
 
 .detailSubtitle {
   font-size: 1.125rem;
-  color: var(--color-ink-muted);
+  color: var(--color-text-muted);
   margin: 0 0 var(--space-3);
 }
 
@@ -519,7 +519,7 @@
 }
 
 .detailByline a {
-  color: var(--color-ink);
+  color: var(--color-text);
   text-decoration: none;
 }
 
@@ -530,7 +530,7 @@
 
 .detailSeries {
   font-size: var(--text-sm);
-  color: var(--color-ink-muted);
+  color: var(--color-text-muted);
   margin: 0 0 var(--space-4);
 }
 
@@ -540,7 +540,7 @@
 
 .detailProgress {
   font-size: var(--text-sm);
-  color: var(--color-ink-muted);
+  color: var(--color-text-muted);
   margin-bottom: var(--space-4);
 }
 
@@ -554,7 +554,7 @@
 
 .detailEditLink {
   font-size: var(--text-sm);
-  color: var(--color-ink-muted);
+  color: var(--color-text-muted);
   text-decoration: none;
 }
 
@@ -577,7 +577,7 @@
   background: none;
   border: 1px solid transparent;
   cursor: pointer;
-  color: var(--color-ink-muted);
+  color: var(--color-text-muted);
 }
 
 .starButton:hover,
@@ -587,7 +587,7 @@
 
 .starClear {
   font-size: var(--text-sm);
-  color: var(--color-ink-muted);
+  color: var(--color-text-muted);
   background: none;
   border: none;
   cursor: pointer;
@@ -650,7 +650,7 @@
   padding: var(--space-1) var(--space-3);
   font-size: var(--text-sm);
   text-decoration: none;
-  color: var(--color-ink);
+  color: var(--color-text);
   border: 1px solid var(--color-border);
   border-radius: var(--radius-sm);
   background: var(--color-surface-muted);
@@ -707,7 +707,7 @@
   font-size: 0.75rem;
   text-transform: uppercase;
   letter-spacing: 0.04em;
-  color: var(--color-ink-muted);
+  color: var(--color-text-muted);
 }
 
 .detailsMeta dd {
@@ -757,7 +757,7 @@
 .authorLink {
   font-size: 1rem;
   text-decoration: none;
-  color: var(--color-ink);
+  color: var(--color-text);
 }
 
 .authorLink:hover {
@@ -795,7 +795,7 @@
   font-family: var(--font-display);
   font-size: 2.5rem;
   font-weight: 700;
-  color: var(--color-ink-muted);
+  color: var(--color-text-muted);
 }
 
 .seriesCardTitle {
@@ -808,7 +808,7 @@
 
 .seriesCardDesc {
   font-size: var(--text-sm);
-  color: var(--color-ink-muted);
+  color: var(--color-text-muted);
   margin: 0;
   display: -webkit-box;
   -webkit-line-clamp: 3;
@@ -851,14 +851,14 @@
 .emptyInline {
   text-align: center;
   padding: var(--space-8) var(--space-4);
-  color: var(--color-ink-muted);
+  color: var(--color-text-muted);
 }
 
 .emptyInlineTitle {
   font-family: var(--font-display);
   font-size: 1.25rem;
   margin: 0 0 var(--space-2);
-  color: var(--color-ink);
+  color: var(--color-text);
 }
 
 .emptyInlineDetail {
@@ -885,7 +885,7 @@
   margin-bottom: var(--space-4);
   background: var(--color-surface-muted);
   border-radius: var(--radius-sm);
-  color: var(--color-ink-muted);
+  color: var(--color-text-muted);
   font-size: 0.9375rem;
   line-height: 1.6;
 }
@@ -900,7 +900,7 @@
 
 .importCounter {
   font-size: var(--text-sm);
-  color: var(--color-ink-muted);
+  color: var(--color-text-muted);
   margin-bottom: var(--space-2);
 }
 
@@ -933,7 +933,7 @@
 
 .jobStatus {
   font-size: var(--text-sm);
-  color: var(--color-ink);
+  color: var(--color-text);
   margin: 0 0 var(--space-3);
 }
 

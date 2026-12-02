@@ -3,7 +3,12 @@ import { useTranslation } from "react-i18next";
 import { api } from "../../app/api";
 import type { BooksQueryFilters } from "../../hooks/books/useBooksQuery";
 import { Button, Input, SearchField, Select } from "../primitives";
-import { LibraryFilters, LibraryLayoutControl, LibrarySearch, LibraryToolbar } from "../ui/LibraryToolbar";
+import {
+  LibraryFilters,
+  LibraryLayoutControl,
+  LibrarySearch,
+  LibraryToolbar,
+} from "../ui/LibraryToolbar";
 import styles from "./books.module.css";
 
 interface SeriesOption {
@@ -57,12 +62,14 @@ export function BooksFilterBar({
 
   return (
     <LibraryToolbar>
-      <LibrarySearch><SearchField
-        value={rawQ}
-        onChange={onSearchChange}
-        label={t("searchPlaceholder")}
-        clearLabel={t("clearSearch")}
-      /></LibrarySearch>
+      <LibrarySearch>
+        <SearchField
+          value={rawQ}
+          onChange={onSearchChange}
+          label={t("searchPlaceholder")}
+          clearLabel={t("clearSearch")}
+        />
+      </LibrarySearch>
       <div className={styles.filterSortGroup}>
         <Select
           className={styles.filterInput}
@@ -101,61 +108,70 @@ export function BooksFilterBar({
       <Button type="button" onClick={onToggleSelectionMode}>
         {selectionMode ? t("cancelSelection") : t("selectMode")}
       </Button>
-      <LibraryFilters open={moreOpen} onOpenChange={setMoreOpen} label={t("moreFilters")} description={t("filtersImmediate")} clearLabel={t("clearFilters")} doneLabel={t("filtersDone")} activeCount={activeFilterCount} onClear={onClearFilters}>
-          <Input
-            className={styles.filterInput}
-            placeholder={t("filterAuthor")}
-            value={filters.author ?? ""}
-            onChange={(e) => onFilterChange({ author: e.target.value })}
-            aria-label={t("filterAuthor")}
-          />
+      <LibraryFilters
+        open={moreOpen}
+        onOpenChange={setMoreOpen}
+        label={t("moreFilters")}
+        description={t("filtersImmediate")}
+        clearLabel={t("clearFilters")}
+        doneLabel={t("filtersDone")}
+        activeCount={activeFilterCount}
+        onClear={onClearFilters}
+      >
+        <Input
+          className={styles.filterInput}
+          placeholder={t("filterAuthor")}
+          value={filters.author ?? ""}
+          onChange={(e) => onFilterChange({ author: e.target.value })}
+          aria-label={t("filterAuthor")}
+        />
+        <Select
+          className={styles.filterInput}
+          value={filters.series ?? ""}
+          onChange={(e) => onFilterChange({ series: e.target.value })}
+          aria-label={t("filterSeries")}
+        >
+          <option value="">{t("filterSeriesAny")}</option>
+          {seriesList.map((s) => (
+            <option key={s.id} value={s.id}>
+              {s.name}
+            </option>
+          ))}
+        </Select>
+        <Input
+          className={styles.filterInput}
+          placeholder={t("filterGenre")}
+          value={filters.genre ?? ""}
+          onChange={(e) => onFilterChange({ genre: e.target.value })}
+          aria-label={t("filterGenre")}
+        />
+        <label>
+          <input
+            type="checkbox"
+            checked={filters.favorite === true}
+            onChange={(e) =>
+              onFilterChange({
+                favorite: e.target.checked,
+              })
+            }
+          />{" "}
+          {t("favoritesOnly")}
+        </label>
+        {!lockView && (
           <Select
             className={styles.filterInput}
-            value={filters.series ?? ""}
-            onChange={(e) => onFilterChange({ series: e.target.value })}
-            aria-label={t("filterSeries")}
+            value={filters.view ?? "all"}
+            onChange={(e) =>
+              onFilterChange({
+                view: e.target.value as BooksQueryFilters["view"],
+              })
+            }
+            aria-label={t("filterReadingState")}
           >
-            <option value="">{t("filterSeriesAny")}</option>
-            {seriesList.map((s) => (
-              <option key={s.id} value={s.id}>
-                {s.name}
-              </option>
-            ))}
+            <option value="all">{t("readingStateAll")}</option>
+            <option value="continue">{t("readingStateInProgress")}</option>
           </Select>
-          <Input
-            className={styles.filterInput}
-            placeholder={t("filterGenre")}
-            value={filters.genre ?? ""}
-            onChange={(e) => onFilterChange({ genre: e.target.value })}
-            aria-label={t("filterGenre")}
-          />
-          <label>
-            <input
-              type="checkbox"
-              checked={filters.favorite === true}
-              onChange={(e) =>
-                onFilterChange({
-                  favorite: e.target.checked,
-                })
-              }
-            />{" "}
-            {t("favoritesOnly")}
-          </label>
-          {!lockView && (
-            <Select
-              className={styles.filterInput}
-              value={filters.view ?? "all"}
-              onChange={(e) =>
-                onFilterChange({
-                  view: e.target.value as BooksQueryFilters["view"],
-                })
-              }
-              aria-label={t("filterReadingState")}
-            >
-              <option value="all">{t("readingStateAll")}</option>
-              <option value="continue">{t("readingStateInProgress")}</option>
-            </Select>
-          )}
+        )}
       </LibraryFilters>
     </LibraryToolbar>
   );

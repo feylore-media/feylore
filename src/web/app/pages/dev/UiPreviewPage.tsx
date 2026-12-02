@@ -6,6 +6,8 @@ import {
 } from "../../../components/primitives";
 import { themeRegistry } from "../../../theme/registry";
 import { useThemeContext } from "../../../theme/ThemeProvider";
+import { MediaProgress } from "../../../components/ui/MediaProgress";
+import bookStyles from "../../../components/books/books.module.css";
 import { useState } from "react";
 import {
   LibraryLayoutControl,
@@ -80,6 +82,12 @@ export function UiPreviewPage() {
       <section>
         <h2>Typography</h2>
         <p>Library titles and supporting information.</p>
+        <MediaProgress
+          fraction={0.42}
+          label="Reading progress"
+          className={bookStyles.progressBar}
+          fillClassName={bookStyles.progressFill}
+        />
       </section>
       <section>
         <h2>Controls</h2>
@@ -106,8 +114,21 @@ export function UiPreviewPage() {
             gridLabel="Grid"
             listLabel="List"
           />
-          <LibraryFilters open={filtersOpen} onOpenChange={setFiltersOpen} label="Filters" description="Changes apply immediately." clearLabel="Clear" doneLabel="Done" activeCount={filter ? 1 : 0} onClear={() => setFilter("")}>
-            <Input aria-label="Example filter" value={filter} onChange={(event) => setFilter(event.target.value)} />
+          <LibraryFilters
+            open={filtersOpen}
+            onOpenChange={setFiltersOpen}
+            label="Filters"
+            description="Changes apply immediately."
+            clearLabel="Clear"
+            doneLabel="Done"
+            activeCount={filter ? 1 : 0}
+            onClear={() => setFilter("")}
+          >
+            <Input
+              aria-label="Example filter"
+              value={filter}
+              onChange={(event) => setFilter(event.target.value)}
+            />
           </LibraryFilters>
         </LibraryToolbar>
       </section>

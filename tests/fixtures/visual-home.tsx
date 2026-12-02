@@ -10,6 +10,7 @@ import { AudiobooksBrowsePage } from "../../src/web/app/pages/audiobooks/Audiobo
 import { MoviesBrowsePage } from "../../src/web/app/pages/movies/MoviesBrowsePage";
 import { TvBrowsePage } from "../../src/web/app/pages/tv/TvBrowsePage";
 import { TvShowPage } from "../../src/web/app/pages/tv/TvShowPage";
+import { TvEpisodePage } from "../../src/web/app/pages/tv/TvEpisodePage";
 import { MovieDetailPage } from "../../src/web/app/pages/movies/MovieDetailPage";
 import { AudiobookDetailPage } from "../../src/web/app/pages/audiobooks/AudiobookDetailPage";
 import { AppShell } from "../../src/web/app/shell";
@@ -140,14 +141,30 @@ const showDetail =
   new URLSearchParams(location.search).get("page") === "detail";
 const showAudiobooks =
   new URLSearchParams(location.search).get("page") === "audiobooks";
-const showMovies = new URLSearchParams(location.search).get("page") === "movies";
+const showMovies =
+  new URLSearchParams(location.search).get("page") === "movies";
 const showTv = new URLSearchParams(location.search).get("page") === "tv";
-const showTvDetail = new URLSearchParams(location.search).get("page") === "tv-detail";
-const showMovieDetail = new URLSearchParams(location.search).get("page") === "movie-detail";
-const showAudioDetail = new URLSearchParams(location.search).get("page") === "audio-detail";
+const showTvDetail =
+  new URLSearchParams(location.search).get("page") === "tv-detail";
+const showMovieDetail =
+  new URLSearchParams(location.search).get("page") === "movie-detail";
+const showAudioDetail =
+  new URLSearchParams(location.search).get("page") === "audio-detail";
 const writeAccess = new URLSearchParams(location.search).has("write");
 const failBooks = new URLSearchParams(location.search).has("error");
 const pendingBooks = new URLSearchParams(location.search).has("pending");
+const playbackFailure = new URLSearchParams(location.search).has(
+  "playback-failure",
+);
+const fixtureRepresentation = {
+  id: "00000000-0000-4000-8000-000000000001",
+  format: "test",
+  domainModule: "test",
+  manifestationId: null,
+  runtimeSeconds: 3600,
+  unavailableAt: null,
+  files: [],
+};
 const appearance = new URLSearchParams(location.search).get("appearance");
 if (appearance === "light") document.documentElement.dataset.theme = "light";
 applyVisualTheme(
@@ -190,6 +207,22 @@ window.fetch = async (input) => {
   if (url.startsWith("/api/v1/")) {
     let response: unknown;
     if (url === "/api/v1/home") response = { data };
+    else if (
+      url ===
+      "/api/v1/representations/00000000-0000-4000-8000-000000000001/playback"
+    )
+      return new Response(
+        JSON.stringify({ error: { message: "Fixture playback unavailable" } }),
+        { status: 503, headers: { "Content-Type": "application/json" } },
+      );
+    else if (
+      [
+        "/api/v1/movies/visual-movie/favorite",
+        "/api/v1/audiobooks/visual-audio/favorite",
+        "/api/v1/tv/shows/show-1/favorite",
+      ].includes(url)
+    )
+      response = { data: {} };
     else if (url === "/api/v1/books/visual-book")
       response = {
         data: {
@@ -255,12 +288,113 @@ window.fetch = async (input) => {
     else if (url === "/api/v1/audiobooks/series") response = { data: [] };
     else if (url.startsWith("/api/v1/audiobooks?"))
       response = { data: empty ? [] : audiobooks, page: { nextCursor: null } };
-    else if (url === "/api/v1/audiobooks/visual-audio") response = { data: { ...audiobook, authors: [{ id: "author", name: "Morgan Author", peopleSlug: null }], narrators: [{ id: "narrator", name: "Taylor Narrator", peopleSlug: null }], expressions: [], manifestations: [], representations: [], relationships: [], userState: { favorite: false, rating: null, progress: audiobook.progress, progressRepresentationId: null }, overrides: {} } };
-    else if (url.startsWith("/api/v1/movies?")) response = { data: empty ? [] : movies, page: { nextCursor: null } };
-    else if (url === "/api/v1/movies/visual-movie") response = { data: { ...movie, credits: [], collections: [], representations: [], userState: { favorite: false, rating: null, progress: movie.progress, progressRepresentationId: null }, overrides: {} } };
+    else if (url === "/api/v1/audiobooks/visual-audio")
+      response = {
+        data: {
+          ...audiobook,
+          authors: [{ id: "author", name: "Morgan Author", peopleSlug: null }],
+          narrators: [
+            { id: "narrator", name: "Taylor Narrator", peopleSlug: null },
+          ],
+          expressions: [],
+          manifestations: [],
+          representations: playbackFailure ? [fixtureRepresentation] : [],
+          relationships: [],
+          userState: {
+            favorite: false,
+            rating: null,
+            progress: audiobook.progress,
+            progressRepresentationId: null,
+          },
+          overrides: {},
+        },
+      };
+    else if (url.startsWith("/api/v1/movies?"))
+      response = { data: empty ? [] : movies, page: { nextCursor: null } };
+    else if (url === "/api/v1/movies/visual-movie")
+      response = {
+        data: {
+          ...movie,
+          credits: [],
+          collections: [],
+          representations: playbackFailure ? [fixtureRepresentation] : [],
+          userState: {
+            favorite: false,
+            rating: null,
+            progress: movie.progress,
+            progressRepresentationId: null,
+          },
+          overrides: {},
+        },
+      };
     else if (url === "/api/v1/downloads") response = { data: [] };
-    else if (url.startsWith("/api/v1/tv/shows?")) response = { data: empty ? [] : [{ ...movie, id: "show-1", slug: "show-1", title: "A Quiet Series", premiereDate: "2024", episodeCount: 8, continueEpisode: null }], page: { nextCursor: null } };
-    else if (url === "/api/v1/tv/shows/show-1") response = { data: { ...movie, id: "show-1", slug: "show-1", title: "A Quiet Series", premiereDate: "2024", genres: ["Drama"], credits: [], seasons: [], seasonProgress: [], continueEpisode: null, userState: { favorite: false, rating: null }, overrides: {} } };
+    else if (url.startsWith("/api/v1/tv/shows?"))
+      response = {
+        data: empty
+          ? []
+          : [
+              {
+                ...movie,
+                id: "show-1",
+                slug: "show-1",
+                title: "A Quiet Series",
+                premiereDate: "2024",
+                episodeCount: 8,
+                continueEpisode: null,
+              },
+            ],
+        page: { nextCursor: null },
+      };
+    else if (url === "/api/v1/tv/shows/show-1")
+      response = {
+        data: {
+          ...movie,
+          id: "show-1",
+          slug: "show-1",
+          title: "A Quiet Series",
+          premiereDate: "2024",
+          genres: ["Drama"],
+          credits: [],
+          seasons: [],
+          seasonProgress: [],
+          continueEpisode: playbackFailure
+            ? {
+                episodeId: "episode-1",
+                seasonNumber: 1,
+                episodeNumber: 1,
+                title: "Fixture episode",
+                progress: movie.progress,
+              }
+            : null,
+          userState: { favorite: false, rating: null },
+          overrides: {},
+        },
+      };
+    else if (url === "/api/v1/tv/shows/show-1/s/1/e/1")
+      response = {
+        data: {
+          id: "episode-1",
+          showId: "show-1",
+          showSlug: "show-1",
+          showTitle: "A Quiet Series",
+          seasonId: "season-1",
+          seasonNumber: 1,
+          episodeNumber: 1,
+          title: "Fixture episode",
+          description: null,
+          airDate: null,
+          runtimeSeconds: null,
+          coverFileId: null,
+          representations: [],
+          userState: {
+            progress: null,
+            progressRepresentationId: null,
+            completed: false,
+          },
+          nextEpisode: null,
+          overrides: {},
+        },
+      };
     else if (url.startsWith("/api/v1/shelves?"))
       response = { data: [{ id: "fixture-shelf", name: "Fixture shelf" }] };
     else if (url === "/api/v1/shelves/fixture-shelf/items") {
@@ -339,7 +473,17 @@ createRoot(document.getElementById("root")!).render(
           ? "/books/library"
           : showAudiobooks
             ? "/audiobooks/library"
-            : showMovies ? "/movies/library" : showTv ? "/tv/library" : showTvDetail ? "/tv/shows/show-1" : showMovieDetail ? "/movies/visual-movie" : showAudioDetail ? "/audiobooks/visual-audio" : "/",
+            : showMovies
+              ? "/movies/library"
+              : showTv
+                ? "/tv/library"
+                : showTvDetail
+                  ? "/tv/shows/show-1"
+                  : showMovieDetail
+                    ? "/movies/visual-movie"
+                    : showAudioDetail
+                      ? "/audiobooks/visual-audio"
+                      : "/",
     ]}
   >
     <AuthProvider>
@@ -350,6 +494,10 @@ createRoot(document.getElementById("root")!).render(
             <Route path="/movies/library" element={<MoviesBrowsePage />} />
             <Route path="/tv/library" element={<TvBrowsePage />} />
             <Route path="/tv/shows/:slug" element={<TvShowPage />} />
+            <Route
+              path="/tv/shows/:slug/s/:season/e/:episode"
+              element={<TvEpisodePage />}
+            />
             <Route path="/movies/:slug" element={<MovieDetailPage />} />
             <Route path="/audiobooks/:slug" element={<AudiobookDetailPage />} />
             <Route

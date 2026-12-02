@@ -6,6 +6,7 @@ import { bookPath } from "../../routes/paths";
 import { Icon } from "../icons/Icon";
 import { UiSelectedIcon } from "../icons/ui-icons";
 import styles from "./books.module.css";
+import { MediaProgress } from "../ui/MediaProgress";
 
 function progressPct(book: BookListItem): number | null {
   const p = book.progress?.totalProgression ?? book.progress?.progression;
@@ -63,21 +64,12 @@ export function BookListRow({
         </span>
       )}
       {pct != null && (
-        <div
+        <MediaProgress
+          fraction={pct}
+          label={t("progress")}
           className={`${styles.progressBar} ${styles.listRowProgress}`}
-          role="progressbar"
-          aria-label={t("progress")}
-          aria-valuemin={0}
-          aria-valuemax={100}
-          aria-valuenow={Math.round(Math.max(0, Math.min(1, pct)) * 100)}
-        >
-          <div
-            className={styles.progressFill}
-            style={{
-              width: `${Math.round(Math.max(0, Math.min(1, pct)) * 100)}%`,
-            }}
-          />
-        </div>
+          fillClassName={styles.progressFill}
+        />
       )}
     </>
   );

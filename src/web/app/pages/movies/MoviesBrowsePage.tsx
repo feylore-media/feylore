@@ -1,7 +1,10 @@
 import { useTranslation } from "react-i18next";
 import { useMoviesQuery } from "../../../hooks/movies/useMoviesQuery";
 import { MovieCard } from "../../../components/movies/MovieCard";
-import { MovieGrid, MovieGridSkeleton } from "../../../components/movies/MovieGrid";
+import {
+  MovieGrid,
+  MovieGridSkeleton,
+} from "../../../components/movies/MovieGrid";
 import { MoviesFilterBar } from "../../../components/movies/MoviesFilterBar";
 import { Button } from "../../../components/primitives";
 import styles from "../../../components/movies/movies.module.css";

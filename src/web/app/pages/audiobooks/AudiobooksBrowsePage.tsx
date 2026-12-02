@@ -100,15 +100,13 @@ export function AudiobooksBrowsePage({
 
       {loading ? (
         <AudiobookGridSkeleton />
-      ) : audiobooks.length === 0 ? (
+      ) : error && audiobooks.length === 0 ? null : audiobooks.length === 0 ? (
         <div className={styles.emptyInline}>
           <h2 className={styles.emptyInlineTitle}>
             {showEmptyLibrary ? t("noAudiobooks") : t("noResults")}
           </h2>
           <p className={styles.emptyInlineDetail}>
-            {showEmptyLibrary
-              ? t("noAudiobooksDetail")
-              : t("noResultsDetail")}
+            {showEmptyLibrary ? t("noAudiobooksDetail") : t("noResultsDetail")}
           </p>
           <div className={styles.emptyInlineActions}>
             {hasActiveFilters && (

@@ -8,10 +8,7 @@ import { TvCover } from "../../../components/tv/TvCover";
 import { Button, ButtonLink } from "../../../components/primitives";
 import { ErrorState, LoadingState } from "../../../components/states";
 import { WorkIdentity } from "../../../components/work-detail/WorkIdentity";
-import {
-  tvEpisodePath,
-  tvSeasonPath,
-} from "../../../routes/paths";
+import { tvEpisodePath, tvSeasonPath } from "../../../routes/paths";
 import styles from "../../../components/tv/tv.module.css";
 
 export function TvShowPage() {
@@ -64,46 +61,51 @@ export function TvShowPage() {
     <div>
       <NavBackLink to="/tv/browse">{t("backToLibrary")}</NavBackLink>
 
-      <WorkIdentity className={styles.detailHero} artworkClassName={styles.detailHeroCover} bodyClassName={styles.detailInfo} artwork={<TvCover coverFileId={show.coverFileId} title={show.title} />}>
-          <h1 className={styles.detailTitle}>{show.title}</h1>
-          {show.subtitle && (
-            <p className={styles.detailSubtitle}>{show.subtitle}</p>
+      <WorkIdentity
+        className={styles.detailHero}
+        artworkClassName={styles.detailHeroCover}
+        bodyClassName={styles.detailInfo}
+        artwork={<TvCover coverFileId={show.coverFileId} title={show.title} />}
+      >
+        <h1 className={styles.detailTitle}>{show.title}</h1>
+        {show.subtitle && (
+          <p className={styles.detailSubtitle}>{show.subtitle}</p>
+        )}
+        {show.premiereDate && (
+          <p className={styles.detailMeta}>
+            {t("premiereDate", { date: show.premiereDate })}
+          </p>
+        )}
+        {show.contentRating && (
+          <p className={styles.detailMeta}>
+            {t("contentRating")}: {show.contentRating}
+          </p>
+        )}
+        {show.studio && (
+          <p className={styles.detailMeta}>
+            {t("studio")}: {show.studio}
+          </p>
+        )}
+        {show.genres.length > 0 && (
+          <p className={styles.detailMeta}>{show.genres.join(", ")}</p>
+        )}
+        <div className={styles.detailActions}>
+          {continueEp && (
+            <ButtonLink
+              to={tvEpisodePath(
+                show.slug,
+                continueEp.seasonNumber,
+                continueEp.episodeNumber,
+              )}
+              variant="primary"
+            >
+              {t("continueWatching")}
+            </ButtonLink>
           )}
-          {show.premiereDate && (
-            <p className={styles.detailMeta}>
-              {t("premiereDate", { date: show.premiereDate })}
-            </p>
-          )}
-          {show.contentRating && (
-            <p className={styles.detailMeta}>
-              {t("contentRating")}: {show.contentRating}
-            </p>
-          )}
-          {show.studio && (
-            <p className={styles.detailMeta}>
-              {t("studio")}: {show.studio}
-            </p>
-          )}
-          {show.genres.length > 0 && (
-            <p className={styles.detailMeta}>{show.genres.join(", ")}</p>
-          )}
-          <div className={styles.detailActions}>
-            {continueEp && (
-              <ButtonLink
-                to={tvEpisodePath(
-                  show.slug,
-                  continueEp.seasonNumber,
-                  continueEp.episodeNumber,
-                )}
-                variant="primary"
-              >
-                {t("continueWatching")}
-              </ButtonLink>
-            )}
-            <Button type="button" onClick={() => void toggleFavorite()}>
-              {show.userState.favorite ? t("unfavorite") : t("favorite")}
-            </Button>
-          </div>
+          <Button type="button" onClick={() => void toggleFavorite()}>
+            {show.userState.favorite ? t("unfavorite") : t("favorite")}
+          </Button>
+        </div>
       </WorkIdentity>
 
       {show.description ? (

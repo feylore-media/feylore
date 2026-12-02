@@ -50,6 +50,7 @@
   "studio": "Studio",
   "releaseDate": "Released {{date}}",
   "progressPercent": "{{percent}}% watched",
+  "progress": "Watch progress",
   "representations": "Formats",
   "loadError": "Could not load movies",
   "retry": "Retry",
