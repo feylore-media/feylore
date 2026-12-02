@@ -32,6 +32,11 @@ Desktop.ini
 .vscode/
 
 tests/*
+!tests/job-execution.test.ts
+!tests/ingest-storage-containment.test.ts
+!tests/helpers/
+tests/helpers/*
+!tests/helpers/execution-worker.ts
 !tests/fixtures/
 tests/fixtures/*
 !tests/fixtures/visual-home.html

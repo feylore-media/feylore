@@ -261,8 +261,8 @@ export class ProcessingPolicyService {
         archiveDestination,
         capabilities: {
           ingestAvailable: def.ingestAvailable,
-          conversionAvailable: moduleId === "books",
-          archiveAvailable: moduleId === "books",
+          conversionAvailable: false,
+          archiveAvailable: false,
           readAlongAvailable: false,
         },
       };

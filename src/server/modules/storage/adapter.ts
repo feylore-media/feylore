@@ -76,6 +76,15 @@ export class StorageAdapter {
     await fs.writeFile(full, data);
   }
 
+  async copyFrom(source: StorageAdapter, sourcePath: string, targetPath: string) {
+    this.assertWritable();
+    if (this.kind !== "managed") throw new StorageReadOnlyError();
+    const sourceFull = await source.resolve(sourcePath);
+    const destination = await this.resolve(targetPath);
+    await fs.mkdir(path.dirname(destination), { recursive: true });
+    await fs.copyFile(sourceFull, await this.resolve(targetPath), constants.COPYFILE_EXCL);
+  }
+
   async delete(relativePath: string): Promise<void> {
     this.assertWritable();
     const full = await this.resolve(relativePath);

@@ -497,6 +497,7 @@ export const ingestItems = pgTable(
   "ingest_items",
   {
     id: uuid("id").primaryKey(),
+    dispatchKey: uuid("dispatch_key").notNull().defaultRandom(),
     status: ingestPipelineStatusEnum("status").notNull().default("discovered"),
     terminalState: ingestTerminalStateEnum("terminal_state"),
     fileLifecycle: ingestFileLifecycleEnum("file_lifecycle")
@@ -548,6 +549,7 @@ export const ingestItems = pgTable(
     completedAt: timestamp("completed_at", { withTimezone: true }),
   },
   (t) => [
+    index("ingest_source_location_path").on(t.sourceStorageLocationId, t.sourcePath),
     uniqueIndex("ingest_items_source_identity_unique").on(t.sourceIdentity),
     index("ingest_items_status_idx").on(t.status),
     index("ingest_items_terminal_idx").on(t.terminalState),
@@ -752,6 +754,18 @@ export const jobRuns = pgTable(
   {
     id: uuid("id").primaryKey(),
     bossJobId: text("boss_job_id"),
+    definitionVersion: integer("definition_version").notNull().default(1),
+    operationKey: text("operation_key"),
+    singletonKey: text("singleton_key"),
+    correlationId: uuid("correlation_id").notNull().defaultRandom(),
+    resource: text("resource").notNull().default("general"),
+    priority: text("priority").notNull().default("bulk"),
+    attemptCount: integer("attempt_count").notNull().default(0),
+    executionId: uuid("execution_id"),
+    leaseUntil: timestamp("lease_until", { withTimezone: true }),
+    cancelRequestedAt: timestamp("cancel_requested_at", { withTimezone: true }),
+    eligibleAt: timestamp("eligible_at", { withTimezone: true }).notNull().defaultNow(),
+    outcome: text("outcome"),
     type: text("type").notNull(),
     taskKey: text("task_key").notNull(),
     status: jobStatusEnum("status").notNull().default("queued"),
@@ -769,6 +783,10 @@ export const jobRuns = pgTable(
     completedAt: timestamp("completed_at", { withTimezone: true }),
   },
   (t) => [
+    uniqueIndex("job_operation_key").on(t.type, t.operationKey),
+    uniqueIndex("job_active_singleton").on(t.type, t.singletonKey).where(sql`${t.status} IN ('queued','running')`),
+    index("job_dispatch_ready").on(t.eligibleAt, t.createdAt).where(sql`${t.status} = 'queued'`),
+    index("job_running_lease").on(t.leaseUntil).where(sql`${t.status} = 'running'`),
     index("job_runs_type_task_key_created_idx").on(
       t.type,
       t.taskKey,
@@ -776,6 +794,17 @@ export const jobRuns = pgTable(
     ),
   ],
 );
+
+export const jobExecutionAttempts = pgTable("job_execution_attempts", {
+  id: uuid("id").primaryKey(),
+  runId: uuid("run_id").notNull().references(() => jobRuns.id, { onDelete: "cascade" }),
+  workerId: uuid("worker_id").notNull(),
+  startedAt: timestamp("started_at", { withTimezone: true }).notNull().defaultNow(),
+  finishedAt: timestamp("finished_at", { withTimezone: true }),
+  outcome: text("outcome"),
+  reason: text("reason"),
+}, t => [index("job_execution_history").on(t.runId, t.startedAt),
+  index("job_attempt_retention").on(t.finishedAt).where(sql`${t.outcome}='success'`)]);
 
 export const downloads = pgTable("downloads", {
   id: uuid("id").primaryKey(),

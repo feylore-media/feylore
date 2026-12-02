@@ -70,7 +70,7 @@ const envSchema = z.object({
   APP_URL: z.string().url().optional(),
   MAX_UPLOAD_BYTES: z.coerce.number().default(500 * 1024 * 1024),
   MAX_UPLOAD_FILES: z.coerce.number().default(20),
-  INGEST_CLAIM_STALE_MS: z.coerce.number().default(5 * 60 * 1000),
+  JOB_ATTEMPT_RETENTION_DAYS: z.coerce.number().int().min(1).max(3650).default(30),
   INGEST_ROOT: z.string().optional(),
   LIBRARY_BOOKS_ROOT: z.string().default("./library/books"),
   LIBRARY_AUDIOBOOKS_ROOT: z.string().default("./library/audiobooks"),

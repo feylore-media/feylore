@@ -9,11 +9,8 @@ import type { FileService } from "../files/service.js";
 import type { LibraryService } from "../libraries/service.js";
 import type { BooksService } from "../books/service.js";
 import type { IngestContext } from "./domain-processor.js";
-import { INGEST_UPLOAD_STAGING_PREFIX } from "../../../shared/ingest.js";
-import { IngestFileLifecycle } from "./file-lifecycle.js";
 
 export class IngestPipelineService {
-  private readonly fileLifecycle = new IngestFileLifecycle();
 
   constructor(
     private readonly items: IngestItemService,
@@ -274,7 +271,7 @@ export class IngestPipelineService {
 
       await this.items.update(ingestItemId, {
         status: "completed",
-        fileLifecycle: "source_retired",
+        fileLifecycle: "destination_verified",
         fileId: organized.fileId,
         destinationRelativePath: organized.destinationRelativePath,
         progress: 100,
@@ -285,20 +282,12 @@ export class IngestPipelineService {
         },
       });
 
-      if (item.sourcePath.startsWith(`${INGEST_UPLOAD_STAGING_PREFIX}/`)) {
-        const sourceAdapter = this.files
-          .getStorageService()
-          .getAdapter(item.sourceStorageLocationId);
-        await this.fileLifecycle.cleanupUploadStagingDir(
-          sourceAdapter,
-          item.sourcePath,
-        );
-      }
     } catch (err) {
-      await this.fail(
-        ingestItemId,
-        err instanceof Error ? err.message : "Processing failed",
-      );
+      const code = (err as NodeJS.ErrnoException | null)?.code;
+      const reason = code === "ENOSPC" ? "Destination is full"
+        : code === "EEXIST" ? "Destination already exists"
+        : "Processing failed before verified registration";
+      await this.fail(ingestItemId, reason);
     }
   }
 

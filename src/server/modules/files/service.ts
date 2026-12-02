@@ -252,6 +252,7 @@ export class FileService {
 
   async registerFileAtLocation(input: {
     id?: string;
+    requireNew?: boolean;
     storageLocationId: string;
     relativePath: string;
     size: number;
@@ -265,6 +266,7 @@ export class FileService {
       relativePath,
     );
     if (existing) {
+      if (input.requireNew) throw new Error("Destination file already registered");
       await this.db
         .update(schema.files)
         .set({

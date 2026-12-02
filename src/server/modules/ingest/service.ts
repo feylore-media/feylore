@@ -44,6 +44,8 @@ export class IngestService {
   readonly items: IngestItemService;
   private readonly router: IngestDomainRouter;
   private pipeline: IngestPipelineService | null = null;
+  private reconciliationTimer?: ReturnType<typeof setInterval>;
+  private reconciliation?: Promise<void>;
   private watcher: IngestWatcher | null = null;
   private readonly workerId: string;
 
@@ -67,7 +69,7 @@ export class IngestService {
     private readonly processingPolicyResolver: ProcessingPolicyResolver,
     private readonly metadataFormatting: MetadataFormattingService,
   ) {
-    this.items = new IngestItemService(db, config);
+    this.items = new IngestItemService(db);
     const booksProcessor = new BooksIngestProcessor(
       books,
       files,
@@ -157,7 +159,11 @@ export class IngestService {
   }
 
   async enqueueProcess(ingestItemId: string) {
-    await this.jobs.getBoss().send(JOB_TYPES.INGEST_PROCESS, { ingestItemId });
+    const item = await this.items.getById(ingestItemId);
+    if (!item) return;
+    await this.jobs.enqueue(JOB_TYPES.INGEST_PROCESS, { ingestItemId }, {
+      operationKey: item.dispatchKey, correlationId: ingestItemId,
+    });
   }
 
   async listRoots() {
@@ -327,14 +333,19 @@ export class IngestService {
   }
 
   async startWorkerSideEffects() {
-    await recoverIncompleteIngestItems(this.items, (id) =>
-      this.enqueueProcess(id),
-    );
+    const reconcile = () => this.reconciliation ??= recoverIncompleteIngestItems(this.items, id => this.enqueueProcess(id))
+      .finally(() => { this.reconciliation = undefined; });
+    await reconcile();
+    this.reconciliationTimer = setInterval(() => {
+      void reconcile().catch(() => console.error(JSON.stringify({ event: "ingest.dispatch.reconcile_failed" })));
+    }, 5000);
     this.watcher = new IngestWatcher(this, this.db, this.files);
     await this.watcher.start();
   }
 
   async stopWorkerSideEffects() {
+    clearInterval(this.reconciliationTimer);
+    await this.reconciliation;
     await this.watcher?.stop();
   }
 

@@ -68,21 +68,21 @@ export async function resolveSafePath(
     throw new PathTraversalError("Path escapes storage root");
   }
 
-  // Symlink check: resolved path must stay under root
-  try {
-    const realRoot = await fs.realpath(root);
-    const realResolved = await fs.realpath(resolved).catch(async () => {
-      const parent = path.dirname(resolved);
-      const realParent = await fs.realpath(parent);
-      return path.join(realParent, path.basename(resolved));
-    });
-    const rel = path.relative(realRoot, realResolved);
-    if (rel.startsWith("..") || path.isAbsolute(rel)) {
-      throw new PathTraversalError("Symlink escapes storage root");
+  // Validate the closest existing ancestor, including when several destination
+  // directories still need creation. Reject dangling links and permission failures.
+  const realRoot = await fs.realpath(root);
+  let ancestor = resolved;
+  for (;;) {
+    try {
+      await fs.lstat(ancestor);
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code !== "ENOENT" || ancestor === root) throw error;
+      ancestor = path.dirname(ancestor);
+      continue;
     }
-  } catch (err) {
-    if (err instanceof PathTraversalError) throw err;
-    // File may not exist yet for write operations; path containment already verified
+    const realAncestor = await fs.realpath(ancestor);
+    if (!isPathContainedInRoot(realRoot, realAncestor)) throw new PathTraversalError("Symlink escapes storage root");
+    break;
   }
 
   return resolved;

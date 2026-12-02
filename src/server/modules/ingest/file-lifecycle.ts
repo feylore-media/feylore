@@ -1,7 +1,5 @@
 import { createHash } from "node:crypto";
-import fs from "node:fs/promises";
-import path from "node:path";
-import { INGEST_UPLOAD_STAGING_PREFIX } from "../../../shared/ingest.js";
+import { createReadStream } from "node:fs";
 import type { StorageAdapter } from "../storage/adapter.js";
 
 export interface FileCommitResult {
@@ -11,8 +9,9 @@ export interface FileCommitResult {
 }
 
 async function computeChecksum(fullPath: string): Promise<string> {
-  const data = await fs.readFile(fullPath);
-  return createHash("sha256").update(data).digest("hex");
+  const hash = createHash("sha256");
+  for await (const chunk of createReadStream(fullPath)) hash.update(chunk);
+  return hash.digest("hex");
 }
 
 export class IngestFileLifecycle {
@@ -46,94 +45,12 @@ export class IngestFileLifecycle {
     destAdapter: StorageAdapter,
     sourcePath: string,
     destPath: string,
+    expectedSize: number,
+    expectedChecksum?: string | null,
   ): Promise<FileCommitResult> {
-    const sourceFull = await sourceAdapter.resolve(sourcePath);
-    const destFull = await destAdapter.resolve(destPath);
-    await fs.mkdir(path.dirname(destFull), { recursive: true });
-    await fs.copyFile(sourceFull, destFull);
-    const stat = await fs.stat(destFull);
-    const checksum = await computeChecksum(destFull);
-    const sourceStat = await fs.stat(sourceFull);
-    if (stat.size !== sourceStat.size) {
-      await fs.unlink(destFull).catch(() => undefined);
-      throw new Error("Destination size mismatch after copy");
-    }
-    return { destinationPath: destPath, checksum, size: stat.size };
-  }
-
-  async moveToDestination(
-    sourceAdapter: StorageAdapter,
-    destAdapter: StorageAdapter,
-    sourcePath: string,
-    destPath: string,
-    sameStorageLocation: boolean,
-  ): Promise<FileCommitResult> {
-    const sourceFull = await sourceAdapter.resolve(sourcePath);
-    const destFull = await destAdapter.resolve(destPath);
-    const sourceStat = await fs.stat(sourceFull);
-    const sourceChecksum = await computeChecksum(sourceFull);
-
-    if (sameStorageLocation) {
-      await destAdapter.move(sourcePath, destPath);
-    } else {
-      await this.copyToDestination(
-        sourceAdapter,
-        destAdapter,
-        sourcePath,
-        destPath,
-      );
-      await sourceAdapter.delete(sourcePath);
-      const stat = await destAdapter.stat(destPath);
-      return {
-        destinationPath: destPath,
-        checksum: sourceChecksum,
-        size: stat.size,
-      };
-    }
-
-    const stat = await destAdapter.stat(destPath);
-    const destChecksum = await computeChecksum(destFull);
-    if (destChecksum !== sourceChecksum || stat.size !== sourceStat.size) {
-      throw new Error("Destination verification failed after move");
-    }
-    return {
-      destinationPath: destPath,
-      checksum: destChecksum,
-      size: stat.size,
-    };
-  }
-
-  async retireSource(
-    adapter: StorageAdapter,
-    relativePath: string,
-    verifiedDestination?: FileCommitResult,
-  ): Promise<void> {
-    if (verifiedDestination) {
-      const exists = await adapter.exists(relativePath);
-      if (exists) {
-        await adapter.delete(relativePath);
-      }
-    }
-  }
-
-  async cleanupUploadStagingDir(
-    adapter: StorageAdapter,
-    sourcePath: string,
-  ): Promise<void> {
-    const prefix = `${INGEST_UPLOAD_STAGING_PREFIX}/`;
-    if (!sourcePath.startsWith(prefix)) return;
-
-    const parts = sourcePath.split("/");
-    if (parts.length < 2) return;
-    const uploadDir = `${parts[0]}/${parts[1]}`;
-
-    const exists = await adapter.exists(uploadDir);
-    if (!exists) return;
-
-    const full = await adapter.resolve(uploadDir);
-    const entries = await fs.readdir(full).catch(() => [] as string[]);
-    if (entries.length > 0) return;
-
-    await fs.rmdir(full).catch(() => undefined);
+    const source = await this.verifySource(sourceAdapter, sourcePath, expectedSize, expectedChecksum);
+    await destAdapter.copyFrom(sourceAdapter, sourcePath, destPath);
+    const verified = await this.verifySource(destAdapter, destPath, source.size, source.checksum);
+    return { destinationPath: destPath, ...verified };
   }
 }

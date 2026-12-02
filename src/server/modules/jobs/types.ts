@@ -11,7 +11,6 @@ export const JOB_TYPES = {
   MEDIA_PROCESS: "media.process",
   PODCAST_FEED_SYNC: "podcast.feed.sync",
   PODCAST_ENCLOSURE_FETCH: "podcast.enclosure.fetch",
-  CLUB_SCHEDULE_TICK: "club.schedule.tick",
   NOTIFICATION_EMAIL: "notification.email",
   STATS_BACKFILL: "stats.backfill",
 } as const;

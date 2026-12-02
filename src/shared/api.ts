@@ -15,6 +15,13 @@ export interface JobRun {
   type: string;
   taskKey?: string;
   status: JobStatus;
+  outcome?: "success" | "transient" | "permanent" | "blocked" | "cancelled" | null;
+  executionId?: string | null;
+  attemptCount?: number;
+  correlationId?: string;
+  priority?: "interactive" | "bulk";
+  resource?: string;
+  cancelRequestedAt?: string | null;
   error: string | null;
   logExcerpt: string | null;
 }

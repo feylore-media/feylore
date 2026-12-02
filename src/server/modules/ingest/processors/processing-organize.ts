@@ -61,6 +61,7 @@ export async function organizeIngestFile(params: {
   const sameLocation = sourceFile.storageLocationId === libraryStorageLocationId;
 
   if (sameLocation && sourceFile.relativePath === destRelative) {
+    await fileLifecycle.verifySource(sourceAdapter, sourceFile.relativePath, sourceFile.size, sourceFile.checksum ?? ctx.sourceChecksum);
     return {
       destinationRelativePath: destRelative,
       fileId: ctx.fileId,
@@ -68,54 +69,18 @@ export async function organizeIngestFile(params: {
     };
   }
 
-  await fileLifecycle.verifySource(
-    sourceAdapter,
-    sourceFile.relativePath,
-    sourceFile.size,
-    sourceFile.checksum ?? undefined,
+  if (await files.findByRelativePath(libraryStorageLocationId, destRelative)) throw new Error("Destination already registered");
+  const commit = await fileLifecycle.copyToDestination(
+    sourceAdapter, destAdapter, sourceFile.relativePath, destRelative, sourceFile.size, sourceFile.checksum ?? ctx.sourceChecksum,
   );
-
-  const commit = await fileLifecycle.moveToDestination(
-    sourceAdapter,
-    destAdapter,
-    sourceFile.relativePath,
-    destRelative,
-    sameLocation,
-  );
-
-  await fileLifecycle.retireSource(
-    sourceAdapter,
-    sourceFile.relativePath,
-    commit,
-  );
-
-  let resultFileId = ctx.fileId;
-
-  if (sameLocation) {
-    await files.updateFilePath(ctx.fileId, destRelative, {
-      checksum: commit.checksum,
-      size: commit.size,
-    });
-  } else {
-    const newFileId = await files.registerFileAtLocation({
-      storageLocationId: libraryStorageLocationId,
-      relativePath: destRelative,
-      size: commit.size,
-      checksum: commit.checksum,
-      mediaType: sourceFile.mediaType ?? undefined,
-    });
-    await representations.relinkContentFile(
-      ctx.representationId,
-      ctx.fileId,
-      newFileId,
-    );
-    await files.removeFileRecord(ctx.fileId);
-    resultFileId = newFileId;
-  }
-
-  return {
-    destinationRelativePath: destRelative,
-    fileId: resultFileId,
-    log: [`organized-to:${destRelative}`],
-  };
+  const fileId = await files.registerFileAtLocation({
+    requireNew: true,
+    storageLocationId: libraryStorageLocationId,
+    relativePath: destRelative,
+    size: commit.size,
+    checksum: commit.checksum,
+    mediaType: sourceFile.mediaType ?? undefined,
+  });
+  await representations.relinkContentFile(ctx.representationId, ctx.fileId, fileId);
+  return { destinationRelativePath: destRelative, fileId, log: ["destination-verified", "source-retained"] };
 }

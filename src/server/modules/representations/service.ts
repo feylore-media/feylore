@@ -60,8 +60,12 @@ export class RepresentationService {
     oldFileId: string,
     newFileId: string,
   ) {
-    await this.unlinkFile(representationId, oldFileId);
-    await this.linkFile(representationId, newFileId, "content");
+    const replaced = await this.db.update(schema.representationFiles)
+      .set({ fileId: newFileId })
+      .where(and(eq(schema.representationFiles.representationId, representationId),
+        eq(schema.representationFiles.fileId, oldFileId)))
+      .returning({ id: schema.representationFiles.fileId });
+    if (!replaced.length) throw new NotFoundError("Source representation link missing");
   }
 
   async unlinkFile(representationId: string, fileId: string) {

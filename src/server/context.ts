@@ -243,7 +243,7 @@ export function createContext(config: AppConfig, db: Database): AppContext {
   const applicationConfig = new ApplicationConfigService(db, files);
   const processing = new ProcessingPolicyService(db, systemSettings);
   const processingPolicyResolver = new ProcessingPolicyResolver(processing);
-  const jobs = new JobService(db, config.DATABASE_URL);
+  const jobs = new JobService(db, config.DATABASE_URL, undefined, config.JOB_ATTEMPT_RETENTION_DAYS);
   const search = new PostgresSearchIndex(db);
   const downloads = new DownloadService(db);
   const profiles = new ProfileService(db, files);

@@ -19,14 +19,10 @@ import type {
   IngestContext,
   IngestDomainProcessor,
   MetadataResult,
-  NormalizationResult,
   OrganizationResult,
 } from "../domain-processor.js";
 import { runBookMetadataResolution } from "../../metadata/book-metadata-resolution.js";
-import { normalizeEpubFile } from "../normalizers/epub.js";
-import {
-  buildInPlaceDestinationPath,
-} from "../organizers/books.js";
+import { organizeIngestFile } from "./processing-organize.js";
 import { IngestFileLifecycle } from "../file-lifecycle.js";
 import type { ProcessingPolicyResolver } from "../../processing/policy-resolver.js";
 import type { MetadataFormattingService } from "../../metadata/formatting.js";
@@ -195,78 +191,6 @@ export class BooksIngestProcessor implements IngestDomainProcessor {
     };
   }
 
-  async normalize(ctx: IngestContext): Promise<NormalizationResult> {
-    if (!ctx.fileId || !ctx.targetLibraryId) {
-      return { skipped: true, log: ["normalization-skipped-no-library"] };
-    }
-
-    const moduleId =
-      resolveProcessingModuleFromFilename(ctx.originalFilename, "book") ??
-      "books";
-
-    const file = await this.files.getFile(ctx.fileId);
-    const archiveLog = await this.processingPolicyResolver.archiveOriginalIfEnabled(
-      {
-        moduleId,
-        files: this.files,
-        sourceStorageLocationId: file.storageLocationId,
-        sourceRelativePath: file.relativePath,
-        archiveBasename: path.basename(
-          file.relativePath,
-          path.extname(file.relativePath),
-        ),
-      },
-    );
-
-    const processingPolicy =
-      await this.processingPolicyResolver.getPolicyForModule(moduleId);
-
-    if (processingPolicy.readAlong?.enabled) {
-      archiveLog.push("read-along-enqueued-when-available");
-    }
-
-    if (moduleId !== "books") {
-      return {
-        skipped: true,
-        log: [...archiveLog, "normalization-skipped-comics"],
-      };
-    }
-
-    if (!processingPolicy.conversion.enabled) {
-      return {
-        skipped: true,
-        log: [...archiveLog, "normalization-disabled"],
-      };
-    }
-
-    const library = await this.libraries.getById(ctx.targetLibraryId);
-    const policy = library?.normalizationPolicy?.epub;
-    if (!policy?.enabled) {
-      return {
-        skipped: true,
-        log: [...archiveLog, "normalization-disabled"],
-      };
-    }
-
-    const format = inferFormatFromPath(ctx.originalFilename);
-    if (format !== "epub") {
-      return {
-        skipped: true,
-        log: [...archiveLog, "normalization-not-epub"],
-      };
-    }
-
-    const adapter = this.files
-      .getStorageService()
-      .getAdapter(file.storageLocationId);
-
-    const result = await normalizeEpubFile(adapter, file.relativePath);
-    return {
-      normalizedPath: result.normalizedPath,
-      log: [...archiveLog, ...result.log],
-    };
-  }
-
   async organize(ctx: IngestContext): Promise<OrganizationResult> {
     if (!ctx.fileId || !ctx.targetLibraryId || !ctx.representationId) {
       throw new Error("Missing file, library, or representation for organization");
@@ -280,103 +204,15 @@ export class BooksIngestProcessor implements IngestDomainProcessor {
     const moduleId =
       resolveProcessingModuleFromFilename(ctx.originalFilename, "book") ??
       "books";
-    const processingPolicy =
-      await this.processingPolicyResolver.getPolicyForModule(moduleId);
-
-    const sourceFile = await this.files.getFile(ctx.fileId);
-    const sourceAdapter = this.files
-      .getStorageService()
-      .getAdapter(sourceFile.storageLocationId);
-    const destAdapter = this.files
-      .getStorageService()
-      .getAdapter(library.storageLocationId);
-
-    const meta = ctx.metadata as {
-      title?: string;
-      authors?: string[];
-      series?: string;
-      seriesNumber?: string | number;
-      publicationDate?: string;
-    };
-
-    const ext = path.extname(ctx.originalFilename).replace(/^\./, "") || "bin";
-
-    const destRelative = processingPolicy.fileOperations.organizeIntoLibrary
-      ? this.processingPolicyResolver.buildOrganizePath({
-          moduleId,
-          policy: processingPolicy,
-          metadata: {
-            title: meta.title ?? titleFromPath(ctx.originalFilename),
-            authors: meta.authors,
-            series: meta.series,
-            seriesNumber: meta.seriesNumber,
-            publicationDate: meta.publicationDate,
-          },
-          originalFilename: ctx.originalFilename,
-          extension: ext,
-        })
-      : buildInPlaceDestinationPath(ctx.originalFilename);
-
-    const sameLocation =
-      sourceFile.storageLocationId === library.storageLocationId;
-
-    if (sameLocation && sourceFile.relativePath === destRelative) {
-      return {
-        destinationRelativePath: destRelative,
-        fileId: ctx.fileId,
-        log: ["already-at-destination"],
-      };
-    }
-
-    await this.fileLifecycle.verifySource(
-      sourceAdapter,
-      sourceFile.relativePath,
-      sourceFile.size,
-      sourceFile.checksum ?? undefined,
-    );
-
-    const commit = await this.fileLifecycle.moveToDestination(
-      sourceAdapter,
-      destAdapter,
-      sourceFile.relativePath,
-      destRelative,
-      sameLocation,
-    );
-
-    await this.fileLifecycle.retireSource(
-      sourceAdapter,
-      sourceFile.relativePath,
-      commit,
-    );
-
-    let resultFileId = ctx.fileId;
-
-    if (sameLocation) {
-      await this.files.updateFilePath(ctx.fileId, destRelative, {
-        checksum: commit.checksum,
-        size: commit.size,
-      });
-    } else {
-      const newFileId = await this.files.registerFileAtLocation({
-        storageLocationId: library.storageLocationId,
-        relativePath: destRelative,
-        size: commit.size,
-        checksum: commit.checksum,
-        mediaType: sourceFile.mediaType ?? undefined,
-      });
-      await this.representations.relinkContentFile(
-        ctx.representationId,
-        ctx.fileId,
-        newFileId,
-      );
-      await this.files.removeFileRecord(ctx.fileId);
-      resultFileId = newFileId;
-    }
-
-    return {
-      destinationRelativePath: destRelative,
-      fileId: resultFileId,
-      log: [`organized-to:${destRelative}`],
-    };
+    return organizeIngestFile({
+      ctx, moduleId,
+      processingPolicyResolver: this.processingPolicyResolver,
+      files: this.files,
+      representations: this.representations,
+      fileLifecycle: this.fileLifecycle,
+      libraryStorageLocationId: library.storageLocationId,
+      metadata: ctx.metadata,
+      originalFilename: ctx.originalFilename,
+    });
   }
 }

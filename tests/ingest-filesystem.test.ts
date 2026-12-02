@@ -1,4 +1,4 @@
-import { describe, it, expect, beforeAll, afterAll } from "vitest";
+import { vi, describe, it, expect, beforeAll, afterAll } from "vitest";
 import { eq } from "drizzle-orm";
 import fs from "node:fs/promises";
 import path from "node:path";
@@ -15,7 +15,7 @@ describe.skipIf(!ingestDbAvailable)("Ingest filesystem", () => {
   let testCtx: IngestTestContext;
 
   beforeAll(async () => {
-    testCtx = await createIngestTestContext("ingest-fs@test.local");
+    testCtx = await createIngestTestContext("ingest-fs@test.local", true);
   });
 
   afterAll(async () => {
@@ -33,10 +33,8 @@ describe.skipIf(!ingestDbAvailable)("Ingest filesystem", () => {
       "nested-book.epub",
     );
     await fs.mkdir(path.dirname(nestedPath), { recursive: true });
-    await fs.writeFile(
-      nestedPath,
-      await buildMinimalEpub({ title: "Nested Ingest Book" }),
-    );
+    const original = await buildMinimalEpub({ title: "Nested Ingest Book" });
+    await fs.writeFile(nestedPath, original);
 
     const result = await testCtx.ctx.ingest.reconcileFilesystemFile({
       ingestRootId: testCtx.ingestRootId,
@@ -46,7 +44,11 @@ describe.skipIf(!ingestDbAvailable)("Ingest filesystem", () => {
       size: (await fs.stat(nestedPath)).size,
     });
 
-    await testCtx.ctx.ingest.getPipeline().process(result.item.id);
+    await vi.waitFor(async () => {
+      const row = await testCtx.ctx.ingest.items.getById(result.item.id);
+      expect(row?.status).toBe("completed");
+    }, { timeout: 15000 });
+    expect(await fs.readFile(nestedPath)).toEqual(original);
 
     const item = await testCtx.ctx.ingest.items.getById(result.item.id);
     expect(item?.status).toBe("completed");
