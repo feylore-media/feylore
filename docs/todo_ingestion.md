@@ -93,6 +93,10 @@ Wave 0 ran `pnpm vitest run tests/metadata-merge.test.ts tests/epub-opf-extracto
 
 ## ING-01 — Durable state and migrations
 
+Wave 1A containment retains intake originals after a verified copy and registration. It disables ingest-time EPUB normalization and archival, and excludes retained intake files from metadata writeback. Failed registration can leave an unregistered destination copy that requires review. Remove this containment only after durable transfer intent, safe destination reconciliation, publication commit and source retirement are implemented and tested together.
+
+Migration 0057 requires old workers stopped during cutover. Existing active jobs become blocked and in-progress imports require review. Queued imports receive new tracked dispatch. Completed history is retained.
+
 - [ ] **ING-01.01** Reuse authoritative ingest_items; audit schema before adding tables
 - [ ] **ING-01.02** Represent batches independently of items and jobs
 - [ ] **ING-01.03** Persist stage attempts, processor versions, effective policy and outcome
@@ -108,6 +112,10 @@ Wave 0 ran `pnpm vitest run tests/metadata-merge.test.ts tests/epub-opf-extracto
 **Acceptance:** Restart preserves item identity, completed stages and published records.
 
 ## ING-02 — Execution integration
+
+Ingestion now uses durable job runs and the shared pg-boss registry. Dispatch and ownership have operation keys, leases and database fencing. The existing pipeline still creates identity before storage and has no durable stage or filesystem checkpoints. Do not treat job recovery as completed ingestion recovery.
+
+Wave 1C should implement the fixed stage and capability contracts, policy snapshots, durable item and artifact checkpoints, then a storage reservation and verified publication transaction. Exercise crash recovery at each boundary before enabling source retirement.
 
 - [ ] **ING-02.01** Use shared task registry and pg-boss execution from TASK-01–07
 - [ ] **ING-02.02** Enqueue bounded units rather than one giant transaction

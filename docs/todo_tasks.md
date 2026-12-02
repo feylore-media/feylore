@@ -21,6 +21,8 @@ Companion: `todo_ingestion.md`. Shared pg-boss-backed task platform for all modu
 
 ## TASK-01 — Task registry
 
+Wave 1A/1B adds a versioned registry, validated inputs, declared queue, permission, cancellation, resource limits and retry count. Built-in handlers register against it. Remaining work includes plugin lifecycle integration, scheduling declarations and richer task contracts. See [execution](../src/server/modules/jobs/execution.ts) and [registry](../src/server/modules/jobs/registry.ts).
+
 - [ ] **TASK-01.01** Define versioned task definition contract
 - [ ] **TASK-01.02** Allow modules and processors to register tasks independently
 - [ ] **TASK-01.03** Declare input schema, permissions, resource class and retry policy
@@ -32,6 +34,8 @@ Companion: `todo_ingestion.md`. Shared pg-boss-backed task platform for all modu
 **Acceptance:** New module task can register without editing central scheduler logic.
 
 ## TASK-02 — Durable task and job model
+
+Migration 0057 extends job runs with operation and correlation IDs, dispatch state, execution leases and attempt history. Dispatch inserts the pg-boss delivery and updates its application record in one transaction. Workers reconcile missing deliveries and expired leases. PostgreSQL fences application database writes from stale executions. Existing ingestion has no stage checkpoints, so interrupted imports enter review rather than being automatically replayed.
 
 - [ ] **TASK-02.01** Distinguish user-facing task, executable job and worker
 - [ ] **TASK-02.02** Link parent tasks, batches and child jobs
@@ -45,6 +49,8 @@ Companion: `todo_ingestion.md`. Shared pg-boss-backed task platform for all modu
 **Acceptance:** Queue cleanup does not erase user-visible task history.
 
 ## TASK-03 — Resource and priority controls
+
+Admission is instance-wide with a four-job limit and two slots per declared resource class. Interactive work receives a 30-second ordering advantage, after which older bulk work takes precedence. Limits are currently fixed in code. Processor-specific limits, disk admission and live configuration remain open.
 
 - [ ] **TASK-03.01** Support interactive, normal, bulk and maintenance priorities
 - [ ] **TASK-03.02** Prevent starvation with fair scheduling
@@ -75,6 +81,8 @@ Companion: `todo_ingestion.md`. Shared pg-boss-backed task platform for all modu
 **Acceptance:** Restart and multiple schedulers do not duplicate scheduled executions.
 
 ## TASK-05 — Lifecycle and recovery
+
+Cancellation requests persist and running handlers receive a cooperative signal. Successful attempt history has a configurable retention period, defaulting to 30 days. Failed attempts remain available through the authorized attempts endpoint. Filesystem side effects outside database transactions still require operation-specific checkpoint and fencing contracts.
 
 - [ ] **TASK-05.01** Support start, pause, resume, graceful stop and cancel where applicable
 - [ ] **TASK-05.02** Distinguish stopping new work from interrupting active work
