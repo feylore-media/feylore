@@ -244,8 +244,17 @@ export function createContext(config: AppConfig, db: Database): AppContext {
   const applicationConfig = new ApplicationConfigService(db, files);
   const processing = new ProcessingPolicyService(db, systemSettings);
   const ingestionCapabilities = createBundledCapabilities();
-  const processingPolicyResolver = new ProcessingPolicyResolver(processing, ingestionCapabilities);
-  const jobs = new JobService(db, config.DATABASE_URL, undefined, config.JOB_ATTEMPT_RETENTION_DAYS,config.INGEST_DISPATCH_WINDOW);
+  const processingPolicyResolver = new ProcessingPolicyResolver(
+    processing,
+    ingestionCapabilities,
+  );
+  const jobs = new JobService(
+    db,
+    config.DATABASE_URL,
+    undefined,
+    config.JOB_ATTEMPT_RETENTION_DAYS,
+    config.INGEST_DISPATCH_WINDOW,
+  );
   const search = new PostgresSearchIndex(db);
   const downloads = new DownloadService(db);
   const profiles = new ProfileService(db, files);
@@ -538,20 +547,8 @@ export function createContext(config: AppConfig, db: Database): AppContext {
     config,
     jobs,
     files,
-    books,
-    audiobooks,
-    music,
-    movies,
-    tv,
-    metadata,
-    metadataPolicy,
-    metadataCanonical,
-    metadataRegistry,
-    coverPipeline,
     libraries,
-    representations,
     processingPolicyResolver,
-    metadataFormatting,
     ingestionCapabilities,
   );
 

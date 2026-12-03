@@ -75,6 +75,7 @@ export class IngestWatcher {
     });
   }
   async discover(fullPath: string) {
+    if (path.basename(fullPath) === "feylore-ingest.json") return;
     const full = await fs.realpath(fullPath);
     const candidates = [];
     for (const root of await this.ingest.listRoots()) {

@@ -46,7 +46,7 @@ export class IngestionStateService {
       );
       const assigned = await client.query(
         `UPDATE ingest_items SET batch_id=$2,policy_snapshot=$3
-        WHERE id=$1 AND batch_id IS NULL AND policy_snapshot IS NULL RETURNING id`,
+        WHERE id=$1 AND (batch_id IS NULL OR batch_id=$2) AND policy_snapshot IS NULL RETURNING id`,
         [itemId, batchId, policy],
       );
       if (!assigned.rowCount) {
@@ -381,7 +381,7 @@ export class IngestionStateService {
     const result = await this.db.$client.query(
       `UPDATE ingestion_stage_attempts
       SET outcome=$3,checkpoint=$4,reason=$5,finished_at=now()
-      WHERE id=$1 AND execution_id=$2 AND outcome='running' RETURNING id`,
+      WHERE id=$1 AND execution_id=$2 AND (outcome='running' OR (outcome=$3 AND checkpoint=$4::jsonb AND reason IS NOT DISTINCT FROM $5)) RETURNING id`,
       [attemptId, execution.attemptId, outcome, checkpoint, reason ?? null],
     );
     if (!result.rowCount)

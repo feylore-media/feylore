@@ -1,5 +1,13 @@
 /** Deterministic MPEG-1 Layer III silent frames and ID3v2.3 bibliographic tags. */
-export function buildTaggedMp3(title: string) {
+export function buildTaggedMp3(
+  title: string,
+  options: {
+    album?: string;
+    artist?: string;
+    disc?: number;
+    track?: number;
+  } = {},
+) {
   const frame = (id: string, value: string) => {
     const payload = Buffer.concat([
       Buffer.from([0]),
@@ -12,8 +20,11 @@ export function buildTaggedMp3(title: string) {
   };
   const tags = Buffer.concat([
     frame("TIT2", title),
-    frame("TPE1", "Fixture Author"),
+    frame("TPE1", options.artist ?? "Fixture Author"),
     frame("TCOM", "Fixture Narrator"),
+    ...(options.album ? [frame("TALB", options.album)] : []),
+    ...(options.disc ? [frame("TPOS", String(options.disc))] : []),
+    ...(options.track ? [frame("TRCK", String(options.track))] : []),
   ]);
   const header = Buffer.from([73, 68, 51, 3, 0, 0, 0, 0, 0, 0]);
   let size = tags.length;

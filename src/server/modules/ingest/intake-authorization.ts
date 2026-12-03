@@ -24,7 +24,11 @@ export async function lockIntakeAuthorization(
     [
       item.submitted_by_user_id,
       item.target_library_id,
-      item.policy_snapshot.module === "audiobooks" ? "audiobook" : "book",
+      item.policy_snapshot.module === "audiobooks"
+        ? "audiobook"
+        : item.policy_snapshot.module === "music"
+          ? "music"
+          : "book",
     ],
   );
   if (!permission.rowCount)
@@ -76,7 +80,7 @@ export async function authorizeIntake(
   });
   if (
     !library?.enabled ||
-    !["book", "audiobook"].includes(library.contentType ?? "") ||
+    !["book", "audiobook", "music"].includes(library.contentType ?? "") ||
     !library.storageLocationId
   )
     throw new ForbiddenError("Eligible destination required");

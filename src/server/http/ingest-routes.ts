@@ -16,11 +16,38 @@ import {
 import { generateId } from "../security/crypto.js";
 import { NotFoundError, AppError } from "../../shared/errors.js";
 import { IngestionStateService } from "../modules/ingest/state-service.js";
+import { IngestionGroupService } from "../modules/ingest/group-service.js";
+import { ingestionGroupDefinition } from "../../shared/ingestion-groups.js";
 
 export async function registerIngestRoutes(
   app: FastifyInstance,
   ctx: AppContext,
 ) {
+  app.post("/api/v1/ingest/groups", async (request) => {
+    const user = requireAuth(request);
+    ctx.authz.require(user, PERMISSIONS.INGEST_WRITE);
+    const body = z
+      .object({
+        libraryId: z.string().uuid(),
+        definition: ingestionGroupDefinition,
+      })
+      .strict()
+      .parse(request.body);
+    const service = new IngestionGroupService(ctx.db),
+      id = await service.define(
+        user.id,
+        body.libraryId,
+        "explicit",
+        body.definition,
+      );
+    return { data: await service.read(id, user.id) };
+  });
+  app.get("/api/v1/ingest/groups/:id", async (request) => {
+    const user = requireAuth(request);
+    ctx.authz.require(user, PERMISSIONS.INGEST_READ);
+    const { id } = z.object({ id: z.string().uuid() }).parse(request.params);
+    return { data: await new IngestionGroupService(ctx.db).read(id, user.id) };
+  });
   app.get("/api/v1/ingest/batches/:id", async (request) => {
     const user = requireAuth(request);
     ctx.authz.require(user, PERMISSIONS.INGEST_READ);
@@ -114,8 +141,11 @@ export async function registerIngestRoutes(
   app.post("/api/v1/ingest/upload", async (request, reply) => {
     const user = requireAuth(request);
     ctx.authz.require(user, PERMISSIONS.INGEST_WRITE);
-    const { targetLibraryId } = z
-      .object({ targetLibraryId: z.string().uuid().optional() })
+    const { targetLibraryId, groupId } = z
+      .object({
+        targetLibraryId: z.string().uuid().optional(),
+        groupId: z.string().uuid().optional(),
+      })
       .parse(request.query);
 
     const limits = ctx.ingest.getUploadLimits();
@@ -169,6 +199,7 @@ export async function registerIngestRoutes(
           checksum: stored.checksum,
           userId: user.id,
           targetLibraryId,
+          groupId,
         });
         itemIds.push(result.item.id);
       }

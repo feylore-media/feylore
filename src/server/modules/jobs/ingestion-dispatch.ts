@@ -2,6 +2,7 @@ import type pg from "pg";
 import type PgBoss from "pg-boss";
 
 export const ingestionEnabled = `NOT EXISTS (SELECT 1 FROM system_settings WHERE key='ingestion.execution' AND value->>'paused'='true')`;
+export const ingestionGroupBlocked = `EXISTS(SELECT 1 FROM ingestion_group_members gm JOIN ingestion_groups g ON g.id=gm.group_id WHERE gm.item_id=job_runs.correlation_id AND g.module IS NOT NULL AND (g.state IN ('collecting','needs-review') OR (gm.role<>'content' AND g.work_id IS NULL AND coalesce(g.definition->>'publication','incremental')<>'coordinated')))`;
 
 // Caller holds the shared admission lock. Items, not queue rows, are the backlog.
 export async function replenishIngestion(
@@ -16,7 +17,8 @@ export async function replenishIngestion(
     (
       await client.query(`SELECT count(*) n FROM job_runs j
    LEFT JOIN ingest_items i ON i.id=j.correlation_id LEFT JOIN ingestion_batches b ON b.id=i.batch_id
-   WHERE j.type='ingest.process' AND j.status IN ('queued','running') AND coalesce(b.control_state,'active')='active'`)
+   WHERE j.type='ingest.process' AND j.status IN ('queued','running') AND coalesce(b.control_state,'active')='active'
+   AND NOT EXISTS(SELECT 1 FROM ingestion_group_members gm JOIN ingestion_groups g ON g.id=gm.group_id WHERE gm.item_id=j.correlation_id AND g.module IS NOT NULL AND g.state IN ('collecting','needs-review'))`)
     ).rows[0].n,
   );
   const available = Math.max(0, window - used);
@@ -27,6 +29,7 @@ export async function replenishIngestion(
  FROM ingest_items i LEFT JOIN ingestion_batches b ON b.id=i.batch_id
  WHERE i.status='queued' AND i.terminal_state IS NULL AND i.policy_snapshot IS NOT NULL AND coalesce(b.control_state,'active')='active'
  AND (i.retry_eligible_at IS NULL OR i.retry_eligible_at<=now())
+ AND NOT EXISTS(SELECT 1 FROM ingestion_group_members gm JOIN ingestion_groups g ON g.id=gm.group_id WHERE gm.item_id=i.id AND g.module IS NOT NULL AND (g.state IN ('collecting','needs-review') OR (gm.role<>'content' AND g.work_id IS NULL AND coalesce(g.definition->>'publication','incremental')<>'coordinated')))
  AND NOT EXISTS(SELECT 1 FROM job_runs j WHERE j.type='ingest.process' AND j.operation_key=i.dispatch_key::text)
  ORDER BY i.created_at,i.id LIMIT $1 ON CONFLICT DO NOTHING`,
     [available],
@@ -40,7 +43,7 @@ export async function reconcileIngestionControls(
   const paused =
     await client.query(`SELECT j.id,j.boss_job_id FROM job_runs j JOIN ingest_items i ON i.id=j.correlation_id
  LEFT JOIN ingestion_batches b ON b.id=i.batch_id WHERE j.type='ingest.process' AND j.status='queued' AND j.boss_job_id IS NOT NULL
- AND (coalesce(b.control_state,'active')<>'active' OR NOT (${ingestionEnabled})) ORDER BY j.id LIMIT 32 FOR UPDATE OF j SKIP LOCKED`);
+ AND (coalesce(b.control_state,'active')<>'active' OR NOT (${ingestionEnabled}) OR EXISTS(SELECT 1 FROM ingestion_group_members gm JOIN ingestion_groups g ON g.id=gm.group_id WHERE gm.item_id=j.correlation_id AND g.module IS NOT NULL AND g.state IN ('collecting','needs-review'))) ORDER BY j.id LIMIT 32 FOR UPDATE OF j SKIP LOCKED`);
   if (paused.rowCount) {
     await boss.cancel(
       "ingest.process",

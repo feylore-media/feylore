@@ -1,4 +1,4 @@
-import { parseBuffer } from "music-metadata";
+import { parseBuffer, type IAudioMetadata } from "music-metadata";
 import type { FileService } from "../../files/service.js";
 
 export const EXTRACTOR_MUSIC_TAGS = "embedded.music.tags";
@@ -50,7 +50,12 @@ export async function extractMusicTagsFromFile(
   const metadata = await parseBuffer(buffer, {
     mimeType: file.mediaType ?? undefined,
   });
+  return musicTagsFromMetadata(metadata);
+}
 
+export function musicTagsFromMetadata(
+  metadata: IAudioMetadata,
+): MusicTagBibliographic {
   const common = metadata.common;
   const format = metadata.format;
 
@@ -109,8 +114,7 @@ export function musicTagsToPayload(
   data: MusicTagBibliographic,
 ): Record<string, unknown> {
   const artists =
-    data.artists ??
-    (data.albumArtist ? [data.albumArtist] : undefined);
+    data.artists ?? (data.albumArtist ? [data.albumArtist] : undefined);
 
   return {
     title: data.album ?? data.title,

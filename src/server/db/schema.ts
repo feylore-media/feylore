@@ -4305,18 +4305,20 @@ export const challengeInvites = pgTable(
 );
 
 export const ingestionGroups = pgTable("ingestion_groups", {
-  id: uuid("id").primaryKey(),
-  batchId: uuid("batch_id").notNull().references(() => ingestionBatches.id),
-  kind: text("kind").notNull(),
-});
+  id: uuid("id").primaryKey(), batchId: uuid("batch_id").notNull().references(() => ingestionBatches.id), kind: text("kind").notNull(),
+  ownerId: uuid("owner_id").references(() => users.id), libraryId: uuid("library_id").references(() => libraries.id), module: text("module"),
+  sourceScope: text("source_scope"), groupKey: text("group_key"), title: text("title"), definition: jsonb("definition").$type<import("../../shared/ingestion-groups.js").GroupDefinition>(),
+  revision: integer("revision").notNull().default(1), state: text("state").notNull().default("collecting"), workId: text("work_id"),
+  expressionId: uuid("expression_id").references(() => creativeWorkExpressions.id, {onDelete:"set null"}), manifestationId: uuid("manifestation_id").references(() => creativeWorkManifestations.id, {onDelete:"set null"}),
+  representationId: uuid("representation_id").references(() => representations.id, {onDelete:"set null"}), updatedAt: timestamp("updated_at", {withTimezone:true}).notNull().defaultNow(),
+}, t=>[uniqueIndex("ingestion_group_identity").on(t.ownerId,t.libraryId,t.module,t.sourceScope,t.groupKey), index("ingestion_group_readiness").on(t.state,t.id),
+ check("ingestion_groups_module_check",sql`${t.module} IN ('audiobooks','music')`), check("ingestion_groups_revision_check",sql`${t.revision}>0`), check("ingestion_groups_state_check",sql`${t.state} IN ('collecting','ready','publishing','published','needs-review')`)]);
 export const ingestionGroupMembers = pgTable("ingestion_group_members", {
-  groupId: uuid("group_id").notNull().references(() => ingestionGroups.id, { onDelete: "cascade" }),
-  itemId: uuid("item_id").notNull().references(() => ingestItems.id, { onDelete: "cascade" }),
-  position: integer("position").notNull(),
-}, t => [primaryKey({columns:[t.groupId,t.itemId]}),
-  uniqueIndex("ingestion_group_position").on(t.groupId,t.position),
-  index("ingestion_member_item").on(t.itemId),
-  check("ingestion_group_members_position_check", sql`${t.position}>=0`)]);
+  groupId: uuid("group_id").notNull().references(() => ingestionGroups.id, {onDelete:"cascade"}), itemId: uuid("item_id").notNull().references(() => ingestItems.id, {onDelete:"cascade"}),
+  position: integer("position").notNull(), memberKey: text("member_key"), role: text("role").notNull().default("content"), discNumber: integer("disc_number"), trackNumber: integer("track_number"),
+},t=>[primaryKey({columns:[t.groupId,t.itemId]}), uniqueIndex("ingestion_group_position").on(t.groupId,t.position), uniqueIndex("ingestion_group_member_key").on(t.groupId,t.memberKey),
+ uniqueIndex("ingestion_single_member_group").on(t.itemId), index("ingestion_member_item").on(t.itemId), check("ingestion_group_members_position_check",sql`${t.position}>=0`),
+ check("ingestion_group_members_role_check",sql`${t.role} IN ('content','artwork','metadata','grouping','playlist')`), check("ingestion_group_members_disc_number_check",sql`${t.discNumber}>0`), check("ingestion_group_members_track_number_check",sql`${t.trackNumber}>0`)]);
 export const ingestionStageAttempts = pgTable("ingestion_stage_attempts", {
   id: uuid("id").primaryKey(),
   itemId: uuid("item_id").notNull().references(() => ingestItems.id, { onDelete: "cascade" }),

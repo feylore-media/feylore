@@ -588,6 +588,7 @@ export async function registerJobHandlers(
         await ingestPipeline.process(data.ingestItemId);
         const item = await db.query.ingestItems.findFirst({ where: eq(schema.ingestItems.id, data.ingestItemId) });
         if (item?.terminalState === "failed" || item?.terminalState === "unsupported") throw new TaskFailure("permanent");
+        if (item?.executionState === "waiting" && !item.terminalState) return;
         if (!item || item.status !== "completed" || item.terminalState === "needs_attention") throw new TaskFailure("blocked");
       }
     });

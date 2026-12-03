@@ -6,6 +6,7 @@ import {
   replenishIngestion,
   reconcileIngestionControls,
   ingestionEnabled,
+  ingestionGroupBlocked,
 } from "./ingestion-dispatch.js";
 import type { TaskRegistry, Outcome } from "./registry.js";
 
@@ -226,7 +227,12 @@ export class JobExecution {
         const next = await client.query(
           `SELECT id,type FROM job_runs WHERE type=ANY($1) AND status='queued'
           AND boss_job_id IS NULL AND eligible_at <= now()
-          AND (type<>'ingest.process' OR ((${ingestionEnabled}) AND NOT EXISTS(
+          AND (type<>'ingest.process' OR NOT EXISTS(
+            SELECT 1 FROM ingestion_group_members own JOIN ingestion_group_members peer ON peer.group_id=own.group_id
+            JOIN ingestion_groups g ON g.id=own.group_id AND g.module IS NOT NULL
+            JOIN job_runs other ON other.correlation_id=peer.item_id AND other.type='ingest.process'
+            WHERE own.item_id=job_runs.correlation_id AND other.id<>job_runs.id AND other.status IN ('queued','running') AND other.boss_job_id IS NOT NULL))
+          AND (type<>'ingest.process' OR ((${ingestionEnabled}) AND NOT (${ingestionGroupBlocked}) AND NOT EXISTS(
             SELECT 1 FROM ingest_items i JOIN ingestion_batches b ON b.id=i.batch_id WHERE i.id=job_runs.correlation_id AND b.control_state<>'active')))
           ORDER BY created_at - CASE WHEN priority='interactive' THEN interval '30 seconds' ELSE interval '0' END,id
           LIMIT 1 FOR UPDATE SKIP LOCKED`,
@@ -270,7 +276,7 @@ export class JobExecution {
       UPDATE job_runs SET status='running', execution_id=$3, attempt_count=attempt_count+1,
       updated_at=now(), lease_until=now()+make_interval(secs=>$4)
       WHERE id=$1 AND boss_job_id=$2 AND type=$5 AND status='queued' AND cancel_requested_at IS NULL
-      AND (type<>'ingest.process' OR ((${ingestionEnabled}) AND NOT EXISTS(
+      AND (type<>'ingest.process' OR ((${ingestionEnabled}) AND NOT (${ingestionGroupBlocked}) AND NOT EXISTS(
         SELECT 1 FROM ingest_items i JOIN ingestion_batches b ON b.id=i.batch_id WHERE i.id=job_runs.correlation_id AND b.control_state<>'active')))
       RETURNING *)
       , attempt AS (INSERT INTO job_execution_attempts(id,run_id,worker_id)

@@ -43,11 +43,12 @@ Container recognition, validation, metadata extraction, managed ingestion, playb
 | MOBI, AZW, AZW3 | Bounded internal container/header inspection, filename fallback and Books publication; no generic database-container or DRM/conformance certification |
 | FB2 | Bounded UTF-8/UTF-16 XML, namespace/body/title checks, DTD/entity rejection, embedded extraction and Books publication |
 | CBZ | Bounded ZIP/CRC verification, optional ComicInfo, Books publication and explicit Comics context where configured |
-| M4B, M4A, MP3, OPUS in audiobook libraries | Signature/codec inspection, embedded tags and single-file audiobook publication; current fixtures exercise MP3 |
+| M4B, M4A, MP3, OPUS in audiobook libraries | Signature/codec inspection, embedded tags, single-file and explicitly grouped multifile audiobook publication; current fixtures exercise MP3 |
 | CBR, CB7 | Approved inventory; managed processor unavailable |
-| Music, Movies, TV, local Podcasts | Approved candidates; durable module publication remains unfinished |
+| Music | Shared ten-stage Artist/Album/track publication; explicit ordered groups, standalone tracks, artwork and sidecar members |
+| Movies, TV, local Podcasts | Approved candidates; durable module publication remains unfinished |
 | TTRPG | Explicit library context restricts publications to PDF/EPUB; resource metadata and associated-asset publication remain unfinished |
-| Associated files | Review with `companion_requires_group`; no independent canonical entry |
+| Associated files | Explicit authorized Audio/Music groups accept artwork, metadata, CUE and playlist members without independent Works; other unassociated inputs enter review |
 | Standalone transport archives | Processor unavailable; original retained |
 
 Conversion and enhancement remain unavailable in this path and record policy skips. Reader/player capabilities require separate validation. Source retention remains the default. See [implementation evidence and remaining requirements](INGESTION-CROSS-MODULE.md).

@@ -10,10 +10,7 @@ import * as schema from "../../db/schema.js";
 import { eq } from "drizzle-orm";
 import type { AppConfig } from "../../config.js";
 import type { IngestItemService } from "./item-service.js";
-import type { IngestDomainRouter } from "./domain-router.js";
 import type { FileService } from "../files/service.js";
-import type { LibraryService } from "../libraries/service.js";
-import type { BooksService } from "../books/service.js";
 import { IngestionStateService } from "./state-service.js";
 import { executionScope } from "../../db/execution-fence.js";
 import {
@@ -56,6 +53,13 @@ import {
   pendingAudiobookIdentity,
 } from "../audiobooks/identity.js";
 import { inspectAudio } from "./processors/audio-input.js";
+import { groupBinding, type GroupBinding } from "./group-service.js";
+import { inspectCompanion } from "./processors/companion.js";
+import { matchMusicIdentity, publishMusicTrack } from "../music/ingestion.js";
+import {
+  generateUniqueAlbumId,
+  pendingAlbumIdentity,
+} from "../music/identity.js";
 import {
   formatCandidate,
   eligibleFormat,
@@ -112,11 +116,7 @@ interface TransferRecord {
 export class IngestPipelineService {
   constructor(
     private readonly items: IngestItemService,
-    _router: IngestDomainRouter,
     private readonly files: FileService,
-    _libraries: LibraryService,
-    _books: BooksService,
-    _workerId: string,
     private readonly db: Database,
     private readonly config: AppConfig,
     private readonly capabilities: CapabilityRegistry,
@@ -141,6 +141,30 @@ export class IngestPipelineService {
     const item = await this.items.getById(id);
     if (!item || item.status === "completed") return;
     if (item.policySnapshot?.authorization) await this.authorizeItem(id);
+    let group = await groupBinding(this.db.$client, id);
+    if (group) {
+      const client = await this.db.$client.connect();
+      locks.push(client);
+      while (
+        !(
+          await client.query(
+            "SELECT pg_try_advisory_lock(hashtextextended($1,0)) locked",
+            ["ingestion-group:" + group.id],
+          )
+        ).rows[0].locked
+      ) {
+        execution.controller.signal.throwIfAborted();
+        await delay(100, undefined, { signal: execution.controller.signal });
+      }
+      group = await groupBinding(this.db.$client, id);
+      if (
+        !group ||
+        group.owner_id !== item.submittedByUserId ||
+        group.library_id !== item.targetLibraryId ||
+        ["collecting", "needs-review"].includes(group.state)
+      )
+        throw new Error("Group is not ready or authorized");
+    }
     const committed = (await state.recover(id)).publication;
     if (committed && committed.state === "indexed") {
       const persisted = await state.recover(id);
@@ -156,7 +180,11 @@ export class IngestPipelineService {
             workId: committed.work_id,
             fileId: item.fileId!,
             workType:
-              committed.work_type === "audiobook" ? "audiobook" : "book",
+              committed.work_type === "album"
+                ? "album"
+                : committed.work_type === "audiobook"
+                  ? "audiobook"
+                  : "book",
           },
           { size: Number(artifact.size), checksum: artifact.checksum },
         );
@@ -285,6 +313,7 @@ export class IngestPipelineService {
           ...observed,
           policy,
           formatPolicyVersion: MEDIA_FORMAT_POLICY_VERSION,
+          group: group ? this.groupInput(group) : undefined,
         }),
       )
       .digest("hex");
@@ -306,10 +335,18 @@ export class IngestPipelineService {
       if (stage === "identification") {
         const client = await this.db.$client.connect();
         locks.push(client);
-        const key = identityLock(
-          item.submittedByUserId,
-          values.extraction as unknown as IdentityEvidence,
-        );
+        const key = identityLock(item.submittedByUserId, {
+          ...values.extraction,
+          ...(group
+            ? {
+                title: group.title,
+                album: group.module === "music" ? group.title : undefined,
+                authors: group.definition.artists.length
+                  ? group.definition.artists
+                  : values.extraction!.authors,
+              }
+            : {}),
+        } as unknown as IdentityEvidence);
         // Content matching also needs serialization when filenames/metadata differ.
         // Acquire in the same order in every worker before the bibliographic lock.
         const contentKey = `${item.submittedByUserId}:content:${observed.checksum}`;
@@ -375,17 +412,22 @@ export class IngestPipelineService {
       }
       const implementation =
         stage === "extraction"
-          ? values.validation?.format === "fb2"
-            ? "feylore.books.fb2"
-            : values.validation?.module === "audiobooks"
-              ? "feylore.audio.tags"
-              : values.validation?.format === "epub"
-                ? "feylore.epub.opf"
-                : (
-                      values.validation?.entries as ArchiveEntry[] | undefined
-                    )?.some((e) => /^ComicInfo\.xml$/i.test(e.name))
-                  ? "feylore.comics.comicinfo"
-                  : "feylore.publication.filename"
+          ? values.validation?.format === "companion"
+            ? "feylore.companion.metadata"
+            : values.validation?.format === "fb2"
+              ? "feylore.books.fb2"
+              : values.validation?.module === "music"
+                ? "feylore.music.tags"
+                : values.validation?.module === "audiobooks"
+                  ? "feylore.audio.tags"
+                  : values.validation?.format === "epub"
+                    ? "feylore.epub.opf"
+                    : (
+                          values.validation?.entries as
+                            ArchiveEntry[] | undefined
+                        )?.some((e) => /^ComicInfo\.xml$/i.test(e.name))
+                      ? "feylore.comics.comicinfo"
+                      : "feylore.publication.filename"
           : stage === "organization"
             ? "feylore.naming.templates"
             : "feylore.core";
@@ -404,6 +446,19 @@ export class IngestPipelineService {
         const result = await this.executeStage(stage, id, values, observed);
         execution.controller.signal.throwIfAborted();
         const checkpoint = { fingerprint, inputHash, result };
+        if (stage === "publication" && result.waiting === true) {
+          await state.checkpoint(
+            attempt,
+            "blocked",
+            checkpoint,
+            "group_waiting",
+          );
+          await this.db.$client.query(
+            "UPDATE ingest_items SET execution_state='waiting' WHERE id=$1",
+            [id],
+          );
+          return;
+        }
         const duplicateSkip =
           values.identification?.decision === "exact" &&
           ["organization", "storage"].includes(stage);
@@ -438,6 +493,11 @@ export class IngestPipelineService {
               : "stage_failed",
         );
         if (review || error instanceof ArchiveSafetyError) {
+          if (group && review)
+            await this.db.$client.query(
+              "UPDATE ingestion_groups SET state='needs-review',updated_at=now() WHERE id=$1",
+              [group.id],
+            );
           await this.items.update(id, {
             terminalState: review ? "needs_attention" : "unsupported",
             error: review
@@ -474,6 +534,9 @@ export class IngestPipelineService {
     switch (stage) {
       case "discovery":
         return {
+          group: (await groupBinding(this.db.$client, id))
+            ? this.groupInput((await groupBinding(this.db.$client, id))!)
+            : undefined,
           sourceIdentity: item.sourceIdentity,
           policy: item.policySnapshot,
         };
@@ -488,6 +551,22 @@ export class IngestPipelineService {
         if (!candidate)
           throw new ClassificationReviewError("Unknown classification");
         if (candidate.role !== "media") {
+          const group = await groupBinding(this.db.$client, id);
+          if (
+            group &&
+            group.role === candidate.role &&
+            (group.work_id || group.definition.publication === "coordinated")
+          )
+            return {
+              ...(await inspectCompanion(
+                await source.resolve(item.sourcePath),
+                item.originalFilename,
+                signal,
+              )),
+              module: group.module,
+              workType: group.module === "music" ? "album" : "audiobook",
+              ...observed,
+            };
           if (candidate.role === "transport")
             throw new PublicationCapabilityUnavailableError(
               "Transport archive processing unavailable",
@@ -512,18 +591,24 @@ export class IngestPipelineService {
           throw new PublicationCapabilityUnavailableError(
             "Managed ingestion capability unavailable",
           );
-        if (library?.contentType === "audiobook") {
+        if (
+          library?.contentType === "audiobook" ||
+          library?.contentType === "music"
+        ) {
+          const module =
+            library.contentType === "music" ? "music" : "audiobooks";
           if (
             item.policySnapshot?.module &&
-            item.policySnapshot.module !== "audiobooks"
+            item.policySnapshot.module !== module
           )
             throw new Error("Destination module changed");
           const classified = await inspectAudio(
             await source.resolve(item.sourcePath),
             item.originalFilename,
+            module,
           );
           await this.items.update(id, {
-            detectedDomain: "audiobooks",
+            detectedDomain: module,
             detectedContentType: classified.mediaType,
           });
           return { ...classified, ...observed };
@@ -560,6 +645,25 @@ export class IngestPipelineService {
         };
       }
       case "extraction": {
+        if (values.validation!.format === "companion") {
+          const group = await groupBinding(this.db.$client, id);
+          const result = await this.capabilities.execute(
+            {
+              module: group!.module,
+              format: "companion",
+              operation: "associated-metadata",
+              primary: "feylore.companion.metadata",
+              before: [],
+              after: [],
+            },
+            { title: group!.title, metadata: values.validation!.metadata },
+            signal,
+          );
+          return {
+            ...(result.at(-1)!.value as Record<string, unknown>),
+            artifactIds: [],
+          };
+        }
         if (values.validation!.format === "fb2") {
           const result = await this.capabilities.execute(
             {
@@ -578,13 +682,20 @@ export class IngestPipelineService {
             artifactIds: [],
           };
         }
-        if (values.validation!.module === "audiobooks") {
+        if (
+          values.validation!.module === "audiobooks" ||
+          values.validation!.module === "music"
+        ) {
+          const module = String(values.validation!.module);
           const result = await this.capabilities.execute(
             {
-              module: "audiobooks",
+              module,
               format: "audio",
               operation: "audio-metadata",
-              primary: "feylore.audio.tags",
+              primary:
+                module === "music"
+                  ? "feylore.music.tags"
+                  : "feylore.audio.tags",
               before: [],
               after: [],
             },
@@ -614,7 +725,10 @@ export class IngestPipelineService {
           const results = await this.capabilities.execute(
             {
               module: String(values.validation!.module),
-              format: String(values.validation!.format),
+              format:
+                values.validation!.format === "companion"
+                  ? "audio"
+                  : String(values.validation!.format),
               operation: "publication-metadata",
               before: [],
               primary: comicInfo
@@ -683,17 +797,148 @@ export class IngestPipelineService {
           artifactIds: artifacts,
         };
       }
-      case "identification":
-        return {
-          ...(await matchIdentity(
+      case "identification": {
+        const group = await groupBinding(this.db.$client, id);
+        if (group && !group.work_id && group.role !== "content") {
+          const primary = (
+            await this.db.$client.query(
+              "SELECT i.source_checksum FROM ingestion_group_members gm JOIN ingest_items i ON i.id=gm.item_id WHERE gm.group_id=$1 AND gm.role='content' ORDER BY gm.position LIMIT 1",
+              [group.id],
+            )
+          ).rows[0];
+          const candidates = (
+            await this.db.$client.query(
+              `SELECT DISTINCT e.work_id,e.id expression_id,m.id manifestation_id,r.id representation_id FROM library_memberships lm JOIN creative_work_expressions e ON e.work_id=lm.target_id AND e.work_type=lm.target_type JOIN creative_work_manifestations m ON m.expression_id=e.id JOIN representations r ON r.manifestation_id=m.id JOIN representation_files rf ON rf.representation_id=r.id AND rf.role='content' JOIN files f ON f.id=rf.file_id WHERE lm.user_id=$1 AND e.work_type=$2 AND f.checksum=$3 LIMIT 101`,
+              [
+                item.submittedByUserId,
+                group.module === "music" ? "album" : "audiobook",
+                primary?.source_checksum,
+              ],
+            )
+          ).rows;
+          if (
+            candidates.length &&
+            new Set(candidates.map((r) => r.work_id)).size === 1
+          ) {
+            const ref = candidates[0],
+              matched: IdentityMatch = {
+                decision: "exact",
+                workType: group.module === "music" ? "album" : "audiobook",
+                workId: ref.work_id,
+                expressionId: ref.expression_id,
+                manifestationId: ref.manifestation_id,
+                representationId: ref.representation_id,
+              };
+            await this.assertGroupReuse(group, matched);
+            const duplicate = (
+              await this.db.$client.query(
+                `SELECT f.id,r.id representation_id FROM files f JOIN representation_files rf ON rf.file_id=f.id JOIN representations r ON r.id=rf.representation_id JOIN creative_work_manifestations m ON m.id=r.manifestation_id JOIN creative_work_expressions e ON e.id=m.expression_id WHERE e.work_id=$1 AND e.work_type=$2 AND rf.role=$3 AND f.checksum=$4 LIMIT 1`,
+                [ref.work_id, matched.workType, group.role, observed.checksum],
+              )
+            ).rows[0];
+            const policy = item.policySnapshot!.processing as {
+              identityHashing?: string;
+              duplicateHandling?: string;
+            };
+            if (
+              duplicate &&
+              policy.identityHashing !== "disabled" &&
+              policy.duplicateHandling === "review"
+            )
+              throw new IdentityReviewError(
+                "Duplicate companion requires review",
+              );
+            return {
+              ...matched,
+              decision:
+                duplicate &&
+                policy.identityHashing !== "disabled" &&
+                policy.duplicateHandling !== "keep"
+                  ? "exact"
+                  : "edition",
+              fileId: duplicate?.id,
+              representationId:
+                duplicate?.representation_id ?? matched.representationId,
+            };
+          }
+          return {
+            decision: "new",
+            workType: group.module === "music" ? "album" : "audiobook",
+          };
+        }
+        if (group?.work_id) {
+          const policy = item.policySnapshot!.processing as {
+            identityHashing?: string;
+            duplicateHandling?: string;
+          };
+          const duplicate = (
+            await this.db.$client.query(
+              `SELECT f.id file_id,f.storage_location_id,f.relative_path,r.id representation_id FROM files f JOIN representation_files rf ON rf.file_id=f.id JOIN representations r ON r.id=rf.representation_id JOIN creative_work_manifestations m ON m.id=r.manifestation_id JOIN creative_work_expressions e ON e.id=m.expression_id WHERE e.work_id=$1 AND e.work_type=$2 AND rf.role=$3 AND f.checksum=$4 ORDER BY f.id LIMIT 1`,
+              [
+                group.work_id,
+                group.module === "music" ? "album" : "audiobook",
+                group.role,
+                policy.identityHashing === "disabled"
+                  ? null
+                  : observed.checksum,
+              ],
+            )
+          ).rows[0];
+          if (duplicate && policy.duplicateHandling === "review")
+            throw new IdentityReviewError("Duplicate requires review");
+          return {
+            decision:
+              duplicate && policy.duplicateHandling !== "keep"
+                ? "exact"
+                : "edition",
+            workType: group.module === "music" ? "album" : "audiobook",
+            workId: group.work_id,
+            expressionId: group.expression_id,
+            manifestationId: group.manifestation_id,
+            ...(duplicate
+              ? {
+                  fileId: duplicate.file_id,
+                  storageId: duplicate.storage_location_id,
+                  relativePath: duplicate.relative_path,
+                  representationId: duplicate.representation_id,
+                }
+              : {}),
+          };
+        }
+        if (values.validation!.module === "music") {
+          const matched = await matchMusicIdentity(
             this.db,
             item.submittedByUserId,
-            values.extraction as unknown as IdentityEvidence,
+            {
+              ...values.extraction,
+              title:
+                group?.title ??
+                values.extraction!.album ??
+                values.extraction!.title,
+              authors: group?.definition.artists.length
+                ? group.definition.artists
+                : values.extraction!.authors,
+            },
             observed.checksum,
             item.policySnapshot!.processing as object,
-            values.validation!.workType === "audiobook" ? "audiobook" : "book",
-          )),
-        };
+          );
+          await this.assertGroupReuse(group, matched);
+          return { ...matched };
+        }
+        const matched = await matchIdentity(
+          this.db,
+          item.submittedByUserId,
+          {
+            ...values.extraction,
+            ...(group ? { title: group.title } : {}),
+          } as unknown as IdentityEvidence,
+          observed.checksum,
+          item.policySnapshot!.processing as object,
+          values.validation!.workType === "audiobook" ? "audiobook" : "book",
+        );
+        await this.assertGroupReuse(group, matched);
+        return { ...matched };
+      }
       case "metadata":
         return { ...values.extraction };
       case "conversion":
@@ -702,6 +947,15 @@ export class IngestPipelineService {
       case "organization": {
         if (values.identification?.decision === "exact")
           return { ...values.identification };
+        // Canonical identity can become known while a member's lease expires.
+        // Its verified transfer reservation remains authoritative for the same
+        // source/policy fingerprint, even when naming would now add an edition suffix.
+        const reserved = (await state.recover(id)).transfer;
+        if (reserved)
+          return {
+            relativePath: reserved.destination_path,
+            storageId: reserved.destination_storage_id,
+          };
         const processing = item.policySnapshot!.processing as {
           pathTemplate: string;
           titleTemplate: string;
@@ -1070,6 +1324,10 @@ export class IngestPipelineService {
         return { artifactId, ...values.organization, ...observed };
       }
       case "publication": {
+        const group = await groupBinding(this.db.$client, id);
+        if (group?.definition.publication === "coordinated" && !group.work_id)
+          return this.publishCoordinated(group, id, values);
+
         if (item.policySnapshot?.authorization) await this.authorizeItem(id);
         if (values.identification?.decision === "exact")
           return this.publishDuplicate(
@@ -1094,6 +1352,203 @@ export class IngestPipelineService {
     }
   }
 
+  private async publishCoordinated(
+    group: GroupBinding,
+    currentId: string,
+    currentValues: Record<string, Record<string, unknown>>,
+  ) {
+    const rows = (
+      await this.db.$client.query(
+        `SELECT i.*,gm.role,gm.member_key,gm.position,
+      (SELECT a.checkpoint FROM ingestion_stage_attempts a WHERE a.item_id=i.id AND a.stage='storage' AND a.outcome IN ('completed','skipped') ORDER BY a.started_at DESC LIMIT 1) storage_checkpoint
+      FROM ingestion_group_members gm JOIN ingest_items i ON i.id=gm.item_id WHERE gm.group_id=$1 ORDER BY CASE WHEN gm.role='content' THEN 0 ELSE 1 END,gm.position LIMIT 129`,
+        [group.id],
+      )
+    ).rows;
+    const memberKey = (name: string) =>
+      normalizeRelativePath(name).normalize("NFC").toLowerCase();
+    if (rows.length > 128) throw new IdentityReviewError("Group member limit");
+    if (
+      group.definition.members.some(
+        (m) =>
+          m.required &&
+          !rows.some(
+            (r) => r.member_key === memberKey(m.name) && r.storage_checkpoint,
+          ),
+      )
+    )
+      return { waiting: true };
+    const ready = rows.filter(
+      (r) => r.storage_checkpoint && r.publication_state !== "published",
+    );
+    const execution = executionScope.getStore()!,
+      client = await this.db.$client.connect();
+    try {
+      await client.query("BEGIN");
+      const results = new Map<string, Record<string, unknown>>();
+      for (const row of ready) {
+        if (
+          row.submitted_by_user_id !== group.owner_id ||
+          row.target_library_id !== group.library_id ||
+          row.terminal_state
+        )
+          throw new IdentityReviewError(
+            "Group member authorization or outcome changed",
+          );
+        const member = await groupBinding(client, row.id);
+        if (member?.id !== group.id)
+          throw new IdentityReviewError("Group membership changed");
+        const attempts = (
+          await client.query(
+            `SELECT DISTINCT ON(stage) stage,checkpoint FROM ingestion_stage_attempts WHERE item_id=$1 AND outcome IN ('completed','skipped') ORDER BY stage,started_at DESC`,
+            [row.id],
+          )
+        ).rows;
+        const values = Object.fromEntries(
+          attempts.map((a) => [a.stage, a.checkpoint.result]),
+        ) as Record<string, Record<string, unknown>>;
+        if (row.id === currentId) Object.assign(values, currentValues);
+        const stored = values.storage!,
+          observed = values.validation!;
+        const fingerprint = createHash("sha256")
+          .update(
+            JSON.stringify({
+              size: observed.size,
+              checksum: observed.checksum,
+              policy: row.policy_snapshot,
+              formatPolicyVersion: MEDIA_FORMAT_POLICY_VERSION,
+              group: this.groupInput(member),
+            }),
+          )
+          .digest("hex");
+        if (fingerprint !== row.storage_checkpoint.fingerprint)
+          throw new IdentityReviewError(
+            "Coordinated member checkpoint inputs changed",
+          );
+        if (!stored) throw new Error("Group storage checkpoint missing");
+        const result =
+          values.identification!.decision === "exact"
+            ? await this.publishDuplicate(
+                row.id,
+                values.identification as unknown as IdentityMatch,
+                {
+                  size: Number(observed.size),
+                  checksum: String(observed.checksum),
+                },
+                client,
+              )
+            : await this.publish(row.id, values, client);
+        results.set(row.id, result);
+        let attempt = (
+          await client.query(
+            "SELECT id FROM ingestion_stage_attempts WHERE item_id=$1 AND stage='publication' AND execution_id=$2 AND outcome='running'",
+            [row.id, execution.attemptId],
+          )
+        ).rows[0]?.id;
+        if (!attempt) {
+          attempt = randomUUID();
+          await client.query(
+            "INSERT INTO ingestion_stage_attempts(id,item_id,operation_key,stage,implementation,implementation_version,contract_version,configuration_version,run_id,execution_id) VALUES($1,$2,'publication','publication','feylore.core','1.0.0','1','1',$3,$4)",
+            [attempt, row.id, execution.runId, execution.attemptId],
+          );
+        }
+        const checkpoint = {
+          fingerprint: row.storage_checkpoint.fingerprint,
+          inputHash: checkpointKey({
+            inputHash: row.storage_checkpoint.inputHash,
+            result: row.storage_checkpoint.result,
+          }),
+          result,
+        };
+        await client.query(
+          "UPDATE ingestion_stage_attempts SET outcome='completed',checkpoint=$2,reason=NULL,finished_at=now() WHERE id=$1 AND execution_id=$3 AND outcome='running'",
+          [attempt, checkpoint, execution.attemptId],
+        );
+        await client.query(
+          "UPDATE ingest_items SET status='completed',execution_state='settled',completed_at=now() WHERE id=$1",
+          [row.id],
+        );
+      }
+      await client.query("COMMIT");
+      return results.get(currentId) ?? { workId: group.work_id };
+    } catch (error) {
+      await client.query("ROLLBACK");
+      throw error;
+    } finally {
+      client.release();
+    }
+  }
+
+  private async assertGroupReuse(
+    group: GroupBinding | undefined,
+    matched: IdentityMatch,
+  ) {
+    if (
+      !group ||
+      group.work_id ||
+      !matched.workId ||
+      matched.decision !== "exact"
+    )
+      return;
+    const incoming = (
+      await this.db.$client.query(
+        "SELECT i.source_checksum FROM ingestion_group_members gm JOIN ingest_items i ON i.id=gm.item_id WHERE gm.group_id=$1 AND gm.role='content' ORDER BY gm.position",
+        [group.id],
+      )
+    ).rows.map((r) => r.source_checksum);
+    const known = (
+      await this.db.$client.query(
+        `SELECT DISTINCT f.id,f.checksum FROM files f JOIN representation_files rf ON rf.file_id=f.id AND rf.role='content' JOIN representations r ON r.id=rf.representation_id JOIN creative_work_manifestations m ON m.id=r.manifestation_id JOIN creative_work_expressions e ON e.id=m.expression_id WHERE e.work_id=$1 AND e.work_type=$2`,
+        [matched.workId, group.module === "music" ? "album" : "audiobook"],
+      )
+    ).rows.map((r) => r.checksum);
+    if (
+      incoming.some((v) => !v) ||
+      JSON.stringify(incoming.sort()) !== JSON.stringify(known.sort())
+    )
+      throw new IdentityReviewError(
+        "Shared member bytes do not establish whole-group identity",
+      );
+  }
+  private async finishGroup(
+    client: pg.PoolClient,
+    id: string,
+    refs: {
+      workId: string;
+      expressionId: string;
+      manifestationId: string;
+      representationId: string;
+    },
+  ) {
+    const group = await groupBinding(client, id);
+    if (!group) return;
+    if (group.work_id && group.work_id !== refs.workId)
+      throw new IdentityReviewError("Conflicting group canonical identity");
+    await client.query(
+      `UPDATE ingestion_groups SET work_id=$2,expression_id=$3,manifestation_id=$4,representation_id=coalesce(representation_id,$5),state=CASE WHEN EXISTS(SELECT 1 FROM ingestion_group_members gm JOIN ingest_items i ON i.id=gm.item_id WHERE gm.group_id=$1 AND i.publication_state<>'published') THEN 'publishing' ELSE 'published' END,updated_at=now() WHERE id=$1`,
+      [
+        group.id,
+        refs.workId,
+        refs.expressionId,
+        refs.manifestationId,
+        refs.representationId,
+      ],
+    );
+  }
+  private groupInput(group: GroupBinding) {
+    return {
+      id: group.id,
+      publication: group.definition.publication,
+      module: group.module,
+      title: group.title,
+      artists: group.definition.artists,
+      role: group.role,
+      position: group.position,
+      disc: group.disc_number,
+      track: group.track_number,
+    };
+  }
+
   private async authorizeItem(id: string) {
     const item = (await this.items.getById(id))!;
     const library = await authorizeIntake(
@@ -1104,7 +1559,11 @@ export class IngestPipelineService {
     if (
       item.policySnapshot?.module &&
       library.contentType !==
-        (item.policySnapshot.module === "audiobooks" ? "audiobook" : "book")
+        (item.policySnapshot.module === "audiobooks"
+          ? "audiobook"
+          : item.policySnapshot.module === "music"
+            ? "music"
+            : "book")
     )
       throw new Error("Destination module changed");
     if (
@@ -1130,11 +1589,13 @@ export class IngestPipelineService {
     id: string,
     match: IdentityMatch,
     observed: { size: number; checksum: string },
+    sharedClient?: pg.PoolClient,
   ) {
     const workType = match.workType ?? "book";
-    const client = await this.db.$client.connect();
+    const ownsTransaction = !sharedClient;
+    const client = sharedClient ?? (await this.db.$client.connect());
     try {
-      await client.query("BEGIN");
+      if (ownsTransaction) await client.query("BEGIN");
       await lockIntakeAuthorization(client, id);
       const item = (
         await client.query(
@@ -1144,7 +1605,7 @@ export class IngestPipelineService {
       ).rows[0];
       const file = (
         await client.query(
-          `SELECT f.*,s.root_path,s.kind FROM files f JOIN storage_locations s ON s.id=f.storage_location_id
+          `SELECT f.*,s.root_path,s.kind,r.id representation_id,m.id manifestation_id,e.id expression_id FROM files f JOIN storage_locations s ON s.id=f.storage_location_id
         JOIN representation_files rf ON rf.file_id=f.id JOIN representations r ON r.id=rf.representation_id
         JOIN creative_work_manifestations m ON m.id=r.manifestation_id JOIN creative_work_expressions e ON e.id=m.expression_id
         JOIN library_memberships lm ON lm.target_type=e.work_type AND lm.target_id=e.work_id AND lm.user_id=$3
@@ -1191,13 +1652,19 @@ export class IngestPipelineService {
         "INSERT INTO job_runs(id,type,task_key,operation_key,correlation_id,resource,priority,payload) VALUES($1,'ingest.cleanup',$2::text,$3,$2::uuid,'library','bulk',$4) ON CONFLICT DO NOTHING",
         [randomUUID(), id, "cleanup:" + id, { ingestItemId: id }],
       );
-      await client.query("COMMIT");
+      await this.finishGroup(client, id, {
+        workId: match.workId!,
+        expressionId: file.expression_id,
+        manifestationId: file.manifestation_id,
+        representationId: file.representation_id,
+      });
+      if (ownsTransaction) await client.query("COMMIT");
       return { workId: match.workId, duplicate: true };
     } catch (e) {
-      await client.query("ROLLBACK");
+      if (ownsTransaction) await client.query("ROLLBACK");
       throw e;
     } finally {
-      client.release();
+      if (ownsTransaction) client.release();
     }
   }
 
@@ -1453,7 +1920,9 @@ export class IngestPipelineService {
         ? "books"
         : canonical.work_type === "audiobook"
           ? "audiobooks"
-          : null;
+          : canonical.work_type === "album"
+            ? "albums"
+            : null;
     if (
       !table ||
       !(
@@ -1594,10 +2063,12 @@ export class IngestPipelineService {
   private async publish(
     id: string,
     values: Record<string, Record<string, unknown>>,
+    sharedClient?: pg.PoolClient,
   ) {
-    const client = await this.db.$client.connect();
+    const ownsTransaction = !sharedClient;
+    const client = sharedClient ?? (await this.db.$client.connect());
     try {
-      await client.query("BEGIN");
+      if (ownsTransaction) await client.query("BEGIN");
       await lockIntakeAuthorization(client, id);
       const transfer = (
         await client.query(
@@ -1646,13 +2117,26 @@ export class IngestPipelineService {
         )
       ).rows[0];
       if (intent.state !== "pending") {
-        await client.query("COMMIT");
+        if (ownsTransaction) await client.query("COMMIT");
         return { workId: intent.work_id };
       }
       const db = drizzle(client, { schema });
       const workType =
-        values.validation!.workType === "audiobook" ? "audiobook" : "book";
-      const matched = values.identification as unknown as IdentityMatch;
+        values.validation!.workType === "album"
+          ? "album"
+          : values.validation!.workType === "audiobook"
+            ? "audiobook"
+            : "book";
+      const group = await groupBinding(client, id);
+      let matched = values.identification as unknown as IdentityMatch;
+      if (group?.work_id && matched.decision !== "exact")
+        matched = {
+          ...matched,
+          decision: "edition",
+          workId: group.work_id,
+          expressionId: group.expression_id!,
+          manifestationId: group.manifestation_id!,
+        };
       if (
         matched.workId &&
         !(
@@ -1664,23 +2148,47 @@ export class IngestPipelineService {
       )
         throw new IdentityReviewError("Identity is no longer accessible");
       const identity =
-        workType === "audiobook"
-          ? pendingAudiobookIdentity(
+        workType === "album"
+          ? pendingAlbumIdentity(
               matched.workId ??
-                (await generateUniqueAudiobookId(db as unknown as Database)),
+                (await generateUniqueAlbumId(db as unknown as Database)),
             )
-          : pendingBookIdentity(
-              matched.workId ??
-                (await generateUniqueBookId(db as unknown as Database)),
-            );
+          : workType === "audiobook"
+            ? pendingAudiobookIdentity(
+                matched.workId ??
+                  (await generateUniqueAudiobookId(db as unknown as Database)),
+              )
+            : pendingBookIdentity(
+                matched.workId ??
+                  (await generateUniqueBookId(db as unknown as Database)),
+              );
       const expressionId = matched.expressionId ?? randomUUID(),
         manifestationId = matched.manifestationId ?? randomUUID(),
-        representationId = randomUUID(),
+        representationId =
+          (group?.work_id === identity.id &&
+          (workType === "audiobook" || group.role !== "content")
+            ? group.representation_id
+            : null) ?? randomUUID(),
         fileId = randomUUID();
       if (!matched.workId)
         await db
-          .insert(workType === "audiobook" ? schema.audiobooks : schema.books)
-          .values({ ...identity, title: String(values.metadata!.title) });
+          .insert(
+            workType === "album"
+              ? schema.albums
+              : workType === "audiobook"
+                ? schema.audiobooks
+                : schema.books,
+          )
+          .values({
+            ...identity,
+            title:
+              group?.title ??
+              String(
+                workType === "album"
+                  ? (values.metadata!.album ?? values.metadata!.title)
+                  : values.metadata!.title,
+              ),
+          });
       if (!matched.expressionId)
         await db
           .insert(schema.creativeWorkExpressions)
@@ -1689,15 +2197,25 @@ export class IngestPipelineService {
         await db.insert(schema.creativeWorkManifestations).values({
           id: manifestationId,
           expressionId,
-          externalIdType: matched.isbn ? "isbn" : undefined,
-          externalId: matched.isbn,
+          externalIdType: matched.releaseId
+            ? "musicbrainz_release"
+            : matched.isbn
+              ? "isbn"
+              : undefined,
+          externalId: matched.releaseId ?? matched.isbn,
         });
-      await db.insert(schema.representations).values({
-        id: representationId,
-        manifestationId,
-        format: String(values.validation!.format),
-        domainModule: workType === "audiobook" ? "audiobooks" : "books",
-      });
+      if (representationId !== group?.representation_id)
+        await db.insert(schema.representations).values({
+          id: representationId,
+          manifestationId,
+          format: String(values.validation!.format),
+          domainModule:
+            workType === "album"
+              ? "music"
+              : workType === "audiobook"
+                ? "audiobooks"
+                : "books",
+        });
       const stored = values.storage!;
       await db.insert(schema.files).values({
         id: fileId,
@@ -1710,18 +2228,52 @@ export class IngestPipelineService {
             ? values.validation!.mediaType
             : null,
       });
-      await db
-        .insert(schema.representationFiles)
-        .values({ representationId, fileId, role: "content" });
-      if (workType === "audiobook")
+      await db.insert(schema.representationFiles).values({
+        representationId,
+        fileId,
+        role: group?.role ?? "content",
+        sortOrder: group
+          ? (group.disc_number ?? Number(values.metadata!.discNumber ?? 0)) *
+              1000000 +
+            (group.track_number ??
+              Number(values.metadata!.trackNumber ?? group.position)) *
+              1000 +
+            group.position
+          : 0,
+      });
+      if (workType === "album" && (!group || group.role === "content"))
+        await publishMusicTrack(db as unknown as Database, {
+          albumId: identity.id,
+          representationId,
+          metadata: values.metadata!,
+          disc: group?.disc_number ?? undefined,
+          track: group?.track_number ?? undefined,
+          newAlbum: !matched.workId,
+          artists: group?.definition.artists,
+        });
+      if (group?.role === "artwork") {
+        const table = workType === "album" ? "albums" : "audiobooks";
+        await client.query(
+          `UPDATE ${table} SET cover_file_id=$2 WHERE id=$1 AND cover_file_id IS NULL AND NOT EXISTS(SELECT 1 FROM field_overrides WHERE subject_type=$3 AND subject_id=$1 AND field IN ('coverFileId','cover_file_id','cover'))`,
+          [identity.id, fileId, workType],
+        );
+      }
+      if (workType === "audiobook" || workType === "album")
         await db.insert(schema.fileTechnicalMetadata).values({
           id: randomUUID(),
           fileId,
-          extractor: "feylore.audio.tags",
+          extractor:
+            group?.role && group.role !== "content"
+              ? "feylore.companion"
+              : workType === "album"
+                ? "feylore.music.tags"
+                : "feylore.audio.tags",
           payload: values.metadata!,
         });
       const authors = values.metadata!.authors as string[];
-      for (const [sortOrder, name] of matched.workId ? [] : authors.entries()) {
+      for (const [sortOrder, name] of matched.workId || workType === "album"
+        ? []
+        : authors.entries()) {
         if (workType === "audiobook")
           await db.insert(schema.audiobookAuthors).values({
             id: randomUUID(),
@@ -1765,11 +2317,11 @@ export class IngestPipelineService {
             targetId: identity.id,
           })
           .onConflictDoNothing();
-      if (!matched.workId)
+      if (!matched.workId && workType !== "album")
         await new PostgresSearchIndex(db as unknown as Database).upsert({
           entityType: workType,
           entityId: identity.id,
-          title: String(values.metadata!.title),
+          title: group?.title ?? String(values.metadata!.title),
           body: authors.join(" "),
         });
       await client.query(
@@ -1797,13 +2349,19 @@ export class IngestPipelineService {
           payload: { ingestItemId: id },
         })
         .onConflictDoNothing();
-      await client.query("COMMIT");
+      await this.finishGroup(client, id, {
+        workId: identity.id,
+        expressionId,
+        manifestationId,
+        representationId,
+      });
+      if (ownsTransaction) await client.query("COMMIT");
       return { workId: identity.id };
     } catch (error) {
-      await client.query("ROLLBACK");
+      if (ownsTransaction) await client.query("ROLLBACK");
       throw error;
     } finally {
-      client.release();
+      if (ownsTransaction) client.release();
     }
   }
 }

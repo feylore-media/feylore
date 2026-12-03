@@ -101,7 +101,7 @@ export function formatCapabilities(filename: string, module: FormatModule) {
     entry &&
     ["books", "comics", "ttrpg"].includes(module) &&
     ["epub", "pdf", "cbz", "mobi", "azw", "azw3", "fb2"].includes(entry.id);
-  const audiobook = !!entry && module === "audiobooks";
+  const audiobook = !!entry && ["audiobooks", "music"].includes(module);
   return {
     eligible: !!entry,
     containerRecognition:

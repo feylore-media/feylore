@@ -108,7 +108,8 @@ Migration 0057 requires old workers stopped during cutover. Existing active jobs
 - [ ] **ING-01.03** Persist stage attempts, processor versions, effective policy and outcome
       EPUB execution records ten attempts with policy/source fingerprints and processor versions. Other module adapters remain open.
 - [ ] **ING-01.04** Track artifacts, source identity, destination and verification state
-- [ ] **ING-01.05** Represent grouped inputs and relationships
+- [x] **ING-01.05** Represent grouped inputs and relationships
+      Migrations 0062?0063, explicit owned group declarations, ordered roles, per-member checkpoints/artifacts, append-only late arrivals and coordinated/incremental publication are implemented. See [grouped Audio/Music evidence](INGESTION-CROSS-MODULE.md#grouped-audiobooks-and-music).
 - [ ] **ING-01.06** Persist checkpoints and retry eligibility
 - [ ] **ING-01.07** Separate publication, ingestion and enrichment status
 - [ ] **ING-01.08** Use nullable content hashes
@@ -240,7 +241,8 @@ Library scanning bypasses ingestion staging namespaces and skips active unpublis
 - [ ] **ING-08.01** Register format-specific extractors
 - [ ] **ING-08.02** Extract embedded metadata and identifiers
 - [ ] **ING-08.03** Extract technical properties and relevant artwork
-- [ ] **ING-08.04** Support grouped album, audiobook and companion-file inputs
+- [x] **ING-08.04** Support grouped album, audiobook and companion-file inputs
+      Shared ten-stage workers publish declared audiobooks as one ordered Representation and Music as canonical albums/discs/tracks, with artwork and sidecar members.
 - [ ] **ING-08.05** Bound archive extraction and temporary storage
       EPUB resources are streamed into durable owned artifacts with size/CRC checks; interrupted confirmed files are cleaned by inode, unconfirmed creations are retained for review. CBZ entries are verified without page extraction, with bounded ComicInfo parsing. Standalone transport archive import and other container engines remain unfinished.
 - [ ] **ING-08.06** Record raw values and provenance

@@ -82,7 +82,7 @@ it("does not infer processing or rendering support from inventory membership", (
   });
   expect(formatCapabilities("title.mp3", "music")).toMatchObject({
     eligible: true,
-    managedIngestion: "unavailable",
+    managedIngestion: "implemented",
   });
   expect(formatCapabilities("title.epub", "books")).toMatchObject({
     managedIngestion: "implemented",

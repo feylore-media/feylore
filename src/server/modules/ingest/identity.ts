@@ -6,6 +6,8 @@ export interface IdentityEvidence {
   authors: string[];
   language?: string;
   identifiers?: { value: string; scheme?: string }[];
+  album?: string;
+  musicbrainzReleaseId?: string;
 }
 export class IdentityReviewError extends Error {}
 export function isbnKey(evidence: IdentityEvidence): string | undefined {
@@ -49,10 +51,12 @@ export function isbnKey(evidence: IdentityEvidence): string | undefined {
 const normal = (value: string) =>
   value.normalize("NFKC").toLowerCase().replace(/\s+/g, " ").trim();
 export function identityLock(owner: string | null, evidence: IdentityEvidence) {
-  return `${owner}:${isbnKey(evidence) ?? `${normal(evidence.title)}:${evidence.authors.map(normal).sort().join("|")}`}`;
+  return `${owner}:${evidence.musicbrainzReleaseId && /^[0-9a-f-]{36}$/i.test(evidence.musicbrainzReleaseId) ? "music-release:" + evidence.musicbrainzReleaseId.toLowerCase() : (isbnKey(evidence) ?? `${normal(evidence.album ?? evidence.title)}:${evidence.authors.map(normal).sort().join("|")}`)}`;
 }
 export interface IdentityMatch {
-  workType?: "book" | "audiobook";
+  workType?: "book" | "audiobook" | "album";
+  representationId?: string;
+  releaseId?: string;
   decision: "new" | "edition" | "exact";
   workId?: string;
   expressionId?: string;
@@ -84,7 +88,7 @@ export async function matchIdentity(
   const module = workType === "audiobook" ? "audiobooks" : "books";
   const candidates = await db.$client.query(
     `SELECT b.id work_id,b.title,e.id expression_id,m.id manifestation_id,m.external_id,m.external_id_type,
- f.id file_id,f.storage_location_id,f.relative_path,f.checksum,f.size,
+ r.id representation_id,f.id file_id,f.storage_location_id,f.relative_path,f.checksum,f.size,
  coalesce((SELECT jsonb_agg(a.name ORDER BY a.sort_order) FROM ${authorsTable} a WHERE a.${authorKey}=b.id),'[]') authors,
  (SELECT a.checkpoint->'result'->>'language' FROM ingest_items i JOIN ingestion_stage_attempts a ON a.item_id=i.id
   WHERE i.work_id=b.id AND i.file_id=f.id AND a.stage='extraction' AND a.outcome='completed' ORDER BY a.started_at LIMIT 1) language
@@ -149,6 +153,7 @@ export async function matchIdentity(
       workId: row.work_id,
       expressionId: row.expression_id,
       manifestationId: row.manifestation_id,
+      representationId: row.representation_id,
       fileId: row.file_id,
       storageId: row.storage_location_id,
       relativePath: row.relative_path,

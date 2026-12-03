@@ -19,27 +19,9 @@ import {
 } from "../../../shared/ingest.js";
 import { IngestItemService } from "./item-service.js";
 import { IngestPipelineService } from "./pipeline.js";
-import { IngestDomainRouter } from "./domain-router.js";
-import { BooksIngestProcessor } from "./processors/books.js";
-import { MusicIngestProcessor } from "./processors/music.js";
-import { MoviesIngestProcessor } from "./processors/movies.js";
-import { TvIngestProcessor } from "./processors/tv.js";
-import { AudiobooksIngestProcessor } from "./processors/audiobooks.js";
-import type { BooksService } from "../books/service.js";
-import type { AudiobooksService } from "../audiobooks/service.js";
-import type { MusicService } from "../music/service.js";
-import type { MoviesService } from "../movies/service.js";
-import type { TvService } from "../tv/service.js";
 import type { FileService } from "../files/service.js";
-import type { MetadataService } from "../metadata/service.js";
-import type { MetadataPolicyService } from "../metadata/policy.js";
-import type { MetadataCanonicalService } from "../metadata/canonical.js";
-import type { MetadataProviderRegistry } from "../metadata/registry.js";
-import type { CoverPipeline } from "../metadata/cover.js";
 import type { LibraryService } from "../libraries/service.js";
-import type { RepresentationService } from "../representations/service.js";
 import type { ProcessingPolicyResolver } from "../processing/policy-resolver.js";
-import type { MetadataFormattingService } from "../metadata/formatting.js";
 import { IngestWatcher } from "./watcher.js";
 import { recoverIncompleteIngestItems } from "./recovery.js";
 import type { CapabilityRegistry } from "./capability-registry.js";
@@ -49,120 +31,32 @@ import {
   libraryFormatModule,
   MEDIA_FORMAT_POLICY_VERSION,
 } from "../../../shared/media-formats.js";
+import { IngestionGroupService, watchedGroup } from "./group-service.js";
 
 export class IngestService {
   readonly items: IngestItemService;
-  private readonly router: IngestDomainRouter;
   private pipeline: IngestPipelineService | null = null;
   private reconciliationTimer?: ReturnType<typeof setInterval>;
   private reconciliation?: Promise<void>;
   private watcher: IngestWatcher | null = null;
-  private readonly workerId: string;
 
   constructor(
     private readonly db: Database,
     private readonly config: AppConfig,
     private readonly jobs: JobService,
     private readonly files: FileService,
-    private readonly books: BooksService,
-    private readonly audiobooks: AudiobooksService,
-    private readonly music: MusicService,
-    private readonly movies: MoviesService,
-    private readonly tv: TvService,
-    private readonly metadata: MetadataService,
-    private readonly metadataPolicy: MetadataPolicyService,
-    private readonly metadataCanonical: MetadataCanonicalService,
-    private readonly metadataRegistry: MetadataProviderRegistry,
-    private readonly coverPipeline: CoverPipeline,
     private readonly libraries: LibraryService,
-    private readonly representations: RepresentationService,
     private readonly processingPolicyResolver: ProcessingPolicyResolver,
-    private readonly metadataFormatting: MetadataFormattingService,
     readonly capabilities: CapabilityRegistry,
   ) {
     this.items = new IngestItemService(db);
-    const booksProcessor = new BooksIngestProcessor(
-      books,
-      files,
-      metadata,
-      metadataPolicy,
-      metadataCanonical,
-      metadataRegistry,
-      coverPipeline,
-      libraries,
-      representations,
-      jobs,
-      processingPolicyResolver,
-      metadataFormatting,
-      capabilities,
-    );
-    const musicProcessor = new MusicIngestProcessor(
-      music,
-      files,
-      metadata,
-      metadataPolicy,
-      coverPipeline,
-      libraries,
-      representations,
-      jobs,
-      processingPolicyResolver,
-      metadataFormatting,
-    );
-    const moviesProcessor = new MoviesIngestProcessor(
-      movies,
-      files,
-      metadata,
-      metadataPolicy,
-      coverPipeline,
-      libraries,
-      representations,
-      jobs,
-      processingPolicyResolver,
-      metadataFormatting,
-    );
-    const tvProcessor = new TvIngestProcessor(
-      tv,
-      files,
-      metadata,
-      metadataPolicy,
-      coverPipeline,
-      libraries,
-      representations,
-      jobs,
-      processingPolicyResolver,
-    );
-    const audiobooksProcessor = new AudiobooksIngestProcessor(
-      db,
-      audiobooks,
-      files,
-      metadata,
-      metadataPolicy,
-      coverPipeline,
-      libraries,
-      representations,
-      jobs,
-      processingPolicyResolver,
-      metadataFormatting,
-    );
-    this.router = new IngestDomainRouter([
-      booksProcessor,
-      musicProcessor,
-      moviesProcessor,
-      tvProcessor,
-      audiobooksProcessor,
-    ]);
-    this.workerId = `worker-${process.pid}`;
   }
 
   getPipeline(): IngestPipelineService {
     if (!this.pipeline) {
       this.pipeline = new IngestPipelineService(
         this.items,
-        this.router,
         this.files,
-        this.libraries,
-        this.books,
-        this.workerId,
         this.db,
         this.config,
         this.capabilities,
@@ -181,11 +75,13 @@ export class IngestService {
       ? await this.libraries.getById(item.targetLibraryId)
       : null;
     const module =
-      library?.contentType === "audiobook"
-        ? "audiobooks"
-        : library?.intendedDomain === "comics"
-          ? "comics"
-          : "books";
+      library?.contentType === "music"
+        ? "music"
+        : library?.contentType === "audiobook"
+          ? "audiobooks"
+          : library?.intendedDomain === "comics"
+            ? "comics"
+            : "books";
     const processing =
       await this.processingPolicyResolver.getPolicyForModule(module);
     const retire =
@@ -409,6 +305,35 @@ export class IngestService {
       targetLibraryId: root.defaultLibraryId,
     });
 
+    const manifest = await watchedGroup(adapter, params.relativePath);
+    if (manifest) {
+      try {
+        const groups = new IngestionGroupService(this.db);
+        const group = await groups.define(
+          root.ownerUserId!,
+          library.id,
+          `root:${root.id}:${manifest.scope}`,
+          manifest.definition,
+        );
+        await groups.attach(
+          group,
+          result.item.id,
+          root.ownerUserId!,
+          path.posix.basename(params.relativePath),
+        );
+      } catch (error) {
+        await this.items.update(result.item.id, {
+          terminalState: "needs_attention",
+          error: "Group membership requires review",
+        });
+        await this.db
+          .update(schema.ingestItems)
+          .set({ executionState: "settled" })
+          .where(eq(schema.ingestItems.id, result.item.id));
+        throw error;
+      }
+    }
+
     if (result.enqueued) {
       await this.enqueueProcess(result.item.id);
     }
@@ -425,6 +350,7 @@ export class IngestService {
     checksum: string;
     userId?: string;
     targetLibraryId?: string;
+    groupId?: string;
   }) {
     const sourceIdentity = this.items.buildSourceIdentity({
       sourceKind: "upload",
@@ -432,9 +358,23 @@ export class IngestService {
       relativePath: params.relativePath,
     });
 
-    const defaultLibrary = params.targetLibraryId
-      ? await this.libraries.getById(params.targetLibraryId)
-      : await this.libraries.getDefaultBookLibrary();
+    const group = params.groupId
+      ? await new IngestionGroupService(this.db).read(
+          params.groupId,
+          params.userId!,
+        )
+      : null;
+    if (
+      group &&
+      params.targetLibraryId &&
+      group.library_id !== params.targetLibraryId
+    )
+      throw new Error("Group destination mismatch");
+    const defaultLibrary = group
+      ? await this.libraries.getById(group.library_id)
+      : params.targetLibraryId
+        ? await this.libraries.getById(params.targetLibraryId)
+        : await this.libraries.getDefaultBookLibrary();
     await authorizeIntake(
       this.db,
       params.userId ?? null,
@@ -452,6 +392,14 @@ export class IngestService {
       submittedByUserId: params.userId,
       targetLibraryId: defaultLibrary?.id,
     });
+
+    if (params.groupId)
+      await new IngestionGroupService(this.db).attach(
+        params.groupId,
+        result.item.id,
+        params.userId!,
+        params.originalFilename,
+      );
 
     if (result.enqueued) {
       await this.enqueueProcess(result.item.id);

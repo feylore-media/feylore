@@ -187,6 +187,7 @@ async function worker() {
         item?.terminalState === "failed"
       )
         throw new TaskFailure("permanent");
+      if (item?.executionState === "waiting" && !item.terminalState) return;
       if (
         item?.terminalState === "needs_attention" ||
         item?.status !== "completed"

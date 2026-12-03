@@ -51,6 +51,58 @@ export function createBundledCapabilities(): CapabilityRegistry {
   registry.register({
     descriptor: {
       ...descriptor,
+      id: "feylore.companion.metadata",
+      stage: "extraction",
+      operation: "associated-metadata",
+      modules: ["audiobooks", "music"],
+      formats: ["companion"],
+    },
+    input: z.object({ title: z.string(), metadata: z.unknown().optional() }),
+    output: z
+      .object({
+        title: z.string(),
+        authors: z.array(z.string()),
+        subjects: z.array(z.string()),
+      })
+      .passthrough(),
+    configuration: emptyConfig,
+    async execute(input) {
+      const value = input as { title: string; metadata?: unknown };
+      return {
+        title: value.title,
+        authors: [],
+        subjects: [],
+        sidecar: value.metadata,
+        provenance: "associated",
+      };
+    },
+  });
+  registry.register({
+    descriptor: {
+      ...descriptor,
+      id: "feylore.music.tags",
+      stage: "extraction",
+      operation: "audio-metadata",
+      modules: ["music"],
+      formats: ["audio"],
+    },
+    input: z.object({ file: z.string(), filename: z.string() }),
+    output: z
+      .object({
+        title: z.string(),
+        authors: z.array(z.string()),
+        subjects: z.array(z.string()),
+      })
+      .passthrough(),
+    configuration: emptyConfig,
+    async execute(input, _config, signal) {
+      const { file, filename } = input as { file: string; filename: string };
+      return extractLocalAudio(file, filename, signal, "music");
+    },
+  });
+  registry.register({
+    descriptor: {
+      ...descriptor,
       id: "feylore.books.fb2",
       stage: "extraction",
       operation: "fb2-metadata",
@@ -162,6 +214,7 @@ export function createBundledCapabilities(): CapabilityRegistry {
         "fb2",
         "audio",
         "video",
+        "companion",
       ],
     },
     input: z.object({
