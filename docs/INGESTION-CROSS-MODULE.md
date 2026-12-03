@@ -34,6 +34,8 @@ Final observed result: **72 passed, zero failed, zero skipped across five files*
 
 ## Single-file audiobook milestone — 2026-12-03
 
+The later [approved inventory](file_formats.md) supersedes the unrestricted audio admission below. WAV, FLAC, AAC and OGG are not audiobook inputs. Positive real-worker fixtures now use MP3; other audio extensions remain eligible only for their approved modules. Historical WAV results below describe the previous implementation, not current approved support.
+
 An explicitly configured audiobook destination now selects a persisted `audiobooks` policy and the registered `feylore.audio.tags` extraction capability in the same ten-stage loop. Signature checks admit MP3, MP4 audio (M4A/M4B), FLAC, Ogg/Opus, AAC and WAV containers; this milestone exercises a small valid PCM WAV with embedded RIFF tags, not exhaustive codec coverage. The existing audio-tag mapping is shared with the source-path parser; the pipeline does not create a provisional File to extract metadata. Covers are skipped during parsing; title fallback has explicit field provenance. Raw ASIN/tag evidence is retained, but ASIN-based manifestation matching remains open.
 
 Canonical audiobook/WEM/representation/file, authors, narrators, genres, technical/tag metadata, owner membership, search content and publication state commit only after verified managed storage. Book and audiobook identity candidates are separated and scoped to the owner. Existing canonical metadata is preserved on duplicate reuse. Cleanup locks the applicable canonical record as well as registration links before touching filesystem artifacts. Live destination module/permissions are checked against the immutable intake snapshot. Sources remain preserved for these imports.
@@ -44,7 +46,24 @@ Four new real-worker cases cover watched tags and duplicate reuse, streaming bro
 
 After integration, the complete five-file shared regression command above passed **76 tests, zero failures and zero skips**, in 479.48 seconds. The separate audiobook regression command was `pnpm exec vitest run tests/audiobooks-api.test.ts tests/audiobooks-search.test.ts tests/audiobooks-media-model.test.ts tests/audiobooks-playback-progress.test.ts tests/downloads-audio-auth.test.ts --reporter=dot` (22 passed). Application and ingestion-script typechecks, scoped ESLint and whitespace checks passed. These are targeted results; no full-suite or additional performance matrix was run.
 
+## Approved inventory integration — 2026-12-03
+
+The [approved inventory](file_formats.md) now drives actual managed classification through `src/shared/media-formats.ts`. AZW and FB2 pass the ten-stage publication path; FB2 uses bounded XML and embedded metadata. Generic Palm/PDB/PRC/PalmDOC never become format IDs. MP3 fixtures replace the superseded audiobook WAV fixtures, and Opus/MP3 codec checks prevent a container/extension alone from certifying the required audio format. Existing Audio/Music registration services also enforce module eligibility when callers provide generic `audio` representation values. This does not move Music publication into the durable orchestrator yet.
+
+Validation after the interruption:
+
+- Shared format, intake, transfer/publication recovery, execution, capability and workload/control tests: **93 passed, zero failed, zero skipped across six files**, 536.64 seconds. This includes actual pg-boss workers and interrupted EPUB/CBZ/MP3 execution, AZW/FB2 publication, duplicate reuse, private byte access, rejected ungrouped associated files, and source preservation.
+- Module eligibility plus existing Audio/Music API, media-model, search, playback, import and download-authorization suites: **34 passed, zero failed, zero skipped across nine files**, 19.07 seconds, on a separate fresh PostgreSQL database.
+- Application and ingestion-script typechecks, scoped ESLint on changed TypeScript, and whitespace checks passed. JSON evidence was retained outside version control as `approved-inventory-final.json` and `approved-modules-final.json`.
+- The interrupted run's completion output was unavailable and was not counted. PostgreSQL had also stopped; an initial replacement run failed database setup with `ECONNREFUSED` and is not passing evidence. PostgreSQL completed crash recovery before the final fresh-database runs. A combined ten-arrival rejection test exceeded 30 seconds; its cases were split with assertions intact rather than skipped or weakened.
+
+Final shared command: `pnpm exec vitest run tests/ingestion-formats.test.ts tests/ingestion-intake-safety.test.ts tests/ingestion-transfer-recovery.test.ts tests/job-execution.test.ts tests/ingestion-capabilities.test.ts tests/ingestion-workload.test.ts --reporter=dot --reporter=json --outputFile=<external-report>`.
+
+The separate command added `tests/ingestion-module-eligibility.test.ts`, `tests/music-ingest.test.ts`, `tests/music-media-model.test.ts` and `tests/music-api.test.ts` to the five audiobook regression files listed above. The full repository suite was not rerun. No benchmark matrix, performance optimization, conversion, enhancement, remote provider or additional media-format family was introduced.
+
 ## Unfinished adoption and limitations
+
+Approved-inventory integration adds a shared module/role registry to the actual classifier, AZW publication, bounded FB2 extraction and explicit unavailable/review outcomes for missing operations and ungrouped associated files. Generic Palm/PDB/PRC/PalmDOC inputs are not admitted. The validation fingerprint includes the inventory policy version; earlier admission checkpoints cannot silently bypass restrictions. An older in-flight transfer with a changed fingerprint requires review; published media is preserved. Live library module/context changes are checked before cached outcomes and under authorization locks. Full module adoption remains unfinished.
 
 - Multifile audiobook grouping/companions, Music albums/discs/tracks/artwork, Movie associated files, TV hierarchy/multipart publication, local Podcasts and TTRPG context have not been integrated into the durable final transaction. Existing module-specific registration methods perform incremental writes and must be adapted before use here.
 - Group records exist, but coordinated group/companion execution and publication are unfinished. Directory adjacency alone must not authorize sibling files or establish a canonical identity.

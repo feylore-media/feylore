@@ -17,7 +17,7 @@ import { inspectArchive } from "../src/server/modules/ingest/archive.js";
 import { loadConfig } from "../src/server/config.js";
 import { Readable } from "node:stream";
 import { matchIdentity } from "../src/server/modules/ingest/identity.js";
-import { buildTaggedWav } from "./fixtures/audio/build-wav.js";
+import { buildTaggedMp3 } from "./fixtures/audio/build-mp3.js";
 if (
   !process.env.FEYLORE_EXECUTION_TEST_URL ||
   !new URL(process.env.FEYLORE_EXECUTION_TEST_URL).pathname.includes("test")
@@ -352,7 +352,7 @@ it("routes unknown classification to review without extracting or publishing", a
   await stop(child);
 });
 
-it.each(["pdf", "cbz", "mobi", "azw3"])(
+it.each(["pdf", "cbz", "mobi", "azw", "azw3", "fb2"])(
   "publishes %s through ten durable stages and reuses exact bytes without duplicate membership",
   async (format) => {
     const child = await worker();
@@ -390,8 +390,12 @@ it.each(["pdf", "cbz", "mobi", "azw3"])(
         type: "nodebuffer",
         compression: "DEFLATE",
       });
+    } else if (format === "fb2") {
+      bytes = Buffer.from(
+        `<FictionBook xmlns="http://www.gribuser.ru/xml/fictionbook/2.0"><description><title-info><genre>fiction</genre><author><first-name>Fixture</first-name><last-name>Writer</last-name></author><book-title>FictionBook ${randomUUID()}</book-title><lang>en</lang></title-info></description><body><section><p>A valid publication.</p></section></body></FictionBook>`,
+      );
     } else {
-      // A bounded Palm/MOBI container fixture; reader conformance is separate.
+      // A bounded MOBI/AZW container fixture; reader conformance is separate.
       const text = Buffer.from(
         "<html><body><p>A deterministic publication.</p></body></html>",
       );
@@ -442,9 +446,13 @@ it.each(["pdf", "cbz", "mobi", "azw3"])(
     ).rows;
     expect(new Set(stages.map((s) => s.stage)).size).toBe(10);
     expect(stages.find((s) => s.stage === "extraction")).toMatchObject({
-      implementation: "feylore.publication.filename",
+      implementation:
+        format === "fb2" ? "feylore.books.fb2" : "feylore.publication.filename",
       checkpoint: {
-        result: { provenance: "filename", embeddedMetadata: "unavailable" },
+        result: {
+          provenance: format === "fb2" ? "embedded.fb2" : "filename",
+          embeddedMetadata: format === "fb2" ? "completed" : "unavailable",
+        },
       },
     });
     expect(
@@ -1222,8 +1230,8 @@ it("publishes watched audio into an explicitly authorized audiobook library with
   const child = await worker();
   try {
     const title = "Audio " + randomUUID(),
-      bytes = buildTaggedWav(title);
-    const first = await intake(bytes, randomUUID() + ".wav");
+      bytes = buildTaggedMp3(title);
+    const first = await intake(bytes, randomUUID() + ".mp3");
     const item = await settled(first.itemId);
     expect(item.status).toBe("completed");
     expect(item.workType).toBe("audiobook");
@@ -1250,7 +1258,7 @@ it("publishes watched audio into an explicitly authorized audiobook library with
         )
       ).rows,
     ).toEqual([{ name: "Fixture Narrator" }]);
-    const duplicate = await intake(bytes, randomUUID() + ".wav"),
+    const duplicate = await intake(bytes, randomUUID() + ".mp3"),
       reused = await settled(duplicate.itemId);
     expect(reused.workId).toBe(item.workId);
     expect(reused.fileId).toBe(item.fileId);
@@ -1300,11 +1308,11 @@ it("streams browser audio into the same pipeline using an explicit destination l
   );
   const child = await worker();
   try {
-    const bytes = buildTaggedWav("Browser audio " + randomUUID()),
+    const bytes = buildTaggedMp3("Browser audio " + randomUUID()),
       boundary = "audio-" + randomUUID();
     const body = Buffer.concat([
       Buffer.from(
-        `--${boundary}\r\nContent-Disposition: form-data; name="file"; filename="local.wav"\r\nContent-Type: application/octet-stream\r\n\r\n`,
+        `--${boundary}\r\nContent-Disposition: form-data; name="file"; filename="local.mp3"\r\nContent-Type: application/octet-stream\r\n\r\n`,
       ),
       bytes,
       Buffer.from(`\r\n--${boundary}--\r\n`),
@@ -1345,6 +1353,70 @@ it("streams browser audio into the same pipeline using an explicit destination l
   }
 });
 
+it("retains ineligible audiobook formats without canonical publication", async () => {
+  const child = await worker();
+  try {
+    await ctx.pool.query(
+      "UPDATE libraries SET content_type='audiobook' WHERE id=$1",
+      [ctx.libraryId],
+    );
+    const wrong = await intake(
+      Buffer.from("RIFFnot an eligible audiobook"),
+      randomUUID() + ".wav",
+    );
+    expect((await settled(wrong.itemId)).terminalState).toBe("needs_attention");
+    expect(
+      (
+        await ctx.pool.query(
+          "SELECT reason FROM ingestion_stage_attempts WHERE item_id=$1 AND stage='validation'",
+          [wrong.itemId],
+        )
+      ).rows[0].reason,
+    ).toBe("module_ineligible");
+    await ctx.pool.query(
+      "UPDATE libraries SET content_type='book' WHERE id=$1",
+      [ctx.libraryId],
+    );
+  } finally {
+    await stop(child);
+    await ctx.pool.query(
+      "UPDATE libraries SET content_type='book' WHERE id=$1",
+      [ctx.libraryId],
+    );
+  }
+});
+
+it.each(["srt", "opf", "png", "cue", "m3u8", "zip", "cb7", "pdb", "prc"])(
+  "retains ungrouped or unavailable %s input without canonical publication",
+  async (ext) => {
+    const child = await worker();
+    const bytes = Buffer.from("Associated or unavailable input"),
+      f = await intake(bytes, randomUUID() + "." + ext);
+    const item = await settled(f.itemId);
+    expect(item.workId).toBeNull();
+    expect(item.publicationState).toBe("unpublished");
+    expect(item.terminalState).toBe(
+      ["zip", "cb7"].includes(ext) ? "unsupported" : "needs_attention",
+    );
+    expect(await fs.readFile(f.file)).toEqual(bytes);
+    await stop(child);
+  },
+);
+
+it("rejects entity declarations in FB2 before canonical publication", async () => {
+  const child = await worker();
+  const f = await intake(
+    Buffer.from(
+      '<!DOCTYPE FictionBook [<!ENTITY x SYSTEM "file:///private">]><FictionBook xmlns="http://www.gribuser.ru/xml/fictionbook/2.0"><body>&x;</body></FictionBook>',
+    ),
+    randomUUID() + ".fb2",
+  );
+  expect((await settled(f.itemId)).terminalState).toBe("unsupported");
+  expect((await ctx.ctx.ingest.items.getById(f.itemId))!.workId).toBeNull();
+  expect(await fs.stat(f.file)).toBeTruthy();
+  await stop(child);
+});
+
 it.each(["after-finalization", "after-publication"])(
   "recovers an audiobook worker killed %s without creating duplicate canonical records",
   async (boundary) => {
@@ -1356,8 +1428,8 @@ it.each(["after-finalization", "after-publication"])(
     let replacement: ChildProcess | undefined;
     try {
       const title = "Interrupted audio " + randomUUID(),
-        bytes = buildTaggedWav(title);
-      const f = await intake(bytes, randomUUID() + ".wav");
+        bytes = buildTaggedMp3(title);
+      const f = await intake(bytes, randomUUID() + ".mp3");
       const run = (
         await ctx.pool.query(
           "SELECT id FROM job_runs WHERE type='ingest.process' AND correlation_id=$1",

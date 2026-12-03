@@ -1,0 +1,53 @@
+# Approved media inventory
+
+This is the approved format inventory. Eligibility does not imply every processing operation is implemented. Formats outside this inventory require approval.
+
+| Media category | Formats |
+|---|---|
+| eBooks | EPUB, MOBI, AZW, AZW3, FB2 |
+| Documents | PDF |
+| Comics | CBZ, CBR, CB7 |
+| Audiobooks | M4B, M4A, MP3, OPUS |
+| Music | MP3, FLAC, M4A, AAC, OGG, OPUS, WAV |
+| Movies | MKV, MP4, AVI, MOV, WEBM, M4V |
+| TV | MKV, MP4, AVI, MOV, WEBM, M4V |
+| Podcasts | MP3, M4A, AAC, OGG, OPUS |
+| Pictures and artwork | PNG, WEBP, JPG, JPEG |
+| TTRPG | PDF, EPUB and supported associated assets |
+
+Palm Database parsing is an internal implementation detail for MOBI, AZW and AZW3. Generic Palm, PDB, PRC and PalmDOC are not supported media formats.
+
+## Associated inputs
+
+These inputs require association with an authorized logical group or parent. They are not automatically published as independent library entries. Recognizing pictures/artwork does not introduce standalone Photos ingestion.
+
+| Category | Formats |
+|---|---|
+| Subtitles | SRT, ASS, SSA, VTT, SUB, IDX |
+| Metadata | OPF, NFO, JSON, ComicInfo.xml |
+| Artwork | JPG, JPEG, PNG, WEBP |
+| Audio grouping | CUE |
+| Playlists | M3U, M3U8 |
+| Transport archives | ZIP, RAR, 7Z |
+
+## Module assignment and operation readiness
+
+The [shared format registry](../src/shared/media-formats.ts) defines candidates, roles and module eligibility. An extension identifies a candidate, not its module or validity. The managed pipeline uses the authorized library/context, persisted policy, signature/container inspection and registered processors. MP3 and M4A cannot choose Music, Audiobooks or Podcasts without that context. PDF does not imply TTRPG classification.
+
+Container recognition, validation, metadata extraction, managed ingestion, playback/rendering, conversion and enhancement are separate capabilities. Authorized byte access does not certify playback or rendering.
+
+| Inputs/context | Current managed pipeline behavior |
+|---|---|
+| EPUB | Bounded ZIP/OPF processing and transactional Books publication |
+| PDF | Header/trailer inspection, explicit filename fallback and Books publication |
+| MOBI, AZW, AZW3 | Bounded internal container/header inspection, filename fallback and Books publication; no generic database-container or DRM/conformance certification |
+| FB2 | Bounded UTF-8/UTF-16 XML, namespace/body/title checks, DTD/entity rejection, embedded extraction and Books publication |
+| CBZ | Bounded ZIP/CRC verification, optional ComicInfo, Books publication and explicit Comics context where configured |
+| M4B, M4A, MP3, OPUS in audiobook libraries | Signature/codec inspection, embedded tags and single-file audiobook publication; current fixtures exercise MP3 |
+| CBR, CB7 | Approved inventory; managed processor unavailable |
+| Music, Movies, TV, local Podcasts | Approved candidates; durable module publication remains unfinished |
+| TTRPG | Explicit library context restricts publications to PDF/EPUB; resource metadata and associated-asset publication remain unfinished |
+| Associated files | Review with `companion_requires_group`; no independent canonical entry |
+| Standalone transport archives | Processor unavailable; original retained |
+
+Conversion and enhancement remain unavailable in this path and record policy skips. Reader/player capabilities require separate validation. Source retention remains the default. See [implementation evidence and remaining requirements](INGESTION-CROSS-MODULE.md).

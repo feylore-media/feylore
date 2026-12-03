@@ -5,6 +5,7 @@ import { CapabilityRegistry, type Capability } from "./capability-registry.js";
 import { titleFromPath } from "../../../shared/subject.js";
 import { parseComicInfo } from "./processors/comic-info.js";
 import { extractLocalAudio } from "./processors/audio-input.js";
+import { extractFb2 } from "./processors/fb2.js";
 
 const emptyConfig = z.object({}).strict();
 const descriptor = {
@@ -50,6 +51,28 @@ export function createBundledCapabilities(): CapabilityRegistry {
   registry.register({
     descriptor: {
       ...descriptor,
+      id: "feylore.books.fb2",
+      stage: "extraction",
+      operation: "fb2-metadata",
+      modules: ["books"],
+      formats: ["fb2"],
+    },
+    input: z.object({ file: z.string() }),
+    output: z
+      .object({
+        title: z.string(),
+        authors: z.array(z.string()),
+        subjects: z.array(z.string()),
+      })
+      .passthrough(),
+    configuration: emptyConfig,
+    async execute(input, _configuration, signal) {
+      return extractFb2((input as { file: string }).file, signal);
+    },
+  });
+  registry.register({
+    descriptor: {
+      ...descriptor,
       id: "feylore.audio.tags",
       stage: "extraction",
       operation: "audio-metadata",
@@ -76,7 +99,7 @@ export function createBundledCapabilities(): CapabilityRegistry {
       id: "feylore.comics.comicinfo",
       stage: "extraction",
       operation: "publication-metadata",
-      modules: ["comics"],
+      modules: ["books", "comics"],
       formats: ["cbz"],
     },
     input: z.object({ xml: z.string(), filename: z.string() }),
@@ -100,7 +123,7 @@ export function createBundledCapabilities(): CapabilityRegistry {
       stage: "extraction",
       operation: "publication-metadata",
       modules: ["books", "comics"],
-      formats: ["pdf", "cbz", "mobi", "azw3"],
+      formats: ["pdf", "cbz", "mobi", "azw", "azw3"],
     },
     input: z.object({ filename: z.string().min(1) }),
     output: z.object({
@@ -128,7 +151,18 @@ export function createBundledCapabilities(): CapabilityRegistry {
       stage: "organization",
       operation: "destination-name",
       modules: ["books", "comics", "audiobooks", "music", "movies", "tv"],
-      formats: ["epub", "pdf", "cbz", "cbr", "mobi", "azw3", "audio", "video"],
+      formats: [
+        "epub",
+        "pdf",
+        "cbz",
+        "cbr",
+        "mobi",
+        "azw",
+        "azw3",
+        "fb2",
+        "audio",
+        "video",
+      ],
     },
     input: z.object({
       pathTemplate: z.string(),

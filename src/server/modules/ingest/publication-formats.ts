@@ -7,7 +7,8 @@ import {
   type ArchiveEntry,
 } from "./archive.js";
 
-export type PublicationFormat = "epub" | "pdf" | "cbz" | "mobi" | "azw3";
+export type PublicationFormat =
+  "epub" | "pdf" | "cbz" | "mobi" | "azw" | "azw3" | "fb2";
 export class PublicationCapabilityUnavailableError extends ArchiveSafetyError {}
 
 /** Classification only: full rendering/conformance is a separate capability. */
@@ -26,7 +27,7 @@ export async function inspectPublication(
     const entries = await inspectArchive(file, config);
     if (
       format === "cbz" &&
-      !entries.some((e) => /\.(png|jpe?g|webp|gif)$/i.test(e.name))
+      !entries.some((e) => /\.(png|jpe?g|webp)$/i.test(e.name))
     )
       throw new ArchiveSafetyError("Comic archive has no supported pages");
     return {
@@ -44,6 +45,15 @@ export async function inspectPublication(
     const { size } = await handle.stat();
     const header = Buffer.alloc(96);
     await handle.read(header, 0, header.length, 0);
+    if (format === "fb2") {
+      if (size > 8 * 1024 * 1024)
+        throw new ArchiveSafetyError("FB2 XML size limit");
+      return {
+        format,
+        module: "books",
+        mediaType: "application/x-fictionbook+xml",
+      };
+    }
     if (format === "pdf") {
       const tail = Buffer.alloc(Math.min(size, 1024));
       await handle.read(tail, 0, tail.length, size - tail.length);
@@ -54,7 +64,7 @@ export async function inspectPublication(
         throw new ArchiveSafetyError("Invalid PDF signature or trailer");
       return { format, module: "books", mediaType: "application/pdf" };
     }
-    if (format === "mobi" || format === "azw3") {
+    if (format === "mobi" || format === "azw" || format === "azw3") {
       const count = header.readUInt16BE(76);
       const first = header.readUInt32BE(78);
       if (

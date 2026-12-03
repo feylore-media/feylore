@@ -31,8 +31,7 @@ export const APPLICATION_SUBJECT_TYPES = [
   "live_tv_channel",
 ] as const;
 
-export type ApplicationSubjectType =
-  (typeof APPLICATION_SUBJECT_TYPES)[number];
+export type ApplicationSubjectType = (typeof APPLICATION_SUBJECT_TYPES)[number];
 
 export const SUBJECT_TYPES = [
   ...WORK_SUBJECT_TYPES,
@@ -63,13 +62,15 @@ export const REPRESENTATION_FORMATS = [
   "cbz",
   "cbr",
   "mobi",
+  "azw",
   "azw3",
+  "fb2",
+  "cb7",
   "audio",
   "other",
 ] as const;
 
-export type RepresentationFormat =
-  (typeof REPRESENTATION_FORMATS)[number];
+export type RepresentationFormat = (typeof REPRESENTATION_FORMATS)[number];
 
 export function inferFormatFromPath(
   relativePath: string,
@@ -84,16 +85,24 @@ export function inferFormatFromPath(
       return "cbz";
     case "cbr":
       return "cbr";
+    case "cb7":
+      return "cb7";
+    case "fb2":
+      return "fb2";
     case "mobi":
       return "mobi";
     case "azw3":
-    case "azw":
       return "azw3";
+    case "azw":
+      return "azw";
     case "mp3":
     case "m4b":
     case "m4a":
     case "flac":
     case "ogg":
+    case "opus":
+    case "aac":
+    case "wav":
       return "audio";
     default:
       return "other";

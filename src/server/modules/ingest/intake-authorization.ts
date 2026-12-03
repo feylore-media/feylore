@@ -5,6 +5,7 @@ import { AuthorizationService } from "../authorization/service.js";
 import { PERMISSIONS } from "../../../shared/permissions.js";
 import { ForbiddenError } from "../../../shared/errors.js";
 import type pg from "pg";
+import { libraryFormatModule } from "../../../shared/media-formats.js";
 
 export async function lockIntakeAuthorization(
   client: pg.PoolClient,
@@ -15,7 +16,7 @@ export async function lockIntakeAuthorization(
   ).rows[0];
   if (!item?.policy_snapshot?.authorization) return;
   const permission = await client.query(
-    `SELECT u.id FROM users u JOIN user_roles ur ON ur.user_id=u.id
+    `SELECT u.id,l.content_type,l.intended_domain FROM users u JOIN user_roles ur ON ur.user_id=u.id
    JOIN role_permissions rp ON rp.role_id=ur.role_id JOIN permissions p ON p.id=rp.permission_id
    JOIN libraries l ON l.id=$2 JOIN storage_locations s ON s.id=l.storage_location_id
    WHERE u.id=$1 AND u.disabled_at IS NULL AND p.key='ingest.write' AND l.enabled=true AND s.kind='managed' AND l.content_type::text=$3
@@ -28,6 +29,14 @@ export async function lockIntakeAuthorization(
   );
   if (!permission.rowCount)
     throw new ForbiddenError("Intake authorization revoked");
+  if (
+    item.policy_snapshot.eligibilityModule &&
+    libraryFormatModule({
+      contentType: permission.rows[0].content_type,
+      intendedDomain: permission.rows[0].intended_domain,
+    }) !== item.policy_snapshot.eligibilityModule
+  )
+    throw new ForbiddenError("Intake module authorization revoked");
   if (item.source_ingest_root_id) {
     const root = await client.query(
       "SELECT id FROM ingest_roots WHERE id=$1 AND enabled AND owner_user_id=$2 AND default_library_id=$3 AND storage_location_id=$4 FOR SHARE",

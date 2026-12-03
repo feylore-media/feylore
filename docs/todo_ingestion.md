@@ -496,6 +496,8 @@ Final validation: `pnpm vitest run tests/ingestion-transfer-recovery.test.ts tes
 
 ## ING-22 — Cross-module integration
 
+The [approved inventory](file_formats.md) is enforced by the [shared format registry](../src/shared/media-formats.ts) in the active classifier. Module assignment uses authorized destination/context, not an extension default. Audiobooks accept only M4B/M4A/MP3/OPUS. AZW retains its own format identity, with internal parsing shared with MOBI/AZW3. FB2 uses a registered bounded XML extractor. CBR/CB7 and standalone transport processors are explicitly unavailable; subtitles, metadata, artwork, grouping and playlist inputs require a group and do not publish independently. Inventory-version fingerprints prevent reuse of earlier admission checkpoints after a restriction. Eligibility remains distinct from operation readiness and reader/player support. Performance work remains deferred.
+
 2026-12-03 functional milestone: PDF, CBZ and Palm/MOBI containers now use the existing EPUB orchestrator, transfer intents, no-clobber finalization, transactional Books publication and independent cleanup. No second orchestration engine was added. Comics select the persisted Comics processing policy and naming capability while retaining the approved Book identity/storage model. Registered `feylore.comics.comicinfo` extracts bounded embedded ComicInfo title, authors, series, number, language and identifiers; DTD/entities are rejected. Unsupported embedded extractors use `feylore.publication.filename` with explicit `provenance=filename` and `embeddedMetadata=unavailable`. Series and other descriptive fields remain in durable metadata checkpoints; full canonical reconciliation beyond existing title/authors remains open. Conversion/enhancement retain explicit policy skips. Content advisory locks serialize exact bytes even when filenames differ. The shared file service checks library membership for WEM-linked content before generic GET/HEAD streaming.
 
 Single-file audiobook adoption now uses the same loop and a registered source-path audio-tag extractor, reusing the existing metadata mapping. The authorized destination selects a persisted module policy; uploads can supply `targetLibraryId` in the query. Signature classification, owner-scoped identity matching, audiobook WEM/authors/narrators/genres/technical metadata, membership, search and publication use the verified-storage transaction. Cleanup locks the appropriate canonical domain record. New audio imports preserve sources, with explicit conversion/enhancement skips. Watched and browser WAV fixtures, duplicate reuse and worker termination after finalization/publication exercise this integration; exhaustive audio codec and ASIN matching coverage remain open.
@@ -508,7 +510,8 @@ The regression evidence is recorded in [cross-module implementation evidence](IN
 - [ ] **ING-22.04** Preserve module-specific metadata and relationships
 - [ ] **ING-22.05** Distinguish unsupported reader rendering from ingest support
 - [ ] **ING-22.06** Verify canonical search, shelves and user history integration
-- [ ] **ING-22.07** Document unsupported formats and module gaps explicitly
+- [x] **ING-22.07** Document unsupported formats and module gaps explicitly
+      The approved format/role inventory and separate operation-readiness matrix are maintained in `file_formats.md`; remaining module/group/archive gaps and observed validation are in `INGESTION-CROSS-MODULE.md`. Approved-inventory integration passed 93 shared tests and 34 Audio/Music regression tests on isolated PostgreSQL, without skips. This does not complete ING-22 adoption.
 
 **Acceptance:** Mixed-media import routes supported formats correctly; no module silently uses book-only assumptions.
 

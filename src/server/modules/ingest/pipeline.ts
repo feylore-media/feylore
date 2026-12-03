@@ -56,8 +56,22 @@ import {
   pendingAudiobookIdentity,
 } from "../audiobooks/identity.js";
 import { inspectAudio } from "./processors/audio-input.js";
+import {
+  formatCandidate,
+  eligibleFormat,
+  libraryFormatModule,
+  formatCapabilities,
+  MEDIA_FORMAT_POLICY_VERSION,
+} from "../../../shared/media-formats.js";
 
-class ClassificationReviewError extends IdentityReviewError {}
+class ClassificationReviewError extends IdentityReviewError {
+  constructor(
+    message: string,
+    readonly reason = "classification_unknown",
+  ) {
+    super(message);
+  }
+}
 interface FileIdentity {
   dev: string;
   ino: string;
@@ -266,7 +280,13 @@ export class IngestPipelineService {
       return;
     }
     const fingerprint = createHash("sha256")
-      .update(JSON.stringify({ ...observed, policy }))
+      .update(
+        JSON.stringify({
+          ...observed,
+          policy,
+          formatPolicyVersion: MEDIA_FORMAT_POLICY_VERSION,
+        }),
+      )
       .digest("hex");
     const previous = recovered.attempts.filter(
       (row) => row.outcome === "completed" || row.outcome === "skipped",
@@ -355,15 +375,17 @@ export class IngestPipelineService {
       }
       const implementation =
         stage === "extraction"
-          ? values.validation?.module === "audiobooks"
-            ? "feylore.audio.tags"
-            : values.validation?.format === "epub"
-              ? "feylore.epub.opf"
-              : (
-                    values.validation?.entries as ArchiveEntry[] | undefined
-                  )?.some((e) => /^ComicInfo\.xml$/i.test(e.name))
-                ? "feylore.comics.comicinfo"
-                : "feylore.publication.filename"
+          ? values.validation?.format === "fb2"
+            ? "feylore.books.fb2"
+            : values.validation?.module === "audiobooks"
+              ? "feylore.audio.tags"
+              : values.validation?.format === "epub"
+                ? "feylore.epub.opf"
+                : (
+                      values.validation?.entries as ArchiveEntry[] | undefined
+                    )?.some((e) => /^ComicInfo\.xml$/i.test(e.name))
+                  ? "feylore.comics.comicinfo"
+                  : "feylore.publication.filename"
           : stage === "organization"
             ? "feylore.naming.templates"
             : "feylore.core";
@@ -411,7 +433,7 @@ export class IngestPipelineService {
             ? "capability_unavailable"
             : review
               ? error instanceof ClassificationReviewError
-                ? "classification_unknown"
+                ? error.reason
                 : "identity_ambiguous"
               : "stage_failed",
         );
@@ -461,6 +483,35 @@ export class IngestPipelineService {
               where: eq(schema.libraries.id, item.targetLibraryId),
             })
           : null;
+        const targetModule = library ? libraryFormatModule(library) : undefined;
+        const candidate = formatCandidate(item.originalFilename);
+        if (!candidate)
+          throw new ClassificationReviewError("Unknown classification");
+        if (candidate.role !== "media") {
+          if (candidate.role === "transport")
+            throw new PublicationCapabilityUnavailableError(
+              "Transport archive processing unavailable",
+            );
+          throw new ClassificationReviewError(
+            "Associated input requires an authorized group",
+            "companion_requires_group",
+          );
+        }
+        if (
+          !targetModule ||
+          !eligibleFormat(item.originalFilename, targetModule)
+        )
+          throw new ClassificationReviewError(
+            "Format is ineligible for destination module",
+            "module_ineligible",
+          );
+        if (
+          formatCapabilities(item.originalFilename, targetModule)
+            .managedIngestion !== "implemented"
+        )
+          throw new PublicationCapabilityUnavailableError(
+            "Managed ingestion capability unavailable",
+          );
         if (library?.contentType === "audiobook") {
           if (
             item.policySnapshot?.module &&
@@ -479,19 +530,6 @@ export class IngestPipelineService {
         }
         if (item.policySnapshot?.module === "audiobooks")
           throw new Error("Destination module changed");
-        if (/\.cbr$/i.test(item.originalFilename))
-          throw new PublicationCapabilityUnavailableError(
-            "Bounded RAR inspection capability unavailable",
-          );
-        if (!/\.(epub|pdf|cbz|mobi|azw3)$/i.test(item.originalFilename)) {
-          if (
-            /\.(zip|rar|7z|pdf|cbz|mobi|azw3|mp3|m4a|mp4|mkv)$/i.test(
-              item.originalFilename,
-            )
-          )
-            throw new ArchiveSafetyError("Unsupported format");
-          throw new ClassificationReviewError("Unknown classification");
-        }
         const full = await source.resolve(item.sourcePath);
         const classified = await inspectPublication(
           full,
@@ -511,12 +549,35 @@ export class IngestPipelineService {
             throw new ArchiveSafetyError("Missing EPUB container");
         }
         await this.items.update(id, {
-          detectedDomain: classified.module,
+          detectedDomain: targetModule,
           detectedContentType: classified.mediaType,
         });
-        return { ...classified, ...observed };
+        return {
+          ...classified,
+          module: targetModule === "comics" ? "comics" : "books",
+          eligibilityModule: targetModule,
+          ...observed,
+        };
       }
       case "extraction": {
+        if (values.validation!.format === "fb2") {
+          const result = await this.capabilities.execute(
+            {
+              module: "books",
+              format: "fb2",
+              operation: "fb2-metadata",
+              primary: "feylore.books.fb2",
+              before: [],
+              after: [],
+            },
+            { file: await source.resolve(item.sourcePath) },
+            signal,
+          );
+          return {
+            ...(result.at(-1)!.value as Record<string, unknown>),
+            artifactIds: [],
+          };
+        }
         if (values.validation!.module === "audiobooks") {
           const result = await this.capabilities.execute(
             {
@@ -1044,6 +1105,11 @@ export class IngestPipelineService {
       item.policySnapshot?.module &&
       library.contentType !==
         (item.policySnapshot.module === "audiobooks" ? "audiobook" : "book")
+    )
+      throw new Error("Destination module changed");
+    if (
+      item.policySnapshot?.eligibilityModule &&
+      libraryFormatModule(library) !== item.policySnapshot.eligibilityModule
     )
       throw new Error("Destination module changed");
     if (item.sourceIngestRootId) {

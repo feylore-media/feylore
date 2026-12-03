@@ -1,3 +1,4 @@
+import { eligibleFormat } from "../../../shared/media-formats.js";
 import {
   eq,
   and,
@@ -457,7 +458,7 @@ export class MusicService {
     const file = await this.files.getFile(params.fileId);
     const format = inferFormatFromPath(file.relativePath);
 
-    if (!MUSIC_EXTENSIONS.has(format)) {
+    if (!eligibleFormat(file.relativePath, "music") || !MUSIC_EXTENSIONS.has(format)) {
       throw new Error("not_a_music_format");
     }
 
@@ -552,7 +553,7 @@ export class MusicService {
     const format =
       params.format ?? inferFormatFromPath(file.relativePath);
 
-    if (!MUSIC_EXTENSIONS.has(format)) {
+    if (!eligibleFormat(file.relativePath, "music") || !MUSIC_EXTENSIONS.has(format)) {
       throw new Error("not_a_music_format");
     }
 
@@ -633,7 +634,7 @@ export class MusicService {
     const file = await this.files.getFile(fileId);
     const format = inferFormatFromPath(file.relativePath);
 
-    if (!MUSIC_EXTENSIONS.has(format)) {
+    if (!eligibleFormat(file.relativePath, "music") || !MUSIC_EXTENSIONS.has(format)) {
       return { skipped: true as const, reason: "not_a_music_format" };
     }
 

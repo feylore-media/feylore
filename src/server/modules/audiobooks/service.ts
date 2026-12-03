@@ -1,3 +1,4 @@
+import { eligibleFormat } from "../../../shared/media-formats.js";
 import {
   eq,
   and,
@@ -909,7 +910,7 @@ export class AudiobooksService {
     const format =
       params.format ?? inferFormatFromPath(file.relativePath);
 
-    if (!AUDIOBOOK_EXTENSIONS.has(format)) {
+    if (!eligibleFormat(file.relativePath, "audiobooks") || !AUDIOBOOK_EXTENSIONS.has(format)) {
       throw new Error("not_an_audiobook_format");
     }
 
@@ -994,7 +995,7 @@ export class AudiobooksService {
     const file = await this.files.getFile(fileId);
     const format = inferFormatFromPath(file.relativePath);
 
-    if (!AUDIOBOOK_EXTENSIONS.has(format)) {
+    if (!eligibleFormat(file.relativePath, "audiobooks") || !AUDIOBOOK_EXTENSIONS.has(format)) {
       return { skipped: true as const, reason: "not_an_audiobook_format" };
     }
 

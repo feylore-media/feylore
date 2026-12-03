@@ -45,6 +45,10 @@ import { recoverIncompleteIngestItems } from "./recovery.js";
 import type { CapabilityRegistry } from "./capability-registry.js";
 import { SystemSettingsService } from "../settings/system-service.js";
 import { IngestionStateService } from "./state-service.js";
+import {
+  libraryFormatModule,
+  MEDIA_FORMAT_POLICY_VERSION,
+} from "../../../shared/media-formats.js";
 
 export class IngestService {
   readonly items: IngestItemService;
@@ -179,7 +183,7 @@ export class IngestService {
     const module =
       library?.contentType === "audiobook"
         ? "audiobooks"
-        : /\.(cbz|cbr)$/i.test(item.originalFilename)
+        : library?.intendedDomain === "comics"
           ? "comics"
           : "books";
     const processing =
@@ -194,7 +198,9 @@ export class IngestService {
       item.submittedByUserId,
       {
         version: 1,
+        formatPolicyVersion: MEDIA_FORMAT_POLICY_VERSION,
         module,
+        eligibilityModule: library ? libraryFormatModule(library) : undefined,
         metadata: "embedded-only",
         conversion: false,
         enhancement: false,
