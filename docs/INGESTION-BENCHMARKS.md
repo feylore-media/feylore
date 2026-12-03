@@ -88,6 +88,8 @@ At 1000 items the largest normal stage mean was extraction (88 ms, p95 130 ms), 
 
 ## Repository validation
 
+Performance optimization was stopped on 2026-12-03 in favor of cross-module adoption. No additional benchmark matrix, clean baseline, detailed query/CPU/I/O profile or throughput optimization was executed. The harness and recorded results remain available. The 2.71 items/s mixed interrupted run is an investigation baseline, not an acceptable V1 throughput target. Extraction, storage and publication have the largest measured stage times, but these measurements do not separate processor time from persistence or establish a dominant bottleneck. Queue delivery, admission limits, transaction counts, pool/lock waits, hashing and progress aggregation require profiling under representative cross-module workloads. Performance remains an unresolved V1 release requirement; the provisional 10–25 items/s lightweight target is unverified.
+
 Full-suite commands used fresh isolated databases and `pnpm vitest run --reporter=default --reporter=json --outputFile=<outside-repository-report.json>`. An immutable temporary copy of `4048d01` provided the comparison baseline with the same dependencies and test environment.
 
 - Baseline: 955 passed, nine failed, no skipped tests (964 total).
