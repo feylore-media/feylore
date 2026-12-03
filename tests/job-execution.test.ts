@@ -6,6 +6,11 @@ import { describe, it, expect, afterAll, beforeAll } from "vitest";
 import { createPool, createDb } from "../src/server/db/client.js";
 import { JobService } from "../src/server/modules/jobs/service.js";
 import { registry, task } from "./helpers/execution-worker.js";
+import fs from "node:fs/promises";
+import os from "node:os";
+import path from "node:path";
+import { buildMinimalEpub } from "./fixtures/epub/build-minimal-epub.js";
+import { createDefaultPolicy } from "../src/shared/processing-policy.js";
 
 const url = process.env.FEYLORE_EXECUTION_TEST_URL;
 describe.skipIf(!url)("shared execution with independent pg-boss workers", () => {
@@ -51,6 +56,41 @@ describe.skipIf(!url)("shared execution with independent pg-boss workers", () =>
     await until(() => workers.every(worker => worker.exitCode !== null || worker.signalCode !== null));
     await jobs.stop();
     await pool.end();
+  });
+
+  it.each([false,true])("resumes the pipeline and reconciles changed inputs (%s)", async (changeInput) => {
+    const root = await fs.mkdtemp(path.join(os.tmpdir(),"feylore-resume-"));
+    const source=randomUUID(), destination=randomUUID(), library=randomUUID(), itemId=randomUUID();
+    await fs.mkdir(path.join(root,"source"));
+    await fs.mkdir(path.join(root,"destination"));
+    let bytes=await buildMinimalEpub({title:"Resumed EPUB"});
+    await fs.writeFile(path.join(root,"source","input.epub"),bytes);
+    await pool.query("INSERT INTO storage_locations(id,name,root_path) VALUES($1,'Source',$2),($3,'Destination',$4)",
+      [source,path.join(root,"source"),destination,path.join(root,"destination")]);
+    await pool.query("INSERT INTO libraries(id,name,content_type,storage_location_id) VALUES($1,'Books','book',$2)",[library,destination]);
+    await pool.query(`INSERT INTO ingest_items(id,source_kind,source_identity,source_path,source_storage_location_id,
+      original_filename,target_library_id,policy_snapshot) VALUES($1::uuid,'upload',$1::text,'input.epub',$2,'input.epub',$3,$4)`,
+    [itemId,source,library,{metadata:"embedded-only",retainOriginal:true,processing:createDefaultPolicy("books")}]);
+    const id=await jobs.enqueue(task,{mode:"pipeline",itemId});
+    const child=await start(true);
+    await until(()=>checkpoints.has(id));
+    expect((await pool.query("SELECT work_id FROM ingest_items WHERE id=$1",[itemId])).rows[0].work_id).toBeNull();
+    child.kill();
+    await until(()=>child.exitCode!==null || child.signalCode!==null);
+    if (changeInput) {
+      bytes=await buildMinimalEpub({title:"Changed EPUB"});
+      await fs.writeFile(path.join(root,"source","input.epub"),bytes);
+    }
+    await pool.query("UPDATE job_runs SET lease_until=now()-interval '1 second' WHERE id=$1",[id]);
+    const replacement=await start();
+    await status(id,"completed");
+    const attempts=await pool.query("SELECT stage,outcome FROM ingestion_stage_attempts WHERE item_id=$1",[itemId]);
+    expect(attempts.rows.filter(row=>row.stage==="extraction")).toHaveLength(changeInput ? 2 : 1);
+    expect(attempts.rows.filter(row=>row.outcome==="completed" || row.outcome==="skipped")).toHaveLength(10);
+    expect(await fs.readFile(path.join(root,"source","input.epub"))).toEqual(bytes);
+    replacement.send("stop");
+    await until(()=>replacement.exitCode!==null);
+    await fs.rm(root,{recursive:true,force:true});
   });
 
   it("recovers committed intent and a terminated worker without duplicating the protected write", async () => {

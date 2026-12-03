@@ -54,6 +54,10 @@ describe.skipIf(!ingestDbAvailable)("Ingest filesystem", () => {
     const item = await testCtx.ctx.ingest.items.getById(result.item.id);
     expect(item?.status).toBe("completed");
     expect(item?.terminalState).toBeNull();
+    const persisted = await testCtx.pool.query("SELECT stage,outcome FROM ingestion_stage_attempts WHERE item_id=$1 ORDER BY started_at,id",[item!.id]);
+    expect(persisted.rows).toHaveLength(10);
+    expect(persisted.rows.filter(row=>row.outcome==="skipped").map(row=>row.stage)).toEqual(["conversion","enhancement"]);
+    expect(persisted.rows.every(row=>["completed","skipped"].includes(row.outcome))).toBe(true);
     expect(providerFetch).not.toHaveBeenCalled();
     providerFetch.mockRestore();
     expect(item?.destinationRelativePath).not.toContain("incoming/2026");

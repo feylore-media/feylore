@@ -85,6 +85,17 @@ export class StorageAdapter {
     await fs.copyFile(sourceFull, await this.resolve(targetPath), constants.COPYFILE_EXCL);
   }
 
+  async finalizeOwnedCopy(temporaryPath: string, destinationPath: string) {
+    this.assertWritable();
+    if (this.kind !== "managed") throw new StorageReadOnlyError();
+    const temporary = await this.resolve(temporaryPath);
+    const destination = await this.resolve(destinationPath);
+    await fs.mkdir(path.dirname(destination), { recursive: true });
+    // Both paths belong to this mount. Link publishes complete bytes atomically
+    // and fails if another file already occupies the reserved name.
+    await fs.link(temporary, await this.resolve(destinationPath));
+  }
+
   async delete(relativePath: string): Promise<void> {
     this.assertWritable();
     const full = await this.resolve(relativePath);

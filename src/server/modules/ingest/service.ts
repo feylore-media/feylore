@@ -157,6 +157,7 @@ export class IngestService {
         this.workerId,
         this.db,
         this.config,
+        this.capabilities,
       );
     }
     return this.pipeline;

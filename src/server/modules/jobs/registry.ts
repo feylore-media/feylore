@@ -74,7 +74,7 @@ export function builtInTasks() {
       manualPermission: key === JOB_TYPES.INGEST_PROCESS ? undefined : PERMISSIONS.JOBS_ENQUEUE,
       resource: bulk.includes(key) ? "library" : "general", concurrency: 2,
       priority: bulk.includes(key) ? "bulk" : "interactive",
-      cancellation: "cooperative", maxAttempts: key === JOB_TYPES.SEARCH_INDEX ? 3 : 1 });
+      cancellation: "cooperative", maxAttempts: key === JOB_TYPES.SEARCH_INDEX || key === JOB_TYPES.INGEST_PROCESS ? 3 : 1 });
   }
   return registry;
 }

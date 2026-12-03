@@ -106,6 +106,7 @@ Migration 0057 requires old workers stopped during cutover. Existing active jobs
 - [ ] **ING-01.01** Reuse authoritative ingest_items; audit schema before adding tables
 - [ ] **ING-01.02** Represent batches independently of items and jobs
 - [ ] **ING-01.03** Persist stage attempts, processor versions, effective policy and outcome
+      EPUB execution records ten attempts with policy/source fingerprints and processor versions. Other module adapters remain open.
 - [ ] **ING-01.04** Track artifacts, source identity, destination and verification state
 - [ ] **ING-01.05** Represent grouped inputs and relationships
 - [ ] **ING-01.06** Persist checkpoints and retry eligibility
@@ -119,6 +120,10 @@ Migration 0057 requires old workers stopped during cutover. Existing active jobs
 
 ## ING-02 — Execution integration
 
+The EPUB worker now executes all ten fixed stages with durable attempts. Source and policy fingerprints gate checkpoint reuse. Completed extraction is reused after process termination. A changed source before transfer blocks old results and executes fresh stages. Changes after reservation require review. Storage checkpoints are reverified before publication. Canonical Book/WEM/File/Representation records, authors, membership when an intake owner exists, search content and publication state commit together.
+
+Transfer uses a reserved temporary path, checksum verification and atomic no-clobber hardlink finalization within the destination mount. Source and temporary copies remain retained. Filesystems without hardlink support fail safely. Eight real-worker tests passed, including actual pipeline termination/restart with unchanged and changed input, stale-owner rejection, cancellation and admission. Two filesystem tests passed and assert ten durable outcomes and two skips. This evidence covers EPUB only. Input-size/archive expansion limits, watched-source ownership configuration, full field provenance, duplicate matching, transfer/publication interruption injection and cleanup remain open.
+
 Ingestion now uses durable job runs and the shared pg-boss registry. Dispatch and ownership have operation keys, leases and database fencing. The existing pipeline still creates identity before storage and has no durable stage or filesystem checkpoints. Do not treat job recovery as completed ingestion recovery.
 
 Wave 1C should implement the fixed stage and capability contracts, policy snapshots, durable item and artifact checkpoints, then a storage reservation and verified publication transaction. Exercise crash recovery at each boundary before enabling source retirement.
@@ -127,6 +132,7 @@ Wave 1C should implement the fixed stage and capability contracts, policy snapsh
 - [ ] **ING-02.02** Enqueue bounded units rather than one giant transaction
 - [ ] **ING-02.03** Keep application state authoritative over queue history
 - [ ] **ING-02.04** Implement idempotency keys and execution leases
+      Shared leases fence checkpoint and publication commits. Real-worker restart tests verify checkpoint reuse and changed-input invalidation.
 - [ ] **ING-02.05** Support safe cancellation and checkpoint recovery
 - [ ] **ING-02.06** Apply global and processor-specific resource limits
 - [ ] **ING-02.07** Prioritize interactive work without starving bulk
@@ -185,6 +191,7 @@ The integrated EPUB milestone needs durable batch, item, stage attempt and artif
 - [ ] **ING-05.09** Expose clear Before, Primary/Replacement and After tags
 - [ ] **ING-05.10** Allow one plugin to register multiple independent capabilities
 - [ ] **ING-05.11** Record implementation version and configuration provenance
+      EPUB attempts record the selected bundled parser/naming IDs and version 1.0.0, contract/configuration version 1 and the effective-policy fingerprint.
 - [ ] **ING-05.12** Keep orchestrator independent of converter/provider packages
 - [ ] **ING-05.13** Enforce core permission, persistence, integrity and publication outside replaceable code
 - [ ] **ING-05.14** Allow independent processor contract tests
@@ -394,6 +401,7 @@ The integrated EPUB milestone needs durable batch, item, stage attempt and artif
 ## ING-18 — Stage 10: Publication and reporting
 
 - [ ] **ING-18.01** Register canonical library records transactionally
+      EPUB publication commits Work/WEM, file links, authors, available intake-owner membership, search content and publication state in one fenced transaction.
 - [ ] **ING-18.02** Publish ready items or groups incrementally in internally tuned batches
 - [ ] **ING-18.03** Avoid waiting for whole import or optional deferred enrichment
 - [ ] **ING-18.04** Index published media and emit normal library events
