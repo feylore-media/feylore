@@ -64,3 +64,19 @@ it("keeps independent state and retry on the same item", async () => {
   expect(recovered.item.publication_state).toBe("unpublished");
   expect(recovered.item.enrichment_state).toBe("pending");
 });
+
+it("replays identical intent transitions and rejects conflicting reservations", async () => {
+  const artifact = await state.artifact(items[1]!,{key:"verified",owner:"managed",lifecycle:"verified",
+    storageId:storage,relativePath:"verified.epub",checksum:"verified",size:20,evidence:{algorithm:"sha256"}});
+  await state.reserveTransfer(items[1]!,artifact,storage,"destination.epub","temporary.epub");
+  await state.reserveTransfer(items[1]!,artifact,storage,"destination.epub","temporary.epub");
+  await expect(state.reserveTransfer(items[1]!,artifact,storage,"other.epub","temporary.epub")).rejects.toThrow();
+  await state.updateTransfer(items[1]!,"reserved","prepared",{size:20,checksum:"verified"});
+  await state.updateTransfer(items[1]!,"reserved","prepared",{checksum:"verified",size:20});
+  await expect(state.updateTransfer(items[1]!,"prepared","registered",{})).rejects.toThrow();
+  await state.publicationIntent(items[1]!,artifact);
+  await state.publicationIntent(items[1]!,artifact);
+  const recovered = await state.recover(items[1]!);
+  expect(recovered.transfer.state).toBe("prepared");
+  expect(recovered.publication.state).toBe("pending");
+});

@@ -10,6 +10,23 @@ type Outcome = "completed" | "skipped" | "blocked" | "needs-review" | "failed" |
 export class IngestionStateService {
   constructor(private readonly db: Database) {}
 
+  async assignIntake(itemId: string, batchId: string, ownerId: string | null, policy: Record<string, unknown>) {
+    const client = await this.db.$client.connect();
+    try {
+      await client.query("BEGIN");
+      await client.query("SELECT id FROM ingest_items WHERE id=$1 FOR UPDATE", [itemId]);
+      await client.query("INSERT INTO ingestion_batches(id,owner_id) VALUES($1,$2) ON CONFLICT DO NOTHING", [batchId,ownerId]);
+      const assigned = await client.query(`UPDATE ingest_items SET batch_id=$2,policy_snapshot=$3
+        WHERE id=$1 AND batch_id IS NULL AND policy_snapshot IS NULL RETURNING id`,[itemId,batchId,policy]);
+      if (!assigned.rowCount) {
+        const existing = await client.query("SELECT batch_id,policy_snapshot FROM ingest_items WHERE id=$1",[itemId]);
+        if (!existing.rows[0]?.batch_id || !existing.rows[0]?.policy_snapshot) throw new Error("Incomplete intake assignment");
+      }
+      await client.query("COMMIT");
+    } catch(error) { await client.query("ROLLBACK"); throw error; }
+    finally { client.release(); }
+  }
+
   async createBatch(ownerId: string | null, itemIds: string[]) {
     const id = randomUUID();
     const client = await this.db.$client.connect();
@@ -79,9 +96,15 @@ export class IngestionStateService {
     normalizeRelativePath(temporary);
     const result = await this.db.$client.query(`INSERT INTO ingestion_transfer_intents
       (item_id,source_artifact_id,destination_storage_id,destination_path,temporary_path,state)
-      SELECT $1,id,$3,$4,$5,'reserved' FROM ingestion_artifacts WHERE id=$2 AND item_id=$1 RETURNING item_id`,
+      SELECT $1,id,$3,$4,$5,'reserved' FROM ingestion_artifacts WHERE id=$2 AND item_id=$1
+      ON CONFLICT(item_id) DO NOTHING RETURNING item_id`,
     [itemId,sourceArtifactId,storageId,destination,temporary]);
-    if (!result.rowCount) throw new Error("Source artifact belongs to another item");
+    if (!result.rowCount) {
+      const current = await this.db.$client.query("SELECT * FROM ingestion_transfer_intents WHERE item_id=$1",[itemId]);
+      const row = current.rows[0];
+      if (!row || row.source_artifact_id !== sourceArtifactId || row.destination_storage_id !== storageId ||
+        row.destination_path !== destination || row.temporary_path !== temporary) throw new Error("Transfer reservation conflict");
+    }
   }
 
   async updateTransfer(itemId: string, expected: string, next: string, evidence: Record<string, unknown>) {
@@ -89,14 +112,34 @@ export class IngestionStateService {
     if (states.indexOf(next) !== states.indexOf(expected)+1 || !states.includes(expected)) throw new Error("Invalid transfer transition");
     const result = await this.db.$client.query(`UPDATE ingestion_transfer_intents SET state=$3,evidence=$4
       WHERE item_id=$1 AND state=$2 RETURNING item_id`,[itemId,expected,next,evidence]);
-    if (!result.rowCount) throw new Error("Transfer checkpoint changed");
+    if (!result.rowCount) {
+      const current = await this.db.$client.query("SELECT 1 FROM ingestion_transfer_intents WHERE item_id=$1 AND state=$2 AND evidence=$3::jsonb",[itemId,next,evidence]);
+      if (!current.rowCount) throw new Error("Transfer checkpoint changed");
+    }
+  }
+
+  async updatePublication(itemId: string, expected: "pending"|"committed", next: "committed"|"indexed",
+    work: { type: string; id: string; indexingRunId: string }) {
+    if ((expected === "pending" && next !== "committed") || (expected === "committed" && next !== "indexed")) throw new Error("Invalid publication transition");
+    const result = await this.db.$client.query(`UPDATE ingestion_publication_intents SET state=$3,
+      work_type=$4,work_id=$5,indexing_run_id=$6 WHERE item_id=$1 AND state=$2 RETURNING item_id`,
+    [itemId,expected,next,work.type,work.id,work.indexingRunId]);
+    if (!result.rowCount) {
+      const current = await this.db.$client.query("SELECT * FROM ingestion_publication_intents WHERE item_id=$1",[itemId]);
+      const row = current.rows[0];
+      if (row?.state !== next || row.work_type !== work.type || row.work_id !== work.id || row.indexing_run_id !== work.indexingRunId) throw new Error("Publication checkpoint changed");
+    }
   }
 
   async publicationIntent(itemId: string, artifactId: string) {
     const result = await this.db.$client.query(`INSERT INTO ingestion_publication_intents(item_id,artifact_id,state)
       SELECT $1,id,'pending' FROM ingestion_artifacts WHERE id=$2 AND item_id=$1 AND lifecycle='verified'
+      ON CONFLICT(item_id) DO NOTHING
       RETURNING item_id`,[itemId,artifactId]);
-    if (!result.rowCount) throw new Error("Publication requires this item's verified artifact");
+    if (!result.rowCount) {
+      const current = await this.db.$client.query("SELECT artifact_id FROM ingestion_publication_intents WHERE item_id=$1",[itemId]);
+      if (current.rows[0]?.artifact_id !== artifactId) throw new Error("Publication requires this item's verified artifact");
+    }
   }
 
   async snapshotPolicy(itemId: string, policy: Record<string, unknown>) {
@@ -137,10 +180,17 @@ export class IngestionStateService {
     normalizeRelativePath(input.relativePath);
     const result = await this.db.$client.query(`INSERT INTO ingestion_artifacts
       (id,item_id,artifact_key,owner,lifecycle,storage_id,relative_path,checksum,size,evidence,producer_attempt_id)
-      VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11) RETURNING id`,
+      VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11)
+      ON CONFLICT(item_id,artifact_key) DO NOTHING RETURNING id`,
     [randomUUID(),itemId,input.key,input.owner,input.lifecycle,input.storageId,input.relativePath,
       input.checksum ?? null,input.size ?? null,input.evidence,input.attemptId ?? null]);
-    return result.rows[0].id as string;
+    if (result.rows[0]) return result.rows[0].id as string;
+    const existing = await this.db.$client.query(`SELECT id FROM ingestion_artifacts WHERE item_id=$1 AND artifact_key=$2
+      AND owner=$3 AND lifecycle=$4 AND storage_id=$5 AND relative_path=$6
+      AND checksum IS NOT DISTINCT FROM $7 AND size IS NOT DISTINCT FROM $8 AND evidence=$9::jsonb`,
+    [itemId,input.key,input.owner,input.lifecycle,input.storageId,input.relativePath,input.checksum ?? null,input.size ?? null,input.evidence]);
+    if (!existing.rowCount) throw new Error("Artifact identity or evidence conflict");
+    return existing.rows[0].id as string;
   }
 
   async recover(itemId: string) {

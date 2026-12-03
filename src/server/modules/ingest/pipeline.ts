@@ -95,6 +95,12 @@ export class IngestPipelineService {
         await this.fail(ingestItemId, "Source file is empty");
         return;
       }
+      await new IngestionStateService(this.db).artifact(item.id, {
+        key: item.dispatchKey, owner: "source", lifecycle: "observed",
+        storageId: item.sourceStorageLocationId, relativePath: item.sourcePath,
+        checksum: item.sourceChecksum ?? undefined, size: stat.size,
+        evidence: { mtime: stat.mtime.toISOString(), verification: "observed" },
+      });
 
       let fileId = item.fileId;
       if (!fileId) {

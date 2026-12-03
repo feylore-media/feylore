@@ -14,6 +14,7 @@ describe.skipIf(!url)("shared execution with independent pg-boss workers", () =>
   const workers: ChildProcess[] = [];
   const rejected = new Set<string>();
   const starts = new Map<string, ChildProcess>();
+  const checkpoints = new Set<string>();
   async function until(check: () => Promise<boolean> | boolean) {
     for (let i=0; i<200; i++) {
       if (await check()) return;
@@ -32,6 +33,7 @@ describe.skipIf(!url)("shared execution with independent pg-boss workers", () =>
       if (msg.event === "write-rejected") rejected.add(msg.id);
       if (msg.event === "ready") ready = true;
       if (msg.event === "started") starts.set(msg.id, child);
+      if (msg.event === "checkpoint") checkpoints.add(msg.id);
     });
     await until(() => ready);
     return child;
@@ -52,12 +54,16 @@ describe.skipIf(!url)("shared execution with independent pg-boss workers", () =>
   });
 
   it("recovers committed intent and a terminated worker without duplicating the protected write", async () => {
+    const storage = randomUUID(), itemId = randomUUID();
+    await pool.query("INSERT INTO storage_locations(id,name,root_path) VALUES($1,'Recovery fixture','unused')",[storage]);
+    await pool.query(`INSERT INTO ingest_items(id,source_kind,source_identity,source_path,source_storage_location_id,original_filename)
+      VALUES($1::uuid,'upload',$1::text,'source.epub',$2,'source.epub')`,[itemId,storage]);
     const key = randomUUID();
-    const [a,b] = await Promise.all([1,2].map(() => jobs.enqueue(task, { mode: "crash" }, { operationKey: key })));
+    const [a,b] = await Promise.all([1,2].map(() => jobs.enqueue(task, { mode: "crash", itemId }, { operationKey: key })));
     expect(a).toBe(b);
     expect((await jobs.getJob(a))?.bossJobId).toBeNull();
     const first = await start(true);
-    await until(() => starts.has(a));
+    await until(() => checkpoints.has(a));
     first.kill();
     await until(() => first.exitCode !== null || first.signalCode !== null);
     // Advance the abandoned lease in the test DB instead of sleeping through it.
@@ -68,6 +74,8 @@ describe.skipIf(!url)("shared execution with independent pg-boss workers", () =>
     expect((await pool.query("SELECT reason FROM job_execution_attempts WHERE run_id=$1 ORDER BY started_at", [a])).rows)
       .toEqual([{reason:"lease_expired"},{reason:"handler_completed"}]);
     expect((await pool.query("SELECT key FROM system_settings WHERE key=$1",[a])).rowCount).toBe(1);
+    const stages = await pool.query("SELECT checkpoint,outcome FROM ingestion_stage_attempts WHERE item_id=$1",[itemId]);
+    expect(stages.rows).toEqual([{checkpoint:{title:"Survives termination"},outcome:"completed"}]);
   });
 
   it("bounds admission across processes, rejects duplicate deliveries and fences cancelled writes", async () => {

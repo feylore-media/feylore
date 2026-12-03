@@ -165,6 +165,12 @@ export class IngestService {
   async enqueueProcess(ingestItemId: string) {
     const item = await this.items.getById(ingestItemId);
     if (!item) return;
+    const uploadBatch = item.sourceIdentity.match(/^upload:([0-9a-f-]{36}):/i)?.[1];
+    await new IngestionStateService(this.db).assignIntake(item.id, uploadBatch ?? item.id, item.submittedByUserId, {
+      version: 1, metadata: "embedded-only", conversion: false, enhancement: false, retainOriginal: true,
+      destinationLibraryId: item.targetLibraryId,
+      processing: await this.processingPolicyResolver.getPolicyForModule("books"),
+    });
     await this.jobs.enqueue(JOB_TYPES.INGEST_PROCESS, { ingestItemId }, {
       operationKey: item.dispatchKey, correlationId: ingestItemId,
     });
