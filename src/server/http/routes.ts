@@ -2829,6 +2829,7 @@ export async function registerRoutes(app: FastifyInstance, ctx: AppContext) {
     const user = requireAuth(request);
     ctx.authz.require(user, PERMISSIONS.FILES_STREAM);
     const { id } = request.params as { id: string };
+    await ctx.files.requireLibraryAccess(user.id, id);
     const file = await ctx.files.getFile(id);
     reply.header("Accept-Ranges", "bytes");
     reply.header("Content-Type", file.mediaType ?? "application/octet-stream");
@@ -2841,6 +2842,7 @@ export async function registerRoutes(app: FastifyInstance, ctx: AppContext) {
     const user = requireAuth(request);
     ctx.authz.require(user, PERMISSIONS.FILES_STREAM);
     const { id } = request.params as { id: string };
+    await ctx.files.requireLibraryAccess(user.id, id);
     const file = await ctx.files.getFile(id);
 
     const rangeHeader = request.headers.range;

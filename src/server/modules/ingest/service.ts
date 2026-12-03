@@ -173,8 +173,9 @@ export class IngestService {
     const uploadBatch = item.sourceIdentity.match(
       /^upload:([0-9a-f-]{36}):/i,
     )?.[1];
-    const processing =
-      await this.processingPolicyResolver.getPolicyForModule("books");
+    const processing = await this.processingPolicyResolver.getPolicyForModule(
+      /\.(cbz|cbr)$/i.test(item.originalFilename) ? "comics" : "books",
+    );
     const retire =
       item.originalFilename.toLowerCase().endsWith(".epub") &&
       processing.sourceRetirement === "delete-after-publication" &&

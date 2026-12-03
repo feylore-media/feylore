@@ -330,6 +330,333 @@ it("routes unknown classification to review without extracting or publishing", a
   await stop(child);
 });
 
+it.each(["pdf", "cbz", "mobi", "azw3"])(
+  "publishes %s through ten durable stages and reuses exact bytes without duplicate membership",
+  async (format) => {
+    const child = await worker();
+    let bytes: Buffer;
+    if (format === "pdf") {
+      const objects = [
+        "<< /Type /Catalog /Pages 2 0 R >>",
+        "<< /Type /Pages /Kids [3 0 R] /Count 1 >>",
+        "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 100 100] >>",
+      ];
+      let text = "%PDF-1.4\n";
+      const offsets = [0];
+      for (const [i, object] of objects.entries()) {
+        offsets.push(Buffer.byteLength(text));
+        text += `${i + 1} 0 obj\n${object}\nendobj\n`;
+      }
+      const xref = Buffer.byteLength(text);
+      text += `xref\n0 4\n0000000000 65535 f \n${offsets
+        .slice(1)
+        .map((o) => String(o).padStart(10, "0") + " 00000 n \n")
+        .join(
+          "",
+        )}trailer\n<< /Size 4 /Root 1 0 R >>\nstartxref\n${xref}\n%%EOF\n`;
+      bytes = Buffer.from(text);
+    } else if (format === "cbz") {
+      const zip = new JSZip();
+      zip.file(
+        "page01.png",
+        Buffer.from(
+          "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+/l9sAAAAASUVORK5CYII=",
+          "base64",
+        ),
+      );
+      bytes = await zip.generateAsync({
+        type: "nodebuffer",
+        compression: "DEFLATE",
+      });
+    } else {
+      // A bounded Palm/MOBI container fixture; reader conformance is separate.
+      const text = Buffer.from(
+        "<html><body><p>A deterministic publication.</p></body></html>",
+      );
+      bytes = Buffer.alloc(228 + text.length);
+      bytes.write(format, 0);
+      bytes.write("BOOKMOBI", 60);
+      bytes.writeUInt16BE(2, 76);
+      bytes.writeUInt32BE(96, 78);
+      bytes.writeUInt32BE(228, 86);
+      bytes.writeUInt16BE(1, 96);
+      bytes.writeUInt32BE(text.length, 100);
+      bytes.writeUInt16BE(1, 104);
+      bytes.writeUInt16BE(4096, 106);
+      bytes.write("MOBI", 112);
+      bytes.writeUInt32BE(116, 116);
+      bytes.writeUInt32BE(2, 120);
+      bytes.writeUInt32BE(65001, 124);
+      bytes.writeUInt32BE(format === "azw3" ? 8 : 6, 132);
+      text.copy(bytes, 228);
+    }
+    const first = await intake(bytes, `Publication-${randomUUID()}.${format}`);
+    const published = await settled(first.itemId);
+    expect(published.status).toBe("completed");
+    const duplicate = await intake(bytes, `Copy-${randomUUID()}.${format}`);
+    const reused = await settled(duplicate.itemId);
+    expect(reused.workId).toBe(published.workId);
+    expect(reused.fileId).toBe(published.fileId);
+    expect(
+      (
+        await ctx.pool.query(
+          "SELECT 1 FROM library_memberships WHERE user_id=$1 AND target_type='book' AND target_id=$2",
+          [ctx.userId, published.workId],
+        )
+      ).rowCount,
+    ).toBe(1);
+    const representation = (
+      await ctx.pool.query(
+        "SELECT r.format FROM representations r JOIN representation_files rf ON rf.representation_id=r.id WHERE rf.file_id=$1",
+        [published.fileId],
+      )
+    ).rows;
+    expect(representation).toEqual([{ format }]);
+    const stages = (
+      await ctx.pool.query(
+        "SELECT stage,outcome,implementation,checkpoint FROM ingestion_stage_attempts WHERE item_id=$1 ORDER BY started_at",
+        [first.itemId],
+      )
+    ).rows;
+    expect(new Set(stages.map((s) => s.stage)).size).toBe(10);
+    expect(stages.find((s) => s.stage === "extraction")).toMatchObject({
+      implementation: "feylore.publication.filename",
+      checkpoint: {
+        result: { provenance: "filename", embeddedMetadata: "unavailable" },
+      },
+    });
+    expect(
+      stages
+        .filter((s) => ["conversion", "enhancement"].includes(s.stage))
+        .map((s) => s.outcome),
+    ).toEqual(["skipped", "skipped"]);
+    expect(
+      await fs.readFile(
+        path.join(ctx.libraryRoot, published.destinationRelativePath!),
+      ),
+    ).toEqual(bytes);
+    const authorized = await ctx.app.inject({
+      method: "GET",
+      url: `/api/v1/files/${published.fileId}/content`,
+      headers: { cookie: ctx.cookie },
+    });
+    expect(authorized.statusCode).toBe(200);
+    expect(authorized.rawPayload).toEqual(bytes);
+    const anonymous = await ctx.app.inject({
+      method: "GET",
+      url: `/api/v1/files/${published.fileId}/content`,
+    });
+    expect(anonymous.statusCode).toBe(401);
+    await expect(
+      ctx.ctx.files.requireLibraryAccess(randomUUID(), published.fileId!),
+    ).rejects.toThrow("Library membership required");
+    expect(await fs.readFile(first.file)).toEqual(bytes);
+    await cleanup(first.itemId);
+    await cleanup(duplicate.itemId);
+    await stop(child);
+  },
+);
+
+it("rejects a CBZ with traversal without creating extracted artifacts", async () => {
+  const child = await worker(),
+    zip = new JSZip();
+  zip.file("../page.png", "unsafe");
+  const f = await intake(
+    await zip.generateAsync({ type: "nodebuffer" }),
+    randomUUID() + ".cbz",
+  );
+  expect((await settled(f.itemId)).terminalState).toBe("unsupported");
+  expect(
+    (
+      await ctx.pool.query(
+        "SELECT id FROM ingestion_artifacts WHERE item_id=$1",
+        [f.itemId],
+      )
+    ).rowCount,
+  ).toBe(0);
+  expect(await fs.stat(f.file)).toBeTruthy();
+  await stop(child);
+});
+
+it.each(["pdf", "mobi", "azw3"])(
+  "rejects a mislabeled %s before canonical publication",
+  async (format) => {
+    const child = await worker(),
+      bytes = Buffer.from("This is not a publication");
+    const f = await intake(bytes, randomUUID() + "." + format);
+    const item = await settled(f.itemId);
+    expect(item.terminalState).toBe("unsupported");
+    expect(item.workId).toBeNull();
+    expect(
+      (
+        await ctx.pool.query(
+          "SELECT id FROM ingestion_artifacts WHERE item_id=$1",
+          [f.itemId],
+        )
+      ).rowCount,
+    ).toBe(0);
+    expect(await fs.readFile(f.file)).toEqual(bytes);
+    await stop(child);
+  },
+);
+
+it("extracts ComicInfo through its capability and serializes concurrent byte duplicates with different names", async () => {
+  const first = await worker(),
+    second = await worker(),
+    zip = new JSZip();
+  const title = `Comic ${randomUUID()}`;
+  zip.file(
+    "page.png",
+    Buffer.from(
+      "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+/l9sAAAAASUVORK5CYII=",
+      "base64",
+    ),
+  );
+  zip.file(
+    "ComicInfo.xml",
+    `<ComicInfo><Title>${title}</Title><Writer>Embedded Writer</Writer><Series>Fixture Series</Series><Number>2</Number><LanguageISO>en</LanguageISO></ComicInfo>`,
+  );
+  const bytes = await zip.generateAsync({ type: "nodebuffer" });
+  const arrivals = await Promise.all([
+    intake(bytes, randomUUID() + ".cbz"),
+    intake(bytes, randomUUID() + ".cbz"),
+  ]);
+  const published = await Promise.all(arrivals.map((f) => settled(f.itemId)));
+  expect(published[0].workId).toBe(published[1].workId);
+  expect(published[0].fileId).toBe(published[1].fileId);
+  expect(
+    (
+      await ctx.pool.query("SELECT title FROM books WHERE id=$1", [
+        published[0].workId,
+      ])
+    ).rows,
+  ).toEqual([{ title }]);
+  expect(
+    (
+      await ctx.pool.query("SELECT name FROM book_authors WHERE book_id=$1", [
+        published[0].workId,
+      ])
+    ).rows,
+  ).toEqual([{ name: "Embedded Writer" }]);
+  expect(
+    (
+      await ctx.pool.query(
+        "SELECT checkpoint->'result' result FROM ingestion_stage_attempts WHERE item_id=$1 AND stage='extraction' AND outcome='completed'",
+        [arrivals[0].itemId],
+      )
+    ).rows[0].result,
+  ).toMatchObject({
+    provenance: "embedded.comicinfo",
+    series: "Fixture Series",
+    seriesNumber: "2",
+    language: "en",
+  });
+  for (const f of arrivals) {
+    await cleanup(f.itemId);
+    expect(await fs.readFile(f.file)).toEqual(bytes);
+  }
+  await stop(first);
+  await stop(second);
+});
+
+it("rejects entity declarations in ComicInfo and records unavailable CBR inspection explicitly", async () => {
+  const child = await worker(),
+    zip = new JSZip();
+  zip.file("page.png", "page");
+  zip.file(
+    "ComicInfo.xml",
+    '<!DOCTYPE ComicInfo [<!ENTITY x SYSTEM "file:///private">]><ComicInfo><Title>&x;</Title></ComicInfo>',
+  );
+  const unsafe = await intake(
+    await zip.generateAsync({ type: "nodebuffer" }),
+    randomUUID() + ".cbz",
+  );
+  expect((await settled(unsafe.itemId)).terminalState).toBe("unsupported");
+  const unavailable = await intake(
+    Buffer.from("Rar!\x1a\x07\x00"),
+    randomUUID() + ".cbr",
+  );
+  expect((await settled(unavailable.itemId)).terminalState).toBe("unsupported");
+  expect(
+    (
+      await ctx.pool.query(
+        "SELECT outcome,reason FROM ingestion_stage_attempts WHERE item_id=$1 AND stage='validation'",
+        [unavailable.itemId],
+      )
+    ).rows,
+  ).toEqual([{ outcome: "blocked", reason: "capability_unavailable" }]);
+  await stop(child);
+});
+
+it.each(["after-finalization", "after-publication"])(
+  "recovers a CBZ worker killed %s with one canonical record and the same verified destination",
+  async (boundary) => {
+    const first = await worker(boundary),
+      zip = new JSZip();
+    zip.file(
+      "page.png",
+      Buffer.from(
+        "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+/l9sAAAAASUVORK5CYII=",
+        "base64",
+      ),
+    );
+    const bytes = await zip.generateAsync({
+      type: "nodebuffer",
+      comment: randomUUID(),
+    });
+    const f = await intake(bytes, `Interrupted-${randomUUID()}.cbz`);
+    const run = (
+      await ctx.pool.query(
+        "SELECT id FROM job_runs WHERE type='ingest.process' AND correlation_id=$1",
+        [f.itemId],
+      )
+    ).rows[0].id;
+    await until(() => boundaries.has(run));
+    const transfer = (
+      await ctx.pool.query(
+        "SELECT * FROM ingestion_transfer_intents WHERE item_id=$1",
+        [f.itemId],
+      )
+    ).rows[0];
+    const before = await fs.stat(
+      path.join(ctx.libraryRoot, transfer.destination_path),
+    );
+    if (boundary === "after-finalization")
+      expect((await ctx.ctx.ingest.items.getById(f.itemId))!.workId).toBeNull();
+    await stop(first, true);
+    await ctx.pool.query(
+      "UPDATE job_runs SET lease_until=now()-interval '1 second' WHERE id=$1",
+      [run],
+    );
+    const replacement = await worker();
+    const item = await settled(f.itemId);
+    expect(item.publicationState).toBe("published");
+    expect(
+      (await fs.stat(path.join(ctx.libraryRoot, item.destinationRelativePath!)))
+        .ino,
+    ).toBe(before.ino);
+    expect(
+      (
+        await ctx.pool.query(
+          "SELECT 1 FROM library_memberships WHERE user_id=$1 AND target_id=$2",
+          [ctx.userId, item.workId],
+        )
+      ).rowCount,
+    ).toBe(1);
+    expect(
+      (
+        await ctx.pool.query(
+          "SELECT 1 FROM representation_files WHERE file_id=$1",
+          [item.fileId],
+        )
+      ).rowCount,
+    ).toBe(1);
+    expect(await fs.readFile(f.file)).toEqual(bytes);
+    await cleanup(f.itemId);
+    await stop(replacement);
+  },
+);
+
 it("defers files that change during their stability observation", async () => {
   const name = "unstable-" + randomUUID() + ".epub",
     file = path.join(ctx.ingestRoot, name),

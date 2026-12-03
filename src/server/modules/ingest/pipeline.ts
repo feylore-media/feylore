@@ -23,11 +23,15 @@ import {
 import type { CapabilityRegistry } from "./capability-registry.js";
 import {
   IngestArchiveService,
-  inspectArchive,
   readArchiveEntry,
   ArchiveSafetyError,
   type ArchiveEntry,
+  verifyArchiveEntries,
 } from "./archive.js";
+import {
+  inspectPublication,
+  PublicationCapabilityUnavailableError,
+} from "./publication-formats.js";
 import {
   matchIdentity,
   identityLock,
@@ -279,6 +283,20 @@ export class IngestPipelineService {
           item.submittedByUserId,
           values.extraction as unknown as IdentityEvidence,
         );
+        // Content matching also needs serialization when filenames/metadata differ.
+        // Acquire in the same order in every worker before the bibliographic lock.
+        const contentKey = `${item.submittedByUserId}:content:${observed.checksum}`;
+        while (
+          !(
+            await client.query(
+              "SELECT pg_try_advisory_lock(hashtextextended($1,0)) locked",
+              [contentKey],
+            )
+          ).rows[0].locked
+        ) {
+          execution.controller.signal.throwIfAborted();
+          await delay(100, undefined, { signal: execution.controller.signal });
+        }
         while (
           !(
             await client.query(
@@ -330,7 +348,13 @@ export class IngestPipelineService {
       }
       const implementation =
         stage === "extraction"
-          ? "feylore.epub.opf"
+          ? values.validation?.format === "epub"
+            ? "feylore.epub.opf"
+            : (values.validation?.entries as ArchiveEntry[] | undefined)?.some(
+                  (e) => /^ComicInfo\.xml$/i.test(e.name),
+                )
+              ? "feylore.comics.comicinfo"
+              : "feylore.publication.filename"
           : stage === "organization"
             ? "feylore.naming.templates"
             : "feylore.core";
@@ -368,15 +392,19 @@ export class IngestPipelineService {
         chain = checkpointKey({ inputHash, result });
       } catch (error) {
         const review = error instanceof IdentityReviewError;
+        const unavailable =
+          error instanceof PublicationCapabilityUnavailableError;
         await state.checkpoint(
           attempt,
-          review ? "needs-review" : "failed",
+          unavailable ? "blocked" : review ? "needs-review" : "failed",
           {},
-          review
-            ? error instanceof ClassificationReviewError
-              ? "classification_unknown"
-              : "identity_ambiguous"
-            : "stage_failed",
+          unavailable
+            ? "capability_unavailable"
+            : review
+              ? error instanceof ClassificationReviewError
+                ? "classification_unknown"
+                : "identity_ambiguous"
+              : "stage_failed",
         );
         if (review || error instanceof ArchiveSafetyError) {
           await this.items.update(id, {
@@ -419,7 +447,11 @@ export class IngestPipelineService {
           policy: item.policySnapshot,
         };
       case "validation": {
-        if (!item.originalFilename.toLowerCase().endsWith(".epub")) {
+        if (/\.cbr$/i.test(item.originalFilename))
+          throw new PublicationCapabilityUnavailableError(
+            "Bounded RAR inspection capability unavailable",
+          );
+        if (!/\.(epub|pdf|cbz|mobi|azw3)$/i.test(item.originalFilename)) {
           if (
             /\.(zip|rar|7z|pdf|cbz|mobi|azw3|mp3|m4a|mp4|mkv)$/i.test(
               item.originalFilename,
@@ -429,23 +461,73 @@ export class IngestPipelineService {
           throw new ClassificationReviewError("Unknown classification");
         }
         const full = await source.resolve(item.sourcePath);
-        const entries = await inspectArchive(full, this.config);
-        const mime = entries.find((e) => e.name === "mimetype");
-        if (
-          !mime ||
-          (await readArchiveEntry(full, mime, 64, signal)) !==
-            "application/epub+zip"
-        )
-          throw new ArchiveSafetyError("Invalid EPUB signature");
-        if (!entries.some((e) => e.name === "META-INF/container.xml"))
-          throw new ArchiveSafetyError("Missing EPUB container");
+        const classified = await inspectPublication(
+          full,
+          item.originalFilename,
+          this.config,
+        );
+        const entries = classified.entries ?? [];
+        if (classified.format === "epub") {
+          const mime = entries.find((e) => e.name === "mimetype");
+          if (
+            !mime ||
+            (await readArchiveEntry(full, mime, 64, signal)) !==
+              "application/epub+zip"
+          )
+            throw new ArchiveSafetyError("Invalid EPUB signature");
+          if (!entries.some((e) => e.name === "META-INF/container.xml"))
+            throw new ArchiveSafetyError("Missing EPUB container");
+        }
         await this.items.update(id, {
-          detectedDomain: "books",
-          detectedContentType: "application/epub+zip",
+          detectedDomain: classified.module,
+          detectedContentType: classified.mediaType,
         });
-        return { format: "epub", entries, ...observed };
+        return { ...classified, ...observed };
       }
       case "extraction": {
+        if (values.validation!.format !== "epub") {
+          const entries = values.validation!.entries as
+            ArchiveEntry[] | undefined;
+          if (values.validation!.entries)
+            await verifyArchiveEntries(
+              await source.resolve(item.sourcePath),
+              values.validation!.entries as ArchiveEntry[],
+              signal,
+            );
+          const comicInfo = entries?.find((e) =>
+            /^ComicInfo\.xml$/i.test(e.name),
+          );
+          const results = await this.capabilities.execute(
+            {
+              module: String(values.validation!.module),
+              format: String(values.validation!.format),
+              operation: "publication-metadata",
+              before: [],
+              primary: comicInfo
+                ? "feylore.comics.comicinfo"
+                : "feylore.publication.filename",
+              after: [],
+            },
+            {
+              filename: item.originalFilename,
+              ...(comicInfo
+                ? {
+                    xml: await readArchiveEntry(
+                      await source.resolve(item.sourcePath),
+                      comicInfo,
+                      8 * 1024 * 1024,
+                      signal,
+                    ),
+                  }
+                : {}),
+            },
+            signal,
+          );
+          return {
+            ...(results.at(-1)!.value as Record<string, unknown>),
+            artifactIds: [],
+          };
+        }
         const library = await this.db.query.libraries.findFirst({
           where: eq(schema.libraries.id, item.targetLibraryId!),
         });
@@ -512,8 +594,8 @@ export class IngestPipelineService {
         };
         const results = await this.capabilities.execute(
           {
-            module: "books",
-            format: "epub",
+            module: String(values.validation!.module ?? "books"),
+            format: String(values.validation!.format),
             operation: "destination-name",
             before: [],
             primary: "feylore.naming.templates",
@@ -523,8 +605,8 @@ export class IngestPipelineService {
             pathTemplate: processing.pathTemplate,
             titleTemplate: processing.titleTemplate,
             metadata: values.metadata,
-            moduleId: "books",
-            extension: "epub",
+            moduleId: String(values.validation!.module ?? "books"),
+            extension: String(values.validation!.format),
             renameFiles: processing.fileOperations.renameFiles,
             originalFilename: item.originalFilename,
           },
@@ -532,13 +614,13 @@ export class IngestPipelineService {
         );
         let path = (results.at(-1)!.value as { relativePath: string })
           .relativePath;
+        const extension = String(values.validation!.format);
+        const suffix = (value: string, key: string) =>
+          value.slice(0, -extension.length - 1) + `--${key}.${extension}`;
         if (values.identification?.decision === "edition")
-          path = path.replace(/\.epub$/i, `--${id}.epub`);
+          path = suffix(path, id);
         else if (values.identification?.isbn)
-          path = path.replace(
-            /\.epub$/i,
-            `--${values.identification.isbn}.epub`,
-          );
+          path = suffix(path, String(values.identification.isbn));
         path = normalizeRelativePath(path);
         if (INGEST_STAGING_DIRECTORIES.has(path.split("/")[0]!.toLowerCase()))
           throw new Error("Destination uses reserved staging namespace");
@@ -563,14 +645,14 @@ export class IngestPipelineService {
         });
         const existingTransfer = (await state.recover(id)).transfer;
         if (!existingTransfer && (await destination.exists(path)))
-          path = path.replace(/\.epub$/i, `--${id}.epub`);
+          path = suffix(path, id);
         try {
           await state.reserveTransfer(
             id,
             artifactId,
             library.storageLocationId,
             path,
-            `.ingest/${id}.epub`,
+            `.ingest/${id}.${extension}`,
           );
         } catch (error) {
           if (
@@ -579,13 +661,13 @@ export class IngestPipelineService {
             error.message !== "Transfer reservation conflict"
           )
             throw error;
-          path = path.replace(/\.epub$/i, `--${id}.epub`);
+          path = suffix(path, id);
           await state.reserveTransfer(
             id,
             artifactId,
             library.storageLocationId,
             path,
-            `.ingest/${id}.epub`,
+            `.ingest/${id}.${extension}`,
           );
         }
         return { relativePath: path, storageId: library.storageLocationId };
@@ -619,7 +701,7 @@ export class IngestPipelineService {
                 "UPDATE ingestion_artifacts SET lifecycle='retained' WHERE item_id=$1 AND artifact_key=$2",
                 [id, "reservation:" + transfer.temporary_path],
               );
-            const temporaryPath = `.ingest/${id}-${randomUUID()}.epub`;
+            const temporaryPath = `.ingest/${id}-${randomUUID()}.${values.validation!.format}`;
             const stat = await liveSource.stat(item.sourcePath);
             await client.query(
               "INSERT INTO ingestion_artifacts(id,item_id,artifact_key,owner,lifecycle,storage_id,relative_path,evidence) VALUES($1,$2,$3,'temporary','prepared',$4,$5,$6)",
@@ -1458,7 +1540,7 @@ export class IngestPipelineService {
       await db.insert(schema.representations).values({
         id: representationId,
         manifestationId,
-        format: "epub",
+        format: String(values.validation!.format),
         domainModule: "books",
       });
       const stored = values.storage!;

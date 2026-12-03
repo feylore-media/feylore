@@ -226,6 +226,21 @@ export async function readArchiveEntry(
   for await (const data of chunks(file, entry, signal)) buffers.push(data);
   return Buffer.concat(buffers).toString("utf8");
 }
+
+/** Verify bounded expansion and CRC without materializing an archive entry. */
+export async function verifyArchiveEntries(
+  file: string,
+  entries: ArchiveEntry[],
+  signal: AbortSignal,
+) {
+  for (const entry of entries) {
+    for await (const data of chunks(file, entry, signal)) {
+      // Consume the bounded stream. No extracted files or unbounded buffers.
+      signal.throwIfAborted();
+      void data;
+    }
+  }
+}
 function same(
   a: Record<string, unknown>,
   b: { ino: number; dev: number; birthtimeMs: number },

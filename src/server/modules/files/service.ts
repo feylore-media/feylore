@@ -5,7 +5,7 @@ import type { Database } from "../../db/client.js";
 import * as schema from "../../db/schema.js";
 import { generateId } from "../../security/crypto.js";
 import { StorageService } from "../storage/adapter.js";
-import { NotFoundError } from "../../../shared/errors.js";
+import { ForbiddenError, NotFoundError } from "../../../shared/errors.js";
 import { normalizeRelativePath } from "../../security/paths.js";
 
 type DetachHandler = (fileId: string) => Promise<void>;
@@ -55,6 +55,27 @@ export class FileService {
     });
     if (!file) throw new NotFoundError("File not found");
     return file;
+  }
+
+  async requireLibraryAccess(userId: string, fileId: string) {
+    // A general streaming permission does not grant another user's holdings.
+    // Non-library files (avatars, artwork, staging) retain their owning route's policy.
+    const result = await this.db.$client.query(
+      `WITH holdings AS (
+        SELECT CASE WHEN e.work_type='tv_episode' THEN 'show' ELSE e.work_type END target_type,
+          CASE WHEN e.work_type='tv_episode' THEN episode.show_id ELSE e.work_id END target_id
+        FROM representation_files rf JOIN representations r ON r.id=rf.representation_id
+        JOIN creative_work_manifestations m ON m.id=r.manifestation_id
+        JOIN creative_work_expressions e ON e.id=m.expression_id
+        LEFT JOIN tv_episodes episode ON e.work_type='tv_episode' AND episode.id=e.work_id
+        WHERE rf.file_id=$1
+      ) SELECT EXISTS(SELECT 1 FROM holdings) protected,
+        EXISTS(SELECT 1 FROM holdings h JOIN library_memberships lm
+          ON lm.target_type=h.target_type AND lm.target_id=h.target_id WHERE lm.user_id=$2) allowed`,
+      [fileId, userId],
+    );
+    if (result.rows[0].protected && !result.rows[0].allowed)
+      throw new ForbiddenError("Library membership required");
   }
 
   toPublic(file: typeof schema.files.$inferSelect) {

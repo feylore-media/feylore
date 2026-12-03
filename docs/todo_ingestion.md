@@ -231,7 +231,7 @@ The integrated EPUB milestone needs durable batch, item, stage attempt and artif
 
 **Acceptance:** Mixed inputs route correctly; invalid files remain safely staged.
 
-The current accepted media format is EPUB. [Archive safety](../src/server/modules/ingest/archive.ts) inspects a bounded ZIP central directory before creating output, rejects traversal/alias paths, unsafe platform names, links, encryption, ZIP64 and nested containers, and validates local-header names against central entries. Streaming inflation enforces actual byte counts and CRC, including dishonest expanded-size declarations. XML documents have an 8MiB bound and reject DTD/entity declarations. Configurable compressed/expanded bytes, entry counts and path depth constrain execution; archive nesting is limited to zero. Durable shared temporary reservations serialize admission across workers. Every output file/directory records ownership, producer attempt, inode and verification evidence; completed stage checkpoints reference artifact IDs. Recovery deletes only confirmed owned inodes and retains unconfirmed creations for review. Originals follow the existing effective retention policy, preserving by default. Unknown classification records review; known unsupported formats stop before extraction. This does not advertise standalone ZIP import or additional media formats.
+The managed ten-stage path accepts EPUB, PDF, CBZ and bounded Palm/MOBI containers (MOBI/AZW3). [Publication inspection](../src/server/modules/ingest/publication-formats.ts) checks PDF header/trailer and Palm record/header bounds; these are classification checks, not full renderer/conformance certification. CBR records a blocked validation attempt with `capability_unavailable`; there is no bounded RAR adapter yet. [Archive safety](../src/server/modules/ingest/archive.ts) inspects a bounded ZIP central directory before creating output, rejects traversal/alias paths, unsafe platform names, links, encryption, ZIP64 and nested containers, and validates local-header names against central entries. Streaming inflation enforces actual byte counts and CRC, including dishonest expanded-size declarations. CBZ entries are verified incrementally without extracted page files. XML documents have an 8MiB bound and reject DTD/entity declarations. Configurable compressed/expanded bytes, entry counts and path depth constrain execution; archive nesting is limited to zero. Durable shared temporary reservations serialize admission across workers. Every extracted output file/directory records ownership, producer attempt, inode and verification evidence; completed stage checkpoints reference artifact IDs. Recovery deletes only confirmed owned inodes and retains unconfirmed creations for review. Originals follow the existing effective retention policy, preserving by default. Unknown classification records review; known unsupported formats stop before extraction. Standalone transport archives remain unsupported.
 
 Library scanning bypasses ingestion staging namespaces and skips active unpublished destination reservations. It neither creates ingestion items nor pre-registers a pipeline-owned destination File. Naming rejects reserved staging destinations.
 
@@ -242,7 +242,7 @@ Library scanning bypasses ingestion staging namespaces and skips active unpublis
 - [ ] **ING-08.03** Extract technical properties and relevant artwork
 - [ ] **ING-08.04** Support grouped album, audiobook and companion-file inputs
 - [ ] **ING-08.05** Bound archive extraction and temporary storage
-      EPUB resources are streamed into durable owned artifacts with size/CRC checks; interrupted confirmed files are cleaned by inode, unconfirmed creations are retained for review. Standalone archive import and additional container formats remain unsupported.
+      EPUB resources are streamed into durable owned artifacts with size/CRC checks; interrupted confirmed files are cleaned by inode, unconfirmed creations are retained for review. CBZ entries are verified without page extraction, with bounded ComicInfo parsing. Standalone transport archive import and other container engines remain unfinished.
 - [ ] **ING-08.06** Record raw values and provenance
 - [ ] **ING-08.07** Distinguish missing metadata from extractor failure
 
@@ -405,7 +405,7 @@ EPUB matching uses [owner-scoped identity evidence](../src/server/modules/ingest
 - [ ] **ING-17.04** Treat hardlinked content as shared; detach before authorized mutation
 - [ ] **ING-17.05** Enforce mount-level write, move, delete and hash permissions
 - [ ] **ING-17.06** Copy to temporary destination, verify, commit then retire source
-      Managed EPUB copy/verify/publication and explicit retirement are verified. Other formats and transfer modes remain open.
+      Managed EPUB copy/verify/publication and explicit retirement are verified. Added publication formats reuse managed copy/verify/publication with source preservation; cross-module transfer modes remain open.
 - [ ] **ING-17.07** Use suitable verification without persisting content hash when disabled
 - [ ] **ING-17.08** Support preserve, archive, delete-after-verification and time-limited retention policies
       Preserve and delete-after-publication are implemented for managed EPUB. Archive and time-limited policies remain open.
@@ -431,7 +431,7 @@ Final validation: `pnpm vitest run tests/ingestion-transfer-recovery.test.ts tes
 ## ING-18 — Stage 10: Publication and reporting
 
 - [ ] **ING-18.01** Register canonical library records transactionally
-      EPUB publication commits Work/WEM, file links, authors, available intake-owner membership, search content and publication state in one fenced transaction.
+      Managed Books publications commit Work/WEM, file links, authors, available intake-owner membership, search content and publication state in one fenced transaction. Other module publishers remain unfinished.
 - [ ] **ING-18.02** Publish ready items or groups incrementally in internally tuned batches
 - [ ] **ING-18.03** Avoid waiting for whole import or optional deferred enrichment
 - [ ] **ING-18.04** Index published media and emit normal library events
@@ -495,6 +495,10 @@ Final validation: `pnpm vitest run tests/ingestion-transfer-recovery.test.ts tes
 **Acceptance:** Retrying a failed enhancement does not repeat successful conversion or delete published media.
 
 ## ING-22 — Cross-module integration
+
+2026-12-03 functional milestone: PDF, CBZ and Palm/MOBI containers now use the existing EPUB orchestrator, transfer intents, no-clobber finalization, transactional Books publication and independent cleanup. No second orchestration engine was added. Comics select the persisted Comics processing policy and naming capability while retaining the approved Book identity/storage model. Registered `feylore.comics.comicinfo` extracts bounded embedded ComicInfo title, authors, series, number, language and identifiers; DTD/entities are rejected. Unsupported embedded extractors use `feylore.publication.filename` with explicit `provenance=filename` and `embeddedMetadata=unavailable`. Series and other descriptive fields remain in durable metadata checkpoints; full canonical reconciliation beyond existing title/authors remains open. Conversion/enhancement retain explicit policy skips. Content advisory locks serialize exact bytes even when filenames differ. The shared file service checks library membership for WEM-linked content before generic GET/HEAD streaming.
+
+The regression evidence is recorded in [cross-module implementation evidence](INGESTION-CROSS-MODULE.md). This is a publication-format milestone, **not completed cross-module adoption**. Audiobooks, Music, Movies, TV and local Podcast publication, logical group/companion execution, TTRPG context, reference-only storage, standalone archives, remaining publication formats and retirement beyond the established EPUB opt-in are unfinished implementation. Existing module registration methods were inspected: they perform incremental canonical writes and cannot safely be invoked unchanged inside the final publication boundary. Their replacement is remaining work, not a technical blocker. Source preservation remains the default. Destination-local hardlinks, physical/network filesystem and host-power-loss validation remain outstanding V1 storage requirements.
 
 - [ ] **ING-22.01** Inventory Books, Audiobooks, Music, Movies, TV and other enabled module contracts
 - [ ] **ING-22.02** Register supported processors and file types per module

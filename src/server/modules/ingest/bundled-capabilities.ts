@@ -2,6 +2,8 @@ import { z } from "zod";
 import { parseOpf, toBibliographic } from "../metadata/extractors/epub-opf.js";
 import { buildDestinationRelativePath } from "../../../shared/processing-templates.js";
 import { CapabilityRegistry, type Capability } from "./capability-registry.js";
+import { titleFromPath } from "../../../shared/subject.js";
+import { parseComicInfo } from "./processors/comic-info.js";
 
 const emptyConfig = z.object({}).strict();
 const descriptor = {
@@ -21,10 +23,22 @@ const descriptor = {
 export function createBundledCapabilities(): CapabilityRegistry {
   const registry = new CapabilityRegistry();
   const opf: Capability = {
-    descriptor: { ...descriptor, id: "feylore.epub.opf", stage: "extraction",
-      operation: "opf-metadata", modules: ["books"], formats: ["epub"] },
+    descriptor: {
+      ...descriptor,
+      id: "feylore.epub.opf",
+      stage: "extraction",
+      operation: "opf-metadata",
+      modules: ["books"],
+      formats: ["epub"],
+    },
     input: z.object({ xml: z.string(), directory: z.string() }),
-    output: z.object({ title: z.string(), authors: z.array(z.string()), subjects: z.array(z.string()) }).passthrough(),
+    output: z
+      .object({
+        title: z.string(),
+        authors: z.array(z.string()),
+        subjects: z.array(z.string()),
+      })
+      .passthrough(),
     configuration: emptyConfig,
     async execute(input) {
       const { xml, directory } = input as { xml: string; directory: string };
@@ -32,13 +46,82 @@ export function createBundledCapabilities(): CapabilityRegistry {
     },
   };
   registry.register(opf);
+  registry.register({
+    descriptor: {
+      ...descriptor,
+      id: "feylore.comics.comicinfo",
+      stage: "extraction",
+      operation: "publication-metadata",
+      modules: ["comics"],
+      formats: ["cbz"],
+    },
+    input: z.object({ xml: z.string(), filename: z.string() }),
+    output: z
+      .object({
+        title: z.string(),
+        authors: z.array(z.string()),
+        subjects: z.array(z.string()),
+      })
+      .passthrough(),
+    configuration: emptyConfig,
+    async execute(input) {
+      const { xml, filename } = input as { xml: string; filename: string };
+      return parseComicInfo(xml, filename);
+    },
+  });
+  registry.register({
+    descriptor: {
+      ...descriptor,
+      id: "feylore.publication.filename",
+      stage: "extraction",
+      operation: "publication-metadata",
+      modules: ["books", "comics"],
+      formats: ["pdf", "cbz", "mobi", "azw3"],
+    },
+    input: z.object({ filename: z.string().min(1) }),
+    output: z.object({
+      title: z.string(),
+      authors: z.array(z.string()),
+      subjects: z.array(z.string()),
+      provenance: z.literal("filename"),
+      embeddedMetadata: z.literal("unavailable"),
+    }),
+    configuration: emptyConfig,
+    async execute(input) {
+      return {
+        title: titleFromPath((input as { filename: string }).filename),
+        authors: [],
+        subjects: [],
+        provenance: "filename",
+        embeddedMetadata: "unavailable",
+      };
+    },
+  });
   const naming: Capability = {
-    descriptor: { ...descriptor, id: "feylore.naming.templates", stage: "organization",
-      operation: "destination-name", modules: ["books", "comics", "audiobooks", "music", "movies", "tv"],
-      formats: ["epub", "pdf", "cbz", "cbr", "mobi", "azw3", "audio", "video"] },
-    input: z.object({ pathTemplate: z.string(), titleTemplate: z.string(), metadata: z.record(z.unknown()),
-      moduleId: z.enum(["books", "comics", "audiobooks", "music", "movies", "tv"]), extension: z.string(),
-      renameFiles: z.boolean(), originalFilename: z.string() }),
+    descriptor: {
+      ...descriptor,
+      id: "feylore.naming.templates",
+      stage: "organization",
+      operation: "destination-name",
+      modules: ["books", "comics", "audiobooks", "music", "movies", "tv"],
+      formats: ["epub", "pdf", "cbz", "cbr", "mobi", "azw3", "audio", "video"],
+    },
+    input: z.object({
+      pathTemplate: z.string(),
+      titleTemplate: z.string(),
+      metadata: z.record(z.unknown()),
+      moduleId: z.enum([
+        "books",
+        "comics",
+        "audiobooks",
+        "music",
+        "movies",
+        "tv",
+      ]),
+      extension: z.string(),
+      renameFiles: z.boolean(),
+      originalFilename: z.string(),
+    }),
     output: z.object({ relativePath: z.string().min(1) }),
     configuration: emptyConfig,
     async execute(input) {
