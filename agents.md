@@ -126,83 +126,28 @@ Use standards to resolve ambiguity, not to make the application unnecessarily co
 
 ## 4. Architecture
 
-The application should be modular.
+Feylore is a modular TypeScript application with a web frontend, API, background worker and PostgreSQL database.
 
-A module should own its domain behavior while relying on shared platform infrastructure where appropriate.
+- Domain services own business behavior and invariants.
+- Shared platform services own authentication, authorization, storage, files, jobs, metadata, search, downloads, notifications and activity.
+- Shared contracts define validated API inputs and outputs.
+- Routes coordinate authentication, validation and service calls; do not duplicate domain logic.
+- Frontend components consume public contracts rather than database implementation details.
+- Workers use the same domain services and authorization boundaries where applicable.
 
-A useful conceptual structure is:
+Choose boundaries based on ownership and behavior, not package count. Prefer existing services over parallel implementations.
 
-```text
-Platform
-├── Authentication
-├── Users
-├── Roles & Permissions
-├── Configuration
-├── Storage
-├── Files
-├── Jobs
-├── Metadata
-├── Search
-├── Downloads / Offline
-├── Notifications
-├── Activity
-└── Integrations
-
-Media Domains
-├── Books
-├── Audiobooks
-├── Music
-├── Movies
-├── TV
-├── Photos
-└── TTRPG
-
-Experience
-├── Home
-├── Search
-├── Collections
-├── Playback
-├── Reading
-├── Activity
-├── Statistics
-└── Social
-```
-
-This is a conceptual boundary, not a requirement to create one package per line immediately.
-
-Avoid both extremes:
-
-- one enormous shared domain model
-- dozens of tiny packages with no meaningful boundaries
-
-Choose boundaries based on ownership and behavior.
+A presentation or navigation category does not necessarily require a separate persistence model. Shelves and Universal Shelves can provide specialized presentation, ordering and metadata where supported. Do not change existing domain identity or migrate Audiobooks or TTRPG to a different model without an approved design decision.
 
 ---
 
-## 5. Module Development
+## 5. Feature Development
 
-Each major module should be implemented as its own deliberate pass.
+Implement coherent, bounded feature slices. Identify the owning domain, shared dependencies, public contracts, permissions, persistence and user experience before editing.
 
-Do not implement Books, Music, TV, Photos, etc. simultaneously unless a shared dependency genuinely requires it.
+Consider metadata, background jobs, search, playback, offline behavior and mobile accessibility when relevant. Do not require unrelated capabilities for every small change.
 
-A module pass should consider:
-
-1. Domain model
-2. Relationships
-3. API
-4. Authorization
-5. Storage/file behavior
-6. Metadata behavior
-7. Background jobs
-8. Search/indexing
-9. UI information architecture
-10. Playback/reading behavior where applicable
-11. Downloads/offline behavior
-12. Tests
-13. Accessibility
-14. Mobile/PWA behavior
-
-A module is not complete merely because its primary screen renders.
+Extend existing infrastructure before introducing a new subsystem. A feature is not complete merely because its primary screen renders.
 
 ---
 
@@ -301,7 +246,7 @@ Search should be capable of understanding:
 - photos
 - collections
 
-The exact search technology should be selected during the foundation pass.
+Use the existing PostgreSQL search infrastructure and domain-aware indexing contracts.
 
 ---
 
@@ -380,72 +325,25 @@ Do not create desktop-only architecture and promise to fix mobile later.
 
 ## 11. UI / UX Principles
 
-Feylore should feel like a personal library.
+Feylore is a personal library, not an enterprise dashboard. Dark-first, content-focused design is the default.
 
-Avoid generic SaaS/dashboard aesthetics.
+Follow [docs/DESIGN-SYSTEM.md](docs/DESIGN-SYSTEM.md) for UI implementation rules for existing token and interaction specifications. Report contradictions rather than silently replacing established design decisions.
 
-Avoid excessive:
+Prefer native HTML, CSS, shared React components and Solar Icons. Preserve accessibility, responsive behavior and semantic theme tokens. Avoid unnecessary dependencies, decorative containers and one-off controls.
 
-- cards
-- pills
-- rounded containers
-- shadows
-- gradients
-- decorative statistics
-- empty whitespace
-- nested panels
-
-Do not put a right-hand rail into the primary application layout unless a specific feature genuinely requires one.
-
-Information hierarchy should come from typography, spacing, grouping, artwork, and navigation rather than turning every piece of information into a card.
-
-The interface should be calm, readable, and content-focused.
-
-Dark mode should be supported from the beginning and is the primary design experience. See [docs/DESIGN-SYSTEM.md](docs/DESIGN-SYSTEM.md) for adaptive interaction patterns, semantic token architecture, and dark-first visual guidance.
-
-Accessibility is required, not a post-V1 cleanup.
+Do not introduce a new visual language as part of an unrelated feature.
 
 ---
 
 ## 12. Navigation
 
-Navigation should reflect meaningful product domains.
+Navigation reflects meaningful user tasks and library contexts, not database tables or implementation modules.
 
-A possible high-level structure is:
+Inspect the current navigation and route definitions before adding destinations. Do not create a top-level navigation item merely because a feature exists.
 
-```text
-Home
+Live TV belongs with TV; podcasts belong within the audio experience unless an approved product decision changes that organization.
 
-Library
-├── Books
-├── Audiobooks
-├── Music
-├── Movies
-├── TV
-├── Photos
-└── TTRPG
-
-Collections
-
-Search
-
-Activity
-
-Settings
-```
-
-The final navigation may change during implementation.
-
-Do not create a top-level navigation item merely because a feature exists.
-
-For example:
-
-- magazines belong with Books
-- news belongs with Books initially
-- podcasts belong with Audiobooks/audio
-- live TV belongs with TV
-
-These are product organization decisions, not technical limitations.
+Keep personal settings separate from instance administration. Permission-filter navigation without relying on it as an authorization boundary.
 
 ---
 
@@ -479,7 +377,7 @@ Podcasts are initially part of the audiobook/audio experience rather than a sepa
 
 ---
 
-EPUB and Reader
+### EPUB and Reader
 
 Feylore's ebook reader should use the current Readium Web/TypeScript ecosystem as its primary EPUB foundation rather than implementing EPUB rendering from scratch.
 
@@ -634,34 +532,42 @@ Avoid hard-coding user-visible strings throughout components.
 
 ---
 
-## 21. Testing
+## 21. Testing and Validation
 
-Tests are part of implementation, not cleanup.
+Tests are part of implementation. Test behavior and domain guarantees rather than incidental implementation details.
 
-At minimum, appropriate modules should contain:
+- Use targeted unit, API, integration and authorization tests for changed behavior.
+- Run relevant type checking and lint checks; report any limitations of scoped checks.
+- Inspect changed UI at desktop and mobile sizes when browser access is available.
+- Test migration changes against appropriate fresh and supported upgrade databases.
+- Reserve full-suite validation for merge preparation, explicit requests or changes whose risk genuinely requires it.
+- Do not build Docker images or run multi-architecture builds for routine feature changes.
+- Leave distribution builds and image security scans to the appropriate CI workflows unless explicitly requested.
 
-- unit tests
-- integration tests
-- API tests
-- authorization tests
-- domain behavior tests
-- important UI tests
-- regression tests for significant bugs
+### Test isolation
 
-Do not write tests that merely reproduce implementation details.
+Use fresh isolated databases for full-suite validation. Tests must not access production databases or real user media.
 
-Test behavior and domain guarantees.
+Use unique fixture identities, isolated temporary storage and deterministic cleanup. Close file handles and await asynchronous work before cleanup, including on Windows.
 
-Critical invariants should have explicit tests.
+Mock external provider responses and network failures. Real-network integration checks must be explicitly separated from deterministic automated tests.
 
-Examples:
+Never weaken assertions, skip failures or add tag-specific exclusions to manufacture a passing result.
 
-- deleting one representation does not delete unrelated representations
-- unauthorized users cannot access private activity
-- user ratings survive metadata refresh
-- a failed metadata provider does not make content inaccessible
-- read-only storage is not modified
-- downloads can be removed without deleting the source library item
+### Critical invariants
+
+- Deleting one representation does not delete unrelated representations.
+- Unauthorized users cannot access private activity or files.
+- User ratings and overrides survive metadata refresh.
+- Provider failure does not make local content inaccessible.
+- Read-only storage is not modified.
+- Downloads can be removed without deleting source content.
+
+### Failure handling
+
+Investigate failures plausibly caused by the current change. Record unrelated failures with reproduction details and impact; do not begin an unlimited repair cycle.
+
+Report actual commands and results, including failures, skips and checks not run. A passing targeted run is not a passing full suite.
 
 ---
 
@@ -690,7 +596,7 @@ Prefer pagination, cursor-based retrieval, filtering, indexing, caching, and asy
 
 ---
 
-SECURITY IS A FOUNDATION REQUIREMENT
+## 23. Security — Foundation Requirement
 
 All external input is untrusted.
 
@@ -728,7 +634,7 @@ Uploads/imports:
 - Validate every extracted path before writing it.
 - Do not execute uploaded content.
 
-EPUB:
+### EPUB security
 
 - Treat EPUB as an untrusted ZIP/container and HTML/XML document.
 - Protect against path traversal during extraction.
@@ -739,7 +645,7 @@ EPUB:
 - Sanitize or isolate content where required by the reading system.
 - Preserve EPUB semantics rather than flattening the publication unnecessarily.
 
-SSRF:
+### SSRF
 
 - Any server-side URL fetch must go through a centralized outbound-request service.
 - Do not allow arbitrary user-provided URLs to be fetched directly.
@@ -816,62 +722,43 @@ Before adding a dependency, consider:
 - compatibility
 - whether the functionality belongs in core code
 
-Foundation dependencies should be selected deliberately during the architecture pass.
+Major dependency or runtime changes require a deliberate compatibility and maintenance review.
 
 ---
 
-## 26. AI / Cursor Rules
+## 26. Agent Execution Rules
 
-Cursor is an implementation assistant, not the product owner.
+Agents are implementation assistants, not product owners.
 
-When requirements are ambiguous:
+Before changing code, inspect relevant instructions, current implementation and feature documentation. Preserve existing user changes and inspect the working tree before editing.
 
-1. Inspect existing project documentation.
-2. Inspect the existing implementation.
-3. Prefer established project decisions.
-4. Identify contradictions.
-5. Do not silently invent a major architectural decision.
-6. Record consequential decisions in documentation.
+- Prefer established decisions and identify contradictions.
+- Do not silently invent major architectural or product decisions.
+- Ask for direction when a consequential decision blocks progress.
+- Do not rewrite unrelated code or replace working architecture without a concrete reason.
+- Do not generate placeholder functionality that looks complete but is not implemented.
+- Do not claim completion or validation beyond observed evidence.
+- Do not treat a feature task as release preparation.
+- Do not commit, push, tag, publish or perform destructive operations without authorization appropriate to the task.
 
-Do not rewrite unrelated code merely because it could be improved.
-
-Do not replace working architecture with a preferred pattern without a concrete reason.
-
-Do not generate placeholder functionality that looks complete but is not actually implemented.
-
-Do not claim a feature is complete when it only has UI scaffolding.
+Keep investigation proportional to the requested work. Stop when the requested task and its appropriate validation are complete. Report blockers and unrelated defects rather than repeatedly expanding scope.
 
 ---
 
-## 27. Implementation Pass Discipline
+## 27. Implementation Discipline
 
-Before beginning a module, identify:
+Before implementation, identify the requested outcome, affected boundaries and acceptance criteria. For small changes, keep planning lightweight.
 
-- what the module owns
-- what it consumes from shared infrastructure
-- what it exposes to other modules
-- its domain entities
-- its user actions
-- its permissions
-- its file behavior
-- its metadata behavior
-- its background work
-- its search behavior
-- its offline requirements
-- its tests
+During implementation, reuse existing services and components, preserve unrelated behavior, and keep changes reviewable.
 
-At the end of the pass:
+At completion, report:
 
-- run tests
-- run type checking
-- run linting
-- inspect the resulting UI
-- check mobile behavior
-- verify authorization
-- verify the scope boundary
-- update documentation
+- What changed and why.
+- Relevant tests and checks actually performed.
+- Known limitations, failures and unresolved decisions.
+- Documentation or backlog changes where needed.
 
-Do not silently expand the module's scope.
+Do not silently expand the task or perform a release validation cycle unless requested.
 
 ---
 
@@ -924,10 +811,58 @@ Prefer the answer that preserves coherent domain boundaries, respects the user's
 
 ---
 
-## 31. Foundation Implementation Reference
+## 31. Foundation and Repository Reference
 
-Stack: TypeScript, Node.js 24 LTS, Fastify 5, Vite 8, React 19.2, React Router 8, PostgreSQL 16, Drizzle, pg-boss.
+Stack: TypeScript, Fastify 5, Vite 8, React 19.2, React Router 8, PostgreSQL 16, Drizzle and pg-boss. Read package manifests, lockfile, CI and Docker configuration for authoritative runtime and dependency versions.
 
-Documentation: see `docs/ARCHITECTURE.md`, `docs/DEVELOPMENT.md`, `docs/API.md`, `docs/AUTHORIZATION.md`, `docs/MEDIA-MODEL.md`, `docs/DESIGN-SYSTEM.md`, `docs/V1-SCOPE.md`.
+Commands: inspect package scripts before use. Established commands include `pnpm install`, `pnpm db:migrate`, `pnpm db:seed`, `pnpm dev`, `pnpm test`, `pnpm typecheck`, `pnpm lint`, `pnpm build`.
 
-Commands: `pnpm install`, `pnpm db:migrate`, `pnpm db:seed`, `pnpm dev`, `pnpm test`, `pnpm typecheck`, `pnpm lint`, `pnpm build`.
+### Documentation authority
+
+- `AGENTS.md`: engineering rules and cross-domain invariants.
+- `docs/V1-SCOPE.md`: approved product scope.
+- `docs/ARCHITECTURE.md`, `docs/MEDIA-MODEL.md`: architecture and identity.
+- `docs/API.md`, `docs/AUTHORIZATION.md`: API and permission contracts.
+- `docs/DESIGN-SYSTEM.md`: implemented visual tokens and patterns.
+- `docs/DEVELOPMENT.md`: development setup and commands.
+- `docs/todo.md`: outstanding work, not product authority.
+- Feature specifications: detailed behavior within approved scope.
+
+Update the owning document rather than copying requirements into every file. Explicitly approved product changes may supersede older documentation; reconcile conflicts as part of the approved change.
+
+## 32. Deployment and Initialization
+
+The standard production deployment is one unified Feylore container and one PostgreSQL container. The application image includes frontend, API, worker, migrations and supervised runtime processes.
+
+- Preserve graceful shutdown and supervised recovery.
+- Keep Compose reverse-proxy agnostic and database ports private by default.
+- Use standardized configurable media roots, ingest and persistent storage.
+- Do not add mounts per sample item or per user.
+- Keep migrations reproducible across build hosts; equivalent line endings must not disguise changed SQL.
+- Never edit applied migration semantics to bypass integrity checks.
+
+### Initialization boundaries
+
+Required system initialization creates only necessary system records and is repeatable.
+
+`SEED_MODE=none` is the default. Clean installations contain no sample users or media and use first-run administrator setup.
+
+`SEED_MODE=demo` adds representative sample data once after administrator setup, respects enabled modules and must not recreate deleted sample records on restart. Metadata-only examples must not advertise nonexistent playable files.
+
+Development and test fixtures remain separate from production initialization. Never embed personal data, real credentials or hardcoded administrator passwords in distributed images.
+
+## 33. CI and Releases
+
+Application validation, nightly distribution and stable releases have distinct responsibilities. Inspect actual workflow files before modifying triggers.
+
+- `ci.yml`: application validation with isolated test services.
+- `nightly.yml`: nightly distribution, separate from stable publishing.
+- `release.yml`: stable version-tag distribution with mandatory validation.
+
+Avoid duplicate publishers and redundant workflow runs. Preserve AMD64 and ARM64 distribution, security checks, SBOM, provenance and installation assets for stable releases.
+
+Do not publish a release or create a release tag without explicit authorization. A version bump does not establish release readiness.
+
+Report release blockers separately from ordinary feature completion. Never imply that a local image build proves publication or that a targeted test run proves CI success.
+
+---

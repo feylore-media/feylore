@@ -89,6 +89,7 @@ import { MailService } from "./modules/mail/service.js";
 import { PasswordResetService } from "./modules/auth/password-reset.js";
 import { ProcessingPolicyService } from "./modules/processing/policy-service.js";
 import { ProcessingPolicyResolver } from "./modules/processing/policy-resolver.js";
+import { createBundledCapabilities } from "./modules/ingest/bundled-capabilities.js";
 import { PeopleService } from "./modules/people/service.js";
 import { PersonCanonicalService } from "./modules/people/person-canonical.js";
 import { PresenceService } from "./modules/presence/service.js";
@@ -207,7 +208,13 @@ export interface AppContext {
 export function createContext(config: AppConfig, db: Database): AppContext {
   const authz = new AuthorizationService(db);
   const devices = new DeviceService(db);
-  const auth = new AuthService(db, config.SESSION_SECRET, authz, devices);
+  const auth = new AuthService(
+    db,
+    config.SESSION_SECRET,
+    authz,
+    devices,
+    config.SEED_MODE,
+  );
   const authPolicy = new AuthPolicyService(config.auth, config.oidc);
   const mail = new MailService(config.smtp);
   const passwordReset = new PasswordResetService(
@@ -236,8 +243,9 @@ export function createContext(config: AppConfig, db: Database): AppContext {
   const metadataPersistence = new MetadataPersistenceService(db);
   const applicationConfig = new ApplicationConfigService(db, files);
   const processing = new ProcessingPolicyService(db, systemSettings);
-  const processingPolicyResolver = new ProcessingPolicyResolver(processing);
-  const jobs = new JobService(db, config.DATABASE_URL);
+  const ingestionCapabilities = createBundledCapabilities();
+  const processingPolicyResolver = new ProcessingPolicyResolver(processing, ingestionCapabilities);
+  const jobs = new JobService(db, config.DATABASE_URL, undefined, config.JOB_ATTEMPT_RETENTION_DAYS,config.INGEST_DISPATCH_WINDOW);
   const search = new PostgresSearchIndex(db);
   const downloads = new DownloadService(db);
   const profiles = new ProfileService(db, files);
@@ -544,6 +552,7 @@ export function createContext(config: AppConfig, db: Database): AppContext {
     representations,
     processingPolicyResolver,
     metadataFormatting,
+    ingestionCapabilities,
   );
 
   const ratingsConfig = new RatingConfigService(db);

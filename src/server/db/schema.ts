@@ -417,6 +417,7 @@ export const ingestRoots = pgTable("ingest_roots", {
   enabled: boolean("enabled").notNull().default(true),
   recursive: boolean("recursive").notNull().default(true),
   contentTypeHint: text("content_type_hint"),
+  ownerUserId: uuid("owner_user_id").references(() => users.id, { onDelete: "set null" }),
   defaultLibraryId: uuid("default_library_id").references(() => libraries.id, {
     onDelete: "set null",
   }),
@@ -426,7 +427,7 @@ export const ingestRoots = pgTable("ingest_roots", {
   updatedAt: timestamp("updated_at", { withTimezone: true })
     .notNull()
     .defaultNow(),
-});
+},t=>[index("ingest_roots_owner_idx").on(t.ownerUserId)]);
 
 export const storageLocations = pgTable("storage_locations", {
   id: uuid("id").primaryKey(),
@@ -493,10 +494,25 @@ export type IngestStageLogEntry = {
   message: string;
 };
 
+export const ingestionBatches = pgTable("ingestion_batches", {
+  id: uuid("id").primaryKey(),
+  ownerId: uuid("owner_id").references(() => users.id),
+  discoveryClosed: boolean("discovery_closed").notNull().default(false),
+  controlState: text("control_state").notNull().default('active'),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+},t=>[check('ingestion_batches_control_state_check',sql`${t.controlState} IN ('active','paused','cancelled')`),index('ingestion_batch_control').on(t.controlState,t.id)]);
+
 export const ingestItems = pgTable(
   "ingest_items",
   {
     id: uuid("id").primaryKey(),
+    dispatchKey: uuid("dispatch_key").notNull().defaultRandom(),
+    batchId: uuid("batch_id").references(() => ingestionBatches.id),
+    policySnapshot: jsonb("policy_snapshot").$type<Record<string, unknown>>(),
+    executionState: text("execution_state").notNull().default("queued"),
+    publicationState: text("publication_state").notNull().default("unpublished"),
+    enrichmentState: text("enrichment_state").notNull().default("none"),
+    retryEligibleAt: timestamp("retry_eligible_at", { withTimezone: true }),
     status: ingestPipelineStatusEnum("status").notNull().default("discovered"),
     terminalState: ingestTerminalStateEnum("terminal_state"),
     fileLifecycle: ingestFileLifecycleEnum("file_lifecycle")
@@ -548,6 +564,13 @@ export const ingestItems = pgTable(
     completedAt: timestamp("completed_at", { withTimezone: true }),
   },
   (t) => [
+    index("ingestion_batch_items").on(t.batchId, t.createdAt, t.id),
+    index('ingestion_dispatch_pending').on(t.createdAt,t.id).where(sql`${t.status}='queued' AND ${t.terminalState} IS NULL AND ${t.policySnapshot} IS NOT NULL`),
+    index("ingestion_retry_ready").on(t.retryEligibleAt).where(sql`${t.executionState}='waiting'`),
+    check("ingest_items_execution_state_check", sql`${t.executionState} IN ('queued','running','waiting','settled')`),
+    check("ingest_items_publication_state_check", sql`${t.publicationState} IN ('unpublished','pending','published')`),
+    check("ingest_items_enrichment_state_check", sql`${t.enrichmentState} IN ('none','pending','completed','failed')`),
+    index("ingest_source_location_path").on(t.sourceStorageLocationId, t.sourcePath),
     uniqueIndex("ingest_items_source_identity_unique").on(t.sourceIdentity),
     index("ingest_items_status_idx").on(t.status),
     index("ingest_items_terminal_idx").on(t.terminalState),
@@ -752,6 +775,18 @@ export const jobRuns = pgTable(
   {
     id: uuid("id").primaryKey(),
     bossJobId: text("boss_job_id"),
+    definitionVersion: integer("definition_version").notNull().default(1),
+    operationKey: text("operation_key"),
+    singletonKey: text("singleton_key"),
+    correlationId: uuid("correlation_id").notNull().defaultRandom(),
+    resource: text("resource").notNull().default("general"),
+    priority: text("priority").notNull().default("bulk"),
+    attemptCount: integer("attempt_count").notNull().default(0),
+    executionId: uuid("execution_id"),
+    leaseUntil: timestamp("lease_until", { withTimezone: true }),
+    cancelRequestedAt: timestamp("cancel_requested_at", { withTimezone: true }),
+    eligibleAt: timestamp("eligible_at", { withTimezone: true }).notNull().defaultNow(),
+    outcome: text("outcome"),
     type: text("type").notNull(),
     taskKey: text("task_key").notNull(),
     status: jobStatusEnum("status").notNull().default("queued"),
@@ -769,13 +804,29 @@ export const jobRuns = pgTable(
     completedAt: timestamp("completed_at", { withTimezone: true }),
   },
   (t) => [
+    uniqueIndex("job_operation_key").on(t.type, t.operationKey),
+    uniqueIndex("job_active_singleton").on(t.type, t.singletonKey).where(sql`${t.status} IN ('queued','running')`),
+    index("job_dispatch_ready").on(t.eligibleAt, t.createdAt).where(sql`${t.status} = 'queued'`),
+    index("job_running_lease").on(t.leaseUntil).where(sql`${t.status} = 'running'`),
     index("job_runs_type_task_key_created_idx").on(
       t.type,
       t.taskKey,
       t.createdAt,
     ),
+    index('job_ingestion_window').on(t.status,t.correlationId).where(sql`${t.type}='ingest.process' AND ${t.status} IN ('queued','running')`),
   ],
 );
+
+export const jobExecutionAttempts = pgTable("job_execution_attempts", {
+  id: uuid("id").primaryKey(),
+  runId: uuid("run_id").notNull().references(() => jobRuns.id, { onDelete: "cascade" }),
+  workerId: uuid("worker_id").notNull(),
+  startedAt: timestamp("started_at", { withTimezone: true }).notNull().defaultNow(),
+  finishedAt: timestamp("finished_at", { withTimezone: true }),
+  outcome: text("outcome"),
+  reason: text("reason"),
+}, t => [index("job_execution_history").on(t.runId, t.startedAt),
+  index("job_attempt_retention").on(t.finishedAt).where(sql`${t.outcome}='success'`)]);
 
 export const downloads = pgTable("downloads", {
   id: uuid("id").primaryKey(),
@@ -4252,3 +4303,81 @@ export const challengeInvites = pgTable(
     ),
   ],
 );
+
+export const ingestionGroups = pgTable("ingestion_groups", {
+  id: uuid("id").primaryKey(),
+  batchId: uuid("batch_id").notNull().references(() => ingestionBatches.id),
+  kind: text("kind").notNull(),
+});
+export const ingestionGroupMembers = pgTable("ingestion_group_members", {
+  groupId: uuid("group_id").notNull().references(() => ingestionGroups.id, { onDelete: "cascade" }),
+  itemId: uuid("item_id").notNull().references(() => ingestItems.id, { onDelete: "cascade" }),
+  position: integer("position").notNull(),
+}, t => [primaryKey({columns:[t.groupId,t.itemId]}),
+  uniqueIndex("ingestion_group_position").on(t.groupId,t.position),
+  index("ingestion_member_item").on(t.itemId),
+  check("ingestion_group_members_position_check", sql`${t.position}>=0`)]);
+export const ingestionStageAttempts = pgTable("ingestion_stage_attempts", {
+  id: uuid("id").primaryKey(),
+  itemId: uuid("item_id").notNull().references(() => ingestItems.id, { onDelete: "cascade" }),
+  operationKey: text("operation_key").notNull(),
+  stage: text("stage").notNull(),
+  implementation: text("implementation").notNull(),
+  implementationVersion: text("implementation_version").notNull(),
+  contractVersion: text("contract_version").notNull(),
+  configurationVersion: text("configuration_version").notNull(),
+  runId: uuid("run_id").references(() => jobRuns.id),
+  executionId: uuid("execution_id").references(() => jobExecutionAttempts.id),
+  outcome: text("outcome").notNull().default("running"),
+  checkpoint: jsonb("checkpoint").$type<Record<string, unknown>>(),
+  reason: text("reason"),
+  startedAt: timestamp("started_at", { withTimezone: true }).notNull().defaultNow(),
+  finishedAt: timestamp("finished_at", { withTimezone: true }),
+}, t => [uniqueIndex("ingestion_attempt_execution").on(t.itemId,t.operationKey,t.executionId),
+  uniqueIndex("ingestion_active_operation").on(t.itemId,t.operationKey).where(sql`${t.outcome}='running'`),
+  index("ingestion_attempt_history").on(t.itemId,t.startedAt,t.id),
+  check("ingestion_stage_attempts_outcome_check", sql`${t.outcome} IN ('running','completed','skipped','blocked','needs-review','failed','cancelled')`)]);
+export const ingestionArtifacts = pgTable("ingestion_artifacts", {
+  id: uuid("id").primaryKey(),
+  itemId: uuid("item_id").notNull().references(() => ingestItems.id, { onDelete: "cascade" }),
+  artifactKey: text("artifact_key").notNull(),
+  owner: text("owner").notNull(),
+  lifecycle: text("lifecycle").notNull(),
+  storageId: uuid("storage_id").notNull().references(() => storageLocations.id),
+  relativePath: text("relative_path").notNull(),
+  checksum: text("checksum"),
+  size: bigint("size", {mode:"number"}),
+  evidence: jsonb("evidence").$type<Record<string, unknown>>().notNull(),
+  producerAttemptId: uuid("producer_attempt_id").references(() => ingestionStageAttempts.id),
+}, t => [uniqueIndex("ingestion_artifact_key").on(t.itemId,t.artifactKey),
+  index("ingestion_artifact_cleanup_idx").on(t.itemId,t.owner,t.lifecycle),
+  check("ingestion_artifacts_owner_check", sql`${t.owner} IN ('source','temporary','managed','external')`),
+  check("ingestion_artifacts_lifecycle_check", sql`${t.lifecycle} IN ('observed','prepared','verified','retained','retired')`),
+  check("ingestion_artifacts_size_check", sql`${t.size}>=0`)]);
+export const ingestionTransferIntents = pgTable("ingestion_transfer_intents", {
+  itemId: uuid("item_id").primaryKey().references(() => ingestItems.id, {onDelete:"cascade"}),
+  cleanupState: text("cleanup_state").notNull().default("pending"),
+  retirementState: text("retirement_state").notNull().default("retained"),
+  retirementPath: text("retirement_path"),
+  cleanupReason: text("cleanup_reason"),
+  sourceArtifactId: uuid("source_artifact_id").notNull().references(() => ingestionArtifacts.id),
+  destinationStorageId: uuid("destination_storage_id").notNull().references(() => storageLocations.id),
+  destinationPath: text("destination_path").notNull(),
+  temporaryPath: text("temporary_path").notNull(),
+  state: text("state").notNull(),
+  evidence: jsonb("evidence").$type<Record<string, unknown>>().notNull().default({}),
+}, t => [
+  check("ingestion_transfer_intents_cleanup_state_check",sql`${t.cleanupState} IN ('pending','completed','review')`),
+  check("ingestion_transfer_intents_retirement_state_check",sql`${t.retirementState} IN ('retained','pending','quarantined','retired','review')`),
+  index("ingestion_cleanup_pending").on(t.cleanupState,t.retirementState).where(sql`${t.cleanupState}<>'completed' OR ${t.retirementState} IN ('pending','quarantined')`),
+  uniqueIndex("ingestion_destination_reservation").on(t.destinationStorageId,t.destinationPath),
+  check("ingestion_transfer_intents_state_check", sql`${t.state} IN ('reserved','prepared','verified','finalized','registered','cleanup-pending','settled')`)]);
+export const ingestionPublicationIntents = pgTable("ingestion_publication_intents", {
+  itemId: uuid("item_id").primaryKey().references(() => ingestItems.id, {onDelete:"cascade"}),
+  artifactId: uuid("artifact_id").notNull().references(() => ingestionArtifacts.id),
+  state: text("state").notNull(),
+  workType: text("work_type"),
+  workId: text("work_id"),
+  indexingRunId: uuid("indexing_run_id").references(() => jobRuns.id),
+  createdAt: timestamp("created_at", {withTimezone:true}).notNull().defaultNow(),
+}, t => [check("ingestion_publication_intents_state_check", sql`${t.state} IN ('pending','committed','indexed')`)]);

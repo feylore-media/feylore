@@ -1,5 +1,6 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { randomBytes } from "node:crypto";
+import { createHash, randomBytes } from "node:crypto";
+import { readMigrationFiles } from "drizzle-orm/migrator";
 import pg from "pg";
 import { createPool } from "../src/server/db/client.js";
 import { applyStartupMigrations } from "../src/server/db/startup-migrations.js";
@@ -62,6 +63,36 @@ describe.skipIf(!databaseUrl)("startup migrations", () => {
       expect(finished).toBe(true);
     } finally {
       blocker.release();
+    }
+  });
+
+  it("accepts equivalent migration line endings without accepting changed SQL", async () => {
+    const migration = readMigrationFiles({ migrationsFolder: "./drizzle" }).at(
+      -1,
+    )!;
+    const sql = migration.sql
+      .join("--> statement-breakpoint")
+      .replace(/\r\n/g, "\n");
+    const hash = (value: string) =>
+      createHash("sha256").update(value).digest("hex");
+    try {
+      await pool.query(
+        "UPDATE drizzle.__drizzle_migrations SET hash = $1 WHERE created_at = $2",
+        [hash(sql.replace(/\n/g, "\r\n")), migration.folderMillis],
+      );
+      await expect(applyStartupMigrations(pool)).resolves.toBeUndefined();
+      await pool.query(
+        "UPDATE drizzle.__drizzle_migrations SET hash = $1 WHERE created_at = $2",
+        [hash(`${sql}\n-- changed`), migration.folderMillis],
+      );
+      await expect(applyStartupMigrations(pool)).rejects.toThrow(
+        /incompatible/,
+      );
+    } finally {
+      await pool.query(
+        "UPDATE drizzle.__drizzle_migrations SET hash = $1 WHERE created_at = $2",
+        [migration.hash, migration.folderMillis],
+      );
     }
   });
 

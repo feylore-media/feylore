@@ -15,8 +15,61 @@ import {
 } from "../modules/ingest/item-service.js";
 import { generateId } from "../security/crypto.js";
 import { NotFoundError, AppError } from "../../shared/errors.js";
+import { IngestionStateService } from "../modules/ingest/state-service.js";
 
-export async function registerIngestRoutes(app: FastifyInstance, ctx: AppContext) {
+export async function registerIngestRoutes(
+  app: FastifyInstance,
+  ctx: AppContext,
+) {
+  app.get("/api/v1/ingest/batches/:id", async (request) => {
+    const user = requireAuth(request);
+    ctx.authz.require(user, PERMISSIONS.INGEST_READ);
+    const { id } = z.object({ id: z.string().uuid() }).parse(request.params);
+    const { cursor } = z
+      .object({ cursor: z.string().uuid().optional() })
+      .parse(request.query);
+    const data = await new IngestionStateService(ctx.db).readBatch(
+      id,
+      cursor ?? null,
+    );
+    if (
+      !data.batch ||
+      (data.batch.owner_id !== user.id &&
+        !ctx.authz.can(user, PERMISSIONS.SYSTEM_SETTINGS_WRITE))
+    )
+      throw new NotFoundError("Batch not found");
+    return { data };
+  });
+  app.post("/api/v1/ingest/batches/:id/control", async (request) => {
+    const user = requireAuth(request);
+    ctx.authz.require(user, PERMISSIONS.INGEST_RETRY);
+    const { id } = z.object({ id: z.string().uuid() }).parse(request.params);
+    const { state } = z
+      .object({ state: z.enum(["active", "paused", "cancelled"]) })
+      .parse(request.body);
+    const service = new IngestionStateService(ctx.db),
+      batch = await service.readBatch(id);
+    if (
+      !batch.batch ||
+      (batch.batch.owner_id !== user.id &&
+        !ctx.authz.can(user, PERMISSIONS.SYSTEM_SETTINGS_WRITE))
+    )
+      throw new NotFoundError("Batch not found");
+    await service.controlBatch(id, state);
+    return { data: await service.readBatch(id) };
+  });
+  app.post("/api/v1/ingest/control", async (request) => {
+    const user = requireAuth(request);
+    ctx.authz.require(user, PERMISSIONS.SYSTEM_SETTINGS_WRITE);
+    const { paused } = z.object({ paused: z.boolean() }).parse(request.body);
+    await new IngestionStateService(ctx.db).pauseIngestion(paused);
+    return { data: { paused } };
+  });
+  app.get("/api/v1/ingest/capabilities", async (request) => {
+    const user = requireAuth(request);
+    ctx.authz.require(user, PERMISSIONS.SYSTEM_SETTINGS_READ);
+    return { data: ctx.ingest.capabilities.list() };
+  });
   app.get("/api/v1/ingest/upload-limits", async () => ({
     data: ctx.ingest.getUploadLimits(),
   }));
@@ -63,13 +116,20 @@ export async function registerIngestRoutes(app: FastifyInstance, ctx: AppContext
     ctx.authz.require(user, PERMISSIONS.INGEST_WRITE);
 
     const limits = ctx.ingest.getUploadLimits();
-    const parts = request.parts();
+    const parts = request.parts({
+      limits: {
+        files: limits.maxUploadFiles,
+        fileSize: limits.maxUploadBytes,
+        fields: 0,
+        parts: limits.maxUploadFiles,
+      },
+    });
     const uploadId = generateId();
     const itemIds: string[] = [];
     let fileCount = 0;
 
     await ctx.files.loadStorageLocations();
-    const storageLocationId = await ctx.files.getManagedStorageLocationId();
+    const storageLocationId = await ctx.ingest.getUploadStorageLocationId();
     if (!storageLocationId) {
       throw new AppError(
         "STORAGE_NOT_CONFIGURED",
@@ -78,45 +138,68 @@ export async function registerIngestRoutes(app: FastifyInstance, ctx: AppContext
       );
     }
 
-    for await (const part of parts) {
-      if (part.type !== "file") continue;
-      fileCount++;
-      if (fileCount > limits.maxUploadFiles) {
-        throw new Error(`Upload exceeds maximum of ${limits.maxUploadFiles} files`);
-      }
-
-      const chunks: Buffer[] = [];
-      let size = 0;
-      for await (const chunk of part.file) {
-        size += chunk.length;
-        if (size > limits.maxUploadBytes) {
-          throw new Error("Upload exceeds maximum file size for browser upload");
+    try {
+      for await (const part of parts) {
+        if (part.type !== "file") continue;
+        fileCount++;
+        if (fileCount > limits.maxUploadFiles) {
+          throw new AppError(
+            "VALIDATION_ERROR",
+            `Upload exceeds maximum of ${limits.maxUploadFiles} files`,
+            400,
+          );
         }
-        chunks.push(chunk);
+
+        const stored = await ctx.ingest.storeUploadFile({
+          uploadId,
+          filename: part.filename,
+          stream: part.file,
+          storageLocationId,
+        });
+
+        const result = await ctx.ingest.reconcileUpload({
+          uploadId,
+          storageLocationId,
+          relativePath: stored.relativePath,
+          originalFilename: stored.safeName,
+          size: stored.size,
+          checksum: stored.checksum,
+          userId: user.id,
+        });
+        itemIds.push(result.item.id);
       }
-
-      const data = Buffer.concat(chunks);
-      const stored = await ctx.ingest.storeUploadFile({
-        uploadId,
-        filename: part.filename,
-        data,
-        storageLocationId,
-      });
-
-      const result = await ctx.ingest.reconcileUpload({
-        uploadId,
-        storageLocationId,
-        relativePath: stored.relativePath,
-        originalFilename: stored.safeName,
-        size: stored.size,
-        checksum: stored.checksum,
-        userId: user.id,
-      });
-      itemIds.push(result.item.id);
+    } catch (error) {
+      const code = (error as { code?: string }).code ?? "";
+      if (
+        [
+          "FST_FILES_LIMIT",
+          "FST_PARTS_LIMIT",
+          "FST_FIELDS_LIMIT",
+          "FST_REQ_FILE_TOO_LARGE",
+        ].includes(code)
+      )
+        throw new AppError(
+          "UPLOAD_LIMIT_EXCEEDED",
+          `Upload permits at most ${limits.maxUploadFiles} files of ${limits.maxUploadBytes} bytes each`,
+          413,
+        );
+      if (code === "ERR_STREAM_PREMATURE_CLOSE" || code === "ABORT_ERR")
+        throw new AppError(
+          "UPLOAD_INCOMPLETE",
+          `Upload was interrupted or exceeded the limit of ${limits.maxUploadFiles} files of ${limits.maxUploadBytes} bytes each`,
+          400,
+        );
+      throw error;
+    } finally {
+      await new IngestionStateService(ctx.db).closeBatch(uploadId);
     }
 
     if (fileCount === 0) {
-      throw new AppError("VALIDATION_ERROR", "No files received in upload", 400);
+      throw new AppError(
+        "VALIDATION_ERROR",
+        "No files received in upload",
+        400,
+      );
     }
 
     reply.status(202);
@@ -133,6 +216,7 @@ export async function registerIngestRoutes(app: FastifyInstance, ctx: AppContext
   app.post("/api/v1/ingest/roots", async (request, reply) => {
     const user = requireAuth(request);
     ctx.authz.require(user, PERMISSIONS.INGEST_WRITE);
+    ctx.authz.require(user, PERMISSIONS.SYSTEM_SETTINGS_WRITE);
     const body = createIngestRootSchema.parse(request.body);
     let defaultLibraryId = body.defaultLibraryId;
     if (!defaultLibraryId) {
@@ -142,6 +226,7 @@ export async function registerIngestRoutes(app: FastifyInstance, ctx: AppContext
     const id = await ctx.ingest.createRoot({
       ...body,
       defaultLibraryId,
+      ownerUserId: body.ownerUserId ?? user.id,
     });
     reply.status(201);
     return { data: { id } };
@@ -150,6 +235,7 @@ export async function registerIngestRoutes(app: FastifyInstance, ctx: AppContext
   app.patch("/api/v1/ingest/roots/:id", async (request) => {
     const user = requireAuth(request);
     ctx.authz.require(user, PERMISSIONS.INGEST_WRITE);
+    ctx.authz.require(user, PERMISSIONS.SYSTEM_SETTINGS_WRITE);
     const { id } = z.object({ id: z.string().uuid() }).parse(request.params);
     const body = updateIngestRootSchema.parse(request.body);
     await ctx.ingest.updateRoot(id, body);

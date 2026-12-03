@@ -1,0 +1,76 @@
+import { AsyncLocalStorage } from "node:async_hooks";
+import type pg from "pg";
+import type { Outcome } from "../modules/jobs/registry.js";
+
+export interface Execution {
+  runId: string;
+  attemptId: string;
+  correlationId: string;
+  controller: AbortController;
+  outcome?: Outcome;
+}
+export const executionScope = new AsyncLocalStorage<Execution>();
+
+async function assertOwner(client: pg.PoolClient, execution: Execution) {
+  const check = await client.query(
+    `SELECT 1 FROM job_runs WHERE id=$1 AND execution_id=$2 AND status='running'
+     AND cancel_requested_at IS NULL AND lease_until > clock_timestamp() FOR SHARE`,
+    [execution.runId, execution.attemptId]);
+  if (!check.rowCount) {
+    execution.controller.abort();
+    throw new Error("Execution ownership lost");
+  }
+}
+
+// Existing domain services use both single statements and explicit Drizzle transactions.
+// Hold a shared ownership lock through each commit, without holding it over filesystem or network I/O.
+export function executionAwarePool(pool: pg.Pool): pg.Pool {
+  return new Proxy(pool, {
+    get(target, key) {
+      const execution = executionScope.getStore();
+      if (execution && key === "query") {
+        return async (query: pg.QueryConfig | string, values?: unknown[]) => {
+          const client = await target.connect();
+          try {
+            await client.query("BEGIN");
+            await assertOwner(client, execution);
+            const result = await client.query(query, values);
+            await assertOwner(client, execution);
+            await client.query("COMMIT");
+            return result;
+          } catch (error) {
+            await client.query("ROLLBACK");
+            throw error;
+          } finally { client.release(); }
+        };
+      }
+      if (execution && key === "connect") {
+        return async () => {
+          const client = await target.connect();
+          return new Proxy(client, {
+            get(connection, method) {
+              if (method === "query") return async (query: pg.QueryConfig | string, values?: unknown[]) => {
+                const statement = (typeof query === "string" ? query : query.text).trim().toUpperCase();
+                if (statement === "COMMIT") await assertOwner(connection, execution);
+                const result = await connection.query(query, values);
+                if (statement.startsWith("BEGIN")) {
+                  try { await assertOwner(connection, execution); }
+                  catch (error) {
+                    await connection.query("ROLLBACK");
+                    connection.release();
+                    throw error;
+                  }
+                }
+                return result;
+              };
+              const value = Reflect.get(connection, method);
+              return typeof value === "function" ? value.bind(connection) : value;
+            },
+          });
+        };
+      }
+      const value = Reflect.get(target, key);
+      return typeof value === "function" ? value.bind(target) : value;
+    },
+  });
+}

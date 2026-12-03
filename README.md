@@ -1,14 +1,5 @@
 # Feylore
 
-Self-hosted personal library and media application.
-
-## Documentation
-
-- [Agent guidelines](./agents.md) (AGENTS.md)
-- [V1 Scope](./docs/V1-SCOPE.md)
-- [Architecture](./docs/ARCHITECTURE.md)
-- [Development](./docs/DEVELOPMENT.md)
-
 ## Quick start
 
 ```bash

@@ -13,11 +13,7 @@ import {
   usePlayback,
 } from "../../../playback/context/PlaybackContext";
 import { useDownloads } from "../../../downloads/useDownloads";
-import {
-  tvEpisodePath,
-  tvSeasonPath,
-  tvShowPath,
-} from "../../../routes/paths";
+import { tvEpisodePath, tvSeasonPath, tvShowPath } from "../../../routes/paths";
 import styles from "../../../components/tv/tv.module.css";
 
 function formatRuntime(seconds: number | null | undefined): string | null {
@@ -71,7 +67,11 @@ async function playEpisodeWithQueue(
 export function TvEpisodePage() {
   const { t } = useTranslation("tv");
   const { t: td } = useTranslation("downloads");
-  const { slug, season: seasonParam, episode: episodeParam } = useParams<{
+  const {
+    slug,
+    season: seasonParam,
+    episode: episodeParam,
+  } = useParams<{
     slug: string;
     season: string;
     episode: string;
@@ -113,7 +113,8 @@ export function TvEpisodePage() {
   const isThisEpisodePlaying = useMemo(
     () =>
       isThisEpisodeActive &&
-      (playbackState.status === "playing" || playbackState.status === "loading"),
+      (playbackState.status === "playing" ||
+        playbackState.status === "loading"),
     [isThisEpisodeActive, playbackState.status],
   );
 
@@ -131,8 +132,7 @@ export function TvEpisodePage() {
 
     if (
       isThisEpisodeActive &&
-      (playbackState.status === "playing" ||
-        playbackState.status === "loading")
+      (playbackState.status === "playing" || playbackState.status === "loading")
     ) {
       pause();
       return;
@@ -206,9 +206,7 @@ export function TvEpisodePage() {
   const progress = episode.userState.progress;
   const progressPct =
     progress?.durationSeconds && progress.positionSeconds > 0
-      ? Math.round(
-          (progress.positionSeconds / progress.durationSeconds) * 100,
-        )
+      ? Math.round((progress.positionSeconds / progress.durationSeconds) * 100)
       : null;
   const hasProgress = progressPct != null && progressPct > 0;
   const runtime = formatRuntime(episode.runtimeSeconds);
@@ -257,8 +255,8 @@ export function TvEpisodePage() {
             </p>
           )}
           {progressPct != null && (
-            <p className={styles.detailMeta}>
-              {t("progressPercent", { percent: progressPct })}
+            <div className={styles.detailMeta}>
+              <span>{t("progressPercent", { percent: progressPct })}</span>
               <div
                 className={styles.progressBar}
                 style={{ marginTop: "var(--space-2)", position: "static" }}
@@ -268,7 +266,7 @@ export function TvEpisodePage() {
                   style={{ width: `${progressPct}%` }}
                 />
               </div>
-            </p>
+            </div>
           )}
           <div className={styles.detailActions}>
             {primaryRepresentationId && (
@@ -317,11 +315,7 @@ export function TvEpisodePage() {
       {nextEp && (
         <section className={styles.detailSection}>
           <Link
-            to={tvEpisodePath(
-              slug,
-              nextEp.seasonNumber,
-              nextEp.episodeNumber,
-            )}
+            to={tvEpisodePath(slug, nextEp.seasonNumber, nextEp.episodeNumber)}
             className={styles.cardMeta}
           >
             {t("nextEpisode", {

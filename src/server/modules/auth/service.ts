@@ -16,6 +16,7 @@ import type { AuthorizationService } from "../authorization/service.js";
 import type { DeviceService } from "../downloads/service.js";
 import { ROLE_NAMES } from "../../../shared/permissions.js";
 import { bootstrapRbac } from "../../db/bootstrap.js";
+import { initializeDemoData } from "../../db/demo-seed.js";
 
 const SESSION_COOKIE = "feylore_session";
 const SESSION_DAYS = 30;
@@ -26,6 +27,7 @@ export class AuthService {
     private readonly sessionSecret: string,
     private readonly authz: AuthorizationService,
     private readonly devices: DeviceService,
+    private readonly seedMode: "none" | "demo" = "none",
   ) {}
 
   async userCount(): Promise<number> {
@@ -67,6 +69,8 @@ export class AuthService {
         .insert(schema.userRoles)
         .values({ userId, roleId: adminRole.id });
     }
+
+    if (this.seedMode === "demo") await initializeDemoData(this.db, userId);
 
     return this.createSession(userId);
   }
@@ -222,10 +226,7 @@ export class AuthService {
         expiresAt: schema.sessions.expiresAt,
       })
       .from(schema.sessions)
-      .leftJoin(
-        schema.devices,
-        eq(schema.sessions.deviceId, schema.devices.id),
-      )
+      .leftJoin(schema.devices, eq(schema.sessions.deviceId, schema.devices.id))
       .where(
         and(
           eq(schema.sessions.userId, userId),

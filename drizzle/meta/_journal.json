@@ -393,6 +393,41 @@
       "when": 1790016000000,
       "tag": "0056_user_stat_facts",
       "breakpoints": true
+    },
+    {
+      "idx": 57,
+      "version": "7",
+      "when": 1790016000001,
+      "tag": "0057_job_execution",
+      "breakpoints": true
+    },
+    {
+      "idx": 58,
+      "version": "7",
+      "when": 1790016000002,
+      "tag": "0058_ingestion_state",
+      "breakpoints": true
+    },
+    {
+      "idx": 59,
+      "version": "7",
+      "when": 1790016000003,
+      "tag": "0059_ingestion_cleanup",
+      "breakpoints": true
+    },
+    {
+      "idx": 60,
+      "version": "7",
+      "when": 1790016000004,
+      "tag": "0060_ingestion_intake",
+      "breakpoints": true
+    },
+    {
+      "idx": 61,
+      "version": "7",
+      "when": 1790016000005,
+      "tag": "0061_ingestion_dispatch",
+      "breakpoints": true
     }
   ]
 }

@@ -9,15 +9,13 @@ import { useMovieDetail } from "../../../hooks/movies/useMovieDetail";
 import { MovieCover } from "../../../components/movies/MovieCover";
 import { Button } from "../../../components/primitives";
 import { ErrorState, LoadingState } from "../../../components/states";
+import { WorkIdentity } from "../../../components/work-detail/WorkIdentity";
 import {
   isActivePlaybackSubject,
   usePlayback,
 } from "../../../playback/context/PlaybackContext";
 import { useDownloads } from "../../../downloads/useDownloads";
-import {
-  movieCollectionPath,
-  moviePersonPath,
-} from "../../../routes/paths";
+import { movieCollectionPath, moviePersonPath } from "../../../routes/paths";
 import styles from "../../../components/movies/movies.module.css";
 
 function formatRuntime(seconds: number | null | undefined): string | null {
@@ -28,9 +26,7 @@ function formatRuntime(seconds: number | null | undefined): string | null {
   return `${m}m`;
 }
 
-function selectPrimaryRepresentationId(
-  movie: MovieDetail,
-): string | null {
+function selectPrimaryRepresentationId(movie: MovieDetail): string | null {
   const progressRepId = movie.userState.progressRepresentationId;
   if (
     progressRepId &&
@@ -74,16 +70,15 @@ export function MovieDetailPage() {
 
   const isThisMovieActive = useMemo(
     () =>
-      movie
-        ? isActivePlaybackSubject(playbackState, "movie", movie.id)
-        : false,
+      movie ? isActivePlaybackSubject(playbackState, "movie", movie.id) : false,
     [movie, playbackState],
   );
 
   const isThisMoviePlaying = useMemo(
     () =>
       isThisMovieActive &&
-      (playbackState.status === "playing" || playbackState.status === "loading"),
+      (playbackState.status === "playing" ||
+        playbackState.status === "loading"),
     [isThisMovieActive, playbackState.status],
   );
 
@@ -101,8 +96,7 @@ export function MovieDetailPage() {
 
     if (
       isThisMovieActive &&
-      (playbackState.status === "playing" ||
-        playbackState.status === "loading")
+      (playbackState.status === "playing" || playbackState.status === "loading")
     ) {
       pause();
       return;
@@ -143,9 +137,7 @@ export function MovieDetailPage() {
 
   if (loading) return <LoadingState />;
   if (error || !movie || !slug) {
-    return (
-      <ErrorState message={error ?? t("movieNotFound")} />
-    );
+    return <ErrorState message={error ?? t("movieNotFound")} />;
   }
 
   async function toggleFavorite() {
@@ -213,9 +205,7 @@ export function MovieDetailPage() {
   const progress = movie.userState.progress;
   const progressPct =
     progress?.durationSeconds && progress.positionSeconds > 0
-      ? Math.round(
-          (progress.positionSeconds / progress.durationSeconds) * 100,
-        )
+      ? Math.round((progress.positionSeconds / progress.durationSeconds) * 100)
       : null;
   const hasProgress = progressPct != null && progressPct > 0;
   const runtime = formatRuntime(movie.runtimeSeconds);
@@ -242,88 +232,90 @@ export function MovieDetailPage() {
         </div>
       )}
 
-      <div className={styles.detailHero}>
-        <div className={styles.detailHeroCover}>
+      <WorkIdentity
+        className={styles.detailHero}
+        artworkClassName={styles.detailHeroCover}
+        bodyClassName={styles.detailInfo}
+        artwork={
           <MovieCover coverFileId={movie.coverFileId} title={movie.title} />
-        </div>
-        <div className={styles.detailInfo}>
-          <h1 className={styles.detailTitle}>{movie.title}</h1>
-          {movie.subtitle && (
-            <p className={styles.detailSubtitle}>{movie.subtitle}</p>
-          )}
-          {directors.length > 0 && (
-            <p className={styles.detailMeta}>
-              {directors.map((d, i) => (
-                <span key={d.id}>
-                  {i > 0 ? ", " : ""}
-                  <Link to={moviePersonPath(d.personSlug)}>{d.name}</Link>
-                </span>
-              ))}
-            </p>
-          )}
-          {movie.releaseDate && (
-            <p className={styles.detailMeta}>
-              {t("releaseDate", { date: movie.releaseDate })}
-            </p>
-          )}
-          {runtime && (
-            <p className={styles.detailMeta}>
-              {t("runtime")}: {runtime}
-            </p>
-          )}
-          {movie.contentRating && (
-            <p className={styles.detailMeta}>
-              {t("contentRating")}: {movie.contentRating}
-            </p>
-          )}
-          {movie.studio && (
-            <p className={styles.detailMeta}>
-              {t("studio")}: {movie.studio}
-            </p>
-          )}
-          {movie.genres.length > 0 && (
-            <p className={styles.detailMeta}>{movie.genres.join(", ")}</p>
-          )}
-          {progressPct != null && (
-            <p className={styles.detailMeta}>
-              {t("progressPercent", { percent: progressPct })}
+        }
+      >
+        <h1 className={styles.detailTitle}>{movie.title}</h1>
+        {movie.subtitle && (
+          <p className={styles.detailSubtitle}>{movie.subtitle}</p>
+        )}
+        {directors.length > 0 && (
+          <p className={styles.detailMeta}>
+            {directors.map((d, i) => (
+              <span key={d.id}>
+                {i > 0 ? ", " : ""}
+                <Link to={moviePersonPath(d.personSlug)}>{d.name}</Link>
+              </span>
+            ))}
+          </p>
+        )}
+        {movie.releaseDate && (
+          <p className={styles.detailMeta}>
+            {t("releaseDate", { date: movie.releaseDate })}
+          </p>
+        )}
+        {runtime && (
+          <p className={styles.detailMeta}>
+            {t("runtime")}: {runtime}
+          </p>
+        )}
+        {movie.contentRating && (
+          <p className={styles.detailMeta}>
+            {t("contentRating")}: {movie.contentRating}
+          </p>
+        )}
+        {movie.studio && (
+          <p className={styles.detailMeta}>
+            {t("studio")}: {movie.studio}
+          </p>
+        )}
+        {movie.genres.length > 0 && (
+          <p className={styles.detailMeta}>{movie.genres.join(", ")}</p>
+        )}
+        {progressPct != null && (
+          <div className={styles.detailMeta}>
+            <span>{t("progressPercent", { percent: progressPct })}</span>
+            <div
+              className={styles.progressBar}
+              style={{ marginTop: "var(--space-2)", position: "static" }}
+            >
               <div
-                className={styles.progressBar}
-                style={{ marginTop: "var(--space-2)", position: "static" }}
-              >
-                <div
-                  className={styles.progressFill}
-                  style={{ width: `${progressPct}%` }}
-                />
-              </div>
-            </p>
-          )}
-          <div className={styles.detailActions}>
-            {primaryRepresentationId && (
-              <Button
-                variant="primary"
-                type="button"
-                disabled={startingPlayback}
-                onClick={() => void handlePlay()}
-              >
-                {startingPlayback ? t("loading") : playButtonLabel()}
-              </Button>
-            )}
-            {primaryFileId && (
-              <Button
-                type="button"
-                onClick={() => void handleDownload()}
-                disabled={downloadDisabled}
-              >
-                {renderDownloadLabel()}
-              </Button>
-            )}
-            <Button type="button" onClick={() => void toggleFavorite()}>
-              {movie.userState.favorite ? t("unfavorite") : t("favorite")}
-            </Button>
+                className={styles.progressFill}
+                style={{ width: `${progressPct}%` }}
+              />
+            </div>
           </div>
+        )}
+        <div className={styles.detailActions}>
+          {primaryRepresentationId && (
+            <Button
+              variant="primary"
+              type="button"
+              disabled={startingPlayback}
+              onClick={() => void handlePlay()}
+            >
+              {startingPlayback ? t("loading") : playButtonLabel()}
+            </Button>
+          )}
+          {primaryFileId && (
+            <Button
+              type="button"
+              onClick={() => void handleDownload()}
+              disabled={downloadDisabled}
+            >
+              {renderDownloadLabel()}
+            </Button>
+          )}
+          <Button type="button" onClick={() => void toggleFavorite()}>
+            {movie.userState.favorite ? t("unfavorite") : t("favorite")}
+          </Button>
         </div>
-      </div>
+      </WorkIdentity>
 
       {movie.description ? (
         <section className={styles.detailSection}>
@@ -371,7 +363,9 @@ export function MovieDetailPage() {
           <ul className={styles.creditList}>
             {movie.credits.map((credit) => (
               <li key={credit.id} className={styles.creditRow}>
-                <Link to={moviePersonPath(credit.personSlug)}>{credit.name}</Link>
+                <Link to={moviePersonPath(credit.personSlug)}>
+                  {credit.name}
+                </Link>
                 <span className={styles.creditRole}>
                   {" "}
                   — {credit.role}

@@ -176,6 +176,13 @@ export class MetadataPersistenceSyncService {
       for (const link of links) {
         const file = await this.files.getFile(link.fileId);
         if (inferFormatFromPath(file.relativePath) !== "epub") continue;
+        // During containment a representation may still point at its intake source.
+        const retainedSource = await this.db.query.ingestItems.findFirst({
+          columns: { id: true },
+          where: and(eq(schema.ingestItems.sourceStorageLocationId, file.storageLocationId),
+            eq(schema.ingestItems.sourcePath, file.relativePath)),
+        });
+        if (retainedSource) continue;
         results.push({
           fileId: file.id,
           relativePath: file.relativePath,

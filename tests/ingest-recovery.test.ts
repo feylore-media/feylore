@@ -23,7 +23,7 @@ describe.skipIf(!ingestDbAvailable)("Ingest worker recovery", () => {
     await destroyIngestTestContext(testCtx);
   });
 
-  it("requeues incomplete items on worker recovery", async () => {
+  it("preserves in-flight state during dispatch reconciliation", async () => {
     const ingestLoc = await testCtx.ctx.db.query.storageLocations.findFirst({
       where: eq(schema.storageLocations.id, testCtx.ingestStorageId),
     });
@@ -49,10 +49,10 @@ describe.skipIf(!ingestDbAvailable)("Ingest worker recovery", () => {
     const enqueue = vi.fn(async (_id: string) => {});
     await recoverIncompleteIngestItems(testCtx.ctx.ingest.items, enqueue);
 
-    expect(enqueue).toHaveBeenCalledWith(result.item.id);
+    expect(enqueue).not.toHaveBeenCalledWith(result.item.id);
 
     const item = await testCtx.ctx.ingest.items.getById(result.item.id);
-    expect(item?.status).toBe("queued");
-    expect(item?.stageLog?.some((e) => e.stage === "recovery")).toBe(true);
+    expect(item?.status).toBe("analyzing");
+    expect(item?.claimedByWorker).toBe("stale");
   });
 });

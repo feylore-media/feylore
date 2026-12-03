@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useArtworkFailure } from "../ui/useArtworkFailure";
 import styles from "./music.module.css";
 
 export interface AlbumCoverProps {
@@ -20,7 +20,7 @@ export function AlbumCover({
   size = "default",
   className,
 }: AlbumCoverProps) {
-  const [imgError, setImgError] = useState(false);
+  const { failed: imgError, onError } = useArtworkFailure(coverFileId);
   const wrapClass = [
     styles.coverWrap,
     size === "small" ? styles.coverWrapSmall : "",
@@ -37,7 +37,7 @@ export function AlbumCover({
           alt={title}
           className={styles.coverImg}
           loading="lazy"
-          onError={() => setImgError(true)}
+          onError={onError}
         />
       </div>
     );

@@ -1,4 +1,4 @@
-import { and, desc, eq, inArray, isNull, lt, or, sql } from "drizzle-orm";
+import { and, desc, eq, isNull, lt, sql } from "drizzle-orm";
 import type { Database } from "../../db/client.js";
 import * as schema from "../../db/schema.js";
 import { generateId } from "../../security/crypto.js";
@@ -9,12 +9,10 @@ import type {
   IngestTerminalState,
 } from "../../../shared/ingest.js";
 import type { IngestStageLogEntry } from "../../db/schema.js";
-import type { AppConfig } from "../../config.js";
 
 export class IngestItemService {
   constructor(
     private readonly db: Database,
-    private readonly config: AppConfig,
   ) {}
 
   async getById(id: string) {
@@ -139,6 +137,7 @@ export class IngestItemService {
       const [updated] = await this.db
         .update(schema.ingestItems)
         .set({
+          dispatchKey: generateId(),
           sourceChecksum: params.sourceChecksum ?? existing.sourceChecksum,
           sourceSize: params.sourceSize ?? existing.sourceSize,
           sourceMtime: params.sourceMtime ?? existing.sourceMtime,
@@ -201,22 +200,10 @@ export class IngestItemService {
   }
 
   async claim(id: string, workerId: string): Promise<boolean> {
-    const staleBefore = new Date(
-      Date.now() - this.config.INGEST_CLAIM_STALE_MS,
-    );
-
     const existing = await this.getById(id);
     if (!existing || existing.terminalState || existing.status === "completed") {
       return false;
     }
-    if (
-      existing.claimedAt &&
-      existing.claimedAt > staleBefore &&
-      existing.claimedByWorker !== workerId
-    ) {
-      return false;
-    }
-
     const stageLog = appendStageLog(existing.stageLog ?? [], {
       stage: "claimed",
       at: new Date().toISOString(),
@@ -233,7 +220,8 @@ export class IngestItemService {
         updatedAt: new Date(),
         stageLog,
       })
-      .where(eq(schema.ingestItems.id, id))
+      .where(and(eq(schema.ingestItems.id, id), isNull(schema.ingestItems.terminalState),
+        eq(schema.ingestItems.status, "queued"), isNull(schema.ingestItems.claimedAt)))
       .returning({ id: schema.ingestItems.id });
 
     return result.length > 0;
@@ -344,6 +332,7 @@ export class IngestItemService {
         claimedAt: null,
         claimedByWorker: null,
         fileLifecycle: "discovered",
+        dispatchKey: generateId(),
         retryCount: existing.retryCount + 1,
         stageLog,
         completedAt: null,
@@ -355,34 +344,15 @@ export class IngestItemService {
     return updated ?? null;
   }
 
-  async findIncomplete() {
-    return this.db
-      .select({ id: schema.ingestItems.id })
-      .from(schema.ingestItems)
-      .where(
-        and(
-          isNull(schema.ingestItems.terminalState),
-          sql`${schema.ingestItems.status} NOT IN ('completed')`,
-          or(
-            inArray(schema.ingestItems.status, [
-              "queued",
-              "analyzing",
-              "identifying",
-              "metadata_resolved",
-              "normalizing",
-              "organizing",
-            ]),
-            and(
-              eq(schema.ingestItems.status, "analyzing"),
-              lt(
-                schema.ingestItems.claimedAt,
-                new Date(Date.now() - this.config.INGEST_CLAIM_STALE_MS),
-              ),
-            ),
-          ),
-        ),
-      );
+  async findMissingDispatches() {
+    return this.db.select({ id: schema.ingestItems.id }).from(schema.ingestItems)
+      .where(and(eq(schema.ingestItems.status, "queued"), isNull(schema.ingestItems.terminalState),
+        isNull(schema.ingestItems.policySnapshot),
+        sql`NOT EXISTS (SELECT 1 FROM job_runs WHERE type = 'ingest.process'
+          AND operation_key = ${schema.ingestItems.dispatchKey}::text)`))
+      .limit(100);
   }
+
 }
 
 function appendStageLog(

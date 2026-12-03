@@ -1,4 +1,12 @@
-import { describe, it, expect, beforeAll, afterAll } from "vitest";
+import {
+  describe,
+  it,
+  expect,
+  beforeAll,
+  afterAll,
+  afterEach,
+  vi,
+} from "vitest";
 import fs from "node:fs/promises";
 import path from "node:path";
 import os from "node:os";
@@ -73,7 +81,15 @@ describe("metadata ingest", () => {
     if (!dbAvailable) return;
     await ctx?.jobs.stop();
     await pool?.end();
+    const relative = path.relative(os.tmpdir(), storageRoot);
+    if (!relative.startsWith("feylore-ingest-") || relative.includes(path.sep)) {
+      throw new Error("Unexpected metadata-ingest test directory");
+    }
     await fs.rm(storageRoot, { recursive: true, force: true });
+  });
+
+  afterEach(() => {
+    vi.restoreAllMocks();
   });
 
   async function registerEpub(
@@ -274,6 +290,9 @@ describe("metadata ingest", () => {
   it.skipIf(!dbAvailable)(
     "provider refresh does not re-merge ingest extraction into canonical metadata",
     async () => {
+      // This test isolates extractor replay. External providers may legitimately
+      // replace canonical values, and their results vary with network state.
+      vi.spyOn(ctx.metadata, "refreshMetadata").mockResolvedValue([]);
       const buffer = await buildMinimalEpub({
         title: "Canonical Title",
         authors: ["Author"],
@@ -318,6 +337,11 @@ describe("metadata ingest", () => {
           feyloreJobId: jobId,
         },
       );
+
+      const afterIngest = await ctx.db.query.books.findFirst({
+        where: eq(schema.books.id, result.bookId),
+      });
+      expect(afterIngest?.title).toBe("Canonical Title");
 
       await ctx.metadata.storeExtractorRecord({
         providerKey: EXTRACTOR_FILENAME,

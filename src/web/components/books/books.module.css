@@ -21,19 +21,19 @@
   font-weight: 700;
   padding: var(--space-2) var(--space-3);
   margin-bottom: var(--space-2);
-  color: var(--color-ink);
+  color: var(--color-text);
 }
 
 .moduleSidebar a {
   padding: var(--space-2) var(--space-3);
   text-decoration: none;
-  color: var(--color-ink-muted);
+  color: var(--color-text-muted);
   border-radius: var(--radius-sm);
   font-size: 0.9375rem;
 }
 
 .moduleSidebar a:hover {
-  color: var(--color-ink);
+  color: var(--color-text);
   background: var(--color-surface-muted);
 }
 
@@ -75,7 +75,7 @@
 
 .homeOverviewText {
   margin: 0;
-  color: var(--color-ink-muted);
+  color: var(--color-text-muted);
   font-size: 1rem;
 }
 
@@ -104,7 +104,7 @@
 .shelfRowSubtitle {
   margin: var(--space-1) 0 0;
   font-size: var(--text-sm);
-  color: var(--color-ink-muted);
+  color: var(--color-text-muted);
 }
 
 .shelfRowSeeAll {
@@ -135,7 +135,7 @@
 
 .shelfRowEmpty {
   font-size: var(--text-sm);
-  color: var(--color-ink-muted);
+  color: var(--color-text-muted);
   margin: 0;
 }
 
@@ -174,7 +174,7 @@
 
 .shelfPreviewMeta {
   font-size: 0.8125rem;
-  color: var(--color-ink-muted);
+  color: var(--color-text-muted);
 }
 
 .shelvesPreviewRow {
@@ -235,7 +235,7 @@
   font-family: var(--font-display);
   font-size: 2rem;
   font-weight: 700;
-  color: var(--color-ink-muted);
+  color: var(--color-text-muted);
   background: var(--color-surface-muted);
 }
 
@@ -319,6 +319,25 @@
   background: var(--color-surface-muted);
 }
 
+.cardSelection {
+  position: absolute;
+  inset-block-start: var(--space-2);
+  inset-inline-end: var(--space-2);
+  display: flex;
+  padding: var(--space-1);
+  border-radius: var(--radius-md);
+  background: var(--color-surface);
+  color: var(--color-accent);
+}
+
+.listSelectionIcon {
+  color: var(--color-accent);
+  flex-shrink: 0;
+}
+.browseWithSelection {
+  padding-block-end: 8rem;
+}
+
 .cardCoverBlock {
   position: relative;
 }
@@ -351,6 +370,7 @@
   opacity: 0;
   transition: opacity 0.15s ease;
   border-radius: var(--cover-radius);
+  pointer-events: none;
 }
 
 .card:hover .cardQuickAction,
@@ -359,9 +379,10 @@
 }
 
 .cardQuickActionBtn {
+  pointer-events: auto;
   padding: var(--space-1) var(--space-3);
   background: var(--color-surface);
-  color: var(--color-ink);
+  color: var(--color-text);
   border: 1px solid var(--color-border);
   border-radius: var(--radius-sm);
   font-size: var(--text-sm);
@@ -376,8 +397,8 @@
 }
 
 .cardTitle {
-  font-family: var(--font-display);
-  font-weight: 600;
+  font-family: var(--font-ui);
+  font-weight: 500;
   line-height: 1.35;
   font-size: 0.9375rem;
   display: -webkit-box;
@@ -388,7 +409,7 @@
 
 .cardMeta {
   font-size: var(--text-sm);
-  color: var(--color-ink-muted);
+  color: var(--color-text-muted);
   display: -webkit-box;
   -webkit-line-clamp: 1;
   -webkit-box-orient: vertical;
@@ -397,7 +418,7 @@
 
 .cardSeries {
   font-size: 0.8125rem;
-  color: var(--color-ink-muted);
+  color: var(--color-text-muted);
 }
 
 .cardFavorite {
@@ -469,20 +490,19 @@
 .pageTitle {
   font-family: var(--font-display);
   font-size: 1.5rem;
+  font-weight: 400;
   margin: 0 0 var(--space-4);
 }
 
-/* Filter bar */
-
-.filterBar {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--space-3);
-  align-items: center;
-  margin-bottom: var(--space-4);
-  padding-bottom: var(--space-3);
-  border-bottom: 1px solid var(--color-divider);
+.pageCount {
+  margin-inline-start: var(--space-3);
+  font-family: var(--font-ui);
+  font-size: var(--text-sm);
+  font-weight: 400;
+  color: var(--color-text-muted);
 }
+
+/* Filter bar */
 
 .filterSortGroup {
   display: flex;
@@ -492,41 +512,7 @@
 }
 
 .filterInput {
-  padding: var(--space-2) var(--space-3);
-  border: 1px solid var(--color-border);
-  border-radius: var(--radius-sm);
-  background: var(--color-paper);
-  color: var(--color-ink);
   min-width: 10rem;
-  font: inherit;
-}
-
-.filterInput:focus {
-  outline: 2px solid var(--color-accent);
-  outline-offset: 1px;
-}
-
-.filterMore {
-  width: 100%;
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--space-3);
-  padding-top: var(--space-3);
-  border-top: 1px solid var(--color-border);
-}
-
-.filterToggle {
-  font-size: var(--text-sm);
-  color: var(--color-accent);
-  background: none;
-  border: none;
-  cursor: pointer;
-  padding: var(--space-1) var(--space-2);
-  font: inherit;
-}
-
-.filterToggle:hover {
-  text-decoration: underline;
 }
 
 /* Management pages */
@@ -540,7 +526,7 @@
   margin-bottom: var(--space-4);
   text-decoration: none;
   font-size: 0.9375rem;
-  color: var(--color-ink-muted);
+  color: var(--color-text-muted);
 }
 
 .backLink:hover {
@@ -577,7 +563,7 @@
 
 .detailSubtitle {
   font-size: 1.125rem;
-  color: var(--color-ink-muted);
+  color: var(--color-text-muted);
   margin: 0 0 var(--space-3);
 }
 
@@ -587,7 +573,7 @@
 }
 
 .detailByline a {
-  color: var(--color-ink);
+  color: var(--color-text);
   text-decoration: none;
 }
 
@@ -598,7 +584,7 @@
 
 .detailSeries {
   font-size: var(--text-sm);
-  color: var(--color-ink-muted);
+  color: var(--color-text-muted);
   margin: 0 0 var(--space-4);
 }
 
@@ -608,7 +594,7 @@
 
 .detailProgress {
   font-size: var(--text-sm);
-  color: var(--color-ink-muted);
+  color: var(--color-text-muted);
   margin-bottom: var(--space-4);
 }
 
@@ -622,7 +608,7 @@
 
 .detailEditLink {
   font-size: var(--text-sm);
-  color: var(--color-ink-muted);
+  color: var(--color-text-muted);
   text-decoration: none;
 }
 
@@ -645,7 +631,7 @@
   background: none;
   border: 1px solid transparent;
   cursor: pointer;
-  color: var(--color-ink-muted);
+  color: var(--color-text-muted);
 }
 
 .starButton:hover,
@@ -655,7 +641,7 @@
 
 .starClear {
   font-size: var(--text-sm);
-  color: var(--color-ink-muted);
+  color: var(--color-text-muted);
   background: none;
   border: none;
   cursor: pointer;
@@ -718,7 +704,7 @@
   padding: var(--space-1) var(--space-3);
   font-size: var(--text-sm);
   text-decoration: none;
-  color: var(--color-ink);
+  color: var(--color-text);
   border: 1px solid var(--color-border);
   border-radius: var(--radius-sm);
   background: var(--color-surface-muted);
@@ -775,7 +761,7 @@
   font-size: 0.75rem;
   text-transform: uppercase;
   letter-spacing: 0.04em;
-  color: var(--color-ink-muted);
+  color: var(--color-text-muted);
 }
 
 .detailsMeta dd {
@@ -825,7 +811,7 @@
 .authorLink {
   font-size: 1rem;
   text-decoration: none;
-  color: var(--color-ink);
+  color: var(--color-text);
 }
 
 .authorLink:hover {
@@ -863,7 +849,7 @@
   font-family: var(--font-display);
   font-size: 2.5rem;
   font-weight: 700;
-  color: var(--color-ink-muted);
+  color: var(--color-text-muted);
 }
 
 .seriesCardTitle {
@@ -876,7 +862,7 @@
 
 .seriesCardDesc {
   font-size: var(--text-sm);
-  color: var(--color-ink-muted);
+  color: var(--color-text-muted);
   margin: 0;
   display: -webkit-box;
   -webkit-line-clamp: 3;
@@ -919,14 +905,14 @@
 .emptyInline {
   text-align: center;
   padding: var(--space-8) var(--space-4);
-  color: var(--color-ink-muted);
+  color: var(--color-text-muted);
 }
 
 .emptyInlineTitle {
   font-family: var(--font-display);
   font-size: 1.25rem;
   margin: 0 0 var(--space-2);
-  color: var(--color-ink);
+  color: var(--color-text);
 }
 
 .emptyInlineDetail {
@@ -953,7 +939,7 @@
   margin-bottom: var(--space-4);
   background: var(--color-surface-muted);
   border-radius: var(--radius-sm);
-  color: var(--color-ink-muted);
+  color: var(--color-text-muted);
   font-size: 0.9375rem;
   line-height: 1.6;
 }
@@ -968,7 +954,7 @@
 
 .importCounter {
   font-size: var(--text-sm);
-  color: var(--color-ink-muted);
+  color: var(--color-text-muted);
   margin-bottom: var(--space-2);
 }
 
@@ -1001,7 +987,7 @@
 
 .jobStatus {
   font-size: var(--text-sm);
-  color: var(--color-ink);
+  color: var(--color-text);
   margin: 0 0 var(--space-3);
 }
 
@@ -1060,7 +1046,13 @@
   }
 
   .filterSortGroup {
-    display: none;
+    width: 100%;
+    flex-wrap: nowrap;
+  }
+
+  .filterSortGroup > * {
+    min-width: 0;
+    flex: 1 1 0;
   }
 
   .shelfRowTrack > * {

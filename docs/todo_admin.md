@@ -1,0 +1,331 @@
+# Feylore — Administration implementation backlog
+
+**Specification:** [ADMINISTRATION.md](ADMINISTRATION.md)  
+**Companions:** [todo_ingestion.md](todo_ingestion.md), [todo_tasks.md](todo_tasks.md)
+
+The broader UI redesign is ongoing; Administration has not yet been migrated. This is a target backlog, not an audited inventory of missing code. All unchecked items require implementation or evidence of existing compliance. Reuse working components, services and settings. Stable IDs must not be renumbered after adoption. V1 unless explicitly deferred or marked for evaluation.
+
+## Ownership and sequencing
+
+- ADMIN-00–03: audit, shared shell/components and migration; can begin before new backend capabilities land.
+- ADMIN-04–09: overview, library and ingestion; depend on applicable ING-03–20 and storage services.
+- ADMIN-10–12: metadata surfaces; depend on ING-08–13 and shared metadata services.
+- ADMIN-13–14: operations; depend on TASK-01–08 and TASK-15.
+- ADMIN-15: extensions; depend on ING-05, TASK-14 and PLUGINS.md.
+- ADMIN-16–17: access, system and release acceptance.
+
+Backend work remains in its owning backlog. UI requirements here reference ING-20, TASK-06 and TASK-07 rather than create competing implementations. Do not mark a backend capability complete merely because its UI exists. Unsupported controls must show honest unavailable states. Record evidence and dependencies per item.
+
+## ADMIN-00 — Audit and scope
+
+- [ ] **ADMIN-00.01** Inventory admin routes, React components, configuration APIs and permissions
+- [ ] **ADMIN-00.02** Map current UI redesign components and theme tokens to admin needs
+- [ ] **ADMIN-00.03** Capture populated and empty desktop/mobile visual baselines
+- [ ] **ADMIN-00.04** Inventory persisted settings, defaults, credentials and migration risks
+- [ ] **ADMIN-00.05** Map existing Processing, Providers, Priority, Formatting, Ratings, Conversion and Jobs features
+- [ ] **ADMIN-00.06** Reconcile ADMINISTRATION.md with master todo and V1 scope
+- [ ] **ADMIN-00.07** Cross-reference ING-20, TASK-06 and TASK-07; assign backend ownership
+- [ ] **ADMIN-00.08** Record unsupported features and explicit placeholders
+
+**Acceptance:** Existing code paths, settings and test evidence mapped; no working functionality assumed missing.
+
+## ADMIN-01 — Shared shell and navigation
+
+- [ ] **ADMIN-01.01** Implement eight navigation groups in approved order
+- [ ] **ADMIN-01.02** Move Configuration and Appearance to Overview
+- [ ] **ADMIN-01.03** Keep Dashboard and Status as intentional placeholders
+- [ ] **ADMIN-01.04** Implement collapsible groups with persistent expansion and active route reveal
+- [ ] **ADMIN-01.05** Implement responsive admin navigation drawer and accessible keyboard controls
+- [ ] **ADMIN-01.06** Add consistent page headers, breadcrumbs and contextual detail routes
+- [ ] **ADMIN-01.07** Preserve deep links, browser history and nonsecret selection context
+- [ ] **ADMIN-01.08** Filter navigation by permissions without relying on UI for authorization
+- [ ] **ADMIN-01.09** Fix untranslated module labels and inconsistent tab styles
+- [ ] **ADMIN-01.10** Reuse shared theme tokens and components from ongoing UI redesign
+
+**Acceptance:** All 35 primary pages are reachable in approved order, including two honest placeholders.
+
+## ADMIN-02 — Shared configuration components
+
+- [ ] **ADMIN-02.01** Build reusable module, file-type, mount and policy selectors
+- [ ] **ADMIN-02.02** Preserve selector context across relevant pages
+- [ ] **ADMIN-02.03** Implement inherited, explicit, restricted, unavailable and mandatory indicators
+- [ ] **ADMIN-02.04** Show source of effective values and reset-to-inherited action
+- [ ] **ADMIN-02.05** Reuse shared schema-driven fields with specialized editors when needed
+- [ ] **ADMIN-02.06** Implement explicit save/cancel and unsaved-change protection
+- [ ] **ADMIN-02.07** Show server-side validation errors and concurrent edit conflicts
+- [ ] **ADMIN-02.08** Provide loading, empty, unavailable and error states
+- [ ] **ADMIN-02.09** Implement safe confirmation and impact previews for broad changes
+- [ ] **ADMIN-02.10** Provide reusable search/filter, pagination and virtualized table patterns
+- [ ] **ADMIN-02.11** Support nonsecret versioned configuration import/export and validation
+- [ ] **ADMIN-02.12** Ensure keyboard, focus, contrast and mobile layout accessibility
+
+**Acceptance:** Forms use authoritative APIs and explain inheritance, errors and effective values.
+
+## ADMIN-03 — Administration implementation and legacy removal.
+
+- [ ] **ADMIN-03.01** Map Processing to Pipeline overview and Import policies
+- [ ] **ADMIN-03.02** Move Book conversion into stage 06
+- [ ] **ADMIN-03.03** Move file metadata persistence from Providers to Metadata General
+- [ ] **ADMIN-03.04** Retain provider enablement, credential editing and connection testing
+- [ ] **ADMIN-03.05** Retain field source ordering and matching preferences
+- [ ] **ADMIN-03.06** Retain language, genre hierarchy, aliases, tags and custom fields
+- [ ] **ADMIN-03.07** Retain Ratings, Users, Roles and Audit log
+- [ ] **ADMIN-03.08** Map Jobs to Operations pages without losing supported controls
+- [ ] **ADMIN-03.09** Implement and test versioned idempotent configuration migrations where needed
+- [ ] **ADMIN-03.10** Verify existing secrets, theme preferences and naming patterns remain intact
+
+**Acceptance:** Existing settings and functionality survive migration and reload.
+
+## ADMIN-04 — Overview and modules
+
+- [ ] **ADMIN-04.01** Provide navigable Dashboard and Status placeholders with useful existing links
+- [ ] **ADMIN-04.02** Migrate general instance configuration and locale/timezone settings
+- [ ] **ADMIN-04.03** Explain schedule implications of timezone changes
+- [ ] **ADMIN-04.04** Reuse existing Appearance and theme preview controls
+- [ ] **ADMIN-04.05** Preserve user theme overrides and link registered themes to Plugins
+- [ ] **ADMIN-04.06** Build Modules overview with enabled and available states
+- [ ] **ADMIN-04.07** Provide module detail pages for general domain configuration
+- [ ] **ADMIN-04.08** Show supported capabilities without implying unsupported reader/playback support
+- [ ] **ADMIN-04.09** Preview module disablement effects on active work and schedules
+- [ ] **ADMIN-04.10** Ensure module disablement does not delete records or media
+
+**Acceptance:** General settings and module controls have clear ownership.
+
+## ADMIN-05 — Storage administration
+
+- [ ] **ADMIN-05.01** Build mount inventory with role, path, modules, availability and capacity
+- [ ] **ADMIN-05.02** Provide individual mount detail and configuration pages
+- [ ] **ADMIN-05.03** Expose external manager designation and in-place processing defaults
+- [ ] **ADMIN-05.04** Expose permissions, hash policy and per-mount hardlinks default off
+- [ ] **ADMIN-05.05** Expose destination assignments, naming references and retention constraints
+- [ ] **ADMIN-05.06** Reuse naming pattern editor and provisional expansion preview
+- [ ] **ADMIN-05.07** Validate mount paths, overlapping roots and runtime access via storage service
+- [ ] **ADMIN-05.08** Distinguish unavailable mounts from empty mounts
+- [ ] **ADMIN-05.09** Preview mount disable/removal impact without implicit file deletion
+- [ ] **ADMIN-05.10** Link scans and reconciliation to registered tasks
+- [ ] **ADMIN-05.11** Show applicable import profiles and effective restrictions
+
+**Acceptance:** Mount details explain ownership, permissions and effective import behavior.
+
+## ADMIN-06 — Pipeline overview and policies
+
+- [ ] **ADMIN-06.01** Replace read-only Processing cards with effective pipeline overview
+- [ ] **ADMIN-06.02** Add module, actual file type, policy and optional mount selectors
+- [ ] **ADMIN-06.03** Show all ten stages, selected operations, hooks and skip/defer reasons
+- [ ] **ADMIN-06.04** Show effective destination, ownership, retention and remote eligibility
+- [ ] **ADMIN-06.05** Link each stage with context preserved
+- [ ] **ADMIN-06.06** Build named versioned policy list, create/edit and clone flows
+- [ ] **ADMIN-06.07** Support file-type targeting, module/mount assignment and explicit priority
+- [ ] **ADMIN-06.08** Expose profile settings through shared domain controls
+- [ ] **ADMIN-06.09** Show conflicting routes and missing dependencies before activation
+- [ ] **ADMIN-06.10** Implement policy import/export without secrets
+- [ ] **ADMIN-06.11** Implement server-backed dry run without media writes or remote lookups
+- [ ] **ADMIN-06.12** Show provisional metadata-dependent paths and collision warnings
+- [ ] **ADMIN-06.13** Explain snapshot behavior for active imports and live safety constraints
+- [ ] **ADMIN-06.14** Link actual batch progress and exception review to shared task views
+
+**Acceptance:** Administrator can explain an EPUB or external file route without executing it.
+
+## ADMIN-07 — Stage page framework
+
+- [ ] **ADMIN-07.01** Create shared stage header, input/output summary and context selectors
+- [ ] **ADMIN-07.02** Render compatible registered operations and implementations
+- [ ] **ADMIN-07.03** Support one primary/replacement per operation and ordered before/after hooks
+- [ ] **ADMIN-07.04** Provide accessible reorder controls and explicit position tags
+- [ ] **ADMIN-07.05** Validate dependencies, compatibility and permissions before save
+- [ ] **ADMIN-07.06** Show unavailable implementations with reasons; never silently substitute
+- [ ] **ADMIN-07.07** Render registered configuration schemas and specialized editors
+- [ ] **ADMIN-07.08** Show mandatory locked core checks and optional skip/defer controls
+- [ ] **ADMIN-07.09** Expose failure policies and inherited resource references
+- [ ] **ADMIN-07.10** Reuse metadata, storage and task settings rather than duplicating persistence
+- [ ] **ADMIN-07.11** Provide effective policy preview on each stage
+
+**Acceptance:** Each stage uses common controls while preserving its own operations and core gates.
+
+## ADMIN-08 — Stage-specific pages 01–05
+
+- [ ] **ADMIN-08.01** 01: expose intake adapters, watched sources, grouping and stability policy
+- [ ] **ADMIN-08.02** 01: expose configurable browser soft limit default 10 without mount import cap
+- [ ] **ADMIN-08.03** 02: expose format validation, classification and ambiguous/unsupported handling
+- [ ] **ADMIN-08.04** 03: expose metadata, identifier, technical and artwork extraction capabilities
+- [ ] **ADMIN-08.05** 04: expose identity matching, duplicate policy and review rules
+- [ ] **ADMIN-08.06** 04: show hash availability and link shared edition matching settings
+- [ ] **ADMIN-08.07** 05: expose provider selection, reconciliation and persistence references
+- [ ] **ADMIN-08.08** 05: show bulk lookup eligibility, completeness and deferred enrichment policy
+- [ ] **ADMIN-08.09** 05: link General, Providers, Priority, Datasets and Cache pages
+
+**Acceptance:** First five stages expose their supported capabilities and shared settings.
+
+## ADMIN-09 — Stage-specific pages 06–10
+
+- [ ] **ADMIN-09.01** 06: migrate existing conversion configuration and target format selection
+- [ ] **ADMIN-09.02** 06: expose Storyteller only as verified capability or clearly planned integration
+- [ ] **ADMIN-09.03** 06: expose skip compliant, output validation and conversion failure policy
+- [ ] **ADMIN-09.04** 07: expose supported enhancement operations, companions and deferral
+- [ ] **ADMIN-09.05** 07: show resource constraints and Media Overlay capability independently
+- [ ] **ADMIN-09.06** 08: expose naming references, routing, collisions and provisional paths
+- [ ] **ADMIN-09.07** 09: expose transfer mode, hash, verification and retention restrictions
+- [ ] **ADMIN-09.08** 09: show mandatory safe commit protocol and external reference route
+- [ ] **ADMIN-09.09** 10: expose notification recipients and exception-focused reporting policy
+- [ ] **ADMIN-09.10** 10: show incremental publication and mandatory canonical registration
+- [ ] **ADMIN-09.11** Verify external Arr policy preview skips unauthorized source mutation
+
+**Acceptance:** Later stages respect ownership, verification and incremental publication.
+
+## ADMIN-10 — Metadata General and Providers
+
+- [ ] **ADMIN-10.01** Build General with module defaults and consensus/weighted selection
+- [ ] **ADMIN-10.02** Move persistence options to General; distinguish database/file/sidecar
+- [ ] **ADMIN-10.03** Show mount restrictions on physical writeback
+- [ ] **ADMIN-10.04** Expose matching, completeness and refresh policies
+- [ ] **ADMIN-10.05** Show mandatory user authority and protected explicit clears
+- [ ] **ADMIN-10.06** Show canonical alias application and unknown genre handling
+- [ ] **ADMIN-10.07** Expose deferred enablement, pending count and fixed 31–150 minute interval
+- [ ] **ADMIN-10.08** Extend provider list with capabilities, field coverage and availability
+- [ ] **ADMIN-10.09** Preserve credential configuration and budgeted connection testing
+- [ ] **ADMIN-10.10** Show disabled, unsupported, missing credentials and rate-limited states
+- [ ] **ADMIN-10.11** Separate provider credentials from user account integration credentials
+- [ ] **ADMIN-10.12** Redact stored secrets in UI, diagnostics and exports
+
+**Acceptance:** Shared metadata settings work across ingestion and manual refresh.
+
+## ADMIN-11 — Priority, aggregation and vocabulary
+
+- [ ] **ADMIN-11.01** Extend source-order table with strategy and provider/field weights
+- [ ] **ADMIN-11.02** Expose deterministic tie preferences and field-specific rules
+- [ ] **ADMIN-11.03** Show exact identifier/edition matching and abstentions
+- [ ] **ADMIN-11.04** Implement reconciliation preview from existing evidence
+- [ ] **ADMIN-11.05** Support explicitly requested budgeted lookup preview without writes
+- [ ] **ADMIN-11.06** Show raw/normalized candidates, independent sources, scores and chosen value
+- [ ] **ADMIN-11.07** Show protected fields and user authority without ordinary voting
+- [ ] **ADMIN-11.08** Retain language, genre, tag and custom field tabs
+- [ ] **ADMIN-11.09** Support hierarchy search, module filters and term counts
+- [ ] **ADMIN-11.10** Support alias management and safe merge/delete/move previews
+- [ ] **ADMIN-11.11** Validate cycles, duplicate aliases and conflicting mappings
+- [ ] **ADMIN-11.12** Offer targeted alias renormalization through registered tasks
+- [ ] **ADMIN-11.13** Preserve custom field types, scope and validation
+- [ ] **ADMIN-11.14** Retain Ratings and distinguish provider aggregates from personal ratings
+
+**Acceptance:** Reconciliation is explainable and existing canonical vocabulary is preserved.
+
+## ADMIN-12 — Datasets, cache and API protection
+
+- [ ] **ADMIN-12.01** Build dataset inventory with active version, source, size and status
+- [ ] **ADMIN-12.02** Expose latest download, registered/custom mirror and local archive import
+- [ ] **ADMIN-12.03** Expose manual/notify/automatic update policies where supported
+- [ ] **ADMIN-12.04** Show disk requirements, download/index progress and cancellation
+- [ ] **ADMIN-12.05** Show actual integrity evidence and previous version on failed activation
+- [ ] **ADMIN-12.06** Link dataset tasks and diagnostics
+- [ ] **ADMIN-12.07** Build cache metrics, freshness, retention and maintenance controls
+- [ ] **ADMIN-12.08** Show shared provider budgets, concurrency, circuit state and cooldown
+- [ ] **ADMIN-12.09** Expose module bulk thresholds and remote lookup policies
+- [ ] **ADMIN-12.10** Distinguish no match from transport/auth/rate-limit failure
+- [ ] **ADMIN-12.11** Show deferred queue and unresolved review links
+- [ ] **ADMIN-12.12** Verify manual refresh and test connections cannot bypass provider budgets
+
+**Acceptance:** Provider outages and dataset updates are observable and safe.
+
+## ADMIN-13 — Operations and execution history
+
+- [ ] **ADMIN-13.01** Build Tasks & jobs active, queued and blocked views
+- [ ] **ADMIN-13.02** Show batch progress, throughput, queue age/depth and worker health
+- [ ] **ADMIN-13.03** Show resource limits, contention and blocked reasons
+- [ ] **ADMIN-13.04** Expose supported start/pause/resume/stop/restart/cancel/retry controls
+- [ ] **ADMIN-13.05** Explain safe boundaries and completed-work preservation
+- [ ] **ADMIN-13.06** Wait for backend acknowledgement before reporting success
+- [ ] **ADMIN-13.07** Build execution history with task/job/attempt/stage drilldown
+- [ ] **ADMIN-13.08** Group exceptions and expose eligible bulk retry/review
+- [ ] **ADMIN-13.09** Support server pagination, bounded polling and virtualization
+- [ ] **ADMIN-13.10** Preserve filters and links to domain records
+- [ ] **ADMIN-13.11** Provide redacted diagnostic exports
+- [ ] **ADMIN-13.12** Avoid second job controller in Ingestion
+
+**Acceptance:** Large imports can be monitored and controlled without losing completed work.
+
+## ADMIN-14 — Schedules and logs
+
+- [ ] **ADMIN-14.01** Build registered schedule list and weekly calendar
+- [ ] **ADMIN-14.02** Expose cron/simple editor, timezone and next/last run
+- [ ] **ADMIN-14.03** Expose overlap, missed-run policy, enablement and run now
+- [ ] **ADMIN-14.04** Support maintenance presets and preview changes
+- [ ] **ADMIN-14.05** Display adaptive enrichment separately with no interval editor
+- [ ] **ADMIN-14.06** Build searchable structured logs with severity/time/component filters
+- [ ] **ADMIN-14.07** Correlate batch, item, stage, task, job and worker identifiers
+- [ ] **ADMIN-14.08** Provide bounded pagination, retention controls and redacted export
+- [ ] **ADMIN-14.09** Keep operational logs separate from durable history and audit log
+- [ ] **ADMIN-14.10** Verify schedule and log authorization
+
+**Acceptance:** Recurring work and operational diagnostics are manageable and distinct from audit.
+
+## ADMIN-15 — Plugins and integrations
+
+- [ ] **ADMIN-15.01** Build Plugins Installed view including bundled capabilities
+- [ ] **ADMIN-15.02** Build Discovery view with curated/informational V1 catalog
+- [ ] **ADMIN-15.03** Show origin, version, compatibility, permissions and availability
+- [ ] **ADMIN-15.04** Show capabilities, dependent profiles, tasks and schedules
+- [ ] **ADMIN-15.05** Link capability-specific settings to authoritative pages
+- [ ] **ADMIN-15.06** Preview disable/upgrade/removal effects without deleting user media
+- [ ] **ADMIN-15.07** Prevent arbitrary external executable installation in V1
+- [ ] **ADMIN-15.08** Build instance Integrations availability and permitted scope controls
+- [ ] **ADMIN-15.09** Support instance credentials only where required
+- [ ] **ADMIN-15.10** Coordinate user-profile account connection, preferences and revocation UI
+- [ ] **ADMIN-15.11** Separate personal account secrets from provider lookup credentials
+- [ ] **ADMIN-15.12** Show unsupported/planned integrations honestly
+- [ ] **ADMIN-15.13** Verify Hardcover metadata and account integration remain separate
+
+**Acceptance:** Capability lifecycle and personal account connectivity are clearly separated.
+
+## ADMIN-16 — Access, audit and update
+
+- [ ] **ADMIN-16.01** Migrate Users and Roles without changing permission semantics silently
+- [ ] **ADMIN-16.02** Validate all privileged operations server-side
+- [ ] **ADMIN-16.03** Confirm destructive account actions and preserve required admin access
+- [ ] **ADMIN-16.04** Retain Audit log with actor, action, target, timestamp and outcome
+- [ ] **ADMIN-16.05** Provide audit filters, pagination and redacted export
+- [ ] **ADMIN-16.06** Keep audit retention independent of operational logs
+- [ ] **ADMIN-16.07** Build Update page with installed version/build and last check
+- [ ] **ADMIN-16.08** Implement bounded GitHub release check and safe changelog rendering
+- [ ] **ADMIN-16.09** Handle offline, private repository, no release and unknown states
+- [ ] **ADMIN-16.10** Compare release versions correctly and link upgrade instructions
+- [ ] **ADMIN-16.11** Evaluate optional stable/prerelease channels and scheduled checks
+- [ ] **ADMIN-16.12** Prevent automatic container replacement, shell execution and Docker socket access
+
+**Acceptance:** Existing access controls survive and release checking is informational only.
+
+## ADMIN-17 — Security, performance and release acceptance
+
+- [ ] **ADMIN-17.01** Test all 35 primary routes and two intentional placeholders
+- [ ] **ADMIN-17.02** Test settings migration against populated database and reload
+- [ ] **ADMIN-17.03** Test direct API authorization, role changes and secret redaction
+- [ ] **ADMIN-17.04** Test concurrent edits, invalid configuration and unsaved navigation
+- [ ] **ADMIN-17.05** Test managed EPUB, PDF, CBZ and external Arr policy previews
+- [ ] **ADMIN-17.06** Test hook ordering, incompatible processors and mandatory gates
+- [ ] **ADMIN-17.07** Test consensus, weights, aliases and protected metadata preview
+- [ ] **ADMIN-17.08** Test dataset activation failure and provider outage display
+- [ ] **ADMIN-17.09** Test task pause/resume/retry and interrupted execution recovery
+- [ ] **ADMIN-17.10** Test 200k-record batch monitoring without unbounded fetching/rendering
+- [ ] **ADMIN-17.11** Test schedule timezone/cron validation and fixed adaptive interval
+- [ ] **ADMIN-17.12** Test plugin disablement and user integration credential isolation
+- [ ] **ADMIN-17.13** Test release check offline/private/no-release behavior
+- [ ] **ADMIN-17.14** Capture desktop/mobile light/dark visual regressions using shared UI baseline
+- [ ] **ADMIN-17.15** Test keyboard navigation, focus, localization and responsive forms
+- [ ] **ADMIN-17.16** Link ING-20 and TASK-06/07 evidence rather than duplicate backend tests
+- [ ] **ADMIN-17.17** Reconcile master todo, V1 scope and companion specification references
+- [ ] **ADMIN-17.18** Record remaining unsupported features and V2 deferrals
+
+**Acceptance:** All applicable UI and domain acceptance gates pass with evidence.
+
+## Explicit deferrals
+
+- Dashboard analytics and expanded Status visualization (placeholders remain).
+- Future setup wizard; shared preset and validation APIs are V1 foundations.
+- Arbitrary external executable plugin installation and full marketplace (V2).
+- Automatic application/container upgrades; Update remains informational.
+- Unsupported social or club integrations; verify scope individually.
+
+## Completion
+
+- [ ] Link this backlog and ADMINISTRATION.md from master todo.
+- [ ] Record repository audit evidence and verified existing implementations.
+- [ ] Reconcile companion references and known TASK-04.10 ING-12/ING-13 correction.
+- [ ] Complete applicable V1 acceptance gates and document deferred work.

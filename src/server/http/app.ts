@@ -9,6 +9,7 @@ import { fileURLToPath } from "node:url";
 import { loadConfig } from "../config.js";
 import { createPool, createDb } from "../db/client.js";
 import { bootstrapRbac } from "../db/bootstrap.js";
+import { initializeDemoData } from "../db/demo-seed.js";
 import { createContext } from "../context.js";
 import { bootstrapIngestStorage } from "../modules/ingest/service.js";
 import { ensureDefaultMetadataProviders } from "../modules/metadata/ensure-default-providers.js";
@@ -24,6 +25,7 @@ export async function buildApp() {
   const pool = createPool(config.DATABASE_URL);
   const db = createDb(pool);
   await bootstrapRbac(db);
+  if (config.SEED_MODE === "demo") await initializeDemoData(db);
   const ctx = createContext(config, db);
   await ensureDefaultMetadataProviders(ctx.metadata, ctx.metadataRegistry);
   await ctx.files.loadStorageLocations();

@@ -119,16 +119,14 @@ The platform layer — users, identity, security, privacy, administration, and o
 - Read-only/external storage support
 - Safe filesystem access
 
-### Ingestion (Books V1)
+### Ingestion across enabled media modules
 
-- Durable `ingest_items` state as source of truth for Activity UI
-- Filesystem watcher and browser upload discovery
-- `ingest.process` job execution via pg-boss
-- Books domain processor (identify, metadata, optional EPUB normalization, organize)
-- Failure, retry (same row), duplicate, unsupported, and needs-attention terminal states
-- Library scan must not create ingest items
+- V1 covers supported inputs for Books, Audiobooks, Music, Movies and Television. Additional modules participate when they register applicable capabilities. Format coverage is verified per operation.
+- Browser uploads and watched mounts feed one fixed ten-stage pipeline. Versioned file-type policies select registered operations within each stage. Built-ins and bundled adapters use the same capability contracts available to future plugins.
+- Application records own batches, items, attempts, policy snapshots and publication outcomes. Shared tasks deliver bounded work through pg-boss and resume from durable checkpoints.
+- Managed imports verify storage and commit canonical registration and indexing intent before source retirement. External synchronization respects mount ownership. Ordinary scans index files in place.
 
-Movies, TV, and Music ingest: architectural extension points only in V1.
+The first implementation milestone is one recoverable managed EPUB through all ten stages using embedded metadata. Conversion and enhancement record policy skips. Broader V1 format coverage, optional enrichment and normalization follow the detailed architecture. See [Ingestion](INGESTION.md) and the [Wave 0 audit](todo_ingestion.md#repository-audit).
 
 ### Background jobs
 
@@ -252,7 +250,7 @@ Books may have multiple associated representations/files.
 - **Filesystem ingest** — files dropped into configured ingest roots (nested directories supported)
 - **Library scan** — indexes existing library files in place; does not ingest or move files
 
-Ingest creates durable `ingest_items` records processed by the Books domain processor. Activity → Ingest projects this state (not pg-boss job rows).
+Books uses the shared ingestion lifecycle with book-specific extraction, matching and publication capabilities. Activity → Ingest projects durable application state.
 
 Examples include:
 

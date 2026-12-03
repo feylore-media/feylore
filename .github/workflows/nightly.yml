@@ -1,20 +1,60 @@
 name: Nightly
 on:
-  push:
-    branches: [develop]
-  pull_request:
+  schedule:
+    - cron: "17 10 * * *"
   workflow_dispatch:
 permissions:
   contents: read
   packages: write
+concurrency:
+  group: nightly-develop
+  cancel-in-progress: false
 jobs:
-  validate:
-    uses: ./.github/workflows/ci.yml
-  image:
-    needs: validate
+  select-commit:
     runs-on: ubuntu-latest
+    outputs:
+      sha: ${{ steps.commit.outputs.sha }}
+    steps:
+      - name: Select develop commit
+        id: commit
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if [[ "$GITHUB_EVENT_NAME" == workflow_dispatch && "$GITHUB_REF" != refs/heads/develop ]]; then
+            echo "::error::Nightly dispatch must select develop"
+            exit 1
+          fi
+          if [[ "$GITHUB_EVENT_NAME" == schedule ]]; then
+            sha=$(gh api "repos/$GITHUB_REPOSITORY/commits/develop" --jq .sha)
+          else
+            sha="$GITHUB_SHA"
+          fi
+          echo "sha=$sha" >> "$GITHUB_OUTPUT"
+  validate:
+    needs: select-commit
+    uses: ./.github/workflows/ci.yml
+    with:
+      ref: ${{ needs.select-commit.outputs.sha }}
+  image:
+    needs: [select-commit, validate]
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_USER: feylore
+          POSTGRES_PASSWORD: feylore
+          POSTGRES_DB: feylore
+        ports: ['5432:5432']
+        options: >-
+          --health-cmd "pg_isready -U feylore"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 20
     steps:
       - uses: actions/checkout@v4
+        with:
+          ref: ${{ needs.select-commit.outputs.sha }}
       - uses: docker/setup-qemu-action@v3
       - uses: docker/setup-buildx-action@v3
       - name: Build date
@@ -25,18 +65,44 @@ jobs:
         with:
           images: ghcr.io/feylore-media/feylore
           tags: |
-            type=raw,value=nightly,enable=${{ github.ref == 'refs/heads/develop' }}
-            type=sha,format=long,enable=${{ github.ref == 'refs/heads/develop' }}
-            type=semver,pattern={{version}}
-            type=semver,pattern={{major}}.{{minor}},enable=${{ startsWith(github.ref, 'refs/tags/v') && !contains(github.ref, '-') }}
-            type=raw,value=latest,enable=${{ startsWith(github.ref, 'refs/tags/v') && !contains(github.ref, '-') }}
+            type=raw,value=nightly
+            type=raw,value=sha-${{ needs.select-commit.outputs.sha }}
       - uses: docker/build-push-action@v6
         with:
           context: .
           load: true
           tags: feylore:scan
+          build-args: |
+            VERSION=develop
+            REVISION=${{ needs.select-commit.outputs.sha }}
+            BUILD_DATE=${{ steps.date.outputs.value }}
+            CHANNEL=nightly
           cache-from: type=gha
           cache-to: type=gha,mode=max
+      - name: Smoke test application image
+        shell: bash
+        run: |
+          set -euo pipefail
+          trap 'docker rm -f feylore-smoke >/dev/null 2>&1 || true' EXIT
+          docker run --rm --entrypoint node feylore:scan -e "require('@node-rs/argon2').hash('test').then(() => process.exit(0))"
+          docker run -d --name feylore-smoke --network host \
+            -e DATABASE_URL=postgresql://feylore:feylore@localhost:5432/feylore \
+            -e SESSION_SECRET=ci-session-secret-at-least-32-characters \
+            -e APP_URL=http://localhost:3000 feylore:scan
+          for port in 3000 3001; do
+            ready=false
+            for attempt in {1..60}; do
+              if curl --fail --silent "http://127.0.0.1:$port/health/ready" >/dev/null; then
+                ready=true
+                break
+              fi
+              sleep 2
+            done
+            if [ "$ready" != true ]; then
+              docker logs feylore-smoke
+              exit 1
+            fi
+          done
       - uses: aquasecurity/trivy-action@v0.34.0
         with:
           image-ref: feylore:scan
@@ -50,7 +116,6 @@ jobs:
           scanners: secret
           exit-code: '1'
       - uses: docker/login-action@v3
-        if: github.event_name == 'push' && (github.ref == 'refs/heads/develop' || startsWith(github.ref, 'refs/tags/v'))
         with:
           registry: ghcr.io
           username: ${{ github.actor }}
@@ -59,33 +124,15 @@ jobs:
         with:
           context: .
           platforms: linux/amd64,linux/arm64
-          push: ${{ github.event_name == 'push' && (github.ref == 'refs/heads/develop' || startsWith(github.ref, 'refs/tags/v')) }}
+          push: true
           tags: ${{ steps.metadata.outputs.tags }}
           labels: ${{ steps.metadata.outputs.labels }}
           build-args: |
-            VERSION=${{ github.ref_name }}
-            REVISION=${{ github.sha }}
+            VERSION=develop
+            REVISION=${{ needs.select-commit.outputs.sha }}
             BUILD_DATE=${{ steps.date.outputs.value }}
-            CHANNEL=${{ github.ref == 'refs/heads/develop' && 'nightly' || (contains(github.ref, '-') && 'prerelease' || 'stable') }}
+            CHANNEL=nightly
           cache-from: type=gha
           cache-to: type=gha,mode=max
           sbom: true
           provenance: mode=max
-  release:
-    if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
-    needs: image
-    runs-on: ubuntu-latest
-    permissions:
-      contents: write
-      packages: read
-    steps:
-      - uses: actions/checkout@v4
-      - name: Verify public visibility and publish release assets
-        env:
-          GH_TOKEN: ${{ github.token }}
-        shell: bash
-        run: |
-          set -euo pipefail
-          test "$(gh api repos/feylore-media/feylore --jq .private)" = false
-          test "$(gh api orgs/feylore-media/packages/container/feylore --jq .visibility)" = public
-          gh release create "$GITHUB_REF_NAME" compose.yaml .env.example --verify-tag --generate-notes

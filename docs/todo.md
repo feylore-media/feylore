@@ -1,551 +1,366 @@
-# Feylore — V1 Implementation Passes
+# Feylore — V1 Development Backlog
 
-**Last updated:** 2026-09-10
+**Updated:** 2026-11-30  
+**Development version:** 0.1.2 (last reported)  
+**Product authority:** [V1-SCOPE.md](./V1-SCOPE.md) · **Design:** [DESIGN-SYSTEM.md](./DESIGN-SYSTEM.md)  
+**Future:** [todo_v2.md](./todo_v2.md) · **Technical deferrals:** [deffered_scopes.md](./deffered_scopes.md)
 
-**Product authority:** [V1-SCOPE.md](./V1-SCOPE.md)
+V1 is not yet a working end-to-end product. Reader implementation is outstanding. This backlog combines implementation, defect repair and acceptance verification; unchecked does not mean absent code. Existing checked tasks below are historical reported completions, not fresh verification. No release dates are assigned. Reconcile with the repository and feature specifications before implementation.
 
-**Execution tracker:** This file maps V1-SCOPE sections to ordered implementation passes, tracks status, and records acceptance criteria. When this order differs from V1-SCOPE §29 (e.g. Playback before Audiobooks), this file is authoritative for sequencing.
+## 1. Release priorities
 
-**Deferred implementation notes:** [deffered_scopes.md](./deffered_scopes.md)
+- [ ] Establish a real Books vertical slice: install → import or catalog physical book → browse/search → open EPUB → read → resume → history.
+- [ ] Complete shared pipeline, reader, account fixes and operational visibility before treating UI polish as release readiness.
+- [ ] Complete remaining media, organization, social and administration workflows; run production-style validation.
+- [ ] Resolve scope decisions recorded below and update V1-SCOPE.md before implementing disputed changes.
 
-**Current focus:** Relationships dependency pass, then Pass 11 — TTRPG
-
-**Platform note:** V1 is under-developed in the platform layer (Users, Admin, identity, security, privacy, operational controls), not because it lacks more media modules. Passes 11–18 disproportionately strengthen that layer.
-
-**Baseline repo debt (2026-09-18 checkpoint):** Notifications 1.1 completion rerun. Full-suite failure classes beyond the notification scope are pre-existing and recorded here as debt, not chased: (a) typecheck errors in Books metadata-edit (`MetadataCanonicalFieldRow.tsx`, `useBookMetadataEditor.ts` — string not assignable to canonical field literal union) and older test-contract errors in `tests/club-quotes-api.test.ts`, `tests/people-credits.test.ts`, `tests/processing-policy-api.test.ts`, `tests/reading-progress-sync.test.ts`; (b) ESLint errors in `ingest-routes.ts`, `routes.ts` (server), `downloads/service.ts`, `ingest/processors/movies.ts`, `podcasts/service.ts`, `representations/service.ts`, `shelves/service.ts`, shared `admin-search.ts`, `goal-registry.ts`, `plain-text.ts`, `processing-templates.ts`, `shelf-rule-fields.ts`, `shelf-sort.ts`, web `GoalPages.tsx`, and tests `activity.test.ts`, `club-works.test.ts`, `ingest-upload.test.ts`, `podcasts-prepare.test.ts`, `shelves.test.ts` (unused imports/vars). Notification-scoped tests (25) and changed-file lint/typecheck are clean. The project-wide build is separately known to stop at Readium CSS name-mangling (see CLUBS-REVISION-IMPLEMENTATION.md). Notifications 1.2 rerun on the same date left this baseline unchanged: typecheck still reports exactly the same set, scoped notification suites grew to 37 passing tests, and all 1.2 files are lint-clean. `drizzle-kit generate` also cannot resolve the repo's `.js`-style relative imports (`Cannot find module ../../shared/profile-cosmetics.js`), which predates this pass; migrations are hand-written and journaled (see `drizzle/meta/_journal.json`), as they have been since migration 0008. The 1.3 (email channel) rerun left the baseline unchanged again — typecheck/lint identical, scoped notification suites grew to 50 passing tests, and 1.3 required no migration (the `email_enabled` column predates it).
-
----
-
-## Pass 1 — Foundation platform
-
-**V1-SCOPE:** §2 Foundation
-
-- [x] Web/API/DB stack, migrations, seed, config, health, error handling
-- [x] Session auth, roles, permission-based authorization
-- [x] OIDC authentication
-- [x] OIDC provider configuration and account linking
-- [ ] Secure session lifecycle, CSRF protection, cookie/security headers
-- [ ] Rate limiting and abuse protection for authentication and sensitive endpoints
-- [ ] SSRF protection for remote metadata/feed/import URLs
-- [x] Path traversal / filesystem boundary validation
-- [ ] Secure upload and file-type validation
-- [x] Storage abstraction, libraries, ingest roots, file discovery and association
-- [x] pg-boss jobs, metadata provider contract and registry
-- [x] Postgres FTS search backend, download abstraction, PWA shell, i18n structure
-- [ ] Security audit of authorization boundaries and object-level access
-- [ ] Audit/event foundation for security-sensitive administrative actions
-
----
-
-## Pass 2 — Books module
-
-**V1-SCOPE:** §4 Books, §22 Reading (EPUB), §16 User state (books)
-
-- [x] Books domain model, browse/detail/edit, ingest processor, library membership
-- [x] EPUB reader ([READER.md](./READER.md)): session/adapter, preferences, Media Overlays, bookmarks, annotations, progress
-- [x] Metadata ingest, OPF extraction, cover pipeline, user overrides and provenance
-- [x] Book downloads (`download.prepare`), downloads page, offline boundary for reader
-- [x] Shelves (basic membership, drag-and-drop), books search/import/shelves tests
-- [x] Correct ratings to the five-step popout modal: Core Rating → Genre Ratings → Trajectory + Recommendation → Suggested Rating + Summary → Review + Post/Save. Targeted tests/browser checks pass; remaining project-wide validation limitations are recorded in [RATINGS-PLAN.md](./RATINGS-PLAN.md).
-
----
-
-## Pass 3 — Core UX
-
-**V1-SCOPE:** §2 Foundation gaps (activity, search UX, auth account management, job handlers)
-
-Infrastructure/UX rather than social functionality.
-
-- [x] Activity emission and feed UI; ingest activity remains separate
-- [x] Global search UI with book result enrichment (`slug`, `href`)
-- [x] Account, language, and devices settings pages; profile and password APIs
-- [x] Real job handlers: `artwork.fetch`, `search.index`; explicit `media.process` failure until domain processors exist
-
----
-
-## Pass 4 — Playback foundation
-
-**V1-SCOPE:** §21 Playback, §16 User state (listening progress)
-
-- [x] Shared playback architecture for audio (and later video) domains
-- [x] Play/pause, seek, queue, current item, progress persistence and resume
-- [x] Playback history hooks integrated with user state (distinct from metadata)
-- [x] Mobile/background playback baseline; audio and video UI may diverge where appropriate
-- [x] `media.process` job handler extended as the domain processor registration point
-
----
-
-## Pass 5 — Home
-
-**V1-SCOPE:** §3 Home
-
-- [x] Personalized home for the current user (not a statistics dashboard)
-- [x] Continue reading, recently added, recently finished, favorites, recent activity, library shortcuts
-- [x] Sensible empty/welcome state when the library has little or no data
-- [x] Modular layout that can absorb continue listening/watching as domains arrive
-
----
-
-## Pass 6 — Audiobooks
-
-**V1-SCOPE:** §7 Audiobooks
-
-- [x] Audiobooks as a first-class domain (not an audio file on a Book Work)
-- [x] Ingest processor, browse/detail, metadata (e.g. Audible provider), artwork
-- [x] Playback integration via Pass 4; listening progress, history, favorites, ratings
-- [x] Search indexing and downloads/offline playback
-- [x] Optional relationship to related book Works without shared deletion
-
----
-
-## Pass 7 — Podcasts
-
-**V1-SCOPE:** §8 Podcasts
-
-- [x] Podcast feeds, shows, and episodes on shared audio infrastructure
-- [x] Episode metadata, artwork, subscriptions/follows, playback, progress, history
-- [x] Downloads and offline playback (prepare → representation → download pipeline)
-- [x] Under Audiobooks/audio experience — not a separate primary sidebar module
-
----
-
-## Pass 8 — Music
-
-**V1-SCOPE:** §9 Music
-
-- [x] Artists, albums, tracks, genres; distinct domain model (not books or generic files)
-- [x] Playlists, favorites, queue, playback history, search/filter/sort
-- [x] Artwork, metadata, external identifiers, downloads/offline playback
-
----
-
-## Pass 9 — Movies
-
-**V1-SCOPE:** §10 Movies
-
-- [x] Movie domain: metadata, artwork, people/cast/crew where supported, collections
-- [x] Playback, watch progress/history, favorites, ratings, search, downloads/offline
-
----
-
-## Pass 9.1 — Creative identity (People)
-
-Shared canonical identity for authors, narrators, artists, cast/crew, and other creative entities (`person` \| `group` \| `organization`). Media-contextual discovery; single canonical profile at `/people/:slug`; no top-level People navigation item.
-
-- [x] `people` / `person_credits` / `person_provider_identifiers` / `person_relationships` schema + migration
-- [x] `PeopleService` (list, profile, media-contextual grids, batch resolution, credits)
-- [x] API: `/people`, `/people/:slug`, `/books/authors/people`, `/audiobooks/authors/people`, `/audiobooks/narrators/people`, `/music/artists/people`, `/movies/people/list`
-- [x] Canonical profile page and contextual grid pages with alphabet nav + pagination
-- [x] People links from existing Books/Audiobooks/Music author/narrator/artist pages
-- [x] Books/Audiobooks/Music author surfaces consume the People graph: author/narrator/artist resolution into `person_credits` on write (role-scoped), `people_id` linkage on `book_authors` / `audiobook_authors` / `audiobook_narrators` / `music_artists`, detail responses expose `peopleSlug`, author/narrator pages rebuilt on the People grid
-- [x] Idempotent backfill for existing book/audiobook/music credits (`src/server/db/backfill-people.ts`)
-- [x] Credit-sync integration tests (`tests/people-credits.test.ts`)
-- [ ] Search indexing (`person:` qualifier) for people entities
-- [x] People editing authorization + API behavior tests (`tests/people-metadata-edit.test.ts`)
-
-## Pass 9.2 — People editing surface
-
-Person metadata editing at `/people/:slug/edit`, reusing the shared metadata surface (overrides-as-locks, provenance, provider records, evidence-only fetch jobs) and the Book metadata editor interaction model. Requires `people.write`.
-
-- [x] `people` media module + canonical person fields (shared canonical registry tagged `people`) + `entityType` enum / `peopleLinks` schema (`drizzle/0030_people_edit.sql`)
-- [x] Field kinds/specs + shared schemas (`person-metadata-field-kinds.ts`, `person-metadata-editor.ts`)
-- [x] `PersonCanonicalService` (person-specific mirror of `MetadataCanonicalService`; no auto-merge), `person-metadata-editor` builder (three-state matrix), `PeopleService` write methods (links, identifiers, removeCredit, duplicate candidates, directional merge `mergePersonInto`)
-- [x] Wikidata provider (`src/providers/wikidata`) registered in the standard provider registry; auto-enabled; QID/name resolution, label batch fetch, Commons portrait URL, QID identifier
-- [x] Evidence-only person metadata fetch job (`metadata.person.fetch`) with active-job guard, task key/labels, worker + context wiring
-- [x] Portrait adoption endpoint (SSRF-safe download → managed storage → `photoFileId` + provenance); direct `photo` field writes rejected
-- [x] Route surface: editor GET, single/bulk field PATCH, lock PATCH, field DELETE, fetch POST, photos adopt/delete, identity PATCH, links CRUD, identifiers POST/DELETE, duplicates GET, merge POST, credit DELETE
-- [x] UI: matrix editor generalization (`kindOf` + structural data prop), `usePersonMetadataEditor`/`usePersonMetadataFetch`, `PeopleEditPage`, router + edit link + `people` i18n namespace
-- [x] Tests: registry unit test + API behavior/authorization tests (`tests/people-metadata-edit.test.ts`, `tests/person-canonical-field-kinds.test.ts`)
-- [x] Docs: `docs/People.txt`, `MEDIA-MODEL.md`, `API.md`
-- [x] Links/identifiers/merge editing UI (`PeopleEditIdentitySections`: links CRUD, provider-identifier add/remove, duplicate candidates + confirm merge on `/people/:slug/edit`) (`src/web/components/people/PeopleEditIdentitySections.tsx`)
-
-## Pass 9.3 — People profile view (library-only, `docs/Individual.txt`)
-
-Rework `/people/:slug` to match the revised `docs/Individual.txt`: a profile is a view into the user's library only. No non-library works, no arbitrary credit creation, no fabricated library URLs, no external-bibliography content. Sections per media tab: Last published → series groups → other works → all works grid. Duplicates/merge remain backend endpoints (future administrative task), not part of the individual page.
-
-- [x] Migration `0031_person_credits_external.sql` (experimental non-library credit columns) applied, then rolled back additively by `0032_remove_person_credit_external.sql` (delete null-target credits, full unique index `(people_id, target_type, target_id, role)`, `target_id NOT NULL`, drop `title`/`external_url`/`external_label`/`release_date`)
-- [x] Shared types: `PeopleCreditItem` is library-only (`targetId` non-null, no `inLibrary`/external fields); `PeopleEntityProfile` returns `links` + full `credits`; removed `personCreditInputSchema` / `personCreditPatchSchema`
-- [x] `PeopleService`: `buildCreditItems` joins books/audiobooks/movies/albums, resolves series membership and release dates (book/audiobook provider payloads `publicationDate`/`releaseDate`, movie/album `release_date`), and drops credits that no longer resolve to a library row; removed credit CRUD (`listCredits`/`addPersonCredit`/`updatePersonCredit`/`deletePersonCredit`); `mergePersonInto` revert to library-only credit copy
-- [x] Routes: removed `GET/POST /people/:slug/credits` and `PATCH/DELETE /people/:slug/credits/:creditId`; kept `DELETE /people/:slug/credits/:targetType/:targetId`, `GET /people/:slug/duplicates`, `POST /people/:slug/merge`
-- [x] Profile page rebuild (`PeopleEntityPage`): links column, derived role labels, bio expander, Fetch Metadata button, per-media tabs, Last published → Series → Other works → All works grid; no upcoming band (no provider emits upcoming data); dates never fabricated
-- [x] Removed Works & credits editing section (`PeopleEditCreditsSection`) and the Find duplicates & merge section from `/people/:slug/edit`
-- [x] Tests: removed `tests/people-credits-editing.test.ts`; `tests/people-credits.test.ts` + `tests/people-metadata-edit.test.ts` remain (profile assembly + merge endpoint)
-- [x] Docs: `docs/People.txt`, `MEDIA-MODEL.md`, `API.md`
-
----
-
-## Pass 10 — TV and Live TV
-
-**V1-SCOPE:** §11 Television, §12 Live TV
-
-- [x] Show → Season → Episode hierarchy, metadata, artwork, episode progress/history
-- [x] Continue watching / next episode / season-show derived progress
-- [x] Live TV under `/tv/live` with M3U import and bounded HLS playback
-- [x] Shared Home Continue Watching shelf (movies + TV episodes)
-- [x] Downloads via shared representation-based download system
-
----
-
-## Pass 10.5 — Shared Relationships dependency
-
-**V1-SCOPE:** §14 TTRPG prerequisite. [Implementation plan](./RELATIONSHIPS-PEOPLE-IMPLEMENTATION.md). Keep this pass limited to the service and read model TTRPG needs; People Passes 9.1–9.3 remain complete.
-
-- [x] Inventory `creative_work_relationships`, `person_relationships`, People credits, and Book/Audiobook Series membership; decide authority and migration/backfill
-- [x] Typed relationship registry and service, preserving the existing Book ↔ Audiobook `related_edition` predicate
-- [x] Bounded, group-selective Related read projection over relationships, People credits, Series, and Representations, independent of Shelf membership
-- [x] Library visibility filtering, bidirectional reads, pagination, and counts without target hydration
-- [x] High-connectivity fixture and query-count/performance gates for Work, Person, and Series queries (25 direct links: semantic ≤5 SQL statements; all Related groups ≤11; `limit=10` ≤250 ms)
-- [x] Relationship API regression coverage: bidirectional Book ↔ Audiobook resolution, inaccessible-target filtering, group selection, and 25-link pagination
-- [ ] API/domain/authorization tests, typecheck, lint, build, and documentation for delivered slices — repository-wide baseline failures are documented separately; focused relationship API tests and lint pass
-
----
-
-## Pass 11 — TTRPG
-
-**V1-SCOPE:** §14 TTRPG
-
-**Prerequisite:** Pass 10.5 shared relationship service and Related read projection. TTRPG adds the predicates its resources require. Cross-domain Shelves handle curated groupings; Shelf showcase presentation, rich generic Related UI, and a relationship editor are deferred.
-
-Deliberately small: classification, metadata, resource types, browse/filtering, and campaign view. Campaign view establishes architecture that Clubs can build upon — not a social system.
-
-- [ ] TTRPG materials represented through existing library items rather than a separate media domain
-- [ ] TTRPG classification/context for books, PDFs, and other supported library materials
-- [ ] TTRPG metadata: system, series, publisher, edition, tags
-- [ ] TTRPG-specific browse/filtering
-- [ ] TTRPG resource types/sections: adventures, rules, supplements, maps, handouts, bestiaries, setting/reference, etc.
-- [ ] Campaign view for organizing library items into campaigns
-- [ ] Assign existing library items to one or more campaigns
-- [ ] Campaign-specific ordering/sections
-- [ ] Campaign resource view
-- [ ] Prepare campaign architecture for Clubs integration
-- [ ] TTRPG-specific metadata sources
-
----
-
-## Pass 12 — Clubs
-
-**V1-SCOPE:** §15 Clubs
-
-Clubs are a first-class social container. Domain-specific behavior (book club, watch club, TTRPG campaign) sits inside the club as context/template, not as separate entities.
-
-**Architectural model:**
-
-- **Club** — persistent asynchronous group
-- **Topic** — asynchronous conversation (optionally tied to a work/media item)
-- **Schedule** — shared consumption target; recurring schedules generate discussion topics
-- **Session** — temporary synchronous activity launched from a club (watch party, listen-together)
-
-- [x] Clubs as a first-class social grouping of users
-- [x] Public/joinable and private/invite-only clubs
-- [x] Club ownership and basic member roles (owner, moderator, member)
-- [x] Club membership management: join, leave, invite
-- [x] Club profile: name, description, cover, members
-- [x] Persistent asynchronous club feed
-- [x] Discussion topics and replies
-- [x] Pinned/closed topics
-- [x] Basic announcements
-- [x] Basic moderation
-- [x] Basic reactions and @mentions in discussion
-- [x] Clubs can optionally be oriented around a media domain (general, book, video/watch, TTRPG campaign)
-- [x] Book/video clubs can associate works with the club
-- [x] Recurring and one-off consumption schedules (frequency, consumption target, discussion topic generation)
-- [x] Members can see current/upcoming club schedule
-- [ ] Club owner/moderator can initiate a watch party from the club
-- [ ] Club owner/moderator can initiate a listen-together session from the club
-- [ ] TTRPG campaigns use Clubs as their persistent asynchronous campaign space
-
-### Pass 12.1 — Club Work Selection
-
-**V1-SCOPE:** §15 Clubs (work selection)
-
-- [x] Club owner/moderator can select the club’s next work directly (`ClubCurrentWork`, `ClubWorkPicker`, `PATCH /clubs/:id/works/:workId`)
-- [x] Club owner can create a poll to select the next work (`ClubPollManager`, `POST /clubs/:id/polls`)
-- [x] Poll candidate discovery can use club/member context:
-  - [x] Members’ TBRs (manual shelf items only — not inferred from missing progress), including intersection and popularity/ranking
-  - [x] Club queued/associated works and member library availability (low-ranked weak source)
-  - [ ] Metadata filters such as genre, tag, author, format, and length
-  - [x] Availability to club members (library membership intersection)
-  - [x] Exclude current/completed club works from discovery
-- [x] Owner can review, remove, and manually add candidates before publishing a poll
-- [x] Members can vote on active polls (`ClubWhatsNextPoll`, `POST /clubs/:id/polls/:pollId/votes`)
-- [x] Poll result can become the club’s selected/current work (`POST /clubs/:id/polls/:pollId/apply-result`)
-- [x] Selected work can be changed by the owner without a poll
-- [x] Work selection does not require the work to already be in the club when manually added (library record still required)
-- [x] Design the selection model so it can support books, video, and TTRPG works without domain-specific club logic (books/video done; TTRPG pending Pass 11)
-
-### Pass 12.2 — Club Detail Page Redesign
-
-**V1-SCOPE:** §15 Clubs (consumption-first overview)
-
-- [x] Overview as default; Current Read, Discussions, Nominations, Library, Members and Stats as primary tabs; Settings as an administrative action; Activity retained as a compatibility route
-- [x] `ClubHeader` and consumption-first overview layout (work + check-in pair)
-- [x] Member check-in against current schedule occurrence (`GET /clubs/:id/check-in`, occurrence check-in toggle)
-- [x] Discussion anchors on overview (anchor ≠ topic; lazy topic creation; view-all dialog)
-- [x] Spoiler-aware discussion (structured post bodies, progress-based auto-hide when reliable)
-- [x] “What’s Next?” poll section on overview when an active poll exists
-- [x] Club quotes section on overview (book clubs only; explicit share from own annotations)
-- [x] `GET /clubs/:id/overview` thin aggregation for the overview tab
-
-### Pass 12.3 — Clubs Revision
-
-The revision supersedes the legacy poll and Club detail navigation notes above. Its implementation and known limits are recorded in [CLUBS-REVISION-IMPLEMENTATION.md](CLUBS-REVISION-IMPLEMENTATION.md).
-
-- [x] Occurrence-based Club Reads, rereads, external reads, read history, and Current Read
-- [x] Progress-safe Discussions and explicit Journal sharing
-- [x] Selection Rounds with simple, ranked-choice and auditable random results
-- [x] Member presence and derived Stats
-- [x] Settings administration and future-round/read defaults
-- [x] Recoverable worker transitions across missed deadlines
-- [x] Shared Club event projection for Overview and global Upcoming
-- [x] Legacy poll and `club_works` authority boundaries reviewed
-- [x] Add non-Club dated event providers to global Upcoming when those domains define authoritative event sources (implemented as Pass 15.5 Calendar; see docs/CALENDAR.md)
-
----
-
-## Pass 13 — Users
-
-**V1-SCOPE:** §16 User state, §26 Settings, portions of §18 Social
-
-Establish the canonical Feylore user as the stable owner of identity, authentication, profile, personal preferences, devices, and user-specific state. The core user model must remain independent of individual media modules.
-
-/settings remains personal-only. It must not become a dumping ground for global configuration.
-
-Profile URL uses `username` as the slug: `/u/:username`. `@username` is display-only in UI; `@` is not part of the URL. Display name is separate from username.
-
-- [x] Username validation and shared rules (`src/shared/username.ts`)
-- [x] Profile fields: bio, avatar, visibility (default `public`), `profileJson` extension point
-- [x] Public profile page at `/u/:username`
-- [x] Profile API: `GET /profiles/:username`, `PATCH /auth/me`, `PATCH /auth/me/username`
-- [x] Device settings/state (`devices.settingsJson`, `devices.stateJson`) distinct from `user_preferences`
-- [x] Device rename, settings PATCH, state PUT, revoke cascades sessions
-- [x] Complete user model and lifecycle
-- [x] User identity/authentication state
-- [x] OIDC-linked identities
-- [x] Password authentication where enabled
-- [x] Account linking/unlinking
-- [x] Session/device management
-- [x] Password change
-- [x] Account recovery
-- [ ] User preferences
-  - [ ] General preferences (`libraryView`, `librarySort`, `settingsJson` — schema only; no settings UI yet)
-  - [x] Language
-  - [x] Appearance
-  - [x] Personal privacy settings
-  - [x] Notification preferences (per-type In-app toggles and Pause control in Settings — Notifications 1.2)
-- [x] Notification delivery backend and product surface (1.0 + 1.1 + 1.2 + 1.3)
-  - [x] Schema: `notification_types`, `user_notification_preferences`, `notifications`
-  - [x] Stable notification type registry in `src/shared/notifications.ts`
-  - [x] Domain event bus + notification sources (features emit events, sources render drafts)
-  - [x] Notification service (recipient resolution, dedupe, aggregation, read/seen, preferences)
-  - [x] API: `GET/PATCH /settings/notifications`, `GET /notifications`, `GET /notifications/unread-count`, `POST /notifications/:id/read`, `POST /notifications/read-all`, `POST /notifications/:id/seen`, `POST /admin/notifications`
-  - [x] Initial `club.mention` source wired to club discussion mention events
-  - [x] Header unread badge (9+/99+ caps), account popover preview (5 newest), seen-on-open
-  - [x] `/notifications` page: cursor pagination, day grouping, mark read on activation, mark all read, empty/loading/error states
-  - [x] Shared presentation layer (`notification-display.ts`) + shared row (`NotificationItem.tsx`); `actorAvatarUrl` on the public contract
-  - [x] Focused tests: `tests/notifications.test.ts`, `tests/notification-display.test.ts`
-  - [x] Notifications 1.2: Settings → Notifications page (catalog-driven category groups, per-type In-app toggles, Save)
-  - [x] Top-level Pause notifications control (`user_preferences.notifications_paused`, migration `0050`); paused recipients skipped on delivery except future `mandatory` types
-  - [x] `GET/PATCH /settings/notifications` return/accept `paused` alongside `preferences`; empty-body rejection
-  - [x] 1.2 tests: settings API + pause delivery suppression + pure helpers (`tests/notification-settings.test.ts`)
-  - [x] Notifications 1.3 (email delivery channel): `notification.email` pg-boss job; fresh-insert dispatch hook (`NotificationChannelService` injected into `NotificationService`)
-  - [x] `PgBossEmailChannel` gates on SMTP availability + per-user `user_notification_preferences.email_enabled` (no schema change — column existed since foundation)
-  - [x] `runNotificationEmail` worker + pure `renderNotificationEmail` (APP_URL links, HTML escaping); `MailService.send` generalized
-  - [x] Settings UI gains per-type **Email** toggles (disabled when `emailAvailable: false`); opted-in names/descriptions + single global unavailable notice, pause card separated from the type matrix, aligned In-app/Email row columns
-  - [x] i18n namespace fix: settings-page label helpers look up `notifications:` keys explicitly (bare keys leaked `categorySystem`/`typeSystemName` against the multi-namespace `t`)
-  - [x] 1.3 tests: settings email persistence + rejection, channel dispatch gating, renderer, worker handler (`tests/notification-email-channel.test.ts`)
-- [x] Device management
-  - [x] Registered devices
-  - [x] Device identification/name
-  - [ ] Device-specific settings (API exists; no settings UI yet)
-  - [ ] Device-specific state where required (API exists; no frontend consumer yet)
-  - [x] Ability to revoke a device/session
-- [x] Personal state isolation
-  - [x] Establish user ownership boundaries
-  - [x] Establish user-specific state extension points for modules
-  - [x] Do not embed individual media modules into the core User model
-- [x] Profile/social foundation
-  - [x] Public vs private profile data
-  - [x] Public user identity suitable for future social features
-  - [x] Foundation for future activity, collections, statistics, and module contributions
-  - [x] Clear distinction between personal settings and global administration
-
----
-
-## Pass 14 — Administration
-
-**V1-SCOPE:** §25 Administration
-
-`/admin` is the operational control plane for the installation. Any administrative permission grants access to `/admin`; individual sections are independently permission-gated.
-
-- [x] `/admin` permission-filtered navigation
-- [x] Route-level permission guards
-- [x] Users: creation, editing, disabling, deletion
-- [x] Roles and permissions; user-role assignment
-- [x] Libraries: configuration, ingest roots, storage configuration (Storage page: mounted storage + ingest sources; no separate Library admin)
-- [x] Scans and ingest/processing status (Jobs API filtering; activity ingest UI; no Scans/Processing admin pages)
-- [x] Jobs: failed/retryable jobs
-- [ ] Metadata providers and provider configuration
-- [ ] Integrations
-- [x] Global application configuration
-- [ ] System status/health
-- [ ] Administrative audit log
-- [ ] Dangerous-action confirmations
-- [ ] Appropriate bulk operations
-- [ ] Admin-facing error/status reporting
-
----
-
-## Pass 15 — Security, privacy and identity hardening
-
-**V1-SCOPE:** §24 Privacy and security
-
-Release gate — not optional polish.
-
-- [x] Complete OIDC flow testing
-- [ ] Authorization matrix testing
-- [ ] Object-level authorization testing
-- [ ] Cross-user data isolation testing
-- [ ] Admin permission-boundary testing
-- [ ] Session invalidation/revocation
-- [ ] CSRF protection verification
-- [ ] Rate-limit verification
-- [ ] SSRF protection verification
-- [ ] Filesystem/path boundary verification
-- [ ] Upload validation
-- [ ] Remote-resource validation
-- [ ] Sensitive information exposure review
-- [ ] Privacy defaults
-- [ ] Activity visibility controls
-- [ ] User-data deletion behavior
-- [ ] Audit logging for security-sensitive actions
-- [ ] Security regression tests
-
----
-
-## Pass 15.5 — Calendar and Upcoming
-
-**V1-SCOPE:** §4 "Calendar / Upcoming" product structure (single authorized calendar; docs/CALENDAR.md)
-
-- [x] Single-authorized-calendar architecture: one personal calendar per user, no public/follow model
-- [x] Canonical `UpcomingEvent` model (`src/shared/upcoming.ts`) and server calendar module (`src/server/modules/calendar`)
-- [x] Date parsing with precision (day/month/year/season/TBA); never fabricate a release day
-- [x] Library sources: books, audiobooks, music, movies, TV (premiere + episodes), podcasts, and clubs
-- [x] Internal metadata (`getUpcomingInternal`) and user field overrides (`publicationDate`/`releaseDate`) win over provider payloads
-- [x] "My Calendar" source/reason dimension separate from per-domain media filters
-- [x] Per-user calendar preferences (`GET/PUT /api/v1/calendar/preferences`) stored in `user_preferences.settings_json`
-- [x] `/api/v1/calendar` windowed listing with media/sources filters and window clamping
-- [x] `/api/v1/upcoming` Home compatibility path
-- [x] Calendar page at `/calendar`: Agenda (default) and Month views, artwork preview popovers, domain + source filters, day sheets
-- [x] URL state (`view`, `month`, `media`, `sources`) and preference persistence
-- [x] Calendar API tests (10 tests, `tests/calendar-api.test.ts`) incl. override-wins, no-fabricated-day, media filters, club source, prefs round-trip, upcoming compat, window clamp
-- [x] `docs/CALENDAR.md` — scope, sources, model, decisions, invariants
-- [ ] Follow/followed-calendar notifications, saved searches, subscriptions, iCal/RSS, Wishlist — explicitly deferred beyond first pass
-
----
-
-## Pass 15.6 — Shared Goals and Challenge Rules Engine
-
-**Design intent:** shared cross-domain rule evaluation for Goals, dynamic Shelves, Challenges, and future smart-collection features.
-
-- [x] Shared rule expression schema and predicate registry with `group` / `predicate` nodes, `and` / `or` composition, and domain-aware field/operator legality
-- [x] Goal model: identity, target, metric, activity, visibility, period, aggregation, and eligibility rules
-- [x] Domain-aware metric registry covering books, audiobooks, podcasts, music, movies, TV, and cross-media bag-of-hours / bag-of-works metrics
-- [x] Aggregation contract for count, sum, and distinct-count goals; count is the first evaluated implementation
-- [ ] Explicit unknown-handling for sensitive creator metadata; no inferred values for gender, ethnicity, nationality, sexual orientation, etc.
-- [x] Goal templates for annual reading, TBR, genre, creator, around-the-world, screen, listening, and custom aims
-- [x] Capability-driven Goal Builder with progressive conditions and live eligibility preview
-- [x] Shared goal evaluator for period eligibility, nested rule explanations, and Work-level count identity
-- [ ] Challenge model built as curated structure over the same goal/rule primitives rather than a separate parallel system
-- [x] Goal CRUD/progress API, access-control, metric applicability, and focused evaluator regression tests
-
-**Goals 1.2 boundary:** authoritative evaluation currently supports completed reading and finished listening candidates with `count` aggregation. Sum metrics and domain-specific candidate providers remain follow-up work; their aggregation shapes are persisted now so the goal model does not need to be redesigned.
-
-**Goals 1.3 boundary:** metric/dimension definitions, provider-based candidate discovery, capability discovery, registry-backed sum/distinct aggregation, missing contribution reporting, and Work/canonical-person identity support are implemented. The first provider basis is `completed`; consumed-session providers and richer domain metadata remain the next extension before the editor pass.
-
-**Goals 1.4 boundary:** capability-driven builder, conditional rule controls, draft eligibility preview, Goals overview/detail routes, progress history presentation, counted candidates, and exclusion explanations are implemented. Challenges, consumed-session providers, and broader Movie/TV/Podcast/Music candidate providers remain deferred to 1.5.
-
-**Goals 1.5 boundary:** completed providers for Movies, TV episodes, Podcast episodes, and Music albums are implemented. TV counts episode identity; Music intentionally stops at completed albums. Goal editing reuses the creation builder, progress exposes derived lifecycle and milestone state, and cross-media builder choices are available. Consumed sessions, TTRPG activity, Challenges/Bingo, sharing/cloning, streaks, Wrapped, and goal recommendations remain deferred.
-
-**Goals 1.6 boundary:** visible goals now integrate into viewer-aware profiles, goal wording is centralized, milestone activity is idempotent by goal/milestone, and profile/detail surfaces expose derived lifecycle and completion progress. Challenges remain objective definitions over these shared primitives rather than hidden per-user Goal rows.
-
-**Achievements 1.0 boundary:** `achievement_definitions` + `user_achievements` with a service-owned grant path are implemented. Goals own a `completed` achievement per goal (defined on create, granted exactly once on completion, archived on delete). Sources are generic (`challenge` | `club` | `goal` | `system`) with per-source ownership and visibility guards; grants carry immutable snapshots and survive renames/deletes. Reads (recent, paginated, count, single grant) are profile-gated and source-visibility filtered; `achievement.earned` feeds activity and notifications. Achievements/Challenges are instance feature modules under Admin → Library → Modules. Deferred: points, rarity, tiers, catalog, admin creator, manual granting, leaderboards, repeatables, trading, badge cosmetics, challenge mechanics, showcase UI. Design: [ACHIEVEMENTS.md](./ACHIEVEMENTS.md); scope: V1-SCOPE §27.
-
-**Product note:** this should be treated as a general engine capability rather than a Hardcover-style "reading goals" implementation. Feylore’s differentiator is cross-domain, rule-based tracking over the canonical library and user state.
-
----
-
----
-
-## Pass 16 — Experience platform
-
-**V1-SCOPE:** §17 Activity, §18 Social features, §19 Statistics
-
-Limited social foundation — not a broad social platform. No messaging, elaborate social feeds, or recommendation network.
-
-- [ ] Activity privacy controls and visibility settings (extends Pass 3 activity)
-- [ ] Profile viewing
-- [ ] Limited user ratings visibility
-- [ ] Basic sharing controls where necessary
-- [x] Personal statistics page (`/stats`): meaningful metrics, not decorative KPIs → implemented as Pass 16.1 (Stats 1.0, see below)
-- [ ] Privacy defaults conservative; photos and personal activity treated carefully
-
----
-
-## Pass 16.1 — Stats 1.0 (personal media statistics)
-
-**Authority:** [STATS.md](./STATS.md) (supersedes V1-SCOPE §19 for Stats). Deliberate exception to the "no analytics dashboard" guidance: every number describes something real that happened.
-
-- [x] `user_stat_facts` fact store + migration `0056_user_stat_facts.sql` (unique `(user_id, kind, source, source_key)`, visibility defaults `private`)
-- [x] `StatsFactRecorder` (idempotent `record`, current-state `recordRated` preserving first-rating date, `deleteRated`) + `SnapshotResolver` (book/audiobook/album/track/movie/tv_show/tv_episode/podcast_episode) + genre vocabulary `termId` enrichment
-- [x] Writer wiring: user-state ratings, reading-progress completions, reading-activity sessions, playback starts/completions
-- [x] `stats.backfill` job (ratings, reading completions, activity completions/plays, reading sessions) + worker/handler registration
-- [x] Stats API (`GET /api/v1/profiles/:username/stats[/:domain]`, auth required, profile gate reuses `canViewProfileAsync`, SQL visibility filter before aggregation, all-time request range)
-- [x] Frontend: `/stats` redirect, `/users/:username/stats[/:domain]`, masthead heading as date picker, all 7 tabs always rendered, hand-rolled SVG charts, `stats` i18n namespace
-- [x] Tests: range/label contract (incl. all STATS.md §2.2 cases), aggregation fixture, API privacy/idempotency/writer/auth coverage (DB-backed, `skipIf` without Postgres)
-- [x] DESIGN-SYSTEM data-viz note (token reuse, no new color tokens)
-
----
-
-## Pass 17 — PWA and offline refinement
-
-**V1-SCOPE:** §2 Downloads / Offline, §2 PWA
-
-Mostly refinement — basic offline boundaries already exist in Books, Audiobooks, Movies, and TV.
-
-- [ ] Full offline/download UX polish beyond Pass 2 baseline
-- [ ] Cache management, device-aware behavior, offline playback/reading refinement
-
----
-
-## Pass 18 — Performance, accessibility and release hardening
-
-**V1-SCOPE:** §29; [DESIGN-SYSTEM.md](./DESIGN-SYSTEM.md) accessibility
-
-- [ ] Large-library performance: pagination, indexing, scan/job concurrency
-- [ ] Accessibility audit and remediation across primary flows
-- [ ] Mobile/PWA polish
-- [ ] Translation content (`fr` / `de`; structure exists; content external)
-- [ ] Error-state audit
-- [ ] Empty-state audit
-- [ ] Permission/error boundary audit
-- [ ] Security regression suite
-- [ ] Production configuration review
-
----
-
-## Deferred from V1
-
-Moved to V2 or tracked separately. See [V1-SCOPE.md §28](./V1-SCOPE.md#28-v2-candidates) and [deffered_scopes.md](./deffered_scopes.md).
-
-- **Photos** (was §13) — V2
-- **Books: Magazines** (was §5) — V2
-- **Books: News / RSS** (was §6) — V2
-- Advanced shelves / rules-based shelf evaluation — **implemented** (scope-aware membership expressions)
-- Rich social interaction beyond Clubs foundation — V2
-- Messaging — V2
-- Recommendation AI — V2
-- More sophisticated sharing — V2
-- Full offline sophistication beyond existing download/read/play boundaries — V2
-- KOReader / external client sync APIs — V2+
-- PDF/CBZ in-reader rendering (non-EPUB formats) — V2+
-- Feature parity with Plex, Jellyfin, or Calibre — out of scope
+## 2. Existing active initiatives — 0.1.2
+
+### 2.1 Repository maintenance
+
+- [x] Adopt revised agent and design guidance; reconcile competing references.
+- [x] Reconcile active documentation references and distinguish implementation from verification.
+- [x] Review CI, nightly and stable release workflows; eliminate redundant validation and obsolete preview paths.
+- [ ] Ensure isolated test databases and no temporary test exclusions.
+- [ ] Eliminate database fallbacks and silent database-unavailable skips in automated validation; many tests use `DATABASE_URL` or default local databases, and `vitest.config.ts` aliases test URLs to it. Require explicit disposable test databases, deterministic fixtures and cleanup; verify full-suite coverage.
+- [x] Preserve mandatory release validation, multi-architecture distribution and installation assets in workflow definitions.
+- [x] Update draft release notes with implemented deployment, migration and demo seed work.
+
+### 2.2 Ingest 1.0 — shared pipeline and operational experience
+
+Existing discovery, jobs, storage services and domain processors are foundations, not a completed ingest product. Treat this as a substantive feature pass. Inventory and reuse existing behavior before replacing it.
+
+## Ingestion and background processing
+
+- [ ] Complete ingestion architecture requirements.
+      See todo_ingestion.md.
+
+- [ ] Complete Tasks & Jobs platform requirements.
+      See todo_tasks.md.
+
+- [ ] Pass cross-module ingestion acceptance tests.
+
+- [ ] Pass large-library stress and recovery tests.
+
+- [ ] Reconcile ingestion implementation with V1-SCOPE.md.
+
+**Discovery and identification**
+
+- [ ] Define a shared ingest lifecycle and durable state contract using existing ingest records where appropriate.
+- [ ] Unify watched roots, browser uploads and manual import entry points.
+- [ ] Keep in-place library scanning distinct from ingestion; scans must not create ingest items or move source files.
+- [ ] Identify supported file types, classify media and group related files/directories.
+- [ ] Handle incomplete transfers, repeated discovery, unsupported files and ambiguous classification.
+- [ ] Define domain processor capabilities and supported formats; document actual support by media type.
+
+**Metadata and decisions**
+
+- [ ] Extract embedded and path-derived metadata with provenance.
+- [ ] Match existing Works and provider candidates; preserve canonical metadata and user overrides.
+- [ ] Define confidence and manual-review behavior without inventing certainty.
+- [ ] Detect duplicate files, representations and candidate Works without conflating their identities.
+- [ ] Provide explicit duplicate resolution and destination selection.
+- [ ] Define per-media processing policies and safe defaults.
+
+**Processing and commit**
+
+- [ ] Establish configurable logical stages and domain-specific processing hooks.
+- [ ] Support optional conversion/normalization, including existing EPUB behavior.
+- [ ] Provide naming and organization templates with safe path resolution.
+- [ ] Implement or verify copy → verify → commit → retire-source behavior; never remove source data before successful commit.
+- [ ] Preserve read-only/external storage and existing user organization.
+- [ ] Make retries idempotent; recover interrupted processing and prevent duplicate file-location records.
+- [ ] Define cancellation, retry and reprocessing semantics, including partial failures.
+- [ ] Trigger artwork, indexing and relevant events after successful commit.
+
+**Operational UI**
+
+- [ ] Provide an ingest queue with meaningful stage, status and progress information.
+- [ ] Provide needs-attention review, candidate selection and duplicate resolution.
+- [ ] Provide actionable failure details, retry and appropriate bulk actions.
+- [ ] Expose ingest roots, processing policies and organization settings in administration.
+- [ ] Separate user-facing ingest activity from low-level job diagnostics.
+- [ ] Verify authorization, upload safety, filesystem boundaries and recovery behavior.
+
+**First-pass boundary:** prioritize a reliable shared lifecycle and end-to-end Books workflow. Extend other existing processors through the same contracts where feasible; do not claim full media coverage without verification. Full cross-domain format coverage remains V1 follow-up. No arbitrary executable pipeline plugins in this pass.
+
+### 2.3 UI 1.0 — shared interface foundation
+
+Follow DESIGN-SYSTEM.md. Improve existing interfaces incrementally rather than replacing the entire frontend.
+
+Implementation milestones and the approved design reconciliation are recorded in [UI-1.0-RECONCILIATION.md](./UI-1.0-RECONCILIATION.md). These are internal milestones, not releases. Capture browsing, detail, settings and administration references immediately before their respective migrations. UI 1.0.2 through 1.0.5 may overlap.
+
+- [x] Document the initial cross-frontend component and CSS inventory, reconciliation alternatives, and UI 1.0.1–1.0.9 roadmap.
+- [x] Approve design direction and reconcile DESIGN-SYSTEM.md, including the multi-theme architectural direction.
+- [ ] Confirm inventory migration priorities and resolve the detailed theme contract decisions for implementation.
+- [ ] Complete theme persistence validation across devices and measure startup flashing; authenticated browser checks cover reload, new session, instance default, user override, system/light appearance and unavailable cached identity. Versioned token validation and third-party diagnostics remain incomplete.
+- [ ] Continue Home and shell refinement, shared media and form primitives, preview coverage, accessibility and cross-theme interaction testing; the initial slice is not complete.
+- [ ] Complete safe local asset slots and theme-aware branding; verify all theme selection and fallback paths in the application.
+- [x] Capture isolated Books browsing references before the initial toolbar migration.
+- [x] Capture Book detail before the initial shared identity composition change; capture desktop and mobile after in three appearances.
+- [ ] Continue Book detail migration and validate tabs, reader actions, journal and metadata interactions; the initial composition is not a complete detail migration.
+- [ ] Continue Audiobooks browsing migration beyond the initial shared toolbar, with domain-specific states and accessibility checks.
+- [x] Share responsive search and filter dialogs across Books, Audiobooks, Movies and TV, retaining domain query contracts and shelf drag handles.
+- [x] Apply shared identity composition to audiobook, movie and TV show detail; share accessible card progress presentation across the four libraries.
+- [x] Capture Wave A browsing/detail desktop and mobile references in dark, light and alternate themes; exercise filter dismissal/focus return, sorting, detail favorites and TV episode navigation in isolated fixtures.
+- [ ] Finish Wave A interaction coverage: real playable media, TV seasons/episodes, movie collections/editions, audiobook secondary actions, touch dragging, contextual menus and comprehensive keyboard/contrast checks. Fixture playback checks currently cover failed manifests only.
+- [ ] Add an efficient library API contract for collection and filtered-result totals; do not load every record to compute counts.
+- [ ] Complete Books browsing migration across filters, views, selection, loading and responsive states; the first shared input/select migration is partial.
+- [ ] Replace the Books browsing drag handles without losing drag-to-shelf behavior; a handle-free prototype reached the drop target but did not complete the drop in the browser fixture, so the existing handle was retained pending investigation.
+- [x] Capture a minimum viable isolated shell and Home reference with populated and empty states at desktop and mobile sizes.
+- [ ] Capture browsing, details, settings, administration and interaction states as those interfaces are migrated.
+
+- [ ] Inventory shared components and duplicated interaction patterns.
+- [ ] Consolidate buttons, icon buttons, inputs, selects, toggles and other form controls.
+- [ ] Consolidate menus, popovers, dialogs, tooltips and feedback states.
+- [ ] Reuse artwork containers, metadata rows, section headings and progress indicators.
+- [ ] Standardize filter bars, selection toolbars and contextual actions.
+- [ ] Review CSS ownership, semantic tokens and Solar Icons usage.
+- [ ] Refine application shell, sidebar and Home against approved design direction.
+- [ ] Improve library browsing and detail-page composition while preserving domain-specific layouts.
+- [ ] Review mobile, keyboard, touch, light/dark and accessible interaction states.
+- [ ] Define visual reference states for Shell, Home, Library and a representative Detail page against the approved mockup.
+- [ ] Remove or migrate superseded CSS and components as each area moves to UI 1.0.
+- [ ] Consider a lightweight development-only component preview surface; avoid a new framework without demonstrated need.
+
+### 2.4 Themes and fonts 1.0
+
+Native capabilities first; design extension contracts that can later support plugins. This expands the original V1 theme boundary and requires corresponding scope documentation.
+
+- [ ] Define a declarative theme contract and registry using existing semantic tokens.
+- [ ] Register the default Feylore theme with light and dark expressions.
+- [ ] Plan approximately ten built-in themes separately from UI 1.0 and define safe future plugin-theme distribution and compatibility.
+- [ ] Support instance default theme and personal selection.
+- [ ] Support administrator-managed theme installation, validation, preview and removal.
+- [ ] Provide reset and safe fallback behavior for missing or invalid themes.
+- [ ] Establish a shared instance font registry.
+- [ ] Allow administrator font uploads and optional user upload permission.
+- [ ] Make uploaded fonts available across the instance; personal selection remains independent.
+- [ ] Support application typography and independent reader font preferences.
+- [ ] Validate font formats, size and content; serve safely and handle missing fonts.
+- [ ] Decide supported formats, quotas, removal behavior and licensing guidance.
+
+First pass: declarative theme values, not arbitrary CSS/JavaScript execution, a marketplace or a full visual theme editor.
+
+### 2.5 Statistics widgets 1.0
+
+Reuse the existing statistics fact store, aggregation services and visibility rules. Do not build a parallel analytics system.
+
+- [ ] Define a shared widget registry, configuration schema and supported surfaces/sizes.
+- [ ] Reuse statistics query contracts with date-range and media-domain filters.
+- [ ] Extract existing statistics visualizations into reusable widgets where appropriate.
+- [ ] Provide initial widgets for completions, consumption time, activity over time, genres and media distribution where authoritative data exists.
+- [ ] Support per-user widget selection, ordering, visibility and configuration.
+- [ ] Integrate widgets into Stats first; expose selected widgets on Home and profiles where appropriate.
+- [ ] Enforce viewer-aware privacy and source visibility before aggregation.
+- [ ] Provide accessible charts, loading, empty and unavailable states.
+- [ ] Preserve a useful default layout without requiring customization.
+
+First pass: built-in widgets and bounded configuration, not a free-form dashboard builder or third-party executable widgets.
+
+### 2.6 Release readiness — when feature scope is complete
+
+- [ ] Resolve confirmed regressions and assess outstanding validation failures.
+- [ ] Run normal full CI with no exclusions.
+- [ ] Verify clean and demo installation behavior and supported upgrade path as affected by changes.
+- [ ] Verify production distribution, security checks and installation documentation.
+- [ ] Finalize release notes and obtain explicit publication approval.
+
+## 3. Known defects and validation debt
+
+The last reported 0.1.2 full-suite run was not green (884 passed, two failed, eight skipped following storage fixture setup failure). Focused storage and duplicate-ingest reruns passed; ingest pipeline failures remained. These are reported observations, not independently reproduced findings.
+
+- [ ] Investigate ingest pipeline Windows file-lock failure; distinguish fixture/environment issues from production behavior.
+- [ ] Investigate duplicate file-location constraint failure and verify retry/concurrency invariants.
+- [ ] Resolve or verify storage fixture setup isolation and skipped coverage.
+- [ ] Reconcile the reported 23 existing lint warnings against current code; address as appropriate.
+- [ ] Verify prior metadata-ingest canonical-title regression remains covered without test exclusions.
+- [ ] Recheck historical September typecheck, lint, Readium build and migration-tool issues before treating them as current defects; see archived tracker.
+
+Do not expand unrelated feature tasks into blanket defect remediation. Record new confirmed failures here and distinguish local environment failures from application regressions.
+
+## 4. Product completion checklist
+
+### 4.1 Foundation, deployment and scale
+
+- [ ] Verify clean production install, migrations, upgrades, backup/restore guidance, configuration and health checks.
+- [ ] Verify pg-boss durability, worker restart recovery, bounded concurrency, cancellation, retry and progress; use structured correlated logging without secrets.
+- [ ] Adopt or verify React Query and React Virtual for bounded fetching and large collections; measure rather than assume performance.
+- [ ] Create opt-in realistic demo seeds, approximately ten legally redistributable samples per supported file type/module; avoid unrealistic mount proliferation.
+- [ ] Build reproducible stress fixtures for 100k+ books and 100k+ music items, plus mixed ingest of 50k books and 1k movies; measure memory, query latency, queue throughput and recovery. Record dataset licensing and hardware.
+- [ ] Verify storage policies, scan versus ingest distinction, file authorization and representation-safe deletion.
+
+### 4.2 Identity, settings and navigation
+
+- [ ] Fix account/profile save; verify validation, persistence and errors.
+- [ ] Complete login/logout, password change/recovery strategy, OIDC configuration and linking/unlinking, sessions/devices and role permissions.
+- [ ] Finish personal settings for account, appearance, playback, reading, downloads, privacy, language and notifications.
+- [ ] Implement profile avatar upload, crop, preview and safe storage; finish responsive profile presentation.
+- [ ] Fix People enablement/navigation and 404; verify module toggles across routes, search and permissions.
+- [ ] Create custom 404 and appropriate disabled-module, forbidden and unavailable states.
+- [ ] Disable Photos and TTRPG by default; retain opt-in V1 TTRPG support. Do not expose unfinished Photos as functional.
+- [ ] Review page-specific settings and distinguish personal preferences from instance configuration.
+
+### 4.3 Books and physical library
+
+- [ ] Verify book browsing, authors, series, editions, genres, artwork, identifiers, collections and metadata editing.
+- [ ] Complete Files & Editions: resolved bibliographic fields, technical file facts, custom metadata values and safe replace/remove representation actions.
+- [ ] Complete physical ownership as a V1 workflow: catalog without digital files, manual or ISBN-based identification, mark/remove ownership, identify edition, ownership filters and shelf rules; verify user isolation and deletion safety.
+- [ ] Implement multiple physical copies and detailed copy management in V1 using Work → Edition → Item; reconcile with existing WEM/Representation and physical_holdings without duplicating identities. Support unknown editions, condition, location, signed-copy attributes and notes; design edition-grouped physical/digital presentation, item CRUD, migration, ownership predicates and deletion safety. Review lending and barcode workflows separately.
+- [ ] Verify related audiobook enrichment in both directions and independent deletion.
+- [ ] Implement common import wizard for books and other supported domains; replace text-only Add Audiobook flow; support review, destination, duplicates and job status.
+- [ ] Verify supported formats, conversion policy, embedded metadata and sidecar behavior; do not equate ingest support with reader support.
+
+### 4.4 Reader — implementation required
+
+- [ ] Inspect READER.md and existing code; identify reusable infrastructure, then implement actual EPUB reading rather than treating reader as verification-only.
+- [ ] Implement authorized file opening, reader navigation/TOC, pagination or scrolling, responsive controls and independent typography/preferences.
+- [ ] Implement representation-independent locators, Readium locator integration and EPUB CFI preservation where available; persist, restore and recover positions.
+- [ ] Implement bookmarks, highlights/annotations, explicit quote and Journal workflows; keep private content private and support explicit Club sharing.
+- [ ] Implement and verify EPUB Media Overlays and read-aloud against reader specification; integrate overlay generation with pipeline where supported.
+- [ ] Verify offline download/open/read/resume, reconnect and same-user cross-device progress; handle missing files and changed editions.
+- [ ] Test actual reading end to end on mobile and desktop; PDF/CBZ rendering remains V2 unless scope changes.
+
+### 4.5 Shelves, relationships and discovery
+
+- [ ] Complete static and dynamic shelves, scope-aware membership, shared rules, drag/drop and bulk actions.
+- [ ] Implement shelf nesting with cycle prevention and basic ordering; save current filters/view as a shelf with explicit static/dynamic semantics.
+- [ ] Complete Universe shelves and specialized presentation, contextual metadata and custom ordering; reconcile Universals terminology.
+- [ ] Resolve Audiobook and TTRPG specialized-shelf boundaries before changing identity models; preserve canonical Works, Series and factual relationships.
+- [ ] Verify People credits, typed one-hop Related projections, visibility, bounded pagination and counts.
+- [ ] Implement global search, command palette, domain qualifiers including person:, ranking, filtering and permission-aware results.
+- [ ] Define full-text boundary (catalog metadata versus indexed publication contents), implement approved indexing with access filtering and deletion/reindex behavior; assess storage and scale.
+- [ ] Implement shelf cloning in V1: copy configuration, rules, presentation and ordering; copy static membership references without duplicating Works/files. Define nested-child cloning behavior and enforce destination permissions.
+
+### 4.6 Media domains and playback
+
+- [ ] Verify shared audio/video playback: play/pause, seek, queue, current item, history, progress/resume and mobile/background behavior.
+- [ ] Complete Audiobooks: narrators, series, metadata, artwork, search, ratings/favorites, listening history and offline playback; preserve independent identity and temporal position.
+- [ ] Complete Podcasts within audio: feeds, shows, episodes, subscriptions, metadata, artwork, playback, progress/history, downloads and offline use; verify feed safety.
+- [ ] Complete Music: artists, albums, tracks, playlists, queue, genres, identifiers, artwork, metadata, search/filter/sort, favorites, history and offline playback.
+- [ ] Complete Movies: cast/crew, collections, metadata, artwork, ratings/favorites, playback, history, downloads and search.
+- [ ] Complete TV: show/season/episode hierarchy, metadata, artwork, ratings/favorites, playback/progress, history, downloads and search.
+- [ ] Complete Live TV under TV: channels, metadata, discovery, live playback and supported EPG/schedules.
+- [ ] Complete TTRPG opt-in: classification, system/publisher/edition, resource sections, campaign assignment and ordering, Club context; PDF remains a format, not a domain.
+- [ ] Verify manual import, in-place scan and automated ingestion per domain against the [audited format matrix](todo_ingestion.md#module-and-format-matrix).
+
+### 4.7 Home, activity, personal state and statistics
+
+- [ ] Complete personalized Home: continue reading/listening/watching, recently added/finished, favorites, recent activity and shortcuts; no fake recommendation data.
+- [ ] Implement user-scoped activity events and UI with privacy controls; separate personal consumption activity, ingest state and admin audit logs.
+- [ ] Verify per-user favorites, ratings, progress, completion, history, bookmarks and downloads across domains; metadata refresh must not overwrite them.
+- [ ] Fix Stats date picker and verify range filters, timezone boundaries and authoritative aggregation.
+- [ ] Complete Goals with domain metrics, finish/consume/progress, periods, shared rules and distinct counts; unknown sensitive metadata remains unknown.
+- [ ] Complete Achievement definitions/grants, idempotency, provenance, source privacy, recent profile display and achievement.earned event.
+- [ ] Complete standalone personal Journal and real quote entities or explicitly approve a narrower boundary.
+- [ ] Complete public/private profiles and basic sharing/rating visibility; verify viewer-aware stats and activity.
+
+### 4.8 Clubs, Calendar and notifications
+
+- [ ] Verify general, book, video/watch and TTRPG Club contexts, membership, invites, roles, settings, moderation and persistent discussion.
+- [ ] Complete Club Read occurrences/rereads, current read, schedules/check-ins, spoiler-safe anchors and explicit Journal/quote sharing.
+- [ ] Complete Selection Rounds: nominations, external candidates, immutable snapshots, voting periods, simple/ranked/random selection, auditable results and recoverable transitions.
+- [ ] Review Club Library label as Past Reads for book context; use domain-appropriate history labels and preserve queued/shared-work semantics where distinct.
+- [ ] Complete completed-read wrap-ups, member reading presence, derived Club stats and permission-gated defaults.
+- [ ] Verify watch/listen session launch within existing playback boundary; no advanced synchronized parties required.
+- [ ] Implement canonical Calendar/Upcoming for Club and other approved V1 events, including occurrence timing and visibility; wishlist/release tracking remains V2.
+- [ ] Implement basic notification infrastructure for V1 events, mentions/invites and preferences; verify privacy and deduplication.
+
+### 4.9 Administration and operations
+
+- [ ] Replace placeholder Dashboard, Status, Book Conversion, Integrations and Audit Log with working surfaces.
+- [ ] Review common Pipeline header for Operations and Conversion; expose ingest, scan, jobs, conversion, metadata, artwork/overlay and indexing with distinct semantics.
+- [ ] Provide page-specific admin settings, module-specific settings and permission-gated sections; review shared module capability/settings contract.
+- [ ] Verify user CRUD/disable/delete, roles, assignments, libraries, storage, ingest roots, scan/job controls and global configuration.
+- [ ] Complete metadata provider configuration, integration adapters, health, audit records, confirmations and bulk actions; no direct DB editing required.
+- [ ] Verify provenance, provider matching, canonical overrides, refresh, artwork and domain-specific metadata coverage; resolve deferred write-back and enrichment boundaries.
+
+### 4.10 Cross-cutting acceptance and release
+
+- [ ] Verify PWA installation, responsive navigation, downloads, device-aware cache/removal and offline reading/playback across supported domains.
+- [ ] Verify i18n English fallback, en-GB, French/German structure and Crowdin workflow without AI-generated translations.
+- [ ] Audit accessibility, keyboard/touch, loading/empty/error/offline states and light/dark themes.
+- [ ] Run full isolated CI, security regression tests, real production-style installation and upgrade, mixed-media stress and end-to-end workflows; no silent skips.
+- [ ] Require each enabled V1 module to pass import/catalog, browse/search, applicable consumption, user state and administration workflows before release.
+- [ ] Obtain explicit release approval; distinguish private demo versions from V1 readiness.
+
+## 5. Existing verification debt (retained)
+
+Reconcile against the repository before implementation. Some requirements may already have partial or complete implementations.
+
+### Platform and administration
+
+- [ ] Complete metadata provider configuration, integrations and operational status surfaces.
+- [ ] Complete scan/processing management, administrative audit log, dangerous-action confirmations and bulk operations.
+- [ ] Improve admin-facing error reporting and system health information.
+- [ ] Complete general user preferences and device-specific settings/state UI where needed.
+- [ ] Review account, reading, playback, downloads and notification settings completeness.
+
+### Library, metadata and search
+
+- [ ] Extend reliable ingest coverage to remaining supported media domains after Ingest 1.0.
+- [ ] Complete People search indexing and `person:` qualifier support.
+- [ ] Finish relationship authorization, domain and performance verification.
+- [ ] Review metadata provider coverage, canonical overrides, provenance and artwork behavior.
+- [ ] Review Live TV schedule/EPG and channel discovery support.
+- [ ] Complete TTRPG scope through the approved specialized-shelf architecture.
+
+### Clubs and personal experience
+
+- [ ] Reconcile remaining Club work-selection metadata filters with the revised Selection Rounds implementation.
+- [ ] Support Club-launched watch/listen sessions within the existing playback boundary; no advanced synchronization implied.
+- [ ] Complete TTRPG campaign Club context.
+- [ ] Define and implement standalone personal Journal scope; existing annotations and explicit Club sharing are not a complete Journal.
+- [ ] Complete activity privacy, limited rating visibility and sharing controls.
+- [ ] Verify profile viewing and privacy boundaries; existing profile routes are not proof of complete authorization.
+- [ ] Complete remaining Goals consumption/progress candidate providers and meaningful metrics where supported.
+- [ ] Ensure unknown sensitive creator metadata remains unknown; never infer it silently.
+- [ ] Audit existing Goals/rules and Achievement implementations for both users and Clubs; verify grants, metrics, provenance, privacy and event integration, fixing gaps rather than rebuilding. Challenges mechanics are V2; reconcile module registration.
+- [ ] Preserve Achievement grants, provenance and visibility; richer showcase remains future work unless approved.
+
+### Reading, playback and offline
+
+- [ ] Implement the reader against READER.md; verify Media Overlays, read-aloud and locator recovery after implementation.
+- [ ] Review playback progress, resume, mobile/background behavior and representation independence.
+- [ ] Improve download and offline UX, cache management and device-aware behavior.
+- [ ] Review PWA installation, mobile navigation and offline reading/playback flows.
+
+### Security, privacy and identity
+
+Security is a release concern throughout development, not a final cosmetic pass.
+
+- [ ] Verify secure session lifecycle, invalidation/revocation, CSRF, cookie and security headers.
+- [ ] Verify authorization matrix, object-level access, cross-user isolation and admin permission boundaries.
+- [ ] Verify authentication and sensitive endpoint rate limits.
+- [ ] Verify SSRF, remote resource validation and integration boundaries.
+- [ ] Verify filesystem containment, symlinks/junctions, secure uploads and archive handling.
+- [ ] Review sensitive information exposure, secrets, logging and administrative audit events.
+- [ ] Verify privacy defaults, activity visibility, sharing and user-data deletion behavior.
+- [ ] Maintain security regression coverage and production configuration review.
+
+### Quality and accessibility
+
+- [ ] Review large-library pagination, indexing, query bounds and job/scan concurrency.
+- [ ] Audit accessibility, keyboard navigation, touch and responsive layouts across primary flows.
+- [ ] Audit loading, empty, error, offline and permission-denied states.
+- [ ] Review translation infrastructure and external translation workflow for French/German; do not generate translation content automatically.
+- [ ] Complete V1 production readiness review when the product scope is actually complete.
+
+## 6. Scope decisions and technical deferral reconciliation
+
+- [ ] Physical ownership is V1; Wishlist and release-driven acquisition/calendar workflows are V2. Multiple copies and detailed copy management are V1 under Work → Edition → Item.
+- [ ] V1 shelf nesting, ordering, save-view, Universe shelves and cloning are approved; mirroring is V2.
+- [ ] Resolve full-text content scope, specialized shelves, theme/font/widget expansion. External executable plugins are V2.
+- [ ] Reconcile every historical deferral in deffered_scopes.md against V1 requirements; do not interpret pass deferral as product deferral.
+- [ ] Review missing video metadata enrichment, TV scan processor, EPUB cover embedding, tag write-back, podcast streaming/cache and technical detail APIs against actual supported workflows.
+- [ ] Establish V1 native extension contracts for declarative themes, pipeline insertion hooks and metadata parsers; external executable plugins are V2. Review federation prerequisites in V1 only where needed to avoid incompatible identity, privacy or Club boundaries; federation itself is V2.
+- [ ] Update V1-SCOPE.md to reflect approved ownership and other decisions; correct stale implementation order and references to V2 sections.
+
+## 7. Backlog maintenance
+
+- Keep release priorities at the top; move completed items into release notes or feature documentation.
+- Record acceptance criteria in the relevant feature specification when a task becomes substantial.
+- Track defects with reproduction and verification status rather than accumulating stale test logs.
+- Do not mark a feature complete solely because a schema, endpoint or screen exists.
+- Do not silently change V1 scope or assign future release dates.
+- Preserve the historical tracker separately; it is not active implementation authority.

@@ -7,6 +7,7 @@ import type { RepresentationService } from "../../representations/service.js";
 import { buildInPlaceDestinationPath } from "../organizers/books.js";
 import { IngestFileLifecycle } from "../file-lifecycle.js";
 import type { IngestContext, OrganizationResult } from "../domain-processor.js";
+import { normalizeRelativePath } from "../../../security/paths.js";
 
 export async function organizeIngestFile(params: {
   ctx: IngestContext;
@@ -48,19 +49,23 @@ export async function organizeIngestFile(params: {
 
   const ext = path.extname(originalFilename).replace(/^\./, "") || "bin";
 
-  const destRelative = processingPolicy.fileOperations.organizeIntoLibrary
-    ? processingPolicyResolver.buildOrganizePath({
+  const naming = processingPolicy.fileOperations.organizeIntoLibrary
+    ? await processingPolicyResolver.buildIngestPath({
         moduleId,
         policy: processingPolicy,
         metadata,
         originalFilename,
         extension: ext,
       })
-    : buildInPlaceDestinationPath(originalFilename);
+    : { relativePath: buildInPlaceDestinationPath(originalFilename), implementation: "core.in-place" };
+  const destRelative = naming.relativePath;
+
+  normalizeRelativePath(destRelative);
 
   const sameLocation = sourceFile.storageLocationId === libraryStorageLocationId;
 
   if (sameLocation && sourceFile.relativePath === destRelative) {
+    await fileLifecycle.verifySource(sourceAdapter, sourceFile.relativePath, sourceFile.size, sourceFile.checksum ?? ctx.sourceChecksum);
     return {
       destinationRelativePath: destRelative,
       fileId: ctx.fileId,
@@ -68,54 +73,18 @@ export async function organizeIngestFile(params: {
     };
   }
 
-  await fileLifecycle.verifySource(
-    sourceAdapter,
-    sourceFile.relativePath,
-    sourceFile.size,
-    sourceFile.checksum ?? undefined,
+  if (await files.findByRelativePath(libraryStorageLocationId, destRelative)) throw new Error("Destination already registered");
+  const commit = await fileLifecycle.copyToDestination(
+    sourceAdapter, destAdapter, sourceFile.relativePath, destRelative, sourceFile.size, sourceFile.checksum ?? ctx.sourceChecksum,
   );
-
-  const commit = await fileLifecycle.moveToDestination(
-    sourceAdapter,
-    destAdapter,
-    sourceFile.relativePath,
-    destRelative,
-    sameLocation,
-  );
-
-  await fileLifecycle.retireSource(
-    sourceAdapter,
-    sourceFile.relativePath,
-    commit,
-  );
-
-  let resultFileId = ctx.fileId;
-
-  if (sameLocation) {
-    await files.updateFilePath(ctx.fileId, destRelative, {
-      checksum: commit.checksum,
-      size: commit.size,
-    });
-  } else {
-    const newFileId = await files.registerFileAtLocation({
-      storageLocationId: libraryStorageLocationId,
-      relativePath: destRelative,
-      size: commit.size,
-      checksum: commit.checksum,
-      mediaType: sourceFile.mediaType ?? undefined,
-    });
-    await representations.relinkContentFile(
-      ctx.representationId,
-      ctx.fileId,
-      newFileId,
-    );
-    await files.removeFileRecord(ctx.fileId);
-    resultFileId = newFileId;
-  }
-
-  return {
-    destinationRelativePath: destRelative,
-    fileId: resultFileId,
-    log: [`organized-to:${destRelative}`],
-  };
+  const fileId = await files.registerFileAtLocation({
+    requireNew: true,
+    storageLocationId: libraryStorageLocationId,
+    relativePath: destRelative,
+    size: commit.size,
+    checksum: commit.checksum,
+    mediaType: sourceFile.mediaType ?? undefined,
+  });
+  await representations.relinkContentFile(ctx.representationId, ctx.fileId, fileId);
+  return { destinationRelativePath: destRelative, fileId, log: ["destination-verified", "source-retained", naming.implementation] };
 }

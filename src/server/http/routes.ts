@@ -2878,6 +2878,16 @@ export async function registerRoutes(app: FastifyInstance, ctx: AppContext) {
     return reply.send(stream);
   });
 
+  function toJobState(job: NonNullable<Awaited<ReturnType<typeof ctx.jobs.getJob>>>) {
+    return {
+      id: job.id, type: job.type, taskKey: job.taskKey, status: job.status, attempts: job.attempts,
+      executionId: job.executionId, attemptCount: job.attemptCount, correlationId: job.correlationId,
+      outcome: job.outcome, resource: job.resource, priority: job.priority,
+      cancelRequestedAt: job.cancelRequestedAt, progress: job.progress, error: job.error,
+      logExcerpt: job.logExcerpt, createdAt: job.createdAt, completedAt: job.completedAt, updatedAt: job.updatedAt,
+    };
+  }
+
   app.get("/api/v1/jobs", async (request) => {
     const user = requireAuth(request);
     ctx.authz.require(user, PERMISSIONS.JOBS_READ);
@@ -2895,7 +2905,7 @@ export async function registerRoutes(app: FastifyInstance, ctx: AppContext) {
     }
     const result = await ctx.jobs.list(query);
     return {
-      data: result.data,
+      data: result.data.map(toJobState),
       page: { nextCursor: result.nextCursor },
     };
   });
@@ -2928,14 +2938,14 @@ export async function registerRoutes(app: FastifyInstance, ctx: AppContext) {
     ctx.authz.require(user, PERMISSIONS.JOBS_ENQUEUE);
     const body = z
       .object({
-        type: z.enum(Object.values(JOB_TYPES) as [string, ...string[]]),
+        type: z.string(),
         payload: z.record(z.unknown()).optional(),
       })
       .parse(request.body);
-    const id = await ctx.jobs.enqueue(
-      body.type as (typeof JOB_TYPES)[keyof typeof JOB_TYPES],
-      body.payload ?? {},
-    );
+    const definition = ctx.jobs.execution.registry.find(body.type);
+    if (!definition?.manualPermission) throw new ValidationError("Task is unavailable for manual dispatch");
+    ctx.authz.require(user, definition.manualPermission);
+    const id = await ctx.jobs.enqueue(body.type, body.payload ?? {});
     reply.status(202);
     return { data: { id } };
   });
@@ -2953,7 +2963,14 @@ export async function registerRoutes(app: FastifyInstance, ctx: AppContext) {
       throw new ForbiddenError();
     }
 
-    return { data: job };
+    return { data: toJobState(job) };
+  });
+
+  app.get("/api/v1/jobs/:id/attempts", async (request) => {
+    const user = requireAuth(request);
+    ctx.authz.require(user, PERMISSIONS.JOBS_READ);
+    const { id } = z.object({ id: z.string().uuid() }).parse(request.params);
+    return { data: await ctx.jobs.recentAttempts(id) };
   });
 
   app.post("/api/v1/jobs/:id/cancel", async (request) => {

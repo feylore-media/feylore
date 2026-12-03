@@ -69,6 +69,7 @@
   "configurationDisplayName": "Display name",
   "configurationDefaultLocale": "Default locale",
   "configurationDefaultTheme": "Default theme",
+  "configurationVisualTheme": "Default visual theme",
   "configurationThemeLight": "Light",
   "configurationThemeDark": "Dark",
   "configurationThemeSystem": "System",

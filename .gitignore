@@ -30,3 +30,25 @@ Desktop.ini
 # Local IDE configuration
 .idea/
 .vscode/
+
+tests/*
+!tests/job-execution.test.ts
+!tests/ingestion-state.test.ts
+!tests/ingestion-transfer-recovery.test.ts
+!tests/ingestion-intake-safety.test.ts
+!tests/ingestion-capabilities.test.ts
+!tests/ingest-storage-containment.test.ts
+!tests/helpers/
+tests/helpers/*
+!tests/helpers/execution-worker.ts
+!tests/fixtures/
+tests/fixtures/*
+!tests/fixtures/visual-home.html
+!tests/fixtures/visual-home.tsx
+!tests/theme-registry.test.ts
+!tests/theme-persistence.test.ts
+tests/visual-baseline/
+seed_media/
+synthetic-workloads/
+benchmark-results/
+!tests/ingestion-workload.test.ts

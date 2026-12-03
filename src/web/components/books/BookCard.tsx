@@ -3,7 +3,10 @@ import { useTranslation } from "react-i18next";
 import type { BookListItem } from "@shared/books";
 import { BookCover } from "./BookCover";
 import { bookPath, bookReaderPath } from "../../routes/paths";
+import { Icon } from "../icons/Icon";
+import { UiSelectedIcon } from "../icons/ui-icons";
 import styles from "./books.module.css";
+import { MediaProgress } from "../ui/MediaProgress";
 
 function progressPct(book: BookListItem): number | null {
   const p = book.progress?.totalProgression ?? book.progress?.progression;
@@ -13,8 +16,7 @@ function progressPct(book: BookListItem): number | null {
 
 function seriesLabel(book: BookListItem): string | null {
   if (!book.series) return null;
-  const pos =
-    book.series.position != null ? ` #${book.series.position}` : "";
+  const pos = book.series.position != null ? ` #${book.series.position}` : "";
   return `${book.series.name}${pos}`;
 }
 
@@ -36,25 +38,28 @@ export function BookCard({
   const series = seriesLabel(book);
   const hasProgress = pct != null && pct > 0;
   const readLabel = hasProgress ? t("continueReading") : t("read");
-  const readTo = hasProgress
-    ? bookReaderPath(book.slug)
-    : bookPath(book.slug);
+  const readTo = hasProgress ? bookReaderPath(book.slug) : bookPath(book.slug);
 
   const coverVisuals = (
     <>
       <BookCover coverFileId={book.coverFileId} title={book.title} />
+      {selectionMode && selected && (
+        <span className={styles.cardSelection} aria-hidden>
+          <Icon icon={UiSelectedIcon} size="lg" />
+        </span>
+      )}
       {book.favorite && (
         <span className={styles.cardFavorite} aria-label="Favorite">
           ★
         </span>
       )}
       {pct != null && (
-        <div className={styles.progressBar} aria-hidden>
-          <div
-            className={styles.progressFill}
-            style={{ width: `${Math.round(pct * 100)}%` }}
-          />
-        </div>
+        <MediaProgress
+          fraction={pct}
+          label={t("progress")}
+          className={styles.progressBar}
+          fillClassName={styles.progressFill}
+        />
       )}
     </>
   );

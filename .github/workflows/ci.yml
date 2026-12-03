@@ -2,10 +2,18 @@
 name: CI
 
 on:
-  push:
-    branches: [main, develop]
   pull_request:
+    branches: [develop]
+  workflow_dispatch:
   workflow_call:
+    inputs:
+      ref:
+        type: string
+        required: false
+
+concurrency:
+  group: ci-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 permissions:
   contents: read
@@ -35,6 +43,8 @@ jobs:
 
     steps:
       - uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.ref || github.sha }}
 
       - uses: pnpm/action-setup@v4
 
@@ -48,50 +58,6 @@ jobs:
       - run: pnpm typecheck
       - run: pnpm lint
 
-      - name: Run tests
-        if: github.ref != 'refs/tags/v0.1.1'
-        run: pnpm test
-
-      - name: Run tests with authorized 0.1.1 exception
-        if: github.ref == 'refs/tags/v0.1.1'
-        shell: bash
-        run: |
-          echo "::warning::Feylore 0.1.1 temporarily excludes one metadata ingest regression test."
-          pnpm exec vitest run -t '^(?!.*provider refresh does not re-merge ingest extraction into canonical metadata).*$'
+      - run: pnpm test
 
       - run: pnpm build
-
-      - run: docker build -t feylore:ci .
-
-      - run: docker run --rm --entrypoint node feylore:ci -e "require('@node-rs/argon2').hash('test').then(() => process.exit(0))"
-
-      - name: Smoke test supervised application
-        shell: bash
-        run: |
-          set -euo pipefail
-          trap 'docker rm -f feylore-ci >/dev/null 2>&1 || true' EXIT
-
-          docker run -d --name feylore-ci --network host \
-            -e DATABASE_URL="$DATABASE_URL" \
-            -e SESSION_SECRET="$SESSION_SECRET" \
-            -e APP_URL=http://localhost:3000 \
-            feylore:ci
-
-          for port in 3000 3001; do
-            ready=false
-
-            for attempt in {1..60}; do
-              if curl --fail --silent "http://127.0.0.1:$port/health/ready" >/dev/null; then
-                ready=true
-                break
-              fi
-
-              echo "Waiting for port $port (attempt $attempt/60)"
-              sleep 2
-            done
-
-            if [ "$ready" != true ]; then
-              docker logs feylore-ci
-              exit 1
-            fi
-          done

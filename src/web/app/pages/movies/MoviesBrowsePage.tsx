@@ -1,7 +1,10 @@
 import { useTranslation } from "react-i18next";
 import { useMoviesQuery } from "../../../hooks/movies/useMoviesQuery";
 import { MovieCard } from "../../../components/movies/MovieCard";
-import { MovieGrid, MovieGridSkeleton } from "../../../components/movies/MovieGrid";
+import {
+  MovieGrid,
+  MovieGridSkeleton,
+} from "../../../components/movies/MovieGrid";
 import { MoviesFilterBar } from "../../../components/movies/MoviesFilterBar";
 import { Button } from "../../../components/primitives";
 import styles from "../../../components/movies/movies.module.css";
@@ -83,7 +86,7 @@ export function MoviesBrowsePage({
 
       {loading ? (
         <MovieGridSkeleton />
-      ) : movies.length === 0 ? (
+      ) : error && movies.length === 0 ? null : movies.length === 0 ? (
         <div className={styles.emptyInline}>
           <h2 className={styles.emptyInlineTitle}>
             {showEmptyLibrary ? t("noMovies") : t("noResults")}

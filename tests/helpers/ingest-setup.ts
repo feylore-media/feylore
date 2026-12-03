@@ -1,3 +1,4 @@
+import { vi } from "vitest";
 import { eq } from "drizzle-orm";
 import fs from "node:fs/promises";
 import path from "node:path";
@@ -45,10 +46,11 @@ let ingestSetupChain: Promise<unknown> = Promise.resolve();
 
 export async function createIngestTestContext(
   email = "ingest@test.local",
+  runIngestWorker = false,
 ): Promise<IngestTestContext> {
   let result!: IngestTestContext;
   ingestSetupChain = ingestSetupChain.then(async () => {
-    result = await createIngestTestContextInner(email);
+    result = await createIngestTestContextInner(email, runIngestWorker);
   });
   await ingestSetupChain;
   return result;
@@ -56,6 +58,7 @@ export async function createIngestTestContext(
 
 async function createIngestTestContextInner(
   email = "ingest@test.local",
+  runIngestWorker = false,
 ): Promise<IngestTestContext> {
   process.env.DATABASE_URL = INGEST_TEST_DATABASE_URL;
   process.env.NODE_ENV = "test";
@@ -105,6 +108,7 @@ async function createIngestTestContextInner(
 
   const built = await buildApp();
   const { app, ctx } = built;
+  vi.spyOn(ctx.metadata, "getEnabledProviderKeysForModule").mockResolvedValue([]);
   await ctx.files.loadStorageLocations();
   await ctx.jobs.start();
 
@@ -134,7 +138,7 @@ async function createIngestTestContextInner(
     ctx.epubPublication,
     ctx.playback,
     ctx.search,
-    pipeline,
+    runIngestWorker ? pipeline : undefined,
   );
 
   const adminRole = await db.query.roles.findFirst({
@@ -145,6 +149,7 @@ async function createIngestTestContextInner(
     displayName: "Ingest User",
     roleId: adminRole?.id,
   });
+  await db.update(schema.ingestRoots).set({ownerUserId:userId}).where(eq(schema.ingestRoots.id,ingestRootId));
 
   const login = await app.inject({
     method: "POST",

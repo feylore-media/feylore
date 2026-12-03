@@ -24,6 +24,10 @@ export function deriveTaskKey(
   jobId: string,
 ): string {
   switch (type) {
+    case JOB_TYPES.INGEST_PROCESS:
+    case JOB_TYPES.INGEST_CLEANUP:
+      return stringField(payload, "ingestItemId") ?? jobId;
+
     case JOB_TYPES.LIBRARY_SCAN:
       return stringField(payload, "storageLocationId") ?? jobId;
 

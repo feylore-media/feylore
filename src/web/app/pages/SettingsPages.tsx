@@ -1,6 +1,8 @@
 import { NavLink, Outlet } from "react-router";
 import { useTranslation } from "react-i18next";
 import { useThemeContext } from "../../theme/ThemeProvider";
+import { themeRegistry, resolveThemeIdentity } from "../../theme/registry";
+import { useInstance } from "../instance-context";
 import { useEffect, useState, useCallback } from "react";
 import { api, fetchSelfProfile, type SelfUserProfile } from "../api";
 import { Link } from "react-router";
@@ -57,10 +59,48 @@ export function SettingsLayout() {
 
 export function SettingsAppearancePage() {
   const { t } = useTranslation("settings");
-  const { preference, setPreference } = useThemeContext();
+  const { preference, setPreference, setThemeId } = useThemeContext();
+  const { defaultThemeId } = useInstance();
+  const [identity, setIdentity] = useState<string | null>(null);
+  const [identityLoading, setIdentityLoading] = useState(true);
   const { refresh } = useAuth();
   const [saving, setSaving] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
+
+  useEffect(() => {
+    let active = true;
+    void api<{ data: { themeId: string | null } }>("/settings/appearance")
+      .then(({ data }) => {
+        if (active) setIdentity(data.themeId);
+      })
+      .catch(() => {
+        if (active) setMessage(t("appearanceSaveError"));
+      })
+      .finally(() => {
+        if (active) setIdentityLoading(false);
+      });
+    return () => {
+      active = false;
+    };
+  }, [t]);
+
+  async function onIdentityChange(next: string | null) {
+    setSaving(true);
+    setMessage(null);
+    try {
+      const result = await api<{ data: { themeId: string | null } }>(
+        "/settings/appearance",
+        { method: "PATCH", body: JSON.stringify({ themeId: next }) },
+      );
+      setIdentity(result.data.themeId);
+      setThemeId(resolveThemeIdentity(result.data.themeId, defaultThemeId).id);
+      setMessage(t("appearanceSaved"));
+    } catch {
+      setMessage(t("appearanceSaveError"));
+    } finally {
+      setSaving(false);
+    }
+  }
 
   async function onThemeChange(next: "light" | "dark" | "system") {
     setPreference(next);
@@ -77,7 +117,9 @@ export function SettingsAppearancePage() {
       setMessage(
         err instanceof Error
           ? err.message
-          : t("appearanceSaveError", { defaultValue: "Could not save appearance." }),
+          : t("appearanceSaveError", {
+              defaultValue: "Could not save appearance.",
+            }),
       );
     } finally {
       setSaving(false);
@@ -87,6 +129,22 @@ export function SettingsAppearancePage() {
   return (
     <div>
       <h2>{t("appearance")}</h2>
+      <label htmlFor="visual-theme">
+        {t("visualTheme")}:{" "}
+        <select
+          id="visual-theme"
+          value={identity ?? ""}
+          disabled={saving || identityLoading}
+          onChange={(e) => void onIdentityChange(e.target.value || null)}
+        >
+          <option value="">{t("followInstanceTheme")}</option>
+          {themeRegistry.map((entry) => (
+            <option value={entry.id} key={entry.id}>
+              {entry.name}
+            </option>
+          ))}
+        </select>
+      </label>
       <label htmlFor="app-theme">
         {t("theme")}:{" "}
         <select
@@ -116,13 +174,13 @@ export function SettingsPrivacyPage() {
   const [activityVisibility, setActivityVisibility] = useState<
     "private" | "friends" | "public"
   >("private");
-  const [profileVisibility, setProfileVisibility] = useState<"public" | "members" | "private">(
-    "public",
-  );
+  const [profileVisibility, setProfileVisibility] = useState<
+    "public" | "members" | "private"
+  >("public");
   const [presenceEnabled, setPresenceEnabled] = useState(true);
-  const [presenceVisibility, setPresenceVisibility] = useState<"private" | "friends" | "public">(
-    "private",
-  );
+  const [presenceVisibility, setPresenceVisibility] = useState<
+    "private" | "friends" | "public"
+  >("private");
   const [readerEnabled, setReaderEnabled] = useState(true);
   const [playerEnabled, setPlayerEnabled] = useState(true);
   const [loading, setLoading] = useState(true);
@@ -170,12 +228,16 @@ export function SettingsPrivacyPage() {
         method: "PATCH",
         body: JSON.stringify({ activityVisibility: next }),
       });
-      setMessage(t("privacySaved", { defaultValue: "Privacy settings saved." }));
+      setMessage(
+        t("privacySaved", { defaultValue: "Privacy settings saved." }),
+      );
     } catch (err) {
       setMessage(
         err instanceof Error
           ? err.message
-          : t("privacySaveError", { defaultValue: "Could not save privacy settings." }),
+          : t("privacySaveError", {
+              defaultValue: "Could not save privacy settings.",
+            }),
       );
     } finally {
       setSaving(false);
@@ -191,12 +253,16 @@ export function SettingsPrivacyPage() {
         method: "PATCH",
         body: JSON.stringify({ profileVisibility: next }),
       });
-      setMessage(t("privacySaved", { defaultValue: "Privacy settings saved." }));
+      setMessage(
+        t("privacySaved", { defaultValue: "Privacy settings saved." }),
+      );
     } catch (err) {
       setMessage(
         err instanceof Error
           ? err.message
-          : t("privacySaveError", { defaultValue: "Could not save privacy settings." }),
+          : t("privacySaveError", {
+              defaultValue: "Could not save privacy settings.",
+            }),
       );
     } finally {
       setSaving(false);
@@ -216,12 +282,16 @@ export function SettingsPrivacyPage() {
         method: "PATCH",
         body: JSON.stringify(patch),
       });
-      setMessage(t("privacySaved", { defaultValue: "Privacy settings saved." }));
+      setMessage(
+        t("privacySaved", { defaultValue: "Privacy settings saved." }),
+      );
     } catch (err) {
       setMessage(
         err instanceof Error
           ? err.message
-          : t("privacySaveError", { defaultValue: "Could not save privacy settings." }),
+          : t("privacySaveError", {
+              defaultValue: "Could not save privacy settings.",
+            }),
       );
     } finally {
       setSaving(false);
@@ -247,18 +317,28 @@ export function SettingsPrivacyPage() {
         })}
       </p>
       <div className={styles.settingsField}>
-        <label htmlFor="profile-visibility-authoritative">{t("profileVisibility")}</label>
+        <label htmlFor="profile-visibility-authoritative">
+          {t("profileVisibility")}
+        </label>
         <select
           id="profile-visibility-authoritative"
           value={profileVisibility}
           disabled={saving}
           onChange={(e) =>
-            void saveProfileVisibility(e.target.value as "public" | "members" | "private")
+            void saveProfileVisibility(
+              e.target.value as "public" | "members" | "private",
+            )
           }
         >
-          <option value="public">{t("visibilityPublic", { defaultValue: "Public" })}</option>
-          <option value="members">{t("visibilityMembers", { defaultValue: "Club members only" })}</option>
-          <option value="private">{t("visibilityPrivate", { defaultValue: "Private" })}</option>
+          <option value="public">
+            {t("visibilityPublic", { defaultValue: "Public" })}
+          </option>
+          <option value="members">
+            {t("visibilityMembers", { defaultValue: "Club members only" })}
+          </option>
+          <option value="private">
+            {t("visibilityPrivate", { defaultValue: "Private" })}
+          </option>
         </select>
       </div>
       <p className={styles.lead}>{t("privacyActivityHelp")}</p>
@@ -269,7 +349,9 @@ export function SettingsPrivacyPage() {
           value={activityVisibility}
           disabled={saving}
           onChange={(e) =>
-            void saveActivity(e.target.value as "private" | "friends" | "public")
+            void saveActivity(
+              e.target.value as "private" | "friends" | "public",
+            )
           }
         >
           <option value="private">{t("activityVisibilityPrivate")}</option>
@@ -437,7 +519,14 @@ export function SettingsAccountPage() {
   }, [user?.displayName, user?.username]);
 
   useEffect(() => {
-    void api<{ data: { internal: boolean; oidc: boolean; recovery?: boolean; passwordReset?: boolean } }>("/auth/methods")
+    void api<{
+      data: {
+        internal: boolean;
+        oidc: boolean;
+        recovery?: boolean;
+        passwordReset?: boolean;
+      };
+    }>("/auth/methods")
       .then((res) => setMethods(res.data))
       .catch(() => setMethods({ internal: true, oidc: false }));
     void loadIdentities();
@@ -458,10 +547,14 @@ export function SettingsAccountPage() {
       });
       await refresh();
       await loadProfile();
-      setProfileMessage(t("profileSaved", { defaultValue: "Profile updated." }));
+      setProfileMessage(
+        t("profileSaved", { defaultValue: "Profile updated." }),
+      );
     } catch (err) {
       setProfileMessage(
-        err instanceof Error ? err.message : t("profileSaveError", { defaultValue: "Could not save profile." }),
+        err instanceof Error
+          ? err.message
+          : t("profileSaveError", { defaultValue: "Could not save profile." }),
       );
     } finally {
       setSaving(false);
@@ -479,10 +572,16 @@ export function SettingsAccountPage() {
       });
       await refresh();
       await loadProfile();
-      setUsernameMessage(t("usernameSaved", { defaultValue: "Username updated." }));
+      setUsernameMessage(
+        t("usernameSaved", { defaultValue: "Username updated." }),
+      );
     } catch (err) {
       setUsernameMessage(
-        err instanceof Error ? err.message : t("usernameSaveError", { defaultValue: "Could not update username." }),
+        err instanceof Error
+          ? err.message
+          : t("usernameSaveError", {
+              defaultValue: "Could not update username.",
+            }),
       );
     } finally {
       setSaving(false);
@@ -503,7 +602,9 @@ export function SettingsAccountPage() {
       setProfileMessage(t("avatarSaved", { defaultValue: "Avatar updated." }));
     } catch (err) {
       setProfileMessage(
-        err instanceof Error ? err.message : t("avatarSaveError", { defaultValue: "Could not upload avatar." }),
+        err instanceof Error
+          ? err.message
+          : t("avatarSaveError", { defaultValue: "Could not upload avatar." }),
       );
     } finally {
       setSaving(false);
@@ -535,7 +636,11 @@ export function SettingsAccountPage() {
       );
     } catch (err) {
       setPasswordMessage(
-        err instanceof Error ? err.message : t("passwordSaveError", { defaultValue: "Could not change password." }),
+        err instanceof Error
+          ? err.message
+          : t("passwordSaveError", {
+              defaultValue: "Could not change password.",
+            }),
       );
     } finally {
       setSaving(false);
@@ -554,7 +659,9 @@ export function SettingsAccountPage() {
       setIdentityMessage(
         err instanceof Error
           ? err.message
-          : t("identityLinkError", { defaultValue: "Could not start account linking." }),
+          : t("identityLinkError", {
+              defaultValue: "Could not start account linking.",
+            }),
       );
     }
   }
@@ -574,7 +681,9 @@ export function SettingsAccountPage() {
       setIdentityMessage(
         err instanceof Error
           ? err.message
-          : t("identityUnlinkError", { defaultValue: "Could not unlink identity." }),
+          : t("identityUnlinkError", {
+              defaultValue: "Could not unlink identity.",
+            }),
       );
     }
   }
@@ -587,22 +696,31 @@ export function SettingsAccountPage() {
       <section className={styles.settingsSection}>
         <form onSubmit={(e) => void saveProfile(e)}>
           <div className={styles.settingsField}>
-            <label htmlFor="account-email">{t("email", { defaultValue: "Email" })}</label>
+            <label htmlFor="account-email">
+              {t("email", { defaultValue: "Email" })}
+            </label>
             <input id="account-email" value={user.email} disabled />
           </div>
           <div className={styles.settingsField}>
-            <label htmlFor="account-username">{t("username", { defaultValue: "Username" })}</label>
+            <label htmlFor="account-username">
+              {t("username", { defaultValue: "Username" })}
+            </label>
             <p className={styles.lead}>@{profile?.username ?? user.username}</p>
             <p className={styles.profileUrlPreview}>
               {t("profileUrl", { defaultValue: "Your profile" })}:{" "}
               <Link to={userProfilePath(profile?.username ?? user.username)}>
                 {userProfilePath(profile?.username ?? user.username)}
               </Link>{" "}
-              · <Link to="/settings/profile">{t("editProfileLayout", { defaultValue: "Customize profile" })}</Link>
+              ·{" "}
+              <Link to="/settings/profile">
+                {t("editProfileLayout", { defaultValue: "Customize profile" })}
+              </Link>
             </p>
           </div>
           <div className={styles.settingsField}>
-            <label htmlFor="account-avatar">{t("avatar", { defaultValue: "Avatar" })}</label>
+            <label htmlFor="account-avatar">
+              {t("avatar", { defaultValue: "Avatar" })}
+            </label>
             {avatarUrl && (
               <img src={avatarUrl} alt="" className={styles.avatarPreview} />
             )}
@@ -617,7 +735,9 @@ export function SettingsAccountPage() {
             />
           </div>
           <div className={styles.settingsField}>
-            <label htmlFor="account-display-name">{t("displayName", { defaultValue: "Display name" })}</label>
+            <label htmlFor="account-display-name">
+              {t("displayName", { defaultValue: "Display name" })}
+            </label>
             <input
               id="account-display-name"
               value={displayName}
@@ -625,7 +745,9 @@ export function SettingsAccountPage() {
             />
           </div>
           <div className={styles.settingsField}>
-            <label htmlFor="account-bio">{t("bio", { defaultValue: "Bio" })}</label>
+            <label htmlFor="account-bio">
+              {t("bio", { defaultValue: "Bio" })}
+            </label>
             <textarea
               id="account-bio"
               value={bio}
@@ -635,7 +757,9 @@ export function SettingsAccountPage() {
             />
           </div>
           <div className={styles.settingsField}>
-            <label htmlFor="profile-visibility">{t("profileVisibility", { defaultValue: "Profile visibility" })}</label>
+            <label htmlFor="profile-visibility">
+              {t("profileVisibility", { defaultValue: "Profile visibility" })}
+            </label>
             <select
               id="profile-visibility"
               value={profileVisibility}
@@ -670,7 +794,9 @@ export function SettingsAccountPage() {
         <h3>{t("changeUsername", { defaultValue: "Change username" })}</h3>
         <form onSubmit={(e) => void saveUsername(e)}>
           <div className={styles.settingsField}>
-            <label htmlFor="new-username">{t("username", { defaultValue: "Username" })}</label>
+            <label htmlFor="new-username">
+              {t("username", { defaultValue: "Username" })}
+            </label>
             <input
               id="new-username"
               value={username}
@@ -716,7 +842,11 @@ export function SettingsAccountPage() {
             </ul>
           )}
           {identities.length === 0 && (
-            <Button type="button" variant="primary" onClick={() => void linkOidc()}>
+            <Button
+              type="button"
+              variant="primary"
+              onClick={() => void linkOidc()}
+            >
               {t("linkOidc", { defaultValue: "Link OIDC account" })}
             </Button>
           )}
@@ -728,45 +858,49 @@ export function SettingsAccountPage() {
         </section>
       )}
       {(methods?.internal || user.hasPassword) && (
-      <section className={styles.settingsSection}>
-        <h3>
-          {user.hasPassword
-            ? t("changePassword", { defaultValue: "Change password" })
-            : t("setPassword", { defaultValue: "Set password" })}
-        </h3>
-        <form onSubmit={(e) => void changePassword(e)}>
-          {user.hasPassword && (
-          <div className={styles.settingsField}>
-            <label htmlFor="current-password">{t("currentPassword", { defaultValue: "Current password" })}</label>
-            <input
-              id="current-password"
-              type="password"
-              autoComplete="current-password"
-              value={currentPassword}
-              onChange={(e) => setCurrentPassword(e.target.value)}
-            />
-          </div>
-          )}
-          <div className={styles.settingsField}>
-            <label htmlFor="new-password">{t("newPassword", { defaultValue: "New password" })}</label>
-            <input
-              id="new-password"
-              type="password"
-              autoComplete="new-password"
-              value={newPassword}
-              onChange={(e) => setNewPassword(e.target.value)}
-            />
-          </div>
-          <Button type="submit" variant="primary" disabled={saving}>
-            {t("save")}
-          </Button>
-          {passwordMessage && (
-            <p className={styles.settingsMessage} role="status">
-              {passwordMessage}
-            </p>
-          )}
-        </form>
-      </section>
+        <section className={styles.settingsSection}>
+          <h3>
+            {user.hasPassword
+              ? t("changePassword", { defaultValue: "Change password" })
+              : t("setPassword", { defaultValue: "Set password" })}
+          </h3>
+          <form onSubmit={(e) => void changePassword(e)}>
+            {user.hasPassword && (
+              <div className={styles.settingsField}>
+                <label htmlFor="current-password">
+                  {t("currentPassword", { defaultValue: "Current password" })}
+                </label>
+                <input
+                  id="current-password"
+                  type="password"
+                  autoComplete="current-password"
+                  value={currentPassword}
+                  onChange={(e) => setCurrentPassword(e.target.value)}
+                />
+              </div>
+            )}
+            <div className={styles.settingsField}>
+              <label htmlFor="new-password">
+                {t("newPassword", { defaultValue: "New password" })}
+              </label>
+              <input
+                id="new-password"
+                type="password"
+                autoComplete="new-password"
+                value={newPassword}
+                onChange={(e) => setNewPassword(e.target.value)}
+              />
+            </div>
+            <Button type="submit" variant="primary" disabled={saving}>
+              {t("save")}
+            </Button>
+            {passwordMessage && (
+              <p className={styles.settingsMessage} role="status">
+                {passwordMessage}
+              </p>
+            )}
+          </form>
+        </section>
       )}
       {(methods?.oidc || methods?.passwordReset || methods?.recovery) && (
         <section className={styles.settingsSection}>
@@ -785,7 +919,11 @@ export function SettingsAccountPage() {
                   defaultValue:
                     "Reset your password by email when SMTP is configured.",
                 })}{" "}
-                <Link to="/login">{t("auth:forgotPassword", { defaultValue: "Forgot password?" })}</Link>
+                <Link to="/login">
+                  {t("auth:forgotPassword", {
+                    defaultValue: "Forgot password?",
+                  })}
+                </Link>
               </li>
             )}
             {methods?.recovery && (
@@ -831,10 +969,16 @@ export function SettingsLanguagePage() {
         body: JSON.stringify({ locale: nextLocale }),
       });
       await refresh();
-      setMessage(t("languageSaved", { defaultValue: "Language preference saved." }));
+      setMessage(
+        t("languageSaved", { defaultValue: "Language preference saved." }),
+      );
     } catch (err) {
       setMessage(
-        err instanceof Error ? err.message : t("languageSaveError", { defaultValue: "Could not save language." }),
+        err instanceof Error
+          ? err.message
+          : t("languageSaveError", {
+              defaultValue: "Could not save language.",
+            }),
       );
     } finally {
       setSaving(false);
@@ -846,7 +990,8 @@ export function SettingsLanguagePage() {
       <h2>{t("language")}</h2>
       <p className={styles.lead}>
         {t("languageIncompleteNote", {
-          defaultValue: "French and German translations are not yet complete. English is used as fallback.",
+          defaultValue:
+            "French and German translations are not yet complete. English is used as fallback.",
         })}
       </p>
       <div className={styles.settingsField}>
@@ -939,7 +1084,9 @@ export function SettingsDevicesPage() {
       setMessage(t("deviceRegistered", { defaultValue: "Device registered." }));
     } catch (err) {
       setMessage(
-        err instanceof Error ? err.message : t("deviceError", { defaultValue: "Device action failed." }),
+        err instanceof Error
+          ? err.message
+          : t("deviceError", { defaultValue: "Device action failed." }),
       );
     }
   }
@@ -957,7 +1104,9 @@ export function SettingsDevicesPage() {
       setMessage(t("deviceRenamed", { defaultValue: "Device updated." }));
     } catch (err) {
       setMessage(
-        err instanceof Error ? err.message : t("deviceError", { defaultValue: "Device action failed." }),
+        err instanceof Error
+          ? err.message
+          : t("deviceError", { defaultValue: "Device action failed." }),
       );
     }
   }
@@ -972,12 +1121,15 @@ export function SettingsDevicesPage() {
       await load();
       setMessage(
         t("deviceRevoked", {
-          defaultValue: "Device revoked. Any sessions linked to it were signed out.",
+          defaultValue:
+            "Device revoked. Any sessions linked to it were signed out.",
         }),
       );
     } catch (err) {
       setMessage(
-        err instanceof Error ? err.message : t("deviceError", { defaultValue: "Device action failed." }),
+        err instanceof Error
+          ? err.message
+          : t("deviceError", { defaultValue: "Device action failed." }),
       );
     }
   }
@@ -1023,9 +1175,14 @@ export function SettingsDevicesPage() {
             "Device settings apply only to the selected device. Account-wide preferences are under Appearance, Reader, and other settings sections.",
         })}
       </p>
-      <form onSubmit={(e) => void registerDevice(e)} className={styles.settingsSection}>
+      <form
+        onSubmit={(e) => void registerDevice(e)}
+        className={styles.settingsSection}
+      >
         <div className={styles.settingsField}>
-          <label htmlFor="device-name">{t("deviceName", { defaultValue: "Device name" })}</label>
+          <label htmlFor="device-name">
+            {t("deviceName", { defaultValue: "Device name" })}
+          </label>
           <input
             id="device-name"
             value={deviceName}
@@ -1065,10 +1222,16 @@ export function SettingsDevicesPage() {
                 {new Date(device.lastSeenAt).toLocaleString()}
               </p>
               <div style={{ display: "flex", gap: "0.5rem", flexWrap: "wrap" }}>
-                <Button type="button" onClick={() => void renameDevice(device.id)}>
+                <Button
+                  type="button"
+                  onClick={() => void renameDevice(device.id)}
+                >
                   {t("saveDevice", { defaultValue: "Save device" })}
                 </Button>
-                <Button type="button" onClick={() => void revokeDevice(device.id)}>
+                <Button
+                  type="button"
+                  onClick={() => void revokeDevice(device.id)}
+                >
                   {t("revokeDevice", { defaultValue: "Revoke" })}
                 </Button>
               </div>
@@ -1093,7 +1256,10 @@ export function SettingsDevicesPage() {
                       session.userAgent ??
                       t("sessions", { defaultValue: "Session" })}
                     {session.isCurrent && (
-                      <> ({t("currentSession", { defaultValue: "This device" })})</>
+                      <>
+                        {" "}
+                        ({t("currentSession", { defaultValue: "This device" })})
+                      </>
                     )}
                   </p>
                   {session.ipAddress && (

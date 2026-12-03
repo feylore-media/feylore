@@ -1,8 +1,12 @@
 import { Link } from "react-router";
 import type { BookListItem } from "@shared/books";
+import { useTranslation } from "react-i18next";
 import { BookCover } from "./BookCover";
 import { bookPath } from "../../routes/paths";
+import { Icon } from "../icons/Icon";
+import { UiSelectedIcon } from "../icons/ui-icons";
 import styles from "./books.module.css";
+import { MediaProgress } from "../ui/MediaProgress";
 
 function progressPct(book: BookListItem): number | null {
   const p = book.progress?.totalProgression ?? book.progress?.progression;
@@ -12,8 +16,7 @@ function progressPct(book: BookListItem): number | null {
 
 function seriesLabel(book: BookListItem): string | null {
   if (!book.series) return null;
-  const pos =
-    book.series.position != null ? ` #${book.series.position}` : "";
+  const pos = book.series.position != null ? ` #${book.series.position}` : "";
   return `${book.series.name}${pos}`;
 }
 
@@ -30,11 +33,19 @@ export function BookListRow({
   selectionMode,
   onToggleSelect,
 }: BookListRowProps) {
+  const { t } = useTranslation("books");
   const pct = progressPct(book);
   const series = seriesLabel(book);
 
   const body = (
     <>
+      {selectionMode && selected && (
+        <Icon
+          icon={UiSelectedIcon}
+          size="lg"
+          className={styles.listSelectionIcon}
+        />
+      )}
       <BookCover
         coverFileId={book.coverFileId}
         title={book.title}
@@ -53,12 +64,12 @@ export function BookListRow({
         </span>
       )}
       {pct != null && (
-        <div className={`${styles.progressBar} ${styles.listRowProgress}`}>
-          <div
-            className={styles.progressFill}
-            style={{ width: `${Math.round(pct * 100)}%` }}
-          />
-        </div>
+        <MediaProgress
+          fraction={pct}
+          label={t("progress")}
+          className={`${styles.progressBar} ${styles.listRowProgress}`}
+          fillClassName={styles.progressFill}
+        />
       )}
     </>
   );

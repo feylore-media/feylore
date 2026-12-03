@@ -9,6 +9,7 @@ export async function archiveOriginalToTarGz(params: {
   destAdapter: StorageAdapter;
   destRelativeArchivePath: string;
 }): Promise<void> {
+  params.destAdapter.assertWritable();
   const sourceFull = await params.sourceAdapter.resolve(
     params.sourceRelativePath,
   );

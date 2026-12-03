@@ -4,6 +4,7 @@ import type { AudiobookListItem } from "@shared/audiobooks";
 import { AudiobookCover } from "./AudiobookCover";
 import { audiobookPath } from "../../routes/paths";
 import styles from "./audiobooks.module.css";
+import { MediaProgress } from "../ui/MediaProgress";
 
 function formatRuntime(seconds: number | null | undefined): string | null {
   if (seconds == null || seconds <= 0) return null;
@@ -51,12 +52,12 @@ export function AudiobookCard({ audiobook }: AudiobookCardProps) {
           </span>
         )}
         {pct != null && (
-          <div className={styles.progressBar} aria-hidden>
-            <div
-              className={styles.progressFill}
-              style={{ width: `${Math.round(pct * 100)}%` }}
-            />
-          </div>
+          <MediaProgress
+            fraction={pct}
+            label={t("progress")}
+            className={styles.progressBar}
+            fillClassName={styles.progressFill}
+          />
         )}
         <div className={styles.cardQuickAction}>
           <span className={styles.cardQuickActionBtn}>{playLabel}</span>

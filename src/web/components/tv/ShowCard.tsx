@@ -5,8 +5,11 @@ import type { PlaybackLocator } from "@shared/playback";
 import { TvCover } from "./TvCover";
 import { tvEpisodePath, tvShowPath } from "../../routes/paths";
 import styles from "./tv.module.css";
+import { MediaProgress } from "../ui/MediaProgress";
 
-function progressPct(progress: PlaybackLocator | null | undefined): number | null {
+function progressPct(
+  progress: PlaybackLocator | null | undefined,
+): number | null {
   if (!progress?.durationSeconds || progress.positionSeconds <= 0) return null;
   return progress.positionSeconds / progress.durationSeconds;
 }
@@ -20,7 +23,11 @@ export function ShowCard({ show }: ShowCardProps) {
   const continueEp = show.continueEpisode;
   const pct = continueEp ? progressPct(continueEp.progress) : null;
   const href = continueEp
-    ? tvEpisodePath(show.slug, continueEp.seasonNumber, continueEp.episodeNumber)
+    ? tvEpisodePath(
+        show.slug,
+        continueEp.seasonNumber,
+        continueEp.episodeNumber,
+      )
     : tvShowPath(show.slug);
 
   return (
@@ -33,12 +40,12 @@ export function ShowCard({ show }: ShowCardProps) {
           </span>
         )}
         {pct != null && (
-          <div className={styles.progressBar} aria-hidden>
-            <div
-              className={styles.progressFill}
-              style={{ width: `${Math.round(pct * 100)}%` }}
-            />
-          </div>
+          <MediaProgress
+            fraction={pct}
+            label={t("progress")}
+            className={styles.progressBar}
+            fillClassName={styles.progressFill}
+          />
         )}
       </div>
       <div className={styles.cardTitle}>{show.title}</div>

@@ -4,6 +4,7 @@ import type { MovieListItem } from "@shared/movies";
 import { MovieCover } from "./MovieCover";
 import { moviePath } from "../../routes/paths";
 import styles from "./movies.module.css";
+import { MediaProgress } from "../ui/MediaProgress";
 
 function formatRuntime(seconds: number | null | undefined): string | null {
   if (seconds == null || seconds <= 0) return null;
@@ -39,12 +40,12 @@ export function MovieCard({ movie }: MovieCardProps) {
           </span>
         )}
         {pct != null && (
-          <div className={styles.progressBar} aria-hidden>
-            <div
-              className={styles.progressFill}
-              style={{ width: `${Math.round(pct * 100)}%` }}
-            />
-          </div>
+          <MediaProgress
+            fraction={pct}
+            label={t("progress")}
+            className={styles.progressBar}
+            fillClassName={styles.progressFill}
+          />
         )}
       </div>
       <div className={styles.cardTitle}>{movie.title}</div>

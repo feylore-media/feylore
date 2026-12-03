@@ -1,11 +1,15 @@
-import { describe, it, expect, vi } from "vitest";
+import { afterEach, describe, it, expect, vi } from "vitest";
 import { MetadataProviderRegistry } from "../src/server/modules/metadata/registry.js";
 import { MetadataService } from "../src/server/modules/metadata/service.js";
 import { bootstrapMetadataProviders } from "../src/server/modules/metadata/bootstrap.js";
-import { encryptConfig, decryptConfig } from "../src/server/security/secrets.js";
+import {
+  encryptConfig,
+  decryptConfig,
+} from "../src/server/security/secrets.js";
 import * as outboundFetch from "../src/server/modules/metadata/outbound-fetch.js";
 
 const SECRET = "test-secret-key-16chars";
+afterEach(() => vi.restoreAllMocks());
 
 describe("metadata providers", () => {
   it("encrypts and decrypts config", () => {
@@ -70,10 +74,15 @@ describe("metadata providers", () => {
   it("registry fetch skips not-implemented sources", async () => {
     const registry = new MetadataProviderRegistry();
     bootstrapMetadataProviders(registry);
-    const results = await registry.fetchFromEnabled(
-      ["imdb", "open-library"],
-      { hints: { title: "Test" } },
-    );
+    const openLibrary = vi
+      .spyOn(registry.get("open-library")!, "fetch")
+      .mockResolvedValue(null);
+    const imdb = vi.spyOn(registry.get("imdb")!, "fetch");
+    const results = await registry.fetchFromEnabled(["imdb", "open-library"], {
+      hints: { title: "Test" },
+    });
+    expect(openLibrary).toHaveBeenCalledOnce();
+    expect(imdb).not.toHaveBeenCalled();
     expect(results.every((r) => r.providerKey !== "imdb")).toBe(true);
   });
 
@@ -172,13 +181,11 @@ describe("metadata providers", () => {
       },
     });
 
-    const spy = vi
-      .spyOn(outboundFetch, "outboundFetch")
-      .mockResolvedValue({
-        status: 200,
-        body: editionResponse,
-        headers: new Headers(),
-      });
+    const spy = vi.spyOn(outboundFetch, "outboundFetch").mockResolvedValue({
+      status: 200,
+      body: editionResponse,
+      headers: new Headers(),
+    });
 
     const result = await provider!.fetch(
       { hints: { isbn13: "9780091953638" } },
@@ -206,13 +213,11 @@ describe("metadata providers", () => {
     const provider = registry.get("hardcover");
     expect(provider).toBeTruthy();
 
-    const spy = vi
-      .spyOn(outboundFetch, "outboundFetch")
-      .mockResolvedValue({
-        status: 200,
-        body: JSON.stringify({ data: { me: { id: 1, username: "reader" } } }),
-        headers: new Headers(),
-      });
+    const spy = vi.spyOn(outboundFetch, "outboundFetch").mockResolvedValue({
+      status: 200,
+      body: JSON.stringify({ data: { me: { id: 1, username: "reader" } } }),
+      headers: new Headers(),
+    });
 
     const result = await provider!.testConnection!({
       apiKey: "Bearer hc_pat_test",
@@ -221,27 +226,33 @@ describe("metadata providers", () => {
     expect(result.ok).toBe(true);
     const [, options] = spy.mock.calls[0] ?? [];
     expect(options?.headers?.Authorization).toBe("Bearer hc_pat_test");
-    expect(options?.headers?.Authorization).not.toBe("Bearer Bearer hc_pat_test");
+    expect(options?.headers?.Authorization).not.toBe(
+      "Bearer Bearer hc_pat_test",
+    );
 
     spy.mockRestore();
   });
 });
 
-describe.skipIf(!process.env.DATABASE_URL)("metadata provider enablement", () => {
-  it("excludes disabled sources from module fetch list", async () => {
-    const { createPool, createDb } = await import("../src/server/db/client.js");
-    const pool = createPool(process.env.DATABASE_URL!);
-    const db = createDb(pool);
-    const registry = new MetadataProviderRegistry();
-    bootstrapMetadataProviders(registry);
-    const metadata = new MetadataService(db, registry, SECRET);
-    await metadata.upsertProvider({
-      key: "open-library",
-      contractVersion: "feylore.metadata.provider.v1",
-      enabled: false,
+describe.skipIf(!process.env.DATABASE_URL)(
+  "metadata provider enablement",
+  () => {
+    it("excludes disabled sources from module fetch list", async () => {
+      const { createPool, createDb } =
+        await import("../src/server/db/client.js");
+      const pool = createPool(process.env.DATABASE_URL!);
+      const db = createDb(pool);
+      const registry = new MetadataProviderRegistry();
+      bootstrapMetadataProviders(registry);
+      const metadata = new MetadataService(db, registry, SECRET);
+      await metadata.upsertProvider({
+        key: "open-library",
+        contractVersion: "feylore.metadata.provider.v1",
+        enabled: false,
+      });
+      const keys = await metadata.getEnabledProviderKeysForModule("books");
+      expect(keys).not.toContain("open-library");
+      await pool.end();
     });
-    const keys = await metadata.getEnabledProviderKeysForModule("books");
-    expect(keys).not.toContain("open-library");
-    await pool.end();
-  });
-});
+  },
+);

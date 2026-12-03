@@ -1,0 +1,81 @@
+import { z } from "zod";
+import { PERMISSIONS, type Permission } from "../../../shared/permissions.js";
+import { JOB_TYPES } from "./types.js";
+
+export type Outcome = "success" | "transient" | "permanent" | "blocked" | "cancelled";
+export type TaskDefinition = {
+  key: string;
+  version: 1;
+  queue: string;
+  manualPermission?: Permission;
+  input: z.ZodType<Record<string, unknown>>;
+  resource: string;
+  concurrency: number;
+  priority: "interactive" | "bulk";
+  cancellation: "cooperative" | "queued";
+  // Only repeat handlers whose side effects can safely be replayed.
+  maxAttempts: number;
+};
+
+export class TaskRegistry {
+  private readonly definitions = new Map<string, TaskDefinition>();
+
+  register(definition: TaskDefinition) {
+    if (definition.version !== 1 || !/^[a-z][a-z0-9.-]+$/.test(definition.key)
+      || !/^[a-z][a-z0-9.-]+$/.test(definition.queue)
+      || !Number.isSafeInteger(definition.concurrency) || definition.concurrency < 1
+      || !Number.isSafeInteger(definition.maxAttempts) || definition.maxAttempts < 1
+      || !definition.resource || this.definitions.has(definition.key)) throw new Error("Invalid task definition");
+    for (const other of this.definitions.values()) {
+      if (other.queue === definition.queue || (other.resource === definition.resource
+        && other.concurrency !== definition.concurrency)) throw new Error("Conflicting queue or resource definition");
+    }
+    this.definitions.set(definition.key, Object.freeze({ ...definition }));
+  }
+
+  get(key: string) {
+    const definition = this.definitions.get(key);
+    if (!definition) throw new Error("Unregistered task");
+    return definition;
+  }
+
+  find(key: string) { return this.definitions.get(key); }
+
+  list() { return [...this.definitions.values()]; }
+}
+
+export function builtInTasks() {
+  const registry = new TaskRegistry();
+  const id = z.string().uuid();
+  const workId = z.string().length(6);
+  const inputs: Record<string, z.ZodRawShape> = {
+    [JOB_TYPES.LIBRARY_SCAN]: { storageLocationId: id },
+    [JOB_TYPES.LIBRARY_ASSOCIATE]: { storageLocationId: id.optional(), fileIds: z.array(id).optional() },
+    [JOB_TYPES.INGEST_PROCESS]: { ingestItemId: id },
+    [JOB_TYPES.INGEST_CLEANUP]: { ingestItemId: id },
+    [JOB_TYPES.METADATA_INGEST]: {
+      fileId: id, representationId: id, manifestationId: id.nullish(), bookId: workId.optional(),
+      audiobookId: workId.optional(), albumId: workId.optional(), movieId: workId.optional(),
+      trackId: z.string().optional(), mode: z.enum(["ingest", "providers_only"]).optional(),
+    },
+    [JOB_TYPES.PERSON_METADATA_FETCH]: { personId: workId },
+    [JOB_TYPES.METADATA_PERSISTENCE_SYNC]: { bookId: workId },
+    [JOB_TYPES.ARTWORK_FETCH]: { bookId: workId.optional(), audiobookId: workId.optional(), representationId: id, coverUrl: z.string() },
+    [JOB_TYPES.DOWNLOAD_PREPARE]: { downloadId: id, userId: id, fileId: id, representationId: id.optional() },
+    [JOB_TYPES.PODCAST_FEED_SYNC]: { feedId: id },
+    [JOB_TYPES.PODCAST_ENCLOSURE_FETCH]: { episodeId: id },
+    [JOB_TYPES.NOTIFICATION_EMAIL]: { notificationId: id },
+    [JOB_TYPES.SEARCH_INDEX]: { entityType: z.string().max(40).optional(), entityId: z.string().max(64).optional() },
+    [JOB_TYPES.STATS_BACKFILL]: {},
+    [JOB_TYPES.MEDIA_PROCESS]: { domain: z.string().optional(), representationId: id.optional(), fileId: id.optional() },
+  };
+  for (const [key, shape] of Object.entries(inputs)) {
+    const bulk = [JOB_TYPES.LIBRARY_SCAN, JOB_TYPES.SEARCH_INDEX, JOB_TYPES.INGEST_PROCESS, JOB_TYPES.INGEST_CLEANUP, JOB_TYPES.STATS_BACKFILL] as string[];
+    registry.register({ key, version: 1, queue: key, input: z.object({ userId: id.optional(), ...shape }),
+      manualPermission: key === JOB_TYPES.INGEST_PROCESS || key === JOB_TYPES.INGEST_CLEANUP ? undefined : PERMISSIONS.JOBS_ENQUEUE,
+      resource: bulk.includes(key) ? "library" : "general", concurrency: 2,
+      priority: bulk.includes(key) ? "bulk" : "interactive",
+      cancellation: "cooperative", maxAttempts: key === JOB_TYPES.SEARCH_INDEX || key === JOB_TYPES.INGEST_PROCESS || key === JOB_TYPES.INGEST_CLEANUP ? 3 : 1 });
+  }
+  return registry;
+}

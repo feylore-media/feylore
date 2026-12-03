@@ -2,13 +2,17 @@ import { eq, isNull } from "drizzle-orm";
 import path from "node:path";
 import fs from "node:fs/promises";
 import { createHash } from "node:crypto";
+import { createReadStream } from "node:fs";
+import { setTimeout as delay } from "node:timers/promises";
+import type { Readable } from "node:stream";
 import type { Database } from "../../db/client.js";
 import * as schema from "../../db/schema.js";
 import type { AppConfig } from "../../config.js";
 import type { JobService } from "../jobs/service.js";
-import { JOB_TYPES } from "../jobs/types.js";
 import { generateId } from "../../security/crypto.js";
-import { NotFoundError } from "../../../shared/errors.js";
+import { NotFoundError, ValidationError } from "../../../shared/errors.js";
+import { authorizeIntake } from "./intake-authorization.js";
+import { isPathContainedInRoot } from "../../security/paths.js";
 import {
   INGEST_TEMP_FILE_PATTERNS,
   INGEST_UPLOAD_STAGING_PREFIX,
@@ -38,12 +42,16 @@ import type { ProcessingPolicyResolver } from "../processing/policy-resolver.js"
 import type { MetadataFormattingService } from "../metadata/formatting.js";
 import { IngestWatcher } from "./watcher.js";
 import { recoverIncompleteIngestItems } from "./recovery.js";
+import type { CapabilityRegistry } from "./capability-registry.js";
 import { SystemSettingsService } from "../settings/system-service.js";
+import { IngestionStateService } from "./state-service.js";
 
 export class IngestService {
   readonly items: IngestItemService;
   private readonly router: IngestDomainRouter;
   private pipeline: IngestPipelineService | null = null;
+  private reconciliationTimer?: ReturnType<typeof setInterval>;
+  private reconciliation?: Promise<void>;
   private watcher: IngestWatcher | null = null;
   private readonly workerId: string;
 
@@ -66,8 +74,9 @@ export class IngestService {
     private readonly representations: RepresentationService,
     private readonly processingPolicyResolver: ProcessingPolicyResolver,
     private readonly metadataFormatting: MetadataFormattingService,
+    readonly capabilities: CapabilityRegistry,
   ) {
-    this.items = new IngestItemService(db, config);
+    this.items = new IngestItemService(db);
     const booksProcessor = new BooksIngestProcessor(
       books,
       files,
@@ -81,6 +90,7 @@ export class IngestService {
       jobs,
       processingPolicyResolver,
       metadataFormatting,
+      capabilities,
     );
     const musicProcessor = new MusicIngestProcessor(
       music,
@@ -151,13 +161,49 @@ export class IngestService {
         this.workerId,
         this.db,
         this.config,
+        this.capabilities,
       );
     }
     return this.pipeline;
   }
 
   async enqueueProcess(ingestItemId: string) {
-    await this.jobs.getBoss().send(JOB_TYPES.INGEST_PROCESS, { ingestItemId });
+    const item = await this.items.getById(ingestItemId);
+    if (!item) return;
+    const uploadBatch = item.sourceIdentity.match(
+      /^upload:([0-9a-f-]{36}):/i,
+    )?.[1];
+    const processing =
+      await this.processingPolicyResolver.getPolicyForModule("books");
+    const retire =
+      item.originalFilename.toLowerCase().endsWith(".epub") &&
+      processing.sourceRetirement === "delete-after-publication" &&
+      !processing.originalRetention.enabled;
+    await new IngestionStateService(this.db).assignIntake(
+      item.id,
+      item.batchId ?? uploadBatch ?? item.id,
+      item.submittedByUserId,
+      {
+        version: 1,
+        metadata: "embedded-only",
+        conversion: false,
+        enhancement: false,
+        retainOriginal: !retire,
+        retirement: retire ? "delete-after-publication" : "preserve",
+        destinationLibraryId: item.targetLibraryId,
+        processing,
+        authorization: {
+          ownerId: item.submittedByUserId,
+          libraryId: item.targetLibraryId,
+          rootId: item.sourceIngestRootId,
+        },
+      },
+    );
+    if (!uploadBatch)
+      await new IngestionStateService(this.db).closeBatch(
+        item.batchId ?? item.id,
+      );
+    await this.jobs.execution.replenishIngestion();
   }
 
   async listRoots() {
@@ -179,7 +225,35 @@ export class IngestService {
     recursive?: boolean;
     contentTypeHint?: string;
     defaultLibraryId?: string;
+    ownerUserId?: string;
   }) {
+    if (input.enabled !== false) {
+      await authorizeIntake(
+        this.db,
+        input.ownerUserId ?? null,
+        input.defaultLibraryId ?? null,
+      );
+      const location = await this.db.query.storageLocations.findFirst({
+        where: eq(schema.storageLocations.id, input.storageLocationId),
+      });
+      if (!location) throw new ValidationError("Source storage required");
+      const real = await fs.realpath(location.rootPath);
+      const others = await this.db
+        .select()
+        .from(schema.ingestRoots)
+        .innerJoin(
+          schema.storageLocations,
+          eq(schema.ingestRoots.storageLocationId, schema.storageLocations.id),
+        );
+      for (const other of others) {
+        const candidate = await fs.realpath(other.storage_locations.rootPath);
+        if (
+          isPathContainedInRoot(real, candidate) ||
+          isPathContainedInRoot(candidate, real)
+        )
+          throw new ValidationError("Watched roots must not overlap");
+      }
+    }
     const id = generateId();
     await this.db.insert(schema.ingestRoots).values({
       id,
@@ -189,6 +263,7 @@ export class IngestService {
       recursive: input.recursive ?? true,
       contentTypeHint: input.contentTypeHint,
       defaultLibraryId: input.defaultLibraryId,
+      ownerUserId: input.ownerUserId,
     });
     await this.reloadWatcher();
     return id;
@@ -202,9 +277,18 @@ export class IngestService {
       recursive: boolean;
       contentTypeHint: string | null;
       defaultLibraryId: string | null;
+      ownerUserId: string | null;
     }>,
   ) {
-    await this.getRoot(id);
+    const root = await this.getRoot(id);
+    if (patch.enabled ?? root.enabled)
+      await authorizeIntake(
+        this.db,
+        patch.ownerUserId === undefined ? root.ownerUserId : patch.ownerUserId,
+        patch.defaultLibraryId === undefined
+          ? root.defaultLibraryId
+          : patch.defaultLibraryId,
+      );
     await this.db
       .update(schema.ingestRoots)
       .set({ ...patch, updatedAt: new Date() })
@@ -239,13 +323,61 @@ export class IngestService {
     size?: number;
     mtime?: Date;
   }) {
-    const sourceIdentity = this.items.buildSourceIdentity({
-      sourceKind: "filesystem",
-      ingestRootId: params.ingestRootId,
-      relativePath: params.relativePath,
-    });
-
     const root = await this.getRoot(params.ingestRootId);
+    if (!root.enabled || root.storageLocationId !== params.storageLocationId)
+      throw new ValidationError("Watched source mismatch");
+    const library = await authorizeIntake(
+      this.db,
+      root.ownerUserId,
+      root.defaultLibraryId,
+    );
+    await this.files.loadStorageLocations();
+    const adapter = this.files
+      .getStorageService()
+      .getAdapter(root.storageLocationId);
+    const full = await adapter.resolve(params.relativePath);
+    if (!root.recursive && params.relativePath.includes("/"))
+      throw new ValidationError("Recursive intake disabled");
+    const destination = this.files
+      .getStorageService()
+      .getAdapter(library.storageLocationId!);
+    const sourceRoot = await fs.realpath(
+      path.dirname(await adapter.resolve("placeholder")),
+    );
+    const destinationRoot = await fs.realpath(
+      path.dirname(await destination.resolve("placeholder")),
+    );
+    if (
+      isPathContainedInRoot(sourceRoot, destinationRoot) ||
+      isPathContainedInRoot(destinationRoot, sourceRoot)
+    )
+      throw new ValidationError(
+        "Intake and managed destination must not overlap",
+      );
+    const before = await fs.stat(full);
+    if (!before.isFile() || before.size === 0)
+      throw new ValidationError("Stable regular file required");
+    if (before.size > this.config.INGEST_ARCHIVE_MAX_BYTES)
+      throw new ValidationError("Intake file size limit");
+    await delay(this.config.INGEST_STABILITY_MS);
+    const hash = createHash("sha256");
+    for await (const chunk of createReadStream(full)) hash.update(chunk);
+    const after = await fs.stat(full);
+    if (
+      before.size !== after.size ||
+      before.mtimeMs !== after.mtimeMs ||
+      before.ctimeMs !== after.ctimeMs ||
+      before.ino !== after.ino
+    )
+      throw new ValidationError("Source is still changing");
+    const checksum = hash.digest("hex");
+    const canonical = await fs.realpath(full);
+    const key = createHash("sha256")
+      .update(
+        process.platform === "win32" ? canonical.toLowerCase() : canonical,
+      )
+      .digest("hex");
+    const sourceIdentity = `fs:${key}:${checksum}`;
 
     const result = await this.items.reconcileDiscovered({
       sourceKind: "filesystem",
@@ -254,9 +386,10 @@ export class IngestService {
       sourceStorageLocationId: params.storageLocationId,
       sourceIngestRootId: params.ingestRootId,
       originalFilename: params.originalFilename,
-      sourceChecksum: params.checksum,
-      sourceSize: params.size,
-      sourceMtime: params.mtime,
+      sourceChecksum: checksum,
+      sourceSize: after.size,
+      sourceMtime: after.mtime,
+      submittedByUserId: root.ownerUserId,
       targetLibraryId: root.defaultLibraryId,
     });
 
@@ -283,6 +416,11 @@ export class IngestService {
     });
 
     const defaultLibrary = await this.libraries.getDefaultBookLibrary();
+    await authorizeIntake(
+      this.db,
+      params.userId ?? null,
+      defaultLibrary?.id ?? null,
+    );
 
     const result = await this.items.reconcileDiscovered({
       sourceKind: "upload",
@@ -307,34 +445,102 @@ export class IngestService {
     return path.posix.join(INGEST_UPLOAD_STAGING_PREFIX, uploadId);
   }
 
+  async getUploadStorageLocationId() {
+    const root = path.resolve(this.config.STORAGE_ROOT);
+    const locations = await this.db.select().from(schema.storageLocations);
+    const location = locations.find(
+      (row) => row.kind === "managed" && path.resolve(row.rootPath) === root,
+    );
+    if (!location) return null;
+    // Browser intake belongs to configured application staging, never whichever
+    // unrelated managed mount happens to appear first in a query.
+    try {
+      await this.files.getStorageService().getAdapter(location.id).resolve("");
+    } catch {
+      return null;
+    }
+    return location.id;
+  }
+
   async storeUploadFile(params: {
     uploadId: string;
     filename: string;
-    data: Buffer;
+    data?: Buffer;
+    stream?: Readable;
     storageLocationId: string;
   }) {
-    const safeName = path.basename(params.filename);
+    const safeName = path.basename(params.filename.replaceAll("\\", "/"));
     const relativePath = path.posix.join(
       this.getUploadStagingDir(params.uploadId),
-      safeName,
+      `${generateId()}${path.extname(safeName).toLowerCase()}`,
     );
     const adapter = this.files
       .getStorageService()
       .getAdapter(params.storageLocationId);
-    await adapter.write(relativePath, params.data);
-    const checksum = createHash("sha256").update(params.data).digest("hex");
-    return { relativePath, checksum, size: params.data.length, safeName };
+    adapter.assertWritable();
+    const full = await adapter.resolve(relativePath);
+    await fs.mkdir(path.dirname(full), { recursive: true });
+    const file = await fs.open(full, "wx");
+    const hash = createHash("sha256");
+    let size = 0;
+    try {
+      for await (const chunk of params.stream ?? [
+        params.data ?? Buffer.alloc(0),
+      ]) {
+        size += chunk.length;
+        if (size > this.config.MAX_UPLOAD_BYTES)
+          throw new ValidationError("Upload exceeds maximum file size");
+        hash.update(chunk);
+        await file.writeFile(chunk);
+      }
+      if ((params.stream as Readable & { truncated?: boolean })?.truncated)
+        throw new ValidationError("Truncated upload");
+      await file.sync();
+    } catch (error) {
+      await file.close();
+      await fs.unlink(full);
+      throw error;
+    }
+    await file.close();
+    return { relativePath, checksum: hash.digest("hex"), size, safeName };
   }
 
   async startWorkerSideEffects() {
-    await recoverIncompleteIngestItems(this.items, (id) =>
-      this.enqueueProcess(id),
+    await new IngestionStateService(this.db).recoverAbandonedAttempts();
+    const reconcile = () =>
+      (this.reconciliation ??= new IngestionStateService(this.db)
+        .recoverAbandonedAttempts()
+        .then(() =>
+          new IngestionStateService(this.db).reconcileCleanupDispatch(),
+        )
+        .then(() =>
+          recoverIncompleteIngestItems(this.items, (id) =>
+            this.enqueueProcess(id),
+          ),
+        )
+        .finally(() => {
+          this.reconciliation = undefined;
+        }));
+    await reconcile();
+    this.reconciliationTimer = setInterval(() => {
+      void reconcile().catch(() =>
+        console.error(
+          JSON.stringify({ event: "ingest.dispatch.reconcile_failed" }),
+        ),
+      );
+    }, 5000);
+    this.watcher = new IngestWatcher(
+      this,
+      this.db,
+      this.files,
+      this.config.INGEST_RECONCILE_MS,
     );
-    this.watcher = new IngestWatcher(this, this.db, this.files);
     await this.watcher.start();
   }
 
   async stopWorkerSideEffects() {
+    clearInterval(this.reconciliationTimer);
+    await this.reconciliation;
     await this.watcher?.stop();
   }
 

@@ -5,12 +5,10 @@ import { useTranslation } from "react-i18next";
 import { api } from "../../api";
 import { useTvShowDetail } from "../../../hooks/tv/useTvShowDetail";
 import { TvCover } from "../../../components/tv/TvCover";
-import { Button } from "../../../components/primitives";
+import { Button, ButtonLink } from "../../../components/primitives";
 import { ErrorState, LoadingState } from "../../../components/states";
-import {
-  tvEpisodePath,
-  tvSeasonPath,
-} from "../../../routes/paths";
+import { WorkIdentity } from "../../../components/work-detail/WorkIdentity";
+import { tvEpisodePath, tvSeasonPath } from "../../../routes/paths";
 import styles from "../../../components/tv/tv.module.css";
 
 export function TvShowPage() {
@@ -63,53 +61,52 @@ export function TvShowPage() {
     <div>
       <NavBackLink to="/tv/browse">{t("backToLibrary")}</NavBackLink>
 
-      <div className={styles.detailHero}>
-        <div className={styles.detailHeroCover}>
-          <TvCover coverFileId={show.coverFileId} title={show.title} />
+      <WorkIdentity
+        className={styles.detailHero}
+        artworkClassName={styles.detailHeroCover}
+        bodyClassName={styles.detailInfo}
+        artwork={<TvCover coverFileId={show.coverFileId} title={show.title} />}
+      >
+        <h1 className={styles.detailTitle}>{show.title}</h1>
+        {show.subtitle && (
+          <p className={styles.detailSubtitle}>{show.subtitle}</p>
+        )}
+        {show.premiereDate && (
+          <p className={styles.detailMeta}>
+            {t("premiereDate", { date: show.premiereDate })}
+          </p>
+        )}
+        {show.contentRating && (
+          <p className={styles.detailMeta}>
+            {t("contentRating")}: {show.contentRating}
+          </p>
+        )}
+        {show.studio && (
+          <p className={styles.detailMeta}>
+            {t("studio")}: {show.studio}
+          </p>
+        )}
+        {show.genres.length > 0 && (
+          <p className={styles.detailMeta}>{show.genres.join(", ")}</p>
+        )}
+        <div className={styles.detailActions}>
+          {continueEp && (
+            <ButtonLink
+              to={tvEpisodePath(
+                show.slug,
+                continueEp.seasonNumber,
+                continueEp.episodeNumber,
+              )}
+              variant="primary"
+            >
+              {t("continueWatching")}
+            </ButtonLink>
+          )}
+          <Button type="button" onClick={() => void toggleFavorite()}>
+            {show.userState.favorite ? t("unfavorite") : t("favorite")}
+          </Button>
         </div>
-        <div className={styles.detailInfo}>
-          <h1 className={styles.detailTitle}>{show.title}</h1>
-          {show.subtitle && (
-            <p className={styles.detailSubtitle}>{show.subtitle}</p>
-          )}
-          {show.premiereDate && (
-            <p className={styles.detailMeta}>
-              {t("premiereDate", { date: show.premiereDate })}
-            </p>
-          )}
-          {show.contentRating && (
-            <p className={styles.detailMeta}>
-              {t("contentRating")}: {show.contentRating}
-            </p>
-          )}
-          {show.studio && (
-            <p className={styles.detailMeta}>
-              {t("studio")}: {show.studio}
-            </p>
-          )}
-          {show.genres.length > 0 && (
-            <p className={styles.detailMeta}>{show.genres.join(", ")}</p>
-          )}
-          <div className={styles.detailActions}>
-            {continueEp && (
-              <Link
-                to={tvEpisodePath(
-                  show.slug,
-                  continueEp.seasonNumber,
-                  continueEp.episodeNumber,
-                )}
-              >
-                <Button type="button" variant="primary">
-                  {t("continueWatching")}
-                </Button>
-              </Link>
-            )}
-            <Button type="button" onClick={() => void toggleFavorite()}>
-              {show.userState.favorite ? t("unfavorite") : t("favorite")}
-            </Button>
-          </div>
-        </div>
-      </div>
+      </WorkIdentity>
 
       {show.description ? (
         <section className={styles.detailSection}>

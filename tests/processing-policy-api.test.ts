@@ -90,6 +90,21 @@ describe("Processing policy API", () => {
     if (pool) await pool.end();
   });
 
+  it.skipIf(!dbAvailable)("persists explicit EPUB retirement and validates its scope",async ()=>{
+    expect(createDefaultPolicy("books").sourceRetirement).toBe("preserve");
+    const patch=(moduleId:string,sourceRetirement:string)=>app.inject({
+      method:"PATCH",url:"/api/v1/processing/policies/"+moduleId,
+      headers:{cookie,origin:"http://localhost:5173","content-type":"application/json"},
+      payload:{sourceRetirement},
+    });
+    const enabled=await patch("books","delete-after-publication");
+    expect(enabled.statusCode).toBe(200);
+    expect(enabled.json().data.sourceRetirement).toBe("delete-after-publication");
+    expect((await patch("music","delete-after-publication")).statusCode).toBe(422);
+    expect((await patch("books","ambiguous")).statusCode).toBe(400);
+    expect((await patch("books","preserve")).statusCode).toBe(200);
+  });
+
   it.skipIf(!dbAvailable)("lists enabled processing modules", async () => {
     const res = await app.inject({
       method: "GET",

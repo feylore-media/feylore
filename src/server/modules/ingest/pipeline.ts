@@ -1,335 +1,1536 @@
+import { createHash, randomUUID } from "node:crypto";
+import fs from "node:fs/promises";
+import { createReadStream } from "node:fs";
+import type pg from "pg";
+import { StorageAdapter } from "../storage/adapter.js";
+import { setTimeout as delay } from "node:timers/promises";
+import { drizzle } from "drizzle-orm/node-postgres";
 import type { Database } from "../../db/client.js";
 import * as schema from "../../db/schema.js";
 import { eq } from "drizzle-orm";
 import type { AppConfig } from "../../config.js";
 import type { IngestItemService } from "./item-service.js";
-import type { IngestDomainRouter, DetectionHints } from "./domain-router.js";
-import { extractMusicTagsFromFile } from "../metadata/extractors/music-tags.js";
+import type { IngestDomainRouter } from "./domain-router.js";
 import type { FileService } from "../files/service.js";
 import type { LibraryService } from "../libraries/service.js";
 import type { BooksService } from "../books/service.js";
-import type { IngestContext } from "./domain-processor.js";
-import { INGEST_UPLOAD_STAGING_PREFIX } from "../../../shared/ingest.js";
+import { IngestionStateService } from "./state-service.js";
+import { executionScope } from "../../db/execution-fence.js";
+import {
+  INGESTION_STAGES,
+  type IngestionStage,
+} from "../../../shared/ingestion-capabilities.js";
+import type { CapabilityRegistry } from "./capability-registry.js";
+import {
+  IngestArchiveService,
+  inspectArchive,
+  readArchiveEntry,
+  ArchiveSafetyError,
+  type ArchiveEntry,
+} from "./archive.js";
+import {
+  matchIdentity,
+  identityLock,
+  IdentityReviewError,
+  type IdentityEvidence,
+  type IdentityMatch,
+} from "./identity.js";
+import {
+  authorizeIntake,
+  lockIntakeAuthorization,
+} from "./intake-authorization.js";
+import { INGEST_STAGING_DIRECTORIES } from "../../../shared/ingest.js";
 import { IngestFileLifecycle } from "./file-lifecycle.js";
+import { normalizeRelativePath } from "../../security/paths.js";
+import {
+  generateUniqueBookId,
+  pendingBookIdentity,
+} from "../books/identity.js";
+import { PostgresSearchIndex } from "../search/index.js";
+
+class ClassificationReviewError extends IdentityReviewError {}
+interface FileIdentity {
+  dev: string;
+  ino: string;
+  birthtimeMs: number;
+}
+function checkpointKey(value: unknown): string {
+  const canonical = (input: unknown): unknown =>
+    Array.isArray(input)
+      ? input.map(canonical)
+      : input && typeof input === "object"
+        ? Object.fromEntries(
+            Object.entries(input)
+              .sort(([a], [b]) => a.localeCompare(b))
+              .map(([key, v]) => [key, canonical(v)]),
+          )
+        : input;
+  return createHash("sha256")
+    .update(JSON.stringify(canonical(value)))
+    .digest("hex");
+}
+interface TransferRecord {
+  state: string;
+  temporary_path: string;
+  destination_path: string;
+  destination_storage_id: string;
+  cleanup_state: string;
+  retirement_state: string;
+  retirement_path: string | null;
+  evidence: {
+    size: number;
+    checksum: string;
+    temporaryIdentity: FileIdentity;
+    sourceIdentity: FileIdentity;
+    sourceObservation?: { mtimeMs: number; ctimeMs: number };
+  };
+}
 
 export class IngestPipelineService {
-  private readonly fileLifecycle = new IngestFileLifecycle();
-
   constructor(
     private readonly items: IngestItemService,
-    private readonly router: IngestDomainRouter,
+    _router: IngestDomainRouter,
     private readonly files: FileService,
-    private readonly libraries: LibraryService,
-    private readonly books: BooksService,
-    private readonly workerId: string,
+    _libraries: LibraryService,
+    _books: BooksService,
+    _workerId: string,
     private readonly db: Database,
     private readonly config: AppConfig,
+    private readonly capabilities: CapabilityRegistry,
   ) {}
 
-  async process(ingestItemId: string): Promise<void> {
-    const item = await this.items.getById(ingestItemId);
-    if (!item) return;
-
-    if (item.terminalState || item.status === "completed") return;
-
-    const claimed = await this.items.claim(ingestItemId, this.workerId);
-    if (!claimed) return;
-
-    const ctx: IngestContext = {
-      ingestItemId,
-      sourceStorageLocationId: item.sourceStorageLocationId,
-      sourcePath: item.sourcePath,
-      sourceChecksum: item.sourceChecksum,
-      sourceSize: item.sourceSize ?? 0,
-      originalFilename: item.originalFilename,
-      fileId: item.fileId,
-      targetLibraryId: item.targetLibraryId,
-      userId: item.submittedByUserId,
-      workType: item.workType,
-      workId: item.workId,
-      representationId: null,
-      manifestationId: null,
-      metadata: {},
-    };
-
+  async process(id: string): Promise<void> {
+    const locks: pg.PoolClient[] = [];
     try {
-      await this.items.update(ingestItemId, {
-        fileLifecycle: "processing",
-        stageLogEntry: {
-          stage: "analyzing",
-          at: new Date().toISOString(),
-          message: "Verifying source file",
-        },
-        progress: 10,
-      });
-
-      await this.files.loadStorageLocations();
-      const adapter = this.files
-        .getStorageService()
-        .getAdapter(item.sourceStorageLocationId);
-
-      const exists = await adapter.exists(item.sourcePath);
-      if (!exists) {
-        await this.fail(ingestItemId, "Source file not found");
-        return;
-      }
-
-      const stat = await adapter.stat(item.sourcePath);
-      if (stat.size === 0) {
-        await this.fail(ingestItemId, "Source file is empty");
-        return;
-      }
-
-      let fileId = item.fileId;
-      if (!fileId) {
-        fileId = await this.files.upsertDiscovered(item.sourceStorageLocationId, {
-          relativePath: item.sourcePath,
-          size: stat.size,
-          mtime: stat.mtime,
-        });
-        ctx.fileId = fileId;
-        await this.items.update(ingestItemId, { fileId });
-      }
-
-      await this.items.update(ingestItemId, {
-        status: "identifying",
-        stageLogEntry: {
-          stage: "identifying",
-          at: new Date().toISOString(),
-          message: "Resolving destination library",
-        },
-        progress: 15,
-      });
-
-      let library = item.targetLibraryId
-        ? await this.libraries.getById(item.targetLibraryId)
-        : null;
-
-      let contentTypeHint: string | null = null;
-      if (!library && item.sourceIngestRootId) {
-        const root = await this.db.query.ingestRoots.findFirst({
-          where: eq(schema.ingestRoots.id, item.sourceIngestRootId),
-        });
-        contentTypeHint = root?.contentTypeHint ?? null;
-        if (root?.defaultLibraryId) {
-          library = await this.libraries.getById(root.defaultLibraryId);
-        }
-      }
-
-      const detectionHints: DetectionHints = {
-        libraryContentType: library?.contentType ?? null,
-        contentTypeHint,
-      };
-
-      if (
-        !detectionHints.libraryContentType &&
-        !detectionHints.contentTypeHint
-      ) {
-        try {
-          const tags = await extractMusicTagsFromFile(this.files, fileId);
-          if (tags.album && tags.title) {
-            detectionHints.contentTypeHint = "music";
-          }
-        } catch {
-          // detection proceeds without tag hint
-        }
-      }
-
-      await this.items.update(ingestItemId, {
-        stageLogEntry: {
-          stage: "identifying",
-          at: new Date().toISOString(),
-          message: "Detecting content type",
-        },
-        progress: 20,
-      });
-
-      const file = await this.files.getFile(fileId);
-      const detection = this.router.detect(
-        item.originalFilename,
-        file.mediaType,
-        detectionHints,
-      );
-      const processor = this.router.resolveProcessor(detection);
-
-      if (!processor) {
-        if (detection.confidence === "low") {
-          await this.terminal(ingestItemId, "needs_attention", {
-            error: "Could not confidently identify content type",
-            detectedDomain: detection.domain,
-            detectedContentType: detection.contentType,
-          });
-        } else {
-          await this.terminal(ingestItemId, "unsupported", {
-            error: "Unsupported content type",
-            detectedDomain: detection.domain,
-            detectedContentType: detection.contentType,
-          });
-        }
-        return;
-      }
-
-      if (file.checksum || item.sourceChecksum) {
-        const checksum = file.checksum ?? item.sourceChecksum!;
-        const duplicate = await processor.findDuplicateByChecksum(checksum);
-        if (duplicate) {
-          await this.terminal(ingestItemId, "duplicate", {
-            duplicateOfWorkType: duplicate.workType,
-            duplicateOfWorkId: duplicate.workId,
-            detectedDomain: processor.domain,
-            error: `Duplicate of existing ${duplicate.workType}`,
-          });
-          return;
-        }
-      }
-
-      if (!library) {
-        library = await this.libraries.getDefaultBookLibrary();
-      }
-      if (!library && processor.domain === "book") {
-        library = await this.libraries.ensureDefaultBookLibrary(
-          this.config.LIBRARY_BOOKS_ROOT,
-        );
-      }
-      if (!library && processor.domain === "audiobook") {
-        library = await this.libraries.ensureDefaultAudiobookLibrary(
-          this.config.LIBRARY_AUDIOBOOKS_ROOT,
-        );
-      }
-      if (!library && processor.domain === "music") {
-        library = await this.libraries.ensureDefaultMusicLibrary(
-          this.config.LIBRARY_MUSIC_ROOT,
-        );
-      }
-      if (!library) {
-        await this.terminal(ingestItemId, "needs_attention", {
-          error: "No destination library configured",
-        });
-        return;
-      }
-
-      ctx.targetLibraryId = library.id;
-      await this.items.update(ingestItemId, {
-        targetLibraryId: library.id,
-        detectedDomain: processor.domain,
-        detectedContentType: detection.contentType,
-      });
-
-      const identified = await processor.identify(ctx);
-      const created = await processor.createWorkRepresentation(ctx, identified);
-
-      ctx.workType = created.workType;
-      ctx.workId = created.workId;
-      ctx.representationId = created.representationId;
-      ctx.manifestationId = created.manifestationId;
-
-      await this.items.update(ingestItemId, {
-        status: "metadata_resolved",
-        workType: created.workType,
-        workId: created.workId,
-        stageLogEntry: {
-          stage: "metadata_resolved",
-          at: new Date().toISOString(),
-          message: "Resolving metadata",
-        },
-        progress: 45,
-      });
-
-      await processor.resolveMetadata(ctx);
-
-      if (processor.normalize) {
-        await this.items.update(ingestItemId, {
-          status: "normalizing",
-          stageLogEntry: {
-            stage: "normalizing",
-            at: new Date().toISOString(),
-            message: "Normalizing content",
-          },
-          progress: 65,
-        });
-        await processor.normalize(ctx);
-      }
-
-      await this.items.update(ingestItemId, {
-        status: "organizing",
-        fileLifecycle: "destination_prepared",
-        stageLogEntry: {
-          stage: "organizing",
-          at: new Date().toISOString(),
-          message: "Organizing into library",
-        },
-        progress: 80,
-      });
-
-      const organized = await processor.organize(ctx);
-
-      await this.items.update(ingestItemId, {
-        fileLifecycle: "destination_verified",
-        stageLogEntry: {
-          stage: "destination_verified",
-          at: new Date().toISOString(),
-          message: "Destination verified",
-        },
-      });
-
-      await this.items.update(ingestItemId, {
-        status: "completed",
-        fileLifecycle: "source_retired",
-        fileId: organized.fileId,
-        destinationRelativePath: organized.destinationRelativePath,
-        progress: 100,
-        stageLogEntry: {
-          stage: "completed",
-          at: new Date().toISOString(),
-          message: organized.log.join("; "),
-        },
-      });
-
-      if (item.sourcePath.startsWith(`${INGEST_UPLOAD_STAGING_PREFIX}/`)) {
-        const sourceAdapter = this.files
-          .getStorageService()
-          .getAdapter(item.sourceStorageLocationId);
-        await this.fileLifecycle.cleanupUploadStagingDir(
-          sourceAdapter,
-          item.sourcePath,
-        );
-      }
-    } catch (err) {
-      await this.fail(
-        ingestItemId,
-        err instanceof Error ? err.message : "Processing failed",
-      );
+      await this.run(id, locks);
+    } finally {
+      // Destroy the session even after a fencing rejection; returning a locked
+      // session to the pool would retain its advisory locks.
+      for (const client of locks) client.release(true);
     }
   }
 
-  private async fail(ingestItemId: string, error: string) {
-    await this.terminal(ingestItemId, "failed", { error });
+  private async run(id: string, locks: pg.PoolClient[]): Promise<void> {
+    const execution = executionScope.getStore();
+    if (!execution)
+      throw new Error("Ingestion requires shared execution ownership");
+    const state = new IngestionStateService(this.db);
+    const item = await this.items.getById(id);
+    if (!item || item.status === "completed") return;
+    if (item.policySnapshot?.authorization) await this.authorizeItem(id);
+    const committed = (await state.recover(id)).publication;
+    if (committed && committed.state === "indexed") {
+      const persisted = await state.recover(id);
+      if (!persisted.transfer) {
+        const artifact = persisted.artifacts.find(
+          (a) => a.id === committed.artifact_id,
+        );
+        if (!artifact) throw new Error("Published artifact missing");
+        await this.publishDuplicate(
+          id,
+          {
+            decision: "exact",
+            workId: committed.work_id,
+            fileId: item.fileId!,
+          },
+          { size: Number(artifact.size), checksum: artifact.checksum },
+        );
+      } else
+        await this.withTransfer(
+          id,
+          async (_client, transfer, _source, destination) => {
+            await new IngestFileLifecycle().verifySource(
+              destination,
+              transfer.destination_path,
+              transfer.evidence.size,
+              transfer.evidence.checksum,
+            );
+          },
+        );
+      await state.recoverAbandonedAttempts();
+      const attempt = await state.startAttempt(
+        id,
+        "publication",
+        "publication",
+        {
+          id: "feylore.core",
+          version: "1.0.0",
+          contractVersion: "1",
+          configurationVersion: "1",
+        },
+      );
+      await state.checkpoint(
+        attempt,
+        "completed",
+        { result: { workId: committed.work_id } },
+        "publication_reconciled",
+      );
+      await this.completeItem(id);
+      return;
+    }
+    await this.db
+      .update(schema.ingestItems)
+      .set({ executionState: "running" })
+      .where(eq(schema.ingestItems.id, id));
+    await state.recoverAbandonedAttempts();
+    const policy = item.policySnapshot;
+    if (
+      !policy ||
+      policy.metadata !== "embedded-only" ||
+      (policy.retainOriginal !== true &&
+        policy.retirement !== "delete-after-publication")
+    )
+      throw new Error("Unsupported import policy");
+    await this.files.loadStorageLocations();
+    const source = this.files
+      .getStorageService()
+      .getAdapter(item.sourceStorageLocationId);
+    const verify = new IngestFileLifecycle();
+    const recovered = await state.recover(id);
+    let observed: { size: number; checksum: string };
+    if (recovered.transfer?.evidence?.temporaryIdentity) {
+      const transfer = recovered.transfer;
+      const destination = this.files
+        .getStorageService()
+        .getAdapter(transfer.destination_storage_id);
+      const finalized = [
+        "finalized",
+        "registered",
+        "cleanup-pending",
+        "settled",
+      ].includes(transfer.state);
+      const relativePath = finalized
+        ? transfer.destination_path
+        : transfer.temporary_path;
+      try {
+        await verify.verifySource(
+          destination,
+          relativePath,
+          transfer.evidence.size,
+          transfer.evidence.checksum,
+        );
+        if (
+          !this.sameIdentity(
+            await this.identity(destination, relativePath),
+            transfer.evidence.temporaryIdentity,
+          )
+        )
+          throw new Error("Transfer identity changed");
+        observed = {
+          size: transfer.evidence.size,
+          checksum: transfer.evidence.checksum,
+        };
+      } catch (error) {
+        if (finalized) throw error;
+        observed = await verify.verifySource(source, item.sourcePath);
+      }
+    } else {
+      observed = await verify.verifySource(source, item.sourcePath);
+    }
+    if (
+      item.sourceKind === "filesystem" &&
+      item.sourceChecksum &&
+      observed.checksum !== item.sourceChecksum
+    ) {
+      const attempt = await state.startAttempt(id, "discovery", "discovery", {
+        id: "feylore.core",
+        version: "1.0.0",
+        contractVersion: "1",
+        configurationVersion: "1",
+      });
+      await state.checkpoint(
+        attempt,
+        "needs-review",
+        { observed },
+        "source_observation_changed",
+      );
+      await this.items.update(id, {
+        terminalState: "needs_attention",
+        error: "Source changed after discovery",
+      });
+      await this.db.$client.query(
+        "UPDATE ingest_items SET execution_state='settled' WHERE id=$1",
+        [id],
+      );
+      return;
+    }
+    const fingerprint = createHash("sha256")
+      .update(JSON.stringify({ ...observed, policy }))
+      .digest("hex");
+    const previous = recovered.attempts.filter(
+      (row) => row.outcome === "completed" || row.outcome === "skipped",
+    );
+    if (previous.some((row) => row.checkpoint?.fingerprint !== fingerprint)) {
+      if (recovered.transfer || recovered.publication)
+        throw new Error("Changed input requires transfer review");
+      await this.db.$client.query(
+        "UPDATE ingestion_stage_attempts SET outcome='blocked',reason='input_changed' WHERE item_id=$1 AND outcome IN ('completed','skipped')",
+        [id],
+      );
+    }
+    const values: Record<string, Record<string, unknown>> = {};
+    let chain = fingerprint;
+    for (const stage of INGESTION_STAGES) {
+      execution.controller.signal.throwIfAborted();
+      if (stage === "identification") {
+        const client = await this.db.$client.connect();
+        locks.push(client);
+        const key = identityLock(
+          item.submittedByUserId,
+          values.extraction as unknown as IdentityEvidence,
+        );
+        while (
+          !(
+            await client.query(
+              "SELECT pg_try_advisory_lock(hashtextextended($1,0)) locked",
+              [key],
+            )
+          ).rows[0].locked
+        ) {
+          execution.controller.signal.throwIfAborted();
+          await delay(100, undefined, { signal: execution.controller.signal });
+        }
+        await this.db.$client.query(
+          "UPDATE ingestion_stage_attempts SET outcome='blocked',reason='identity_revalidated' WHERE item_id=$1 AND stage='identification' AND outcome='completed'",
+          [id],
+        );
+      }
+      // The fenced query checks the live owner before accepting any cached result.
+      await this.db.$client.query("SELECT id FROM ingest_items WHERE id=$1", [
+        id,
+      ]);
+      const inputHash = chain;
+      const cached =
+        stage === "identification"
+          ? undefined
+          : previous.find(
+              (row) =>
+                row.stage === stage &&
+                row.checkpoint?.fingerprint === fingerprint &&
+                row.checkpoint?.inputHash === inputHash,
+            );
+      if (cached) {
+        if (stage === "storage") {
+          const stored = cached.checkpoint.result;
+          const destination = this.files
+            .getStorageService()
+            .getAdapter(stored.storageId);
+          if (destination.kind !== "managed")
+            throw new Error("Destination permission changed");
+          await verify.verifySource(
+            destination,
+            stored.relativePath,
+            observed.size,
+            observed.checksum,
+          );
+        }
+        values[stage] = cached.checkpoint.result;
+        chain = checkpointKey({ inputHash, result: cached.checkpoint.result });
+        continue;
+      }
+      const implementation =
+        stage === "extraction"
+          ? "feylore.epub.opf"
+          : stage === "organization"
+            ? "feylore.naming.templates"
+            : "feylore.core";
+      const attempt = await state.startAttempt(
+        id,
+        stage as IngestionStage,
+        stage,
+        {
+          id: implementation,
+          version: "1.0.0",
+          contractVersion: "1",
+          configurationVersion: "1",
+        },
+      );
+      try {
+        const result = await this.executeStage(stage, id, values, observed);
+        execution.controller.signal.throwIfAborted();
+        const checkpoint = { fingerprint, inputHash, result };
+        const duplicateSkip =
+          values.identification?.decision === "exact" &&
+          ["organization", "storage"].includes(stage);
+        await state.checkpoint(
+          attempt,
+          stage === "conversion" || stage === "enhancement" || duplicateSkip
+            ? "skipped"
+            : "completed",
+          checkpoint,
+          stage === "conversion" || stage === "enhancement" || duplicateSkip
+            ? duplicateSkip
+              ? "verified_duplicate"
+              : "policy_disabled"
+            : undefined,
+        );
+        values[stage] = result;
+        chain = checkpointKey({ inputHash, result });
+      } catch (error) {
+        const review = error instanceof IdentityReviewError;
+        await state.checkpoint(
+          attempt,
+          review ? "needs-review" : "failed",
+          {},
+          review
+            ? error instanceof ClassificationReviewError
+              ? "classification_unknown"
+              : "identity_ambiguous"
+            : "stage_failed",
+        );
+        if (review || error instanceof ArchiveSafetyError) {
+          await this.items.update(id, {
+            terminalState: review ? "needs_attention" : "unsupported",
+            error: review
+              ? error instanceof ClassificationReviewError
+                ? "Classification requires review"
+                : "Identity requires review"
+              : "Unsafe or unsupported archive",
+          });
+          await new IngestArchiveService(this.db, this.config).cleanup(id);
+          await this.db.$client.query(
+            "UPDATE ingest_items SET execution_state='settled' WHERE id=$1",
+            [id],
+          );
+          return;
+        }
+        throw error;
+      }
+    }
+    await this.completeItem(id);
   }
 
-  private async terminal(
-    ingestItemId: string,
-    terminalState: "failed" | "needs_attention" | "duplicate" | "unsupported",
-    extra: {
-      error?: string;
-      detectedDomain?: string | null;
-      detectedContentType?: string | null;
-      duplicateOfWorkType?: string;
-      duplicateOfWorkId?: string;
-    },
+  private async executeStage(
+    stage: IngestionStage,
+    id: string,
+    values: Record<string, Record<string, unknown>>,
+    observed: { size: number; checksum: string },
+  ): Promise<Record<string, unknown>> {
+    const item = (await this.items.getById(id))!;
+    const state = new IngestionStateService(this.db);
+    const signal = executionScope.getStore()!.controller.signal;
+    const source = this.files
+      .getStorageService()
+      .getAdapter(item.sourceStorageLocationId);
+    switch (stage) {
+      case "discovery":
+        return {
+          sourceIdentity: item.sourceIdentity,
+          policy: item.policySnapshot,
+        };
+      case "validation": {
+        if (!item.originalFilename.toLowerCase().endsWith(".epub")) {
+          if (
+            /\.(zip|rar|7z|pdf|cbz|mobi|azw3|mp3|m4a|mp4|mkv)$/i.test(
+              item.originalFilename,
+            )
+          )
+            throw new ArchiveSafetyError("Unsupported format");
+          throw new ClassificationReviewError("Unknown classification");
+        }
+        const full = await source.resolve(item.sourcePath);
+        const entries = await inspectArchive(full, this.config);
+        const mime = entries.find((e) => e.name === "mimetype");
+        if (
+          !mime ||
+          (await readArchiveEntry(full, mime, 64, signal)) !==
+            "application/epub+zip"
+        )
+          throw new ArchiveSafetyError("Invalid EPUB signature");
+        if (!entries.some((e) => e.name === "META-INF/container.xml"))
+          throw new ArchiveSafetyError("Missing EPUB container");
+        await this.items.update(id, {
+          detectedDomain: "books",
+          detectedContentType: "application/epub+zip",
+        });
+        return { format: "epub", entries, ...observed };
+      }
+      case "extraction": {
+        const library = await this.db.query.libraries.findFirst({
+          where: eq(schema.libraries.id, item.targetLibraryId!),
+        });
+        if (!library?.storageLocationId)
+          throw new Error("Extraction staging required");
+        const staging = this.files
+          .getStorageService()
+          .getAdapter(library.storageLocationId);
+        if (staging.kind !== "managed")
+          throw new Error("Managed extraction staging required");
+        const { xml: opfXml, directory: opfDir } =
+          await new IngestArchiveService(this.db, this.config).extract(
+            id,
+            await source.resolve(item.sourcePath),
+            staging,
+            library.storageLocationId,
+            values.validation!.entries as ArchiveEntry[],
+          );
+        const results = await this.capabilities.execute(
+          {
+            module: "books",
+            format: "epub",
+            operation: "opf-metadata",
+            before: [],
+            primary: "feylore.epub.opf",
+            after: [],
+          },
+          { xml: opfXml, directory: opfDir },
+          signal,
+        );
+        const artifacts = (
+          await this.db.$client.query(
+            "SELECT id FROM ingestion_artifacts WHERE item_id=$1 AND artifact_key LIKE 'extract:%' AND lifecycle <> 'retired'",
+            [id],
+          )
+        ).rows.map((row) => row.id);
+        return {
+          ...(results.at(-1)!.value as Record<string, unknown>),
+          artifactIds: artifacts,
+        };
+      }
+      case "identification":
+        return {
+          ...(await matchIdentity(
+            this.db,
+            item.submittedByUserId,
+            values.extraction as unknown as IdentityEvidence,
+            observed.checksum,
+            item.policySnapshot!.processing as object,
+          )),
+        };
+      case "metadata":
+        return { ...values.extraction };
+      case "conversion":
+      case "enhancement":
+        return { reason: "policy_disabled" };
+      case "organization": {
+        if (values.identification?.decision === "exact")
+          return { ...values.identification };
+        const processing = item.policySnapshot!.processing as {
+          pathTemplate: string;
+          titleTemplate: string;
+          fileOperations: { renameFiles: boolean };
+        };
+        const results = await this.capabilities.execute(
+          {
+            module: "books",
+            format: "epub",
+            operation: "destination-name",
+            before: [],
+            primary: "feylore.naming.templates",
+            after: [],
+          },
+          {
+            pathTemplate: processing.pathTemplate,
+            titleTemplate: processing.titleTemplate,
+            metadata: values.metadata,
+            moduleId: "books",
+            extension: "epub",
+            renameFiles: processing.fileOperations.renameFiles,
+            originalFilename: item.originalFilename,
+          },
+          signal,
+        );
+        let path = (results.at(-1)!.value as { relativePath: string })
+          .relativePath;
+        if (values.identification?.decision === "edition")
+          path = path.replace(/\.epub$/i, `--${id}.epub`);
+        else if (values.identification?.isbn)
+          path = path.replace(
+            /\.epub$/i,
+            `--${values.identification.isbn}.epub`,
+          );
+        path = normalizeRelativePath(path);
+        if (INGEST_STAGING_DIRECTORIES.has(path.split("/")[0]!.toLowerCase()))
+          throw new Error("Destination uses reserved staging namespace");
+        const library = await this.db.query.libraries.findFirst({
+          where: eq(schema.libraries.id, item.targetLibraryId!),
+        });
+        if (!library?.storageLocationId)
+          throw new Error("Destination library required");
+        const destination = this.files
+          .getStorageService()
+          .getAdapter(library.storageLocationId);
+        if (destination.kind !== "managed")
+          throw new Error("Managed destination required");
+        const artifactId = await state.artifact(id, {
+          key: observed.checksum,
+          owner: "source",
+          lifecycle: "verified",
+          storageId: item.sourceStorageLocationId,
+          relativePath: item.sourcePath,
+          ...observed,
+          evidence: { algorithm: "sha256" },
+        });
+        const existingTransfer = (await state.recover(id)).transfer;
+        if (!existingTransfer && (await destination.exists(path)))
+          path = path.replace(/\.epub$/i, `--${id}.epub`);
+        try {
+          await state.reserveTransfer(
+            id,
+            artifactId,
+            library.storageLocationId,
+            path,
+            `.ingest/${id}.epub`,
+          );
+        } catch (error) {
+          if (
+            existingTransfer ||
+            !(error instanceof Error) ||
+            error.message !== "Transfer reservation conflict"
+          )
+            throw error;
+          path = path.replace(/\.epub$/i, `--${id}.epub`);
+          await state.reserveTransfer(
+            id,
+            artifactId,
+            library.storageLocationId,
+            path,
+            `.ingest/${id}.epub`,
+          );
+        }
+        return { relativePath: path, storageId: library.storageLocationId };
+      }
+      case "storage": {
+        if (values.identification?.decision === "exact")
+          return { ...values.identification };
+        // Commit the chosen path before creating a file. If creation is interrupted
+        // before its inode checkpoint, keep the unconfirmed file for review.
+        await this.withTransfer(
+          id,
+          async (client, transfer, liveSource, destination) => {
+            if (
+              transfer.state !== "reserved" ||
+              transfer.evidence.temporaryIdentity
+            )
+              return;
+            const reservation = (
+              await client.query(
+                "SELECT 1 FROM ingestion_artifacts WHERE item_id=$1 AND artifact_key=$2",
+                [id, "reservation:" + transfer.temporary_path],
+              )
+            ).rowCount;
+            if (
+              reservation &&
+              !(await destination.exists(transfer.temporary_path))
+            )
+              return;
+            if (reservation)
+              await client.query(
+                "UPDATE ingestion_artifacts SET lifecycle='retained' WHERE item_id=$1 AND artifact_key=$2",
+                [id, "reservation:" + transfer.temporary_path],
+              );
+            const temporaryPath = `.ingest/${id}-${randomUUID()}.epub`;
+            const stat = await liveSource.stat(item.sourcePath);
+            await client.query(
+              "INSERT INTO ingestion_artifacts(id,item_id,artifact_key,owner,lifecycle,storage_id,relative_path,evidence) VALUES($1,$2,$3,'temporary','prepared',$4,$5,$6)",
+              [
+                randomUUID(),
+                id,
+                "reservation:" + temporaryPath,
+                transfer.destination_storage_id,
+                temporaryPath,
+                { creation: "reserved" },
+              ],
+            );
+            await client.query(
+              "UPDATE ingestion_transfer_intents SET temporary_path=$2,evidence=$3 WHERE item_id=$1",
+              [
+                id,
+                temporaryPath,
+                {
+                  ...observed,
+                  sourceIdentity: await this.identity(
+                    liveSource,
+                    item.sourcePath,
+                  ),
+                  sourceObservation: {
+                    mtimeMs: stat.mtimeMs,
+                    ctimeMs: stat.ctimeMs,
+                  },
+                },
+              ],
+            );
+          },
+        );
+        await this.withTransfer(
+          id,
+          async (client, transfer, liveSource, destination) => {
+            if (transfer.state !== "reserved") return;
+            const evidence = transfer.evidence;
+            const temporaryPath = transfer.temporary_path;
+            if (evidence.temporaryIdentity) {
+              const identity = await this.identity(destination, temporaryPath);
+              if (!this.sameIdentity(identity, evidence.temporaryIdentity))
+                throw new Error("Temporary ownership changed");
+            } else {
+              if (await destination.exists(temporaryPath))
+                throw new Error(
+                  "Unconfirmed temporary artifact requires review",
+                );
+              const full = await destination.resolve(temporaryPath);
+              // The parent path is resolved again after creation to enforce containment.
+              const path = await import("node:path");
+              await fs.mkdir(path.dirname(full), { recursive: true });
+              const handle = await fs.open(
+                await destination.resolve(temporaryPath),
+                "wx",
+              );
+              await handle.close();
+            }
+            const sourceIdentity =
+              evidence.sourceIdentity ??
+              (await this.identity(liveSource, item.sourcePath));
+            const stat = evidence.sourceObservation
+              ? undefined
+              : await liveSource.stat(item.sourcePath);
+            const sourceObservation = evidence.sourceObservation ?? {
+              mtimeMs: stat!.mtimeMs,
+              ctimeMs: stat!.ctimeMs,
+            };
+            await client.query(
+              `INSERT INTO ingestion_artifacts(id,item_id,artifact_key,owner,lifecycle,storage_id,relative_path,evidence)
+            VALUES($1,$2,'transfer-temporary','temporary','prepared',$3,$4,$5)
+            ON CONFLICT(item_id,artifact_key) DO NOTHING`,
+              [
+                randomUUID(),
+                id,
+                transfer.destination_storage_id,
+                temporaryPath,
+                { identity: await this.identity(destination, temporaryPath) },
+              ],
+            );
+            await client.query(
+              "UPDATE ingestion_transfer_intents SET temporary_path=$2,evidence=$3 WHERE item_id=$1",
+              [
+                id,
+                temporaryPath,
+                {
+                  ...observed,
+                  sourceIdentity,
+                  sourceObservation,
+                  temporaryIdentity: await this.identity(
+                    destination,
+                    temporaryPath,
+                  ),
+                },
+              ],
+            );
+          },
+        );
+        await this.withTransfer(
+          id,
+          async (client, transfer, liveSource, destination) => {
+            const lifecycle = new IngestFileLifecycle();
+            const evidence = transfer.evidence;
+            if (transfer.state === "reserved") {
+              if (
+                !this.sameIdentity(
+                  await this.identity(destination, transfer.temporary_path),
+                  evidence.temporaryIdentity,
+                )
+              )
+                throw new Error("Temporary ownership changed");
+              let complete = false;
+              try {
+                await lifecycle.verifySource(
+                  destination,
+                  transfer.temporary_path,
+                  observed.size,
+                  observed.checksum,
+                );
+                complete = true;
+              } catch {
+                /* A known owned partial file is overwritten from the retained source. */
+              }
+              if (!complete) {
+                await lifecycle.verifySource(
+                  liveSource,
+                  item.sourcePath,
+                  observed.size,
+                  observed.checksum,
+                );
+                const output = await fs.open(
+                  await destination.resolve(transfer.temporary_path),
+                  "r+",
+                );
+                try {
+                  await output.truncate(0);
+                  for await (const chunk of createReadStream(
+                    await liveSource.resolve(item.sourcePath),
+                  )) {
+                    signal.throwIfAborted();
+                    await output.writeFile(chunk);
+                  }
+                  await output.sync();
+                } finally {
+                  await output.close();
+                }
+                await lifecycle.verifySource(
+                  liveSource,
+                  item.sourcePath,
+                  observed.size,
+                  observed.checksum,
+                );
+                await lifecycle.verifySource(
+                  destination,
+                  transfer.temporary_path,
+                  observed.size,
+                  observed.checksum,
+                );
+              }
+              await client.query(
+                "UPDATE ingestion_transfer_intents SET state='verified' WHERE item_id=$1",
+                [id],
+              );
+              transfer.state = "verified";
+            }
+            if (transfer.state === "prepared") {
+              await lifecycle.verifySource(
+                destination,
+                transfer.temporary_path,
+                observed.size,
+                observed.checksum,
+              );
+              await client.query(
+                "UPDATE ingestion_transfer_intents SET state='verified' WHERE item_id=$1",
+                [id],
+              );
+              transfer.state = "verified";
+            }
+            if (transfer.state === "verified") {
+              const handle = await fs.open(
+                await destination.resolve(transfer.temporary_path),
+                "r+",
+              );
+              try {
+                await handle.sync();
+              } finally {
+                await handle.close();
+              }
+              await client.query(
+                "UPDATE ingestion_artifacts SET lifecycle='verified',checksum=$2,size=$3 WHERE item_id=$1 AND artifact_key='transfer-temporary'",
+                [id, observed.checksum, observed.size],
+              );
+              const temporaryIdentity = await this.identity(
+                destination,
+                transfer.temporary_path,
+              );
+              if (
+                !this.sameIdentity(
+                  temporaryIdentity,
+                  evidence.temporaryIdentity,
+                )
+              )
+                throw new Error("Temporary ownership changed");
+              if (await destination.exists(transfer.destination_path)) {
+                if (
+                  !this.sameIdentity(
+                    await this.identity(destination, transfer.destination_path),
+                    temporaryIdentity,
+                  )
+                )
+                  throw new Error("Destination collision");
+              } else {
+                await destination.finalizeOwnedCopy(
+                  transfer.temporary_path,
+                  transfer.destination_path,
+                );
+              }
+              await lifecycle.verifySource(
+                destination,
+                transfer.destination_path,
+                observed.size,
+                observed.checksum,
+              );
+              await client.query(
+                "UPDATE ingestion_transfer_intents SET state='finalized' WHERE item_id=$1",
+                [id],
+              );
+            }
+            await lifecycle.verifySource(
+              destination,
+              transfer.destination_path,
+              observed.size,
+              observed.checksum,
+            );
+          },
+        );
+        const current = (await state.recover(id)).transfer;
+        const artifactId = await state.artifact(id, {
+          key: "destination",
+          owner: "managed",
+          lifecycle: "verified",
+          storageId: current.destination_storage_id,
+          relativePath: current.destination_path,
+          ...observed,
+          evidence: { algorithm: "sha256" },
+        });
+        await state.publicationIntent(id, artifactId);
+        return { artifactId, ...values.organization, ...observed };
+      }
+      case "publication": {
+        if (item.policySnapshot?.authorization) await this.authorizeItem(id);
+        if (values.identification?.decision === "exact")
+          return this.publishDuplicate(
+            id,
+            values.identification as unknown as IdentityMatch,
+            observed,
+          );
+        const stored = values.storage!;
+        const destination = this.files
+          .getStorageService()
+          .getAdapter(String(stored.storageId));
+        if (destination.kind !== "managed")
+          throw new Error("Destination permission changed");
+        await new IngestFileLifecycle().verifySource(
+          destination,
+          String(stored.relativePath),
+          observed.size,
+          observed.checksum,
+        );
+        return this.publish(id, values);
+      }
+    }
+  }
+
+  private async authorizeItem(id: string) {
+    const item = (await this.items.getById(id))!;
+    const library = await authorizeIntake(
+      this.db,
+      item.submittedByUserId,
+      item.targetLibraryId,
+    );
+    if (item.sourceIngestRootId) {
+      const root = await this.db.query.ingestRoots.findFirst({
+        where: eq(schema.ingestRoots.id, item.sourceIngestRootId),
+      });
+      if (
+        !root?.enabled ||
+        root.ownerUserId !== item.submittedByUserId ||
+        root.defaultLibraryId !== library.id ||
+        root.storageLocationId !== item.sourceStorageLocationId
+      )
+        throw new Error("Watched intake authorization revoked");
+    }
+  }
+
+  private async publishDuplicate(
+    id: string,
+    match: IdentityMatch,
+    observed: { size: number; checksum: string },
   ) {
-    await this.items.update(ingestItemId, {
-      status: "completed",
-      terminalState,
-      error: extra.error ?? null,
-      detectedDomain: extra.detectedDomain,
-      detectedContentType: extra.detectedContentType,
-      duplicateOfWorkType: extra.duplicateOfWorkType,
-      duplicateOfWorkId: extra.duplicateOfWorkId,
-      stageLogEntry: {
-        stage: terminalState,
-        at: new Date().toISOString(),
-        message: extra.error ?? terminalState,
-      },
-    });
+    const client = await this.db.$client.connect();
+    try {
+      await client.query("BEGIN");
+      await lockIntakeAuthorization(client, id);
+      const item = (
+        await client.query(
+          "SELECT * FROM ingest_items WHERE id=$1 FOR UPDATE",
+          [id],
+        )
+      ).rows[0];
+      const file = (
+        await client.query(
+          `SELECT f.*,s.root_path,s.kind FROM files f JOIN storage_locations s ON s.id=f.storage_location_id
+        JOIN representation_files rf ON rf.file_id=f.id JOIN representations r ON r.id=rf.representation_id
+        JOIN creative_work_manifestations m ON m.id=r.manifestation_id JOIN creative_work_expressions e ON e.id=m.expression_id
+        JOIN library_memberships lm ON lm.target_type='book' AND lm.target_id=e.work_id AND lm.user_id=$3
+        WHERE f.id=$1 AND e.work_id=$2 FOR SHARE OF f,s,r,rf,m,e,lm`,
+          [match.fileId, match.workId, item.submitted_by_user_id],
+        )
+      ).rows[0];
+      if (!file)
+        throw new IdentityReviewError("Duplicate is no longer accessible");
+      await new IngestFileLifecycle().verifySource(
+        new StorageAdapter({
+          id: file.storage_location_id,
+          name: "Duplicate",
+          kind: file.kind,
+          rootPath: file.root_path,
+        }),
+        file.relative_path,
+        observed.size,
+        observed.checksum,
+      );
+      const artifact = (
+        await client.query(
+          "INSERT INTO ingestion_artifacts(id,item_id,artifact_key,owner,lifecycle,storage_id,relative_path,checksum,size,evidence) VALUES($1,$2,'duplicate-destination','managed','verified',$3,$4,$5,$6,$7) ON CONFLICT(item_id,artifact_key) DO UPDATE SET lifecycle='verified' RETURNING id",
+          [
+            randomUUID(),
+            id,
+            file.storage_location_id,
+            file.relative_path,
+            observed.checksum,
+            observed.size,
+            { algorithm: "sha256" },
+          ],
+        )
+      ).rows[0].id;
+      await client.query(
+        "INSERT INTO ingestion_publication_intents(item_id,artifact_id,state,work_type,work_id) VALUES($1,$2,'indexed','book',$3) ON CONFLICT(item_id) DO NOTHING",
+        [id, artifact, match.workId],
+      );
+      await client.query(
+        "UPDATE ingest_items SET work_type='book',work_id=$2,file_id=$3,publication_state='published',duplicate_of_work_type='book',duplicate_of_work_id=$2,destination_relative_path=$4 WHERE id=$1",
+        [id, match.workId, match.fileId, file.relative_path],
+      );
+      await client.query(
+        "INSERT INTO job_runs(id,type,task_key,operation_key,correlation_id,resource,priority,payload) VALUES($1,'ingest.cleanup',$2::text,$3,$2::uuid,'library','bulk',$4) ON CONFLICT DO NOTHING",
+        [randomUUID(), id, "cleanup:" + id, { ingestItemId: id }],
+      );
+      await client.query("COMMIT");
+      return { workId: match.workId, duplicate: true };
+    } catch (e) {
+      await client.query("ROLLBACK");
+      throw e;
+    } finally {
+      client.release();
+    }
+  }
+
+  async cleanup(id: string): Promise<void> {
+    if (!executionScope.getStore())
+      throw new Error("Cleanup requires shared execution ownership");
+    const item = await this.items.getById(id);
+    if (!item) throw new Error("Cleanup item missing");
+    await new IngestArchiveService(this.db, this.config).cleanup(id);
+    if (!(await new IngestionStateService(this.db).recover(id)).transfer)
+      return;
+    const deleteSource =
+      item.policySnapshot?.retainOriginal === false &&
+      item.policySnapshot.retirement === "delete-after-publication";
+    if (deleteSource) {
+      // Persist the recovery path before renaming anything. A crash after rename
+      // can then locate the original inode without guessing from a missing source.
+      await this.db.$client.query(
+        `UPDATE ingestion_transfer_intents SET
+        retirement_path=coalesce(retirement_path,$2),
+        retirement_state=CASE WHEN retirement_state='retained' THEN 'pending' ELSE retirement_state END
+        WHERE item_id=$1`,
+        [id, `.ingest-retired/${id}.epub`],
+      );
+    }
+    try {
+      await this.withTransfer(
+        id,
+        async (client, transfer, source, destination) => {
+          const publication = (
+            await client.query(
+              "SELECT * FROM ingestion_publication_intents WHERE item_id=$1",
+              [id],
+            )
+          ).rows[0];
+          if (publication?.state !== "indexed" || !publication.work_id)
+            throw new Error("Durable publication required");
+          await this.verifyRegistration(client, id, transfer);
+          const verify = new IngestFileLifecycle();
+          const expected = transfer.evidence;
+          await this.ensurePublishedDestination(transfer, destination);
+          if (
+            transfer.cleanup_state === "completed" &&
+            (!deleteSource || transfer.retirement_state === "retired")
+          )
+            return;
+          // Retention is the fallback for absent or ambiguous policies.
+          if (deleteSource && transfer.retirement_state !== "retired") {
+            if (source.kind !== "managed")
+              throw new Error("Source retirement permission revoked");
+            const references = await client.query(
+              `SELECT 1 FROM files f
+            WHERE f.storage_location_id=$1 AND f.relative_path=$2 LIMIT 1`,
+              [item.sourceStorageLocationId, item.sourcePath],
+            );
+            if (references.rowCount)
+              throw new Error("Source is referenced by another representation");
+            const quarantine = transfer.retirement_path!;
+            const quarantineExists = await source.exists(quarantine);
+            if (!quarantineExists && (await source.exists(item.sourcePath))) {
+              if (
+                !this.sameIdentity(
+                  await this.identity(source, item.sourcePath),
+                  expected.sourceIdentity,
+                )
+              )
+                throw new Error("Source identity changed");
+              const stat = await source.stat(item.sourcePath);
+              if (
+                !expected.sourceObservation ||
+                stat.mtimeMs !== expected.sourceObservation.mtimeMs ||
+                stat.ctimeMs !== expected.sourceObservation.ctimeMs
+              )
+                throw new Error("Source observation changed");
+              await verify.verifySource(
+                source,
+                item.sourcePath,
+                expected.size,
+                expected.checksum,
+              );
+              await source.move(item.sourcePath, quarantine);
+            } else if (
+              !quarantineExists &&
+              transfer.retirement_state !== "quarantined"
+            ) {
+              throw new Error("Source unavailable for retirement");
+            }
+            if (await source.exists(quarantine)) {
+              if (
+                !this.sameIdentity(
+                  await this.identity(source, quarantine),
+                  expected.sourceIdentity,
+                )
+              )
+                throw new Error("Retirement artifact identity changed");
+              await verify.verifySource(
+                source,
+                quarantine,
+                expected.size,
+                expected.checksum,
+              );
+              await client.query(
+                "UPDATE ingestion_transfer_intents SET retirement_state='quarantined' WHERE item_id=$1",
+                [id],
+              );
+            }
+          }
+          if (!deleteSource)
+            await client.query(
+              "UPDATE ingestion_artifacts SET lifecycle='retained' WHERE id=(SELECT source_artifact_id FROM ingestion_transfer_intents WHERE item_id=$1)",
+              [id],
+            );
+        },
+      );
+      if (deleteSource) {
+        // The quarantined checkpoint commits independently from final deletion.
+        await this.withTransfer(
+          id,
+          async (client, transfer, source, destination) => {
+            if (transfer.retirement_state === "retired") {
+              await client.query(
+                "UPDATE ingestion_transfer_intents SET state='settled' WHERE item_id=$1",
+                [id],
+              );
+              return;
+            }
+            if (source.kind !== "managed")
+              throw new Error("Source retirement permission revoked");
+            await this.verifyRegistration(client, id, transfer);
+            await this.ensurePublishedDestination(transfer, destination);
+            if (await source.exists(transfer.retirement_path!)) {
+              if (
+                !this.sameIdentity(
+                  await this.identity(source, transfer.retirement_path!),
+                  transfer.evidence.sourceIdentity,
+                )
+              )
+                throw new Error("Retirement artifact identity changed");
+              await new IngestFileLifecycle().verifySource(
+                source,
+                transfer.retirement_path!,
+                transfer.evidence.size,
+                transfer.evidence.checksum,
+              );
+              await source.delete(transfer.retirement_path!);
+            }
+            await this.ensurePublishedDestination(transfer, destination);
+            await client.query(
+              "UPDATE ingestion_artifacts SET lifecycle='retired' WHERE id=(SELECT source_artifact_id FROM ingestion_transfer_intents WHERE item_id=$1)",
+              [id],
+            );
+            await client.query(
+              "UPDATE ingestion_transfer_intents SET retirement_state='retired',state='settled',cleanup_reason=NULL WHERE item_id=$1",
+              [id],
+            );
+            await client.query(
+              "UPDATE ingest_items SET file_lifecycle='source_retired' WHERE id=$1",
+              [id],
+            );
+          },
+        );
+      }
+      const unconfirmed = await this.withTransfer(
+        id,
+        async (client, transfer, _source, destination) => {
+          await this.verifyRegistration(client, id, transfer);
+          await this.ensurePublishedDestination(transfer, destination);
+          if (await destination.exists(transfer.temporary_path)) {
+            if (
+              !this.sameIdentity(
+                await this.identity(destination, transfer.temporary_path),
+                transfer.evidence.temporaryIdentity,
+              )
+            )
+              throw new Error("Cleanup artifact identity changed");
+            await destination.delete(transfer.temporary_path);
+          }
+          await client.query(
+            "UPDATE ingestion_artifacts SET lifecycle='retired' WHERE item_id=$1 AND (artifact_key='transfer-temporary' OR artifact_key=$2)",
+            [id, "reservation:" + transfer.temporary_path],
+          );
+          const unconfirmed = (
+            await client.query(
+              "SELECT 1 FROM ingestion_artifacts WHERE item_id=$1 AND artifact_key LIKE 'reservation:%' AND lifecycle='retained' LIMIT 1",
+              [id],
+            )
+          ).rowCount;
+          await client.query(
+            "UPDATE ingestion_transfer_intents SET cleanup_state=$2,state=$3,cleanup_reason=$4 WHERE item_id=$1",
+            [
+              id,
+              unconfirmed ? "review" : "completed",
+              unconfirmed ? "cleanup-pending" : "settled",
+              unconfirmed ? "unconfirmed_temporary" : null,
+            ],
+          );
+          return !!unconfirmed;
+        },
+      );
+      if (unconfirmed)
+        throw new Error("Unconfirmed temporary artifacts retained");
+    } catch (error) {
+      const knownReasons: Record<string, string> = {
+        "Unconfirmed temporary artifacts retained": "unconfirmed_temporary",
+        "Publication registration changed": "publication_registration_changed",
+        "Source identity changed": "source_changed",
+        "Source observation changed": "source_changed",
+        "Source file checksum changed": "source_changed",
+        "Source retirement permission revoked": "source_permission_revoked",
+        "Destination write permission revoked":
+          "destination_permission_revoked",
+        "Published file identity changed": "destination_changed",
+        "Retirement artifact identity changed": "retirement_artifact_changed",
+        "Cleanup artifact identity changed": "temporary_artifact_changed",
+        "Source is referenced by another representation": "source_registered",
+      };
+      const reason =
+        error instanceof Error
+          ? (knownReasons[error.message] ?? "cleanup_requires_retry")
+          : "cleanup_requires_retry";
+      await this.db.$client.query(
+        `UPDATE ingestion_transfer_intents SET cleanup_reason=$2,
+        cleanup_state=CASE WHEN cleanup_state='completed' THEN cleanup_state ELSE 'review' END,
+        retirement_state=CASE WHEN $3 AND retirement_state NOT IN ('retired','quarantined') THEN 'review' ELSE retirement_state END
+        WHERE item_id=$1`,
+        [id, reason, deleteSource],
+      );
+      throw error;
+    }
+  }
+
+  private async verifyRegistration(
+    client: pg.PoolClient,
+    id: string,
+    transfer: TransferRecord,
+  ) {
+    const result = await client.query(
+      `SELECT f.id FROM ingest_items i
+      JOIN files f ON f.id=i.file_id JOIN representation_files rf ON rf.file_id=f.id
+      JOIN representations r ON r.id=rf.representation_id
+      JOIN creative_work_manifestations m ON m.id=r.manifestation_id
+      JOIN creative_work_expressions e ON e.id=m.expression_id
+      JOIN books b ON b.id=e.work_id
+      JOIN ingestion_publication_intents p ON p.item_id=i.id AND p.work_id=b.id
+      WHERE i.id=$1 AND f.storage_location_id=$2 AND f.relative_path=$3 AND e.work_type='book'
+        AND p.state='indexed' FOR SHARE OF i,f,rf,r,m,e,b,p`,
+      [id, transfer.destination_storage_id, transfer.destination_path],
+    );
+    if (!result.rowCount) throw new Error("Publication registration changed");
+  }
+
+  private async ensurePublishedDestination(
+    transfer: TransferRecord,
+    destination: StorageAdapter,
+  ) {
+    const verify = new IngestFileLifecycle();
+    if (!(await destination.exists(transfer.destination_path))) {
+      if (
+        !this.sameIdentity(
+          await this.identity(destination, transfer.temporary_path),
+          transfer.evidence.temporaryIdentity,
+        )
+      )
+        throw new Error("Recovery artifact changed");
+      await verify.verifySource(
+        destination,
+        transfer.temporary_path,
+        transfer.evidence.size,
+        transfer.evidence.checksum,
+      );
+      await destination.finalizeOwnedCopy(
+        transfer.temporary_path,
+        transfer.destination_path,
+      );
+    }
+    await verify.verifySource(
+      destination,
+      transfer.destination_path,
+      transfer.evidence.size,
+      transfer.evidence.checksum,
+    );
+    if (
+      !this.sameIdentity(
+        await this.identity(destination, transfer.destination_path),
+        transfer.evidence.temporaryIdentity,
+      )
+    )
+      throw new Error("Published file identity changed");
+  }
+
+  private async completeItem(id: string) {
+    await this.db.$client.query(
+      `UPDATE ingest_items SET status='completed',execution_state='settled',progress=100,completed_at=now(),
+      file_lifecycle=CASE WHEN file_lifecycle='source_retired' THEN file_lifecycle
+        ELSE 'destination_verified' END WHERE id=$1`,
+      [id],
+    );
+  }
+
+  private async identity(adapter: StorageAdapter, relativePath: string) {
+    const stat = await fs.lstat(await adapter.resolve(relativePath));
+    if (!stat.isFile() || stat.isSymbolicLink())
+      throw new Error("Regular owned file required");
+    return {
+      dev: String(stat.dev),
+      ino: String(stat.ino),
+      birthtimeMs: stat.birthtimeMs,
+    };
+  }
+
+  private sameIdentity(
+    a: { dev: string; ino: string; birthtimeMs: number },
+    b: { dev: string; ino: string; birthtimeMs: number },
+  ) {
+    return (
+      a.dev === b.dev && a.ino === b.ino && a.birthtimeMs === b.birthtimeMs
+    );
+  }
+
+  private async withTransfer<T>(
+    id: string,
+    operation: (
+      client: pg.PoolClient,
+      transfer: TransferRecord,
+      source: StorageAdapter,
+      destination: StorageAdapter,
+    ) => Promise<T>,
+  ) {
+    const client = await this.db.$client.connect();
+    try {
+      await client.query("BEGIN");
+      const transfer = (
+        await client.query(
+          "SELECT * FROM ingestion_transfer_intents WHERE item_id=$1 FOR UPDATE",
+          [id],
+        )
+      ).rows[0];
+      if (!transfer) throw new Error("Transfer intent required");
+      const item = (
+        await client.query(
+          "SELECT source_storage_location_id FROM ingest_items WHERE id=$1",
+          [id],
+        )
+      ).rows[0];
+      const locations = (
+        await client.query(
+          "SELECT * FROM storage_locations WHERE id=ANY($1) ORDER BY id FOR SHARE",
+          [[item.source_storage_location_id, transfer.destination_storage_id]],
+        )
+      ).rows;
+      const adapter = (locationId: string) => {
+        const row = locations.find((row) => row.id === locationId);
+        if (!row) throw new Error("Storage location unavailable");
+        return new StorageAdapter({
+          id: row.id,
+          name: row.name,
+          kind: row.kind,
+          rootPath: row.root_path,
+        });
+      };
+      const source = adapter(item.source_storage_location_id),
+        destination = adapter(transfer.destination_storage_id);
+      if (destination.kind !== "managed")
+        throw new Error("Destination write permission revoked");
+      executionScope.getStore()!.controller.signal.throwIfAborted();
+      const result = await operation(client, transfer, source, destination);
+      executionScope.getStore()!.controller.signal.throwIfAborted();
+      await client.query("COMMIT");
+      return result;
+    } catch (error) {
+      await client.query("ROLLBACK");
+      throw error;
+    } finally {
+      client.release();
+    }
+  }
+
+  private async publish(
+    id: string,
+    values: Record<string, Record<string, unknown>>,
+  ) {
+    const client = await this.db.$client.connect();
+    try {
+      await client.query("BEGIN");
+      await lockIntakeAuthorization(client, id);
+      const transfer = (
+        await client.query(
+          "SELECT * FROM ingestion_transfer_intents WHERE item_id=$1 FOR UPDATE",
+          [id],
+        )
+      ).rows[0] as TransferRecord;
+      if (
+        !transfer ||
+        !["finalized", "registered", "cleanup-pending", "settled"].includes(
+          transfer.state,
+        )
+      )
+        throw new Error("Verified finalization required");
+      const location = (
+        await client.query(
+          "SELECT * FROM storage_locations WHERE id=$1 FOR SHARE",
+          [transfer.destination_storage_id],
+        )
+      ).rows[0];
+      if (location?.kind !== "managed")
+        throw new Error("Destination permission revoked");
+      const destination = new StorageAdapter({
+        id: location.id,
+        name: location.name,
+        kind: location.kind,
+        rootPath: location.root_path,
+      });
+      await new IngestFileLifecycle().verifySource(
+        destination,
+        transfer.destination_path,
+        transfer.evidence.size,
+        transfer.evidence.checksum,
+      );
+      if (
+        !this.sameIdentity(
+          await this.identity(destination, transfer.destination_path),
+          transfer.evidence.temporaryIdentity,
+        )
+      )
+        throw new Error("Finalized destination replaced");
+      const intent = (
+        await client.query(
+          "SELECT * FROM ingestion_publication_intents WHERE item_id=$1 FOR UPDATE",
+          [id],
+        )
+      ).rows[0];
+      if (intent.state !== "pending") {
+        await client.query("COMMIT");
+        return { workId: intent.work_id };
+      }
+      const db = drizzle(client, { schema });
+      const matched = values.identification as unknown as IdentityMatch;
+      if (
+        matched.workId &&
+        !(
+          await client.query(
+            "SELECT 1 FROM library_memberships lm JOIN ingest_items i ON lm.user_id=i.submitted_by_user_id WHERE i.id=$1 AND lm.target_type='book' AND lm.target_id=$2 FOR SHARE OF lm",
+            [id, matched.workId],
+          )
+        ).rowCount
+      )
+        throw new IdentityReviewError("Identity is no longer accessible");
+      const identity = pendingBookIdentity(
+        matched.workId ??
+          (await generateUniqueBookId(db as unknown as Database)),
+      );
+      const expressionId = matched.expressionId ?? randomUUID(),
+        manifestationId = matched.manifestationId ?? randomUUID(),
+        representationId = randomUUID(),
+        fileId = randomUUID();
+      if (!matched.workId)
+        await db
+          .insert(schema.books)
+          .values({ ...identity, title: String(values.metadata!.title) });
+      if (!matched.expressionId)
+        await db
+          .insert(schema.creativeWorkExpressions)
+          .values({ id: expressionId, workType: "book", workId: identity.id });
+      if (!matched.manifestationId)
+        await db.insert(schema.creativeWorkManifestations).values({
+          id: manifestationId,
+          expressionId,
+          externalIdType: matched.isbn ? "isbn" : undefined,
+          externalId: matched.isbn,
+        });
+      await db.insert(schema.representations).values({
+        id: representationId,
+        manifestationId,
+        format: "epub",
+        domainModule: "books",
+      });
+      const stored = values.storage!;
+      await db.insert(schema.files).values({
+        id: fileId,
+        storageLocationId: String(stored.storageId),
+        relativePath: String(stored.relativePath),
+        size: Number(stored.size),
+        checksum: String(stored.checksum),
+      });
+      await db
+        .insert(schema.representationFiles)
+        .values({ representationId, fileId, role: "content" });
+      const authors = values.metadata!.authors as string[];
+      for (const [sortOrder, name] of matched.workId ? [] : authors.entries())
+        await db
+          .insert(schema.bookAuthors)
+          .values({ id: randomUUID(), bookId: identity.id, name, sortOrder });
+      const item = (
+        await client.query(
+          "SELECT submitted_by_user_id FROM ingest_items WHERE id=$1",
+          [id],
+        )
+      ).rows[0];
+      if (item.submitted_by_user_id)
+        await db
+          .insert(schema.libraryMemberships)
+          .values({
+            userId: item.submitted_by_user_id,
+            targetType: "book",
+            targetId: identity.id,
+          })
+          .onConflictDoNothing();
+      if (!matched.workId)
+        await new PostgresSearchIndex(db as unknown as Database).upsert({
+          entityType: "book",
+          entityId: identity.id,
+          title: String(values.metadata!.title),
+          body: authors.join(" "),
+        });
+      await client.query(
+        "UPDATE ingestion_publication_intents SET state='indexed',work_type='book',work_id=$2 WHERE item_id=$1",
+        [id, identity.id],
+      );
+      await client.query(
+        "UPDATE ingest_items SET work_type='book',work_id=$2,file_id=$3,publication_state='published',execution_state='settled',destination_relative_path=$4 WHERE id=$1",
+        [id, identity.id, fileId, stored.relativePath],
+      );
+      await client.query(
+        "UPDATE ingestion_transfer_intents SET state='registered' WHERE item_id=$1",
+        [id],
+      );
+      await db
+        .insert(schema.jobRuns)
+        .values({
+          id: randomUUID(),
+          type: "ingest.cleanup",
+          taskKey: id,
+          operationKey: "cleanup:" + id,
+          correlationId: id,
+          resource: "library",
+          priority: "bulk",
+          payload: { ingestItemId: id },
+        })
+        .onConflictDoNothing();
+      await client.query("COMMIT");
+      return { workId: identity.id };
+    } catch (error) {
+      await client.query("ROLLBACK");
+      throw error;
+    } finally {
+      client.release();
+    }
   }
 }
