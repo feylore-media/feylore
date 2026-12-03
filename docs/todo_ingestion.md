@@ -93,6 +93,10 @@ Wave 0 ran `pnpm vitest run tests/metadata-merge.test.ts tests/epub-opf-extracto
 
 ## ING-01 — Durable state and migrations
 
+Migration 0058 and the [state service](../src/server/modules/ingest/state-service.ts) persist batches, group membership, independent item states, immutable policy snapshots, stage implementation provenance, artifacts and transfer/publication intents. Shared execution-aware database access fences stage writes. Identification, metadata and organization now record real attempts in worker execution. Startup marks abandoned attempts blocked without removing completed checkpoints.
+
+Three PostgreSQL persistence tests passed, including concurrent operation uniqueness and stale-owner rejection. The existing real-worker filesystem tests also passed. Process termination acceptance, full Drizzle table representations, automatic batch/policy assignment during intake and complete intent lifecycle services remain unfinished. ING-01 remains open.
+
 Wave 1A containment retains intake originals after a verified copy and registration. It disables ingest-time EPUB normalization and archival, and excludes retained intake files from metadata writeback. Failed registration can leave an unregistered destination copy that requires review. Remove this containment only after durable transfer intent, safe destination reconciliation, publication commit and source retirement are implemented and tested together.
 
 Migration 0057 requires old workers stopped during cutover. Existing active jobs become blocked and in-progress imports require review. Queued imports receive new tracked dispatch. Completed history is retained.

@@ -498,6 +498,12 @@ export const ingestItems = pgTable(
   {
     id: uuid("id").primaryKey(),
     dispatchKey: uuid("dispatch_key").notNull().defaultRandom(),
+    batchId: uuid("batch_id"),
+    policySnapshot: jsonb("policy_snapshot").$type<Record<string, unknown>>(),
+    executionState: text("execution_state").notNull().default("queued"),
+    publicationState: text("publication_state").notNull().default("unpublished"),
+    enrichmentState: text("enrichment_state").notNull().default("none"),
+    retryEligibleAt: timestamp("retry_eligible_at", { withTimezone: true }),
     status: ingestPipelineStatusEnum("status").notNull().default("discovered"),
     terminalState: ingestTerminalStateEnum("terminal_state"),
     fileLifecycle: ingestFileLifecycleEnum("file_lifecycle")

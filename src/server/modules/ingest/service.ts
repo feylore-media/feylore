@@ -40,6 +40,7 @@ import { IngestWatcher } from "./watcher.js";
 import { recoverIncompleteIngestItems } from "./recovery.js";
 import type { CapabilityRegistry } from "./capability-registry.js";
 import { SystemSettingsService } from "../settings/system-service.js";
+import { IngestionStateService } from "./state-service.js";
 
 export class IngestService {
   readonly items: IngestItemService;
@@ -336,6 +337,7 @@ export class IngestService {
   }
 
   async startWorkerSideEffects() {
+    await new IngestionStateService(this.db).recoverAbandonedAttempts();
     const reconcile = () => this.reconciliation ??= recoverIncompleteIngestItems(this.items, id => this.enqueueProcess(id))
       .finally(() => { this.reconciliation = undefined; });
     await reconcile();

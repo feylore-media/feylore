@@ -9,8 +9,27 @@ import type { FileService } from "../files/service.js";
 import type { LibraryService } from "../libraries/service.js";
 import type { BooksService } from "../books/service.js";
 import type { IngestContext } from "./domain-processor.js";
+import { IngestionStateService } from "./state-service.js";
+import { executionScope } from "../../db/execution-fence.js";
+import type { IngestionStage } from "../../../shared/ingestion-capabilities.js";
 
 export class IngestPipelineService {
+
+  private async stage<T>(itemId: string, stage: IngestionStage, operation: () => Promise<T>): Promise<T> {
+    if (!executionScope.getStore()) return operation();
+    const state = new IngestionStateService(this.db);
+    const attempt = await state.startAttempt(itemId, stage, stage, {
+      id: "feylore.domain-processor", version: "1", contractVersion: "1", configurationVersion: "1",
+    });
+    try {
+      const result = await operation();
+      await state.checkpoint(attempt, "completed", { result: result ?? null });
+      return result;
+    } catch(error) {
+      await state.checkpoint(attempt, "failed", {}, "operation_failed");
+      throw error;
+    }
+  }
 
   constructor(
     private readonly items: IngestItemService,
@@ -212,7 +231,7 @@ export class IngestPipelineService {
         detectedContentType: detection.contentType,
       });
 
-      const identified = await processor.identify(ctx);
+      const identified = await this.stage(ingestItemId, "identification", () => processor.identify(ctx));
       const created = await processor.createWorkRepresentation(ctx, identified);
 
       ctx.workType = created.workType;
@@ -232,7 +251,7 @@ export class IngestPipelineService {
         progress: 45,
       });
 
-      await processor.resolveMetadata(ctx);
+      await this.stage(ingestItemId, "metadata", () => processor.resolveMetadata(ctx));
 
       if (processor.normalize) {
         await this.items.update(ingestItemId, {
@@ -258,7 +277,7 @@ export class IngestPipelineService {
         progress: 80,
       });
 
-      const organized = await processor.organize(ctx);
+      const organized = await this.stage(ingestItemId, "organization", () => processor.organize(ctx));
 
       await this.items.update(ingestItemId, {
         fileLifecycle: "destination_verified",

@@ -1,0 +1,155 @@
+import { randomUUID } from "node:crypto";
+import type { Database } from "../../db/client.js";
+import { executionScope } from "../../db/execution-fence.js";
+import { normalizeRelativePath } from "../../security/paths.js";
+import { INGESTION_STAGES, type IngestionStage } from "../../../shared/ingestion-capabilities.js";
+
+type Outcome = "completed" | "skipped" | "blocked" | "needs-review" | "failed" | "cancelled";
+
+/** All queries use the execution-aware database pool, including transactional writes. */
+export class IngestionStateService {
+  constructor(private readonly db: Database) {}
+
+  async createBatch(ownerId: string | null, itemIds: string[]) {
+    const id = randomUUID();
+    const client = await this.db.$client.connect();
+    try {
+      await client.query("BEGIN");
+      await client.query("INSERT INTO ingestion_batches(id,owner_id) VALUES($1,$2)", [id,ownerId]);
+      const result = await client.query("UPDATE ingest_items SET batch_id=$1 WHERE id=ANY($2) AND batch_id IS NULL RETURNING id", [id,itemIds]);
+      if (result.rowCount !== new Set(itemIds).size) throw new Error("Items missing or already batched");
+      await client.query("COMMIT");
+      return id;
+    } catch(error) { await client.query("ROLLBACK"); throw error; }
+    finally { client.release(); }
+  }
+
+  async readBatch(id: string) {
+    const batch = await this.db.$client.query("SELECT * FROM ingestion_batches WHERE id=$1",[id]);
+    const items = await this.db.$client.query("SELECT id,execution_state,publication_state,enrichment_state FROM ingest_items WHERE batch_id=$1 ORDER BY created_at,id LIMIT 100",[id]);
+    return { batch: batch.rows[0], items: items.rows };
+  }
+
+  async closeBatch(id: string) {
+    await this.db.$client.query("UPDATE ingestion_batches SET discovery_closed=true WHERE id=$1",[id]);
+  }
+
+  async group(batchId: string, kind: string, members: { itemId: string; position: number }[]) {
+    const id = randomUUID();
+    const client = await this.db.$client.connect();
+    try {
+      await client.query("BEGIN");
+      await client.query("INSERT INTO ingestion_groups(id,batch_id,kind) VALUES($1,$2,$3)",[id,batchId,kind]);
+      for (const member of members) {
+        const inserted = await client.query(`INSERT INTO ingestion_group_members(group_id,item_id,position)
+          SELECT $1,id,$3 FROM ingest_items WHERE id=$2 AND batch_id=$4 RETURNING item_id`,
+        [id,member.itemId,member.position,batchId]);
+        if (!inserted.rowCount) throw new Error("Group member belongs to another batch");
+      }
+      await client.query("COMMIT");
+      return id;
+    } catch(error) { await client.query("ROLLBACK"); throw error; }
+    finally { client.release(); }
+  }
+
+  async statuses(itemId: string, state: {
+    execution: "queued"|"running"|"waiting"|"settled";
+    publication: "unpublished"|"pending"|"published";
+    enrichment: "none"|"pending"|"completed"|"failed";
+  }) {
+    await this.db.$client.query(`UPDATE ingest_items SET execution_state=$2,publication_state=$3,
+      enrichment_state=$4 WHERE id=$1`,[itemId,state.execution,state.publication,state.enrichment]);
+  }
+
+  async retry(itemId: string, eligibleAt: Date) {
+    await this.db.$client.query(`UPDATE ingest_items SET execution_state='waiting',retry_eligible_at=$2
+      WHERE id=$1 AND publication_state <> 'published'`,[itemId,eligibleAt]);
+  }
+
+  async recoverAbandonedAttempts() {
+    return this.db.$client.query(`UPDATE ingestion_stage_attempts a SET outcome='blocked',
+      reason='execution_ownership_expired',finished_at=now() FROM job_runs j
+      WHERE a.run_id=j.id AND a.outcome='running'
+      AND (j.execution_id IS DISTINCT FROM a.execution_id OR j.lease_until <= now()
+        OR j.status <> 'running') RETURNING a.id,a.item_id`);
+  }
+
+  async reserveTransfer(itemId: string, sourceArtifactId: string, storageId: string, destination: string, temporary: string) {
+    normalizeRelativePath(destination);
+    normalizeRelativePath(temporary);
+    const result = await this.db.$client.query(`INSERT INTO ingestion_transfer_intents
+      (item_id,source_artifact_id,destination_storage_id,destination_path,temporary_path,state)
+      SELECT $1,id,$3,$4,$5,'reserved' FROM ingestion_artifacts WHERE id=$2 AND item_id=$1 RETURNING item_id`,
+    [itemId,sourceArtifactId,storageId,destination,temporary]);
+    if (!result.rowCount) throw new Error("Source artifact belongs to another item");
+  }
+
+  async updateTransfer(itemId: string, expected: string, next: string, evidence: Record<string, unknown>) {
+    const states = ["reserved","prepared","verified","finalized","registered","cleanup-pending","settled"];
+    if (states.indexOf(next) !== states.indexOf(expected)+1 || !states.includes(expected)) throw new Error("Invalid transfer transition");
+    const result = await this.db.$client.query(`UPDATE ingestion_transfer_intents SET state=$3,evidence=$4
+      WHERE item_id=$1 AND state=$2 RETURNING item_id`,[itemId,expected,next,evidence]);
+    if (!result.rowCount) throw new Error("Transfer checkpoint changed");
+  }
+
+  async publicationIntent(itemId: string, artifactId: string) {
+    const result = await this.db.$client.query(`INSERT INTO ingestion_publication_intents(item_id,artifact_id,state)
+      SELECT $1,id,'pending' FROM ingestion_artifacts WHERE id=$2 AND item_id=$1 AND lifecycle='verified'
+      RETURNING item_id`,[itemId,artifactId]);
+    if (!result.rowCount) throw new Error("Publication requires this item's verified artifact");
+  }
+
+  async snapshotPolicy(itemId: string, policy: Record<string, unknown>) {
+    const result = await this.db.$client.query("UPDATE ingest_items SET policy_snapshot=$2 WHERE id=$1 AND policy_snapshot IS NULL RETURNING id",[itemId,policy]);
+    if (!result.rowCount) throw new Error("Policy already snapshotted or item missing");
+  }
+
+  async startAttempt(itemId: string, stage: IngestionStage, operationKey: string,
+    implementation: { id: string; version: string; contractVersion: string; configurationVersion: string }) {
+    if (!INGESTION_STAGES.includes(stage)) throw new Error("Unknown stage");
+    const execution = executionScope.getStore();
+    if (!execution) throw new Error("Stage writes require shared execution ownership");
+    const id = randomUUID();
+    await this.db.$client.query(`INSERT INTO ingestion_stage_attempts
+      (id,item_id,stage,operation_key,implementation,implementation_version,contract_version,configuration_version,run_id,execution_id)
+      VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)`,
+    [id,itemId,stage,operationKey,implementation.id,implementation.version,implementation.contractVersion,
+      implementation.configurationVersion,execution.runId,execution.attemptId]);
+    return id;
+  }
+
+  async checkpoint(attemptId: string, outcome: Outcome, checkpoint: Record<string, unknown>, reason?: string) {
+    const execution = executionScope.getStore();
+    if (!execution) throw new Error("Checkpoint requires execution ownership");
+    const result = await this.db.$client.query(`UPDATE ingestion_stage_attempts
+      SET outcome=$3,checkpoint=$4,reason=$5,finished_at=now()
+      WHERE id=$1 AND execution_id=$2 AND outcome='running' RETURNING id`,
+    [attemptId,execution.attemptId,outcome,checkpoint,reason ?? null]);
+    if (!result.rowCount) throw new Error("Attempt ownership lost or already settled");
+  }
+
+  async artifact(itemId: string, input: {
+    key: string; owner: "source"|"temporary"|"managed"|"external";
+    lifecycle: "observed"|"prepared"|"verified"|"retained"|"retired";
+    storageId: string; relativePath: string; checksum?: string; size?: number;
+    evidence: Record<string, unknown>; attemptId?: string;
+  }) {
+    normalizeRelativePath(input.relativePath);
+    const result = await this.db.$client.query(`INSERT INTO ingestion_artifacts
+      (id,item_id,artifact_key,owner,lifecycle,storage_id,relative_path,checksum,size,evidence,producer_attempt_id)
+      VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11) RETURNING id`,
+    [randomUUID(),itemId,input.key,input.owner,input.lifecycle,input.storageId,input.relativePath,
+      input.checksum ?? null,input.size ?? null,input.evidence,input.attemptId ?? null]);
+    return result.rows[0].id as string;
+  }
+
+  async recover(itemId: string) {
+    const attempts = await this.db.$client.query("SELECT * FROM ingestion_stage_attempts WHERE item_id=$1 ORDER BY started_at,id",[itemId]);
+    const artifacts = await this.db.$client.query("SELECT * FROM ingestion_artifacts WHERE item_id=$1",[itemId]);
+    const item = await this.db.$client.query("SELECT * FROM ingest_items WHERE id=$1",[itemId]);
+    const transfer = await this.db.$client.query("SELECT * FROM ingestion_transfer_intents WHERE item_id=$1",[itemId]);
+    const publication = await this.db.$client.query("SELECT * FROM ingestion_publication_intents WHERE item_id=$1",[itemId]);
+    return { item: item.rows[0], attempts: attempts.rows, artifacts: artifacts.rows,
+      transfer: transfer.rows[0], publication: publication.rows[0] };
+  }
+}
