@@ -45,6 +45,9 @@ tests/helpers/*
 tests/fixtures/*
 !tests/fixtures/visual-home.html
 !tests/fixtures/visual-home.tsx
+!tests/fixtures/audio/
+tests/fixtures/audio/*
+!tests/fixtures/audio/build-wav.ts
 !tests/theme-registry.test.ts
 !tests/theme-persistence.test.ts
 tests/visual-baseline/

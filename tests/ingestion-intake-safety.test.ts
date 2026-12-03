@@ -17,6 +17,7 @@ import { inspectArchive } from "../src/server/modules/ingest/archive.js";
 import { loadConfig } from "../src/server/config.js";
 import { Readable } from "node:stream";
 import { matchIdentity } from "../src/server/modules/ingest/identity.js";
+import { buildTaggedWav } from "./fixtures/audio/build-wav.js";
 if (
   !process.env.FEYLORE_EXECUTION_TEST_URL ||
   !new URL(process.env.FEYLORE_EXECUTION_TEST_URL).pathname.includes("test")
@@ -104,7 +105,13 @@ afterAll(async () => {
     await ctx.ctx.jobs.stop();
     const works = (
       await ctx.pool.query(
-        "SELECT DISTINCT work_id FROM ingest_items WHERE submitted_by_user_id=$1 AND work_id IS NOT NULL",
+        "SELECT DISTINCT work_id FROM ingest_items WHERE submitted_by_user_id=$1 AND work_type='book' AND work_id IS NOT NULL",
+        [ctx.userId],
+      )
+    ).rows.map((r) => r.work_id);
+    const audioWorks = (
+      await ctx.pool.query(
+        "SELECT DISTINCT work_id FROM ingest_items WHERE submitted_by_user_id=$1 AND work_type='audiobook' AND work_id IS NOT NULL",
         [ctx.userId],
       )
     ).rows.map((r) => r.work_id);
@@ -129,6 +136,21 @@ afterAll(async () => {
       [works],
     );
     await ctx.pool.query("DELETE FROM books WHERE id=ANY($1)", [works]);
+    await ctx.pool.query(
+      "DELETE FROM representations WHERE manifestation_id IN (SELECT m.id FROM creative_work_manifestations m JOIN creative_work_expressions e ON e.id=m.expression_id WHERE e.work_id=ANY($1) AND e.work_type='audiobook')",
+      [audioWorks],
+    );
+    await ctx.pool.query(
+      "DELETE FROM creative_work_expressions WHERE work_type='audiobook' AND work_id=ANY($1)",
+      [audioWorks],
+    );
+    await ctx.pool.query(
+      "DELETE FROM search_documents WHERE entity_type='audiobook' AND entity_id=ANY($1)",
+      [audioWorks],
+    );
+    await ctx.pool.query("DELETE FROM audiobooks WHERE id=ANY($1)", [
+      audioWorks,
+    ]);
     await ctx.pool.query("DELETE FROM files WHERE storage_location_id=$1", [
       ctx.libraryStorageId,
     ]);
@@ -1191,3 +1213,211 @@ it("reconciles a worker killed after deleting an extracted artifact", async () =
   );
   await stop(replacement);
 });
+
+it("publishes watched audio into an explicitly authorized audiobook library with embedded tags and exact duplicate reuse", async () => {
+  await ctx.pool.query(
+    "UPDATE libraries SET content_type='audiobook' WHERE id=$1",
+    [ctx.libraryId],
+  );
+  const child = await worker();
+  try {
+    const title = "Audio " + randomUUID(),
+      bytes = buildTaggedWav(title);
+    const first = await intake(bytes, randomUUID() + ".wav");
+    const item = await settled(first.itemId);
+    expect(item.status).toBe("completed");
+    expect(item.workType).toBe("audiobook");
+    expect(
+      (
+        await ctx.pool.query("SELECT title FROM audiobooks WHERE id=$1", [
+          item.workId,
+        ])
+      ).rows,
+    ).toEqual([{ title }]);
+    expect(
+      (
+        await ctx.pool.query(
+          "SELECT name FROM audiobook_authors WHERE audiobook_id=$1",
+          [item.workId],
+        )
+      ).rows,
+    ).toEqual([{ name: "Fixture Author" }]);
+    expect(
+      (
+        await ctx.pool.query(
+          "SELECT name FROM audiobook_narrators WHERE audiobook_id=$1",
+          [item.workId],
+        )
+      ).rows,
+    ).toEqual([{ name: "Fixture Narrator" }]);
+    const duplicate = await intake(bytes, randomUUID() + ".wav"),
+      reused = await settled(duplicate.itemId);
+    expect(reused.workId).toBe(item.workId);
+    expect(reused.fileId).toBe(item.fileId);
+    expect(
+      (
+        await ctx.pool.query(
+          "SELECT 1 FROM library_memberships WHERE user_id=$1 AND target_type='audiobook' AND target_id=$2",
+          [ctx.userId, item.workId],
+        )
+      ).rowCount,
+    ).toBe(1);
+    expect(
+      (
+        await ctx.pool.query(
+          "SELECT DISTINCT stage FROM ingestion_stage_attempts WHERE item_id=$1 AND outcome IN ('completed','skipped')",
+          [first.itemId],
+        )
+      ).rowCount,
+    ).toBe(10);
+    const response = await ctx.app.inject({
+      method: "GET",
+      url: `/api/v1/files/${item.fileId}/content`,
+      headers: { cookie: ctx.cookie },
+    });
+    expect(response.statusCode).toBe(200);
+    expect(response.rawPayload).toEqual(bytes);
+    await expect(
+      ctx.ctx.files.requireLibraryAccess(randomUUID(), item.fileId!),
+    ).rejects.toThrow("Library membership required");
+    for (const f of [first, duplicate]) {
+      await cleanup(f.itemId);
+      expect(await fs.readFile(f.file)).toEqual(bytes);
+    }
+  } finally {
+    await stop(child);
+    await ctx.pool.query(
+      "UPDATE libraries SET content_type='book' WHERE id=$1",
+      [ctx.libraryId],
+    );
+  }
+});
+
+it("streams browser audio into the same pipeline using an explicit destination library", async () => {
+  await ctx.pool.query(
+    "UPDATE libraries SET content_type='audiobook' WHERE id=$1",
+    [ctx.libraryId],
+  );
+  const child = await worker();
+  try {
+    const bytes = buildTaggedWav("Browser audio " + randomUUID()),
+      boundary = "audio-" + randomUUID();
+    const body = Buffer.concat([
+      Buffer.from(
+        `--${boundary}\r\nContent-Disposition: form-data; name="file"; filename="local.wav"\r\nContent-Type: application/octet-stream\r\n\r\n`,
+      ),
+      bytes,
+      Buffer.from(`\r\n--${boundary}--\r\n`),
+    ]);
+    const response = await ctx.app.inject({
+      method: "POST",
+      url: `/api/v1/ingest/upload?targetLibraryId=${ctx.libraryId}`,
+      headers: {
+        cookie: ctx.cookie,
+        "content-type": `multipart/form-data; boundary=${boundary}`,
+      },
+      payload: Readable.from([body]),
+    });
+    expect(response.statusCode).toBe(202);
+    const id = response.json().data.ingestItemIds[0],
+      item = await settled(id);
+    expect(item.workType).toBe("audiobook");
+    expect(item.publicationState).toBe("published");
+    expect(item.policySnapshot?.module).toBe("audiobooks");
+    expect(
+      (
+        await ctx.pool.query(
+          "SELECT * FROM file_technical_metadata WHERE file_id=$1 AND extractor='feylore.audio.tags'",
+          [item.fileId],
+        )
+      ).rows[0].payload,
+    ).toMatchObject({
+      authors: ["Fixture Author"],
+      titleProvenance: "embedded.audio.tags",
+    });
+    await cleanup(id);
+  } finally {
+    await stop(child);
+    await ctx.pool.query(
+      "UPDATE libraries SET content_type='book' WHERE id=$1",
+      [ctx.libraryId],
+    );
+  }
+});
+
+it.each(["after-finalization", "after-publication"])(
+  "recovers an audiobook worker killed %s without creating duplicate canonical records",
+  async (boundary) => {
+    await ctx.pool.query(
+      "UPDATE libraries SET content_type='audiobook' WHERE id=$1",
+      [ctx.libraryId],
+    );
+    const first = await worker(boundary);
+    let replacement: ChildProcess | undefined;
+    try {
+      const title = "Interrupted audio " + randomUUID(),
+        bytes = buildTaggedWav(title);
+      const f = await intake(bytes, randomUUID() + ".wav");
+      const run = (
+        await ctx.pool.query(
+          "SELECT id FROM job_runs WHERE type='ingest.process' AND correlation_id=$1",
+          [f.itemId],
+        )
+      ).rows[0].id;
+      await until(() => boundaries.has(run));
+      const transfer = (
+        await ctx.pool.query(
+          "SELECT * FROM ingestion_transfer_intents WHERE item_id=$1",
+          [f.itemId],
+        )
+      ).rows[0];
+      const before = await fs.stat(
+        path.join(ctx.libraryRoot, transfer.destination_path),
+      );
+      if (boundary === "after-finalization")
+        expect(
+          (await ctx.ctx.ingest.items.getById(f.itemId))!.workId,
+        ).toBeNull();
+      await stop(first, true);
+      await ctx.pool.query(
+        "UPDATE job_runs SET lease_until=now()-interval '1 second' WHERE id=$1",
+        [run],
+      );
+      replacement = await worker();
+      const item = await settled(f.itemId);
+      expect(item.workType).toBe("audiobook");
+      expect(item.publicationState).toBe("published");
+      expect(
+        (
+          await ctx.pool.query("SELECT id FROM audiobooks WHERE title=$1", [
+            title,
+          ])
+        ).rowCount,
+      ).toBe(1);
+      expect(
+        (
+          await ctx.pool.query(
+            "SELECT 1 FROM library_memberships WHERE user_id=$1 AND target_type='audiobook' AND target_id=$2",
+            [ctx.userId, item.workId],
+          )
+        ).rowCount,
+      ).toBe(1);
+      expect(
+        (
+          await fs.stat(
+            path.join(ctx.libraryRoot, item.destinationRelativePath!),
+          )
+        ).ino,
+      ).toBe(before.ino);
+      await cleanup(f.itemId);
+      expect(await fs.readFile(f.file)).toEqual(bytes);
+    } finally {
+      await stop(first);
+      if (replacement) await stop(replacement);
+      await ctx.pool.query(
+        "UPDATE libraries SET content_type='book' WHERE id=$1",
+        [ctx.libraryId],
+      );
+    }
+  },
+);

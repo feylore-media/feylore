@@ -173,9 +173,17 @@ export class IngestService {
     const uploadBatch = item.sourceIdentity.match(
       /^upload:([0-9a-f-]{36}):/i,
     )?.[1];
-    const processing = await this.processingPolicyResolver.getPolicyForModule(
-      /\.(cbz|cbr)$/i.test(item.originalFilename) ? "comics" : "books",
-    );
+    const library = item.targetLibraryId
+      ? await this.libraries.getById(item.targetLibraryId)
+      : null;
+    const module =
+      library?.contentType === "audiobook"
+        ? "audiobooks"
+        : /\.(cbz|cbr)$/i.test(item.originalFilename)
+          ? "comics"
+          : "books";
+    const processing =
+      await this.processingPolicyResolver.getPolicyForModule(module);
     const retire =
       item.originalFilename.toLowerCase().endsWith(".epub") &&
       processing.sourceRetirement === "delete-after-publication" &&
@@ -186,6 +194,7 @@ export class IngestService {
       item.submittedByUserId,
       {
         version: 1,
+        module,
         metadata: "embedded-only",
         conversion: false,
         enhancement: false,
@@ -409,6 +418,7 @@ export class IngestService {
     size: number;
     checksum: string;
     userId?: string;
+    targetLibraryId?: string;
   }) {
     const sourceIdentity = this.items.buildSourceIdentity({
       sourceKind: "upload",
@@ -416,7 +426,9 @@ export class IngestService {
       relativePath: params.relativePath,
     });
 
-    const defaultLibrary = await this.libraries.getDefaultBookLibrary();
+    const defaultLibrary = params.targetLibraryId
+      ? await this.libraries.getById(params.targetLibraryId)
+      : await this.libraries.getDefaultBookLibrary();
     await authorizeIntake(
       this.db,
       params.userId ?? null,

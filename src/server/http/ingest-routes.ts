@@ -114,6 +114,9 @@ export async function registerIngestRoutes(
   app.post("/api/v1/ingest/upload", async (request, reply) => {
     const user = requireAuth(request);
     ctx.authz.require(user, PERMISSIONS.INGEST_WRITE);
+    const { targetLibraryId } = z
+      .object({ targetLibraryId: z.string().uuid().optional() })
+      .parse(request.query);
 
     const limits = ctx.ingest.getUploadLimits();
     const parts = request.parts({
@@ -165,6 +168,7 @@ export async function registerIngestRoutes(
           size: stored.size,
           checksum: stored.checksum,
           userId: user.id,
+          targetLibraryId,
         });
         itemIds.push(result.item.id);
       }

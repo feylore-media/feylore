@@ -126,7 +126,7 @@ Identity shown in lists and social surfaces is conveyed as user summary objects 
 | GET | `/ingest/items` | List ingest items (durable state) |
 | GET | `/ingest/items/:id` | Ingest item detail |
 | POST | `/ingest/items/:id/retry` | Retry failed/needs_attention item (same row) |
-| POST | `/ingest/upload` | Multipart browser upload → ingest queue |
+| POST | `/ingest/upload` | Streaming multipart intake; optional `?targetLibraryId=<uuid>` selects an authorized Books/audiobook destination; omitted destination uses the default Books library |
 | GET | `/ingest/upload-limits` | Browser upload limits |
 | GET/POST/PATCH/DELETE | `/ingest/roots` | Ingest source configuration (`DELETE` removes watch config, not files) |
 | GET/HEAD | `/files/:id` | File metadata / stream |

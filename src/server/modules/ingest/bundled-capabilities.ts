@@ -4,6 +4,7 @@ import { buildDestinationRelativePath } from "../../../shared/processing-templat
 import { CapabilityRegistry, type Capability } from "./capability-registry.js";
 import { titleFromPath } from "../../../shared/subject.js";
 import { parseComicInfo } from "./processors/comic-info.js";
+import { extractLocalAudio } from "./processors/audio-input.js";
 
 const emptyConfig = z.object({}).strict();
 const descriptor = {
@@ -46,6 +47,29 @@ export function createBundledCapabilities(): CapabilityRegistry {
     },
   };
   registry.register(opf);
+  registry.register({
+    descriptor: {
+      ...descriptor,
+      id: "feylore.audio.tags",
+      stage: "extraction",
+      operation: "audio-metadata",
+      modules: ["audiobooks"],
+      formats: ["audio"],
+    },
+    input: z.object({ file: z.string(), filename: z.string() }),
+    output: z
+      .object({
+        title: z.string(),
+        authors: z.array(z.string()),
+        subjects: z.array(z.string()),
+      })
+      .passthrough(),
+    configuration: emptyConfig,
+    async execute(input, _config, signal) {
+      const { file, filename } = input as { file: string; filename: string };
+      return extractLocalAudio(file, filename, signal);
+    },
+  });
   registry.register({
     descriptor: {
       ...descriptor,

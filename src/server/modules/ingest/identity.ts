@@ -52,6 +52,7 @@ export function identityLock(owner: string | null, evidence: IdentityEvidence) {
   return `${owner}:${isbnKey(evidence) ?? `${normal(evidence.title)}:${evidence.authors.map(normal).sort().join("|")}`}`;
 }
 export interface IdentityMatch {
+  workType?: "book" | "audiobook";
   decision: "new" | "edition" | "exact";
   workId?: string;
   expressionId?: string;
@@ -72,19 +73,25 @@ export async function matchIdentity(
   evidence: IdentityEvidence,
   checksum: string,
   policy: { identityHashing?: string; duplicateHandling?: string },
+  workType: "book" | "audiobook" = "book",
 ): Promise<IdentityMatch> {
   const isbn = isbnKey(evidence);
   if (!owner) return { decision: "new", isbn };
+  const table = workType === "audiobook" ? "audiobooks" : "books";
+  const authorsTable =
+    workType === "audiobook" ? "audiobook_authors" : "book_authors";
+  const authorKey = workType === "audiobook" ? "audiobook_id" : "book_id";
+  const module = workType === "audiobook" ? "audiobooks" : "books";
   const candidates = await db.$client.query(
     `SELECT b.id work_id,b.title,e.id expression_id,m.id manifestation_id,m.external_id,m.external_id_type,
  f.id file_id,f.storage_location_id,f.relative_path,f.checksum,f.size,
- coalesce((SELECT jsonb_agg(a.name ORDER BY a.sort_order) FROM book_authors a WHERE a.book_id=b.id),'[]') authors,
+ coalesce((SELECT jsonb_agg(a.name ORDER BY a.sort_order) FROM ${authorsTable} a WHERE a.${authorKey}=b.id),'[]') authors,
  (SELECT a.checkpoint->'result'->>'language' FROM ingest_items i JOIN ingestion_stage_attempts a ON a.item_id=i.id
   WHERE i.work_id=b.id AND i.file_id=f.id AND a.stage='extraction' AND a.outcome='completed' ORDER BY a.started_at LIMIT 1) language
- FROM library_memberships lm JOIN books b ON lm.target_type='book' AND lm.target_id=b.id
- JOIN creative_work_expressions e ON e.work_type='book' AND e.work_id=b.id
+ FROM library_memberships lm JOIN ${table} b ON lm.target_type=$5 AND lm.target_id=b.id
+ JOIN creative_work_expressions e ON e.work_type=$5 AND e.work_id=b.id
  JOIN creative_work_manifestations m ON m.expression_id=e.id
- JOIN representations r ON r.manifestation_id=m.id AND r.domain_module='books'
+ JOIN representations r ON r.manifestation_id=m.id AND r.domain_module=$6
  JOIN representation_files rf ON rf.representation_id=r.id JOIN files f ON f.id=rf.file_id WHERE lm.user_id=$1
  AND (f.checksum=$2 OR (m.external_id_type='isbn' AND m.external_id=$3) OR lower(trim(b.title))=$4)
  ORDER BY b.id,m.id,f.id LIMIT 101`,
@@ -93,6 +100,8 @@ export async function matchIdentity(
       policy.identityHashing === "disabled" ? null : checksum,
       isbn ?? null,
       normal(evidence.title),
+      workType,
+      module,
     ],
   );
   if (candidates.rows.length > 100)
@@ -132,6 +141,7 @@ export async function matchIdentity(
         "Identifier conflicts with embedded metadata",
       );
     return {
+      workType,
       decision:
         exact.length && policy.duplicateHandling !== "keep"
           ? "exact"

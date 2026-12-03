@@ -1,4 +1,4 @@
-import { parseBuffer } from "music-metadata";
+import { parseBuffer, type IAudioMetadata } from "music-metadata";
 import type { FileService } from "../../files/service.js";
 import { detectAsinFromText } from "../../../../shared/audio-ingest.js";
 
@@ -41,7 +41,13 @@ export async function extractAudioTagsFromFile(
   const metadata = await parseBuffer(buffer, {
     mimeType: file.mediaType ?? undefined,
   });
+  return audioTagsFromMetadata(metadata, file.relativePath);
+}
 
+export function audioTagsFromMetadata(
+  metadata: IAudioMetadata,
+  sourceName: string,
+): AudioTagBibliographic {
   const common = metadata.common;
   const format = metadata.format;
 
@@ -55,9 +61,8 @@ export async function extractAudioTagsFromFile(
   }
 
   const narrators: string[] = [];
-  const composer =
-    typeof common.composer === "string" ? common.composer : undefined;
-  if (composer) narrators.push(composer);
+  for (const composer of common.composer ?? [])
+    if (!narrators.includes(composer)) narrators.push(composer);
 
   const commentText = (common.comment ?? [])
     .map((c) => (typeof c === "string" ? c : c.text))
@@ -68,8 +73,7 @@ export async function extractAudioTagsFromFile(
   const genres = [...(common.genre ?? [])];
 
   const asin =
-    detectAsinFromText(file.relativePath) ??
-    detectAsinFromText(commentText);
+    detectAsinFromText(sourceName) ?? detectAsinFromText(commentText);
 
   return {
     title: common.title ?? common.album,

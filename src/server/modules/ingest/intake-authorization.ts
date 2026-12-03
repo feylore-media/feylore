@@ -18,9 +18,13 @@ export async function lockIntakeAuthorization(
     `SELECT u.id FROM users u JOIN user_roles ur ON ur.user_id=u.id
    JOIN role_permissions rp ON rp.role_id=ur.role_id JOIN permissions p ON p.id=rp.permission_id
    JOIN libraries l ON l.id=$2 JOIN storage_locations s ON s.id=l.storage_location_id
-   WHERE u.id=$1 AND u.disabled_at IS NULL AND p.key='ingest.write' AND l.enabled=true AND s.kind='managed'
+   WHERE u.id=$1 AND u.disabled_at IS NULL AND p.key='ingest.write' AND l.enabled=true AND s.kind='managed' AND l.content_type::text=$3
    FOR SHARE OF u,ur,rp,p,l,s`,
-    [item.submitted_by_user_id, item.target_library_id],
+    [
+      item.submitted_by_user_id,
+      item.target_library_id,
+      item.policy_snapshot.module === "audiobooks" ? "audiobook" : "book",
+    ],
   );
   if (!permission.rowCount)
     throw new ForbiddenError("Intake authorization revoked");
@@ -63,7 +67,7 @@ export async function authorizeIntake(
   });
   if (
     !library?.enabled ||
-    library.contentType !== "book" ||
+    !["book", "audiobook"].includes(library.contentType ?? "") ||
     !library.storageLocationId
   )
     throw new ForbiddenError("Eligible destination required");

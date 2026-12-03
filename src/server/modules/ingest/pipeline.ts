@@ -51,6 +51,11 @@ import {
   pendingBookIdentity,
 } from "../books/identity.js";
 import { PostgresSearchIndex } from "../search/index.js";
+import {
+  generateUniqueAudiobookId,
+  pendingAudiobookIdentity,
+} from "../audiobooks/identity.js";
+import { inspectAudio } from "./processors/audio-input.js";
 
 class ClassificationReviewError extends IdentityReviewError {}
 interface FileIdentity {
@@ -136,6 +141,8 @@ export class IngestPipelineService {
             decision: "exact",
             workId: committed.work_id,
             fileId: item.fileId!,
+            workType:
+              committed.work_type === "audiobook" ? "audiobook" : "book",
           },
           { size: Number(artifact.size), checksum: artifact.checksum },
         );
@@ -348,13 +355,15 @@ export class IngestPipelineService {
       }
       const implementation =
         stage === "extraction"
-          ? values.validation?.format === "epub"
-            ? "feylore.epub.opf"
-            : (values.validation?.entries as ArchiveEntry[] | undefined)?.some(
-                  (e) => /^ComicInfo\.xml$/i.test(e.name),
-                )
-              ? "feylore.comics.comicinfo"
-              : "feylore.publication.filename"
+          ? values.validation?.module === "audiobooks"
+            ? "feylore.audio.tags"
+            : values.validation?.format === "epub"
+              ? "feylore.epub.opf"
+              : (
+                    values.validation?.entries as ArchiveEntry[] | undefined
+                  )?.some((e) => /^ComicInfo\.xml$/i.test(e.name))
+                ? "feylore.comics.comicinfo"
+                : "feylore.publication.filename"
           : stage === "organization"
             ? "feylore.naming.templates"
             : "feylore.core";
@@ -447,6 +456,29 @@ export class IngestPipelineService {
           policy: item.policySnapshot,
         };
       case "validation": {
+        const library = item.targetLibraryId
+          ? await this.db.query.libraries.findFirst({
+              where: eq(schema.libraries.id, item.targetLibraryId),
+            })
+          : null;
+        if (library?.contentType === "audiobook") {
+          if (
+            item.policySnapshot?.module &&
+            item.policySnapshot.module !== "audiobooks"
+          )
+            throw new Error("Destination module changed");
+          const classified = await inspectAudio(
+            await source.resolve(item.sourcePath),
+            item.originalFilename,
+          );
+          await this.items.update(id, {
+            detectedDomain: "audiobooks",
+            detectedContentType: classified.mediaType,
+          });
+          return { ...classified, ...observed };
+        }
+        if (item.policySnapshot?.module === "audiobooks")
+          throw new Error("Destination module changed");
         if (/\.cbr$/i.test(item.originalFilename))
           throw new PublicationCapabilityUnavailableError(
             "Bounded RAR inspection capability unavailable",
@@ -485,6 +517,27 @@ export class IngestPipelineService {
         return { ...classified, ...observed };
       }
       case "extraction": {
+        if (values.validation!.module === "audiobooks") {
+          const result = await this.capabilities.execute(
+            {
+              module: "audiobooks",
+              format: "audio",
+              operation: "audio-metadata",
+              primary: "feylore.audio.tags",
+              before: [],
+              after: [],
+            },
+            {
+              file: await source.resolve(item.sourcePath),
+              filename: item.originalFilename,
+            },
+            signal,
+          );
+          return {
+            ...(result.at(-1)!.value as Record<string, unknown>),
+            artifactIds: [],
+          };
+        }
         if (values.validation!.format !== "epub") {
           const entries = values.validation!.entries as
             ArchiveEntry[] | undefined;
@@ -577,6 +630,7 @@ export class IngestPipelineService {
             values.extraction as unknown as IdentityEvidence,
             observed.checksum,
             item.policySnapshot!.processing as object,
+            values.validation!.workType === "audiobook" ? "audiobook" : "book",
           )),
         };
       case "metadata":
@@ -606,7 +660,9 @@ export class IngestPipelineService {
             titleTemplate: processing.titleTemplate,
             metadata: values.metadata,
             moduleId: String(values.validation!.module ?? "books"),
-            extension: String(values.validation!.format),
+            extension: String(
+              values.validation!.extension ?? values.validation!.format,
+            ),
             renameFiles: processing.fileOperations.renameFiles,
             originalFilename: item.originalFilename,
           },
@@ -614,7 +670,9 @@ export class IngestPipelineService {
         );
         let path = (results.at(-1)!.value as { relativePath: string })
           .relativePath;
-        const extension = String(values.validation!.format);
+        const extension = String(
+          values.validation!.extension ?? values.validation!.format,
+        );
         const suffix = (value: string, key: string) =>
           value.slice(0, -extension.length - 1) + `--${key}.${extension}`;
         if (values.identification?.decision === "edition")
@@ -701,7 +759,7 @@ export class IngestPipelineService {
                 "UPDATE ingestion_artifacts SET lifecycle='retained' WHERE item_id=$1 AND artifact_key=$2",
                 [id, "reservation:" + transfer.temporary_path],
               );
-            const temporaryPath = `.ingest/${id}-${randomUUID()}.${values.validation!.format}`;
+            const temporaryPath = `.ingest/${id}-${randomUUID()}.${values.validation!.extension ?? values.validation!.format}`;
             const stat = await liveSource.stat(item.sourcePath);
             await client.query(
               "INSERT INTO ingestion_artifacts(id,item_id,artifact_key,owner,lifecycle,storage_id,relative_path,evidence) VALUES($1,$2,$3,'temporary','prepared',$4,$5,$6)",
@@ -982,6 +1040,12 @@ export class IngestPipelineService {
       item.submittedByUserId,
       item.targetLibraryId,
     );
+    if (
+      item.policySnapshot?.module &&
+      library.contentType !==
+        (item.policySnapshot.module === "audiobooks" ? "audiobook" : "book")
+    )
+      throw new Error("Destination module changed");
     if (item.sourceIngestRootId) {
       const root = await this.db.query.ingestRoots.findFirst({
         where: eq(schema.ingestRoots.id, item.sourceIngestRootId),
@@ -1001,6 +1065,7 @@ export class IngestPipelineService {
     match: IdentityMatch,
     observed: { size: number; checksum: string },
   ) {
+    const workType = match.workType ?? "book";
     const client = await this.db.$client.connect();
     try {
       await client.query("BEGIN");
@@ -1016,9 +1081,9 @@ export class IngestPipelineService {
           `SELECT f.*,s.root_path,s.kind FROM files f JOIN storage_locations s ON s.id=f.storage_location_id
         JOIN representation_files rf ON rf.file_id=f.id JOIN representations r ON r.id=rf.representation_id
         JOIN creative_work_manifestations m ON m.id=r.manifestation_id JOIN creative_work_expressions e ON e.id=m.expression_id
-        JOIN library_memberships lm ON lm.target_type='book' AND lm.target_id=e.work_id AND lm.user_id=$3
-        WHERE f.id=$1 AND e.work_id=$2 FOR SHARE OF f,s,r,rf,m,e,lm`,
-          [match.fileId, match.workId, item.submitted_by_user_id],
+        JOIN library_memberships lm ON lm.target_type=e.work_type AND lm.target_id=e.work_id AND lm.user_id=$3
+        WHERE f.id=$1 AND e.work_id=$2 AND e.work_type=$4 FOR SHARE OF f,s,r,rf,m,e,lm`,
+          [match.fileId, match.workId, item.submitted_by_user_id, workType],
         )
       ).rows[0];
       if (!file)
@@ -1049,12 +1114,12 @@ export class IngestPipelineService {
         )
       ).rows[0].id;
       await client.query(
-        "INSERT INTO ingestion_publication_intents(item_id,artifact_id,state,work_type,work_id) VALUES($1,$2,'indexed','book',$3) ON CONFLICT(item_id) DO NOTHING",
-        [id, artifact, match.workId],
+        "INSERT INTO ingestion_publication_intents(item_id,artifact_id,state,work_type,work_id) VALUES($1,$2,'indexed',$4,$3) ON CONFLICT(item_id) DO NOTHING",
+        [id, artifact, match.workId, workType],
       );
       await client.query(
-        "UPDATE ingest_items SET work_type='book',work_id=$2,file_id=$3,publication_state='published',duplicate_of_work_type='book',duplicate_of_work_id=$2,destination_relative_path=$4 WHERE id=$1",
-        [id, match.workId, match.fileId, file.relative_path],
+        "UPDATE ingest_items SET work_type=$5,work_id=$2,file_id=$3,publication_state='published',duplicate_of_work_type=$5,duplicate_of_work_id=$2,destination_relative_path=$4 WHERE id=$1",
+        [id, match.workId, match.fileId, file.relative_path, workType],
       );
       await client.query(
         "INSERT INTO job_runs(id,type,task_key,operation_key,correlation_id,resource,priority,payload) VALUES($1,'ingest.cleanup',$2::text,$3,$2::uuid,'library','bulk',$4) ON CONFLICT DO NOTHING",
@@ -1304,18 +1369,34 @@ export class IngestPipelineService {
     transfer: TransferRecord,
   ) {
     const result = await client.query(
-      `SELECT f.id FROM ingest_items i
+      `SELECT f.id,e.work_type,e.work_id FROM ingest_items i
       JOIN files f ON f.id=i.file_id JOIN representation_files rf ON rf.file_id=f.id
       JOIN representations r ON r.id=rf.representation_id
       JOIN creative_work_manifestations m ON m.id=r.manifestation_id
       JOIN creative_work_expressions e ON e.id=m.expression_id
-      JOIN books b ON b.id=e.work_id
-      JOIN ingestion_publication_intents p ON p.item_id=i.id AND p.work_id=b.id
-      WHERE i.id=$1 AND f.storage_location_id=$2 AND f.relative_path=$3 AND e.work_type='book'
-        AND p.state='indexed' FOR SHARE OF i,f,rf,r,m,e,b,p`,
+      JOIN ingestion_publication_intents p ON p.item_id=i.id AND p.work_id=e.work_id AND p.work_type=e.work_type
+      WHERE i.id=$1 AND f.storage_location_id=$2 AND f.relative_path=$3 AND e.work_type=i.work_type
+        AND p.state='indexed'
+        FOR SHARE OF i,f,rf,r,m,e,p`,
       [id, transfer.destination_storage_id, transfer.destination_path],
     );
     if (!result.rowCount) throw new Error("Publication registration changed");
+    const canonical = result.rows[0];
+    const table =
+      canonical.work_type === "book"
+        ? "books"
+        : canonical.work_type === "audiobook"
+          ? "audiobooks"
+          : null;
+    if (
+      !table ||
+      !(
+        await client.query(`SELECT id FROM ${table} WHERE id=$1 FOR SHARE`, [
+          canonical.work_id,
+        ])
+      ).rowCount
+    )
+      throw new Error("Publication registration changed");
   }
 
   private async ensurePublishedDestination(
@@ -1503,33 +1584,41 @@ export class IngestPipelineService {
         return { workId: intent.work_id };
       }
       const db = drizzle(client, { schema });
+      const workType =
+        values.validation!.workType === "audiobook" ? "audiobook" : "book";
       const matched = values.identification as unknown as IdentityMatch;
       if (
         matched.workId &&
         !(
           await client.query(
-            "SELECT 1 FROM library_memberships lm JOIN ingest_items i ON lm.user_id=i.submitted_by_user_id WHERE i.id=$1 AND lm.target_type='book' AND lm.target_id=$2 FOR SHARE OF lm",
-            [id, matched.workId],
+            "SELECT 1 FROM library_memberships lm JOIN ingest_items i ON lm.user_id=i.submitted_by_user_id WHERE i.id=$1 AND lm.target_type=$3 AND lm.target_id=$2 FOR SHARE OF lm",
+            [id, matched.workId, workType],
           )
         ).rowCount
       )
         throw new IdentityReviewError("Identity is no longer accessible");
-      const identity = pendingBookIdentity(
-        matched.workId ??
-          (await generateUniqueBookId(db as unknown as Database)),
-      );
+      const identity =
+        workType === "audiobook"
+          ? pendingAudiobookIdentity(
+              matched.workId ??
+                (await generateUniqueAudiobookId(db as unknown as Database)),
+            )
+          : pendingBookIdentity(
+              matched.workId ??
+                (await generateUniqueBookId(db as unknown as Database)),
+            );
       const expressionId = matched.expressionId ?? randomUUID(),
         manifestationId = matched.manifestationId ?? randomUUID(),
         representationId = randomUUID(),
         fileId = randomUUID();
       if (!matched.workId)
         await db
-          .insert(schema.books)
+          .insert(workType === "audiobook" ? schema.audiobooks : schema.books)
           .values({ ...identity, title: String(values.metadata!.title) });
       if (!matched.expressionId)
         await db
           .insert(schema.creativeWorkExpressions)
-          .values({ id: expressionId, workType: "book", workId: identity.id });
+          .values({ id: expressionId, workType, workId: identity.id });
       if (!matched.manifestationId)
         await db.insert(schema.creativeWorkManifestations).values({
           id: manifestationId,
@@ -1541,7 +1630,7 @@ export class IngestPipelineService {
         id: representationId,
         manifestationId,
         format: String(values.validation!.format),
-        domainModule: "books",
+        domainModule: workType === "audiobook" ? "audiobooks" : "books",
       });
       const stored = values.storage!;
       await db.insert(schema.files).values({
@@ -1550,15 +1639,51 @@ export class IngestPipelineService {
         relativePath: String(stored.relativePath),
         size: Number(stored.size),
         checksum: String(stored.checksum),
+        mediaType:
+          typeof values.validation!.mediaType === "string"
+            ? values.validation!.mediaType
+            : null,
       });
       await db
         .insert(schema.representationFiles)
         .values({ representationId, fileId, role: "content" });
+      if (workType === "audiobook")
+        await db.insert(schema.fileTechnicalMetadata).values({
+          id: randomUUID(),
+          fileId,
+          extractor: "feylore.audio.tags",
+          payload: values.metadata!,
+        });
       const authors = values.metadata!.authors as string[];
-      for (const [sortOrder, name] of matched.workId ? [] : authors.entries())
-        await db
-          .insert(schema.bookAuthors)
-          .values({ id: randomUUID(), bookId: identity.id, name, sortOrder });
+      for (const [sortOrder, name] of matched.workId ? [] : authors.entries()) {
+        if (workType === "audiobook")
+          await db.insert(schema.audiobookAuthors).values({
+            id: randomUUID(),
+            audiobookId: identity.id,
+            name,
+            sortOrder,
+          });
+        else
+          await db
+            .insert(schema.bookAuthors)
+            .values({ id: randomUUID(), bookId: identity.id, name, sortOrder });
+      }
+      if (workType === "audiobook" && !matched.workId) {
+        for (const [sortOrder, name] of (
+          (values.metadata!.narrators as string[] | undefined) ?? []
+        ).entries())
+          await db.insert(schema.audiobookNarrators).values({
+            id: randomUUID(),
+            audiobookId: identity.id,
+            name,
+            sortOrder,
+          });
+        for (const name of (values.metadata!.subjects as
+          string[] | undefined) ?? [])
+          await db
+            .insert(schema.audiobookGenres)
+            .values({ id: randomUUID(), audiobookId: identity.id, name });
+      }
       const item = (
         await client.query(
           "SELECT submitted_by_user_id FROM ingest_items WHERE id=$1",
@@ -1570,24 +1695,24 @@ export class IngestPipelineService {
           .insert(schema.libraryMemberships)
           .values({
             userId: item.submitted_by_user_id,
-            targetType: "book",
+            targetType: workType,
             targetId: identity.id,
           })
           .onConflictDoNothing();
       if (!matched.workId)
         await new PostgresSearchIndex(db as unknown as Database).upsert({
-          entityType: "book",
+          entityType: workType,
           entityId: identity.id,
           title: String(values.metadata!.title),
           body: authors.join(" "),
         });
       await client.query(
-        "UPDATE ingestion_publication_intents SET state='indexed',work_type='book',work_id=$2 WHERE item_id=$1",
-        [id, identity.id],
+        "UPDATE ingestion_publication_intents SET state='indexed',work_type=$3,work_id=$2 WHERE item_id=$1",
+        [id, identity.id, workType],
       );
       await client.query(
-        "UPDATE ingest_items SET work_type='book',work_id=$2,file_id=$3,publication_state='published',execution_state='settled',destination_relative_path=$4 WHERE id=$1",
-        [id, identity.id, fileId, stored.relativePath],
+        "UPDATE ingest_items SET work_type=$5,work_id=$2,file_id=$3,publication_state='published',execution_state='settled',destination_relative_path=$4 WHERE id=$1",
+        [id, identity.id, fileId, stored.relativePath, workType],
       );
       await client.query(
         "UPDATE ingestion_transfer_intents SET state='registered' WHERE item_id=$1",
