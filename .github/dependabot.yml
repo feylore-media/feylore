@@ -1,0 +1,201 @@
+version: 2
+
+updates:
+  # ---------------------------------------------------------------------------
+  # npm / pnpm
+  # ---------------------------------------------------------------------------
+  - package-ecosystem: "npm"
+    directory: "/"
+
+    schedule:
+      interval: "weekly"
+      day: "tuesday"
+      time: "06:00"
+      timezone: "America/Los_Angeles"
+
+    open-pull-requests-limit: 20
+
+    groups:
+      # React runtime and type definitions.
+      react:
+        patterns:
+          - "react"
+          - "react-dom"
+          - "@types/react"
+          - "@types/react-dom"
+        update-types:
+          - "minor"
+          - "patch"
+
+      # Build toolchain and PWA integration.
+      vite:
+        patterns:
+          - "vite"
+          - "@vitejs/plugin-react"
+          - "vite-plugin-pwa"
+        update-types:
+          - "minor"
+          - "patch"
+
+      # EPUB reader and publication rendering.
+      readium:
+        patterns:
+          - "@readium/*"
+        update-types:
+          - "minor"
+          - "patch"
+
+      # API framework and associated plugins.
+      fastify:
+        patterns:
+          - "fastify"
+          - "@fastify/*"
+        update-types:
+          - "minor"
+          - "patch"
+
+      # Database ORM and migration tooling.
+      drizzle:
+        patterns:
+          - "drizzle-orm"
+          - "drizzle-kit"
+        update-types:
+          - "minor"
+          - "patch"
+
+      # PostgreSQL driver and type definitions.
+      postgres:
+        patterns:
+          - "pg"
+          - "@types/pg"
+        update-types:
+          - "minor"
+          - "patch"
+
+      # Shared UI primitives.
+      radix:
+        patterns:
+          - "@radix-ui/*"
+        update-types:
+          - "minor"
+          - "patch"
+
+      # Drag-and-drop and sortable interfaces.
+      dnd-kit:
+        patterns:
+          - "@dnd-kit/*"
+        update-types:
+          - "minor"
+          - "patch"
+
+      # Internationalization.
+      i18n:
+        patterns:
+          - "i18next"
+          - "i18next-*"
+          - "react-i18next"
+        update-types:
+          - "minor"
+          - "patch"
+
+      # TypeScript compiler and execution tooling.
+      typescript:
+        patterns:
+          - "typescript"
+          - "tsx"
+        update-types:
+          - "minor"
+          - "patch"
+
+      # Linting and static analysis.
+      eslint:
+        patterns:
+          - "eslint"
+          - "@eslint/*"
+          - "eslint-*"
+          - "typescript-eslint"
+          - "globals"
+        update-types:
+          - "minor"
+          - "patch"
+
+      # Authentication and token handling.
+      authentication:
+        patterns:
+          - "openid-client"
+          - "jose"
+        update-types:
+          - "minor"
+          - "patch"
+
+      # Email delivery.
+      email:
+        patterns:
+          - "nodemailer"
+          - "@types/nodemailer"
+        update-types:
+          - "minor"
+          - "patch"
+
+      # Archive processing.
+      archives:
+        patterns:
+          - "jszip"
+          - "@types/jszip"
+        update-types:
+          - "minor"
+          - "patch"
+
+      # Security remediation is separate from scheduled updates.
+      # Major security upgrades remain individual PRs.
+      security-updates:
+        patterns:
+          - "*"
+        applies-to: "security-updates"
+        update-types:
+          - "minor"
+          - "patch"
+
+  # ---------------------------------------------------------------------------
+  # GitHub Actions
+  # ---------------------------------------------------------------------------
+  - package-ecosystem: "github-actions"
+    directory: "/"
+
+    schedule:
+      interval: "weekly"
+      day: "tuesday"
+      time: "06:00"
+      timezone: "America/Los_Angeles"
+
+    open-pull-requests-limit: 5
+
+    groups:
+      github-actions:
+        patterns:
+          - "*"
+        update-types:
+          - "minor"
+          - "patch"
+
+  # ---------------------------------------------------------------------------
+  # Docker
+  # ---------------------------------------------------------------------------
+  - package-ecosystem: "docker"
+    directory: "/"
+
+    schedule:
+      interval: "weekly"
+      day: "tuesday"
+      time: "06:00"
+      timezone: "America/Los_Angeles"
+
+    open-pull-requests-limit: 5
+
+    groups:
+      docker-images:
+        patterns:
+          - "*"
+        update-types:
+          - "minor"
+          - "patch"
