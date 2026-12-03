@@ -305,9 +305,9 @@ export class IngestService {
       targetLibraryId: root.defaultLibraryId,
     });
 
-    const manifest = await watchedGroup(adapter, params.relativePath);
-    if (manifest) {
-      try {
+    try {
+      const manifest = await watchedGroup(adapter, params.relativePath);
+      if (manifest) {
         const groups = new IngestionGroupService(this.db);
         const group = await groups.define(
           root.ownerUserId!,
@@ -321,17 +321,17 @@ export class IngestService {
           root.ownerUserId!,
           path.posix.basename(params.relativePath),
         );
-      } catch (error) {
-        await this.items.update(result.item.id, {
-          terminalState: "needs_attention",
-          error: "Group membership requires review",
-        });
-        await this.db
-          .update(schema.ingestItems)
-          .set({ executionState: "settled" })
-          .where(eq(schema.ingestItems.id, result.item.id));
-        throw error;
       }
+    } catch (error) {
+      await this.items.update(result.item.id, {
+        terminalState: "needs_attention",
+        error: "Group membership requires review",
+      });
+      await this.db
+        .update(schema.ingestItems)
+        .set({ executionState: "settled" })
+        .where(eq(schema.ingestItems.id, result.item.id));
+      throw error;
     }
 
     if (result.enqueued) {
@@ -393,13 +393,26 @@ export class IngestService {
       targetLibraryId: defaultLibrary?.id,
     });
 
-    if (params.groupId)
-      await new IngestionGroupService(this.db).attach(
-        params.groupId,
-        result.item.id,
-        params.userId!,
-        params.originalFilename,
-      );
+    if (params.groupId) {
+      try {
+        await new IngestionGroupService(this.db).attach(
+          params.groupId,
+          result.item.id,
+          params.userId!,
+          params.originalFilename,
+        );
+      } catch (error) {
+        await this.items.update(result.item.id, {
+          terminalState: "needs_attention",
+          error: "Group membership requires review",
+        });
+        await this.db
+          .update(schema.ingestItems)
+          .set({ executionState: "settled" })
+          .where(eq(schema.ingestItems.id, result.item.id));
+        throw error;
+      }
+    }
 
     if (result.enqueued) {
       await this.enqueueProcess(result.item.id);

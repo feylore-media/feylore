@@ -15,6 +15,39 @@ export async function lockIntakeAuthorization(
     await client.query("SELECT * FROM ingest_items WHERE id=$1", [itemId])
   ).rows[0];
   if (!item?.policy_snapshot?.authorization) return;
+  const authorization = item.policy_snapshot.authorization;
+  if (item.source_kind === "derived") {
+    const parent = (
+      await client.query("SELECT * FROM ingest_items WHERE id=$1 FOR SHARE", [
+        item.parent_item_id,
+      ])
+    ).rows[0];
+    if (
+      !parent ||
+      parent.source_kind === "derived" ||
+      parent.submitted_by_user_id !== item.submitted_by_user_id ||
+      parent.target_library_id !== item.target_library_id ||
+      authorization.parentItemId !== parent.id ||
+      authorization.sourceArtifactId !== item.source_artifact_id
+    )
+      throw new ForbiddenError("Derived source authorization revoked");
+    const artifact = await client.query(
+      "SELECT id FROM ingestion_artifacts WHERE id=$1 AND item_id=$2 AND storage_id=$3 AND relative_path=$4 AND lifecycle='verified' AND owner='temporary' FOR SHARE",
+      [
+        item.source_artifact_id,
+        parent.id,
+        item.source_storage_location_id,
+        item.source_path,
+      ],
+    );
+    if (!artifact.rowCount)
+      throw new ForbiddenError("Derived source ownership revoked");
+    await lockIntakeAuthorization(client, parent.id);
+  } else if (
+    authorization.rootId &&
+    authorization.rootId !== item.source_ingest_root_id
+  )
+    throw new ForbiddenError("Watched intake authorization revoked");
   const permission = await client.query(
     `SELECT u.id,l.content_type,l.intended_domain FROM users u JOIN user_roles ur ON ur.user_id=u.id
    JOIN role_permissions rp ON rp.role_id=ur.role_id JOIN permissions p ON p.id=rp.permission_id

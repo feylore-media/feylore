@@ -52,6 +52,7 @@ tests/fixtures/audio/*
 !tests/ingestion-formats.test.ts
 !tests/ingestion-module-eligibility.test.ts
 !tests/ingestion-groups.test.ts
+!tests/ingestion-transport.test.ts
 !tests/theme-registry.test.ts
 !tests/theme-persistence.test.ts
 tests/visual-baseline/

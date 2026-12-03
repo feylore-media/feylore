@@ -96,7 +96,7 @@ const png = Buffer.from(
   "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+/l9sAAAAASUVORK5CYII=",
   "base64",
 );
-async function fixture(module: "audiobooks" | "music") {
+async function fixture(module: "audiobooks" | "music", companions = true) {
   await ctx.pool.query("UPDATE libraries SET content_type=$2 WHERE id=$1", [
     ctx.libraryId,
     module === "music" ? "music" : "audiobook",
@@ -123,6 +123,7 @@ async function fixture(module: "audiobooks" | "music") {
       { name: "metadata.json", role: "metadata", required: true },
     ],
   };
+  if (!companions) definition.members = definition.members.slice(0, 2);
   await fs.writeFile(
     path.join(ctx.ingestRoot, dir, "feylore-ingest.json"),
     JSON.stringify(definition),
@@ -287,32 +288,72 @@ it("adds an explicitly declared late companion without reprocessing completed me
   ).toBe(items[2].fileId);
   expect(await fs.readFile(file)).toEqual(bytes);
 });
-it("reuses a whole duplicate group while rejecting a shared chapter as proof of a different group", async () => {
+it.each(["audiobooks", "music"] as const)(
+  "reconciles simultaneously verified duplicate %s groups before coordinated publication",
+  async (module) => {
+    const f = await fixture(module, false);
+    const table = module === "music" ? "albums" : "audiobooks";
+    const copy = randomUUID();
+    await fs.mkdir(path.join(ctx.ingestRoot, copy));
+    await fs.writeFile(
+      path.join(ctx.ingestRoot, copy, "feylore-ingest.json"),
+      JSON.stringify(f.definition),
+    );
+    const duplicates: string[] = [];
+    for (const file of f.files) {
+      const full = path.join(ctx.ingestRoot, copy, file.name);
+      await fs.writeFile(full, file.bytes);
+      const result = await watcher.discover(full);
+      duplicates.push(result!.item.id);
+    }
+    const first = await worker("group-member-waiting"),
+      second = await worker("group-member-waiting");
+    await until(
+      async () =>
+        (
+          await ctx.pool.query(
+            "SELECT id FROM job_runs WHERE correlation_id=ANY($1) AND status='running'",
+            [[...duplicates, ...f.files.map((v) => v.id)]],
+          )
+        ).rows.filter((r) => reached.has(r.id)).length === 2,
+    );
+    expect(
+      (await ctx.pool.query(`SELECT 1 FROM ${table} WHERE title=$1`, [f.title]))
+        .rowCount,
+    ).toBe(0);
+    first.send("release");
+    second.send("release");
+    const original = await finish(f);
+    for (const id of duplicates) {
+      expect((await settled(id)).workId).toBe(original[0].workId);
+      await cleanup(id);
+    }
+    expect(
+      (await ctx.pool.query(`SELECT 1 FROM ${table} WHERE title=$1`, [f.title]))
+        .rowCount,
+    ).toBe(1);
+    expect(
+      (
+        await ctx.pool.query(
+          "SELECT 1 FROM ingestion_transfer_intents WHERE item_id=ANY($1) AND cleanup_state<>'completed'",
+          [duplicates],
+        )
+      ).rowCount,
+    ).toBe(0);
+    if (module === "music")
+      expect(
+        (
+          await ctx.pool.query("SELECT 1 FROM music_tracks WHERE album_id=$1", [
+            original[0].workId,
+          ])
+        ).rowCount,
+      ).toBe(2);
+  },
+);
+it("rejects a shared chapter as proof of a different logical audiobook", async () => {
   await worker();
-  await worker();
-  const f = await fixture("audiobooks"),
-    original = await finish(f);
-  const copy = randomUUID();
-  await fs.mkdir(path.join(ctx.ingestRoot, copy));
-  await fs.writeFile(
-    path.join(ctx.ingestRoot, copy, "feylore-ingest.json"),
-    JSON.stringify(f.definition),
-  );
-  const duplicates = [];
-  for (const file of f.files) {
-    const full = path.join(ctx.ingestRoot, copy, file.name);
-    await fs.writeFile(full, file.bytes);
-    const result = await watcher.discover(full);
-    duplicates.push(result!.item.id);
-  }
-  for (const id of duplicates) {
-    expect((await settled(id)).workId).toBe(original[0].workId);
-    await cleanup(id);
-  }
-  expect(
-    (await ctx.pool.query("SELECT 1 FROM audiobooks WHERE title=$1", [f.title]))
-      .rowCount,
-  ).toBe(1);
+  const f = await fixture("audiobooks", false);
+  await finish(f);
   const bad = randomUUID();
   await fs.mkdir(path.join(ctx.ingestRoot, bad));
   const def = { ...f.definition, members: f.definition.members.slice(0, 2) };
@@ -535,4 +576,3 @@ it("stabilizes browser groups and publishes incremental late tracks without repl
   await cleanup(first);
   await cleanup(second);
 });
-

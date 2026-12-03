@@ -2,6 +2,9 @@ import { randomUUID } from "node:crypto";
 import path from "node:path";
 import fs from "node:fs/promises";
 import type pg from "pg";
+import { drizzle } from "drizzle-orm/node-postgres";
+import * as schema from "../../db/schema.js";
+import { IngestItemService } from "./item-service.js";
 import type { Database } from "../../db/client.js";
 import {
   ingestionGroupDefinition,
@@ -54,6 +57,64 @@ const key = (name: string) =>
 
 export class IngestionGroupService {
   constructor(private readonly db: Database) {}
+  async retry(id: string, owner: string) {
+    const group = await this.read(id, owner);
+    await authorizeIntake(this.db, owner, group.library_id);
+    const client = await this.db.$client.connect();
+    try {
+      await client.query("BEGIN");
+      await client.query("SELECT pg_advisory_xact_lock(1178949965)");
+      const g = (
+        await client.query(
+          "SELECT * FROM ingestion_groups WHERE id=$1 AND owner_id=$2 FOR UPDATE",
+          [id, owner],
+        )
+      ).rows[0];
+      if (!g) throw new NotFoundError("Ingestion group not accessible");
+      if (
+        (
+          await client.query(
+            "SELECT 1 FROM job_runs j JOIN ingestion_group_members m ON m.item_id=j.correlation_id WHERE m.group_id=$1 AND j.type='ingest.process' AND j.status='running' LIMIT 1",
+            [id],
+          )
+        ).rowCount
+      )
+        throw new ConflictError("Group execution is still active");
+      const members = (
+        await client.query(
+          "SELECT i.* FROM ingest_items i JOIN ingestion_group_members m ON m.item_id=i.id WHERE m.group_id=$1 ORDER BY m.position LIMIT 129 FOR UPDATE OF i",
+          [id],
+        )
+      ).rows;
+      const items = new IngestItemService(
+        drizzle(client, { schema }) as unknown as Database,
+      );
+      for (const m of members)
+        if (m.publication_state !== "published") await items.retry(m.id);
+      const present = new Set(
+        (
+          await client.query(
+            "SELECT member_key FROM ingestion_group_members WHERE group_id=$1",
+            [id],
+          )
+        ).rows.map((m) => m.member_key),
+      );
+      const ready = (g.definition as GroupDefinition).members.every(
+        (m) => !m.required || present.has(key(m.name)),
+      );
+      await client.query(
+        "UPDATE ingestion_groups SET state=$2,updated_at=now() WHERE id=$1",
+        [id, ready ? (g.work_id ? "publishing" : "ready") : "collecting"],
+      );
+      await client.query("COMMIT");
+    } catch (error) {
+      await client.query("ROLLBACK");
+      throw error;
+    } finally {
+      client.release();
+    }
+    return this.read(id, owner);
+  }
   async read(id: string, owner: string) {
     const row = (
       await this.db.$client.query(
@@ -134,11 +195,31 @@ export class IngestionGroupService {
           throw new ConflictError(
             "Existing group members and identity cannot be replaced implicitly",
           );
-        if (JSON.stringify(old) !== JSON.stringify(definition))
-          await client.query(
-            "UPDATE ingestion_groups SET definition=$2,revision=revision+1,updated_at=now() WHERE id=$1",
-            [existing.id, definition],
+        if (JSON.stringify(old) !== JSON.stringify(definition)) {
+          const present = new Set(
+            (
+              await client.query(
+                "SELECT member_key FROM ingestion_group_members WHERE group_id=$1",
+                [existing.id],
+              )
+            ).rows.map((r) => r.member_key),
           );
+          const missing = definition.members.some(
+            (m) => m.required && !present.has(key(m.name)),
+          );
+          await client.query(
+            "UPDATE ingestion_groups SET definition=$2,revision=revision+1,state=$3,updated_at=now() WHERE id=$1",
+            [
+              existing.id,
+              definition,
+              existing.state === "needs-review"
+                ? existing.state
+                : missing
+                  ? "collecting"
+                  : existing.state,
+            ],
+          );
+        }
         await client.query("COMMIT");
         return existing.id as string;
       }
@@ -263,13 +344,15 @@ export class IngestionGroupService {
         "UPDATE ingestion_groups SET state=$2,updated_at=now() WHERE id=$1",
         [
           id,
-          ready
-            ? g.work_id
-              ? pending
-                ? "publishing"
-                : "published"
-              : "ready"
-            : "collecting",
+          g.state === "needs-review"
+            ? g.state
+            : ready
+              ? g.work_id
+                ? pending
+                  ? "publishing"
+                  : "published"
+                : "ready"
+              : "collecting",
         ],
       );
       await client.query("COMMIT");

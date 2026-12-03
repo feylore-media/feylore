@@ -23,6 +23,8 @@ import {
   primaryKey,
   check,
   type AnyPgColumn,
+  type PgTableExtraConfigValue,
+  foreignKey,
 } from "drizzle-orm/pg-core";
 
 export const storageKindEnum = pgEnum("storage_kind", [
@@ -132,6 +134,7 @@ export const organizationPolicyModeEnum = pgEnum("organization_policy_mode", [
 export const ingestSourceKindEnum = pgEnum("ingest_source_kind", [
   "filesystem",
   "upload",
+  "derived",
 ]);
 
 export const ingestPipelineStatusEnum = pgEnum("ingest_pipeline_status", [
@@ -519,6 +522,8 @@ export const ingestItems = pgTable(
       .notNull()
       .default("incoming"),
     sourceKind: ingestSourceKindEnum("source_kind").notNull(),
+    parentItemId: uuid("parent_item_id").references((): AnyPgColumn => ingestItems.id),
+    sourceArtifactId: uuid("source_artifact_id").references((): AnyPgColumn => ingestionArtifacts.id),
     sourceIdentity: text("source_identity").notNull(),
     sourcePath: text("source_path").notNull(),
     sourceStorageLocationId: uuid("source_storage_location_id")
@@ -563,7 +568,12 @@ export const ingestItems = pgTable(
       .defaultNow(),
     completedAt: timestamp("completed_at", { withTimezone: true }),
   },
-  (t) => [
+  (t): PgTableExtraConfigValue[] => [
+    foreignKey({name:"ingestion_source_artifact_parent",columns:[t.sourceArtifactId,t.parentItemId],foreignColumns:[ingestionArtifacts.id,ingestionArtifacts.itemId]}),
+    uniqueIndex("ingestion_derived_artifact").on(t.sourceArtifactId).where(sql`${t.sourceArtifactId} IS NOT NULL`),
+    index("ingestion_child_publication").on(t.parentItemId,t.publicationState).where(sql`${t.parentItemId} IS NOT NULL`),
+    check("ingestion_derived_source",sql`(${t.sourceKind}::text='derived' AND ${t.parentItemId} IS NOT NULL AND ${t.sourceArtifactId} IS NOT NULL) OR (${t.sourceKind}::text<>'derived' AND ${t.parentItemId} IS NULL AND ${t.sourceArtifactId} IS NULL)`),
+    check("ingestion_source_parent_distinct",sql`${t.parentItemId} IS DISTINCT FROM ${t.id}`),
     index("ingestion_batch_items").on(t.batchId, t.createdAt, t.id),
     index('ingestion_dispatch_pending').on(t.createdAt,t.id).where(sql`${t.status}='queued' AND ${t.terminalState} IS NULL AND ${t.policySnapshot} IS NOT NULL`),
     index("ingestion_retry_ready").on(t.retryEligibleAt).where(sql`${t.executionState}='waiting'`),
@@ -4351,7 +4361,7 @@ export const ingestionArtifacts = pgTable("ingestion_artifacts", {
   size: bigint("size", {mode:"number"}),
   evidence: jsonb("evidence").$type<Record<string, unknown>>().notNull(),
   producerAttemptId: uuid("producer_attempt_id").references(() => ingestionStageAttempts.id),
-}, t => [uniqueIndex("ingestion_artifact_key").on(t.itemId,t.artifactKey),
+}, t => [uniqueIndex("ingestion_artifact_parent").on(t.id,t.itemId), uniqueIndex("ingestion_artifact_key").on(t.itemId,t.artifactKey),
   index("ingestion_artifact_cleanup_idx").on(t.itemId,t.owner,t.lifecycle),
   check("ingestion_artifacts_owner_check", sql`${t.owner} IN ('source','temporary','managed','external')`),
   check("ingestion_artifacts_lifecycle_check", sql`${t.lifecycle} IN ('observed','prepared','verified','retained','retired')`),

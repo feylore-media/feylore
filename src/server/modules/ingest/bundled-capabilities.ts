@@ -6,6 +6,7 @@ import { titleFromPath } from "../../../shared/subject.js";
 import { parseComicInfo } from "./processors/comic-info.js";
 import { extractLocalAudio } from "./processors/audio-input.js";
 import { extractFb2 } from "./processors/fb2.js";
+import { inspectArchive, type ArchiveLimits } from "./archive.js";
 
 const emptyConfig = z.object({}).strict();
 const descriptor = {
@@ -24,6 +25,52 @@ const descriptor = {
 
 export function createBundledCapabilities(): CapabilityRegistry {
   const registry = new CapabilityRegistry();
+  registry.register({
+    descriptor: {
+      ...descriptor,
+      id: "feylore.transport.zip",
+      stage: "extraction",
+      operation: "transport-entries",
+      modules: ["books", "comics", "ttrpg", "audiobooks", "music"],
+      formats: ["zip"],
+    },
+    input: z.object({
+      file: z.string(),
+      limits: z
+        .object({
+          INGEST_ARCHIVE_MAX_BYTES: z.number().positive(),
+          INGEST_ARCHIVE_MAX_ENTRIES: z.number().int().positive().max(100000),
+          INGEST_ARCHIVE_MAX_DEPTH: z.number().int().positive(),
+          INGEST_ARCHIVE_MAX_EXPANDED_BYTES: z.number().positive(),
+          INGEST_TEMP_MAX_BYTES: z.number().positive(),
+        })
+        .strict(),
+    }),
+    output: z.object({
+      entries: z
+        .array(
+          z.object({
+            name: z.string(),
+            size: z.number().nonnegative(),
+            compressed: z.number().nonnegative(),
+            offset: z.number().nonnegative(),
+            crc: z.number().nonnegative(),
+            method: z.number().int(),
+          }),
+        )
+        .max(100000),
+    }),
+    configuration: emptyConfig,
+    async execute(input, _configuration, signal) {
+      signal.throwIfAborted();
+      const { file, limits } = input as { file: string; limits: ArchiveLimits };
+      const entries = await inspectArchive(file, limits, {
+        publicationMembers: true,
+      });
+      signal.throwIfAborted();
+      return { entries };
+    },
+  });
   const opf: Capability = {
     descriptor: {
       ...descriptor,

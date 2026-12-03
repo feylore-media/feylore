@@ -104,7 +104,8 @@ async function worker() {
       "SELECT stage FROM ingestion_stage_attempts WHERE id=$1",
       [args[0]],
     );
-    if (row.rows[0]?.stage === "publication") await pause("after-publication");
+    if (row.rows[0]?.stage === "publication" && args[1] === "completed")
+      await pause("after-publication");
     return checkpoint.apply(this, args);
   };
   const open = fs.open;
@@ -187,7 +188,10 @@ async function worker() {
         item?.terminalState === "failed"
       )
         throw new TaskFailure("permanent");
-      if (item?.executionState === "waiting" && !item.terminalState) return;
+      if (item?.executionState === "waiting" && !item.terminalState) {
+        await pause("group-member-waiting");
+        return;
+      }
       if (
         item?.terminalState === "needs_attention" ||
         item?.status !== "completed"
@@ -195,7 +199,16 @@ async function worker() {
         throw new TaskFailure("blocked");
     });
     await jobs.execution.register("ingest.cleanup", async (data) => {
-      await ctx.ingest.getPipeline().cleanup(String(data.ingestItemId));
+      try {
+        await ctx.ingest.getPipeline().cleanup(String(data.ingestItemId));
+      } catch (error) {
+        process.send?.({
+          event: "pipeline-error",
+          id: executionScope.getStore()!.runId,
+          message: error instanceof Error ? error.message : "cleanup failed",
+        });
+        throw error;
+      }
     });
   }
   await jobs.execution.register(task, async (data, signal) => {

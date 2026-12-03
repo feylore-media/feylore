@@ -24,6 +24,7 @@ import {
   ArchiveSafetyError,
   type ArchiveEntry,
   verifyArchiveEntries,
+  inspectArchive,
 } from "./archive.js";
 import {
   inspectPublication,
@@ -55,6 +56,8 @@ import {
 import { inspectAudio } from "./processors/audio-input.js";
 import { groupBinding, type GroupBinding } from "./group-service.js";
 import { inspectCompanion } from "./processors/companion.js";
+import { IngestionTransportService } from "./transport.js";
+import { ForbiddenError } from "../../../shared/errors.js";
 import { matchMusicIdentity, publishMusicTrack } from "../music/ingestion.js";
 import {
   generateUniqueAlbumId,
@@ -126,6 +129,20 @@ export class IngestPipelineService {
     const locks: pg.PoolClient[] = [];
     try {
       await this.run(id, locks);
+    } catch (error) {
+      if (!(error instanceof ForbiddenError)) throw error;
+      await this.items.update(id, {
+        terminalState: "needs_attention",
+        error: "Intake authorization requires review",
+      });
+      await this.db.$client.query(
+        "UPDATE ingest_items SET execution_state='settled' WHERE id=$1",
+        [id],
+      );
+      await this.db.$client.query(
+        "UPDATE ingestion_groups SET state='needs-review',updated_at=now() WHERE id IN (SELECT group_id FROM ingestion_group_members WHERE item_id=$1)",
+        [id],
+      );
     } finally {
       // Destroy the session even after a fencing rejection; returning a locked
       // session to the pool would retain its advisory locks.
@@ -168,7 +185,10 @@ export class IngestPipelineService {
     const committed = (await state.recover(id)).publication;
     if (committed && committed.state === "indexed") {
       const persisted = await state.recover(id);
-      if (!persisted.transfer) {
+      if (
+        !persisted.transfer ||
+        persisted.transfer.evidence?.duplicateDestination
+      ) {
         const artifact = persisted.artifacts.find(
           (a) => a.id === committed.artifact_id,
         );
@@ -281,7 +301,7 @@ export class IngestPipelineService {
       observed = await verify.verifySource(source, item.sourcePath);
     }
     if (
-      item.sourceKind === "filesystem" &&
+      item.sourceKind !== "upload" &&
       item.sourceChecksum &&
       observed.checksum !== item.sourceChecksum
     ) {
@@ -392,7 +412,7 @@ export class IngestPipelineService {
                 row.checkpoint?.inputHash === inputHash,
             );
       if (cached) {
-        if (stage === "storage") {
+        if (stage === "storage" && values.validation?.format !== "transport") {
           const stored = cached.checkpoint.result;
           const destination = this.files
             .getStorageService()
@@ -412,22 +432,24 @@ export class IngestPipelineService {
       }
       const implementation =
         stage === "extraction"
-          ? values.validation?.format === "companion"
-            ? "feylore.companion.metadata"
-            : values.validation?.format === "fb2"
-              ? "feylore.books.fb2"
-              : values.validation?.module === "music"
-                ? "feylore.music.tags"
-                : values.validation?.module === "audiobooks"
-                  ? "feylore.audio.tags"
-                  : values.validation?.format === "epub"
-                    ? "feylore.epub.opf"
-                    : (
-                          values.validation?.entries as
-                            ArchiveEntry[] | undefined
-                        )?.some((e) => /^ComicInfo\.xml$/i.test(e.name))
-                      ? "feylore.comics.comicinfo"
-                      : "feylore.publication.filename"
+          ? values.validation?.format === "transport"
+            ? "feylore.transport.zip"
+            : values.validation?.format === "companion"
+              ? "feylore.companion.metadata"
+              : values.validation?.format === "fb2"
+                ? "feylore.books.fb2"
+                : values.validation?.module === "music"
+                  ? "feylore.music.tags"
+                  : values.validation?.module === "audiobooks"
+                    ? "feylore.audio.tags"
+                    : values.validation?.format === "epub"
+                      ? "feylore.epub.opf"
+                      : (
+                            values.validation?.entries as
+                              ArchiveEntry[] | undefined
+                          )?.some((e) => /^ComicInfo\.xml$/i.test(e.name))
+                        ? "feylore.comics.comicinfo"
+                        : "feylore.publication.filename"
           : stage === "organization"
             ? "feylore.naming.templates"
             : "feylore.core";
@@ -462,16 +484,27 @@ export class IngestPipelineService {
         const duplicateSkip =
           values.identification?.decision === "exact" &&
           ["organization", "storage"].includes(stage);
+        const transportSkip =
+          values.validation?.format === "transport" &&
+          ["identification", "organization", "storage"].includes(stage);
         await state.checkpoint(
           attempt,
-          stage === "conversion" || stage === "enhancement" || duplicateSkip
+          stage === "conversion" ||
+            stage === "enhancement" ||
+            duplicateSkip ||
+            transportSkip
             ? "skipped"
             : "completed",
           checkpoint,
-          stage === "conversion" || stage === "enhancement" || duplicateSkip
-            ? duplicateSkip
-              ? "verified_duplicate"
-              : "policy_disabled"
+          stage === "conversion" ||
+            stage === "enhancement" ||
+            duplicateSkip ||
+            transportSkip
+            ? transportSkip
+              ? "transport_delegated"
+              : duplicateSkip
+                ? "verified_duplicate"
+                : "policy_disabled"
             : undefined,
         );
         values[stage] = result;
@@ -493,7 +526,7 @@ export class IngestPipelineService {
               : "stage_failed",
         );
         if (review || error instanceof ArchiveSafetyError) {
-          if (group && review)
+          if (group)
             await this.db.$client.query(
               "UPDATE ingestion_groups SET state='needs-review',updated_at=now() WHERE id=$1",
               [group.id],
@@ -531,6 +564,14 @@ export class IngestPipelineService {
     const source = this.files
       .getStorageService()
       .getAdapter(item.sourceStorageLocationId);
+    if (
+      values.validation?.format === "transport" &&
+      ["identification", "organization", "storage"].includes(stage)
+    )
+      return {
+        reason: "transport_delegated",
+        childArtifactIds: values.extraction?.artifactIds,
+      };
     switch (stage) {
       case "discovery":
         return {
@@ -567,10 +608,25 @@ export class IngestPipelineService {
               workType: group.module === "music" ? "album" : "audiobook",
               ...observed,
             };
-          if (candidate.role === "transport")
-            throw new PublicationCapabilityUnavailableError(
-              "Transport archive processing unavailable",
-            );
+          if (candidate.role === "transport") {
+            if (item.sourceKind === "derived")
+              throw new ArchiveSafetyError("Nested transport forbidden");
+            if (candidate.id !== "zip")
+              throw new PublicationCapabilityUnavailableError(
+                `${candidate.id.toUpperCase()} transport reader unavailable`,
+              );
+            return {
+              format: "transport",
+              extension: "zip",
+              module: targetModule,
+              entries: await inspectArchive(
+                await source.resolve(item.sourcePath),
+                this.config,
+                { publicationMembers: true },
+              ),
+              ...observed,
+            };
+          }
           throw new ClassificationReviewError(
             "Associated input requires an authorized group",
             "companion_requires_group",
@@ -645,6 +701,69 @@ export class IngestPipelineService {
         };
       }
       case "extraction": {
+        if (values.validation!.format === "transport") {
+          const results = await this.capabilities.execute(
+            {
+              module: String(values.validation!.module),
+              format: "zip",
+              operation: "transport-entries",
+              primary: "feylore.transport.zip",
+              before: [],
+              after: [],
+            },
+            {
+              file: await source.resolve(item.sourcePath),
+              limits: {
+                INGEST_ARCHIVE_MAX_BYTES: this.config.INGEST_ARCHIVE_MAX_BYTES,
+                INGEST_ARCHIVE_MAX_ENTRIES:
+                  this.config.INGEST_ARCHIVE_MAX_ENTRIES,
+                INGEST_ARCHIVE_MAX_DEPTH: this.config.INGEST_ARCHIVE_MAX_DEPTH,
+                INGEST_ARCHIVE_MAX_EXPANDED_BYTES:
+                  this.config.INGEST_ARCHIVE_MAX_EXPANDED_BYTES,
+                INGEST_TEMP_MAX_BYTES: this.config.INGEST_TEMP_MAX_BYTES,
+              },
+            },
+            signal,
+          );
+          const entries = (results.at(-1)!.value as { entries: ArchiveEntry[] })
+            .entries;
+          if (
+            checkpointKey(entries) !== checkpointKey(values.validation!.entries)
+          )
+            throw new ArchiveSafetyError("Transport directory changed");
+          const library = (await this.db.query.libraries.findFirst({
+            where: eq(schema.libraries.id, item.targetLibraryId!),
+          }))!;
+          const staging = this.files
+            .getStorageService()
+            .getAdapter(library.storageLocationId!);
+          if (staging.kind !== "managed")
+            throw new Error("Managed transport staging required");
+          const extracted = await new IngestArchiveService(
+            this.db,
+            this.config,
+          ).extract(
+            id,
+            await source.resolve(item.sourcePath),
+            staging,
+            library.storageLocationId!,
+            entries,
+            false,
+          );
+          const plan = await new IngestionTransportService(this.db).prepare(
+            id,
+            extracted.artifactDirectory,
+            staging,
+            libraryFormatModule(library)!,
+          );
+          return {
+            title: item.originalFilename,
+            authors: [],
+            subjects: [],
+            provenance: "transport.zip",
+            ...plan,
+          };
+        }
         if (values.validation!.format === "companion") {
           const group = await groupBinding(this.db.$client, id);
           const result = await this.capabilities.execute(
@@ -1324,8 +1443,29 @@ export class IngestPipelineService {
         return { artifactId, ...values.organization, ...observed };
       }
       case "publication": {
+        if (values.validation!.format === "transport") {
+          const previous = (
+            await this.db.$client.query(
+              "SELECT checkpoint FROM ingestion_stage_attempts WHERE item_id=$1 AND stage='storage' AND outcome='skipped' ORDER BY started_at DESC LIMIT 1",
+              [id],
+            )
+          ).rows[0].checkpoint;
+          return new IngestionTransportService(this.db).publish(
+            id,
+            values.extraction as unknown as Parameters<
+              IngestionTransportService["publish"]
+            >[1],
+            {
+              fingerprint: previous.fingerprint,
+              inputHash: checkpointKey({
+                inputHash: previous.inputHash,
+                result: previous.result,
+              }),
+            },
+          );
+        }
         const group = await groupBinding(this.db.$client, id);
-        if (group?.definition.publication === "coordinated" && !group.work_id)
+        if (group?.definition.publication === "coordinated")
           return this.publishCoordinated(group, id, values);
 
         if (item.policySnapshot?.authorization) await this.authorizeItem(id);
@@ -1385,7 +1525,26 @@ export class IngestPipelineService {
       client = await this.db.$client.connect();
     try {
       await client.query("BEGIN");
+      const cohort = rows
+        .filter((r) => r.role === "content")
+        .map((r) => r.source_checksum)
+        .sort();
+      await client.query(
+        "SELECT pg_advisory_xact_lock(hashtextextended($1,0))",
+        [
+          "ingestion-cohort:" +
+            group.owner_id +
+            ":" +
+            group.module +
+            ":" +
+            checkpointKey(cohort),
+        ],
+      );
       const results = new Map<string, Record<string, unknown>>();
+      const prepared = new Map<
+        string,
+        Record<string, Record<string, unknown>>
+      >();
       for (const row of ready) {
         if (
           row.submitted_by_user_id !== group.owner_id ||
@@ -1426,6 +1585,82 @@ export class IngestPipelineService {
             "Coordinated member checkpoint inputs changed",
           );
         if (!stored) throw new Error("Group storage checkpoint missing");
+        if (!group.work_id && row.role === "content") {
+          const evidence = {
+            ...values.metadata,
+            title: group.title,
+            album: group.module === "music" ? group.title : undefined,
+            authors: group.definition.artists.length
+              ? group.definition.artists
+              : values.metadata!.authors,
+          } as unknown as IdentityEvidence;
+          const match =
+            group.module === "music"
+              ? await matchMusicIdentity(
+                  { $client: client },
+                  group.owner_id,
+                  evidence as unknown as Record<string, unknown>,
+                  String(observed.checksum),
+                  row.policy_snapshot.processing,
+                )
+              : await matchIdentity(
+                  { $client: client },
+                  group.owner_id,
+                  evidence,
+                  String(observed.checksum),
+                  row.policy_snapshot.processing,
+                  "audiobook",
+                );
+          await this.assertGroupReuse(group, match);
+          values.identification = { ...match };
+        }
+        prepared.set(row.id, values);
+      }
+      const anchors = [
+        ...new Map(
+          [...prepared.values()]
+            .filter((v) => v.identification!.workId)
+            .map((v) => [String(v.identification!.workId), v.identification!]),
+        ).values(),
+      ];
+      if (anchors.length > 1)
+        throw new IdentityReviewError(
+          "Conflicting coordinated group identities",
+        );
+      for (const row of ready) {
+        const values = prepared.get(row.id)!,
+          observed = values.validation!;
+        if (!group.work_id && row.role !== "content" && anchors[0]) {
+          const anchor = anchors[0],
+            policy = row.policy_snapshot.processing;
+          const duplicate = (
+            await client.query(
+              `SELECT f.id,r.id representation_id FROM files f JOIN representation_files rf ON rf.file_id=f.id AND rf.role=$3 JOIN representations r ON r.id=rf.representation_id JOIN creative_work_manifestations m ON m.id=r.manifestation_id JOIN creative_work_expressions e ON e.id=m.expression_id WHERE e.work_id=$1 AND e.work_type=$2 AND f.checksum=$4 LIMIT 1`,
+              [
+                anchor.workId,
+                anchor.workType ?? "audiobook",
+                row.role,
+                policy.identityHashing === "disabled"
+                  ? null
+                  : observed.checksum,
+              ],
+            )
+          ).rows[0];
+          if (duplicate && policy.duplicateHandling === "review")
+            throw new IdentityReviewError(
+              "Duplicate companion requires review",
+            );
+          values.identification = {
+            ...anchor,
+            decision:
+              duplicate && policy.duplicateHandling !== "keep"
+                ? "exact"
+                : "edition",
+            fileId: duplicate?.id,
+            representationId:
+              duplicate?.representation_id ?? anchor.representationId,
+          };
+        }
         const result =
           values.identification!.decision === "exact"
             ? await this.publishDuplicate(
@@ -1465,7 +1700,7 @@ export class IngestPipelineService {
           [attempt, checkpoint, execution.attemptId],
         );
         await client.query(
-          "UPDATE ingest_items SET status='completed',execution_state='settled',completed_at=now() WHERE id=$1",
+          "UPDATE ingest_items SET status='completed',execution_state='settled',progress=100,file_lifecycle='destination_verified',completed_at=now() WHERE id=$1",
           [row.id],
         );
       }
@@ -1520,6 +1755,7 @@ export class IngestPipelineService {
       representationId: string;
     },
   ) {
+    await this.queueParentCleanup(client, id);
     const group = await groupBinding(client, id);
     if (!group) return;
     if (group.work_id && group.work_id !== refs.workId)
@@ -1533,6 +1769,15 @@ export class IngestPipelineService {
         refs.manifestationId,
         refs.representationId,
       ],
+    );
+  }
+  private async queueParentCleanup(client: pg.PoolClient, id: string) {
+    await client.query(
+      `INSERT INTO job_runs(id,type,task_key,operation_key,correlation_id,resource,priority,payload)
+      SELECT gen_random_uuid(),'ingest.cleanup',p.id::text,'cleanup:'||p.id::text,p.id,'library','bulk',jsonb_build_object('ingestItemId',p.id::text)
+      FROM ingest_items p JOIN ingest_items child ON child.parent_item_id=p.id
+      WHERE child.id=$1 AND p.status='completed' AND NOT EXISTS(SELECT 1 FROM ingest_items sibling WHERE sibling.parent_item_id=p.id AND sibling.publication_state<>'published') ON CONFLICT DO NOTHING`,
+      [id],
     );
   }
   private groupInput(group: GroupBinding) {
@@ -1551,6 +1796,25 @@ export class IngestPipelineService {
 
   private async authorizeItem(id: string) {
     const item = (await this.items.getById(id))!;
+    if (item.sourceKind === "derived") {
+      const client = await this.db.$client.connect();
+      try {
+        await client.query("BEGIN");
+        await lockIntakeAuthorization(client, id);
+        await client.query("COMMIT");
+      } catch (error) {
+        await client.query("ROLLBACK");
+        throw error;
+      } finally {
+        client.release();
+      }
+    } else if (
+      item.policySnapshot?.authorization &&
+      (item.policySnapshot.authorization as { rootId?: string }).rootId &&
+      (item.policySnapshot.authorization as { rootId?: string }).rootId !==
+        item.sourceIngestRootId
+    )
+      throw new ForbiddenError("Watched intake authorization revoked");
     const library = await authorizeIntake(
       this.db,
       item.submittedByUserId,
@@ -1565,12 +1829,12 @@ export class IngestPipelineService {
             ? "music"
             : "book")
     )
-      throw new Error("Destination module changed");
+      throw new ForbiddenError("Destination module changed");
     if (
       item.policySnapshot?.eligibilityModule &&
       libraryFormatModule(library) !== item.policySnapshot.eligibilityModule
     )
-      throw new Error("Destination module changed");
+      throw new ForbiddenError("Destination module changed");
     if (item.sourceIngestRootId) {
       const root = await this.db.query.ingestRoots.findFirst({
         where: eq(schema.ingestRoots.id, item.sourceIngestRootId),
@@ -1581,7 +1845,7 @@ export class IngestPipelineService {
         root.defaultLibraryId !== library.id ||
         root.storageLocationId !== item.sourceStorageLocationId
       )
-        throw new Error("Watched intake authorization revoked");
+        throw new ForbiddenError("Watched intake authorization revoked");
     }
   }
 
@@ -1640,13 +1904,19 @@ export class IngestPipelineService {
           ],
         )
       ).rows[0].id;
-      await client.query(
-        "INSERT INTO ingestion_publication_intents(item_id,artifact_id,state,work_type,work_id) VALUES($1,$2,'indexed',$4,$3) ON CONFLICT(item_id) DO NOTHING",
+      const intent = await client.query(
+        "INSERT INTO ingestion_publication_intents(item_id,artifact_id,state,work_type,work_id) VALUES($1,$2,'indexed',$4,$3) ON CONFLICT(item_id) DO UPDATE SET artifact_id=excluded.artifact_id,state='indexed',work_type=excluded.work_type,work_id=excluded.work_id WHERE ingestion_publication_intents.state='pending' OR (ingestion_publication_intents.state='indexed' AND ingestion_publication_intents.work_type=excluded.work_type AND ingestion_publication_intents.work_id=excluded.work_id) RETURNING item_id",
         [id, artifact, match.workId, workType],
       );
+      if (!intent.rowCount)
+        throw new IdentityReviewError("Conflicting durable publication intent");
       await client.query(
         "UPDATE ingest_items SET work_type=$5,work_id=$2,file_id=$3,publication_state='published',duplicate_of_work_type=$5,duplicate_of_work_id=$2,destination_relative_path=$4 WHERE id=$1",
         [id, match.workId, match.fileId, file.relative_path, workType],
+      );
+      await client.query(
+        "UPDATE ingestion_transfer_intents SET evidence=evidence||'{\"duplicateDestination\":true}'::jsonb WHERE item_id=$1",
+        [id],
       );
       await client.query(
         "INSERT INTO job_runs(id,type,task_key,operation_key,correlation_id,resource,priority,payload) VALUES($1,'ingest.cleanup',$2::text,$3,$2::uuid,'library','bulk',$4) ON CONFLICT DO NOTHING",
@@ -1673,9 +1943,122 @@ export class IngestPipelineService {
       throw new Error("Cleanup requires shared execution ownership");
     const item = await this.items.getById(id);
     if (!item) throw new Error("Cleanup item missing");
-    await new IngestArchiveService(this.db, this.config).cleanup(id);
-    if (!(await new IngestionStateService(this.db).recover(id)).transfer)
+    const children = (
+      await this.db.$client.query(
+        "SELECT id,file_id,publication_state FROM ingest_items WHERE parent_item_id=$1 ORDER BY id LIMIT 129",
+        [id],
+      )
+    ).rows;
+    if (children.length) {
+      if (
+        children.length > 128 ||
+        children.some((c) => c.publication_state !== "published")
+      )
+        throw new Error("Transport cleanup requires completed publication");
+      await this.authorizeItem(id);
+      await this.files.loadStorageLocations();
+      const source = this.files
+        .getStorageService()
+        .getAdapter(item.sourceStorageLocationId);
+      await new IngestFileLifecycle().verifySource(
+        source,
+        item.sourcePath,
+        item.sourceSize!,
+        item.sourceChecksum!,
+      );
+      for (const child of children) {
+        const file = (
+          await this.db.$client.query(
+            "SELECT f.*,s.root_path,s.kind,s.name FROM files f JOIN storage_locations s ON s.id=f.storage_location_id WHERE f.id=$1",
+            [child.file_id],
+          )
+        ).rows[0];
+        if (!file) throw new Error("Transport child publication missing");
+        const adapter = new StorageAdapter({
+          id: file.storage_location_id,
+          name: file.name,
+          kind: file.kind,
+          rootPath: file.root_path,
+        });
+        await new IngestFileLifecycle().verifySource(
+          adapter,
+          file.relative_path,
+          Number(file.size),
+          file.checksum,
+        );
+      }
+      await new IngestArchiveService(this.db, this.config).cleanup(id);
       return;
+    }
+    await new IngestArchiveService(this.db, this.config).cleanup(id);
+    const recovered = await new IngestionStateService(this.db).recover(id);
+    if (!recovered.transfer) return;
+    if (recovered.transfer.evidence?.duplicateDestination) {
+      await this.withTransfer(
+        id,
+        async (client, transfer, _source, destination) => {
+          const existing = (
+            await client.query(
+              `SELECT f.*,s.name,s.kind,s.root_path FROM ingest_items i JOIN ingestion_publication_intents p ON p.item_id=i.id AND p.state='indexed' JOIN files f ON f.id=i.file_id JOIN storage_locations s ON s.id=f.storage_location_id JOIN representation_files rf ON rf.file_id=f.id JOIN representations r ON r.id=rf.representation_id JOIN creative_work_manifestations m ON m.id=r.manifestation_id JOIN creative_work_expressions e ON e.id=m.expression_id AND e.work_id=p.work_id AND e.work_type=p.work_type JOIN library_memberships lm ON lm.target_type=e.work_type AND lm.target_id=e.work_id AND lm.user_id=i.submitted_by_user_id WHERE i.id=$1 FOR SHARE OF i,p,f,s,rf,r,m,e,lm`,
+              [id],
+            )
+          ).rows[0];
+          if (!existing)
+            throw new Error("Duplicate canonical registration changed");
+          await new IngestFileLifecycle().verifySource(
+            new StorageAdapter({
+              id: existing.storage_location_id,
+              name: existing.name,
+              kind: existing.kind,
+              rootPath: existing.root_path,
+            }),
+            existing.relative_path,
+            transfer.evidence.size,
+            transfer.evidence.checksum,
+          );
+          for (const relative of [
+            transfer.destination_path,
+            transfer.temporary_path,
+          ]) {
+            if (!(await destination.exists(relative))) continue;
+            if (
+              (
+                await client.query(
+                  "SELECT 1 FROM files WHERE storage_location_id=$1 AND relative_path=$2 LIMIT 1",
+                  [transfer.destination_storage_id, relative],
+                )
+              ).rowCount
+            )
+              throw new Error("Duplicate transfer is still registered");
+            if (
+              !this.sameIdentity(
+                await this.identity(destination, relative),
+                transfer.evidence.temporaryIdentity,
+              )
+            )
+              throw new Error("Duplicate transfer ownership changed");
+            await new IngestFileLifecycle().verifySource(
+              destination,
+              relative,
+              transfer.evidence.size,
+              transfer.evidence.checksum,
+            );
+            await client.query("SELECT id FROM ingest_items WHERE id=$1", [id]);
+            executionScope.getStore()!.controller.signal.throwIfAborted();
+            await destination.delete(relative);
+          }
+          await client.query(
+            "UPDATE ingestion_artifacts SET lifecycle='retired' WHERE item_id=$1 AND (artifact_key IN ('destination','transfer-temporary') OR artifact_key=$2)",
+            [id, "reservation:" + transfer.temporary_path],
+          );
+          await client.query(
+            "UPDATE ingestion_transfer_intents SET state='settled',cleanup_state='completed',retirement_state='retained',cleanup_reason=NULL WHERE item_id=$1",
+            [id],
+          );
+        },
+      );
+      return;
+    }
     const deleteSource =
       item.policySnapshot?.retainOriginal === false &&
       item.policySnapshot.retirement === "delete-after-publication";
@@ -1976,7 +2359,7 @@ export class IngestPipelineService {
   private async completeItem(id: string) {
     await this.db.$client.query(
       `UPDATE ingest_items SET status='completed',execution_state='settled',progress=100,completed_at=now(),
-      file_lifecycle=CASE WHEN file_lifecycle='source_retired' THEN file_lifecycle
+      file_lifecycle=CASE WHEN file_lifecycle='source_retired' OR work_id IS NULL THEN file_lifecycle
         ELSE 'destination_verified' END WHERE id=$1`,
       [id],
     );

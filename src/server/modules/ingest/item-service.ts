@@ -311,7 +311,7 @@ export class IngestItemService {
     if (!existing) return null;
     if (
       !existing.terminalState ||
-      !["failed", "needs_attention"].includes(existing.terminalState)
+      !["failed", "needs_attention", "unsupported"].includes(existing.terminalState)
     ) {
       return null;
     }
@@ -334,6 +334,7 @@ export class IngestItemService {
         fileLifecycle: "discovered",
         dispatchKey: generateId(),
         retryCount: existing.retryCount + 1,
+        executionState: "queued",
         stageLog,
         completedAt: null,
         updatedAt: new Date(),

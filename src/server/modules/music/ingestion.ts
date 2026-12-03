@@ -1,4 +1,5 @@
 import { randomUUID } from "node:crypto";
+import type pg from "pg";
 import { eq, sql } from "drizzle-orm";
 import type { Database } from "../../db/client.js";
 import * as schema from "../../db/schema.js";
@@ -13,7 +14,7 @@ import { PostgresSearchIndex } from "../search/index.js";
 const norm = (s: string) =>
   s.normalize("NFKC").trim().toLowerCase().replace(/\s+/g, " ");
 export async function matchMusicIdentity(
-  db: Database,
+  db: Pick<Database, "$client"> | { $client: pg.PoolClient },
   owner: string | null,
   evidence: Record<string, unknown>,
   checksum: string,

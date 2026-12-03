@@ -48,6 +48,14 @@ export async function registerIngestRoutes(
     const { id } = z.object({ id: z.string().uuid() }).parse(request.params);
     return { data: await new IngestionGroupService(ctx.db).read(id, user.id) };
   });
+  app.post("/api/v1/ingest/groups/:id/retry", async (request) => {
+    const user = requireAuth(request);
+    ctx.authz.require(user, PERMISSIONS.INGEST_RETRY);
+    const { id } = z.object({ id: z.string().uuid() }).parse(request.params);
+    const group = await new IngestionGroupService(ctx.db).retry(id, user.id);
+    await ctx.jobs.execution.replenishIngestion();
+    return { data: group };
+  });
   app.get("/api/v1/ingest/batches/:id", async (request) => {
     const user = requireAuth(request);
     ctx.authz.require(user, PERMISSIONS.INGEST_READ);

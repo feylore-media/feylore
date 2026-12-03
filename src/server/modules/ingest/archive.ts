@@ -19,6 +19,14 @@ export interface ArchiveEntry {
   method: number;
 }
 export class ArchiveSafetyError extends Error {}
+export type ArchiveLimits = Pick<
+  AppConfig,
+  | "INGEST_ARCHIVE_MAX_BYTES"
+  | "INGEST_ARCHIVE_MAX_ENTRIES"
+  | "INGEST_ARCHIVE_MAX_DEPTH"
+  | "INGEST_ARCHIVE_MAX_EXPANDED_BYTES"
+  | "INGEST_TEMP_MAX_BYTES"
+>;
 const unsafe = (message: string): never => {
   throw new ArchiveSafetyError(message);
 };
@@ -27,7 +35,8 @@ const unsafe = (message: string): never => {
 // ZIP64, encryption, links and nested containers are deliberately unsupported.
 export async function inspectArchive(
   file: string,
-  config: AppConfig,
+  config: ArchiveLimits,
+  options: { publicationMembers?: boolean } = {},
 ): Promise<ArchiveEntry[]> {
   const handle = await fs.open(file, "r");
   try {
@@ -127,7 +136,10 @@ export async function inspectArchive(
       const kind = mode & 0xf000;
       if (kind && kind !== 0x8000 && kind !== 0x4000)
         unsafe("Unsafe archive link");
-      if (/\.(zip|epub|cbz|rar|7z|tar|gz|bz2|xz)$/i.test(name))
+      if (
+        /\.(zip|epub|cbz|rar|7z|tar|gz|bz2|xz)$/i.test(name) &&
+        !(options.publicationMembers && /\.(epub|cbz)$/i.test(name))
+      )
         unsafe("Nested archives are not permitted");
       total += size;
       if (
@@ -260,6 +272,16 @@ export class IngestArchiveService {
     private readonly config: AppConfig,
   ) {}
   async cleanup(itemId: string) {
+    // Unpublished derived sources survive failure, pause and cancellation.
+    if (
+      (
+        await this.db.$client.query(
+          "SELECT 1 FROM ingest_items WHERE parent_item_id=$1 AND publication_state<>'published' LIMIT 1",
+          [itemId],
+        )
+      ).rowCount
+    )
+      return;
     const rows = await this.db.$client.query(
       "SELECT * FROM ingestion_artifacts WHERE item_id=$1 AND artifact_key LIKE 'extract:%' AND lifecycle <> 'retired' ORDER BY length(relative_path) DESC",
       [itemId],
@@ -325,6 +347,7 @@ export class IngestArchiveService {
     staging: StorageAdapter,
     storageId: string,
     entries: ArchiveEntry[],
+    publication = true,
   ) {
     const execution = executionScope.getStore();
     if (!execution) throw new Error("Extraction requires execution ownership");
@@ -473,13 +496,15 @@ export class IngestArchiveService {
         }
         await handle.sync();
         await this.db.$client.query(
-          "UPDATE ingestion_artifacts SET lifecycle='verified',checksum=$2 WHERE id=$1",
-          [id, hash.digest("hex")],
+          "UPDATE ingestion_artifacts SET lifecycle='verified',checksum=$2,size=$3 WHERE id=$1",
+          [id, hash.digest("hex"), entry.size],
         );
       } finally {
         await handle.close();
       }
     }
+    if (!publication)
+      return { xml: "", directory: "", artifactDirectory: directory };
     const containerEntry = entries.find(
       (e) => e.name === "META-INF/container.xml",
     );

@@ -49,6 +49,7 @@ Container recognition, validation, metadata extraction, managed ingestion, playb
 | Movies, TV, local Podcasts | Approved candidates; durable module publication remains unfinished |
 | TTRPG | Explicit library context restricts publications to PDF/EPUB; resource metadata and associated-asset publication remain unfinished |
 | Associated files | Explicit authorized Audio/Music groups accept artwork, metadata, CUE and playlist members without independent Works; other unassociated inputs enter review |
-| Standalone transport archives | Processor unavailable; original retained |
+| ZIP transport | Bounded owned extraction, explicit Audio/Music declarations, ordinary durable child items and independent cleanup; original retained; at most 128 eligible children |
+| RAR, 7Z transport | Reader unavailable in this environment; explicit blocked capability outcome and original retention |
 
 Conversion and enhancement remain unavailable in this path and record policy skips. Reader/player capabilities require separate validation. Source retention remains the default. See [implementation evidence and remaining requirements](INGESTION-CROSS-MODULE.md).

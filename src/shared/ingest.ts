@@ -34,7 +34,7 @@ export const INGEST_FILE_LIFECYCLES = [
 
 export type IngestFileLifecycle = (typeof INGEST_FILE_LIFECYCLES)[number];
 
-export const INGEST_SOURCE_KINDS = ["filesystem", "upload"] as const;
+export const INGEST_SOURCE_KINDS = ["filesystem", "upload", "derived"] as const;
 export type IngestSourceKind = (typeof INGEST_SOURCE_KINDS)[number];
 
 export const ORGANIZATION_POLICY_MODES = ["in_place", "managed"] as const;

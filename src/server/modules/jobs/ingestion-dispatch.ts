@@ -63,7 +63,7 @@ export async function reconcileIngestionControls(
   await client.query(`UPDATE ingest_items SET status='completed',terminal_state='needs_attention',execution_state='settled',
  error='batch_cancelled',completed_at=now() WHERE id IN (
  SELECT i.id FROM ingest_items i JOIN ingestion_batches b ON b.id=i.batch_id WHERE b.control_state='cancelled'
- AND i.publication_state <> 'published' AND i.status='queued'
+ AND i.publication_state <> 'published' AND (i.status='queued' OR i.execution_state='waiting')
  AND NOT EXISTS(SELECT 1 FROM job_runs j WHERE j.type='ingest.process' AND j.correlation_id=i.id AND j.status='running')
  ORDER BY i.id LIMIT 100)`);
 }
