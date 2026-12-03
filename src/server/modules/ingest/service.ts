@@ -9,7 +9,6 @@ import type { Database } from "../../db/client.js";
 import * as schema from "../../db/schema.js";
 import type { AppConfig } from "../../config.js";
 import type { JobService } from "../jobs/service.js";
-import { JOB_TYPES } from "../jobs/types.js";
 import { generateId } from "../../security/crypto.js";
 import { NotFoundError, ValidationError } from "../../../shared/errors.js";
 import { authorizeIntake } from "./intake-authorization.js";
@@ -182,7 +181,7 @@ export class IngestService {
       !processing.originalRetention.enabled;
     await new IngestionStateService(this.db).assignIntake(
       item.id,
-      uploadBatch ?? item.id,
+      item.batchId ?? uploadBatch ?? item.id,
       item.submittedByUserId,
       {
         version: 1,
@@ -200,14 +199,11 @@ export class IngestService {
         },
       },
     );
-    await this.jobs.enqueue(
-      JOB_TYPES.INGEST_PROCESS,
-      { ingestItemId },
-      {
-        operationKey: item.dispatchKey,
-        correlationId: ingestItemId,
-      },
-    );
+    if (!uploadBatch)
+      await new IngestionStateService(this.db).closeBatch(
+        item.batchId ?? item.id,
+      );
+    await this.jobs.execution.replenishIngestion();
   }
 
   async listRoots() {

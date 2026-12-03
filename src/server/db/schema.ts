@@ -498,8 +498,9 @@ export const ingestionBatches = pgTable("ingestion_batches", {
   id: uuid("id").primaryKey(),
   ownerId: uuid("owner_id").references(() => users.id),
   discoveryClosed: boolean("discovery_closed").notNull().default(false),
+  controlState: text("control_state").notNull().default('active'),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
-});
+},t=>[check('ingestion_batches_control_state_check',sql`${t.controlState} IN ('active','paused','cancelled')`),index('ingestion_batch_control').on(t.controlState,t.id)]);
 
 export const ingestItems = pgTable(
   "ingest_items",
@@ -564,6 +565,7 @@ export const ingestItems = pgTable(
   },
   (t) => [
     index("ingestion_batch_items").on(t.batchId, t.createdAt, t.id),
+    index('ingestion_dispatch_pending').on(t.createdAt,t.id).where(sql`${t.status}='queued' AND ${t.terminalState} IS NULL AND ${t.policySnapshot} IS NOT NULL`),
     index("ingestion_retry_ready").on(t.retryEligibleAt).where(sql`${t.executionState}='waiting'`),
     check("ingest_items_execution_state_check", sql`${t.executionState} IN ('queued','running','waiting','settled')`),
     check("ingest_items_publication_state_check", sql`${t.publicationState} IN ('unpublished','pending','published')`),
@@ -811,6 +813,7 @@ export const jobRuns = pgTable(
       t.taskKey,
       t.createdAt,
     ),
+    index('job_ingestion_window').on(t.status,t.correlationId).where(sql`${t.type}='ingest.process' AND ${t.status} IN ('queued','running')`),
   ],
 );
 

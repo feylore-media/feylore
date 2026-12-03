@@ -49,3 +49,6 @@ tests/fixtures/*
 !tests/theme-persistence.test.ts
 tests/visual-baseline/
 seed_media/
+synthetic-workloads/
+benchmark-results/
+!tests/ingestion-workload.test.ts

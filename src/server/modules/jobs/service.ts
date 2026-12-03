@@ -63,9 +63,10 @@ export class JobService {
     connectionString: string,
     registry: TaskRegistry = builtInTasks(),
     historyDays = 30,
+    ingestionWindow=32,
   ) {
     this.boss = new PgBoss(connectionString);
-    this.execution = new JobExecution(db.$client, this.boss, registry, historyDays);
+    this.execution = new JobExecution(db.$client, this.boss, registry, historyDays,ingestionWindow);
   }
 
   private async ensureProducerReady() {

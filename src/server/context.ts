@@ -245,7 +245,7 @@ export function createContext(config: AppConfig, db: Database): AppContext {
   const processing = new ProcessingPolicyService(db, systemSettings);
   const ingestionCapabilities = createBundledCapabilities();
   const processingPolicyResolver = new ProcessingPolicyResolver(processing, ingestionCapabilities);
-  const jobs = new JobService(db, config.DATABASE_URL, undefined, config.JOB_ATTEMPT_RETENTION_DAYS);
+  const jobs = new JobService(db, config.DATABASE_URL, undefined, config.JOB_ATTEMPT_RETENTION_DAYS,config.INGEST_DISPATCH_WINDOW);
   const search = new PostgresSearchIndex(db);
   const downloads = new DownloadService(db);
   const profiles = new ProfileService(db, files);

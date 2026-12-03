@@ -1,0 +1,352 @@
+{
+  "date": "2026-12-02",
+  "cpu": "Intel Core Ultra 7 265KF",
+  "notes": [
+    "Local Windows filesystem, shared development host; some full-suite validation ran concurrently.",
+    "Wall time includes pause, forced termination, lease recovery, cleanup and manifest verification.",
+    "Ingestion registration is pre-staged in bounded individual writes; transport/stability delay is excluded.",
+    "RSS excludes PostgreSQL. Queue sampling is 250 ms; filesystem temporary bytes sampled about every 2 s."
+  ],
+  "reports": [
+    {
+      "version": 1,
+      "workload": {
+        "count": 10,
+        "seed": 42,
+        "minBytes": 4096,
+        "maxBytes": 65536,
+        "maxChapters": 8,
+        "depth": 2,
+        "fanout": 10
+      },
+      "environment": {
+        "platform": "win32",
+        "arch": "x64",
+        "node": "v26.12.1",
+        "postgres": "16.16",
+        "cpus": 20,
+        "totalMemory": 33931431936,
+        "freeMemory": 6581575680,
+        "workers": 2
+      },
+      "registrationMs": 5815,
+      "elapsedMs": 25528,
+      "itemsPerSecond": 0.391726731432153,
+      "publishedPerSecond": 0.27420871200250707,
+      "firstPublicationMs": 1941,
+      "maxWorkerRss": 214450176,
+      "maxWorkerHeap": 98560960,
+      "maxTotalWorkerRss": 426102784,
+      "maxParentRss": 227786752,
+      "maxActiveQueue": 2,
+      "maxPhysicalQueue": 2,
+      "maxTemporaryFileBytes": 95748,
+      "maxIngestionWindow": 9,
+      "maxTemporaryReservedBytes": 132999,
+      "databaseGrowthBytes": 2539520,
+      "summary": {
+        "total": 10,
+        "settled": 10,
+        "published": 7,
+        "attention": 3
+      },
+      "canonical": 5,
+      "membership": 5,
+      "verified": 10,
+      "paused": true,
+      "resumed": true,
+      "interactiveMs": 706,
+      "terminationRequested": true,
+      "workerKilled": true,
+      "recoveryMs": 15733,
+      "stages": [
+        {
+          "stage": "conversion",
+          "attempts": 7,
+          "mean_ms": "2.64",
+          "p95_ms": "2.96"
+        },
+        {
+          "stage": "discovery",
+          "attempts": 10,
+          "mean_ms": "3.61",
+          "p95_ms": "6.30"
+        },
+        {
+          "stage": "enhancement",
+          "attempts": 7,
+          "mean_ms": "2.62",
+          "p95_ms": "2.84"
+        },
+        {
+          "stage": "extraction",
+          "attempts": 9,
+          "mean_ms": "2107.17",
+          "p95_ms": "10862.12"
+        },
+        {
+          "stage": "identification",
+          "attempts": 8,
+          "mean_ms": "23.98",
+          "p95_ms": "28.22"
+        },
+        {
+          "stage": "metadata",
+          "attempts": 7,
+          "mean_ms": "2.67",
+          "p95_ms": "3.07"
+        },
+        {
+          "stage": "organization",
+          "attempts": 7,
+          "mean_ms": "21.41",
+          "p95_ms": "27.50"
+        },
+        {
+          "stage": "publication",
+          "attempts": 7,
+          "mean_ms": "38.85",
+          "p95_ms": "51.29"
+        },
+        {
+          "stage": "storage",
+          "attempts": 7,
+          "mean_ms": "42.41",
+          "p95_ms": "53.75"
+        },
+        {
+          "stage": "validation",
+          "attempts": 10,
+          "mean_ms": "8.50",
+          "p95_ms": "11.74"
+        }
+      ]
+    },
+    {
+      "version": 1,
+      "workload": {
+        "count": 100,
+        "seed": 42,
+        "minBytes": 4096,
+        "maxBytes": 65536,
+        "maxChapters": 8,
+        "depth": 2,
+        "fanout": 10
+      },
+      "environment": {
+        "platform": "win32",
+        "arch": "x64",
+        "node": "v26.12.1",
+        "postgres": "16.16",
+        "cpus": 20,
+        "totalMemory": 33931431936,
+        "freeMemory": 10898214912,
+        "workers": 2
+      },
+      "registrationMs": 4515,
+      "elapsedMs": 44682,
+      "itemsPerSecond": 2.2380376885546753,
+      "firstPublicationMs": 1536,
+      "maxWorkerRss": 220717056,
+      "maxWorkerHeap": 99426280,
+      "maxTotalWorkerRss": 423481344,
+      "maxParentRss": 211861504,
+      "maxActiveQueue": 2,
+      "maxPhysicalQueue": 2,
+      "maxTemporaryFileBytes": 1467205,
+      "maxIngestionWindow": 32,
+      "maxTemporaryReservedBytes": 1529489,
+      "databaseGrowthBytes": 5429768,
+      "summary": {
+        "total": 100,
+        "settled": 100,
+        "published": 70,
+        "attention": 30
+      },
+      "canonical": 50,
+      "membership": 50,
+      "verified": 100,
+      "paused": true,
+      "resumed": true,
+      "interactiveMs": 654,
+      "terminationRequested": true,
+      "workerKilled": true,
+      "recoveryMs": 15330,
+      "stages": [
+        {
+          "stage": "conversion",
+          "attempts": 70,
+          "mean_ms": "1.89",
+          "p95_ms": "2.43"
+        },
+        {
+          "stage": "discovery",
+          "attempts": 100,
+          "mean_ms": "2.42",
+          "p95_ms": "4.00"
+        },
+        {
+          "stage": "enhancement",
+          "attempts": 70,
+          "mean_ms": "1.88",
+          "p95_ms": "2.64"
+        },
+        {
+          "stage": "extraction",
+          "attempts": 81,
+          "mean_ms": "263.33",
+          "p95_ms": "102.51"
+        },
+        {
+          "stage": "identification",
+          "attempts": 80,
+          "mean_ms": "15.84",
+          "p95_ms": "21.89"
+        },
+        {
+          "stage": "metadata",
+          "attempts": 70,
+          "mean_ms": "2.00",
+          "p95_ms": "2.37"
+        },
+        {
+          "stage": "organization",
+          "attempts": 70,
+          "mean_ms": "12.49",
+          "p95_ms": "20.25"
+        },
+        {
+          "stage": "publication",
+          "attempts": 70,
+          "mean_ms": "24.57",
+          "p95_ms": "33.55"
+        },
+        {
+          "stage": "storage",
+          "attempts": 70,
+          "mean_ms": "34.99",
+          "p95_ms": "45.67"
+        },
+        {
+          "stage": "validation",
+          "attempts": 100,
+          "mean_ms": "5.45",
+          "p95_ms": "7.64"
+        }
+      ]
+    },
+    {
+      "version": 1,
+      "workload": {
+        "count": 1000,
+        "seed": 42,
+        "minBytes": 4096,
+        "maxBytes": 65536,
+        "maxChapters": 8,
+        "depth": 2,
+        "fanout": 10
+      },
+      "environment": {
+        "platform": "win32",
+        "arch": "x64",
+        "node": "v26.12.1",
+        "postgres": "16.16",
+        "cpus": 20,
+        "totalMemory": 33931431936,
+        "freeMemory": 6174687232,
+        "workers": 2
+      },
+      "registrationMs": 5271,
+      "elapsedMs": 368351,
+      "itemsPerSecond": 2.71480191447831,
+      "firstPublicationMs": 1506,
+      "maxWorkerRss": 212856832,
+      "maxWorkerHeap": 91381680,
+      "maxTotalWorkerRss": 423313408,
+      "maxParentRss": 218255360,
+      "maxActiveQueue": 2,
+      "maxPhysicalQueue": 2,
+      "maxTemporaryFileBytes": 1635520,
+      "maxIngestionWindow": 32,
+      "maxTemporaryReservedBytes": 1643777,
+      "databaseGrowthBytes": 27433480,
+      "summary": {
+        "total": 1000,
+        "settled": 1000,
+        "published": 700,
+        "attention": 300
+      },
+      "canonical": 500,
+      "membership": 500,
+      "verified": 1000,
+      "paused": true,
+      "resumed": true,
+      "interactiveMs": 601,
+      "terminationRequested": true,
+      "workerKilled": true,
+      "recoveryMs": 15094,
+      "stages": [
+        {
+          "stage": "conversion",
+          "attempts": 700,
+          "mean_ms": "2.20",
+          "p95_ms": "2.82"
+        },
+        {
+          "stage": "discovery",
+          "attempts": 1001,
+          "mean_ms": "18.19",
+          "p95_ms": "4.72"
+        },
+        {
+          "stage": "enhancement",
+          "attempts": 700,
+          "mean_ms": "2.18",
+          "p95_ms": "2.88"
+        },
+        {
+          "stage": "extraction",
+          "attempts": 800,
+          "mean_ms": "88.13",
+          "p95_ms": "130.26"
+        },
+        {
+          "stage": "identification",
+          "attempts": 800,
+          "mean_ms": "18.43",
+          "p95_ms": "31.32"
+        },
+        {
+          "stage": "metadata",
+          "attempts": 700,
+          "mean_ms": "2.28",
+          "p95_ms": "2.92"
+        },
+        {
+          "stage": "organization",
+          "attempts": 700,
+          "mean_ms": "13.11",
+          "p95_ms": "23.04"
+        },
+        {
+          "stage": "publication",
+          "attempts": 700,
+          "mean_ms": "26.64",
+          "p95_ms": "38.37"
+        },
+        {
+          "stage": "storage",
+          "attempts": 700,
+          "mean_ms": "39.14",
+          "p95_ms": "55.21"
+        },
+        {
+          "stage": "validation",
+          "attempts": 1000,
+          "mean_ms": "6.19",
+          "p95_ms": "8.61"
+        }
+      ]
+    }
+  ]
+}

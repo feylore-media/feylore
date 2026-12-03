@@ -180,6 +180,14 @@ it("streams browser upload to generated staging names and enforces configured by
   const item = await settled(id);
   expect(item.status).toBe("completed");
   expect(item.sourcePath).not.toContain("browser.epub");
+  const batch = await ctx.app.inject({
+    method: "GET",
+    url: "/api/v1/ingest/batches/" + item.batchId,
+    headers: { cookie: ctx.cookie },
+  });
+  expect(batch.statusCode).toBe(200);
+  expect(batch.json().data.complete).toBe(true);
+  expect(batch.json().data.progress.published).toBe(1);
   expect(item.sourceStorageLocationId).toBe(
     await ctx.ctx.ingest.getUploadStorageLocationId(),
   );

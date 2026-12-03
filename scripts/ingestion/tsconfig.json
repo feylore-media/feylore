@@ -1,0 +1,5 @@
+{
+  "extends": "../../tsconfig.server.json",
+  "compilerOptions": { "rootDir": "../..", "noEmit": true },
+  "include": ["./*.ts", "../../tests/fixtures/epub/build-minimal-epub.ts"]
+}

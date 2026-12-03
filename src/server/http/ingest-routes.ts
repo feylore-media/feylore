@@ -15,11 +15,56 @@ import {
 } from "../modules/ingest/item-service.js";
 import { generateId } from "../security/crypto.js";
 import { NotFoundError, AppError } from "../../shared/errors.js";
+import { IngestionStateService } from "../modules/ingest/state-service.js";
 
 export async function registerIngestRoutes(
   app: FastifyInstance,
   ctx: AppContext,
 ) {
+  app.get("/api/v1/ingest/batches/:id", async (request) => {
+    const user = requireAuth(request);
+    ctx.authz.require(user, PERMISSIONS.INGEST_READ);
+    const { id } = z.object({ id: z.string().uuid() }).parse(request.params);
+    const { cursor } = z
+      .object({ cursor: z.string().uuid().optional() })
+      .parse(request.query);
+    const data = await new IngestionStateService(ctx.db).readBatch(
+      id,
+      cursor ?? null,
+    );
+    if (
+      !data.batch ||
+      (data.batch.owner_id !== user.id &&
+        !ctx.authz.can(user, PERMISSIONS.SYSTEM_SETTINGS_WRITE))
+    )
+      throw new NotFoundError("Batch not found");
+    return { data };
+  });
+  app.post("/api/v1/ingest/batches/:id/control", async (request) => {
+    const user = requireAuth(request);
+    ctx.authz.require(user, PERMISSIONS.INGEST_RETRY);
+    const { id } = z.object({ id: z.string().uuid() }).parse(request.params);
+    const { state } = z
+      .object({ state: z.enum(["active", "paused", "cancelled"]) })
+      .parse(request.body);
+    const service = new IngestionStateService(ctx.db),
+      batch = await service.readBatch(id);
+    if (
+      !batch.batch ||
+      (batch.batch.owner_id !== user.id &&
+        !ctx.authz.can(user, PERMISSIONS.SYSTEM_SETTINGS_WRITE))
+    )
+      throw new NotFoundError("Batch not found");
+    await service.controlBatch(id, state);
+    return { data: await service.readBatch(id) };
+  });
+  app.post("/api/v1/ingest/control", async (request) => {
+    const user = requireAuth(request);
+    ctx.authz.require(user, PERMISSIONS.SYSTEM_SETTINGS_WRITE);
+    const { paused } = z.object({ paused: z.boolean() }).parse(request.body);
+    await new IngestionStateService(ctx.db).pauseIngestion(paused);
+    return { data: { paused } };
+  });
   app.get("/api/v1/ingest/capabilities", async (request) => {
     const user = requireAuth(request);
     ctx.authz.require(user, PERMISSIONS.SYSTEM_SETTINGS_READ);
@@ -145,6 +190,8 @@ export async function registerIngestRoutes(
           400,
         );
       throw error;
+    } finally {
+      await new IngestionStateService(ctx.db).closeBatch(uploadId);
     }
 
     if (fileCount === 0) {

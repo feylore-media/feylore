@@ -347,6 +347,7 @@ export class IngestItemService {
   async findMissingDispatches() {
     return this.db.select({ id: schema.ingestItems.id }).from(schema.ingestItems)
       .where(and(eq(schema.ingestItems.status, "queued"), isNull(schema.ingestItems.terminalState),
+        isNull(schema.ingestItems.policySnapshot),
         sql`NOT EXISTS (SELECT 1 FROM job_runs WHERE type = 'ingest.process'
           AND operation_key = ${schema.ingestItems.dispatchKey}::text)`))
       .limit(100);
