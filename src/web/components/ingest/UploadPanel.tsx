@@ -24,9 +24,10 @@ export function UploadPanel() {
   const [done, setDone] = useState(false);
 
   const loadLimits = useCallback(async () => {
-    if (limits) return;
+    if (limits) return limits;
     const res = await api<{ data: UploadLimits }>("/ingest/upload-limits");
     setLimits(res.data);
+    return res.data;
   }, [limits]);
 
   async function handleUpload(files: FileList | null) {
@@ -35,7 +36,17 @@ export function UploadPanel() {
     setUploading(true);
     setDone(false);
     try {
-      await loadLimits();
+      const effective = await loadLimits();
+      if (
+        files.length > effective.maxUploadFiles ||
+        Array.from(files).some((file) => file.size > effective.maxUploadBytes)
+      )
+        throw new Error(
+          t("uploadLimits", {
+            files: effective.maxUploadFiles,
+            size: formatBytes(effective.maxUploadBytes),
+          }),
+        );
       const form = new FormData();
       for (const file of files) {
         form.append("files", file);

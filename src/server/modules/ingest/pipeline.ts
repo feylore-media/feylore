@@ -3,7 +3,7 @@ import fs from "node:fs/promises";
 import { createReadStream } from "node:fs";
 import type pg from "pg";
 import { StorageAdapter } from "../storage/adapter.js";
-import JSZip from "jszip";
+import { setTimeout as delay } from "node:timers/promises";
 import { drizzle } from "drizzle-orm/node-postgres";
 import type { Database } from "../../db/client.js";
 import * as schema from "../../db/schema.js";
@@ -21,7 +21,25 @@ import {
   type IngestionStage,
 } from "../../../shared/ingestion-capabilities.js";
 import type { CapabilityRegistry } from "./capability-registry.js";
-import { readEpubContainer } from "../metadata/extractors/epub-opf.js";
+import {
+  IngestArchiveService,
+  inspectArchive,
+  readArchiveEntry,
+  ArchiveSafetyError,
+  type ArchiveEntry,
+} from "./archive.js";
+import {
+  matchIdentity,
+  identityLock,
+  IdentityReviewError,
+  type IdentityEvidence,
+  type IdentityMatch,
+} from "./identity.js";
+import {
+  authorizeIntake,
+  lockIntakeAuthorization,
+} from "./intake-authorization.js";
+import { INGEST_STAGING_DIRECTORIES } from "../../../shared/ingest.js";
 import { IngestFileLifecycle } from "./file-lifecycle.js";
 import { normalizeRelativePath } from "../../security/paths.js";
 import {
@@ -30,10 +48,26 @@ import {
 } from "../books/identity.js";
 import { PostgresSearchIndex } from "../search/index.js";
 
+class ClassificationReviewError extends IdentityReviewError {}
 interface FileIdentity {
   dev: string;
   ino: string;
   birthtimeMs: number;
+}
+function checkpointKey(value: unknown): string {
+  const canonical = (input: unknown): unknown =>
+    Array.isArray(input)
+      ? input.map(canonical)
+      : input && typeof input === "object"
+        ? Object.fromEntries(
+            Object.entries(input)
+              .sort(([a], [b]) => a.localeCompare(b))
+              .map(([key, v]) => [key, canonical(v)]),
+          )
+        : input;
+  return createHash("sha256")
+    .update(JSON.stringify(canonical(value)))
+    .digest("hex");
 }
 interface TransferRecord {
   state: string;
@@ -61,30 +95,58 @@ export class IngestPipelineService {
     _books: BooksService,
     _workerId: string,
     private readonly db: Database,
-    _config: AppConfig,
+    private readonly config: AppConfig,
     private readonly capabilities: CapabilityRegistry,
   ) {}
 
   async process(id: string): Promise<void> {
+    const locks: pg.PoolClient[] = [];
+    try {
+      await this.run(id, locks);
+    } finally {
+      // Destroy the session even after a fencing rejection; returning a locked
+      // session to the pool would retain its advisory locks.
+      for (const client of locks) client.release(true);
+    }
+  }
+
+  private async run(id: string, locks: pg.PoolClient[]): Promise<void> {
     const execution = executionScope.getStore();
     if (!execution)
       throw new Error("Ingestion requires shared execution ownership");
     const state = new IngestionStateService(this.db);
     const item = await this.items.getById(id);
     if (!item || item.status === "completed") return;
+    if (item.policySnapshot?.authorization) await this.authorizeItem(id);
     const committed = (await state.recover(id)).publication;
     if (committed && committed.state === "indexed") {
-      await this.withTransfer(
-        id,
-        async (_client, transfer, _source, destination) => {
-          await new IngestFileLifecycle().verifySource(
-            destination,
-            transfer.destination_path,
-            transfer.evidence.size,
-            transfer.evidence.checksum,
-          );
-        },
-      );
+      const persisted = await state.recover(id);
+      if (!persisted.transfer) {
+        const artifact = persisted.artifacts.find(
+          (a) => a.id === committed.artifact_id,
+        );
+        if (!artifact) throw new Error("Published artifact missing");
+        await this.publishDuplicate(
+          id,
+          {
+            decision: "exact",
+            workId: committed.work_id,
+            fileId: item.fileId!,
+          },
+          { size: Number(artifact.size), checksum: artifact.checksum },
+        );
+      } else
+        await this.withTransfer(
+          id,
+          async (_client, transfer, _source, destination) => {
+            await new IngestFileLifecycle().verifySource(
+              destination,
+              transfer.destination_path,
+              transfer.evidence.size,
+              transfer.evidence.checksum,
+            );
+          },
+        );
       await state.recoverAbandonedAttempts();
       const attempt = await state.startAttempt(
         id,
@@ -165,6 +227,33 @@ export class IngestPipelineService {
     } else {
       observed = await verify.verifySource(source, item.sourcePath);
     }
+    if (
+      item.sourceKind === "filesystem" &&
+      item.sourceChecksum &&
+      observed.checksum !== item.sourceChecksum
+    ) {
+      const attempt = await state.startAttempt(id, "discovery", "discovery", {
+        id: "feylore.core",
+        version: "1.0.0",
+        contractVersion: "1",
+        configurationVersion: "1",
+      });
+      await state.checkpoint(
+        attempt,
+        "needs-review",
+        { observed },
+        "source_observation_changed",
+      );
+      await this.items.update(id, {
+        terminalState: "needs_attention",
+        error: "Source changed after discovery",
+      });
+      await this.db.$client.query(
+        "UPDATE ingest_items SET execution_state='settled' WHERE id=$1",
+        [id],
+      );
+      return;
+    }
     const fingerprint = createHash("sha256")
       .update(JSON.stringify({ ...observed, policy }))
       .digest("hex");
@@ -183,17 +272,43 @@ export class IngestPipelineService {
     let chain = fingerprint;
     for (const stage of INGESTION_STAGES) {
       execution.controller.signal.throwIfAborted();
+      if (stage === "identification") {
+        const client = await this.db.$client.connect();
+        locks.push(client);
+        const key = identityLock(
+          item.submittedByUserId,
+          values.extraction as unknown as IdentityEvidence,
+        );
+        while (
+          !(
+            await client.query(
+              "SELECT pg_try_advisory_lock(hashtextextended($1,0)) locked",
+              [key],
+            )
+          ).rows[0].locked
+        ) {
+          execution.controller.signal.throwIfAborted();
+          await delay(100, undefined, { signal: execution.controller.signal });
+        }
+        await this.db.$client.query(
+          "UPDATE ingestion_stage_attempts SET outcome='blocked',reason='identity_revalidated' WHERE item_id=$1 AND stage='identification' AND outcome='completed'",
+          [id],
+        );
+      }
       // The fenced query checks the live owner before accepting any cached result.
       await this.db.$client.query("SELECT id FROM ingest_items WHERE id=$1", [
         id,
       ]);
       const inputHash = chain;
-      const cached = previous.find(
-        (row) =>
-          row.stage === stage &&
-          row.checkpoint?.fingerprint === fingerprint &&
-          row.checkpoint?.inputHash === inputHash,
-      );
+      const cached =
+        stage === "identification"
+          ? undefined
+          : previous.find(
+              (row) =>
+                row.stage === stage &&
+                row.checkpoint?.fingerprint === fingerprint &&
+                row.checkpoint?.inputHash === inputHash,
+            );
       if (cached) {
         if (stage === "storage") {
           const stored = cached.checkpoint.result;
@@ -210,7 +325,7 @@ export class IngestPipelineService {
           );
         }
         values[stage] = cached.checkpoint.result;
-        chain = `${fingerprint}:${stage}`;
+        chain = checkpointKey({ inputHash, result: cached.checkpoint.result });
         continue;
       }
       const implementation =
@@ -234,20 +349,51 @@ export class IngestPipelineService {
         const result = await this.executeStage(stage, id, values, observed);
         execution.controller.signal.throwIfAborted();
         const checkpoint = { fingerprint, inputHash, result };
+        const duplicateSkip =
+          values.identification?.decision === "exact" &&
+          ["organization", "storage"].includes(stage);
         await state.checkpoint(
           attempt,
-          stage === "conversion" || stage === "enhancement"
+          stage === "conversion" || stage === "enhancement" || duplicateSkip
             ? "skipped"
             : "completed",
           checkpoint,
-          stage === "conversion" || stage === "enhancement"
-            ? "policy_disabled"
+          stage === "conversion" || stage === "enhancement" || duplicateSkip
+            ? duplicateSkip
+              ? "verified_duplicate"
+              : "policy_disabled"
             : undefined,
         );
         values[stage] = result;
-        chain = `${fingerprint}:${stage}`;
+        chain = checkpointKey({ inputHash, result });
       } catch (error) {
-        await state.checkpoint(attempt, "failed", {}, "stage_failed");
+        const review = error instanceof IdentityReviewError;
+        await state.checkpoint(
+          attempt,
+          review ? "needs-review" : "failed",
+          {},
+          review
+            ? error instanceof ClassificationReviewError
+              ? "classification_unknown"
+              : "identity_ambiguous"
+            : "stage_failed",
+        );
+        if (review || error instanceof ArchiveSafetyError) {
+          await this.items.update(id, {
+            terminalState: review ? "needs_attention" : "unsupported",
+            error: review
+              ? error instanceof ClassificationReviewError
+                ? "Classification requires review"
+                : "Identity requires review"
+              : "Unsafe or unsupported archive",
+          });
+          await new IngestArchiveService(this.db, this.config).cleanup(id);
+          await this.db.$client.query(
+            "UPDATE ingest_items SET execution_state='settled' WHERE id=$1",
+            [id],
+          );
+          return;
+        }
         throw error;
       }
     }
@@ -273,23 +419,51 @@ export class IngestPipelineService {
           policy: item.policySnapshot,
         };
       case "validation": {
-        if (!item.originalFilename.toLowerCase().endsWith(".epub"))
-          throw new Error("Unsupported format");
-        const data = await fs.readFile(await source.resolve(item.sourcePath));
-        const zip = await JSZip.loadAsync(data);
+        if (!item.originalFilename.toLowerCase().endsWith(".epub")) {
+          if (
+            /\.(zip|rar|7z|pdf|cbz|mobi|azw3|mp3|m4a|mp4|mkv)$/i.test(
+              item.originalFilename,
+            )
+          )
+            throw new ArchiveSafetyError("Unsupported format");
+          throw new ClassificationReviewError("Unknown classification");
+        }
+        const full = await source.resolve(item.sourcePath);
+        const entries = await inspectArchive(full, this.config);
+        const mime = entries.find((e) => e.name === "mimetype");
         if (
-          (await zip.file("mimetype")?.async("string")) !==
-          "application/epub+zip"
+          !mime ||
+          (await readArchiveEntry(full, mime, 64, signal)) !==
+            "application/epub+zip"
         )
-          throw new Error("Invalid EPUB container");
-        await readEpubContainer(zip);
-        return { format: "epub", ...observed };
+          throw new ArchiveSafetyError("Invalid EPUB signature");
+        if (!entries.some((e) => e.name === "META-INF/container.xml"))
+          throw new ArchiveSafetyError("Missing EPUB container");
+        await this.items.update(id, {
+          detectedDomain: "books",
+          detectedContentType: "application/epub+zip",
+        });
+        return { format: "epub", entries, ...observed };
       }
       case "extraction": {
-        const zip = await JSZip.loadAsync(
-          await fs.readFile(await source.resolve(item.sourcePath)),
-        );
-        const { opfXml, opfDir } = await readEpubContainer(zip);
+        const library = await this.db.query.libraries.findFirst({
+          where: eq(schema.libraries.id, item.targetLibraryId!),
+        });
+        if (!library?.storageLocationId)
+          throw new Error("Extraction staging required");
+        const staging = this.files
+          .getStorageService()
+          .getAdapter(library.storageLocationId);
+        if (staging.kind !== "managed")
+          throw new Error("Managed extraction staging required");
+        const { xml: opfXml, directory: opfDir } =
+          await new IngestArchiveService(this.db, this.config).extract(
+            id,
+            await source.resolve(item.sourcePath),
+            staging,
+            library.storageLocationId,
+            values.validation!.entries as ArchiveEntry[],
+          );
         const results = await this.capabilities.execute(
           {
             module: "books",
@@ -302,19 +476,35 @@ export class IngestPipelineService {
           { xml: opfXml, directory: opfDir },
           signal,
         );
-        return results.at(-1)!.value as Record<string, unknown>;
+        const artifacts = (
+          await this.db.$client.query(
+            "SELECT id FROM ingestion_artifacts WHERE item_id=$1 AND artifact_key LIKE 'extract:%' AND lifecycle <> 'retired'",
+            [id],
+          )
+        ).rows.map((row) => row.id);
+        return {
+          ...(results.at(-1)!.value as Record<string, unknown>),
+          artifactIds: artifacts,
+        };
       }
       case "identification":
-        return { decision: "new-representation", checksum: observed.checksum };
-      case "metadata":
         return {
-          title: values.extraction!.title,
-          authors: values.extraction!.authors,
+          ...(await matchIdentity(
+            this.db,
+            item.submittedByUserId,
+            values.extraction as unknown as IdentityEvidence,
+            observed.checksum,
+            item.policySnapshot!.processing as object,
+          )),
         };
+      case "metadata":
+        return { ...values.extraction };
       case "conversion":
       case "enhancement":
         return { reason: "policy_disabled" };
       case "organization": {
+        if (values.identification?.decision === "exact")
+          return { ...values.identification };
         const processing = item.policySnapshot!.processing as {
           pathTemplate: string;
           titleTemplate: string;
@@ -340,9 +530,18 @@ export class IngestPipelineService {
           },
           signal,
         );
-        const path = (results.at(-1)!.value as { relativePath: string })
+        let path = (results.at(-1)!.value as { relativePath: string })
           .relativePath;
-        normalizeRelativePath(path);
+        if (values.identification?.decision === "edition")
+          path = path.replace(/\.epub$/i, `--${id}.epub`);
+        else if (values.identification?.isbn)
+          path = path.replace(
+            /\.epub$/i,
+            `--${values.identification.isbn}.epub`,
+          );
+        path = normalizeRelativePath(path);
+        if (INGEST_STAGING_DIRECTORIES.has(path.split("/")[0]!.toLowerCase()))
+          throw new Error("Destination uses reserved staging namespace");
         const library = await this.db.query.libraries.findFirst({
           where: eq(schema.libraries.id, item.targetLibraryId!),
         });
@@ -364,17 +563,36 @@ export class IngestPipelineService {
         });
         const existingTransfer = (await state.recover(id)).transfer;
         if (!existingTransfer && (await destination.exists(path)))
-          throw new Error("Destination collision");
-        await state.reserveTransfer(
-          id,
-          artifactId,
-          library.storageLocationId,
-          path,
-          `.ingest/${id}.epub`,
-        );
+          path = path.replace(/\.epub$/i, `--${id}.epub`);
+        try {
+          await state.reserveTransfer(
+            id,
+            artifactId,
+            library.storageLocationId,
+            path,
+            `.ingest/${id}.epub`,
+          );
+        } catch (error) {
+          if (
+            existingTransfer ||
+            !(error instanceof Error) ||
+            error.message !== "Transfer reservation conflict"
+          )
+            throw error;
+          path = path.replace(/\.epub$/i, `--${id}.epub`);
+          await state.reserveTransfer(
+            id,
+            artifactId,
+            library.storageLocationId,
+            path,
+            `.ingest/${id}.epub`,
+          );
+        }
         return { relativePath: path, storageId: library.storageLocationId };
       }
       case "storage": {
+        if (values.identification?.decision === "exact")
+          return { ...values.identification };
         // Commit the chosen path before creating a file. If creation is interrupted
         // before its inode checkpoint, keep the unconfirmed file for review.
         await this.withTransfer(
@@ -651,6 +869,13 @@ export class IngestPipelineService {
         return { artifactId, ...values.organization, ...observed };
       }
       case "publication": {
+        if (item.policySnapshot?.authorization) await this.authorizeItem(id);
+        if (values.identification?.decision === "exact")
+          return this.publishDuplicate(
+            id,
+            values.identification as unknown as IdentityMatch,
+            observed,
+          );
         const stored = values.storage!;
         const destination = this.files
           .getStorageService()
@@ -668,11 +893,109 @@ export class IngestPipelineService {
     }
   }
 
+  private async authorizeItem(id: string) {
+    const item = (await this.items.getById(id))!;
+    const library = await authorizeIntake(
+      this.db,
+      item.submittedByUserId,
+      item.targetLibraryId,
+    );
+    if (item.sourceIngestRootId) {
+      const root = await this.db.query.ingestRoots.findFirst({
+        where: eq(schema.ingestRoots.id, item.sourceIngestRootId),
+      });
+      if (
+        !root?.enabled ||
+        root.ownerUserId !== item.submittedByUserId ||
+        root.defaultLibraryId !== library.id ||
+        root.storageLocationId !== item.sourceStorageLocationId
+      )
+        throw new Error("Watched intake authorization revoked");
+    }
+  }
+
+  private async publishDuplicate(
+    id: string,
+    match: IdentityMatch,
+    observed: { size: number; checksum: string },
+  ) {
+    const client = await this.db.$client.connect();
+    try {
+      await client.query("BEGIN");
+      await lockIntakeAuthorization(client, id);
+      const item = (
+        await client.query(
+          "SELECT * FROM ingest_items WHERE id=$1 FOR UPDATE",
+          [id],
+        )
+      ).rows[0];
+      const file = (
+        await client.query(
+          `SELECT f.*,s.root_path,s.kind FROM files f JOIN storage_locations s ON s.id=f.storage_location_id
+        JOIN representation_files rf ON rf.file_id=f.id JOIN representations r ON r.id=rf.representation_id
+        JOIN creative_work_manifestations m ON m.id=r.manifestation_id JOIN creative_work_expressions e ON e.id=m.expression_id
+        JOIN library_memberships lm ON lm.target_type='book' AND lm.target_id=e.work_id AND lm.user_id=$3
+        WHERE f.id=$1 AND e.work_id=$2 FOR SHARE OF f,s,r,rf,m,e,lm`,
+          [match.fileId, match.workId, item.submitted_by_user_id],
+        )
+      ).rows[0];
+      if (!file)
+        throw new IdentityReviewError("Duplicate is no longer accessible");
+      await new IngestFileLifecycle().verifySource(
+        new StorageAdapter({
+          id: file.storage_location_id,
+          name: "Duplicate",
+          kind: file.kind,
+          rootPath: file.root_path,
+        }),
+        file.relative_path,
+        observed.size,
+        observed.checksum,
+      );
+      const artifact = (
+        await client.query(
+          "INSERT INTO ingestion_artifacts(id,item_id,artifact_key,owner,lifecycle,storage_id,relative_path,checksum,size,evidence) VALUES($1,$2,'duplicate-destination','managed','verified',$3,$4,$5,$6,$7) ON CONFLICT(item_id,artifact_key) DO UPDATE SET lifecycle='verified' RETURNING id",
+          [
+            randomUUID(),
+            id,
+            file.storage_location_id,
+            file.relative_path,
+            observed.checksum,
+            observed.size,
+            { algorithm: "sha256" },
+          ],
+        )
+      ).rows[0].id;
+      await client.query(
+        "INSERT INTO ingestion_publication_intents(item_id,artifact_id,state,work_type,work_id) VALUES($1,$2,'indexed','book',$3) ON CONFLICT(item_id) DO NOTHING",
+        [id, artifact, match.workId],
+      );
+      await client.query(
+        "UPDATE ingest_items SET work_type='book',work_id=$2,file_id=$3,publication_state='published',duplicate_of_work_type='book',duplicate_of_work_id=$2,destination_relative_path=$4 WHERE id=$1",
+        [id, match.workId, match.fileId, file.relative_path],
+      );
+      await client.query(
+        "INSERT INTO job_runs(id,type,task_key,operation_key,correlation_id,resource,priority,payload) VALUES($1,'ingest.cleanup',$2::text,$3,$2::uuid,'library','bulk',$4) ON CONFLICT DO NOTHING",
+        [randomUUID(), id, "cleanup:" + id, { ingestItemId: id }],
+      );
+      await client.query("COMMIT");
+      return { workId: match.workId, duplicate: true };
+    } catch (e) {
+      await client.query("ROLLBACK");
+      throw e;
+    } finally {
+      client.release();
+    }
+  }
+
   async cleanup(id: string): Promise<void> {
     if (!executionScope.getStore())
       throw new Error("Cleanup requires shared execution ownership");
     const item = await this.items.getById(id);
     if (!item) throw new Error("Cleanup item missing");
+    await new IngestArchiveService(this.db, this.config).cleanup(id);
+    if (!(await new IngestionStateService(this.db).recover(id)).transfer)
+      return;
     const deleteSource =
       item.policySnapshot?.retainOriginal === false &&
       item.policySnapshot.retirement === "delete-after-publication";
@@ -699,7 +1022,7 @@ export class IngestPipelineService {
           ).rows[0];
           if (publication?.state !== "indexed" || !publication.work_id)
             throw new Error("Durable publication required");
-          await this.verifyRegistration(client,id,transfer);
+          await this.verifyRegistration(client, id, transfer);
           const verify = new IngestFileLifecycle();
           const expected = transfer.evidence;
           await this.ensurePublishedDestination(transfer, destination);
@@ -790,7 +1113,7 @@ export class IngestPipelineService {
             }
             if (source.kind !== "managed")
               throw new Error("Source retirement permission revoked");
-            await this.verifyRegistration(client,id,transfer);
+            await this.verifyRegistration(client, id, transfer);
             await this.ensurePublishedDestination(transfer, destination);
             if (await source.exists(transfer.retirement_path!)) {
               if (
@@ -827,7 +1150,7 @@ export class IngestPipelineService {
       const unconfirmed = await this.withTransfer(
         id,
         async (client, transfer, _source, destination) => {
-          await this.verifyRegistration(client,id,transfer);
+          await this.verifyRegistration(client, id, transfer);
           await this.ensurePublishedDestination(transfer, destination);
           if (await destination.exists(transfer.temporary_path)) {
             if (
@@ -866,7 +1189,7 @@ export class IngestPipelineService {
     } catch (error) {
       const knownReasons: Record<string, string> = {
         "Unconfirmed temporary artifacts retained": "unconfirmed_temporary",
-        "Publication registration changed":"publication_registration_changed",
+        "Publication registration changed": "publication_registration_changed",
         "Source identity changed": "source_changed",
         "Source observation changed": "source_changed",
         "Source file checksum changed": "source_changed",
@@ -893,8 +1216,13 @@ export class IngestPipelineService {
     }
   }
 
-  private async verifyRegistration(client:pg.PoolClient,id:string,transfer:TransferRecord) {
-    const result = await client.query(`SELECT f.id FROM ingest_items i
+  private async verifyRegistration(
+    client: pg.PoolClient,
+    id: string,
+    transfer: TransferRecord,
+  ) {
+    const result = await client.query(
+      `SELECT f.id FROM ingest_items i
       JOIN files f ON f.id=i.file_id JOIN representation_files rf ON rf.file_id=f.id
       JOIN representations r ON r.id=rf.representation_id
       JOIN creative_work_manifestations m ON m.id=r.manifestation_id
@@ -903,7 +1231,8 @@ export class IngestPipelineService {
       JOIN ingestion_publication_intents p ON p.item_id=i.id AND p.work_id=b.id
       WHERE i.id=$1 AND f.storage_location_id=$2 AND f.relative_path=$3 AND e.work_type='book'
         AND p.state='indexed' FOR SHARE OF i,f,rf,r,m,e,b,p`,
-      [id,transfer.destination_storage_id,transfer.destination_path]);
+      [id, transfer.destination_storage_id, transfer.destination_path],
+    );
     if (!result.rowCount) throw new Error("Publication registration changed");
   }
 
@@ -948,7 +1277,7 @@ export class IngestPipelineService {
 
   private async completeItem(id: string) {
     await this.db.$client.query(
-      `UPDATE ingest_items SET status='completed',progress=100,completed_at=now(),
+      `UPDATE ingest_items SET status='completed',execution_state='settled',progress=100,completed_at=now(),
       file_lifecycle=CASE WHEN file_lifecycle='source_retired' THEN file_lifecycle
         ELSE 'destination_verified' END WHERE id=$1`,
       [id],
@@ -1040,6 +1369,7 @@ export class IngestPipelineService {
     const client = await this.db.$client.connect();
     try {
       await client.query("BEGIN");
+      await lockIntakeAuthorization(client, id);
       const transfer = (
         await client.query(
           "SELECT * FROM ingestion_transfer_intents WHERE item_id=$1 FOR UPDATE",
@@ -1091,22 +1421,40 @@ export class IngestPipelineService {
         return { workId: intent.work_id };
       }
       const db = drizzle(client, { schema });
+      const matched = values.identification as unknown as IdentityMatch;
+      if (
+        matched.workId &&
+        !(
+          await client.query(
+            "SELECT 1 FROM library_memberships lm JOIN ingest_items i ON lm.user_id=i.submitted_by_user_id WHERE i.id=$1 AND lm.target_type='book' AND lm.target_id=$2 FOR SHARE OF lm",
+            [id, matched.workId],
+          )
+        ).rowCount
+      )
+        throw new IdentityReviewError("Identity is no longer accessible");
       const identity = pendingBookIdentity(
-        await generateUniqueBookId(db as unknown as Database),
+        matched.workId ??
+          (await generateUniqueBookId(db as unknown as Database)),
       );
-      const expressionId = randomUUID(),
-        manifestationId = randomUUID(),
+      const expressionId = matched.expressionId ?? randomUUID(),
+        manifestationId = matched.manifestationId ?? randomUUID(),
         representationId = randomUUID(),
         fileId = randomUUID();
-      await db
-        .insert(schema.books)
-        .values({ ...identity, title: String(values.metadata!.title) });
-      await db
-        .insert(schema.creativeWorkExpressions)
-        .values({ id: expressionId, workType: "book", workId: identity.id });
-      await db
-        .insert(schema.creativeWorkManifestations)
-        .values({ id: manifestationId, expressionId });
+      if (!matched.workId)
+        await db
+          .insert(schema.books)
+          .values({ ...identity, title: String(values.metadata!.title) });
+      if (!matched.expressionId)
+        await db
+          .insert(schema.creativeWorkExpressions)
+          .values({ id: expressionId, workType: "book", workId: identity.id });
+      if (!matched.manifestationId)
+        await db.insert(schema.creativeWorkManifestations).values({
+          id: manifestationId,
+          expressionId,
+          externalIdType: matched.isbn ? "isbn" : undefined,
+          externalId: matched.isbn,
+        });
       await db.insert(schema.representations).values({
         id: representationId,
         manifestationId,
@@ -1125,7 +1473,7 @@ export class IngestPipelineService {
         .insert(schema.representationFiles)
         .values({ representationId, fileId, role: "content" });
       const authors = values.metadata!.authors as string[];
-      for (const [sortOrder, name] of authors.entries())
+      for (const [sortOrder, name] of matched.workId ? [] : authors.entries())
         await db
           .insert(schema.bookAuthors)
           .values({ id: randomUUID(), bookId: identity.id, name, sortOrder });
@@ -1136,17 +1484,21 @@ export class IngestPipelineService {
         )
       ).rows[0];
       if (item.submitted_by_user_id)
-        await db.insert(schema.libraryMemberships).values({
-          userId: item.submitted_by_user_id,
-          targetType: "book",
-          targetId: identity.id,
+        await db
+          .insert(schema.libraryMemberships)
+          .values({
+            userId: item.submitted_by_user_id,
+            targetType: "book",
+            targetId: identity.id,
+          })
+          .onConflictDoNothing();
+      if (!matched.workId)
+        await new PostgresSearchIndex(db as unknown as Database).upsert({
+          entityType: "book",
+          entityId: identity.id,
+          title: String(values.metadata!.title),
+          body: authors.join(" "),
         });
-      await new PostgresSearchIndex(db as unknown as Database).upsert({
-        entityType: "book",
-        entityId: identity.id,
-        title: String(values.metadata!.title),
-        body: authors.join(" "),
-      });
       await client.query(
         "UPDATE ingestion_publication_intents SET state='indexed',work_type='book',work_id=$2 WHERE item_id=$1",
         [id, identity.id],

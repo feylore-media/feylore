@@ -184,8 +184,8 @@ export class JobExecution {
   private async finish(client: pg.PoolClient, id: string, attempt: string, outcome: Outcome, reason: string, retry: boolean) {
     const status = retry ? "queued" : outcome === "success" ? "completed" : outcome === "cancelled" ? "cancelled" : "failed";
     if (!retry && outcome !== "success") {
-      await client.query(`UPDATE ingest_items i SET status='completed',terminal_state='needs_attention',
-        error=$2,updated_at=now(),completed_at=now() FROM job_runs j WHERE j.id=$1 AND j.type='ingest.process'
+      await client.query(`UPDATE ingest_items i SET status='completed',execution_state='settled',terminal_state=coalesce(i.terminal_state,'needs_attention'),
+        error=coalesce(i.error,$2),updated_at=now(),completed_at=now() FROM job_runs j WHERE j.id=$1 AND j.type='ingest.process'
         AND j.operation_key=i.dispatch_key::text AND i.status <> 'completed'`, [id, reason]);
     }
     await client.query(`UPDATE job_execution_attempts SET finished_at=now(),outcome=$2,reason=$3 WHERE id=$1`,

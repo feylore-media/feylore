@@ -35,7 +35,14 @@ First visit: `/setup` creates the initial Admin user when no users exist.
 | `INGEST_ROOT`    | No         | Filesystem ingest root (e.g. `./ingest`)   |
 | `LIBRARY_BOOKS_ROOT` | No     | Books library mount (e.g. `./library/books`) |
 | `MAX_UPLOAD_BYTES` | No       | Browser upload size limit (default 500MB)  |
-| `MAX_UPLOAD_FILES` | No       | Browser upload file count limit (default 20) |
+| `MAX_UPLOAD_FILES` | No       | Browser upload file count limit (default 10) |
+| `INGEST_STABILITY_MS` | No | Minimum stable observation interval (default 2000ms) |
+| `INGEST_RECONCILE_MS` | No | Watched intake reconciliation interval (default 60000ms) |
+| `INGEST_ARCHIVE_MAX_BYTES` | No | Maximum compressed EPUB size (default 512MiB) |
+| `INGEST_ARCHIVE_MAX_EXPANDED_BYTES` | No | Maximum total expanded EPUB bytes (default 1GiB) |
+| `INGEST_ARCHIVE_MAX_ENTRIES` | No | Maximum ZIP directory entries (default 10000) |
+| `INGEST_ARCHIVE_MAX_DEPTH` | No | Maximum entry path depth (default 16); nested archives are rejected |
+| `INGEST_TEMP_MAX_BYTES` | No | Shared durable extraction reservation ceiling (default 2GiB) |
 | `APP_URL`        | No         | Public URL for CSRF/origin checks          |
 | `AUTH_*` / `OIDC_*` | No      | Authentication methods; see [AUTHENTICATION.md](./AUTHENTICATION.md) |
 | `SMTP_*`         | No         | Optional email for password reset          |
@@ -116,6 +123,10 @@ For development with filesystem ingest:
 | `./library/books` | Default Books library mount (`LIBRARY_BOOKS_ROOT`) |
 
 `pnpm dev` starts the API, Vite, and ingest worker (watcher + job handlers). Browser upload uses multipart `POST /api/v1/ingest/upload`; limits are config-only (`MAX_UPLOAD_BYTES`, `MAX_UPLOAD_FILES`).
+
+Enabled watched roots require explicit `ownerUserId` and `defaultLibraryId`; roots provisioned only from environment paths remain inactive for discovery until ownership is configured. The owner must retain import permission and the destination must remain enabled and managed. New watched roots cannot overlap. Existing overlapping roots are reconciled by canonical source observations; conflicting ownership or destinations are rejected. Library scans remain separate from managed intake. Browser parts stream to generated names, with byte/count limits applied by the multipart parser and storage writer. Earlier accepted parts retain their durable items if a later part is rejected.
+
+Books processing policy exposes `identityHashing` (`full`, `on-demand`, `disabled`) and `duplicateHandling` (`reuse`, `review`, `keep`). These control identity matching. Mandatory SHA-256 transfer/archive integrity evidence remains enabled independently. Only the intake owner's holdings participate in matching. Validated ISBNs identify editions; weak metadata matches require review. Import does not overwrite existing canonical metadata.
 
 ## Branches and validation
 

@@ -94,9 +94,12 @@ export const createIngestRootSchema = z.object({
   recursive: z.boolean().optional(),
   contentTypeHint: z.string().optional(),
   defaultLibraryId: z.string().uuid().optional(),
+  ownerUserId: z.string().uuid().optional(),
 });
 
-export const updateIngestRootSchema = createIngestRootSchema.partial();
+export const updateIngestRootSchema = createIngestRootSchema
+  .omit({ storageLocationId: true })
+  .partial();
 
 export const createLibrarySchema = z.object({
   name: z.string().min(1),
@@ -142,6 +145,12 @@ export function isIngestActive(item: {
 }
 
 export const INGEST_UPLOAD_STAGING_PREFIX = ".ingest-uploads";
+export const INGEST_STAGING_DIRECTORIES = new Set([
+  ".ingest",
+  ".ingest-extract",
+  ".ingest-retired",
+  INGEST_UPLOAD_STAGING_PREFIX,
+]);
 
 export const INGEST_TEMP_FILE_PATTERNS = [
   /\.part$/i,

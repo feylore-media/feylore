@@ -122,7 +122,7 @@ Migration 0057 requires old workers stopped during cutover. Existing active jobs
 
 The EPUB worker now executes all ten fixed stages with durable attempts. Source and policy fingerprints gate checkpoint reuse. Completed extraction is reused after process termination. A changed source before transfer blocks old results and executes fresh stages. Changes after reservation require review. Storage checkpoints are reverified before publication. Canonical Book/WEM/File/Representation records, authors, membership when an intake owner exists, search content and publication state commit together.
 
-Transfer uses a durably reserved temporary path, inode identity, streaming copy, checksum verification and no-clobber finalization within the managed destination. Filesystems without hardlink support fail safely. EPUB recovery now covers actual transfer/publication interruptions and independent cleanup. Input-size/archive expansion limits, watched-source ownership configuration, full field provenance and duplicate matching remain open.
+Transfer uses a durably reserved temporary path, inode identity, streaming copy, checksum verification and no-clobber finalization within the managed destination. Filesystems without hardlink support fail safely. EPUB recovery covers actual transfer/publication interruptions and independent cleanup. Bounded EPUB archive processing, watched ownership and owner-scoped duplicate matching are implemented below. Full canonical field provenance, broader format coverage and generalized matching remain open.
 
 Ingestion uses durable job runs and the shared pg-boss registry. Dispatch and ownership have operation keys, leases and database fencing. EPUB canonical identity is created only after verified storage; durable stage and filesystem checkpoints support recovery.
 
@@ -143,19 +143,27 @@ Wave 1C should implement the fixed stage and capability contracts, policy snapsh
 
 ## ING-03 — Intake and discovery
 
-- [ ] **ING-03.01** Default browser upload soft limit to 10 files, administrator configurable
-- [ ] **ING-03.02** Apply browser limit consistently in UI and server; provide clear feedback
-- [ ] **ING-03.03** Do not apply browser count limit to watched mounts, scans or reprocessing
-- [ ] **ING-03.04** Stream uploads to staging with quotas and authorization
-- [ ] **ING-03.05** Detect stable files before processing
-- [ ] **ING-03.06** Reconcile missed filesystem events on startup and periodically
-- [ ] **ING-03.07** Prevent overlapping mount duplicate discovery
-- [ ] **ING-03.08** Group arrivals into bounded logical batches
+- [x] **ING-03.01** Default browser upload soft limit to 10 files, administrator configurable
+- [x] **ING-03.02** Apply browser limit consistently in UI and server; provide clear feedback
+- [x] **ING-03.03** Do not apply browser count limit to watched mounts, scans or reprocessing
+- [x] **ING-03.04** Stream uploads to staging with quotas and authorization
+- [x] **ING-03.05** Detect stable files before processing
+- [x] **ING-03.06** Reconcile missed filesystem events on startup and periodically
+- [x] **ING-03.07** Prevent overlapping mount duplicate discovery
+- [x] **ING-03.08** Group arrivals into bounded logical batches
 - [ ] **ING-03.09** Recognize multipart and companion files
-- [ ] **ING-03.10** Keep ordinary library scans distinct from managed ingestion records
-- [ ] **ING-03.11** Avoid repeated discovery of unchanged failed files
+- [x] **ING-03.10** Keep ordinary library scans distinct from managed ingestion records
+- [x] **ING-03.11** Avoid repeated discovery of unchanged failed files
 
 **Acceptance:** Browser and mount intake share processing contracts but retain distinct ownership and limits.
+
+EPUB intake implementation: [service](../src/server/modules/ingest/service.ts), [watcher](../src/server/modules/ingest/watcher.ts), [authorization](../src/server/modules/ingest/intake-authorization.ts), [streaming route](../src/server/http/ingest-routes.ts), and [acceptance fixtures](../tests/ingestion-intake-safety.test.ts). Migration 0060 adds explicit watched ownership. Unconfigured roots do not discover; enabled roots require an active import-authorized owner and an enabled managed destination. Publication checks these bindings again under shared database locks. New overlapping roots are rejected, while existing overlaps use canonical path/content observation uniqueness and reject conflicting ownership. Stable observations compare inode, size, mtime and ctime across a configurable interval and streamed hash; unchanged successes or failures reuse their item/dispatch. Changed content creates a new durable observation without mutating earlier published history. Startup and periodic walks stream directory entries and bound event queues to 1000 paths. Browser count/byte limits affect multipart intake only. Upload filenames never determine storage paths. Earlier accepted parts remain durable if a later part is rejected. Grouped companions and larger watched batch windows remain open.
+
+Verification: `pnpm vitest run tests/ingestion-intake-safety.test.ts tests/job-execution.test.ts tests/ingest-filesystem.test.ts tests/ingestion-state.test.ts tests/processing-policy-api.test.ts tests/path-security.test.ts` passed all 60 tests across six files without skips against isolated PostgreSQL. The 25 new cases use real pg-boss worker processes and filesystem fixtures for ownership, stable/changed observations, missed events, overlap reconciliation, concurrent duplicates, distinct editions/representations, user metadata protection, matching policies, unknown classification, unsafe ZIP entries, dishonest expansion declarations, and termination during extraction/cleanup. Browser staging resolves the configured application root instead of the first managed mount. Unknown creation ownership remains retained with explicit review evidence. A changed queued watched observation is blocked while the new observation can publish. Fresh migration and a populated 0059-to-0060 upgrade preserved records, left existing watched ownership unassigned, created recovery indexes and repeated idempotently. Type checking, scoped ESLint and whitespace checks passed; the full repository suite and browser visual checks were not run.
+
+Integration regressions resolved: JSONB key ordering no longer changes checkpoint dependency hashes; duplicate cleanup dispatch uses explicit UUID/text casts; task completion preserves explicit rejection/review reasons and settles independent execution state; multipart count-limit stream closure produces a client error and removes the partial file. Tests await rejection cleanup settlement before asserting zero confirmed artifacts. These fixes retain strict ownership, no-clobber and integrity assertions.
+
+The final separate `pnpm vitest run tests/ingestion-transfer-recovery.test.ts` passed all 20 cases without skips on another fresh isolated PostgreSQL database. Together the final runs cover 80 targeted tests, including actual worker termination before/after transfer finalization, during/after publication, and before/after source removal. No technical blockers remain for the managed EPUB foundation. Remaining V1 work includes broader format/identifier coverage, companion groups, general external no-hash storage, standalone archive import, hardlink-independent safe finalization, and physical/network-filesystem and power-loss validation.
 
 ## ING-04 — Profiles and effective policies
 
@@ -202,25 +210,30 @@ The integrated EPUB milestone needs durable batch, item, stage attempt and artif
 ## ING-06 — Stage 01: Discovery and intake
 
 - [ ] **ING-06.01** Register intake implementations for supported sources
-- [ ] **ING-06.02** Create durable item or group records
-- [ ] **ING-06.03** Capture source mount and ownership policy
-- [ ] **ING-06.04** Validate source accessibility and stability
-- [ ] **ING-06.05** Resolve initial profile and batch association
-- [ ] **ING-06.06** Report intake rejection without deleting sources
+- [x] **ING-06.02** Create durable item or group records
+- [x] **ING-06.03** Capture source mount and ownership policy
+- [x] **ING-06.04** Validate source accessibility and stability
+- [x] **ING-06.05** Resolve initial profile and batch association
+- [x] **ING-06.06** Report intake rejection without deleting sources
 
 **Acceptance:** Repeated discovery is idempotent and incomplete copies are not processed.
 
 ## ING-07 — Stage 02: Validation and classification
 
-- [ ] **ING-07.01** Inspect actual file signatures and extension
-- [ ] **ING-07.02** Reject unsafe paths, symlinks escaping allowed roots and unsafe archives
+- [x] **ING-07.01** Inspect actual file signatures and extension
+- [x] **ING-07.02** Reject unsafe paths, symlinks escaping allowed roots and unsafe archives
 - [ ] **ING-07.03** Classify module and representation
 - [ ] **ING-07.04** Identify unsupported or ambiguous formats
-- [ ] **ING-07.05** Route unknown classification to review
+- [x] **ING-07.05** Route unknown classification to review
 - [ ] **ING-07.06** Apply format-specific size and safety limits
+      EPUB ZIP inspection and extraction enforce compressed/expanded size, count, path depth, CRC and shared temporary reservations. Other formats remain open.
 - [ ] **ING-07.07** Skip inapplicable stages explicitly
 
 **Acceptance:** Mixed inputs route correctly; invalid files remain safely staged.
+
+The current accepted media format is EPUB. [Archive safety](../src/server/modules/ingest/archive.ts) inspects a bounded ZIP central directory before creating output, rejects traversal/alias paths, unsafe platform names, links, encryption, ZIP64 and nested containers, and validates local-header names against central entries. Streaming inflation enforces actual byte counts and CRC, including dishonest expanded-size declarations. XML documents have an 8MiB bound and reject DTD/entity declarations. Configurable compressed/expanded bytes, entry counts and path depth constrain execution; archive nesting is limited to zero. Durable shared temporary reservations serialize admission across workers. Every output file/directory records ownership, producer attempt, inode and verification evidence; completed stage checkpoints reference artifact IDs. Recovery deletes only confirmed owned inodes and retains unconfirmed creations for review. Originals follow the existing effective retention policy, preserving by default. Unknown classification records review; known unsupported formats stop before extraction. This does not advertise standalone ZIP import or additional media formats.
+
+Library scanning bypasses ingestion staging namespaces and skips active unpublished destination reservations. It neither creates ingestion items nor pre-registers a pipeline-owned destination File. Naming rejects reserved staging destinations.
 
 ## ING-08 — Stage 03: Extraction
 
@@ -229,6 +242,7 @@ The integrated EPUB milestone needs durable batch, item, stage attempt and artif
 - [ ] **ING-08.03** Extract technical properties and relevant artwork
 - [ ] **ING-08.04** Support grouped album, audiobook and companion-file inputs
 - [ ] **ING-08.05** Bound archive extraction and temporary storage
+      EPUB resources are streamed into durable owned artifacts with size/CRC checks; interrupted confirmed files are cleaned by inode, unconfirmed creations are retained for review. Standalone archive import and additional container formats remain unsupported.
 - [ ] **ING-08.06** Record raw values and provenance
 - [ ] **ING-08.07** Distinguish missing metadata from extractor failure
 
@@ -238,13 +252,15 @@ The integrated EPUB milestone needs durable batch, item, stage attempt and artif
 
 - [ ] **ING-09.01** Resolve work, edition and item or module-equivalent identity
 - [ ] **ING-09.02** Use validated identifiers and normalized matching
-- [ ] **ING-09.03** Distinguish exact duplicate from probable identity match
+- [x] **ING-09.03** Distinguish exact duplicate from probable identity match
 - [ ] **ING-09.04** Support full, on-demand and disabled hashing
 - [ ] **ING-09.05** Use path, size, mtime and external IDs where hashes disabled
-- [ ] **ING-09.06** Do not claim exact content equivalence without evidence
-- [ ] **ING-09.07** Avoid merging incompatible editions
-- [ ] **ING-09.08** Support configurable duplicate handling and review
-- [ ] **ING-09.09** Reuse existing canonical records and preserve user history
+- [x] **ING-09.06** Do not claim exact content equivalence without evidence
+- [x] **ING-09.07** Avoid merging incompatible editions
+- [x] **ING-09.08** Support configurable duplicate handling and review
+- [x] **ING-09.09** Reuse existing canonical records and preserve user history
+
+EPUB matching uses [owner-scoped identity evidence](../src/server/modules/ingest/identity.ts) and the existing WEM/Representation/File/membership model. Validated ISBN-10/13 values normalize to ISBN-13 and identify Manifestations. Exact byte matching is independent of bibliographic matching. Equivalent ISBN plus compatible embedded metadata reuses existing Work/edition while preserving additional representations; different ISBN editions remain separate. Weak or conflicting candidates require durable review. An owner-scoped advisory session lock serializes matching through publication and is destroyed on cancellation/stale execution; restart revalidates candidates and retains prior attempt history. Duplicate publication verifies live membership and bytes, reuses canonical records and records its own publication/cleanup intent without another transfer. Existing metadata, user overrides and unrelated representations are never updated by matching. `identityHashing` supports full/on-demand/disabled matching and `duplicateHandling` supports reuse/review/keep; mandatory storage verification evidence remains independent. General external no-hash storage, broader identifier types and cross-module matching remain open.
 
 **Acceptance:** Hash-disabled external files can register without false exact-duplicate claims.
 
@@ -385,6 +401,7 @@ The integrated EPUB milestone needs durable batch, item, stage attempt and artif
 - [ ] **ING-17.01** Distinguish staging, managed destination and external mounts
 - [ ] **ING-17.02** Support copy, move, reference and opt-in hardlink
 - [ ] **ING-17.03** Default hardlinks off per mount
+      Hardlink-independent safe no-clobber finalization remains an outstanding V1 requirement. The verified destination-local hardlink protocol is retained until an equally safe alternative passes interruption tests.
 - [ ] **ING-17.04** Treat hardlinked content as shared; detach before authorized mutation
 - [ ] **ING-17.05** Enforce mount-level write, move, delete and hash permissions
 - [ ] **ING-17.06** Copy to temporary destination, verify, commit then retire source

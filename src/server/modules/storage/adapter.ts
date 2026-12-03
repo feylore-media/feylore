@@ -8,6 +8,7 @@ import {
   normalizeRelativePath,
 } from "../../security/paths.js";
 import { StorageReadOnlyError } from "../../../shared/errors.js";
+import { INGEST_STAGING_DIRECTORIES } from "../../../shared/ingest.js";
 
 export type StorageKind = "managed" | "external" | "read_only";
 
@@ -79,13 +80,21 @@ export class StorageAdapter {
     await fs.writeFile(full, data);
   }
 
-  async copyFrom(source: StorageAdapter, sourcePath: string, targetPath: string) {
+  async copyFrom(
+    source: StorageAdapter,
+    sourcePath: string,
+    targetPath: string,
+  ) {
     this.assertWritable();
     if (this.kind !== "managed") throw new StorageReadOnlyError();
     const sourceFull = await source.resolve(sourcePath);
     const destination = await this.resolve(targetPath);
     await fs.mkdir(path.dirname(destination), { recursive: true });
-    await fs.copyFile(sourceFull, await this.resolve(targetPath), constants.COPYFILE_EXCL);
+    await fs.copyFile(
+      sourceFull,
+      await this.resolve(targetPath),
+      constants.COPYFILE_EXCL,
+    );
   }
 
   async finalizeOwnedCopy(temporaryPath: string, destinationPath: string) {
@@ -99,7 +108,11 @@ export class StorageAdapter {
     await fs.link(temporary, await this.resolve(destinationPath));
     if (process.platform !== "win32") {
       const directory = await fs.open(path.dirname(destination), "r");
-      try { await directory.sync(); } finally { await directory.close(); }
+      try {
+        await directory.sync();
+      } finally {
+        await directory.close();
+      }
     }
   }
 
@@ -127,6 +140,7 @@ export class StorageAdapter {
     }
 
     for (const entry of entries) {
+      if (INGEST_STAGING_DIRECTORIES.has(entry.name.toLowerCase())) continue;
       const rel = path.posix.join(
         normalizeRelativePath(relativeDir === "." ? "" : relativeDir),
         entry.name,

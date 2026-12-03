@@ -85,6 +85,26 @@ export class FileService {
     await this.db.delete(schema.files).where(eq(schema.files.id, id));
   }
 
+  async scanDiscovered(
+    storageLocationId: string,
+    discovered: {
+      relativePath: string;
+      size: number;
+      mtime: Date;
+      mediaType?: string;
+      checksum?: string;
+    },
+  ) {
+    const reserved = await this.db.$client.query(
+      `SELECT 1 FROM ingestion_transfer_intents t
+      LEFT JOIN ingestion_publication_intents p ON p.item_id=t.item_id
+      WHERE t.destination_storage_id=$1 AND t.destination_path=$2 AND p.state IS DISTINCT FROM 'indexed' LIMIT 1`,
+      [storageLocationId, discovered.relativePath],
+    );
+    if (reserved.rowCount) return;
+    return this.upsertDiscovered(storageLocationId, discovered);
+  }
+
   async upsertDiscovered(
     storageLocationId: string,
     discovered: {
@@ -154,10 +174,7 @@ export class FileService {
     return { file, stream };
   }
 
-  async findByRelativePath(
-    storageLocationId: string,
-    relativePath: string,
-  ) {
+  async findByRelativePath(storageLocationId: string, relativePath: string) {
     return this.db.query.files.findFirst({
       where: and(
         eq(schema.files.storageLocationId, storageLocationId),
@@ -166,7 +183,10 @@ export class FileService {
     });
   }
 
-  async findSiblingImage(sourceRelativePath: string, storageLocationId: string) {
+  async findSiblingImage(
+    sourceRelativePath: string,
+    storageLocationId: string,
+  ) {
     const dir = path.posix.dirname(sourceRelativePath.replace(/\\/g, "/"));
     const base = path.posix
       .basename(sourceRelativePath)
@@ -266,7 +286,8 @@ export class FileService {
       relativePath,
     );
     if (existing) {
-      if (input.requireNew) throw new Error("Destination file already registered");
+      if (input.requireNew)
+        throw new Error("Destination file already registered");
       await this.db
         .update(schema.files)
         .set({

@@ -324,7 +324,7 @@ export async function runLibraryScan(
         return;
       }
       seenPaths.add(discovered.relativePath);
-      await fileService.upsertDiscovered(storageLocationId, discovered);
+      await fileService.scanDiscovered(storageLocationId, discovered);
     }
 
     await fileService.markMissing(storageLocationId, seenPaths);

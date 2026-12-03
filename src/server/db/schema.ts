@@ -417,6 +417,7 @@ export const ingestRoots = pgTable("ingest_roots", {
   enabled: boolean("enabled").notNull().default(true),
   recursive: boolean("recursive").notNull().default(true),
   contentTypeHint: text("content_type_hint"),
+  ownerUserId: uuid("owner_user_id").references(() => users.id, { onDelete: "set null" }),
   defaultLibraryId: uuid("default_library_id").references(() => libraries.id, {
     onDelete: "set null",
   }),
@@ -426,7 +427,7 @@ export const ingestRoots = pgTable("ingest_roots", {
   updatedAt: timestamp("updated_at", { withTimezone: true })
     .notNull()
     .defaultNow(),
-});
+},t=>[index("ingest_roots_owner_idx").on(t.ownerUserId)]);
 
 export const storageLocations = pgTable("storage_locations", {
   id: uuid("id").primaryKey(),
@@ -4346,6 +4347,7 @@ export const ingestionArtifacts = pgTable("ingestion_artifacts", {
   evidence: jsonb("evidence").$type<Record<string, unknown>>().notNull(),
   producerAttemptId: uuid("producer_attempt_id").references(() => ingestionStageAttempts.id),
 }, t => [uniqueIndex("ingestion_artifact_key").on(t.itemId,t.artifactKey),
+  index("ingestion_artifact_cleanup_idx").on(t.itemId,t.owner,t.lifecycle),
   check("ingestion_artifacts_owner_check", sql`${t.owner} IN ('source','temporary','managed','external')`),
   check("ingestion_artifacts_lifecycle_check", sql`${t.lifecycle} IN ('observed','prepared','verified','retained','retired')`),
   check("ingestion_artifacts_size_check", sql`${t.size}>=0`)]);

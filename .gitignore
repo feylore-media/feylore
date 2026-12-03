@@ -35,6 +35,7 @@ tests/*
 !tests/job-execution.test.ts
 !tests/ingestion-state.test.ts
 !tests/ingestion-transfer-recovery.test.ts
+!tests/ingestion-intake-safety.test.ts
 !tests/ingestion-capabilities.test.ts
 !tests/ingest-storage-containment.test.ts
 !tests/helpers/

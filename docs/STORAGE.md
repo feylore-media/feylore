@@ -255,3 +255,5 @@ The current EPUB path reserves transfer paths durably, checkpoints temporary ide
 Retirement checks current managed-storage permission, registered source references, inode identity, source observation and content integrity. A durable quarantine path and verified temporary safety link support recovery across source removal. Unconfirmed temporary files are retained for review. The managed destination must support hardlinks for finalization; data is copied across storage roots before that local finalization step.
 
 Local Windows process-termination acceptance and migration evidence are recorded in [the ingestion backlog](todo_ingestion.md#ing-17--stage-09-storage-and-verification). Power-loss durability and network-filesystem behavior require deployment-specific validation.
+
+Outstanding V1 storage requirements include hardlink-independent safe no-clobber finalization and validation on physical cross-device and network filesystems. The current destination-local hardlink protocol remains mandatory until an equally safe alternative is implemented and interruption-tested.

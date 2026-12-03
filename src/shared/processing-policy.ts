@@ -51,6 +51,8 @@ export interface ModuleProcessingPolicy {
     archiveDestinationIntent: ArchiveDestinationIntent | null;
   };
   sourceRetirement?: "preserve" | "delete-after-publication";
+  identityHashing?: "full" | "on-demand" | "disabled";
+  duplicateHandling?: "reuse" | "review" | "keep";
 }
 
 export interface ProcessingModuleDefinition {
@@ -134,22 +136,10 @@ export const PROCESSING_TEMPLATE_FIELDS: Record<
     "Authors",
     "Published",
   ],
-  tv: [
-    "SeriesName",
-    "SeasonNumber",
-    "EpisodeNumber",
-    "Title",
-    "Published",
-  ],
+  tv: ["SeriesName", "SeasonNumber", "EpisodeNumber", "Title", "Published"],
   music: ["Authors", "SeriesName", "Title", "TrackNumber", "Published"],
   movies: ["Title", "Published", "Authors"],
-  audiobooks: [
-    "Authors",
-    "Title",
-    "SeriesName",
-    "SeriesNumber",
-    "Published",
-  ],
+  audiobooks: ["Authors", "Title", "SeriesName", "SeriesNumber", "Published"],
   podcasts: ["Authors", "Title", "SeriesName", "SeriesNumber", "Published"],
 };
 
@@ -223,9 +213,7 @@ export function getProcessingModuleDefinition(
   return def;
 }
 
-export function getDestinationIntent(
-  moduleId: ProcessingModuleId,
-): string {
+export function getDestinationIntent(moduleId: ProcessingModuleId): string {
   return getProcessingModuleDefinition(moduleId).destinationIntent;
 }
 
@@ -270,6 +258,8 @@ export function createDefaultPolicy(
       archiveDestinationIntent: null,
     },
     sourceRetirement: "preserve",
+    identityHashing: "full",
+    duplicateHandling: "reuse",
   };
 }
 
@@ -286,9 +276,7 @@ const conversionSchema = z.object({
 const originalRetentionSchema = z.object({
   enabled: z.boolean(),
   archiveFormat: z.literal("tar.gz"),
-  archiveDestinationIntent: z
-    .enum(ARCHIVE_DESTINATION_INTENTS)
-    .nullable(),
+  archiveDestinationIntent: z.enum(ARCHIVE_DESTINATION_INTENTS).nullable(),
 });
 
 const readAlongSchema = z.object({
@@ -297,6 +285,8 @@ const readAlongSchema = z.object({
 
 export const moduleProcessingPolicySchema = z.object({
   sourceRetirement: z.enum(["preserve", "delete-after-publication"]).optional(),
+  identityHashing: z.enum(["full", "on-demand", "disabled"]).optional(),
+  duplicateHandling: z.enum(["reuse", "review", "keep"]).optional(),
   metadataProcessingEnabled: z.boolean(),
   titleTemplate: z.string().min(1),
   pathTemplate: z.string().min(1),
@@ -312,10 +302,7 @@ export const patchProcessingPolicySchema = moduleProcessingPolicySchema
     if (body.readAlong !== undefined) {
       // readAlong validated per-module in service
     }
-    if (
-      body.conversion?.enabled === true &&
-      body.conversion.target === null
-    ) {
+    if (body.conversion?.enabled === true && body.conversion.target === null) {
       ctx.addIssue({
         code: z.ZodIssueCode.custom,
         message: "conversion.target required when conversion is enabled",
@@ -348,7 +335,8 @@ export function normalizePolicy(
   };
   if (moduleId === "books") {
     merged.readAlong = {
-      enabled: partial.readAlong?.enabled ?? defaults.readAlong?.enabled ?? false,
+      enabled:
+        partial.readAlong?.enabled ?? defaults.readAlong?.enabled ?? false,
     };
   } else {
     delete merged.readAlong;

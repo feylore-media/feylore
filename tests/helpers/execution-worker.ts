@@ -11,6 +11,7 @@ import fs from "node:fs/promises";
 import { StorageAdapter } from "../../src/server/modules/storage/adapter.js";
 import { PostgresSearchIndex } from "../../src/server/modules/search/index.js";
 import { loadConfig } from "../../src/server/config.js";
+import { TaskFailure } from "../../src/server/modules/jobs/execution.js";
 
 export const task = "test.execution";
 export function registry() {
@@ -76,6 +77,12 @@ async function worker() {
     release = undefined;
   };
   const finalize = StorageAdapter.prototype.finalizeOwnedCopy;
+  const unlink = fs.unlink;
+  fs.unlink = async (full) => {
+    await unlink(full);
+    if (String(full).includes(".ingest-extract"))
+      await pause("during-extraction-cleanup");
+  };
   StorageAdapter.prototype.finalizeOwnedCopy = async function (...args) {
     await pause("before-finalization");
     await finalize.apply(this, args);
@@ -103,7 +110,19 @@ async function worker() {
   const open = fs.open;
   fs.open = async (...args) => {
     const handle = await open(...args);
-    if (args[1] === "wx" && String(args[0]).includes(".ingest"))
+    if (args[1] === "wx" && String(args[0]).includes(".ingest-extract")) {
+      await pause("after-extraction-create");
+      const sync = handle.sync.bind(handle);
+      handle.sync = async () => {
+        await sync();
+        await pause("during-extraction");
+      };
+    }
+    if (
+      args[1] === "wx" &&
+      String(args[0]).includes(".ingest") &&
+      !String(args[0]).includes(".ingest-extract")
+    )
       await pause("after-temporary-create");
     if (args[1] === "r+" && String(args[0]).includes(".ingest")) {
       const write = handle.writeFile.bind(handle);
@@ -144,6 +163,40 @@ async function worker() {
       await pause("after-retirement-delete");
   };
   await jobs.start();
+  if (process.env.FEYLORE_TEST_INGEST_BUILTIN === "true") {
+    const ctx = createContext(loadConfig(), db);
+    await jobs.execution.register("ingest.process", async (data) => {
+      const id = String(data.ingestItemId);
+      const input = await ctx.ingest.items.getById(id);
+      const run = await jobs.getJob(executionScope.getStore()!.runId);
+      if (!input || input.dispatchKey !== run?.operationKey)
+        throw new TaskFailure("blocked");
+      try {
+        await ctx.ingest.getPipeline().process(id);
+      } catch (e) {
+        process.send?.({
+          event: "pipeline-error",
+          id: run!.id,
+          message: e instanceof Error ? e.message : "unknown",
+        });
+        throw e;
+      }
+      const item = await ctx.ingest.items.getById(id);
+      if (
+        item?.terminalState === "unsupported" ||
+        item?.terminalState === "failed"
+      )
+        throw new TaskFailure("permanent");
+      if (
+        item?.terminalState === "needs_attention" ||
+        item?.status !== "completed"
+      )
+        throw new TaskFailure("blocked");
+    });
+    await jobs.execution.register("ingest.cleanup", async (data) => {
+      await ctx.ingest.getPipeline().cleanup(String(data.ingestItemId));
+    });
+  }
   await jobs.execution.register(task, async (data, signal) => {
     const execution = executionScope.getStore()!;
     process.send?.({

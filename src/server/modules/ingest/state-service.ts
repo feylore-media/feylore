@@ -15,8 +15,9 @@ export class IngestionStateService {
     return this.db.$client.query(`INSERT INTO job_runs(id,type,task_key,operation_key,correlation_id,resource,priority,payload)
       SELECT gen_random_uuid(),'ingest.cleanup',p.item_id::text,'cleanup:'||p.item_id::text,p.item_id,'library','bulk',
         jsonb_build_object('ingestItemId',p.item_id::text)
-      FROM ingestion_publication_intents p JOIN ingestion_transfer_intents t ON t.item_id=p.item_id
-      WHERE p.state='indexed' AND (t.cleanup_state <> 'completed' OR t.retirement_state IN ('pending','quarantined'))
+      FROM ingestion_publication_intents p LEFT JOIN ingestion_transfer_intents t ON t.item_id=p.item_id
+      WHERE p.state='indexed' AND (t.cleanup_state <> 'completed' OR t.retirement_state IN ('pending','quarantined')
+        OR EXISTS(SELECT 1 FROM ingestion_artifacts a WHERE a.item_id=p.item_id AND a.artifact_key LIKE 'extract:%' AND a.lifecycle <> 'retired'))
         AND NOT EXISTS (SELECT 1 FROM job_runs j WHERE j.type='ingest.cleanup' AND j.operation_key='cleanup:'||p.item_id::text)
       ORDER BY p.created_at LIMIT 100 ON CONFLICT DO NOTHING`);
   }

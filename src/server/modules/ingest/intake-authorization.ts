@@ -1,0 +1,76 @@
+import { eq } from "drizzle-orm";
+import type { Database } from "../../db/client.js";
+import * as schema from "../../db/schema.js";
+import { AuthorizationService } from "../authorization/service.js";
+import { PERMISSIONS } from "../../../shared/permissions.js";
+import { ForbiddenError } from "../../../shared/errors.js";
+import type pg from "pg";
+
+export async function lockIntakeAuthorization(
+  client: pg.PoolClient,
+  itemId: string,
+) {
+  const item = (
+    await client.query("SELECT * FROM ingest_items WHERE id=$1", [itemId])
+  ).rows[0];
+  if (!item?.policy_snapshot?.authorization) return;
+  const permission = await client.query(
+    `SELECT u.id FROM users u JOIN user_roles ur ON ur.user_id=u.id
+   JOIN role_permissions rp ON rp.role_id=ur.role_id JOIN permissions p ON p.id=rp.permission_id
+   JOIN libraries l ON l.id=$2 JOIN storage_locations s ON s.id=l.storage_location_id
+   WHERE u.id=$1 AND u.disabled_at IS NULL AND p.key='ingest.write' AND l.enabled=true AND s.kind='managed'
+   FOR SHARE OF u,ur,rp,p,l,s`,
+    [item.submitted_by_user_id, item.target_library_id],
+  );
+  if (!permission.rowCount)
+    throw new ForbiddenError("Intake authorization revoked");
+  if (item.source_ingest_root_id) {
+    const root = await client.query(
+      "SELECT id FROM ingest_roots WHERE id=$1 AND enabled AND owner_user_id=$2 AND default_library_id=$3 AND storage_location_id=$4 FOR SHARE",
+      [
+        item.source_ingest_root_id,
+        item.submitted_by_user_id,
+        item.target_library_id,
+        item.source_storage_location_id,
+      ],
+    );
+    if (!root.rowCount)
+      throw new ForbiddenError("Watched intake authorization revoked");
+  }
+}
+
+// Libraries currently describe shared configured destinations; holdings remain
+// private user memberships. Never infer a watched publication owner from an admin.
+export async function authorizeIntake(
+  db: Database,
+  ownerId: string | null,
+  libraryId: string | null,
+) {
+  if (!ownerId || !libraryId)
+    throw new ForbiddenError("Explicit intake owner and destination required");
+  const owner = await db.query.users.findFirst({
+    where: eq(schema.users.id, ownerId),
+  });
+  if (!owner || owner.disabledAt)
+    throw new ForbiddenError("Active intake owner required");
+  const permissions = await new AuthorizationService(db).loadUserPermissions(
+    ownerId,
+  );
+  if (!permissions.has(PERMISSIONS.INGEST_WRITE))
+    throw new ForbiddenError("Intake owner no longer has import permission");
+  const library = await db.query.libraries.findFirst({
+    where: eq(schema.libraries.id, libraryId),
+  });
+  if (
+    !library?.enabled ||
+    library.contentType !== "book" ||
+    !library.storageLocationId
+  )
+    throw new ForbiddenError("Eligible destination required");
+  const destination = await db.query.storageLocations.findFirst({
+    where: eq(schema.storageLocations.id, library.storageLocationId),
+  });
+  if (destination?.kind !== "managed")
+    throw new ForbiddenError("Managed destination required");
+  return library;
+}

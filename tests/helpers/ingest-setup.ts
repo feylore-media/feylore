@@ -149,6 +149,7 @@ async function createIngestTestContextInner(
     displayName: "Ingest User",
     roleId: adminRole?.id,
   });
+  await db.update(schema.ingestRoots).set({ownerUserId:userId}).where(eq(schema.ingestRoots.id,ingestRootId));
 
   const login = await app.inject({
     method: "POST",
