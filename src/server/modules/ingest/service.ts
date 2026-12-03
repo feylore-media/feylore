@@ -167,10 +167,14 @@ export class IngestService {
     const item = await this.items.getById(ingestItemId);
     if (!item) return;
     const uploadBatch = item.sourceIdentity.match(/^upload:([0-9a-f-]{36}):/i)?.[1];
+    const processing = await this.processingPolicyResolver.getPolicyForModule("books");
+    const retire = item.originalFilename.toLowerCase().endsWith(".epub") &&
+      processing.sourceRetirement === "delete-after-publication" && !processing.originalRetention.enabled;
     await new IngestionStateService(this.db).assignIntake(item.id, uploadBatch ?? item.id, item.submittedByUserId, {
-      version: 1, metadata: "embedded-only", conversion: false, enhancement: false, retainOriginal: true,
+      version: 1, metadata: "embedded-only", conversion: false, enhancement: false, retainOriginal: !retire,
+      retirement: retire ? "delete-after-publication" : "preserve",
       destinationLibraryId: item.targetLibraryId,
-      processing: await this.processingPolicyResolver.getPolicyForModule("books"),
+      processing,
     });
     await this.jobs.enqueue(JOB_TYPES.INGEST_PROCESS, { ingestItemId }, {
       operationKey: item.dispatchKey, correlationId: ingestItemId,
@@ -345,7 +349,9 @@ export class IngestService {
 
   async startWorkerSideEffects() {
     await new IngestionStateService(this.db).recoverAbandonedAttempts();
-    const reconcile = () => this.reconciliation ??= recoverIncompleteIngestItems(this.items, id => this.enqueueProcess(id))
+    const reconcile = () => this.reconciliation ??= new IngestionStateService(this.db).recoverAbandonedAttempts()
+      .then(() => new IngestionStateService(this.db).reconcileCleanupDispatch())
+      .then(() => recoverIncompleteIngestItems(this.items, id => this.enqueueProcess(id)))
       .finally(() => { this.reconciliation = undefined; });
     await reconcile();
     this.reconciliationTimer = setInterval(() => {

@@ -1,4 +1,4 @@
-import { describe, it, expect, beforeAll, afterAll } from "vitest";
+import { describe, it, expect, beforeAll, afterAll, vi } from "vitest";
 import fs from "node:fs/promises";
 import path from "node:path";
 import os from "node:os";
@@ -94,6 +94,14 @@ describe("resolveSafePath (filesystem)", () => {
   it("allows non-existent paths under root for write operations", async () => {
     const resolved = await resolveSafePath(root, "subdir/new-file.txt");
     expect(resolved).toBe(path.join(root, "subdir", "new-file.txt"));
+  });
+
+  it("propagates storage permission failures instead of reporting a missing file",async ()=>{
+    const adapter = new StorageAdapter({id:"permission-test",name:"Test",kind:"managed",rootPath:root});
+    const access=vi.spyOn(fs,"access").mockRejectedValue(Object.assign(new Error("denied"),{code:"EACCES"}));
+    try {
+      await expect(adapter.exists("subdir/file.txt")).rejects.toMatchObject({code:"EACCES"});
+    } finally {access.mockRestore();}
   });
 });
 

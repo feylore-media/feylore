@@ -44,12 +44,15 @@ export class StorageAdapter {
   }
 
   async exists(relativePath: string): Promise<boolean> {
+    // A missing mount, unsafe root or permission failure must not look like a
+    // successfully retired file.
+    const full = await this.resolve(relativePath);
     try {
-      const full = await this.resolve(relativePath);
       await fs.access(full, constants.F_OK);
       return true;
-    } catch {
-      return false;
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code === "ENOENT") return false;
+      throw error;
     }
   }
 
@@ -94,6 +97,10 @@ export class StorageAdapter {
     // Both paths belong to this mount. Link publishes complete bytes atomically
     // and fails if another file already occupies the reserved name.
     await fs.link(temporary, await this.resolve(destinationPath));
+    if (process.platform !== "win32") {
+      const directory = await fs.open(path.dirname(destination), "r");
+      try { await directory.sync(); } finally { await directory.close(); }
+    }
   }
 
   async delete(relativePath: string): Promise<void> {

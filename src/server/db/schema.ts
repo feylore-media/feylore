@@ -4351,13 +4351,21 @@ export const ingestionArtifacts = pgTable("ingestion_artifacts", {
   check("ingestion_artifacts_size_check", sql`${t.size}>=0`)]);
 export const ingestionTransferIntents = pgTable("ingestion_transfer_intents", {
   itemId: uuid("item_id").primaryKey().references(() => ingestItems.id, {onDelete:"cascade"}),
+  cleanupState: text("cleanup_state").notNull().default("pending"),
+  retirementState: text("retirement_state").notNull().default("retained"),
+  retirementPath: text("retirement_path"),
+  cleanupReason: text("cleanup_reason"),
   sourceArtifactId: uuid("source_artifact_id").notNull().references(() => ingestionArtifacts.id),
   destinationStorageId: uuid("destination_storage_id").notNull().references(() => storageLocations.id),
   destinationPath: text("destination_path").notNull(),
   temporaryPath: text("temporary_path").notNull(),
   state: text("state").notNull(),
   evidence: jsonb("evidence").$type<Record<string, unknown>>().notNull().default({}),
-}, t => [uniqueIndex("ingestion_destination_reservation").on(t.destinationStorageId,t.destinationPath),
+}, t => [
+  check("ingestion_transfer_intents_cleanup_state_check",sql`${t.cleanupState} IN ('pending','completed','review')`),
+  check("ingestion_transfer_intents_retirement_state_check",sql`${t.retirementState} IN ('retained','pending','quarantined','retired','review')`),
+  index("ingestion_cleanup_pending").on(t.cleanupState,t.retirementState).where(sql`${t.cleanupState}<>'completed' OR ${t.retirementState} IN ('pending','quarantined')`),
+  uniqueIndex("ingestion_destination_reservation").on(t.destinationStorageId,t.destinationPath),
   check("ingestion_transfer_intents_state_check", sql`${t.state} IN ('reserved','prepared','verified','finalized','registered','cleanup-pending','settled')`)]);
 export const ingestionPublicationIntents = pgTable("ingestion_publication_intents", {
   itemId: uuid("item_id").primaryKey().references(() => ingestItems.id, {onDelete:"cascade"}),

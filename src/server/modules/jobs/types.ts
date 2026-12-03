@@ -5,6 +5,7 @@ export const JOB_TYPES = {
   PERSON_METADATA_FETCH: "metadata.person.fetch",
   METADATA_PERSISTENCE_SYNC: "metadata.persistence.sync",
   INGEST_PROCESS: "ingest.process",
+  INGEST_CLEANUP: "ingest.cleanup",
   ARTWORK_FETCH: "artwork.fetch",
   SEARCH_INDEX: "search.index",
   DOWNLOAD_PREPARE: "download.prepare",

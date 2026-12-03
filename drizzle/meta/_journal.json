@@ -407,6 +407,13 @@
       "when": 1790016000002,
       "tag": "0058_ingestion_state",
       "breakpoints": true
+    },
+    {
+      "idx": 59,
+      "version": "7",
+      "when": 1790016000003,
+      "tag": "0059_ingestion_cleanup",
+      "breakpoints": true
     }
   ]
 }

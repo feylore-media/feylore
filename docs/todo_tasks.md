@@ -35,7 +35,7 @@ Wave 1A/1B adds a versioned registry, validated inputs, declared queue, permissi
 
 ## TASK-02 — Durable task and job model
 
-Migration 0057 extends job runs with operation and correlation IDs, dispatch state, execution leases and attempt history. Dispatch inserts the pg-boss delivery and updates its application record in one transaction. Workers reconcile missing deliveries and expired leases. PostgreSQL fences application database writes from stale executions. Existing ingestion has no stage checkpoints, so interrupted imports enter review rather than being automatically replayed.
+Migration 0057 extends job runs with operation and correlation IDs, dispatch state, execution leases and attempt history. Dispatch inserts the pg-boss delivery and updates its application record in one transaction. Workers reconcile missing deliveries and expired leases. PostgreSQL fences application database writes from stale executions. EPUB ingestion now resumes valid stage checkpoints, reconciles owned transfer artifacts and commits publication with an independent cleanup dispatch intent.
 
 - [ ] **TASK-02.01** Distinguish user-facing task, executable job and worker
 - [ ] **TASK-02.02** Link parent tasks, batches and child jobs

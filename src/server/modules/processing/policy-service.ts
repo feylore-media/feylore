@@ -113,6 +113,9 @@ export class ProcessingPolicyService {
     moduleId: ProcessingModuleId,
     patch: Partial<ModuleProcessingPolicy>,
   ): void {
+    if (patch.sourceRetirement === "delete-after-publication" && moduleId !== "books") {
+      throw new ValidationError("Source retirement is currently supported for managed EPUB imports");
+    }
     if (patch.readAlong !== undefined && moduleId !== "books") {
       throw new ValidationError(
         "readAlong is only supported for the books module",

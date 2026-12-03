@@ -97,9 +97,9 @@ Migration 0058 and the [state service](../src/server/modules/ingest/state-servic
 
 Drizzle now represents all new tables, item state checks and query indexes. Uploads share the upload-ID batch, watched arrivals receive bounded single-item batches, and dispatch snapshots the current policy. Intent reservations and transitions reject conflicting replays. Four PostgreSQL persistence tests passed after correcting JSON evidence comparison. Six real-worker execution tests passed, including a committed ingestion checkpoint surviving worker termination and restart, and stale-worker write rejection. The real-worker filesystem tests passed.
 
-The current orchestrator records source observations and three actual stage attempts. Complete filesystem reconciliation, atomic canonical publication, authoritative status transitions and resumption of the domain pipeline remain open. ING-01 remains open until lifecycle integration is verified against those boundaries.
+The EPUB orchestrator records all ten stages. Transfer/publication reconciliation and independent cleanup now have worker-termination evidence below. Broader module lifecycle integration and retention/access-control surfaces remain open.
 
-Wave 1A containment retains intake originals after a verified copy and registration. It disables ingest-time EPUB normalization and archival, and excludes retained intake files from metadata writeback. Failed registration can leave an unregistered destination copy that requires review. Remove this containment only after durable transfer intent, safe destination reconciliation, publication commit and source retirement are implemented and tested together.
+Intake originals are retained by default. Explicit EPUB source retirement is available only after verified transactional publication through the protocol in ING-17 below. Ingest-time normalization and archival remain disabled, and retained intake originals remain excluded from metadata writeback. Failed registration reuses the verified destination on retry.
 
 Migration 0057 requires old workers stopped during cutover. Existing active jobs become blocked and in-progress imports require review. Queued imports receive new tracked dispatch. Completed history is retained.
 
@@ -122,9 +122,9 @@ Migration 0057 requires old workers stopped during cutover. Existing active jobs
 
 The EPUB worker now executes all ten fixed stages with durable attempts. Source and policy fingerprints gate checkpoint reuse. Completed extraction is reused after process termination. A changed source before transfer blocks old results and executes fresh stages. Changes after reservation require review. Storage checkpoints are reverified before publication. Canonical Book/WEM/File/Representation records, authors, membership when an intake owner exists, search content and publication state commit together.
 
-Transfer uses a reserved temporary path, checksum verification and atomic no-clobber hardlink finalization within the destination mount. Source and temporary copies remain retained. Filesystems without hardlink support fail safely. Eight real-worker tests passed, including actual pipeline termination/restart with unchanged and changed input, stale-owner rejection, cancellation and admission. Two filesystem tests passed and assert ten durable outcomes and two skips. This evidence covers EPUB only. Input-size/archive expansion limits, watched-source ownership configuration, full field provenance, duplicate matching, transfer/publication interruption injection and cleanup remain open.
+Transfer uses a durably reserved temporary path, inode identity, streaming copy, checksum verification and no-clobber finalization within the managed destination. Filesystems without hardlink support fail safely. EPUB recovery now covers actual transfer/publication interruptions and independent cleanup. Input-size/archive expansion limits, watched-source ownership configuration, full field provenance and duplicate matching remain open.
 
-Ingestion now uses durable job runs and the shared pg-boss registry. Dispatch and ownership have operation keys, leases and database fencing. The existing pipeline still creates identity before storage and has no durable stage or filesystem checkpoints. Do not treat job recovery as completed ingestion recovery.
+Ingestion uses durable job runs and the shared pg-boss registry. Dispatch and ownership have operation keys, leases and database fencing. EPUB canonical identity is created only after verified storage; durable stage and filesystem checkpoints support recovery.
 
 Wave 1C should implement the fixed stage and capability contracts, policy snapshots, durable item and artifact checkpoints, then a storage reservation and verified publication transaction. Exercise crash recovery at each boundary before enabling source retirement.
 
@@ -388,15 +388,28 @@ The integrated EPUB milestone needs durable batch, item, stage attempt and artif
 - [ ] **ING-17.04** Treat hardlinked content as shared; detach before authorized mutation
 - [ ] **ING-17.05** Enforce mount-level write, move, delete and hash permissions
 - [ ] **ING-17.06** Copy to temporary destination, verify, commit then retire source
+      Managed EPUB copy/verify/publication and explicit retirement are verified. Other formats and transfer modes remain open.
 - [ ] **ING-17.07** Use suitable verification without persisting content hash when disabled
 - [ ] **ING-17.08** Support preserve, archive, delete-after-verification and time-limited retention policies
+      Preserve and delete-after-publication are implemented for managed EPUB. Archive and time-limited policies remain open.
 - [ ] **ING-17.09** Recover interrupted cross-volume transfers
-- [ ] **ING-17.10** Prevent source retirement before durable registration
-- [ ] **ING-17.11** Clean abandoned artifacts only after recovery checks
-- [ ] **ING-17.12** Handle disk exhaustion safely
+      Copy across independent storage roots is interruption-tested. Physical cross-device and network mount validation remain open.
+- [x] **ING-17.10** Prevent source retirement before durable registration
+- [x] **ING-17.11** Clean abandoned artifacts only after recovery checks
+- [x] **ING-17.12** Handle disk exhaustion safely
 - [ ] **ING-17.13** Keep failed files in staging; optional quarantine
 
 **Acceptance:** Crash or full disk never destroys the only valid copy; external source remains untouched by default.
+
+Managed EPUB evidence: [pipeline and independent cleanup](../src/server/modules/ingest/pipeline.ts), [cleanup dispatch reconciliation](../src/server/modules/ingest/state-service.ts), and [real-worker interruption tests](../tests/ingestion-transfer-recovery.test.ts). Temporary paths are reserved before creation; recorded inode and checksum evidence permits safe reuse. Unconfirmed creations are retained for review. Finalization never overwrites an occupied destination. Canonical/search publication and cleanup dispatch commit together; cleanup and retirement have independent persisted states. Retirement rechecks live managed-storage permission, canonical registration, source references, identity and content, with a durable quarantine path and destination safety link throughout removal.
+
+Source preservation remains the default. Authorized Books processing policy can opt future EPUB imports into `sourceRetirement: delete-after-publication`; original archival, absent or ambiguous policy retains the source. Other formats, archive/time-based retirement and reference modes remain open. Destination-local hardlink support is required for no-clobber finalization; this does not hardlink the intake source. Windows tests use separate roots on one physical volume. Physical cross-device, network filesystem and host-power-loss validation remain open; POSIX directory sync is implemented but not exercised on this host.
+
+Migration 0059 adds independent cleanup/retirement state and a pending-recovery index. Fresh migration and a populated 0058-to-0059 upgrade were verified against isolated PostgreSQL, preserving Book/File/transfer counts, defaulting existing transfers to `pending` cleanup and `retained` source, and allowing repeat startup migrations without changes.
+
+All 20 storage/publication acceptance cases passed using actual PostgreSQL and pg-boss worker processes: termination during partial copy, after copy, before/after finalization (including filesystem success before checkpoint commit), during/after publication, and before/after source removal. Assertions cover single canonical record/membership/search document, inode and modification-time reuse, retained default source bytes, cancellation, live registration, changed sources, revoked storage permissions, unrelated destination collisions, injected `ENOSPC`, and a PostgreSQL trigger rejecting file registration. An unconfirmed creation is retained for review rather than guessed to be owned. Windows file flushing uses writable handles; test fixture teardown now removes its own queued cleanup and database roots before deleting temporary storage.
+
+Final validation: `pnpm vitest run tests/ingestion-transfer-recovery.test.ts tests/job-execution.test.ts tests/ingest-filesystem.test.ts tests/ingestion-state.test.ts tests/processing-policy-api.test.ts tests/path-security.test.ts` passed all 55 tests across six files without skips on a fresh isolated PostgreSQL database. This includes real-worker fencing/admission, automatic cleanup dispatch, immutable opt-in retirement policy, and propagation of filesystem permission errors instead of treating them as missing files. `pnpm typecheck`, ESLint on all changed TypeScript files and `git diff --check` passed. The full repository suite was not run.
 
 ## ING-18 — Stage 10: Publication and reporting
 
@@ -405,7 +418,8 @@ The integrated EPUB milestone needs durable batch, item, stage attempt and artif
 - [ ] **ING-18.02** Publish ready items or groups incrementally in internally tuned batches
 - [ ] **ING-18.03** Avoid waiting for whole import or optional deferred enrichment
 - [ ] **ING-18.04** Index published media and emit normal library events
-- [ ] **ING-18.05** Maintain idempotent publication and recovery
+      EPUB search content and indexing state commit atomically. Normal library-event delivery remains open.
+- [x] **ING-18.05** Maintain idempotent publication and recovery
 - [ ] **ING-18.06** Distinguish completed, partial, needs attention, failed, duplicate, unsupported and cancelled
 - [ ] **ING-18.07** Treat policy skips and deferred enrichment as expected outcomes
 - [ ] **ING-18.08** Finalize batch when items settle, not when deferred enrichment finishes
@@ -451,13 +465,14 @@ The integrated EPUB milestone needs durable batch, item, stage attempt and artif
 
 ## ING-21 — Reprocessing and recovery
 
-- [ ] **ING-21.01** Retry same durable item rather than create duplicates
+- [x] **ING-21.01** Retry same durable item rather than create duplicates
 - [ ] **ING-21.02** Compute dependency closure for targeted stage reruns
 - [ ] **ING-21.03** Reuse valid artifacts and invalidate stale downstream outputs
 - [ ] **ING-21.04** Allow metadata-only refresh and alias-only renormalization
-- [ ] **ING-21.05** Reconcile filesystem and database after interruption
-- [ ] **ING-21.06** Preserve already published media on cancellation
+- [x] **ING-21.05** Reconcile filesystem and database after interruption
+- [x] **ING-21.06** Preserve already published media on cancellation
 - [ ] **ING-21.07** Respect current permissions and protected fields
+      Recovery/cleanup reread live storage permissions and identity evidence. Concurrent metadata override protection remains open.
 - [ ] **ING-21.08** Record policy changes and explicit reprocessing decisions
 
 **Acceptance:** Retrying a failed enhancement does not repeat successful conversion or delete published media.

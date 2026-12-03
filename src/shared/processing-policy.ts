@@ -50,6 +50,7 @@ export interface ModuleProcessingPolicy {
     archiveFormat: "tar.gz";
     archiveDestinationIntent: ArchiveDestinationIntent | null;
   };
+  sourceRetirement?: "preserve" | "delete-after-publication";
 }
 
 export interface ProcessingModuleDefinition {
@@ -268,6 +269,7 @@ export function createDefaultPolicy(
       archiveFormat: "tar.gz",
       archiveDestinationIntent: null,
     },
+    sourceRetirement: "preserve",
   };
 }
 
@@ -294,6 +296,7 @@ const readAlongSchema = z.object({
 });
 
 export const moduleProcessingPolicySchema = z.object({
+  sourceRetirement: z.enum(["preserve", "delete-after-publication"]).optional(),
   metadataProcessingEnabled: z.boolean(),
   titleTemplate: z.string().min(1),
   pathTemplate: z.string().min(1),

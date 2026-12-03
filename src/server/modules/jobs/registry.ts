@@ -52,6 +52,7 @@ export function builtInTasks() {
     [JOB_TYPES.LIBRARY_SCAN]: { storageLocationId: id },
     [JOB_TYPES.LIBRARY_ASSOCIATE]: { storageLocationId: id.optional(), fileIds: z.array(id).optional() },
     [JOB_TYPES.INGEST_PROCESS]: { ingestItemId: id },
+    [JOB_TYPES.INGEST_CLEANUP]: { ingestItemId: id },
     [JOB_TYPES.METADATA_INGEST]: {
       fileId: id, representationId: id, manifestationId: id.nullish(), bookId: workId.optional(),
       audiobookId: workId.optional(), albumId: workId.optional(), movieId: workId.optional(),
@@ -69,12 +70,12 @@ export function builtInTasks() {
     [JOB_TYPES.MEDIA_PROCESS]: { domain: z.string().optional(), representationId: id.optional(), fileId: id.optional() },
   };
   for (const [key, shape] of Object.entries(inputs)) {
-    const bulk = [JOB_TYPES.LIBRARY_SCAN, JOB_TYPES.SEARCH_INDEX, JOB_TYPES.INGEST_PROCESS, JOB_TYPES.STATS_BACKFILL] as string[];
+    const bulk = [JOB_TYPES.LIBRARY_SCAN, JOB_TYPES.SEARCH_INDEX, JOB_TYPES.INGEST_PROCESS, JOB_TYPES.INGEST_CLEANUP, JOB_TYPES.STATS_BACKFILL] as string[];
     registry.register({ key, version: 1, queue: key, input: z.object({ userId: id.optional(), ...shape }),
-      manualPermission: key === JOB_TYPES.INGEST_PROCESS ? undefined : PERMISSIONS.JOBS_ENQUEUE,
+      manualPermission: key === JOB_TYPES.INGEST_PROCESS || key === JOB_TYPES.INGEST_CLEANUP ? undefined : PERMISSIONS.JOBS_ENQUEUE,
       resource: bulk.includes(key) ? "library" : "general", concurrency: 2,
       priority: bulk.includes(key) ? "bulk" : "interactive",
-      cancellation: "cooperative", maxAttempts: key === JOB_TYPES.SEARCH_INDEX || key === JOB_TYPES.INGEST_PROCESS ? 3 : 1 });
+      cancellation: "cooperative", maxAttempts: key === JOB_TYPES.SEARCH_INDEX || key === JOB_TYPES.INGEST_PROCESS || key === JOB_TYPES.INGEST_CLEANUP ? 3 : 1 });
   }
   return registry;
 }

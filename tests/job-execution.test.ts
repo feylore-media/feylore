@@ -90,6 +90,15 @@ describe.skipIf(!url)("shared execution with independent pg-boss workers", () =>
     expect(await fs.readFile(path.join(root,"source","input.epub"))).toEqual(bytes);
     replacement.send("stop");
     await until(()=>replacement.exitCode!==null);
+    await pool.query("UPDATE job_runs SET status='cancelled',cancel_requested_at=now() WHERE type='ingest.cleanup' AND correlation_id=$1 AND status='queued'",[itemId]);
+    const work=(await pool.query("SELECT work_id FROM ingest_items WHERE id=$1",[itemId])).rows[0].work_id;
+    await pool.query("DELETE FROM ingest_items WHERE id=$1",[itemId]);
+    await pool.query("DELETE FROM creative_work_expressions WHERE work_type='book' AND work_id=$1",[work]);
+    await pool.query("DELETE FROM search_documents WHERE entity_type='book' AND entity_id=$1",[work]);
+    await pool.query("DELETE FROM books WHERE id=$1",[work]);
+    await pool.query("DELETE FROM files WHERE storage_location_id=ANY($1)",[[source,destination]]);
+    await pool.query("DELETE FROM libraries WHERE id=$1",[library]);
+    await pool.query("DELETE FROM storage_locations WHERE id=ANY($1)",[[source,destination]]);
     await fs.rm(root,{recursive:true,force:true});
   });
 

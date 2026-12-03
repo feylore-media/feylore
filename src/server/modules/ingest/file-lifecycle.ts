@@ -31,6 +31,11 @@ export class IngestFileLifecycle {
     }
     const full = await adapter.resolve(relativePath);
     const checksum = await computeChecksum(full);
+    const after = await adapter.stat(relativePath);
+    if (stat.size !== after.size || stat.mtimeMs !== after.mtimeMs ||
+      stat.ctimeMs !== after.ctimeMs || stat.ino !== after.ino || stat.dev !== after.dev) {
+      throw new Error("Source changed during verification");
+    }
     if (expectedSize !== undefined && stat.size !== expectedSize) {
       throw new Error("Source file size changed");
     }

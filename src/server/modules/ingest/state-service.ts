@@ -10,6 +10,17 @@ type Outcome = "completed" | "skipped" | "blocked" | "needs-review" | "failed" |
 export class IngestionStateService {
   constructor(private readonly db: Database) {}
 
+  async reconcileCleanupDispatch() {
+    // Repair dispatch without replaying already published media.
+    return this.db.$client.query(`INSERT INTO job_runs(id,type,task_key,operation_key,correlation_id,resource,priority,payload)
+      SELECT gen_random_uuid(),'ingest.cleanup',p.item_id::text,'cleanup:'||p.item_id::text,p.item_id,'library','bulk',
+        jsonb_build_object('ingestItemId',p.item_id::text)
+      FROM ingestion_publication_intents p JOIN ingestion_transfer_intents t ON t.item_id=p.item_id
+      WHERE p.state='indexed' AND (t.cleanup_state <> 'completed' OR t.retirement_state IN ('pending','quarantined'))
+        AND NOT EXISTS (SELECT 1 FROM job_runs j WHERE j.type='ingest.cleanup' AND j.operation_key='cleanup:'||p.item_id::text)
+      ORDER BY p.created_at LIMIT 100 ON CONFLICT DO NOTHING`);
+  }
+
   async assignIntake(itemId: string, batchId: string, ownerId: string | null, policy: Record<string, unknown>) {
     const client = await this.db.$client.connect();
     try {
@@ -84,8 +95,10 @@ export class IngestionStateService {
   }
 
   async recoverAbandonedAttempts() {
-    return this.db.$client.query(`UPDATE ingestion_stage_attempts a SET outcome='blocked',
-      reason='execution_ownership_expired',finished_at=now() FROM job_runs j
+    return this.db.$client.query(`UPDATE ingestion_stage_attempts a SET
+      outcome=CASE WHEN j.cancel_requested_at IS NOT NULL OR j.status='cancelled' THEN 'cancelled' ELSE 'blocked' END,
+      reason=CASE WHEN j.cancel_requested_at IS NOT NULL OR j.status='cancelled' THEN 'cancel_requested' ELSE 'execution_ownership_expired' END,
+      finished_at=now() FROM job_runs j
       WHERE a.run_id=j.id AND a.outcome='running'
       AND (j.execution_id IS DISTINCT FROM a.execution_id OR j.lease_until <= now()
         OR j.status <> 'running') RETURNING a.id,a.item_id`);

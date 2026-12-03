@@ -439,7 +439,7 @@ export async function registerJobHandlers(
   epubPublication: EpubPublicationService,
   playback: PlaybackService,
   search: PostgresSearchIndex,
-  ingestPipeline?: { process: (id: string) => Promise<void> },
+  ingestPipeline?: { process: (id: string) => Promise<void>; cleanup?: (id: string) => Promise<void> },
   metadataPersistenceSync?: MetadataPersistenceSyncService,
   mail?: MailService,
   appUrl?: string,
@@ -575,6 +575,9 @@ export async function registerJobHandlers(
   });
 
   if (ingestPipeline) {
+    if (ingestPipeline.cleanup) await jobService.execution.register(JOB_TYPES.INGEST_CLEANUP, async payload => {
+      await ingestPipeline.cleanup!(String(payload.ingestItemId));
+    });
     await jobService.execution.register(JOB_TYPES.INGEST_PROCESS, async payload => {
       const data = payload as { ingestItemId?: string; feyloreJobId: string };
       if (data.ingestItemId) {
