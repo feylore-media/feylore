@@ -1,5 +1,5 @@
 import { fork, type ChildProcess } from "node:child_process";
-import { randomUUID } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import fs from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
@@ -7,6 +7,7 @@ import { setTimeout as delay } from "node:timers/promises";
 import { fileURLToPath } from "node:url";
 import { beforeAll, afterAll, expect, it } from "vitest";
 import { createPool, createDb } from "../src/server/db/client.js";
+import { seed } from "../src/server/db/seed.js";
 import { JobService } from "../src/server/modules/jobs/service.js";
 import { registry, task } from "./helpers/execution-worker.js";
 import { createDefaultPolicy } from "../src/shared/processing-policy.js";
@@ -84,6 +85,10 @@ async function fixture(retire = false) {
     [owner, owner + "@test.local"],
   );
   await pool.query(
+    "INSERT INTO user_roles(user_id,role_id) SELECT $1,id FROM roles WHERE name='admin'",
+    [owner],
+  );
+  await pool.query(
     "INSERT INTO storage_locations(id,name,root_path) VALUES($1,'Source',$2),($3,'Destination',$4)",
     [
       source,
@@ -97,14 +102,18 @@ async function fixture(retire = false) {
     [library, destination],
   );
   await pool.query(
-    "INSERT INTO ingest_items(id,source_kind,source_identity,source_path,source_storage_location_id,original_filename,target_library_id,submitted_by_user_id,policy_snapshot) VALUES($1::uuid,'upload',$1::text,'source.epub',$2,'source.epub',$3,$4,$5)",
+    "INSERT INTO ingest_items(id,source_kind,source_identity,source_path,source_storage_location_id,original_filename,target_library_id,submitted_by_user_id,source_size,source_checksum,policy_snapshot) VALUES($1::uuid,'upload',$1::text,'source.epub',$2,'source.epub',$3,$4,$5,$6,$7)",
     [
       itemId,
       source,
       library,
       owner,
+      bytes.length,
+      createHash("sha256").update(bytes).digest("hex"),
       {
         metadata: "embedded-only",
+        module: "books",
+        authorization: {},
         retainOriginal: !retire,
         ...(retire ? { retirement: "delete-after-publication" } : {}),
         processing: createDefaultPolicy("books"),
@@ -160,6 +169,7 @@ async function published(f: Awaited<ReturnType<typeof fixture>>) {
   return t;
 }
 beforeAll(async () => {
+  await seed(createDb(pool));
   await jobs.start();
 });
 afterAll(async () => {
@@ -174,18 +184,35 @@ afterAll(async () => {
     "UPDATE job_runs SET status='cancelled',cancel_requested_at=now() WHERE type='ingest.cleanup' AND correlation_id=ANY($1) AND status='queued'",
     [fixtureItems],
   );
-  const fixtures=await pool.query("SELECT i.id,i.work_id,i.submitted_by_user_id,i.source_storage_location_id,i.target_library_id,l.storage_location_id FROM ingest_items i JOIN libraries l ON l.id=i.target_library_id WHERE i.id=ANY($1)",[fixtureItems]);
+  const fixtures = await pool.query(
+    "SELECT i.id,i.work_id,i.submitted_by_user_id,i.source_storage_location_id,i.target_library_id,l.storage_location_id FROM ingest_items i JOIN libraries l ON l.id=i.target_library_id WHERE i.id=ANY($1)",
+    [fixtureItems],
+  );
   for (const fixture of fixtures.rows) {
-    await pool.query("DELETE FROM ingest_items WHERE id=$1",[fixture.id]);
+    await pool.query("DELETE FROM ingest_items WHERE id=$1", [fixture.id]);
     if (fixture.work_id) {
-      await pool.query("DELETE FROM creative_work_expressions WHERE work_type='book' AND work_id=$1",[fixture.work_id]);
-      await pool.query("DELETE FROM search_documents WHERE entity_type='book' AND entity_id=$1",[fixture.work_id]);
-      await pool.query("DELETE FROM books WHERE id=$1",[fixture.work_id]);
+      await pool.query(
+        "DELETE FROM creative_work_expressions WHERE work_type='book' AND work_id=$1",
+        [fixture.work_id],
+      );
+      await pool.query(
+        "DELETE FROM search_documents WHERE entity_type='book' AND entity_id=$1",
+        [fixture.work_id],
+      );
+      await pool.query("DELETE FROM books WHERE id=$1", [fixture.work_id]);
     }
-    await pool.query("DELETE FROM files WHERE storage_location_id=ANY($1)",[[fixture.source_storage_location_id,fixture.storage_location_id]]);
-    await pool.query("DELETE FROM libraries WHERE id=$1",[fixture.target_library_id]);
-    await pool.query("DELETE FROM storage_locations WHERE id=ANY($1)",[[fixture.source_storage_location_id,fixture.storage_location_id]]);
-    await pool.query("DELETE FROM users WHERE id=$1",[fixture.submitted_by_user_id]);
+    await pool.query("DELETE FROM files WHERE storage_location_id=ANY($1)", [
+      [fixture.source_storage_location_id, fixture.storage_location_id],
+    ]);
+    await pool.query("DELETE FROM libraries WHERE id=$1", [
+      fixture.target_library_id,
+    ]);
+    await pool.query("DELETE FROM storage_locations WHERE id=ANY($1)", [
+      [fixture.source_storage_location_id, fixture.storage_location_id],
+    ]);
+    await pool.query("DELETE FROM users WHERE id=$1", [
+      fixture.submitted_by_user_id,
+    ]);
   }
   await pool.end();
   for (const root of roots) await fs.rm(root, { recursive: true, force: true });
@@ -222,7 +249,8 @@ it.each([
       path.join(f.root, "destination", t.destination_path),
     );
     expect(destination.ino).toBe(temporary.ino);
-    if (boundary !== "partial-copy") expect(destination.mtimeMs).toBe(temporary.mtimeMs);
+    if (boundary !== "partial-copy")
+      expect(destination.mtimeMs).toBe(temporary.mtimeMs);
     expect(await fs.readFile(f.sourcePath)).toEqual(f.bytes);
     const cleanup = await jobs.enqueue(task, {
       mode: "cleanup",
@@ -419,14 +447,23 @@ it("tracks and retains a file created before its inode checkpoint", async () => 
   await stop(replacement);
 });
 
-it("requires live canonical registration before source retirement",async ()=>{
-  const f=await fixture(true);
-  const child=await worker();
-  const id=await jobs.enqueue(task,{mode:"pipeline",itemId:f.itemId});await settled(id);
-  await pool.query("DELETE FROM representation_files WHERE file_id=(SELECT file_id FROM ingest_items WHERE id=$1)",[f.itemId]);
-  const cleanup=await jobs.enqueue(task,{mode:"cleanup",itemId:f.itemId});
-  await settled(cleanup,"failed");
-  expect((await transfer(f.itemId)).cleanup_reason).toBe("publication_registration_changed");
+it("requires live canonical registration before source retirement", async () => {
+  const f = await fixture(true);
+  const child = await worker();
+  const id = await jobs.enqueue(task, { mode: "pipeline", itemId: f.itemId });
+  await settled(id);
+  await pool.query(
+    "DELETE FROM representation_files WHERE file_id=(SELECT file_id FROM ingest_items WHERE id=$1)",
+    [f.itemId],
+  );
+  const cleanup = await jobs.enqueue(task, {
+    mode: "cleanup",
+    itemId: f.itemId,
+  });
+  await settled(cleanup, "failed");
+  expect((await transfer(f.itemId)).cleanup_reason).toBe(
+    "publication_registration_changed",
+  );
   expect(await fs.readFile(f.sourcePath)).toEqual(f.bytes);
   await stop(child);
 });
@@ -474,7 +511,13 @@ it("retries failed file registration using the verified destination", async () =
       )
     ).ino,
   ).toBe(original.ino);
-  expect((await fs.stat(path.join(f.root,"destination",completed.destination_path))).mtimeMs).toBe(original.mtimeMs);
+  expect(
+    (
+      await fs.stat(
+        path.join(f.root, "destination", completed.destination_path),
+      )
+    ).mtimeMs,
+  ).toBe(original.mtimeMs);
   expect(await fs.readFile(f.sourcePath)).toEqual(f.bytes);
   await stop(replacement);
 });

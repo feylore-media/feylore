@@ -54,7 +54,7 @@ export class IngestWatcher {
         console.error(JSON.stringify({ event: "ingest.watch.failed" })),
       );
     this.timer = setInterval(() => {
-      void this.reconcileNow();
+      if (!this.reconciliation) void this.reconcileNow();
     }, this.reconcileMs);
     void this.reconcileNow();
   }
@@ -120,7 +120,10 @@ export class IngestWatcher {
     });
   }
   async reconcileNow() {
-    if (this.reconciliation) return this.reconciliation;
+    // An explicit reconciliation requested during a scan must include files
+    // that arrived after that scan began. The timer coalesces separately.
+    while (this.reconciliation) await this.reconciliation;
+    if (this.stopped) return;
     this.reconciliation = (async () => {
       for (const root of await this.ingest.listRoots()) {
         if (this.stopped || !root.enabled || !root.ownerUserId) continue;

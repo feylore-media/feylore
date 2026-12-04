@@ -1,10 +1,10 @@
-
 name: Release
 
 on:
   push:
     tags:
-      - 'v*'
+      - "v*"
+  workflow_dispatch:
 
 permissions:
   contents: read
@@ -27,6 +27,7 @@ jobs:
           fetch-depth: 0
 
       - name: Verify version tag
+        if: github.event_name == 'push'
         shell: bash
         run: |
           if [[ ! "$GITHUB_REF_NAME" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
@@ -40,11 +41,13 @@ jobs:
           fi
 
       - name: Verify tagged commit belongs to main
+        if: github.event_name == 'push'
         run: |
           git fetch origin main
           git merge-base --is-ancestor HEAD origin/main
 
       - name: Verify public visibility
+        if: github.event_name == 'push'
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
@@ -54,7 +57,48 @@ jobs:
   validate:
     name: Validate release
     needs: preflight
-    uses: ./.github/workflows/ci.yml
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_USER: feylore
+          POSTGRES_PASSWORD: feylore
+          POSTGRES_DB: feylore_test
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U feylore -d feylore_test"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 20
+    env:
+      DATABASE_URL: postgresql://feylore:feylore@localhost:5432/feylore_test
+      TEST_DATABASE_URL: postgresql://feylore:feylore@localhost:5432/feylore_test
+      FEYLORE_EXECUTION_TEST_URL: postgresql://feylore:feylore@localhost:5432/feylore_test
+      SESSION_SECRET: ci-session-secret-at-least-32-characters
+      NODE_ENV: test
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 26
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm typecheck
+      - run: pnpm lint
+      - run: pnpm format:check
+      - run: pnpm db:check
+      - name: Install PostgreSQL SQL parser
+        run: python -m pip install pglast==7.25
+      - run: python scripts/check-postgres-sql.py
+      - name: Validate fresh migrations
+        run: pnpm db:migrate
+      - name: Run complete test suite, including upgrade paths
+        run: pnpm test
+      - run: pnpm build
 
   image:
     name: Build and publish image
@@ -70,8 +114,8 @@ jobs:
         env:
           POSTGRES_USER: feylore
           POSTGRES_PASSWORD: feylore
-          POSTGRES_DB: feylore
-        ports: ['5432:5432']
+          POSTGRES_DB: feylore_test
+        ports: ["5432:5432"]
         options: >-
           --health-cmd "pg_isready -U feylore"
           --health-interval 5s
@@ -119,7 +163,7 @@ jobs:
           trap 'docker rm -f feylore-smoke >/dev/null 2>&1 || true' EXIT
           docker run --rm --entrypoint node feylore:scan -e "require('@node-rs/argon2').hash('test').then(() => process.exit(0))"
           docker run -d --name feylore-smoke --network host \
-            -e DATABASE_URL=postgresql://feylore:feylore@localhost:5432/feylore \
+            -e DATABASE_URL=postgresql://feylore:feylore@localhost:5432/feylore_test \
             -e SESSION_SECRET=ci-session-secret-at-least-32-characters \
             -e APP_URL=http://localhost:3000 feylore:scan
           for port in 3000 3001; do
@@ -136,12 +180,13 @@ jobs:
               exit 1
             fi
           done
+          docker exec feylore-smoke node -e "const {Pool}=require('pg');const {entries}=require('./drizzle/meta/_journal.json');const p=new Pool({connectionString:process.env.DATABASE_URL});p.query('SELECT count(*)::int AS n FROM drizzle.__drizzle_migrations').then(r=>{if(r.rows[0].n!==entries.length)throw Error('Container migrations incomplete');console.log('Container migrations:',r.rows[0].n)}).finally(()=>p.end()).catch(e=>{console.error(e);process.exitCode=1})"
       - name: Scan image vulnerabilities
         uses: aquasecurity/trivy-action@v0.34.0
         with:
           image-ref: feylore:scan
           scanners: vuln
-          exit-code: '1'
+          exit-code: "1"
           severity: CRITICAL,HIGH
           ignore-unfixed: true
 
@@ -150,9 +195,10 @@ jobs:
         with:
           image-ref: feylore:scan
           scanners: secret
-          exit-code: '1'
+          exit-code: "1"
 
       - name: Authenticate to GHCR
+        if: github.event_name == 'push'
         uses: docker/login-action@v3
         with:
           registry: ghcr.io
@@ -160,6 +206,7 @@ jobs:
           password: ${{ secrets.GITHUB_TOKEN }}
 
       - name: Publish multi-architecture image
+        if: github.event_name == 'push'
         uses: docker/build-push-action@v6
         with:
           context: .
@@ -179,6 +226,7 @@ jobs:
 
   release:
     name: Publish GitHub release
+    if: github.event_name == 'push'
     needs: image
     runs-on: ubuntu-latest
     permissions:

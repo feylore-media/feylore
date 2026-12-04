@@ -22,12 +22,16 @@
     "db:seed": "tsx src/server/db/seed.ts",
     "ingest:generate": "tsx scripts/ingestion/workload.ts",
     "ingest:benchmark": "tsx scripts/ingestion/benchmark.ts",
-    "test": "vitest run",
-    "test:watch": "vitest",
+    "test": "pnpm test:integration && pnpm test:unit",
+    "test:unit": "vitest run --config vitest.unit.config.ts --reporter=default --reporter=json --outputFile.json=.vitest-unit-results.json && node scripts/assert-no-skipped-tests.mjs .vitest-unit-results.json",
+    "test:integration": "vitest run --config vitest.integration.config.ts --reporter=default --reporter=json --outputFile.json=.vitest-integration-results.json && node scripts/assert-no-skipped-tests.mjs .vitest-integration-results.json",
+    "db:check": "drizzle-kit check && node scripts/check-migrations.mjs",
+    "test:watch": "vitest --config vitest.unit.config.ts",
     "typecheck": "tsc -p tsconfig.json --noEmit && tsc -p tsconfig.server.json --noEmit",
     "lint": "eslint .",
     "format": "prettier --write .",
-    "format:check": "prettier --check ."
+    "format:check": "node scripts/check-format-changed.mjs",
+    "format:check:all": "prettier --check ."
   },
   "dependencies": {
     "@dnd-kit/core": "^6.3.1",

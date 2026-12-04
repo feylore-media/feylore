@@ -4,6 +4,8 @@ node_modules/
 # Build output
 dist/
 coverage/
+.vitest-integration-results.json
+.vitest-unit-results.json
 *.tsbuildinfo
 
 # Runtime data

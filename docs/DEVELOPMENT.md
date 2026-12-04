@@ -12,7 +12,7 @@
 ```bash
 pnpm install
 cp .env.example .env
-docker compose -f docker-compose.dev.yml up -d
+docker compose -f compose.dev.yaml up -d
 pnpm db:migrate
 pnpm db:seed
 pnpm dev
@@ -24,28 +24,28 @@ First visit: `/setup` creates the initial Admin user when no users exist.
 
 ## Environment variables
 
-| Variable         | Required   | Description                                |
-| ---------------- | ---------- | ------------------------------------------ |
-| `DATABASE_URL`   | Yes        | PostgreSQL connection string               |
-| `SESSION_SECRET` | Yes (prod) | Pepper for session token hashing           |
-| `NODE_ENV`       | No         | `development` \| `production` \| `test`    |
-| `PORT`           | No         | API port (default 3000)                    |
-| `HOST`           | No         | Bind address (default 0.0.0.0)             |
-| `STORAGE_ROOT`   | Yes        | Default managed storage root (server-only) |
-| `INGEST_ROOT`    | No         | Filesystem ingest root (e.g. `./ingest`)   |
-| `LIBRARY_BOOKS_ROOT` | No     | Books library mount (e.g. `./library/books`) |
-| `MAX_UPLOAD_BYTES` | No       | Browser upload size limit (default 500MB)  |
-| `MAX_UPLOAD_FILES` | No       | Browser upload file count limit (default 10) |
-| `INGEST_STABILITY_MS` | No | Minimum stable observation interval (default 2000ms) |
-| `INGEST_RECONCILE_MS` | No | Watched intake reconciliation interval (default 60000ms) |
-| `INGEST_ARCHIVE_MAX_BYTES` | No | Maximum compressed EPUB size (default 512MiB) |
-| `INGEST_ARCHIVE_MAX_EXPANDED_BYTES` | No | Maximum total expanded EPUB bytes (default 1GiB) |
-| `INGEST_ARCHIVE_MAX_ENTRIES` | No | Maximum ZIP directory entries (default 10000) |
-| `INGEST_ARCHIVE_MAX_DEPTH` | No | Maximum entry path depth (default 16); nested archives are rejected |
-| `INGEST_TEMP_MAX_BYTES` | No | Shared durable extraction reservation ceiling (default 2GiB) |
-| `APP_URL`        | No         | Public URL for CSRF/origin checks          |
-| `AUTH_*` / `OIDC_*` | No      | Authentication methods; see [AUTHENTICATION.md](./AUTHENTICATION.md) |
-| `SMTP_*`         | No         | Optional email for password reset          |
+| Variable                            | Required   | Description                                                          |
+| ----------------------------------- | ---------- | -------------------------------------------------------------------- |
+| `DATABASE_URL`                      | Yes        | PostgreSQL connection string                                         |
+| `SESSION_SECRET`                    | Yes (prod) | Pepper for session token hashing                                     |
+| `NODE_ENV`                          | No         | `development` \| `production` \| `test`                              |
+| `PORT`                              | No         | API port (default 3000)                                              |
+| `HOST`                              | No         | Bind address (default 0.0.0.0)                                       |
+| `STORAGE_ROOT`                      | Yes        | Default managed storage root (server-only)                           |
+| `INGEST_ROOT`                       | No         | Filesystem ingest root (e.g. `./ingest`)                             |
+| `LIBRARY_BOOKS_ROOT`                | No         | Books library mount (e.g. `./library/books`)                         |
+| `MAX_UPLOAD_BYTES`                  | No         | Browser upload size limit (default 500MB)                            |
+| `MAX_UPLOAD_FILES`                  | No         | Browser upload file count limit (default 10)                         |
+| `INGEST_STABILITY_MS`               | No         | Minimum stable observation interval (default 2000ms)                 |
+| `INGEST_RECONCILE_MS`               | No         | Watched intake reconciliation interval (default 60000ms)             |
+| `INGEST_ARCHIVE_MAX_BYTES`          | No         | Maximum compressed EPUB size (default 512MiB)                        |
+| `INGEST_ARCHIVE_MAX_EXPANDED_BYTES` | No         | Maximum total expanded EPUB bytes (default 1GiB)                     |
+| `INGEST_ARCHIVE_MAX_ENTRIES`        | No         | Maximum ZIP directory entries (default 10000)                        |
+| `INGEST_ARCHIVE_MAX_DEPTH`          | No         | Maximum entry path depth (default 16); nested archives are rejected  |
+| `INGEST_TEMP_MAX_BYTES`             | No         | Shared durable extraction reservation ceiling (default 2GiB)         |
+| `APP_URL`                           | No         | Public URL for CSRF/origin checks                                    |
+| `AUTH_*` / `OIDC_*`                 | No         | Authentication methods; see [AUTHENTICATION.md](./AUTHENTICATION.md) |
+| `SMTP_*`                            | No         | Optional email for password reset                                    |
 
 Secrets are never logged. Production requires strong `SESSION_SECRET`.
 
@@ -74,13 +74,18 @@ After schema-breaking changes (such as the media identity migration), drop and r
 ## Testing
 
 ```bash
-docker compose -f docker-compose.dev.yml up -d
-pnpm db:migrate
+pnpm test:unit
+
+docker compose -f compose.dev.yaml up -d
+docker compose -f compose.dev.yaml exec -T postgres createdb -U feylore feylore_test
+export TEST_DATABASE_URL=postgresql://feylore:feylore@localhost:5432/feylore_test
+DATABASE_URL=$TEST_DATABASE_URL pnpm db:migrate
+pnpm test:integration
 pnpm test
 pnpm test:watch
 ```
 
-Tests use a real PostgreSQL database (`DATABASE_URL` or test default).
+The unit suite runs without PostgreSQL. The integration suite requires an explicit isolated PostgreSQL database whose name contains `test` and fails before running tests if it is unavailable. It covers PostgreSQL, pg-boss, workers, ingestion, storage, recovery, and upgrade paths. An integration run fails if a selected test is skipped. Use a fresh test database and isolated media roots for full validation.
 
 ## Quality gates
 
@@ -88,6 +93,8 @@ Tests use a real PostgreSQL database (`DATABASE_URL` or test default).
 pnpm typecheck
 pnpm lint
 pnpm format:check
+pnpm format:check:all
+pnpm db:check
 pnpm build
 pnpm test
 ```
@@ -117,10 +124,10 @@ Services: `postgres`, `app`, `worker`.
 
 For development with filesystem ingest:
 
-| Path | Purpose |
-| ---- | ------- |
-| `./ingest` | Default ingest root (`INGEST_ROOT`) — drop files here for watcher pickup |
-| `./library/books` | Default Books library mount (`LIBRARY_BOOKS_ROOT`) |
+| Path              | Purpose                                                                  |
+| ----------------- | ------------------------------------------------------------------------ |
+| `./ingest`        | Default ingest root (`INGEST_ROOT`) — drop files here for watcher pickup |
+| `./library/books` | Default Books library mount (`LIBRARY_BOOKS_ROOT`)                       |
 
 `pnpm dev` starts the API, Vite, and ingest worker (watcher + job handlers). Browser upload uses multipart `POST /api/v1/ingest/upload`; limits are config-only (`MAX_UPLOAD_BYTES`, `MAX_UPLOAD_FILES`).
 
@@ -132,6 +139,6 @@ Books processing policy exposes `identityHashing` (`full`, `on-demand`, `disable
 
 Use feature or fix branches for individual changes and open integration pull requests against `develop`. `develop` is the integration branch; `main` is reserved for release-ready code. Stable releases are created only by stable version tags on commits belonging to `main`.
 
-CI validates pull requests targeting `develop`, and can also be dispatched or called by other workflows. Nightly builds run on a schedule from `develop` or by manual dispatch; stable releases use the release workflow. Routine local work should use targeted tests; integration pull requests and stable releases require full application validation. Docker and multi-architecture release checks belong to distribution workflows, not routine local development.
+Fast CI validates pull requests and pushes on `develop` and `main` without PostgreSQL or Docker. It runs typechecking, ESLint, changed-file formatting, unit tests, Drizzle migration checks, and static PostgreSQL SQL parsing. There is no committed OpenAPI specification to validate. The stable release workflow runs both suites with isolated PostgreSQL, validates fresh migrations and upgrade tests, builds and smoke-tests the production image, and publishes only after validation succeeds. Manual dispatch runs the full release validation without publishing. The existing nightly distribution retains fast validation; no scheduled integration run is configured. Performance and stress tests remain manually invocable through the ingestion benchmark scripts.
 
-Recommended GitHub branch protection (repository settings, not enforced by this document): require pull requests and review for `develop` and `main`; require the CI validation check on `develop`, require up-to-date branches or a merge queue, restrict direct pushes and force pushes, and prevent deletion. For `main`, require a reviewed promotion from `develop` and a required full validation check appropriate to that promotion. CI currently triggers automatically only for PRs targeting `develop`; configure a separate required validation mechanism for `main` before making it a required check there. Restrict stable tag creation to authorized maintainers and require signed commits or tags if the project adopts signing.
+Recommended GitHub branch protection (repository settings, not enforced by this document): require pull requests and review for `develop` and `main`; require the fast CI validation check on both branches, require up-to-date branches or a merge queue, restrict direct pushes and force pushes, and prevent deletion. For `main`, require a reviewed promotion from `develop`. Restrict stable tag creation to authorized maintainers and require signed commits or tags if the project adopts signing.
