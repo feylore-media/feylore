@@ -2064,7 +2064,7 @@ export class IngestPipelineService {
       if (!intent.rowCount)
         throw new IdentityReviewError("Conflicting durable publication intent");
       await client.query(
-        "UPDATE ingest_items SET work_type=$5,work_id=$2,file_id=$3,publication_state='published',duplicate_of_work_type=$5,duplicate_of_work_id=$2,destination_relative_path=$4 WHERE id=$1",
+        "UPDATE ingest_items SET work_type=$5,work_id=$2,file_id=$3,publication_state='published',terminal_state='duplicate',duplicate_of_work_type=$5,duplicate_of_work_id=$2,destination_relative_path=$4 WHERE id=$1",
         [id, match.workId, match.fileId, file.relative_path, workType],
       );
       await client.query(

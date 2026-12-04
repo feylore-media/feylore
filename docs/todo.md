@@ -1,6 +1,6 @@
 # Feylore — V1 Development Backlog
 
-**Updated:** 2026-12-03
+**Updated:** 2026-12-04
 
 **Development version:** 0.1.2 (last reported)  
 **Product authority:** [V1-SCOPE.md](./V1-SCOPE.md) · **Design:** [DESIGN-SYSTEM.md](./DESIGN-SYSTEM.md)  
@@ -169,16 +169,17 @@ First pass: built-in widgets and bounded configuration, not a free-form dashboar
 
 ## 3. Known defects and validation debt
 
-The last reported 0.1.2 full-suite run was not green (884 passed, two failed, eight skipped following storage fixture setup failure). Focused storage and duplicate-ingest reruns passed; ingest pipeline failures remained. These are reported observations, not independently reproduced findings.
+The last reported 0.1.2 full-suite run was not green (884 passed, two failed, eight skipped following storage fixture setup failure). The reported failures were investigated on Windows with isolated PostgreSQL 16; the full suite was not rerun.
 
-- [ ] Investigate ingest pipeline Windows file-lock failure; distinguish fixture/environment issues from production behavior.
-- [ ] Investigate duplicate file-location constraint failure and verify retry/concurrency invariants.
-- [ ] Resolve or verify storage fixture setup isolation and skipped coverage.
-- [ ] Reconcile the reported 23 existing lint warnings against current code; address as appropriate.
-- [ ] Verify prior metadata-ingest canonical-title regression remains covered without test exclusions.
-- [ ] Recheck historical September typecheck, lint, Readium build and migration-tool issues before treating them as current defects; see archived tracker.
-- [ ] Validate merged dependency runtime paths with isolated PostgreSQL 16:
-      fresh and supported-upgrade migrations ([startup-migrations.test.ts](../tests/startup-migrations.test.ts)), a transactional Club API flow ([clubs.test.ts](../tests/clubs.test.ts)), and protected file GET/HEAD/Range authorization ([downloads-audio-auth.test.ts](../tests/downloads-audio-auth.test.ts); current tests do not assert byte ranges). Run the spawned-worker audio ingest/recovery scenario ([ingestion-audio-artwork.test.ts](../tests/ingestion-audio-artwork.test.ts)) with MusicBrainz IDs and multi-disc tags/order, then browser-smoke production deep-link refresh, login, the SPA/API boundary, PWA manifest/service-worker registration and offline caching. These PostgreSQL/worker/browser checks remain unverified; this audit did not start PostgreSQL or Docker.
+- [x] Investigate the reported ingest pipeline file-lock failure. The focused tests had bypassed worker execution ownership; they now use the registered worker path. The reported OS-level lock was not reproduced.
+- [ ] Investigate the duplicate file-location constraint and verify retry/concurrency invariants. Worker-owned serial duplicate ingest passes, but the constraint failure was not reproduced and concurrent retry behavior remains unverified.
+- [x] Correct the targeted storage fixture isolation issue by retaining shared roots through suite teardown and selecting the test-owned storage location. Selected storage, metadata and ingest checks pass.
+- [ ] Audit full integration coverage and skipped tests; the full integration suite was not rerun.
+- [x] Reconcile the reported lint count: current `pnpm lint` reports the same 23 warnings and zero errors; no unrelated warning cleanup was needed.
+- [x] Verify the metadata-ingest canonical-title regression remains covered; the targeted test passes without exclusions.
+- [x] Recheck current typecheck, lint, production/Readium build and migration checks; all pass, with existing lint and large-chunk warnings. The referenced archived tracker was not found in the repository.
+- [x] Validate the listed PostgreSQL 16 paths on a disposable database: fresh and supported-upgrade migrations ([startup-migrations.test.ts](../tests/startup-migrations.test.ts)), transactional Club API flow ([clubs.test.ts](../tests/clubs.test.ts)), protected file GET/HEAD/Range authorization ([downloads-audio-auth.test.ts](../tests/downloads-audio-auth.test.ts)), and spawned-worker audio ingest/recovery with MusicBrainz IDs and multi-disc ordering ([ingestion-audio-artwork.test.ts](../tests/ingestion-audio-artwork.test.ts)).
+- [ ] Finish production browser smoke after the login response fix: the deep-link/API boundary, login endpoint, PWA manifest and registration assets respond correctly, and the CSP-blocked inline theme/PWA scripts were externalized. A post-fix authenticated UI render, live service-worker registration and offline-cache behavior remain unverified because the browser client disconnected.
 
 Do not expand unrelated feature tasks into blanket defect remediation. Record new confirmed failures here and distinguish local environment failures from application regressions.
 

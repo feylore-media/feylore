@@ -5,6 +5,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { setTimeout as delay } from "node:timers/promises";
 import JSZip from "jszip";
+import { parseBuffer } from "music-metadata";
 import { beforeAll, afterAll, afterEach, expect, it } from "vitest";
 import {
   createIngestTestContext,
@@ -14,6 +15,7 @@ import {
 import { buildTaggedMp3 } from "./fixtures/audio/build-mp3.js";
 import { IngestWatcher } from "../src/server/modules/ingest/watcher.js";
 import { readEmbeddedAudioArtwork } from "../src/server/modules/ingest/processors/audio-artwork.js";
+import { musicTagsFromMetadata } from "../src/server/modules/metadata/extractors/music-tags.js";
 
 if (
   !process.env.FEYLORE_EXECUTION_TEST_URL ||
@@ -281,80 +283,145 @@ it("preserves an explicitly cleared cover when duplicate media supplies embedded
   expect(await fs.readFile(full)).toEqual(f.bytes);
 });
 
-it("preserves album artists, individual track artists and embedded release dates", async () => {
+it("preserves MusicBrainz IDs, multi-disc order and embedded music metadata", async () => {
   await ctx.pool.query(
     "UPDATE libraries SET content_type='music' WHERE id=$1",
     [ctx.libraryId],
   );
-  await worker();
   const title = "Compilation " + randomUUID(),
-    dir = randomUUID();
-  await fs.mkdir(path.join(ctx.ingestRoot, dir));
-  const members = [
-    { name: "one.mp3", role: "content", track: 1, required: true },
-    { name: "two.mp3", role: "content", track: 2, required: true },
-  ];
-  await fs.writeFile(
-    path.join(ctx.ingestRoot, dir, "feylore-ingest.json"),
-    JSON.stringify({
-      key: "album",
-      module: "music",
-      title,
-      artists: ["Various Artists"],
-      members,
-    }),
+    dir = randomUUID(),
+    releaseId = randomUUID(),
+    musicbrainz = await ctx.ctx.metadata.getProviderRow("musicbrainz");
+  const recordingIds = Array.from({ length: 4 }, () => randomUUID());
+  const parsedTags = musicTagsFromMetadata(
+    await parseBuffer(
+      buildTaggedMp3(title, {
+        musicbrainzReleaseId: releaseId,
+        musicbrainzRecordingId: recordingIds[0],
+      }),
+      { mimeType: "audio/mpeg" },
+    ),
   );
-  const ids: string[] = [];
-  for (const [index, m] of members.entries()) {
-    const full = path.join(ctx.ingestRoot, dir, m.name);
+  expect(parsedTags.musicbrainzReleaseId).toBe(releaseId);
+  expect(parsedTags.musicbrainzRecordingId).toBe(recordingIds[0]);
+  if (!musicbrainz) throw new Error("MusicBrainz provider was not initialized");
+  await ctx.ctx.metadata.upsertProvider({
+    key: "musicbrainz",
+    contractVersion: musicbrainz.contractVersion,
+    enabled: false,
+  });
+  try {
+    await worker();
+    await fs.mkdir(path.join(ctx.ingestRoot, dir));
+    const members = [
+      { name: "one.mp3", role: "content", disc: 1, track: 1, required: true },
+      { name: "two.mp3", role: "content", disc: 1, track: 2, required: true },
+      { name: "three.mp3", role: "content", disc: 2, track: 1, required: true },
+      { name: "four.mp3", role: "content", disc: 2, track: 2, required: true },
+    ];
     await fs.writeFile(
-      full,
-      buildTaggedMp3(m.name, {
-        album: title,
-        albumArtist: "Various Artists",
-        artist: index ? "Performer B" : "Performer A",
-        track: index + 1,
-        year: 2024,
+      path.join(ctx.ingestRoot, dir, "feylore-ingest.json"),
+      JSON.stringify({
+        key: "album",
+        module: "music",
+        title,
+        artists: ["Various Artists"],
+        members,
       }),
     );
-    ids.push((await watcher.discover(full))!.item.id);
+    const ids: string[] = [];
+    for (const [index, m] of members.entries()) {
+      const full = path.join(ctx.ingestRoot, dir, m.name);
+      await fs.writeFile(
+        full,
+        buildTaggedMp3(m.name, {
+          album: title,
+          albumArtist: "Various Artists",
+          artist: index % 2 ? "Performer B" : "Performer A",
+          disc: m.disc,
+          track: m.track,
+          musicbrainzReleaseId: releaseId,
+          musicbrainzRecordingId: recordingIds[index],
+          year: 2024,
+        }),
+      );
+      ids.push((await watcher.discover(full))!.item.id);
+    }
+    const published = await Promise.all(ids.map(settled)),
+      first = published[0],
+      last = published[published.length - 1];
+    expect(first.publicationState, first.error ?? "").toBe("published");
+    expect(last.workId).toBe(first.workId);
+    expect(published.every((item) => item.workId === first.workId)).toBe(true);
+    expect(
+      (
+        await ctx.pool.query(
+          "SELECT a.name FROM album_artists aa JOIN music_artists a ON a.id=aa.artist_id WHERE aa.album_id=$1",
+          [first.workId],
+        )
+      ).rows,
+    ).toEqual([{ name: "Various Artists" }]);
+    expect(
+      (
+        await ctx.pool.query(
+          "SELECT a.name FROM music_tracks t JOIN track_artists ta ON ta.track_id=t.id JOIN music_artists a ON a.id=ta.artist_id WHERE t.album_id=$1 ORDER BY t.disc_number,t.track_number",
+          [first.workId],
+        )
+      ).rows,
+    ).toEqual([
+      { name: "Performer A" },
+      { name: "Performer B" },
+      { name: "Performer A" },
+      { name: "Performer B" },
+    ]);
+    expect(
+      (
+        await ctx.pool.query(
+          "SELECT disc_number,track_number FROM music_tracks WHERE album_id=$1 ORDER BY disc_number,track_number",
+          [first.workId],
+        )
+      ).rows,
+    ).toEqual([
+      { disc_number: 1, track_number: 1 },
+      { disc_number: 1, track_number: 2 },
+      { disc_number: 2, track_number: 1 },
+      { disc_number: 2, track_number: 2 },
+    ]);
+    expect(
+      (
+        await ctx.pool.query(
+          "SELECT m.external_id_type,m.external_id FROM creative_work_expressions e JOIN creative_work_manifestations m ON m.expression_id=e.id WHERE e.work_id=$1",
+          [first.workId],
+        )
+      ).rows,
+    ).toEqual([
+      { external_id_type: "musicbrainz_release", external_id: releaseId },
+    ]);
+    expect(
+      (
+        await ctx.pool.query("SELECT release_date FROM albums WHERE id=$1", [
+          first.workId,
+        ])
+      ).rows[0].release_date,
+    ).toBe("2024");
+    expect(
+      (
+        await ctx.ctx.music.getPlaybackManifestsForAlbum(
+          first.workId!,
+          ctx.userId,
+        )
+      ).map((m) => m.sources.length),
+    ).toEqual([1, 1, 1, 1]);
+    for (const id of ids) await cleanup(id);
+  } finally {
+    for (const child of workers) await stop(child);
+    workers.length = 0;
+    await ctx.ctx.metadata.upsertProvider({
+      key: "musicbrainz",
+      contractVersion: musicbrainz.contractVersion,
+      enabled: musicbrainz.enabled,
+    });
   }
-  const first = await settled(ids[0]),
-    second = await settled(ids[1]);
-  expect(first.publicationState, first.error ?? "").toBe("published");
-  expect(second.workId).toBe(first.workId);
-  expect(
-    (
-      await ctx.pool.query(
-        "SELECT a.name FROM album_artists aa JOIN music_artists a ON a.id=aa.artist_id WHERE aa.album_id=$1",
-        [first.workId],
-      )
-    ).rows,
-  ).toEqual([{ name: "Various Artists" }]);
-  expect(
-    (
-      await ctx.pool.query(
-        "SELECT a.name FROM music_tracks t JOIN track_artists ta ON ta.track_id=t.id JOIN music_artists a ON a.id=ta.artist_id WHERE t.album_id=$1 ORDER BY t.track_number",
-        [first.workId],
-      )
-    ).rows,
-  ).toEqual([{ name: "Performer A" }, { name: "Performer B" }]);
-  expect(
-    (
-      await ctx.pool.query("SELECT release_date FROM albums WHERE id=$1", [
-        first.workId,
-      ])
-    ).rows[0].release_date,
-  ).toBe("2024");
-  expect(
-    (
-      await ctx.ctx.music.getPlaybackManifestsForAlbum(
-        first.workId!,
-        ctx.userId,
-      )
-    ).map((m) => m.sources.length),
-  ).toEqual([1, 1]);
-  for (const id of ids) await cleanup(id);
 });
 
 it("bounds standalone FLAC and MP4 artwork metadata ranges without claiming audio decoding", async () => {

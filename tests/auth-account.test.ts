@@ -32,6 +32,7 @@ describe("Auth account API", () => {
   let pool: Awaited<ReturnType<typeof buildApp>>["pool"];
   let cookie = "";
   let userId = "";
+  let loginUser: { permissions: unknown } | undefined;
 
   beforeAll(async () => {
     process.env.DATABASE_URL = DATABASE_URL;
@@ -72,11 +73,19 @@ describe("Auth account API", () => {
       payload: { email: "account@test.local", password: "password123" },
     });
     cookie = login.headers["set-cookie"]?.toString() ?? "";
+    loginUser = login.json().data.user;
   });
 
   afterAll(async () => {
     if (pool) await pool.end();
   });
+
+  it.skipIf(!dbAvailable)(
+    "returns permissions as an API array after login",
+    () => {
+      expect(Array.isArray(loginUser?.permissions)).toBe(true);
+    },
+  );
 
   it.skipIf(!dbAvailable)("updates profile via PATCH /auth/me", async () => {
     const res = await app.inject({

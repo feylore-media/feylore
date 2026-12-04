@@ -8,6 +8,7 @@ export default defineConfig({
     react(),
     VitePWA({
       registerType: "autoUpdate",
+      injectRegister: "script",
       includeAssets: [
         "favicon.svg",
         "brand/favicon-32.png",

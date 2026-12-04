@@ -1,4 +1,6 @@
 import { describe, it, expect, beforeAll, afterAll } from "vitest";
+import { randomUUID } from "node:crypto";
+import { setTimeout as delay } from "node:timers/promises";
 import { eq } from "drizzle-orm";
 import fs from "node:fs/promises";
 import path from "node:path";
@@ -15,7 +17,10 @@ describe.skipIf(!ingestDbAvailable)("Ingest pipeline", () => {
   let testCtx: IngestTestContext;
 
   beforeAll(async () => {
-    testCtx = await createIngestTestContext("ingest-pipeline@test.local");
+    testCtx = await createIngestTestContext(
+      `ingest-pipeline-${randomUUID()}@test.local`,
+      true,
+    );
   });
 
   afterAll(async () => {
@@ -51,7 +56,11 @@ describe.skipIf(!ingestDbAvailable)("Ingest pipeline", () => {
     const ingestLoc = await testCtx.ctx.db.query.storageLocations.findFirst({
       where: eq(schema.storageLocations.id, testCtx.ingestStorageId),
     });
-    const epubPath = path.join(ingestLoc!.rootPath, "fiction", "test-book.epub");
+    const epubPath = path.join(
+      ingestLoc!.rootPath,
+      "fiction",
+      "test-book.epub",
+    );
     await fs.mkdir(path.dirname(epubPath), { recursive: true });
     await fs.writeFile(
       epubPath,
@@ -66,11 +75,32 @@ describe.skipIf(!ingestDbAvailable)("Ingest pipeline", () => {
       size: (await fs.stat(epubPath)).size,
     });
 
-    await testCtx.ctx.ingest.getPipeline().process(result.item.id);
-
-    const item = await testCtx.ctx.ingest.items.getById(result.item.id);
+    let item = await testCtx.ctx.ingest.items.getById(result.item.id);
+    for (let attempt = 0; attempt < 200; attempt++) {
+      if (item?.status === "completed" || item?.terminalState) break;
+      await delay(100);
+      item = await testCtx.ctx.ingest.items.getById(result.item.id);
+    }
     expect(item?.status).toBe("completed");
     expect(item?.terminalState).toBeNull();
     expect(item?.workType).toBe("book");
+    await waitForCleanup(testCtx, result.item.id);
   });
 });
+
+async function waitForCleanup(
+  testCtx: IngestTestContext,
+  itemId: string,
+): Promise<void> {
+  for (let attempt = 0; attempt < 200; attempt++) {
+    const result = await testCtx.pool.query(
+      "SELECT status FROM job_runs WHERE type='ingest.cleanup' AND operation_key=$1",
+      [`cleanup:${itemId}`],
+    );
+    if (result.rows[0]?.status === "completed") return;
+    if (result.rows[0]?.status === "failed")
+      throw new Error(`Ingest cleanup failed for ${itemId}`);
+    await delay(100);
+  }
+  throw new Error(`Ingest cleanup did not complete for ${itemId}`);
+}

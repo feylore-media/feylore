@@ -32,9 +32,13 @@ const dbAvailable = await (async () => {
 })();
 
 describe("download audio auth", () => {
+  let app: Awaited<ReturnType<typeof buildApp>>["app"];
   let ctx: Awaited<ReturnType<typeof buildApp>>["ctx"];
   let pool: Awaited<ReturnType<typeof buildApp>>["pool"];
+  let storageRoot = "";
   let userId = "";
+  let userCookie = "";
+  let strangerCookie = "";
   let audiobookRepId = "";
   let podcastRepId = "";
   let audiobookFileId = "";
@@ -44,9 +48,10 @@ describe("download audio auth", () => {
     process.env.DATABASE_URL = DATABASE_URL;
     process.env.NODE_ENV = "test";
     process.env.SESSION_SECRET = "test-session-secret-min-16-chars";
-    process.env.STORAGE_ROOT = await fs.mkdtemp(
+    storageRoot = await fs.mkdtemp(
       path.join(os.tmpdir(), "feylore-download-audio-auth-"),
     );
+    process.env.STORAGE_ROOT = storageRoot;
 
     pool = createPool(DATABASE_URL);
     const db = createDb(pool);
@@ -54,16 +59,18 @@ describe("download audio auth", () => {
     await seed(db);
 
     const built = await buildApp();
+    app = built.app;
     ctx = built.ctx;
     pool = built.pool;
     await ctx.jobs.start();
 
     userId = generateId();
-    await db.delete(schema.users).where(eq(schema.users.email, "dl-audio@test.local"));
+    const userEmail = `dl-audio-${generateId()}@test.local`;
+    const userName = `dlaudio-${generateId()}`;
     await db.insert(schema.users).values({
       id: userId,
-      email: "dl-audio@test.local",
-      username: "dlaudio",
+      email: userEmail,
+      username: userName,
       displayName: "DL Audio",
       passwordHash: await hash("password123"),
     });
@@ -72,8 +79,52 @@ describe("download audio auth", () => {
       where: eq(schema.roles.name, ROLE_NAMES.MEMBER),
     });
     if (memberRole) {
-      await db.insert(schema.userRoles).values({ userId, roleId: memberRole.id });
+      await db
+        .insert(schema.userRoles)
+        .values({ userId, roleId: memberRole.id });
     }
+    const login = await app.inject({
+      method: "POST",
+      url: "/api/v1/auth/login",
+      headers: {
+        origin: "http://localhost:5173",
+        "content-type": "application/json",
+      },
+      payload: { email: userEmail, password: "password123" },
+    });
+    expect(login.statusCode).toBe(200);
+    userCookie = login.headers["set-cookie"]?.toString().split(";")[0] ?? "";
+
+    const strangerId = generateId();
+    const strangerEmail = `dl-audio-stranger-${generateId()}@test.local`;
+    await db.insert(schema.users).values({
+      id: strangerId,
+      email: strangerEmail,
+      username: `dlaudiostranger-${generateId()}`,
+      displayName: "DL Audio Stranger",
+      passwordHash: await hash("password123"),
+    });
+    await db.insert(schema.userPreferences).values({ userId: strangerId });
+    if (memberRole) {
+      await db
+        .insert(schema.userRoles)
+        .values({ userId: strangerId, roleId: memberRole.id });
+    }
+    const strangerLogin = await app.inject({
+      method: "POST",
+      url: "/api/v1/auth/login",
+      headers: {
+        origin: "http://localhost:5173",
+        "content-type": "application/json",
+      },
+      payload: {
+        email: strangerEmail,
+        password: "password123",
+      },
+    });
+    expect(strangerLogin.statusCode).toBe(200);
+    strangerCookie =
+      strangerLogin.headers["set-cookie"]?.toString().split(";")[0] ?? "";
 
     const storageId = generateId();
     audiobookFileId = generateId();
@@ -94,6 +145,7 @@ describe("download audio auth", () => {
       kind: "managed",
       rootPath: process.env.STORAGE_ROOT!,
     });
+    await ctx.files.loadStorageLocations();
     await fs.writeFile(
       path.join(process.env.STORAGE_ROOT!, "audiobook.mp3"),
       "audio",
@@ -189,7 +241,18 @@ describe("download audio auth", () => {
   }, 60000);
 
   afterAll(async () => {
+    if (ctx) await ctx.jobs.stop();
     if (pool) await pool.end();
+    if (storageRoot) {
+      const relative = path.relative(os.tmpdir(), storageRoot);
+      if (
+        path.dirname(relative) !== "." ||
+        !path.basename(relative).startsWith("feylore-download-audio-auth-")
+      ) {
+        throw new Error("Unexpected download audio auth test directory");
+      }
+      await fs.rm(storageRoot, { recursive: true, force: true });
+    }
   });
 
   async function runPrepare(representationId: string, fileId: string) {
@@ -220,13 +283,67 @@ describe("download audio auth", () => {
     );
   }
 
-  it.skipIf(!dbAvailable)("allows audiobook download prepare with library membership", async () => {
-    await expect(
-      runPrepare(audiobookRepId, audiobookFileId),
-    ).resolves.toBeUndefined();
-  });
+  it.skipIf(!dbAvailable)(
+    "allows audiobook download prepare with library membership",
+    async () => {
+      await expect(
+        runPrepare(audiobookRepId, audiobookFileId),
+      ).resolves.toBeUndefined();
+    },
+  );
 
-  it.skipIf(!dbAvailable)("allows podcast download prepare without library membership", async () => {
-    await expect(runPrepare(podcastRepId, podcastFileId)).resolves.toBeUndefined();
-  });
+  it.skipIf(!dbAvailable)(
+    "allows podcast download prepare without library membership",
+    async () => {
+      await expect(
+        runPrepare(podcastRepId, podcastFileId),
+      ).resolves.toBeUndefined();
+    },
+  );
+
+  it.skipIf(!dbAvailable)(
+    "authorizes protected file GET, HEAD, and byte-range requests",
+    async () => {
+      const url = `/api/v1/files/${audiobookFileId}/content`;
+      const get = await app.inject({
+        method: "GET",
+        url,
+        headers: { cookie: userCookie },
+      });
+      expect(get.statusCode).toBe(200);
+      expect(get.rawPayload).toEqual(Buffer.from("audio"));
+
+      const head = await app.inject({
+        method: "HEAD",
+        url,
+        headers: { cookie: userCookie },
+      });
+      expect(head.statusCode).toBe(200);
+      expect(head.headers["content-length"]).toBe("5");
+
+      const range = await app.inject({
+        method: "GET",
+        url,
+        headers: { cookie: userCookie, range: "bytes=1-3" },
+      });
+      expect(range.statusCode).toBe(206);
+      expect(range.headers["content-range"]).toBe("bytes 1-3/5");
+      expect(range.rawPayload).toEqual(Buffer.from("udi"));
+
+      for (const method of ["GET", "HEAD"] as const) {
+        const denied = await app.inject({
+          method,
+          url,
+          headers: { cookie: strangerCookie },
+        });
+        expect(denied.statusCode).toBe(403);
+      }
+      const deniedRange = await app.inject({
+        method: "GET",
+        url,
+        headers: { cookie: strangerCookie, range: "bytes=1-3" },
+      });
+      expect(deniedRange.statusCode).toBe(403);
+    },
+  );
 });

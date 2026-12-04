@@ -188,5 +188,8 @@ export async function destroyIngestTestContext(
 ): Promise<void> {
   if (!testCtx) return;
   await testCtx.ctx.jobs.stop();
+  await testCtx.pool.query("DELETE FROM ingest_roots WHERE id=$1", [
+    testCtx.ingestRootId,
+  ]);
   await testCtx.pool.end();
 }

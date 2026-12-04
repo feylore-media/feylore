@@ -16,6 +16,12 @@ const AUTH_RATE_LIMIT = {
   },
 };
 
+function apiUser(
+  user: Awaited<ReturnType<AppContext["auth"]["resolveSession"]>>,
+) {
+  return user ? { ...user, permissions: [...user.permissions] } : null;
+}
+
 function setSessionCookie(
   reply: FastifyReply,
   ctx: AppContext,
@@ -68,7 +74,7 @@ export function registerAuthRoutes(app: FastifyInstance, ctx: AppContext) {
       });
       setSessionCookie(reply, ctx, session.token, session.expiresAt);
       const user = await ctx.auth.resolveSession(session.token);
-      return { data: { user } };
+      return { data: { user: apiUser(user) } };
     },
   );
 
@@ -105,7 +111,7 @@ export function registerAuthRoutes(app: FastifyInstance, ctx: AppContext) {
       });
       setSessionCookie(reply, ctx, session.token, session.expiresAt);
       const user = await ctx.auth.resolveSession(session.token);
-      return { data: { user } };
+      return { data: { user: apiUser(user) } };
     },
   );
 

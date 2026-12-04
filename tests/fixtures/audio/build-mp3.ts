@@ -7,6 +7,8 @@ export function buildTaggedMp3(
     disc?: number;
     track?: number;
     albumArtist?: string;
+    musicbrainzReleaseId?: string;
+    musicbrainzRecordingId?: string;
     year?: number;
     cover?: Buffer;
     chapters?: { title: string; startSeconds: number; endSeconds: number }[];
@@ -33,6 +35,22 @@ export function buildTaggedMp3(
     ...(options.disc ? [frame("TPOS", String(options.disc))] : []),
     ...(options.track ? [frame("TRCK", String(options.track))] : []),
     ...(options.albumArtist ? [frame("TPE2", options.albumArtist)] : []),
+    ...(options.musicbrainzReleaseId
+      ? [
+          frame(
+            "TXXX",
+            `MusicBrainz Album Id\u0000${options.musicbrainzReleaseId}`,
+          ),
+        ]
+      : []),
+    ...(options.musicbrainzRecordingId
+      ? [
+          frame(
+            "TXXX",
+            `MusicBrainz Release Track Id\u0000${options.musicbrainzRecordingId}`,
+          ),
+        ]
+      : []),
     ...(options.year ? [frame("TYER", String(options.year))] : []),
     ...(options.cover
       ? [

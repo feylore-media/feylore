@@ -35,6 +35,7 @@ describe.skipIf(!dbAvailable)("Admin storage and jobs APIs", () => {
   let cookie = "";
   let storageLocationId = "";
   let ingestRootId = "";
+  let storageRoot = "";
 
   async function insertJobRun(values: {
     type: string;
@@ -68,7 +69,7 @@ describe.skipIf(!dbAvailable)("Admin storage and jobs APIs", () => {
     process.env.DATABASE_URL = DATABASE_URL;
     process.env.NODE_ENV = "test";
     process.env.SESSION_SECRET = "test-session-secret-min-16-chars";
-    const storageRoot = await fs.mkdtemp(path.join(os.tmpdir(), "feylore-admin-"));
+    storageRoot = await fs.mkdtemp(path.join(os.tmpdir(), "feylore-admin-"));
     process.env.STORAGE_ROOT = storageRoot;
 
     pool = createPool(DATABASE_URL);
@@ -81,11 +82,12 @@ describe.skipIf(!dbAvailable)("Admin storage and jobs APIs", () => {
     pool = built.pool;
 
     const userId = generateId();
-    await db.delete(schema.users).where(eq(schema.users.email, "storage-admin@test.local"));
+    const userEmail = `storage-admin-${generateId()}@test.local`;
+    const username = `storageadmin-${generateId()}`;
     await db.insert(schema.users).values({
       id: userId,
-      email: "storage-admin@test.local",
-      username: "storageadmin",
+      email: userEmail,
+      username,
       displayName: "Storage Admin",
       passwordHash: await hash("password123"),
     });
@@ -95,13 +97,15 @@ describe.skipIf(!dbAvailable)("Admin storage and jobs APIs", () => {
       where: eq(schema.roles.name, ROLE_NAMES.ADMIN),
     });
     if (adminRole) {
-      await db.insert(schema.userRoles).values({ userId, roleId: adminRole.id });
+      await db
+        .insert(schema.userRoles)
+        .values({ userId, roleId: adminRole.id });
     }
 
     const login = await app.inject({
       method: "POST",
       url: "/api/v1/auth/login",
-      payload: { email: "storage-admin@test.local", password: "password123" },
+      payload: { email: userEmail, password: "password123" },
     });
     cookie = login.headers["set-cookie"]?.toString() ?? "";
 
@@ -116,11 +120,14 @@ describe.skipIf(!dbAvailable)("Admin storage and jobs APIs", () => {
       rootPath: string;
       health: { exists: boolean; readable: boolean };
     }>;
-    expect(locations.length).toBeGreaterThan(0);
-    expect(locations[0]!.rootPath).toBeTruthy();
-    expect(locations[0]!.health.exists).toBe(true);
-    expect(locations[0]!.health.readable).toBe(true);
-    storageLocationId = locations[0]!.id;
+    const location = locations.find(
+      (candidate) =>
+        path.resolve(candidate.rootPath) === path.resolve(storageRoot),
+    );
+    expect(location).toBeTruthy();
+    expect(location!.health.exists).toBe(true);
+    expect(location!.health.readable).toBe(true);
+    storageLocationId = location!.id;
   });
 
   afterAll(async () => {
@@ -141,9 +148,9 @@ describe.skipIf(!dbAvailable)("Admin storage and jobs APIs", () => {
       url: "/api/v1/storage/locations",
       headers: { cookie },
     });
-    const row = (getRes.json().data as Array<{ id: string; name: string }>).find(
-      (l) => l.id === storageLocationId,
-    );
+    const row = (
+      getRes.json().data as Array<{ id: string; name: string }>
+    ).find((l) => l.id === storageLocationId);
     expect(row?.name).toBe("Application Storage (test)");
   });
 
@@ -168,7 +175,9 @@ describe.skipIf(!dbAvailable)("Admin storage and jobs APIs", () => {
       headers: { cookie },
     });
     expect(
-      (listRes.json().data as Array<{ id: string }>).some((r) => r.id === ingestRootId),
+      (listRes.json().data as Array<{ id: string }>).some(
+        (r) => r.id === ingestRootId,
+      ),
     ).toBe(true);
 
     const deleteRes = await app.inject({
@@ -196,7 +205,9 @@ describe.skipIf(!dbAvailable)("Admin storage and jobs APIs", () => {
     });
     expect(listRes.statusCode).toBe(200);
     const jobs = listRes.json().data as Array<{ id: string; type: string }>;
-    expect(jobs.some((j) => j.id === id && j.type === "library.scan")).toBe(true);
+    expect(jobs.some((j) => j.id === id && j.type === "library.scan")).toBe(
+      true,
+    );
   });
 
   it("groups tasks and returns latest run per task", async () => {
@@ -226,9 +237,13 @@ describe.skipIf(!dbAvailable)("Admin storage and jobs APIs", () => {
     });
     expect(res.statusCode).toBe(200);
     const body = res.json();
-    const task = (body.data as Array<{ taskKey: string; latest: { id: string }; runCount: number }>).find(
-      (t) => t.taskKey === taskKey,
-    );
+    const task = (
+      body.data as Array<{
+        taskKey: string;
+        latest: { id: string };
+        runCount: number;
+      }>
+    ).find((t) => t.taskKey === taskKey);
     expect(task?.latest.id).toBe(latestId);
     expect(task?.runCount).toBeGreaterThanOrEqual(2);
     expect(body.summary.totalTaskCount).toBeGreaterThanOrEqual(1);
@@ -263,9 +278,9 @@ describe.skipIf(!dbAvailable)("Admin storage and jobs APIs", () => {
       url: `/api/v1/jobs/tasks?type=library.scan&limit=50`,
       headers: { cookie },
     });
-    const task = (res.json().data as Array<{ taskKey: string; failureStreak: number }>).find(
-      (t) => t.taskKey === taskKey,
-    );
+    const task = (
+      res.json().data as Array<{ taskKey: string; failureStreak: number }>
+    ).find((t) => t.taskKey === taskKey);
     expect(task?.failureStreak).toBe(3);
     expect(res.json().summary.failedCount).toBeGreaterThanOrEqual(1);
   });
@@ -320,7 +335,11 @@ describe.skipIf(!dbAvailable)("Admin storage and jobs APIs", () => {
       url: `/api/v1/jobs/${newId}`,
       headers: { cookie },
     });
-    const job = jobRes.json().data as { attempts: number; taskKey: string; status: string };
+    const job = jobRes.json().data as {
+      attempts: number;
+      taskKey: string;
+      status: string;
+    };
     expect(job.taskKey).toBe(storageLocationId);
     expect(job.attempts).toBeGreaterThan(2);
     expect(job.status).toBe("queued");
