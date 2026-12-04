@@ -6,12 +6,16 @@ import { useRefreshInstance } from "../../instance-context";
 import { PERMISSIONS } from "@shared/permissions";
 import { api } from "../../api";
 import { Button } from "../../../components/primitives";
-import { DEFAULT_FAVICON_SRC, DEFAULT_LOGO_SRC } from "../../../components/brand/defaults";
+import {
+  DEFAULT_FAVICON_SRC,
+  DEFAULT_LOGO_SRC,
+} from "../../../components/brand/defaults";
 import styles from "../pages.module.css";
 
 interface AppearanceData {
   logoFileId: string | null;
   faviconFileId: string | null;
+  animationsEnabled: boolean;
   logoUrl: string | null;
   faviconUrl: string | null;
 }
@@ -26,9 +30,12 @@ export function AdminAppearancePage() {
   const canWrite = usePermission(PERMISSIONS.SYSTEM_SETTINGS_WRITE);
   const refreshInstance = useRefreshInstance();
   const [appearance, setAppearance] = useState<AppearanceData | null>(null);
-  const [profilePolicy, setProfilePolicy] = useState<ProfilePolicyData | null>(null);
+  const [profilePolicy, setProfilePolicy] = useState<ProfilePolicyData | null>(
+    null,
+  );
   const [message, setMessage] = useState<string | null>(null);
   const [uploading, setUploading] = useState<"logo" | "favicon" | null>(null);
+  const [savingAnimations, setSavingAnimations] = useState(false);
   const logoInputRef = useRef<HTMLInputElement>(null);
   const faviconInputRef = useRef<HTMLInputElement>(null);
 
@@ -92,12 +99,37 @@ export function AdminAppearancePage() {
     try {
       const res = await api<{ data: ProfilePolicyData }>(
         "/admin/system/profiles",
-        { method: "PATCH", body: JSON.stringify({ customCssEnabled: enabled }) },
+        {
+          method: "PATCH",
+          body: JSON.stringify({ customCssEnabled: enabled }),
+        },
       );
       setProfilePolicy(res.data);
       setMessage(t("profileCssSaved"));
     } catch {
       setMessage(t("appearanceSaveFailed"));
+    }
+  }
+
+  async function setAnimationsEnabled(enabled: boolean) {
+    if (!canWrite) return;
+    setSavingAnimations(true);
+    setMessage(null);
+    try {
+      const res = await api<{ data: AppearanceData }>(
+        "/admin/system/appearance",
+        {
+          method: "PATCH",
+          body: JSON.stringify({ animationsEnabled: enabled }),
+        },
+      );
+      setAppearance(res.data);
+      await refreshInstance();
+      setMessage(t("animationsSaved"));
+    } catch {
+      setMessage(t("appearanceSaveFailed"));
+    } finally {
+      setSavingAnimations(false);
     }
   }
 
@@ -110,11 +142,29 @@ export function AdminAppearancePage() {
   return (
     <div>
       <h2 className={styles.adminPageTitle}>{t("appearanceTitle")}</h2>
-      <p className={styles.adminPageDescription}>{t("appearanceDescription")}</p>
+      <p className={styles.adminPageDescription}>
+        {t("appearanceDescription")}
+      </p>
       <p className={styles.lead}>
         {t("appearanceThemeNote")}{" "}
         <Link to="/admin/system/configuration">{t("configuration")}</Link>.
       </p>
+
+      <section className={styles.settingsSection}>
+        <h3>{t("animationsTitle")}</h3>
+        <p className={styles.adminPageDescription}>
+          {t("animationsDescription")}
+        </p>
+        <label className={styles.settingsField}>
+          <input
+            type="checkbox"
+            checked={appearance.animationsEnabled}
+            disabled={!canWrite || savingAnimations}
+            onChange={(e) => void setAnimationsEnabled(e.target.checked)}
+          />{" "}
+          {t("animationsEnabled")}
+        </label>
+      </section>
 
       <section className={styles.settingsSection}>
         <h3>{t("appearanceLogoTitle")}</h3>
@@ -221,7 +271,9 @@ export function AdminAppearancePage() {
 
       <section className={styles.settingsSection}>
         <h3>{t("profileCustomizationTitle")}</h3>
-        <p className={styles.adminPageDescription}>{t("profileCustomizationDescription")}</p>
+        <p className={styles.adminPageDescription}>
+          {t("profileCustomizationDescription")}
+        </p>
         {profilePolicy !== null && (
           <label className={styles.settingsField}>
             <input

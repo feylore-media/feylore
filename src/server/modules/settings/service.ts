@@ -74,11 +74,14 @@ export class SettingsService {
     });
     const value = prefs?.settingsJson?.visualThemeId;
     const themeId = typeof value === "string" ? value : null;
+    const storedAnimationPreference = prefs?.settingsJson?.animationPreference;
+    const animationPreference =
+      storedAnimationPreference === "reduced" ? "reduced" : "follow-instance";
     const theme = row?.theme ?? "system";
     if (theme === "light" || theme === "dark" || theme === "system") {
-      return { theme, themeId };
+      return { theme, themeId, animationPreference };
     }
-    return { theme: "system", themeId };
+    return { theme: "system", themeId, animationPreference };
   }
 
   async updateAppearanceSettings(
@@ -111,6 +114,20 @@ export class SettingsService {
         .update(schema.users)
         .set({ theme: update.theme, updatedAt: new Date() })
         .where(eq(schema.users.id, userId));
+    }
+    if (update.animationPreference !== undefined) {
+      await this.db
+        .insert(schema.userPreferences)
+        .values({
+          userId,
+          settingsJson: { animationPreference: update.animationPreference },
+        })
+        .onConflictDoUpdate({
+          target: schema.userPreferences.userId,
+          set: {
+            settingsJson: sql`jsonb_set(coalesce(${schema.userPreferences.settingsJson}, '{}'::jsonb), '{animationPreference}', ${JSON.stringify(update.animationPreference)}::jsonb, true)`,
+          },
+        });
     }
     return this.getAppearanceSettings(userId);
   }

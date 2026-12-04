@@ -148,7 +148,7 @@ export function RatingVisualization({
           if (Math.abs(distance) >= 44) advance(distance < 0 ? 1 : -1);
         }}
       >
-        <div className={styles.view} key={active.key}>
+        <div className={`${styles.view} decorative-motion`} key={active.key}>
           {active.key === "trajectory" ? (
             <RatingTrajectoryChart
               points={active.points}

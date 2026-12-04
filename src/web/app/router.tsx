@@ -6,6 +6,7 @@ import {
   useParams,
 } from "react-router";
 import { AuthProvider } from "./auth-context";
+import { AnimationPolicyProvider } from "../animation/AnimationPolicy";
 import {
   AdminSectionRoute,
   RequireAdminAccess,
@@ -691,9 +692,11 @@ export function AppRouter() {
   return (
     <BrowserRouter>
       <AuthProvider>
-        <ThemeSync />
-        <InstanceLocaleSync />
-        <Bootstrap />
+        <AnimationPolicyProvider>
+          <ThemeSync />
+          <InstanceLocaleSync />
+          <Bootstrap />
+        </AnimationPolicyProvider>
       </AuthProvider>
     </BrowserRouter>
   );

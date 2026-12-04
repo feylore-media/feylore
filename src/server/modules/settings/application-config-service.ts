@@ -113,6 +113,7 @@ export class ApplicationConfigService {
       defaultLocale: config.general.defaultLocale,
       defaultTheme: config.general.defaultTheme,
       defaultThemeId: config.general.defaultThemeId,
+      animationsEnabled: config.appearance.animationsEnabled,
       logoUrl: config.appearance.logoFileId ? "/api/v1/instance/logo" : null,
       faviconUrl: config.appearance.faviconFileId
         ? "/api/v1/instance/favicon"

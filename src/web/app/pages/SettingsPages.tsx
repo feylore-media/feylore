@@ -11,6 +11,8 @@ import { PROFILE_VISIBILITY } from "@shared/profile";
 import { Button } from "../../components/primitives";
 import styles from "./pages.module.css";
 import { useAuth } from "../auth-context";
+import { useAnimationPolicy } from "../../animation/useAnimationPolicy";
+import type { AnimationPreference } from "@shared/settings";
 import {
   clearStoredDeviceId,
   getStoredDeviceId,
@@ -60,6 +62,8 @@ export function SettingsLayout() {
 export function SettingsAppearancePage() {
   const { t } = useTranslation("settings");
   const { preference, setPreference, setThemeId } = useThemeContext();
+  const { animationPreference, animationPreferenceLoaded, setUserPreference } =
+    useAnimationPolicy();
   const { defaultThemeId } = useInstance();
   const [identity, setIdentity] = useState<string | null>(null);
   const [identityLoading, setIdentityLoading] = useState(true);
@@ -126,6 +130,25 @@ export function SettingsAppearancePage() {
     }
   }
 
+  async function onAnimationPreferenceChange(next: AnimationPreference) {
+    setSaving(true);
+    setMessage(null);
+    try {
+      const result = await api<{
+        data: { animationPreference: AnimationPreference };
+      }>("/settings/appearance", {
+        method: "PATCH",
+        body: JSON.stringify({ animationPreference: next }),
+      });
+      setUserPreference(result.data.animationPreference);
+      setMessage(t("appearanceSaved"));
+    } catch (err) {
+      setMessage(err instanceof Error ? err.message : t("appearanceSaveError"));
+    } finally {
+      setSaving(false);
+    }
+  }
+
   return (
     <div>
       <h2>{t("appearance")}</h2>
@@ -160,6 +183,26 @@ export function SettingsAppearancePage() {
           <option value="dark">{t("themeDark")}</option>
         </select>
       </label>
+      <label htmlFor="animation-preference">
+        {t("animationPreference")}:{" "}
+        <select
+          id="animation-preference"
+          value={animationPreference}
+          disabled={saving || !animationPreferenceLoaded}
+          onChange={(e) => {
+            const value = e.target.value;
+            if (value === "follow-instance" || value === "reduced") {
+              void onAnimationPreferenceChange(value);
+            }
+          }}
+        >
+          <option value="follow-instance">
+            {t("animationPreferenceFollowInstance")}
+          </option>
+          <option value="reduced">{t("animationPreferenceReduced")}</option>
+        </select>
+      </label>
+      <p className={styles.lead}>{t("animationPreferenceHelp")}</p>
       {message && (
         <p className={styles.settingsMessage} role="status">
           {message}

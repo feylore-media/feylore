@@ -8,36 +8,58 @@ import {
 } from "react";
 import {
   DEFAULT_PUBLIC_INSTANCE,
+  publicInstanceSchema,
   type PublicInstance,
 } from "@shared/application-config";
 import type { ThemePreference } from "../theme/useTheme";
 
 type InstanceContextValue = PublicInstance & {
+  loaded: boolean;
   refresh: () => Promise<void>;
 };
 
 const InstanceContext = createContext<InstanceContextValue>({
   ...DEFAULT_PUBLIC_INSTANCE,
+  loaded: false,
   refresh: async () => {},
 });
 
 async function fetchInstance(): Promise<PublicInstance> {
   const res = await fetch("/api/v1/instance");
-  if (!res.ok) return DEFAULT_PUBLIC_INSTANCE;
-  const json = (await res.json()) as { data?: PublicInstance };
-  return json.data ?? DEFAULT_PUBLIC_INSTANCE;
+  if (!res.ok) {
+    throw new Error(`Public instance settings request failed (${res.status})`);
+  }
+  const json = (await res.json()) as { data?: unknown };
+  const result = publicInstanceSchema.safeParse(json.data);
+  if (!result.success) {
+    throw new Error("Public instance settings response was invalid");
+  }
+  return result.data;
 }
 
 export function InstanceProvider({ children }: { children: ReactNode }) {
-  const [instance, setInstance] = useState<PublicInstance>(DEFAULT_PUBLIC_INSTANCE);
+  const [instance, setInstance] = useState<PublicInstance>(
+    DEFAULT_PUBLIC_INSTANCE,
+  );
+  const [loaded, setLoaded] = useState(false);
 
   const refresh = useCallback(async () => {
-    const next = await fetchInstance();
-    setInstance(next);
+    try {
+      const next = await fetchInstance();
+      setInstance(next);
+      setLoaded(true);
+    } catch (error) {
+      setLoaded(false);
+      console.error(
+        "Could not load public instance settings; decorative motion remains disabled.",
+        error,
+      );
+      throw error;
+    }
   }, []);
 
   useEffect(() => {
-    void refresh();
+    void refresh().catch(() => undefined);
   }, [refresh]);
 
   useEffect(() => {
@@ -46,7 +68,9 @@ export function InstanceProvider({ children }: { children: ReactNode }) {
 
   useEffect(() => {
     const link =
-      document.querySelector<HTMLLinkElement>('link[rel="icon"][data-instance]') ??
+      document.querySelector<HTMLLinkElement>(
+        'link[rel="icon"][data-instance]',
+      ) ??
       (() => {
         const el = document.createElement("link");
         el.rel = "icon";
@@ -67,7 +91,7 @@ export function InstanceProvider({ children }: { children: ReactNode }) {
   }, [instance.faviconUrl]);
 
   return (
-    <InstanceContext.Provider value={{ ...instance, refresh }}>
+    <InstanceContext.Provider value={{ ...instance, loaded, refresh }}>
       {children}
     </InstanceContext.Provider>
   );

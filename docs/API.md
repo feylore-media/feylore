@@ -207,17 +207,17 @@ Identity shown in lists and social surfaces is conveyed as user summary objects 
 | GET | `/metadata/formatting/suggestions/similar` | Similar canonical terms for a value |
 | POST | `/metadata/formatting/suggestions/:id/resolve` | Resolve suggestion (`accept_alias`, `assign_existing_term`, `ignore`) |
 | GET/PATCH | `/admin/system/modules` | Enabled media modules (`system.settings.*`) |
-| GET | `/instance` | Public installation profile (display name, defaults, branding URLs) |
+| GET | `/instance` | Public installation profile (display name, defaults, branding URLs, decorative-animation policy) |
 | GET | `/instance/logo` | Public custom logo (404 when unset) |
 | GET | `/instance/favicon` | Public custom favicon (404 when unset) |
 | GET/PATCH | `/admin/system/configuration` | Installation general settings (`system.settings.*`) |
-| GET/PATCH | `/admin/system/appearance` | Installation branding file references (`system.settings.*`) |
+| GET/PATCH | `/admin/system/appearance` | Installation branding and decorative-animation policy (`system.settings.*`) |
 | POST/DELETE | `/admin/system/appearance/logo` | Upload or reset installation logo |
 | POST/DELETE | `/admin/system/appearance/favicon` | Upload or reset installation favicon |
 | GET/PATCH | `/integrations` | Integration config (no secrets on GET) |
 | GET/PATCH | `/settings/reader` | User reading preferences (progress sync) |
 | GET/PATCH | `/settings/playback` | User playback preferences (progress sync) |
-| GET/PATCH | `/settings/appearance` | User theme preference (`light`, `dark`, `system`) |
+| GET/PATCH | `/settings/appearance` | User theme and decorative-motion preferences |
 | GET/PATCH | `/settings/privacy` | User privacy preferences (activity visibility) |
 | GET | `/representations/:id/playback` | Authorized playback manifest (stream URLs) |
 | GET/PUT | `/playback/progress` | Listening/watching progress (temporal locator) |

@@ -233,7 +233,7 @@
   border-radius: 50%;
   background: var(--color-icon-identity-secondary);
   box-shadow: 0 0 0 1px var(--color-icon-identity-secondary);
-  transition: transform 120ms ease;
+  transition: transform var(--motion-duration-fast) ease;
 }
 
 .ratingRail::-moz-range-thumb {

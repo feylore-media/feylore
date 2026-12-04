@@ -5,6 +5,8 @@ import { useThemeContext } from "./ThemeProvider";
 import { api } from "../app/api";
 import { resolveThemeIdentity } from "./registry";
 import type { ThemePreference } from "./useTheme";
+import type { AnimationPreference } from "@shared/settings";
+import { useAnimationPolicy } from "../animation/useAnimationPolicy";
 
 function isThemePreference(
   value: string | undefined,
@@ -17,26 +19,42 @@ export function ThemeSync() {
   const { user, loading } = useAuth();
   const { defaultTheme, defaultThemeId } = useInstance();
   const { syncFromServer, setThemeId } = useThemeContext();
+  const { setUserPreference } = useAnimationPolicy();
 
   useEffect(() => {
     if (loading) return;
     let active = true;
     if (!user) {
       setThemeId(resolveThemeIdentity(null, defaultThemeId).id);
+      setUserPreference("follow-instance");
     } else {
-      void api<{ data: { themeId: string | null } }>("/settings/appearance")
+      void api<{
+        data: {
+          themeId: string | null;
+          animationPreference: AnimationPreference;
+        };
+      }>("/settings/appearance")
         .then(({ data }) => {
-          if (active)
+          if (active) {
             setThemeId(resolveThemeIdentity(data.themeId, defaultThemeId).id);
+            setUserPreference(data.animationPreference);
+          }
         })
-        .catch(() => {
-          if (active) setThemeId(resolveThemeIdentity(null, defaultThemeId).id);
+        .catch((error: unknown) => {
+          if (active) {
+            setThemeId(resolveThemeIdentity(null, defaultThemeId).id);
+            setUserPreference("reduced");
+            console.error(
+              "Could not load personal animation preference; decorative motion remains disabled.",
+              error,
+            );
+          }
         });
     }
     return () => {
       active = false;
     };
-  }, [user, loading, defaultThemeId, setThemeId]);
+  }, [user, loading, defaultThemeId, setThemeId, setUserPreference]);
 
   useEffect(() => {
     if (loading) return;

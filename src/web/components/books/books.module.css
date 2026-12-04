@@ -265,6 +265,14 @@
   }
 }
 
+@media (prefers-reduced-motion: reduce) {
+  .coverSkeleton,
+  .skeletonCard {
+    animation: none;
+    background-position: 0 0;
+  }
+}
+
 /* Grid */
 
 .grid {
@@ -368,7 +376,7 @@
   padding: var(--space-2);
   background: var(--color-overlay);
   opacity: 0;
-  transition: opacity 0.15s ease;
+  transition: opacity var(--motion-duration-fast) ease;
   border-radius: var(--cover-radius);
   pointer-events: none;
 }

@@ -20,6 +20,7 @@ export type ApplicationGeneral = z.infer<typeof applicationGeneralSchema>;
 export const applicationAppearanceSchema = z.object({
   logoFileId: z.string().uuid().nullable(),
   faviconFileId: z.string().uuid().nullable(),
+  animationsEnabled: z.boolean().default(true),
 });
 
 export type ApplicationAppearance = z.infer<typeof applicationAppearanceSchema>;
@@ -53,6 +54,7 @@ export const DEFAULT_APPLICATION_GENERAL: ApplicationGeneral = {
 export const DEFAULT_APPLICATION_APPEARANCE: ApplicationAppearance = {
   logoFileId: null,
   faviconFileId: null,
+  animationsEnabled: true,
 };
 
 export const DEFAULT_APPLICATION_PROFILES: ApplicationProfiles = {
@@ -100,6 +102,7 @@ export const publicInstanceSchema = z.object({
   defaultLocale: applicationLocaleSchema,
   defaultTheme: themePreferenceSchema,
   defaultThemeId: themeIdentitySchema,
+  animationsEnabled: z.boolean().default(true),
   logoUrl: z.string().nullable(),
   faviconUrl: z.string().nullable(),
   profiles: z.object({
@@ -114,6 +117,7 @@ export const DEFAULT_PUBLIC_INSTANCE: PublicInstance = {
   defaultLocale: DEFAULT_APPLICATION_GENERAL.defaultLocale,
   defaultTheme: DEFAULT_APPLICATION_GENERAL.defaultTheme,
   defaultThemeId: DEFAULT_APPLICATION_GENERAL.defaultThemeId,
+  animationsEnabled: DEFAULT_APPLICATION_APPEARANCE.animationsEnabled,
   logoUrl: null,
   faviconUrl: null,
   profiles: { customCssEnabled: DEFAULT_APPLICATION_PROFILES.customCssEnabled },

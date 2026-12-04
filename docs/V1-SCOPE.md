@@ -950,6 +950,7 @@ Support:
 - metadata provider configuration
 - integrations
 - global application configuration
+- global decorative-animation policy
 - system status/health
 - administrative audit log
 - dangerous-action confirmations
@@ -971,6 +972,7 @@ Support appropriate controls for:
 
 - account
 - appearance
+- personal decorative-motion preference (follow the instance or reduce motion)
 - playback
 - reading
 - downloads
@@ -983,6 +985,8 @@ Support appropriate controls for:
 - account recovery
 
 Administrative and global settings must remain distinct from personal settings.
+The instance animation policy and system reduced-motion preference cannot be
+overridden by a personal preference.
 
 ---
 

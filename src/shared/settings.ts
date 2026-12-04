@@ -7,6 +7,9 @@ export const themeIdentitySchema = z
   .regex(/^[a-z0-9-]+:[a-z0-9-]+$/)
   .max(100);
 
+export const animationPreferenceSchema = z.enum(["follow-instance", "reduced"]);
+export type AnimationPreference = z.infer<typeof animationPreferenceSchema>;
+
 export const activityVisibilitySchema = z.enum([
   "private",
   "friends",
@@ -19,6 +22,7 @@ export type ActivityVisibilitySetting = z.infer<
 export const appearanceSettingsSchema = z.object({
   theme: themePreferenceSchema,
   themeId: themeIdentitySchema.nullable(),
+  animationPreference: animationPreferenceSchema,
 });
 
 export type AppearanceSettings = z.infer<typeof appearanceSettingsSchema>;
@@ -26,6 +30,7 @@ export type AppearanceSettings = z.infer<typeof appearanceSettingsSchema>;
 export const appearanceSettingsUpdateSchema = z.object({
   theme: themePreferenceSchema.optional(),
   themeId: themeIdentitySchema.nullable().optional(),
+  animationPreference: animationPreferenceSchema.optional(),
 });
 
 export type AppearanceSettingsUpdate = z.infer<

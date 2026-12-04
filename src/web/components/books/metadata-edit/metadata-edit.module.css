@@ -129,7 +129,7 @@
   color: var(--color-ink-muted);
   cursor: pointer;
   opacity: 0;
-  transition: opacity 0.15s ease;
+  transition: opacity var(--motion-duration-fast) ease;
 }
 
 .actionBoxVisible {

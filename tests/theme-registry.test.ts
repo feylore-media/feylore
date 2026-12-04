@@ -32,6 +32,7 @@ describe("visual theme resolution", () => {
     const alternate = applyVisualTheme("feylore-dev:monochrome");
     expect(alternate.id).toBe("feylore-dev:monochrome");
     expect(values.get("--color-paper")).toBe("#e5e5e5");
+    expect(values.get("--color-danger")).toBe("#9b2c2c");
     const fallback = applyVisualTheme("missing:theme");
     expect(fallback.id).toBe(DEFAULT_THEME_ID);
     expect(fallback.diagnostics).toHaveLength(1);

@@ -54,7 +54,9 @@
   background: var(--color-surface);
   color: var(--color-ink);
   text-decoration: none;
-  transition: border-color 160ms ease, transform 160ms ease;
+  transition:
+    border-color var(--motion-duration-normal) ease,
+    transform var(--motion-duration-normal) ease;
 }
 
 .card:hover {

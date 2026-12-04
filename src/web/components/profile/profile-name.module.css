@@ -90,6 +90,10 @@
   }
 }
 
+:global(html[data-decorative-motion="disabled"]) .style--shimmer {
+  animation: none;
+}
+
 @media (prefers-reduced-motion: no-preference) {
   .style--shimmer {
     animation: nameShimmer 4.5s ease-in-out infinite;

@@ -1,6 +1,8 @@
 .dropZone {
   border-radius: var(--radius-sm);
-  transition: background 0.15s, outline 0.15s;
+  transition:
+    background var(--motion-duration-fast) ease,
+    outline var(--motion-duration-fast) ease;
 }
 
 .dropZoneActive {

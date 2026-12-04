@@ -1,0 +1,132 @@
+.layer {
+  position: fixed;
+  z-index: 0;
+  inset: 0;
+  overflow: hidden;
+  contain: strict;
+  pointer-events: none;
+}
+
+.leaf {
+  position: absolute;
+  top: -12vh;
+  display: block;
+  aspect-ratio: 2 / 3;
+  opacity: var(--leaf-opacity);
+  background-color: var(--color-accent-muted);
+  -webkit-mask-image: url("/brand/login/leaf.svg");
+  mask-image: url("/brand/login/leaf.svg");
+  -webkit-mask-position: center;
+  mask-position: center;
+  -webkit-mask-repeat: no-repeat;
+  mask-repeat: no-repeat;
+  -webkit-mask-size: contain;
+  mask-size: contain;
+  animation: fall var(--fall-duration) linear var(--fall-delay) infinite;
+}
+
+.leaf:nth-child(even) {
+  background-color: var(--color-accent);
+}
+
+.leaf:nth-child(1) {
+  left: 3%;
+  width: 20px;
+  --leaf-opacity: 0.3;
+  --fall-duration: 32s;
+  --fall-delay: -18s;
+  --leaf-drift: 44px;
+  --leaf-rotation: 280deg;
+}
+
+.leaf:nth-child(2) {
+  left: 11%;
+  width: 28px;
+  --leaf-opacity: 0.32;
+  --fall-duration: 38s;
+  --fall-delay: -27s;
+  --leaf-drift: -36px;
+  --leaf-rotation: -340deg;
+}
+
+.leaf:nth-child(3) {
+  left: 18%;
+  width: 16px;
+  --leaf-opacity: 0.38;
+  --fall-duration: 27s;
+  --fall-delay: -9s;
+  --leaf-drift: 26px;
+  --leaf-rotation: 410deg;
+}
+
+.leaf:nth-child(4) {
+  left: 86%;
+  width: 25px;
+  --leaf-opacity: 0.29;
+  --fall-duration: 35s;
+  --fall-delay: -22s;
+  --leaf-drift: -42px;
+  --leaf-rotation: -300deg;
+}
+
+.leaf:nth-child(5) {
+  left: 91%;
+  width: 18px;
+  --leaf-opacity: 0.35;
+  --fall-duration: 29s;
+  --fall-delay: -14s;
+  --leaf-drift: 30px;
+  --leaf-rotation: 360deg;
+}
+
+.leaf:nth-child(6) {
+  left: 97%;
+  width: 30px;
+  --leaf-opacity: 0.3;
+  --fall-duration: 40s;
+  --fall-delay: -32s;
+  --leaf-drift: -50px;
+  --leaf-rotation: -430deg;
+}
+
+.leaf:nth-child(7) {
+  left: 7%;
+  width: 24px;
+  --leaf-opacity: 0.34;
+  --fall-duration: 34s;
+  --fall-delay: -5s;
+  --leaf-drift: 38px;
+  --leaf-rotation: 320deg;
+}
+
+.leaf:nth-child(8) {
+  left: 89%;
+  width: 16px;
+  --leaf-opacity: 0.4;
+  --fall-duration: 26s;
+  --fall-delay: -20s;
+  --leaf-drift: -24px;
+  --leaf-rotation: -380deg;
+}
+
+.layer[data-paused="true"] .leaf {
+  animation-play-state: paused;
+}
+
+@keyframes fall {
+  from {
+    transform: translate3d(0, 0, 0) rotate(0);
+  }
+
+  to {
+    transform: translate3d(var(--leaf-drift), 112vh, 0)
+      rotate(var(--leaf-rotation));
+    opacity: calc(var(--leaf-opacity) * 0.62);
+  }
+}
+
+@media (max-width: 767px) {
+  .layer {
+    display: none;
+  }
+}

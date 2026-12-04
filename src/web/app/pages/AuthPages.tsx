@@ -9,6 +9,8 @@ import { Icon } from "../../components/icons/Icon";
 import { Logo } from "../../components/brand/Logo";
 import { EyeIcon } from "@solar-icons/react/outline/eye";
 import { EyeClosedIcon } from "@solar-icons/react/outline/eye-closed";
+import { FallingLeaves } from "../../animation/FallingLeaves";
+import { useAnimationPolicy } from "../../animation/useAnimationPolicy";
 import styles from "./pages.module.css";
 import loginStyles from "./login.module.css";
 
@@ -361,6 +363,7 @@ export function LoginPage() {
   const [showRecovery, setShowRecovery] = useState(false);
   const [showForgotPassword, setShowForgotPassword] = useState(false);
   const authError = searchParams.get("auth_error");
+  const { ambientEffectsEnabled, documentVisible } = useAnimationPolicy();
 
   useEffect(() => {
     void api<{ data: AuthMethods }>("/auth/methods")
@@ -374,6 +377,7 @@ export function LoginPage() {
 
   return (
     <div className={loginStyles.screen}>
+      {ambientEffectsEnabled && <FallingLeaves paused={!documentVisible} />}
       <main className={loginStyles.main}>
         <header className={loginStyles.brand}>
           <img

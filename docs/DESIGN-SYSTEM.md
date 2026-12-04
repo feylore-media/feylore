@@ -719,6 +719,15 @@ Respect reduced-motion preferences.
 
 Reader and player transitions should be subtle enough not to interfere with the content experience.
 
+Decorative motion follows the instance policy, a personal preference that can
+only reduce motion, and the operating system's reduced-motion preference. The
+most restrictive setting wins. Use the shared `.decorative-motion` class for
+decorative animations and the `--motion-duration-fast` or
+`--motion-duration-normal` tokens for decorative transitions. Do not apply
+this policy to functional loading or progress indicators; provide static or
+otherwise accessible alternatives for loading motion when reduced motion is
+requested.
+
 # 26. Visual Language
 
 Feylore should prioritize:
