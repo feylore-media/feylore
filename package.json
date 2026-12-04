@@ -60,7 +60,7 @@
     "hls.js": "^1.7.1",
     "i18next": "^26.3.4",
     "i18next-browser-languagedetector": "^8.0.4",
-    "jszip": "^3.10.1",
+    "jszip": "^3.10.2",
     "music-metadata": "^11.16.0",
     "nodemailer": "^10.1.4",
     "openid-client": "^6.8.7",
