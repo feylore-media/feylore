@@ -287,6 +287,9 @@ it.each([
       )
     ).rows[0];
     expect(t.evidence.finalization).toBe("exclusive-copy");
+    const beforeRestart = await fs.stat(
+      path.join(ctx.libraryRoot, t.destination_path),
+    );
     expect(await fs.readFile(f.full)).toEqual(f.bytes);
     await restart(child, f.id, true);
     const i = await settled(f.id);
@@ -299,6 +302,14 @@ it.each([
     expect(
       (await fs.stat(path.join(ctx.libraryRoot, file.relative_path))).ino,
     ).toBe(Number(t.evidence.finalIdentity.ino));
+    if (
+      ["after-final-copy", "during-publication", "after-publication"].includes(
+        boundary,
+      )
+    )
+      expect(
+        (await fs.stat(path.join(ctx.libraryRoot, file.relative_path))).mtimeMs,
+      ).toBe(beforeRestart.mtimeMs);
     expect(
       (
         await ctx.pool.query(
@@ -743,4 +754,150 @@ it("does not label identical bytes at a different hash-disabled path an exact du
       )
     ).rows[0].n,
   ).toBe(1);
+});
+
+it("rejects unverified managed copying from a hash-disabled external mount", async () => {
+  await external("managed");
+  await ctx.pool.query(
+    "UPDATE storage_locations SET kind='external',hash_enabled=false WHERE id=$1",
+    [ctx.ingestStorageId],
+  );
+  const dir = path.join(ctx.ingestRoot, randomUUID());
+  await fs.mkdir(dir);
+  const full = path.join(dir, "copy.epub");
+  const bytes = await buildMinimalEpub({
+    title: "Unsupported copy " + randomUUID(),
+  });
+  await fs.writeFile(full, bytes);
+  await expect(watcher.discover(full)).rejects.toThrow(
+    "Hash-disabled source requires reference-only ingestion",
+  );
+  const relative = path
+    .relative(ctx.ingestRoot, full)
+    .split(path.sep)
+    .join("/");
+  expect(
+    (
+      await ctx.pool.query(
+        "SELECT id FROM ingest_items WHERE source_storage_location_id=$1 AND source_path=$2",
+        [ctx.ingestStorageId, relative],
+      )
+    ).rowCount,
+  ).toBe(0);
+  expect(await fs.readFile(full)).toEqual(bytes);
+});
+
+it.each([
+  "after-retirement-move",
+  "before-retirement-delete",
+  "after-retirement-delete",
+])(
+  "recovers explicit managed EPUB retirement with unsupported hardlinks at %s",
+  async (boundary) => {
+    await external("managed");
+    const policy = await ctx.ctx.processing.getPolicy("books");
+    await ctx.ctx.processing.updatePolicy("books", {
+      sourceRetirement: "delete-after-publication",
+      originalRetention: { ...policy.originalRetention, enabled: false },
+    });
+    try {
+      const child = await worker(boundary, true);
+      const f = await arrive();
+      await boundaryReached(f.id);
+      const transfer = (
+        await ctx.pool.query(
+          "SELECT * FROM ingestion_transfer_intents WHERE item_id=$1",
+          [f.id],
+        )
+      ).rows[0];
+      expect(transfer.evidence.finalization).toBe("exclusive-copy");
+      expect((await ctx.ctx.ingest.items.getById(f.id))!.publicationState).toBe(
+        "published",
+      );
+      await restart(child, f.id, true);
+      const i = await settled(f.id);
+      const completed = (
+        await ctx.pool.query(
+          "SELECT * FROM ingestion_transfer_intents WHERE item_id=$1",
+          [f.id],
+        )
+      ).rows[0];
+      expect(completed.retirement_state).toBe("retired");
+      await expect(fs.stat(f.full)).rejects.toMatchObject({ code: "ENOENT" });
+      expect(
+        await fs.readFile(
+          path.join(ctx.libraryRoot, completed.destination_path),
+        ),
+      ).toEqual(f.bytes);
+      expect(
+        (
+          await ctx.pool.query(
+            "SELECT count(*)::int n FROM library_memberships WHERE user_id=$1 AND target_id=$2",
+            [ctx.userId, i.workId],
+          )
+        ).rows[0].n,
+      ).toBe(1);
+    } finally {
+      await ctx.ctx.processing.updatePolicy("books", {
+        sourceRetirement: policy.sourceRetirement,
+        originalRetention: policy.originalRetention,
+      });
+    }
+  },
+  30000,
+);
+it("preserves configured managed derivative routing when processing policy changes", async () => {
+  const target = (
+    await ctx.pool.query(
+      "SELECT id,organization_policy FROM libraries WHERE content_type='book' LIMIT 1",
+    )
+  ).rows[0];
+  const configured = {
+    ...target.organization_policy,
+    derivativeStorageLocationId: ctx.libraryStorageId,
+  };
+  await ctx.pool.query(
+    "UPDATE libraries SET organization_policy=$2 WHERE id=$1",
+    [target.id, configured],
+  );
+  const policy = await ctx.ctx.processing.getPolicy("books");
+  await ctx.ctx.processing.updatePolicy("books", {
+    sourceRetirement: policy.sourceRetirement,
+  });
+  expect(
+    (
+      await ctx.pool.query(
+        "SELECT organization_policy FROM libraries WHERE id=$1",
+        [target.id],
+      )
+    ).rows[0].organization_policy.derivativeStorageLocationId,
+  ).toBe(ctx.libraryStorageId);
+});
+
+it("enforces revoked source hash permission at execution despite an earlier managed policy snapshot", async () => {
+  await external("managed");
+  const f = await arrive();
+  expect(
+    (await ctx.ctx.ingest.items.getById(f.id))!.policySnapshot!.storageMode,
+  ).toBe("managed");
+  await ctx.pool.query(
+    "UPDATE storage_locations SET kind='external',hash_enabled=false WHERE id=$1",
+    [ctx.ingestStorageId],
+  );
+  await worker();
+  await until(
+    async () => !!(await ctx.ctx.ingest.items.getById(f.id))?.terminalState,
+  );
+  const item = (await ctx.ctx.ingest.items.getById(f.id))!;
+  expect(item.publicationState).toBe("unpublished");
+  expect(item.terminalState).toBe("needs_attention");
+  expect(await fs.readFile(f.full)).toEqual(f.bytes);
+  expect(
+    (
+      await ctx.pool.query(
+        "SELECT item_id FROM ingestion_transfer_intents WHERE item_id=$1",
+        [f.id],
+      )
+    ).rowCount,
+  ).toBe(0);
 });

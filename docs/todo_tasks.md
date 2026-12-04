@@ -10,6 +10,8 @@ Companion: `todo_ingestion.md`. Shared pg-boss-backed task platform for all modu
 
 ## TASK-00 — Audit and ownership
 
+Reconciled against `640fdb9`: [foundation evidence](INGESTION-CROSS-MODULE.md#foundation-reconciliation-and-storage-independence) maps producers, handlers, registry, admission, ownership and tests. Audit completion does not complete the unchecked scheduler, plugin and configuration requirements below.
+
 - [x] **TASK-00.01** Inventory pg-boss setup, existing jobs, schedules and logging
 - [x] **TASK-00.02** Map job producers and workers across modules
 - [x] **TASK-00.03** Identify duplicate scheduling mechanisms
@@ -35,7 +37,7 @@ Wave 1A/1B adds a versioned registry, validated inputs, declared queue, permissi
 
 ## TASK-02 — Durable task and job model
 
-Migration 0057 extends job runs with operation and correlation IDs, dispatch state, execution leases and attempt history. Dispatch inserts the pg-boss delivery and updates its application record in one transaction. Workers reconcile missing deliveries and expired leases. PostgreSQL fences application database writes from stale executions. All adopted ingestion modules now resume valid stage checkpoints, reconciles owned transfer artifacts and commits publication with an independent cleanup dispatch intent.
+Migration 0057 extends job runs with operation and correlation IDs, dispatch state, execution leases and attempt history. Dispatch inserts the pg-boss delivery and updates its application record in one transaction. Workers reconcile missing deliveries and expired leases. PostgreSQL fences application database writes from stale executions. All adopted ingestion modules now resume valid stage checkpoints, reconcile owned transfer artifacts and commit publication with an independent cleanup dispatch intent.
 
 - [x] **TASK-02.01** Distinguish user-facing task, executable job and worker
 - [ ] **TASK-02.02** Link parent tasks, batches and child jobs
@@ -90,7 +92,8 @@ Cancellation requests persist and running handlers receive a cooperative signal.
 - [x] **TASK-05.04** Preserve completed work
 - [x] **TASK-05.05** Recover expired leases and reconcile artifacts
 - [x] **TASK-05.06** Bound retries with backoff and classify permanent errors
-- [x] **TASK-05.07** Expose unsupported cancellation clearly
+- [ ] **TASK-05.07** Expose unsupported cancellation clearly
+      Registry cancellation modes are enforced, but the cancel API returns only `{ cancelled: boolean }`; an explicit unsupported reason and corresponding operator presentation remain open.
 - [ ] **TASK-05.08** Restrict force interruption to safe recovery path
 - [x] **TASK-05.09** Handle worker shutdown and deployment restarts
 - [x] **TASK-05.10** Avoid Docker socket or arbitrary command execution
@@ -139,6 +142,10 @@ Cancellation requests persist and running handlers receive a cooperative signal.
 **Acceptance:** Default calendar spreads load; small hosts can run maintenance without blocking normal use.
 
 ## TASK-09 — Storage maintenance
+
+The registered `ingest.cleanup` handler and startup dispatch reconciliation use shared leases/fencing and publication/artifact ownership checks. External watcher maintenance pages registered Files, records missing status and reports changed observations without deleting canonical data. Scans honor external hash settings and preserve published source evidence; see [storage acceptance](INGESTION-CROSS-MODULE.md#foundation-reconciliation-and-storage-independence). Periodic schedules, general orphan/derivative GC, integrity calendars and operator reports remain open.
+
+Final foundation acceptance passed 144 PostgreSQL/real-worker cases across nine files, including eight shared-execution cases and 35 storage-independence cases. Fresh and populated migration/repeat-startup checks passed. Long-I/O ownership/heartbeat/cancellation acceptance remains a specific TASK-02/05 gap; the short deterministic fixtures do not close it. See [recorded evidence and commands](INGESTION-CROSS-MODULE.md#foundation-acceptance-2026-12-04).
 
 - [ ] **TASK-09.01** Register hourly staging reconciliation alongside watchers
 - [ ] **TASK-09.02** Register weekly media filesystem reconciliation

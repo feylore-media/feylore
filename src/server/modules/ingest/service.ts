@@ -164,10 +164,14 @@ export class IngestService {
           where: eq(schema.storageLocations.id, library.storageLocationId),
         })
       : null;
-    const sourceLocation = await this.db.query.storageLocations.findFirst({where:eq(schema.storageLocations.id,item.sourceStorageLocationId)});
+    const sourceLocation = await this.db.query.storageLocations.findFirst({
+      where: eq(schema.storageLocations.id, item.sourceStorageLocationId),
+    });
     const reference = destination && destination.kind !== "managed";
     if (!reference && sourceLocation?.hashEnabled === false)
-      throw new ValidationError("Hash-disabled source requires reference-only ingestion");
+      throw new ValidationError(
+        "Hash-disabled source requires reference-only ingestion",
+      );
     if (
       reference &&
       (item.sourceKind !== "filesystem" ||
@@ -399,7 +403,9 @@ export class IngestService {
       .getStorageService()
       .getAdapter(library.storageLocationId!);
     if (destination.kind === "managed" && !adapter.hashEnabled)
-      throw new ValidationError("Hash-disabled source requires reference-only ingestion");
+      throw new ValidationError(
+        "Hash-disabled source requires reference-only ingestion",
+      );
     const sourceRoot = await fs.realpath(
       path.dirname(await adapter.resolve("placeholder")),
     );

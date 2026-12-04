@@ -117,16 +117,17 @@ Identity shown in lists and social surfaces is conveyed as user summary objects 
 | GET | `/roles/:name` | Role detail with permissions |
 | PUT | `/roles/:name/permissions` | Update role permissions (`roles.write`) |
 | GET | `/permissions` | List permissions |
-| GET/POST/PATCH/DELETE | `/libraries` | Library destinations (content type, policies, storage) |
+| GET/POST/PATCH/DELETE | `/libraries` | Library destinations (content type, policies, storage); `organizationPolicy.derivativeStorageLocationId` explicitly authorizes managed derivatives for reference-only intake |
 | POST | `/libraries/:id/scan` | Library index scan (does not create ingest items) |
 | POST | `/libraries/:id/validate` | Validate library storage mount |
-| GET/PATCH | `/storage/locations` | Mounted storage registrations (includes `rootPath`, runtime `health`) |
-| POST | `/storage/locations` | Register an already-mounted path visible inside the container |
+| GET | `/storage/locations` | Mounted storage registrations (includes `rootPath`, `hashEnabled`, runtime `health`) |
+| PATCH | `/storage/locations/:id` | Update registration name, root or watcher setting; kind/hash settings are not exposed by this patch contract |
+| POST | `/storage/locations` | Register an already-mounted path; optional `hashEnabled` defaults true and may be false only for `external`/`read_only` mounts |
 | POST | `/storage/scans` | Enqueue storage scan (legacy; prefer library scan) |
 | GET | `/ingest/items` | List ingest items (durable state) |
 | GET | `/ingest/items/:id` | Ingest item detail |
 | POST | `/ingest/items/:id/retry` | Retry failed/needs_attention item (same row) |
-| POST | `/ingest/upload` | Streaming multipart intake; optional `?targetLibraryId=<uuid>` selects an authorized Books/audiobook destination; omitted destination uses the default Books library |
+| POST | `/ingest/upload` | Streaming multipart intake; optional `?targetLibraryId=<uuid>` selects an authorized managed module destination; omitted destination uses the default Books library. External/read-only media uses owned watched intake in place. |
 | GET | `/ingest/upload-limits` | Browser upload limits |
 | GET/POST/PATCH/DELETE | `/ingest/roots` | Ingest source configuration (`DELETE` removes watch config, not files) |
 | GET/HEAD | `/files/:id` | File metadata / stream |

@@ -44,7 +44,9 @@ export interface ProcessingModuleView {
   i18nKey: string;
   policy: ModuleProcessingPolicy;
   templateFields: readonly string[];
-  destination: ReturnType<ProcessingDestinationResolver["resolveModuleDestination"]>;
+  destination: ReturnType<
+    ProcessingDestinationResolver["resolveModuleDestination"]
+  >;
   archiveDestination: ReturnType<
     ProcessingDestinationResolver["resolveArchiveDestination"]
   > | null;
@@ -93,7 +95,9 @@ export class ProcessingPolicyService {
     }
   }
 
-  async getPolicy(moduleId: ProcessingModuleId): Promise<ModuleProcessingPolicy> {
+  async getPolicy(
+    moduleId: ProcessingModuleId,
+  ): Promise<ModuleProcessingPolicy> {
     const record = await this.getPoliciesRecord();
     return normalizePolicy(moduleId, record[moduleId]);
   }
@@ -113,8 +117,13 @@ export class ProcessingPolicyService {
     moduleId: ProcessingModuleId,
     patch: Partial<ModuleProcessingPolicy>,
   ): void {
-    if (patch.sourceRetirement === "delete-after-publication" && moduleId !== "books") {
-      throw new ValidationError("Source retirement is currently supported for managed EPUB imports");
+    if (
+      patch.sourceRetirement === "delete-after-publication" &&
+      moduleId !== "books"
+    ) {
+      throw new ValidationError(
+        "Source retirement is currently supported for managed EPUB imports",
+      );
     }
     if (patch.readAlong !== undefined && moduleId !== "books") {
       throw new ValidationError(
@@ -185,7 +194,10 @@ export class ProcessingPolicyService {
     policy: ModuleProcessingPolicy,
   ): Promise<void> {
     const contentTypeMap: Partial<
-      Record<ProcessingModuleId, "book" | "audiobook" | "music" | "movies" | "tv">
+      Record<
+        ProcessingModuleId,
+        "book" | "audiobook" | "music" | "movies" | "tv"
+      >
     > = {
       books: "book",
       comics: "book",
@@ -209,6 +221,7 @@ export class ProcessingPolicyService {
       .update(schema.libraries)
       .set({
         organizationPolicy: {
+          ...target.organizationPolicy,
           mode: policy.fileOperations.organizeIntoLibrary
             ? "managed"
             : "in_place",

@@ -289,6 +289,10 @@ export class IngestPipelineService {
     const source = this.files
       .getStorageService()
       .getAdapter(item.sourceStorageLocationId);
+    if (policy.storageMode !== "reference" && !source.hashEnabled)
+      throw new ForbiddenError(
+        "Managed transfer requires source integrity hashing",
+      );
     const verify = new IngestFileLifecycle();
     const recovered = await state.recover(id);
     let observed: { size: number; checksum: string };

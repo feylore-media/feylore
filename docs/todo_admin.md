@@ -16,6 +16,8 @@ The broader UI redesign is ongoing; Administration has not yet been migrated. Th
 
 Foundation reconciliation after `640fdb9` is recorded in [cross-module evidence](INGESTION-CROSS-MODULE.md#foundation-reconciliation-and-storage-independence). TASK-04.10 correctly refers to ING-13 (deferred enrichment), not ING-12 (datasets). Shared backend persistence/execution is implemented; cron/adaptive scheduling, configurable resource presets, reporting and storage-policy controls remain incomplete. These findings do not complete administration UI requirements.
 
+Final foundation validation passed 144 PostgreSQL/real-worker cases and the final 14-case processing-policy/storage API check; see [specific evidence and platform limits](INGESTION-CROSS-MODULE.md#foundation-acceptance-2026-12-04). Mount registration exposes external/read-only hash policy and libraries accept managed derivative routing. Broader editing/preset controls and explicit unsupported-cancellation reasons remain backend/UI dependencies, not completed screens.
+
 Backend work remains in its owning backlog. UI requirements here reference ING-20, TASK-06 and TASK-07 rather than create competing implementations. Do not mark a backend capability complete merely because its UI exists. Unsupported controls must show honest unavailable states. Record evidence and dependencies per item.
 
 ## ADMIN-00 — Audit and scope
