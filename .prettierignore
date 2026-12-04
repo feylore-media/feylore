@@ -1,2 +1,35 @@
 # Package manager generated files
 pnpm-lock.yaml
+
+# Dependencies
+node_modules/
+
+# Build output
+dist/
+build/
+.vite/
+.cache/
+
+# Test and coverage output
+coverage/
+test-results/
+playwright-report/
+tests/visual-baseline/
+
+# Generated Drizzle migration metadata
+**/drizzle/meta/*.json
+
+# Generated API specifications
+**/generated/openapi.json
+**/generated/openapi.yaml
+
+# Generated service workers
+**/sw.js
+**/workbox-*.js
+
+# Minified assets
+**/*.min.js
+**/*.min.css
+
+# Runtime logs
+*.log
