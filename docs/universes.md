@@ -8,7 +8,8 @@ A Universe can be as small as a single book series or as expansive as Marvel, en
 
 Core principles:
 
-- Universes inherit shelf membership, dynamic rules, hierarchy, collaboration and permissions.
+- Universes inherit shelf membership, dynamic rules, collaboration and permissions.
+- Shelf hierarchy is not currently supported; when added to shelves, it should be inherited rather than implemented separately for Universes.
 - No independent Universe membership or metadata matching engine.
 - Orders, timelines, image discovery and community contributions should be reusable outside Universes.
 - YAML portability is a V1 requirement.

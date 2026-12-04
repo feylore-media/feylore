@@ -31,6 +31,7 @@ const dbAvailable = await (async () => {
 describe("Shelves API", () => {
   let app: Awaited<ReturnType<typeof buildApp>>["app"];
   let pool: Awaited<ReturnType<typeof buildApp>>["pool"];
+  let storageRoot = "";
   let ownerCookie = "";
   let otherCookie = "";
   let editorCookie = "";
@@ -48,9 +49,8 @@ describe("Shelves API", () => {
     process.env.DATABASE_URL = DATABASE_URL;
     process.env.NODE_ENV = "test";
     process.env.SESSION_SECRET = "test-session-secret-min-16-chars";
-    process.env.STORAGE_ROOT = await fs.mkdtemp(
-      path.join(os.tmpdir(), "feylore-shelves-"),
-    );
+    storageRoot = await fs.mkdtemp(path.join(os.tmpdir(), "feylore-shelves-"));
+    process.env.STORAGE_ROOT = storageRoot;
 
     pool = createPool(DATABASE_URL);
     const db = createDb(pool);
@@ -231,6 +231,7 @@ describe("Shelves API", () => {
 
   afterAll(async () => {
     if (pool) await pool.end();
+    if (storageRoot) await fs.rm(storageRoot, { recursive: true, force: true });
   });
 
   it.skipIf(!dbAvailable)("lists shelves with scope filter", async () => {
@@ -562,54 +563,186 @@ describe("Shelves API", () => {
   );
 
   it.skipIf(!dbAvailable)(
-    "converts a shelf to a Universe without changing its membership",
+    "converts a shelf both ways without changing its rules or access",
     async () => {
-      const update = await app.inject({
-        method: "PATCH",
-        url: `/api/v1/shelves/${shelfId}`,
+      const membershipExpression = {
+        type: "group",
+        operator: "and",
+        children: [
+          {
+            type: "rule",
+            field: "title",
+            operator: "contains",
+            value: "Shelf Test",
+          },
+        ],
+      };
+      const sortLevels = [
+        { field: "title", order: "asc" },
+        { field: "addedAt", order: "desc" },
+      ];
+      const create = await app.inject({
+        method: "POST",
+        url: "/api/v1/shelves",
         headers: {
-          cookie: ownerCookie,
+          cookie: adminCookie,
+          origin: "http://localhost:5173",
+          "content-type": "application/json",
+        },
+        payload: {
+          name: "Convertible Collaborative Shelf",
+          scope: "books",
+          visibility: "collaborative",
+          editors: [editorId],
+          confirmEmptyEditors: false,
+          membershipExpression,
+          sortLevels,
+        },
+      });
+      expect(create.statusCode).toBe(200);
+      const conversionShelfId = create.json().data.id;
+      const adminBook = await app.inject({
+        method: "POST",
+        url: "/api/v1/books",
+        headers: {
+          cookie: adminCookie,
+          origin: "http://localhost:5173",
+          "content-type": "application/json",
+        },
+        payload: { title: "Shelf Test Admin Book", authors: ["Test Author"] },
+      });
+      const conversionBookId = adminBook.json().data.id;
+
+      const addManualItem = await app.inject({
+        method: "POST",
+        url: `/api/v1/shelves/${conversionShelfId}/items`,
+        headers: {
+          cookie: adminCookie,
+          origin: "http://localhost:5173",
+          "content-type": "application/json",
+        },
+        payload: { subjectType: "book", subjectId: conversionBookId },
+      });
+      expect(addManualItem.statusCode).toBe(201);
+
+      const before = await app.inject({
+        method: "GET",
+        url: `/api/v1/shelves/${conversionShelfId}`,
+        headers: { cookie: adminCookie },
+      });
+      expect(before.statusCode).toBe(200);
+      const beforeData = before.json().data;
+      const beforeItem = beforeData.items.find(
+        (item: { subjectId: string }) => item.subjectId === conversionBookId,
+      );
+      expect(beforeItem.membershipSources).toEqual(
+        expect.arrayContaining(["manual", "rule"]),
+      );
+
+      const toUniverse = await app.inject({
+        method: "PATCH",
+        url: `/api/v1/shelves/${conversionShelfId}`,
+        headers: {
+          cookie: adminCookie,
           origin: "http://localhost:5173",
           "content-type": "application/json",
         },
         payload: { kind: "universe" },
       });
-      expect(update.statusCode).toBe(200);
+      expect(toUniverse.statusCode).toBe(200);
 
-      const detail = await app.inject({
+      const universe = await app.inject({
         method: "GET",
-        url: `/api/v1/shelves/${shelfId}`,
-        headers: { cookie: ownerCookie },
+        url: `/api/v1/shelves/${conversionShelfId}`,
+        headers: { cookie: adminCookie },
       });
-      expect(detail.statusCode).toBe(200);
-      expect(detail.json().data.shelf.kind).toBe("universe");
+      const universeData = universe.json().data;
+      expect(universe.statusCode).toBe(200);
+      expect(universeData.shelf.kind).toBe("universe");
+      expect(universeData.shelf.ownerUserId).toBe(beforeData.shelf.ownerUserId);
+      expect(universeData.shelf.membershipExpression).toEqual(
+        beforeData.shelf.membershipExpression,
+      );
+      expect(universeData.shelf.sortLevels).toEqual(
+        beforeData.shelf.sortLevels,
+      );
       expect(
-        detail
-          .json()
-          .data.items.some(
-            (item: { subjectType: string; subjectId: string }) =>
-              item.subjectType === "book" && item.subjectId === bookId,
-          ),
-      ).toBe(true);
+        universeData.editors.map((editor: { userId: string }) => editor.userId),
+      ).toEqual(
+        beforeData.editors.map((editor: { userId: string }) => editor.userId),
+      );
+      expect(
+        universeData.items.find(
+          (item: { subjectId: string }) => item.subjectId === conversionBookId,
+        ).membershipSources,
+      ).toEqual(beforeItem.membershipSources);
+
+      const editorAccess = await app.inject({
+        method: "GET",
+        url: `/api/v1/shelves/${conversionShelfId}`,
+        headers: { cookie: editorCookie },
+      });
+      expect(editorAccess.json().data.canEdit).toBe(true);
 
       const universes = await app.inject({
         method: "GET",
         url: "/api/v1/shelves?kind=universe",
-        headers: { cookie: ownerCookie },
+        headers: { cookie: adminCookie },
       });
       expect(universes.statusCode).toBe(200);
       expect(
         universes
           .json()
-          .data.some((shelf: { id: string }) => shelf.id === shelfId),
+          .data.some((shelf: { id: string }) => shelf.id === conversionShelfId),
       ).toBe(true);
+
+      const toShelf = await app.inject({
+        method: "PATCH",
+        url: `/api/v1/shelves/${conversionShelfId}`,
+        headers: {
+          cookie: adminCookie,
+          origin: "http://localhost:5173",
+          "content-type": "application/json",
+        },
+        payload: { kind: "basic" },
+      });
+      expect(toShelf.statusCode).toBe(200);
+
+      const after = await app.inject({
+        method: "GET",
+        url: `/api/v1/shelves/${conversionShelfId}`,
+        headers: { cookie: adminCookie },
+      });
+      const afterData = after.json().data;
+      expect(afterData.shelf.kind).toBe("basic");
+      expect(afterData.shelf.ownerUserId).toBe(beforeData.shelf.ownerUserId);
+      expect(afterData.shelf.membershipExpression).toEqual(
+        beforeData.shelf.membershipExpression,
+      );
+      expect(afterData.shelf.sortLevels).toEqual(beforeData.shelf.sortLevels);
+      expect(
+        afterData.editors.map((editor: { userId: string }) => editor.userId),
+      ).toEqual(
+        beforeData.editors.map((editor: { userId: string }) => editor.userId),
+      );
+      expect(
+        afterData.items.find(
+          (item: { subjectId: string }) => item.subjectId === conversionBookId,
+        ).membershipSources,
+      ).toEqual(beforeItem.membershipSources);
+      const editorAccessAfter = await app.inject({
+        method: "GET",
+        url: `/api/v1/shelves/${conversionShelfId}`,
+        headers: { cookie: editorCookie },
+      });
+      expect(editorAccessAfter.json().data.canEdit).toBe(true);
 
       const invalidKind = await app.inject({
         method: "GET",
         url: "/api/v1/shelves?kind=unknown",
-        headers: { cookie: ownerCookie },
+        headers: { cookie: adminCookie },
       });
-      expect(invalidKind.statusCode).toBe(400);
+      expect(invalidKind.statusCode).toBe(422);
     },
   );
 

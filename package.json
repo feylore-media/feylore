@@ -17,7 +17,7 @@
     "build:server": "tsc -p tsconfig.server.json",
     "start": "node dist/server/server/index.js",
     "worker": "node dist/server/server/worker.js",
-    "db:generate": "drizzle-kit generate",
+    "db:generate": "node --import=tsx node_modules/drizzle-kit/bin.cjs generate",
     "db:migrate": "tsx src/server/db/migrate.ts",
     "db:seed": "tsx src/server/db/seed.ts",
     "ingest:generate": "tsx scripts/ingestion/workload.ts",
