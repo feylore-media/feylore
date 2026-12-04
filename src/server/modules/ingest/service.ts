@@ -392,6 +392,15 @@ export class IngestService {
       root.ownerUserId,
       root.defaultLibraryId,
     );
+    if (
+      await this.files.isReservedDestination(
+        params.storageLocationId,
+        params.relativePath,
+      )
+    )
+      throw new ValidationError(
+        "Reserved destination is not eligible for intake",
+      );
     await this.files.loadStorageLocations();
     const adapter = this.files
       .getStorageService()

@@ -22,6 +22,69 @@ if (
 )
   throw new Error("Isolated PostgreSQL required");
 let ctx: IngestTestContext, watcher: IngestWatcher;
+let shadowRoot: string | undefined;
+
+async function assertUnpublishedDestination(relativePath: string) {
+  if (!shadowRoot) {
+    const library = randomUUID();
+    shadowRoot = randomUUID();
+    await ctx.pool.query(
+      "INSERT INTO libraries(id,name,content_type,storage_location_id) VALUES($1,'Reservation observer','book',$2)",
+      [library, ctx.ingestStorageId],
+    );
+    await ctx.pool.query(
+      "INSERT INTO ingest_roots(id,name,storage_location_id,owner_user_id,default_library_id,enabled,recursive) VALUES($1,'Reservation observer',$2,$3,$4,true,true)",
+      [shadowRoot, ctx.libraryStorageId, ctx.userId, library],
+    );
+  }
+  expect(
+    await watcher.discover(path.join(ctx.libraryRoot, relativePath)),
+  ).toBeUndefined();
+  await expect(
+    ctx.ctx.ingest.reconcileFilesystemFile({
+      ingestRootId: shadowRoot!,
+      storageLocationId: ctx.libraryStorageId,
+      relativePath,
+      originalFilename: path.basename(relativePath),
+    }),
+  ).rejects.toThrow("Reserved destination is not eligible for intake");
+  expect(
+    await ctx.ctx.files.scanDiscovered(ctx.libraryStorageId, {
+      relativePath,
+      size: 1,
+      mtime: new Date(),
+    }),
+  ).toBeUndefined();
+  const inventory = randomUUID();
+  await ctx.pool.query(
+    "INSERT INTO files(id,storage_location_id,relative_path,size) VALUES($1,$2,$3,1)",
+    [inventory, ctx.libraryStorageId, relativePath],
+  );
+  try {
+    await expect(ctx.ctx.files.getFile(inventory)).rejects.toThrow(
+      "awaiting verified publication",
+    );
+    await expect(ctx.ctx.files.getStream(inventory)).rejects.toThrow(
+      "awaiting verified publication",
+    );
+    const response = await ctx.app.inject({
+      method: "GET",
+      url: `/api/v1/files/${inventory}/content`,
+      headers: { cookie: ctx.cookie },
+    });
+    expect(response.statusCode).toBe(404);
+    expect(
+      (
+        await ctx.pool.query(
+          "SELECT id FROM ingest_items WHERE source_storage_location_id=$1 AND source_path=$2",
+          [ctx.libraryStorageId, relativePath],
+        )
+      ).rowCount,
+    ).toBe(0);
+  } finally {
+    await ctx.pool.query("DELETE FROM files WHERE id=$1", [inventory]);
+  }
+}
 const workers: ChildProcess[] = [],
   reached = new Set<string>();
 async function until(check: () => boolean | Promise<boolean>) {
@@ -287,6 +350,14 @@ it.each([
       )
     ).rows[0];
     expect(t.evidence.finalization).toBe("exclusive-copy");
+    if (
+      ["before-final-copy", "partial-final-copy", "after-final-copy"].includes(
+        boundary,
+      )
+    ) {
+      expect(t.state).toBe("verified");
+      await assertUnpublishedDestination(t.destination_path);
+    }
     const beforeRestart = await fs.stat(
       path.join(ctx.libraryRoot, t.destination_path),
     );

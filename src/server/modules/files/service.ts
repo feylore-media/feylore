@@ -57,7 +57,29 @@ export class FileService {
       where: eq(schema.files.id, id),
     });
     if (!file) throw new NotFoundError("File not found");
+    if (
+      await this.isReservedDestination(
+        file.storageLocationId,
+        file.relativePath,
+      )
+    )
+      throw new NotFoundError("File is awaiting verified publication");
     return file;
+  }
+
+  async isReservedDestination(
+    storageId: string,
+    relativePath: string,
+  ): Promise<boolean> {
+    return !!(
+      await this.db.$client.query(
+        `SELECT 1 FROM ingestion_transfer_intents t
+       LEFT JOIN ingestion_publication_intents p ON p.item_id=t.item_id
+       WHERE t.destination_storage_id=$1 AND t.destination_path=$2
+         AND p.state IS DISTINCT FROM 'indexed' LIMIT 1`,
+        [storageId, relativePath],
+      )
+    ).rowCount;
   }
 
   async requireLibraryAccess(userId: string, fileId: string) {
@@ -125,13 +147,13 @@ export class FileService {
       checksum?: string;
     },
   ) {
-    const reserved = await this.db.$client.query(
-      `SELECT 1 FROM ingestion_transfer_intents t
-      LEFT JOIN ingestion_publication_intents p ON p.item_id=t.item_id
-      WHERE t.destination_storage_id=$1 AND t.destination_path=$2 AND p.state IS DISTINCT FROM 'indexed' LIMIT 1`,
-      [storageLocationId, discovered.relativePath],
-    );
-    if (reserved.rowCount) return;
+    if (
+      await this.isReservedDestination(
+        storageLocationId,
+        discovered.relativePath,
+      )
+    )
+      return;
     return this.upsertDiscovered(storageLocationId, discovered);
   }
 

@@ -112,6 +112,13 @@ export class IngestWatcher {
     )
       return;
     if (!selected.root.recursive && relativePath.includes("/")) return;
+    if (
+      await this.files.isReservedDestination(
+        selected.root.storageLocationId,
+        relativePath,
+      )
+    )
+      return;
     return this.ingest.reconcileFilesystemFile({
       ingestRootId: selected.root.id,
       storageLocationId: selected.root.storageLocationId,
