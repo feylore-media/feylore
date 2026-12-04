@@ -263,28 +263,31 @@ describe("Shelves API", () => {
     expect(res.statusCode).toBe(403);
   });
 
-  it.skipIf(!dbAvailable)("shared shelf visible but not editable by other", async () => {
-    const res = await app.inject({
-      method: "GET",
-      url: `/api/v1/shelves/${sharedShelfId}`,
-      headers: { cookie: otherCookie },
-    });
-    expect(res.statusCode).toBe(200);
-    expect(res.json().data.shelf.visibility).toBe("shared");
-    expect(res.json().data.canEdit).toBe(false);
+  it.skipIf(!dbAvailable)(
+    "shared shelf visible but not editable by other",
+    async () => {
+      const res = await app.inject({
+        method: "GET",
+        url: `/api/v1/shelves/${sharedShelfId}`,
+        headers: { cookie: otherCookie },
+      });
+      expect(res.statusCode).toBe(200);
+      expect(res.json().data.shelf.visibility).toBe("shared");
+      expect(res.json().data.canEdit).toBe(false);
 
-    const patch = await app.inject({
-      method: "PATCH",
-      url: `/api/v1/shelves/${sharedShelfId}`,
-      headers: {
-        cookie: otherCookie,
-        origin: "http://localhost:5173",
-        "content-type": "application/json",
-      },
-      payload: { name: "Hacked" },
-    });
-    expect(patch.statusCode).toBe(403);
-  });
+      const patch = await app.inject({
+        method: "PATCH",
+        url: `/api/v1/shelves/${sharedShelfId}`,
+        headers: {
+          cookie: otherCookie,
+          origin: "http://localhost:5173",
+          "content-type": "application/json",
+        },
+        payload: { name: "Hacked" },
+      });
+      expect(patch.statusCode).toBe(403);
+    },
+  );
 
   it.skipIf(!dbAvailable)("collaborative editor can edit", async () => {
     const res = await app.inject({
@@ -297,19 +300,22 @@ describe("Shelves API", () => {
     expect(res.json().data.shelf.isOwner).toBe(false);
   });
 
-  it.skipIf(!dbAvailable)("non-editor cannot edit collaborative shelf", async () => {
-    const res = await app.inject({
-      method: "PATCH",
-      url: `/api/v1/shelves/${collaborativeShelfId}`,
-      headers: {
-        cookie: otherCookie,
-        origin: "http://localhost:5173",
-        "content-type": "application/json",
-      },
-      payload: { name: "Blocked" },
-    });
-    expect(res.statusCode).toBe(403);
-  });
+  it.skipIf(!dbAvailable)(
+    "non-editor cannot edit collaborative shelf",
+    async () => {
+      const res = await app.inject({
+        method: "PATCH",
+        url: `/api/v1/shelves/${collaborativeShelfId}`,
+        headers: {
+          cookie: otherCookie,
+          origin: "http://localhost:5173",
+          "content-type": "application/json",
+        },
+        payload: { name: "Blocked" },
+      });
+      expect(res.statusCode).toBe(403);
+    },
+  );
 
   it.skipIf(!dbAvailable)("owner manages editors", async () => {
     const put = await app.inject({
@@ -337,78 +343,38 @@ describe("Shelves API", () => {
     expect(nonOwner.statusCode).toBe(403);
   });
 
-  it.skipIf(!dbAvailable)("scope change rejects incompatible items without confirm", async () => {
-    await app.inject({
-      method: "POST",
-      url: `/api/v1/shelves/${shelfId}/items`,
-      headers: {
-        cookie: ownerCookie,
-        origin: "http://localhost:5173",
-        "content-type": "application/json",
-      },
-      payload: { subjectType: "movie", subjectId: movieId },
-    });
-
-    const patch = await app.inject({
-      method: "PATCH",
-      url: `/api/v1/shelves/${shelfId}`,
-      headers: {
-        cookie: ownerCookie,
-        origin: "http://localhost:5173",
-        "content-type": "application/json",
-      },
-      payload: { scope: "books" },
-    });
-    expect(patch.statusCode).toBe(422);
-  });
-
-  it.skipIf(!dbAvailable)("rule-derived membership with nested expression", async () => {
-    const ruleShelf = await app.inject({
-      method: "POST",
-      url: "/api/v1/shelves",
-      headers: {
-        cookie: ownerCookie,
-        origin: "http://localhost:5173",
-        "content-type": "application/json",
-      },
-      payload: {
-        name: "Favorite Books",
-        scope: "books",
-        visibility: "private",
-        membershipExpression: {
-          type: "group",
-          operator: "and",
-          children: [
-            {
-              type: "rule",
-              field: "title",
-              operator: "contains",
-              value: "Shelf Test",
-            },
-          ],
-        },
-      },
-    });
-    const id = ruleShelf.json().data.id;
-
-    const detail = await app.inject({
-      method: "GET",
-      url: `/api/v1/shelves/${id}`,
-      headers: { cookie: ownerCookie },
-    });
-    expect(detail.statusCode).toBe(200);
-    const items = detail.json().data.items;
-    expect(
-      items.some(
-        (i: { subjectId: string; membershipSources: string[] }) =>
-          i.subjectId === bookId && i.membershipSources.includes("rule"),
-      ),
-    ).toBe(true);
-  });
-
-  it.skipIf(!dbAvailable)("combined manual and rule membership sources", async () => {
-    const id = (
+  it.skipIf(!dbAvailable)(
+    "scope change rejects incompatible items without confirm",
+    async () => {
       await app.inject({
+        method: "POST",
+        url: `/api/v1/shelves/${shelfId}/items`,
+        headers: {
+          cookie: ownerCookie,
+          origin: "http://localhost:5173",
+          "content-type": "application/json",
+        },
+        payload: { subjectType: "movie", subjectId: movieId },
+      });
+
+      const patch = await app.inject({
+        method: "PATCH",
+        url: `/api/v1/shelves/${shelfId}`,
+        headers: {
+          cookie: ownerCookie,
+          origin: "http://localhost:5173",
+          "content-type": "application/json",
+        },
+        payload: { scope: "books" },
+      });
+      expect(patch.statusCode).toBe(422);
+    },
+  );
+
+  it.skipIf(!dbAvailable)(
+    "rule-derived membership with nested expression",
+    async () => {
+      const ruleShelf = await app.inject({
         method: "POST",
         url: "/api/v1/shelves",
         headers: {
@@ -417,41 +383,90 @@ describe("Shelves API", () => {
           "content-type": "application/json",
         },
         payload: {
-          name: "Combined",
+          name: "Favorite Books",
           scope: "books",
           visibility: "private",
           membershipExpression: {
-            type: "rule",
-            field: "title",
-            operator: "contains",
-            value: "Shelf Test",
+            type: "group",
+            operator: "and",
+            children: [
+              {
+                type: "rule",
+                field: "title",
+                operator: "contains",
+                value: "Shelf Test",
+              },
+            ],
           },
         },
-      })
-    ).json().data.id;
+      });
+      const id = ruleShelf.json().data.id;
 
-    await app.inject({
-      method: "POST",
-      url: `/api/v1/shelves/${id}/items`,
-      headers: {
-        cookie: ownerCookie,
-        origin: "http://localhost:5173",
-        "content-type": "application/json",
-      },
-      payload: { subjectType: "book", subjectId: bookId },
-    });
+      const detail = await app.inject({
+        method: "GET",
+        url: `/api/v1/shelves/${id}`,
+        headers: { cookie: ownerCookie },
+      });
+      expect(detail.statusCode).toBe(200);
+      const items = detail.json().data.items;
+      expect(
+        items.some(
+          (i: { subjectId: string; membershipSources: string[] }) =>
+            i.subjectId === bookId && i.membershipSources.includes("rule"),
+        ),
+      ).toBe(true);
+    },
+  );
 
-    const detail = await app.inject({
-      method: "GET",
-      url: `/api/v1/shelves/${id}`,
-      headers: { cookie: ownerCookie },
-    });
-    const item = detail.json().data.items.find(
-      (i: { subjectId: string }) => i.subjectId === bookId,
-    );
-    expect(item.membershipSources).toContain("manual");
-    expect(item.membershipSources).toContain("rule");
-  });
+  it.skipIf(!dbAvailable)(
+    "combined manual and rule membership sources",
+    async () => {
+      const id = (
+        await app.inject({
+          method: "POST",
+          url: "/api/v1/shelves",
+          headers: {
+            cookie: ownerCookie,
+            origin: "http://localhost:5173",
+            "content-type": "application/json",
+          },
+          payload: {
+            name: "Combined",
+            scope: "books",
+            visibility: "private",
+            membershipExpression: {
+              type: "rule",
+              field: "title",
+              operator: "contains",
+              value: "Shelf Test",
+            },
+          },
+        })
+      ).json().data.id;
+
+      await app.inject({
+        method: "POST",
+        url: `/api/v1/shelves/${id}/items`,
+        headers: {
+          cookie: ownerCookie,
+          origin: "http://localhost:5173",
+          "content-type": "application/json",
+        },
+        payload: { subjectType: "book", subjectId: bookId },
+      });
+
+      const detail = await app.inject({
+        method: "GET",
+        url: `/api/v1/shelves/${id}`,
+        headers: { cookie: ownerCookie },
+      });
+      const item = detail
+        .json()
+        .data.items.find((i: { subjectId: string }) => i.subjectId === bookId);
+      expect(item.membershipSources).toContain("manual");
+      expect(item.membershipSources).toContain("rule");
+    },
+  );
 
   it.skipIf(!dbAvailable)("multi-level sort levels persist", async () => {
     const id = (
@@ -501,47 +516,102 @@ describe("Shelves API", () => {
     expect(res.statusCode).toBe(403);
   });
 
-  it.skipIf(!dbAvailable)("reorders items and enforces edit permission", async () => {
-    const book2 = await app.inject({
-      method: "POST",
-      url: "/api/v1/books",
-      headers: {
-        cookie: ownerCookie,
-        origin: "http://localhost:5173",
-        "content-type": "application/json",
-      },
-      payload: { title: "Second Book" },
-    });
-    const book2Id = book2.json().data.id;
+  it.skipIf(!dbAvailable)(
+    "reorders items and enforces edit permission",
+    async () => {
+      const book2 = await app.inject({
+        method: "POST",
+        url: "/api/v1/books",
+        headers: {
+          cookie: ownerCookie,
+          origin: "http://localhost:5173",
+          "content-type": "application/json",
+        },
+        payload: { title: "Second Book" },
+      });
+      const book2Id = book2.json().data.id;
 
-    await app.inject({
-      method: "POST",
-      url: `/api/v1/shelves/${shelfId}/items`,
-      headers: {
-        cookie: ownerCookie,
-        origin: "http://localhost:5173",
-        "content-type": "application/json",
-      },
-      payload: { subjectType: "book", subjectId: book2Id },
-    });
+      await app.inject({
+        method: "POST",
+        url: `/api/v1/shelves/${shelfId}/items`,
+        headers: {
+          cookie: ownerCookie,
+          origin: "http://localhost:5173",
+          "content-type": "application/json",
+        },
+        payload: { subjectType: "book", subjectId: book2Id },
+      });
 
-    const reorder = await app.inject({
-      method: "PATCH",
-      url: `/api/v1/shelves/${shelfId}/items/order`,
-      headers: {
-        cookie: ownerCookie,
-        origin: "http://localhost:5173",
-        "content-type": "application/json",
-      },
-      payload: {
-        items: [
-          { subjectType: "book", subjectId: book2Id, sortOrder: 0 },
-          { subjectType: "book", subjectId: bookId, sortOrder: 1 },
-        ],
-      },
-    });
-    expect(reorder.statusCode).toBe(200);
-  });
+      const reorder = await app.inject({
+        method: "PATCH",
+        url: `/api/v1/shelves/${shelfId}/items/order`,
+        headers: {
+          cookie: ownerCookie,
+          origin: "http://localhost:5173",
+          "content-type": "application/json",
+        },
+        payload: {
+          items: [
+            { subjectType: "book", subjectId: book2Id, sortOrder: 0 },
+            { subjectType: "book", subjectId: bookId, sortOrder: 1 },
+          ],
+        },
+      });
+      expect(reorder.statusCode).toBe(200);
+    },
+  );
+
+  it.skipIf(!dbAvailable)(
+    "converts a shelf to a Universe without changing its membership",
+    async () => {
+      const update = await app.inject({
+        method: "PATCH",
+        url: `/api/v1/shelves/${shelfId}`,
+        headers: {
+          cookie: ownerCookie,
+          origin: "http://localhost:5173",
+          "content-type": "application/json",
+        },
+        payload: { kind: "universe" },
+      });
+      expect(update.statusCode).toBe(200);
+
+      const detail = await app.inject({
+        method: "GET",
+        url: `/api/v1/shelves/${shelfId}`,
+        headers: { cookie: ownerCookie },
+      });
+      expect(detail.statusCode).toBe(200);
+      expect(detail.json().data.shelf.kind).toBe("universe");
+      expect(
+        detail
+          .json()
+          .data.items.some(
+            (item: { subjectType: string; subjectId: string }) =>
+              item.subjectType === "book" && item.subjectId === bookId,
+          ),
+      ).toBe(true);
+
+      const universes = await app.inject({
+        method: "GET",
+        url: "/api/v1/shelves?kind=universe",
+        headers: { cookie: ownerCookie },
+      });
+      expect(universes.statusCode).toBe(200);
+      expect(
+        universes
+          .json()
+          .data.some((shelf: { id: string }) => shelf.id === shelfId),
+      ).toBe(true);
+
+      const invalidKind = await app.inject({
+        method: "GET",
+        url: "/api/v1/shelves?kind=unknown",
+        headers: { cookie: ownerCookie },
+      });
+      expect(invalidKind.statusCode).toBe(400);
+    },
+  );
 
   it("rejects invalid shelf icon ids", async () => {
     const res = await app.inject({

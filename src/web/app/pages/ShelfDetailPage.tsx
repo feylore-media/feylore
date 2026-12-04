@@ -11,7 +11,7 @@ import { ShelfIcon } from "../../components/icons/ShelfIcon";
 import { Button } from "../../components/primitives";
 import pageStyles from "./pages.module.css";
 
-export function ShelfDetailPage() {
+export function ShelfDetailPage({ universe = false }: { universe?: boolean }) {
   const { id } = useParams<{ id: string }>();
   const { t } = useTranslation(["shelves", "books"]);
   const [detail, setDetail] = useState<ShelfDetail | null>(null);
@@ -33,13 +33,14 @@ export function ShelfDetailPage() {
   }, [load]);
 
   if (loading) return <LoadingState />;
-  if (error || !detail || !id) {
+  if (
+    error ||
+    !detail ||
+    !id ||
+    (universe && detail.shelf.kind !== "universe")
+  ) {
     return (
-      <EmptyState
-        titleKey="notFound"
-        ns="shelves"
-        detailKey="backToShelves"
-      />
+      <EmptyState titleKey="notFound" ns="shelves" detailKey="backToShelves" />
     );
   }
 
@@ -50,10 +51,16 @@ export function ShelfDetailPage() {
   return (
     <ShelfDropZone shelfId={id} className={pageStyles.page}>
       <p>
-        <Link to="/shelves">{t("shelves:backToShelves")}</Link>
+        <Link to={universe ? "/universes" : "/shelves"}>
+          {t(universe ? "shelves:backToUniverses" : "shelves:backToShelves")}
+        </Link>
       </p>
       <h1>
-        <ShelfIcon iconId={detail.shelf.icon} identity className={pageStyles.titleIcon} />
+        <ShelfIcon
+          iconId={detail.shelf.icon}
+          identity
+          className={pageStyles.titleIcon}
+        />
         {detail.shelf.name}
         <ShelfVisibilityIndicator
           visibility={detail.shelf.visibility}
@@ -62,6 +69,7 @@ export function ShelfDetailPage() {
         />
       </h1>
       <p className={pageStyles.lead}>
+        {universe ? `${t("shelves:collection")} · ` : ""}
         {t("shelves:itemCount", { count: detail.items.length })} ·{" "}
         {t(`shelves:scopes.${detail.shelf.scope}`)}
       </p>

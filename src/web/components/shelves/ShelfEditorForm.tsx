@@ -3,7 +3,11 @@ import { useTranslation } from "react-i18next";
 import type { ShelfScopeId } from "@shared/shelf-scopes";
 import { getRuleFieldsForScope } from "@shared/shelf-rule-fields";
 import { getSortFieldsForScope } from "@shared/shelf-sort";
-import type { ShelfEditorPublic, ShelfVisibility } from "@shared/shelves";
+import type {
+  ShelfEditorPublic,
+  ShelfKind,
+  ShelfVisibility,
+} from "@shared/shelves";
 import type { ShelfExpression } from "@shared/shelf-expression";
 import type { ShelfSortLevel } from "@shared/shelf-sort";
 import { ShelfIconPicker } from "./ShelfIconPicker";
@@ -15,6 +19,7 @@ import { ShelfSortLevelsEditor } from "./ShelfSortLevelsEditor";
 import styles from "./shelf-editor.module.css";
 
 export interface ShelfEditorValues {
+  kind: ShelfKind;
   name: string;
   icon: string;
   scope: ShelfScopeId;
@@ -27,8 +32,7 @@ export interface ShelfEditorValues {
 }
 
 export type ShelfEditorValidationError =
-  | "confirmEmptyEditorsRequired"
-  | "scopeChangeConfirmRequired";
+  "confirmEmptyEditorsRequired" | "scopeChangeConfirmRequired";
 
 interface ShelfEditorFormProps {
   formId: string;
@@ -114,7 +118,10 @@ export function ShelfEditorForm({
         </div>
       )}
 
-      <section className={styles.section} aria-labelledby="shelf-identity-heading">
+      <section
+        className={styles.section}
+        aria-labelledby="shelf-identity-heading"
+      >
         <h3 id="shelf-identity-heading" className={styles.sectionTitle}>
           {t("sectionIdentity")}
         </h3>
@@ -134,6 +141,29 @@ export function ShelfEditorForm({
             aria-label={t("shelfName")}
           />
         </div>
+      </section>
+
+      <section className={styles.section} aria-labelledby="shelf-kind-heading">
+        <h3 id="shelf-kind-heading" className={styles.sectionTitle}>
+          {t("kind")}
+        </h3>
+        <label>
+          <span>{t("kind")}</span>
+          <select
+            value={values.kind}
+            onChange={(e) =>
+              updateValues({
+                kind: e.target.value === "universe" ? "universe" : "basic",
+              })
+            }
+          >
+            <option value="basic">{t("kind_basic")}</option>
+            <option value="universe">{t("kind_universe")}</option>
+          </select>
+        </label>
+        {values.kind === "universe" && (
+          <p className={styles.lead}>{t("universeKindLead")}</p>
+        )}
       </section>
 
       <ShelfScopeControl

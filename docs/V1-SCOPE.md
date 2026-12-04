@@ -470,7 +470,7 @@ V1 scope is deliberately small: classification, metadata, resource types, browse
 
 Before TTRPG, consolidate existing relationship machinery into a shared typed service and bounded Related read projection. Reuse the existing People credits, ordered Series membership, and Book ↔ Audiobook `related_edition` link. The read projection must support one-hop, group-selective queries with library visibility filtering, pagination, and counts that do not load targets. TTRPG adds only the predicates needed for its resources and campaign context. This is shared infrastructure, not a new cross-media browsing module. See [Relationships and People implementation](./RELATIONSHIPS-PEOPLE-IMPLEMENTATION.md).
 
-Use cross-domain Shelves for curated groupings and landing pages. Series remains the canonical structure for ordered membership. Factual Work-to-Work relationships are independent of Shelf membership.
+Use cross-domain Shelves for curated groupings and landing pages. Universe is an enhanced Shelf presentation mode, not a separate identity or membership model; it inherits the Shelf's membership and permissions. Series remains the canonical structure for ordered membership. Factual Work-to-Work relationships are independent of Shelf membership.
 
 Placeholder identity/promotion and a minimal Related presentation are V1 only where an existing V1 feature requires them. An external reference is separate from a Feylore Work. Full placeholder UX is not a prerequisite for TTRPG.
 

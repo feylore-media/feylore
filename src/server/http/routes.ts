@@ -95,6 +95,7 @@ import {
   podcastEpisodeListQuerySchema,
 } from "../../shared/podcasts.js";
 import {
+  SHELF_KINDS,
   shelfItemOrderSchema,
   shelfItemRefSchema,
   createShelfSchema,
@@ -3037,11 +3038,20 @@ export async function registerRoutes(app: FastifyInstance, ctx: AppContext) {
   app.get("/api/v1/shelves", async (request) => {
     const user = requireAuth(request);
     ctx.authz.require(user, PERMISSIONS.SHELVES_READ);
-    const { scope } = request.query as { scope?: string };
+    const { scope, kind } = request.query as {
+      scope?: string;
+      kind?: string;
+    };
+    if (kind && !(SHELF_KINDS as readonly string[]).includes(kind)) {
+      throw new ValidationError("Invalid shelf kind");
+    }
     const contextScope = scope && isShelfScopeId(scope) ? scope : undefined;
     const shelves = await ctx.shelves.listAccessible(user, contextScope);
+    const filteredShelves = kind
+      ? shelves.filter((shelf) => shelf.kind === kind)
+      : shelves;
     return {
-      data: shelves.map((s) => ctx.shelves.toPublic(s, user.id)),
+      data: filteredShelves.map((s) => ctx.shelves.toPublic(s, user.id)),
     };
   });
 

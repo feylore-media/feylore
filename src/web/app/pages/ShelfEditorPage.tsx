@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
-import { useNavigate, useParams } from "react-router";
+import { useNavigate, useParams, useSearchParams } from "react-router";
 import type { ShelfScopeId } from "@shared/shelf-scopes";
 import type { ShelfDetail } from "@shared/shelves";
 import { api } from "../api";
@@ -9,6 +9,7 @@ import { DEFAULT_SHELF_ICON_ID } from "@shared/shelf-icons";
 import type { ShelfEditorValues } from "../../components/shelves/ShelfEditorForm";
 
 const defaultValues: ShelfEditorValues = {
+  kind: "basic",
   name: "",
   icon: DEFAULT_SHELF_ICON_ID,
   scope: "global",
@@ -22,10 +23,16 @@ const defaultValues: ShelfEditorValues = {
 
 export function ShelfEditorPage() {
   const { id } = useParams<{ id: string }>();
+  const [searchParams] = useSearchParams();
   const isNew = !id || id === "new";
   const navigate = useNavigate();
   const [initial, setInitial] = useState<ShelfEditorValues | null>(
-    isNew ? defaultValues : null,
+    isNew
+      ? {
+          ...defaultValues,
+          kind: searchParams.get("kind") === "universe" ? "universe" : "basic",
+        }
+      : null,
   );
   const [loading, setLoading] = useState(!isNew);
 
@@ -35,6 +42,7 @@ export function ShelfEditorPage() {
       .then((r) => {
         const s = r.data.shelf;
         setInitial({
+          kind: s.kind,
           name: s.name,
           icon: s.icon,
           scope: s.scope,
@@ -61,12 +69,19 @@ export function ShelfEditorPage() {
   );
 
   function handleCancel() {
-    navigate(isNew ? "/shelves" : `/shelves/${id}`);
+    navigate(
+      isNew
+        ? initial?.kind === "universe"
+          ? "/universes"
+          : "/shelves"
+        : `/shelves/${id}`,
+    );
   }
 
   async function handleSubmit(values: ShelfEditorValues) {
     const body = {
       name: values.name,
+      kind: values.kind,
       icon: values.icon,
       scope: values.scope,
       visibility: values.visibility,
@@ -90,13 +105,19 @@ export function ShelfEditorPage() {
         method: "POST",
         body: JSON.stringify(body),
       });
-      navigate(`/shelves/${r.data.id}`);
+      navigate(
+        values.kind === "universe"
+          ? `/universes/${r.data.id}`
+          : `/shelves/${r.data.id}`,
+      );
     } else {
       await api(`/shelves/${id}`, {
         method: "PATCH",
         body: JSON.stringify(body),
       });
-      navigate(`/shelves/${id}`);
+      navigate(
+        values.kind === "universe" ? `/universes/${id}` : `/shelves/${id}`,
+      );
     }
   }
 

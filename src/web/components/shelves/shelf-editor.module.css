@@ -24,6 +24,11 @@
   color: var(--color-text);
 }
 
+.lead {
+  color: var(--color-text-secondary);
+  font-size: 0.875rem;
+}
+
 .sectionLead {
   font-family: var(--font-ui);
   font-size: var(--text-sm);

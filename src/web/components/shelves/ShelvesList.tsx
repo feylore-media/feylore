@@ -18,8 +18,16 @@ export function ShelvesList({ shelves }: ShelvesPageProps) {
     <ul className={pageStyles.list}>
       {shelves.map((s) => (
         <li key={s.id} className={pageStyles.listItem}>
-          <Link to={`/shelves/${s.id}`}>
-            <ShelfIcon iconId={s.icon} identity className={pageStyles.listIcon} />
+          <Link
+            to={
+              s.kind === "universe" ? `/universes/${s.id}` : `/shelves/${s.id}`
+            }
+          >
+            <ShelfIcon
+              iconId={s.icon}
+              identity
+              className={pageStyles.listIcon}
+            />
             {s.name}
             <ShelfVisibilityIndicator
               visibility={s.visibility}

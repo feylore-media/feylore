@@ -922,6 +922,18 @@ The dedicated plan should reference shared backlog tasks rather than duplicate t
 | Bookmark dependency      | Does not block initial Universe release    |
 | Spoiler dependency       | Separate shared TODO                       |
 
-The repository has not been audited during this planning pass, and no files have been modified. The proposed schemas, provider capabilities, revision handling and shared component boundaries need reconciliation with the actual implementation.
+### Initial repository audit and implementation status
+
+The first implementation slice treats a Universe as a presentation kind of an existing Shelf. It reuses the Shelf ID, dynamic/manual membership, scope, visibility, collaboration grants and media access checks; converting a Shelf does not create or move membership. Universe list and detail routes are now wired to this shared Shelf model, with the detail route initially presenting the existing collection view.
+
+Confirmed follow-up gaps:
+
+- Shelf rule evaluation currently enumerates each user's accessible library memberships and evaluates fields per item; this is not suitable for very large dynamic collections and should be profiled and bounded before adding broad metadata matching.
+- Metadata-backed Shelf rule fields (`title`, `creator`, `genre`, and `collection`) currently resolve only for Books and Movies, even where the field registry advertises other domains.
+- Existing Shelf API tests cover selected scope, membership, sorting, and permission cases, but are concentrated in a PostgreSQL integration suite; no focused tests cover evaluator behavior across all declared media types.
+- No shared Order, Timeline, Universe appearance profile, map/resource model, image finder, or import/export contract exists yet.
+- Existing metadata providers expose some related identity data, but there is no shared cross-domain relationship contract to support the planned franchise matching.
+
+The proposed provider capabilities, revision handling and shared component boundaries still need verification against the actual implementation before their respective phases.
 
 **Implementation priority:** Orders and Timelines are the most valuable new capabilities. Metadata enrichment and image discovery are supporting side passes. Universe presentation should assemble these shared capabilities rather than become the place where they are implemented.

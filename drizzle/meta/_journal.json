@@ -477,6 +477,13 @@
       "when": 1790016000012,
       "tag": "0068_automatic_ingestion_groups",
       "breakpoints": true
+    },
+    {
+      "idx": 69,
+      "version": "7",
+      "when": 1796400000000,
+      "tag": "0069_universe_shelf_kind",
+      "breakpoints": true
     }
   ]
 }

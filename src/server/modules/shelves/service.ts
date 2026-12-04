@@ -18,6 +18,7 @@ import type {
   ShelfDetail,
   ShelfEditorPublic,
   ShelfItemRef,
+  ShelfKind,
   ShelfMembershipSource,
   ShelfPublic,
   ShelfScopeChangeInput,
@@ -139,6 +140,7 @@ export class ShelfService {
   async create(
     user: AuthUser,
     input: {
+      kind?: ShelfKind;
       name: string;
       icon?: string;
       scope?: ShelfScopeId;
@@ -165,11 +167,11 @@ export class ShelfService {
     await this.db.insert(schema.shelves).values({
       id,
       ownerUserId: user.id,
+      kind: input.kind ?? "basic",
       name: input.name,
       icon: input.icon ?? "books",
       scope: input.scope ?? "global",
       visibility,
-      kind: "basic",
       membershipExpression: input.membershipExpression ?? null,
       sortLevels: input.sortLevels ?? [],
     });
@@ -185,6 +187,7 @@ export class ShelfService {
     user: AuthUser,
     shelfId: string,
     input: Partial<{
+      kind: ShelfKind;
       name: string;
       icon: string;
       scope: ShelfScopeId;
@@ -218,12 +221,7 @@ export class ShelfService {
     }
 
     if (input.scope && input.scope !== shelf.scope) {
-      await this.handleScopeChange(
-        user,
-        shelf,
-        input.scope,
-        input.scopeChange,
-      );
+      await this.handleScopeChange(user, shelf, input.scope, input.scopeChange);
     }
 
     const { editors, confirmEmptyEditors, scopeChange, scope, ...shelfPatch } =
@@ -300,12 +298,14 @@ export class ShelfService {
   toPublic(shelf: ShelfRow, viewerUserId: string): ShelfPublic {
     const sortLevels = (shelf.sortLevels ?? []) as ShelfSortLevel[];
     const membershipExpression =
-      shelf.membershipExpression && isShelfExpression(shelf.membershipExpression)
+      shelf.membershipExpression &&
+      isShelfExpression(shelf.membershipExpression)
         ? shelf.membershipExpression
         : undefined;
 
     return {
       id: shelf.id,
+      kind: shelf.kind === "universe" ? "universe" : "basic",
       name: shelf.name,
       icon: shelf.icon,
       scope: shelf.scope as ShelfScopeId,
@@ -460,8 +460,7 @@ export class ShelfService {
     const sorted = sortShelfMembers(sortable, sortLevels);
     const sortedResolved: ResolvedShelfItem[] = sorted.map((m) => {
       const r = resolved.find(
-        (x) =>
-          x.subjectType === m.subjectType && x.subjectId === m.subjectId,
+        (x) => x.subjectType === m.subjectType && x.subjectId === m.subjectId,
       )!;
       return { ...r, sortOrder: m.sortOrder };
     });
@@ -525,7 +524,10 @@ export class ShelfService {
     const manualRows = await this.db
       .select({ shelf: schema.shelves })
       .from(schema.shelfItems)
-      .innerJoin(schema.shelves, eq(schema.shelfItems.shelfId, schema.shelves.id))
+      .innerJoin(
+        schema.shelves,
+        eq(schema.shelfItems.shelfId, schema.shelves.id),
+      )
       .where(
         and(
           eq(schema.shelfItems.subjectType, subjectType),

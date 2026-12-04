@@ -69,6 +69,8 @@ See also [DESIGN-SYSTEM.md](./DESIGN-SYSTEM.md).
 - **Cross-media curation and landing pages:** Shelves own curated groupings. Future showcase presentation may add hero artwork, description, layout, and theme controls. Series owns ordered membership; factual Work relationships remain independent of Shelf membership. A separate Universe/Franchise entity requires a demonstrated use case.
 - User state (ratings, favorites, progress, downloads) is distinct from metadata.
 
+Universe presentation is an approved extension of Shelves: it reuses shelf identity, membership, visibility, and permissions rather than introducing a separate Universe/Franchise entity.
+
 ### Roles
 
 Default: Admin, Curator, Member, Kid. Multi-role capable. Authorization is **always permission-based** (`can(user, permission, resource)`). Never role-name checks in feature code. Admin UI may warn on Kid+Admin combination but does not block or special-case it.

@@ -32,7 +32,11 @@ export const storageKindEnum = pgEnum("storage_kind", [
   "external",
   "read_only",
 ]);
-export const shelfKindEnum = pgEnum("shelf_kind", ["basic", "rules"]);
+export const shelfKindEnum = pgEnum("shelf_kind", [
+  "basic",
+  "rules",
+  "universe",
+]);
 export const shelfVisibilityEnum = pgEnum("shelf_visibility", [
   "private",
   "shared",
