@@ -62,7 +62,7 @@
     "i18next-browser-languagedetector": "^8.0.4",
     "jszip": "^3.10.1",
     "music-metadata": "^11.15.0",
-    "nodemailer": "^9.0.6",
+    "nodemailer": "^10.6.2",
     "openid-client": "^6.8.7",
     "pg": "^8.13.3",
     "pg-boss": "^10.1.6",
