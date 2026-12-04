@@ -13,6 +13,7 @@ import {
 import {
   eligibleFormat,
   formatCandidate,
+  libraryFormatModule,
 } from "../../../shared/media-formats.js";
 import { normalizeRelativePath } from "../../security/paths.js";
 import { authorizeIntake } from "./intake-authorization.js";
@@ -31,6 +32,7 @@ export interface GroupBinding {
   module: "audiobooks" | "music";
   title: string;
   definition: GroupDefinition;
+  revision: number;
   state: string;
   work_id: string | null;
   expression_id: string | null;
@@ -150,10 +152,7 @@ export class IngestionGroupService {
   ) {
     const definition = ingestionGroupDefinition.parse(input);
     const library = await authorizeIntake(this.db, owner, libraryId);
-    if (
-      library.contentType !==
-      (definition.module === "music" ? "music" : "audiobook")
-    )
+    if (libraryFormatModule(library) !== definition.module)
       throw new ValidationError("Group destination module mismatch");
     const names = new Set<string>();
     for (const member of definition.members) {
@@ -171,9 +170,20 @@ export class IngestionGroupService {
     }
     if (!definition.members.some((m) => m.role === "content" && m.required))
       throw new ValidationError("A required primary member is needed");
+    const prior = (
+      await this.db.$client.query(
+        "SELECT id FROM ingestion_groups WHERE owner_id=$1 AND library_id=$2 AND module=$3 AND source_scope=$4 AND group_key=$5",
+        [owner, libraryId, definition.module, scope, definition.key],
+      )
+    ).rows[0]?.id;
     const client = await this.db.$client.connect();
     try {
       await client.query("BEGIN");
+      if (prior)
+        await client.query(
+          "SELECT pg_advisory_xact_lock(hashtextextended($1,0))",
+          ["ingestion-group:" + prior],
+        );
       await client.query("SELECT pg_advisory_xact_lock(1178949965)");
       const existing = (
         await client.query(
@@ -256,6 +266,10 @@ export class IngestionGroupService {
     const client = await this.db.$client.connect();
     try {
       await client.query("BEGIN");
+      await client.query(
+        "SELECT pg_advisory_xact_lock(hashtextextended($1,0))",
+        ["ingestion-group:" + id],
+      );
       await client.query("SELECT pg_advisory_xact_lock(1178949965)");
       const g = (
         await client.query(
@@ -278,6 +292,33 @@ export class IngestionGroupService {
         throw new ForbiddenError(
           "Group member ownership or destination mismatch",
         );
+      const previous = (
+        await client.query(
+          "SELECT group_id,member_key FROM ingestion_group_members WHERE item_id=$1",
+          [itemId],
+        )
+      ).rows[0];
+      if (
+        previous &&
+        (previous.group_id !== id || previous.member_key !== key(name))
+      )
+        throw new ConflictError(
+          "An existing member cannot be regrouped implicitly",
+        );
+      const library = (
+        await client.query(
+          "SELECT content_type,intended_domain FROM libraries WHERE id=$1 FOR SHARE",
+          [g.library_id],
+        )
+      ).rows[0];
+      if (
+        !library ||
+        libraryFormatModule({
+          contentType: library.content_type,
+          intendedDomain: library.intended_domain,
+        }) !== g.module
+      )
+        throw new ForbiddenError("Group module authorization changed");
       const definition = g.definition as GroupDefinition,
         position = definition.members.findIndex(
           (m) => key(m.name) === key(name),
@@ -365,41 +406,52 @@ export class IngestionGroupService {
   }
 }
 
-/** An explicit bounded manifest, not directory adjacency, declares participation. */
+/** Only explicit declarations inside the authorized source root establish a group. */
 export async function watchedGroup(
   adapter: StorageAdapter,
   relativePath: string,
 ) {
-  const directory = path.posix.dirname(relativePath);
-  const manifest = path.posix.join(directory, "feylore-ingest.json");
-  let handle;
-  try {
-    handle = await fs.open(await adapter.resolve(manifest), "r");
-  } catch (error) {
-    if ((error as NodeJS.ErrnoException).code === "ENOENT") return;
-    throw error;
+  let directory = path.posix.dirname(normalizeRelativePath(relativePath));
+  let found:
+    | { definition: GroupDefinition; scope: string; memberName: string }
+    | undefined;
+  for (let depth = 0; depth < 32; depth++) {
+    const manifest = path.posix.join(directory, "feylore-ingest.json");
+    let handle;
+    try {
+      handle = await fs.open(await adapter.resolve(manifest), "r");
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error;
+    }
+    if (handle)
+      try {
+        const buffer = Buffer.alloc(65537),
+          { bytesRead } = await handle.read(buffer, 0, buffer.length, 0);
+        if (bytesRead > 65536)
+          throw new ValidationError("Group manifest size limit");
+        const definition = ingestionGroupDefinition.parse(
+          JSON.parse(buffer.subarray(0, bytesRead).toString("utf8")),
+        );
+        for (const member of definition.members) {
+          key(member.name);
+          if (member.name.includes("\\"))
+            throw new ValidationError(
+              "Group names require canonical relative paths",
+            );
+        }
+        const memberName = path.posix.relative(directory, relativePath);
+        if (definition.members.some((m) => key(m.name) === key(memberName))) {
+          if (found)
+            throw new ConflictError(
+              "Overlapping group declarations require review",
+            );
+          found = { definition, scope: directory, memberName };
+        }
+      } finally {
+        await handle.close();
+      }
+    if (directory === ".") return found;
+    directory = path.posix.dirname(directory);
   }
-  try {
-    const buffer = Buffer.alloc(65537);
-    const { bytesRead } = await handle.read(buffer, 0, buffer.length, 0);
-    if (bytesRead > 65536) throw new Error("Group manifest size limit");
-    const definition = ingestionGroupDefinition.parse(
-      JSON.parse(buffer.subarray(0, bytesRead).toString("utf8")),
-    );
-    if (
-      !definition.members.some(
-        (m) => key(m.name) === key(path.posix.basename(relativePath)),
-      )
-    )
-      return;
-    if (
-      definition.members.some(
-        (m) => m.name.includes("/") || m.name.includes("\\"),
-      )
-    )
-      throw new Error("Manifest members must be local declared names");
-    return { definition, scope: directory };
-  } finally {
-    await handle.close();
-  }
+  throw new ValidationError("Group declaration discovery depth limit");
 }

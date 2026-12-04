@@ -10,7 +10,9 @@ import { libraryFormatModule } from "../../../shared/media-formats.js";
 export async function lockIntakeAuthorization(
   client: pg.PoolClient,
   itemId: string,
+  depth = 0,
 ) {
+  if (depth > 2) throw new ForbiddenError("Derived source nesting limit");
   const item = (
     await client.query("SELECT * FROM ingest_items WHERE id=$1", [itemId])
   ).rows[0];
@@ -24,7 +26,6 @@ export async function lockIntakeAuthorization(
     ).rows[0];
     if (
       !parent ||
-      parent.source_kind === "derived" ||
       parent.submitted_by_user_id !== item.submitted_by_user_id ||
       parent.target_library_id !== item.target_library_id ||
       authorization.parentItemId !== parent.id ||
@@ -32,17 +33,18 @@ export async function lockIntakeAuthorization(
     )
       throw new ForbiddenError("Derived source authorization revoked");
     const artifact = await client.query(
-      "SELECT id FROM ingestion_artifacts WHERE id=$1 AND item_id=$2 AND storage_id=$3 AND relative_path=$4 AND lifecycle='verified' AND owner='temporary' FOR SHARE",
+      "SELECT id FROM ingestion_artifacts WHERE id=$1 AND item_id=$2 AND storage_id=$3 AND relative_path=$4 AND (lifecycle='verified' OR (lifecycle='retired' AND $5)) AND owner='temporary' FOR SHARE",
       [
         item.source_artifact_id,
         parent.id,
         item.source_storage_location_id,
         item.source_path,
+        item.publication_state === "published" && item.status === "completed",
       ],
     );
     if (!artifact.rowCount)
       throw new ForbiddenError("Derived source ownership revoked");
-    await lockIntakeAuthorization(client, parent.id);
+    await lockIntakeAuthorization(client, parent.id, depth + 1);
   } else if (
     authorization.rootId &&
     authorization.rootId !== item.source_ingest_root_id

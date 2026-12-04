@@ -1,0 +1,19 @@
+/* Development-only alternate expression; shared components consume the same roles. */
+:root[data-visual-theme="test:monochrome"] {
+  color-scheme: light;
+  --color-paper: #e5e5e5;
+  --color-surface: #fafafa;
+  --color-surface-muted: #d5d5d5;
+  --color-surface-raised: #fff;
+  --color-text: #171717;
+  --color-text-muted: #505050;
+  --color-border: #777;
+  --color-divider: #aaa;
+  --color-accent: #202020;
+  --color-accent-muted: #444;
+  --color-accent-subtle: #ccc;
+  --font-display: system-ui, sans-serif;
+  --font-ui: Georgia, serif;
+  --radius-sm: 0px;
+  --radius-md: 0px;
+}

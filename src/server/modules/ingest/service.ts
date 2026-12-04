@@ -1,4 +1,5 @@
 import { eq, isNull } from "drizzle-orm";
+import { drizzle } from "drizzle-orm/node-postgres";
 import path from "node:path";
 import fs from "node:fs/promises";
 import { createHash } from "node:crypto";
@@ -31,7 +32,11 @@ import {
   libraryFormatModule,
   MEDIA_FORMAT_POLICY_VERSION,
 } from "../../../shared/media-formats.js";
-import { IngestionGroupService, watchedGroup } from "./group-service.js";
+import {
+  IngestionGroupService,
+  watchedGroup,
+  groupBinding,
+} from "./group-service.js";
 
 export class IngestService {
   readonly items: IngestItemService;
@@ -66,8 +71,74 @@ export class IngestService {
   }
 
   async enqueueProcess(ingestItemId: string) {
-    const item = await this.items.getById(ingestItemId);
+    let item = await this.items.getById(ingestItemId);
     if (!item) return;
+    if (
+      !item.policySnapshot &&
+      !(await groupBinding(this.db.$client, item.id))
+    ) {
+      try {
+        await authorizeIntake(
+          this.db,
+          item.submittedByUserId,
+          item.targetLibraryId,
+        );
+        const groups = new IngestionGroupService(this.db);
+        const requested = (
+          await this.db.$client.query(
+            "SELECT evidence->'group' requested FROM ingestion_artifacts WHERE item_id=$1 AND artifact_key='intake-source'",
+            [item.id],
+          )
+        ).rows[0]?.requested;
+        if (requested)
+          await groups.attach(
+            String(requested.id),
+            item.id,
+            item.submittedByUserId!,
+            String(requested.name),
+          );
+        else if (item.sourceKind === "filesystem" && item.sourceIngestRootId) {
+          const root = await this.getRoot(item.sourceIngestRootId);
+          if (
+            !root.enabled ||
+            root.ownerUserId !== item.submittedByUserId ||
+            root.defaultLibraryId !== item.targetLibraryId ||
+            root.storageLocationId !== item.sourceStorageLocationId
+          )
+            throw new ValidationError("Watched intake authorization revoked");
+          await this.files.loadStorageLocations();
+          const manifest = await watchedGroup(
+            this.files.getStorageService().getAdapter(root.storageLocationId),
+            item.sourcePath,
+          );
+          if (manifest) {
+            const group = await groups.define(
+              item.submittedByUserId!,
+              item.targetLibraryId!,
+              `root:${root.id}:${manifest.scope}`,
+              manifest.definition,
+            );
+            await groups.attach(
+              group,
+              item.id,
+              item.submittedByUserId!,
+              manifest.memberName,
+            );
+          }
+        }
+        item = (await this.items.getById(item.id))!;
+      } catch (error) {
+        await this.items.update(item.id, {
+          terminalState: "needs_attention",
+          error: "Group membership requires review",
+        });
+        await this.db
+          .update(schema.ingestItems)
+          .set({ executionState: "settled" })
+          .where(eq(schema.ingestItems.id, item.id));
+        throw error;
+      }
+    }
     const uploadBatch = item.sourceIdentity.match(
       /^upload:([0-9a-f-]{36}):/i,
     )?.[1];
@@ -305,6 +376,9 @@ export class IngestService {
       targetLibraryId: root.defaultLibraryId,
     });
 
+    // The original observation owns its batch/group and source authorization.
+    // A repeated event or a newly overlapping root cannot regroup settled work.
+    if (!result.enqueued) return result;
     try {
       const manifest = await watchedGroup(adapter, params.relativePath);
       if (manifest) {
@@ -319,7 +393,7 @@ export class IngestService {
           group,
           result.item.id,
           root.ownerUserId!,
-          path.posix.basename(params.relativePath),
+          manifest.memberName,
         );
       }
     } catch (error) {
@@ -351,6 +425,7 @@ export class IngestService {
     userId?: string;
     targetLibraryId?: string;
     groupId?: string;
+    memberName?: string;
   }) {
     const sourceIdentity = this.items.buildSourceIdentity({
       sourceKind: "upload",
@@ -381,17 +456,50 @@ export class IngestService {
       defaultLibrary?.id ?? null,
     );
 
-    const result = await this.items.reconcileDiscovered({
-      sourceKind: "upload",
-      sourceIdentity,
-      sourcePath: params.relativePath,
-      sourceStorageLocationId: params.storageLocationId,
-      originalFilename: params.originalFilename,
-      sourceChecksum: params.checksum,
-      sourceSize: params.size,
-      submittedByUserId: params.userId,
-      targetLibraryId: defaultLibrary?.id,
-    });
+    const client = await this.db.$client.connect();
+    let result: Awaited<ReturnType<IngestItemService["reconcileDiscovered"]>>;
+    try {
+      await client.query("BEGIN");
+      const intakeDb = drizzle(client, { schema }) as unknown as Database;
+      result = await new IngestItemService(intakeDb).reconcileDiscovered({
+        sourceKind: "upload",
+        sourceIdentity,
+        sourcePath: params.relativePath,
+        sourceStorageLocationId: params.storageLocationId,
+        originalFilename: params.originalFilename,
+        sourceChecksum: params.checksum,
+        sourceSize: params.size,
+        submittedByUserId: params.userId,
+        targetLibraryId: defaultLibrary?.id,
+      });
+      await new IngestionStateService(intakeDb).artifact(result.item.id, {
+        key: "intake-source",
+        owner: "source",
+        lifecycle: "observed",
+        storageId: params.storageLocationId,
+        relativePath: params.relativePath,
+        checksum: params.checksum,
+        size: params.size,
+        evidence: {
+          algorithm: "sha256",
+          ...(params.groupId
+            ? {
+                group: {
+                  id: params.groupId,
+                  name: params.memberName ?? params.originalFilename,
+                },
+              }
+            : {}),
+        },
+      });
+      await client.query("COMMIT");
+    } catch (error) {
+      await client.query("ROLLBACK");
+      throw error;
+    } finally {
+      client.release();
+    }
+    if (!result.enqueued) return result;
 
     if (params.groupId) {
       try {
@@ -399,7 +507,7 @@ export class IngestService {
           params.groupId,
           result.item.id,
           params.userId!,
-          params.originalFilename,
+          params.memberName ?? params.originalFilename,
         );
       } catch (error) {
         await this.items.update(result.item.id, {

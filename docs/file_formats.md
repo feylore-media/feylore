@@ -52,4 +52,6 @@ Container recognition, validation, metadata extraction, managed ingestion, playb
 | ZIP transport | Bounded owned extraction, explicit Audio/Music declarations, ordinary durable child items and independent cleanup; original retained; at most 128 eligible children |
 | RAR, 7Z transport | Reader unavailable in this environment; explicit blocked capability outcome and original retention |
 
+Audio/Music embedded artwork uses bounded ID3 APIC, FLAC-picture and MP4-covr range extraction and ordinary durable companion publication. Ogg/Opus embedded-picture decoding records an unavailable outcome; associated PNG/WEBP/JPG/JPEG remains available. Ordered ID3/MP4 chapter metadata is exposed to playback without treating artwork or sidecars as audio. MP3 has real-worker fixtures; FLAC/MP4 artwork-range fixtures do not certify audio decoding.
+
 Conversion and enhancement remain unavailable in this path and record policy skips. Reader/player capabilities require separate validation. Source retention remains the default. See [implementation evidence and remaining requirements](INGESTION-CROSS-MODULE.md).

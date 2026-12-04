@@ -11,6 +11,7 @@ import type {
 import {
   isPlaybackComplete,
   PLAYBACK_HISTORY_EVENT_TYPES,
+  playbackChaptersSchema,
 } from "../../../shared/playback.js";
 import {
   isPlaybackProgressLocator,
@@ -233,7 +234,7 @@ export class PlaybackService {
     const work = await this.ensureRepresentationAccess(userId, representationId);
     const rep = await this.representations.get(representationId);
     const fileLinks =
-      await this.representations.listFilesForRepresentation(representationId);
+      (await this.representations.listFilesForRepresentation(representationId)).filter(link=>link.role==='content'||link.role==null);
 
     if (fileLinks.length === 0) {
       throw new NotFoundError("No playable files for representation");
@@ -249,12 +250,14 @@ export class PlaybackService {
           typeof technical?.payload?.durationSeconds === "number"
             ? technical.payload.durationSeconds
             : undefined;
+        const chapters=playbackChaptersSchema.safeParse(technical?.payload?.chapters);
 
         return {
           fileId: file.id,
           url: `/api/v1/files/${file.id}/content`,
           mimeType: file.mediaType ?? undefined,
           durationSeconds,
+          ...(chapters.success&&chapters.data.length?{chapters:chapters.data}:{}),
         };
       }),
     );

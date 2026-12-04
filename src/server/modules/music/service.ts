@@ -37,6 +37,7 @@ import type {
   PlaylistDetail,
 } from "../../../shared/music.js";
 import type { PlaybackManifest } from "../../../shared/playback.js";
+import { playbackChaptersSchema } from "../../../shared/playback.js";
 import { isPlaybackProgressLocator } from "../../../shared/progress-locator.js";
 import { extractMusicTagsFromFile } from "../metadata/extractors/music-tags.js";
 import {
@@ -1503,9 +1504,9 @@ export class MusicService {
       if (rep.unavailableAt) continue;
 
       const fileLinks =
-        await this.representations.listFilesForRepresentation(
+        (await this.representations.listFilesForRepresentation(
           track.representationId,
-        );
+        )).filter(link=>link.role==='content'||link.role==null);
       if (fileLinks.length === 0) continue;
 
       const sources = await Promise.all(
@@ -1515,11 +1516,14 @@ export class MusicService {
             track.durationSeconds ??
             (await this.getFileDurationSeconds(link.fileId)) ??
             undefined;
+          const technical=await this.db.query.fileTechnicalMetadata.findFirst({where:eq(schema.fileTechnicalMetadata.fileId,link.fileId)});
+          const chapters=playbackChaptersSchema.safeParse(technical?.payload?.chapters);
           return {
             fileId: file.id,
             url: `/api/v1/files/${file.id}/content`,
             mimeType: file.mediaType ?? undefined,
             durationSeconds,
+            ...(chapters.success&&chapters.data.length?{chapters:chapters.data}:{}),
           };
         }),
       );

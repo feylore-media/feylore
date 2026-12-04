@@ -128,6 +128,7 @@ export function createBundledCapabilities(): CapabilityRegistry {
     descriptor: {
       ...descriptor,
       id: "feylore.music.tags",
+      implementationVersion: "1.1.0",
       stage: "extraction",
       operation: "audio-metadata",
       modules: ["music"],
@@ -173,6 +174,7 @@ export function createBundledCapabilities(): CapabilityRegistry {
     descriptor: {
       ...descriptor,
       id: "feylore.audio.tags",
+      implementationVersion: "1.1.0",
       stage: "extraction",
       operation: "audio-metadata",
       modules: ["audiobooks"],

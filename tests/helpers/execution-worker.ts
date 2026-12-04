@@ -12,6 +12,8 @@ import { StorageAdapter } from "../../src/server/modules/storage/adapter.js";
 import { PostgresSearchIndex } from "../../src/server/modules/search/index.js";
 import { loadConfig } from "../../src/server/config.js";
 import { TaskFailure } from "../../src/server/modules/jobs/execution.js";
+import { IngestionGroupService } from "../../src/server/modules/ingest/group-service.js";
+import { recoverIncompleteIngestItems } from "../../src/server/modules/ingest/recovery.js";
 
 export const task = "test.execution";
 export function registry() {
@@ -21,8 +23,30 @@ export function registry() {
     version: 1,
     queue: task,
     input: z.object({
-      mode: z.enum(["finish", "hold", "crash", "stale", "pipeline", "cleanup"]),
+      mode: z.enum([
+        "finish",
+        "hold",
+        "crash",
+        "stale",
+        "pipeline",
+        "cleanup",
+        "intake",
+      ]),
       itemId: z.string().uuid().optional(),
+      intake: z
+        .object({
+          uploadId: z.string().uuid(),
+          storageLocationId: z.string().uuid(),
+          relativePath: z.string(),
+          originalFilename: z.string(),
+          size: z.number(),
+          checksum: z.string(),
+          userId: z.string().uuid(),
+          targetLibraryId: z.string().uuid(),
+          groupId: z.string().uuid(),
+          memberName: z.string(),
+        })
+        .optional(),
     }),
     resource: "test-worker",
     concurrency: 1,
@@ -77,6 +101,11 @@ async function worker() {
     release = undefined;
   };
   const finalize = StorageAdapter.prototype.finalizeOwnedCopy;
+  const attach = IngestionGroupService.prototype.attach;
+  IngestionGroupService.prototype.attach = async function (...args) {
+    await pause("before-group-attach");
+    return attach.apply(this, args);
+  };
   const unlink = fs.unlink;
   fs.unlink = async (full) => {
     await unlink(full);
@@ -210,6 +239,10 @@ async function worker() {
         throw error;
       }
     });
+    if (process.env.FEYLORE_TEST_RECOVER_INTAKE === "true")
+      await recoverIncompleteIngestItems(ctx.ingest.items, (id) =>
+        ctx.ingest.enqueueProcess(id),
+      );
   }
   await jobs.execution.register(task, async (data, signal) => {
     const execution = executionScope.getStore()!;
@@ -218,6 +251,13 @@ async function worker() {
       id: execution.runId,
       attempt: execution.attemptId,
     });
+    if (data.mode === "intake") {
+      const ctx = createContext(loadConfig(), db);
+      await ctx.ingest.reconcileUpload(
+        data.intake as Parameters<typeof ctx.ingest.reconcileUpload>[0],
+      );
+      return;
+    }
     if (data.mode === "cleanup") {
       await createContext(loadConfig(), db)
         .ingest.getPipeline()

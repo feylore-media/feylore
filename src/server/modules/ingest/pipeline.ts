@@ -58,6 +58,8 @@ import { groupBinding, type GroupBinding } from "./group-service.js";
 import { inspectCompanion } from "./processors/companion.js";
 import { IngestionTransportService } from "./transport.js";
 import { ForbiddenError } from "../../../shared/errors.js";
+import { registerEmbeddedArtwork } from "./embedded-artwork.js";
+import type { EmbeddedArtwork } from "./processors/audio-artwork.js";
 import { matchMusicIdentity, publishMusicTrack } from "../music/ingestion.js";
 import {
   generateUniqueAlbumId,
@@ -453,14 +455,17 @@ export class IngestPipelineService {
           : stage === "organization"
             ? "feylore.naming.templates"
             : "feylore.core";
+      const selected = this.capabilities
+        .list()
+        .find((d) => d.id === implementation);
       const attempt = await state.startAttempt(
         id,
         stage as IngestionStage,
         stage,
         {
           id: implementation,
-          version: "1.0.0",
-          contractVersion: "1",
+          version: selected?.implementationVersion ?? "1.0.0",
+          contractVersion: String(selected?.contractVersion ?? 1),
           configurationVersion: "1",
         },
       );
@@ -824,10 +829,42 @@ export class IngestPipelineService {
             },
             signal,
           );
-          return {
-            ...(result.at(-1)!.value as Record<string, unknown>),
-            artifactIds: [],
-          };
+          const metadata = result.at(-1)!.value as Record<string, unknown>,
+            artwork = metadata.artwork as EmbeddedArtwork;
+          if (artwork?.outcome === "completed") {
+            const library = (await this.db.query.libraries.findFirst({
+              where: eq(schema.libraries.id, item.targetLibraryId!),
+            }))!;
+            const staging = this.files
+              .getStorageService()
+              .getAdapter(library.storageLocationId!);
+            if (staging.kind !== "managed")
+              throw new ForbiddenError("Managed artwork staging required");
+            const extracted = await new IngestArchiveService(
+              this.db,
+              this.config,
+            ).extract(
+              id,
+              await source.resolve(item.sourcePath),
+              staging,
+              library.storageLocationId!,
+              [artwork.entry],
+              false,
+            );
+            const artifact = (
+              await this.db.$client.query(
+                "SELECT id FROM ingestion_artifacts WHERE item_id=$1 AND relative_path=$2 AND lifecycle='verified'",
+                [id, extracted.artifactDirectory + "/" + artwork.entry.name],
+              )
+            ).rows[0];
+            if (!artifact) throw new Error("Embedded artwork artifact missing");
+            return {
+              ...metadata,
+              artwork: { ...artwork, artifactId: artifact.id },
+              artifactIds: [artifact.id],
+            };
+          }
+          return { ...metadata, artifactIds: [] };
         }
         if (values.validation!.format !== "epub") {
           const entries = values.validation!.entries as
@@ -1525,6 +1562,16 @@ export class IngestPipelineService {
       client = await this.db.$client.connect();
     try {
       await client.query("BEGIN");
+      const live = (
+        await client.query(
+          "SELECT revision FROM ingestion_groups WHERE id=$1 FOR UPDATE",
+          [group.id],
+        )
+      ).rows[0];
+      if (live?.revision !== group.revision) {
+        await client.query("ROLLBACK");
+        return { waiting: true };
+      }
       const cohort = rows
         .filter((r) => r.role === "content")
         .map((r) => r.source_checksum)
@@ -1704,6 +1751,10 @@ export class IngestPipelineService {
           [row.id],
         );
       }
+      for (const row of ready) {
+        await this.queueCleanup(client, row.id);
+        await this.queueParentCleanup(client, row.id);
+      }
       await client.query("COMMIT");
       return results.get(currentId) ?? { workId: group.work_id };
     } catch (error) {
@@ -1761,22 +1812,38 @@ export class IngestPipelineService {
     if (group.work_id && group.work_id !== refs.workId)
       throw new IdentityReviewError("Conflicting group canonical identity");
     await client.query(
-      `UPDATE ingestion_groups SET work_id=$2,expression_id=$3,manifestation_id=$4,representation_id=coalesce(representation_id,$5),state=CASE WHEN EXISTS(SELECT 1 FROM ingestion_group_members gm JOIN ingest_items i ON i.id=gm.item_id WHERE gm.group_id=$1 AND i.publication_state<>'published') THEN 'publishing' ELSE 'published' END,updated_at=now() WHERE id=$1`,
+      `UPDATE ingestion_groups SET work_id=$2,expression_id=$3,manifestation_id=$4,representation_id=CASE WHEN module='music' THEN CASE WHEN $6<>'content' THEN $5 ELSE representation_id END ELSE coalesce(representation_id,$5) END,state=CASE WHEN EXISTS(SELECT 1 FROM ingestion_group_members gm JOIN ingest_items i ON i.id=gm.item_id WHERE gm.group_id=$1 AND i.publication_state<>'published') THEN 'publishing' ELSE 'published' END,updated_at=now() WHERE id=$1`,
       [
         group.id,
         refs.workId,
         refs.expressionId,
         refs.manifestationId,
         refs.representationId,
+        group.role,
       ],
     );
   }
-  private async queueParentCleanup(client: pg.PoolClient, id: string) {
+  private async queueParentCleanup(
+    client: Pick<pg.Pool, "query"> | pg.PoolClient,
+    id: string,
+  ) {
     await client.query(
       `INSERT INTO job_runs(id,type,task_key,operation_key,correlation_id,resource,priority,payload)
       SELECT gen_random_uuid(),'ingest.cleanup',p.id::text,'cleanup:'||p.id::text,p.id,'library','bulk',jsonb_build_object('ingestItemId',p.id::text)
       FROM ingest_items p JOIN ingest_items child ON child.parent_item_id=p.id
-      WHERE child.id=$1 AND p.status='completed' AND NOT EXISTS(SELECT 1 FROM ingest_items sibling WHERE sibling.parent_item_id=p.id AND sibling.publication_state<>'published') ON CONFLICT DO NOTHING`,
+      WHERE child.id=$1 AND p.status='completed' AND NOT EXISTS(SELECT 1 FROM ingest_items sibling WHERE sibling.parent_item_id=p.id AND (sibling.publication_state<>'published' OR sibling.status<>'completed')) ON CONFLICT DO NOTHING`,
+      [id],
+    );
+  }
+  private async queueCleanup(
+    client: Pick<pg.Pool, "query"> | pg.PoolClient,
+    id: string,
+  ) {
+    await client.query(
+      `INSERT INTO job_runs(id,type,task_key,operation_key,correlation_id,resource,priority,payload)
+      SELECT gen_random_uuid(),'ingest.cleanup',i.id::text,'cleanup:'||i.id::text,i.id,'library','bulk',jsonb_build_object('ingestItemId',i.id::text)
+      FROM ingest_items i JOIN ingestion_publication_intents p ON p.item_id=i.id AND p.state='indexed'
+      WHERE i.id=$1 AND NOT EXISTS(SELECT 1 FROM ingest_items c WHERE c.parent_item_id=i.id AND (c.publication_state<>'published' OR c.status<>'completed')) ON CONFLICT DO NOTHING`,
       [id],
     );
   }
@@ -1918,10 +1985,31 @@ export class IngestPipelineService {
         "UPDATE ingestion_transfer_intents SET evidence=evidence||'{\"duplicateDestination\":true}'::jsonb WHERE item_id=$1",
         [id],
       );
-      await client.query(
-        "INSERT INTO job_runs(id,type,task_key,operation_key,correlation_id,resource,priority,payload) VALUES($1,'ingest.cleanup',$2::text,$3,$2::uuid,'library','bulk',$4) ON CONFLICT DO NOTHING",
-        [randomUUID(), id, "cleanup:" + id, { ingestItemId: id }],
-      );
+      const embedded = (
+        await client.query(
+          "SELECT checkpoint->'result'->'artwork' artwork,checkpoint->'result'->'authors' authors FROM ingestion_stage_attempts WHERE item_id=$1 AND stage='extraction' AND outcome='completed' ORDER BY started_at DESC LIMIT 1",
+          [id],
+        )
+      ).rows[0];
+      let artwork: Record<string, unknown> | undefined;
+      if (
+        (workType === "album" || workType === "audiobook") &&
+        embedded?.artwork?.artifactId
+      )
+        artwork = await registerEmbeddedArtwork(
+          client,
+          id,
+          embedded.artwork.artifactId,
+          {
+            workType,
+            workId: match.workId!,
+            expressionId: file.expression_id,
+            manifestationId: file.manifestation_id,
+            representationId: file.representation_id,
+          },
+          embedded.authors ?? [],
+        );
+      await this.queueCleanup(client, id);
       await this.finishGroup(client, id, {
         workId: match.workId!,
         expressionId: file.expression_id,
@@ -1929,7 +2017,11 @@ export class IngestPipelineService {
         representationId: file.representation_id,
       });
       if (ownsTransaction) await client.query("COMMIT");
-      return { workId: match.workId, duplicate: true };
+      return {
+        workId: match.workId,
+        duplicate: true,
+        ...(artwork ? { artwork } : {}),
+      };
     } catch (e) {
       if (ownsTransaction) await client.query("ROLLBACK");
       throw e;
@@ -1945,14 +2037,17 @@ export class IngestPipelineService {
     if (!item) throw new Error("Cleanup item missing");
     const children = (
       await this.db.$client.query(
-        "SELECT id,file_id,publication_state FROM ingest_items WHERE parent_item_id=$1 ORDER BY id LIMIT 129",
+        "SELECT id,file_id,status,publication_state FROM ingest_items WHERE parent_item_id=$1 ORDER BY id LIMIT 129",
         [id],
       )
     ).rows;
     if (children.length) {
       if (
         children.length > 128 ||
-        children.some((c) => c.publication_state !== "published")
+        children.some(
+          (c) =>
+            c.publication_state !== "published" || c.status !== "completed",
+        )
       )
         throw new Error("Transport cleanup requires completed publication");
       await this.authorizeItem(id);
@@ -1960,12 +2055,23 @@ export class IngestPipelineService {
       const source = this.files
         .getStorageService()
         .getAdapter(item.sourceStorageLocationId);
-      await new IngestFileLifecycle().verifySource(
-        source,
-        item.sourcePath,
-        item.sourceSize!,
-        item.sourceChecksum!,
-      );
+      if (await source.exists(item.sourcePath))
+        await new IngestFileLifecycle().verifySource(
+          source,
+          item.sourcePath,
+          item.sourceSize!,
+          item.sourceChecksum!,
+        );
+      else {
+        const transfer = (await new IngestionStateService(this.db).recover(id))
+          .transfer;
+        if (item.publicationState !== "published" || !transfer)
+          throw new Error("Original transport unavailable for cleanup");
+        const destination = this.files
+          .getStorageService()
+          .getAdapter(transfer.destination_storage_id);
+        await this.ensurePublishedDestination(transfer, destination);
+      }
       for (const child of children) {
         const file = (
           await this.db.$client.query(
@@ -1988,7 +2094,8 @@ export class IngestPipelineService {
         );
       }
       await new IngestArchiveService(this.db, this.config).cleanup(id);
-      return;
+      if (!(await new IngestionStateService(this.db).recover(id)).transfer)
+        return;
     }
     await new IngestArchiveService(this.db, this.config).cleanup(id);
     const recovered = await new IngestionStateService(this.db).recover(id);
@@ -2357,12 +2464,15 @@ export class IngestPipelineService {
   }
 
   private async completeItem(id: string) {
-    await this.db.$client.query(
+    const result = await this.db.$client.query(
       `UPDATE ingest_items SET status='completed',execution_state='settled',progress=100,completed_at=now(),
       file_lifecycle=CASE WHEN file_lifecycle='source_retired' OR work_id IS NULL THEN file_lifecycle
-        ELSE 'destination_verified' END WHERE id=$1`,
+        ELSE 'destination_verified' END WHERE id=$1 RETURNING parent_item_id`,
       [id],
     );
+    await this.queueCleanup(this.db.$client, id);
+    if (result.rows[0]?.parent_item_id)
+      await this.queueParentCleanup(this.db.$client, id);
   }
 
   private async identity(adapter: StorageAdapter, relativePath: string) {
@@ -2546,12 +2656,21 @@ export class IngestPipelineService {
                   (await generateUniqueBookId(db as unknown as Database)),
               );
       const expressionId = matched.expressionId ?? randomUUID(),
-        manifestationId = matched.manifestationId ?? randomUUID(),
-        representationId =
-          (group?.work_id === identity.id &&
-          (workType === "audiobook" || group.role !== "content")
-            ? group.representation_id
-            : null) ?? randomUUID(),
+        manifestationId = matched.manifestationId ?? randomUUID();
+      const asset = workType === "album" && group?.role !== "content" && group;
+      const existingAsset = asset
+        ? (
+            await client.query(
+              "SELECT id FROM representations WHERE manifestation_id=$1 AND domain_module='music' AND format='companion' ORDER BY id LIMIT 1",
+              [manifestationId],
+            )
+          ).rows[0]?.id
+        : undefined;
+      const representationId = asset
+          ? (existingAsset ?? randomUUID())
+          : ((group?.work_id === identity.id && workType === "audiobook"
+              ? group.representation_id
+              : null) ?? randomUUID()),
         fileId = randomUUID();
       if (!matched.workId)
         await db
@@ -2587,11 +2706,13 @@ export class IngestPipelineService {
               : undefined,
           externalId: matched.releaseId ?? matched.isbn,
         });
-      if (representationId !== group?.representation_id)
+      if (
+        asset ? !existingAsset : representationId !== group?.representation_id
+      )
         await db.insert(schema.representations).values({
           id: representationId,
           manifestationId,
-          format: String(values.validation!.format),
+          format: asset ? "companion" : String(values.validation!.format),
           domainModule:
             workType === "album"
               ? "music"
@@ -2719,19 +2840,30 @@ export class IngestPipelineService {
         "UPDATE ingestion_transfer_intents SET state='registered' WHERE item_id=$1",
         [id],
       );
-      await db
-        .insert(schema.jobRuns)
-        .values({
-          id: randomUUID(),
-          type: "ingest.cleanup",
-          taskKey: id,
-          operationKey: "cleanup:" + id,
-          correlationId: id,
-          resource: "library",
-          priority: "bulk",
-          payload: { ingestItemId: id },
-        })
-        .onConflictDoNothing();
+      const embedded = values.metadata!.artwork as
+        { artifactId?: string } | undefined;
+      let artwork: Record<string, unknown> | undefined;
+      if (
+        (workType === "album" || workType === "audiobook") &&
+        embedded?.artifactId &&
+        (!group || group.role === "content")
+      )
+        artwork = await registerEmbeddedArtwork(
+          client,
+          id,
+          embedded.artifactId,
+          {
+            workType,
+            workId: identity.id,
+            expressionId,
+            manifestationId,
+            representationId,
+          },
+          group?.definition.artists.length
+            ? group.definition.artists
+            : ((values.metadata!.authors as string[]) ?? []),
+        );
+      await this.queueCleanup(client, id);
       await this.finishGroup(client, id, {
         workId: identity.id,
         expressionId,
@@ -2739,7 +2871,7 @@ export class IngestPipelineService {
         representationId,
       });
       if (ownsTransaction) await client.query("COMMIT");
-      return { workId: identity.id };
+      return { workId: identity.id, ...(artwork ? { artwork } : {}) };
     } catch (error) {
       if (ownsTransaction) await client.query("ROLLBACK");
       throw error;

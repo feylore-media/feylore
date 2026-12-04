@@ -1126,7 +1126,7 @@ export class AudiobooksService {
 
     let total = 0;
     let hasDuration = false;
-    for (const link of fileLinks) {
+    for (const link of fileLinks.filter(link=>link.role==='content'||link.role==null)) {
       const duration = await this.getFileDurationSeconds(link.fileId);
       if (duration != null) {
         total += duration;

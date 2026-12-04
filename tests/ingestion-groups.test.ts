@@ -15,6 +15,7 @@ import { buildTaggedMp3 } from "./fixtures/audio/build-mp3.js";
 import { IngestWatcher } from "../src/server/modules/ingest/watcher.js";
 import { IngestionGroupService } from "../src/server/modules/ingest/group-service.js";
 import type { GroupDefinition } from "../src/shared/ingestion-groups.js";
+import { registry as executionRegistry } from "./helpers/execution-worker.js";
 
 if (
   !process.env.FEYLORE_EXECUTION_TEST_URL ||
@@ -31,7 +32,7 @@ async function until(check: () => boolean | Promise<boolean>) {
   }
   throw new Error("Group acceptance timeout");
 }
-async function worker(boundary = "") {
+async function worker(boundary = "", extraEnv: NodeJS.ProcessEnv = {}) {
   const child = fork(
     fileURLToPath(new URL("./helpers/execution-worker.ts", import.meta.url)),
     [],
@@ -43,6 +44,7 @@ async function worker(boundary = "") {
         FEYLORE_EXECUTION_CHILD: "1",
         FEYLORE_TEST_INGEST_BUILTIN: "true",
         FEYLORE_TEST_BOUNDARY: boundary,
+        ...extraEnv,
       },
     },
   );
@@ -183,9 +185,17 @@ it.each(["audiobooks", "music"] as const)(
     ).rows;
     expect(files.filter((row) => row.role === "content")).toHaveLength(2);
     expect(files.some((row) => row.role === "metadata")).toBe(true);
-    if (module === "audiobooks")
+    if (module === "audiobooks") {
       expect(new Set(files.map((r) => r.representation_id)).size).toBe(1);
-    else {
+      const manifest = await ctx.ctx.playback.getPlaybackManifest(
+        ctx.userId,
+        files[0].representation_id,
+      );
+      expect(manifest.sources.map((s) => s.fileId)).toEqual([
+        items[1].fileId,
+        items[0].fileId,
+      ]);
+    } else {
       const tracks = (
         await ctx.pool.query(
           "SELECT disc_number,track_number FROM music_tracks WHERE album_id=$1 ORDER BY disc_number,track_number",
@@ -196,6 +206,37 @@ it.each(["audiobooks", "music"] as const)(
         { disc_number: 1, track_number: 1 },
         { disc_number: 2, track_number: 1 },
       ]);
+      const reps = [
+        ...new Set(
+          files
+            .filter((r) => r.role === "content")
+            .map((r) => r.representation_id),
+        ),
+      ];
+      for (const rep of reps)
+        expect(
+          (await ctx.ctx.playback.getPlaybackManifest(ctx.userId, rep)).sources,
+        ).toHaveLength(1);
+      const assets = new Set(
+        files
+          .filter((r) => r.role !== "content")
+          .map((r) => r.representation_id),
+      );
+      expect(assets.size).toBe(1);
+      for (const rep of reps) expect(assets.has(rep)).toBe(false);
+      await ctx.pool.query("DELETE FROM representations WHERE id=$1", [
+        reps[0],
+      ]);
+      expect(
+        await ctx.ctx.music.getPlaybackManifestsForAlbum(work!, ctx.userId),
+      ).toHaveLength(1);
+      const cover = await ctx.app.inject({
+        method: "GET",
+        url: `/api/v1/files/${items[2].fileId}/content`,
+        headers: { cookie: ctx.cookie },
+      });
+      expect(cover.statusCode).toBe(200);
+      expect(cover.rawPayload).toEqual(png);
     }
     expect(
       (
@@ -455,6 +496,53 @@ it("requires explicit ownership for group reads and each late watched input", as
     );
   }
 });
+it("keeps unchanged grouped observations authoritative across overlapping watched roots", async () => {
+  await worker();
+  const f = await fixture("audiobooks", false),
+    items = await finish(f),
+    first = items[0];
+  const before = (
+    await ctx.pool.query(
+      "SELECT group_id FROM ingestion_group_members WHERE item_id=$1",
+      [first.id],
+    )
+  ).rows[0].group_id;
+  const storage = randomUUID(),
+    root = randomUUID();
+  await ctx.pool.query(
+    "INSERT INTO storage_locations(id,name,kind,root_path) VALUES($1,'Overlapping grouped intake','managed',$2)",
+    [storage, path.join(ctx.ingestRoot, f.dir)],
+  );
+  await ctx.pool.query(
+    "INSERT INTO ingest_roots(id,name,storage_location_id,owner_user_id,default_library_id,enabled,recursive) VALUES($1,'Overlapping grouped intake',$2,$3,$4,true,true)",
+    [root, storage, ctx.userId, ctx.libraryId],
+  );
+  await ctx.ctx.files.loadStorageLocations();
+  const repeated = await watcher.discover(
+    path.join(ctx.ingestRoot, f.dir, f.files[0].name),
+  );
+  expect(repeated!.item.id).toBe(first.id);
+  expect(repeated!.enqueued).toBe(false);
+  const after = await ctx.ctx.ingest.items.getById(first.id);
+  expect(after?.terminalState).toBeNull();
+  expect(after?.publicationState).toBe("published");
+  expect(
+    (
+      await ctx.pool.query(
+        "SELECT group_id FROM ingestion_group_members WHERE item_id=$1",
+        [first.id],
+      )
+    ).rows[0].group_id,
+  ).toBe(before);
+  expect(
+    (
+      await ctx.pool.query(
+        "SELECT 1 FROM job_runs WHERE type='ingest.process' AND correlation_id=$1",
+        [first.id],
+      )
+    ).rowCount,
+  ).toBe(1);
+});
 it("publishes a standalone Music track without waiting for a declared album or discography", async () => {
   await ctx.pool.query(
     "UPDATE libraries SET content_type='music' WHERE id=$1",
@@ -576,3 +664,199 @@ it("stabilizes browser groups and publishes incremental late tracks without repl
   await cleanup(first);
   await cleanup(second);
 });
+
+it("groups declared disc directories with repeated basenames without inferring neighboring files", async () => {
+  await ctx.pool.query(
+    "UPDATE libraries SET content_type='audiobook' WHERE id=$1",
+    [ctx.libraryId],
+  );
+  await worker();
+  const dir = randomUUID(),
+    title = "Nested discs " + randomUUID(),
+    members = [
+      {
+        name: "Disc 1/01.mp3",
+        role: "content",
+        disc: 1,
+        track: 1,
+        required: true,
+      },
+      {
+        name: "Disc 2/01.mp3",
+        role: "content",
+        disc: 2,
+        track: 1,
+        required: true,
+      },
+    ];
+  await fs.mkdir(path.join(ctx.ingestRoot, dir), { recursive: true });
+  await fs.writeFile(
+    path.join(ctx.ingestRoot, dir, "feylore-ingest.json"),
+    JSON.stringify({ key: "book", module: "audiobooks", title, members }),
+  );
+  const ids: string[] = [];
+  for (const m of members) {
+    const full = path.join(ctx.ingestRoot, dir, m.name);
+    await fs.mkdir(path.dirname(full), { recursive: true });
+    await fs.writeFile(
+      full,
+      buildTaggedMp3(title + m.disc, { disc: m.disc, track: 1 }),
+    );
+    ids.push((await watcher.discover(full))!.item.id);
+  }
+  const items = await Promise.all(ids.map(settled));
+  for (const item of items) {
+    expect(item.publicationState, item.error ?? "").toBe("published");
+    await cleanup(item.id);
+  }
+  expect(new Set(items.map((i) => i.workId)).size).toBe(1);
+  const rep = (
+    await ctx.pool.query(
+      "SELECT representation_id FROM representation_files WHERE file_id=$1",
+      [items[0].fileId],
+    )
+  ).rows[0].representation_id;
+  expect(
+    (await ctx.ctx.playback.getPlaybackManifest(ctx.userId, rep)).sources.map(
+      (s) => s.fileId,
+    ),
+  ).toEqual(items.map((i) => i.fileId));
+});
+
+it("recovers a killed intake worker from its durable group request and corrects an unbound browser member explicitly", async () => {
+  await ctx.pool.query(
+    "UPDATE libraries SET content_type='audiobook' WHERE id=$1",
+    [ctx.libraryId],
+  );
+  const title = "Browser discs " + randomUUID(),
+    names = ["Disc 1/01.mp3", "Disc 2/01.mp3"];
+  const response = await ctx.app.inject({
+    method: "POST",
+    url: "/api/v1/ingest/groups",
+    headers: { cookie: ctx.cookie },
+    payload: {
+      libraryId: ctx.libraryId,
+      definition: {
+        key: randomUUID(),
+        module: "audiobooks",
+        title,
+        members: names.map((name, i) => ({
+          name,
+          role: "content",
+          disc: i + 1,
+          track: 1,
+          required: true,
+        })),
+      },
+    },
+  });
+  expect(response.statusCode).toBe(200);
+  const group = response.json().data,
+    uploadId = randomUUID(),
+    storage = await ctx.ctx.ingest.getUploadStorageLocationId();
+  const stored = await ctx.ctx.ingest.storeUploadFile({
+    uploadId,
+    storageLocationId: storage!,
+    filename: "01.mp3",
+    data: buildTaggedMp3(title + " one"),
+  });
+  ctx.ctx.jobs.execution.registry.register(
+    executionRegistry().get("test.execution"),
+  );
+  const child = await worker("before-group-attach");
+  const run = await ctx.ctx.jobs.enqueue("test.execution", {
+    mode: "intake",
+    intake: {
+      uploadId,
+      storageLocationId: storage!,
+      relativePath: stored.relativePath,
+      originalFilename: stored.safeName,
+      size: stored.size,
+      checksum: stored.checksum,
+      userId: ctx.userId,
+      targetLibraryId: ctx.libraryId,
+      groupId: group.id,
+      memberName: names[0],
+    },
+  });
+  await until(() => reached.has(run));
+  const first = (
+    await ctx.pool.query(
+      "SELECT i.id,a.evidence FROM ingest_items i JOIN ingestion_artifacts a ON a.item_id=i.id AND a.artifact_key='intake-source' WHERE i.source_path=$1 AND i.source_storage_location_id=$2",
+      [stored.relativePath, storage],
+    )
+  ).rows[0];
+  expect(first.evidence.group).toEqual({ id: group.id, name: names[0] });
+  expect(
+    (
+      await ctx.pool.query(
+        "SELECT 1 FROM ingestion_group_members WHERE item_id=$1",
+        [first.id],
+      )
+    ).rowCount,
+  ).toBe(0);
+  await stop(child, true);
+  await ctx.pool.query(
+    "UPDATE job_runs SET lease_until=now()-interval '1 second' WHERE id=$1",
+    [run],
+  );
+  await worker("", { FEYLORE_TEST_RECOVER_INTAKE: "true" });
+  await until(
+    async () =>
+      !!(await ctx.ctx.ingest.items.getById(first.id))?.policySnapshot,
+  );
+  const boundary = "nested-" + randomUUID(),
+    bytes = buildTaggedMp3(title + " two");
+  const invalid = await ctx.app.inject({
+    method: "POST",
+    url: `/api/v1/ingest/upload?groupId=${group.id}`,
+    headers: {
+      cookie: ctx.cookie,
+      "content-type": `multipart/form-data; boundary=${boundary}`,
+    },
+    payload: Buffer.concat([
+      Buffer.from(
+        `--${boundary}\r\nContent-Disposition: form-data; name="file"; filename="01.mp3"\r\nContent-Type: audio/mpeg\r\n\r\n`,
+      ),
+      bytes,
+      Buffer.from(`\r\n--${boundary}--\r\n`),
+    ]),
+  });
+  expect(invalid.statusCode).toBe(403);
+  const rejected = (
+    await ctx.pool.query(
+      "SELECT i.id FROM ingest_items i JOIN ingestion_artifacts a ON a.item_id=i.id AND a.artifact_key='intake-source' WHERE a.evidence->'group'->>'id'=$1 AND a.evidence->'group'->>'name'='01.mp3'",
+      [group.id],
+    )
+  ).rows[0].id;
+  expect(
+    (
+      await ctx.app.inject({
+        method: "POST",
+        url: `/api/v1/ingest/items/${rejected}/retry`,
+        headers: { cookie: ctx.cookie },
+      })
+    ).statusCode,
+  ).toBe(403);
+  expect(
+    (
+      await ctx.pool.query(
+        "SELECT 1 FROM job_runs WHERE type='ingest.process' AND correlation_id=$1",
+        [rejected],
+      )
+    ).rowCount,
+  ).toBe(0);
+  const corrected = await ctx.app.inject({
+    method: "POST",
+    url: `/api/v1/ingest/groups/${group.id}/members`,
+    headers: { cookie: ctx.cookie },
+    payload: { itemId: rejected, memberName: names[1] },
+  });
+  expect(corrected.statusCode, corrected.body).toBe(200);
+  const items = await Promise.all([first.id, rejected].map(settled));
+  for (const item of items) {
+    expect(item.publicationState, item.error ?? "").toBe("published");
+    await cleanup(item.id);
+  }
+  expect(new Set(items.map((i) => i.workId)).size).toBe(1);
+}, 60_000);

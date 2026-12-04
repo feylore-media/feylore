@@ -106,18 +106,28 @@ export async function publishMusicTrack(
   },
 ) {
   const { albumId, representationId, metadata } = input;
-  const names = [
-    ...new Set(
-      input.artists?.length
-        ? input.artists
-        : ((metadata.artists as string[] | undefined) ?? []),
-    ),
-  ];
+  const unique = (values: string[]) =>
+    [
+      ...new Map(values.map((name) => [norm(name), name.trim()])).values(),
+    ].filter(Boolean);
+  const trackNames = unique(
+    (metadata.artists as string[] | undefined)?.length
+      ? (metadata.artists as string[])
+      : (input.artists ?? []),
+  );
+  const albumNames = unique(
+    input.artists?.length
+      ? input.artists
+      : typeof metadata.albumArtist === "string"
+        ? [metadata.albumArtist]
+        : trackNames,
+  );
+  const names = unique([...albumNames, ...trackNames]);
   for (const name of [...names].sort((a, b) => norm(a).localeCompare(norm(b))))
     await db.execute(
       sql`SELECT pg_advisory_xact_lock(hashtextextended(${"music-artist:" + norm(name)},0))`,
     );
-  const artistIds: string[] = [];
+  const artistIds = new Map<string, string>();
   for (const name of names) {
     const found = await db
       .select()
@@ -131,20 +141,26 @@ export async function publishMusicTrack(
       await db
         .insert(schema.musicArtists)
         .values({ ...pendingArtistIdentity(id), name });
-    artistIds.push(id);
-    if (input.newAlbum)
+    artistIds.set(norm(name), id);
+  }
+  if (input.newAlbum)
+    for (const [sortOrder, name] of albumNames.entries())
       await db
         .insert(schema.albumArtists)
         .values({
           id: randomUUID(),
           albumId,
-          artistId: id,
-          sortOrder: artistIds.length - 1,
+          artistId: artistIds.get(norm(name))!,
+          sortOrder,
         })
         .onConflictDoNothing();
-  }
   const id = randomUUID(),
     title = String(metadata.title);
+  if (input.newAlbum && typeof metadata.releaseDate === "string")
+    await db
+      .update(schema.albums)
+      .set({ releaseDate: metadata.releaseDate })
+      .where(eq(schema.albums.id, albumId));
   await db.insert(schema.musicTracks).values({
     id,
     albumId,
@@ -155,10 +171,13 @@ export async function publishMusicTrack(
     trackNumber: input.track ?? (metadata.trackNumber as number | undefined),
     durationSeconds: metadata.durationSeconds as number | undefined,
   });
-  for (const [order, artistId] of artistIds.entries())
-    await db
-      .insert(schema.trackArtists)
-      .values({ id: randomUUID(), trackId: id, artistId, sortOrder: order });
+  for (const [order, name] of trackNames.entries())
+    await db.insert(schema.trackArtists).values({
+      id: randomUUID(),
+      trackId: id,
+      artistId: artistIds.get(norm(name))!,
+      sortOrder: order,
+    });
   if (input.newAlbum)
     for (const name of (metadata.subjects as string[] | undefined) ?? [])
       await db

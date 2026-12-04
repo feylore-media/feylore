@@ -56,14 +56,18 @@ export function resolvePlaybackResumePosition(
   return locator.positionSeconds;
 }
 
+export const playbackChapterSchema = z.object({
+  title: z.string(),
+  startSeconds: z.number().finite().min(0),
+  endSeconds: z.number().finite().min(0).optional(),
+});
+export const playbackChaptersSchema = z.array(playbackChapterSchema).max(10000);
 export const playbackSourceSchema = z.object({
   fileId: z.string().min(1),
-  url: z.union([
-    z.string().startsWith("/api/v1/"),
-    z.string().url(),
-  ]),
+  url: z.union([z.string().startsWith("/api/v1/"), z.string().url()]),
   mimeType: z.string().optional(),
   durationSeconds: z.number().min(0).optional(),
+  chapters: playbackChaptersSchema.optional(),
 });
 
 export type PlaybackSource = z.infer<typeof playbackSourceSchema>;

@@ -56,6 +56,23 @@ export async function registerIngestRoutes(
     await ctx.jobs.execution.replenishIngestion();
     return { data: group };
   });
+  app.post("/api/v1/ingest/groups/:id/members", async (request) => {
+    const user = requireAuth(request);
+    ctx.authz.require(user, PERMISSIONS.INGEST_RETRY);
+    const { id } = z.object({ id: z.string().uuid() }).parse(request.params);
+    const body = z
+      .object({
+        itemId: z.string().uuid(),
+        memberName: z.string().min(1).max(1024),
+      })
+      .strict()
+      .parse(request.body);
+    const groups = new IngestionGroupService(ctx.db);
+    await groups.attach(id, body.itemId, user.id, body.memberName);
+    await ctx.ingest.items.retry(body.itemId);
+    await ctx.ingest.enqueueProcess(body.itemId);
+    return { data: await groups.read(id, user.id) };
+  });
   app.get("/api/v1/ingest/batches/:id", async (request) => {
     const user = requireAuth(request);
     ctx.authz.require(user, PERMISSIONS.INGEST_READ);
@@ -149,12 +166,19 @@ export async function registerIngestRoutes(
   app.post("/api/v1/ingest/upload", async (request, reply) => {
     const user = requireAuth(request);
     ctx.authz.require(user, PERMISSIONS.INGEST_WRITE);
-    const { targetLibraryId, groupId } = z
+    const { targetLibraryId, groupId, memberName } = z
       .object({
         targetLibraryId: z.string().uuid().optional(),
         groupId: z.string().uuid().optional(),
+        memberName: z.string().min(1).max(1024).optional(),
       })
       .parse(request.query);
+    if (memberName && !groupId)
+      throw new AppError(
+        "VALIDATION_ERROR",
+        "A declared member name requires a group",
+        400,
+      );
 
     const limits = ctx.ingest.getUploadLimits();
     const parts = request.parts({
@@ -183,6 +207,12 @@ export async function registerIngestRoutes(
       for await (const part of parts) {
         if (part.type !== "file") continue;
         fileCount++;
+        if (memberName && fileCount > 1)
+          throw new AppError(
+            "VALIDATION_ERROR",
+            "A member selector applies to one uploaded file",
+            400,
+          );
         if (fileCount > limits.maxUploadFiles) {
           throw new AppError(
             "VALIDATION_ERROR",
@@ -208,6 +238,7 @@ export async function registerIngestRoutes(
           userId: user.id,
           targetLibraryId,
           groupId,
+          memberName,
         });
         itemIds.push(result.item.id);
       }

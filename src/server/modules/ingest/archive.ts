@@ -276,7 +276,7 @@ export class IngestArchiveService {
     if (
       (
         await this.db.$client.query(
-          "SELECT 1 FROM ingest_items WHERE parent_item_id=$1 AND publication_state<>'published' LIMIT 1",
+          "SELECT 1 FROM ingest_items WHERE parent_item_id=$1 AND (publication_state<>'published' OR status<>'completed') LIMIT 1",
           [itemId],
         )
       ).rowCount
@@ -351,6 +351,31 @@ export class IngestArchiveService {
   ) {
     const execution = executionScope.getStore();
     if (!execution) throw new Error("Extraction requires execution ownership");
+    const names = new Set<string>();
+    const sourceSize = (await fs.stat(source)).size;
+    for (const e of entries) {
+      if (
+        !e.name ||
+        e.name.includes("\\") ||
+        e.name.includes(":") ||
+        e.name.includes("\0") ||
+        e.name.split("/").some((p) => !p || p === "." || p === "..")
+      )
+        unsafe("Unsafe extraction member path");
+      normalizeRelativePath(e.name);
+      const key = e.name.normalize("NFC").toLowerCase();
+      if (names.has(key)) unsafe("Aliased extraction member");
+      names.add(key);
+      if (
+        ![e.offset, e.size, e.compressed, e.crc].every(
+          (n) => Number.isSafeInteger(n) && n >= 0,
+        ) ||
+        e.crc > 0xffffffff ||
+        ![0, 8].includes(e.method) ||
+        e.offset + e.compressed > sourceSize
+      )
+        unsafe("Invalid extraction member range");
+    }
     // A resumed validation checkpoint cannot bypass tighter live safety limits.
     if (
       entries.length > this.config.INGEST_ARCHIVE_MAX_ENTRIES ||
@@ -379,7 +404,7 @@ export class IngestArchiveService {
       const used = Number(
         (
           await reservation.query(
-            "SELECT coalesce(sum(size),0) bytes FROM ingestion_artifacts WHERE artifact_key LIKE 'extract:%' AND lifecycle <> 'retired' AND owner='temporary'",
+            "SELECT coalesce(sum(size),0) bytes FROM ingestion_artifacts WHERE artifact_key LIKE 'extract:%' AND relative_path ~ '^\\.ingest-extract/[^/]+$' AND lifecycle <> 'retired' AND owner='temporary'",
           )
         ).rows[0].bytes,
       );

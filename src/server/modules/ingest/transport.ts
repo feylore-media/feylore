@@ -14,9 +14,11 @@ import { ArchiveSafetyError } from "./archive.js";
 import { lockIntakeAuthorization } from "./intake-authorization.js";
 import { IngestFileLifecycle } from "./file-lifecycle.js";
 import { executionScope } from "../../db/execution-fence.js";
+import { normalizeRelativePath } from "../../security/paths.js";
 
 interface TransportMember {
   name: string;
+  memberKey?: string;
   artifactId: string;
   groupId?: string;
   position?: number;
@@ -76,11 +78,12 @@ export class IngestionTransportService {
       );
       if (
         definition.members.some(
-          (m) => m.name.includes("/") || m.name.includes("\\"),
+          (m) =>
+            m.name.includes("\\") || normalizeRelativePath(m.name) !== m.name,
         )
       )
         throw new ArchiveSafetyError(
-          "Transport group members must be local declared names",
+          "Transport group members require canonical relative names",
         );
       if (
         definition.members.some(
@@ -106,6 +109,7 @@ export class IngestionTransportService {
         assigned.add(found.id);
         members.push({
           name: local(found),
+          memberKey: m.name,
           artifactId: found.id,
           groupId,
           position,
@@ -264,7 +268,9 @@ export class IngestionTransportService {
               g.id,
               id,
               member.position,
-              path.posix.basename(member.name).normalize("NFC").toLowerCase(),
+              (member.memberKey ?? path.posix.basename(member.name))
+                .normalize("NFC")
+                .toLowerCase(),
               member.role,
               member.disc ?? null,
               member.track ?? null,

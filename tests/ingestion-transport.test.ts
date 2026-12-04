@@ -95,7 +95,7 @@ const png = Buffer.from(
   "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+/l9sAAAAASUVORK5CYII=",
   "base64",
 );
-async function transportFixture() {
+async function transportFixture(nested = false) {
   await ctx.pool.query(
     "UPDATE libraries SET content_type='audiobook' WHERE id=$1",
     [ctx.libraryId],
@@ -114,13 +114,17 @@ async function transportFixture() {
       { name: "cover.png", role: "artwork", required: true },
     ],
   };
+  if (nested) {
+    definition.members[0].name = "Disc 1/01.mp3";
+    definition.members[1].name = "Disc 2/01.mp3";
+  }
   zip.file("album/feylore-ingest.json", JSON.stringify(definition));
   zip.file(
-    "album/one.mp3",
+    "album/" + definition.members[0].name,
     buildTaggedMp3(title + " one", { album: title, disc: 1, track: 1 }),
   );
   zip.file(
-    "album/two.mp3",
+    "album/" + definition.members[1].name,
     buildTaggedMp3(title + " two", { album: title, disc: 2, track: 1 }),
   );
   zip.file("album/cover.png", png);
@@ -178,6 +182,10 @@ it("extracts bounded ZIP transport into ordinary grouped durable items and retai
   await worker();
   const f = await transportFixture();
   await finishTransport(f);
+});
+it("publishes explicit nested archive disc members with repeated basenames", async () => {
+  await worker();
+  await finishTransport(await transportFixture(true));
 });
 it.each(["during-extraction", "after-publication"])(
   "recovers transport worker termination %s",

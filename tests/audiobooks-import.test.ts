@@ -67,7 +67,9 @@ describe("Audiobooks import", () => {
     process.env.DATABASE_URL = DATABASE_URL;
     process.env.NODE_ENV = "test";
     process.env.SESSION_SECRET = "test-session-secret-min-16-chars";
-    storageRoot = await fs.mkdtemp(path.join(os.tmpdir(), "feylore-ab-import-"));
+    storageRoot = await fs.mkdtemp(
+      path.join(os.tmpdir(), "feylore-ab-import-"),
+    );
     process.env.STORAGE_ROOT = storageRoot;
 
     pool = createPool(DATABASE_URL);
@@ -91,7 +93,9 @@ describe("Audiobooks import", () => {
     await ctx.jobs.start();
 
     userId = generateId();
-    await db.delete(schema.users).where(eq(schema.users.email, "ab-import@test.local"));
+    await db
+      .delete(schema.users)
+      .where(eq(schema.users.email, "ab-import@test.local"));
     await db.insert(schema.users).values({
       id: userId,
       email: "ab-import@test.local",
@@ -104,7 +108,9 @@ describe("Audiobooks import", () => {
       where: eq(schema.roles.name, ROLE_NAMES.ADMIN),
     });
     if (adminRole) {
-      await db.insert(schema.userRoles).values({ userId, roleId: adminRole.id });
+      await db
+        .insert(schema.userRoles)
+        .values({ userId, roleId: adminRole.id });
     }
 
     const login = await app.inject({
@@ -210,13 +216,15 @@ describe("Audiobooks import", () => {
       });
 
       const jobId = generateId();
-      await createDb(pool).insert(schema.jobRuns).values({
-        id: jobId,
-        type: "library.associate",
-        taskKey: jobId,
-        status: "queued",
-        payload: { fileIds: [freshFileId], userId },
-      });
+      await createDb(pool)
+        .insert(schema.jobRuns)
+        .values({
+          id: jobId,
+          type: "library.associate",
+          taskKey: jobId,
+          status: "queued",
+          payload: { fileIds: [freshFileId], userId },
+        });
 
       await runLibraryAssociate(
         ctx.jobs,
@@ -238,12 +246,20 @@ describe("Audiobooks import", () => {
       const reps = await ctx.representations.findByFileId(freshFileId);
       expect(reps.length).toBe(1);
 
-      const manifestation = await createDb(pool).query.creativeWorkManifestations.findFirst({
-        where: eq(schema.creativeWorkManifestations.id, reps[0]!.manifestationId!),
+      const manifestation = await createDb(
+        pool,
+      ).query.creativeWorkManifestations.findFirst({
+        where: eq(
+          schema.creativeWorkManifestations.id,
+          reps[0]!.manifestationId!,
+        ),
       });
       const expression = manifestation
         ? await createDb(pool).query.creativeWorkExpressions.findFirst({
-            where: eq(schema.creativeWorkExpressions.id, manifestation.expressionId),
+            where: eq(
+              schema.creativeWorkExpressions.id,
+              manifestation.expressionId,
+            ),
           })
         : undefined;
       const audiobook = expression
@@ -263,7 +279,7 @@ describe("Audiobooks import", () => {
   );
 
   it.skipIf(!dbAvailable)(
-    "ingest pipeline links sibling audio files with deterministic sortOrder",
+    "rejects unfenced ingestion without claiming adjacent indexed audio files",
     async () => {
       const albumDir = "multi-disc-album";
       const tracks = ["03-end.mp3", "01-start.mp3", "02-middle.mp3"];
@@ -295,40 +311,30 @@ describe("Audiobooks import", () => {
         targetLibraryId: (await ctx.libraries.getDefaultAudiobookLibrary())?.id,
       });
 
-      await ctx.ingest.getPipeline().process(result.item.id);
-
+      const before = (
+        await pool.query("SELECT count(*)::int total FROM audiobooks")
+      ).rows[0].total;
+      await expect(
+        ctx.ingest.getPipeline().process(result.item.id),
+      ).rejects.toThrow("Ingestion requires shared execution ownership");
       const item = await ctx.ingest.items.getById(result.item.id);
-      expect(item?.status).toBe("completed");
-      expect(item?.workType).toBe("audiobook");
-      expect(item?.fileId).toBeTruthy();
-
-      const reps = await ctx.representations.findByFileId(item!.fileId!);
-      expect(reps.length).toBeGreaterThan(0);
-
-      let links: Awaited<
-        ReturnType<typeof ctx.representations.listFilesForRepresentation>
-      > = [];
-      for (const rep of reps) {
-        const candidate = await ctx.representations.listFilesForRepresentation(
-          rep.id,
-        );
-        if (candidate.length >= links.length) {
-          links = candidate;
-        }
+      expect(item?.status).toBe("queued");
+      expect(item?.publicationState).toBe("unpublished");
+      expect(item?.workId).toBeNull();
+      expect(item?.fileId).toBeNull();
+      expect(
+        (await pool.query("SELECT count(*)::int total FROM audiobooks")).rows[0]
+          .total,
+      ).toBe(before);
+      for (const [index, id] of fileIds.entries()) {
+        expect(await ctx.representations.findByFileId(id)).toHaveLength(0);
+        expect(
+          await fs.readFile(
+            path.join(storageRoot, albumDir, tracks[index]),
+            "utf8",
+          ),
+        ).toBe("audio-" + tracks[index]);
       }
-      expect(links.length).toBe(3);
-      expect(links.map((l) => l.sortOrder)).toEqual([0, 1, 2]);
-
-      const orderedPaths: string[] = [];
-      for (const link of links) {
-        const file = await ctx.files.getFile(link.fileId);
-        orderedPaths.push(path.basename(file.relativePath));
-      }
-      expect(orderedPaths.map((name) => name.toLowerCase())).toEqual([
-        "01 start.mp3",
-        "02-middle.mp3",
-        "03-end.mp3",
-      ]);
     },
   );
 
@@ -347,13 +353,15 @@ describe("Audiobooks import", () => {
       });
 
       const firstJobId = generateId();
-      await createDb(pool).insert(schema.jobRuns).values({
-        id: firstJobId,
-        type: "library.associate",
-        taskKey: firstJobId,
-        status: "queued",
-        payload: { fileIds: [soloId], userId },
-      });
+      await createDb(pool)
+        .insert(schema.jobRuns)
+        .values({
+          id: firstJobId,
+          type: "library.associate",
+          taskKey: firstJobId,
+          status: "queued",
+          payload: { fileIds: [soloId], userId },
+        });
       await runLibraryAssociate(
         ctx.jobs,
         ctx.books,
@@ -365,13 +373,15 @@ describe("Audiobooks import", () => {
       );
 
       const skipJobId = generateId();
-      await createDb(pool).insert(schema.jobRuns).values({
-        id: skipJobId,
-        type: "library.associate",
-        taskKey: skipJobId,
-        status: "queued",
-        payload: { fileIds: [txtFileId, soloId], userId },
-      });
+      await createDb(pool)
+        .insert(schema.jobRuns)
+        .values({
+          id: skipJobId,
+          type: "library.associate",
+          taskKey: skipJobId,
+          status: "queued",
+          payload: { fileIds: [txtFileId, soloId], userId },
+        });
 
       await runLibraryAssociate(
         ctx.jobs,

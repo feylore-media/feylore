@@ -6,6 +6,7 @@ import { titleFromPath } from "../../../../shared/subject.js";
 import { audioTagsFromMetadata } from "../../metadata/extractors/audio-tags.js";
 import { eligibleFormat } from "../../../../shared/media-formats.js";
 import { musicTagsFromMetadata } from "../../metadata/extractors/music-tags.js";
+import { readEmbeddedAudioArtwork } from "./audio-artwork.js";
 
 export async function inspectAudio(
   file: string,
@@ -35,6 +36,17 @@ export async function inspectAudio(
                   (header[0] === 255 && (header[1]! & 0xe0) === 0xe0);
     if (bytesRead < 12 || !valid)
       throw new ArchiveSafetyError("Invalid audio signature");
+    if (id.startsWith("ID3")) {
+      if (header.subarray(6, 10).some((b) => b > 127))
+        throw new ArchiveSafetyError("Invalid audio tag size");
+      const length =
+        header[6]! * 2097152 +
+        header[7]! * 16384 +
+        header[8]! * 128 +
+        header[9]!;
+      if (length > 16 * 1024 * 1024 || length + 10 > (await handle.stat()).size)
+        throw new ArchiveSafetyError("Audio metadata size limit");
+    }
     return {
       format: "audio",
       extension,
@@ -68,7 +80,11 @@ export async function extractLocalAudio(
   signal.throwIfAborted();
   let parsed;
   try {
-    parsed = await parseFile(file, { skipCovers: true, duration: false });
+    parsed = await parseFile(file, {
+      skipCovers: true,
+      duration: false,
+      includeChapters: true,
+    });
   } catch {
     throw new ArchiveSafetyError("Invalid audio publication");
   }
@@ -83,11 +99,34 @@ export async function extractLocalAudio(
   )
     throw new ArchiveSafetyError("Audio codec does not match approved format");
   const tags = audioTagsFromMetadata(parsed, filename);
+  const artwork = await readEmbeddedAudioArtwork(file, filename, signal);
+  if ((parsed.format.chapters?.length ?? 0) > 10000)
+    throw new ArchiveSafetyError("Audio chapter limit");
+  const chapters = (parsed.format.chapters ?? []).flatMap((c) => {
+    const scale = c.timeScale ?? 1,
+      startSeconds = c.start / scale,
+      endSeconds = c.end === undefined ? undefined : c.end / scale;
+    return scale > 0 &&
+      Number.isFinite(startSeconds) &&
+      startSeconds >= 0 &&
+      (endSeconds === undefined ||
+        (Number.isFinite(endSeconds) && endSeconds >= startSeconds))
+      ? [
+          {
+            title: c.title,
+            startSeconds,
+            ...(endSeconds === undefined ? {} : { endSeconds }),
+          },
+        ]
+      : [];
+  });
   if (module === "music") {
     const music = musicTagsFromMetadata(parsed),
       artists = music.artists ?? (music.albumArtist ? [music.albumArtist] : []);
     return {
       ...music,
+      artwork,
+      chapters,
       title: music.title ?? titleFromPath(filename),
       authors: artists,
       artists,
@@ -102,6 +141,8 @@ export async function extractLocalAudio(
   }
   return {
     ...tags,
+    artwork,
+    chapters,
     title: tags.title ?? titleFromPath(filename),
     authors: tags.authors ?? [],
     narrators: tags.narrators ?? [],
