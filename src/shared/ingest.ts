@@ -104,7 +104,7 @@ export const updateIngestRootSchema = createIngestRootSchema
 export const createLibrarySchema = z.object({
   name: z.string().min(1),
   description: z.string().optional(),
-  contentType: z.enum(["book"]).default("book"),
+  contentType: z.enum(["book", "audiobook", "music", "movies", "tv"]).default("book"),
   enabled: z.boolean().optional(),
   storageLocationId: z.string().uuid().optional(),
   organizationPolicy: z

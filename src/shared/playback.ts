@@ -83,6 +83,17 @@ export const playbackManifestSchema = z.object({
   artworkUrl: z.string().url().optional(),
   mediaKind: z.enum(PLAYBACK_MEDIA_KINDS),
   sources: z.array(playbackSourceSchema).min(1),
+  companions: z
+    .array(
+      z.object({
+        fileId: z.string().uuid(),
+        role: z.enum(["subtitle", "artwork", "metadata"]),
+        url: z.string().startsWith("/api/v1/"),
+        mimeType: z.string().optional(),
+      }),
+    )
+    .max(128)
+    .optional(),
   sessionMode: z.enum(PLAYBACK_SESSION_MODES).default("ephemeral"),
 });
 

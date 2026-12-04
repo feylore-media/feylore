@@ -46,10 +46,11 @@ Container recognition, validation, metadata extraction, managed ingestion, playb
 | M4B, M4A, MP3, OPUS in audiobook libraries | Signature/codec inspection, embedded tags, single-file and explicitly grouped multifile audiobook publication; current fixtures exercise MP3 |
 | CBR, CB7 | Approved inventory; managed processor unavailable |
 | Music | Shared ten-stage Artist/Album/track publication; explicit ordered groups, standalone tracks, artwork and sidecar members |
-| Movies, TV, local Podcasts | Approved candidates; durable module publication remains unfinished |
+| Movies, TV | Bounded MP4/MOV/M4V atoms, AVI RIFF and Matroska/WebM inspection; shared ten-stage transactional publication, explicit multipart groups, multi-episode files, independent TV episodes and authorized playback manifests; decoder support remains separate |
+| Local Podcasts | Approved candidates; durable module publication remains unfinished |
 | TTRPG | Explicit library context restricts publications to PDF/EPUB; resource metadata and associated-asset publication remain unfinished |
-| Associated files | Explicit authorized Audio/Music groups accept artwork, metadata, CUE and playlist members without independent Works; other unassociated inputs enter review |
-| ZIP transport | Bounded owned extraction, explicit Audio/Music declarations, ordinary durable child items and independent cleanup; original retained; at most 128 eligible children |
+| Associated files | Explicit authorized Audio/Music groups accept artwork, metadata, CUE and playlist members; Movie/TV groups also associate subtitles, artwork and metadata without independent Works; other unassociated inputs enter review |
+| ZIP transport | Bounded owned extraction, explicit Audio/Music/Movie/TV declarations, ordinary durable child items and independent cleanup; original retained; at most 128 eligible children |
 | RAR, 7Z transport | Reader unavailable in this environment; explicit blocked capability outcome and original retention |
 
 Audio/Music embedded artwork uses bounded ID3 APIC, FLAC-picture and MP4-covr range extraction and ordinary durable companion publication. Ogg/Opus embedded-picture decoding records an unavailable outcome; associated PNG/WEBP/JPG/JPEG remains available. Ordered ID3/MP4 chapter metadata is exposed to playback without treating artwork or sidecars as audio. MP3 has real-worker fixtures; FLAC/MP4 artwork-range fixtures do not certify audio decoding.

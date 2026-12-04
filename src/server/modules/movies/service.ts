@@ -55,6 +55,7 @@ const VIDEO_EXTENSIONS = new Set([
   "video",
   "mov",
   "avi",
+  "m4v",
 ]);
 
 export class MoviesService {

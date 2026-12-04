@@ -5,10 +5,8 @@ import type { PlaybackLocator } from "./playback.js";
 export const TV_IMPORT_FILE_LIMIT = 5;
 
 export const tvImportSchema = z.object({
-  fileIds: z
-    .array(z.string().uuid())
-    .min(1)
-    .max(TV_IMPORT_FILE_LIMIT),
+  targetLibraryId: z.string().uuid(),
+  fileIds: z.array(z.string().uuid()).min(1).max(TV_IMPORT_FILE_LIMIT),
 });
 
 export const TV_SHOW_SORT_FIELDS = [

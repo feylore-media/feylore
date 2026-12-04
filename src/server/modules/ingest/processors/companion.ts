@@ -11,7 +11,9 @@ export async function inspectCompanion(
   const candidate = formatCandidate(filename);
   if (
     !candidate ||
-    !["artwork", "metadata", "grouping", "playlist"].includes(candidate.role)
+    !["artwork", "metadata", "grouping", "playlist", "subtitle"].includes(
+      candidate.role,
+    )
   )
     throw new ArchiveSafetyError("Unsupported companion");
   let size = 0;

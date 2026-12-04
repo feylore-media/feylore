@@ -13,9 +13,7 @@ import {
   PLAYBACK_HISTORY_EVENT_TYPES,
   playbackChaptersSchema,
 } from "../../../shared/playback.js";
-import {
-  isPlaybackProgressLocator,
-} from "../../../shared/progress-locator.js";
+import { isPlaybackProgressLocator } from "../../../shared/progress-locator.js";
 import type { LibraryMembershipService } from "../library-membership/service.js";
 import type { RepresentationService } from "../representations/service.js";
 import type { FileService } from "../files/service.js";
@@ -33,7 +31,15 @@ export interface ResolvedWork {
   subtitle?: string;
 }
 
-const VIDEO_FORMATS = new Set(["video", "mp4", "mkv", "webm"]);
+const VIDEO_FORMATS = new Set([
+  "video",
+  "mp4",
+  "mkv",
+  "webm",
+  "mov",
+  "avi",
+  "m4v",
+]);
 
 function mediaKindForFormat(format: string): PlaybackMediaKind {
   if (VIDEO_FORMATS.has(format)) return "video";
@@ -57,9 +63,10 @@ export class PlaybackService {
     const rep = await this.representations.get(representationId);
     if (!rep.manifestationId) return null;
 
-    const manifestation = await this.db.query.creativeWorkManifestations.findFirst({
-      where: eq(schema.creativeWorkManifestations.id, rep.manifestationId),
-    });
+    const manifestation =
+      await this.db.query.creativeWorkManifestations.findFirst({
+        where: eq(schema.creativeWorkManifestations.id, rep.manifestationId),
+      });
     if (!manifestation) return null;
 
     const expression = await this.db.query.creativeWorkExpressions.findFirst({
@@ -231,10 +238,14 @@ export class PlaybackService {
     userId: string,
     representationId: string,
   ): Promise<PlaybackManifest> {
-    const work = await this.ensureRepresentationAccess(userId, representationId);
+    const work = await this.ensureRepresentationAccess(
+      userId,
+      representationId,
+    );
     const rep = await this.representations.get(representationId);
-    const fileLinks =
-      (await this.representations.listFilesForRepresentation(representationId)).filter(link=>link.role==='content'||link.role==null);
+    const fileLinks = (
+      await this.representations.listFilesForRepresentation(representationId)
+    ).filter((link) => link.role === "content" || link.role == null);
 
     if (fileLinks.length === 0) {
       throw new NotFoundError("No playable files for representation");
@@ -250,14 +261,18 @@ export class PlaybackService {
           typeof technical?.payload?.durationSeconds === "number"
             ? technical.payload.durationSeconds
             : undefined;
-        const chapters=playbackChaptersSchema.safeParse(technical?.payload?.chapters);
+        const chapters = playbackChaptersSchema.safeParse(
+          technical?.payload?.chapters,
+        );
 
         return {
           fileId: file.id,
           url: `/api/v1/files/${file.id}/content`,
           mimeType: file.mediaType ?? undefined,
           durationSeconds,
-          ...(chapters.success&&chapters.data.length?{chapters:chapters.data}:{}),
+          ...(chapters.success && chapters.data.length
+            ? { chapters: chapters.data }
+            : {}),
         };
       }),
     );
@@ -266,6 +281,11 @@ export class PlaybackService {
       type: work.workType as SubjectRef["type"],
       id: work.workId,
     };
+    const companions = (
+      await this.representations.listFilesForRepresentation(representationId)
+    ).filter((link) =>
+      ["subtitle", "artwork", "metadata"].includes(link.role ?? ""),
+    );
 
     return {
       subject,
@@ -274,6 +294,21 @@ export class PlaybackService {
       subtitle: work.subtitle,
       mediaKind: mediaKindForFormat(rep.format),
       sources,
+      ...(companions.length
+        ? {
+            companions: await Promise.all(
+              companions.map(async (link) => {
+                const file = await this.files.getFile(link.fileId);
+                return {
+                  fileId: file.id,
+                  role: link.role as "subtitle" | "artwork" | "metadata",
+                  url: `/api/v1/files/${file.id}/content`,
+                  mimeType: file.mediaType ?? undefined,
+                };
+              }),
+            ),
+          }
+        : {}),
       sessionMode: "ephemeral",
     };
   }

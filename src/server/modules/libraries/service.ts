@@ -26,7 +26,7 @@ export class LibraryService {
   async create(input: {
     name: string;
     description?: string;
-    contentType?: "book" | "audiobook" | "music";
+    contentType?: "book" | "audiobook" | "music" | "movies" | "tv";
     enabled?: boolean;
     storageLocationId?: string;
     organizationPolicy?: schema.OrganizationPolicy;

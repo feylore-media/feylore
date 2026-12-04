@@ -80,22 +80,7 @@ export async function registerTvRoutes(app: FastifyInstance, ctx: AppContext) {
     const user = requireAuth(request);
     ctx.authz.require(user, PERMISSIONS.TV_WRITE);
     const body = tvImportSchema.parse(request.body);
-    const ingestItemIds: string[] = [];
-    for (const fileId of body.fileIds) {
-      const file = await ctx.files.getFile(fileId);
-      const result = await ctx.ingest.items.reconcileDiscovered({
-        sourceKind: "filesystem",
-        sourceIdentity: `legacy:${fileId}`,
-        sourcePath: file.relativePath,
-        sourceStorageLocationId: file.storageLocationId,
-        originalFilename: file.relativePath.split("/").pop() ?? file.relativePath,
-        sourceChecksum: file.checksum,
-        sourceSize: file.size,
-        submittedByUserId: user.id,
-      });
-      await ctx.ingest.enqueueProcess(result.item.id);
-      ingestItemIds.push(result.item.id);
-    }
+    const ingestItemIds = await ctx.ingest.importIndexedVideo(user.id, body.targetLibraryId, "tv", body.fileIds);
     reply.status(202);
     return { data: { ingestItemIds } };
   });

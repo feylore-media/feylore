@@ -5,6 +5,7 @@ import { CapabilityRegistry, type Capability } from "./capability-registry.js";
 import { titleFromPath } from "../../../shared/subject.js";
 import { parseComicInfo } from "./processors/comic-info.js";
 import { extractLocalAudio } from "./processors/audio-input.js";
+import { extractLocalVideo } from "./processors/video-input.js";
 import { extractFb2 } from "./processors/fb2.js";
 import { inspectArchive, type ArchiveLimits } from "./archive.js";
 
@@ -28,10 +29,49 @@ export function createBundledCapabilities(): CapabilityRegistry {
   registry.register({
     descriptor: {
       ...descriptor,
+      id: "feylore.video.local",
+      stage: "extraction",
+      operation: "video-metadata",
+      modules: ["movies", "tv"],
+      formats: ["video"],
+    },
+    input: z.object({
+      file: z.string(),
+      filename: z.string(),
+      module: z.enum(["movies", "tv"]),
+    }),
+    output: z
+      .object({
+        title: z.string(),
+        authors: z.array(z.string()),
+        subjects: z.array(z.string()),
+      })
+      .passthrough(),
+    configuration: emptyConfig,
+    async execute(input, _config, signal) {
+      const v = input as {
+        file: string;
+        filename: string;
+        module: "movies" | "tv";
+      };
+      return extractLocalVideo(v.file, v.filename, v.module, signal);
+    },
+  });
+  registry.register({
+    descriptor: {
+      ...descriptor,
       id: "feylore.transport.zip",
       stage: "extraction",
       operation: "transport-entries",
-      modules: ["books", "comics", "ttrpg", "audiobooks", "music"],
+      modules: [
+        "books",
+        "comics",
+        "ttrpg",
+        "audiobooks",
+        "music",
+        "movies",
+        "tv",
+      ],
       formats: ["zip"],
     },
     input: z.object({
@@ -101,7 +141,7 @@ export function createBundledCapabilities(): CapabilityRegistry {
       id: "feylore.companion.metadata",
       stage: "extraction",
       operation: "associated-metadata",
-      modules: ["audiobooks", "music"],
+      modules: ["audiobooks", "music", "movies", "tv"],
       formats: ["companion"],
     },
     input: z.object({ title: z.string(), metadata: z.unknown().optional() }),

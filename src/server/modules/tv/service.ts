@@ -11,7 +11,6 @@ import { generateId } from "../../security/crypto.js";
 import { NotFoundError, ForbiddenError } from "../../../shared/errors.js";
 import {
   inferFormatFromPath,
-  titleFromPath,
 } from "../../../shared/subject.js";
 import type { RepresentationService } from "../representations/service.js";
 import type { LibraryMembershipService } from "../library-membership/service.js";
@@ -19,8 +18,6 @@ import type { FileService } from "../files/service.js";
 import type { MetadataService } from "../metadata/service.js";
 import type { UserStateService } from "../user-state/service.js";
 import type { PostgresSearchIndex } from "../search/index.js";
-import type { JobService } from "../jobs/service.js";
-import { JOB_TYPES } from "../jobs/types.js";
 import type {
   TvShowListQuery,
   TvShowListItem,
@@ -53,7 +50,6 @@ import {
   type EpisodeOrderFields,
   type EpisodeProgressEntry,
 } from "./episode-order.js";
-import { parseTvPath } from "./import-heuristics.js";
 
 export const VIDEO_EXTENSIONS = new Set([
   "mp4",
@@ -62,6 +58,7 @@ export const VIDEO_EXTENSIONS = new Set([
   "video",
   "mov",
   "avi",
+  "m4v",
 ]);
 
 type ShowRow = typeof schema.tvShows.$inferSelect;
@@ -69,8 +66,6 @@ type SeasonRow = typeof schema.tvSeasons.$inferSelect;
 type EpisodeRow = typeof schema.tvEpisodes.$inferSelect;
 
 export class TvService {
-  private jobs: JobService | undefined;
-
   constructor(
     private readonly db: Database,
     private readonly representations: RepresentationService,
@@ -80,10 +75,6 @@ export class TvService {
     private readonly userState: UserStateService,
     private readonly search: PostgresSearchIndex,
   ) {}
-
-  setJobService(jobs: JobService) {
-    this.jobs = jobs;
-  }
 
   async createShow(input: {
     title: string;
@@ -848,84 +839,6 @@ export class TvService {
     };
   }
 
-  async importFiles(fileIds: string[], userId?: string) {
-    const results: Array<{
-      fileId: string;
-      showId?: string;
-      episodeId?: string;
-      representationId?: string;
-      skipped?: boolean;
-      reason?: string;
-    }> = [];
-
-    for (const fileId of fileIds) {
-      try {
-        const file = await this.files.getFile(fileId);
-        const format = inferFormatFromPath(file.relativePath);
-        if (!VIDEO_EXTENSIONS.has(format)) {
-          results.push({ fileId, skipped: true, reason: "not_a_tv_format" });
-          continue;
-        }
-
-        const parsed = parseTvPath(file.relativePath);
-        if (!parsed) {
-          results.push({ fileId, skipped: true, reason: "unrecognized_tv_path" });
-          continue;
-        }
-
-        const showId = await this.findOrCreateShowByTitle(parsed.showTitle);
-        const seasonId = await this.createSeason(showId, {
-          seasonNumber: parsed.seasonNumber,
-          title:
-            parsed.seasonNumber === 0
-              ? "Specials"
-              : `Season ${parsed.seasonNumber}`,
-        });
-
-        const episodeId = await this.findOrCreateEpisodeByNumbers(showId, seasonId, {
-          episodeNumber: parsed.episodeNumber,
-          title: parsed.episodeTitle ?? titleFromPath(file.relativePath),
-        });
-
-        const created = await this.createEpisodeRepresentation({
-          episodeId,
-          fileId,
-          userId,
-          format,
-        });
-
-        if (userId) {
-          await this.libraryMembership.ensureWorkMembership(userId, "show", showId);
-        }
-        await this.indexShow(showId);
-        await this.indexEpisode(episodeId);
-
-        if (this.jobs && !created.alreadyLinked) {
-          await this.jobs.enqueue(JOB_TYPES.MEDIA_PROCESS, {
-            representationId: created.representationId,
-            fileId,
-            domain: "tv",
-          });
-        }
-
-        results.push({
-          fileId,
-          showId,
-          episodeId,
-          representationId: created.representationId,
-        });
-      } catch (error) {
-        results.push({
-          fileId,
-          skipped: true,
-          reason: error instanceof Error ? error.message : "import_failed",
-        });
-      }
-    }
-
-    return results;
-  }
-
   async listContinueEpisodesForUser(userId: string, limit = 20) {
     const memberships = await this.libraryMembership.listForUser(userId, "show");
     if (memberships.length === 0) return [];
@@ -1127,38 +1040,6 @@ export class TvService {
       }
     }
     return hasDuration ? total : null;
-  }
-
-  private async findOrCreateShowByTitle(title: string) {
-    const existing = await this.db
-      .select({ id: schema.tvShows.id })
-      .from(schema.tvShows)
-      .where(ilike(schema.tvShows.title, title.trim()))
-      .limit(1);
-    if (existing[0]) return existing[0].id;
-
-    return this.createShow({ title: title.trim() });
-  }
-
-  private async findOrCreateEpisodeByNumbers(
-    showId: string,
-    seasonId: string,
-    input: { episodeNumber: number; title: string; sortOrder?: number },
-  ) {
-    const existing = await this.db.query.tvEpisodes.findFirst({
-      where: and(
-        eq(schema.tvEpisodes.seasonId, seasonId),
-        eq(schema.tvEpisodes.episodeNumber, input.episodeNumber),
-        eq(schema.tvEpisodes.sortOrder, input.sortOrder ?? 0),
-      ),
-    });
-    if (existing) return existing.id;
-
-    return this.createEpisode(showId, seasonId, {
-      episodeNumber: input.episodeNumber,
-      sortOrder: input.sortOrder,
-      title: input.title,
-    });
   }
 
   private async listEpisodesForShow(showId: string) {

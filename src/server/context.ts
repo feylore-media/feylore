@@ -474,7 +474,6 @@ export function createContext(config: AppConfig, db: Database): AppContext {
   audiobooks.setJobService(jobs);
   music.setJobService(jobs);
   movies.setJobService(jobs);
-  tv.setJobService(jobs);
   podcasts.setJobService(jobs);
   podcasts.setCoverPipeline(coverPipeline);
 

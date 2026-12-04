@@ -146,13 +146,15 @@ export class IngestService {
       ? await this.libraries.getById(item.targetLibraryId)
       : null;
     const module =
-      library?.contentType === "music"
-        ? "music"
-        : library?.contentType === "audiobook"
-          ? "audiobooks"
-          : library?.intendedDomain === "comics"
-            ? "comics"
-            : "books";
+      library?.contentType === "movies" || library?.contentType === "tv"
+        ? library.contentType
+        : library?.contentType === "music"
+          ? "music"
+          : library?.contentType === "audiobook"
+            ? "audiobooks"
+            : library?.intendedDomain === "comics"
+              ? "comics"
+              : "books";
     const processing =
       await this.processingPolicyResolver.getPolicyForModule(module);
     const retire =
@@ -191,6 +193,47 @@ export class IngestService {
 
   async listRoots() {
     return this.db.select().from(schema.ingestRoots);
+  }
+
+  async importIndexedVideo(
+    ownerId: string,
+    libraryId: string,
+    module: "movies" | "tv",
+    fileIds: string[],
+  ) {
+    const library = await authorizeIntake(this.db, ownerId, libraryId);
+    if (libraryFormatModule(library) !== module)
+      throw new ValidationError("Import destination module mismatch");
+    const roots = await this.listRoots();
+    const sources = [];
+    // Validate all source authorities before dispatching any part of this request.
+    for (const id of fileIds) {
+      const file = await this.files.getFile(id);
+      await this.files.requireLibraryAccess(ownerId, id);
+      const root = roots.find(
+        (r) =>
+          r.enabled &&
+          r.ownerUserId === ownerId &&
+          r.defaultLibraryId === libraryId &&
+          r.storageLocationId === file.storageLocationId,
+      );
+      if (!root)
+        throw new ValidationError(
+          "Indexed video requires an owned watched source for this destination; otherwise use browser upload",
+        );
+      sources.push({ file, root });
+    }
+    const itemIds: string[] = [];
+    for (const { file, root } of sources) {
+      const result = await this.reconcileFilesystemFile({
+        ingestRootId: root.id,
+        storageLocationId: file.storageLocationId,
+        relativePath: file.relativePath,
+        originalFilename: path.basename(file.relativePath),
+      });
+      itemIds.push(result.item.id);
+    }
+    return itemIds;
   }
 
   async getRoot(id: string) {

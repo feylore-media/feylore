@@ -102,18 +102,21 @@ export function formatCapabilities(filename: string, module: FormatModule) {
     ["books", "comics", "ttrpg"].includes(module) &&
     ["epub", "pdf", "cbz", "mobi", "azw", "azw3", "fb2"].includes(entry.id);
   const audiobook = !!entry && ["audiobooks", "music"].includes(module);
+  const video = !!entry && ["movies", "tv"].includes(module);
   return {
     eligible: !!entry,
     containerRecognition:
-      publication || audiobook ? "implemented" : "unavailable",
-    validation: publication || audiobook ? "bounded-inspection" : "unavailable",
+      publication || audiobook || video ? "implemented" : "unavailable",
+    validation:
+      publication || audiobook || video ? "bounded-inspection" : "unavailable",
     metadataExtraction:
-      (entry && ["epub", "cbz", "fb2"].includes(entry.id)) || audiobook
+      (entry && ["epub", "cbz", "fb2"].includes(entry.id)) || audiobook || video
         ? "embedded"
         : publication
           ? "filename-fallback"
           : "unavailable",
-    managedIngestion: publication || audiobook ? "implemented" : "unavailable",
+    managedIngestion:
+      publication || audiobook || video ? "implemented" : "unavailable",
     playbackRendering: "separate-capability",
     conversion: "unavailable",
     enhancement: "unavailable",

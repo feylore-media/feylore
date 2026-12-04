@@ -5,10 +5,8 @@ import type { PlaybackLocator } from "./playback.js";
 export const MOVIE_IMPORT_FILE_LIMIT = 5;
 
 export const movieImportSchema = z.object({
-  fileIds: z
-    .array(z.string().uuid())
-    .min(1)
-    .max(MOVIE_IMPORT_FILE_LIMIT),
+  targetLibraryId: z.string().uuid(),
+  fileIds: z.array(z.string().uuid()).min(1).max(MOVIE_IMPORT_FILE_LIMIT),
 });
 
 export const MOVIE_SORT_FIELDS = [
@@ -70,7 +68,8 @@ export const createMovieCollectionSchema = z.object({
   description: z.string().optional(),
 });
 
-export const updateMovieCollectionSchema = createMovieCollectionSchema.partial();
+export const updateMovieCollectionSchema =
+  createMovieCollectionSchema.partial();
 
 export const movieCollectionMembershipSchema = z.object({
   movieId: z.string().length(6),

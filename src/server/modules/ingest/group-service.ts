@@ -29,7 +29,7 @@ export interface GroupBinding {
   id: string;
   owner_id: string;
   library_id: string;
-  module: "audiobooks" | "music";
+  module: "audiobooks" | "music" | "movies" | "tv";
   title: string;
   definition: GroupDefinition;
   revision: number;
@@ -38,7 +38,8 @@ export interface GroupBinding {
   expression_id: string | null;
   manifestation_id: string | null;
   representation_id: string | null;
-  role: "content" | "artwork" | "metadata" | "grouping" | "playlist";
+  role:
+    "content" | "artwork" | "metadata" | "grouping" | "playlist" | "subtitle";
   position: number;
   disc_number: number | null;
   track_number: number | null;
@@ -151,6 +152,15 @@ export class IngestionGroupService {
     input: GroupDefinition,
   ) {
     const definition = ingestionGroupDefinition.parse(input);
+    if (
+      definition.module === "tv" &&
+      (!definition.video?.showTitle ||
+        definition.video.seasonNumber === undefined ||
+        !definition.video.episodeNumbers)
+    )
+      throw new ValidationError(
+        "TV groups describe one independently publishable episode or multi-episode file, not a season or series",
+      );
     const library = await authorizeIntake(this.db, owner, libraryId);
     if (libraryFormatModule(library) !== definition.module)
       throw new ValidationError("Group destination module mismatch");
@@ -197,6 +207,7 @@ export class IngestionGroupService {
           old.title !== definition.title ||
           old.publication !== definition.publication ||
           JSON.stringify(old.artists) !== JSON.stringify(definition.artists) ||
+          JSON.stringify(old.video) !== JSON.stringify(definition.video) ||
           old.members.some(
             (member, i) =>
               JSON.stringify(member) !== JSON.stringify(definition.members[i]),

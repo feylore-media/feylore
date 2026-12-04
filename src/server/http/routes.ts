@@ -415,7 +415,7 @@ export async function registerRoutes(app: FastifyInstance, ctx: AppContext) {
         name: z.string(),
         description: z.string().optional(),
         intendedDomain: z.string().optional(),
-        contentType: z.enum(["book"]).optional(),
+        contentType: z.enum(["book", "audiobook", "music", "movies", "tv"]).optional(),
         enabled: z.boolean().optional(),
         storageLocationId: z.string().uuid().optional(),
         organizationPolicy: z
@@ -2345,23 +2345,7 @@ export async function registerRoutes(app: FastifyInstance, ctx: AppContext) {
     const user = requireAuth(request);
     ctx.authz.require(user, PERMISSIONS.MOVIES_WRITE);
     const body = movieImportSchema.parse(request.body);
-    const ingestItemIds: string[] = [];
-    for (const fileId of body.fileIds) {
-      const file = await ctx.files.getFile(fileId);
-      const result = await ctx.ingest.items.reconcileDiscovered({
-        sourceKind: "filesystem",
-        sourceIdentity: `legacy:${fileId}`,
-        sourcePath: file.relativePath,
-        sourceStorageLocationId: file.storageLocationId,
-        originalFilename:
-          file.relativePath.split("/").pop() ?? file.relativePath,
-        sourceChecksum: file.checksum,
-        sourceSize: file.size,
-        submittedByUserId: user.id,
-      });
-      await ctx.ingest.enqueueProcess(result.item.id);
-      ingestItemIds.push(result.item.id);
-    }
+    const ingestItemIds = await ctx.ingest.importIndexedVideo(user.id, body.targetLibraryId, "movies", body.fileIds);
     reply.status(202);
     return { data: { ingestItemIds } };
   });
