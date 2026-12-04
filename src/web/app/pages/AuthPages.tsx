@@ -5,8 +5,12 @@ import { api } from "../api";
 import { useAuth } from "../auth-context";
 import { getStoredDeviceId } from "../device-storage";
 import { Button, TextField } from "../../components/primitives";
+import { Icon } from "../../components/icons/Icon";
 import { Logo } from "../../components/brand/Logo";
+import { EyeIcon } from "@solar-icons/react/outline/eye";
+import { EyeClosedIcon } from "@solar-icons/react/outline/eye-closed";
 import styles from "./pages.module.css";
+import loginStyles from "./login.module.css";
 
 interface AuthMethods {
   internal: boolean;
@@ -90,18 +94,17 @@ export function SetupPage() {
   );
 }
 
-function PasswordLoginForm({
-  onSuccess,
-}: {
-  onSuccess: () => void;
-}) {
+function PasswordLoginForm({ onSuccess }: { onSuccess: () => void }) {
   const { t } = useTranslation("auth");
   const { setUser } = useAuth();
   const [error, setError] = useState("");
+  const [passwordVisible, setPasswordVisible] = useState(false);
+  const [submitting, setSubmitting] = useState(false);
 
   async function onSubmit(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault();
     setError("");
+    setSubmitting(true);
     const fd = new FormData(e.currentTarget);
     try {
       const deviceId = getStoredDeviceId();
@@ -120,28 +123,58 @@ function PasswordLoginForm({
       onSuccess();
     } catch (err) {
       setError(err instanceof Error ? err.message : "Login failed");
+    } finally {
+      setSubmitting(false);
     }
   }
 
   return (
-    <form className={styles.form} onSubmit={onSubmit}>
+    <form
+      className={`${styles.form} ${loginStyles.form}`}
+      onSubmit={(event) => void onSubmit(event)}
+      aria-busy={submitting}
+    >
       <TextField
         label={t("email")}
         id="email"
         name="email"
         type="email"
+        autoComplete="email"
+        placeholder="you@example.com"
         required
       />
-      <TextField
-        label={t("password")}
-        id="password"
-        name="password"
-        type="password"
-        required
-      />
-      {error && <p role="alert">{error}</p>}
-      <Button type="submit" variant="primary">
-        {t("login")}
+      <div className={loginStyles.passwordField}>
+        <TextField
+          label={t("password")}
+          id="password"
+          name="password"
+          type={passwordVisible ? "text" : "password"}
+          autoComplete="current-password"
+          className={loginStyles.passwordInput}
+          required
+        />
+        <button
+          type="button"
+          className={loginStyles.passwordToggle}
+          onClick={() => setPasswordVisible((visible) => !visible)}
+          aria-label={t(passwordVisible ? "hidePassword" : "showPassword")}
+          aria-pressed={passwordVisible}
+        >
+          <Icon icon={passwordVisible ? EyeIcon : EyeClosedIcon} size="md" />
+        </button>
+      </div>
+      {error && (
+        <p className={loginStyles.error} role="alert">
+          {error}
+        </p>
+      )}
+      <Button
+        type="submit"
+        variant="primary"
+        className={loginStyles.submit}
+        disabled={submitting}
+      >
+        {submitting ? t("signingIn") : t("login")}
       </Button>
     </form>
   );
@@ -184,9 +217,12 @@ function ForgotPasswordForm({ onBack }: { onBack: () => void }) {
   }
 
   return (
-    <div className={styles.settingsSection}>
+    <div className={loginStyles.recovery}>
       <h2>{t("resetPasswordTitle", { defaultValue: "Reset password" })}</h2>
-      <form className={styles.form} onSubmit={(e) => void onSubmit(e)}>
+      <form
+        className={`${styles.form} ${loginStyles.form}`}
+        onSubmit={(e) => void onSubmit(e)}
+      >
         <TextField
           label={t("email")}
           id="reset-email"
@@ -202,8 +238,13 @@ function ForgotPasswordForm({ onBack }: { onBack: () => void }) {
           </p>
         )}
         {error && <p role="alert">{error}</p>}
-        <div style={{ display: "flex", gap: "0.5rem", flexWrap: "wrap" }}>
-          <Button type="submit" variant="primary" disabled={sending}>
+        <div className={loginStyles.recoveryActions}>
+          <Button
+            type="submit"
+            variant="primary"
+            className={loginStyles.submit}
+            disabled={sending}
+          >
             {t("settings:resetPasswordRequest", {
               defaultValue: "Send reset link",
             })}
@@ -230,7 +271,11 @@ export function ResetPasswordPage() {
   async function onSubmit(e: React.FormEvent) {
     e.preventDefault();
     if (!token) {
-      setError(t("settings:resetPasswordError", { defaultValue: "Could not reset password." }));
+      setError(
+        t("settings:resetPasswordError", {
+          defaultValue: "Could not reset password.",
+        }),
+      );
       return;
     }
     setSaving(true);
@@ -264,9 +309,13 @@ export function ResetPasswordPage() {
     return (
       <div className={styles.page}>
         <p role="alert">
-          {t("settings:resetPasswordError", { defaultValue: "Could not reset password." })}
+          {t("settings:resetPasswordError", {
+            defaultValue: "Could not reset password.",
+          })}
         </p>
-        <Link to="/login">{t("backToLogin", { defaultValue: "Back to sign in" })}</Link>
+        <Link to="/login">
+          {t("backToLogin", { defaultValue: "Back to sign in" })}
+        </Link>
       </div>
     );
   }
@@ -295,7 +344,9 @@ export function ResetPasswordPage() {
         )}
         {error && <p role="alert">{error}</p>}
         <Button type="submit" variant="primary" disabled={saving}>
-          {t("settings:resetPasswordConfirm", { defaultValue: "Set new password" })}
+          {t("settings:resetPasswordConfirm", {
+            defaultValue: "Set new password",
+          })}
         </Button>
       </form>
     </div>
@@ -319,80 +370,107 @@ export function LoginPage() {
       );
   }, []);
 
-  if (!methods) {
-    return (
-      <div className={styles.page}>
-        <p>{t("loading", { defaultValue: "Loading…" })}</p>
-      </div>
-    );
-  }
-
-  const oidcLabel = methods.oidcLabel ?? t("oidcDefaultLabel");
+  const oidcLabel = methods?.oidcLabel ?? t("oidcDefaultLabel");
 
   return (
-    <div className={styles.page}>
-      <div className={styles.authBrand}>
-        <Logo size="lg" />
-      </div>
-      <h1>{t("login")}</h1>
+    <div className={loginStyles.screen}>
+      <main className={loginStyles.main}>
+        <header className={loginStyles.brand}>
+          <img
+            className={loginStyles.emblem}
+            src="/brand/login/emblem.png"
+            width="360"
+            height="360"
+            alt=""
+            aria-hidden="true"
+          />
+          <span className={loginStyles.wordmark}>Feylore</span>
+        </header>
+        <h1 className={loginStyles.title}>{t("welcomeBack")}</h1>
+        <p className={loginStyles.subtitle}>{t("signInSubtitle")}</p>
 
-      {authError && (
-        <p role="alert" className={styles.lead}>
-          {authError}
-        </p>
-      )}
+        {authError && (
+          <p role="alert" className={loginStyles.error}>
+            {authError}
+          </p>
+        )}
 
-      {methods.oidc && (
-        <div className={styles.settingsSection}>
-          <Button
-            type="button"
-            variant="primary"
-            onClick={() => {
-              window.location.href = "/api/v1/auth/oidc/login";
-            }}
-          >
-            {t("signInWith", { provider: oidcLabel })}
-          </Button>
-        </div>
-      )}
+        {!methods ? (
+          <p className={loginStyles.loading} role="status">
+            {t("loading")}
+          </p>
+        ) : (
+          <>
+            {methods.internal && !showForgotPassword && (
+              <>
+                <PasswordLoginForm onSuccess={() => navigate("/")} />
+                {methods.passwordReset && (
+                  <button
+                    type="button"
+                    className={loginStyles.forgotPassword}
+                    onClick={() => setShowForgotPassword(true)}
+                  >
+                    {t("forgotPassword")}
+                  </button>
+                )}
+              </>
+            )}
 
-      {methods.internal && !showForgotPassword && (
-        <>
-          <PasswordLoginForm onSuccess={() => navigate("/")} />
-          {methods.passwordReset && (
-            <p className={styles.lead}>
-              <Button
-                type="button"
-                onClick={() => setShowForgotPassword(true)}
-              >
-                {t("forgotPassword", { defaultValue: "Forgot password?" })}
-              </Button>
-            </p>
-          )}
-        </>
-      )}
+            {methods.internal && showForgotPassword && (
+              <ForgotPasswordForm onBack={() => setShowForgotPassword(false)} />
+            )}
 
-      {methods.internal && showForgotPassword && (
-        <ForgotPasswordForm onBack={() => setShowForgotPassword(false)} />
-      )}
+            {methods.oidc && (
+              <>
+                {methods.internal && (
+                  <div className={loginStyles.separator}>
+                    <span>{t("continueWith")}</span>
+                  </div>
+                )}
+                <Button
+                  type="button"
+                  className={loginStyles.provider}
+                  onClick={() => {
+                    window.location.href = "/api/v1/auth/oidc/login";
+                  }}
+                >
+                  {t("continueWithProvider", { provider: oidcLabel })}
+                </Button>
+              </>
+            )}
 
-      {!methods.internal && methods.recovery && (
-        <div className={styles.settingsSection}>
-          {!showRecovery ? (
-            <Button
-              type="button"
-              onClick={() => setShowRecovery(true)}
-            >
-              {t("recoverySignIn")}
-            </Button>
-          ) : (
-            <>
-              <p className={styles.lead}>{t("recoveryHint")}</p>
-              <PasswordLoginForm onSuccess={() => navigate("/")} />
-            </>
-          )}
-        </div>
-      )}
+            {!methods.internal && methods.recovery && (
+              <div className={loginStyles.recovery}>
+                {!showRecovery ? (
+                  <button
+                    type="button"
+                    className={loginStyles.forgotPassword}
+                    onClick={() => setShowRecovery(true)}
+                  >
+                    {t("recoverySignIn")}
+                  </button>
+                ) : (
+                  <>
+                    <p className={loginStyles.subtitle}>{t("recoveryHint")}</p>
+                    <PasswordLoginForm onSuccess={() => navigate("/")} />
+                  </>
+                )}
+              </div>
+            )}
+          </>
+        )}
+      </main>
+      <footer className={loginStyles.footer}>
+        <span>{t("poweredBy")}</span>
+        <a
+          href="https://github.com/feylore-media/feylore"
+          target="_blank"
+          rel="noopener noreferrer"
+          aria-label={t("githubRepository")}
+        >
+          GitHub
+        </a>
+      </footer>
     </div>
   );
 }

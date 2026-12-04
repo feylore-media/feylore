@@ -1,0 +1,344 @@
+.screen {
+  position: relative;
+  isolation: isolate;
+  display: flex;
+  min-height: 100vh;
+  min-height: 100dvh;
+  flex-direction: column;
+  align-items: center;
+  overflow-x: hidden;
+  padding: max(20px, env(safe-area-inset-top)) 24px
+    max(16px, env(safe-area-inset-bottom));
+  background: radial-gradient(
+    ellipse at center,
+    var(--color-surface),
+    var(--color-paper) 78%
+  );
+  color: var(--color-text);
+}
+
+.screen::before,
+.screen::after {
+  position: fixed;
+  z-index: 0;
+  width: min(40vw, 540px);
+  height: min(50vh, 464px);
+  background-repeat: no-repeat;
+  background-size: contain;
+  content: "";
+  opacity: 0.56;
+  pointer-events: none;
+}
+
+.screen::before {
+  top: -3rem;
+  left: -2rem;
+  background-image: url("/brand/login/blossom-upper.png");
+  background-position: top left;
+}
+
+.screen::after {
+  right: -2rem;
+  bottom: -2rem;
+  background-image: url("/brand/login/blossom-lower.png");
+  background-position: bottom right;
+}
+
+.main {
+  position: relative;
+  z-index: 1;
+  width: min(100%, 420px);
+  margin-block: auto;
+  padding-block: 12px;
+}
+
+.brand {
+  display: flex;
+  min-height: 104px;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  margin-bottom: 12px;
+}
+
+.emblem {
+  display: block;
+  width: 108px;
+  height: 108px;
+  flex: 0 0 auto;
+  object-fit: contain;
+}
+
+.wordmark {
+  color: var(--color-text);
+  font-family: var(--font-display);
+  font-size: clamp(2.4rem, 5vw, 3.1rem);
+  font-style: italic;
+  font-weight: 400;
+  letter-spacing: 0.015em;
+  line-height: 1;
+}
+
+.title {
+  margin: 0;
+  color: var(--color-text);
+  font-size: clamp(1.8rem, 3.2vw, 2.2rem);
+  font-weight: 400;
+  line-height: 1.2;
+  text-align: center;
+}
+
+.subtitle {
+  margin: 8px 0 20px;
+  color: var(--color-text-muted);
+  font-family: var(--font-reading);
+  font-size: 1.08rem;
+  line-height: 1.5;
+  text-align: center;
+}
+
+.form {
+  display: grid;
+  width: 100%;
+  max-width: none;
+  gap: 13px;
+}
+
+.form > div {
+  margin: 0;
+}
+
+.form label {
+  display: block;
+  margin-bottom: 5px;
+  color: var(--color-text);
+  font-size: 0.95rem;
+}
+
+.form input {
+  width: 100%;
+  min-height: 48px;
+  padding: 10px 14px;
+  border: 1px solid var(--color-accent-muted);
+  border-radius: 9px;
+  background: var(--color-surface);
+  color: var(--color-text);
+}
+
+.form input::placeholder {
+  color: var(--color-text-muted);
+  opacity: 1;
+}
+
+.form input:focus-visible,
+.passwordToggle:focus-visible,
+.forgotPassword:focus-visible,
+.provider:focus-visible {
+  outline: 2px solid var(--color-accent);
+  outline-offset: 3px;
+}
+
+.passwordField {
+  position: relative;
+}
+
+.passwordField > div {
+  margin: 0;
+}
+
+.passwordField .passwordInput {
+  padding-right: 52px;
+}
+
+.passwordToggle {
+  position: absolute;
+  right: 6px;
+  bottom: 6px;
+  display: inline-flex;
+  width: 40px;
+  height: 36px;
+  align-items: center;
+  justify-content: center;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--color-text-muted);
+  cursor: pointer;
+}
+
+.passwordToggle:hover {
+  color: var(--color-text);
+}
+
+.submit,
+.provider {
+  width: 100%;
+  min-height: 48px;
+  border-radius: 9px;
+  font-size: 1rem;
+}
+
+.screen .submit {
+  border-color: var(--color-accent);
+  background: var(--color-accent);
+  color: var(--color-paper);
+  font-weight: 600;
+}
+
+.screen .submit:hover {
+  opacity: 0.92;
+}
+
+.forgotPassword {
+  display: block;
+  margin: 14px auto 0;
+  padding: 4px 8px;
+  border: 0;
+  background: transparent;
+  color: var(--color-accent);
+  cursor: pointer;
+  font: inherit;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.separator {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  margin: 21px 0 13px;
+  color: var(--color-text-muted);
+  font-family: var(--font-reading);
+  text-align: center;
+}
+
+.separator::before,
+.separator::after {
+  height: 1px;
+  flex: 1;
+  background: var(--color-divider);
+  content: "";
+}
+
+.screen .provider {
+  border-color: var(--color-accent-muted);
+  background: var(--color-surface);
+  color: var(--color-text);
+}
+
+.screen .provider:hover {
+  border-color: var(--color-accent);
+}
+
+.recovery {
+  margin-top: 16px;
+}
+
+.recovery h2 {
+  margin-bottom: 14px;
+  font-size: 1.4rem;
+  font-weight: 400;
+  text-align: center;
+}
+
+.recovery .subtitle {
+  margin-bottom: 14px;
+}
+
+.recoveryActions {
+  display: flex;
+  gap: var(--space-2);
+  flex-wrap: wrap;
+}
+
+.recoveryActions button {
+  min-height: 44px;
+  border-color: var(--color-accent-muted);
+}
+
+.recoveryActions .submit {
+  width: auto;
+  flex: 1;
+}
+
+.loading {
+  margin: 24px 0 0;
+  color: var(--color-text-muted);
+  text-align: center;
+}
+
+.error {
+  margin: 0 0 12px;
+  color: var(--color-danger);
+  text-align: center;
+}
+
+.footer {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  flex-shrink: 0;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  margin-top: 24px;
+  color: var(--color-text-muted);
+  font-family: var(--font-reading);
+  font-size: 0.9rem;
+  text-align: center;
+}
+
+.footer a {
+  color: var(--color-accent);
+  font-family: var(--font-ui);
+  font-weight: 600;
+  text-underline-offset: 3px;
+}
+
+:global([data-theme="light"]) .screen::before,
+:global([data-theme="light"]) .screen::after,
+:global([data-visual-theme="feylore-dev:monochrome"]) .screen::before,
+:global([data-visual-theme="feylore-dev:monochrome"]) .screen::after {
+  display: none;
+}
+
+@media (max-width: 640px) {
+  .screen {
+    padding-inline: 20px;
+  }
+
+  .brand {
+    min-height: 82px;
+    gap: 4px;
+    margin-bottom: 12px;
+  }
+
+  .emblem {
+    width: 82px;
+    height: 82px;
+  }
+
+  .wordmark {
+    font-size: 2.3rem;
+  }
+
+  .subtitle {
+    margin-bottom: 18px;
+    font-size: 1rem;
+  }
+
+  .form {
+    gap: 14px;
+  }
+
+  .screen::before,
+  .screen::after {
+    display: none;
+  }
+
+  .footer {
+    gap: 8px;
+    margin-top: 22px;
+    font-size: 0.85rem;
+  }
+}
