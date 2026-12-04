@@ -122,7 +122,7 @@ Observed validation on Windows, Node 26.12.1, PostgreSQL 16.16 and actual pg-bos
 - Initial integrated run after fixes: **12 passed**, zero failures/skips, 125.66 seconds (`video-fourth.json`).
 - Expanded video acceptance: **24 passed**, zero failures/skips, 192.96 seconds (`video-expanded.json`). It covers all six approved video extensions, multipart Movies and TV, multi-episode files, independent series/season reconciliation, companions and late arrivals, concurrent duplicates, browser/indexed intake, permission revocation, authorized playback/content and retained sources. Workers are terminated after destination finalization, during the canonical transaction and after publication commit; restart reuses transfer evidence and canonical records.
 - Existing Movies, TV, playback, format and capability regressions: **62 passed across 15 files**, zero failures/skips, 18.04 seconds (`video-modules.json`).
-- Shared storage/group/execution regression results and final checks are recorded after completion below. Reports live outside version control.
+- The subsequent final 24-case video run also passed without failures/skips (`video-final.json`), including multipart runtime and settled independent cleanup assertions. Shared storage/group/execution regressions passed **63 tests across six files**, zero failures/skips (`video-shared-regression.json`). Reports live outside version control.
 
 ```powershell
 pnpm exec vitest run --config vitest.integration.config.ts tests/ingestion-video.test.ts --reporter=default --reporter=json --outputFile=<external-report>
@@ -131,6 +131,24 @@ pnpm exec vitest run --config vitest.integration.config.ts tests/ingestion-group
 ```
 
 Each database-backed command uses a fresh isolated database, with `DATABASE_URL` and `FEYLORE_EXECUTION_TEST_URL` set. Initial failures exposed the old destination allowlist, incorrect new membership-column references and multipart reuse; those were fixed. The initial fault tests also used the wrong barrier identifier/recovery API; corrected tests use real job-run barriers and the existing execution reconciler. No assertions were weakened. These failed intermediate runs are not passing evidence. No full repository suite, benchmark matrix or production media was used.
+
+Migration 0065 passed both fresh initialization and a populated 0064 upgrade using the startup migration-integrity checks. A repeat `pnpm db:migrate` was idempotent: 29 groups, 90 items, 31 representations and 71 files were preserved. Applied migration semantics were not edited.
+
+The implementation, including two additional coordinated multipart interruption tests, was committed as `6429449`. Subsequent dependency/CI changes were preserved. Revalidation on that updated checkout uses Vitest 4.1.12, Zod 4.6.7, Drizzle 0.45.4, pg-boss 10.4.2 and music-metadata 11.16.0 with the same Node/PostgreSQL platform:
+
+- **26 Movie/TV real-worker tests passed**, zero failures/skips, 220.37 seconds (`video-updated.json`). The additional cases terminate workers inside coordinated Movie/TV multipart publication, verify that no partial canonical publication is visible, then restart and recover every ordered member.
+- **45 selected unit tests across ten files passed**, zero failures/skips, 2.54 seconds (`video-unit-updated.json`), using the CI unit configuration for movie naming, TV numbering/order, playback, format eligibility and capability contracts.
+- Application and ingestion-script typechecks, scoped ingestion/video/playback ESLint and repeat startup migration-integrity checking passed. The migration-journal check passes with the existing warning that `0013_shelf_icon_ids.sql` is outside the journal; that unrelated file was not changed.
+- **80 shared/API/playback tests across eleven files passed**, zero failures/skips, 539.11 seconds (`video-updated-regression.json`), on another fresh isolated PostgreSQL database with real workers. This reruns the six shared group/archive/storage/state/fencing suites plus Movie, TV, shared playback API, Music playback and audiobook progress regressions. The displayed ownership-loss, collision, disk-exhaustion and rejected-registration diagnostics are expected fault injections in passing tests.
+
+Updated CI-configured commands:
+
+```powershell
+pnpm exec vitest run --config vitest.integration.config.ts tests/ingestion-groups.test.ts tests/ingestion-transport.test.ts tests/ingestion-audio-artwork.test.ts tests/ingestion-transfer-recovery.test.ts tests/ingestion-state.test.ts tests/job-execution.test.ts tests/movies-api.test.ts tests/tv-api.test.ts tests/playback-api.test.ts tests/music-playback.test.ts tests/audiobooks-playback-progress.test.ts --reporter=dot --reporter=json --outputFile=<external-report>
+pnpm exec vitest run --config vitest.unit.config.ts tests/movies-ingest.test.ts tests/tv-import-heuristics.test.ts tests/tv-episode-order.test.ts tests/playback-shared.test.ts tests/playback-reducer.test.ts tests/playback-progress-flush.test.ts tests/playback-engine.test.ts tests/playback-visibility.test.ts tests/ingestion-formats.test.ts tests/ingestion-capabilities.test.ts --reporter=dot --reporter=json --outputFile=<external-report>
+```
+
+All three updated reports pass the repository's no-skipped-tests checker. No full-suite or release validation is claimed. Movie/TV pipeline adoption and its targeted acceptance are complete for this milestone; the limitations below remain explicit.
 
 ## Unfinished adoption and limitations
 
