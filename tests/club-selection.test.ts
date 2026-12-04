@@ -1,7 +1,25 @@
 import { describe, expect, it } from "vitest";
-import { instantRunoff, simplePoll } from "../src/shared/club-selection.js";
+import {
+  createSelectionRoundSchema,
+  instantRunoff,
+  simplePoll,
+  updateSelectionRoundSchema,
+} from "../src/shared/club-selection.js";
 
 describe("Club elections", () => {
+  it("defaults create configuration but keeps omitted patch fields omitted", () => {
+    const created = createSelectionRoundSchema.parse({ title: "October read" });
+    expect(created.configuration).toEqual({
+      tieBehavior: "moderator",
+      resultVisibility: "after_completion",
+      excludePreviouslyRead: false,
+    });
+
+    expect(
+      updateSelectionRoundSchema.parse({ title: "November read" }),
+    ).toEqual({ title: "November read" });
+  });
+
   it("transfers ranked ballots and records counts and exhausted ballots", () => {
     const result = instantRunoff(
       ["a", "b", "c"],

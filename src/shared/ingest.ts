@@ -101,10 +101,10 @@ export const updateIngestRootSchema = createIngestRootSchema
   .omit({ storageLocationId: true })
   .partial();
 
-export const createLibrarySchema = z.object({
+const libraryFieldsSchema = z.object({
   name: z.string().min(1),
   description: z.string().optional(),
-  contentType: z.enum(["book", "audiobook", "music", "movies", "tv"]).default("book"),
+  contentType: z.enum(["book", "audiobook", "music", "movies", "tv"]),
   enabled: z.boolean().optional(),
   storageLocationId: z.string().uuid().optional(),
   organizationPolicy: z
@@ -126,7 +126,13 @@ export const createLibrarySchema = z.object({
   supportedFormats: z.array(z.string()).optional(),
 });
 
-export const updateLibrarySchema = createLibrarySchema.partial();
+export const createLibrarySchema = libraryFieldsSchema.extend({
+  contentType: z
+    .enum(["book", "audiobook", "music", "movies", "tv"])
+    .default("book"),
+});
+
+export const updateLibrarySchema = libraryFieldsSchema.partial();
 
 export function isIngestProcessing(item: {
   status: IngestPipelineStatus;

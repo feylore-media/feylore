@@ -285,6 +285,22 @@ export function createBundledCapabilities(): CapabilityRegistry {
       };
     },
   });
+  const namingInputSchema = z.object({
+    pathTemplate: z.string(),
+    titleTemplate: z.string(),
+    metadata: z.record(z.string(), z.unknown()),
+    moduleId: z.enum([
+      "books",
+      "comics",
+      "audiobooks",
+      "music",
+      "movies",
+      "tv",
+    ]),
+    extension: z.string(),
+    renameFiles: z.boolean(),
+    originalFilename: z.string(),
+  });
   const naming: Capability = {
     descriptor: {
       ...descriptor,
@@ -306,26 +322,11 @@ export function createBundledCapabilities(): CapabilityRegistry {
         "companion",
       ],
     },
-    input: z.object({
-      pathTemplate: z.string(),
-      titleTemplate: z.string(),
-      metadata: z.record(z.unknown()),
-      moduleId: z.enum([
-        "books",
-        "comics",
-        "audiobooks",
-        "music",
-        "movies",
-        "tv",
-      ]),
-      extension: z.string(),
-      renameFiles: z.boolean(),
-      originalFilename: z.string(),
-    }),
+    input: namingInputSchema,
     output: z.object({ relativePath: z.string().min(1) }),
     configuration: emptyConfig,
     async execute(input) {
-      const parsed = naming.input.parse(input);
+      const parsed = namingInputSchema.parse(input);
       return { relativePath: buildDestinationRelativePath(parsed) };
     },
   };

@@ -65,7 +65,7 @@ export const achievementDefineSchema = z.object({
   /** Optional Solar icon identifier, rendered by the presentation layer. */
   icon: z.string().max(ACHIEVEMENT_ICON_MAX).nullish(),
   /** Optional presentation metadata owned by the definition (colors, badges). */
-  presentation: z.record(z.unknown()).nullish(),
+  presentation: z.record(z.string(), z.unknown()).nullish(),
   source: achievementSourceSchema,
 });
 
@@ -77,7 +77,7 @@ export const achievementDefinitionUpdateSchema = z.object({
     .nullable()
     .optional(),
   icon: z.string().max(ACHIEVEMENT_ICON_MAX).nullable().optional(),
-  presentation: z.record(z.unknown()).nullable().optional(),
+  presentation: z.record(z.string(), z.unknown()).nullable().optional(),
 });
 
 export const achievementReasonSchema = z.object({
@@ -97,7 +97,7 @@ export const achievementGrantSnapshotSchema = z.object({
     name: z.string(),
     description: z.string().nullable().optional(),
     icon: z.string().nullable().optional(),
-    presentation: z.record(z.unknown()).nullable().optional(),
+    presentation: z.record(z.string(), z.unknown()).nullable().optional(),
   }),
   source: z.object({
     type: z.string(),

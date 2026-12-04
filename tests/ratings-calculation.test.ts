@@ -6,6 +6,8 @@ import {
   ratingStep,
   roundRating,
   DEFAUL_RATING_SYSTEM_SETTINGS,
+  ratingSystemSettingsSchema,
+  updateRatingSettingsSchema,
 } from "../src/shared/ratings.js";
 import type { RatingSystemSettings } from "../src/shared/ratings.js";
 
@@ -50,15 +52,36 @@ describe("roundRating", () => {
 
 describe("ratingScaleOptions", () => {
   it("returns half-star options when allowed", () => {
-    expect(ratingScaleOptions(settings({ scale: 5, allowHalfStars: true }))).toEqual(
-      [1, 1.5, 2, 2.5, 3, 3.5, 4, 4.5, 5],
-    );
+    expect(
+      ratingScaleOptions(settings({ scale: 5, allowHalfStars: true })),
+    ).toEqual([1, 1.5, 2, 2.5, 3, 3.5, 4, 4.5, 5]);
   });
 
   it("returns whole options for a 10-star scale", () => {
     expect(
       ratingScaleOptions(settings({ scale: 10, allowHalfStars: true })),
     ).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9, 10]);
+  });
+});
+
+describe("rating settings schemas", () => {
+  it("applies nested defaults while keeping omitted patch fields absent", () => {
+    const settings = ratingSystemSettingsSchema.parse({});
+    expect(settings.calculation).toEqual(
+      DEFAUL_RATING_SYSTEM_SETTINGS.calculation,
+    );
+    expect(settings.externalPosting).toEqual(
+      DEFAUL_RATING_SYSTEM_SETTINGS.externalPosting,
+    );
+    expect(updateRatingSettingsSchema.parse({ mode: "simple" })).toEqual({
+      mode: "simple",
+    });
+  });
+
+  it("applies defaults when an optional nested setting is explicitly supplied", () => {
+    expect(
+      updateRatingSettingsSchema.parse({ calculation: {} }).calculation,
+    ).toEqual(DEFAUL_RATING_SYSTEM_SETTINGS.calculation);
   });
 });
 

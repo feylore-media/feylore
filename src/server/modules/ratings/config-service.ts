@@ -6,6 +6,7 @@ import { ValidationError } from "../../../shared/errors.js";
 import {
   RATING_SYSTEM_SETTINGS_KEY,
   ratingSystemSettingsSchema,
+  updateRatingSettingsSchema,
   type BookRatingScope,
   type GenreRatingDefinition,
   type RatingDimension,
@@ -36,7 +37,9 @@ export type GenreDefinitionToggleInput = {
   inheritanceMode?: "inherit" | "custom";
 };
 
-function toDimension(row: typeof schema.bookRatingDimensions.$inferSelect): RatingDimension {
+function toDimension(
+  row: typeof schema.bookRatingDimensions.$inferSelect,
+): RatingDimension {
   return {
     id: row.id,
     key: row.key,
@@ -64,7 +67,7 @@ export class RatingConfigService {
 
   async patchSettings(input: unknown): Promise<RatingSystemSettings> {
     const current = await this.getSettings();
-    const patch = ratingSystemSettingsSchema.partial().parse(input);
+    const patch = updateRatingSettingsSchema.parse(input);
     const merged = {
       ...current,
       ...patch,
@@ -110,7 +113,9 @@ export class RatingConfigService {
     return rows.map(toDimension);
   }
 
-  async upsertCoreDimension(input: CoreDimensionInput): Promise<RatingDimension> {
+  async upsertCoreDimension(
+    input: CoreDimensionInput,
+  ): Promise<RatingDimension> {
     await this.assertDimensionKeyAvailable("core", input.key, input.id);
     const values = {
       key: input.key,
@@ -205,7 +210,8 @@ export class RatingConfigService {
     }
     result.sort(
       (a, b) =>
-        a.displayOrder - b.displayOrder || a.genreName.localeCompare(b.genreName),
+        a.displayOrder - b.displayOrder ||
+        a.genreName.localeCompare(b.genreName),
     );
     return result;
   }
@@ -226,9 +232,11 @@ export class RatingConfigService {
       eq(schema.bookRatingGenreDefinitions.mediaType, mediaType),
     );
     if (input.displayOrder !== undefined) {
-      const existing = await this.db.query.bookRatingGenreDefinitions.findFirst({
-        where: definitionWhere,
-      });
+      const existing = await this.db.query.bookRatingGenreDefinitions.findFirst(
+        {
+          where: definitionWhere,
+        },
+      );
       if (existing) {
         await this.db
           .update(schema.bookRatingGenreDefinitions)
@@ -280,12 +288,14 @@ export class RatingConfigService {
   async upsertGenreDimension(
     input: GenreDimensionInput,
   ): Promise<RatingDimension> {
-    const definition = await this.db.query.bookRatingGenreDefinitions.findFirst({
-      where: and(
-        eq(schema.bookRatingGenreDefinitions.genreTermId, input.genreTermId),
-        eq(schema.bookRatingGenreDefinitions.mediaType, "books"),
-      ),
-    });
+    const definition = await this.db.query.bookRatingGenreDefinitions.findFirst(
+      {
+        where: and(
+          eq(schema.bookRatingGenreDefinitions.genreTermId, input.genreTermId),
+          eq(schema.bookRatingGenreDefinitions.mediaType, "books"),
+        ),
+      },
+    );
     if (!definition) {
       throw new ValidationError("Genre rating definition not found");
     }
@@ -348,7 +358,12 @@ export class RatingConfigService {
         eq(schema.bookRatingDimensions.scope, scope),
         eq(schema.bookRatingDimensions.key, key),
         ...(scope === "genre" && genreDefinitionId
-          ? [eq(schema.bookRatingDimensions.genreDefinitionId, genreDefinitionId)]
+          ? [
+              eq(
+                schema.bookRatingDimensions.genreDefinitionId,
+                genreDefinitionId,
+              ),
+            ]
           : []),
       ),
     });

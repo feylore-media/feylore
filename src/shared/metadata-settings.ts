@@ -1,9 +1,6 @@
 import { z } from "zod";
 import { CANONICAL_FIELD_IDS } from "./metadata-fields.js";
-import {
-  MEDIA_MODULE_IDS,
-  type MediaModuleId,
-} from "./media-modules.js";
+import { MEDIA_MODULE_IDS, type MediaModuleId } from "./media-modules.js";
 
 export {
   createCustomFieldSchema,
@@ -23,7 +20,9 @@ export type MetadataPersistence = (typeof METADATA_PERSISTENCE_VALUES)[number];
 
 export const metadataPersistenceSchema = z.enum(METADATA_PERSISTENCE_VALUES);
 
-export function isMetadataPersistence(value: unknown): value is MetadataPersistence {
+export function isMetadataPersistence(
+  value: unknown,
+): value is MetadataPersistence {
   return (
     typeof value === "string" &&
     (METADATA_PERSISTENCE_VALUES as readonly string[]).includes(value)
@@ -41,11 +40,18 @@ export const updateMetadataPersistenceSchema = z.object({
   persistence: metadataPersistenceSchema,
 });
 
-export const metadataMatchingRulesSchema = z.object({
-  preferIsbnMatching: z.boolean().default(true),
-  fillMissingFromLowerPriority: z.boolean().default(true),
-  preferExactEditionMatch: z.boolean().default(true),
+const metadataMatchingRuleFieldsSchema = z.object({
+  preferIsbnMatching: z.boolean(),
+  fillMissingFromLowerPriority: z.boolean(),
+  preferExactEditionMatch: z.boolean(),
 });
+
+export const metadataMatchingRulesSchema =
+  metadataMatchingRuleFieldsSchema.extend({
+    preferIsbnMatching: z.boolean().default(true),
+    fillMissingFromLowerPriority: z.boolean().default(true),
+    preferExactEditionMatch: z.boolean().default(true),
+  });
 
 export type MetadataMatchingRules = z.infer<typeof metadataMatchingRulesSchema>;
 
@@ -58,15 +64,16 @@ export const updateFieldPrioritiesSchema = z.object({
   ),
 });
 
-export const updateMatchingRulesSchema = metadataMatchingRulesSchema.partial();
+export const updateMatchingRulesSchema =
+  metadataMatchingRuleFieldsSchema.partial();
 
 export const providerConfigPatchSchema = z.object({
   enabled: z.boolean().optional(),
-  config: z.record(z.unknown()).optional(),
+  config: z.record(z.string(), z.unknown()).optional(),
 });
 
 export const providerConfigTestSchema = z.object({
-  config: z.record(z.unknown()).optional(),
+  config: z.record(z.string(), z.unknown()).optional(),
 });
 
 export type SourceAvailabilityStatus =
@@ -76,4 +83,5 @@ export type SourceAvailabilityStatus =
   | "not_implemented"
   | "connection_error";
 
-export type ConnectionStatus = "connected" | "disconnected" | "unknown" | "error";
+export type ConnectionStatus =
+  "connected" | "disconnected" | "unknown" | "error";

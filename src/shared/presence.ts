@@ -17,7 +17,7 @@ export const presenceMetadataSchema = z
   .object({
     progressPercent: z.number().min(0).max(100).optional(),
     chapterTitle: z.string().max(300).optional(),
-    locator: z.record(z.unknown()).optional(),
+    locator: z.record(z.string(), z.unknown()).optional(),
     remainingSeconds: z.number().min(0).optional(),
     episodeWorkId: z.string().min(1).optional(),
   })
@@ -92,7 +92,10 @@ export type PresenceView = z.infer<typeof presenceViewSchema>;
 
 export const presencePolicySchema = z.object({
   enabled: z.boolean(),
-  readingRecencyHours: z.number().min(1).max(24 * 30),
+  readingRecencyHours: z
+    .number()
+    .min(1)
+    .max(24 * 30),
   playbackDisconnectMinutes: z.number().min(1).max(60),
   pausedPlaybackGraceMinutes: z.number().min(1).max(120),
 });
@@ -124,4 +127,5 @@ export const DEFAULT_PRESENCE_PREFERENCES: PresencePreferences = {
   playerEnabled: true,
 };
 
-export const presencePreferencesUpdateSchema = presencePreferencesSchema.partial();
+export const presencePreferencesUpdateSchema =
+  presencePreferencesSchema.partial();

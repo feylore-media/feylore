@@ -26,21 +26,27 @@ export const clubSelectionDefaultsSchema = z.object({
   votingDays: z.number().int().min(1).max(90).default(7),
   nominationLimit: z.number().int().min(1).max(100).default(2),
   method: selectionMethodSchema.default("simple_poll"),
-  configuration: selectionConfigurationSchema.default({}),
+  configuration: selectionConfigurationSchema.prefault({}),
 });
 export type ClubSelectionDefaults = z.infer<typeof clubSelectionDefaultsSchema>;
-export const selectionRoundFieldsSchema = z.object({
+const selectionRoundPatchFieldsSchema = z.object({
   title: z.string().trim().min(1).max(300),
-  method: selectionMethodSchema.default("simple_poll"),
+  method: selectionMethodSchema,
   nominationStartsAt: z.string().datetime().nullable().optional(),
   nominationEndsAt: z.string().datetime().nullable().optional(),
   votingStartsAt: z.string().datetime().nullable().optional(),
   votingEndsAt: z.string().datetime().nullable().optional(),
   nextReadStartsAt: z.string().datetime().nullable().optional(),
-  nominationLimit: z.number().int().min(1).max(100).default(2),
-  configuration: selectionConfigurationSchema.default({}),
+  nominationLimit: z.number().int().min(1).max(100),
+  configuration: selectionConfigurationSchema,
 });
-export const updateSelectionRoundSchema = selectionRoundFieldsSchema
+export const selectionRoundFieldsSchema =
+  selectionRoundPatchFieldsSchema.extend({
+    method: selectionMethodSchema.default("simple_poll"),
+    nominationLimit: z.number().int().min(1).max(100).default(2),
+    configuration: selectionConfigurationSchema.prefault({}),
+  });
+export const updateSelectionRoundSchema = selectionRoundPatchFieldsSchema
   .partial()
   .refine(
     (value) => Object.keys(value).length > 0,

@@ -9,7 +9,7 @@ import {
   updateVocabularyTermSchema,
   VOCABULARY_KINDS,
   createVocabularyTermSchema,
-  metadataFormattingSettingsSchema,
+  updateMetadataFormattingSettingsSchema,
   GENRE_MEDIA_TYPES,
 } from "../../shared/metadata-formatting.js";
 import {
@@ -57,7 +57,7 @@ export async function registerFormattingRoutes(
   app.patch("/api/v1/metadata/formatting/settings", async (request) => {
     const user = requireAuth(request);
     ctx.authz.require(user, PERMISSIONS.METADATA_FORMATTING_WRITE);
-    const body = metadataFormattingSettingsSchema.partial().parse(request.body);
+    const body = updateMetadataFormattingSettingsSchema.parse(request.body);
     const settings = await ctx.metadataFormatting.updateSettings(body);
     return { data: settings };
   });
@@ -127,36 +127,54 @@ export async function registerFormattingRoutes(
       .enum(["open", "resolved", "ignored"])
       .default("open")
       .parse(query.status ?? "open");
-    const suggestions = await ctx.metadataFormatting.listSuggestions(kind, status);
+    const suggestions = await ctx.metadataFormatting.listSuggestions(
+      kind,
+      status,
+    );
     return { data: suggestions };
   });
 
-  app.get("/api/v1/metadata/formatting/suggestions/similar", async (request) => {
-    const user = requireAuth(request);
-    ctx.authz.require(user, PERMISSIONS.METADATA_FORMATTING_READ);
-    const query = request.query as { kind?: string; value?: string };
-    const kind = parseKind(query.kind);
-    const value = query.value?.trim() ?? "";
-    const similar = await ctx.metadataFormatting.findSimilarTerms(kind, value);
-    return { data: similar };
-  });
+  app.get(
+    "/api/v1/metadata/formatting/suggestions/similar",
+    async (request) => {
+      const user = requireAuth(request);
+      ctx.authz.require(user, PERMISSIONS.METADATA_FORMATTING_READ);
+      const query = request.query as { kind?: string; value?: string };
+      const kind = parseKind(query.kind);
+      const value = query.value?.trim() ?? "";
+      const similar = await ctx.metadataFormatting.findSimilarTerms(
+        kind,
+        value,
+      );
+      return { data: similar };
+    },
+  );
 
-  app.post("/api/v1/metadata/formatting/suggestions/:id/resolve", async (request) => {
-    const user = requireAuth(request);
-    ctx.authz.require(user, PERMISSIONS.METADATA_FORMATTING_WRITE);
-    const { id } = z.object({ id: z.string().uuid() }).parse(request.params);
-    const body = resolveSuggestionSchema.parse(request.body);
-    await ctx.metadataFormatting.resolveSuggestion(id, body.action, body.termId);
-    return { data: { ok: true } };
-  });
+  app.post(
+    "/api/v1/metadata/formatting/suggestions/:id/resolve",
+    async (request) => {
+      const user = requireAuth(request);
+      ctx.authz.require(user, PERMISSIONS.METADATA_FORMATTING_WRITE);
+      const { id } = z.object({ id: z.string().uuid() }).parse(request.params);
+      const body = resolveSuggestionSchema.parse(request.body);
+      await ctx.metadataFormatting.resolveSuggestion(
+        id,
+        body.action,
+        body.termId,
+      );
+      return { data: { ok: true } };
+    },
+  );
 
   app.get("/api/v1/metadata/formatting/custom-fields", async (request) => {
     const user = requireAuth(request);
     ctx.authz.require(user, PERMISSIONS.METADATA_FORMATTING_READ);
-    const scope = parseCustomFieldScope(request.query as {
-      mediaModule?: string;
-      entityType?: string;
-    });
+    const scope = parseCustomFieldScope(
+      request.query as {
+        mediaModule?: string;
+        entityType?: string;
+      },
+    );
     const fields = await ctx.customFields.listByScope(
       scope.mediaModule,
       scope.entityType,
@@ -164,56 +182,71 @@ export async function registerFormattingRoutes(
     return { data: fields };
   });
 
-  app.post("/api/v1/metadata/formatting/custom-fields", async (request, reply) => {
-    const user = requireAuth(request);
-    ctx.authz.require(user, PERMISSIONS.METADATA_FORMATTING_WRITE);
-    const body = createCustomFieldSchema.parse(request.body);
-    const id = await ctx.customFields.create(body);
-    reply.status(201);
-    return { data: { id } };
-  });
+  app.post(
+    "/api/v1/metadata/formatting/custom-fields",
+    async (request, reply) => {
+      const user = requireAuth(request);
+      ctx.authz.require(user, PERMISSIONS.METADATA_FORMATTING_WRITE);
+      const body = createCustomFieldSchema.parse(request.body);
+      const id = await ctx.customFields.create(body);
+      reply.status(201);
+      return { data: { id } };
+    },
+  );
 
-  app.patch("/api/v1/metadata/formatting/custom-fields/:id", async (request) => {
-    const user = requireAuth(request);
-    ctx.authz.require(user, PERMISSIONS.METADATA_FORMATTING_WRITE);
-    const { id } = z.object({ id: z.string().uuid() }).parse(request.params);
-    const existing = await ctx.customFields.getById(id);
-    if (!existing) throw new NotFoundError("Custom field not found");
-    const body = updateCustomFieldSchema.parse(request.body);
-    await ctx.customFields.update(id, body);
-    return { data: { ok: true } };
-  });
+  app.patch(
+    "/api/v1/metadata/formatting/custom-fields/:id",
+    async (request) => {
+      const user = requireAuth(request);
+      ctx.authz.require(user, PERMISSIONS.METADATA_FORMATTING_WRITE);
+      const { id } = z.object({ id: z.string().uuid() }).parse(request.params);
+      const existing = await ctx.customFields.getById(id);
+      if (!existing) throw new NotFoundError("Custom field not found");
+      const body = updateCustomFieldSchema.parse(request.body);
+      await ctx.customFields.update(id, body);
+      return { data: { ok: true } };
+    },
+  );
 
-  app.delete("/api/v1/metadata/formatting/custom-fields/:id", async (request) => {
-    const user = requireAuth(request);
-    ctx.authz.require(user, PERMISSIONS.METADATA_FORMATTING_WRITE);
-    const { id } = z.object({ id: z.string().uuid() }).parse(request.params);
-    const existing = await ctx.customFields.getById(id);
-    if (!existing) throw new NotFoundError("Custom field not found");
-    await ctx.customFields.delete(id);
-    return { data: { ok: true } };
-  });
+  app.delete(
+    "/api/v1/metadata/formatting/custom-fields/:id",
+    async (request) => {
+      const user = requireAuth(request);
+      ctx.authz.require(user, PERMISSIONS.METADATA_FORMATTING_WRITE);
+      const { id } = z.object({ id: z.string().uuid() }).parse(request.params);
+      const existing = await ctx.customFields.getById(id);
+      if (!existing) throw new NotFoundError("Custom field not found");
+      await ctx.customFields.delete(id);
+      return { data: { ok: true } };
+    },
+  );
 
-  app.put("/api/v1/metadata/formatting/custom-fields/reorder", async (request) => {
-    const user = requireAuth(request);
-    ctx.authz.require(user, PERMISSIONS.METADATA_FORMATTING_WRITE);
-    const body = reorderCustomFieldsSchema.parse(request.body);
-    await ctx.customFields.reorder(
-      body.mediaModule,
-      body.entityType,
-      body.orderedIds,
-    );
-    return { data: { ok: true } };
-  });
+  app.put(
+    "/api/v1/metadata/formatting/custom-fields/reorder",
+    async (request) => {
+      const user = requireAuth(request);
+      ctx.authz.require(user, PERMISSIONS.METADATA_FORMATTING_WRITE);
+      const body = reorderCustomFieldsSchema.parse(request.body);
+      await ctx.customFields.reorder(
+        body.mediaModule,
+        body.entityType,
+        body.orderedIds,
+      );
+      return { data: { ok: true } };
+    },
+  );
 
-  app.get("/api/v1/metadata/formatting/custom-fields/modules", async (request) => {
-    const user = requireAuth(request);
-    ctx.authz.require(user, PERMISSIONS.METADATA_FORMATTING_READ);
-    const enabledModules = await ctx.systemSettings.getEnabledModules();
-    return {
-      data: {
-        modules: [CUSTOM_FIELD_GLOBAL_MODULE, ...enabledModules],
-      },
-    };
-  });
+  app.get(
+    "/api/v1/metadata/formatting/custom-fields/modules",
+    async (request) => {
+      const user = requireAuth(request);
+      ctx.authz.require(user, PERMISSIONS.METADATA_FORMATTING_READ);
+      const enabledModules = await ctx.systemSettings.getEnabledModules();
+      return {
+        data: {
+          modules: [CUSTOM_FIELD_GLOBAL_MODULE, ...enabledModules],
+        },
+      };
+    },
+  );
 }

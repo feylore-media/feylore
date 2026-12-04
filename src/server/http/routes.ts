@@ -415,7 +415,9 @@ export async function registerRoutes(app: FastifyInstance, ctx: AppContext) {
         name: z.string(),
         description: z.string().optional(),
         intendedDomain: z.string().optional(),
-        contentType: z.enum(["book", "audiobook", "music", "movies", "tv"]).optional(),
+        contentType: z
+          .enum(["book", "audiobook", "music", "movies", "tv"])
+          .optional(),
         enabled: z.boolean().optional(),
         storageLocationId: z.string().uuid().optional(),
         organizationPolicy: z
@@ -2345,7 +2347,12 @@ export async function registerRoutes(app: FastifyInstance, ctx: AppContext) {
     const user = requireAuth(request);
     ctx.authz.require(user, PERMISSIONS.MOVIES_WRITE);
     const body = movieImportSchema.parse(request.body);
-    const ingestItemIds = await ctx.ingest.importIndexedVideo(user.id, body.targetLibraryId, "movies", body.fileIds);
+    const ingestItemIds = await ctx.ingest.importIndexedVideo(
+      user.id,
+      body.targetLibraryId,
+      "movies",
+      body.fileIds,
+    );
     reply.status(202);
     return { data: { ingestItemIds } };
   });
@@ -2864,13 +2871,28 @@ export async function registerRoutes(app: FastifyInstance, ctx: AppContext) {
     return reply.send(stream);
   });
 
-  function toJobState(job: NonNullable<Awaited<ReturnType<typeof ctx.jobs.getJob>>>) {
+  function toJobState(
+    job: NonNullable<Awaited<ReturnType<typeof ctx.jobs.getJob>>>,
+  ) {
     return {
-      id: job.id, type: job.type, taskKey: job.taskKey, status: job.status, attempts: job.attempts,
-      executionId: job.executionId, attemptCount: job.attemptCount, correlationId: job.correlationId,
-      outcome: job.outcome, resource: job.resource, priority: job.priority,
-      cancelRequestedAt: job.cancelRequestedAt, progress: job.progress, error: job.error,
-      logExcerpt: job.logExcerpt, createdAt: job.createdAt, completedAt: job.completedAt, updatedAt: job.updatedAt,
+      id: job.id,
+      type: job.type,
+      taskKey: job.taskKey,
+      status: job.status,
+      attempts: job.attempts,
+      executionId: job.executionId,
+      attemptCount: job.attemptCount,
+      correlationId: job.correlationId,
+      outcome: job.outcome,
+      resource: job.resource,
+      priority: job.priority,
+      cancelRequestedAt: job.cancelRequestedAt,
+      progress: job.progress,
+      error: job.error,
+      logExcerpt: job.logExcerpt,
+      createdAt: job.createdAt,
+      completedAt: job.completedAt,
+      updatedAt: job.updatedAt,
     };
   }
 
@@ -2925,11 +2947,12 @@ export async function registerRoutes(app: FastifyInstance, ctx: AppContext) {
     const body = z
       .object({
         type: z.string(),
-        payload: z.record(z.unknown()).optional(),
+        payload: z.record(z.string(), z.unknown()).optional(),
       })
       .parse(request.body);
     const definition = ctx.jobs.execution.registry.find(body.type);
-    if (!definition?.manualPermission) throw new ValidationError("Task is unavailable for manual dispatch");
+    if (!definition?.manualPermission)
+      throw new ValidationError("Task is unavailable for manual dispatch");
     ctx.authz.require(user, definition.manualPermission);
     const id = await ctx.jobs.enqueue(body.type, body.payload ?? {});
     reply.status(202);
@@ -3366,7 +3389,7 @@ export async function registerRoutes(app: FastifyInstance, ctx: AppContext) {
     const body = z
       .object({
         name: z.string().min(1).optional(),
-        settingsJson: z.record(z.unknown()).optional(),
+        settingsJson: z.record(z.string(), z.unknown()).optional(),
       })
       .parse(request.body);
     const device = await ctx.devices.update(id, user.id, body);
@@ -3378,7 +3401,7 @@ export async function registerRoutes(app: FastifyInstance, ctx: AppContext) {
     ctx.authz.require(user, PERMISSIONS.DEVICES_MANAGE);
     const { id } = request.params as { id: string };
     const body = z
-      .object({ stateJson: z.record(z.unknown()) })
+      .object({ stateJson: z.record(z.string(), z.unknown()) })
       .parse(request.body);
     const device = await ctx.devices.updateState(id, user.id, body.stateJson);
     return { data: ctx.devices.toPublic(device) };

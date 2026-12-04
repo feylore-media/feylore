@@ -18,7 +18,8 @@ export const SUGGESTION_RESOLVE_ACTIONS = [
   "assign_existing_term",
   "ignore",
 ] as const;
-export type SuggestionResolveAction = (typeof SUGGESTION_RESOLVE_ACTIONS)[number];
+export type SuggestionResolveAction =
+  (typeof SUGGESTION_RESOLVE_ACTIONS)[number];
 
 export const LANGUAGE_REPRESENTATIONS = ["simple", "locale"] as const;
 export type LanguageRepresentation = (typeof LANGUAGE_REPRESENTATIONS)[number];
@@ -36,13 +37,21 @@ export const GENRE_MEDIA_TYPES = [
 ] as const;
 export type GenreMediaType = (typeof GENRE_MEDIA_TYPES)[number];
 
-export const metadataFormattingSettingsSchema = z.object({
-  languageRepresentation: z.enum(LANGUAGE_REPRESENTATIONS).default("simple"),
+const metadataFormattingSettingsFieldsSchema = z.object({
+  languageRepresentation: z.enum(LANGUAGE_REPRESENTATIONS),
 });
+
+export const metadataFormattingSettingsSchema =
+  metadataFormattingSettingsFieldsSchema.extend({
+    languageRepresentation: z.enum(LANGUAGE_REPRESENTATIONS).default("simple"),
+  });
 
 export type MetadataFormattingSettings = z.infer<
   typeof metadataFormattingSettingsSchema
 >;
+
+export const updateMetadataFormattingSettingsSchema =
+  metadataFormattingSettingsFieldsSchema.partial();
 
 export const createVocabularyTermSchema = z.object({
   kind: z.enum(VOCABULARY_KINDS),
@@ -159,7 +168,9 @@ const LANGUAGE_NAME_ALIASES: Record<string, string> = {
   spanish: "es",
 };
 
-export function parseLanguageInput(raw: string | undefined): CanonicalLanguage | undefined {
+export function parseLanguageInput(
+  raw: string | undefined,
+): CanonicalLanguage | undefined {
   if (!raw) return undefined;
   const trimmed = collapseWhitespace(raw);
   if (!trimmed) return undefined;

@@ -1,16 +1,71 @@
 import { z } from "zod";
 
 export const GOAL_METRICS = [
-  { id: "works", label: "Works", unit: "works", applicableDomains: ["books", "audiobooks", "movies", "tv", "podcasts", "music", "global"] },
+  {
+    id: "works",
+    label: "Works",
+    unit: "works",
+    applicableDomains: [
+      "books",
+      "audiobooks",
+      "movies",
+      "tv",
+      "podcasts",
+      "music",
+      "global",
+    ],
+  },
   { id: "items", label: "Items", unit: "items", applicableDomains: ["global"] },
   { id: "pages", label: "Pages", unit: "pages", applicableDomains: ["books"] },
-  { id: "listening_time", label: "Listening time", unit: "minutes", applicableDomains: ["audiobooks", "podcasts", "music"] },
-  { id: "minutes", label: "Minutes", unit: "minutes", applicableDomains: ["audiobooks", "podcasts", "global"] },
-  { id: "hours", label: "Hours", unit: "hours", applicableDomains: ["audiobooks", "movies", "tv", "podcasts", "music", "global"] },
-  { id: "episodes", label: "Episodes", unit: "episodes", applicableDomains: ["tv", "podcasts"] },
-  { id: "albums", label: "Albums", unit: "albums", applicableDomains: ["music"] },
-  { id: "tracks", label: "Tracks", unit: "tracks", applicableDomains: ["music"] },
-  { id: "movies", label: "Movies", unit: "movies", applicableDomains: ["movies"] },
+  {
+    id: "listening_time",
+    label: "Listening time",
+    unit: "minutes",
+    applicableDomains: ["audiobooks", "podcasts", "music"],
+  },
+  {
+    id: "minutes",
+    label: "Minutes",
+    unit: "minutes",
+    applicableDomains: ["audiobooks", "podcasts", "global"],
+  },
+  {
+    id: "hours",
+    label: "Hours",
+    unit: "hours",
+    applicableDomains: [
+      "audiobooks",
+      "movies",
+      "tv",
+      "podcasts",
+      "music",
+      "global",
+    ],
+  },
+  {
+    id: "episodes",
+    label: "Episodes",
+    unit: "episodes",
+    applicableDomains: ["tv", "podcasts"],
+  },
+  {
+    id: "albums",
+    label: "Albums",
+    unit: "albums",
+    applicableDomains: ["music"],
+  },
+  {
+    id: "tracks",
+    label: "Tracks",
+    unit: "tracks",
+    applicableDomains: ["music"],
+  },
+  {
+    id: "movies",
+    label: "Movies",
+    unit: "movies",
+    applicableDomains: ["movies"],
+  },
 ] as const;
 
 export type GoalMetricId = (typeof GOAL_METRICS)[number]["id"];
@@ -18,12 +73,7 @@ export type GoalMetricId = (typeof GOAL_METRICS)[number]["id"];
 export type GoalMetric = (typeof GOAL_METRICS)[number];
 
 export type GoalMetricField =
-  | "pages"
-  | "minutes"
-  | "hours"
-  | "episodes"
-  | "tracks"
-  | "listening_time";
+  "pages" | "minutes" | "hours" | "episodes" | "tracks" | "listening_time";
 
 export type GoalDimensionField =
   | "creator"
@@ -39,18 +89,110 @@ export type GoalAggregation =
   | { kind: "count_distinct"; field: GoalDimensionField };
 
 export type GoalRuleExpression =
-  | { type: "group"; operator: "and" | "or"; children: readonly GoalRuleExpression[] }
+  | {
+      type: "group";
+      operator: "and" | "or";
+      children: readonly GoalRuleExpression[];
+    }
   | { type: "predicate"; field: string; operator: string; value?: unknown };
 
 export const GOAL_RULE_FIELDS = [
-  { id: "mediaType", label: "Media type", domains: ["global", "books", "audiobooks", "movies", "tv", "podcasts", "music"], operators: ["eq", "in"] },
-  { id: "genre", label: "Genre", domains: ["global", "books", "audiobooks", "movies", "tv", "podcasts", "music"], operators: ["eq", "contains", "in"] },
-  { id: "creator", label: "Creator", domains: ["global", "books", "audiobooks", "movies", "tv", "podcasts", "music"], operators: ["eq", "contains"] },
-  { id: "shelf", label: "Shelf", domains: ["global", "books", "audiobooks", "movies", "tv", "podcasts", "music"], operators: ["eq", "in"] },
-  { id: "runtimeMinutes", label: "Runtime", domains: ["movies", "tv"], operators: ["gt", "gte", "lt", "lte"] },
-  { id: "publicationYear", label: "Publication year", domains: ["global", "books", "audiobooks", "movies", "tv", "podcasts", "music"], operators: ["eq", "gt", "gte", "lt", "lte"] },
-  { id: "owned", label: "Owned", domains: ["global", "books", "audiobooks", "movies", "tv", "podcasts", "music"], operators: ["eq"] },
-  { id: "finished", label: "Finished", domains: ["global", "books", "audiobooks", "movies", "tv", "podcasts"], operators: ["eq"] },
+  {
+    id: "mediaType",
+    label: "Media type",
+    domains: [
+      "global",
+      "books",
+      "audiobooks",
+      "movies",
+      "tv",
+      "podcasts",
+      "music",
+    ],
+    operators: ["eq", "in"],
+  },
+  {
+    id: "genre",
+    label: "Genre",
+    domains: [
+      "global",
+      "books",
+      "audiobooks",
+      "movies",
+      "tv",
+      "podcasts",
+      "music",
+    ],
+    operators: ["eq", "contains", "in"],
+  },
+  {
+    id: "creator",
+    label: "Creator",
+    domains: [
+      "global",
+      "books",
+      "audiobooks",
+      "movies",
+      "tv",
+      "podcasts",
+      "music",
+    ],
+    operators: ["eq", "contains"],
+  },
+  {
+    id: "shelf",
+    label: "Shelf",
+    domains: [
+      "global",
+      "books",
+      "audiobooks",
+      "movies",
+      "tv",
+      "podcasts",
+      "music",
+    ],
+    operators: ["eq", "in"],
+  },
+  {
+    id: "runtimeMinutes",
+    label: "Runtime",
+    domains: ["movies", "tv"],
+    operators: ["gt", "gte", "lt", "lte"],
+  },
+  {
+    id: "publicationYear",
+    label: "Publication year",
+    domains: [
+      "global",
+      "books",
+      "audiobooks",
+      "movies",
+      "tv",
+      "podcasts",
+      "music",
+    ],
+    operators: ["eq", "gt", "gte", "lt", "lte"],
+  },
+  {
+    id: "owned",
+    label: "Owned",
+    domains: [
+      "global",
+      "books",
+      "audiobooks",
+      "movies",
+      "tv",
+      "podcasts",
+      "music",
+    ],
+    operators: ["eq"],
+  },
+  {
+    id: "finished",
+    label: "Finished",
+    domains: ["global", "books", "audiobooks", "movies", "tv", "podcasts"],
+    operators: ["eq"],
+  },
 ] as const;
 
 export type GoalRuleFieldId = (typeof GOAL_RULE_FIELDS)[number]["id"];
@@ -71,7 +213,9 @@ export function evaluateGoalRule(
   expression: GoalRuleExpression,
 ): boolean {
   if (expression.type === "group") {
-    const results = expression.children.map((child) => evaluateGoalRule(subject, child));
+    const results = expression.children.map((child) =>
+      evaluateGoalRule(subject, child),
+    );
     return expression.operator === "and"
       ? results.every(Boolean)
       : results.some(Boolean);
@@ -179,13 +323,17 @@ export type GoalVisibility = (typeof GOAL_VISIBILITY_VALUES)[number];
 export type GoalActivity = "finish" | "consume" | "progress";
 export type GoalActivityBasis = "completed" | "consumed";
 
-const goalGroupExpressionSchema: z.ZodType<Extract<GoalRuleExpression, { type: "group" }>> = z.object({
+const goalGroupExpressionSchema: z.ZodType<
+  Extract<GoalRuleExpression, { type: "group" }>
+> = z.object({
   type: z.literal("group"),
   operator: z.enum(["and", "or"]),
   children: z.array(z.lazy(() => goalRuleExpressionSchema)),
 });
 
-const goalPredicateExpressionSchema: z.ZodType<Extract<GoalRuleExpression, { type: "predicate" }>> = z.object({
+const goalPredicateExpressionSchema: z.ZodType<
+  Extract<GoalRuleExpression, { type: "predicate" }>
+> = z.object({
   type: z.literal("predicate"),
   field: z.string().min(1),
   operator: z.string().min(1),
@@ -197,7 +345,9 @@ export const goalRuleExpressionSchema: z.ZodType<GoalRuleExpression> = z.union([
   goalPredicateExpressionSchema,
 ]) as z.ZodType<GoalRuleExpression>;
 
-export const goalMetricSchema = z.enum(GOAL_METRICS.map((metric) => metric.id) as [string, ...string[]]);
+export const goalMetricSchema = z.enum(
+  GOAL_METRICS.map((metric) => metric.id) as [string, ...string[]],
+);
 export const goalActivitySchema = z.enum(["finish", "consume", "progress"]);
 export const goalActivityBasisSchema = z.enum(["completed", "consumed"]);
 export const goalVisibilitySchema = z.enum(GOAL_VISIBILITY_VALUES);
@@ -209,27 +359,42 @@ export const goalAggregationSchema: z.ZodType<GoalAggregation> = z.union([
   }),
   z.object({
     kind: z.literal("count_distinct"),
-    field: z.enum(["creator", "country", "creator_country", "releaseYear", "release_year", "series"]),
+    field: z.enum([
+      "creator",
+      "country",
+      "creator_country",
+      "releaseYear",
+      "release_year",
+      "series",
+    ]),
   }),
 ]);
 
-export const goalCreateSchema = z.object({
+const goalFieldsSchema = z.object({
   title: z.string().min(1).max(200),
   description: z.string().max(2000).nullable().optional(),
   icon: z.string().max(80).optional(),
-  visibility: goalVisibilitySchema.default("private"),
+  visibility: goalVisibilitySchema,
   metric: goalMetricSchema,
-  aggregation: goalAggregationSchema.default({ kind: "count" }),
+  aggregation: goalAggregationSchema,
   target: z.number().int().positive(),
-  activity: goalActivitySchema.default("finish"),
-  basis: goalActivityBasisSchema.default("completed"),
+  activity: goalActivitySchema,
+  basis: goalActivityBasisSchema,
   startsAt: z.string().datetime().optional(),
   endsAt: z.string().datetime().optional(),
-  domains: z.array(z.string()).default([]),
+  domains: z.array(z.string()),
   rule: goalRuleExpressionSchema.optional(),
 });
 
-export const goalUpdateSchema = goalCreateSchema.partial();
+export const goalCreateSchema = goalFieldsSchema.extend({
+  visibility: goalVisibilitySchema.default("private"),
+  aggregation: goalAggregationSchema.default({ kind: "count" }),
+  activity: goalActivitySchema.default("finish"),
+  basis: goalActivityBasisSchema.default("completed"),
+  domains: z.array(z.string()).default([]),
+});
+
+export const goalUpdateSchema = goalFieldsSchema.partial();
 
 export type GoalRecord = {
   id: string;

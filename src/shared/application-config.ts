@@ -4,10 +4,14 @@ import { themePreferenceSchema, themeIdentitySchema } from "./settings.js";
 export const applicationLocaleSchema = z.enum(["en", "en-GB", "fr", "de"]);
 export type ApplicationLocale = z.infer<typeof applicationLocaleSchema>;
 
-export const applicationGeneralSchema = z.object({
+const applicationGeneralFieldsSchema = z.object({
   displayName: z.string().min(1).max(100),
   defaultLocale: applicationLocaleSchema,
   defaultTheme: themePreferenceSchema,
+  defaultThemeId: themeIdentitySchema,
+});
+
+export const applicationGeneralSchema = applicationGeneralFieldsSchema.extend({
   defaultThemeId: themeIdentitySchema.default("feylore:default"),
 });
 
@@ -61,7 +65,7 @@ export const DEFAULT_APPLICATION_CONFIG: ApplicationConfig = {
   profiles: DEFAULT_APPLICATION_PROFILES,
 };
 
-export const applicationGeneralUpdateSchema = applicationGeneralSchema
+export const applicationGeneralUpdateSchema = applicationGeneralFieldsSchema
   .partial()
   .refine((value) => Object.keys(value).length > 0, {
     message: "At least one field is required",

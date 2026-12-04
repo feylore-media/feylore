@@ -150,7 +150,7 @@ export const bingoBoardInputSchema = z
     victoryLines: z.number().int().min(1).max(12).nullable().optional(),
     squares: z.array(bingoSquareInputSchema).min(9).max(25),
     styleKey: z.string().min(1).max(80).default("default"),
-    presentation: z.record(z.unknown()).nullable().optional(),
+    presentation: z.record(z.string(), z.unknown()).nullable().optional(),
   })
   .superRefine((value, ctx) => {
     const total = value.size * value.size;
@@ -460,7 +460,7 @@ export const questGraphInputSchema = z
     nodes: z.array(questNodeInputSchema).min(2).max(QUEST_NODES_MAX),
     edges: z.array(questEdgeInputSchema).max(QUEST_EDGES_MAX),
     styleKey: z.string().min(1).max(80).default("default"),
-    presentation: z.record(z.unknown()).nullable().optional(),
+    presentation: z.record(z.string(), z.unknown()).nullable().optional(),
   })
   .superRefine((value, ctx) => {
     const keys = value.nodes.map((node) => node.key);
@@ -624,8 +624,7 @@ export const questGraphInputSchema = z
         if (!isOptionalSide && !canReachFinish.has(node.key)) {
           ctx.addIssue({
             code: z.ZodIssueCode.custom,
-            message:
-              "Required quest nodes must be able to reach Finish",
+            message: "Required quest nodes must be able to reach Finish",
             path: ["nodes"],
           });
           return;
@@ -639,7 +638,8 @@ export const questGraphInputSchema = z
         if (ins.length === 0 || outs.length === 0) {
           ctx.addIssue({
             code: z.ZodIssueCode.custom,
-            message: "Junction nodes must connect an incoming and outgoing path",
+            message:
+              "Junction nodes must connect an incoming and outgoing path",
             path: ["nodes"],
           });
           return;
@@ -682,7 +682,8 @@ export interface QuestGraph {
   edges: QuestEdge[];
 }
 
-export type QuestNodeState = "locked" | "available" | "progressing" | "completed";
+export type QuestNodeState =
+  "locked" | "available" | "progressing" | "completed";
 
 export interface QuestNodeView extends QuestNode {
   progress: GoalProgress | null;
@@ -758,7 +759,7 @@ export function evaluateQuestOutcome(input: {
       if (node.kind === "junction" || node.kind === "finish") {
         done = met;
       } else {
-        done = met && (input.objectiveCompleted[node.key] === true);
+        done = met && input.objectiveCompleted[node.key] === true;
       }
       if (
         prerequisitesMet.get(node.key) !== met ||
@@ -790,7 +791,9 @@ export function evaluateQuestOutcome(input: {
     return { key: node.key, prerequisitesMet: met, completed: done, state };
   });
   const finishKeys = new Set(
-    input.nodes.filter((node) => node.kind === "finish").map((node) => node.key),
+    input.nodes
+      .filter((node) => node.kind === "finish")
+      .map((node) => node.key),
   );
   const won = nodes.some((node) => finishKeys.has(node.key) && node.completed);
   return { nodes, won };
@@ -1170,8 +1173,7 @@ export const CHALLENGE_INVITE_STATES = [
   "accepted",
   "declined",
 ] as const;
-export type ChallengeInviteState =
-  (typeof CHALLENGE_INVITE_STATES)[number];
+export type ChallengeInviteState = (typeof CHALLENGE_INVITE_STATES)[number];
 
 export const challengeInviteStateSchema = z.enum(CHALLENGE_INVITE_STATES);
 

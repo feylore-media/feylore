@@ -52,38 +52,68 @@ export function roundRating(value: number, step: number): number {
   return Math.round(value / step) * step;
 }
 
-export const ratingSystemSettingsSchema = z.object({
-  mode: z.enum(RATING_MODES).default("advanced"),
-  scale: z.union([z.literal(5), z.literal(10)]).default(DEFAULT_RATING_SCALE),
-  supportedScales: z.array(z.union([z.literal(5), z.literal(10)])).default([5]),
-  allowHalfStars: z.boolean().default(true),
-  calculation: z
-    .object({
-      useCore: z.boolean().default(true),
-      useGenre: z.boolean().default(true),
-      useTrajectory: z.boolean().default(false),
-      coreWeight: z.number().min(0).default(1),
-      genreWeight: z.number().min(0).default(1),
-      trajectoryWeight: z.number().min(0).default(0),
-      missingValueMode: z.enum(["ignore", "neutral"]).default("ignore"),
-      rounding: z.enum(["nearest", "floor", "ceil", "none"]).default("nearest"),
-    })
-    .default({}),
-  externalPosting: z
-    .object({
-      providers: z
-        .array(
-          z.object({
-            key: z.string().min(1),
-            enabled: z.boolean().default(false),
-            label: z.string(),
-            description: z.string().default(""),
-          }),
-        )
-        .default([]),
-    })
-    .default({}),
+const ratingCalculationFieldsSchema = z.object({
+  useCore: z.boolean(),
+  useGenre: z.boolean(),
+  useTrajectory: z.boolean(),
+  coreWeight: z.number().min(0),
+  genreWeight: z.number().min(0),
+  trajectoryWeight: z.number().min(0),
+  missingValueMode: z.enum(["ignore", "neutral"]),
+  rounding: z.enum(["nearest", "floor", "ceil", "none"]),
 });
+
+const ratingCalculationSchema = ratingCalculationFieldsSchema.extend({
+  useCore: z.boolean().default(true),
+  useGenre: z.boolean().default(true),
+  useTrajectory: z.boolean().default(false),
+  coreWeight: z.number().min(0).default(1),
+  genreWeight: z.number().min(0).default(1),
+  trajectoryWeight: z.number().min(0).default(0),
+  missingValueMode: z.enum(["ignore", "neutral"]).default("ignore"),
+  rounding: z.enum(["nearest", "floor", "ceil", "none"]).default("nearest"),
+});
+
+const ratingExternalProviderFieldsSchema = z.object({
+  key: z.string().min(1),
+  enabled: z.boolean(),
+  label: z.string(),
+  description: z.string(),
+});
+
+const ratingExternalProviderSchema = ratingExternalProviderFieldsSchema.extend({
+  enabled: z.boolean().default(false),
+  description: z.string().default(""),
+});
+
+const ratingExternalPostingFieldsSchema = z.object({
+  providers: z.array(ratingExternalProviderSchema),
+});
+
+const ratingExternalPostingSchema = ratingExternalPostingFieldsSchema.extend({
+  providers: z.array(ratingExternalProviderSchema).default([]),
+});
+
+const ratingSystemSettingsFieldsSchema = z.object({
+  mode: z.enum(RATING_MODES),
+  scale: z.union([z.literal(5), z.literal(10)]),
+  supportedScales: z.array(z.union([z.literal(5), z.literal(10)])),
+  allowHalfStars: z.boolean(),
+  calculation: ratingCalculationSchema,
+  externalPosting: ratingExternalPostingSchema,
+});
+
+export const ratingSystemSettingsSchema =
+  ratingSystemSettingsFieldsSchema.extend({
+    mode: z.enum(RATING_MODES).default("advanced"),
+    scale: z.union([z.literal(5), z.literal(10)]).default(DEFAULT_RATING_SCALE),
+    supportedScales: z
+      .array(z.union([z.literal(5), z.literal(10)]))
+      .default([5]),
+    allowHalfStars: z.boolean().default(true),
+    calculation: ratingCalculationSchema.prefault({}),
+    externalPosting: ratingExternalPostingSchema.prefault({}),
+  });
 
 export type RatingSystemSettings = z.infer<typeof ratingSystemSettingsSchema>;
 
@@ -178,7 +208,14 @@ export const ratingValueSchema = z.number().min(1).max(10);
 
 // --- Admin config mutation payloads ---
 
-export const updateRatingSettingsSchema = ratingSystemSettingsSchema.partial();
+export const updateRatingSettingsSchema = z.object({
+  mode: z.enum(RATING_MODES).optional(),
+  scale: z.union([z.literal(5), z.literal(10)]).optional(),
+  supportedScales: z.array(z.union([z.literal(5), z.literal(10)])).optional(),
+  allowHalfStars: z.boolean().optional(),
+  calculation: ratingCalculationSchema.optional(),
+  externalPosting: ratingExternalPostingSchema.optional(),
+});
 
 export const upsertCoreDimensionSchema = z.object({
   id: z.string().uuid().optional(),

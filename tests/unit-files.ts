@@ -52,6 +52,7 @@ export const unitTestFiles = [
   "tests/podcasts-feed-sync.test.ts",
   "tests/processing-templates.test.ts",
   "tests/ratings-calculation.test.ts",
+  "tests/ratings-draft.test.ts",
   "tests/stats-aggregate.test.ts",
   "tests/stats-range.test.ts",
   "tests/task-key.test.ts",
@@ -60,5 +61,6 @@ export const unitTestFiles = [
   "tests/tv-import-heuristics.test.ts",
   "tests/unit.test.ts",
   "tests/user-identity.test.ts",
+  "tests/zod-v4-patch-schemas.test.ts",
   "tests/username.test.ts",
 ] as const;

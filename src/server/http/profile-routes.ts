@@ -42,7 +42,7 @@ export function registerProfileRoutes(app: FastifyInstance, ctx: AppContext) {
         bio: profileBioSchema,
         profileVisibility: profileVisibilitySchema.optional(),
         avatarFileId: z.string().uuid().nullable().optional(),
-        profileJson: z.record(z.unknown()).optional(),
+        profileJson: z.record(z.string(), z.unknown()).optional(),
       })
       .parse(request.body);
 
@@ -63,9 +63,7 @@ export function registerProfileRoutes(app: FastifyInstance, ctx: AppContext) {
 
   app.patch("/api/v1/auth/me/username", async (request) => {
     const user = requireAuth(request);
-    const body = z
-      .object({ username: usernameSchema })
-      .parse(request.body);
+    const body = z.object({ username: usernameSchema }).parse(request.body);
 
     const updated = await ctx.profiles.changeUsername(user.id, body.username);
     if (!updated) throw new UnauthorizedError("User not found");

@@ -141,7 +141,7 @@ export const obsessionReorderSchema = z.object({
 });
 
 export const profileArtifactConfigSchema = z
-  .record(z.unknown())
+  .record(z.string(), z.unknown())
   .refine((value) => {
     try {
       return JSON.stringify(value).length <= PROFILE_ARTIFACT_CONFIG_MAX_BYTES;

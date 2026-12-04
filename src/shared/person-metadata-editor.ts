@@ -98,9 +98,15 @@ export const updatePersonIdentitySchema = z.object({
   alternateNames: z.array(z.string().trim().max(500)).optional(),
   bio: z.string().max(20000).nullish(),
   pronouns: z.string().trim().max(100).nullish(),
-  personalUrl: z.union([z.string().trim().url().max(2048), z.literal("")]).optional(),
-  birthDate: z.union([z.string().regex(/^\d{4}-\d{2}-\d{2}$/), z.literal("")]).optional(),
-  deathDate: z.union([z.string().regex(/^\d{4}-\d{2}-\d{2}$/), z.literal("")]).optional(),
+  personalUrl: z
+    .union([z.string().trim().url().max(2048), z.literal("")])
+    .optional(),
+  birthDate: z
+    .union([z.string().regex(/^\d{4}-\d{2}-\d{2}$/), z.literal("")])
+    .optional(),
+  deathDate: z
+    .union([z.string().regex(/^\d{4}-\d{2}-\d{2}$/), z.literal("")])
+    .optional(),
   birthPlace: z.string().trim().max(500).nullish(),
   deathPlace: z.string().trim().max(500).nullish(),
 });
@@ -118,6 +124,6 @@ export const peopleDuplicateCandidateSchema = z.object({
   id: z.string(),
   name: z.string(),
   entityType: z.enum(["person", "group", "organization"]),
-  creditCounts: z.record(z.number()),
+  creditCounts: z.record(z.string(), z.number()),
   score: z.number(),
 });

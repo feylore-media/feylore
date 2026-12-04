@@ -142,6 +142,35 @@ describe("rating draft persistence", () => {
     );
   });
 
+  it("preserves optional dynamic rating maps", () => {
+    expect(bookReviewDraftSchema.parse({})).toEqual({});
+    expect(
+      bookReviewDraftSchema.parse({
+        coreValues: { enjoyment: 4 },
+        genreValues: { fantasy: { atmosphere: 5 } },
+      }),
+    ).toMatchObject({
+      coreValues: { enjoyment: 4 },
+      genreValues: { fantasy: { atmosphere: 5 } },
+    });
+  });
+
+  it("applies nested settings defaults when omitted", () => {
+    expect(ratingSystemSettingsSchema.parse({})).toMatchObject({
+      calculation: {
+        useCore: true,
+        useGenre: true,
+        useTrajectory: false,
+        coreWeight: 1,
+        genreWeight: 1,
+        trajectoryWeight: 0,
+        missingValueMode: "ignore",
+        rounding: "nearest",
+      },
+      externalPosting: { providers: [] },
+    });
+  });
+
   it("marks an existing post stale when its rating changes through a saved draft", async () => {
     const service = fixture();
     await service.saveDraft(context, { finalRating: 4 });

@@ -1,8 +1,9 @@
 import nodemailer from "nodemailer";
+import type { Transporter } from "nodemailer";
 import type { SmtpConfig } from "../../config.js";
 
 export class MailService {
-  private readonly transporter: nodemailer.Transporter | null;
+  private readonly transporter: Transporter | null;
 
   constructor(private readonly smtp?: SmtpConfig) {
     this.transporter = smtp

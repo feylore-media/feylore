@@ -19,10 +19,7 @@ export { readingProgressUpdateSchema as progressUpdateSchema } from "./reading-p
 export const BOOK_IMPORT_FILE_LIMIT = 10;
 
 export const bookImportSchema = z.object({
-  fileIds: z
-    .array(z.string().uuid())
-    .min(1)
-    .max(BOOK_IMPORT_FILE_LIMIT),
+  fileIds: z.array(z.string().uuid()).min(1).max(BOOK_IMPORT_FILE_LIMIT),
 });
 
 export const BOOK_SORT_FIELDS = [
@@ -90,7 +87,7 @@ export const fieldOverrideSchema = z.object({
 });
 
 export const updateBookMetadataFieldsSchema = z.object({
-  fields: z.record(z.unknown()),
+  fields: z.record(z.string(), z.unknown()),
 });
 
 export const ratingUpdateSchema = z.object({

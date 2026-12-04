@@ -105,7 +105,7 @@ export const createLiveTvPlaylistSchema = z.object({
   sourceKind: z.enum(LIVE_TV_SOURCE_KINDS),
   sourceUrl: z.string().url().optional(),
   epgUrl: z.string().url().optional(),
-  sourceConfig: z.record(z.unknown()).optional(),
+  sourceConfig: z.record(z.string(), z.unknown()).optional(),
 });
 
 export const updateLiveTvPlaylistSchema = createLiveTvPlaylistSchema.partial();
