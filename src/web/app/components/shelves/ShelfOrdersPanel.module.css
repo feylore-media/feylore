@@ -1,0 +1,268 @@
+.panel {
+  margin-top: var(--space-8);
+  padding-top: var(--space-5);
+  border-top: 1px solid var(--color-divider);
+}
+
+.heading,
+.editorHeader {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-4);
+}
+
+.heading h2,
+.editorHeader h3 {
+  margin: 0;
+}
+
+.heading p,
+.editorHeader span,
+.muted {
+  color: var(--color-ink-muted);
+}
+
+.heading p {
+  margin: var(--space-1) 0 0;
+}
+
+.createForm {
+  display: flex;
+  align-items: end;
+  gap: var(--space-3);
+  max-width: 42rem;
+  margin: var(--space-4) 0;
+}
+
+.createForm label,
+.editorContent > label,
+.entry > label,
+.entryMeta label {
+  display: grid;
+  gap: var(--space-1);
+}
+
+.orderList {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  list-style: none;
+  margin: var(--space-4) 0;
+  padding: 0;
+}
+
+.orderButton,
+.orderActive {
+  display: grid;
+  gap: var(--space-1);
+  min-width: 12rem;
+  padding: var(--space-3);
+  color: var(--color-ink);
+  text-align: left;
+  background: var(--color-surface);
+  border: 1px solid var(--color-divider);
+  border-radius: var(--radius-sm);
+  cursor: pointer;
+}
+
+.orderActive {
+  border-color: var(--color-accent);
+  color: var(--color-accent);
+}
+
+.orderButton small,
+.orderActive small {
+  color: var(--color-ink-muted);
+}
+
+.editor {
+  margin-top: var(--space-5);
+}
+
+.editorHeader {
+  margin-bottom: var(--space-3);
+}
+
+.modes {
+  display: flex;
+  gap: var(--space-1);
+  overflow-x: auto;
+  border-bottom: 1px solid var(--color-divider);
+}
+
+.mode,
+.modeActive {
+  padding: var(--space-2) var(--space-3);
+  color: var(--color-ink-muted);
+  background: transparent;
+  border: 0;
+  border-bottom: 2px solid transparent;
+  cursor: pointer;
+}
+
+.modeActive {
+  color: var(--color-accent);
+  border-bottom-color: var(--color-accent);
+}
+
+.entries,
+.editorContent {
+  display: grid;
+  gap: var(--space-4);
+  margin-top: var(--space-4);
+}
+
+.searchSection {
+  display: grid;
+  gap: var(--space-2);
+}
+
+.searchForm {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: end;
+  gap: var(--space-2);
+}
+
+.searchForm label {
+  grid-column: 1 / -1;
+}
+
+.searchResults {
+  display: grid;
+  gap: var(--space-2);
+  list-style: none;
+  padding: 0;
+  margin: 0;
+}
+
+.searchResults li {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+  padding: var(--space-2) 0;
+  border-bottom: 1px solid var(--color-divider);
+}
+
+.entry {
+  display: grid;
+  gap: var(--space-3);
+  min-width: 0;
+  padding: var(--space-4);
+  border: 1px solid var(--color-divider);
+  border-radius: var(--radius-sm);
+}
+
+.entry legend {
+  padding: 0 var(--space-1);
+  color: var(--color-ink-muted);
+}
+
+.entryMeta {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(7rem, 0.4fr);
+  gap: var(--space-3);
+}
+
+.optional {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.entryActions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+
+.matchState {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  color: var(--color-ink-muted);
+}
+
+.matchState strong {
+  color: var(--color-accent);
+}
+
+.textarea {
+  width: 100%;
+  min-height: 15rem;
+  padding: var(--space-3);
+  color: var(--color-ink);
+  background: var(--color-surface);
+  border: 1px solid var(--color-divider);
+  border-radius: var(--radius-sm);
+  font: inherit;
+  resize: vertical;
+}
+
+.yaml {
+  min-height: 24rem;
+  font-family: var(--font-mono);
+  font-size: 0.875rem;
+}
+
+.previewList {
+  display: grid;
+  gap: var(--space-2);
+  list-style: none;
+  padding: 0;
+}
+
+.previewList li {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  padding-bottom: var(--space-2);
+  border-bottom: 1px solid var(--color-divider);
+}
+
+.previewList strong {
+  color: var(--color-accent);
+}
+
+.previewList small {
+  color: var(--color-ink-muted);
+}
+
+.error {
+  color: var(--color-danger);
+}
+
+.notice {
+  color: var(--color-success, var(--color-accent));
+}
+
+@media (max-width: 40rem) {
+  .heading,
+  .editorHeader {
+    align-items: flex-start;
+    flex-direction: column;
+  }
+
+  .createForm {
+    align-items: stretch;
+    flex-direction: column;
+  }
+
+  .searchForm {
+    grid-template-columns: 1fr;
+  }
+
+  .searchForm label {
+    grid-column: auto;
+  }
+
+  .orderList li,
+  .orderButton,
+  .orderActive {
+    width: 100%;
+  }
+}

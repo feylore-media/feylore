@@ -33,6 +33,22 @@ export async function api<T>(
   return json as T;
 }
 
+export async function apiText(path: string): Promise<string> {
+  const res = await fetch(`${API_BASE}${path}`, { credentials: "include" });
+  const text = await res.text();
+  if (!res.ok) {
+    let message = text || "Request failed";
+    try {
+      const body = JSON.parse(text) as { error?: { message?: string } };
+      message = body.error?.message ?? message;
+    } catch {
+      // The response may be plain text rather than a JSON error.
+    }
+    throw new Error(message);
+  }
+  return text;
+}
+
 export interface User {
   id: string;
   email: string;

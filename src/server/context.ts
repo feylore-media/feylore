@@ -35,6 +35,7 @@ import { JobService } from "./modules/jobs/service.js";
 import { PostgresSearchIndex } from "./modules/search/index.js";
 import { ShelfService } from "./modules/shelves/service.js";
 import { ClubService } from "./modules/clubs/service.js";
+import { OrderService } from "./modules/orders/service.js";
 import { ClubDiscussionService } from "./modules/clubs/discussion.js";
 import { ClubWorksService } from "./modules/clubs/works.js";
 import { ClubScheduleService } from "./modules/clubs/schedules.js";
@@ -141,6 +142,7 @@ export interface AppContext {
   jobs: JobService;
   search: PostgresSearchIndex;
   shelves: ShelfService;
+  orders: OrderService;
   goals: GoalService;
   challenges: ChallengeService;
   achievements: AchievementService;
@@ -413,6 +415,13 @@ export function createContext(config: AppConfig, db: Database): AppContext {
     new ChallengeCompletedSource(),
   );
   const clubs = new ClubService(db);
+  const orders = new OrderService(
+    db,
+    shelves,
+    clubs,
+    search,
+    libraryMembership,
+  );
   challenges.setClubService(clubs);
   const clubDiscussion = new ClubDiscussionService(db, clubs, userState, tv);
   clubDiscussion.setDomainEvents(domainEvents);
@@ -438,6 +447,7 @@ export function createContext(config: AppConfig, db: Database): AppContext {
     clubs,
     clubWorks,
     clubDiscussion,
+    orders,
   );
   const clubCheckIns = new ClubCheckInService(db, clubs, clubSchedules);
   const clubPollDiscovery = new ClubPollDiscoveryService(db);
@@ -602,6 +612,7 @@ export function createContext(config: AppConfig, db: Database): AppContext {
     jobs,
     search,
     shelves,
+    orders,
     goals,
     challenges,
     achievements,

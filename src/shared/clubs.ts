@@ -181,6 +181,8 @@ export interface ClubWork extends ClubWorkSummary {
 export interface ClubSchedule {
   id: string;
   clubId: string;
+  mediaOrderId: string | null;
+  mediaOrderRevisionNumber: number | null;
   clubWorkId: string | null;
   clubReadId?: string | null;
   title: string;
@@ -208,6 +210,8 @@ export interface ClubSchedule {
 export interface ClubScheduleOccurrence {
   id: string;
   scheduleId: string | null;
+  mediaOrderEntryId: string | null;
+  mediaOrderRevisionNumber: number | null;
   clubReadId?: string | null;
   clubId: string;
   workSubjectType: WorkSubjectType | null;
@@ -533,6 +537,8 @@ export const updateClubWorkSchema = z
   });
 
 export const createClubScheduleSchema = z.object({
+  mediaOrderId: z.string().uuid().nullable().optional(),
+  mediaOrderRevisionNumber: z.number().int().min(1).optional(),
   clubReadId: z.string().uuid().nullable().optional(),
   clubWorkId: z.string().uuid().nullable().optional(),
   title: z.string().min(1).max(300),
@@ -557,7 +563,25 @@ export const createClubScheduleSchema = z.object({
     .default("at_scheduled_time"),
   hoursBefore: z.number().int().min(1).max(168).optional(),
   autoCreateTopic: z.boolean().default(true),
-});
+})
+  .refine(
+    (data) =>
+      !data.mediaOrderRevisionNumber ||
+      data.mediaOrderId !== undefined && data.mediaOrderId !== null,
+    {
+      message: "An Order is required when pinning a revision",
+      path: ["mediaOrderRevisionNumber"],
+    },
+  )
+  .refine(
+    (data) =>
+      !data.mediaOrderId ||
+      (!data.clubReadId && !data.clubWorkId && data.eventKind !== "final_discussion"),
+    {
+      message: "An Order schedule cannot also use a Club Read or Work",
+      path: ["mediaOrderId"],
+    },
+  );
 
 export const updateClubScheduleSchema = z
   .object({

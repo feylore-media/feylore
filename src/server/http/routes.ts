@@ -170,6 +170,7 @@ import { registerProcessingRoutes } from "./processing-routes.js";
 import { registerFormattingRoutes } from "./formatting-routes.js";
 import { registerTvRoutes } from "./tv-routes.js";
 import { registerClubsRoutes } from "./clubs-routes.js";
+import { registerOrdersRoutes } from "./orders-routes.js";
 import { registerCalendarRoutes } from "./calendar-routes.js";
 import { registerApplicationConfigRoutes } from "./application-config-routes.js";
 import { registerReadingProgressRoutes } from "./reading-progress-routes.js";
@@ -3860,6 +3861,7 @@ export async function registerRoutes(app: FastifyInstance, ctx: AppContext) {
   await registerFormattingRoutes(app, ctx);
   await registerTvRoutes(app, ctx);
   await registerClubsRoutes(app, ctx);
+  await registerOrdersRoutes(app, ctx);
   await registerCalendarRoutes(app, ctx);
   await registerApplicationConfigRoutes(app, ctx);
   await registerReadingProgressRoutes(app, ctx);

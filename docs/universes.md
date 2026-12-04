@@ -228,6 +228,8 @@ Do not introduce browser automation or unrestricted scraping as a mandatory depe
 
 Implement Orders as an independent capability available to Shelves, Universes and Clubs.
 
+The shared Order foundation is implemented in [orders.md](./orders.md): revisioned portable references, Shelf/Universe access, visual/plain-text/YAML editing, viewer-scoped matching and revision-pinned Club schedule entries. Automatic metadata-generated orders and broader portability merge/replace workflows remain follow-up work.
+
 ### **Order types**
 
 | Type                            | Generation                  |
@@ -932,7 +934,8 @@ Confirmed follow-up gaps:
 - Shelf rule evaluation currently enumerates each user's accessible library memberships and evaluates fields per item; this is not suitable for very large dynamic collections and should be profiled and bounded before adding broad metadata matching.
 - Metadata-backed Shelf rule fields (`title`, `creator`, `genre`, and `collection`) currently resolve only for Books and Movies, even where the field registry advertises other domains.
 - Existing Shelf API tests cover selected scope, membership, sorting, and permission cases, but are concentrated in a PostgreSQL integration suite; no focused tests cover evaluator behavior across all declared media types.
-- No shared Order, Timeline, Universe appearance profile, map/resource model, image finder, or import/export contract exists yet.
+- Shared Orders now provide the reusable sequence capability described in Phase 4. Their remaining work is listed in [orders.md](./orders.md); they do not implement automatic metadata-generated sequences or completion tracking.
+- No shared Timeline, Universe appearance profile, map/resource model or image finder exists yet. Complete Universe-level YAML portability remains separate from portable Order YAML.
 - Existing metadata providers expose some related identity data, but there is no shared cross-domain relationship contract to support the planned franchise matching.
 
 The proposed provider capabilities, revision handling and shared component boundaries still need verification against the actual implementation before their respective phases.

@@ -57,6 +57,20 @@ export const clubMemberRoleEnum = pgEnum("club_member_role", [
   "moderator",
   "member",
 ]);
+export const mediaOrderTypeEnum = pgEnum("media_order_type", [
+  "publication",
+  "release",
+  "chronological",
+  "recommended",
+  "completionist",
+  "custom",
+]);
+export const mediaOrderResolutionEnum = pgEnum("media_order_resolution", [
+  "resolved",
+  "ambiguous",
+  "unresolved",
+  "unavailable",
+]);
 export const clubInviteStatusEnum = pgEnum("club_invite_status", [
   "pending",
   "accepted",
@@ -1228,6 +1242,173 @@ export const clubMembers = pgTable(
   ],
 );
 
+export const mediaOrders = pgTable(
+  "media_orders",
+  {
+    id: uuid("id").primaryKey(),
+    portableId: text("portable_id").notNull(),
+    ownerUserId: uuid("owner_user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    currentRevisionNumber: integer("current_revision_number")
+      .notNull()
+      .default(0),
+    archivedAt: timestamp("archived_at", { withTimezone: true }),
+    createdAt: timestamp("created_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+    updatedAt: timestamp("updated_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+  },
+  (t) => [
+    uniqueIndex("media_orders_portable_id_unique").on(t.portableId),
+    index("media_orders_owner_idx").on(t.ownerUserId, t.archivedAt),
+  ],
+);
+
+export const mediaOrderRevisions = pgTable(
+  "media_order_revisions",
+  {
+    id: uuid("id").primaryKey(),
+    orderId: uuid("order_id")
+      .notNull()
+      .references(() => mediaOrders.id, { onDelete: "cascade" }),
+    revisionNumber: integer("revision_number").notNull(),
+    name: text("name").notNull(),
+    description: text("description"),
+    type: mediaOrderTypeEnum("type").notNull().default("custom"),
+    source: jsonb("source").$type<{ name: string; url?: string } | null>(),
+    continuity: text("continuity"),
+    createdByUserId: uuid("created_by_user_id").references(() => users.id, {
+      onDelete: "set null",
+    }),
+    createdAt: timestamp("created_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+  },
+  (t) => [
+    uniqueIndex("media_order_revision_number_unique").on(
+      t.orderId,
+      t.revisionNumber,
+    ),
+    index("media_order_revisions_order_idx").on(t.orderId, t.revisionNumber),
+  ],
+);
+
+export const mediaOrderEntries = pgTable(
+  "media_order_entries",
+  {
+    id: uuid("id").primaryKey(),
+    orderId: uuid("order_id")
+      .notNull()
+      .references(() => mediaOrders.id, { onDelete: "cascade" }),
+    stableId: text("stable_id").notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+  },
+  (t) => [
+    uniqueIndex("media_order_entry_stable_id_unique").on(t.orderId, t.stableId),
+    index("media_order_entries_order_idx").on(t.orderId),
+  ],
+);
+
+export const mediaOrderRevisionEntries = pgTable(
+  "media_order_revision_entries",
+  {
+    id: uuid("id").primaryKey(),
+    revisionId: uuid("revision_id")
+      .notNull()
+      .references(() => mediaOrderRevisions.id, { onDelete: "cascade" }),
+    orderEntryId: uuid("order_entry_id")
+      .notNull()
+      .references(() => mediaOrderEntries.id, { onDelete: "restrict" }),
+    position: integer("position").notNull(),
+    content: jsonb("content").$type<Record<string, unknown>>().notNull(),
+    resolution: mediaOrderResolutionEnum("resolution")
+      .notNull()
+      .default("unresolved"),
+    resolvedSubjectType: text("resolved_subject_type"),
+    resolvedSubjectId: text("resolved_subject_id"),
+    createdAt: timestamp("created_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+  },
+  (t) => [
+    uniqueIndex("media_order_revision_entry_position_unique").on(
+      t.revisionId,
+      t.position,
+    ),
+    uniqueIndex("media_order_revision_entry_unique").on(
+      t.revisionId,
+      t.orderEntryId,
+    ),
+    index("media_order_revision_entries_entry_idx").on(t.orderEntryId),
+  ],
+);
+
+export const mediaOrderGrants = pgTable(
+  "media_order_grants",
+  {
+    orderId: uuid("order_id")
+      .notNull()
+      .references(() => mediaOrders.id, { onDelete: "cascade" }),
+    userId: uuid("user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    canEdit: boolean("can_edit").notNull().default(true),
+  },
+  (t) => [
+    primaryKey({ columns: [t.orderId, t.userId] }),
+    index("media_order_grants_user_idx").on(t.userId),
+  ],
+);
+
+export const shelfOrders = pgTable(
+  "shelf_orders",
+  {
+    shelfId: uuid("shelf_id")
+      .notNull()
+      .references(() => shelves.id, { onDelete: "cascade" }),
+    orderId: uuid("order_id")
+      .notNull()
+      .references(() => mediaOrders.id, { onDelete: "cascade" }),
+    createdByUserId: uuid("created_by_user_id").references(() => users.id, {
+      onDelete: "set null",
+    }),
+    createdAt: timestamp("created_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+  },
+  (t) => [
+    primaryKey({ columns: [t.shelfId, t.orderId] }),
+    index("shelf_orders_order_idx").on(t.orderId),
+  ],
+);
+
+export const clubOrders = pgTable(
+  "club_orders",
+  {
+    clubId: uuid("club_id")
+      .notNull()
+      .references(() => clubs.id, { onDelete: "cascade" }),
+    orderId: uuid("order_id")
+      .notNull()
+      .references(() => mediaOrders.id, { onDelete: "cascade" }),
+    createdByUserId: uuid("created_by_user_id").references(() => users.id, {
+      onDelete: "set null",
+    }),
+    createdAt: timestamp("created_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+  },
+  (t) => [
+    primaryKey({ columns: [t.clubId, t.orderId] }),
+    index("club_orders_order_idx").on(t.orderId),
+  ],
+);
+
 export const clubInvites = pgTable(
   "club_invites",
   {
@@ -1485,6 +1666,11 @@ export const clubSchedules = pgTable(
   "club_schedules",
   {
     id: uuid("id").primaryKey(),
+    mediaOrderId: uuid("media_order_id").references(
+      () => mediaOrders.id,
+      { onDelete: "restrict" },
+    ),
+    mediaOrderRevisionNumber: integer("media_order_revision_number"),
     clubReadId: uuid("club_read_id").references(() => clubReads.id, {
       onDelete: "restrict",
     }),
@@ -1536,6 +1722,14 @@ export const clubSchedules = pgTable(
   (t) => [
     index("club_schedules_club_status_idx").on(t.clubId, t.status),
     index("club_schedules_read_idx").on(t.clubReadId),
+    index("club_schedules_order_idx").on(
+      t.mediaOrderId,
+      t.mediaOrderRevisionNumber,
+    ),
+    check(
+      "club_schedules_order_revision_pair",
+      sql`(${t.mediaOrderId} IS NULL) = (${t.mediaOrderRevisionNumber} IS NULL)`,
+    ),
   ],
 );
 
@@ -1546,6 +1740,11 @@ export const clubScheduleOccurrences = pgTable(
     scheduleId: uuid("schedule_id").references(() => clubSchedules.id, {
       onDelete: "cascade",
     }),
+    mediaOrderEntryId: uuid("media_order_entry_id").references(
+      () => mediaOrderEntries.id,
+      { onDelete: "restrict" },
+    ),
+    mediaOrderRevisionNumber: integer("media_order_revision_number"),
     clubReadId: uuid("club_read_id").references(() => clubReads.id, {
       onDelete: "restrict",
     }),
@@ -1580,6 +1779,14 @@ export const clubScheduleOccurrences = pgTable(
     index("club_schedule_occurrences_schedule_idx").on(
       t.scheduleId,
       t.sequenceNumber,
+    ),
+    index("club_schedule_occurrences_order_entry_idx").on(
+      t.mediaOrderEntryId,
+      t.mediaOrderRevisionNumber,
+    ),
+    check(
+      "club_schedule_occurrences_order_revision_pair",
+      sql`(${t.mediaOrderEntryId} IS NULL) = (${t.mediaOrderRevisionNumber} IS NULL)`,
     ),
     index("club_schedule_occurrences_opens_idx").on(t.opensAt, t.status),
     index("club_schedule_occurrences_read_idx").on(t.clubReadId),

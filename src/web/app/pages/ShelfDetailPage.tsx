@@ -7,6 +7,7 @@ import { EmptyState, LoadingState } from "../../components/states";
 import { SortableShelfGrid } from "../../components/shelves/SortableShelfGrid";
 import { ShelfDropZone } from "../../components/shelves/ShelfDropPanel";
 import { ShelfVisibilityIndicator } from "../../components/shelves/ShelfVisibilityIndicator";
+import { ShelfOrdersPanel } from "../components/shelves/ShelfOrdersPanel";
 import { ShelfIcon } from "../../components/icons/ShelfIcon";
 import { Button } from "../../components/primitives";
 import pageStyles from "./pages.module.css";
@@ -17,6 +18,7 @@ export function ShelfDetailPage({ universe = false }: { universe?: boolean }) {
   const [detail, setDetail] = useState<ShelfDetail | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(false);
+  const [tab, setTab] = useState<"items" | "orders">("items");
 
   const load = useCallback(() => {
     if (!id) return;
@@ -81,19 +83,42 @@ export function ShelfDetailPage({ universe = false }: { universe?: boolean }) {
         </p>
       )}
 
-      {!hasResolvableItems ? (
-        <EmptyState
-          titleKey="emptyShelf"
-          detailKey="emptyShelfDetail"
-          ns="shelves"
-        />
+      <nav className={pageStyles.shelfTabs} role="tablist" aria-label={t("shelves:shelfContentTabs")}>
+        {(["items", "orders"] as const).map((key) => (
+          <button
+            key={key}
+            type="button"
+            role="tab"
+            aria-selected={tab === key}
+            className={tab === key ? pageStyles.shelfTabActive : pageStyles.shelfTab}
+            onClick={() => setTab(key)}
+          >
+            {t(`shelves:${key === "items" ? "shelfItemsTab" : "ordersTitle"}`)}
+          </button>
+        ))}
+      </nav>
+
+      {tab === "items" ? (
+        <div role="tabpanel">
+          {!hasResolvableItems ? (
+            <EmptyState
+              titleKey="emptyShelf"
+              detailKey="emptyShelfDetail"
+              ns="shelves"
+            />
+          ) : (
+            <SortableShelfGrid
+              shelfId={id}
+              items={detail.items}
+              canEdit={detail.canEdit}
+              onChanged={load}
+            />
+          )}
+        </div>
       ) : (
-        <SortableShelfGrid
-          shelfId={id}
-          items={detail.items}
-          canEdit={detail.canEdit}
-          onChanged={load}
-        />
+        <div role="tabpanel">
+          <ShelfOrdersPanel shelfId={id} canCreate={detail.canEdit} />
+        </div>
       )}
     </ShelfDropZone>
   );

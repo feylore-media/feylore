@@ -1,4 +1,4 @@
-import { eq, and } from "drizzle-orm";
+import { eq, and, inArray } from "drizzle-orm";
 import type { Database } from "../../db/client.js";
 import * as schema from "../../db/schema.js";
 import type { LibraryMembershipTargetType } from "../../../shared/subject.js";
@@ -17,11 +17,7 @@ export class LibraryMembershipService {
       .onConflictDoNothing();
   }
 
-  async remove(
-    userId: string,
-    targetType: string,
-    targetId: string,
-  ) {
+  async remove(userId: string, targetType: string, targetId: string) {
     await this.db
       .delete(schema.libraryMemberships)
       .where(
@@ -49,6 +45,25 @@ export class LibraryMembershipService {
       .select()
       .from(schema.libraryMemberships)
       .where(eq(schema.libraryMemberships.userId, userId));
+  }
+
+  async accessibleIdsForUser(
+    userId: string,
+    targetType: string,
+    targetIds: string[],
+  ): Promise<Set<string>> {
+    if (!targetIds.length) return new Set();
+    const rows = await this.db
+      .select({ targetId: schema.libraryMemberships.targetId })
+      .from(schema.libraryMemberships)
+      .where(
+        and(
+          eq(schema.libraryMemberships.userId, userId),
+          eq(schema.libraryMemberships.targetType, targetType),
+          inArray(schema.libraryMemberships.targetId, targetIds),
+        ),
+      );
+    return new Set(rows.map((row) => row.targetId));
   }
 
   async ensureWorkMembership(userId: string, workType: string, workId: string) {

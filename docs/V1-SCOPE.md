@@ -158,6 +158,14 @@ The first implementation milestone is one recoverable managed EPUB through all t
 - Pagination
 - Search result types
 
+### Cross-domain shared Orders
+
+- Named, revisioned Orders contain ordered portable references to media across domains.
+- Orders may be associated with Shelves, Universe shelves and Clubs; context access does not grant source-Order edit permission.
+- Unresolved references remain usable and never create local Works or files during import.
+- Versioned YAML import/export and plain-text editing preserve stable entry identity and advanced fields; local matches are viewer-scoped and require explicit selection.
+- Order changes use optimistic revision checks. User completion/progress remains separate.
+
 ### Downloads / Offline
 
 - Download abstraction
@@ -597,6 +605,7 @@ Support:
 - Automatic discussion topic generation from schedule items
 - Topic timing (open immediately, open on scheduled date, etc.)
 - Members can see current/upcoming club schedule
+- Schedules may consume a shared Order associated with the Club; each occurrence pins the Order revision and stable entry identity while the schedule continues to own cadence and timing.
 
 Schedules are organizational features, not complicated synchronization systems.
 
@@ -1142,7 +1151,7 @@ V2 builds richer experiences on top of these foundations rather than replacing t
 
 V1 should be implemented approximately in this order:
 
-1. Foundation (including security/identity groundwork)
+1. Foundation (including security/identity groundwork and shared Orders)
 2. Books
 3. Core UX (activity, search UI, account settings, job handlers)
 4. Playback foundation

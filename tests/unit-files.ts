@@ -36,6 +36,7 @@ export const unitTestFiles = [
   "tests/movies-ingest.test.ts",
   "tests/notification-display.test.ts",
   "tests/notification-settings.test.ts",
+  "tests/orders-portability.test.ts",
   "tests/open-library-edition-preference.test.ts",
   "tests/open-library-parser.test.ts",
   "tests/outbound-fetch.test.ts",
