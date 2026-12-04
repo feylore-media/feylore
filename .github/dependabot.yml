@@ -6,6 +6,7 @@ updates:
   # ---------------------------------------------------------------------------
   - package-ecosystem: "npm"
     directory: "/"
+    target-branch: "develop"
 
     schedule:
       interval: "weekly"
@@ -161,6 +162,7 @@ updates:
   # ---------------------------------------------------------------------------
   - package-ecosystem: "github-actions"
     directory: "/"
+    target-branch: "develop"
 
     schedule:
       interval: "weekly"
@@ -183,6 +185,7 @@ updates:
   # ---------------------------------------------------------------------------
   - package-ecosystem: "docker"
     directory: "/"
+    target-branch: "develop"
 
     schedule:
       interval: "weekly"
