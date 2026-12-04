@@ -2,18 +2,18 @@
 
 This is the approved format inventory. Eligibility does not imply every processing operation is implemented. Formats outside this inventory require approval.
 
-| Media category | Formats |
-|---|---|
-| eBooks | EPUB, MOBI, AZW, AZW3, FB2 |
-| Documents | PDF |
-| Comics | CBZ, CBR, CB7 |
-| Audiobooks | M4B, M4A, MP3, OPUS |
-| Music | MP3, FLAC, M4A, AAC, OGG, OPUS, WAV |
-| Movies | MKV, MP4, AVI, MOV, WEBM, M4V |
-| TV | MKV, MP4, AVI, MOV, WEBM, M4V |
-| Podcasts | MP3, M4A, AAC, OGG, OPUS |
-| Pictures and artwork | PNG, WEBP, JPG, JPEG |
-| TTRPG | PDF, EPUB and supported associated assets |
+| Media category       | Formats                                   |
+| -------------------- | ----------------------------------------- |
+| eBooks               | EPUB, MOBI, AZW, AZW3, FB2                |
+| Documents            | PDF                                       |
+| Comics               | CBZ, CBR, CB7                             |
+| Audiobooks           | M4B, M4A, MP3, OPUS                       |
+| Music                | MP3, FLAC, M4A, AAC, OGG, OPUS, WAV       |
+| Movies               | MKV, MP4, AVI, MOV, WEBM, M4V             |
+| TV                   | MKV, MP4, AVI, MOV, WEBM, M4V             |
+| Podcasts             | MP3, M4A, AAC, OGG, OPUS                  |
+| Pictures and artwork | PNG, WEBP, JPG, JPEG                      |
+| TTRPG                | PDF, EPUB and supported associated assets |
 
 Palm Database parsing is an internal implementation detail for MOBI, AZW and AZW3. Generic Palm, PDB, PRC and PalmDOC are not supported media formats.
 
@@ -21,14 +21,14 @@ Palm Database parsing is an internal implementation detail for MOBI, AZW and AZW
 
 These inputs require association with an authorized logical group or parent. They are not automatically published as independent library entries. Recognizing pictures/artwork does not introduce standalone Photos ingestion.
 
-| Category | Formats |
-|---|---|
-| Subtitles | SRT, ASS, SSA, VTT, SUB, IDX |
-| Metadata | OPF, NFO, JSON, ComicInfo.xml |
-| Artwork | JPG, JPEG, PNG, WEBP |
-| Audio grouping | CUE |
-| Playlists | M3U, M3U8 |
-| Transport archives | ZIP, RAR, 7Z |
+| Category           | Formats                       |
+| ------------------ | ----------------------------- |
+| Subtitles          | SRT, ASS, SSA, VTT, SUB, IDX  |
+| Metadata           | OPF, NFO, JSON, ComicInfo.xml |
+| Artwork            | JPG, JPEG, PNG, WEBP          |
+| Audio grouping     | CUE                           |
+| Playlists          | M3U, M3U8                     |
+| Transport archives | ZIP, RAR, 7Z                  |
 
 ## Module assignment and operation readiness
 
@@ -36,22 +36,22 @@ The [shared format registry](../src/shared/media-formats.ts) defines candidates,
 
 Container recognition, validation, metadata extraction, managed ingestion, playback/rendering, conversion and enhancement are separate capabilities. Authorized byte access does not certify playback or rendering.
 
-| Inputs/context | Current managed pipeline behavior |
-|---|---|
-| EPUB | Bounded ZIP/OPF processing and transactional Books publication |
-| PDF | Header/trailer inspection, explicit filename fallback and Books publication |
-| MOBI, AZW, AZW3 | Bounded internal container/header inspection, filename fallback and Books publication; no generic database-container or DRM/conformance certification |
-| FB2 | Bounded UTF-8/UTF-16 XML, namespace/body/title checks, DTD/entity rejection, embedded extraction and Books publication |
-| CBZ | Bounded ZIP/CRC verification, optional ComicInfo, Books publication and explicit Comics context where configured |
-| M4B, M4A, MP3, OPUS in audiobook libraries | Signature/codec inspection, embedded tags, single-file and explicitly grouped multifile audiobook publication; current fixtures exercise MP3 |
-| CBR, CB7 | Approved inventory; managed processor unavailable |
-| Music | Shared ten-stage Artist/Album/track publication; explicit ordered groups, standalone tracks, artwork and sidecar members |
-| Movies, TV | Bounded MP4/MOV/M4V atoms, AVI RIFF and Matroska/WebM inspection; shared ten-stage transactional publication, explicit multipart groups, multi-episode files, independent TV episodes and authorized playback manifests; decoder support remains separate |
-| Local Podcasts | Approved candidates; durable module publication remains unfinished |
-| TTRPG | Explicit library context restricts publications to PDF/EPUB; resource metadata and associated-asset publication remain unfinished |
-| Associated files | Explicit authorized Audio/Music groups accept artwork, metadata, CUE and playlist members; Movie/TV groups also associate subtitles, artwork and metadata without independent Works; other unassociated inputs enter review |
-| ZIP transport | Bounded owned extraction, explicit Audio/Music/Movie/TV declarations, ordinary durable child items and independent cleanup; original retained; at most 128 eligible children |
-| RAR, 7Z transport | Reader unavailable in this environment; explicit blocked capability outcome and original retention |
+| Inputs/context                             | Current managed pipeline behavior                                                                                                                                                                                                                               |
+| ------------------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| EPUB                                       | Bounded ZIP/OPF processing and transactional Books publication                                                                                                                                                                                                  |
+| PDF                                        | Header/trailer inspection, explicit filename fallback and Books publication                                                                                                                                                                                     |
+| MOBI, AZW, AZW3                            | Bounded internal container/header inspection, filename fallback and Books publication; no generic database-container or DRM/conformance certification                                                                                                           |
+| FB2                                        | Bounded UTF-8/UTF-16 XML, namespace/body/title checks, DTD/entity rejection, embedded extraction and Books publication                                                                                                                                          |
+| CBZ                                        | Bounded ZIP/CRC verification, optional ComicInfo, Books publication and explicit Comics context where configured                                                                                                                                                |
+| M4B, M4A, MP3, OPUS in audiobook libraries | Signature/codec inspection, embedded tags, single-file and explicitly grouped multifile audiobook publication; current fixtures exercise MP3                                                                                                                    |
+| CBR, CB7                                   | Approved inventory; managed processor unavailable                                                                                                                                                                                                               |
+| Music                                      | Shared ten-stage Artist/Album/track publication; explicit ordered groups, standalone tracks, artwork and sidecar members                                                                                                                                        |
+| Movies, TV                                 | Bounded MP4/MOV/M4V atoms, AVI RIFF and Matroska/WebM inspection; shared ten-stage transactional publication, explicit multipart groups, multi-episode files, independent TV episodes and authorized playback manifests; decoder support remains separate       |
+| Local Podcasts                             | Approved MP3/M4A/AAC/OGG/OPUS eligibility, registered audio tags, private local Show/Episode publication without feeds, incremental episodes, artwork/sidecars and authorized playback/downloads; current real-worker fixtures exercise MP3                     |
+| TTRPG                                      | Explicit library context restricts primary publications to PDF/EPUB; existing Book identities plus user/library resource metadata and associated PDF/EPUB/image assets; bounded authorized browse and Book detail/content links                                 |
+| Associated files                           | Explicit authorized groups associate artwork/metadata and applicable audio/video companions; local Podcasts distinguish show and episode artwork, and TTRPG supports owned publication/image assets without independent Works; unassociated inputs enter review |
+| ZIP transport                              | Bounded owned extraction and ordinary durable child items with supported module declarations; original retained; at most 128 eligible children                                                                                                                  |
+| RAR, 7Z transport                          | Reader unavailable in this environment; explicit blocked capability outcome and original retention                                                                                                                                                              |
 
 Audio/Music embedded artwork uses bounded ID3 APIC, FLAC-picture and MP4-covr range extraction and ordinary durable companion publication. Ogg/Opus embedded-picture decoding records an unavailable outcome; associated PNG/WEBP/JPG/JPEG remains available. Ordered ID3/MP4 chapter metadata is exposed to playback without treating artwork or sidecars as audio. MP3 has real-worker fixtures; FLAC/MP4 artwork-range fixtures do not certify audio decoding.
 

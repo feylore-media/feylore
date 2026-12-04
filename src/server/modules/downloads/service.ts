@@ -153,6 +153,11 @@ export class DownloadService {
             where: eq(schema.books.id, expression.workId),
           });
           title = book?.title ?? null;
+        } else if (expression?.workType === "podcast_episode") {
+          const episode = await this.db.query.podcastEpisodes.findFirst({
+            where: eq(schema.podcastEpisodes.id, expression.workId),
+          });
+          title = episode?.title ?? null;
         } else if (expression?.workType === "audiobook") {
           const audiobook = await this.db.query.audiobooks.findFirst({
             where: eq(schema.audiobooks.id, expression.workId),
@@ -170,9 +175,7 @@ export class DownloadService {
         const album = await this.db.query.albums.findFirst({
           where: eq(schema.albums.id, track.albumId),
         });
-        title = album
-          ? `${track.title} — ${album.title}`
-          : track.title;
+        title = album ? `${track.title} — ${album.title}` : track.title;
       }
     }
 
@@ -250,7 +253,8 @@ export class DeviceService {
     const device = await this.getForUser(deviceId, userId);
     const updates: Partial<typeof schema.devices.$inferInsert> = {};
     if (input.name !== undefined) updates.name = input.name;
-    if (input.settingsJson !== undefined) updates.settingsJson = input.settingsJson;
+    if (input.settingsJson !== undefined)
+      updates.settingsJson = input.settingsJson;
     if (Object.keys(updates).length === 0) return device;
 
     await this.db

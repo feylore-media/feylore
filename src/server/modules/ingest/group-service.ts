@@ -29,7 +29,7 @@ export interface GroupBinding {
   id: string;
   owner_id: string;
   library_id: string;
-  module: "audiobooks" | "music" | "movies" | "tv";
+  module: "audiobooks" | "music" | "movies" | "tv" | "podcasts" | "ttrpg";
   title: string;
   definition: GroupDefinition;
   revision: number;
@@ -39,7 +39,14 @@ export interface GroupBinding {
   manifestation_id: string | null;
   representation_id: string | null;
   role:
-    "content" | "artwork" | "metadata" | "grouping" | "playlist" | "subtitle";
+    | "content"
+    | "artwork"
+    | "metadata"
+    | "grouping"
+    | "playlist"
+    | "subtitle"
+    | "show-artwork"
+    | "asset";
   position: number;
   disc_number: number | null;
   track_number: number | null;
@@ -153,6 +160,15 @@ export class IngestionGroupService {
   ) {
     const definition = ingestionGroupDefinition.parse(input);
     if (
+      ["podcasts", "ttrpg"].includes(definition.module) &&
+      definition.members.filter((m) => m.role === "content").length !== 1
+    )
+      throw new ValidationError(
+        "Podcast and TTRPG groups describe one episode or publication with companions, not a whole collection",
+      );
+    if (definition.module === "podcasts" && !definition.podcast?.showTitle)
+      throw new ValidationError("Podcast group requires show identity");
+    if (
       definition.module === "tv" &&
       (!definition.video?.showTitle ||
         definition.video.seasonNumber === undefined ||
@@ -174,7 +190,15 @@ export class IngestionGroupService {
       if (
         member.role === "content"
           ? !eligibleFormat(member.name, definition.module)
-          : !format || format.role !== member.role
+          : member.role === "asset"
+            ? definition.module !== "ttrpg" ||
+              !(
+                eligibleFormat(member.name, "ttrpg") ||
+                format?.role === "artwork"
+              )
+            : member.role === "show-artwork"
+              ? definition.module !== "podcasts" || format?.role !== "artwork"
+              : !format || format.role !== member.role
       )
         throw new ValidationError("Ineligible group member format or role");
     }
@@ -208,6 +232,8 @@ export class IngestionGroupService {
           old.publication !== definition.publication ||
           JSON.stringify(old.artists) !== JSON.stringify(definition.artists) ||
           JSON.stringify(old.video) !== JSON.stringify(definition.video) ||
+          JSON.stringify(old.podcast) !== JSON.stringify(definition.podcast) ||
+          JSON.stringify(old.ttrpg) !== JSON.stringify(definition.ttrpg) ||
           old.members.some(
             (member, i) =>
               JSON.stringify(member) !== JSON.stringify(definition.members[i]),

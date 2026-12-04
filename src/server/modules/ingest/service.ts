@@ -151,13 +151,16 @@ export class IngestService {
         : library?.contentType === "music"
           ? "music"
           : library?.contentType === "audiobook"
-            ? "audiobooks"
+            ? library.intendedDomain === "podcasts"
+              ? "podcasts"
+              : "audiobooks"
             : library?.intendedDomain === "comics"
               ? "comics"
               : "books";
     const processing =
       await this.processingPolicyResolver.getPolicyForModule(module);
     const retire =
+      libraryFormatModule(library ?? { contentType: null }) !== "ttrpg" &&
       item.originalFilename.toLowerCase().endsWith(".epub") &&
       processing.sourceRetirement === "delete-after-publication" &&
       !processing.originalRetention.enabled;

@@ -1,0 +1,22 @@
+{
+  "title": "TTRPG",
+  "search": "Search publications",
+  "system": "Game system",
+  "resourceType": "Resource type",
+  "all": "All resources",
+  "apply": "Apply filters",
+  "loading": "Loading publications…",
+  "error": "Could not load publications",
+  "empty": "No publications match this library context.",
+  "more": "Load more",
+  "types": {
+    "core-rulebook": "Core rulebook",
+    "adventure": "Adventure",
+    "supplement": "Supplement",
+    "setting": "Setting",
+    "bestiary": "Bestiary",
+    "map": "Map",
+    "handout": "Handout",
+    "publication": "Publication"
+  }
+}

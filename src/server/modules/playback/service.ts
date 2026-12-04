@@ -202,6 +202,11 @@ export class PlaybackService {
       if (!episode || episode.unavailableAt) {
         throw new NotFoundError("Episode not available");
       }
+      const show = await this.db.query.podcastShows.findFirst({
+        where: eq(schema.podcastShows.id, episode.showId),
+      });
+      if (show?.localOwnerId && show.localOwnerId !== userId)
+        throw new ForbiddenError("Local podcast is not in your library");
     } else if (work.workType === "tv_episode") {
       const episode = await this.db.query.tvEpisodes.findFirst({
         where: eq(schema.tvEpisodes.id, work.workId),

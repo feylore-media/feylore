@@ -102,6 +102,18 @@ export const updateIngestRootSchema = createIngestRootSchema
   .partial();
 
 const libraryFieldsSchema = z.object({
+  intendedDomain: z
+    .enum([
+      "book",
+      "audiobook",
+      "music",
+      "movies",
+      "tv",
+      "comics",
+      "podcasts",
+      "ttrpg",
+    ])
+    .optional(),
   name: z.string().min(1),
   description: z.string().optional(),
   contentType: z.enum(["book", "audiobook", "music", "movies", "tv"]),

@@ -4,13 +4,13 @@
 
 Feylore separates concerns that other systems often conflate:
 
-| Concept                | What it is                                                                                                                                      | What it is not                               |
-| ---------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------- |
-| **Library membership** | Feylore's association between a user's library and a bibliographic entity or representation                                                     | A file; the bibliographic Work itself        |
-| **Representation**     | Application-level digital access representation; optionally associated with a Manifestation; may contain one or more Files                      | A Work, Expression, or Manifestation         |
-| **File**               | A discovered filesystem object associated with a representation                                                                                 | A library membership or bibliographic entity |
-| **Metadata**           | Descriptive information about content                                                                                                           | User state                                   |
-| **User state**         | Ratings, favorites, progress, downloads, history                                                                                                | Metadata                                     |
+| Concept                | What it is                                                                                                                 | What it is not                               |
+| ---------------------- | -------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------- |
+| **Library membership** | Feylore's association between a user's library and a bibliographic entity or representation                                | A file; the bibliographic Work itself        |
+| **Representation**     | Application-level digital access representation; optionally associated with a Manifestation; may contain one or more Files | A Work, Expression, or Manifestation         |
+| **File**               | A discovered filesystem object associated with a representation                                                            | A library membership or bibliographic entity |
+| **Metadata**           | Descriptive information about content                                                                                      | User state                                   |
+| **User state**         | Ratings, favorites, progress, downloads, history                                                                           | Metadata                                     |
 
 **Representation is not a fourth WEM level.** It is a Feylore application/storage abstraction used to connect bibliographic identity with accessible digital resources.
 
@@ -74,12 +74,12 @@ Deleting an EPUB must not delete a related audiobook. Deleting a PDF must not de
 
 Creative entities (authors, narrators, artists, directors, actors, and similar identifiable humans, groups, and organizations) are a shared canonical identity layer, **not** per-domain associations.
 
-| Concern | Layer | Storage |
-| ------- | ----- | ------- |
-| Canonical identity (`person` \| `group` \| `organization`) | **Creative identity graph** | `people` (immutable 6-char `id`, mutable `slug`, `entityType`, `name`, `sortName`, bio, pronouns, photo) |
-| Media credits (author, narrator, actor, director, artist, …) | **Credit relationships** | `person_credits` (`peopleId`, polymorphic `targetType`/`targetId`, `role`, `character`, `sortOrder`). `targetId` is `NOT NULL` and always points at a library entity; the unique index covers `(peopleId, targetType, targetId, role)` |
-| Provider identity | **Identity** | `person_provider_identifiers` (`provider` + `identifier`, e.g. Wikidata QID, MusicBrainz MBID) |
-| Entity ↔ entity links (membership, association, founding) | **Relationships** | `person_relationships` (directed, presented bidirectionally) |
+| Concern                                                      | Layer                       | Storage                                                                                                                                                                                                                                |
+| ------------------------------------------------------------ | --------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Canonical identity (`person` \| `group` \| `organization`)   | **Creative identity graph** | `people` (immutable 6-char `id`, mutable `slug`, `entityType`, `name`, `sortName`, bio, pronouns, photo)                                                                                                                               |
+| Media credits (author, narrator, actor, director, artist, …) | **Credit relationships**    | `person_credits` (`peopleId`, polymorphic `targetType`/`targetId`, `role`, `character`, `sortOrder`). `targetId` is `NOT NULL` and always points at a library entity; the unique index covers `(peopleId, targetType, targetId, role)` |
+| Provider identity                                            | **Identity**                | `person_provider_identifiers` (`provider` + `identifier`, e.g. Wikidata QID, MusicBrainz MBID)                                                                                                                                         |
+| Entity ↔ entity links (membership, association, founding)    | **Relationships**           | `person_relationships` (directed, presented bidirectionally)                                                                                                                                                                           |
 
 Invariants:
 
@@ -107,14 +107,14 @@ People editing reuses the shared metadata surface (field overrides as locks, pro
 
 Audiobooks are a **separate Work domain** from Books. An audiobook may be related to a book via `creative_work_relationships` (`related_edition`) without shared deletion.
 
-| Concern | Layer | Storage |
-| ------- | ----- | ------- |
-| Title, subtitle, description | **Work** | `audiobooks` |
-| Authors, narrators, series, genres | **Work** | `audiobook_*` association tables |
-| ASIN and release identifiers | **Manifestation** | `creative_work_manifestations.externalIdType` / `externalId` (e.g. `asin`) |
-| Per-file duration, codec | **Technical metadata** | `fileTechnicalMetadata.payload` |
-| Aggregated runtime for display | **Derived at read time** | Sum of linked file durations on representation detail — **not** stored on Work |
-| Narrator identity | **Creative identity** | Resolves to a canonical `people` entity via `peopleId` on the audiobook narrator association (see [Creative identity](#creative-identity-people)) |
+| Concern                            | Layer                    | Storage                                                                                                                                           |
+| ---------------------------------- | ------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Title, subtitle, description       | **Work**                 | `audiobooks`                                                                                                                                      |
+| Authors, narrators, series, genres | **Work**                 | `audiobook_*` association tables                                                                                                                  |
+| ASIN and release identifiers       | **Manifestation**        | `creative_work_manifestations.externalIdType` / `externalId` (e.g. `asin`)                                                                        |
+| Per-file duration, codec           | **Technical metadata**   | `fileTechnicalMetadata.payload`                                                                                                                   |
+| Aggregated runtime for display     | **Derived at read time** | Sum of linked file durations on representation detail — **not** stored on Work                                                                    |
+| Narrator identity                  | **Creative identity**    | Resolves to a canonical `people` entity via `peopleId` on the audiobook narrator association (see [Creative identity](#creative-identity-people)) |
 
 Multi-file audiobooks link ordered tracks via `representation_files.sortOrder` (disc → track → filename at ingest).
 
@@ -122,30 +122,38 @@ Multi-file audiobooks link ordered tracks via `representation_files.sortOrder` (
 
 Podcasts are a **separate domain** from audiobooks. Episodes are not audiobook Works.
 
-| Concern | Layer | Storage |
-| ------- | ----- | ------- |
-| Show title, description, author | **Show** | `podcast_shows` (no show-level WEM shell) |
-| Feed URL, sync state | **Feed** | `podcast_feeds` |
-| Episode metadata, enclosure URL | **Episode** | `podcast_episodes` (`UNIQUE (show_id, guid)`) |
-| Per-user follow | **Subscription** | `podcast_subscriptions` (not `library_memberships`) |
-| Playable audio | **Representation** | Episode-level WEM chain created at prepare time; `domain_module = podcasts` |
-| Progress / history | **User state** | `subjectType = podcast_episode` via shared `/playback/*` APIs |
+| Concern                         | Layer              | Storage                                                                     |
+| ------------------------------- | ------------------ | --------------------------------------------------------------------------- |
+| Show title, description, author | **Show**           | `podcast_shows` (no show-level WEM shell)                                   |
+| Feed URL, sync state            | **Feed**           | `podcast_feeds`                                                             |
+| Episode metadata, enclosure URL | **Episode**        | `podcast_episodes` (`UNIQUE (show_id, guid)`)                               |
+| Per-user follow                 | **Subscription**   | `podcast_subscriptions` (not `library_memberships`)                         |
+| Playable audio                  | **Representation** | Episode-level WEM chain created at prepare time; `domain_module = podcasts` |
+| Progress / history              | **User state**     | `subjectType = podcast_episode` via shared `/playback/*` APIs               |
 
 Feed sync runs **once per feed** (not per subscriber). Enclosure preparation is **download-then-play**: shared managed file, deduplicated per episode.
+
+Local ingestion reuses these Show/Episode/WEM models without creating a Feed or Subscription. `podcast_shows.local_owner_id` identifies private local shows; RSS shows retain a null owner and their existing catalog/feed behavior. Local episodes receive owner library memberships and verified managed representations through the shared ten-stage publication transaction. Local preparation never fetches an enclosure or discards managed files. Episode artwork is separate from show artwork; both retain protected cover fields. Local-show authorization applies to details, search, preparation, playback, file content and downloads.
+
+## TTRPG publication context
+
+TTRPG ingestion uses existing Book Works, expressions, manifestations, representations and Book membership. `ttrpg_publication_contexts` associates a user, existing Book and configured library with resource classification and TTRPG metadata; it is not a second publication identity. Adding TTRPG context to an already owned publication does not create another canonical Work or membership. Rulebooks, adventures and supplements remain independently publishable publications. Explicit one-publication groups may own maps, artwork, PDF/EPUB assets and metadata sidecars without publishing those assets as separate Works.
+
+The bounded TTRPG library projection and existing `/ttrpg` navigation expose only the user's classified Book identities and link to existing Book detail/content access. Campaign, specialized shelf and semantic relationship UX remain separate from this ingestion milestone; no reserved `ttrpg` subject is allocated as an ingestion Work.
 
 ## Movies (Pass 9)
 
 Movies are a **flat Work domain** (no show/season/episode hierarchy). TV (Pass 10) is separate.
 
-| Concern | Layer | Storage |
-| ------- | ----- | ------- |
-| Title, description, release date, runtime, studio, rating | **Movie Work** | `movies` |
-| Genres | **Movie association** | `movie_genres` |
-| Cast/crew | **People + credits** | `movie_people`, `movie_credits` (roles: director, actor, writer, etc.) |
-| Franchise/collection grouping | **Collection** | `movie_collections`, `movie_collection_items` |
-| Playable video | **Representation** | WEM chain with `workType = movie`, `domain_module = movies` |
-| Progress / history / favorites / ratings | **User state** | `subjectType = movie` via shared `/playback/*` APIs and user-state tables |
-| Search | **Search index** | `entityType = movie` |
+| Concern                                                   | Layer                 | Storage                                                                   |
+| --------------------------------------------------------- | --------------------- | ------------------------------------------------------------------------- |
+| Title, description, release date, runtime, studio, rating | **Movie Work**        | `movies`                                                                  |
+| Genres                                                    | **Movie association** | `movie_genres`                                                            |
+| Cast/crew                                                 | **People + credits**  | `movie_people`, `movie_credits` (roles: director, actor, writer, etc.)    |
+| Franchise/collection grouping                             | **Collection**        | `movie_collections`, `movie_collection_items`                             |
+| Playable video                                            | **Representation**    | WEM chain with `workType = movie`, `domain_module = movies`               |
+| Progress / history / favorites / ratings                  | **User state**        | `subjectType = movie` via shared `/playback/*` APIs and user-state tables |
+| Search                                                    | **Search index**      | `entityType = movie`                                                      |
 
 Metadata in V1 comes from embedded video tags, filename heuristics (`Title (Year)`), and manual edits. External provider IDs belong on manifestations; IMDb/TMDB providers remain stubs.
 
@@ -155,13 +163,13 @@ Video playback uses shared `VideoEngine` (`PlaybackContext → VideoEngine → <
 
 TV is a **hierarchical library domain** distinct from flat Movies.
 
-| Concern | Layer | Storage / subject |
-| ------- | ----- | ----------------- |
-| Show identity, membership, favorite, rating | **Show Work** | `tv_shows`; `subjectType = show` |
-| Season organization | **Season** | `tv_seasons` (not a subject type) |
-| Playable episode | **Episode** | `tv_episodes`; progress/history on `subjectType = tv_episode` |
-| Genres, cast/crew | **Associations** | `tv_genres`, `tv_people`, `tv_credits` |
-| Playable video | **Representation** | Per-episode WEM; `domain_module = tv`, `workType = tv_episode` |
+| Concern                                     | Layer              | Storage / subject                                              |
+| ------------------------------------------- | ------------------ | -------------------------------------------------------------- |
+| Show identity, membership, favorite, rating | **Show Work**      | `tv_shows`; `subjectType = show`                               |
+| Season organization                         | **Season**         | `tv_seasons` (not a subject type)                              |
+| Playable episode                            | **Episode**        | `tv_episodes`; progress/history on `subjectType = tv_episode`  |
+| Genres, cast/crew                           | **Associations**   | `tv_genres`, `tv_people`, `tv_credits`                         |
+| Playable video                              | **Representation** | Per-episode WEM; `domain_module = tv`, `workType = tv_episode` |
 
 **Routing:** show slug only (`/tv/shows/:slug`); seasons and episodes use numeric `:season` and `:episode` in URLs.
 
@@ -186,13 +194,13 @@ Library scan and ingest are distinct operations with distinct APIs and UI.
 
 ## Libraries, ingest roots, and upload
 
-| Concept | Role |
-| ------- | ---- |
-| **Library** | Persistent destination: storage location + content type + organization/normalization policies |
-| **Ingest root** | Watched incoming filesystem tree (may be nested) |
-| **Upload** | Browser transport into staging; creates the same `ingest_items` records as filesystem ingest |
-| **`ingest_items`** | Durable ingestion state (Activity UI, recovery, retry) |
-| **`ingest.process`** | pg-boss execution only; status lives on `ingest_items` |
+| Concept              | Role                                                                                          |
+| -------------------- | --------------------------------------------------------------------------------------------- |
+| **Library**          | Persistent destination: storage location + content type + organization/normalization policies |
+| **Ingest root**      | Watched incoming filesystem tree (may be nested)                                              |
+| **Upload**           | Browser transport into staging; creates the same `ingest_items` records as filesystem ingest  |
+| **`ingest_items`**   | Durable ingestion state (Activity UI, recovery, retry)                                        |
+| **`ingest.process`** | pg-boss execution only; status lives on `ingest_items`                                        |
 
 ### Organization policies
 

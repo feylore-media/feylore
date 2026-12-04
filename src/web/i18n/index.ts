@@ -6,6 +6,7 @@ import enNav from "../locales/en/nav.json";
 import enAuth from "../locales/en/auth.json";
 import enSettings from "../locales/en/settings.json";
 import enEmpty from "../locales/en/empty.json";
+import enTtrpg from "../locales/en/ttrpg.json";
 import enBooks from "../locales/en/books.json";
 import enAudiobooks from "../locales/en/audiobooks.json";
 import enDownloads from "../locales/en/downloads.json";
@@ -78,6 +79,7 @@ void i18n
         admin: enAdmin,
         empty: enEmpty,
         books: enBooks,
+        ttrpg: enTtrpg,
         audiobooks: enAudiobooks,
         podcasts: enPodcasts,
         music: enMusic,
@@ -109,6 +111,7 @@ void i18n
         admin: enAdmin,
         empty: enEmpty,
         books: enBooks,
+        ttrpg: enTtrpg,
         audiobooks: enAudiobooks,
         podcasts: enPodcasts,
         music: enMusic,

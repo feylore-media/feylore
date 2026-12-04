@@ -4,13 +4,13 @@
 
 The existing ten-stage orchestrator now admits the following inputs into managed Books publication. This is an incremental milestone; cross-module adoption remains unfinished.
 
-| Input | Admission and metadata | Publication |
-|---|---|---|
-| EPUB | Existing bounded ZIP/OPF extraction | Existing Books WEM transaction |
-| PDF | Header/trailer classification; explicit filename fallback | Books WEM; PDF representation |
-| CBZ | Bounded ZIP inspection, streamed expansion/CRC verification; registered ComicInfo extraction when present, filename fallback otherwise | Book identity with Comics processing policy and naming; CBZ representation |
-| MOBI/AZW3 | Bounded Palm record offsets and MOBI header inspection, supported compression/version checks; explicit filename fallback | Books WEM; original format representation |
-| CBR | Bounded RAR inspection is unavailable; durable blocked validation with `capability_unavailable` | No canonical publication |
+| Input     | Admission and metadata                                                                                                                 | Publication                                                                |
+| --------- | -------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------- |
+| EPUB      | Existing bounded ZIP/OPF extraction                                                                                                    | Existing Books WEM transaction                                             |
+| PDF       | Header/trailer classification; explicit filename fallback                                                                              | Books WEM; PDF representation                                              |
+| CBZ       | Bounded ZIP inspection, streamed expansion/CRC verification; registered ComicInfo extraction when present, filename fallback otherwise | Book identity with Comics processing policy and naming; CBZ representation |
+| MOBI/AZW3 | Bounded Palm record offsets and MOBI header inspection, supported compression/version checks; explicit filename fallback               | Books WEM; original format representation                                  |
+| CBR       | Bounded RAR inspection is unavailable; durable blocked validation with `capability_unavailable`                                        | No canonical publication                                                   |
 
 Admission is not full format conformance, DRM handling or reader support. MOBI/AZW3 fixtures exercise bounded containers, not reader rendering. PDF structure beyond header/trailer and page rendering are not certified by these checks. No conversion or enhancement was introduced. Unsupported embedded extractors record `embeddedMetadata=unavailable` and filename provenance; this is distinct from an extractor failure. ComicInfo raw series, numbering, language, publisher and identifier values survive in durable checkpoints. Canonical reconciliation of all these fields remains unfinished.
 
@@ -150,14 +150,45 @@ pnpm exec vitest run --config vitest.unit.config.ts tests/movies-ingest.test.ts 
 
 All three updated reports pass the repository's no-skipped-tests checker. No full-suite or release validation is claimed. Movie/TV pipeline adoption and its targeted acceptance are complete for this milestone; the limitations below remain explicit.
 
+## Local Podcasts and TTRPG adoption
+
+Migration 0066 extends the existing group constraints for `podcasts`/`ttrpg`, show artwork and associated assets. It adds nullable local ownership and episode covers to existing Podcast records, plus user/library classification on existing Book identities. It does not create a TTRPG Work table or alter applied migration semantics.
+
+[Local Podcast publication](../src/server/modules/podcasts/ingestion.ts) selects the registered `feylore.podcast.tags` capability through the same ten stages. Embedded show/title/track/disc/date metadata and explicit `podcast` declarations supply local identity. Local identity is owner-scoped normalized show title plus GUID, season/episode numbering or dated title; conflicting candidates require review. No local Feed or Subscription is created, and unrelated ready episodes do not wait for a show or collection to finish. Episode and show covers, retained sidecars and embedded artwork use existing durable companions. Sidecars remain associated resources; explicit validated declaration fields supply overrides. Existing canonical metadata and protected covers are preserved.
+
+RSS subscription, synchronization, enclosure preparation and media probing remain their existing services. No superseded local Podcast/TTRPG adapters existed to remove; the RSS media processor remains in use. Local preparation checks managed content and never falls back to enclosure fetching or destructive invalid-prepare disposal. Local ownership is enforced in detail/discovery/search, playback, byte access and download authorization; RSS catalog behavior is unchanged. Downloads use the existing preparation service/worker, with domain-appropriate authorization rather than a Books-only gate.
+
+[TTRPG publication context](../src/server/modules/ingest/ttrpg-context.ts) is written in the existing final transaction, including duplicate reuse. It records resource type, system, publisher, edition, series and tags on the user's existing Book/library context. Rulebooks, adventures, supplements and other publications can publish independently. Explicit groups contain one primary PDF/EPUB plus authorized artwork, retained metadata and PDF/EPUB/image assets. Assets have their own ten-stage attempts, ownership, verification and cleanup and are not automatically independent media entries. Adding context to the same Book bytes reuses the original Work, File, Representation and membership. Protected existing metadata is not replaced by duplicate intake.
+
+`GET /api/v1/ttrpg/publications` provides bounded filtering/pagination over the user's classified Book memberships. The existing `/ttrpg` route uses shared Book visual components and links to canonical Book pages; no new top-level navigation or administration flow was introduced. Campaign/semantic relationship and specialized shelf UX remain outside this ingestion assignment. Library creation now preserves explicit intended domains. TTRPG uses the existing Books processing policy and dedicated authorized destination context; source retirement remains disabled for this new context.
+
+Observed initial validation: **20 real-worker cases passed**, zero failures/skips, 222.31 seconds (`local-domains-third.json`), and **37 existing Podcast/RSS/audio/download/format tests across twelve files passed**, zero failures/skips, 19.93 seconds (`local-rss-regression.json`). Workers are actually terminated after transfer finalization, during canonical publication, after publication commit and inside coordinated group publication. Checks cover private access/downloads, feedless episodes, ordering/dates, independent episodes/publications, grouped companions, embedded/late artwork, Book reuse, concurrent duplicates and original-source integrity.
+
+Migration 0066 passed fresh initialization and a populated upgrade/repeat-startup migration with integrity checks. The upgrade preserved 29 groups, 90 ingestion items, 71 Files and an explicit RSS show/feed/episode fixture, whose owner and cover remain null and GUID/feed URL/prepare state remain unchanged. Initial failures exposed an artwork UUID/text comparison and a test collection mistake; both were corrected with assertions intact.
+
+Final refinement acceptance passed **20 tests**, zero failures/skips, 225.07 seconds (`local-domains-complete.json`), including explicit declaration provenance in metadata checkpoints and reuse across two actual library IDs. The shared storage/state/fencing/archive/Audio/Music/Movie/TV worker command passed **89 tests across seven files**, zero failures/skips, 758.58 seconds (`local-shared-regression.json`). Expected injected ownership, collision, disk-exhaustion and registration errors are displayed by passing recovery tests. One existing Movie/TV worker shutdown emitted a non-failing pool-closed diagnostic; it was not hidden or treated as a passing assertion. All final local/shared/RSS reports pass the no-skipped-tests checker. Application and ingestion-script typechecks, scoped lint, migration-journal and whitespace checks passed. The pre-existing unjournaled `0013_shelf_icon_ids.sql` warning remains unchanged.
+
+Shared worker regression command:
+
+```powershell
+pnpm exec vitest run --config vitest.integration.config.ts tests/ingestion-groups.test.ts tests/ingestion-transport.test.ts tests/ingestion-audio-artwork.test.ts tests/ingestion-transfer-recovery.test.ts tests/ingestion-state.test.ts tests/job-execution.test.ts tests/ingestion-video.test.ts --reporter=dot --reporter=json --outputFile=<external-report>
+```
+
+```powershell
+pnpm exec vitest run --config vitest.integration.config.ts tests/ingestion-local-domains.test.ts --reporter=default --reporter=json --outputFile=<external-report>
+pnpm exec vitest run --config vitest.config.ts tests/podcasts-api.test.ts tests/podcasts-prepare.test.ts tests/podcasts-feed-sync.test.ts tests/podcasts-feed-parser.test.ts tests/podcasts-enclosure-validation.test.ts tests/podcasts-playback-progress.test.ts tests/downloads-audio-auth.test.ts tests/audiobooks-api.test.ts tests/audiobooks-playback-progress.test.ts tests/playback-api.test.ts tests/ingestion-formats.test.ts tests/ingestion-capabilities.test.ts --reporter=dot
+```
+
+Database-backed commands use fresh isolated PostgreSQL and actual pg-boss child processes. Remote-feed tests mock outbound responses. No production media, remote providers, additional readers, automatic grouping, conversion/enhancement, benchmark matrix or full repository suite was used. UI typechecking/lint are covered; desktop/mobile browser visual inspection was unavailable in this environment. Broader audio decoder/fixture coverage and non-EPUB rendering remain separate capability validation.
+
 ## Unfinished adoption and limitations
 
 Approved-inventory integration adds a shared module/role registry to the actual classifier, AZW publication, bounded FB2 extraction and explicit unavailable/review outcomes for missing operations and ungrouped associated files. Generic Palm/PDB/PRC/PalmDOC inputs are not admitted. The validation fingerprint includes the inventory policy version; earlier admission checkpoints cannot silently bypass restrictions. An older in-flight transfer with a changed fingerprint requires review; published media is preserved. Live library module/context changes are checked before cached outcomes and under authorization locks. Full module adoption remains unfinished.
 
-- Local Podcasts and TTRPG associated assets have not been integrated into the durable final transaction. Their remaining registration methods must be adapted before use here.
+- Local Podcasts and TTRPG context/assets now use the durable final transaction. Full TTRPG campaign/relationship/shelf presentation and broader local audio fixtures remain separate product/validation work.
 - Explicit group declarations provide the deterministic multifile identity boundary. Automatic grouping heuristics, CUE-driven segmentation, broader chapter/container fixtures and Ogg/Opus embedded-picture decoding remain unfinished. Current real-worker media fixtures exercise MP3; approved format eligibility does not certify every codec/player combination.
 - Configurable hashing exists for identity matching; external reference-only publication, RAR/7Z transport readers, metadata-based automatic grouping and full format-specific metadata reconciliation remain unfinished. ZIP media above the bounded child limit requires smaller imports.
-- There is one active durable orchestrator supporting Books, single/multifile Audiobooks, Music, Movies and TV. Broader embedded video tags, full codec/DRM/conformance and browser/subtitle rendering coverage remain separate requirements. Binary subtitle formats beyond bounded text association are not certified. TV identity without numbered filenames requires an explicit declaration.
+- There is one active durable orchestrator supporting Books, single/multifile Audiobooks, Music, Movies, TV, local Podcasts and TTRPG publication context. Broader embedded video tags, full codec/DRM/conformance and browser/subtitle rendering coverage remain separate requirements. Binary subtitle formats beyond bounded text association are not certified. Ambiguous TV/Podcast identity requires an explicit declaration.
 - Destination-local hardlink support is still required for safe no-clobber finalization. A hardlink-independent equivalent and physical cross-device/network-filesystem and host-power-loss validation remain outstanding V1 storage requirements. Source retention remains the default.
 - Performance remains an unresolved V1 release requirement. No further benchmark matrices or throughput optimization were run; see [preserved benchmark results and limitations](INGESTION-BENCHMARKS.md).
 

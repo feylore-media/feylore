@@ -104,7 +104,7 @@ export const PROCESSING_MODULES: ProcessingModuleDefinition[] = [
     name: "Podcasts",
     i18nKey: "processing.modules.podcasts",
     destinationIntent: "podcasts",
-    ingestAvailable: false,
+    ingestAvailable: true,
   },
   {
     id: "music",

@@ -3,10 +3,49 @@ import { z } from "zod";
 export const ingestionGroupDefinition = z
   .object({
     key: z.string().min(1).max(200),
-    module: z.enum(["audiobooks", "music", "movies", "tv"]),
+    module: z.enum([
+      "audiobooks",
+      "music",
+      "movies",
+      "tv",
+      "podcasts",
+      "ttrpg",
+    ]),
     title: z.string().trim().min(1).max(500),
     publication: z.enum(["coordinated", "incremental"]).default("coordinated"),
     artists: z.array(z.string().trim().min(1).max(200)).max(32).default([]),
+    podcast: z
+      .object({
+        showTitle: z.string().trim().min(1).max(500),
+        guid: z.string().trim().min(1).max(1024).optional(),
+        episodeNumber: z.number().int().min(0).max(99999).optional(),
+        seasonNumber: z.number().int().min(0).max(999).optional(),
+        publishedAt: z.string().datetime({ offset: true }).optional(),
+      })
+      .strict()
+      .optional(),
+    ttrpg: z
+      .object({
+        resourceType: z
+          .enum([
+            "core-rulebook",
+            "adventure",
+            "supplement",
+            "setting",
+            "bestiary",
+            "map",
+            "handout",
+            "publication",
+          ])
+          .default("publication"),
+        system: z.string().trim().min(1).max(200).optional(),
+        publisher: z.string().trim().min(1).max(200).optional(),
+        edition: z.string().trim().min(1).max(200).optional(),
+        series: z.string().trim().min(1).max(200).optional(),
+        tags: z.array(z.string().trim().min(1).max(100)).max(64).default([]),
+      })
+      .strict()
+      .optional(),
     video: z
       .object({
         releaseDate: z
@@ -36,6 +75,8 @@ export const ingestionGroupDefinition = z
                 "grouping",
                 "playlist",
                 "subtitle",
+                "show-artwork",
+                "asset",
               ])
               .default("content"),
             disc: z.number().int().min(1).max(999).optional(),

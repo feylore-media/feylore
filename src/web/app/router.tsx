@@ -18,6 +18,7 @@ import { AppShell } from "./shell";
 import { ShelfDnDProvider } from "../components/shelves/ShelfDnDProvider";
 import { LoadingState, PlaceholderPage } from "../components/states";
 import { HomePage } from "./pages/HomePage";
+import { TtrpgPublicationsPage } from "./pages/TtrpgPublicationsPage";
 import { UiPreviewPage } from "./pages/dev/UiPreviewPage";
 import { DownloadsPage } from "./pages/DownloadsPage";
 import { LoginPage, ResetPasswordPage, SetupPage } from "./pages/AuthPages";
@@ -391,7 +392,7 @@ function Bootstrap() {
           />
         </Route>
         <Route path="photos" element={<PlaceholderPage />} />
-        <Route path="ttrpg" element={<PlaceholderPage />} />
+        <Route path="ttrpg" element={<TtrpgPublicationsPage />} />
         <Route path="add" element={<AddContentPage />} />
         <Route path="users/:username/stats/:domain" element={<StatsPage />} />
         <Route path="users/:username/stats" element={<StatsPage />} />

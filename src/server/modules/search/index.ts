@@ -66,6 +66,7 @@ export class PostgresSearchIndex implements SearchIndex {
     }
 
     const conditions = [
+      sql`NOT EXISTS(SELECT 1 FROM podcast_shows ps WHERE ps.local_owner_id IS NOT NULL AND ps.local_owner_id IS DISTINCT FROM ${query.userId ?? null}::uuid AND ((${schema.searchDocuments.entityType}='podcast' AND ps.id=${schema.searchDocuments.entityId}) OR (${schema.searchDocuments.entityType}='podcast_episode' AND EXISTS(SELECT 1 FROM podcast_episodes pe WHERE pe.show_id=ps.id AND pe.id::text=${schema.searchDocuments.entityId}))))`,
       sql`to_tsvector('english', coalesce(${schema.searchDocuments.title}, '') || ' ' || coalesce(${schema.searchDocuments.body}, '')) @@ plainto_tsquery('english', ${query.q})`,
     ];
 

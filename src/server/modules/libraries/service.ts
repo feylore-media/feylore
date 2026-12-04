@@ -24,6 +24,7 @@ export class LibraryService {
   }
 
   async create(input: {
+    intendedDomain?: string;
     name: string;
     description?: string;
     contentType?: "book" | "audiobook" | "music" | "movies" | "tv";
@@ -38,7 +39,7 @@ export class LibraryService {
       id,
       name: input.name,
       description: input.description,
-      intendedDomain: input.contentType ?? "book",
+      intendedDomain: input.intendedDomain ?? input.contentType ?? "book",
       contentType: input.contentType ?? "book",
       enabled: input.enabled ?? true,
       storageLocationId: input.storageLocationId,
@@ -52,6 +53,7 @@ export class LibraryService {
   async update(
     id: string,
     patch: Partial<{
+      intendedDomain: string;
       name: string;
       description: string | null;
       enabled: boolean;
@@ -103,7 +105,8 @@ export class LibraryService {
     const existing = await this.getDefaultBookLibrary();
     if (existing) return existing;
 
-    const storageLocationId = await this.ensureBooksStorageLocation(booksRootPath);
+    const storageLocationId =
+      await this.ensureBooksStorageLocation(booksRootPath);
 
     const raced = await this.getDefaultBookLibrary();
     if (raced) return raced;
@@ -118,7 +121,8 @@ export class LibraryService {
       },
     });
     const created = await this.getById(id);
-    if (!created) throw new NotFoundError("Failed to create default Books library");
+    if (!created)
+      throw new NotFoundError("Failed to create default Books library");
     return created;
   }
 

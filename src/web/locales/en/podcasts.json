@@ -21,5 +21,6 @@
   "seeAll": "See all",
   "byAuthor": "by {{author}}",
   "duration": "{{minutes}} min",
-  "published": "Published {{date}}"
+  "published": "Published {{date}}",
+  "localLibrary": "Local library"
 }

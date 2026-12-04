@@ -496,6 +496,8 @@ Campaign view establishes architecture that Clubs can build upon. TTRPG campaign
 
 PDF is a file format, not a TTRPG domain.
 
+Local ingestion establishes TTRPG classification and user/library context on existing Book publication identities. This bounded ingestion adoption does not require or create a separate bibliographic identity system, and does not complete the campaign/Related presentation described above.
+
 A PDF may be associated with Books, TTRPG, or another domain.
 
 Do not create a generic PDF library.

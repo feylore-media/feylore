@@ -1,4 +1,6 @@
 import type { FastifyInstance } from "fastify";
+import { ttrpgPublicationsQuery } from "../../shared/ttrpg.js";
+import { listTtrpgPublications } from "../modules/ingest/ttrpg-service.js";
 import path from "node:path";
 import { z } from "zod";
 import { eq, inArray, and, asc } from "drizzle-orm";
@@ -181,6 +183,17 @@ import { registerChallengesRoutes } from "./challenges-routes.js";
 import { ensureProgressSyncEnabled } from "../modules/reading-progress/sync-preference.js";
 
 export async function registerRoutes(app: FastifyInstance, ctx: AppContext) {
+  app.get("/api/v1/ttrpg/publications", async (request) => {
+    const user = requireAuth(request);
+    ctx.authz.require(user, PERMISSIONS.BOOKS_READ);
+    return {
+      data: await listTtrpgPublications(
+        ctx.db,
+        user.id,
+        ttrpgPublicationsQuery.parse(request.query),
+      ),
+    };
+  });
   async function bookFromSlug(userId: string, slug: string) {
     const book = await ctx.books.getBookByRef(slug);
     await ctx.books.ensureUserAccess(userId, book.id);
@@ -2637,7 +2650,7 @@ export async function registerRoutes(app: FastifyInstance, ctx: AppContext) {
     ctx.authz.require(user, PERMISSIONS.PODCASTS_READ);
     const { slug } = request.params as { slug: string };
     const query = podcastEpisodeListQuerySchema.parse(request.query);
-    const result = await ctx.podcasts.listEpisodes(slug, query);
+    const result = await ctx.podcasts.listEpisodes(slug, query, user.id);
     return {
       data: result.items,
       page: { nextCursor: result.nextCursor ?? null },
@@ -2651,7 +2664,11 @@ export async function registerRoutes(app: FastifyInstance, ctx: AppContext) {
       slug: string;
       episodeSlug: string;
     };
-    const detail = await ctx.podcasts.getEpisodeDetail(slug, episodeSlug);
+    const detail = await ctx.podcasts.getEpisodeDetail(
+      slug,
+      episodeSlug,
+      user.id,
+    );
     return { data: detail };
   });
 
@@ -2664,9 +2681,12 @@ export async function registerRoutes(app: FastifyInstance, ctx: AppContext) {
         slug: string;
         episodeSlug: string;
       };
-      const show = await ctx.podcasts.getShowByRef(slug);
+      const show = await ctx.podcasts.getShowByRef(slug, user.id);
       const episode = await ctx.podcasts.getEpisode(show.id, episodeSlug);
-      const result = await ctx.podcasts.ensureEpisodePrepared(episode.id);
+      const result = await ctx.podcasts.ensureEpisodePrepared(
+        episode.id,
+        user.id,
+      );
       return { data: result };
     },
   );
@@ -3291,10 +3311,10 @@ export async function registerRoutes(app: FastifyInstance, ctx: AppContext) {
     }
 
     if (body.representationId) {
-      await ctx.books.ensureRepresentationAccess(
-        user.id,
-        body.representationId,
-      );
+      const rep = await ctx.representations.get(body.representationId);
+      if (rep.domainModule === "books")
+        await ctx.books.ensureRepresentationAccess(user.id, rep.id);
+      else await ctx.playback.ensureRepresentationAccess(user.id, rep.id);
       const fileLinks = await ctx.representations.listFilesForRepresentation(
         body.representationId,
       );
@@ -3305,7 +3325,9 @@ export async function registerRoutes(app: FastifyInstance, ctx: AppContext) {
       const reps = await ctx.representations.findByFileId(body.fileId);
       const bookRep = reps.find((r) => r.domainModule === "books") ?? reps[0];
       if (bookRep) {
-        await ctx.books.ensureRepresentationAccess(user.id, bookRep.id);
+        if (bookRep.domainModule === "books")
+          await ctx.books.ensureRepresentationAccess(user.id, bookRep.id);
+        else await ctx.playback.ensureRepresentationAccess(user.id, bookRep.id);
       } else {
         ctx.authz.require(user, PERMISSIONS.FILES_STREAM);
       }
@@ -3427,6 +3449,7 @@ export async function registerRoutes(app: FastifyInstance, ctx: AppContext) {
       .parse(request.query);
     const types = query.types ? query.types.split(",") : undefined;
     const result = await ctx.search.query({
+      userId: user.id,
       q: query.q,
       types,
       cursor: query.cursor,

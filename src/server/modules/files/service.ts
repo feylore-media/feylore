@@ -58,6 +58,12 @@ export class FileService {
   }
 
   async requireLibraryAccess(userId: string, fileId: string) {
+    const local = await this.db.$client.query(
+      "SELECT sh.local_owner_id FROM representation_files rf JOIN representations r ON r.id=rf.representation_id JOIN creative_work_manifestations m ON m.id=r.manifestation_id JOIN creative_work_expressions e ON e.id=m.expression_id AND e.work_type='podcast_episode' JOIN podcast_episodes ep ON ep.id::text=e.work_id JOIN podcast_shows sh ON sh.id=ep.show_id WHERE rf.file_id=$1 AND sh.local_owner_id IS NOT NULL",
+      [fileId],
+    );
+    if (local.rows.some((row) => row.local_owner_id !== userId))
+      throw new ForbiddenError("Local podcast is not in your library");
     // A general streaming permission does not grant another user's holdings.
     // Non-library files (avatars, artwork, staging) retain their owning route's policy.
     const result = await this.db.$client.query(
@@ -68,7 +74,7 @@ export class FileService {
         JOIN creative_work_manifestations m ON m.id=r.manifestation_id
         JOIN creative_work_expressions e ON e.id=m.expression_id
         LEFT JOIN tv_episodes episode ON e.work_type='tv_episode' AND episode.id=e.work_id
-        WHERE rf.file_id=$1
+        WHERE rf.file_id=$1 AND (e.work_type<>'podcast_episode' OR NOT EXISTS(SELECT 1 FROM podcast_episodes ep JOIN podcast_shows sh ON sh.id=ep.show_id WHERE ep.id::text=e.work_id AND sh.local_owner_id IS NULL))
       ) SELECT EXISTS(SELECT 1 FROM holdings) protected,
         EXISTS(SELECT 1 FROM holdings h JOIN library_memberships lm
           ON lm.target_type=h.target_type AND lm.target_id=h.target_id WHERE lm.user_id=$2) allowed`,

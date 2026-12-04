@@ -33,6 +33,7 @@ export type PodcastEpisodeListQuery = z.infer<
 >;
 
 export interface PodcastShowListItem {
+  local?: boolean;
   id: string;
   slug: string;
   slugStatus: z.infer<typeof slugStatusSchema>;
@@ -51,6 +52,7 @@ export interface PodcastShowDetail extends PodcastShowListItem {
 }
 
 export interface PodcastEpisodeListItem {
+  coverFileId?: string;
   id: string;
   slug: string;
   title: string;

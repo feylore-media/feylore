@@ -1,15 +1,11 @@
-import {
-  eq,
-  and,
-  desc,
-  asc,
-  ilike,
-  inArray,
-  isNull,
-} from "drizzle-orm";
+import { eq, and, desc, asc, ilike, inArray, isNull, or } from "drizzle-orm";
 import type { Database } from "../../db/client.js";
 import * as schema from "../../db/schema.js";
-import { NotFoundError, ValidationError } from "../../../shared/errors.js";
+import {
+  NotFoundError,
+  ValidationError,
+  ForbiddenError,
+} from "../../../shared/errors.js";
 import { isPlaybackProgressLocator } from "../../../shared/progress-locator.js";
 import type {
   PodcastContinueListeningItem,
@@ -27,7 +23,10 @@ import type { PostgresSearchIndex } from "../search/index.js";
 import type { JobService } from "../jobs/service.js";
 import type { CoverPipeline } from "../metadata/cover.js";
 import { JOB_TYPES } from "../jobs/types.js";
-import { outboundFetch, OutboundFetchError } from "../metadata/outbound-fetch.js";
+import {
+  outboundFetch,
+  OutboundFetchError,
+} from "../metadata/outbound-fetch.js";
 import { plainTextFromHtml } from "../../../shared/plain-text.js";
 import { parsePodcastFeed } from "./feed-parser.js";
 import {
@@ -106,8 +105,17 @@ export class PodcastsService {
     return show;
   }
 
-  async getShowByRef(ref: string) {
-    return getPodcastShowBySlug(this.db, ref);
+  private requireShowAccess(
+    show: typeof schema.podcastShows.$inferSelect,
+    userId?: string,
+  ) {
+    if (show.localOwnerId && show.localOwnerId !== userId)
+      throw new ForbiddenError("Local podcast is not in your library");
+  }
+  async getShowByRef(ref: string, userId?: string) {
+    const show = await getPodcastShowBySlug(this.db, ref);
+    this.requireShowAccess(show, userId);
+    return show;
   }
 
   async getEpisode(showId: string, episodeRef: string) {
@@ -161,6 +169,7 @@ export class PodcastsService {
       author: show.author ?? undefined,
       coverFileId: show.coverFileId ?? undefined,
       subscribed,
+      local: !!show.localOwnerId,
       episodeCount: extras?.episodeCount,
       latestEpisodeAt: extras?.latestEpisodeAt?.toISOString(),
     };
@@ -173,12 +182,14 @@ export class PodcastsService {
       id: episode.id,
       slug: episode.slug,
       title: episode.title,
+      coverFileId: episode.coverFileId ?? undefined,
       description: plainTextFromHtml(episode.description ?? undefined),
       publishedAt: episode.publishedAt?.toISOString(),
       durationSeconds: episode.durationSeconds ?? undefined,
       episodeNumber: episode.episodeNumber ?? undefined,
       seasonNumber: episode.seasonNumber ?? undefined,
-      prepareStatus: episode.prepareStatus as PodcastEpisodeListItem["prepareStatus"],
+      prepareStatus:
+        episode.prepareStatus as PodcastEpisodeListItem["prepareStatus"],
       representationId: episode.representationId ?? undefined,
       unavailable: episode.unavailableAt != null,
     };
@@ -190,17 +201,22 @@ export class PodcastsService {
       .from(schema.podcastSubscriptions)
       .where(eq(schema.podcastSubscriptions.userId, userId));
 
-    if (subs.length === 0) {
+    const local = await this.db
+      .select({ showId: schema.podcastShows.id })
+      .from(schema.podcastShows)
+      .where(eq(schema.podcastShows.localOwnerId, userId));
+    if (subs.length === 0 && local.length === 0) {
       return { items: [] as PodcastShowListItem[], nextCursor: undefined };
     }
 
-    let showIds = subs.map((s) => s.showId);
+    let showIds = [...new Set([...subs, ...local].map((s) => s.showId))];
 
     if (query.q) {
       const searchResults = await this.search.query({
         q: query.q,
         types: ["podcast"],
         limit: 200,
+        userId,
       });
       const searched = new Set(searchResults.results.map((r) => r.id));
       if (searched.size > 0) {
@@ -215,7 +231,10 @@ export class PodcastsService {
       .orderBy(asc(schema.podcastShows.title));
 
     const items = shows.map((show) =>
-      this.toShowListItem(show, true),
+      this.toShowListItem(
+        show,
+        subs.some((s) => s.showId === show.id),
+      ),
     );
 
     return { items, nextCursor: undefined };
@@ -250,7 +269,8 @@ export class PodcastsService {
       const show = await this.db.query.podcastShows.findFirst({
         where: eq(schema.podcastShows.id, episode.showId),
       });
-      if (!show) continue;
+      if (!show || (show.localOwnerId && show.localOwnerId !== userId))
+        continue;
 
       items.push({
         ...this.toEpisodeListItem(episode),
@@ -264,7 +284,12 @@ export class PodcastsService {
   }
 
   async listDiscoverShows(userId: string, query: PodcastListQuery) {
-    const conditions = [];
+    const conditions = [
+      or(
+        isNull(schema.podcastShows.localOwnerId),
+        eq(schema.podcastShows.localOwnerId, userId),
+      ),
+    ];
     if (query.q) {
       conditions.push(ilike(schema.podcastShows.title, `%${query.q}%`));
     }
@@ -284,8 +309,12 @@ export class PodcastsService {
     return { items, nextCursor: undefined };
   }
 
-  async getShowDetail(userId: string, showRef: string): Promise<PodcastShowDetail> {
+  async getShowDetail(
+    userId: string,
+    showRef: string,
+  ): Promise<PodcastShowDetail> {
     const show = await getPodcastShowBySlug(this.db, showRef);
+    this.requireShowAccess(show, userId);
     const feed = await this.db.query.podcastFeeds.findFirst({
       where: eq(schema.podcastFeeds.showId, show.id),
     });
@@ -313,8 +342,10 @@ export class PodcastsService {
   async listEpisodes(
     showRef: string,
     query: PodcastEpisodeListQuery,
+    userId?: string,
   ) {
     const show = await getPodcastShowBySlug(this.db, showRef);
+    this.requireShowAccess(show, userId);
     const limit = query.limit ?? 50;
     const offset = query.cursor ? parseInt(query.cursor, 10) : 0;
 
@@ -327,7 +358,12 @@ export class PodcastsService {
           isNull(schema.podcastEpisodes.unavailableAt),
         ),
       )
-      .orderBy(desc(schema.podcastEpisodes.publishedAt))
+      .orderBy(
+        desc(schema.podcastEpisodes.publishedAt),
+        desc(schema.podcastEpisodes.seasonNumber),
+        desc(schema.podcastEpisodes.episodeNumber),
+        asc(schema.podcastEpisodes.id),
+      )
       .limit(limit + 1)
       .offset(offset);
 
@@ -343,8 +379,10 @@ export class PodcastsService {
   async getEpisodeDetail(
     showRef: string,
     episodeRef: string,
+    userId?: string,
   ): Promise<PodcastEpisodeDetail> {
     const show = await getPodcastShowBySlug(this.db, showRef);
+    this.requireShowAccess(show, userId);
     const episode = await this.getEpisode(show.id, episodeRef);
 
     return {
@@ -470,7 +508,10 @@ export class PodcastsService {
       episode.representationId,
     );
     for (const link of links) {
-      await this.representations.unlinkFile(episode.representationId, link.fileId);
+      await this.representations.unlinkFile(
+        episode.representationId,
+        link.fileId,
+      );
       try {
         await this.files.deleteFile(link.fileId);
       } catch {
@@ -507,16 +548,51 @@ export class PodcastsService {
     return { prepareStatus: "pending" };
   }
 
-  async ensureEpisodePrepared(episodeId: string): Promise<PodcastPrepareResult> {
+  async ensureEpisodePrepared(
+    episodeId: string,
+    userId?: string,
+  ): Promise<PodcastPrepareResult> {
     let episode = await this.db.query.podcastEpisodes.findFirst({
       where: eq(schema.podcastEpisodes.id, episodeId),
     });
     if (!episode) throw new NotFoundError("Episode not found");
+    const show = await this.getShow(episode.showId);
+    if (show.localOwnerId) {
+      this.requireShowAccess(show, userId);
+      const links = episode.representationId
+        ? await this.representations.listFilesForRepresentation(
+            episode.representationId,
+          )
+        : [];
+      const content = links.filter((l) => l.role === "content");
+      if (content.length) {
+        await this.files.loadStorageLocations();
+        for (const link of content) {
+          const file = await this.files.getFile(link.fileId);
+          if (
+            !(await this.files
+              .getStorageService()
+              .getAdapter(file.storageLocationId)
+              .exists(file.relativePath))
+          )
+            return {
+              prepareStatus: "failed",
+              prepareError:
+                "Local media unavailable; recover the ingestion item",
+            };
+        }
+        return {
+          prepareStatus: "ready",
+          representationId: episode.representationId!,
+        };
+      }
+      return {
+        prepareStatus: "failed",
+        prepareError: "Local media unavailable; recover the ingestion item",
+      };
+    }
 
-    if (
-      episode.prepareStatus === "ready" &&
-      episode.representationId
-    ) {
+    if (episode.prepareStatus === "ready" && episode.representationId) {
       const links = await this.representations.listFilesForRepresentation(
         episode.representationId,
       );

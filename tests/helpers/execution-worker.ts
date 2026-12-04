@@ -14,6 +14,7 @@ import { loadConfig } from "../../src/server/config.js";
 import { TaskFailure } from "../../src/server/modules/jobs/execution.js";
 import { IngestionGroupService } from "../../src/server/modules/ingest/group-service.js";
 import { recoverIncompleteIngestItems } from "../../src/server/modules/ingest/recovery.js";
+import { runDownloadPrepare } from "../../src/server/modules/downloads/prepare.js";
 
 export const task = "test.execution";
 export function registry() {
@@ -195,6 +196,25 @@ async function worker() {
   await jobs.start();
   if (process.env.FEYLORE_TEST_INGEST_BUILTIN === "true") {
     const ctx = createContext(loadConfig(), db);
+    await jobs.execution.register("download.prepare", async (data) => {
+      await runDownloadPrepare(
+        jobs,
+        ctx.downloads,
+        ctx.files,
+        ctx.representations,
+        ctx.epubPublication,
+        ctx.playback,
+        {
+          ...(data as {
+            downloadId: string;
+            fileId: string;
+            userId: string;
+            representationId?: string;
+          }),
+          feyloreJobId: executionScope.getStore()!.runId,
+        },
+      );
+    });
     await jobs.execution.register("ingest.process", async (data) => {
       const id = String(data.ingestItemId);
       const input = await ctx.ingest.items.getById(id);

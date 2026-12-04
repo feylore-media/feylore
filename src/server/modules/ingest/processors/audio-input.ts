@@ -11,7 +11,7 @@ import { readEmbeddedAudioArtwork } from "./audio-artwork.js";
 export async function inspectAudio(
   file: string,
   filename: string,
-  module: "audiobooks" | "music" = "audiobooks",
+  module: "audiobooks" | "music" | "podcasts" = "audiobooks",
 ) {
   const extension = path.extname(filename).slice(1).toLowerCase();
   if (!eligibleFormat(filename, module))
@@ -51,7 +51,12 @@ export async function inspectAudio(
       format: "audio",
       extension,
       module,
-      workType: module === "music" ? "album" : "audiobook",
+      workType:
+        module === "music"
+          ? "album"
+          : module === "podcasts"
+            ? "podcast_episode"
+            : "audiobook",
       mediaType:
         extension === "wav"
           ? "audio/wav"
@@ -75,7 +80,7 @@ export async function extractLocalAudio(
   file: string,
   filename: string,
   signal: AbortSignal,
-  module: "audiobooks" | "music" = "audiobooks",
+  module: "audiobooks" | "music" | "podcasts" = "audiobooks",
 ) {
   signal.throwIfAborted();
   let parsed;
@@ -120,6 +125,28 @@ export async function extractLocalAudio(
         ]
       : [];
   });
+  if (module === "podcasts") {
+    const common = parsed.common;
+    const date = common.date ?? (common.year ? String(common.year) : undefined);
+    return {
+      ...tags,
+      title: tags.title ?? titleFromPath(filename),
+      authors: tags.authors ?? [],
+      subjects: tags.genres ?? [],
+      artwork,
+      chapters,
+      showTitle: common.tvShow ?? common.album,
+      episodeNumber: common.tvEpisode ?? common.track.no ?? undefined,
+      seasonNumber: common.tvSeason ?? common.disk.no ?? undefined,
+      publishedAt:
+        date && Number.isFinite(Date.parse(date))
+          ? new Date(date).toISOString()
+          : undefined,
+      codec: parsed.format.codec,
+      provenance: "embedded.podcast.tags",
+      titleProvenance: tags.title ? "embedded" : "filename",
+    };
+  }
   if (module === "music") {
     const music = musicTagsFromMetadata(parsed),
       artists = music.artists ?? (music.albumArtist ? [music.albumArtist] : []);

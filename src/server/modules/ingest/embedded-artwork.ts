@@ -12,7 +12,7 @@ export async function registerEmbeddedArtwork(
   itemId: string,
   artifactId: string,
   refs: {
-    workType: "album" | "audiobook";
+    workType: "album" | "audiobook" | "podcast_episode";
     workId: string;
     expressionId: string;
     manifestationId: string;
@@ -20,8 +20,18 @@ export async function registerEmbeddedArtwork(
   },
   artists: string[],
 ) {
-  const table = refs.workType === "album" ? "albums" : "audiobooks",
-    module = refs.workType === "album" ? "music" : "audiobooks";
+  const table =
+      refs.workType === "album"
+        ? "albums"
+        : refs.workType === "podcast_episode"
+          ? "podcast_episodes"
+          : "audiobooks",
+    module =
+      refs.workType === "album"
+        ? "music"
+        : refs.workType === "podcast_episode"
+          ? "podcasts"
+          : "audiobooks";
   const canonical = (
     await client.query(
       `SELECT title,cover_file_id FROM ${table} WHERE id=$1 FOR SHARE`,
@@ -64,6 +74,18 @@ export async function registerEmbeddedArtwork(
       definition = ingestionGroupDefinition.parse({
         key: "source",
         module,
+        ...(refs.workType === "podcast_episode"
+          ? {
+              podcast: {
+                showTitle: (
+                  await client.query(
+                    "SELECT sh.title FROM podcast_shows sh JOIN podcast_episodes ep ON ep.show_id=sh.id WHERE ep.id=$1",
+                    [refs.workId],
+                  )
+                ).rows[0].title,
+              },
+            }
+          : {}),
         title: canonical.title,
         artists,
         members: [

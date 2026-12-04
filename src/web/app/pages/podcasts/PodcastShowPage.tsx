@@ -16,7 +16,9 @@ import styles from "../../../components/audiobooks/audiobooks.module.css";
 
 export function PodcastDiscoverPage() {
   const { t } = useTranslation("podcasts");
-  const [shows, setShows] = useState<Awaited<ReturnType<typeof fetchDiscoverPodcasts>>>([]);
+  const [shows, setShows] = useState<
+    Awaited<ReturnType<typeof fetchDiscoverPodcasts>>
+  >([]);
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
@@ -80,8 +82,12 @@ export function PodcastShowPage({ slug }: { slug: string }) {
       <header className={styles.detailHero}>
         <h1>{show.title}</h1>
         {show.author ? <p>{t("byAuthor", { author: show.author })}</p> : null}
-        {show.description ? <PodcastDescription text={show.description} /> : null}
-        {show.subscribed ? (
+        {show.description ? (
+          <PodcastDescription text={show.description} />
+        ) : null}
+        {show.local ? (
+          <p>{t("localLibrary")}</p>
+        ) : show.subscribed ? (
           <Button type="button" onClick={() => void handleUnsubscribe()}>
             {t("unsubscribe")}
           </Button>

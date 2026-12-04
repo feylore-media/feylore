@@ -29,6 +29,29 @@ export function createBundledCapabilities(): CapabilityRegistry {
   registry.register({
     descriptor: {
       ...descriptor,
+      id: "feylore.podcast.tags",
+      stage: "extraction",
+      operation: "audio-metadata",
+      modules: ["podcasts"],
+      formats: ["audio"],
+    },
+    input: z.object({ file: z.string(), filename: z.string() }),
+    output: z
+      .object({
+        title: z.string(),
+        authors: z.array(z.string()),
+        subjects: z.array(z.string()),
+      })
+      .passthrough(),
+    configuration: emptyConfig,
+    async execute(input, _configuration, signal) {
+      const v = input as { file: string; filename: string };
+      return extractLocalAudio(v.file, v.filename, signal, "podcasts");
+    },
+  });
+  registry.register({
+    descriptor: {
+      ...descriptor,
       id: "feylore.video.local",
       stage: "extraction",
       operation: "video-metadata",
@@ -71,6 +94,7 @@ export function createBundledCapabilities(): CapabilityRegistry {
         "music",
         "movies",
         "tv",
+        "podcasts",
       ],
       formats: ["zip"],
     },
@@ -141,7 +165,7 @@ export function createBundledCapabilities(): CapabilityRegistry {
       id: "feylore.companion.metadata",
       stage: "extraction",
       operation: "associated-metadata",
-      modules: ["audiobooks", "music", "movies", "tv"],
+      modules: ["audiobooks", "music", "movies", "tv", "podcasts", "ttrpg"],
       formats: ["companion"],
     },
     input: z.object({ title: z.string(), metadata: z.unknown().optional() }),
@@ -296,6 +320,7 @@ export function createBundledCapabilities(): CapabilityRegistry {
       "music",
       "movies",
       "tv",
+      "podcasts",
     ]),
     extension: z.string(),
     renameFiles: z.boolean(),
@@ -307,7 +332,15 @@ export function createBundledCapabilities(): CapabilityRegistry {
       id: "feylore.naming.templates",
       stage: "organization",
       operation: "destination-name",
-      modules: ["books", "comics", "audiobooks", "music", "movies", "tv"],
+      modules: [
+        "books",
+        "comics",
+        "audiobooks",
+        "music",
+        "movies",
+        "tv",
+        "podcasts",
+      ],
       formats: [
         "epub",
         "pdf",

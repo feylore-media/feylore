@@ -54,6 +54,12 @@ import {
   pendingAudiobookIdentity,
 } from "../audiobooks/identity.js";
 import { inspectAudio } from "./processors/audio-input.js";
+import {
+  matchLocalPodcast,
+  podcastEvidence,
+  publishLocalPodcast,
+} from "../podcasts/ingestion.js";
+import { publishTtrpgContext } from "./ttrpg-context.js";
 import { inspectVideo } from "./processors/video-input.js";
 import {
   matchVideoIdentity,
@@ -89,6 +95,8 @@ class ClassificationReviewError extends IdentityReviewError {
   }
 }
 function groupWorkType(group: GroupBinding): IdentityMatch["workType"] {
+  if (group.module === "ttrpg") return "book";
+  if (group.module === "podcasts") return "podcast_episode";
   return group.module === "music"
     ? "album"
     : group.module === "movies"
@@ -368,24 +376,28 @@ export class IngestPipelineService {
       if (stage === "identification") {
         const client = await this.db.$client.connect();
         locks.push(client);
-        const key = ["movies", "tv"].includes(String(values.validation?.module))
-          ? videoIdentityKey(
-              item.submittedByUserId,
-              String(values.validation!.module),
-              videoEvidence(values.extraction!, group),
-            )
-          : identityLock(item.submittedByUserId, {
-              ...values.extraction,
-              ...(group
-                ? {
-                    title: group.title,
-                    album: group.module === "music" ? group.title : undefined,
-                    authors: group.definition.artists.length
-                      ? group.definition.artists
-                      : values.extraction!.authors,
-                  }
-                : {}),
-            } as unknown as IdentityEvidence);
+        const key =
+          values.validation?.module === "podcasts"
+            ? `podcast-local:${item.submittedByUserId}:${String(podcastEvidence(values.extraction!, group).showTitle).normalize("NFKC").trim().toLowerCase().replace(/\s+/g, " ")}`
+            : ["movies", "tv"].includes(String(values.validation?.module))
+              ? videoIdentityKey(
+                  item.submittedByUserId,
+                  String(values.validation!.module),
+                  videoEvidence(values.extraction!, group),
+                )
+              : identityLock(item.submittedByUserId, {
+                  ...values.extraction,
+                  ...(group
+                    ? {
+                        title: group.title,
+                        album:
+                          group.module === "music" ? group.title : undefined,
+                        authors: group.definition.artists.length
+                          ? group.definition.artists
+                          : values.extraction!.authors,
+                      }
+                    : {}),
+                } as unknown as IdentityEvidence);
         // Content matching also needs serialization when filenames/metadata differ.
         // Acquire in the same order in every worker before the bibliographic lock.
         const contentKey = `${item.submittedByUserId}:content:${observed.checksum}`;
@@ -455,22 +467,24 @@ export class IngestPipelineService {
             ? "feylore.transport.zip"
             : values.validation?.format === "companion"
               ? "feylore.companion.metadata"
-              : values.validation?.format === "video"
-                ? "feylore.video.local"
-                : values.validation?.format === "fb2"
-                  ? "feylore.books.fb2"
-                  : values.validation?.module === "music"
-                    ? "feylore.music.tags"
-                    : values.validation?.module === "audiobooks"
-                      ? "feylore.audio.tags"
-                      : values.validation?.format === "epub"
-                        ? "feylore.epub.opf"
-                        : (
-                              values.validation?.entries as
-                                ArchiveEntry[] | undefined
-                            )?.some((e) => /^ComicInfo\.xml$/i.test(e.name))
-                          ? "feylore.comics.comicinfo"
-                          : "feylore.publication.filename"
+              : values.validation?.module === "podcasts"
+                ? "feylore.podcast.tags"
+                : values.validation?.format === "video"
+                  ? "feylore.video.local"
+                  : values.validation?.format === "fb2"
+                    ? "feylore.books.fb2"
+                    : values.validation?.module === "music"
+                      ? "feylore.music.tags"
+                      : values.validation?.module === "audiobooks"
+                        ? "feylore.audio.tags"
+                        : values.validation?.format === "epub"
+                          ? "feylore.epub.opf"
+                          : (
+                                values.validation?.entries as
+                                  ArchiveEntry[] | undefined
+                              )?.some((e) => /^ComicInfo\.xml$/i.test(e.name))
+                            ? "feylore.comics.comicinfo"
+                            : "feylore.publication.filename"
           : stage === "organization"
             ? "feylore.naming.templates"
             : "feylore.core";
@@ -615,11 +629,60 @@ export class IngestPipelineService {
         const candidate = formatCandidate(item.originalFilename);
         if (!candidate)
           throw new ClassificationReviewError("Unknown classification");
+        const binding = await groupBinding(this.db.$client, id);
+        if (binding?.module === "ttrpg" && binding.role === "asset") {
+          const full = await source.resolve(item.sourcePath);
+          if (candidate.role === "artwork")
+            return {
+              ...(await inspectCompanion(full, item.originalFilename, signal)),
+              role: "asset",
+              module: "books",
+              workType: "book",
+              ...observed,
+            };
+          if (!eligibleFormat(item.originalFilename, "ttrpg"))
+            throw new ArchiveSafetyError("Unsupported TTRPG asset");
+          const asset = await inspectPublication(
+            full,
+            item.originalFilename,
+            this.config,
+          );
+          if (asset.format === "epub") {
+            const mime = asset.entries?.find(
+              (entry) => entry.name === "mimetype",
+            );
+            if (
+              !mime ||
+              (await readArchiveEntry(full, mime, 64, signal)) !==
+                "application/epub+zip" ||
+              !asset.entries?.some(
+                (entry) => entry.name === "META-INF/container.xml",
+              )
+            )
+              throw new ArchiveSafetyError(
+                "Invalid associated EPUB publication",
+              );
+          }
+          if (asset.entries)
+            await verifyArchiveEntries(full, asset.entries, signal);
+          return {
+            format: "companion",
+            extension: asset.format,
+            role: "asset",
+            module: "books",
+            workType: "book",
+            mediaType: asset.mediaType,
+            metadata: { assetFormat: asset.format },
+            ...observed,
+          };
+        }
         if (candidate.role !== "media") {
           const group = await groupBinding(this.db.$client, id);
           if (
             group &&
-            group.role === candidate.role &&
+            (group.role === candidate.role ||
+              (group.role === "show-artwork" &&
+                candidate.role === "artwork")) &&
             (group.work_id || group.definition.publication === "coordinated")
           )
             return {
@@ -628,7 +691,7 @@ export class IngestPipelineService {
                 item.originalFilename,
                 signal,
               )),
-              module: group.module,
+              module: group.module === "ttrpg" ? "books" : group.module,
               workType: groupWorkType(group),
               ...observed,
             };
@@ -676,7 +739,11 @@ export class IngestPipelineService {
           library?.contentType === "music"
         ) {
           const module =
-            library.contentType === "music" ? "music" : "audiobooks";
+            library.contentType === "music"
+              ? "music"
+              : targetModule === "podcasts"
+                ? "podcasts"
+                : "audiobooks";
           if (
             item.policySnapshot?.module &&
             item.policySnapshot.module !== module
@@ -868,7 +935,8 @@ export class IngestPipelineService {
         }
         if (
           values.validation!.module === "audiobooks" ||
-          values.validation!.module === "music"
+          values.validation!.module === "music" ||
+          values.validation!.module === "podcasts"
         ) {
           const module = String(values.validation!.module);
           const result = await this.capabilities.execute(
@@ -879,7 +947,9 @@ export class IngestPipelineService {
               primary:
                 module === "music"
                   ? "feylore.music.tags"
-                  : "feylore.audio.tags",
+                  : module === "podcasts"
+                    ? "feylore.podcast.tags"
+                    : "feylore.audio.tags",
               before: [],
               after: [],
             },
@@ -1015,6 +1085,20 @@ export class IngestPipelineService {
       }
       case "identification": {
         const group = await groupBinding(this.db.$client, id);
+        if (
+          values.validation!.format === "audio" &&
+          values.validation!.module === "podcasts"
+        ) {
+          const match = await matchLocalPodcast(
+            this.db.$client,
+            item.submittedByUserId,
+            values.extraction!,
+            observed.checksum,
+            item.policySnapshot!.processing as object,
+            group,
+          );
+          return { ...match };
+        }
         if (values.validation!.format === "video") {
           const match = await matchVideoIdentity(
             this.db.$client,
@@ -1168,8 +1252,21 @@ export class IngestPipelineService {
         await this.assertGroupReuse(group, matched);
         return { ...matched };
       }
-      case "metadata":
-        return { ...values.extraction };
+      case "metadata": {
+        const group = await groupBinding(this.db.$client, id);
+        return {
+          ...(values.validation!.module === "podcasts"
+            ? podcastEvidence(values.extraction!, group)
+            : values.extraction),
+          ...(group?.definition.podcast
+            ? {
+                declarationGroupId: group.id,
+                declaredFields: Object.keys(group.definition.podcast),
+              }
+            : {}),
+          ...(group?.definition.ttrpg ? { ttrpg: group.definition.ttrpg } : {}),
+        };
+      }
       case "conversion":
       case "enhancement":
         return { reason: "policy_disabled" };
@@ -1715,32 +1812,41 @@ export class IngestPipelineService {
               : values.metadata!.authors,
           } as unknown as IdentityEvidence;
           const match =
-            group.module === "movies" || group.module === "tv"
-              ? await matchVideoIdentity(
+            group.module === "podcasts"
+              ? await matchLocalPodcast(
                   client,
                   group.owner_id,
-                  group.module,
-                  videoEvidence(values.metadata!, group),
+                  values.metadata!,
                   String(observed.checksum),
                   row.policy_snapshot.processing,
                   group,
                 )
-              : group.module === "music"
-                ? await matchMusicIdentity(
-                    { $client: client },
+              : group.module === "movies" || group.module === "tv"
+                ? await matchVideoIdentity(
+                    client,
                     group.owner_id,
-                    evidence as unknown as Record<string, unknown>,
+                    group.module,
+                    videoEvidence(values.metadata!, group),
                     String(observed.checksum),
                     row.policy_snapshot.processing,
+                    group,
                   )
-                : await matchIdentity(
-                    { $client: client },
-                    group.owner_id,
-                    evidence,
-                    String(observed.checksum),
-                    row.policy_snapshot.processing,
-                    "audiobook",
-                  );
+                : group.module === "music"
+                  ? await matchMusicIdentity(
+                      { $client: client },
+                      group.owner_id,
+                      evidence as unknown as Record<string, unknown>,
+                      String(observed.checksum),
+                      row.policy_snapshot.processing,
+                    )
+                  : await matchIdentity(
+                      { $client: client },
+                      group.owner_id,
+                      evidence,
+                      String(observed.checksum),
+                      row.policy_snapshot.processing,
+                      group.module === "ttrpg" ? "book" : "audiobook",
+                    );
           await this.assertGroupReuse(group, match);
           values.identification = { ...match };
         }
@@ -1852,6 +1958,7 @@ export class IngestPipelineService {
     group: GroupBinding | undefined,
     matched: IdentityMatch,
   ) {
+    if (group && ["podcasts", "ttrpg"].includes(group.module)) return;
     if (
       !group ||
       group.work_id ||
@@ -1938,6 +2045,10 @@ export class IngestPipelineService {
       title: group.title,
       artists: group.definition.artists,
       ...(group.definition.video ? { video: group.definition.video } : {}),
+      ...(group.definition.podcast
+        ? { podcast: group.definition.podcast }
+        : {}),
+      ...(group.definition.ttrpg ? { ttrpg: group.definition.ttrpg } : {}),
       role: group.role,
       position: group.position,
       disc: group.disc_number,
@@ -1974,7 +2085,7 @@ export class IngestPipelineService {
     if (
       item.policySnapshot?.module &&
       library.contentType !==
-        (item.policySnapshot.module === "audiobooks"
+        (["audiobooks", "podcasts"].includes(String(item.policySnapshot.module))
           ? "audiobook"
           : item.policySnapshot.module === "music"
             ? "music"
@@ -2079,7 +2190,9 @@ export class IngestPipelineService {
       ).rows[0];
       let artwork: Record<string, unknown> | undefined;
       if (
-        (workType === "album" || workType === "audiobook") &&
+        (workType === "album" ||
+          workType === "audiobook" ||
+          workType === "podcast_episode") &&
         embedded?.artwork?.artifactId
       )
         artwork = await registerEmbeddedArtwork(
@@ -2096,6 +2209,7 @@ export class IngestPipelineService {
           embedded.authors ?? [],
         );
       await this.queueCleanup(client, id);
+      await publishTtrpgContext(client, id, match.workId!);
       await this.finishGroup(client, id, {
         workId: match.workId!,
         expressionId: file.expression_id,
@@ -2502,7 +2616,9 @@ export class IngestPipelineService {
               ? "movies"
               : canonical.work_type === "tv_episode"
                 ? "tv_episodes"
-                : null;
+                : canonical.work_type === "podcast_episode"
+                  ? "podcast_episodes"
+                  : null;
     if (
       !table ||
       !(
@@ -2703,6 +2819,68 @@ export class IngestPipelineService {
         if (ownsTransaction) await client.query("COMMIT");
         return { workId: intent.work_id };
       }
+      if (values.validation!.module === "podcasts") {
+        const item = (
+          await client.query(
+            "SELECT * FROM ingest_items WHERE id=$1 FOR UPDATE",
+            [id],
+          )
+        ).rows[0];
+        const group = await groupBinding(client, id),
+          fileId = randomUUID(),
+          stored = values.storage!,
+          db = drizzle(client, { schema });
+        await db.insert(schema.files).values({
+          id: fileId,
+          storageLocationId: String(stored.storageId),
+          relativePath: String(stored.relativePath),
+          size: Number(stored.size),
+          checksum: String(stored.checksum),
+          mediaType: String(values.validation!.mediaType),
+        });
+        const refs = await publishLocalPodcast(client, {
+          owner: item.submitted_by_user_id,
+          metadata: values.metadata!,
+          matched: values.identification as unknown as IdentityMatch,
+          group,
+          fileId,
+        });
+        await db.insert(schema.fileTechnicalMetadata).values({
+          id: randomUUID(),
+          fileId,
+          extractor:
+            values.validation!.format === "companion"
+              ? "feylore.companion"
+              : "feylore.podcast.tags",
+          payload: values.metadata!,
+        });
+        await client.query(
+          "UPDATE ingestion_publication_intents SET state='indexed',work_type='podcast_episode',work_id=$2 WHERE item_id=$1",
+          [id, refs.workId],
+        );
+        await client.query(
+          "UPDATE ingest_items SET work_type='podcast_episode',work_id=$2,file_id=$3,publication_state='published',execution_state='settled',destination_relative_path=$4 WHERE id=$1",
+          [id, refs.workId, fileId, stored.relativePath],
+        );
+        await client.query(
+          "UPDATE ingestion_transfer_intents SET state='registered' WHERE item_id=$1",
+          [id],
+        );
+        const embedded = values.metadata!.artwork as
+          { artifactId?: string } | undefined;
+        if (embedded?.artifactId && (!group || group.role === "content"))
+          await registerEmbeddedArtwork(
+            client,
+            id,
+            embedded.artifactId,
+            refs,
+            (values.metadata!.authors as string[]) ?? [],
+          );
+        await this.finishGroup(client, id, refs);
+        await this.queueCleanup(client, id);
+        if (ownsTransaction) await client.query("COMMIT");
+        return { workId: refs.workId, showId: refs.showId };
+      }
       if (
         values.validation!.module === "movies" ||
         values.validation!.module === "tv"
@@ -2828,7 +3006,8 @@ export class IngestPipelineService {
         : undefined;
       const representationId = asset
           ? (existingAsset ?? randomUUID())
-          : ((group?.work_id === identity.id && workType === "audiobook"
+          : ((group?.work_id === identity.id &&
+            (workType === "audiobook" || group.module === "ttrpg")
               ? group.representation_id
               : null) ?? randomUUID()),
         fileId = randomUUID();
@@ -2916,7 +3095,12 @@ export class IngestPipelineService {
           artists: group?.definition.artists,
         });
       if (group?.role === "artwork") {
-        const table = workType === "album" ? "albums" : "audiobooks";
+        const table =
+          workType === "album"
+            ? "albums"
+            : workType === "book"
+              ? "books"
+              : "audiobooks";
         await client.query(
           `UPDATE ${table} SET cover_file_id=$2 WHERE id=$1 AND cover_file_id IS NULL AND NOT EXISTS(SELECT 1 FROM field_overrides WHERE subject_type=$3 AND subject_id=$1 AND field IN ('coverFileId','cover_file_id','cover'))`,
           [identity.id, fileId, workType],
@@ -3024,6 +3208,7 @@ export class IngestPipelineService {
             : ((values.metadata!.authors as string[]) ?? []),
         );
       await this.queueCleanup(client, id);
+      await publishTtrpgContext(client, id, identity.id);
       await this.finishGroup(client, id, {
         workId: identity.id,
         expressionId,

@@ -59,7 +59,7 @@ export async function lockIntakeAuthorization(
     [
       item.submitted_by_user_id,
       item.target_library_id,
-      item.policy_snapshot.module === "audiobooks"
+      ["audiobooks", "podcasts"].includes(item.policy_snapshot.module)
         ? "audiobook"
         : item.policy_snapshot.module === "music"
           ? "music"

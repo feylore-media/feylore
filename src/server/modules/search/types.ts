@@ -1,4 +1,5 @@
 export interface SearchQuery {
+  userId?: string;
   q: string;
   types?: string[];
   cursor?: string;
