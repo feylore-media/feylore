@@ -4,6 +4,8 @@ export const ingestionGroupDefinition = z
   .object({
     key: z.string().min(1).max(200),
     module: z.enum([
+      "books",
+      "comics",
       "audiobooks",
       "music",
       "movies",
@@ -14,6 +16,14 @@ export const ingestionGroupDefinition = z
     title: z.string().trim().min(1).max(500),
     publication: z.enum(["coordinated", "incremental"]).default("coordinated"),
     artists: z.array(z.string().trim().min(1).max(200)).max(32).default([]),
+    inference: z
+      .object({
+        version: z.literal(1),
+        strategy: z.string().min(1).max(64),
+        evidence: z.array(z.string().max(200)).min(1).max(16),
+      })
+      .strict()
+      .optional(),
     podcast: z
       .object({
         showTitle: z.string().trim().min(1).max(500),

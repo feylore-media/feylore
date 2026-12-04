@@ -39,6 +39,8 @@ Wave 1A/1B adds a versioned registry, validated inputs, declared queue, permissi
 
 Migration 0057 extends job runs with operation and correlation IDs, dispatch state, execution leases and attempt history. Dispatch inserts the pg-boss delivery and updates its application record in one transaction. Workers reconcile missing deliveries and expired leases. PostgreSQL fences application database writes from stale executions. All adopted ingestion modules now resume valid stage checkpoints, reconcile owned transfer artifacts and commit publication with an independent cleanup dispatch intent.
 
+Automatic ingestion grouping persists inference plans before member attachment and reuses these same jobs, leases and coordinated/incremental publication. Actual worker termination covers interrupted inferred intake and grouped publication; see [grouping evidence](INGESTION-CROSS-MODULE.md#automatic-grouping). This does not close general task hierarchy, configuration UI or long-I/O admission/heartbeat requirements.
+
 - [x] **TASK-02.01** Distinguish user-facing task, executable job and worker
 - [ ] **TASK-02.02** Link parent tasks, batches and child jobs
 - [x] **TASK-02.03** Persist lifecycle, progress, timestamps and outcome

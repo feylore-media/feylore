@@ -15,6 +15,11 @@ import { lockIntakeAuthorization } from "./intake-authorization.js";
 import { IngestFileLifecycle } from "./file-lifecycle.js";
 import { executionScope } from "../../db/execution-fence.js";
 import { normalizeRelativePath } from "../../security/paths.js";
+import type { CapabilityRegistry } from "./capability-registry.js";
+import {
+  discoverAutomaticGroup,
+  probeGroupingMetadata,
+} from "./automatic-groups.js";
 
 interface TransportMember {
   name: string;
@@ -36,6 +41,7 @@ export class IngestionTransportService {
     directory: string,
     staging: StorageAdapter,
     module: FormatModule,
+    capabilities?: CapabilityRegistry,
   ) {
     const parent = (
       await this.db.$client.query("SELECT * FROM ingest_items WHERE id=$1", [
@@ -117,6 +123,83 @@ export class IngestionTransportService {
           disc: m.disc,
           track: m.track,
         });
+      }
+    }
+    if (
+      capabilities &&
+      parent.policy_snapshot?.processing?.automaticGrouping !== false
+    ) {
+      const owned = new Set(artifacts.map((a) => a.relative_path));
+      const candidates = artifacts.filter(
+        (a) =>
+          !assigned.has(a.id) &&
+          formatCandidate(local(a)) &&
+          formatCandidate(local(a))!.role !== "transport",
+      );
+      if (candidates.length > 128)
+        throw new ArchiveSafetyError(
+          "Transport automatic grouping candidate limit; split the archive",
+        );
+      for (const artifact of candidates) {
+        if (assigned.has(artifact.id)) continue;
+        const plan = await discoverAutomaticGroup({
+          adapter: staging,
+          module,
+          relativePath: artifact.relative_path,
+          boundary: directory,
+          allowed: async (relative) =>
+            owned.has(relative) ||
+            artifacts.some((a) => a.relative_path.startsWith(relative + "/")),
+          probe: (relative, filename) =>
+            probeGroupingMetadata(
+              capabilities,
+              staging,
+              relative,
+              filename,
+              module,
+            ),
+        });
+        if (!plan || "review" in plan) {
+          if (plan && "review" in plan) {
+            assigned.add(artifact.id);
+            excluded.push({
+              name: local(artifact),
+              reason: "automatic_grouping:" + plan.review,
+            });
+          }
+          continue;
+        }
+        const groupId = await new IngestionGroupService(this.db).define(
+          parent.submitted_by_user_id,
+          parent.target_library_id,
+          `transport:${parentId}:${path.posix.relative(directory, plan.scope) || "."}`,
+          plan.definition,
+          true,
+        );
+        const stored = await new IngestionGroupService(this.db).read(
+          groupId,
+          parent.submitted_by_user_id,
+        );
+        for (const [position, m] of (
+          stored.definition as typeof plan.definition
+        ).members.entries()) {
+          const found = artifacts.find(
+            (a) =>
+              key(a.relative_path) === key(path.posix.join(plan.scope, m.name)),
+          );
+          if (!found || assigned.has(found.id)) continue;
+          assigned.add(found.id);
+          members.push({
+            name: local(found),
+            memberKey: m.name,
+            artifactId: found.id,
+            groupId,
+            position,
+            role: m.role,
+            disc: m.disc,
+            track: m.track,
+          });
+        }
       }
     }
     for (const artifact of artifacts) {

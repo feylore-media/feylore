@@ -27,10 +27,17 @@ import { IngestWatcher } from "./watcher.js";
 import { recoverIncompleteIngestItems } from "./recovery.js";
 import type { CapabilityRegistry } from "./capability-registry.js";
 import { SystemSettingsService } from "../settings/system-service.js";
+import {
+  discoverAutomaticGroup,
+  probeGroupingMetadata,
+  type GroupPlan,
+} from "./automatic-groups.js";
+import type { GroupDefinition } from "../../../shared/ingestion-groups.js";
 import { IngestionStateService } from "./state-service.js";
 import {
   libraryFormatModule,
   MEDIA_FORMAT_POLICY_VERSION,
+  type FormatModule,
 } from "../../../shared/media-formats.js";
 import {
   IngestionGroupService,
@@ -70,11 +77,437 @@ export class IngestService {
     return this.pipeline;
   }
 
+  private async resolveWatchedGroup(
+    item: NonNullable<Awaited<ReturnType<IngestItemService["getById"]>>>,
+  ) {
+    const root = await this.getRoot(item.sourceIngestRootId!);
+    if (
+      !root.enabled ||
+      root.ownerUserId !== item.submittedByUserId ||
+      root.defaultLibraryId !== item.targetLibraryId ||
+      root.storageLocationId !== item.sourceStorageLocationId
+    )
+      throw new ValidationError("Watched intake authorization revoked");
+    const library = await authorizeIntake(
+      this.db,
+      root.ownerUserId,
+      root.defaultLibraryId,
+    );
+    await this.files.loadStorageLocations();
+    const adapter = this.files
+      .getStorageService()
+      .getAdapter(root.storageLocationId);
+    let recorded = (
+      await this.db.$client.query(
+        "SELECT evidence FROM ingestion_artifacts WHERE item_id=$1 AND artifact_key='intake-source'",
+        [item.id],
+      )
+    ).rows[0]?.evidence;
+    const module = libraryFormatModule(library)!;
+    const policy =
+      recorded?.processingPolicy ??
+      (await this.processingPolicyResolver.getPolicyForModule(
+        module === "ttrpg" ? "books" : module,
+      ));
+    if (!recorded) {
+      await new IngestionStateService(this.db).artifact(item.id, {
+        key: "intake-source",
+        owner: "source",
+        lifecycle: "observed",
+        storageId: item.sourceStorageLocationId,
+        relativePath: item.sourcePath,
+        checksum: item.sourceChecksum ?? undefined,
+        size: item.sourceSize ?? undefined,
+        evidence: { processingPolicy: policy },
+      });
+      recorded = { processingPolicy: policy };
+    }
+    const explicit = await watchedGroup(adapter, item.sourcePath);
+    let plan: GroupPlan | undefined = explicit ?? recorded?.groupPlan;
+    if (!plan) {
+      if (policy.automaticGrouping === false) return;
+      const roots = (
+        await this.db.$client.query(
+          "SELECT r.owner_user_id,r.default_library_id,s.root_path FROM ingest_roots r JOIN storage_locations s ON s.id=r.storage_location_id WHERE r.enabled LIMIT 257",
+        )
+      ).rows;
+      const boundaries = await Promise.all(
+        roots.map(async (r) => ({
+          ...r,
+          base: await fs
+            .realpath(r.root_path)
+            .catch(() => path.resolve(r.root_path)),
+        })),
+      );
+      const discovered =
+        roots.length > 256
+          ? { review: "authorization_scope_limit" }
+          : await discoverAutomaticGroup({
+              adapter,
+              module,
+              relativePath: item.sourcePath,
+              allowed: async (relative) => {
+                const full = await adapter.resolve(relative);
+                return (
+                  !boundaries.some(
+                    (r) =>
+                      isPathContainedInRoot(r.base, full) &&
+                      (r.owner_user_id !== root.ownerUserId ||
+                        r.default_library_id !== library.id),
+                  ) &&
+                  !(await this.files.isReservedDestination(
+                    root.storageLocationId,
+                    relative,
+                  ))
+                );
+              },
+              probe: (relative, filename) =>
+                probeGroupingMetadata(
+                  this.capabilities,
+                  adapter,
+                  relative,
+                  filename,
+                  module,
+                ),
+            });
+      if (discovered && "review" in discovered) {
+        // An observed copy of already published bytes is an identity decision,
+        // not evidence of an unordered additional audiobook track.
+        if (
+          discovered.review === "member_order_ambiguous" &&
+          policy.identityHashing !== "disabled" &&
+          (await this.hasPublishedSourceMatch(item, module))
+        )
+          return;
+        await this.db.$client.query(
+          "UPDATE ingestion_artifacts SET evidence=evidence||$2::jsonb WHERE item_id=$1 AND artifact_key='intake-source'",
+          [item.id, { groupingReview: discovered.review }],
+        );
+        return;
+      }
+      plan = discovered;
+    }
+    if (!plan) return;
+    const groups = new IngestionGroupService(this.db);
+    const scope = `root:${root.id}:${plan.scope}`;
+    let definition = plan.definition;
+    const groupId = (
+      await this.db.$client.query(
+        "SELECT id FROM ingestion_groups WHERE owner_id=$1 AND library_id=$2 AND module=$3 AND source_scope=$4 AND group_key=$5",
+        [
+          root.ownerUserId,
+          library.id,
+          definition.module,
+          scope,
+          definition.key,
+        ],
+      )
+    ).rows[0]?.id;
+    for (const member of definition.members.filter(
+      (m) => m.required && m.role === "content",
+    )) {
+      const memberPath = path.posix.join(
+        plan.scope === "." ? "" : plan.scope,
+        member.name,
+      );
+      const established = (
+        await this.db.$client.query(
+          "SELECT i.id,i.source_identity,i.source_ingest_root_id,gm.group_id FROM ingest_items i LEFT JOIN ingestion_group_members gm ON gm.item_id=i.id WHERE i.source_storage_location_id=$1 AND i.source_path=$2 AND i.submitted_by_user_id=$3 AND i.target_library_id=$4 AND i.id<>$5 AND (i.publication_state='published' OR EXISTS(SELECT 1 FROM job_runs j WHERE j.correlation_id=i.id)) ORDER BY i.created_at DESC LIMIT 1",
+          [
+            root.storageLocationId,
+            memberPath,
+            root.ownerUserId,
+            library.id,
+            item.id,
+          ],
+        )
+      ).rows[0];
+      const changedObservation =
+        definition.inference &&
+        memberPath === item.sourcePath &&
+        established?.source_ingest_root_id === root.id &&
+        established.source_identity !== item.sourceIdentity;
+      if (
+        established &&
+        established.group_id !== groupId &&
+        !changedObservation
+      ) {
+        await this.db.$client.query(
+          "UPDATE ingestion_artifacts SET evidence=evidence||$2::jsonb WHERE item_id=$1 AND artifact_key='intake-source'",
+          [item.id, { groupingReview: "established_primary_requires_review" }],
+        );
+        return;
+      }
+    }
+    if (definition.inference) {
+      const old = (
+        await this.db.$client.query(
+          "SELECT definition FROM ingestion_groups WHERE owner_id=$1 AND library_id=$2 AND module=$3 AND source_scope=$4 AND group_key=$5",
+          [
+            root.ownerUserId,
+            library.id,
+            definition.module,
+            scope,
+            definition.key,
+          ],
+        )
+      ).rows[0]?.definition as GroupDefinition | undefined;
+      if (old)
+        definition = {
+          ...old,
+          members: [
+            ...old.members,
+            ...definition.members.filter(
+              (m) =>
+                !old.members.some(
+                  (p) =>
+                    p.name.normalize("NFC").toLowerCase() ===
+                    m.name.normalize("NFC").toLowerCase(),
+                ),
+            ),
+          ],
+        };
+    }
+    const frozen = { ...plan, definition };
+    await this.db.$client.query(
+      "UPDATE ingestion_artifacts SET evidence=(evidence-'groupingReview')||$2::jsonb WHERE item_id=$1 AND artifact_key='intake-source'",
+      [item.id, { groupPlan: frozen }],
+    );
+    const id = await groups.define(
+      root.ownerUserId!,
+      library.id,
+      scope,
+      definition,
+      !!definition.inference,
+    );
+    await this.db.$client.query(
+      "UPDATE ingestion_artifacts SET evidence=(evidence-'groupingReview')||$2::jsonb WHERE item_id=$1 AND artifact_key='intake-source'",
+      [item.id, { groupPlan: frozen, group: { id, name: plan.memberName } }],
+    );
+    await groups.attach(id, item.id, root.ownerUserId!, plan.memberName);
+    // A companion observed before its primary is retried only after a fresh,
+    // unambiguous plan binds that exact authorized source. Manual reviews stay put.
+    if (definition.inference)
+      for (const member of definition.members.filter(
+        (m) => m.role !== "content" && !m.required,
+      )) {
+        const sourcePath = path.posix.join(
+          plan.scope === "." ? "" : plan.scope,
+          member.name,
+        );
+        const peers = (
+          await this.db.$client.query(
+            "SELECT id FROM ingest_items i WHERE source_storage_location_id=$1 AND source_path=$2 AND source_ingest_root_id=$3 AND submitted_by_user_id=$4 AND target_library_id=$5 AND publication_state='unpublished' AND error='automatic_grouping:unmatched_or_ambiguous_companion' AND NOT EXISTS(SELECT 1 FROM job_runs j WHERE j.correlation_id=i.id) LIMIT 1",
+            [
+              root.storageLocationId,
+              sourcePath,
+              root.id,
+              root.ownerUserId,
+              library.id,
+            ],
+          )
+        ).rows;
+        for (const peer of peers) {
+          await groups.attach(id, peer.id, root.ownerUserId!, member.name);
+          await this.db.$client.query(
+            "UPDATE ingestion_artifacts SET evidence=(evidence-'groupingReview')||$2::jsonb WHERE item_id=$1 AND artifact_key='intake-source'",
+            [
+              peer.id,
+              {
+                groupPlan: { ...frozen, memberName: member.name },
+                group: { id, name: member.name },
+              },
+            ],
+          );
+          await this.items.retry(peer.id);
+          await this.enqueueProcess(peer.id);
+        }
+      }
+  }
+
+  private async hasPublishedSourceMatch(
+    item: NonNullable<Awaited<ReturnType<IngestItemService["getById"]>>>,
+    module: FormatModule,
+  ) {
+    if (!item.sourceChecksum) return false;
+    const workType =
+      module === "audiobooks"
+        ? "audiobook"
+        : module === "music"
+          ? "album"
+          : module === "movies"
+            ? "movie"
+            : module === "tv"
+              ? "tv_episode"
+              : module === "podcasts"
+                ? "podcast_episode"
+                : "book";
+    return !!(
+      await this.db.$client.query(
+        "SELECT id FROM ingest_items WHERE submitted_by_user_id=$1 AND target_library_id=$2 AND source_checksum=$3 AND publication_state='published' AND work_type=$4 AND file_id IS NOT NULL LIMIT 1",
+        [
+          item.submittedByUserId,
+          item.targetLibraryId,
+          item.sourceChecksum,
+          workType,
+        ],
+      )
+    ).rowCount;
+  }
+
+  private async resolveUploadGroup(
+    item: NonNullable<Awaited<ReturnType<IngestItemService["getById"]>>>,
+  ) {
+    const batch = item.sourceIdentity.match(/^upload:([0-9a-f-]{36}):/i)?.[1];
+    if (!batch) return;
+    const library = await authorizeIntake(
+      this.db,
+      item.submittedByUserId,
+      item.targetLibraryId,
+    );
+    const module = libraryFormatModule(library)!;
+    const recorded =
+      (
+        await this.db.$client.query(
+          "SELECT evidence FROM ingestion_artifacts WHERE item_id=$1 AND artifact_key='intake-source'",
+          [item.id],
+        )
+      ).rows[0]?.evidence ?? {};
+    const policy =
+      recorded.processingPolicy ??
+      (await this.processingPolicyResolver.getPolicyForModule(
+        module === "ttrpg" ? "books" : module,
+      ));
+    await this.db.$client.query(
+      "UPDATE ingestion_artifacts SET evidence=evidence||$2::jsonb WHERE item_id=$1 AND artifact_key='intake-source'",
+      [item.id, { processingPolicy: policy }],
+    );
+    if (policy.automaticGrouping === false) return;
+    await this.files.loadStorageLocations();
+    const adapter = this.files
+      .getStorageService()
+      .getAdapter(item.sourceStorageLocationId);
+    const peers = (
+      await this.db.$client.query(
+        "SELECT id,source_path,original_filename FROM ingest_items WHERE source_identity LIKE $1 AND submitted_by_user_id=$2 AND target_library_id=$3 AND source_storage_location_id=$4 ORDER BY created_at LIMIT 129",
+        [
+          `upload:${batch}:%`,
+          item.submittedByUserId,
+          library.id,
+          item.sourceStorageLocationId,
+        ],
+      )
+    ).rows;
+    const owned = new Set(peers.map((p) => p.source_path));
+    let plan: GroupPlan | { review: string } | undefined = recorded.groupPlan;
+    if (!plan)
+      plan = await discoverAutomaticGroup({
+        adapter,
+        module,
+        relativePath: item.sourcePath,
+        boundary: path.posix.dirname(item.sourcePath),
+        candidates: peers.map((p) => ({
+          source: p.source_path,
+          name: p.original_filename,
+        })),
+        allowed: async (relative) => owned.has(relative),
+        probe: (relative, filename) =>
+          probeGroupingMetadata(
+            this.capabilities,
+            adapter,
+            relative,
+            filename,
+            module,
+          ),
+      });
+    if (!plan) return;
+    if (
+      "review" in plan &&
+      plan.review === "member_order_ambiguous" &&
+      policy.identityHashing !== "disabled" &&
+      (await this.hasPublishedSourceMatch(item, module))
+    )
+      return;
+    if (
+      "review" in plan ||
+      new Set(
+        peers.map((p) => p.original_filename.normalize("NFC").toLowerCase()),
+      ).size !== peers.length
+    ) {
+      await this.db.$client.query(
+        "UPDATE ingestion_artifacts SET evidence=evidence||$2::jsonb WHERE item_id=$1 AND artifact_key='intake-source'",
+        [
+          item.id,
+          {
+            groupingReview:
+              "review" in plan ? plan.review : "ambiguous_upload_names",
+          },
+        ],
+      );
+      return;
+    }
+    // Freeze before attachment so startup reconciliation can finish an interrupted intake.
+    await this.db.$client.query(
+      "UPDATE ingestion_artifacts SET evidence=evidence||$2::jsonb WHERE item_id=$1 AND artifact_key='intake-source'",
+      [item.id, { groupPlan: plan }],
+    );
+    const groups = new IngestionGroupService(this.db);
+    const id = await groups.define(
+      item.submittedByUserId!,
+      library.id,
+      `upload:${batch}`,
+      plan.definition,
+      true,
+    );
+    await this.db.$client.query(
+      "UPDATE ingestion_artifacts SET evidence=(evidence-'groupingReview')||$2::jsonb WHERE item_id=$1 AND artifact_key='intake-source'",
+      [item.id, { group: { id, name: plan.memberName } }],
+    );
+    await groups.attach(id, item.id, item.submittedByUserId!, plan.memberName);
+    for (const member of plan.definition.members.filter(
+      (m) => !m.required && m.role !== "content",
+    )) {
+      const peer = peers.find(
+        (p) => p.original_filename === member.name && p.id !== item.id,
+      );
+      if (
+        !peer ||
+        !(
+          await this.db.$client.query(
+            "SELECT id FROM ingest_items i WHERE id=$1 AND publication_state='unpublished' AND error='automatic_grouping:unmatched_or_ambiguous_companion' AND NOT EXISTS(SELECT 1 FROM job_runs j WHERE j.correlation_id=i.id)",
+            [peer.id],
+          )
+        ).rowCount
+      )
+        continue;
+      await groups.attach(id, peer.id, item.submittedByUserId!, member.name);
+      await this.db.$client.query(
+        "UPDATE ingestion_artifacts SET evidence=(evidence-'groupingReview')||$2::jsonb WHERE item_id=$1 AND artifact_key='intake-source'",
+        [
+          peer.id,
+          {
+            groupPlan: { ...plan, memberName: member.name },
+            group: { id, name: member.name },
+          },
+        ],
+      );
+      await this.items.retry(peer.id);
+      await this.enqueueProcess(peer.id);
+    }
+  }
+
   async enqueueProcess(ingestItemId: string) {
     let item = await this.items.getById(ingestItemId);
     if (!item) return;
+    const recordedReview = (
+      await this.db.$client.query(
+        "SELECT evidence->>'groupingReview' reason FROM ingestion_artifacts WHERE item_id=$1 AND artifact_key='intake-source'",
+        [item.id],
+      )
+    ).rows[0]?.reason;
     if (
       !item.policySnapshot &&
+      (!recordedReview || item.retryCount > 0) &&
       !(await groupBinding(this.db.$client, item.id))
     ) {
       try {
@@ -106,26 +539,9 @@ export class IngestService {
             root.storageLocationId !== item.sourceStorageLocationId
           )
             throw new ValidationError("Watched intake authorization revoked");
-          await this.files.loadStorageLocations();
-          const manifest = await watchedGroup(
-            this.files.getStorageService().getAdapter(root.storageLocationId),
-            item.sourcePath,
-          );
-          if (manifest) {
-            const group = await groups.define(
-              item.submittedByUserId!,
-              item.targetLibraryId!,
-              `root:${root.id}:${manifest.scope}`,
-              manifest.definition,
-            );
-            await groups.attach(
-              group,
-              item.id,
-              item.submittedByUserId!,
-              manifest.memberName,
-            );
-          }
-        }
+          await this.resolveWatchedGroup(item);
+        } else if (item.sourceKind === "upload")
+          await this.resolveUploadGroup(item);
         item = (await this.items.getById(item.id))!;
       } catch (error) {
         await this.items.update(item.id, {
@@ -158,7 +574,13 @@ export class IngestService {
               ? "comics"
               : "books";
     const processing =
-      await this.processingPolicyResolver.getPolicyForModule(module);
+      (
+        await this.db.$client.query(
+          "SELECT evidence->'processingPolicy' policy FROM ingestion_artifacts WHERE item_id=$1 AND artifact_key='intake-source'",
+          [item.id],
+        )
+      ).rows[0]?.policy ??
+      (await this.processingPolicyResolver.getPolicyForModule(module));
     const destination = library?.storageLocationId
       ? await this.db.query.storageLocations.findFirst({
           where: eq(schema.storageLocations.id, library.storageLocationId),
@@ -223,6 +645,23 @@ export class IngestService {
       await new IngestionStateService(this.db).closeBatch(
         item.batchId ?? item.id,
       );
+    const review = (
+      await this.db.$client.query(
+        "SELECT evidence->>'groupingReview' reason FROM ingestion_artifacts WHERE item_id=$1 AND artifact_key='intake-source'",
+        [item.id],
+      )
+    ).rows[0]?.reason;
+    if (review && !(await groupBinding(this.db.$client, item.id))) {
+      await this.items.update(item.id, {
+        terminalState: "needs_attention",
+        error: "automatic_grouping:" + review,
+      });
+      await this.db.$client.query(
+        "UPDATE ingest_items SET execution_state='settled' WHERE id=$1",
+        [item.id],
+      );
+      return;
+    }
     await this.jobs.execution.replenishIngestion();
   }
 
@@ -477,24 +916,26 @@ export class IngestService {
 
     // The original observation owns its batch/group and source authorization.
     // A repeated event or a newly overlapping root cannot regroup settled work.
-    if (!result.enqueued) return result;
-    try {
-      const manifest = await watchedGroup(adapter, params.relativePath);
-      if (manifest) {
-        const groups = new IngestionGroupService(this.db);
-        const group = await groups.define(
-          root.ownerUserId!,
-          library.id,
-          `root:${root.id}:${manifest.scope}`,
-          manifest.definition,
+    if (!result.enqueued) {
+      if (
+        result.item.error?.startsWith("automatic_grouping:") &&
+        (await watchedGroup(adapter, params.relativePath))
+      ) {
+        await this.resolveWatchedGroup(
+          (await this.items.getById(result.item.id))!,
         );
-        await groups.attach(
-          group,
-          result.item.id,
-          root.ownerUserId!,
-          manifest.memberName,
-        );
+        await this.items.retry(result.item.id);
+        await this.enqueueProcess(result.item.id);
+        return {
+          ...result,
+          item: (await this.items.getById(result.item.id))!,
+          enqueued: true,
+        };
       }
+      return result;
+    }
+    try {
+      await this.resolveWatchedGroup(result.item);
     } catch (error) {
       await this.items.update(result.item.id, {
         terminalState: "needs_attention",

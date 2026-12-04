@@ -32,8 +32,17 @@ export function registry() {
         "pipeline",
         "cleanup",
         "intake",
+        "watched-intake",
       ]),
       itemId: z.string().uuid().optional(),
+      watched: z
+        .object({
+          ingestRootId: z.string().uuid(),
+          storageLocationId: z.string().uuid(),
+          relativePath: z.string(),
+          originalFilename: z.string(),
+        })
+        .optional(),
       intake: z
         .object({
           uploadId: z.string().uuid(),
@@ -313,6 +322,14 @@ async function worker() {
       const ctx = createContext(loadConfig(), db);
       await ctx.ingest.reconcileUpload(
         data.intake as Parameters<typeof ctx.ingest.reconcileUpload>[0],
+      );
+      return;
+    }
+    if (data.mode === "watched-intake") {
+      await createContext(loadConfig(), db).ingest.reconcileFilesystemFile(
+        data.watched as Parameters<
+          ReturnType<typeof createContext>["ingest"]["reconcileFilesystemFile"]
+        >[0],
       );
       return;
     }

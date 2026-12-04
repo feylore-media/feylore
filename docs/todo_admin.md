@@ -20,6 +20,8 @@ Final foundation validation passed 144 PostgreSQL/real-worker cases and the fina
 
 Backend work remains in its owning backlog. UI requirements here reference ING-20, TASK-06 and TASK-07 rather than create competing implementations. Do not mark a backend capability complete merely because its UI exists. Unsupported controls must show honest unavailable states. Record evidence and dependencies per item.
 
+Automatic grouping is now a backend processing-policy capability using existing ingestion groups and review outcomes; see [implementation evidence](INGESTION-CROSS-MODULE.md#automatic-grouping). Its policy/review presentation remains part of the pending administration work. No administration screen requirement is closed by this ingestion milestone.
+
 ## ADMIN-00 — Audit and scope
 
 - [ ] **ADMIN-00.01** Inventory admin routes, React components, configuration APIs and permissions

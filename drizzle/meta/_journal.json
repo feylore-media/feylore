@@ -470,6 +470,13 @@
       "when": 1790016000011,
       "tag": "0067_storage_independence",
       "breakpoints": true
+    },
+    {
+      "idx": 68,
+      "version": "7",
+      "when": 1790016000012,
+      "tag": "0068_automatic_ingestion_groups",
+      "breakpoints": true
     }
   ]
 }

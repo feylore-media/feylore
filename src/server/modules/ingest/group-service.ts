@@ -29,7 +29,15 @@ export interface GroupBinding {
   id: string;
   owner_id: string;
   library_id: string;
-  module: "audiobooks" | "music" | "movies" | "tv" | "podcasts" | "ttrpg";
+  module:
+    | "books"
+    | "comics"
+    | "audiobooks"
+    | "music"
+    | "movies"
+    | "tv"
+    | "podcasts"
+    | "ttrpg";
   title: string;
   definition: GroupDefinition;
   revision: number;
@@ -157,14 +165,16 @@ export class IngestionGroupService {
     libraryId: string,
     scope: string,
     input: GroupDefinition,
+    trustedInference = false,
   ) {
-    const definition = ingestionGroupDefinition.parse(input);
+    let definition = ingestionGroupDefinition.parse(input);
+    if (!trustedInference) delete definition.inference;
     if (
-      ["podcasts", "ttrpg"].includes(definition.module) &&
+      ["books", "comics", "podcasts", "ttrpg"].includes(definition.module) &&
       definition.members.filter((m) => m.role === "content").length !== 1
     )
       throw new ValidationError(
-        "Podcast and TTRPG groups describe one episode or publication with companions, not a whole collection",
+        "This module groups one episode or publication with companions, not a whole collection",
       );
     if (definition.module === "podcasts" && !definition.podcast?.showTitle)
       throw new ValidationError("Podcast group requires show identity");
@@ -227,6 +237,16 @@ export class IngestionGroupService {
       ).rows[0];
       if (existing) {
         const old = ingestionGroupDefinition.parse(existing.definition);
+        if (old.inference && definition.inference)
+          definition = ingestionGroupDefinition.parse({
+            ...old,
+            members: [
+              ...old.members,
+              ...definition.members.filter(
+                (m) => !old.members.some((p) => key(p.name) === key(m.name)),
+              ),
+            ],
+          });
         if (
           old.title !== definition.title ||
           old.publication !== definition.publication ||
@@ -443,7 +463,7 @@ export class IngestionGroupService {
   }
 }
 
-/** Only explicit declarations inside the authorized source root establish a group. */
+/** Resolve explicit declarations first; inference must never replace their scope. */
 export async function watchedGroup(
   adapter: StorageAdapter,
   relativePath: string,
@@ -469,6 +489,7 @@ export async function watchedGroup(
         const definition = ingestionGroupDefinition.parse(
           JSON.parse(buffer.subarray(0, bytesRead).toString("utf8")),
         );
+        delete definition.inference;
         for (const member of definition.members) {
           key(member.name);
           if (member.name.includes("\\"))

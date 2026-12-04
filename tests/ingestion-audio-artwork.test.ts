@@ -165,7 +165,9 @@ async function finishEmbedded(id: string, module: "audiobooks" | "music") {
         [id],
       )
     ).rows,
-  ).toEqual([{ implementation_version: "1.1.0" }]);
+  ).toEqual([
+    { implementation_version: module === "music" ? "1.1.0" : "1.2.0" },
+  ]);
   expect(
     (
       await ctx.pool.query(

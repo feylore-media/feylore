@@ -95,7 +95,7 @@ class ClassificationReviewError extends IdentityReviewError {
   }
 }
 function groupWorkType(group: GroupBinding): IdentityMatch["workType"] {
-  if (group.module === "ttrpg") return "book";
+  if (["books", "comics", "ttrpg"].includes(group.module)) return "book";
   if (group.module === "podcasts") return "podcast_episode";
   return group.module === "music"
     ? "album"
@@ -104,6 +104,12 @@ function groupWorkType(group: GroupBinding): IdentityMatch["workType"] {
       : group.module === "tv"
         ? "tv_episode"
         : "audiobook";
+}
+function sourceBibliographicTitle(group?: GroupBinding) {
+  return (
+    !!group?.definition.inference &&
+    ["books", "comics", "ttrpg"].includes(group.module)
+  );
 }
 interface FileIdentity {
   dev: string;
@@ -413,7 +419,7 @@ export class IngestPipelineService {
                 )
               : identityLock(item.submittedByUserId, {
                   ...values.extraction,
-                  ...(group
+                  ...(group && !sourceBibliographicTitle(group)
                     ? {
                         title: group.title,
                         album:
@@ -593,7 +599,14 @@ export class IngestPipelineService {
               : "stage_failed",
         );
         if (review || error instanceof ArchiveSafetyError) {
-          if (group)
+          if (
+            group &&
+            !(
+              group.definition.inference &&
+              group.role !== "content" &&
+              !group.definition.members[group.position]?.required
+            )
+          )
             await this.db.$client.query(
               "UPDATE ingestion_groups SET state='needs-review',updated_at=now() WHERE id=$1",
               [group.id],
@@ -916,6 +929,7 @@ export class IngestPipelineService {
             extracted.artifactDirectory,
             staging,
             libraryFormatModule(library)!,
+            this.capabilities,
           );
           return {
             title: item.originalFilename,
@@ -1276,7 +1290,9 @@ export class IngestPipelineService {
           item.submittedByUserId,
           {
             ...values.extraction,
-            ...(group ? { title: group.title } : {}),
+            ...(group && !sourceBibliographicTitle(group)
+              ? { title: group.title }
+              : {}),
           } as unknown as IdentityEvidence,
           observed.checksum,
           item.policySnapshot!.processing as object,
@@ -1449,7 +1465,17 @@ export class IngestPipelineService {
       }
       case "storage": {
         if (values.identification?.decision === "exact")
-          return { ...values.identification };
+          return {
+            ...values.identification,
+            ...(item.policySnapshot?.storageMode === "reference"
+              ? {
+                  sourceEvidence: await this.sourceEvidence(
+                    source,
+                    item.sourcePath,
+                  ),
+                }
+              : {}),
+          };
         if (item.policySnapshot?.storageMode === "reference") {
           await this.withTransfer(
             id,
@@ -2029,7 +2055,15 @@ export class IngestPipelineService {
               checksum: observed.checksum,
               sourceObservation:
                 row.policy_snapshot.storageMode === "reference"
-                  ? checkpointKey(stored.sourceEvidence)
+                  ? checkpointKey(
+                      stored.sourceEvidence ??
+                        (await this.sourceEvidence(
+                          this.files
+                            .getStorageService()
+                            .getAdapter(row.source_storage_location_id),
+                          row.source_path,
+                        )),
+                    )
                   : undefined,
               policy: row.policy_snapshot,
               formatPolicyVersion: MEDIA_FORMAT_POLICY_VERSION,
@@ -2042,10 +2076,16 @@ export class IngestPipelineService {
             "Coordinated member checkpoint inputs changed",
           );
         if (!stored) throw new Error("Group storage checkpoint missing");
-        if (!group.work_id && row.role === "content") {
+        if (
+          !group.work_id &&
+          row.role === "content" &&
+          !values.identification?.reference
+        ) {
           const evidence = {
             ...values.metadata,
-            title: group.title,
+            title: sourceBibliographicTitle(group)
+              ? values.metadata!.title
+              : group.title,
             album: group.module === "music" ? group.title : undefined,
             authors: group.definition.artists.length
               ? group.definition.artists
@@ -2085,7 +2125,7 @@ export class IngestPipelineService {
                       evidence,
                       String(observed.checksum),
                       row.policy_snapshot.processing,
-                      group.module === "ttrpg" ? "book" : "audiobook",
+                      groupWorkType(group) === "book" ? "book" : "audiobook",
                     );
           await this.assertGroupReuse(group, match);
           values.identification = { ...match };
@@ -2106,7 +2146,12 @@ export class IngestPipelineService {
       for (const row of ready) {
         const values = prepared.get(row.id)!,
           observed = values.validation!;
-        if (!group.work_id && row.role !== "content" && anchors[0]) {
+        if (
+          !group.work_id &&
+          row.role !== "content" &&
+          anchors[0] &&
+          !values.identification?.reference
+        ) {
           const anchor = anchors[0],
             policy = row.policy_snapshot.processing;
           const duplicate = (
@@ -2198,7 +2243,11 @@ export class IngestPipelineService {
     group: GroupBinding | undefined,
     matched: IdentityMatch,
   ) {
-    if (group && ["podcasts", "ttrpg"].includes(group.module)) return;
+    if (
+      group &&
+      ["books", "comics", "podcasts", "ttrpg"].includes(group.module)
+    )
+      return;
     if (
       !group ||
       group.work_id ||
@@ -2289,6 +2338,9 @@ export class IngestPipelineService {
         ? { podcast: group.definition.podcast }
         : {}),
       ...(group.definition.ttrpg ? { ttrpg: group.definition.ttrpg } : {}),
+      ...(group.definition.inference
+        ? { inference: group.definition.inference }
+        : {}),
       role: group.role,
       position: group.position,
       disc: group.disc_number,
@@ -3492,7 +3544,8 @@ export class IngestPipelineService {
       const representationId = asset
         ? (existingAsset ?? randomUUID())
         : ((group?.work_id === identity.id &&
-          (workType === "audiobook" || group.module === "ttrpg")
+          (workType === "audiobook" ||
+            ["books", "comics", "ttrpg"].includes(group.module))
             ? group.representation_id
             : null) ?? randomUUID());
       if (!matched.workId)
@@ -3507,7 +3560,7 @@ export class IngestPipelineService {
           .values({
             ...identity,
             title:
-              group?.title ??
+              (sourceBibliographicTitle(group) ? undefined : group?.title) ??
               String(
                 workType === "album"
                   ? (values.metadata!.album ?? values.metadata!.title)

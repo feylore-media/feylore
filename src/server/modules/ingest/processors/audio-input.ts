@@ -168,6 +168,8 @@ export async function extractLocalAudio(
   }
   return {
     ...tags,
+    album: parsed.common.album,
+    albumArtist: parsed.common.albumartist,
     artwork,
     chapters,
     title: tags.title ?? titleFromPath(filename),

@@ -83,6 +83,30 @@ async function settled(id: string) {
   });
   return (await ctx.ctx.ingest.items.getById(id))!;
 }
+async function expectOnlyIntakeEvidence(id: string) {
+  const artifacts = (
+    await ctx.pool.query(
+      "SELECT artifact_key,owner,lifecycle,storage_id,relative_path,checksum,evidence FROM ingestion_artifacts WHERE item_id=$1",
+      [id],
+    )
+  ).rows;
+  expect(
+    artifacts.map(({ artifact_key, owner, lifecycle }) => ({
+      artifact_key,
+      owner,
+      lifecycle,
+    })),
+  ).toEqual([
+    { artifact_key: "intake-source", owner: "source", lifecycle: "observed" },
+  ]);
+  const source = (await ctx.ctx.ingest.items.getById(id))!;
+  expect(artifacts[0]).toMatchObject({
+    storage_id: ctx.ingestStorageId,
+    relative_path: source.sourcePath,
+    checksum: source.sourceChecksum,
+  });
+  expect(artifacts[0].evidence.processingPolicy.automaticGrouping).toBe(true);
+}
 async function cleanup(id: string) {
   await until(
     async () =>
@@ -123,6 +147,9 @@ afterAll(async () => {
       "DELETE FROM ingest_items WHERE submitted_by_user_id=$1",
       [ctx.userId],
     );
+    await ctx.pool.query("DELETE FROM ingestion_groups WHERE owner_id=$1", [
+      ctx.userId,
+    ]);
     await ctx.pool.query(
       "DELETE FROM representations WHERE manifestation_id IN (SELECT m.id FROM creative_work_manifestations m JOIN creative_work_expressions e ON e.id=m.expression_id WHERE e.work_id=ANY($1) AND e.work_type='book')",
       [works],
@@ -340,14 +367,7 @@ it("routes unknown classification to review without extracting or publishing", a
       )
     ).rows[0].reason,
   ).toBe("classification_unknown");
-  expect(
-    (
-      await ctx.pool.query(
-        "SELECT id FROM ingestion_artifacts WHERE item_id=$1",
-        [f.itemId],
-      )
-    ).rowCount,
-  ).toBe(0);
+  await expectOnlyIntakeEvidence(f.itemId);
   expect(await fs.readFile(f.file)).toEqual(Buffer.from("unknown content"));
   await stop(child);
 });
@@ -496,14 +516,7 @@ it("rejects a CBZ with traversal without creating extracted artifacts", async ()
     randomUUID() + ".cbz",
   );
   expect((await settled(f.itemId)).terminalState).toBe("unsupported");
-  expect(
-    (
-      await ctx.pool.query(
-        "SELECT id FROM ingestion_artifacts WHERE item_id=$1",
-        [f.itemId],
-      )
-    ).rowCount,
-  ).toBe(0);
+  await expectOnlyIntakeEvidence(f.itemId);
   expect(await fs.stat(f.file)).toBeTruthy();
   await stop(child);
 });
@@ -517,14 +530,7 @@ it.each(["pdf", "mobi", "azw3"])(
     const item = await settled(f.itemId);
     expect(item.terminalState).toBe("unsupported");
     expect(item.workId).toBeNull();
-    expect(
-      (
-        await ctx.pool.query(
-          "SELECT id FROM ingestion_artifacts WHERE item_id=$1",
-          [f.itemId],
-        )
-      ).rowCount,
-    ).toBe(0);
+    await expectOnlyIntakeEvidence(f.itemId);
     expect(await fs.readFile(f.file)).toEqual(bytes);
     await stop(child);
   },
@@ -1127,14 +1133,7 @@ it("rejects unsafe archive in a real worker without external writes or canonical
   const f = await intake(bytes);
   expect((await settled(f.itemId)).terminalState).toBe("unsupported");
   expect(await fs.readFile(f.file)).toEqual(bytes);
-  expect(
-    (
-      await ctx.pool.query(
-        "SELECT id FROM ingestion_artifacts WHERE item_id=$1",
-        [f.itemId],
-      )
-    ).rowCount,
-  ).toBe(0);
+  await expectOnlyIntakeEvidence(f.itemId);
   await expect(
     fs.stat(path.join(ctx.libraryRoot, escape)),
   ).rejects.toMatchObject({ code: "ENOENT" });

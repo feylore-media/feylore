@@ -31,6 +31,7 @@ export type DestinationResolutionStatus =
   (typeof DESTINATION_RESOLUTION_STATUSES)[number];
 
 export interface ModuleProcessingPolicy {
+  automaticGrouping?: boolean;
   metadataProcessingEnabled: boolean;
   titleTemplate: string;
   pathTemplate: string;
@@ -241,6 +242,7 @@ export function createDefaultPolicy(
   const conversionEnabled = moduleId === "books";
   return {
     metadataProcessingEnabled: true,
+    automaticGrouping: true,
     titleTemplate: DEFAULT_TITLE_TEMPLATES[moduleId],
     pathTemplate: DEFAULT_PATH_TEMPLATES[moduleId],
     fileOperations: {
@@ -284,6 +286,7 @@ const readAlongSchema = z.object({
 });
 
 export const moduleProcessingPolicySchema = z.object({
+  automaticGrouping: z.boolean().optional(),
   sourceRetirement: z.enum(["preserve", "delete-after-publication"]).optional(),
   identityHashing: z.enum(["full", "on-demand", "disabled"]).optional(),
   duplicateHandling: z.enum(["reuse", "review", "keep"]).optional(),

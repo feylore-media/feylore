@@ -4473,7 +4473,7 @@ export const ingestionGroups = pgTable(
     index("ingestion_group_readiness").on(t.state, t.id),
     check(
       "ingestion_groups_module_check",
-      sql`${t.module} IN ('audiobooks','music','movies','tv','podcasts','ttrpg')`,
+      sql`${t.module} IN ('books','comics','audiobooks','music','movies','tv','podcasts','ttrpg')`,
     ),
     check("ingestion_groups_revision_check", sql`${t.revision}>0`),
     check(
