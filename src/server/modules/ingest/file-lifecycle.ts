@@ -1,5 +1,6 @@
 import { createHash } from "node:crypto";
 import { createReadStream } from "node:fs";
+import fs from "node:fs/promises";
 import type { StorageAdapter } from "../storage/adapter.js";
 
 export interface FileCommitResult {
@@ -30,10 +31,19 @@ export class IngestFileLifecycle {
       throw new Error("Source file is empty");
     }
     const full = await adapter.resolve(relativePath);
-    const checksum = await computeChecksum(full);
+    if (!adapter.hashEnabled) {
+      const handle = await fs.open(full, "r");
+      await handle.close();
+    }
+    const checksum = adapter.hashEnabled ? await computeChecksum(full) : "";
     const after = await adapter.stat(relativePath);
-    if (stat.size !== after.size || stat.mtimeMs !== after.mtimeMs ||
-      stat.ctimeMs !== after.ctimeMs || stat.ino !== after.ino || stat.dev !== after.dev) {
+    if (
+      stat.size !== after.size ||
+      stat.mtimeMs !== after.mtimeMs ||
+      stat.ctimeMs !== after.ctimeMs ||
+      stat.ino !== after.ino ||
+      stat.dev !== after.dev
+    ) {
       throw new Error("Source changed during verification");
     }
     if (expectedSize !== undefined && stat.size !== expectedSize) {
@@ -53,9 +63,19 @@ export class IngestFileLifecycle {
     expectedSize: number,
     expectedChecksum?: string | null,
   ): Promise<FileCommitResult> {
-    const source = await this.verifySource(sourceAdapter, sourcePath, expectedSize, expectedChecksum);
+    const source = await this.verifySource(
+      sourceAdapter,
+      sourcePath,
+      expectedSize,
+      expectedChecksum,
+    );
     await destAdapter.copyFrom(sourceAdapter, sourcePath, destPath);
-    const verified = await this.verifySource(destAdapter, destPath, source.size, source.checksum);
+    const verified = await this.verifySource(
+      destAdapter,
+      destPath,
+      source.size,
+      source.checksum,
+    );
     return { destinationPath: destPath, ...verified };
   }
 }

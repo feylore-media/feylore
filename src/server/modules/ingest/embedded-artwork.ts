@@ -129,6 +129,12 @@ export async function registerEmbeddedArtwork(
   const child = randomUUID(),
     policy = {
       ...parent.policy_snapshot,
+      storageMode: "managed",
+      destinationStorageId:
+        parent.policy_snapshot.storageMode === "reference"
+          ? parent.policy_snapshot.derivativeStorageId
+          : parent.policy_snapshot.destinationStorageId,
+      hashEnabled: true,
       retainOriginal: true,
       retirement: "preserve",
       authorization: {

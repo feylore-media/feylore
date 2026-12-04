@@ -16,6 +16,11 @@ test-results/
 playwright-report/
 tests/visual-baseline/
 
+# Documentation
+**/*.md
+**/*.mdx
+docs/
+
 # Generated Drizzle migration metadata
 **/drizzle/meta/*.json
 

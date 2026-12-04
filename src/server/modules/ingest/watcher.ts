@@ -153,6 +153,24 @@ export class IngestWatcher {
         };
         try {
           await walk("");
+          let cursor: string | undefined;
+          do {
+            if (this.stopped) break;
+            const result = await this.files.reconcileExternalPage(
+              root.storageLocationId,
+              cursor,
+            );
+            if (result.missing.length || result.changed.length)
+              console.info(
+                JSON.stringify({
+                  event: "storage.external.reconciled",
+                  storageId: root.storageLocationId,
+                  missing: result.missing.length,
+                  changed: result.changed.length,
+                }),
+              );
+            cursor = result.nextCursor ?? undefined;
+          } while (cursor);
         } catch {
           console.error(JSON.stringify({ event: "ingest.reconcile.failed" }));
         }

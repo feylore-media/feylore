@@ -54,6 +54,7 @@ export function identityLock(owner: string | null, evidence: IdentityEvidence) {
   return `${owner}:${evidence.musicbrainzReleaseId && /^[0-9a-f-]{36}$/i.test(evidence.musicbrainzReleaseId) ? "music-release:" + evidence.musicbrainzReleaseId.toLowerCase() : (isbnKey(evidence) ?? `${normal(evidence.album ?? evidence.title)}:${evidence.authors.map(normal).sort().join("|")}`)}`;
 }
 export interface IdentityMatch {
+  reference?: boolean;
   workType?:
     "book" | "audiobook" | "album" | "movie" | "tv_episode" | "podcast_episode";
   representationId?: string;

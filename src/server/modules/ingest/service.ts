@@ -159,7 +159,30 @@ export class IngestService {
               : "books";
     const processing =
       await this.processingPolicyResolver.getPolicyForModule(module);
+    const destination = library?.storageLocationId
+      ? await this.db.query.storageLocations.findFirst({
+          where: eq(schema.storageLocations.id, library.storageLocationId),
+        })
+      : null;
+    const sourceLocation = await this.db.query.storageLocations.findFirst({where:eq(schema.storageLocations.id,item.sourceStorageLocationId)});
+    const reference = destination && destination.kind !== "managed";
+    if (!reference && sourceLocation?.hashEnabled === false)
+      throw new ValidationError("Hash-disabled source requires reference-only ingestion");
+    if (
+      reference &&
+      (item.sourceKind !== "filesystem" ||
+        item.sourceStorageLocationId !== destination.id)
+    )
+      throw new ValidationError(
+        "Reference intake must originate in the destination mount",
+      );
+    if (reference)
+      processing.identityHashing = destination.hashEnabled
+        ? processing.identityHashing
+        : "disabled";
     const retire =
+      !reference &&
+      sourceLocation?.kind === "managed" &&
       libraryFormatModule(library ?? { contentType: null }) !== "ttrpg" &&
       item.originalFilename.toLowerCase().endsWith(".epub") &&
       processing.sourceRetirement === "delete-after-publication" &&
@@ -174,6 +197,11 @@ export class IngestService {
         module,
         eligibilityModule: library ? libraryFormatModule(library) : undefined,
         metadata: "embedded-only",
+        storageMode: reference ? "reference" : "managed",
+        destinationStorageId: destination?.id,
+        derivativeStorageId:
+          library?.organizationPolicy?.derivativeStorageLocationId,
+        hashEnabled: destination?.hashEnabled ?? true,
         conversion: false,
         enhancement: false,
         retainOriginal: !retire,
@@ -370,6 +398,8 @@ export class IngestService {
     const destination = this.files
       .getStorageService()
       .getAdapter(library.storageLocationId!);
+    if (destination.kind === "managed" && !adapter.hashEnabled)
+      throw new ValidationError("Hash-disabled source requires reference-only ingestion");
     const sourceRoot = await fs.realpath(
       path.dirname(await adapter.resolve("placeholder")),
     );
@@ -377,8 +407,9 @@ export class IngestService {
       path.dirname(await destination.resolve("placeholder")),
     );
     if (
-      isPathContainedInRoot(sourceRoot, destinationRoot) ||
-      isPathContainedInRoot(destinationRoot, sourceRoot)
+      destination.kind === "managed" &&
+      (isPathContainedInRoot(sourceRoot, destinationRoot) ||
+        isPathContainedInRoot(destinationRoot, sourceRoot))
     )
       throw new ValidationError(
         "Intake and managed destination must not overlap",
@@ -389,8 +420,14 @@ export class IngestService {
     if (before.size > this.config.INGEST_ARCHIVE_MAX_BYTES)
       throw new ValidationError("Intake file size limit");
     await delay(this.config.INGEST_STABILITY_MS);
-    const hash = createHash("sha256");
-    for await (const chunk of createReadStream(full)) hash.update(chunk);
+    if (
+      destination.kind !== "managed" &&
+      root.storageLocationId !== library.storageLocationId
+    )
+      throw new ValidationError("Reference intake requires the library mount");
+    const hash = adapter.hashEnabled ? createHash("sha256") : null;
+    if (hash)
+      for await (const chunk of createReadStream(full)) hash.update(chunk);
     const after = await fs.stat(full);
     if (
       before.size !== after.size ||
@@ -399,14 +436,15 @@ export class IngestService {
       before.ino !== after.ino
     )
       throw new ValidationError("Source is still changing");
-    const checksum = hash.digest("hex");
+    const checksum = hash?.digest("hex");
     const canonical = await fs.realpath(full);
     const key = createHash("sha256")
       .update(
         process.platform === "win32" ? canonical.toLowerCase() : canonical,
       )
       .digest("hex");
-    const sourceIdentity = `fs:${key}:${checksum}`;
+    const observation = `${after.dev}:${after.ino}:${after.birthtimeMs}:${after.size}:${after.mtimeMs}:${after.ctimeMs}`;
+    const sourceIdentity = `fs:${key}:${checksum ?? observation}`;
 
     const result = await this.items.reconcileDiscovered({
       sourceKind: "filesystem",
@@ -501,6 +539,18 @@ export class IngestService {
       params.userId ?? null,
       defaultLibrary?.id ?? null,
     );
+    const destination = defaultLibrary?.storageLocationId
+      ? await this.db.query.storageLocations.findFirst({
+          where: eq(
+            schema.storageLocations.id,
+            defaultLibrary.storageLocationId,
+          ),
+        })
+      : null;
+    if (destination?.kind !== "managed")
+      throw new ValidationError(
+        "Browser uploads require managed destination storage",
+      );
 
     const client = await this.db.$client.connect();
     let result: Awaited<ReturnType<IngestItemService["reconcileDiscovered"]>>;

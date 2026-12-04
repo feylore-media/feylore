@@ -512,7 +512,15 @@ export async function registerRoutes(app: FastifyInstance, ctx: AppContext) {
         kind: z.enum(["managed", "external", "read_only"]),
         rootPath: z.string(),
         watchEnabled: z.boolean().optional(),
+        hashEnabled: z.boolean().optional(),
       })
+      .refine(
+        (value) => value.kind !== "managed" || value.hashEnabled !== false,
+        {
+          message: "Managed storage requires integrity hashing",
+          path: ["hashEnabled"],
+        },
+      )
       .parse(request.body);
     const id = generateId();
     const resolvedRoot = path.resolve(body.rootPath);
@@ -522,6 +530,7 @@ export async function registerRoutes(app: FastifyInstance, ctx: AppContext) {
       kind: body.kind,
       rootPath: resolvedRoot,
       watchEnabled: body.watchEnabled ?? false,
+      hashEnabled: body.hashEnabled ?? true,
     });
     await ctx.audit.log(
       user.id,

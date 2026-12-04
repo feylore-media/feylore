@@ -123,6 +123,7 @@ const libraryFieldsSchema = z.object({
     .object({
       mode: z.enum(ORGANIZATION_POLICY_MODES),
       template: z.string().optional(),
+      derivativeStorageLocationId: z.string().uuid().optional(),
     })
     .optional(),
   normalizationPolicy: z

@@ -368,6 +368,7 @@ export const devices = pgTable("devices", {
 });
 
 export type OrganizationPolicy = {
+  derivativeStorageLocationId?: string;
   mode: "in_place" | "managed";
   template?: string;
 };
@@ -441,19 +442,29 @@ export const ingestRoots = pgTable(
   (t) => [index("ingest_roots_owner_idx").on(t.ownerUserId)],
 );
 
-export const storageLocations = pgTable("storage_locations", {
-  id: uuid("id").primaryKey(),
-  name: text("name").notNull(),
-  kind: storageKindEnum("kind").notNull().default("managed"),
-  rootPath: text("root_path").notNull(),
-  watchEnabled: boolean("watch_enabled").notNull().default(false),
-  createdAt: timestamp("created_at", { withTimezone: true })
-    .notNull()
-    .defaultNow(),
-  updatedAt: timestamp("updated_at", { withTimezone: true })
-    .notNull()
-    .defaultNow(),
-});
+export const storageLocations = pgTable(
+  "storage_locations",
+  {
+    id: uuid("id").primaryKey(),
+    name: text("name").notNull(),
+    kind: storageKindEnum("kind").notNull().default("managed"),
+    rootPath: text("root_path").notNull(),
+    watchEnabled: boolean("watch_enabled").notNull().default(false),
+    hashEnabled: boolean("hash_enabled").notNull().default(true),
+    createdAt: timestamp("created_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+    updatedAt: timestamp("updated_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+  },
+  (t) => [
+    check(
+      "storage_managed_hash_required",
+      sql`${t.kind} <> 'managed' OR ${t.hashEnabled}`,
+    ),
+  ],
+);
 
 export const libraryStorageLocations = pgTable(
   "library_storage_locations",
@@ -483,6 +494,7 @@ export const files = pgTable(
     checksum: text("checksum"),
     mtime: timestamp("mtime", { withTimezone: true }),
     missingAt: timestamp("missing_at", { withTimezone: true }),
+    sourceEvidence: jsonb("source_evidence").$type<Record<string, unknown>>(),
     createdAt: timestamp("created_at", { withTimezone: true })
       .notNull()
       .defaultNow(),
@@ -497,6 +509,13 @@ export const files = pgTable(
     ),
     index("files_checksum_idx").on(t.checksum),
     index("files_missing_idx").on(t.missingAt),
+    index("files_external_identity_idx")
+      .on(
+        t.storageLocationId,
+        sql`(${t.sourceEvidence}->'identity'->>'dev')`,
+        sql`(${t.sourceEvidence}->'identity'->>'ino')`,
+      )
+      .where(sql`${t.sourceEvidence} IS NOT NULL`),
   ],
 );
 

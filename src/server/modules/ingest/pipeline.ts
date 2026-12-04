@@ -137,8 +137,10 @@ interface TransferRecord {
     size: number;
     checksum: string;
     temporaryIdentity: FileIdentity;
+    finalIdentity?: FileIdentity;
     sourceIdentity: FileIdentity;
     sourceObservation?: { mtimeMs: number; ctimeMs: number };
+    mode?: "reference";
   };
 }
 
@@ -156,10 +158,18 @@ export class IngestPipelineService {
     try {
       await this.run(id, locks);
     } catch (error) {
-      if (!(error instanceof ForbiddenError)) throw error;
+      const permissionDenied =
+        error instanceof ForbiddenError ||
+        ["EACCES", "EPERM"].includes(
+          (error as NodeJS.ErrnoException)?.code ?? "",
+        );
+      if (!permissionDenied && !(error instanceof IdentityReviewError))
+        throw error;
       await this.items.update(id, {
         terminalState: "needs_attention",
-        error: "Intake authorization requires review",
+        error: permissionDenied
+          ? "Intake authorization requires review"
+          : "Ingestion identity requires review",
       });
       await this.db.$client.query(
         "UPDATE ingest_items SET execution_state='settled' WHERE id=$1",
@@ -287,6 +297,8 @@ export class IngestPipelineService {
       const destination = this.files
         .getStorageService()
         .getAdapter(transfer.destination_storage_id);
+      if (transfer.evidence.mode === "reference")
+        await this.verifyReference(transfer, destination);
       const finalized = [
         "finalized",
         "registered",
@@ -306,13 +318,16 @@ export class IngestPipelineService {
         if (
           !this.sameIdentity(
             await this.identity(destination, relativePath),
-            transfer.evidence.temporaryIdentity,
+            finalized
+              ? (transfer.evidence.finalIdentity ??
+                  transfer.evidence.temporaryIdentity)
+              : transfer.evidence.temporaryIdentity,
           )
         )
           throw new Error("Transfer identity changed");
         observed = {
           size: transfer.evidence.size,
-          checksum: transfer.evidence.checksum,
+          checksum: transfer.evidence.checksum ?? "",
         };
       } catch (error) {
         if (finalized) throw error;
@@ -348,10 +363,17 @@ export class IngestPipelineService {
       );
       return;
     }
+    if (policy.storageMode === "reference") observed.checksum ||= "";
     const fingerprint = createHash("sha256")
       .update(
         JSON.stringify({
           ...observed,
+          sourceObservation:
+            policy.storageMode === "reference"
+              ? checkpointKey(
+                  await this.sourceEvidence(source, item.sourcePath),
+                )
+              : undefined,
           policy,
           formatPolicyVersion: MEDIA_FORMAT_POLICY_VERSION,
           group: group ? this.groupInput(group) : undefined,
@@ -363,7 +385,7 @@ export class IngestPipelineService {
     );
     if (previous.some((row) => row.checkpoint?.fingerprint !== fingerprint)) {
       if (recovered.transfer || recovered.publication)
-        throw new Error("Changed input requires transfer review");
+        throw new IdentityReviewError("Changed input requires transfer review");
       await this.db.$client.query(
         "UPDATE ingestion_stage_attempts SET outcome='blocked',reason='input_changed' WHERE item_id=$1 AND outcome IN ('completed','skipped')",
         [id],
@@ -400,7 +422,7 @@ export class IngestPipelineService {
                 } as unknown as IdentityEvidence);
         // Content matching also needs serialization when filenames/metadata differ.
         // Acquire in the same order in every worker before the bibliographic lock.
-        const contentKey = `${item.submittedByUserId}:content:${observed.checksum}`;
+        const contentKey = `${item.submittedByUserId}:content:${observed.checksum || item.sourceIdentity}`;
         while (
           !(
             await client.query(
@@ -448,7 +470,10 @@ export class IngestPipelineService {
           const destination = this.files
             .getStorageService()
             .getAdapter(stored.storageId);
-          if (destination.kind !== "managed")
+          if (
+            destination.kind !== "managed" &&
+            policy.storageMode !== "reference"
+          )
             throw new Error("Destination permission changed");
           await verify.verifySource(
             destination,
@@ -554,7 +579,7 @@ export class IngestPipelineService {
         await state.checkpoint(
           attempt,
           unavailable ? "blocked" : review ? "needs-review" : "failed",
-          {},
+          review ? { reviewReason: (error as Error).message } : {},
           unavailable
             ? "capability_unavailable"
             : review
@@ -868,7 +893,7 @@ export class IngestPipelineService {
           }))!;
           const staging = this.files
             .getStorageService()
-            .getAdapter(library.storageLocationId!);
+            .getAdapter(await this.stagingStorageId(item, library));
           if (staging.kind !== "managed")
             throw new Error("Managed transport staging required");
           const extracted = await new IngestArchiveService(
@@ -878,7 +903,7 @@ export class IngestPipelineService {
             id,
             await source.resolve(item.sourcePath),
             staging,
-            library.storageLocationId!,
+            await this.stagingStorageId(item, library),
             entries,
             false,
           );
@@ -967,7 +992,7 @@ export class IngestPipelineService {
             }))!;
             const staging = this.files
               .getStorageService()
-              .getAdapter(library.storageLocationId!);
+              .getAdapter(await this.stagingStorageId(item, library));
             if (staging.kind !== "managed")
               throw new ForbiddenError("Managed artwork staging required");
             const extracted = await new IngestArchiveService(
@@ -977,7 +1002,7 @@ export class IngestPipelineService {
               id,
               await source.resolve(item.sourcePath),
               staging,
-              library.storageLocationId!,
+              await this.stagingStorageId(item, library),
               [artwork.entry],
               false,
             );
@@ -1049,7 +1074,7 @@ export class IngestPipelineService {
           throw new Error("Extraction staging required");
         const staging = this.files
           .getStorageService()
-          .getAdapter(library.storageLocationId);
+          .getAdapter(await this.stagingStorageId(item, library));
         if (staging.kind !== "managed")
           throw new Error("Managed extraction staging required");
         const { xml: opfXml, directory: opfDir } =
@@ -1057,7 +1082,7 @@ export class IngestPipelineService {
             id,
             await source.resolve(item.sourcePath),
             staging,
-            library.storageLocationId,
+            await this.stagingStorageId(item, library),
             values.validation!.entries as ArchiveEntry[],
           );
         const results = await this.capabilities.execute(
@@ -1084,6 +1109,10 @@ export class IngestPipelineService {
         };
       }
       case "identification": {
+        if (item.policySnapshot?.storageMode === "reference") {
+          const match = await this.matchReference(id, source);
+          if (match) return { ...match, equivalence: "source-observation" };
+        }
         const group = await groupBinding(this.db.$client, id);
         if (
           values.validation!.format === "audio" &&
@@ -1273,6 +1302,33 @@ export class IngestPipelineService {
       case "organization": {
         if (values.identification?.decision === "exact")
           return { ...values.identification };
+        if (item.policySnapshot?.storageMode === "reference") {
+          const artifactId = await state.artifact(id, {
+            key: "external-source",
+            owner: "external",
+            lifecycle: "verified",
+            storageId: item.sourceStorageLocationId,
+            relativePath: item.sourcePath,
+            size: observed.size,
+            checksum: observed.checksum || undefined,
+            evidence: {
+              algorithm: source.hashEnabled ? "sha256" : "source-observation",
+              ...(await this.sourceEvidence(source, item.sourcePath)),
+            },
+          });
+          await state.reserveTransfer(
+            id,
+            artifactId,
+            item.sourceStorageLocationId,
+            item.sourcePath,
+            item.sourcePath,
+          );
+          return {
+            relativePath: item.sourcePath,
+            storageId: item.sourceStorageLocationId,
+            mode: "reference",
+          };
+        }
         // Canonical identity can become known while a member's lease expires.
         // Its verified transfer reservation remains authoritative for the same
         // source/policy fingerprint, even when naming would now add an edition suffix.
@@ -1330,7 +1386,12 @@ export class IngestPipelineService {
           throw new Error("Destination library required");
         const destination = this.files
           .getStorageService()
-          .getAdapter(library.storageLocationId);
+          .getAdapter(
+            String(
+              item.policySnapshot?.destinationStorageId ??
+                library.storageLocationId,
+            ),
+          );
         if (destination.kind !== "managed")
           throw new Error("Managed destination required");
         const artifactId = await state.artifact(id, {
@@ -1349,7 +1410,10 @@ export class IngestPipelineService {
           await state.reserveTransfer(
             id,
             artifactId,
-            library.storageLocationId,
+            String(
+              item.policySnapshot?.destinationStorageId ??
+                library.storageLocationId,
+            ),
             path,
             `.ingest/${id}.${extension}`,
           );
@@ -1364,16 +1428,83 @@ export class IngestPipelineService {
           await state.reserveTransfer(
             id,
             artifactId,
-            library.storageLocationId,
+            String(
+              item.policySnapshot?.destinationStorageId ??
+                library.storageLocationId,
+            ),
             path,
             `.ingest/${id}.${extension}`,
           );
         }
-        return { relativePath: path, storageId: library.storageLocationId };
+        return {
+          relativePath: path,
+          storageId:
+            item.policySnapshot?.destinationStorageId ??
+            library.storageLocationId,
+        };
       }
       case "storage": {
         if (values.identification?.decision === "exact")
           return { ...values.identification };
+        if (item.policySnapshot?.storageMode === "reference") {
+          await this.withTransfer(
+            id,
+            async (client, transfer, _source, destination) => {
+              const live = await this.sourceEvidence(
+                destination,
+                transfer.destination_path,
+              );
+              const artifact = (
+                await client.query(
+                  "SELECT evidence FROM ingestion_artifacts WHERE id=(SELECT source_artifact_id FROM ingestion_transfer_intents WHERE item_id=$1)",
+                  [id],
+                )
+              ).rows[0];
+              if (
+                checkpointKey(live) !==
+                checkpointKey({
+                  identity: artifact.evidence.identity,
+                  size: artifact.evidence.size,
+                  mtimeMs: artifact.evidence.mtimeMs,
+                  ctimeMs: artifact.evidence.ctimeMs,
+                })
+              )
+                throw new IdentityReviewError(
+                  "External source observation changed",
+                );
+              await new IngestFileLifecycle().verifySource(
+                destination,
+                transfer.destination_path,
+                observed.size,
+                observed.checksum,
+              );
+              await client.query(
+                "UPDATE ingestion_transfer_intents SET state='finalized',evidence=$2 WHERE item_id=$1",
+                [
+                  id,
+                  {
+                    ...observed,
+                    checksum: observed.checksum || null,
+                    mode: "reference",
+                    temporaryIdentity: live.identity,
+                    sourceIdentity: live.identity,
+                    sourceObservation: {
+                      mtimeMs: live.mtimeMs,
+                      ctimeMs: live.ctimeMs,
+                    },
+                  },
+                ],
+              );
+            },
+          );
+          const transfer = (await state.recover(id)).transfer;
+          await state.publicationIntent(id, transfer.source_artifact_id);
+          return {
+            ...values.organization,
+            ...observed,
+            sourceEvidence: await this.sourceEvidence(source, item.sourcePath),
+          };
+        }
         // Commit the chosen path before creating a file. If creation is interrupted
         // before its inode checkpoint, keep the unconfirmed file for review.
         await this.withTransfer(
@@ -1579,6 +1710,9 @@ export class IngestPipelineService {
               transfer.state = "verified";
             }
             if (transfer.state === "verified") {
+              // An owned exclusive destination may contain an interrupted copy.
+              // Its creation checkpoint commits before any bytes are written.
+              if (evidence.finalIdentity) return;
               const handle = await fs.open(
                 await destination.resolve(transfer.temporary_path),
                 "r+",
@@ -1612,10 +1746,45 @@ export class IngestPipelineService {
                 )
                   throw new Error("Destination collision");
               } else {
-                await destination.finalizeOwnedCopy(
-                  transfer.temporary_path,
-                  transfer.destination_path,
-                );
+                try {
+                  await destination.finalizeOwnedCopy(
+                    transfer.temporary_path,
+                    transfer.destination_path,
+                  );
+                } catch (error) {
+                  if (
+                    !["ENOTSUP", "EOPNOTSUPP", "ENOSYS", "EXDEV"].includes(
+                      (error as NodeJS.ErrnoException).code ?? "",
+                    )
+                  )
+                    throw error;
+                  // Node has no portable atomic rename-no-replace primitive.
+                  // Reserve with exclusive creation instead; partial bytes never
+                  // become a registered File. Keep the verified temporary copy.
+                  const handle = await fs.open(
+                    await destination.resolve(transfer.destination_path),
+                    "wx",
+                  );
+                  try {
+                    await handle.sync();
+                  } finally {
+                    await handle.close();
+                  }
+                  await client.query(
+                    "UPDATE ingestion_transfer_intents SET evidence=evidence || $2::jsonb WHERE item_id=$1",
+                    [
+                      id,
+                      {
+                        finalIdentity: await this.identity(
+                          destination,
+                          transfer.destination_path,
+                        ),
+                        finalization: "exclusive-copy",
+                      },
+                    ],
+                  );
+                  return;
+                }
               }
               await lifecycle.verifySource(
                 destination,
@@ -1633,6 +1802,66 @@ export class IngestPipelineService {
               transfer.destination_path,
               observed.size,
               observed.checksum,
+            );
+          },
+        );
+        await this.withTransfer(
+          id,
+          async (client, transfer, _source, destination) => {
+            if (
+              transfer.state !== "verified" ||
+              !transfer.evidence.finalIdentity
+            )
+              return;
+            const evidence = transfer.evidence;
+            if (
+              !this.sameIdentity(
+                await this.identity(destination, transfer.temporary_path),
+                evidence.temporaryIdentity,
+              )
+            )
+              throw new Error("Temporary ownership changed");
+            await new IngestFileLifecycle().verifySource(
+              destination,
+              transfer.temporary_path,
+              evidence.size,
+              evidence.checksum,
+            );
+            if (
+              !this.sameIdentity(
+                await this.identity(destination, transfer.destination_path),
+                evidence.finalIdentity!,
+              )
+            )
+              throw new Error("Destination collision");
+            let complete = false;
+            try {
+              await new IngestFileLifecycle().verifySource(
+                destination,
+                transfer.destination_path,
+                evidence.size,
+                evidence.checksum,
+              );
+              complete = true;
+            } catch {
+              /* Retry only the destination whose identity was committed. */
+            }
+            if (!complete)
+              await destination.finalizeOwnedCopy(
+                transfer.temporary_path,
+                transfer.destination_path,
+                evidence.finalIdentity,
+                signal,
+              );
+            await new IngestFileLifecycle().verifySource(
+              destination,
+              transfer.destination_path,
+              evidence.size,
+              evidence.checksum,
+            );
+            await client.query(
+              "UPDATE ingestion_transfer_intents SET state='finalized' WHERE item_id=$1",
+              [id],
             );
           },
         );
@@ -1686,7 +1915,10 @@ export class IngestPipelineService {
         const destination = this.files
           .getStorageService()
           .getAdapter(String(stored.storageId));
-        if (destination.kind !== "managed")
+        if (
+          destination.kind !== "managed" &&
+          item.policySnapshot?.storageMode !== "reference"
+        )
           throw new Error("Destination permission changed");
         await new IngestFileLifecycle().verifySource(
           destination,
@@ -1791,6 +2023,10 @@ export class IngestPipelineService {
             JSON.stringify({
               size: observed.size,
               checksum: observed.checksum,
+              sourceObservation:
+                row.policy_snapshot.storageMode === "reference"
+                  ? checkpointKey(stored.sourceEvidence)
+                  : undefined,
               policy: row.policy_snapshot,
               formatPolicyVersion: MEDIA_FORMAT_POLICY_VERSION,
               group: this.groupInput(member),
@@ -2133,7 +2369,7 @@ export class IngestPipelineService {
       ).rows[0];
       const file = (
         await client.query(
-          `SELECT f.*,s.root_path,s.kind,r.id representation_id,m.id manifestation_id,e.id expression_id FROM files f JOIN storage_locations s ON s.id=f.storage_location_id
+          `SELECT f.*,s.root_path,s.kind,s.hash_enabled,r.id representation_id,m.id manifestation_id,e.id expression_id FROM files f JOIN storage_locations s ON s.id=f.storage_location_id
         JOIN representation_files rf ON rf.file_id=f.id JOIN representations r ON r.id=rf.representation_id
         JOIN creative_work_manifestations m ON m.id=r.manifestation_id JOIN creative_work_expressions e ON e.id=m.expression_id
         JOIN library_memberships lm ON lm.target_type=CASE WHEN e.work_type='tv_episode' THEN 'show' ELSE e.work_type END AND lm.target_id=CASE WHEN e.work_type='tv_episode' THEN (SELECT show_id FROM tv_episodes WHERE id=e.work_id) ELSE e.work_id END AND lm.user_id=$3
@@ -2143,12 +2379,51 @@ export class IngestPipelineService {
       ).rows[0];
       if (!file)
         throw new IdentityReviewError("Duplicate is no longer accessible");
+      const adapter = new StorageAdapter({
+        id: file.storage_location_id,
+        name: "Reference",
+        kind: file.kind,
+        rootPath: file.root_path,
+        hashEnabled: file.hash_enabled,
+      });
+      if (match.reference) {
+        const live = await this.sourceEvidence(adapter, item.source_path);
+        const previous = file.source_evidence;
+        if (
+          !previous ||
+          !this.sameIdentity(live.identity, previous.identity) ||
+          live.size !== previous.size ||
+          live.mtimeMs !== previous.mtimeMs ||
+          (file.relative_path === item.source_path &&
+            live.ctimeMs !== previous.ctimeMs) ||
+          (file.relative_path !== item.source_path &&
+            (await adapter.exists(file.relative_path)))
+        )
+          throw new IdentityReviewError(
+            "External reference changed before publication",
+          );
+        await client.query(
+          "UPDATE files SET relative_path=$2,source_evidence=$3,missing_at=NULL,updated_at=now() WHERE id=$1",
+          [file.id, item.source_path, live],
+        );
+        file.relative_path = item.source_path;
+        file.source_evidence = live;
+      }
+      if (
+        file.kind !== "managed" &&
+        file.source_evidence &&
+        checkpointKey(
+          await this.sourceEvidence(adapter, file.relative_path),
+        ) !== checkpointKey(file.source_evidence)
+      )
+        throw new IdentityReviewError("External reference observation changed");
       await new IngestFileLifecycle().verifySource(
         new StorageAdapter({
           id: file.storage_location_id,
           name: "Duplicate",
           kind: file.kind,
           rootPath: file.root_path,
+          hashEnabled: file.hash_enabled,
         }),
         file.relative_path,
         observed.size,
@@ -2156,15 +2431,19 @@ export class IngestPipelineService {
       );
       const artifact = (
         await client.query(
-          "INSERT INTO ingestion_artifacts(id,item_id,artifact_key,owner,lifecycle,storage_id,relative_path,checksum,size,evidence) VALUES($1,$2,'duplicate-destination','managed','verified',$3,$4,$5,$6,$7) ON CONFLICT(item_id,artifact_key) DO UPDATE SET lifecycle='verified' RETURNING id",
+          "INSERT INTO ingestion_artifacts(id,item_id,artifact_key,owner,lifecycle,storage_id,relative_path,checksum,size,evidence) VALUES($1,$2,'duplicate-destination',$8,'verified',$3,$4,$5,$6,$7) ON CONFLICT(item_id,artifact_key) DO UPDATE SET lifecycle='verified' RETURNING id",
           [
             randomUUID(),
             id,
             file.storage_location_id,
             file.relative_path,
-            observed.checksum,
+            observed.checksum || null,
             observed.size,
-            { algorithm: "sha256" },
+            {
+              algorithm: observed.checksum ? "sha256" : "source-observation",
+              equivalence: match.reference ? "source-observation" : "bytes",
+            },
+            file.kind === "managed" ? "managed" : "external",
           ],
         )
       ).rows[0].id;
@@ -2300,6 +2579,24 @@ export class IngestPipelineService {
     await new IngestArchiveService(this.db, this.config).cleanup(id);
     const recovered = await new IngestionStateService(this.db).recover(id);
     if (!recovered.transfer) return;
+    if (recovered.transfer.evidence?.mode === "reference") {
+      await this.withTransfer(
+        id,
+        async (client, transfer, _source, destination) => {
+          await this.verifyRegistration(client, id, transfer);
+          await this.verifyReference(transfer, destination);
+          await client.query(
+            "UPDATE ingestion_transfer_intents SET state='settled',cleanup_state='completed',retirement_state='retained' WHERE item_id=$1",
+            [id],
+          );
+          await client.query(
+            "UPDATE ingestion_artifacts SET lifecycle='retained' WHERE id=(SELECT source_artifact_id FROM ingestion_transfer_intents WHERE item_id=$1)",
+            [id],
+          );
+        },
+      );
+      return;
+    }
     if (recovered.transfer.evidence?.duplicateDestination) {
       await this.withTransfer(
         id,
@@ -2340,7 +2637,10 @@ export class IngestPipelineService {
             if (
               !this.sameIdentity(
                 await this.identity(destination, relative),
-                transfer.evidence.temporaryIdentity,
+                relative === transfer.destination_path
+                  ? (transfer.evidence.finalIdentity ??
+                      transfer.evidence.temporaryIdentity)
+                  : transfer.evidence.temporaryIdentity,
               )
             )
               throw new Error("Duplicate transfer ownership changed");
@@ -2634,6 +2934,10 @@ export class IngestPipelineService {
     transfer: TransferRecord,
     destination: StorageAdapter,
   ) {
+    if (transfer.evidence.mode === "reference") {
+      await this.verifyReference(transfer, destination);
+      return;
+    }
     const verify = new IngestFileLifecycle();
     if (!(await destination.exists(transfer.destination_path))) {
       if (
@@ -2663,7 +2967,7 @@ export class IngestPipelineService {
     if (
       !this.sameIdentity(
         await this.identity(destination, transfer.destination_path),
-        transfer.evidence.temporaryIdentity,
+        transfer.evidence.finalIdentity ?? transfer.evidence.temporaryIdentity,
       )
     )
       throw new Error("Published file identity changed");
@@ -2692,6 +2996,138 @@ export class IngestPipelineService {
     };
   }
 
+  private async sourceEvidence(adapter: StorageAdapter, relativePath: string) {
+    const identity = await this.identity(adapter, relativePath);
+    const stat = await adapter.stat(relativePath);
+    return {
+      identity,
+      size: stat.size,
+      mtimeMs: stat.mtimeMs,
+      ctimeMs: stat.ctimeMs,
+    };
+  }
+
+  private async verifyReference(
+    transfer: TransferRecord,
+    adapter: StorageAdapter,
+  ) {
+    const live = await this.sourceEvidence(adapter, transfer.destination_path);
+    if (
+      !this.sameIdentity(live.identity, transfer.evidence.sourceIdentity) ||
+      live.size !== transfer.evidence.size ||
+      live.mtimeMs !== transfer.evidence.sourceObservation?.mtimeMs ||
+      live.ctimeMs !== transfer.evidence.sourceObservation?.ctimeMs
+    )
+      throw new IdentityReviewError("External source observation changed");
+    await new IngestFileLifecycle().verifySource(
+      adapter,
+      transfer.destination_path,
+      transfer.evidence.size,
+      transfer.evidence.checksum,
+    );
+  }
+
+  private async stagingStorageId(
+    item: NonNullable<Awaited<ReturnType<IngestItemService["getById"]>>>,
+    library: typeof schema.libraries.$inferSelect,
+  ) {
+    const id =
+      item.policySnapshot?.storageMode === "reference"
+        ? item.policySnapshot.derivativeStorageId
+        : (item.policySnapshot?.destinationStorageId ??
+          library.storageLocationId);
+    if (typeof id !== "string")
+      throw new ForbiddenError(
+        "Authorized managed derivative storage required",
+      );
+    const row = (
+      await this.db.$client.query(
+        "SELECT kind FROM storage_locations WHERE id=$1",
+        [id],
+      )
+    ).rows[0];
+    if (
+      row?.kind !== "managed" ||
+      (item.policySnapshot?.storageMode === "reference" &&
+        library.organizationPolicy?.derivativeStorageLocationId !== id)
+    )
+      throw new ForbiddenError(
+        "Managed derivative storage authorization revoked",
+      );
+    return id;
+  }
+
+  private async matchReference(
+    id: string,
+    source: StorageAdapter,
+  ): Promise<IdentityMatch | undefined> {
+    const item = (await this.items.getById(id))!;
+    const evidence = await this.sourceEvidence(source, item.sourcePath);
+    const rows = (
+      await this.db.$client.query(
+        `SELECT f.*,e.work_id,e.work_type,r.id representation_id,m.id manifestation_id,e.id expression_id
+       FROM files f JOIN representation_files rf ON rf.file_id=f.id JOIN representations r ON r.id=rf.representation_id
+       JOIN creative_work_manifestations m ON m.id=r.manifestation_id JOIN creative_work_expressions e ON e.id=m.expression_id
+       JOIN library_memberships lm ON lm.user_id=$2 AND lm.target_type=CASE WHEN e.work_type='tv_episode' THEN 'show' ELSE e.work_type END
+         AND lm.target_id=CASE WHEN e.work_type='tv_episode' THEN (SELECT show_id FROM tv_episodes WHERE id=e.work_id) ELSE e.work_id END
+       WHERE f.storage_location_id=$1 AND (f.relative_path=$3 OR
+         (f.source_evidence->'identity'->>'dev'=$4 AND f.source_evidence->'identity'->>'ino'=$5))
+       AND e.work_type=$6 ORDER BY f.id,e.work_id LIMIT 101`,
+        [
+          item.sourceStorageLocationId,
+          item.submittedByUserId,
+          item.sourcePath,
+          evidence.identity.dev,
+          evidence.identity.ino,
+          item.policySnapshot?.module === "audiobooks"
+            ? "audiobook"
+            : item.policySnapshot?.module === "music"
+              ? "album"
+              : item.policySnapshot?.module === "movies"
+                ? "movie"
+                : item.policySnapshot?.module === "tv"
+                  ? "tv_episode"
+                  : item.policySnapshot?.module === "podcasts"
+                    ? "podcast_episode"
+                    : "book",
+        ],
+      )
+    ).rows;
+    if (rows.length > 100 || new Set(rows.map((r) => r.id)).size > 1)
+      throw new IdentityReviewError("External reference identity is ambiguous");
+    const file = rows[0];
+    if (!file) return;
+    const previous = file.source_evidence;
+    // A rename can change ctime. It is a reassociation of the same observed
+    // resource, never a claim of byte equivalence with another representation.
+    if (
+      !previous ||
+      !this.sameIdentity(previous.identity, evidence.identity) ||
+      previous.size !== evidence.size ||
+      previous.mtimeMs !== evidence.mtimeMs ||
+      (file.relative_path === item.sourcePath &&
+        previous.ctimeMs !== evidence.ctimeMs)
+    )
+      throw new IdentityReviewError("Changed external media requires review");
+    if (
+      file.relative_path !== item.sourcePath &&
+      (await source.exists(file.relative_path))
+    )
+      throw new IdentityReviewError(
+        "External identity has multiple live paths",
+      );
+    return {
+      decision: "exact",
+      reference: true,
+      workId: file.work_id,
+      workType: file.work_type,
+      fileId: file.id,
+      representationId: file.representation_id,
+      manifestationId: file.manifestation_id,
+      expressionId: file.expression_id,
+    };
+  }
+
   private sameIdentity(
     a: { dev: string; ino: string; birthtimeMs: number },
     b: { dev: string; ino: string; birthtimeMs: number },
@@ -2713,6 +3149,7 @@ export class IngestPipelineService {
     const client = await this.db.$client.connect();
     try {
       await client.query("BEGIN");
+      await lockIntakeAuthorization(client, id);
       const transfer = (
         await client.query(
           "SELECT * FROM ingestion_transfer_intents WHERE item_id=$1 FOR UPDATE",
@@ -2722,7 +3159,7 @@ export class IngestPipelineService {
       if (!transfer) throw new Error("Transfer intent required");
       const item = (
         await client.query(
-          "SELECT source_storage_location_id FROM ingest_items WHERE id=$1",
+          "SELECT source_storage_location_id,policy_snapshot FROM ingest_items WHERE id=$1",
           [id],
         )
       ).rows[0];
@@ -2740,11 +3177,18 @@ export class IngestPipelineService {
           name: row.name,
           kind: row.kind,
           rootPath: row.root_path,
+          hashEnabled: row.hash_enabled,
         });
       };
       const source = adapter(item.source_storage_location_id),
         destination = adapter(transfer.destination_storage_id);
-      if (destination.kind !== "managed")
+      if (
+        destination.kind !== "managed" &&
+        !(
+          transfer.destination_storage_id === item.source_storage_location_id &&
+          item.policy_snapshot?.storageMode === "reference"
+        )
+      )
         throw new Error("Destination write permission revoked");
       executionScope.getStore()!.controller.signal.throwIfAborted();
       const result = await operation(client, transfer, source, destination);
@@ -2788,14 +3232,48 @@ export class IngestPipelineService {
           [transfer.destination_storage_id],
         )
       ).rows[0];
-      if (location?.kind !== "managed")
+      if (
+        !location ||
+        (location.kind !== "managed" && transfer.evidence.mode !== "reference")
+      )
         throw new Error("Destination permission revoked");
       const destination = new StorageAdapter({
         id: location.id,
         name: location.name,
         kind: location.kind,
         rootPath: location.root_path,
+        hashEnabled: location.hash_enabled,
       });
+      if (transfer.evidence.mode === "reference")
+        await this.verifyReference(transfer, destination);
+      else {
+        const sourceRow = (
+          await client.query(
+            "SELECT s.*,i.source_path FROM ingest_items i JOIN storage_locations s ON s.id=i.source_storage_location_id WHERE i.id=$1 FOR SHARE OF s",
+            [id],
+          )
+        ).rows[0];
+        const source = new StorageAdapter({
+          id: sourceRow.id,
+          name: sourceRow.name,
+          kind: sourceRow.kind,
+          rootPath: sourceRow.root_path,
+          hashEnabled: sourceRow.hash_enabled,
+        });
+        if (
+          !this.sameIdentity(
+            await this.identity(source, sourceRow.source_path),
+            transfer.evidence.sourceIdentity,
+          )
+        )
+          throw new Error("Source identity changed before publication");
+        await new IngestFileLifecycle().verifySource(
+          source,
+          sourceRow.source_path,
+          transfer.evidence.size,
+          transfer.evidence.checksum,
+        );
+      }
       await new IngestFileLifecycle().verifySource(
         destination,
         transfer.destination_path,
@@ -2805,7 +3283,8 @@ export class IngestPipelineService {
       if (
         !this.sameIdentity(
           await this.identity(destination, transfer.destination_path),
-          transfer.evidence.temporaryIdentity,
+          transfer.evidence.finalIdentity ??
+            transfer.evidence.temporaryIdentity,
         )
       )
         throw new Error("Finalized destination replaced");
@@ -2827,15 +3306,16 @@ export class IngestPipelineService {
           )
         ).rows[0];
         const group = await groupBinding(client, id),
-          fileId = randomUUID(),
           stored = values.storage!,
           db = drizzle(client, { schema });
-        await db.insert(schema.files).values({
-          id: fileId,
+        const fileId = await this.files.registerVerified(client, {
+          id: randomUUID(),
           storageLocationId: String(stored.storageId),
           relativePath: String(stored.relativePath),
           size: Number(stored.size),
-          checksum: String(stored.checksum),
+          checksum: stored.checksum ? String(stored.checksum) : null,
+          sourceEvidence: stored.sourceEvidence as
+            Record<string, unknown> | undefined,
           mediaType: String(values.validation!.mediaType),
         });
         const refs = await publishLocalPodcast(client, {
@@ -2892,15 +3372,16 @@ export class IngestPipelineService {
           )
         ).rows[0];
         const group = await groupBinding(client, id),
-          fileId = randomUUID(),
           stored = values.storage!;
         const db = drizzle(client, { schema });
-        await db.insert(schema.files).values({
-          id: fileId,
+        const fileId = await this.files.registerVerified(client, {
+          id: randomUUID(),
           storageLocationId: String(stored.storageId),
           relativePath: String(stored.relativePath),
           size: Number(stored.size),
-          checksum: String(stored.checksum),
+          checksum: stored.checksum ? String(stored.checksum) : null,
+          sourceEvidence: stored.sourceEvidence as
+            Record<string, unknown> | undefined,
           mediaType: String(values.validation!.mediaType),
         });
         const refs = await publishVideo(client, {
@@ -3005,12 +3486,11 @@ export class IngestPipelineService {
           ).rows[0]?.id
         : undefined;
       const representationId = asset
-          ? (existingAsset ?? randomUUID())
-          : ((group?.work_id === identity.id &&
-            (workType === "audiobook" || group.module === "ttrpg")
-              ? group.representation_id
-              : null) ?? randomUUID()),
-        fileId = randomUUID();
+        ? (existingAsset ?? randomUUID())
+        : ((group?.work_id === identity.id &&
+          (workType === "audiobook" || group.module === "ttrpg")
+            ? group.representation_id
+            : null) ?? randomUUID());
       if (!matched.workId)
         await db
           .insert(
@@ -3060,12 +3540,14 @@ export class IngestPipelineService {
                 : "books",
         });
       const stored = values.storage!;
-      await db.insert(schema.files).values({
-        id: fileId,
+      const fileId = await this.files.registerVerified(client, {
+        id: randomUUID(),
         storageLocationId: String(stored.storageId),
         relativePath: String(stored.relativePath),
         size: Number(stored.size),
-        checksum: String(stored.checksum),
+        checksum: stored.checksum ? String(stored.checksum) : null,
+        sourceEvidence: stored.sourceEvidence as
+          Record<string, unknown> | undefined,
         mediaType:
           typeof values.validation!.mediaType === "string"
             ? values.validation!.mediaType

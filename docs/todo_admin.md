@@ -14,6 +14,8 @@ The broader UI redesign is ongoing; Administration has not yet been migrated. Th
 - ADMIN-15: extensions; depend on ING-05, TASK-14 and PLUGINS.md.
 - ADMIN-16–17: access, system and release acceptance.
 
+Foundation reconciliation after `640fdb9` is recorded in [cross-module evidence](INGESTION-CROSS-MODULE.md#foundation-reconciliation-and-storage-independence). TASK-04.10 correctly refers to ING-13 (deferred enrichment), not ING-12 (datasets). Shared backend persistence/execution is implemented; cron/adaptive scheduling, configurable resource presets, reporting and storage-policy controls remain incomplete. These findings do not complete administration UI requirements.
+
 Backend work remains in its owning backlog. UI requirements here reference ING-20, TASK-06 and TASK-07 rather than create competing implementations. Do not mark a backend capability complete merely because its UI exists. Unsupported controls must show honest unavailable states. Record evidence and dependencies per item.
 
 ## ADMIN-00 — Audit and scope
@@ -327,5 +329,5 @@ Backend work remains in its owning backlog. UI requirements here reference ING-2
 
 - [ ] Link this backlog and ADMINISTRATION.md from master todo.
 - [ ] Record repository audit evidence and verified existing implementations.
-- [ ] Reconcile companion references and known TASK-04.10 ING-12/ING-13 correction.
+- [x] Reconcile companion references and known TASK-04.10 ING-12/ING-13 correction.
 - [ ] Complete applicable V1 acceptance gates and document deferred work.

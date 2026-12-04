@@ -1,10 +1,12 @@
 import path from "node:path";
+import fs from "node:fs/promises";
+import type pg from "pg";
 import { createHash } from "node:crypto";
 import { eq, and } from "drizzle-orm";
 import type { Database } from "../../db/client.js";
 import * as schema from "../../db/schema.js";
 import { generateId } from "../../security/crypto.js";
-import { StorageService } from "../storage/adapter.js";
+import { StorageAdapter, StorageService } from "../storage/adapter.js";
 import { ForbiddenError, NotFoundError } from "../../../shared/errors.js";
 import { normalizeRelativePath } from "../../security/paths.js";
 
@@ -44,6 +46,7 @@ export class FileService {
         name: loc.name,
         kind: loc.kind,
         rootPath: path.resolve(loc.rootPath),
+        hashEnabled: loc.hashEnabled,
       });
     }
     return locations;
@@ -132,6 +135,56 @@ export class FileService {
     return this.upsertDiscovered(storageLocationId, discovered);
   }
 
+  async registerVerified(
+    client: pg.PoolClient,
+    input: typeof schema.files.$inferInsert,
+  ) {
+    const inserted = await client.query(
+      `INSERT INTO files(id,storage_location_id,relative_path,size,checksum,media_type,source_evidence)
+       VALUES($1,$2,$3,$4,$5,$6,$7) ON CONFLICT(storage_location_id,relative_path) DO NOTHING RETURNING id`,
+      [
+        input.id,
+        input.storageLocationId,
+        input.relativePath,
+        input.size,
+        input.checksum ?? null,
+        input.mediaType ?? null,
+        input.sourceEvidence ?? null,
+      ],
+    );
+    if (inserted.rowCount) return String(inserted.rows[0].id);
+    const row = (
+      await client.query(
+        "SELECT f.*,EXISTS(SELECT 1 FROM representation_files rf WHERE rf.file_id=f.id) linked FROM files f WHERE storage_location_id=$1 AND relative_path=$2 FOR UPDATE",
+        [input.storageLocationId, input.relativePath],
+      )
+    ).rows[0];
+    if (!row || !input.sourceEvidence)
+      throw new Error("Registered destination observation requires review");
+    if (row.linked) {
+      const same = (
+        await client.query(
+          "SELECT source_evidence=$2::jsonb same FROM files WHERE id=$1",
+          [row.id, input.sourceEvidence],
+        )
+      ).rows[0]?.same;
+      if (!same)
+        throw new Error("Registered destination observation requires review");
+      return String(row.id);
+    }
+    await client.query(
+      "UPDATE files SET size=$2,checksum=$3,media_type=$4,source_evidence=$5,missing_at=NULL,updated_at=now() WHERE id=$1",
+      [
+        row.id,
+        input.size,
+        input.checksum ?? null,
+        input.mediaType ?? null,
+        input.sourceEvidence,
+      ],
+    );
+    return String(row.id);
+  }
+
   async upsertDiscovered(
     storageLocationId: string,
     discovered: {
@@ -151,6 +204,9 @@ export class FileService {
     });
 
     if (existing) {
+      // Inventory scans must not silently replace the verification evidence of
+      // published external media. Changed observations go through ingestion review.
+      if (existing.sourceEvidence) return existing.id;
       await this.db
         .update(schema.files)
         .set({
@@ -192,6 +248,79 @@ export class FileService {
           .where(eq(schema.files.id, file.id));
       }
     }
+  }
+
+  async reconcileExternalPage(storageId: string, cursor?: string, limit = 128) {
+    if (!Number.isSafeInteger(limit) || limit < 1 || limit > 256)
+      throw new Error("Invalid reconciliation page size");
+    const location = (
+      await this.db.$client.query(
+        "SELECT * FROM storage_locations WHERE id=$1",
+        [storageId],
+      )
+    ).rows[0];
+    if (!location || location.kind === "managed")
+      return { missing: [], changed: [], nextCursor: null };
+    const adapter = new StorageAdapter({
+      id: storageId,
+      name: location.name,
+      kind: location.kind,
+      rootPath: location.root_path,
+      hashEnabled: location.hash_enabled,
+    });
+    // Failure to resolve/open the mount is an outage, never evidence that all
+    // registered files disappeared. No media or canonical entity is deleted.
+    const root = await fs.opendir(await adapter.resolve(""));
+    await root.close();
+    const rows = (
+      await this.db.$client.query(
+        "SELECT id,relative_path,source_evidence FROM files WHERE storage_location_id=$1 AND source_evidence IS NOT NULL AND ($2::uuid IS NULL OR id>$2) ORDER BY id LIMIT $3",
+        [storageId, cursor ?? null, limit],
+      )
+    ).rows;
+    const missing: string[] = [],
+      changed: string[] = [];
+    for (const row of rows) {
+      const full = await adapter.resolve(row.relative_path);
+      let stat;
+      try {
+        const handle = await fs.open(full, "r");
+        try {
+          stat = await handle.stat();
+        } finally {
+          await handle.close();
+        }
+      } catch (error) {
+        if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error;
+        await this.db.$client.query(
+          "UPDATE files SET missing_at=coalesce(missing_at,now()),updated_at=now() WHERE id=$1 AND source_evidence=$2::jsonb",
+          [row.id, row.source_evidence],
+        );
+        missing.push(row.id);
+        continue;
+      }
+      const previous = row.source_evidence;
+      if (
+        !stat.isFile() ||
+        String(stat.dev) !== previous.identity.dev ||
+        String(stat.ino) !== previous.identity.ino ||
+        stat.birthtimeMs !== previous.identity.birthtimeMs ||
+        stat.size !== previous.size ||
+        stat.mtimeMs !== previous.mtimeMs ||
+        stat.ctimeMs !== previous.ctimeMs
+      )
+        changed.push(row.id);
+      else
+        await this.db.$client.query(
+          "UPDATE files SET missing_at=NULL WHERE id=$1 AND source_evidence=$2::jsonb",
+          [row.id, row.source_evidence],
+        );
+    }
+    return {
+      missing,
+      changed,
+      nextCursor: rows.length === limit ? String(rows.at(-1)!.id) : null,
+    };
   }
 
   async getStream(fileId: string, range?: { start: number; end: number }) {

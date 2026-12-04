@@ -10,12 +10,12 @@ Companion: `todo_ingestion.md`. Shared pg-boss-backed task platform for all modu
 
 ## TASK-00 — Audit and ownership
 
-- [ ] **TASK-00.01** Inventory pg-boss setup, existing jobs, schedules and logging
-- [ ] **TASK-00.02** Map job producers and workers across modules
-- [ ] **TASK-00.03** Identify duplicate scheduling mechanisms
-- [ ] **TASK-00.04** Verify deployment and migration behavior
-- [ ] **TASK-00.05** Record existing capabilities and missing tests
-- [ ] **TASK-00.06** Reconcile V1 and deferred task scope
+- [x] **TASK-00.01** Inventory pg-boss setup, existing jobs, schedules and logging
+- [x] **TASK-00.02** Map job producers and workers across modules
+- [x] **TASK-00.03** Identify duplicate scheduling mechanisms
+- [x] **TASK-00.04** Verify deployment and migration behavior
+- [x] **TASK-00.05** Record existing capabilities and missing tests
+- [x] **TASK-00.06** Reconcile V1 and deferred task scope
 
 **Acceptance:** Existing working infrastructure is reused; ownership is documented.
 
@@ -23,27 +23,27 @@ Companion: `todo_ingestion.md`. Shared pg-boss-backed task platform for all modu
 
 Wave 1A/1B adds a versioned registry, validated inputs, declared queue, permission, cancellation, resource limits and retry count. Built-in handlers register against it. Remaining work includes plugin lifecycle integration, scheduling declarations and richer task contracts. See [execution](../src/server/modules/jobs/execution.ts) and [registry](../src/server/modules/jobs/registry.ts).
 
-- [ ] **TASK-01.01** Define versioned task definition contract
-- [ ] **TASK-01.02** Allow modules and processors to register tasks independently
-- [ ] **TASK-01.03** Declare input schema, permissions, resource class and retry policy
+- [x] **TASK-01.01** Define versioned task definition contract
+- [x] **TASK-01.02** Allow modules and processors to register tasks independently
+- [x] **TASK-01.03** Declare input schema, permissions, resource class and retry policy
 - [ ] **TASK-01.04** Declare scheduling eligibility and concurrency scope
 - [ ] **TASK-01.05** Support manual, event-driven, cron and adaptive execution
-- [ ] **TASK-01.06** Validate task configuration and unknown versions
-- [ ] **TASK-01.07** Register built-in tasks through shared contract
+- [x] **TASK-01.06** Validate task configuration and unknown versions
+- [x] **TASK-01.07** Register built-in tasks through shared contract
 
 **Acceptance:** New module task can register without editing central scheduler logic.
 
 ## TASK-02 — Durable task and job model
 
-Migration 0057 extends job runs with operation and correlation IDs, dispatch state, execution leases and attempt history. Dispatch inserts the pg-boss delivery and updates its application record in one transaction. Workers reconcile missing deliveries and expired leases. PostgreSQL fences application database writes from stale executions. EPUB ingestion now resumes valid stage checkpoints, reconciles owned transfer artifacts and commits publication with an independent cleanup dispatch intent.
+Migration 0057 extends job runs with operation and correlation IDs, dispatch state, execution leases and attempt history. Dispatch inserts the pg-boss delivery and updates its application record in one transaction. Workers reconcile missing deliveries and expired leases. PostgreSQL fences application database writes from stale executions. All adopted ingestion modules now resume valid stage checkpoints, reconciles owned transfer artifacts and commits publication with an independent cleanup dispatch intent.
 
-- [ ] **TASK-02.01** Distinguish user-facing task, executable job and worker
+- [x] **TASK-02.01** Distinguish user-facing task, executable job and worker
 - [ ] **TASK-02.02** Link parent tasks, batches and child jobs
-- [ ] **TASK-02.03** Persist lifecycle, progress, timestamps and outcome
-- [ ] **TASK-02.04** Use pg-boss for execution, application records for durable history
+- [x] **TASK-02.03** Persist lifecycle, progress, timestamps and outcome
+- [x] **TASK-02.04** Use pg-boss for execution, application records for durable history
 - [ ] **TASK-02.05** Record correlation IDs and configuration snapshots
-- [ ] **TASK-02.06** Define idempotency and execution leases
-- [ ] **TASK-02.07** Index active and historical queries
+- [x] **TASK-02.06** Define idempotency and execution leases
+- [x] **TASK-02.07** Index active and historical queries
 - [ ] **TASK-02.08** Migrate without losing existing task history
 
 **Acceptance:** Queue cleanup does not erase user-visible task history.
@@ -53,12 +53,12 @@ Migration 0057 extends job runs with operation and correlation IDs, dispatch sta
 Admission is instance-wide with a four-job limit and two slots per declared resource class. Interactive work receives a 30-second ordering advantage, after which older bulk work takes precedence. Limits are currently fixed in code. Processor-specific limits, disk admission and live configuration remain open.
 
 - [ ] **TASK-03.01** Support interactive, normal, bulk and maintenance priorities
-- [ ] **TASK-03.02** Prevent starvation with fair scheduling
-- [ ] **TASK-03.03** Set global and resource-class concurrency
+- [x] **TASK-03.02** Prevent starvation with fair scheduling
+- [x] **TASK-03.03** Set global and resource-class concurrency
 - [ ] **TASK-03.04** Allow per-processor heavy job limits
 - [ ] **TASK-03.05** Enforce temporary disk and free-space thresholds
 - [ ] **TASK-03.06** Coordinate API budgets with ingestion provider controls
-- [ ] **TASK-03.07** Support global ingestion pause independent of backups
+- [x] **TASK-03.07** Support global ingestion pause independent of backups
 - [ ] **TASK-03.08** Expose low-resource, balanced and performance presets
 - [ ] **TASK-03.09** Apply live safety limits to running workloads at safe boundaries
 
@@ -75,25 +75,25 @@ Admission is instance-wide with a four-job limit and two slots per declared reso
 - [ ] **TASK-04.07** Avoid replay storms after downtime
 - [ ] **TASK-04.08** Use durable scheduler ownership across replicas
 - [ ] **TASK-04.09** Support enable/disable and run now
-- [ ] **TASK-04.10** Keep deferred enrichment fixed random 31–150 minutes per ING-12
+- [ ] **TASK-04.10** Keep deferred enrichment fixed random 31–150 minutes per ING-13
 - [ ] **TASK-04.11** Honor task dependencies and resource availability
 
 **Acceptance:** Restart and multiple schedulers do not duplicate scheduled executions.
 
 ## TASK-05 — Lifecycle and recovery
 
-Cancellation requests persist and running handlers receive a cooperative signal. Successful attempt history has a configurable retention period, defaulting to 30 days. Failed attempts remain available through the authorized attempts endpoint. Filesystem side effects outside database transactions still require operation-specific checkpoint and fencing contracts.
+Cancellation requests persist and running handlers receive a cooperative signal. Successful attempt history has a configurable retention period, defaulting to 30 days. Failed attempts remain available through the authorized attempts endpoint. Ingestion supplies operation-specific durable artifact/transfer/publication and independent cleanup protocols. Other side-effectful handlers still need their own recovery acceptance; shared leases alone do not make arbitrary filesystem effects transactional.
 
-- [ ] **TASK-05.01** Support start, pause, resume, graceful stop and cancel where applicable
-- [ ] **TASK-05.02** Distinguish stopping new work from interrupting active work
-- [ ] **TASK-05.03** Support retry failed units and restart from safe checkpoint
-- [ ] **TASK-05.04** Preserve completed work
-- [ ] **TASK-05.05** Recover expired leases and reconcile artifacts
-- [ ] **TASK-05.06** Bound retries with backoff and classify permanent errors
-- [ ] **TASK-05.07** Expose unsupported cancellation clearly
+- [x] **TASK-05.01** Support start, pause, resume, graceful stop and cancel where applicable
+- [x] **TASK-05.02** Distinguish stopping new work from interrupting active work
+- [x] **TASK-05.03** Support retry failed units and restart from safe checkpoint
+- [x] **TASK-05.04** Preserve completed work
+- [x] **TASK-05.05** Recover expired leases and reconcile artifacts
+- [x] **TASK-05.06** Bound retries with backoff and classify permanent errors
+- [x] **TASK-05.07** Expose unsupported cancellation clearly
 - [ ] **TASK-05.08** Restrict force interruption to safe recovery path
-- [ ] **TASK-05.09** Handle worker shutdown and deployment restarts
-- [ ] **TASK-05.10** Avoid Docker socket or arbitrary command execution
+- [x] **TASK-05.09** Handle worker shutdown and deployment restarts
+- [x] **TASK-05.10** Avoid Docker socket or arbitrary command execution
 
 **Acceptance:** Worker termination and cancellation leave consistent durable state.
 
@@ -143,10 +143,10 @@ Cancellation requests persist and running handlers receive a cooperative signal.
 - [ ] **TASK-09.01** Register hourly staging reconciliation alongside watchers
 - [ ] **TASK-09.02** Register weekly media filesystem reconciliation
 - [ ] **TASK-09.03** Detect missing and orphaned files without destructive default actions
-- [ ] **TASK-09.04** Register temporary artifact cleanup with lease checks
+- [x] **TASK-09.04** Register temporary artifact cleanup with lease checks
 - [ ] **TASK-09.05** Register artwork and derivative cleanup
 - [ ] **TASK-09.06** Register optional integrity sampling and monthly comprehensive audit
-- [ ] **TASK-09.07** Respect read-only, external and hash-disabled mount policies
+- [x] **TASK-09.07** Respect read-only, external and hash-disabled mount policies
 - [ ] **TASK-09.08** Report missing media and cleanup results
 
 **Acceptance:** Maintenance never deletes active artifacts or external media unexpectedly.

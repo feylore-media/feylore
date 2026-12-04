@@ -102,6 +102,12 @@ async function worker() {
     release = undefined;
   };
   const finalize = StorageAdapter.prototype.finalizeOwnedCopy;
+  if (process.env.FEYLORE_TEST_NO_HARDLINKS === "true")
+    fs.link = async () => {
+      throw Object.assign(new Error("Simulated unsupported hardlinks"), {
+        code: "ENOTSUP",
+      });
+    };
   const attach = IngestionGroupService.prototype.attach;
   IngestionGroupService.prototype.attach = async function (...args) {
     await pause("before-group-attach");
@@ -114,8 +120,10 @@ async function worker() {
       await pause("during-extraction-cleanup");
   };
   StorageAdapter.prototype.finalizeOwnedCopy = async function (...args) {
+    if (args[2]) await pause("before-final-copy");
     await pause("before-finalization");
     await finalize.apply(this, args);
+    if (args[2]) await pause("after-final-copy");
     await pause("after-finalization-link");
   };
   const publicationIntent = IngestionStateService.prototype.publicationIntent;
@@ -140,7 +148,37 @@ async function worker() {
   };
   const open = fs.open;
   fs.open = async (...args) => {
+    if (
+      process.env.FEYLORE_TEST_DENY_SOURCE_READ === "true" &&
+      args[1] === "r" &&
+      String(args[0]).includes("feylore-ingest-")
+    )
+      throw Object.assign(
+        new Error("Simulated source read permission denial"),
+        { code: "EACCES" },
+      );
     const handle = await open(...args);
+    if (
+      args[1] === "r+" &&
+      !String(args[0]).includes(".ingest") &&
+      ["partial-final-copy", "disk-full-final"].includes(boundary ?? "")
+    ) {
+      const write = handle.writeFile.bind(handle);
+      handle.writeFile = async (data, options) => {
+        if (Buffer.isBuffer(data)) {
+          await write(
+            data.subarray(0, Math.max(1, Math.floor(data.length / 2))),
+            options,
+          );
+          if (boundary === "disk-full-final")
+            throw Object.assign(
+              new Error("Simulated final-copy disk exhaustion"),
+              { code: "ENOSPC" },
+            );
+          await pause("partial-final-copy");
+        } else await write(data, options);
+      };
+    }
     if (args[1] === "wx" && String(args[0]).includes(".ingest-extract")) {
       await pause("after-extraction-create");
       const sync = handle.sync.bind(handle);

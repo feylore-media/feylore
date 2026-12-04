@@ -54,7 +54,11 @@ export async function lockIntakeAuthorization(
     `SELECT u.id,l.content_type,l.intended_domain FROM users u JOIN user_roles ur ON ur.user_id=u.id
    JOIN role_permissions rp ON rp.role_id=ur.role_id JOIN permissions p ON p.id=rp.permission_id
    JOIN libraries l ON l.id=$2 JOIN storage_locations s ON s.id=l.storage_location_id
-   WHERE u.id=$1 AND u.disabled_at IS NULL AND p.key='ingest.write' AND l.enabled=true AND s.kind='managed' AND l.content_type::text=$3
+   WHERE u.id=$1 AND u.disabled_at IS NULL AND p.key='ingest.write' AND l.enabled=true
+   AND (s.kind='managed' OR ($4 AND s.id=$5 AND s.kind IN ('external','read_only')) OR
+     ($6 AND EXISTS(SELECT 1 FROM storage_locations d WHERE d.id=$7 AND d.kind='managed'
+       AND l.organization_policy->>'derivativeStorageLocationId'=d.id::text)))
+   AND l.content_type::text=$3
    FOR SHARE OF u,ur,rp,p,l,s`,
     [
       item.submitted_by_user_id,
@@ -66,10 +70,28 @@ export async function lockIntakeAuthorization(
           : ["movies", "tv"].includes(item.policy_snapshot.module)
             ? item.policy_snapshot.module
             : "book",
+      item.policy_snapshot.storageMode === "reference",
+      item.source_storage_location_id,
+      item.source_kind === "derived" &&
+        item.policy_snapshot.storageMode === "managed",
+      item.policy_snapshot.destinationStorageId ?? null,
     ],
   );
   if (!permission.rowCount)
     throw new ForbiddenError("Intake authorization revoked");
+  if (
+    item.policy_snapshot.storageMode === "reference" &&
+    item.policy_snapshot.derivativeStorageId
+  ) {
+    const derivative = await client.query(
+      "SELECT d.id FROM libraries l JOIN storage_locations d ON d.id=$2 WHERE l.id=$1 AND d.kind='managed' AND l.organization_policy->>'derivativeStorageLocationId'=d.id::text FOR SHARE OF l,d",
+      [item.target_library_id, item.policy_snapshot.derivativeStorageId],
+    );
+    if (!derivative.rowCount)
+      throw new ForbiddenError(
+        "Managed derivative storage authorization revoked",
+      );
+  }
   if (
     item.policy_snapshot.eligibilityModule &&
     libraryFormatModule({
@@ -126,7 +148,6 @@ export async function authorizeIntake(
   const destination = await db.query.storageLocations.findFirst({
     where: eq(schema.storageLocations.id, library.storageLocationId),
   });
-  if (destination?.kind !== "managed")
-    throw new ForbiddenError("Managed destination required");
+  if (!destination) throw new ForbiddenError("Destination storage required");
   return library;
 }

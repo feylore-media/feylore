@@ -17,6 +17,7 @@ export interface StorageLocationRecord {
   name: string;
   kind: StorageKind;
   rootPath: string;
+  hashEnabled?: boolean;
 }
 
 export interface DiscoveredFile {
@@ -32,6 +33,10 @@ export class StorageAdapter {
 
   get kind(): StorageKind {
     return this.location.kind;
+  }
+
+  get hashEnabled(): boolean {
+    return this.location.hashEnabled !== false;
   }
 
   async resolve(relativePath: string): Promise<string> {
@@ -97,7 +102,12 @@ export class StorageAdapter {
     );
   }
 
-  async finalizeOwnedCopy(temporaryPath: string, destinationPath: string) {
+  async finalizeOwnedCopy(
+    temporaryPath: string,
+    destinationPath: string,
+    ownedDestination?: { dev: string; ino: string; birthtimeMs: number },
+    signal?: AbortSignal,
+  ) {
     this.assertWritable();
     if (this.kind !== "managed") throw new StorageReadOnlyError();
     const temporary = await this.resolve(temporaryPath);
@@ -105,7 +115,30 @@ export class StorageAdapter {
     await fs.mkdir(path.dirname(destination), { recursive: true });
     // Both paths belong to this mount. Link publishes complete bytes atomically
     // and fails if another file already occupies the reserved name.
-    await fs.link(temporary, await this.resolve(destinationPath));
+    if (ownedDestination) {
+      // Used only after an exclusive destination creation has committed its
+      // identity to the fenced transfer intent. Unconfirmed creations are never
+      // adopted. Publication remains unavailable until verification completes.
+      const output = await fs.open(await this.resolve(destinationPath), "r+");
+      try {
+        const stat = await output.stat();
+        if (
+          !stat.isFile() ||
+          String(stat.dev) !== ownedDestination.dev ||
+          String(stat.ino) !== ownedDestination.ino ||
+          stat.birthtimeMs !== ownedDestination.birthtimeMs
+        )
+          throw new Error("Destination ownership changed");
+        await output.truncate(0);
+        for await (const chunk of createReadStream(temporary)) {
+          signal?.throwIfAborted();
+          await output.writeFile(chunk);
+        }
+        await output.sync();
+      } finally {
+        await output.close();
+      }
+    } else await fs.link(temporary, await this.resolve(destinationPath));
     if (process.platform !== "win32") {
       const directory = await fs.open(path.dirname(destination), "r");
       try {
@@ -150,7 +183,9 @@ export class StorageAdapter {
       } else if (entry.isFile()) {
         const full = await this.resolve(rel);
         const stat = await fs.stat(full);
-        const checksum = await computeChecksum(full);
+        const checksum = this.hashEnabled
+          ? await computeChecksum(full)
+          : undefined;
         yield {
           relativePath: normalizeRelativePath(rel),
           size: stat.size,

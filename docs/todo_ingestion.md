@@ -97,23 +97,23 @@ Migration 0058 and the [state service](../src/server/modules/ingest/state-servic
 
 Drizzle now represents all new tables, item state checks and query indexes. Uploads share the upload-ID batch, watched arrivals receive bounded single-item batches, and dispatch snapshots the current policy. Intent reservations and transitions reject conflicting replays. Four PostgreSQL persistence tests passed after correcting JSON evidence comparison. Six real-worker execution tests passed, including a committed ingestion checkpoint surviving worker termination and restart, and stale-worker write rejection. The real-worker filesystem tests passed.
 
-The EPUB orchestrator records all ten stages. Transfer/publication reconciliation and independent cleanup now have worker-termination evidence below. Broader module lifecycle integration and retention/access-control surfaces remain open.
+The EPUB orchestrator records all ten stages. Transfer/publication reconciliation and independent cleanup now have worker-termination evidence below. Books, Audio/Music, Movies/TV and local Podcasts/TTRPG now use these records in production execution; reporting/history retention surfaces remain partial.
 
 Intake originals are retained by default. Explicit EPUB source retirement is available only after verified transactional publication through the protocol in ING-17 below. Ingest-time normalization and archival remain disabled, and retained intake originals remain excluded from metadata writeback. Failed registration reuses the verified destination on retry.
 
 Migration 0057 requires old workers stopped during cutover. Existing active jobs become blocked and in-progress imports require review. Queued imports receive new tracked dispatch. Completed history is retained.
 
-- [ ] **ING-01.01** Reuse authoritative ingest_items; audit schema before adding tables
-- [ ] **ING-01.02** Represent batches independently of items and jobs
-- [ ] **ING-01.03** Persist stage attempts, processor versions, effective policy and outcome
-      EPUB execution records ten attempts with policy/source fingerprints and processor versions. Other module adapters remain open.
-- [ ] **ING-01.04** Track artifacts, source identity, destination and verification state
+- [x] **ING-01.01** Reuse authoritative ingest_items; audit schema before adding tables
+- [x] **ING-01.02** Represent batches independently of items and jobs
+- [x] **ING-01.03** Persist stage attempts, processor versions, effective policy and outcome
+      All adopted module publishers run the fixed ten stages with source/policy fingerprints and processor versions; see cross-module evidence.
+- [x] **ING-01.04** Track artifacts, source identity, destination and verification state
 - [x] **ING-01.05** Represent grouped inputs and relationships
       Migrations 0062?0063, explicit owned group declarations, ordered roles, per-member checkpoints/artifacts, append-only late arrivals and coordinated/incremental publication are implemented. See [grouped Audio/Music evidence](INGESTION-CROSS-MODULE.md#grouped-audiobooks-and-music).
-- [ ] **ING-01.06** Persist checkpoints and retry eligibility
-- [ ] **ING-01.07** Separate publication, ingestion and enrichment status
-- [ ] **ING-01.08** Use nullable content hashes
-- [ ] **ING-01.09** Add indexes for batch, state, eligibility and module queries
+- [x] **ING-01.06** Persist checkpoints and retry eligibility
+- [x] **ING-01.07** Separate publication, ingestion and enrichment status
+- [x] **ING-01.08** Use nullable content hashes
+- [x] **ING-01.09** Add indexes for batch, state, eligibility and module queries
 - [ ] **ING-01.10** Verify pre-V1 cutover on isolated storage and databases, preserving media and canonical records
 - [ ] **ING-01.11** Define retention and access controls
 
@@ -121,24 +121,24 @@ Migration 0057 requires old workers stopped during cutover. Existing active jobs
 
 ## ING-02 — Execution integration
 
-The EPUB worker now executes all ten fixed stages with durable attempts. Source and policy fingerprints gate checkpoint reuse. Completed extraction is reused after process termination. A changed source before transfer blocks old results and executes fresh stages. Changes after reservation require review. Storage checkpoints are reverified before publication. Canonical Book/WEM/File/Representation records, authors, membership when an intake owner exists, search content and publication state commit together.
+The shared worker now executes all ten fixed stages across adopted modules with durable attempts. Source and policy fingerprints gate checkpoint reuse. Completed extraction is reused after process termination. A changed source before transfer blocks old results and executes fresh stages. Changes after reservation require review. Storage checkpoints are reverified before publication. Canonical Book/WEM/File/Representation records, authors, membership when an intake owner exists, search content and publication state commit together.
 
-Transfer uses a durably reserved temporary path, inode identity, streaming copy, checksum verification and no-clobber finalization within the managed destination. Filesystems without hardlink support fail safely. EPUB recovery covers actual transfer/publication interruptions and independent cleanup. Bounded EPUB archive processing, watched ownership and owner-scoped duplicate matching are implemented below. Full canonical field provenance, broader format coverage and generalized matching remain open.
+Transfer uses a durably reserved temporary path, inode identity, streaming copy, checksum verification and no-clobber finalization within the managed destination. Filesystems without hardlink support now use the owned exclusive-copy fallback described in ING-17. EPUB recovery covers actual transfer/publication interruptions and independent cleanup. Bounded EPUB archive processing, watched ownership and owner-scoped duplicate matching are implemented below. Full canonical field provenance, broader format coverage and generalized matching remain open.
 
-Ingestion uses durable job runs and the shared pg-boss registry. Dispatch and ownership have operation keys, leases and database fencing. EPUB canonical identity is created only after verified storage; durable stage and filesystem checkpoints support recovery.
+Ingestion uses durable job runs and the shared pg-boss registry. Dispatch and ownership have operation keys, leases and database fencing. Canonical identity is created only after verified storage; durable stage and filesystem checkpoints support recovery.
 
-Wave 1C should implement the fixed stage and capability contracts, policy snapshots, durable item and artifact checkpoints, then a storage reservation and verified publication transaction. Exercise crash recovery at each boundary before enabling source retirement.
+The former Wave 1C prerequisites are implemented. Remaining execution work is processor-specific resource admission, configurable disk admission and broader task/report contracts; do not rebuild the durable orchestrator.
 
-- [ ] **ING-02.01** Use shared task registry and pg-boss execution from TASK-01–07
-- [ ] **ING-02.02** Enqueue bounded units rather than one giant transaction
-- [ ] **ING-02.03** Keep application state authoritative over queue history
-- [ ] **ING-02.04** Implement idempotency keys and execution leases
+- [x] **ING-02.01** Use shared task registry and pg-boss execution from TASK-01–07
+- [x] **ING-02.02** Enqueue bounded units rather than one giant transaction
+- [x] **ING-02.03** Keep application state authoritative over queue history
+- [x] **ING-02.04** Implement idempotency keys and execution leases
       Shared leases fence checkpoint and publication commits. Real-worker restart tests verify checkpoint reuse and changed-input invalidation.
-- [ ] **ING-02.05** Support safe cancellation and checkpoint recovery
+- [x] **ING-02.05** Support safe cancellation and checkpoint recovery
 - [ ] **ING-02.06** Apply global and processor-specific resource limits
-- [ ] **ING-02.07** Prioritize interactive work without starving bulk
-- [ ] **ING-02.08** Avoid loading whole batches into memory
-- [ ] **ING-02.09** Snapshot effective processing policy; enforce live safety limits
+- [x] **ING-02.07** Prioritize interactive work without starving bulk
+- [x] **ING-02.08** Avoid loading whole batches into memory
+- [x] **ING-02.09** Snapshot effective processing policy; enforce live safety limits
 
 **Acceptance:** A worker crash does not duplicate library records or restart completed work.
 
@@ -185,26 +185,24 @@ The final separate `pnpm vitest run tests/ingestion-transfer-recovery.test.ts` p
 
 ## ING-05 — Plugin-native architecture
 
-The current ingestion path invokes the registered OPF parser and naming adapter. An authorized read-only route exposes registered descriptors. Selection validates route, position, dependency order and output schema. Capability execution uses the current worker cancellation signal, but does not yet enforce all mandatory core gates or resource declarations. Results do not yet have durable stage checkpoints. Policy skips, artifact controls, complete stage contracts and execution fencing remain open.
-
-The integrated EPUB milestone needs durable batch, item, stage attempt and artifact records, effective policy snapshots, and a recoverable storage and publication protocol. Add bounded intake reconciliation and interruption tests before allowing source retirement.
+Bundled publication/audio/video/companion extractors and naming execute through the capability registry inside the durable ten-stage loop. The core owns authorization, archive limits, artifacts, checkpoint fencing, transfer verification and final publication. Descriptor/operation schemas, ordered hooks, version provenance and independent contract tests exist. Fully typed payload contracts for every stage, plugin installation/lifecycle, per-processor resource admission and administrator selection remain partial. See [verified foundation evidence](INGESTION-CROSS-MODULE.md#foundation-reconciliation-and-storage-independence).
 
 - [ ] **ING-05.01** Define fixed ten-stage registry with typed versioned contracts
-- [ ] **ING-05.02** Register built-in processors through same capability registry as adapters
-- [ ] **ING-05.03** Keep processors self-contained with owned dependencies and tests
-- [ ] **ING-05.04** Declare supported formats, modules, inputs, outputs and hook positions
+- [x] **ING-05.02** Register built-in processors through same capability registry as adapters
+- [x] **ING-05.03** Keep processors self-contained with owned dependencies and tests
+- [x] **ING-05.04** Declare supported formats, modules, inputs, outputs and hook positions
 - [ ] **ING-05.05** Declare resource requirements, permissions and cancellation behavior
-- [ ] **ING-05.06** Support multiple ordered before and after hooks
-- [ ] **ING-05.07** Allow one primary or replacement per operation and route
-- [ ] **ING-05.08** Validate ordering, dependencies and incompatible capabilities
+- [x] **ING-05.06** Support multiple ordered before and after hooks
+- [x] **ING-05.07** Allow one primary or replacement per operation and route
+- [x] **ING-05.08** Validate ordering, dependencies and incompatible capabilities
 - [ ] **ING-05.09** Expose clear Before, Primary/Replacement and After tags
-- [ ] **ING-05.10** Allow one plugin to register multiple independent capabilities
-- [ ] **ING-05.11** Record implementation version and configuration provenance
-      EPUB attempts record the selected bundled parser/naming IDs and version 1.0.0, contract/configuration version 1 and the effective-policy fingerprint.
-- [ ] **ING-05.12** Keep orchestrator independent of converter/provider packages
-- [ ] **ING-05.13** Enforce core permission, persistence, integrity and publication outside replaceable code
-- [ ] **ING-05.14** Allow independent processor contract tests
-- [ ] **ING-05.15** Defer arbitrary external executable loading to V2
+- [x] **ING-05.10** Allow one plugin to register multiple independent capabilities
+- [x] **ING-05.11** Record implementation version and configuration provenance
+      All adopted modules record selected implementation/contract/configuration versions and effective-policy fingerprints in durable attempts.
+- [x] **ING-05.12** Keep orchestrator independent of converter/provider packages
+- [x] **ING-05.13** Enforce core permission, persistence, integrity and publication outside replaceable code
+- [x] **ING-05.14** Allow independent processor contract tests
+- [x] **ING-05.15** Defer arbitrary external executable loading to V2
 
 **Acceptance:** Swap a converter using profile configuration without changing orchestrator code.
 
@@ -402,15 +400,16 @@ EPUB matching uses [owner-scoped identity evidence](../src/server/modules/ingest
 
 ## ING-17 — Stage 09: Storage and verification
 
-- [ ] **ING-17.01** Distinguish staging, managed destination and external mounts
+- [x] **ING-17.01** Distinguish staging, managed destination and external mounts
 - [ ] **ING-17.02** Support copy, move, reference and opt-in hardlink
 - [ ] **ING-17.03** Default hardlinks off per mount
-      Hardlink-independent safe no-clobber finalization remains an outstanding V1 requirement. The verified destination-local hardlink protocol is retained until an equally safe alternative passes interruption tests.
+      The local-link fast path and owned exclusive-copy fallback preserve no-clobber application publication. There is no per-mount user hardlink opt-in setting yet; source hardlinks are not created.
 - [ ] **ING-17.04** Treat hardlinked content as shared; detach before authorized mutation
 - [ ] **ING-17.05** Enforce mount-level write, move, delete and hash permissions
 - [ ] **ING-17.06** Copy to temporary destination, verify, commit then retire source
       Managed EPUB copy/verify/publication and explicit retirement are verified. Added publication formats reuse managed copy/verify/publication with source preservation; cross-module transfer modes remain open.
 - [ ] **ING-17.07** Use suitable verification without persisting content hash when disabled
+      External/read-only ingestion, scans and reconciliation use nullable hashes and explicit source-observation evidence. Managed storage still requires integrity hashing; general hash-disabled managed transfer verification remains open.
 - [ ] **ING-17.08** Support preserve, archive, delete-after-verification and time-limited retention policies
       Preserve and delete-after-publication are implemented for managed EPUB. Archive and time-limited policies remain open.
 - [ ] **ING-17.09** Recover interrupted cross-volume transfers
@@ -424,7 +423,7 @@ EPUB matching uses [owner-scoped identity evidence](../src/server/modules/ingest
 
 Managed EPUB evidence: [pipeline and independent cleanup](../src/server/modules/ingest/pipeline.ts), [cleanup dispatch reconciliation](../src/server/modules/ingest/state-service.ts), and [real-worker interruption tests](../tests/ingestion-transfer-recovery.test.ts). Temporary paths are reserved before creation; recorded inode and checksum evidence permits safe reuse. Unconfirmed creations are retained for review. Finalization never overwrites an occupied destination. Canonical/search publication and cleanup dispatch commit together; cleanup and retirement have independent persisted states. Retirement rechecks live managed-storage permission, canonical registration, source references, identity and content, with a durable quarantine path and destination safety link throughout removal.
 
-Source preservation remains the default. Authorized Books processing policy can opt future EPUB imports into `sourceRetirement: delete-after-publication`; original archival, absent or ambiguous policy retains the source. Other formats, archive/time-based retirement and reference modes remain open. Destination-local hardlink support is required for no-clobber finalization; this does not hardlink the intake source. Windows tests use separate roots on one physical volume. Physical cross-device, network filesystem and host-power-loss validation remain open; POSIX directory sync is implemented but not exercised on this host.
+Source preservation remains the default. Authorized Books processing policy can opt future EPUB imports into `sourceRetirement: delete-after-publication`; original archival, absent or ambiguous policy retains the source. Other-format retirement and archive/time-based policies remain open. Reference-only intake is implemented in the current storage-independence wave. The destination-local hardlink fast path does not hardlink the intake source. A durable exclusive-copy fallback now handles explicitly unsupported hardlinks; see the current foundation evidence. Windows tests use separate roots on one physical volume. Physical cross-device, network filesystem and host-power-loss validation remain open; POSIX directory sync is implemented but not exercised on this host.
 
 Migration 0059 adds independent cleanup/retirement state and a pending-recovery index. Fresh migration and a populated 0058-to-0059 upgrade were verified against isolated PostgreSQL, preserving Book/File/transfer counts, defaulting existing transfers to `pending` cleanup and `retained` source, and allowing repeat startup migrations without changes.
 
@@ -434,16 +433,16 @@ Final validation: `pnpm vitest run tests/ingestion-transfer-recovery.test.ts tes
 
 ## ING-18 — Stage 10: Publication and reporting
 
-- [ ] **ING-18.01** Register canonical library records transactionally
-      Managed Books publications commit Work/WEM, file links, authors, available intake-owner membership, search content and publication state in one fenced transaction. Other module publishers remain unfinished.
+- [x] **ING-18.01** Register canonical library records transactionally
+      Books/TTRPG, Audiobooks, Music, Movies, TV and local Podcasts commit their canonical relationships, Files/Representations, owner membership, search and publication intent in the fenced transaction. Required coordinated groups share that transaction; ready episodes publish independently.
 - [ ] **ING-18.02** Publish ready items or groups incrementally in internally tuned batches
-- [ ] **ING-18.03** Avoid waiting for whole import or optional deferred enrichment
+- [x] **ING-18.03** Avoid waiting for whole import or optional deferred enrichment
 - [ ] **ING-18.04** Index published media and emit normal library events
       EPUB search content and indexing state commit atomically. Normal library-event delivery remains open.
 - [x] **ING-18.05** Maintain idempotent publication and recovery
 - [ ] **ING-18.06** Distinguish completed, partial, needs attention, failed, duplicate, unsupported and cancelled
 - [ ] **ING-18.07** Treat policy skips and deferred enrichment as expected outcomes
-- [ ] **ING-18.08** Finalize batch when items settle, not when deferred enrichment finishes
+- [x] **ING-18.08** Finalize batch when items settle, not when deferred enrichment finishes
 - [ ] **ING-18.09** Deliver concise summary with detailed grouped exceptions
 - [ ] **ING-18.10** Provide retry, correct, accept partial, dismiss and export actions
 - [ ] **ING-18.11** Notify initiator and configured recipients; systemic failures early
@@ -454,15 +453,18 @@ Final validation: `pnpm vitest run tests/ingestion-transfer-recovery.test.ts tes
 
 ## ING-19 — External media management
 
-- [ ] **ING-19.01** Allow mounts marked externally managed (including arr applications)
-- [ ] **ING-19.02** Run applicable partial pipeline in place
-- [ ] **ING-19.03** Default source mutation, renaming, moving and conversion off
+- [x] **ING-19.01** Allow mounts marked externally managed (including arr applications)
+- [x] **ING-19.02** Run applicable partial pipeline in place
+- [x] **ING-19.03** Default source mutation, renaming, moving and conversion off
 - [ ] **ING-19.04** Allow hashing disabled without blocking enrichment
-- [ ] **ING-19.05** Store derivatives in managed storage by default
+      Embedded metadata and in-place publication work without content hashes. Deferred/provider enrichment remains a separate unfinished requirement, not an ingestion prerequisite.
+- [x] **ING-19.05** Store derivatives in managed storage by default
 - [ ] **ING-19.06** Detect missing, moved and changed files
-- [ ] **ING-19.07** Attempt reassociation without hashes
+      Bounded maintenance records missing files, reports changed observations and preserves canonical state. Same-device/inode rename reassociation is tested; cross-device moves and broader reconciliation policies remain open.
+- [x] **ING-19.07** Attempt reassociation without hashes
 - [ ] **ING-19.08** Preserve user history by default; support configurable removal policy
-- [ ] **ING-19.09** Avoid watcher feedback loops and duplicate registration
+      Missing/changed/renamed observations retain canonical identities, representations and user progress. Configurable removal remains unimplemented.
+- [x] **ING-19.09** Avoid watcher feedback loops and duplicate registration
 - [ ] **ING-19.10** Apply mount-specific hardlink opt-in independently
 
 **Acceptance:** External library synchronization never unexpectedly reorganizes or deletes source media.
@@ -488,7 +490,7 @@ Final validation: `pnpm vitest run tests/ingestion-transfer-recovery.test.ts tes
 
 - [x] **ING-21.01** Retry same durable item rather than create duplicates
 - [ ] **ING-21.02** Compute dependency closure for targeted stage reruns
-- [ ] **ING-21.03** Reuse valid artifacts and invalidate stale downstream outputs
+- [x] **ING-21.03** Reuse valid artifacts and invalidate stale downstream outputs
 - [ ] **ING-21.04** Allow metadata-only refresh and alias-only renormalization
 - [x] **ING-21.05** Reconcile filesystem and database after interruption
       Grouped publication, ZIP-derived members and embedded-artwork children use the same fenced recovery and independent cleanup. Source/group request evidence survives interrupted intake; retry restores declared membership rather than silently importing standalone. See [group/recovery validation](INGESTION-CROSS-MODULE.md#grouped-audiobooks-and-music).
@@ -509,7 +511,7 @@ Single-file audiobook adoption now uses the same loop and a registered source-pa
 
 The regression evidence is recorded in [cross-module implementation evidence](INGESTION-CROSS-MODULE.md). Declared multifile audiobooks, Music albums/tracks, companion execution and bounded ZIP transport now use the existing ten-stage pipeline and transactional publication. Superseded managed Audio/Music adapters have been removed. Movies and TV now also use registered bounded video inspection, owner-scoped identity, multipart/companion declarations, independent episode publication and the verified-storage transaction. Superseded video adapters and the direct TV import loop have been removed. Local Podcasts now publish private feedless Show/Episode records and companions through the same transaction; RSS/feed synchronization remains unchanged. TTRPG publishes user/library context and assets on existing Book identities without duplicate canonical publication. These are functional milestones, **not completion of all ingestion requirements**: reference-only storage, RAR/7Z readers, automatic grouping, broader format/decoder coverage and retirement beyond the established EPUB opt-in remain unfinished. Remaining module registration methods cannot safely be invoked unchanged inside the final publication boundary. Source preservation remains the default. Destination-local hardlinks, physical/network filesystem and host-power-loss validation remain outstanding V1 storage requirements.
 
-- [ ] **ING-22.01** Inventory Books, Audiobooks, Music, Movies, TV and other enabled module contracts
+- [x] **ING-22.01** Inventory Books, Audiobooks, Music, Movies, TV and other enabled module contracts
 - [ ] **ING-22.02** Register supported processors and file types per module
 - [x] **ING-22.03** Support album and multifile audiobook grouping
       Owned append-only declarations, nested disc/member names, coordinated/incremental publication, late companions, duplicate/review handling and worker recovery are implemented. Automatic metadata grouping and CUE segmentation remain open under broader module adoption.
@@ -517,10 +519,10 @@ The regression evidence is recorded in [cross-module implementation evidence](IN
 - [ ] **ING-22.04** Preserve module-specific metadata and relationships
       Local Podcast show/episode ordering, dates, owned artwork, private access/downloads and feedless publication are implemented. TTRPG context classifies existing Books and owns associated maps/publication assets with bounded library presentation. See [local adoption evidence](INGESTION-CROSS-MODULE.md#local-podcasts-and-ttrpg-adoption).
       Final adoption evidence: 20 local real-worker cases, 89 shared recovery/video cases and 37 existing RSS/audio/download/format cases passed without failures/skips on fresh isolated PostgreSQL. Migration 0066 preserves populated ingestion and RSS state through upgrade/repeat startup. Broader field/decoder, campaign and specialized shelf work remains outside this ingestion milestone.
-      Movies and TV now preserve separate canonical models, series/seasons/episodes, shared multi-episode Files, ordered multipart representations and protected covers/runtime. Numbering comes from bounded filename evidence or explicit episode declarations. Remaining modules and broader embedded tags remain open; see [Movie/TV evidence](INGESTION-CROSS-MODULE.md#movies-and-tv-adoption).
+      Movies and TV now preserve separate canonical models, series/seasons/episodes, shared multi-episode Files, ordered multipart representations and protected covers/runtime. Numbering comes from bounded filename evidence or explicit episode declarations. Broader embedded tags and full canonical field reconciliation remain open; see [Movie/TV evidence](INGESTION-CROSS-MODULE.md#movies-and-tv-adoption).
       Movie/TV adoption passed 26 PostgreSQL/real-worker cases without skips after the dependency/CI updates, including multipart transaction rollback/restart, independent episode publication, concurrent duplicates, companions, authorized access and source retention. The implementation is in `6429449`; broader cross-module completion remains open.
       Final updated-dependency regressions passed 80 shared/API/playback cases across eleven files and 45 unit cases across ten files, without failures/skips. Migration 0065 passed fresh and populated upgrade/repeat-startup checks; typechecks and scoped lint passed. Movie/TV adoption is complete for this milestone; no full-suite or release claim is made.
-- [ ] **ING-22.05** Distinguish unsupported reader rendering from ingest support
+- [x] **ING-22.05** Distinguish unsupported reader rendering from ingest support
 - [ ] **ING-22.06** Verify canonical search, shelves and user history integration
 - [x] **ING-22.07** Document unsupported formats and module gaps explicitly
       The approved format/role inventory and separate operation-readiness matrix are maintained in `file_formats.md`; remaining module/group/archive gaps and observed validation are in `INGESTION-CROSS-MODULE.md`. Subsequent shared integration passed 124 tests and Audio/Music/playback regressions passed 91 on fresh isolated PostgreSQL, without skips. This does not complete ING-22 adoption.

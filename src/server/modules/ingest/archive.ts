@@ -9,6 +9,7 @@ import type { Database } from "../../db/client.js";
 import { normalizeRelativePath } from "../../security/paths.js";
 import { StorageAdapter } from "../storage/adapter.js";
 import { executionScope } from "../../db/execution-fence.js";
+import { ForbiddenError } from "../../../shared/errors.js";
 
 export interface ArchiveEntry {
   name: string;
@@ -351,6 +352,27 @@ export class IngestArchiveService {
   ) {
     const execution = executionScope.getStore();
     if (!execution) throw new Error("Extraction requires execution ownership");
+    const checkStorage = async () => {
+      const location = (
+        await this.db.$client.query(
+          "SELECT * FROM storage_locations WHERE id=$1",
+          [storageId],
+        )
+      ).rows[0];
+      if (location?.kind !== "managed")
+        throw new ForbiddenError(
+          "Managed extraction storage permission revoked",
+        );
+      const live = new StorageAdapter({
+        id: storageId,
+        name: location.name,
+        kind: location.kind,
+        rootPath: location.root_path,
+      });
+      if ((await live.resolve("")) !== (await staging.resolve("")))
+        throw new ForbiddenError("Extraction storage root changed");
+    };
+    await checkStorage();
     const names = new Set<string>();
     const sourceSize = (await fs.stat(source)).size;
     for (const e of entries) {
@@ -433,6 +455,7 @@ export class IngestArchiveService {
       "UPDATE ingestion_artifacts SET producer_attempt_id=$3 WHERE item_id=$1 AND artifact_key=$2",
       [itemId, "extract:" + directory, producer],
     );
+    await checkStorage();
     await fs.mkdir(root, { recursive: true });
     const rootstat = await fs.lstat(root);
     await this.db.$client.query(
@@ -449,6 +472,7 @@ export class IngestArchiveService {
     );
     for (const entry of entries) {
       execution.controller.signal.throwIfAborted();
+      await checkStorage();
       const relative = path.posix.join(directory, entry.name),
         full = await staging.resolve(relative),
         id = randomUUID();
