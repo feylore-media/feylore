@@ -196,7 +196,7 @@ jobs:
           done
           docker exec feylore-smoke node -e "const {Pool}=require('pg');const {entries}=require('./drizzle/meta/_journal.json');const p=new Pool({connectionString:process.env.DATABASE_URL});p.query('SELECT count(*)::int AS n FROM drizzle.__drizzle_migrations').then(r=>{if(r.rows[0].n!==entries.length)throw Error('Container migrations incomplete');console.log('Container migrations:',r.rows[0].n)}).finally(()=>p.end()).catch(e=>{console.error(e);process.exitCode=1})"
       - name: Scan image vulnerabilities
-        uses: aquasecurity/trivy-action@v0.34.0
+        uses: aquasecurity/trivy-action@0.35.0
         with:
           image-ref: feylore:scan
           scanners: vuln
@@ -205,7 +205,7 @@ jobs:
           ignore-unfixed: true
 
       - name: Scan image for secrets
-        uses: aquasecurity/trivy-action@v0.34.0
+        uses: aquasecurity/trivy-action@0.35.0
         with:
           image-ref: feylore:scan
           scanners: secret
