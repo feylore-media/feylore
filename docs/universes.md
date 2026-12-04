@@ -1,0 +1,927 @@
+# **Feylore — Universes implementation plan**
+
+## **1. Objective and architectural principles**
+
+Universes are an enhanced presentation mode for existing shelves, providing a cohesive experience around interconnected media, fictional worlds and shared community interests.
+
+A Universe can be as small as a single book series or as expansive as Marvel, encompassing thousands of works across multiple media domains.
+
+Core principles:
+
+- Universes inherit shelf membership, dynamic rules, hierarchy, collaboration and permissions.
+- No independent Universe membership or metadata matching engine.
+- Orders, timelines, image discovery and community contributions should be reusable outside Universes.
+- YAML portability is a V1 requirement.
+- Personal activity remains private unless explicitly shared.
+- No mandatory external services, telemetry or federation.
+- Features and tabs should scale down gracefully for smaller Universes.
+- Existing media, asset, player and identity systems remain authoritative.
+
+## **2. Implementation roadmap**
+
+01
+
+**Foundation audit**
+
+Shelves, metadata, identities, Clubs and existing shared services
+
+02
+
+**Dynamic shelves and metadata**
+
+Cross-domain grouping and relationship discovery
+
+03
+
+**Shared image finder**
+
+Covers, banners, maps and artwork
+
+04
+
+**Consumption orders**
+
+Visual editing, bulk editing, YAML and Club integration
+
+05
+
+**Fictional timelines**
+
+Events, eras, continuities and TTRPG integration
+
+06
+
+**Universe presentation**
+
+Hero, navigation, maps and configurable overview
+
+07
+
+**Collaborative curation**
+
+Recommendations, highlights and playlists
+
+08
+
+**Portability**
+
+Complete Universe YAML import/export
+
+09
+
+**Validation**
+
+Representative Universes, performance and permissions
+
+Phases 2–5 are largely independent foundation work and can proceed in parallel. Portability schemas should be designed alongside their respective features, rather than waiting until Phase 8.
+
+## **Phase 1 — Foundation audit**
+
+Review existing implementations and identify actual gaps before introducing migrations.
+
+**Audit checklist**
+
+0/10
+
+Shelf hierarchy and recursive membership
+
+Collaborative shelf permissions
+
+Dynamic shelf rule capabilities
+
+Cross-domain media identities
+
+Series, franchise and relationship metadata
+
+Existing image discovery and asset storage
+
+Club schedules and associated shelves
+
+Music playlists and sharing
+
+Annotations, quotes and visibility
+
+Media completion and progress tracking
+
+Deliverables:
+
+- Document reusable implementations and confirmed gaps.
+- Identify necessary migrations.
+- Establish shared service boundaries.
+- Reconcile existing TODO entries.
+- Define versioned portability schemas.
+
+Avoid refactoring unrelated systems simply because Universes will consume them.
+
+## **Phase 2 — Dynamic shelves and metadata enrichment**
+
+### **Dynamic shelf improvements**
+
+Where not already supported, expand the existing rule engine to accommodate:
+
+| Capability                   | Purpose                                  |
+| ---------------------------- | ---------------------------------------- |
+| Nested AND/OR conditions     | Complex membership definitions           |
+| Multiple series matching     | Related series and offshoots             |
+| Franchise matching           | Cross-domain collections                 |
+| External identifier matching | Reliable provider-independent resolution |
+| Manual inclusions            | Companion media and exceptions           |
+| Manual exclusions            | Incorrect or unwanted matches            |
+| Nested shelf membership      | Organizational collections               |
+| Rule preview                 | Review membership before applying        |
+| Unresolved rule references   | Portable definitions between instances   |
+
+Universe membership must update through the existing dynamic shelf lifecycle.
+
+Opening a Universe page should not initiate a complete library scan or external metadata search.
+
+### **Metadata parser side pass**
+
+Improve existing providers and add new parsers where they provide meaningful relationship information.
+
+| Metadata field             | Priority |
+| -------------------------- | -------- |
+| Series and series position | High     |
+| Franchise                  | High     |
+| Shared universe            | High     |
+| Original publication date  | High     |
+| Adaptation relationships   | High     |
+| Continuity                 | Medium   |
+| Spin-off relationships     | Medium   |
+| Crossover relationships    | Medium   |
+| Fictional setting          | Medium   |
+| Official and wiki URLs     | Medium   |
+| Characters                 | Later    |
+| Character relationships    | Later    |
+
+Potential provider coverage:
+
+| Provider     | Primary contribution                      |
+| ------------ | ----------------------------------------- |
+| Wikidata     | Cross-domain identities and relationships |
+| Wikipedia    | External lore references                  |
+| TMDB         | Film collections, adaptations and credits |
+| TVDB         | Television metadata                       |
+| Hardcover    | Book identities and series                |
+| Google Books | Publication and bibliographic metadata    |
+| Comic Vine   | Comic series and story arcs               |
+| MangaBaka    | Manga series and relationships            |
+| DriveThruRPG | TTRPG product lines, where accessible     |
+| MusicBrainz  | Soundtracks and music relationships       |
+
+Provider capabilities, access restrictions and licensing need verification before implementation.
+
+Preserve source provenance and manual metadata overrides. Metadata refreshes must not silently overwrite user corrections.
+
+**Acceptance:** A Riordanverse dynamic shelf automatically groups multiple related series, movies, television adaptations, audiobooks and companion media using ordinary shelf rules.
+
+## **Phase 3 — Shared image discovery**
+
+Create or extend a generic image finder used throughout Feylore.
+
+### **Shared image discovery**
+
+Book covers
+
+Universe banners
+
+World maps
+
+TTRPG campaign maps
+
+Shelf artwork
+
+Playlist artwork
+
+**Image finder**
+
+Discover · Preview · Approve · Store
+
+### **Requirements**
+
+Support configurable search providers, automatically generated search terms, editable queries, result previews, image dimensions, source attribution, direct URL input and manual uploads.
+
+Use the existing asset storage and processing pipeline.
+
+For Universe maps, Feylore should automatically suggest searches such as:
+
+```
+Throne of Glass world map
+Throne of Glass Erilea map
+Throne of Glass official map
+```
+
+The user selects the appropriate result. Automatic discovery does not mean automatically accepting the first image.
+
+Map records should support a name, description, image, source URL, attribution, region, continuity and optional spoiler prerequisites.
+
+### **Security and performance**
+
+Remote image retrieval must use bounded downloads, content-type validation, image dimension limits, SSRF protection and existing storage quotas where applicable.
+
+Do not introduce browser automation or unrestricted scraping as a mandatory dependency.
+
+## **Phase 4 — Shared consumption orders**
+
+**High priority.**
+
+Implement Orders as an independent capability available to Shelves, Universes and Clubs.
+
+### **Order types**
+
+| Type                            | Generation                  |
+| ------------------------------- | --------------------------- |
+| Publication order               | Automatically from metadata |
+| Release order                   | Automatically from metadata |
+| Chronological consumption order | Curated                     |
+| Recommended order               | Curated                     |
+| Completionist order             | Curated                     |
+| Custom order                    | User-defined                |
+
+Support multiple named orders per associated collection.
+
+### **Order model**
+
+An order should support:
+
+- Stable identity and revision.
+- Name, description and source attribution.
+- Ordered media references.
+- Optional entries.
+- Alternative media formats.
+- Grouped entries.
+- Notes and external references.
+- Unresolved media references.
+- Continuity association.
+- Ownership and editing permissions.
+
+Book and audiobook editions of the same work can satisfy the same entry. Adaptations remain distinct unless explicitly defined as alternatives.
+
+### **Editing modes**
+
+Provide visual editing, plain text bulk editing and YAML editing.
+
+### **Bulk edit order**
+
+Paste titles, numbered lists or Markdown lists.
+
+The Lightning Thief\<br>The Sea of Monsters\<br>The Titan's Curse\<br>The Battle of the Labyrinth\<br>The Last Olympian
+
+5 entries
+
+Copy
+
+Parsed sequence
+
+1\.
+
+The Lightning Thief
+
+2\.
+
+The Sea of Monsters
+
+3\.
+
+The Titan's Curse
+
+4\.
+
+The Battle of the Labyrinth
+
+5\.
+
+The Last Olympian
+
+The parser should accept optional disambiguation fields.
+
+```
+The Lightning Thief | Book | 2005
+The Lightning Thief | Movie | 2010
+Percy Jackson and the Olympians | TV | S01E01
+```
+
+Plain text is intended for quick editing. YAML supports advanced fields and lossless round-trip editing.
+
+Switching to plain text must not silently discard advanced entry properties.
+
+### **Media resolution**
+
+Resolve references in this order:
+
+1. Stable external identifiers.
+2. Existing work identities.
+3. Title, creator, domain and release year.
+4. Manual user selection.
+
+Retain unmatched entries. Users should be able to create a complete order even when their library contains only some of its media.
+
+Unresolved references do not automatically create library items or trigger acquisitions.
+
+### **Club side pass**
+
+Clubs should be able to create, import, adopt or clone an Order.
+
+Club schedules should reference order entries. Active schedules should not unexpectedly change when a source Order is edited.
+
+Revision pinning is the proposed solution, with explicit updates when a newer revision becomes available.
+
+Leave room for chapter-level orders, tandem reads and timestamp ranges, without making all segment types a V1 requirement.
+
+## **Phase 5 — Shared fictional timelines**
+
+**High priority.**
+
+Timelines represent events within fictional worlds. They are not consumption orders or real-world calendars.
+
+### **Timeline model**
+
+| Field            | Purpose                                 |
+| ---------------- | --------------------------------------- |
+| Name             | Identify the timeline                   |
+| Continuity       | Distinguish alternative histories       |
+| Calendar         | Fictional date system                   |
+| Event title      | Historical event                        |
+| Date label       | Human-readable fictional date           |
+| Sort position    | Reliable ordering                       |
+| Start/end        | Event duration                          |
+| Precision        | Exact, approximate, relative or unknown |
+| Category         | Event, era, conflict, campaign, etc.    |
+| Media references | Works depicting or referencing events   |
+| Source           | Wiki, official source or user           |
+| Description      | Event details                           |
+| Artwork          | Optional image                          |
+
+Support multiple timelines per Universe and overlapping events.
+
+### **Date handling**
+
+Avoid requiring fictional dates to map onto Gregorian dates.
+
+| Universe        | Example               |
+| --------------- | --------------------- |
+| Star Wars       | 22 BBY                |
+| Critical Role   | 835 PD                |
+| Middle-earth    | Third Age 3019        |
+| Percy Jackson   | Year 2, summer        |
+| Throne of Glass | Ancient era           |
+| Custom TTRPG    | User-defined calendar |
+
+The underlying representation should preserve both display labels and sortable chronology.
+
+### **Presentation**
+
+### **Galactic history**
+
+Canon continuity · Illustrative timeline
+
+1. 32 BBY
+
+   **Invasion of Naboo**
+2. 22–19 BBY
+
+   **Clone Wars**
+3. 19 BBY
+
+   **Formation of the Galactic Empire**
+4. 0 BBY
+
+   **Battle of Yavin**
+
+Provide a vertical event feed as the primary responsive layout. A horizontal visualization is a secondary V1 enhancement, particularly useful for durations and overlapping eras.
+
+### **Bulk editing**
+
+Support visual, plain text and YAML editing.
+
+```
+32 BBY | Invasion of Naboo
+22 BBY | Beginning of the Clone Wars
+19 BBY | Formation of the Galactic Empire
+0 BBY | Battle of Yavin
+```
+
+### **Club and TTRPG side passes**
+
+Clubs can associate fictional timelines with their selected media.
+
+TTRPG campaigns can create their own histories, campaign events and world chronologies using the same implementation.
+
+Keep fictional timelines separate from Club scheduling and real-world Calendar functionality.
+
+## **Phase 6 — Universe presentation**
+
+A Universe extends a shelf with an optional presentation profile. Converting a shelf to or from a Universe must preserve membership and associated shared data.
+
+### **Desktop presentation**
+
+[Throne of Glass Ultrawide Wallpaper Terrasen Tog Desktop Wallpaper Orynth Castle Ultra Wide Wallpaper Aelin Fireheart Pc Wallpaper - Etsy](https://images.openai.com/static-rsc-4/bvA6bLILADxGGO-Xp_4OAuQmg0vLA7l-mvXUIHzNaZVmMyeNcqNxZIrEkBVb7kTDrGRQnV1fi2lgS17d-xtAa4xjbnCYyHeNX8nMeB_MTiV4_8qeyvjLXkPKzh0Bgvm4CgRv0OHlEtc6PzMRjQcZS7Gr97vDflXF42hvpBgX7wQ?purpose=inline)
+
+[etsy.com](https://www.etsy.com/listing/4324796000/throne-of-glass-ultrawide-wallpaper?utm_source=chatgpt.com)
+
+# **Throne of Glass**
+
+Explore the world of Erilea
+
+Overview
+
+Collection
+
+Orders
+
+Timeline
+
+World
+
+Community
+
+### **Continue your journey**
+
+[Crown of Midnight (Throne of Glass, #2) by Sarah J. Maas | Goodreads](https://images.openai.com/static-rsc-4/rVFtm0AKaX607dKO4qK0qQLFvJqtkFb9-Hrfh0KrQpowPF-a5nXzM1LuRah0rad8bcqlRE1PueeMA-QG9r6427ikxiTT16oKNx9AsLRCpaaZS9x-XPI3O6tg0Y8hllNUukr7SqK0rawi9iEFEPZG2XDrfZVuhBLs6O3ztl89wkI?purpose=inline)
+
+**Crown of Midnight**
+
+Recommended reading order · Book 2
+
+65% completed
+
+### **Explore the world**
+
+[This item is unavailable - Etsy](https://images.openai.com/static-rsc-4/gawPMmLKbR9VyM-ITxOe9NaSYYekAY_mvIJDa-vq4F1MPL8zlbzr8ZnSsSHA-QmaIiz4XTx1Mg3ASlHwlhAHcjnhkU85z-13LAGDe9cAGAHIVUDvSPfdDlixxzip3d9Vpublo-N4t9AiAzreZMblgQSxxoHsrysRQ4zFANIXBuQ?purpose=inline)
+
+[etsy.com](https://www.etsy.com/listing/1667780618/erilea-map-throne-of-glass-erilea-map?utm_source=chatgpt.com)
+
+**World maps**
+
+### **Featured by the community**
+
+[Brightstone Books: Immersive Fantasy Publishing | Brightstone Books](https://images.openai.com/static-rsc-4/y9M8NmMx3xEEXdGmKrf8Wu4jHP1YjgLKNUKvAMu496Tueh7UJHUscmwJC6Rn7CnGrtkPdHKAoAVwOfJXqfkpGVP4Z9zzpvBMvEe5YrPSqhu9_jmORTnVNrv66-vR6ChFeiSjk-Ux8xoy69IXsK0YQQS6QwnbmF1eeeiCQaUNPBo?purpose=inline)
+
+**Reading in Erilea**
+
+Community playlist
+
+[Why I Recommend the Tandem Read for Sarah J Maas' 'Throne of Glass' Series - Business Insider](https://images.openai.com/static-rsc-4/rEdvAyJ9rId_XFMsYgpNvEI1p-RSdvK0opJ2WYG7ZgS2-iyse2mTdpMT4CjBxdHpbDr9rTDk8HQzo0K-a9ls6dqZB8OzlPUy4enTJJKE6B3CbE8bdyz62JdJhulYfsYAA21wdRkt636aR3qk0yocUWywTr77rFhPC-mxxwza6OY?purpose=inline)
+
+**Tandem reading guide**
+
+Community order
+
+Conceptual presentation with illustrative personal progress.
+
+### **Navigation**
+
+| Tab        | Content                                                   |
+| ---------- | --------------------------------------------------------- |
+| Overview   | Hero, description, featured content and personal progress |
+| Collection | Existing shelf view with media-domain filters             |
+| Orders     | Reading, viewing and listening sequences                  |
+| Timeline   | Fictional history and continuities                        |
+| World      | Maps and external lore resources                          |
+| Community  | Recommendations, highlights and playlists                 |
+| Upcoming   | Deferred until release tracking                           |
+| Characters | Deferred until structured character data                  |
+
+The Collection tab should use existing library and shelf components rather than introduce another media browser.
+
+### **Universe settings**
+
+| Section      | Configuration                               |
+| ------------ | ------------------------------------------- |
+| General      | Name, description, alternate names          |
+| Appearance   | Hero, emblem, accent color                  |
+| Navigation   | Enabled tabs, tab order, default tab        |
+| Membership   | Existing dynamic shelf settings             |
+| Organization | Nested shelves and featured collections     |
+| Orders       | Associated orders and default order         |
+| Timeline     | Associated timelines and default continuity |
+| World        | Maps and external resources                 |
+| Community    | Featured contributions and playlists        |
+| Permissions  | Existing shelf collaboration settings       |
+| Portability  | YAML import/export                          |
+
+Empty tabs should be hidden automatically unless an authorized editor explicitly enables them.
+
+Mobile should use a smaller hero, responsive navigation and stacked content. No desktop-only functionality.
+
+## **Phase 7 — Collaborative curation**
+
+Universes should support persistent shared interests without requiring a formal Club.
+
+### **Community contribution types**
+
+| Contribution        | Implementation                                      |
+| ------------------- | --------------------------------------------------- |
+| Recommendations     | Shared recommendation records                       |
+| Suggested additions | Proposals for shelf membership                      |
+| Quotes              | Reuse annotation or quote records                   |
+| Annotations         | Explicitly shared existing annotations              |
+| Bookmarks           | Integrate shared bookmark foundation when available |
+| Video moments       | Timestamp references, not copied clips              |
+| Playlists           | Existing Music playlist references                  |
+| Orders              | Collaborative consumption orders                    |
+| External resources  | Curated links                                       |
+
+Community content must be explicitly shared. Membership in a collaborative shelf does not expose private activity.
+
+Recommendations should distinguish existing Universe media, suggested additions and related media outside the Universe.
+
+### **Featured content**
+
+Authorized shelf editors can pin or feature contributions on the Overview.
+
+This includes recommended orders, maps, favorite quotes, playlists, related media and external resources.
+
+### **Atmosphere playlists**
+
+Reuse the existing Music system where possible.
+
+[Music | Axe & Ale](https://images.openai.com/static-rsc-4/NfAmO7Wm5jo4iVKw89eTqsMYJ17L26LHS6YnEJnX-tryDGtwJI1NjK2vzaCfiwLmv4gchVXZtv17z_ilmm9MmtbKieRvxw2j2Vijvw50CXUNaBdfzeaEIZLBODt0yoHol3P_5gsKDzSxSwdyIEDj-sE2EqZeXLjDAtr-PPEX63Y?purpose=inline)
+
+**An Evening in Exandria**
+
+Critical Role
+
+[Wretched Hive - Pulse Gallery](https://images.openai.com/static-rsc-4/NkupQIs6FKU65FxWnKLHSWP-iLbSIDvI1Pc_U4iQvNvCq0uxdWyLUmZF45Ajvpq7MwXAFmWmeNv0o0PdOLivdr6S5ueTJ6OX4g4_C0gEjfA-vTtV1CBUaehqxaaGW0Qzm5jfOCLS8aw2p86wXs6BMjdPW0RSr8NwBB2Zdt2TxIk?purpose=inline)
+
+**Cantina Sessions**
+
+Star Wars
+
+[An Ethical Ghibli-Style Alternative | by Maya Morgan | Medium](https://images.openai.com/static-rsc-4/T80CtT-deGRBgrLmysSbB7vU3OI2DWpekId8jRyiq8bJC1vzUUPpQUmdq9ehBjNYSOa287iDnit1wbne4WBJy3PNKv_SbDWXmPQHO-jTqpw4Phf59ddYi8rC7lq7x21SMa8Z7Q15lnbbYzSRzg7ydwHN-2tRmlnggvIzhWmK4co?purpose=inline)
+
+**Campfire at Half-Blood**
+
+Percy Jackson
+
+[Enchanted Forest: A Magical Fantasy Illustration](https://images.openai.com/static-rsc-4/nHn9s9nhyIvp_-cYsJlptfTllcqSr_g_33PS7xh-EHssTm0TrnuGEKmkqN6ImBvSxnRWwylQ_un-3h-geHcPdBqn7D4QDNARMXmbb_3QqsDUlZpwRsGBAIC7dl3TL0bjrJJtOlgbRRCmYnvsHvIES-7hHaHIRHniCXQ99fzXFuo?purpose=inline)
+
+**Reading in Erilea**
+
+Throne of Glass
+
+Support local playlists, soundtracks, albums and external playlist links. No automatic background playback.
+
+Community contributions should remain usable on regular collaborative shelves as well.
+
+## **Phase 8 — YAML portability**
+
+**V1 requirement.**
+
+Support independent portable definitions for Universes, Orders and Timelines.
+
+| Definition          | Import            | Export | Raw editing  |
+| ------------------- | ----------------- | ------ | ------------ |
+| Universe            | Yes               | Yes    | Yes          |
+| Order               | Yes               | Yes    | Yes          |
+| Timeline            | Yes               | Yes    | Yes          |
+| Dynamic shelf rules | Via shared schema | Yes    | Scope review |
+| Map collection      | Via Universe      | Yes    | Yes          |
+
+### **Example Universe definition**
+
+```
+schema_version: 1
+kind: universe
+
+id: riordanverse
+name: The Riordanverse
+
+description: >
+  Explore the interconnected worlds of
+  Greek, Roman, Egyptian and Norse mythology.
+
+appearance:
+  accent: "#73988D"
+
+  tabs:
+    - overview
+    - collection
+    - orders
+    - timeline
+    - world
+    - community
+
+membership:
+  match: any
+  rules:
+    - field: series
+      operator: in
+      values:
+        - Percy Jackson and the Olympians
+        - The Heroes of Olympus
+        - The Trials of Apollo
+        - The Kane Chronicles
+        - Magnus Chase and the Gods of Asgard
+
+    - field: franchise
+      operator: equals
+      value: Percy Jackson
+
+orders:
+  - id: original-series
+    name: Original Series
+    type: recommended
+
+    entries:
+      - title: The Lightning Thief
+        domain: book
+
+      - title: The Sea of Monsters
+        domain: book
+
+      - title: The Titan's Curse
+        domain: book
+
+      - title: The Battle of the Labyrinth
+        domain: book
+
+      - title: The Last Olympian
+        domain: book
+
+timelines:
+  - id: book-continuity
+    name: Book Continuity
+    calendar: relative
+
+    events:
+      - name: The Titanomachy
+        era: Mythological Era
+        position: 100
+
+      - name: The Lightning Thief
+        era: Modern Era
+        position: 200
+
+        media:
+          - title: The Lightning Thief
+            domain: book
+
+maps:
+  - name: Camp Half-Blood
+    type: regional
+    image_url: https://example.org/map.jpg
+
+resources:
+  - name: Official Website
+    type: official
+    url: https://rickriordan.com/
+
+  - name: Riordan Wiki
+    type: wiki
+    url: https://riordan.fandom.com/
+```
+
+This is a proposed interchange format, not a finalized database schema. The membership definition should use Feylore's actual dynamic shelf rule representation.
+
+### **Import workflow**
+
+1. **Upload or paste**
+
+   YAML file or raw definition
+2. **Validate**
+
+   Schema, supported version, required fields and limits
+3. **Resolve references**
+
+   Match against accessible local media and existing definitions
+4. **Preview changes**
+
+   New records, updates, conflicts and unresolved references
+5. **Confirm import**
+
+   Apply authorized changes transactionally
+
+Support create, merge and replace operations. Replace must affect only the selected definition, not underlying library media or unrelated community contributions.
+
+### **Export controls**
+
+Allow selective export of presentation settings, dynamic rules, nested collection definitions, orders, timelines, maps, external resources and portable playlist references.
+
+Never export private user data, credentials, local filesystem paths, access tokens, membership permissions or actual media files by default.
+
+### **Schema requirements**
+
+- Versioned schemas.
+- Stable portable identifiers.
+- Deterministic serialization.
+- Human-readable validation errors.
+- Forward-version compatibility checks.
+- Round-trip tests.
+- Duplicate import handling.
+- Bounded YAML parsing.
+- No executable definitions.
+- Explicit approval of remote asset retrieval.
+
+A community-maintained GitHub repository can eventually distribute these definitions, but it is not required for V1.
+
+## **Phase 9 — Shared TODO additions**
+
+These should be tracked independently of the Universe implementation.
+
+| TODO                              | Priority | Dependency                 |
+| --------------------------------- | -------- | -------------------------- |
+| Unified media completion state    | High     | Existing progress systems  |
+| Cross-media bookmarks             | High     | Media position references  |
+| Shareable annotations             | High     | Visibility and permissions |
+| Progress-aware spoiler protection | High     | Unified completion state   |
+| Media segment references          | Medium   | Stable media identities    |
+| Character relationship metadata   | Later    | Reliable providers         |
+| Relationship graph visualization  | Later    | Structured relationships   |
+| Interactive map pins and layers   | Later    | Static map foundation      |
+| Upcoming release discovery        | V2       | Calendar and wishlist      |
+| Remote definition subscriptions   | V2       | YAML portability           |
+
+### **Spoiler protection requirements**
+
+Preserve the agreed behavior:
+
+- Infer potential spoilers from associated media completion.
+- Default to protection for incomplete or unknown media.
+- Allow individual click-through reveals.
+- Allow users to disable protection globally in user settings.
+- Conceal revealing thumbnails, titles and previews where necessary.
+- Evaluate visibility for the current viewer, not the contribution author.
+
+Until reliable completion tracking exists, Universe and Community components should accommodate spoiler metadata without pretending automatic protection is functional.
+
+### **Media bookmark requirements**
+
+Support stable references to book positions, comic pages, audiobook timestamps, movie timestamps, television episodes, podcast timestamps and other supported media positions.
+
+Optional ranges should allow users to identify a particular scene or passage without generating duplicate media assets.
+
+## **Phase 10 — Performance and permissions**
+
+Universes may encompass very large collections and collaborative groups.
+
+| Area               | Requirement                                    |
+| ------------------ | ---------------------------------------------- |
+| Membership         | Reuse existing dynamic shelf evaluation        |
+| Collections        | Pagination and virtualization                  |
+| Nested shelves     | Deduplicated recursive membership              |
+| Orders             | Efficient rendering and bulk operations        |
+| Timelines          | Lazy loading and bounded event retrieval       |
+| Images             | Cached thumbnails and responsive assets        |
+| Metadata discovery | Background workers with bounded concurrency    |
+| Import             | Validate before transactional writes           |
+| Community          | Paginated, permission-aware retrieval          |
+| Progress           | Batched retrieval rather than per-item queries |
+
+Do not enqueue metadata discovery simply because someone opens a Universe.
+
+Collaboration permissions must be enforced server-side. Sharing an order, bookmark, annotation or recommendation must not grant access to restricted underlying media.
+
+Universe import/export must also respect those permissions.
+
+## **Phase 11 — Acceptance fixtures**
+
+Develop five representative YAML definitions and corresponding test fixtures.
+
+[Camp Half-Blood, Romy Artz | Percy jackson drawings, Percy jackson art, Percy jackson fan art](https://images.openai.com/static-rsc-4/jTwaY_WB0YF2bRkSCNMb7ho2iyGfV2oXpjOB6fhVpjtuDH9Uxh-zxv9M_r2n-CwvYq2Dy3Y834oVSzfGrSEyOPmMnyay2n3vAZ5DQWlvK0pd8m4X5zYi2lstWHLHQfuK8jXIqBgDlbUe3eflHkokwPEdYYVi5OWodFT70cjgMqw?purpose=inline)
+
+**Percy Jackson / Riordanverse**\
+Multiple related series, offshoots, adaptations, mythology-specific collections and cross-domain membership.
+
+[Marvel Reading Orders | Comic Book Treasury](https://images.openai.com/static-rsc-4/TySZtpxQG8fmT5R4LJcRAKqzkV7v_yv7PS1jP2HSSsViE-s16ByPhVR8XhYUjpmCKRPLv4VSvFiztUNaeVZ-onhXpMcJAw3xP_cAtB0oQCZoG89jMq8GB9R6UBOEXICQrCZQgt99i6FFTJT-ajUup6NX5rkFz7h27Kcx-kexq1Y?purpose=inline)
+
+**Marvel**\
+Large collections, overlapping membership, multiple continuities and extensive reading orders.
+
+[Arte mural digital: Atardecer binario en Tatooine / Silueta de Luke y R2-D2 / Póster decorativo de Star Wars - Etsy España](https://images.openai.com/static-rsc-4/aOkPVNJz_Q7dSiL7PB-f3M8KpgPli-5ravhw6fhtfKpy7q-97OmOAircLBdrRpQbvSkwZiJrN5ZJ904PDJlrrI0ZTLtBXdHQxWlo82eonKcQMeLDPDmfvuM5SRcYG_utHvQF2x_G2cJ55wk8cMXrZrIerXDkparhcbb4k7GH5nQ?purpose=inline)
+
+**Star Wars**\
+Fictional calendars, overlapping eras, Canon and Legends, cross-media consumption orders.
+
+[World Atlas in Exandria](https://images.openai.com/static-rsc-4/1SHiDW5fzkNofzV7_R9hUFlR28vLxzEvzgbNc_-Bj0Awq7e8F-70PVKj6B845wk3PYXxNNphDu9O0X0fTr18n_vsN2Pf-jzbvO2zUC1JGyWOqa19wQWExt5fgHwX0QvM3Yby9NcgEh7xTPZTwSmSO8eQWsRAElhaAVMqaYO_wbY?purpose=inline)
+
+**Critical Role**\
+Campaigns, TTRPG systems, podcasts, television, books, world maps and collaborative highlights.
+
+[Mapa de Erilea | Throne of glass, Throne of glass books, Throne of glass series](https://images.openai.com/static-rsc-4/HkO2sizU_uVeBDh9vUvvj4MuQYo0VnfAHMssgh8tdnSOfIp2D_PtWd_m3Li-NtI1k6d0JLeg3GDhF6jZqagEh5jNnNmuAj3uruGXA-W7T40U1xy3d682w-rW9ehRnVs6ZcfROJ9x44a0im2vjQ1jUMMh151l2i-_gbS2cdEcva8?purpose=inline)
+
+**Throne of Glass**\
+Small Universe, simple membership, tandem reading orders, maps and historical timelines.
+
+Use synthetic or appropriately licensed fixture assets for automated testing.
+
+### **Validation requirements**
+
+Cover unit tests, PostgreSQL integration tests, worker tests where applicable, API contracts, import/export round trips, permissions, migration validation and browser testing.
+
+Browser acceptance should include desktop and mobile, light and dark modes, alternate themes, empty Universes, populated Universes and large collections.
+
+Include stress fixtures with thousands of order entries and large dynamic shelves to verify that Universe functionality does not introduce unbounded queries or rendering costs.
+
+## **12. Final release scope**
+
+| Capability                         | V1            | Later |
+| ---------------------------------- | ------------- | ----- |
+| Universe presentation              | Yes           |       |
+| Existing shelf collaboration       | Yes           |       |
+| Dynamic shelf enhancements         | Yes           |       |
+| Metadata parser side passes        | Yes           |       |
+| Shared image finder                | Yes           |       |
+| Static world maps                  | Yes           |       |
+| External lore resources            | Yes           |       |
+| Shared Orders                      | Yes           |       |
+| Shared Timelines                   | Yes           |       |
+| Club order integration             | Yes           |       |
+| Club timeline integration          | Yes           |       |
+| TTRPG timeline integration         | Yes           |       |
+| Plain text bulk editing            | Yes           |       |
+| YAML editing                       | Yes           |       |
+| Universe import/export             | Yes           |       |
+| Order import/export                | Yes           |       |
+| Timeline import/export             | Yes           |       |
+| Collaborative recommendations      | Yes           |       |
+| Featured playlists                 | Yes           |       |
+| Featured contributions             | Yes           |       |
+| Media bookmarks                    | Separate TODO |       |
+| Automatic spoiler protection       | Separate TODO |       |
+| Character database                 |               | Yes   |
+| Character graphs                   |               | Yes   |
+| Interactive maps                   |               | Yes   |
+| Automated lore extraction          |               | Yes   |
+| Upcoming releases                  |               | V2    |
+| Community definition subscriptions |               | V2    |
+
+## **13. Definition of done**
+
+Universes are ready when a user can:
+
+**Release acceptance checklist**
+
+0/16
+
+Convert an existing shelf into a Universe without losing data
+
+Automatically group related cross-domain media using dynamic shelf rules
+
+Customize the hero, appearance and navigation
+
+Create multiple reading, viewing and listening orders
+
+Paste an existing order as plain text
+
+Create fictional timelines with custom date labels
+
+Reuse Orders and Timelines in Clubs
+
+Discover and select world maps
+
+Associate external wiki and lore resources
+
+Collaboratively recommend and feature content
+
+Feature existing playlists
+
+Export a portable Universe YAML definition
+
+Import a definition into another instance
+
+Resolve missing and ambiguous media references
+
+Use the experience on desktop and mobile
+
+Retain existing privacy and library access restrictions
+
+## **14. Recommended backlog organization**
+
+Given the size of this feature and its shared dependencies, I'd keep a dedicated Universe implementation document rather than placing every task in the main TODO.
+
+```
+docs/
+├── todo.md
+├── todo_v2.md
+└── todo_universes.md
+```
+
+| Document            | Responsibility                                                                   |
+| ------------------- | -------------------------------------------------------------------------------- |
+| `todo_universes.md` | Universe presentation, Orders, Timelines, portability and integration            |
+| `todo.md`           | Shared foundation gaps, media bookmarks, completion state and spoiler protection |
+| `todo_v2.md`        | Interactive maps, character graphs, release discovery and remote subscriptions   |
+
+The dedicated plan should reference shared backlog tasks rather than duplicate them.
+
+## **15. Open decisions and limitations**
+
+| Decision                 | Proposed default                           |
+| ------------------------ | ------------------------------------------ |
+| Universe identity        | Enhanced shelf, not independent membership |
+| Order naming             | Orders                                     |
+| Fictional history naming | Timeline                                   |
+| Club order updates       | Revision-pinned                            |
+| Image search provider    | Configurable, provider-agnostic            |
+| Automatic map discovery  | Search automatically, approve manually     |
+| Missing media            | Preserve unresolved references             |
+| Import behavior          | Preview before create, merge or replace    |
+| Character information    | External wiki links initially              |
+| Community repository     | Optional, after portability                |
+| Bookmark dependency      | Does not block initial Universe release    |
+| Spoiler dependency       | Separate shared TODO                       |
+
+The repository has not been audited during this planning pass, and no files have been modified. The proposed schemas, provider capabilities, revision handling and shared component boundaries need reconciliation with the actual implementation.
+
+**Implementation priority:** Orders and Timelines are the most valuable new capabilities. Metadata enrichment and image discovery are supporting side passes. Universe presentation should assemble these shared capabilities rather than become the place where they are implemented.
