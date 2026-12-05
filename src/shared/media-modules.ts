@@ -39,13 +39,13 @@ export function isMediaModuleId(value: string): value is MediaModuleId {
 }
 
 /** Maps shell nav keys to metadata module IDs where they differ. */
-export const SHELL_NAV_TO_MEDIA_MODULE: Record<string, MediaModuleId | null> =
-  {
-    books: "books",
-    audiobooks: "audiobooks",
-    music: "music",
-    movies: "video",
-    tv: "video",
-    photos: null,
-    ttrpg: null,
-  };
+export const SHELL_NAV_TO_MEDIA_MODULE: Record<string, MediaModuleId | null> = {
+  books: "books",
+  audiobooks: "audiobooks",
+  music: "music",
+  movies: "video",
+  tv: "video",
+  people: "people",
+  photos: null,
+  ttrpg: null,
+};

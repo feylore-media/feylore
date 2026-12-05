@@ -200,7 +200,7 @@ Do not expand unrelated feature tasks into blanket defect remediation. Record ne
 - [ ] Complete login/logout, password change/recovery strategy, OIDC configuration and linking/unlinking, sessions/devices and role permissions.
 - [ ] Finish personal settings for account, appearance, playback, reading, downloads, privacy, language and notifications.
 - [ ] Implement profile avatar upload, crop, preview and safe storage; finish responsive profile presentation.
-- [ ] Fix People enablement/navigation and 404; verify module toggles across routes, search and permissions.
+- [x] Add the enabled People landing page and sidebar entry; keep it hidden when the People module is disabled.
 - [ ] Create custom 404 and appropriate disabled-module, forbidden and unavailable states.
 - [ ] Disable Photos and TTRPG by default; retain opt-in V1 TTRPG support. Do not expose unfinished Photos as functional.
 - [ ] Review page-specific settings and distinguish personal preferences from instance configuration.

@@ -175,6 +175,39 @@ describe("Creative identity credit sync", () => {
   );
 
   it.skipIf(!dbAvailable)(
+    "the global People landing endpoint returns canonical entities",
+    async () => {
+      await createBook("People landing page fixture", ["Landing Page Author"]);
+
+      const res = await app.inject({
+        method: "GET",
+        url: "/api/v1/people?size=100",
+        headers: { cookie: adminCookie, origin: "http://localhost:5173" },
+      });
+
+      expect(res.statusCode).toBe(200);
+      expect(
+        res.json().data.items.map((item: { name: string }) => item.name),
+      ).toContain("Landing Page Author");
+    },
+  );
+
+  it.skipIf(!dbAvailable)(
+    "authenticated clients can read enabled modules for navigation",
+    async () => {
+      const expected = await ctx.systemSettings.getEnabledModules();
+      const res = await app.inject({
+        method: "GET",
+        url: "/api/v1/modules/enabled",
+        headers: { cookie: adminCookie, origin: "http://localhost:5173" },
+      });
+
+      expect(res.statusCode).toBe(200);
+      expect(res.json().data.enabledModules).toEqual(expected);
+    },
+  );
+
+  it.skipIf(!dbAvailable)(
     "book detail exposes the canonical people link",
     async () => {
       const { slug } = await createBook("The Dungeon Anarchist's Cookbook", [

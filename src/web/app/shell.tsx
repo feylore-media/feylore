@@ -1,8 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import { NavLink, Outlet, Link, useNavigate, useLocation } from "react-router";
 import { useTranslation } from "react-i18next";
-import { usePermission } from "./auth-context";
-import { PERMISSIONS } from "@shared/permissions";
 import { SHELL_NAV_TO_MEDIA_MODULE } from "@shared/media-modules";
 import type { MediaModuleId } from "@shared/media-modules";
 import { api } from "./api";
@@ -45,6 +43,7 @@ const MEDIA_NAV: NavItem[] = [
 
 const SECONDARY_NAV: NavItem[] = [
   { to: "/goals", key: "goals", icon: "stats" },
+  { to: "/people", key: "people", icon: "people" },
   { to: "/calendar", key: "calendar", icon: "calendar" },
   { to: "/clubs", key: "clubs", icon: "clubs" },
   { to: "/activity", key: "activity", icon: "activity" },
@@ -82,6 +81,20 @@ function NavItems({
   ));
 }
 
+function filterEnabledModules(
+  items: NavItem[],
+  enabledModules: MediaModuleId[] | null,
+): NavItem[] {
+  return items.filter((item) => {
+    const moduleId = SHELL_NAV_TO_MEDIA_MODULE[item.key];
+    return (
+      moduleId === null ||
+      moduleId === undefined ||
+      enabledModules?.includes(moduleId) === true
+    );
+  });
+}
+
 function ShellMiniPlayer() {
   const { state } = usePlayback();
   if (!isPlayerVisible(state)) return null;
@@ -91,12 +104,12 @@ function ShellMiniPlayer() {
 export function AppShell() {
   const { t } = useTranslation(["nav", "common"]);
   const displayName = useInstanceDisplayName();
-  const canReadModules = usePermission(PERMISSIONS.SYSTEM_SETTINGS_READ);
   const [collapsed, setCollapsed] = useState(false);
   const [searchQuery, setSearchQuery] = useState("");
   const [enabledModules, setEnabledModules] = useState<MediaModuleId[] | null>(
     null,
   );
+  const [moduleLoadError, setModuleLoadError] = useState(false);
   const navigate = useNavigate();
   const location = useLocation();
   const inCompactNav =
@@ -109,28 +122,24 @@ export function AppShell() {
   }, [inCompactNav]);
 
   useEffect(() => {
-    if (!canReadModules) {
-      setEnabledModules(null);
-      return;
-    }
-    void api<{ data: Array<{ id: MediaModuleId; enabled: boolean }> }>(
-      "/admin/system/modules",
-    )
-      .then((res) =>
-        setEnabledModules(res.data.filter((m) => m.enabled).map((m) => m.id)),
-      )
-      .catch(() => setEnabledModules(null));
-  }, [canReadModules]);
+    void api<{ data: { enabledModules: MediaModuleId[] } }>("/modules/enabled")
+      .then((res) => {
+        setEnabledModules(res.data.enabledModules);
+        setModuleLoadError(false);
+      })
+      .catch(() => {
+        setEnabledModules([]);
+        setModuleLoadError(true);
+      });
+  }, []);
 
   const visibleMediaNav = useMemo(() => {
-    if (!enabledModules) return MEDIA_NAV;
-    const enabled = new Set(enabledModules);
-    return MEDIA_NAV.filter((item) => {
-      const moduleId = SHELL_NAV_TO_MEDIA_MODULE[item.key];
-      if (moduleId === null || moduleId === undefined) return true;
-      return enabled.has(moduleId);
-    });
+    return filterEnabledModules(MEDIA_NAV, enabledModules);
   }, [enabledModules]);
+  const visibleSecondaryNav = useMemo(
+    () => filterEnabledModules(SECONDARY_NAV, enabledModules),
+    [enabledModules],
+  );
 
   const inAdmin = location.pathname.startsWith("/admin");
 
@@ -174,7 +183,10 @@ export function AppShell() {
             <NavItems items={visibleMediaNav} collapsed={collapsed} />
           </nav>
           <div className={styles.sidebarUtility}>
-            <NavItems items={SECONDARY_NAV} collapsed={collapsed} />
+            {moduleLoadError && (
+              <p role="alert">{t("nav:moduleNavigationUnavailable")}</p>
+            )}
+            <NavItems items={visibleSecondaryNav} collapsed={collapsed} />
           </div>
         </aside>
 

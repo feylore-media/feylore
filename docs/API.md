@@ -207,6 +207,7 @@ Identity shown in lists and social surfaces is conveyed as user summary objects 
 | GET | `/metadata/formatting/suggestions` | Open formatting suggestions |
 | GET | `/metadata/formatting/suggestions/similar` | Similar canonical terms for a value |
 | POST | `/metadata/formatting/suggestions/:id/resolve` | Resolve suggestion (`accept_alias`, `assign_existing_term`, `ignore`) |
+| GET | `/modules/enabled` | Enabled media modules for authenticated navigation |
 | GET/PATCH | `/admin/system/modules` | Enabled media modules (`system.settings.*`) |
 | GET | `/instance` | Public installation profile (display name, defaults, branding URLs, decorative-animation policy) |
 | GET | `/instance/logo` | Public custom logo (404 when unset) |
@@ -411,7 +412,7 @@ Author, narrator, and artist associations on books, audiobooks, and albums resol
 | GET               | `/music/artists/people`                       | `music.read`      | Canonical entities with album `artist` credits                                                                                        |
 | GET               | `/movies/people/list`                         | `movies.read`     | Canonical entities with movie cast/crew credits                                                                                       |
 
-UI routes: `/people/:slug/edit`, `/people/:slug`, `/books/authors`, `/audiobooks/authors`, `/audiobooks/narrators`, `/music/artists/people`, `/movies/people/list` (the legacy `/books/authors/people`, `/audiobooks/narrators/people` URLs redirect to the rebuilt grids).
+UI routes: `/people`, `/people/:slug/edit`, `/people/:slug`, `/books/authors`, `/audiobooks/authors`, `/audiobooks/narrators`, `/music/artists/people`, `/movies/people/list` (the legacy `/books/authors/people`, `/audiobooks/narrators/people` URLs redirect to the rebuilt grids).
 
 Responses are paginated `{ items, pagination, availableLetters }` with `PeopleEntityCard` items for grids, and a full `PeopleEntityProfile` for `/people/:slug`.
 

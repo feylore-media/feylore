@@ -467,6 +467,10 @@ function Bootstrap() {
         <Route path="search" element={<SearchPage />} />
         <Route path="downloads" element={<DownloadsPage />} />
         <Route path="stats" element={<StatsRedirect />} />
+        <Route
+          path="people"
+          element={<ContextualPeoplePage endpoint="/people" title="People" />}
+        />
         <Route path="people/:slug/edit" element={<PeopleEditPage />} />
         <Route path="people/:slug" element={<PeopleEntityPage />} />
         <Route

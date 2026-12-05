@@ -7,6 +7,7 @@
   "music": "Music",
   "movies": "Movies",
   "tv": "TV",
+  "people": "People",
   "photos": "Photos",
   "ttrpg": "TTRPG",
   "calendar": "Calendar",
@@ -19,5 +20,6 @@
   "add": "Add",
   "addContent": "Add content",
   "uploadFiles": "Upload files",
-  "importBooks": "Import books"
+  "importBooks": "Import books",
+  "moduleNavigationUnavailable": "Could not load enabled library sections."
 }

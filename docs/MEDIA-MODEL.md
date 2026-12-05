@@ -90,7 +90,7 @@ Invariants:
 
 Write paths: setting book authors, audiobook authors/narrators, music album artists, or book contributors resolves each name into a canonical `people` entity (case-insensitive, never duplicating) and synchronizes the target's `person_credits` for that role. Domain association rows (`book_authors`, `audiobook_authors`, `audiobook_narrators`, `music_artists`) store the resolved `peopleId`; `person_credits` deletes with the role-set on replacement. Backfill: `src/server/db/backfill-people.ts` links existing associations and writes idempotent credits.
 
-Discovery is media-contextual (Books → Authors, Music → Artists, Movies → Cast & Crew) with a single canonical profile at `/people/:slug`. There is no top-level People navigation item.
+Discovery is media-contextual (Books → Authors, Music → Artists, Movies → Cast & Crew) with a single canonical profile at `/people/:slug`. When the People module is enabled, `/people` provides a cross-media landing page in the sidebar.
 
 ### Person metadata editing
 

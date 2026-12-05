@@ -665,6 +665,12 @@ export async function registerRoutes(app: FastifyInstance, ctx: AppContext) {
     return { data: modules };
   });
 
+  app.get("/api/v1/modules/enabled", async (request) => {
+    requireAuth(request);
+    const enabledModules = await ctx.systemSettings.getEnabledModules();
+    return { data: { enabledModules } };
+  });
+
   app.patch("/api/v1/admin/system/modules", async (request) => {
     const user = requireAuth(request);
     ctx.authz.require(user, PERMISSIONS.SYSTEM_SETTINGS_WRITE);
