@@ -744,7 +744,7 @@ export async function registerRoutes(app: FastifyInstance, ctx: AppContext) {
     "/api/v1/books/physical-holdings/by-isbn",
     async (request, reply) => {
       const user = requireAuth(request);
-      ctx.authz.require(user, PERMISSIONS.BOOKS_WRITE);
+      ctx.authz.require(user, PERMISSIONS.MEDIA_PHYSICAL_MANAGE);
       const body = physicalHoldingIsbnSchema.parse(request.body);
       const { holding, created } = await ctx.physicalHoldings.markOwnedByIsbn(
         user.id,
@@ -863,7 +863,7 @@ export async function registerRoutes(app: FastifyInstance, ctx: AppContext) {
 
   app.post("/api/v1/books/:slug/physical-holding", async (request, reply) => {
     const user = requireAuth(request);
-    ctx.authz.require(user, PERMISSIONS.BOOKS_WRITE);
+    ctx.authz.require(user, PERMISSIONS.MEDIA_PHYSICAL_MANAGE);
     const { slug } = request.params as { slug: string };
     const book = await ctx.books.getBookByRef(slug);
     const body = physicalHoldingCreateSchema.parse(request.body ?? {});
@@ -878,7 +878,7 @@ export async function registerRoutes(app: FastifyInstance, ctx: AppContext) {
 
   app.patch("/api/v1/books/:slug/physical-holding", async (request) => {
     const user = requireAuth(request);
-    ctx.authz.require(user, PERMISSIONS.BOOKS_WRITE);
+    ctx.authz.require(user, PERMISSIONS.MEDIA_PHYSICAL_MANAGE);
     const { slug } = request.params as { slug: string };
     const book = await ctx.books.getBookByRef(slug);
     const body = physicalHoldingIdentifySchema.parse(request.body);
@@ -892,7 +892,7 @@ export async function registerRoutes(app: FastifyInstance, ctx: AppContext) {
 
   app.delete("/api/v1/books/:slug/physical-holding", async (request) => {
     const user = requireAuth(request);
-    ctx.authz.require(user, PERMISSIONS.BOOKS_WRITE);
+    ctx.authz.require(user, PERMISSIONS.MEDIA_PHYSICAL_MANAGE);
     const { slug } = request.params as { slug: string };
     const book = await ctx.books.getBookByRef(slug);
     await ctx.physicalHoldings.removeOwnership(user.id, book.id);
