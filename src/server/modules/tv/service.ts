@@ -1,17 +1,9 @@
-import {
-  eq,
-  and,
-  inArray,
-  ilike,
-  asc,
-} from "drizzle-orm";
+import { eq, and, inArray, ilike, asc } from "drizzle-orm";
 import type { Database } from "../../db/client.js";
 import * as schema from "../../db/schema.js";
 import { generateId } from "../../security/crypto.js";
 import { NotFoundError, ForbiddenError } from "../../../shared/errors.js";
-import {
-  inferFormatFromPath,
-} from "../../../shared/subject.js";
+import { inferFormatFromPath } from "../../../shared/subject.js";
 import type { RepresentationService } from "../representations/service.js";
 import type { LibraryMembershipService } from "../library-membership/service.js";
 import type { FileService } from "../files/service.js";
@@ -86,7 +78,10 @@ export class TvService {
     genres?: string[];
   }) {
     const id = await generateUniqueTvShowId(this.db);
-    const canonicalSlug = await allocateTvShowCanonicalSlug(this.db, input.title);
+    const canonicalSlug = await allocateTvShowCanonicalSlug(
+      this.db,
+      input.title,
+    );
     const identity = canonicalSlug
       ? { id, slug: canonicalSlug, slugStatus: "canonical" as const }
       : pendingTvShowIdentity(id);
@@ -167,7 +162,10 @@ export class TvService {
     userId: string,
     query: TvShowListQuery = {} as TvShowListQuery,
   ) {
-    const memberships = await this.libraryMembership.listForUser(userId, "show");
+    const memberships = await this.libraryMembership.listForUser(
+      userId,
+      "show",
+    );
     if (memberships.length === 0) {
       return { items: [] as TvShowListItem[], nextCursor: undefined };
     }
@@ -311,8 +309,9 @@ export class TvService {
       seasonProgress = seasons.map((season) => ({
         seasonNumber: season.seasonNumber,
         watchedCount: 0,
-        totalEpisodes: episodes.filter((e) => e.seasonNumber === season.seasonNumber)
-          .length,
+        totalEpisodes: episodes.filter(
+          (e) => e.seasonNumber === season.seasonNumber,
+        ).length,
         nextEpisode: null,
       }));
     }
@@ -433,7 +432,9 @@ export class TvService {
     for (const episode of episodes) {
       await this.search.remove("tv_episode", episode.id);
     }
-    await this.db.delete(schema.tvSeasons).where(eq(schema.tvSeasons.id, season.id));
+    await this.db
+      .delete(schema.tvSeasons)
+      .where(eq(schema.tvSeasons.id, season.id));
   }
 
   async createEpisode(
@@ -500,11 +501,52 @@ export class TvService {
       .where(eq(schema.tvEpisodes.id, episodeId));
     await this.indexEpisode(episodeId);
   }
+  async applyIngestedMetadata(
+    episodeId: string,
+    values: Record<string, unknown>,
+  ) {
+    return this.metadata.withSubjectWrite("tv_episode", episodeId, async () => {
+      const episode = await this.getEpisodeById(episodeId);
+      const protectedFields = new Set(
+        (await this.metadata.getOverrides("tv_episode", episodeId)).map(
+          (value) => value.field,
+        ),
+      );
+      const updates: Partial<{
+        title: string;
+        description: string;
+        airDate: string;
+        runtimeSeconds: number;
+      }> = {};
+      for (const field of ["title", "description"] as const)
+        if (
+          !protectedFields.has(field) &&
+          typeof values[field] === "string" &&
+          values[field]
+        )
+          updates[field] = values[field];
+      if (
+        !protectedFields.has("airDate") &&
+        !protectedFields.has("releaseDate") &&
+        typeof values.releaseDate === "string"
+      )
+        updates.airDate = values.releaseDate;
+      if (
+        !protectedFields.has("runtime") &&
+        !protectedFields.has("runtimeSeconds") &&
+        typeof values.runtime === "number"
+      )
+        updates.runtimeSeconds = Math.ceil(values.runtime);
+      await this.updateEpisode(episode.showId, episodeId, updates);
+    });
+  }
 
   async deleteEpisode(showId: string, episodeId: string) {
     await this.getEpisode(showId, episodeId);
     await this.search.remove("tv_episode", episodeId);
-    await this.db.delete(schema.tvEpisodes).where(eq(schema.tvEpisodes.id, episodeId));
+    await this.db
+      .delete(schema.tvEpisodes)
+      .where(eq(schema.tvEpisodes.id, episodeId));
   }
 
   async getEpisode(showId: string, episodeId: string) {
@@ -534,12 +576,19 @@ export class TvService {
       ),
     });
     if (!expression) {
-      return { expressionId: null as string | null, manifestationId: null as string | null };
+      return {
+        expressionId: null as string | null,
+        manifestationId: null as string | null,
+      };
     }
 
-    const manifestation = await this.db.query.creativeWorkManifestations.findFirst({
-      where: eq(schema.creativeWorkManifestations.expressionId, expression.id),
-    });
+    const manifestation =
+      await this.db.query.creativeWorkManifestations.findFirst({
+        where: eq(
+          schema.creativeWorkManifestations.expressionId,
+          expression.id,
+        ),
+      });
 
     return {
       expressionId: expression.id,
@@ -754,8 +803,7 @@ export class TvService {
     if (!episode) throw new NotFoundError("TV episode not found");
 
     const file = await this.files.getFile(params.fileId);
-    const format =
-      params.format ?? inferFormatFromPath(file.relativePath);
+    const format = params.format ?? inferFormatFromPath(file.relativePath);
 
     if (!VIDEO_EXTENSIONS.has(format)) {
       throw new Error("not_a_tv_format");
@@ -766,7 +814,10 @@ export class TvService {
       const rep = existing[0]!;
       const manifestation = rep.manifestationId
         ? await this.db.query.creativeWorkManifestations.findFirst({
-            where: eq(schema.creativeWorkManifestations.id, rep.manifestationId),
+            where: eq(
+              schema.creativeWorkManifestations.id,
+              rep.manifestationId,
+            ),
           })
         : undefined;
       const expression = manifestation
@@ -840,7 +891,10 @@ export class TvService {
   }
 
   async listContinueEpisodesForUser(userId: string, limit = 20) {
-    const memberships = await this.libraryMembership.listForUser(userId, "show");
+    const memberships = await this.libraryMembership.listForUser(
+      userId,
+      "show",
+    );
     if (memberships.length === 0) return [];
 
     const showIds = memberships.map((m) => m.targetId);
@@ -897,7 +951,9 @@ export class TvService {
   }
 
   async listAllShowIds(): Promise<string[]> {
-    const rows = await this.db.select({ id: schema.tvShows.id }).from(schema.tvShows);
+    const rows = await this.db
+      .select({ id: schema.tvShows.id })
+      .from(schema.tvShows);
     return rows.map((r) => r.id);
   }
 
@@ -982,7 +1038,9 @@ export class TvService {
     season: Pick<SeasonRow, "coverFileId">,
     show: Pick<ShowRow, "coverFileId">,
   ): string | null {
-    return episode.coverFileId ?? season.coverFileId ?? show.coverFileId ?? null;
+    return (
+      episode.coverFileId ?? season.coverFileId ?? show.coverFileId ?? null
+    );
   }
 
   async findEpisodeIdForRepresentation(
@@ -991,9 +1049,10 @@ export class TvService {
     const rep = await this.representations.get(representationId);
     if (!rep.manifestationId) return null;
 
-    const manifestation = await this.db.query.creativeWorkManifestations.findFirst({
-      where: eq(schema.creativeWorkManifestations.id, rep.manifestationId),
-    });
+    const manifestation =
+      await this.db.query.creativeWorkManifestations.findFirst({
+        where: eq(schema.creativeWorkManifestations.id, rep.manifestationId),
+      });
     if (!manifestation) return null;
 
     const expression = await this.db.query.creativeWorkExpressions.findFirst({
@@ -1004,7 +1063,8 @@ export class TvService {
   }
 
   async ensureRepresentationAccess(userId: string, representationId: string) {
-    const episodeId = await this.findEpisodeIdForRepresentation(representationId);
+    const episodeId =
+      await this.findEpisodeIdForRepresentation(representationId);
     if (!episodeId) throw new ForbiddenError("Representation not accessible");
 
     const episode = await this.db.query.tvEpisodes.findFirst({
@@ -1016,7 +1076,11 @@ export class TvService {
     return { showId: episode.showId, episodeId };
   }
 
-  listEpisodesForPlaybackQueue(showId: string, startEpisodeId: string, userId: string) {
+  listEpisodesForPlaybackQueue(
+    showId: string,
+    startEpisodeId: string,
+    userId: string,
+  ) {
     return this.listEpisodesWithSeasonNumbers(showId).then(async (episodes) => {
       const progressMap = await this.buildEpisodeProgressMap(userId, episodes);
       return listEpisodesForQueue(episodes, startEpisodeId, progressMap);
@@ -1127,8 +1191,8 @@ export class TvService {
               seasonNumber: next.seasonNumber,
               episodeNumber: next.episodeNumber,
               title:
-                seasonEpisodes.find((episode) => episode.id === next.id)?.title ??
-                "",
+                seasonEpisodes.find((episode) => episode.id === next.id)
+                  ?.title ?? "",
               progress:
                 (progressMap.get(next.id) as PlaybackLocator | null) ?? null,
             }

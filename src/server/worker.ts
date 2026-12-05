@@ -68,6 +68,13 @@ async function main() {
     void enqueueCacheCleanup();
   }, 3_600_000);
   cacheCleanup.unref();
+  const enrichment = setInterval(() => {
+    void ctx.metadata
+      .enrichment!.tick()
+      .catch(() => console.error("Metadata enrichment dispatch failed"));
+  }, 60_000);
+  enrichment.unref();
+  await ctx.metadata.enrichment!.tick();
 
   const stopPodcastSweep = startPodcastFeedSweep(ctx.podcasts);
   const stopClubScheduleSweep = startClubScheduleSweep(
@@ -97,6 +104,7 @@ async function main() {
 
   const shutdown = async () => {
     clearInterval(cacheCleanup);
+    clearInterval(enrichment);
     await new Promise<void>((resolve, reject) =>
       health.close((error) => (error ? reject(error) : resolve())),
     );

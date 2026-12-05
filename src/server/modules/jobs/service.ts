@@ -519,6 +519,22 @@ export async function registerJobHandlers(
 ) {
   await jobService.start();
   await jobService.execution.register(
+    JOB_TYPES.METADATA_ENRICHMENT_CYCLE,
+    async (_payload, signal) => {
+      await metadataService.enrichment!.cycle(signal);
+    },
+  );
+  await jobService.execution.register(
+    JOB_TYPES.METADATA_ENRICHMENT_APPLY,
+    async (payload, signal) => {
+      await metadataService.enrichment!.processSubject(
+        String(payload.subjectType),
+        String(payload.subjectId),
+        signal,
+      );
+    },
+  );
+  await jobService.execution.register(
     JOB_TYPES.METADATA_DATASET_IMPORT,
     async (payload, signal) => {
       await metadataRegistry.datasets!.run(

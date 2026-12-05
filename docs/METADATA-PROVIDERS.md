@@ -190,6 +190,12 @@ HTTP admission; ongoing calls are not retroactively cancelled.
 
 ## Adding a bundled provider
 
+Production ingestion and deferred processing consume these same provider contracts;
+see [Automatic metadata enrichment](METADATA-ENRICHMENT.md) for policy, canonical
+subject state, backend operations and fixed adaptive scheduling. Providers need no
+separate ingestion or deferred adapter. `interactiveReserve` is enforced by the
+shared PostgreSQL admission service when upstream capacity permits it.
+
 1. Add `src/providers/<key>/` with an owned descriptor and `MetadataProvider`.
    Declare accurate modules, fields, lookup methods, version and upstream lineage.
    Use a Zod configuration schema for credentials or nontrivial settings.
@@ -268,3 +274,43 @@ weakening assertions. A provider fixture also needed the actual Open Library
 edition detail URL; its subsequent 11-test selection passed. Full-suite, live
 upstream, Linux Docker and multi-architecture validation were not run. Existing
 storage/format limitations and source retention defaults are unchanged.
+
+## Automatic and deferred enrichment validation
+
+Observed 2026-12-05 on native Windows, Node 26.12.1 and PostgreSQL 16.16 at
+localhost:55479. The checkout uses pnpm 11.24.0; validation invoked the installed
+Vitest/TypeScript/ESLint/Prettier entry points directly because the global pnpm is
+9.15.9. All databases and media were isolated; provider HTTP was mocked. Actual
+pg-boss workers and child process termination/restart were used. No live provider,
+production media, complete dataset, Docker image build or benchmark was used.
+
+| Selection/check | Observed result |
+|---|---|
+| Integration: `tests/metadata-enrichment.test.ts` | 17/17; actual stage 05 and canonical apply, all five policies, positive offline cache/activated Open Library dataset, bulk threshold, publication before deferred requests, same-subject deduplication, null-clear race during response, application-failure evidence/retry, valid negative cache, module fairness (4/module, 32/cycle), required identity review, control authorization and actual killed-worker recovery with fenced stale canonical writes |
+| Integration: `tests/ingest-pipeline.test.ts tests/ingestion-automatic-groups.test.ts` | 27/27 in the final combined 42-test run; the other 15 were the then-current enrichment tests, subsequently extended to 17; covers all adopted modules, browser/watch/archive groups, interruption, duplicate publication, retained sources and hash-disabled reference-only media |
+| Integration: `tests/job-execution.test.ts` on an explicitly migrated fresh database | 8/8 including clean teardown; independent workers, cancellation, stale-owner rejection, durable intent recovery and admission fairness |
+| Integration: `tests/metadata-provider-infrastructure.test.ts tests/metadata-ingest.test.ts tests/jobs-handlers.test.ts` | Final fresh-database run: 28/28; shared cache/budgets across processes, protected canonical persistence, existing refresh and job-handler behavior |
+| Unit: `metadata-provider-policy`, `metadata-edition-safety`, `metadata-plugin-contract`, `metadata-merge`, `metadata-module-resolution`, `metadata-canonical`, `task-key` | 52/52 across seven files |
+| Fresh migrations; upgrade 0081 through 0083; repeated startup | Passed; 84 migration entries, existing settings preserved |
+| App/server/ingestion-script TypeScript checks; ESLint and strict Prettier on changed TypeScript | Passed |
+| `drizzle-kit check`; `scripts/check-migrations.mjs`; `git diff --check`; no-skips report guards | Passed; selected successful runs have zero skipped tests |
+
+Validation found and fixed a concrete normalized-language identity regression
+(`en` versus `English`) during coordinated duplicate publication. The existing
+pipeline checkpoint expectation was updated to reconciliation version 2, retaining
+its field/provenance assertions. A rejected-BEGIN change initially leaked
+connections because Drizzle begins before its release/finally block; immediate
+release plus safe explicit-caller cleanup fixed the execution teardown. The
+unchanged HEAD export passed 8/8, and the final changed-tree execution run also
+passed 8/8. An intermediate fresh combined run started the execution-only suite
+before any migration and failed with missing tables; the standalone final run
+explicitly migrated its database. No tests or assertions were skipped to pass.
+
+Operational setup, backend endpoints and remaining scope are recorded in
+[METADATA-ENRICHMENT.md](METADATA-ENRICHMENT.md). ING-13.12's special end-of-import
+retry trigger and ING-13.16's activation-triggered local-only drain remain open;
+ordinary bounded cycles/retry and dataset rechecks work. Approval workflows,
+administration presentation, artist-level queue coalescing, broader canonical
+edition writers, performance/load acceptance and Linux Docker/ARM64 validation
+remain separate requirements. Full repository validation and live upstream
+interoperability were not run in this wave.

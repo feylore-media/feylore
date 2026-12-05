@@ -19,6 +19,7 @@ import { MetadataProviderRegistry } from "./modules/metadata/registry.js";
 import { MetadataService } from "./modules/metadata/service.js";
 import { MetadataProviderInfrastructure } from "./modules/metadata/provider-infrastructure.js";
 import { MetadataDatasetService } from "./modules/metadata/datasets.js";
+import { MetadataEnrichmentService } from "./modules/metadata/enrichment.js";
 import path from "node:path";
 import { MetadataPolicyService } from "./modules/metadata/policy.js";
 import { MetadataProvenanceService } from "./modules/metadata/provenance.js";
@@ -562,6 +563,21 @@ export function createContext(config: AppConfig, db: Database): AppContext {
     tv,
   );
 
+  metadata.enrichment = new MetadataEnrichmentService(
+    db,
+    metadata,
+    metadataPolicy,
+    metadataRegistry,
+    {
+      books,
+      audiobooks,
+      music,
+      movies,
+      tv,
+      podcasts,
+      canonical: metadataCanonical,
+    },
+  );
   const ingest = new IngestService(
     db,
     config,

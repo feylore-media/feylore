@@ -27,6 +27,7 @@ import { IngestWatcher } from "./watcher.js";
 import { recoverIncompleteIngestItems } from "./recovery.js";
 import type { CapabilityRegistry } from "./capability-registry.js";
 import type { MetadataService } from "../metadata/service.js";
+import type { EnrichmentModule } from "../../../shared/metadata-enrichment.js";
 import { SystemSettingsService } from "../settings/system-service.js";
 import {
   discoverAutomaticGroup,
@@ -616,6 +617,17 @@ export class IngestService {
       item.originalFilename.toLowerCase().endsWith(".epub") &&
       processing.sourceRetirement === "delete-after-publication" &&
       !processing.originalRetention.enabled;
+    const enrichment = await this.metadata.enrichment?.intakePolicy(
+      (library?.intendedDomain === "ttrpg"
+        ? "ttrpg"
+        : module) as EnrichmentModule,
+      {
+        userId: item.submittedByUserId,
+        libraryId: item.targetLibraryId,
+        rootId: item.sourceIngestRootId,
+        batchId: item.batchId ?? uploadBatch ?? item.id,
+      },
+    );
     await new IngestionStateService(this.db).assignIntake(
       item.id,
       item.batchId ?? uploadBatch ?? item.id,
@@ -625,7 +637,8 @@ export class IngestService {
         formatPolicyVersion: MEDIA_FORMAT_POLICY_VERSION,
         module,
         eligibilityModule: library ? libraryFormatModule(library) : undefined,
-        metadata: "embedded-only",
+        metadata: enrichment?.effectiveMode ?? "embedded-only",
+        enrichment,
         storageMode: reference ? "reference" : "managed",
         destinationStorageId: destination?.id,
         derivativeStorageId:

@@ -552,21 +552,32 @@ export class MetadataProviderInfrastructure {
             dayReset = row.now - row.day_started_at >= 86_400_000;
           const requests = windowReset ? 0 : row.window_requests,
             daily = dayReset ? 0 : row.day_requests;
-          if (requests >= live.requestsPerWindow || daily >= live.dailyBudget)
+          const reserveWindow =
+            priority === "bulk" && live.requestsPerWindow > 1
+              ? Math.min(live.interactiveReserve, live.requestsPerWindow - 1)
+              : 0;
+          const reserveDaily =
+            priority === "bulk" && live.dailyBudget > 1
+              ? Math.min(live.interactiveReserve, live.dailyBudget - 1)
+              : 0;
+          if (
+            requests >= live.requestsPerWindow - reserveWindow ||
+            daily >= live.dailyBudget - reserveDaily
+          )
             throw new ProviderUnavailableError(
               "budget",
               new Date(
-                daily >= live.dailyBudget
+                daily >= live.dailyBudget - reserveDaily
                   ? row.day_started_at.getTime() + 86_400_000
                   : row.window_started_at.getTime() + live.windowMs,
               ),
             );
           const running = (
             await client.query(
-              "SELECT count(*)::int AS count FROM metadata_provider_requests WHERE upstream_id=$1 AND state='active'",
+              "SELECT count(*)::int AS count,count(*) FILTER(WHERE priority='bulk')::int AS bulk_count FROM metadata_provider_requests WHERE upstream_id=$1 AND state='active'",
               [upstream],
             )
-          ).rows[0].count;
+          ).rows[0];
           const first = (
             await client.query(
               "SELECT id FROM metadata_provider_requests WHERE upstream_id=$1 AND state='waiting' ORDER BY CASE WHEN priority='interactive' THEN 0 ELSE 1 END,created_at,id LIMIT 1",
@@ -575,8 +586,16 @@ export class MetadataProviderInfrastructure {
           ).rows[0]?.id;
           const capacity =
             row.failures >= live.failureThreshold ? 1 : live.concurrency;
+          const bulkCapacity =
+            live.concurrency > 1
+              ? Math.max(1, live.concurrency - live.interactiveReserve)
+              : 1;
           if (row.next_request_at > row.now) reason = "rate-limit";
-          else if (running < capacity && first === id) {
+          else if (
+            running.count < capacity &&
+            (priority !== "bulk" || running.bulk_count < bulkCapacity) &&
+            first === id
+          ) {
             await client.query(
               `UPDATE metadata_provider_control SET window_requests=$2+1,day_requests=$3+1,
               window_started_at=CASE WHEN $4 THEN clock_timestamp() ELSE window_started_at END,

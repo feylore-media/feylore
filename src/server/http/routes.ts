@@ -1,5 +1,6 @@
 import type { FastifyInstance } from "fastify";
 import { registerMetadataDatasetRoutes } from "./metadata-dataset-routes.js";
+import { registerMetadataEnrichmentRoutes } from "./metadata-enrichment-routes.js";
 import { queueBookMetadataRefresh } from "../modules/metadata/refresh.js";
 import { ttrpgPublicationsQuery } from "../../shared/ttrpg.js";
 import { listTtrpgPublications } from "../modules/ingest/ttrpg-service.js";
@@ -190,6 +191,7 @@ import { ensureProgressSyncEnabled } from "../modules/reading-progress/sync-pref
 
 export async function registerRoutes(app: FastifyInstance, ctx: AppContext) {
   await registerMetadataDatasetRoutes(app, ctx);
+  await registerMetadataEnrichmentRoutes(app, ctx);
   app.get("/api/v1/ttrpg/publications", async (request) => {
     const user = requireAuth(request);
     ctx.authz.require(user, PERMISSIONS.BOOKS_READ);

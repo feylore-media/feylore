@@ -288,10 +288,48 @@ export class IngestPipelineService {
       .set({ executionState: "running" })
       .where(eq(schema.ingestItems.id, id));
     await state.recoverAbandonedAttempts();
+    if (
+      item.policySnapshot?.enrichment &&
+      this.metadata.enrichment &&
+      !(
+        await this.db.$client.query(
+          "SELECT 1 FROM ingestion_stage_attempts WHERE item_id=$1 LIMIT 1",
+          [id],
+        )
+      ).rowCount
+    ) {
+      const previous = item.policySnapshot
+        .enrichment as import("../../../shared/metadata-enrichment.js").EffectiveEnrichmentPolicy;
+      const effective = await this.metadata.enrichment.intakePolicy(
+        previous.module,
+        {
+          userId: item.submittedByUserId,
+          libraryId: item.targetLibraryId,
+          rootId: item.sourceIngestRootId,
+          batchId: item.batchId ?? id,
+        },
+        previous,
+      );
+      item.policySnapshot = {
+        ...item.policySnapshot,
+        enrichment: effective,
+        metadata: effective.effectiveMode,
+      };
+      await this.db.$client.query(
+        "UPDATE ingest_items SET policy_snapshot=$2 WHERE id=$1",
+        [id, JSON.stringify(item.policySnapshot)],
+      );
+    }
     const policy = item.policySnapshot;
     if (
       !policy ||
-      policy.metadata !== "embedded-only" ||
+      ![
+        "embedded-only",
+        "local-only",
+        "local-cache",
+        "remote",
+        "deferred-remote",
+      ].includes(String(policy.metadata)) ||
       (policy.retainOriginal !== true &&
         policy.retirement !== "delete-after-publication")
     )
@@ -541,7 +579,7 @@ export class IngestPipelineService {
           id: implementation,
           version:
             selected?.implementationVersion ??
-            (stage === "metadata" ? "1.1.0" : "1.0.0"),
+            (stage === "metadata" ? "2.0.0" : "1.0.0"),
           contractVersion: String(selected?.contractVersion ?? 1),
           configurationVersion: "1",
         },
@@ -1349,6 +1387,34 @@ export class IngestPipelineService {
           values.validation!.format === "epub"
             ? { ...embedded, ...opfToPayload(embedded) }
             : { ...embedded, genres: embedded.genres ?? embedded.subjects };
+        if (
+          item.policySnapshot?.enrichment &&
+          this.metadata.enrichment &&
+          values.validation!.format !== "companion"
+        ) {
+          const result = await this.metadata.enrichment.resolve(
+            item.policySnapshot
+              .enrichment as import("../../../shared/metadata-enrichment.js").EffectiveEnrichmentPolicy,
+            payload,
+            undefined,
+            [],
+            item.submittedByUserId,
+          );
+          if (result.missingIdentity.length)
+            throw new IdentityReviewError(
+              "Required metadata identity is incomplete",
+            );
+          return {
+            ...embedded,
+            ...result.values,
+            enrichment: result,
+            reconciliation: {
+              version: 2,
+              provenance: result.reconciliation.provenance,
+              fields: result.reconciliation.evidence,
+            },
+          };
+        }
         const reconciled = await this.metadata.reconcileFields({
           fieldPolicies: new Map(
             CANONICAL_FIELD_IDS.map((field) => [field, ["embedded.media"]]),
@@ -2372,6 +2438,7 @@ export class IngestPipelineService {
     client: Pick<pg.Pool, "query"> | pg.PoolClient,
     id: string,
   ) {
+    await this.metadata.enrichment?.registerPublication(client, id);
     await client.query(
       `INSERT INTO job_runs(id,type,task_key,operation_key,correlation_id,resource,priority,payload)
       SELECT gen_random_uuid(),'ingest.cleanup',i.id::text,'cleanup:'||i.id::text,i.id,'library','bulk',jsonb_build_object('ingestItemId',i.id::text)

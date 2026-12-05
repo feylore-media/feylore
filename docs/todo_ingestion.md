@@ -51,9 +51,9 @@ The [five processor registrations](../src/server/modules/ingest/service.ts) and 
 
 #### Metadata and processor contracts
 
-- **Ordering and weighting (updated after provider pluginization).** Provider enablement/configuration and module/field policies remain persisted. Shared reconciliation now supports normalized consensus, numeric provider weights, per-field priority/union and deterministic ties, with one contribution per declared upstream. Source order remains the priority strategy and tie breaker. The durable ingestion profile remains embedded-only; remote ingestion policy, caches and datasets are separate requirements. See [current provider implementation and limits](METADATA-PROVIDERS.md). [Policy](../src/server/modules/metadata/policy.ts), [merge](../src/server/modules/metadata/merge.ts), [settings contract](../src/shared/metadata-settings.ts)
+- **Ordering and weighting (updated after provider pluginization).** Provider enablement/configuration and module/field policies remain persisted. Shared reconciliation now supports normalized consensus, numeric provider weights, per-field priority/union and deterministic ties, with one contribution per declared upstream. Source order remains the priority strategy and tie breaker. The durable ingestion profile defaults to embedded-only; effective local/cache/remote/deferred policies now connect the shared candidate cache and datasets through stage 05. See [automatic enrichment](METADATA-ENRICHMENT.md). See [current provider implementation and limits](METADATA-PROVIDERS.md). [Policy](../src/server/modules/metadata/policy.ts), [merge](../src/server/modules/metadata/merge.ts), [settings contract](../src/shared/metadata-settings.ts)
 - **Local extraction and protection.** Books collects OPF and filename evidence but also calls enabled providers during ingest. OPF errors fall back to filename. Require explicit embedded-only eligibility and a separate container-validation gate. Overrides are keyed by subject and field. Book canonical writes support lock/unlock and skip protected fields. The book resolver sends title, subtitle, description, authors and genres through this canonical merge. Identifiers, language and cover take additional paths. Audio and album merges consult overrides. Movie resolution applies tags directly and passes an empty protection set to formatting. JSON-null intentional clears and stale protection snapshots now have database-backed tests. Atomic edit/refresh serialization and uniform protection of every module-specific field remain acceptance work. [Canonical writes](../src/server/modules/metadata/canonical.ts), [provider service](../src/server/modules/metadata/service.ts), [movie resolver](../src/server/modules/metadata/movie-metadata-resolution.ts)
-- **Aliases and provenance.** Reuse vocabulary terms, normalized aliases, suggestions and language normalization from the formatting service. Extractor/provider records, file technical metadata and field provenance already exist. Apply normalization before comparing candidates. Preserve source values and record policy/processor versions. Provider pluginization now stamps upstream/version evidence and persists field decision records. Subject records still do not provide a shared response cache, dataset indexes or deferred enrichment. [Formatting](../src/server/modules/metadata/formatting.ts), [ingest formatting](../src/server/modules/metadata/apply-ingest-formatting.ts), [schema](../src/server/db/schema.ts)
+- **Aliases and provenance.** Reuse vocabulary terms, normalized aliases, suggestions and language normalization from the formatting service. Extractor/provider records, file technical metadata and field provenance already exist. Apply normalization before comparing candidates. Preserve source values and record policy/processor versions. Provider pluginization now stamps upstream/version evidence and persists field decision records. Shared response cache, provider controls, activated dataset indexes and canonical-subject deferred enrichment now use the existing metadata/task services; see METADATA-PROVIDERS.md, METADATA-DATASETS.md and METADATA-ENRICHMENT.md. [Formatting](../src/server/modules/metadata/formatting.ts), [ingest formatting](../src/server/modules/metadata/apply-ingest-formatting.ts), [schema](../src/server/db/schema.ts)
 - **Processor boundary.** The domain interface bundles detection, identity creation, metadata, optional normalize and organization around a mutable context and concrete services. Metadata already has a versioned registration and descriptor model. Playback's separate processor registry serves `media.process`. Reuse domain logic and provider adapters behind versioned stage operations. Replace constructor ordering with validated routing, declared formats, operation inputs/outputs, before/primary/after hooks, permissions, resource needs and cancellation. Keep storage verification, publication and authorization in core. V1 needs bundled registrations only. [Ingest interface](../src/server/modules/ingest/domain-processor.ts), [provider contract](../src/shared/metadata-contract/index.ts), [provider bootstrap](../src/server/modules/metadata/bootstrap.ts), [media handler](../src/server/modules/jobs/handlers/media-process.ts)
 
 The current module policies are a JSON record in `system_settings`. The processing summary derives conversion availability from the module ID, and the Books read-along branch appends a log string without dispatching enhancement. Browser upload displays server limits but submits the entire selection without checking its count. Use registered availability and server-resolved policies as the source for redesign work. [Policy service](../src/server/modules/processing/policy-service.ts), [Books processor](../src/server/modules/ingest/processors/books.ts), [upload panel](../src/web/components/ingest/UploadPanel.tsx)
@@ -287,15 +287,15 @@ EPUB matching uses [owner-scoped identity evidence](../src/server/modules/ingest
 - [x] **ING-10.12** Persist selected and conflicting candidates with provenance
 - [ ] **ING-10.13** Aggregate canonical genres without inventing unknown genres
 - [x] **ING-10.14** Allow blank optional fields
-- [ ] **ING-10.15** Define module-specific identity completeness
-- [ ] **ING-10.16** Separate database enrichment from physical file writeback
+- [x] **ING-10.15** Define module-specific identity completeness
+- [x] **ING-10.16** Separate database enrichment from physical file writeback
 - [ ] **ING-10.17** Allow bypass of enrichment or writeback independently
 - [ ] **ING-10.18** Support targeted alias renormalization without remote requests
 - [x] **ING-10.19** Recheck field protection at commit time
 
 **Provider pluginization evidence:** [Contract and authoring guide](METADATA-PROVIDERS.md), [registry](../src/server/modules/metadata/registry.ts), [shared service](../src/server/modules/metadata/service.ts), [merge](../src/server/modules/metadata/merge.ts). Hardcover/Open Library own configuration, response validation and mapping; existing functional providers declare the same plugin identity/version/upstream contract. Application context shares the ingestion capability registry. Unit fixtures exercise independent providers, an additional registered provider, optional operation availability, cancellation, malformed responses, 7/12 consensus, weighted minority, upstream mirrors, priorities, union, missing fields and edition-identifier conflicts. PostgreSQL refresh tests verify retained original evidence, vocabulary/language normalization, canonical writes and intentional JSON-null clears; canonical writes reject stale protection snapshots. Worker ingestion persists shared embedded reconciliation in stage outcomes, and bounded authorized bulk Book refresh uses ordinary metadata jobs. Commands/results and remaining limits are recorded in the provider guide.
 
-**Current safeguards:** ING-10.09 validates compatible ISBN/ASIN cohorts, distinguishes Work and edition fields and excludes conflicting/unknown edition evidence. ING-10.19 uses a subject-scoped transaction for protection, canonical writes and provenance; PostgreSQL tests exercise both race orders, intentional null clears and rollback. ING-10.08 deduplicates registered upstreams across implemented local dataset, cached and API candidates; local retrieval returns one ordinary provider contribution. ING-10.13 retains unknown-term suggestions. Alias-only maintenance, module completeness, file writeback, remote intake profiles and datasets remain separate work. See [provider infrastructure evidence](METADATA-PROVIDERS.md#shared-infrastructure-validation).
+**Current safeguards:** ING-10.09 validates compatible ISBN/ASIN cohorts, distinguishes Work and edition fields and excludes conflicting/unknown edition evidence. ING-10.19 uses a subject-scoped transaction for protection, canonical writes and provenance; PostgreSQL tests exercise both race orders, intentional null clears and rollback. ING-10.08 deduplicates registered upstreams across implemented local dataset, cached and API candidates; local retrieval returns one ordinary provider contribution. ING-10.13 retains unknown-term suggestions. Alias-only maintenance and physical file writeback remain separate work. Module/field completeness and effective offline/remote/deferred intake policies are implemented; dataset lifecycle has its own evidence. See [provider infrastructure evidence](METADATA-PROVIDERS.md#shared-infrastructure-validation).
 
 **Acceptance:** 7 of 12 votes wins in consensus; weighted mode uses configured weights; en/eng/English converge; user edits survive concurrent enrichment.
 
@@ -308,17 +308,17 @@ EPUB matching uses [owner-scoped identity evidence](../src/server/modules/ingest
 - [x] **ING-11.05** Coalesce concurrent identical requests
 - [x] **ING-11.06** Share rate, concurrency and daily budgets across workers
 - [x] **ING-11.07** Honor Retry-After and provider terms
-- [ ] **ING-11.08** Reserve capacity for interactive requests where permitted
+- [x] **ING-11.08** Reserve capacity for interactive requests where permitted
 - [x] **ING-11.09** Implement provider-wide circuit breaker and limited recovery probes
-- [ ] **ING-11.10** Defer failed requests instead of immediate per-file retries
+- [x] **ING-11.10** Defer failed requests instead of immediate per-file retries
 - [ ] **ING-11.11** Treat authentication failure as administrative issue
-- [ ] **ING-11.12** Configure per-module bulk thresholds across intake routes
+- [x] **ING-11.12** Configure per-module bulk thresholds across intake routes
 - [ ] **ING-11.13** Support local/cache/embedded-only, deferred remote and approval policies
 - [x] **ING-11.14** Prevent small repeated batches bypassing global budgets
 - [ ] **ING-11.15** Reuse work, album and artist lookups
 - [ ] **ING-11.16** Expose cache and provider health metrics
 
-**Implementation evidence:** Migration 0079, [shared infrastructure](../src/server/modules/metadata/provider-infrastructure.ts), outbound admission and registered cache cleanup implement candidate caching, bounded claims/retention, live shared budgets, Retry-After and circuit probes. [Targeted PostgreSQL evidence](METADATA-PROVIDERS.md#shared-infrastructure-validation) includes separate processes, termination/recovery, stale-owner rejection, negative caching, TTL/quota changes, cancellation and HTTP/body timeouts. Positive cache evidence remains usable during outages. ING-11.08 has interactive-first waiting admission, but reserved capacity and bulk starvation bounds remain open. ING-11.10 has durable cooldown and structured next-eligible outcomes; deferred scheduling is excluded. ING-11.11 reports nonretryable authentication errors but dedicated administrative suspension/notification remains open. ING-11.15 can reuse identical normalized lookups; broad module-level subject coalescing remains open. ING-11.16 has authorized policy/control inspection, not complete cache metrics or UI. The 50k outage workload below has not been executed.
+**Implementation evidence:** Migration 0079, [shared infrastructure](../src/server/modules/metadata/provider-infrastructure.ts), outbound admission and registered cache cleanup implement candidate caching, bounded claims/retention, live shared budgets, Retry-After and circuit probes. [Targeted PostgreSQL evidence](METADATA-PROVIDERS.md#shared-infrastructure-validation) includes separate processes, termination/recovery, stale-owner rejection, negative caching, TTL/quota changes, cancellation and HTTP/body timeouts. Positive cache evidence remains usable during outages. ING-11.08 now reserves concurrency and window/day units for interactive requests when provider capacity permits; single-slot calls cannot be preempted. ING-11.10 uses canonical-subject deferred jobs, bounded retry eligibility and cycle-wide failed-provider suppression. ING-11.11 reports nonretryable authentication errors but dedicated administrative suspension/notification remains open. ING-11.15 can reuse identical normalized lookups; broad module-level subject coalescing remains open. ING-11.16 has authorized policy/control inspection, not complete cache metrics or UI. The 50k outage workload below has not been executed.
 
 **Acceptance:** A provider outage during 50k imports does not generate 50k repeated failing requests.
 
@@ -352,24 +352,26 @@ EPUB matching uses [owner-scoped identity evidence](../src/server/modules/ingest
 
 ## ING-13 — Deferred enrichment
 
-- [ ] **ING-13.01** Persist pending logical metadata subjects rather than duplicate file requests
-- [ ] **ING-13.02** Publish usable media with Marked for enrichment status
-- [ ] **ING-13.03** Keep enrichment status independent of ingestion outcome
-- [ ] **ING-13.04** Use nonconfigurable random 31–150 minute delay after each cycle
-- [ ] **ING-13.05** Persist next eligible execution and prevent overlapping cycles
-- [ ] **ING-13.06** Do not replay missed cycles after downtime
-- [ ] **ING-13.07** Process small internally bounded batches
-- [ ] **ING-13.08** Use oldest eligible ordering with module fairness
-- [ ] **ING-13.09** Recheck embedded data, datasets and cache before remote calls
-- [ ] **ING-13.10** Respect provider budgets and circuit breakers
-- [ ] **ING-13.11** Allow enable, disable, pause and authorized manual request
+- [x] **ING-13.01** Persist pending logical metadata subjects rather than duplicate file requests
+- [x] **ING-13.02** Publish usable media with Marked for enrichment status
+- [x] **ING-13.03** Keep enrichment status independent of ingestion outcome
+- [x] **ING-13.04** Use nonconfigurable random 31–150 minute delay after each cycle
+- [x] **ING-13.05** Persist next eligible execution and prevent overlapping cycles
+- [x] **ING-13.06** Do not replay missed cycles after downtime
+- [x] **ING-13.07** Process small internally bounded batches
+- [x] **ING-13.08** Use oldest eligible ordering with module fairness
+- [x] **ING-13.09** Recheck embedded data, datasets and cache before remote calls
+- [x] **ING-13.10** Respect provider budgets and circuit breakers
+- [x] **ING-13.11** Allow enable, disable, pause and authorized manual request
 - [ ] **ING-13.12** Retry transient failures later, including end-of-import opportunity
-- [ ] **ING-13.13** Distinguish no new metadata from failed retrieval
-- [ ] **ING-13.14** Mark sufficiently complete items complete; incomplete identity needs review
-- [ ] **ING-13.15** Avoid infinite retries; retain unresolved reason and manual retry
+- [x] **ING-13.13** Distinguish no new metadata from failed retrieval
+- [x] **ING-13.14** Mark sufficiently complete items complete; incomplete identity needs review
+- [x] **ING-13.15** Avoid infinite retries; retain unresolved reason and manual retry
 - [ ] **ING-13.16** Make pending items eligible for local-only processing after dataset activation
-- [ ] **ING-13.17** Protect user edits and update affected indexes
-- [ ] **ING-13.18** Expose queue status and aggregated exceptions without per-cycle notifications
+- [x] **ING-13.17** Protect user edits and update affected indexes
+- [x] **ING-13.18** Expose queue status and aggregated exceptions without per-cycle notifications
+
+**Implementation evidence:** [Automatic enrichment](METADATA-ENRICHMENT.md) connects production stage 05, transactional publication intent and registered `metadata.enrichment.apply/cycle` tasks (migrations 0082-0083). `tests/metadata-enrichment.test.ts` exercises actual PostgreSQL/pg-boss jobs, offline cached/dataset candidates, bulk policy, canonical subject deduplication, null protection and real worker termination/restart with fenced stale writes. Policies define applicable required identity/desired fields; missing required identity enters existing review. ING-13.12 remains partial: bounded ordinary-cycle retry exists, but no end-of-import special trigger. ING-13.16 remains open: pending subjects recheck activated datasets on their next eligible cycle, without an independent activation-triggered local-only drain. ING-11.13 remains partial because approval workflows are not implemented. See provider evidence for actual final test counts and platform limits.
 
 **Acceptance:** Published media stays usable; scheduler persists jitter and never floods providers after restart.
 
@@ -480,7 +482,7 @@ External/read-only mounts now use the existing ten-stage pipeline in place, with
 - [x] **ING-19.02** Run applicable partial pipeline in place
 - [x] **ING-19.03** Default source mutation, renaming, moving and conversion off
 - [ ] **ING-19.04** Allow hashing disabled without blocking enrichment
-      Embedded metadata and in-place publication work without content hashes. Deferred/provider enrichment remains a separate unfinished requirement, not an ingestion prerequisite.
+      Embedded and provider metadata lookup do not require content hashes; in-place publication retains source-observation evidence rather than claiming exact byte equivalence. Deferred enrichment is independent of media availability. Dedicated hash-disabled enrichment acceptance remains outstanding.
 - [x] **ING-19.05** Store derivatives in managed storage by default
 - [ ] **ING-19.06** Detect missing, moved and changed files
       Bounded maintenance records missing files, reports changed observations and preserves canonical state. Same-device/inode rename reassociation is tested; cross-device moves and broader reconciliation policies remain open.

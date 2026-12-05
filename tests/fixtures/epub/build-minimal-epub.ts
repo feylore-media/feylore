@@ -3,6 +3,7 @@ import JSZip from "jszip";
 export interface MinimalEpubOptions {
   title?: string;
   subtitle?: string;
+  description?: string | null;
   authors?: string[];
   subjects?: string[];
   isbn?: string;
@@ -89,7 +90,7 @@ export async function buildMinimalEpub(
     ${isbnMeta}
     ${authorMeta}
     ${subjectMeta}
-    <dc:description>A test description</dc:description>
+    ${options.description === null ? "" : `<dc:description>${options.description ?? "A test description"}</dc:description>`}
     <dc:language>en</dc:language>
     ${overlayMeta}
   </metadata>
@@ -104,17 +105,16 @@ export async function buildMinimalEpub(
   </spine>
 </package>`;
 
+  zip.file("mimetype", "application/epub+zip", { compression: "STORE" });
   zip.file(
-    "mimetype",
-    "application/epub+zip",
-    { compression: "STORE" },
-  );
-  zip.file("META-INF/container.xml", `<?xml version="1.0"?>
+    "META-INF/container.xml",
+    `<?xml version="1.0"?>
 <container version="1.0" xmlns="urn:oasis:names:tc:opendocument:xmlns:container">
   <rootfiles>
     <rootfile full-path="content.opf" media-type="application/oebps-package+xml"/>
   </rootfiles>
-</container>`);
+</container>`,
+  );
   zip.file("content.opf", opf);
   zip.file("chapter.xhtml", chapter);
   if (nav) zip.file("nav.xhtml", nav);

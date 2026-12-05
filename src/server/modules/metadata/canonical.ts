@@ -178,6 +178,7 @@ export class MetadataCanonicalService {
     >;
     origin: MetadataProvenanceOrigin;
     overriddenFields: Set<string>;
+    skipPersistenceSync?: boolean;
   }): Promise<void> {
     let changed = false;
     for (const [fieldId, entry] of Object.entries(input.fields)) {
@@ -202,7 +203,7 @@ export class MetadataCanonicalService {
       });
       if (didChange) changed = true;
     }
-    if (changed) {
+    if (changed && !input.skipPersistenceSync) {
       this.notifyPersistenceSync(input.subjectId);
     }
   }

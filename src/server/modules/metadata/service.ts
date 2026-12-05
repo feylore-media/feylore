@@ -7,6 +7,7 @@ import { AuthorizationService } from "../authorization/service.js";
 import { PERMISSIONS } from "../../../shared/permissions.js";
 import { ForbiddenError } from "../../../shared/errors.js";
 import type { MetadataProviderRegistry } from "./registry.js";
+import type { MetadataEnrichmentService } from "./enrichment.js";
 import { getMetadataSourceCategory } from "../../../shared/metadata-source-category.js";
 import type { MetadataFetchContext } from "../../../shared/metadata-contract/index.js";
 import type { MetadataSourceDescriptor } from "../../../shared/metadata-contract/index.js";
@@ -23,6 +24,7 @@ import type {
 } from "../../../shared/metadata-settings.js";
 
 export class MetadataService {
+  enrichment?: MetadataEnrichmentService;
   async permitsRemoteArtwork(sourceKey: string | undefined) {
     if (!sourceKey || !this.registry.get(sourceKey)) return false;
     return (
@@ -521,14 +523,7 @@ export class MetadataService {
     context: MetadataFetchContext,
     mediaModule: MediaModuleId = "books",
   ) {
-    const fetchContext = await this.buildFetchContext(context, mediaModule);
-    const enabledKeys = await this.getEnabledProviderKeysForModule(mediaModule);
-    const configs = await this.loadProviderConfigs();
-    const outcomes = await this.registry.lookup(
-      enabledKeys,
-      fetchContext,
-      configs,
-    );
+    const outcomes = await this.collectCandidates(mediaModule, context);
     if (outcomes.some((outcome) => outcome.outcome === "cancelled"))
       throw new Error("Metadata lookup cancelled");
     await this.storeRecord({
@@ -562,6 +557,17 @@ export class MetadataService {
       }
     }
     return results;
+  }
+  async collectCandidates(
+    mediaModule: MediaModuleId,
+    context: MetadataFetchContext,
+  ) {
+    const fetchContext = await this.buildFetchContext(context, mediaModule);
+    return this.registry.lookup(
+      await this.getEnabledProviderKeysForModule(mediaModule),
+      fetchContext,
+      await this.loadProviderConfigs(),
+    );
   }
 
   async fetchForSubject(

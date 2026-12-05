@@ -636,6 +636,37 @@ export class PodcastsService {
       body: [show.description, show.author].filter(Boolean).join(" "),
     });
   }
+  async applyIngestedMetadata(
+    episodeId: string,
+    values: Record<string, unknown>,
+    protectedFields: Set<string>,
+  ) {
+    const episode = await this.db.query.podcastEpisodes.findFirst({
+      where: eq(schema.podcastEpisodes.id, episodeId),
+    });
+    if (!episode) throw new NotFoundError("Podcast episode not found");
+    const updates: Partial<typeof schema.podcastEpisodes.$inferInsert> = {
+      updatedAt: new Date(),
+    };
+    for (const field of ["title", "description"] as const)
+      if (
+        !protectedFields.has(field) &&
+        typeof values[field] === "string" &&
+        values[field]
+      )
+        updates[field] = values[field];
+    if (
+      !protectedFields.has("runtime") &&
+      !protectedFields.has("durationSeconds") &&
+      typeof values.runtime === "number"
+    )
+      updates.durationSeconds = Math.ceil(values.runtime);
+    await this.db
+      .update(schema.podcastEpisodes)
+      .set(updates)
+      .where(eq(schema.podcastEpisodes.id, episodeId));
+    await this.indexShow(episode.showId);
+  }
 
   async listAllShowIds(): Promise<string[]> {
     const rows = await this.db

@@ -65,6 +65,18 @@ export function builtInTasks() {
   const id = z.string().uuid();
   const workId = z.string().length(6);
   const inputs: Record<string, z.ZodRawShape> = {
+    [JOB_TYPES.METADATA_ENRICHMENT_CYCLE]: {},
+    [JOB_TYPES.METADATA_ENRICHMENT_APPLY]: {
+      subjectType: z.enum([
+        "book",
+        "audiobook",
+        "album",
+        "movie",
+        "tv_episode",
+        "podcast_episode",
+      ]),
+      subjectId: z.string().min(1).max(64),
+    },
     [JOB_TYPES.METADATA_DATASET_IMPORT]: { versionId: id },
     [JOB_TYPES.METADATA_DATASET_CHECK]: {
       providerKey: z.string().max(100),
@@ -136,18 +148,29 @@ export function builtInTasks() {
       input: z.object({ userId: id.optional(), ...shape }),
       manualPermission: key.startsWith("metadata.dataset.")
         ? PERMISSIONS.METADATA_PROVIDERS_WRITE
-        : key === JOB_TYPES.INGEST_PROCESS || key === JOB_TYPES.INGEST_CLEANUP
+        : key.startsWith("metadata.enrichment.") ||
+            key === JOB_TYPES.INGEST_PROCESS ||
+            key === JOB_TYPES.INGEST_CLEANUP
           ? undefined
           : PERMISSIONS.JOBS_ENQUEUE,
-      resource: bulk.includes(key) ? "library" : "general",
-      concurrency: 2,
-      priority: bulk.includes(key) ? "bulk" : "interactive",
+      resource:
+        key === JOB_TYPES.METADATA_ENRICHMENT_CYCLE
+          ? "metadata-enrichment"
+          : bulk.includes(key)
+            ? "library"
+            : "general",
+      concurrency: key === JOB_TYPES.METADATA_ENRICHMENT_CYCLE ? 1 : 2,
+      priority:
+        key.startsWith("metadata.enrichment.") || bulk.includes(key)
+          ? "bulk"
+          : "interactive",
       cancellation: "cooperative",
       maxAttempts:
         key === JOB_TYPES.SEARCH_INDEX ||
         key === JOB_TYPES.INGEST_PROCESS ||
         key === JOB_TYPES.INGEST_CLEANUP ||
-        key === JOB_TYPES.METADATA_DATASET_IMPORT
+        key === JOB_TYPES.METADATA_DATASET_IMPORT ||
+        key.startsWith("metadata.enrichment.")
           ? 3
           : 1,
     });

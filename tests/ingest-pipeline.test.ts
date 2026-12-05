@@ -202,7 +202,7 @@ describe.skipIf(!ingestDbAvailable)("Ingest pipeline", () => {
       [result.item.id],
     );
     expect(outcomes.rows[0]?.checkpoint.result.reconciliation).toMatchObject({
-      version: 1,
+      version: 2,
       fields: {
         title: { strategy: "consensus", sources: ["embedded.media"], score: 1 },
       },

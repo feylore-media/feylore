@@ -7,6 +7,8 @@ The broader UI redesign is ongoing; Administration has not yet been migrated. Th
 
 ## Ownership and sequencing
 
+Automatic/deferred enrichment backend contracts, module thresholds, subject status and authorized controls are implemented; see [implementation and validation](METADATA-ENRICHMENT.md). ADMIN-08/10/12 presentation remains pending. No frontend requirement is closed by this backend evidence.
+
 - ADMIN-00–03: audit, shared shell/components and migration; can begin before new backend capabilities land.
 - ADMIN-04–09: overview, library and ingestion; depend on applicable ING-03–20 and storage services.
 - ADMIN-10–12: metadata surfaces; depend on ING-08–13 and shared metadata services.
@@ -14,7 +16,7 @@ The broader UI redesign is ongoing; Administration has not yet been migrated. Th
 - ADMIN-15: extensions; depend on ING-05, TASK-14 and PLUGINS.md.
 - ADMIN-16–17: access, system and release acceptance.
 
-Foundation reconciliation after `640fdb9` is recorded in [cross-module evidence](INGESTION-CROSS-MODULE.md#foundation-reconciliation-and-storage-independence). TASK-04.10 correctly refers to ING-13 (deferred enrichment), not ING-12 (datasets). Shared backend persistence/execution is implemented; cron/adaptive scheduling, configurable resource presets, reporting and storage-policy controls remain incomplete. These findings do not complete administration UI requirements.
+Foundation reconciliation after `640fdb9` is recorded in [cross-module evidence](INGESTION-CROSS-MODULE.md#foundation-reconciliation-and-storage-independence). TASK-04.10 correctly refers to ING-13 (deferred enrichment), not ING-12 (datasets). Shared backend persistence/execution and fixed adaptive deferred-enrichment scheduling are implemented; general cron, configurable resource presets, reporting and storage-policy controls remain incomplete. These findings do not complete administration UI requirements.
 
 Final foundation validation passed 144 PostgreSQL/real-worker cases and the final 14-case processing-policy/storage API check; see [specific evidence and platform limits](INGESTION-CROSS-MODULE.md#foundation-acceptance-2026-12-04). Mount registration exposes external/read-only hash policy and libraries accept managed derivative routing. Broader editing/preset controls and explicit unsupported-cancellation reasons remain backend/UI dependencies, not completed screens.
 

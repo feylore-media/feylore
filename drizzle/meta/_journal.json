@@ -575,6 +575,20 @@
       "when": 1796457501556,
       "tag": "0081_dataset_lookup_ownership_index",
       "breakpoints": true
+    },
+    {
+      "idx": 82,
+      "version": "7",
+      "when": 1796504356497,
+      "tag": "0082_metadata_enrichment",
+      "breakpoints": true
+    },
+    {
+      "idx": 83,
+      "version": "7",
+      "when": 1796505536619,
+      "tag": "0083_enrichment_subject_projection",
+      "breakpoints": true
     }
   ]
 }

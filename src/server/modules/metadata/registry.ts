@@ -251,6 +251,11 @@ export class MetadataProviderRegistry {
         (await this.datasets?.retrievalPolicy(key, context.retrievalPolicy)) ??
         context.retrievalPolicy ??
         "local-cache-remote";
+      const effectiveRetrieval =
+        context.remoteBlockedProviders?.includes(key) &&
+        retrievalPolicy === "local-cache-remote"
+          ? "local-cache"
+          : retrievalPolicy;
       if (retrievalPolicy === "embedded-only") {
         outcomes.push({
           providerKey: key,
@@ -381,7 +386,7 @@ export class MetadataProviderRegistry {
         const candidate = this.infrastructure
           ? await this.infrastructure.lookup(
               provider,
-              { ...context, signal, retrievalPolicy },
+              { ...context, signal, retrievalPolicy: effectiveRetrieval },
               config.data,
               invoke,
             )

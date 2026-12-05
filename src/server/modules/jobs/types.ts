@@ -6,6 +6,8 @@ export const JOB_TYPES = {
   METADATA_DATASET_IMPORT: "metadata.dataset.import",
   METADATA_DATASET_CHECK: "metadata.dataset.check",
   METADATA_DATASET_REMOVE: "metadata.dataset.remove",
+  METADATA_ENRICHMENT_CYCLE: "metadata.enrichment.cycle",
+  METADATA_ENRICHMENT_APPLY: "metadata.enrichment.apply",
   PERSON_METADATA_FETCH: "metadata.person.fetch",
   METADATA_PERSISTENCE_SYNC: "metadata.persistence.sync",
   INGEST_PROCESS: "ingest.process",

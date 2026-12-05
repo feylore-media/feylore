@@ -1,5 +1,6 @@
 import type pg from "pg";
 import type { Database } from "../../db/client.js";
+import { resolveLanguage } from "../../../shared/metadata-formatting.js";
 
 export interface IdentityEvidence {
   title: string;
@@ -137,7 +138,10 @@ export async function matchIdentity(
     if (
       row.language &&
       evidence.language &&
-      normal(row.language) !== normal(evidence.language)
+      normal(resolveLanguage(row.language, "simple") ?? row.language) !==
+        normal(
+          resolveLanguage(evidence.language, "simple") ?? evidence.language,
+        )
     )
       throw new IdentityReviewError("Incompatible expression language");
     if (exact.length && policy.duplicateHandling === "review")

@@ -782,8 +782,17 @@ export const ingestItems = pgTable(
     ),
     check(
       "ingest_items_enrichment_state_check",
-      sql`${t.enrichmentState} IN ('none','pending','completed','failed')`,
+      sql`${t.enrichmentState} IN ('none','not_required','pending','processing','completed','failed','disabled')`,
     ),
+    index("ingest_items_enrichment_intake").on(
+      t.submittedByUserId,
+      t.targetLibraryId,
+      t.sourceIngestRootId,
+      t.createdAt,
+    ),
+    index("ingest_items_enrichment_subject")
+      .on(t.workType, t.workId)
+      .where(sql`${t.publicationState}='published'`),
     index("ingest_source_location_path").on(
       t.sourceStorageLocationId,
       t.sourcePath,
@@ -5194,5 +5203,82 @@ export const ttrpgPublicationContexts = pgTable(
       "ttrpg_publication_contexts_metadata_check",
       sql`jsonb_typeof(${t.metadata})='object'`,
     ),
+  ],
+);
+
+export const metadataEnrichmentSubjects = pgTable(
+  "metadata_enrichment_subjects",
+  {
+    subjectType: text("subject_type").notNull(),
+    subjectId: text("subject_id").notNull(),
+    module: text("module").notNull(),
+    requestedBy: uuid("requested_by"),
+    state: text("state").notNull(),
+    policy: jsonb("policy").notNull(),
+    embedded: jsonb("embedded").notNull().default({}),
+    evidence: jsonb("evidence").notNull().default({}),
+    needsApply: boolean("needs_apply").notNull().default(false),
+    attempts: integer("attempts").notNull().default(0),
+    eligibleAt: timestamp("eligible_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+    runId: uuid("run_id"),
+    executionId: uuid("execution_id"),
+    reason: text("reason"),
+    outcomes: jsonb("outcomes").notNull().default({}),
+    createdAt: timestamp("created_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+    updatedAt: timestamp("updated_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+  },
+  (t) => [
+    primaryKey({
+      name: "metadata_enrichment_subjects_pkey",
+      columns: [t.subjectType, t.subjectId],
+    }),
+    foreignKey({
+      name: "metadata_enrichment_subjects_requested_by_fkey",
+      columns: [t.requestedBy],
+      foreignColumns: [users.id],
+    }).onDelete("set null"),
+    foreignKey({
+      name: "metadata_enrichment_subjects_run_id_fkey",
+      columns: [t.runId],
+      foreignColumns: [jobRuns.id],
+    }).onDelete("set null"),
+    index("metadata_enrichment_subjects_eligible").on(
+      t.state,
+      t.module,
+      t.eligibleAt,
+      t.createdAt,
+    ),
+    index("metadata_enrichment_subjects_run")
+      .on(t.runId)
+      .where(sql`${t.state}='processing'`),
+    check(
+      "metadata_enrichment_subjects_state_check",
+      sql`${t.state} IN ('not_required','pending','processing','completed','failed','disabled')`,
+    ),
+  ],
+);
+export const metadataEnrichmentControl = pgTable(
+  "metadata_enrichment_control",
+  {
+    id: boolean("id").primaryKey().default(true),
+    nextRunAt: timestamp("next_run_at", { withTimezone: true }),
+    runId: uuid("run_id"),
+    lastStartedAt: timestamp("last_started_at", { withTimezone: true }),
+    lastCompletedAt: timestamp("last_completed_at", { withTimezone: true }),
+    lastOutcomes: jsonb("last_outcomes").notNull().default({}),
+  },
+  (t) => [
+    check("metadata_enrichment_control_id_check", sql`${t.id}`),
+    foreignKey({
+      name: "metadata_enrichment_control_run_id_fkey",
+      columns: [t.runId],
+      foreignColumns: [jobRuns.id],
+    }).onDelete("set null"),
   ],
 );

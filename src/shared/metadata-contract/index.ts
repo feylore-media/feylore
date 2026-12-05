@@ -55,6 +55,8 @@ export interface MetadataSourceDescriptor {
 }
 
 export interface MetadataFetchContext {
+  /** Cycle-local suppression still permits datasets/cache for unavailable upstreams. */
+  remoteBlockedProviders?: string[];
   retrievalPolicy?: MetadataRetrievalPolicy;
   cacheMode?: "use" | "refresh";
   priority?: "interactive" | "bulk";

@@ -71,8 +71,12 @@ export function executionAwarePool(pool: pg.Pool): pg.Pool {
       if (execution && key === "connect") {
         return async () => {
           const client = await target.connect();
+          let failedBegin = false;
           return new Proxy(client, {
             get(connection, method) {
+              // Drizzle starts BEGIN before its release/finally block, while
+              // explicit callers also roll back/release a rejected BEGIN.
+              if (method === "release" && failedBegin) return () => {};
               if (method === "query")
                 return async (
                   query: pg.QueryConfig | string,
@@ -83,6 +87,17 @@ export function executionAwarePool(pool: pg.Pool): pg.Pool {
                   )
                     .trim()
                     .toUpperCase();
+                  if (failedBegin) {
+                    if (statement === "ROLLBACK")
+                      return {
+                        command: "ROLLBACK",
+                        rowCount: null,
+                        oid: 0,
+                        rows: [],
+                        fields: [],
+                      };
+                    throw new Error("Execution ownership lost");
+                  }
                   if (statement === "COMMIT")
                     await assertOwner(connection, execution);
                   const result = await connection.query(query, values);
@@ -91,6 +106,7 @@ export function executionAwarePool(pool: pg.Pool): pg.Pool {
                       await assertOwner(connection, execution);
                     } catch (error) {
                       await connection.query("ROLLBACK");
+                      failedBegin = true;
                       connection.release();
                       throw error;
                     }

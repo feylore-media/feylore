@@ -14,6 +14,7 @@ export const metadataProviderPolicySchema = z.object({
   claimLeaseMs: z.number().int().min(300).max(300_000).default(120_000),
   coalesceWaitMs: z.number().int().min(100).max(120_000).default(30_000),
   concurrency: z.number().int().min(1).max(16).default(2),
+  interactiveReserve: z.number().int().min(1).max(16).default(1),
   requestsPerWindow: z.number().int().min(1).max(100_000).default(60),
   windowMs: z.number().int().min(100).max(86_400_000).default(60_000),
   dailyBudget: z.number().int().min(1).max(1_000_000).default(10_000),
