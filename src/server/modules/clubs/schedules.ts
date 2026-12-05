@@ -11,6 +11,7 @@ import type { AuthUser } from "../authorization/service.js";
 import type { ClubService } from "./service.js";
 import type { ClubWorksService } from "./works.js";
 import type { ClubDiscussionService } from "./discussion.js";
+import type { OrderService } from "../orders/service.js";
 import {
   applyScheduleTemplate,
   formatConsumptionLabel,
@@ -29,6 +30,7 @@ export class ClubScheduleService {
     private readonly clubs: ClubService,
     private readonly works: ClubWorksService,
     private readonly discussion: ClubDiscussionService,
+    private readonly orders: OrderService,
   ) {}
 
   private toSchedule(
@@ -37,6 +39,8 @@ export class ClubScheduleService {
     return {
       id: row.id,
       clubId: row.clubId,
+      mediaOrderId: row.mediaOrderId,
+      mediaOrderRevisionNumber: row.mediaOrderRevisionNumber,
       clubWorkId: row.clubWorkId,
       clubReadId: row.clubReadId,
       title: row.title,
@@ -69,6 +73,8 @@ export class ClubScheduleService {
     return {
       id: row.id,
       scheduleId: row.scheduleId,
+      mediaOrderEntryId: row.mediaOrderEntryId,
+      mediaOrderRevisionNumber: row.mediaOrderRevisionNumber,
       clubReadId: row.clubReadId,
       clubId: row.clubId,
       workSubjectType: row.workSubjectType as WorkSubjectType | null,
@@ -266,6 +272,8 @@ export class ClubScheduleService {
     user: AuthUser,
     clubId: string,
     input: {
+      mediaOrderId?: string | null;
+      mediaOrderRevisionNumber?: number;
       clubWorkId?: string | null;
       clubReadId?: string | null;
       title: string;
@@ -306,12 +314,41 @@ export class ClubScheduleService {
         "A final discussion must be a one-time event for a Club Read",
       );
     if (
+      input.mediaOrderId &&
+      (input.clubReadId ||
+        input.clubWorkId ||
+        input.eventKind === "final_discussion")
+    ) {
+      throw new ValidationError(
+        "An Order schedule cannot also use a Club Read or Work",
+      );
+    }
+    if (
       input.topicTiming === "hours_before" &&
       (input.hoursBefore === undefined || input.hoursBefore < 1)
     ) {
       throw new ValidationError(
         "hoursBefore is required for hours_before timing",
       );
+    }
+
+    let mediaOrderRevisionNumber: number | null = null;
+    if (input.mediaOrderId) {
+      const association = await this.db.query.clubOrders.findFirst({
+        where: and(
+          eq(schema.clubOrders.clubId, clubId),
+          eq(schema.clubOrders.orderId, input.mediaOrderId),
+        ),
+      });
+      if (!association) {
+        throw new ForbiddenError("Order is not associated with this Club");
+      }
+      const orderDetail = await this.orders.getDetail(
+        user,
+        input.mediaOrderId,
+        input.mediaOrderRevisionNumber,
+      );
+      mediaOrderRevisionNumber = orderDetail.revision.number;
     }
 
     if (input.clubWorkId) {
@@ -355,6 +392,8 @@ export class ClubScheduleService {
     await this.db.insert(schema.clubSchedules).values({
       id,
       clubId,
+      mediaOrderId: input.mediaOrderId ?? null,
+      mediaOrderRevisionNumber,
       clubWorkId: input.clubWorkId ?? null,
       clubReadId,
       title: input.title,
@@ -477,6 +516,37 @@ export class ClubScheduleService {
     let workRef = await this.works.resolveWorkForClubWorkId(
       schedule.clubWorkId,
     );
+    let orderEntries:
+      { mediaOrderEntryId: string; content: Record<string, unknown> }[] | null =
+      null;
+    if (schedule.mediaOrderId && schedule.mediaOrderRevisionNumber) {
+      const revision = await this.db.query.mediaOrderRevisions.findFirst({
+        where: and(
+          eq(schema.mediaOrderRevisions.orderId, schedule.mediaOrderId),
+          eq(
+            schema.mediaOrderRevisions.revisionNumber,
+            schedule.mediaOrderRevisionNumber,
+          ),
+        ),
+      });
+      if (!revision) throw new NotFoundError("Pinned Order revision not found");
+      orderEntries = await this.db
+        .select({
+          mediaOrderEntryId: schema.mediaOrderRevisionEntries.orderEntryId,
+          content: schema.mediaOrderRevisionEntries.content,
+        })
+        .from(schema.mediaOrderRevisionEntries)
+        .innerJoin(
+          schema.mediaOrderEntries,
+          eq(
+            schema.mediaOrderRevisionEntries.orderEntryId,
+            schema.mediaOrderEntries.id,
+          ),
+        )
+        .where(eq(schema.mediaOrderRevisionEntries.revisionId, revision.id))
+        .orderBy(asc(schema.mediaOrderRevisionEntries.position));
+      workRef = null;
+    }
     if (schedule.clubReadId) {
       const read = await this.db.query.clubReads.findFirst({
         where: and(
@@ -494,10 +564,16 @@ export class ClubScheduleService {
         : null;
     }
 
-    const targetCount =
+    let targetCount =
       schedule.frequency === "once"
         ? 1
         : Math.max(0, OCCURRENCE_HORIZON - (startSeq - 1));
+    if (orderEntries) {
+      targetCount = Math.min(
+        targetCount,
+        Math.max(0, orderEntries.length - startSeq + 1),
+      );
+    }
 
     const now = new Date();
     for (let i = 0; i < targetCount; i++) {
@@ -525,10 +601,20 @@ export class ClubScheduleService {
       });
       if (duplicate) continue;
 
-      const consumption = this.resolveOccurrenceConsumption(
-        schedule.consumption as ConsumptionTarget,
-        sequenceNumber,
-      );
+      const orderEntry = orderEntries?.[sequenceNumber - 1];
+      const orderEntryTitle = orderEntry?.content.title;
+      let consumption: ConsumptionTarget;
+      if (orderEntry) {
+        if (typeof orderEntryTitle !== "string") {
+          throw new Error("Pinned Order entry is missing its title");
+        }
+        consumption = { kind: "custom", label: orderEntryTitle };
+      } else {
+        consumption = this.resolveOccurrenceConsumption(
+          schedule.consumption as ConsumptionTarget,
+          sequenceNumber,
+        );
+      }
       const consumptionLabel = formatConsumptionLabel(consumption);
       const dateLabel = scheduledAt.toLocaleDateString("en-US", {
         weekday: "long",
@@ -550,6 +636,10 @@ export class ClubScheduleService {
       await this.db.insert(schema.clubScheduleOccurrences).values({
         id: generateId(),
         scheduleId,
+        mediaOrderEntryId: orderEntry?.mediaOrderEntryId ?? null,
+        mediaOrderRevisionNumber: orderEntry
+          ? schedule.mediaOrderRevisionNumber
+          : null,
         clubReadId: schedule.clubReadId,
         clubId: schedule.clubId,
         workSubjectType: workRef?.workSubjectType ?? null,

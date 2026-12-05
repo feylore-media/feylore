@@ -20,6 +20,22 @@ import {
   titleFromPath,
   SUBJECT_TYPES,
 } from "../src/shared/subject.js";
+import { createShelfSchema, updateShelfSchema } from "../src/shared/shelves.js";
+
+describe("Shelf presentation kind", () => {
+  it("defaults new shelves to the standard presentation", () => {
+    expect(createShelfSchema.parse({ name: "Reading list" }).kind).toBe(
+      "basic",
+    );
+  });
+
+  it("accepts Universe conversion and rejects unknown kinds", () => {
+    expect(updateShelfSchema.parse({ kind: "universe" }).kind).toBe("universe");
+    expect(updateShelfSchema.safeParse({ kind: "franchise" }).success).toBe(
+      false,
+    );
+  });
+});
 
 describe("Path security", () => {
   it("rejects path traversal in normalizeRelativePath", () => {

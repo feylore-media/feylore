@@ -19,6 +19,8 @@ export const SHELF_VISIBILITY_MODES = [
 ] as const;
 
 export type ShelfVisibility = (typeof SHELF_VISIBILITY_MODES)[number];
+export const SHELF_KINDS = ["basic", "universe"] as const;
+export type ShelfKind = (typeof SHELF_KINDS)[number];
 
 export type ShelfMembershipSource = "manual" | "rule";
 
@@ -38,6 +40,7 @@ export interface ShelfEditorPublic {
 
 export interface ShelfPublic {
   id: string;
+  kind: ShelfKind;
   name: string;
   icon: string;
   scope: ShelfScopeId;
@@ -105,6 +108,7 @@ export const shelfScopeChangeSchema = z.object({
 });
 
 export const createShelfSchema = z.object({
+  kind: z.enum(SHELF_KINDS).default("basic"),
   name: z.string().min(1),
   icon: shelfIconIdSchema.default(DEFAULT_SHELF_ICON_ID),
   scope: z.enum(SHELF_SCOPE_IDS).default("global"),
@@ -116,6 +120,7 @@ export const createShelfSchema = z.object({
 });
 
 export const updateShelfSchema = z.object({
+  kind: z.enum(SHELF_KINDS).optional(),
   name: z.string().min(1).optional(),
   icon: shelfIconIdSchema.optional(),
   scope: z.enum(SHELF_SCOPE_IDS).optional(),

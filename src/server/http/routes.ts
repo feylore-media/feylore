@@ -97,6 +97,7 @@ import {
   podcastEpisodeListQuerySchema,
 } from "../../shared/podcasts.js";
 import {
+  SHELF_KINDS,
   shelfItemOrderSchema,
   shelfItemRefSchema,
   createShelfSchema,
@@ -171,6 +172,7 @@ import { registerProcessingRoutes } from "./processing-routes.js";
 import { registerFormattingRoutes } from "./formatting-routes.js";
 import { registerTvRoutes } from "./tv-routes.js";
 import { registerClubsRoutes } from "./clubs-routes.js";
+import { registerOrdersRoutes } from "./orders-routes.js";
 import { registerCalendarRoutes } from "./calendar-routes.js";
 import { registerApplicationConfigRoutes } from "./application-config-routes.js";
 import { registerReadingProgressRoutes } from "./reading-progress-routes.js";
@@ -3041,11 +3043,20 @@ export async function registerRoutes(app: FastifyInstance, ctx: AppContext) {
   app.get("/api/v1/shelves", async (request) => {
     const user = requireAuth(request);
     ctx.authz.require(user, PERMISSIONS.SHELVES_READ);
-    const { scope } = request.query as { scope?: string };
+    const { scope, kind } = request.query as {
+      scope?: string;
+      kind?: string;
+    };
+    if (kind && !(SHELF_KINDS as readonly string[]).includes(kind)) {
+      throw new ValidationError("Invalid shelf kind");
+    }
     const contextScope = scope && isShelfScopeId(scope) ? scope : undefined;
     const shelves = await ctx.shelves.listAccessible(user, contextScope);
+    const filteredShelves = kind
+      ? shelves.filter((shelf) => shelf.kind === kind)
+      : shelves;
     return {
-      data: shelves.map((s) => ctx.shelves.toPublic(s, user.id)),
+      data: filteredShelves.map((s) => ctx.shelves.toPublic(s, user.id)),
     };
   });
 
@@ -3854,6 +3865,7 @@ export async function registerRoutes(app: FastifyInstance, ctx: AppContext) {
   await registerFormattingRoutes(app, ctx);
   await registerTvRoutes(app, ctx);
   await registerClubsRoutes(app, ctx);
+  await registerOrdersRoutes(app, ctx);
   await registerCalendarRoutes(app, ctx);
   await registerApplicationConfigRoutes(app, ctx);
   await registerReadingProgressRoutes(app, ctx);

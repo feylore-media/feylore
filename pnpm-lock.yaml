@@ -122,6 +122,9 @@ importers:
       uuidv7:
         specifier: ^1.0.2
         version: 1.2.1
+      yaml:
+        specifier: ^2.9.1
+        version: 2.9.1
       zod:
         specifier: ^4.6.6
         version: 4.6.7
@@ -149,7 +152,7 @@ importers:
         version: 19.2.5(@types/react@19.2.18)
       '@vitejs/plugin-react':
         specifier: ^6.3.1
-        version: 6.3.1(vite@8.2.4(@types/node@26.6.7)(esbuild@0.28.2)(terser@5.51.2)(tsx@4.23.12))
+        version: 6.3.1(vite@8.2.4(@types/node@26.6.7)(esbuild@0.28.2)(terser@5.51.2)(tsx@4.23.12)(yaml@2.9.1))
       concurrently:
         specifier: ^9.1.2
         version: 9.2.4
@@ -188,13 +191,13 @@ importers:
         version: 8.68.0(eslint@9.39.5(supports-color@8.1.1))(supports-color@8.1.1)(typescript@5.9.3)
       vite:
         specifier: ^8.2.4
-        version: 8.2.4(@types/node@26.6.7)(esbuild@0.28.2)(terser@5.51.2)(tsx@4.23.12)
+        version: 8.2.4(@types/node@26.6.7)(esbuild@0.28.2)(terser@5.51.2)(tsx@4.23.12)(yaml@2.9.1)
       vite-plugin-pwa:
         specifier: ^2.0.0
-        version: 2.0.0(supports-color@8.1.1)(vite@8.2.4(@types/node@26.6.7)(esbuild@0.28.2)(terser@5.51.2)(tsx@4.23.12))(workbox-build@7.4.1(@types/babel__core@7.20.5)(supports-color@8.1.1))(workbox-window@7.4.1)
+        version: 2.0.0(supports-color@8.1.1)(vite@8.2.4(@types/node@26.6.7)(esbuild@0.28.2)(terser@5.51.2)(tsx@4.23.12)(yaml@2.9.1))(workbox-build@7.4.1(@types/babel__core@7.20.5)(supports-color@8.1.1))(workbox-window@7.4.1)
       vitest:
         specifier: ^4.1.11
-        version: 4.1.12(@types/node@26.6.7)(vite@8.2.4(@types/node@26.6.7)(esbuild@0.28.2)(terser@5.51.2)(tsx@4.23.12))
+        version: 4.1.12(@types/node@26.6.7)(vite@8.2.4(@types/node@26.6.7)(esbuild@0.28.2)(terser@5.51.2)(tsx@4.23.12)(yaml@2.9.1))
 
 packages:
 
@@ -4308,6 +4311,11 @@ packages:
   yallist@3.1.1:
     resolution: {integrity: sha512-a4UGQaWPH59mOXUYnAG2ewncQS4i4F43Tv3JoAM+s2VDAmS9NsK8GpDMLrCHPksFT7h3K6TOoUNn2pb7RoXx4g==}
 
+  yaml@2.9.1:
+    resolution: {integrity: sha512-3NxN8+78OdzbT7C/WjGsyfPAtJaN3FNDsWxv7Y7mcDsT/oOmgW8BpyQQFFBnvZE3j9Y2Sdz1ULFLezL7Eb2yFw==}
+    engines: {node: '>= 14.6'}
+    hasBin: true
+
   yargs-parser@21.1.1:
     resolution: {integrity: sha512-tVpsJW7DdjecAiFpbIB1e3qxIQsE6NoPc5/eTdrbbIC4h0LVsWhnoa3g+m2HclBIujHzsxZ4VJVA+GUuc2/LBw==}
     engines: {node: '>=12'}
@@ -6165,10 +6173,10 @@ snapshots:
       '@typescript-eslint/types': 8.68.0
       eslint-visitor-keys: 5.0.1
 
-  '@vitejs/plugin-react@6.3.1(vite@8.2.4(@types/node@26.6.7)(esbuild@0.28.2)(terser@5.51.2)(tsx@4.23.12))':
+  '@vitejs/plugin-react@6.3.1(vite@8.2.4(@types/node@26.6.7)(esbuild@0.28.2)(terser@5.51.2)(tsx@4.23.12)(yaml@2.9.1))':
     dependencies:
       '@rolldown/pluginutils': 1.1.1
-      vite: 8.2.4(@types/node@26.6.7)(esbuild@0.28.2)(terser@5.51.2)(tsx@4.23.12)
+      vite: 8.2.4(@types/node@26.6.7)(esbuild@0.28.2)(terser@5.51.2)(tsx@4.23.12)(yaml@2.9.1)
 
   '@vitest/expect@4.1.12':
     dependencies:
@@ -6179,13 +6187,13 @@ snapshots:
       chai: 6.3.0
       tinyrainbow: 3.2.0
 
-  '@vitest/mocker@4.1.12(vite@8.2.4(@types/node@26.6.7)(esbuild@0.28.2)(terser@5.51.2)(tsx@4.23.12))':
+  '@vitest/mocker@4.1.12(vite@8.2.4(@types/node@26.6.7)(esbuild@0.28.2)(terser@5.51.2)(tsx@4.23.12)(yaml@2.9.1))':
     dependencies:
       '@vitest/spy': 4.1.12
       estree-walker: 3.0.3
       magic-string: 0.30.21
     optionalDependencies:
-      vite: 8.2.4(@types/node@26.6.7)(esbuild@0.28.2)(terser@5.51.2)(tsx@4.23.12)
+      vite: 8.2.4(@types/node@26.6.7)(esbuild@0.28.2)(terser@5.51.2)(tsx@4.23.12)(yaml@2.9.1)
 
   '@vitest/pretty-format@4.1.12':
     dependencies:
@@ -8144,18 +8152,18 @@ snapshots:
 
   uuidv7@1.2.1: {}
 
-  vite-plugin-pwa@2.0.0(supports-color@8.1.1)(vite@8.2.4(@types/node@26.6.7)(esbuild@0.28.2)(terser@5.51.2)(tsx@4.23.12))(workbox-build@7.4.1(@types/babel__core@7.20.5)(supports-color@8.1.1))(workbox-window@7.4.1):
+  vite-plugin-pwa@2.0.0(supports-color@8.1.1)(vite@8.2.4(@types/node@26.6.7)(esbuild@0.28.2)(terser@5.51.2)(tsx@4.23.12)(yaml@2.9.1))(workbox-build@7.4.1(@types/babel__core@7.20.5)(supports-color@8.1.1))(workbox-window@7.4.1):
     dependencies:
       debug: 4.4.3(supports-color@8.1.1)
       pretty-bytes: 6.1.1
       tinyglobby: 0.2.17
-      vite: 8.2.4(@types/node@26.6.7)(esbuild@0.28.2)(terser@5.51.2)(tsx@4.23.12)
+      vite: 8.2.4(@types/node@26.6.7)(esbuild@0.28.2)(terser@5.51.2)(tsx@4.23.12)(yaml@2.9.1)
       workbox-build: 7.4.1(@types/babel__core@7.20.5)(supports-color@8.1.1)
       workbox-window: 7.4.1
     transitivePeerDependencies:
       - supports-color
 
-  vite@8.2.4(@types/node@26.6.7)(esbuild@0.28.2)(terser@5.51.2)(tsx@4.23.12):
+  vite@8.2.4(@types/node@26.6.7)(esbuild@0.28.2)(terser@5.51.2)(tsx@4.23.12)(yaml@2.9.1):
     dependencies:
       lightningcss: 1.33.0
       picomatch: 4.0.7
@@ -8168,11 +8176,12 @@ snapshots:
       fsevents: 2.3.3
       terser: 5.51.2
       tsx: 4.23.12
+      yaml: 2.9.1
 
-  vitest@4.1.12(@types/node@26.6.7)(vite@8.2.4(@types/node@26.6.7)(esbuild@0.28.2)(terser@5.51.2)(tsx@4.23.12)):
+  vitest@4.1.12(@types/node@26.6.7)(vite@8.2.4(@types/node@26.6.7)(esbuild@0.28.2)(terser@5.51.2)(tsx@4.23.12)(yaml@2.9.1)):
     dependencies:
       '@vitest/expect': 4.1.12
-      '@vitest/mocker': 4.1.12(vite@8.2.4(@types/node@26.6.7)(esbuild@0.28.2)(terser@5.51.2)(tsx@4.23.12))
+      '@vitest/mocker': 4.1.12(vite@8.2.4(@types/node@26.6.7)(esbuild@0.28.2)(terser@5.51.2)(tsx@4.23.12)(yaml@2.9.1))
       '@vitest/pretty-format': 4.1.12
       '@vitest/runner': 4.1.12
       '@vitest/snapshot': 4.1.12
@@ -8189,7 +8198,7 @@ snapshots:
       tinyexec: 1.4.0
       tinyglobby: 0.2.17
       tinyrainbow: 3.2.0
-      vite: 8.2.4(@types/node@26.6.7)(esbuild@0.28.2)(terser@5.51.2)(tsx@4.23.12)
+      vite: 8.2.4(@types/node@26.6.7)(esbuild@0.28.2)(terser@5.51.2)(tsx@4.23.12)(yaml@2.9.1)
       why-is-node-running: 2.3.0
     optionalDependencies:
       '@types/node': 26.6.7
@@ -8387,6 +8396,8 @@ snapshots:
   y18n@5.0.8: {}
 
   yallist@3.1.1: {}
+
+  yaml@2.9.1: {}
 
   yargs-parser@21.1.1: {}
 

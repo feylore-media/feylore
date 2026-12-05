@@ -302,6 +302,7 @@ Reconcile against the repository before implementation. Some requirements may al
 
 ### Library, metadata and search
 
+- [ ] Complete Shared Orders acceptance: validate fresh and populated migrations, desktop/mobile editing, large-order pagination/performance and cross-user resolution isolation. Automatic metadata-generated publication/release orders remain unimplemented.
 - [ ] Extend reliable ingest coverage to remaining supported media domains after Ingest 1.0.
 - [ ] Complete People search indexing and `person:` qualifier support.
 - [ ] Finish relationship authorization, domain and performance verification.

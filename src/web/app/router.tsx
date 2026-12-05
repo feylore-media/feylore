@@ -26,6 +26,7 @@ import { LoginPage, ResetPasswordPage, SetupPage } from "./pages/AuthPages";
 import { ShelvesPage } from "./pages/ShelvesPage";
 import { ShelfDetailPage } from "./pages/ShelfDetailPage";
 import { ShelfEditorPage } from "./pages/ShelfEditorPage";
+import { UniverseDetailPage, UniversesPage } from "./pages/UniversePages";
 import {
   SettingsLayout,
   SettingsAppearancePage,
@@ -241,7 +242,8 @@ function Bootstrap() {
         <Route path="shelves/new" element={<ShelfEditorPage />} />
         <Route path="shelves/:id/edit" element={<ShelfEditorPage />} />
         <Route path="shelves/:id" element={<ShelfDetailPage />} />
-        <Route path="universes" element={<PlaceholderPage />} />
+        <Route path="universes" element={<UniversesPage />} />
+        <Route path="universes/:id" element={<UniverseDetailPage />} />
         <Route path="books" element={<BooksLayout />}>
           <Route index element={<BooksHomePage />} />
           <Route path="library" element={<BooksBrowsePage />} />
