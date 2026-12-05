@@ -1,20 +1,9 @@
-import {
-  eq,
-  and,
-  inArray,
-  ilike,
-  asc,
-  or,
-  sql,
-} from "drizzle-orm";
+import { eq, and, inArray, ilike, asc, or, sql } from "drizzle-orm";
 import type { Database } from "../../db/client.js";
 import * as schema from "../../db/schema.js";
 import { generateId } from "../../security/crypto.js";
 import { NotFoundError, ForbiddenError } from "../../../shared/errors.js";
-import {
-  inferFormatFromPath,
-  titleFromPath,
-} from "../../../shared/subject.js";
+import { inferFormatFromPath, titleFromPath } from "../../../shared/subject.js";
 import type { RepresentationService } from "../representations/service.js";
 import type { LibraryMembershipService } from "../library-membership/service.js";
 import type { FileService } from "../files/service.js";
@@ -86,7 +75,10 @@ export class MoviesService {
     genres?: string[];
   }) {
     const id = await generateUniqueMovieId(this.db);
-    const canonicalSlug = await allocateMovieCanonicalSlug(this.db, input.title);
+    const canonicalSlug = await allocateMovieCanonicalSlug(
+      this.db,
+      input.title,
+    );
     const identity = canonicalSlug
       ? { id, slug: canonicalSlug, slugStatus: "canonical" as const }
       : pendingMovieIdentity(id);
@@ -207,9 +199,10 @@ export class MoviesService {
     const rep = await this.representations.get(representationId);
     if (!rep.manifestationId) return null;
 
-    const manifestation = await this.db.query.creativeWorkManifestations.findFirst({
-      where: eq(schema.creativeWorkManifestations.id, rep.manifestationId),
-    });
+    const manifestation =
+      await this.db.query.creativeWorkManifestations.findFirst({
+        where: eq(schema.creativeWorkManifestations.id, rep.manifestationId),
+      });
     if (!manifestation) return null;
 
     const expression = await this.db.query.creativeWorkExpressions.findFirst({
@@ -445,9 +438,7 @@ export class MoviesService {
     for (const id of movieIds) {
       const movie = movieById.get(id);
       if (movie) {
-        items.push(
-          await this.toListItem(movie, userId, membershipMap.get(id)),
-        );
+        items.push(await this.toListItem(movie, userId, membershipMap.get(id)));
       }
     }
     return items;
@@ -545,16 +536,24 @@ export class MoviesService {
     return {
       ...movie,
       title: (overrides.title as string) ?? movie.title,
-      subtitle: (overrides.subtitle as string | undefined) ?? movie.subtitle,
-      description:
-        (overrides.description as string | undefined) ?? movie.description,
-      releaseDate:
-        (overrides.releaseDate as string | undefined) ?? movie.releaseDate,
+      subtitle: Object.hasOwn(overrides, "subtitle")
+        ? (overrides.subtitle as string | null)
+        : movie.subtitle,
+      description: Object.hasOwn(overrides, "description")
+        ? (overrides.description as string | null)
+        : movie.description,
+      releaseDate: Object.hasOwn(overrides, "releaseDate")
+        ? (overrides.releaseDate as string | null)
+        : movie.releaseDate,
       runtimeSeconds:
-        (overrides.runtimeSeconds as number | undefined) ?? movie.runtimeSeconds,
-      studio: (overrides.studio as string | undefined) ?? movie.studio,
-      contentRating:
-        (overrides.contentRating as string | undefined) ?? movie.contentRating,
+        (overrides.runtimeSeconds as number | undefined) ??
+        movie.runtimeSeconds,
+      studio: Object.hasOwn(overrides, "studio")
+        ? (overrides.studio as string | null)
+        : movie.studio,
+      contentRating: Object.hasOwn(overrides, "contentRating")
+        ? (overrides.contentRating as string | null)
+        : movie.contentRating,
     };
   }
 
@@ -585,7 +584,10 @@ export class MoviesService {
     if (existing[0]) return existing[0].id;
 
     const id = await generateUniqueMoviePersonId(this.db);
-    const canonicalSlug = await allocateMoviePersonCanonicalSlug(this.db, trimmed);
+    const canonicalSlug = await allocateMoviePersonCanonicalSlug(
+      this.db,
+      trimmed,
+    );
     const identity = canonicalSlug
       ? { id, slug: canonicalSlug, slugStatus: "canonical" as const }
       : pendingMoviePersonIdentity(id);
@@ -626,6 +628,14 @@ export class MoviesService {
   }
 
   async applyIngestedMetadata(
+    ...args: Parameters<MoviesService["applyIngestedMetadataLocked"]>
+  ) {
+    return this.metadata.withSubjectWrite("movie", args[0], () =>
+      this.applyIngestedMetadataLocked(...args),
+    );
+  }
+
+  private async applyIngestedMetadataLocked(
     movieId: string,
     sources: {
       merged: Partial<{
@@ -702,7 +712,9 @@ export class MoviesService {
           externalIdType: "imdb",
           externalId: merged.imdbId,
         })
-        .where(eq(schema.creativeWorkManifestations.id, sources.manifestationId));
+        .where(
+          eq(schema.creativeWorkManifestations.id, sources.manifestationId),
+        );
     } else if (merged.tmdbId) {
       await this.db
         .update(schema.creativeWorkManifestations)
@@ -710,7 +722,9 @@ export class MoviesService {
           externalIdType: "tmdb",
           externalId: merged.tmdbId,
         })
-        .where(eq(schema.creativeWorkManifestations.id, sources.manifestationId));
+        .where(
+          eq(schema.creativeWorkManifestations.id, sources.manifestationId),
+        );
     }
 
     const titleForSlug = updates.title ?? movie.title;
@@ -914,16 +928,28 @@ export class MoviesService {
       .from(schema.representationFiles)
       .innerJoin(
         schema.representations,
-        eq(schema.representationFiles.representationId, schema.representations.id),
+        eq(
+          schema.representationFiles.representationId,
+          schema.representations.id,
+        ),
       )
-      .innerJoin(schema.files, eq(schema.representationFiles.fileId, schema.files.id))
+      .innerJoin(
+        schema.files,
+        eq(schema.representationFiles.fileId, schema.files.id),
+      )
       .innerJoin(
         schema.creativeWorkManifestations,
-        eq(schema.representations.manifestationId, schema.creativeWorkManifestations.id),
+        eq(
+          schema.representations.manifestationId,
+          schema.creativeWorkManifestations.id,
+        ),
       )
       .innerJoin(
         schema.creativeWorkExpressions,
-        eq(schema.creativeWorkManifestations.expressionId, schema.creativeWorkExpressions.id),
+        eq(
+          schema.creativeWorkManifestations.expressionId,
+          schema.creativeWorkExpressions.id,
+        ),
       )
       .where(
         and(
@@ -946,8 +972,7 @@ export class MoviesService {
     sortOrder?: number;
   }) {
     const file = await this.files.getFile(params.fileId);
-    const format =
-      params.format ?? inferFormatFromPath(file.relativePath);
+    const format = params.format ?? inferFormatFromPath(file.relativePath);
 
     if (!VIDEO_EXTENSIONS.has(format)) {
       throw new Error("not_a_movie_format");
@@ -958,12 +983,18 @@ export class MoviesService {
       const rep = existing[0]!;
       const manifestation = rep.manifestationId
         ? await this.db.query.creativeWorkManifestations.findFirst({
-            where: eq(schema.creativeWorkManifestations.id, rep.manifestationId),
+            where: eq(
+              schema.creativeWorkManifestations.id,
+              rep.manifestationId,
+            ),
           })
         : undefined;
       const expression = manifestation
         ? await this.db.query.creativeWorkExpressions.findFirst({
-            where: eq(schema.creativeWorkExpressions.id, manifestation.expressionId),
+            where: eq(
+              schema.creativeWorkExpressions.id,
+              manifestation.expressionId,
+            ),
           })
         : undefined;
       return {
@@ -1127,7 +1158,11 @@ export class MoviesService {
     if (reps.length === 0) return null;
 
     if (userId) {
-      const progress = await this.userState.getProgress(userId, "movie", movieId);
+      const progress = await this.userState.getProgress(
+        userId,
+        "movie",
+        movieId,
+      );
       if (
         progress?.representationId &&
         reps.some((r) => r.id === progress.representationId)
@@ -1202,7 +1237,9 @@ export class MoviesService {
     };
   }
 
-  private async getCreditsForMovie(movieId: string): Promise<MovieCreditPublic[]> {
+  private async getCreditsForMovie(
+    movieId: string,
+  ): Promise<MovieCreditPublic[]> {
     const rows = await this.db
       .select({
         id: schema.movieCredits.id,
@@ -1240,7 +1277,10 @@ export class MoviesService {
       .from(schema.movieCollectionItems)
       .innerJoin(
         schema.movieCollections,
-        eq(schema.movieCollectionItems.collectionId, schema.movieCollections.id),
+        eq(
+          schema.movieCollectionItems.collectionId,
+          schema.movieCollections.id,
+        ),
       )
       .where(eq(schema.movieCollectionItems.movieId, movieId))
       .orderBy(asc(schema.movieCollectionItems.sortOrder));
@@ -1293,9 +1333,7 @@ export class MoviesService {
     return hasDuration ? total : null;
   }
 
-  private async getFileDurationSeconds(
-    fileId: string,
-  ): Promise<number | null> {
+  private async getFileDurationSeconds(fileId: string): Promise<number | null> {
     const technical = await this.db.query.fileTechnicalMetadata.findFirst({
       where: eq(schema.fileTechnicalMetadata.fileId, fileId),
     });

@@ -1,6 +1,11 @@
 import type { CanonicalFieldId } from "../../../shared/metadata-fields.js";
 import type { MetadataMatchingRules } from "../../../shared/metadata-settings.js";
 import {
+  EDITION_METADATA_FIELDS,
+  editionIsbn,
+} from "../../../shared/metadata-field-scope.js";
+import { resolveLanguage } from "../../../shared/metadata-formatting.js";
+import {
   getBookCanonicalFieldSpec,
   getBookCanonicalFieldSpecs,
 } from "../../../shared/book-metadata-field-kinds.js";
@@ -11,7 +16,8 @@ export interface MergeInput {
   overriddenFields: Set<string>;
   matchingRules: MetadataMatchingRules;
   existingValues?: Partial<Record<CanonicalFieldId, unknown>>;
-  subjectIdentifiers?: { isbn10?: string; isbn13?: string };
+  subjectIdentifiers?: { isbn10?: string; isbn13?: string; asin?: string };
+  subjectEdition?: { language?: string; physicalFormat?: string };
 }
 
 export interface MergeResult {
@@ -105,6 +111,125 @@ export function metadataComparisonKey(value: unknown, field?: string): string {
 }
 
 export function mergeMetadataFields(input: MergeInput): MergeResult {
+  const ids = (payload: Record<string, unknown>) => {
+    const identity = payload.$identity as
+      { isbn13?: string; isbn10?: string; asin?: string } | undefined;
+    const values = identity ?? payload;
+    const isbn = [
+      ...new Set(
+        [editionIsbn(values.isbn13), editionIsbn(values.isbn10)].filter(
+          (id): id is string => !!id,
+        ),
+      ),
+    ];
+    return isbn.length
+      ? isbn
+      : typeof values.asin === "string"
+        ? [`asin:${values.asin.trim().toUpperCase()}`]
+        : [];
+  };
+  const orderedSources = [...new Set([...input.fieldPolicies.values()].flat())];
+  const isLocal = (source: string) =>
+    source.startsWith("embedded.") || source.startsWith("media.process");
+  const explicitIds = ids(input.subjectIdentifiers ?? {});
+  const subjectIds = explicitIds.length
+    ? explicitIds
+    : ids(input.existingValues ?? {});
+  const localPayload = orderedSources
+    .filter(isLocal)
+    .map((source) => input.sourcePayloads.get(source))
+    .find(Boolean);
+  const localAnchor = orderedSources
+    .filter(isLocal)
+    .map((source) => input.sourcePayloads.get(source))
+    .find((payload) => payload && ids(payload).length === 1);
+  const anchor =
+    localAnchor ??
+    orderedSources
+      .map((source) => input.sourcePayloads.get(source))
+      .find((payload) => payload && ids(payload).length === 1);
+  const anchorIds = subjectIds.length ? subjectIds : anchor ? ids(anchor) : [];
+  const constraints = input.subjectEdition ?? localPayload ?? anchor ?? {};
+  const editionKey = (payload: Record<string, unknown>) => {
+    const identity = payload.$identity as { editionId?: string } | undefined;
+    const provider = payload.$provider as { upstreamId?: string } | undefined;
+    return identity?.editionId && provider?.upstreamId
+      ? `${provider.upstreamId}:${identity.editionId}`
+      : undefined;
+  };
+  const selectedEditionKey = orderedSources
+    .map((source) => input.sourcePayloads.get(source))
+    .filter((payload): payload is Record<string, unknown> => !!payload)
+    .map(editionKey)
+    .find(Boolean);
+  const cohorts = new Set(
+    orderedSources
+      .filter((source) => !isLocal(source))
+      .map((source) => input.sourcePayloads.get(source))
+      .filter((payload): payload is Record<string, unknown> => !!payload)
+      .flatMap((payload) =>
+        ids(payload).length
+          ? ids(payload)
+          : editionKey(payload)
+            ? [editionKey(payload)!]
+            : [],
+      ),
+  );
+  const ambiguous =
+    !subjectIds.length && !localAnchor && (cohorts.size > 1 || !!localPayload);
+  const invalidTarget =
+    !!input.subjectIdentifiers &&
+    Object.values(input.subjectIdentifiers).some(
+      (value) => typeof value === "string" && value.trim(),
+    ) &&
+    !explicitIds.length;
+  const editionCompatible = (
+    source: string,
+    payload: Record<string, unknown>,
+  ) => {
+    const candidateIds = ids(payload);
+    if (candidateIds.length > 1) return false; // Internally inconsistent ISBN-10/13 evidence.
+    const local = isLocal(source);
+    if (!local && (ambiguous || invalidTarget)) return false;
+    if (anchorIds.length) {
+      if (
+        candidateIds.length
+          ? !candidateIds.some((id) => anchorIds.includes(id))
+          : !local
+      )
+        return false;
+    } else if (
+      !local &&
+      (!selectedEditionKey || editionKey(payload) !== selectedEditionKey)
+    )
+      return false;
+    const constraintKey = (value: unknown, field: string) => {
+      if (typeof value !== "string") return metadataComparisonKey(value, field);
+      if (field === "language")
+        return metadataComparisonKey(resolveLanguage(value, "locale"));
+      const normalized = value.toLowerCase().replace(/[^a-z0-9]/g, "");
+      return [
+        "epub",
+        "pdf",
+        "mobi",
+        "azw",
+        "azw3",
+        "fb2",
+        "ebook",
+        "digital",
+        "electronic",
+      ].includes(normalized)
+        ? "ebook"
+        : normalized;
+    };
+    return !["language", "physicalFormat"].some(
+      (field) =>
+        constraints[field as keyof typeof constraints] &&
+        payload[field] &&
+        constraintKey(constraints[field as keyof typeof constraints], field) !==
+          constraintKey(payload[field], field),
+    );
+  };
   const values: MergeResult["values"] = {};
   const provenance: MergeResult["provenance"] = {};
   const evidence: MergeResult["evidence"] = {};
@@ -126,29 +251,20 @@ export function mergeMetadataFields(input: MergeInput): MergeResult {
     for (const source of sourceOrder) {
       const payload = input.sourcePayloads.get(source);
       if (!payload) continue;
-      if (
-        input.matchingRules.preferExactEditionMatch &&
-        [
-          "isbn10",
-          "isbn13",
-          "pageCount",
-          "publisher",
-          "publicationDate",
-          "edition",
-          "physicalFormat",
-          "language",
-        ].includes(fieldId) &&
-        Object.entries(input.subjectIdentifiers ?? {}).some(
-          ([field, expected]) =>
-            expected &&
-            payload[field] &&
-            metadataComparisonKey(expected, field) !==
-              metadataComparisonKey(payload[field], field),
-        )
-      )
-        continue;
+      const scopes = (
+        payload.$identity as
+          { fieldScopes?: Record<string, string> } | undefined
+      )?.fieldScopes;
+      // Only artwork may explicitly be Work-level despite its edition default.
+      const editionField =
+        (EDITION_METADATA_FIELDS.has(fieldId) &&
+          !(fieldId === "cover" && scopes?.cover === "work")) ||
+        scopes?.[fieldId] === "edition";
+      if (editionField && !editionCompatible(source, payload)) continue;
       const value = extractFieldValue(payload, fieldId);
       if (isEmptyValue(value)) continue; // An absent field never votes against another value.
+      if ((fieldId === "isbn10" || fieldId === "isbn13") && !editionIsbn(value))
+        continue;
       const info = payload.$provider as { upstreamId?: string } | undefined;
       const upstream = info?.upstreamId ?? source;
       if (seen.has(upstream)) continue;

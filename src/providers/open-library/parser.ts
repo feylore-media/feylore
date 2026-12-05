@@ -22,6 +22,38 @@ export function parseOpenLibraryRecords(
     ...mapCanonicalFields(records),
     ...mapProviderFields(records),
   };
+  payload.$identity = JSON.parse(
+    JSON.stringify({
+      workId: records.work?.key,
+      editionId: records.edition?.key ?? records.searchEdition?.key,
+      isbn10:
+        records.edition?.isbn_10?.[0] ??
+        records.searchEdition?.isbn?.find(
+          (isbn) => isbn.replace(/[-\s]/g, "").length === 10,
+        ),
+      isbn13:
+        records.edition?.isbn_13?.[0] ??
+        records.searchEdition?.isbn?.find(
+          (isbn) => isbn.replace(/[-\s]/g, "").length === 13,
+        ),
+      fieldScopes: {
+        title:
+          records.work?.title || records.searchDoc?.key?.startsWith("/works/")
+            ? "work"
+            : "edition",
+        cover:
+          records.edition?.covers?.length || records.searchEdition?.cover_i
+            ? "edition"
+            : "work",
+      },
+    }),
+  );
+  if (records.work?.title) payload.title = records.work.title.trim();
+  else if (
+    records.searchDoc?.key?.startsWith("/works/") &&
+    records.searchDoc.title
+  )
+    payload.title = records.searchDoc.title.trim();
 
   if (Object.keys(payload).length === 0) return null;
 

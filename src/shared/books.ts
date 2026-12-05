@@ -19,6 +19,7 @@ export { readingProgressUpdateSchema as progressUpdateSchema } from "./reading-p
 
 export const BOOK_IMPORT_FILE_LIMIT = 10;
 export const bulkBookMetadataFetchSchema = z.object({
+  refreshCache: z.boolean().optional(),
   bookRefs: z.array(z.string().min(1).max(250)).min(1).max(100),
 });
 

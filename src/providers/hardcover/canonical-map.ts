@@ -58,27 +58,6 @@ function pickSeries(book: HardcoverBook): {
   };
 }
 
-function pickPageCount(
-  book: HardcoverBook,
-  edition?: HardcoverEdition,
-): number | undefined {
-  if (
-    typeof edition?.pages === "number" &&
-    Number.isFinite(edition.pages) &&
-    edition.pages > 0
-  ) {
-    return edition.pages;
-  }
-  if (
-    typeof book.pages === "number" &&
-    Number.isFinite(book.pages) &&
-    book.pages > 0
-  ) {
-    return book.pages;
-  }
-  return undefined;
-}
-
 export function mapCanonicalFields(
   input: HardcoverCanonicalInput,
 ): Record<string, unknown> {
@@ -94,8 +73,10 @@ export function mapCanonicalFields(
   const description = book.description?.trim();
   if (description) payload.description = description;
 
-  const publicationDate = book.release_date?.trim();
+  const publicationDate = selectedEdition?.release_date?.trim();
   if (publicationDate) payload.publicationDate = publicationDate;
+  if (book.release_date?.trim())
+    payload.originalPublicationDate = book.release_date.trim();
 
   const authors = pickAuthors(book);
   if (authors) payload.authors = authors;
@@ -110,8 +91,9 @@ export function mapCanonicalFields(
   const coverUrl = getImageUrl(book.cached_image);
   if (coverUrl) payload.cover = { url: coverUrl };
 
-  const pageCount = pickPageCount(book, selectedEdition);
-  if (pageCount !== undefined) payload.pageCount = pageCount;
+  const pageCount = selectedEdition?.pages;
+  if (typeof pageCount === "number" && pageCount > 0)
+    payload.pageCount = pageCount;
 
   if (selectedEdition) {
     if (selectedEdition.isbn_13) {

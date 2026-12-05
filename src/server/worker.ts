@@ -9,6 +9,7 @@ import { startClubScheduleSweep } from "./modules/clubs/worker-sweep.js";
 import { startChallengeSweep } from "./modules/challenges/worker-sweep.js";
 import { applyStartupMigrations } from "./db/startup-migrations.js";
 import { createServer } from "node:http";
+import { JOB_TYPES } from "./modules/jobs/types.js";
 
 async function main() {
   const config = loadConfig();
@@ -54,6 +55,19 @@ async function main() {
   );
 
   await ctx.ingest.startWorkerSideEffects();
+  const enqueueCacheCleanup = () =>
+    ctx.jobs
+      .enqueue(
+        JOB_TYPES.METADATA_CACHE_CLEANUP,
+        {},
+        { singletonKey: "metadata-cache-cleanup", priority: "bulk" },
+      )
+      .catch(() => console.error("Metadata cache cleanup dispatch failed"));
+  await enqueueCacheCleanup();
+  const cacheCleanup = setInterval(() => {
+    void enqueueCacheCleanup();
+  }, 3_600_000);
+  cacheCleanup.unref();
 
   const stopPodcastSweep = startPodcastFeedSweep(ctx.podcasts);
   const stopClubScheduleSweep = startClubScheduleSweep(
@@ -82,6 +96,7 @@ async function main() {
   console.log("Feylore worker started");
 
   const shutdown = async () => {
+    clearInterval(cacheCleanup);
     await new Promise<void>((resolve, reject) =>
       health.close((error) => (error ? reject(error) : resolve())),
     );

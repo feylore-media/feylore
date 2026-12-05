@@ -722,6 +722,100 @@ export const metadataRecords = pgTable("metadata_records", {
     .defaultNow(),
 });
 
+export const metadataProviderCache = pgTable(
+  "metadata_provider_cache",
+  {
+    cacheKey: text("cache_key").primaryKey(),
+    providerKey: text("provider_key").notNull(),
+    upstreamId: text("upstream_id").notNull(),
+    state: text("state").notNull(),
+    candidate: jsonb("candidate").$type<Record<string, unknown> | null>(),
+    bytes: integer("bytes").notNull().default(0),
+    claimId: uuid("claim_id"),
+    leaseUntil: timestamp("lease_until", { withTimezone: true }),
+    retrievedAt: timestamp("retrieved_at", { withTimezone: true }),
+    expiresAt: timestamp("expires_at", { withTimezone: true }),
+    retryAt: timestamp("retry_at", { withTimezone: true }),
+    updatedAt: timestamp("updated_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+  },
+  (t) => [
+    index("metadata_provider_cache_retention_idx").on(
+      t.upstreamId,
+      t.updatedAt,
+    ),
+    index("metadata_provider_cache_expiry_idx").on(t.expiresAt),
+    check(
+      "metadata_provider_cache_state_check",
+      sql`${t.state} IN ('pending','positive','negative','failed')`,
+    ),
+    check("metadata_provider_cache_bytes_check", sql`${t.bytes}>=0`),
+    check(
+      "metadata_provider_cache_claim_check",
+      sql`(${t.state}='pending')=(${t.claimId} IS NOT NULL AND ${t.leaseUntil} IS NOT NULL)`,
+    ),
+  ],
+);
+export const metadataProviderControl = pgTable(
+  "metadata_provider_control",
+  {
+    upstreamId: text("upstream_id").primaryKey(),
+    windowStartedAt: timestamp("window_started_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+    dayStartedAt: timestamp("day_started_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+    windowRequests: integer("window_requests").notNull().default(0),
+    dayRequests: integer("day_requests").notNull().default(0),
+    failures: integer("failures").notNull().default(0),
+    nextRequestAt: timestamp("next_request_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+    retryAt: timestamp("retry_at", { withTimezone: true }),
+    circuitUntil: timestamp("circuit_until", { withTimezone: true }),
+  },
+  (t) => [
+    check(
+      "metadata_provider_control_counts_check",
+      sql`${t.windowRequests}>=0 AND ${t.dayRequests}>=0 AND ${t.failures}>=0`,
+    ),
+  ],
+);
+export const metadataProviderRequests = pgTable(
+  "metadata_provider_requests",
+  {
+    id: uuid("id").primaryKey(),
+    upstreamId: text("upstream_id")
+      .notNull()
+      .references(() => metadataProviderControl.upstreamId),
+    priority: text("priority").notNull(),
+    state: text("state").notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+    leaseUntil: timestamp("lease_until", { withTimezone: true }).notNull(),
+  },
+  (t) => [
+    index("metadata_provider_requests_admission_idx").on(
+      t.upstreamId,
+      t.state,
+      t.priority,
+      t.createdAt,
+    ),
+    index("metadata_provider_requests_lease_idx").on(t.leaseUntil),
+    check(
+      "metadata_provider_requests_state_check",
+      sql`${t.state} IN ('waiting','active')`,
+    ),
+    check(
+      "metadata_provider_requests_priority_check",
+      sql`${t.priority} IN ('interactive','bulk')`,
+    ),
+  ],
+);
+
 export const metadataPolicies = pgTable(
   "metadata_policies",
   {

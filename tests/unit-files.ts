@@ -31,6 +31,8 @@ export const unitTestFiles = [
   "tests/metadata-field-display.test.ts",
   "tests/metadata-merge.test.ts",
   "tests/metadata-plugin-contract.test.ts",
+  "tests/metadata-edition-safety.test.ts",
+  "tests/metadata-provider-policy.test.ts",
   "tests/metadata-module-resolution.test.ts",
   "tests/providers/hardcover.test.ts",
   "tests/providers/open-library.test.ts",

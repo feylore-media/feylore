@@ -33,15 +33,17 @@ export async function fetchWikidataEntities(
 ): Promise<Record<string, WikidataEntity>> {
   const unique = [...new Set(ids.map((id) => id.trim()).filter(Boolean))];
   if (unique.length === 0) return {};
-  try {
-    const data = await outboundFetchJson<WikidataEntityResponse>(
-      wikidataEntityUrl(unique),
-      fetchOptions,
-    );
-    return data.entities ?? {};
-  } catch {
-    return {};
-  }
+  const data = await outboundFetchJson<WikidataEntityResponse>(
+    wikidataEntityUrl(unique),
+    fetchOptions,
+  );
+  if (
+    !data.entities ||
+    typeof data.entities !== "object" ||
+    Array.isArray(data.entities)
+  )
+    throw new SyntaxError("Invalid Wikidata entity response");
+  return data.entities;
 }
 
 export async function searchWikidataItems(
@@ -57,13 +59,11 @@ export async function searchWikidataItems(
     limit: String(limit),
     format: "json",
   });
-  try {
-    const data = await outboundFetchJson<WikidataSearchResponse>(
-      `${API_BASE}?${params.toString()}`,
-      fetchOptions,
-    );
-    return data.search ?? [];
-  } catch {
-    return [];
-  }
+  const data = await outboundFetchJson<WikidataSearchResponse>(
+    `${API_BASE}?${params.toString()}`,
+    fetchOptions,
+  );
+  if (!Array.isArray(data.search))
+    throw new SyntaxError("Invalid Wikidata search response");
+  return data.search;
 }

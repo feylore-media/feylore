@@ -178,7 +178,7 @@ Database enrichment, remote lookup and physical writeback are separate policies.
 
 ## 10. Persistent provider cache
 
-Maintain an instance-wide persistent cache of provider responses, separate from canonical metadata and dataset indexes. Reuse across imports, scheduled refreshes, manual requests and modules where subject identity and authorization scope permit. A provider response should not be fetched again merely because a new file or user requested it.
+Maintain an instance-wide persistent cache of normalized provider candidates before reconciliation, separate from canonical metadata and dataset indexes. Reuse across imports, scheduled refreshes, manual requests and modules where subject identity and authorization scope permit. A provider response should not be fetched again merely because a new file or user requested it.
 
 Keys include provider/upstream identity, operation, entity type, stable identifier or normalized query, relevant locale and parameters, and any credential/access scope affecting the result. Version incompatible cache formats. Do not share private or account-specific responses across unauthorized users. Do not use a file hash as the sole metadata cache key.
 
@@ -189,7 +189,7 @@ Keys include provider/upstream identity, operation, entity type, stable identifi
 | Transient failure | Short backoff record; never treat as a permanent no-match |
 | Administrative failure | Suspend affected provider/credential scope until corrected |
 
-Retention is provider-aware and bounded by storage limits and provider terms. Illustrative starting values are 90 days for positive and 7 days for negative responses, not fixed requirements. Failure backoff is separate from response freshness. Allow authorized cache refresh/bypass but never bypass rate limits. Coalesce concurrent identical requests across workers; recover abandoned in-flight claims. Cache raw evidence before reconciliation so alias changes or strategy changes need not trigger fresh calls. Preserve essential provenance independently of cache eviction.
+Retention is provider-aware and bounded by storage limits and provider terms. Implemented defaults are seven days for positive and one hour for negative candidates; provider policy can override these within validated bounds. Failure backoff is separate from response freshness. Allow authorized cache refresh/bypass but never bypass rate limits. Coalesce concurrent identical requests across workers; recover abandoned in-flight claims. Cache normalized provider candidates with retrieval and implementation provenance before reconciliation so alias changes or strategy changes need not trigger fresh calls. Do not persist credentials or cache final reconciled values. See [the implementation guide](METADATA-PROVIDERS.md) for controls, acceptance evidence and limits. Preserve essential provenance independently of cache eviction.
 
 Local lookup precedes cached and remote lookup within a provider where suitable. If local evidence is insufficient or stale, consult cache and then remote only when policy permits. Select one compatible contribution per upstream. An incomplete local dataset is not proof that a remote record does not exist. Cache keys and negative entries must distinguish dataset versions and lookup coverage where relevant.
 

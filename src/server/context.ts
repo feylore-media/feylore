@@ -17,6 +17,7 @@ import { StorageService } from "./modules/storage/adapter.js";
 import { FileService, FileReferenceRegistry } from "./modules/files/service.js";
 import { MetadataProviderRegistry } from "./modules/metadata/registry.js";
 import { MetadataService } from "./modules/metadata/service.js";
+import { MetadataProviderInfrastructure } from "./modules/metadata/provider-infrastructure.js";
 import { MetadataPolicyService } from "./modules/metadata/policy.js";
 import { MetadataProvenanceService } from "./modules/metadata/provenance.js";
 import { MetadataCanonicalService } from "./modules/metadata/canonical.js";
@@ -234,9 +235,12 @@ export function createContext(config: AppConfig, db: Database): AppContext {
   const fileRegistry = new FileReferenceRegistry();
   const files = new FileService(db, storage, fileRegistry);
   const ingestionCapabilities = createBundledCapabilities();
-  const metadataRegistry = new MetadataProviderRegistry(ingestionCapabilities);
-  bootstrapMetadataProviders(metadataRegistry);
   const encryptionSecret = getConfigEncryptionSecret(config.SESSION_SECRET);
+  const metadataRegistry = new MetadataProviderRegistry(
+    ingestionCapabilities,
+    new MetadataProviderInfrastructure(db, encryptionSecret),
+  );
+  bootstrapMetadataProviders(metadataRegistry);
   const metadata = new MetadataService(db, metadataRegistry, encryptionSecret);
   const metadataPolicy = new MetadataPolicyService(db, metadataRegistry);
   const customFields = new CustomFieldService(db);

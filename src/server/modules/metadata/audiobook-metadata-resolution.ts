@@ -138,6 +138,7 @@ export async function runAudiobookMetadataResolution(
   if (tagData?.title) hints.title = tagData.title;
   if (tagData?.authors?.[0]) hints.author = tagData.authors[0];
   if (asin) hints.asin = asin;
+  Object.assign(hints, await metadata.getEditionIdentifiers(manifestationId));
 
   let providerResults: Awaited<ReturnType<MetadataService["refreshMetadata"]>> =
     [];
@@ -180,6 +181,9 @@ export async function runAudiobookMetadataResolution(
 
   const { values } = await metadata.reconcileFields(
     {
+      subjectIdentifiers: {
+        asin: typeof hints.asin === "string" ? hints.asin : undefined,
+      },
       fieldPolicies,
       sourcePayloads,
       overriddenFields,

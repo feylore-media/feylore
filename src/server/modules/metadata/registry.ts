@@ -14,9 +14,30 @@ import { CapabilityRegistry } from "../ingest/capability-registry.js";
 import { metadataRequestScope, OutboundFetchError } from "./outbound-fetch.js";
 import { executionScope } from "../../db/execution-fence.js";
 import { MEDIA_MODULE_IDS } from "../../../shared/media-modules.js";
+import { CANONICAL_FIELD_IDS } from "../../../shared/metadata-fields.js";
+import {
+  MetadataProviderInfrastructure,
+  ProviderUnavailableError,
+} from "./provider-infrastructure.js";
+import { metadataProviderPolicyPatchSchema } from "../../../shared/metadata-provider-policy.js";
 
 const payloadSchema = z
   .object({
+    $identity: z
+      .object({
+        workId: z.string().optional(),
+        editionId: z.string().optional(),
+        isbn10: z.string().optional(),
+        isbn13: z.string().optional(),
+        asin: z.string().optional(),
+        fieldScopes: z
+          .partialRecord(
+            z.enum(CANONICAL_FIELD_IDS),
+            z.enum(["work", "edition"]),
+          )
+          .optional(),
+      })
+      .optional(),
     title: z.string().nullish(),
     subtitle: z.string().nullish(),
     description: z.string().nullish(),
@@ -58,10 +79,21 @@ function configurationFor(provider: MetadataProvider) {
 
 export class MetadataProviderRegistry {
   private providers = new Map<string, MetadataProviderRegistration>();
-  constructor(readonly capabilities = new CapabilityRegistry()) {}
+  constructor(
+    readonly capabilities = new CapabilityRegistry(),
+    readonly infrastructure?: MetadataProviderInfrastructure,
+  ) {}
 
   register(registration: MetadataProviderRegistration) {
     const provider = registration.provider;
+    metadataProviderPolicyPatchSchema.parse(provider.infrastructure ?? {});
+    z.enum(["configuration", "user"]).optional().parse(provider.cacheScope);
+    z.object({
+      minIntervalMs: z.number().int().min(0).max(60_000).optional(),
+      maxConcurrency: z.number().int().min(1).max(16).optional(),
+    })
+      .optional()
+      .parse(provider.requirements);
     z.object({
       version: z.string().regex(/^\d+\.\d+\.\d+$/),
       upstreamId: z.string().regex(/^[a-z][a-z0-9.-]+$/),
@@ -133,6 +165,7 @@ export class MetadataProviderRegistry {
       });
     }
     this.providers.set(registration.key, registration);
+    this.infrastructure?.declare(provider);
   }
 
   private capabilityId(key: string, operation = "metadata-lookup") {
@@ -215,7 +248,10 @@ export class MetadataProviderRegistry {
       }
       const configuration = configurationFor(provider);
       const config = configuration.safeParse(configs.get(key) ?? {});
-      if (!config.success) {
+      if (
+        !config.success ||
+        (provider.cacheScope === "user" && !context.userId)
+      ) {
         outcomes.push({
           providerKey: key,
           outcome: "failed",
@@ -224,35 +260,61 @@ export class MetadataProviderRegistry {
         continue;
       }
       try {
-        const results = await this.capabilities.execute(
-          {
-            module: context.mediaModule ?? provider.descriptor.mediaModules[0]!,
-            format: "metadata",
-            operation,
-            before: [],
-            primary: capabilityId,
-            after: [],
-            configuration: { [capabilityId]: config.data },
-          },
-          context,
-          signal,
-        );
-        const result = resultSchema.parse(results.at(-1)?.value);
-        if (result)
-          result.payload.$provider = {
-            key,
-            upstreamId: provider.plugin.upstreamId,
-            version: provider.plugin.version,
-            contractVersion: METADATA_PROVIDER_CONTRACT,
-            externalId: result.externalId ?? null,
-            retrievedAt: new Date().toISOString(),
-          };
+        const invoke = async (invocationSignal: AbortSignal) => {
+          const results = await this.capabilities.execute(
+            {
+              module:
+                context.mediaModule ?? provider.descriptor.mediaModules[0]!,
+              format: "metadata",
+              operation,
+              before: [],
+              primary: capabilityId,
+              after: [],
+              configuration: { [capabilityId]: config.data },
+            },
+            context,
+            invocationSignal,
+          );
+          const result = resultSchema.parse(results.at(-1)?.value);
+          if (result)
+            result.payload.$provider = {
+              key,
+              upstreamId: provider.plugin.upstreamId,
+              version: provider.plugin.version,
+              contractVersion: METADATA_PROVIDER_CONTRACT,
+              externalId: result.externalId ?? null,
+              retrievedAt: new Date().toISOString(),
+            };
+          return result;
+        };
+        const candidate = this.infrastructure
+          ? await this.infrastructure.lookup(
+              provider,
+              { ...context, signal },
+              config.data,
+              invoke,
+            )
+          : await invoke(signal);
+        const result = resultSchema.parse(candidate);
         outcomes.push({
           providerKey: key,
           outcome: result ? "completed" : "no-match",
           ...(result ? { result } : {}),
         });
       } catch (error) {
+        if (error instanceof ProviderUnavailableError) {
+          outcomes.push({
+            providerKey: key,
+            outcome: "unavailable",
+            error: {
+              code: "unavailable",
+              reason: error.reason,
+              retryable: true,
+              retryAt: error.retryAt?.toISOString(),
+            },
+          });
+          continue;
+        }
         const malformed =
           error instanceof z.ZodError ||
           error instanceof SyntaxError ||

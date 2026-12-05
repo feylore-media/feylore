@@ -4,6 +4,7 @@ import type { MetadataSourceCategory } from "../metadata-source-category.js";
 import type { MetadataMatchingRules } from "../metadata-settings.js";
 import type { EditionFormatPreference } from "../metadata-edition-preference.js";
 import type { z } from "zod";
+import type { MetadataProviderPolicy } from "../metadata-provider-policy.js";
 
 export const METADATA_PROVIDER_CONTRACT =
   "feylore.metadata.provider.v1" as const;
@@ -50,6 +51,8 @@ export interface MetadataSourceDescriptor {
 }
 
 export interface MetadataFetchContext {
+  cacheMode?: "use" | "refresh";
+  priority?: "interactive" | "bulk";
   operation?:
     | "metadata-lookup"
     | "metadata-artwork"
@@ -69,7 +72,16 @@ export interface MetadataFetchContext {
 
 export interface MetadataProviderResult {
   externalId?: string;
-  payload: Record<string, unknown>;
+  payload: Record<string, unknown> & { $identity?: MetadataCandidateIdentity };
+}
+
+export interface MetadataCandidateIdentity {
+  workId?: string;
+  editionId?: string;
+  isbn10?: string;
+  isbn13?: string;
+  asin?: string;
+  fieldScopes?: Partial<Record<CanonicalFieldId, "work" | "edition">>;
 }
 
 export interface ConnectionTestResult {
@@ -78,6 +90,10 @@ export interface ConnectionTestResult {
 }
 
 export interface MetadataProvider {
+  readonly infrastructure?: Partial<MetadataProviderPolicy>;
+  readonly requirements?: { minIntervalMs?: number; maxConcurrency?: number };
+  readonly cacheScope?: "configuration" | "user";
+  cacheKey?(context: MetadataFetchContext): Record<string, unknown>;
   /** Bundled plugin identity is key; mirrors must declare their common upstream. */
   readonly plugin: {
     version: string;
@@ -124,8 +140,10 @@ export type MetadataLookupOutcome = {
   outcome: "completed" | "no-match" | "unavailable" | "cancelled" | "failed";
   result?: MetadataProviderResult;
   error?: {
-    code: "configuration" | "invalid-response" | "request";
+    code: "configuration" | "invalid-response" | "request" | "unavailable";
     retryable: boolean;
+    reason?: string;
+    retryAt?: string;
   };
 };
 

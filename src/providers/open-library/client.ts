@@ -67,10 +67,17 @@ async function fetchEditionByIsbn(
   isbn: string,
 ): Promise<OpenLibraryEdition | null> {
   try {
-    return await outboundFetchJson<OpenLibraryEdition>(
+    const edition = await outboundFetchJson<OpenLibraryEdition>(
       `${API_BASE}/isbn/${encodeURIComponent(isbn)}.json`,
       fetchOptions,
     );
+    if (
+      !edition ||
+      typeof edition.key !== "string" ||
+      typeof edition.title !== "string"
+    )
+      throw new SyntaxError("Invalid Open Library edition response");
+    return edition;
   } catch (error) {
     if (!(error instanceof OutboundFetchError && error.status === 404))
       throw error;
@@ -86,7 +93,9 @@ async function fetchEditionByKey(
       olPath(key),
       fetchOptions,
     );
-  } catch {
+  } catch (error) {
+    if (!(error instanceof OutboundFetchError && error.status === 404))
+      throw error;
     return null;
   }
 }
@@ -94,7 +103,9 @@ async function fetchEditionByKey(
 async function fetchWork(key: string): Promise<OpenLibraryWork | null> {
   try {
     return await outboundFetchJson<OpenLibraryWork>(olPath(key), fetchOptions);
-  } catch {
+  } catch (error) {
+    if (!(error instanceof OutboundFetchError && error.status === 404))
+      throw error;
     return null;
   }
 }
@@ -122,7 +133,9 @@ async function fetchWorkEditionSummaries(
       publishers: entry.publishers,
       publish_date: entry.publish_date,
     }));
-  } catch {
+  } catch (error) {
+    if (!(error instanceof OutboundFetchError && error.status === 404))
+      throw error;
     return [];
   }
 }
@@ -172,8 +185,10 @@ async function resolveAuthorNames(
         fetchOptions,
       );
       addName(fetched.name);
-    } catch {
-      // omit unresolvable author
+    } catch (error) {
+      if (!(error instanceof OutboundFetchError && error.status === 404))
+        throw error;
+      // omit missing author
     }
   }
 

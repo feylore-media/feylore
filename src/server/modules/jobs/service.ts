@@ -63,17 +63,26 @@ export class JobService {
     connectionString: string,
     registry: TaskRegistry = builtInTasks(),
     historyDays = 30,
-    ingestionWindow=32,
+    ingestionWindow = 32,
   ) {
     this.boss = new PgBoss(connectionString);
-    this.execution = new JobExecution(db.$client, this.boss, registry, historyDays,ingestionWindow);
+    this.execution = new JobExecution(
+      db.$client,
+      this.boss,
+      registry,
+      historyDays,
+      ingestionWindow,
+    );
   }
 
   private async ensureProducerReady() {
-    this.ready ??= this.boss.start().then(() => undefined).catch(error => {
-      this.ready = undefined;
-      throw error;
-    });
+    this.ready ??= this.boss
+      .start()
+      .then(() => undefined)
+      .catch((error) => {
+        this.ready = undefined;
+        throw error;
+      });
     await this.ready;
   }
 
@@ -91,7 +100,9 @@ export class JobService {
     return this.boss;
   }
 
-  async findActiveMetadataIngestJobForBook(bookId: string): Promise<string | null> {
+  async findActiveMetadataIngestJobForBook(
+    bookId: string,
+  ): Promise<string | null> {
     const rows = await this.db
       .select()
       .from(schema.jobRuns)
@@ -114,7 +125,9 @@ export class JobService {
     return null;
   }
 
-  async findActiveMetadataFetchJobForPerson(personId: string): Promise<string | null> {
+  async findActiveMetadataFetchJobForPerson(
+    personId: string,
+  ): Promise<string | null> {
     const rows = await this.db
       .select()
       .from(schema.jobRuns)
@@ -140,7 +153,12 @@ export class JobService {
   async enqueue(
     type: string,
     payload: Record<string, unknown> = {},
-    options: { singletonKey?: string; operationKey?: string; correlationId?: string; priority?: "interactive" | "bulk" } = {},
+    options: {
+      singletonKey?: string;
+      operationKey?: string;
+      correlationId?: string;
+      priority?: "interactive" | "bulk";
+    } = {},
   ): Promise<string> {
     const definition = this.execution.registry.get(type);
     const input = definition.input.parse(payload);
@@ -148,19 +166,44 @@ export class JobService {
     const taskKey = deriveTaskKey(type, input, id);
     const attempts = await nextAttemptNumber(this.db, type, taskKey);
     const values = {
-      id, type, taskKey, attempts, payload: input, definitionVersion: definition.version,
-      resource: definition.resource, priority: options.priority ?? definition.priority,
-      operationKey: options.operationKey ?? id, singletonKey: options.singletonKey,
-      correlationId: options.correlationId ?? executionScope.getStore()?.correlationId ?? id,
+      id,
+      type,
+      taskKey,
+      attempts,
+      payload: input,
+      definitionVersion: definition.version,
+      resource: definition.resource,
+      priority: options.priority ?? definition.priority,
+      operationKey: options.operationKey ?? id,
+      singletonKey: options.singletonKey,
+      correlationId:
+        options.correlationId ?? executionScope.getStore()?.correlationId ?? id,
     };
     for (;;) {
-      const inserted = await this.db.insert(schema.jobRuns).values(values).onConflictDoNothing().returning({ id: schema.jobRuns.id });
+      const inserted = await this.db
+        .insert(schema.jobRuns)
+        .values(values)
+        .onConflictDoNothing()
+        .returning({ id: schema.jobRuns.id });
       if (inserted.length) return id;
       const existing = await this.db.query.jobRuns.findFirst({
-        where: and(eq(schema.jobRuns.type, type), or(
-          options.operationKey ? eq(schema.jobRuns.operationKey, options.operationKey) : undefined,
-          options.singletonKey ? and(eq(schema.jobRuns.singletonKey, options.singletonKey),
-            or(eq(schema.jobRuns.status, "queued"), eq(schema.jobRuns.status, "running"))) : undefined)),
+        where: and(
+          eq(schema.jobRuns.type, type),
+          or(
+            options.operationKey
+              ? eq(schema.jobRuns.operationKey, options.operationKey)
+              : undefined,
+            options.singletonKey
+              ? and(
+                  eq(schema.jobRuns.singletonKey, options.singletonKey),
+                  or(
+                    eq(schema.jobRuns.status, "queued"),
+                    eq(schema.jobRuns.status, "running"),
+                  ),
+                )
+              : undefined,
+          ),
+        ),
       });
       if (existing) return existing.id;
       // A singleton may settle between the conflicting insert and the lookup.
@@ -223,20 +266,25 @@ export class JobService {
   }
 
   async recentAttempts(id: string) {
-    return this.db.select().from(schema.jobExecutionAttempts)
+    return this.db
+      .select()
+      .from(schema.jobExecutionAttempts)
       .where(eq(schema.jobExecutionAttempts.runId, id))
-      .orderBy(desc(schema.jobExecutionAttempts.startedAt)).limit(50);
+      .orderBy(desc(schema.jobExecutionAttempts.startedAt))
+      .limit(50);
   }
 
-  async listTasks(
-    options?: Parameters<typeof listJobTasks>[1],
-  ) {
+  async listTasks(options?: Parameters<typeof listJobTasks>[1]) {
     return listJobTasks(this.db, options);
   }
 
   async retry(id: string) {
     if ((await this.getJob(id))?.type === JOB_TYPES.INGEST_PROCESS) return null;
-    return retryJob(this.db, (type, payload, opts) => this.enqueue(type, payload, opts), id);
+    return retryJob(
+      this.db,
+      (type, payload, opts) => this.enqueue(type, payload, opts),
+      id,
+    );
   }
 
   async updateStatus(
@@ -250,8 +298,11 @@ export class JobService {
       if (status === "cancelled") execution.outcome = "cancelled";
       // Legacy messages can contain names, URLs or provider data. Only structured
       // outcome codes enter shared execution history.
-      if (extra?.progress !== undefined) await this.db.update(schema.jobRuns)
-        .set({ progress: extra.progress }).where(eq(schema.jobRuns.id, id));
+      if (extra?.progress !== undefined)
+        await this.db
+          .update(schema.jobRuns)
+          .set({ progress: extra.progress })
+          .where(eq(schema.jobRuns.id, id));
       return;
     }
     await this.db
@@ -266,12 +317,21 @@ export class JobService {
           ? new Date()
           : undefined,
       })
-      .where(and(eq(schema.jobRuns.id, id), isNull(schema.jobRuns.executionId),
-        or(eq(schema.jobRuns.status, "queued"), eq(schema.jobRuns.status, "running"))));
+      .where(
+        and(
+          eq(schema.jobRuns.id, id),
+          isNull(schema.jobRuns.executionId),
+          or(
+            eq(schema.jobRuns.status, "queued"),
+            eq(schema.jobRuns.status, "running"),
+          ),
+        ),
+      );
   }
 
   async cancel(id: string) {
-    const result = await this.db.$client.query(`
+    const result = await this.db.$client.query(
+      `
       WITH cancelled AS (UPDATE job_runs SET cancel_requested_at=now(),updated_at=now(),
         status=CASE WHEN status='queued' THEN 'cancelled'::job_status ELSE status END,
         outcome=CASE WHEN status='queued' THEN 'cancelled' ELSE outcome END,
@@ -281,7 +341,15 @@ export class JobService {
         error='cancel_requested',completed_at=now(),updated_at=now() FROM cancelled c
         WHERE c.type='ingest.process' AND c.status='cancelled' AND c.operation_key=i.dispatch_key::text
         AND i.status <> 'completed')
-      SELECT id FROM cancelled`, [id, this.execution.registry.list().filter(def => def.cancellation === "cooperative").map(def => def.key)]);
+      SELECT id FROM cancelled`,
+      [
+        id,
+        this.execution.registry
+          .list()
+          .filter((def) => def.cancellation === "cooperative")
+          .map((def) => def.key),
+      ],
+    );
     if (result.rowCount) cancellationSignals.get(id)?.abort();
     return !!result.rowCount;
   }
@@ -440,243 +508,313 @@ export async function registerJobHandlers(
   epubPublication: EpubPublicationService,
   playback: PlaybackService,
   search: PostgresSearchIndex,
-  ingestPipeline?: { process: (id: string) => Promise<void>; cleanup?: (id: string) => Promise<void> },
+  ingestPipeline?: {
+    process: (id: string) => Promise<void>;
+    cleanup?: (id: string) => Promise<void>;
+  },
   metadataPersistenceSync?: MetadataPersistenceSyncService,
   mail?: MailService,
   appUrl?: string,
   statsRecorder?: StatsFactRecorder,
 ) {
   await jobService.start();
-  await jobService.execution.register(JOB_TYPES.LIBRARY_SCAN, async payload => {
-    await runLibraryScan(
-      jobService,
-      fileService,
-      payload as {
-        storageLocationId: string;
-        feyloreJobId: string;
-      },
-    );
-  });
+  await jobService.execution.register(
+    JOB_TYPES.METADATA_CACHE_CLEANUP,
+    async () => {
+      await metadataRegistry.infrastructure?.cleanup();
+    },
+  );
+  await jobService.execution.register(
+    JOB_TYPES.LIBRARY_SCAN,
+    async (payload) => {
+      await runLibraryScan(
+        jobService,
+        fileService,
+        payload as {
+          storageLocationId: string;
+          feyloreJobId: string;
+        },
+      );
+    },
+  );
 
-  await jobService.execution.register(JOB_TYPES.LIBRARY_ASSOCIATE, async payload => {
-    await runLibraryAssociate(
-      jobService,
-      booksService,
-      audiobooksService,
-      moviesService,
-      musicService,
-      db,
-      payload as {
-        fileIds?: string[];
-        storageLocationId?: string;
-        userId?: string;
-        feyloreJobId: string;
-      },
-    );
-  });
+  await jobService.execution.register(
+    JOB_TYPES.LIBRARY_ASSOCIATE,
+    async (payload) => {
+      await runLibraryAssociate(
+        jobService,
+        booksService,
+        audiobooksService,
+        moviesService,
+        musicService,
+        db,
+        payload as {
+          fileIds?: string[];
+          storageLocationId?: string;
+          userId?: string;
+          feyloreJobId: string;
+        },
+      );
+    },
+  );
 
-  await jobService.execution.register(JOB_TYPES.METADATA_INGEST, async payload => {
-    await runMetadataIngest(
-      jobService,
-      db,
-      fileService,
-      metadataService,
-      metadataPolicy,
-      metadataCanonical,
-      metadataRegistry,
-      booksService,
-      audiobooksService,
-      musicService,
-      moviesService,
-      coverPipeline,
-      payload as {
-        fileId: string;
-        bookId?: string;
-        audiobookId?: string;
-        albumId?: string;
-        trackId?: string;
-        movieId?: string;
-        representationId: string;
-        manifestationId?: string;
-        userId?: string;
-        feyloreJobId: string;
-        mode?: "ingest" | "providers_only";
-      },
-      metadataFormatting,
-    );
-  });
-
-  await jobService.execution.register(JOB_TYPES.PERSON_METADATA_FETCH, async payload => {
-    const data = payload as {
-      personId: string;
-      feyloreJobId: string;
-      userId?: string;
-    };
-    if (!data.personId) return;
-    try {
-      await jobService.updateStatus(data.feyloreJobId, "running");
-      const result = await runPersonMetadataResolution(
+  await jobService.execution.register(
+    JOB_TYPES.METADATA_INGEST,
+    async (payload) => {
+      await runMetadataIngest(
+        jobService,
+        db,
+        fileService,
         metadataService,
         metadataPolicy,
-        peopleService,
-        { personId: data.personId, userId: data.userId },
+        metadataCanonical,
+        metadataRegistry,
+        booksService,
+        audiobooksService,
+        musicService,
+        moviesService,
+        coverPipeline,
+        payload as {
+          fileId: string;
+          bookId?: string;
+          audiobookId?: string;
+          albumId?: string;
+          trackId?: string;
+          movieId?: string;
+          representationId: string;
+          manifestationId?: string;
+          userId?: string;
+          feyloreJobId: string;
+          mode?: "ingest" | "providers_only";
+        },
+        metadataFormatting,
       );
-      await jobService.updateStatus(data.feyloreJobId, "completed", {
-        logExcerpt: result.log.join(", "),
-      });
-    } catch (err) {
-      await jobService.updateStatus(data.feyloreJobId, "failed", {
-        error: err instanceof Error ? err.message : "Unknown error",
-      });
-    }
-  });
+    },
+  );
+
+  await jobService.execution.register(
+    JOB_TYPES.PERSON_METADATA_FETCH,
+    async (payload) => {
+      const data = payload as {
+        personId: string;
+        feyloreJobId: string;
+        userId?: string;
+      };
+      if (!data.personId) return;
+      try {
+        await jobService.updateStatus(data.feyloreJobId, "running");
+        const result = await runPersonMetadataResolution(
+          metadataService,
+          metadataPolicy,
+          peopleService,
+          { personId: data.personId, userId: data.userId },
+        );
+        await jobService.updateStatus(data.feyloreJobId, "completed", {
+          logExcerpt: result.log.join(", "),
+        });
+      } catch (err) {
+        await jobService.updateStatus(data.feyloreJobId, "failed", {
+          error: err instanceof Error ? err.message : "Unknown error",
+        });
+      }
+    },
+  );
 
   if (metadataPersistenceSync) {
-    await jobService.execution.register(JOB_TYPES.METADATA_PERSISTENCE_SYNC, async payload => {
-      const data = payload as { bookId: string; feyloreJobId?: string };
-      if (!data.bookId) return;
-      const feyloreJobId = data.feyloreJobId;
-      if (feyloreJobId) {
-        await jobService.updateStatus(feyloreJobId, "running");
-      }
-      try {
-        const result = await metadataPersistenceSync.syncBook(data.bookId);
+    await jobService.execution.register(
+      JOB_TYPES.METADATA_PERSISTENCE_SYNC,
+      async (payload) => {
+        const data = payload as { bookId: string; feyloreJobId?: string };
+        if (!data.bookId) return;
+        const feyloreJobId = data.feyloreJobId;
         if (feyloreJobId) {
-          await jobService.updateStatus(feyloreJobId, "completed", {
-            logExcerpt: result.log.join(", "),
-            error: result.errors.length > 0 ? result.errors.join("; ") : undefined,
-          });
+          await jobService.updateStatus(feyloreJobId, "running");
         }
-      } catch (err) {
-        if (feyloreJobId) {
-          await jobService.updateStatus(feyloreJobId, "failed", {
-            error: err instanceof Error ? err.message : "Unknown error",
-          });
+        try {
+          const result = await metadataPersistenceSync.syncBook(data.bookId);
+          if (feyloreJobId) {
+            await jobService.updateStatus(feyloreJobId, "completed", {
+              logExcerpt: result.log.join(", "),
+              error:
+                result.errors.length > 0 ? result.errors.join("; ") : undefined,
+            });
+          }
+        } catch (err) {
+          if (feyloreJobId) {
+            await jobService.updateStatus(feyloreJobId, "failed", {
+              error: err instanceof Error ? err.message : "Unknown error",
+            });
+          }
         }
-      }
-    });
-  }
-
-  await jobService.execution.register(JOB_TYPES.DOWNLOAD_PREPARE, async payload => {
-    await runDownloadPrepare(
-      jobService,
-      downloads,
-      fileService,
-      representations,
-      epubPublication,
-      playback,
-      payload as {
-        downloadId: string;
-        fileId: string;
-        userId: string;
-        representationId?: string;
-        feyloreJobId: string;
       },
     );
-  });
+  }
+
+  await jobService.execution.register(
+    JOB_TYPES.DOWNLOAD_PREPARE,
+    async (payload) => {
+      await runDownloadPrepare(
+        jobService,
+        downloads,
+        fileService,
+        representations,
+        epubPublication,
+        playback,
+        payload as {
+          downloadId: string;
+          fileId: string;
+          userId: string;
+          representationId?: string;
+          feyloreJobId: string;
+        },
+      );
+    },
+  );
 
   if (ingestPipeline) {
-    if (ingestPipeline.cleanup) await jobService.execution.register(JOB_TYPES.INGEST_CLEANUP, async payload => {
-      await ingestPipeline.cleanup!(String(payload.ingestItemId));
-    });
-    await jobService.execution.register(JOB_TYPES.INGEST_PROCESS, async payload => {
-      const data = payload as { ingestItemId?: string; feyloreJobId: string };
-      if (data.ingestItemId) {
-        const run = await jobService.getJob(data.feyloreJobId);
-        const input = await db.query.ingestItems.findFirst({ where: eq(schema.ingestItems.id, data.ingestItemId) });
-        if (!input || input.dispatchKey !== run?.operationKey) throw new TaskFailure("blocked");
-        await ingestPipeline.process(data.ingestItemId);
-        const item = await db.query.ingestItems.findFirst({ where: eq(schema.ingestItems.id, data.ingestItemId) });
-        if (item?.terminalState === "failed" || item?.terminalState === "unsupported") throw new TaskFailure("permanent");
-        if (item?.executionState === "waiting" && !item.terminalState) return;
-        if (!item || item.status !== "completed" || item.terminalState === "needs_attention") throw new TaskFailure("blocked");
-      }
-    });
+    if (ingestPipeline.cleanup)
+      await jobService.execution.register(
+        JOB_TYPES.INGEST_CLEANUP,
+        async (payload) => {
+          await ingestPipeline.cleanup!(String(payload.ingestItemId));
+        },
+      );
+    await jobService.execution.register(
+      JOB_TYPES.INGEST_PROCESS,
+      async (payload) => {
+        const data = payload as { ingestItemId?: string; feyloreJobId: string };
+        if (data.ingestItemId) {
+          const run = await jobService.getJob(data.feyloreJobId);
+          const input = await db.query.ingestItems.findFirst({
+            where: eq(schema.ingestItems.id, data.ingestItemId),
+          });
+          if (!input || input.dispatchKey !== run?.operationKey)
+            throw new TaskFailure("blocked");
+          await ingestPipeline.process(data.ingestItemId);
+          const item = await db.query.ingestItems.findFirst({
+            where: eq(schema.ingestItems.id, data.ingestItemId),
+          });
+          if (
+            item?.terminalState === "failed" ||
+            item?.terminalState === "unsupported"
+          )
+            throw new TaskFailure("permanent");
+          if (item?.executionState === "waiting" && !item.terminalState) return;
+          if (
+            !item ||
+            item.status !== "completed" ||
+            item.terminalState === "needs_attention"
+          )
+            throw new TaskFailure("blocked");
+        }
+      },
+    );
   }
 
-  await jobService.execution.register(JOB_TYPES.ARTWORK_FETCH, async payload => {
-    await runArtworkFetch(
-      jobService,
-      coverPipeline,
-      payload as {
-        bookId: string;
-        representationId: string;
-        coverUrl: string;
-        feyloreJobId: string;
-      },
-    );
-  });
+  await jobService.execution.register(
+    JOB_TYPES.ARTWORK_FETCH,
+    async (payload) => {
+      await runArtworkFetch(
+        jobService,
+        coverPipeline,
+        payload as {
+          bookId: string;
+          representationId: string;
+          coverUrl: string;
+          feyloreJobId: string;
+        },
+      );
+    },
+  );
 
-  await jobService.execution.register(JOB_TYPES.SEARCH_INDEX, async payload => {
-    await runSearchIndex(
-      jobService,
-      booksService,
-      audiobooksService,
-      podcastsService,
-      musicService,
-      moviesService,
-      tvService,
-      payload as {
-        entityType?: string;
-        feyloreJobId: string;
-      },
-    );
-  });
+  await jobService.execution.register(
+    JOB_TYPES.SEARCH_INDEX,
+    async (payload) => {
+      await runSearchIndex(
+        jobService,
+        booksService,
+        audiobooksService,
+        podcastsService,
+        musicService,
+        moviesService,
+        tvService,
+        payload as {
+          entityType?: string;
+          feyloreJobId: string;
+        },
+      );
+    },
+  );
 
-  await jobService.execution.register(JOB_TYPES.PODCAST_FEED_SYNC, async payload => {
-    await runPodcastFeedSyncJob(
-      jobService,
-      db,
-      search,
-      coverPipeline,
-      payload as { feedId: string; feyloreJobId: string },
-    );
-  });
+  await jobService.execution.register(
+    JOB_TYPES.PODCAST_FEED_SYNC,
+    async (payload) => {
+      await runPodcastFeedSyncJob(
+        jobService,
+        db,
+        search,
+        coverPipeline,
+        payload as { feedId: string; feyloreJobId: string },
+      );
+    },
+  );
 
-  await jobService.execution.register(JOB_TYPES.PODCAST_ENCLOSURE_FETCH, async payload => {
-    await runPodcastEnclosureFetchJob(
-      jobService,
-      db,
-      fileService,
-      representations,
-      payload as { episodeId: string; feyloreJobId: string },
-    );
-  });
+  await jobService.execution.register(
+    JOB_TYPES.PODCAST_ENCLOSURE_FETCH,
+    async (payload) => {
+      await runPodcastEnclosureFetchJob(
+        jobService,
+        db,
+        fileService,
+        representations,
+        payload as { episodeId: string; feyloreJobId: string },
+      );
+    },
+  );
 
-  await jobService.execution.register(JOB_TYPES.MEDIA_PROCESS, async payload => {
-    await runMediaProcess(
-      jobService,
-      db,
-      payload as {
-        feyloreJobId: string;
-        domain?: string;
-        representationId?: string;
-        fileId?: string;
-      },
-    );
-  });
+  await jobService.execution.register(
+    JOB_TYPES.MEDIA_PROCESS,
+    async (payload) => {
+      await runMediaProcess(
+        jobService,
+        db,
+        payload as {
+          feyloreJobId: string;
+          domain?: string;
+          representationId?: string;
+          fileId?: string;
+        },
+      );
+    },
+  );
 
   if (mail && appUrl) {
-    await jobService.execution.register(JOB_TYPES.NOTIFICATION_EMAIL, async payload => {
-      const data = payload as {
-        notificationId: string;
-        feyloreJobId: string;
-      };
-      if (!data.notificationId) return;
-      // runNotificationEmail records the failure on the job run and
-      // rethrows so pg-boss can schedule a retry.
-      await runNotificationEmail(jobService, db, mail, appUrl, data);
-    });
+    await jobService.execution.register(
+      JOB_TYPES.NOTIFICATION_EMAIL,
+      async (payload) => {
+        const data = payload as {
+          notificationId: string;
+          feyloreJobId: string;
+        };
+        if (!data.notificationId) return;
+        // runNotificationEmail records the failure on the job run and
+        // rethrows so pg-boss can schedule a retry.
+        await runNotificationEmail(jobService, db, mail, appUrl, data);
+      },
+    );
   }
 
   if (statsRecorder) {
-    await jobService.execution.register(JOB_TYPES.STATS_BACKFILL, async payload => {
-      await runStatsBackfillJob(
-        jobService,
-        db,
-        statsRecorder,
-        payload as { userId?: string; feyloreJobId: string },
-      );
-    });
+    await jobService.execution.register(
+      JOB_TYPES.STATS_BACKFILL,
+      async (payload) => {
+        await runStatsBackfillJob(
+          jobService,
+          db,
+          statsRecorder,
+          payload as { userId?: string; feyloreJobId: string },
+        );
+      },
+    );
   }
 }

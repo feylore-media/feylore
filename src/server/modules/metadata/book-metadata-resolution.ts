@@ -42,6 +42,7 @@ function extractRemoteCoverUrl(cover: unknown): string | undefined {
 export type BookMetadataResolutionMode = "ingest" | "providers_only";
 
 export interface BookMetadataResolutionInput {
+  refreshCache?: boolean;
   fileId: string;
   bookId: string;
   representationId: string;
@@ -183,6 +184,7 @@ export async function runBookMetadataResolution(
     if (authorNames[0]) hints.author = authorNames[0];
   }
 
+  Object.assign(hints, await metadata.getEditionIdentifiers(manifestationId));
   const matchingRules = await metadataPolicy.getMatchingRules("books");
 
   let providerResults: Awaited<ReturnType<MetadataService["refreshMetadata"]>> =
@@ -199,6 +201,7 @@ export async function runBookMetadataResolution(
           hints,
           userId,
           matchingRules,
+          cacheMode: input.refreshCache ? "refresh" : "use",
         },
         "books",
       );
@@ -236,7 +239,14 @@ export async function runBookMetadataResolution(
   const { values, provenance } = await metadata.reconcileFields(
     {
       subjectIdentifiers: {
+        isbn10: typeof hints.isbn10 === "string" ? hints.isbn10 : undefined,
         isbn13: typeof hints.isbn13 === "string" ? hints.isbn13 : undefined,
+      },
+      subjectEdition: {
+        language:
+          typeof hints.language === "string" ? hints.language : undefined,
+        physicalFormat:
+          typeof hints.format === "string" ? hints.format : undefined,
       },
       fieldPolicies,
       sourcePayloads,

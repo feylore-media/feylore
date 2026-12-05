@@ -2,6 +2,7 @@ export const JOB_TYPES = {
   LIBRARY_SCAN: "library.scan",
   LIBRARY_ASSOCIATE: "library.associate",
   METADATA_INGEST: "metadata.ingest",
+  METADATA_CACHE_CLEANUP: "metadata.cache.cleanup",
   PERSON_METADATA_FETCH: "metadata.person.fetch",
   METADATA_PERSISTENCE_SYNC: "metadata.persistence.sync",
   INGEST_PROCESS: "ingest.process",

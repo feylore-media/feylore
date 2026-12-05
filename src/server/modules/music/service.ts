@@ -1,21 +1,10 @@
 import { eligibleFormat } from "../../../shared/media-formats.js";
-import {
-  eq,
-  and,
-  inArray,
-  ilike,
-  asc,
-  desc,
-  sql,
-} from "drizzle-orm";
+import { eq, and, inArray, ilike, asc, desc, sql } from "drizzle-orm";
 import type { Database } from "../../db/client.js";
 import * as schema from "../../db/schema.js";
 import { generateId } from "../../security/crypto.js";
 import { NotFoundError, ForbiddenError } from "../../../shared/errors.js";
-import {
-  inferFormatFromPath,
-  titleFromPath,
-} from "../../../shared/subject.js";
+import { inferFormatFromPath, titleFromPath } from "../../../shared/subject.js";
 import { slugifyTitle } from "../../../shared/media-identity.js";
 import type { RepresentationService } from "../representations/service.js";
 import type { LibraryMembershipService } from "../library-membership/service.js";
@@ -92,7 +81,10 @@ export class MusicService {
     genres?: string[];
   }) {
     const id = await generateUniqueAlbumId(this.db);
-    const canonicalSlug = await allocateAlbumCanonicalSlug(this.db, input.title);
+    const canonicalSlug = await allocateAlbumCanonicalSlug(
+      this.db,
+      input.title,
+    );
     const identity = canonicalSlug
       ? { id, slug: canonicalSlug, slugStatus: "canonical" as const }
       : pendingAlbumIdentity(id);
@@ -146,7 +138,10 @@ export class MusicService {
 
     const manifestation =
       await this.db.query.creativeWorkManifestations.findFirst({
-        where: eq(schema.creativeWorkManifestations.expressionId, expression.id),
+        where: eq(
+          schema.creativeWorkManifestations.expressionId,
+          expression.id,
+        ),
       });
     return manifestation?.id ?? null;
   }
@@ -348,11 +343,7 @@ export class MusicService {
     for (const albumId of accessibleIds) {
       const album = await this.getAlbum(albumId);
       albums.push(
-        await this.toListItem(
-          album,
-          userId,
-          membershipMap.get(albumId),
-        ),
+        await this.toListItem(album, userId, membershipMap.get(albumId)),
       );
     }
 
@@ -459,7 +450,10 @@ export class MusicService {
     const file = await this.files.getFile(params.fileId);
     const format = inferFormatFromPath(file.relativePath);
 
-    if (!eligibleFormat(file.relativePath, "music") || !MUSIC_EXTENSIONS.has(format)) {
+    if (
+      !eligibleFormat(file.relativePath, "music") ||
+      !MUSIC_EXTENSIONS.has(format)
+    ) {
       throw new Error("not_a_music_format");
     }
 
@@ -497,11 +491,7 @@ export class MusicService {
     );
 
     const trackId = generateId();
-    const slug = await allocateTrackSlug(
-      this.db,
-      params.albumId,
-      params.title,
-    );
+    const slug = await allocateTrackSlug(this.db, params.albumId, params.title);
 
     await this.db.insert(schema.musicTracks).values({
       id: trackId,
@@ -551,10 +541,12 @@ export class MusicService {
     format?: string;
   }) {
     const file = await this.files.getFile(params.fileId);
-    const format =
-      params.format ?? inferFormatFromPath(file.relativePath);
+    const format = params.format ?? inferFormatFromPath(file.relativePath);
 
-    if (!eligibleFormat(file.relativePath, "music") || !MUSIC_EXTENSIONS.has(format)) {
+    if (
+      !eligibleFormat(file.relativePath, "music") ||
+      !MUSIC_EXTENSIONS.has(format)
+    ) {
       throw new Error("not_a_music_format");
     }
 
@@ -572,8 +564,7 @@ export class MusicService {
         if (tags.album && !albumTitle) albumTitle = tags.album;
         if (!artistNames?.length) {
           artistNames =
-            tags.artists ??
-            (tags.albumArtist ? [tags.albumArtist] : undefined);
+            tags.artists ?? (tags.albumArtist ? [tags.albumArtist] : undefined);
         }
         discNumber ??= tags.discNumber;
         trackNumber ??= tags.trackNumber;
@@ -635,7 +626,10 @@ export class MusicService {
     const file = await this.files.getFile(fileId);
     const format = inferFormatFromPath(file.relativePath);
 
-    if (!eligibleFormat(file.relativePath, "music") || !MUSIC_EXTENSIONS.has(format)) {
+    if (
+      !eligibleFormat(file.relativePath, "music") ||
+      !MUSIC_EXTENSIONS.has(format)
+    ) {
       return { skipped: true as const, reason: "not_a_music_format" };
     }
 
@@ -654,7 +648,8 @@ export class MusicService {
 
     let trackTitle = titleFromPath(fileName);
     let albumTitle: string | undefined;
-    let artistNames = tags.artists ?? (tags.albumArtist ? [tags.albumArtist] : []);
+    let artistNames =
+      tags.artists ?? (tags.albumArtist ? [tags.albumArtist] : []);
 
     if (pathParts.length >= 2) {
       albumTitle = pathParts[pathParts.length - 1];
@@ -694,7 +689,9 @@ export class MusicService {
     });
 
     if (this.jobs) {
-      const manifestationId = await this.getAlbumManifestationId(created.albumId);
+      const manifestationId = await this.getAlbumManifestationId(
+        created.albumId,
+      );
       await this.jobs.enqueue(JOB_TYPES.METADATA_INGEST, {
         fileId,
         albumId: created.albumId,
@@ -739,7 +736,9 @@ export class MusicService {
 
     let candidateAlbumIds: string[] | undefined;
     if (input.artistNames?.length) {
-      const artistId = await this.findOrCreateArtistByName(input.artistNames[0]!);
+      const artistId = await this.findOrCreateArtistByName(
+        input.artistNames[0]!,
+      );
       const rows = await this.db
         .select({ albumId: schema.albumArtists.albumId })
         .from(schema.albumArtists)
@@ -779,9 +778,8 @@ export class MusicService {
   }
 
   async ensureRepresentationAccess(userId: string, representationId: string) {
-    const albumId = await this.findAlbumIdForTrackRepresentation(
-      representationId,
-    );
+    const albumId =
+      await this.findAlbumIdForTrackRepresentation(representationId);
     if (!albumId) throw new ForbiddenError("Representation not accessible");
     await this.ensureUserAccess(userId, albumId);
     return albumId;
@@ -813,9 +811,7 @@ export class MusicService {
     for (const id of albumIds) {
       const album = albumMap.get(id);
       if (album) {
-        items.push(
-          await this.toListItem(album, userId, membershipMap.get(id)),
-        );
+        items.push(await this.toListItem(album, userId, membershipMap.get(id)));
       }
     }
     return items;
@@ -903,7 +899,10 @@ export class MusicService {
     return rows.map((r) => r.id);
   }
 
-  async listAlbumsForUser(userId: string, query: AlbumListQuery = {} as AlbumListQuery) {
+  async listAlbumsForUser(
+    userId: string,
+    query: AlbumListQuery = {} as AlbumListQuery,
+  ) {
     const memberships = await this.libraryMembership.listForUser(
       userId,
       "album",
@@ -1176,6 +1175,14 @@ export class MusicService {
   }
 
   async applyIngestedMetadata(
+    ...args: Parameters<MusicService["applyIngestedMetadataLocked"]>
+  ) {
+    return this.metadata.withSubjectWrite("album", args[0], () =>
+      this.applyIngestedMetadataLocked(...args),
+    );
+  }
+
+  private async applyIngestedMetadataLocked(
     albumId: string,
     sources: {
       merged: Partial<{
@@ -1280,13 +1287,19 @@ export class MusicService {
       .from(schema.representationFiles)
       .innerJoin(
         schema.representations,
-        eq(schema.representationFiles.representationId, schema.representations.id),
+        eq(
+          schema.representationFiles.representationId,
+          schema.representations.id,
+        ),
       )
       .innerJoin(
         schema.musicTracks,
         eq(schema.musicTracks.representationId, schema.representations.id),
       )
-      .innerJoin(schema.files, eq(schema.representationFiles.fileId, schema.files.id))
+      .innerJoin(
+        schema.files,
+        eq(schema.representationFiles.fileId, schema.files.id),
+      )
       .where(eq(schema.files.checksum, checksum))
       .limit(1);
     if (sameChecksum[0]) {
@@ -1503,10 +1516,11 @@ export class MusicService {
       const rep = await this.representations.get(track.representationId);
       if (rep.unavailableAt) continue;
 
-      const fileLinks =
-        (await this.representations.listFilesForRepresentation(
+      const fileLinks = (
+        await this.representations.listFilesForRepresentation(
           track.representationId,
-        )).filter(link=>link.role==='content'||link.role==null);
+        )
+      ).filter((link) => link.role === "content" || link.role == null);
       if (fileLinks.length === 0) continue;
 
       const sources = await Promise.all(
@@ -1516,14 +1530,20 @@ export class MusicService {
             track.durationSeconds ??
             (await this.getFileDurationSeconds(link.fileId)) ??
             undefined;
-          const technical=await this.db.query.fileTechnicalMetadata.findFirst({where:eq(schema.fileTechnicalMetadata.fileId,link.fileId)});
-          const chapters=playbackChaptersSchema.safeParse(technical?.payload?.chapters);
+          const technical = await this.db.query.fileTechnicalMetadata.findFirst(
+            { where: eq(schema.fileTechnicalMetadata.fileId, link.fileId) },
+          );
+          const chapters = playbackChaptersSchema.safeParse(
+            technical?.payload?.chapters,
+          );
           return {
             fileId: file.id,
             url: `/api/v1/files/${file.id}/content`,
             mimeType: file.mediaType ?? undefined,
             durationSeconds,
-            ...(chapters.success&&chapters.data.length?{chapters:chapters.data}:{}),
+            ...(chapters.success && chapters.data.length
+              ? { chapters: chapters.data }
+              : {}),
           };
         }),
       );
@@ -1665,9 +1685,7 @@ export class MusicService {
     return rows.map((r) => r.name);
   }
 
-  private async getFileDurationSeconds(
-    fileId: string,
-  ): Promise<number | null> {
+  private async getFileDurationSeconds(fileId: string): Promise<number | null> {
     const technical = await this.db.query.fileTechnicalMetadata.findFirst({
       where: eq(schema.fileTechnicalMetadata.fileId, fileId),
     });
@@ -1682,12 +1700,15 @@ export class MusicService {
     return {
       ...album,
       title: (overrides.title as string) ?? album.title,
-      subtitle:
-        (overrides.subtitle as string | undefined) ?? album.subtitle,
-      description:
-        (overrides.description as string | undefined) ?? album.description,
-      releaseDate:
-        (overrides.releaseDate as string | undefined) ?? album.releaseDate,
+      subtitle: Object.hasOwn(overrides, "subtitle")
+        ? (overrides.subtitle as string | null)
+        : album.subtitle,
+      description: Object.hasOwn(overrides, "description")
+        ? (overrides.description as string | null)
+        : album.description,
+      releaseDate: Object.hasOwn(overrides, "releaseDate")
+        ? (overrides.releaseDate as string | null)
+        : album.releaseDate,
     };
   }
 

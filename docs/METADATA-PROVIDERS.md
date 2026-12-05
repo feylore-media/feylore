@@ -21,6 +21,8 @@ reference implementations; their fixture tests are in `tests/providers/`.
 | `search`, `lookup` | Optional explicit operations; reference searches return at most one identity-selected candidate, preserving their existing bounded queries |
 | `artwork`, `ratings`, `localDataset` | Optional independent operations using the same candidate contract; absence means unavailable, not an empty implementation |
 | `context.signal` | Cancellation; shared outbound requests inherit it through the invocation scope |
+| `infrastructure`, `requirements` | Recommended cache/execution defaults and mandatory minimum request interval / maximum concurrency; shared PostgreSQL controls enforce them per upstream |
+| `cacheKey(context)`, `cacheScope` | Optional provider-owned normalized lookup plan; default shared scope, or explicit `user` scope for private account evidence |
 
 Candidates contain `externalId` and a JSON `payload` with canonical field names
 and declared provider evidence. They contain no database handles, canonical
@@ -100,13 +102,86 @@ Existing lock/unlock APIs are retained.
 | Embedded OPF, filename, Music tags | Existing extraction identities; metadata fetch is not a second extraction implementation |
 
 No live upstream compatibility or API availability is asserted by mocked tests.
-Older Audible/MusicBrainz adapters retain their existing null-on-request-failure
-behavior. Optional Open Library detail requests may omit unavailable details.
-Hardcover/Open Library use their existing selected-candidate search, not a new
-interactive multi-result browser. Full edition-cohort reconciliation, atomic
-serialization of simultaneous manual edits and refreshes, and richer per-field
-decision presentation remain V1 work. Persistent caches, budgets, datasets,
-enrichment scheduling and administration controls are separate backlog items.
+Audible, MusicBrainz and Open Library distinguish a valid 404/no-match from a
+request failure. Malformed Hardcover/Wikidata responses fail validation. Optional
+Open Library details may omit a missing 404 record; transport failures propagate.
+Hardcover/Open Library retain bounded selected-candidate searches. Datasets,
+deferred enrichment and richer administration/presentation remain separate work.
+
+## Edition safety and protected writes
+
+`metadata-field-scope.ts` defines edition-sensitive fields. Remote edition
+contributions require compatible strong ISBN/ASIN evidence, including ISBN
+checksum validation and ISBN-10/13 equivalence. Conflicting or unidentified
+edition cohorts abstain; Work fields can still contribute. Language and physical
+format conflicts also exclude edition fields. `$identity` records Work/Edition
+lineage and selected-edition identifiers. Only artwork may explicitly declare
+Work scope to override its default edition scope; a provider cannot bypass
+page-count protection by declaring it a Work field. Hardcover distinguishes
+edition publication date/pages from original Work publication date.
+
+Canonical field writes and participating Book, audiobook, Music and Movie
+metadata applications share a subject-scoped PostgreSQL advisory transaction.
+Override reads, canonical updates and provenance commit together. Manual edits
+and automated writes serialize in either order, including deliberately cleared
+JSON-null fields. Ordinary Book edit and author/genre routes establish overrides.
+Unknown editions safely abstain; this is not a canonical identity-model redesign.
+
+## Persistent candidates and shared execution
+
+Migration `0079_metadata_provider_infrastructure.sql` adds candidate cache,
+upstream controls and leased HTTP admissions. Cache normalized provider
+candidates **before reconciliation**, never final canonical values or credentials.
+Keys include provider/upstream, implementation and contract versions, operation,
+module, normalized lookup plan and an HMAC configuration scope. User-scoped
+providers additionally include requesting-user identity. Hardcover/Open Library
+own their search-plan keys. Cache reuse retains original retrieval provenance.
+
+Defaults are seven days positive, one hour negative, 10,000 entries / 100 MiB per
+upstream and 1 MiB per entry. Expiration, retention and request controls are
+configurable through the existing provider PATCH API's `infrastructure` object.
+Omitted PATCH settings retain their values. Oversized results remain usable but
+are not cached. Failed requests never become negative results; a failed forced
+refresh preserves still-fresh cached evidence. UUID claims, renewable leases and
+conditional commits coalesce identical requests across processes and reject
+stale owners. Startup/hourly `metadata.cache.cleanup` uses the shared task system,
+bounded expiry/quota sweeps and excludes live claims.
+
+Actual outbound HTTP calls, including redirect hops and detail requests, consume
+shared PostgreSQL rate-window and 24-hour budgets. Active request leases enforce
+concurrency across workers. Waiting interactive calls precede bulk calls; they
+cannot preempt an active request. Retry-After, bounded exponential backoff and a
+provider-wide circuit breaker gate new calls, with one recovery probe at a time.
+Success is recorded after complete parsing, not at response headers. Transport,
+body timeout and malformed-response failures count once per failed operation;
+caller cancellation does not poison provider health. Availability outcomes expose
+a safe category, retry eligibility and next eligible time without upstream text.
+
+Bundled defaults are conservative application policies, including 5,000 calls/day,
+not assertions of vendor account allowances. Required one-second spacing for
+Hardcover, unidentified Open Library clients and MusicBrainz follows their
+[Hardcover API](https://docs.hardcover.app/api/getting-started/),
+[Open Library API](https://openlibrary.org/developers/api?show_page_status=1) and
+[MusicBrainz rate-limit](https://musicbrainz.org/doc/MusicBrainz_API/Rate_Limiting)
+documentation. Administrators may tighten limits; plugins sharing an upstream
+share its strictest registered requirements and counters.
+
+`GET /api/v1/metadata/providers/:key/infrastructure` requires provider-read
+permission. Provider PATCH requires provider-write permission. Authorized Book
+single/bulk fetch accepts `refreshCache: true`; the worker rechecks provider-write
+permission before bypass. Bypass and connection tests still consume shared HTTP
+admissions. Ordinary cache hits need no outbound admission. Persisted sanitized
+provider outcomes support diagnosis. Embedded-only ingestion performs no lookup.
+
+Limits: budget windows are fixed/tumbling, not a distributed sliding window.
+Cache quotas measure serialized candidate bytes, not physical PostgreSQL disk;
+large quota reductions may require multiple bounded cleanup cycles. A crash after
+an upstream response but before cache commit may repeat that request after lease
+expiry. There is no deferred retry scheduler, automatic remote intake profile,
+dataset transport or new administration UI in this implementation. Interactive
+priority does not reserve idle capacity or guarantee bulk fairness under an
+unending interactive workload. Provider policy changes take effect at the next
+HTTP admission; ongoing calls are not retroactively cancelled.
 
 ## Adding a bundled provider
 
@@ -117,6 +192,10 @@ enrichment scheduling and administration controls are separate backlog items.
    supported response shapes before mapping. Return normalized evidence; return
    `null` only for a valid no-match and throw for a failed lookup. Do not write
    canonical records or import ingestion orchestration.
+   Declare upstream requirements/defaults and a normalized `cacheKey` when the
+   lookup plan differs from generic hints. Mark private account candidates
+   `cacheScope: "user"` and require a requesting user. Supply `$identity` for
+   edition-sensitive evidence. Return `null` only after a valid no-match.
 3. Add one registration to `bootstrapMetadataProviders`. Enable/configure the
    provider and select its field priorities through existing Metadata settings.
    No pipeline or merge-engine branch is needed.
@@ -157,3 +236,30 @@ import via API” expects 202 but receives 403. It reproduced in a fresh isolate
 database using an untouched export of `5f0e38e` (2 passed, 1 failed), matching the
 current-tree result. No authorization was weakened and the test was not skipped.
 The full repository suite and live upstream API checks were not run.
+
+## Shared infrastructure validation
+
+Observed on native Windows, Node 26.12.1, PostgreSQL on localhost:55479 and
+pnpm 11.24.0. All databases and media fixtures were isolated. HTTP was mocked;
+two actual Node worker processes exercised shared admissions/cache ownership and
+one was terminated during a pending request. Existing pg-boss metadata jobs were
+validated separately. No real provider request or Docker build was performed.
+
+| Command / selection | Observed result |
+|---|---|
+| Integration config: metadata-provider-infrastructure + metadata-ingest | 25/25: cache reuse, versions/credential scope, positive/negative expiry, concurrent requests, actual HTTP budgets, Retry-After, circuit probes, headers/body timeouts, interactive priority, stale claims, cancellation, bounded cleanup, live policy changes, failed-refresh preservation, actual child termination/recovery, atomic edit/refresh races in both orders and rollback |
+| Final infrastructure-only rerun after private-cache user guard | 18/18; missing user rejected before network access |
+| Unit config: metadata-provider-policy, metadata-edition-safety, metadata-plugin-contract, providers/hardcover, providers/open-library, metadata-merge, metadata-sources, metadata-module-resolution, metadata-canonical | 51/51 across nine files |
+| Broader targeted integration selection: metadata-providers, books-metadata-editor, metadata-policies, ingest-pipeline | 28/28; policy API authorization/partial update/rate floors, normalized canonical persistence, real pg-boss bulk refresh, zero provider calls in embedded-only ingestion with a provider enabled |
+| Fresh migration through 0079; upgrade from 0078 with existing Book/provider evidence/JSON-null override; repeated startup migration | Passed; existing metadata and null protection preserved |
+| pnpm db:check | Passed, 80 journal entries |
+| pnpm typecheck; pnpm exec tsc -p scripts/ingestion/tsconfig.json --noEmit | Passed |
+| ESLint and Prettier on changed TypeScript; pnpm format:check; git diff --check | Passed |
+
+The broader run initially exposed a PostgreSQL CASE parameter type ambiguity in
+cache cleanup and an ISBN fallback type regression. Explicit numeric casts and
+normalized OPF identifier types fixed them; the final 25-test run passed without
+weakening assertions. A provider fixture also needed the actual Open Library
+edition detail URL; its subsequent 11-test selection passed. Full-suite, live
+upstream, Linux Docker and multi-architecture validation were not run. Existing
+storage/format limitations and source retention defaults are unchanged.

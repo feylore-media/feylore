@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { CANONICAL_FIELD_IDS } from "./metadata-fields.js";
 import { MEDIA_MODULE_IDS, type MediaModuleId } from "./media-modules.js";
+import { metadataProviderPolicyPatchSchema } from "./metadata-provider-policy.js";
 
 export {
   createCustomFieldSchema,
@@ -78,6 +79,7 @@ export const updateMatchingRulesSchema =
   metadataMatchingRuleFieldsSchema.partial();
 
 export const providerConfigPatchSchema = z.object({
+  infrastructure: metadataProviderPolicyPatchSchema.optional(),
   enabled: z.boolean().optional(),
   config: z.record(z.string(), z.unknown()).optional(),
 });

@@ -1,19 +1,10 @@
 import { eligibleFormat } from "../../../shared/media-formats.js";
-import {
-  eq,
-  and,
-  inArray,
-  ilike,
-  asc,
-} from "drizzle-orm";
+import { eq, and, inArray, ilike, asc } from "drizzle-orm";
 import type { Database } from "../../db/client.js";
 import * as schema from "../../db/schema.js";
 import { generateId } from "../../security/crypto.js";
 import { NotFoundError, ForbiddenError } from "../../../shared/errors.js";
-import {
-  inferFormatFromPath,
-  titleFromPath,
-} from "../../../shared/subject.js";
+import { inferFormatFromPath, titleFromPath } from "../../../shared/subject.js";
 import type { RepresentationService } from "../representations/service.js";
 import type { LibraryMembershipService } from "../library-membership/service.js";
 import type { FileService } from "../files/service.js";
@@ -196,9 +187,10 @@ export class AudiobooksService {
     const rep = await this.representations.get(representationId);
     if (!rep.manifestationId) return null;
 
-    const manifestation = await this.db.query.creativeWorkManifestations.findFirst({
-      where: eq(schema.creativeWorkManifestations.id, rep.manifestationId),
-    });
+    const manifestation =
+      await this.db.query.creativeWorkManifestations.findFirst({
+        where: eq(schema.creativeWorkManifestations.id, rep.manifestationId),
+      });
     if (!manifestation) return null;
 
     const expression = await this.db.query.creativeWorkExpressions.findFirst({
@@ -419,11 +411,7 @@ export class AudiobooksService {
       const audiobook = audiobookById.get(id);
       if (audiobook) {
         items.push(
-          await this.toListItem(
-            audiobook,
-            userId,
-            membershipMap.get(id),
-          ),
+          await this.toListItem(audiobook, userId, membershipMap.get(id)),
         );
       }
     }
@@ -573,7 +561,10 @@ export class AudiobooksService {
       "audiobook",
       audiobookId,
     );
-    const overrides = await this.metadata.getOverrides("audiobook", audiobookId);
+    const overrides = await this.metadata.getOverrides(
+      "audiobook",
+      audiobookId,
+    );
 
     let userState = {
       favorite: false,
@@ -659,10 +650,12 @@ export class AudiobooksService {
     return {
       ...audiobook,
       title: (overrides.title as string) ?? audiobook.title,
-      subtitle:
-        (overrides.subtitle as string | undefined) ?? audiobook.subtitle,
-      description:
-        (overrides.description as string | undefined) ?? audiobook.description,
+      subtitle: Object.hasOwn(overrides, "subtitle")
+        ? (overrides.subtitle as string | null)
+        : audiobook.subtitle,
+      description: Object.hasOwn(overrides, "description")
+        ? (overrides.description as string | null)
+        : audiobook.description,
     };
   }
 
@@ -740,6 +733,14 @@ export class AudiobooksService {
   }
 
   async applyIngestedMetadata(
+    ...args: Parameters<AudiobooksService["applyIngestedMetadataLocked"]>
+  ) {
+    return this.metadata.withSubjectWrite("audiobook", args[0], () =>
+      this.applyIngestedMetadataLocked(...args),
+    );
+  }
+
+  private async applyIngestedMetadataLocked(
     audiobookId: string,
     sources: {
       merged: Partial<{
@@ -755,7 +756,10 @@ export class AudiobooksService {
     },
   ) {
     const audiobook = await this.getAudiobook(audiobookId);
-    const overrides = await this.metadata.getOverrides("audiobook", audiobookId);
+    const overrides = await this.metadata.getOverrides(
+      "audiobook",
+      audiobookId,
+    );
     const overriddenFields = new Set(overrides.map((o) => o.field));
     const merged = sources.merged;
 
@@ -799,7 +803,9 @@ export class AudiobooksService {
           externalIdType: "asin",
           externalId: merged.asin,
         })
-        .where(eq(schema.creativeWorkManifestations.id, sources.manifestationId));
+        .where(
+          eq(schema.creativeWorkManifestations.id, sources.manifestationId),
+        );
     }
 
     const titleForSlug = updates.title ?? audiobook.title;
@@ -875,16 +881,28 @@ export class AudiobooksService {
       .from(schema.representationFiles)
       .innerJoin(
         schema.representations,
-        eq(schema.representationFiles.representationId, schema.representations.id),
+        eq(
+          schema.representationFiles.representationId,
+          schema.representations.id,
+        ),
       )
-      .innerJoin(schema.files, eq(schema.representationFiles.fileId, schema.files.id))
+      .innerJoin(
+        schema.files,
+        eq(schema.representationFiles.fileId, schema.files.id),
+      )
       .innerJoin(
         schema.creativeWorkManifestations,
-        eq(schema.representations.manifestationId, schema.creativeWorkManifestations.id),
+        eq(
+          schema.representations.manifestationId,
+          schema.creativeWorkManifestations.id,
+        ),
       )
       .innerJoin(
         schema.creativeWorkExpressions,
-        eq(schema.creativeWorkManifestations.expressionId, schema.creativeWorkExpressions.id),
+        eq(
+          schema.creativeWorkManifestations.expressionId,
+          schema.creativeWorkExpressions.id,
+        ),
       )
       .where(
         and(
@@ -907,10 +925,12 @@ export class AudiobooksService {
     sortOrder?: number;
   }) {
     const file = await this.files.getFile(params.fileId);
-    const format =
-      params.format ?? inferFormatFromPath(file.relativePath);
+    const format = params.format ?? inferFormatFromPath(file.relativePath);
 
-    if (!eligibleFormat(file.relativePath, "audiobooks") || !AUDIOBOOK_EXTENSIONS.has(format)) {
+    if (
+      !eligibleFormat(file.relativePath, "audiobooks") ||
+      !AUDIOBOOK_EXTENSIONS.has(format)
+    ) {
       throw new Error("not_an_audiobook_format");
     }
 
@@ -919,12 +939,18 @@ export class AudiobooksService {
       const rep = existing[0]!;
       const manifestation = rep.manifestationId
         ? await this.db.query.creativeWorkManifestations.findFirst({
-            where: eq(schema.creativeWorkManifestations.id, rep.manifestationId),
+            where: eq(
+              schema.creativeWorkManifestations.id,
+              rep.manifestationId,
+            ),
           })
         : undefined;
       const expression = manifestation
         ? await this.db.query.creativeWorkExpressions.findFirst({
-            where: eq(schema.creativeWorkExpressions.id, manifestation.expressionId),
+            where: eq(
+              schema.creativeWorkExpressions.id,
+              manifestation.expressionId,
+            ),
           })
         : undefined;
       return {
@@ -936,7 +962,9 @@ export class AudiobooksService {
       };
     }
 
-    const audiobookId = await this.createPendingAudiobook({ title: params.title });
+    const audiobookId = await this.createPendingAudiobook({
+      title: params.title,
+    });
 
     const expression = await this.db.query.creativeWorkExpressions.findFirst({
       where: and(
@@ -995,7 +1023,10 @@ export class AudiobooksService {
     const file = await this.files.getFile(fileId);
     const format = inferFormatFromPath(file.relativePath);
 
-    if (!eligibleFormat(file.relativePath, "audiobooks") || !AUDIOBOOK_EXTENSIONS.has(format)) {
+    if (
+      !eligibleFormat(file.relativePath, "audiobooks") ||
+      !AUDIOBOOK_EXTENSIONS.has(format)
+    ) {
       return { skipped: true as const, reason: "not_an_audiobook_format" };
     }
 
@@ -1126,7 +1157,9 @@ export class AudiobooksService {
 
     let total = 0;
     let hasDuration = false;
-    for (const link of fileLinks.filter(link=>link.role==='content'||link.role==null)) {
+    for (const link of fileLinks.filter(
+      (link) => link.role === "content" || link.role == null,
+    )) {
       const duration = await this.getFileDurationSeconds(link.fileId);
       if (duration != null) {
         total += duration;
@@ -1146,9 +1179,7 @@ export class AudiobooksService {
     return null;
   }
 
-  private async getFileDurationSeconds(
-    fileId: string,
-  ): Promise<number | null> {
+  private async getFileDurationSeconds(fileId: string): Promise<number | null> {
     const technical = await this.db.query.fileTechnicalMetadata.findFirst({
       where: eq(schema.fileTechnicalMetadata.fileId, fileId),
     });

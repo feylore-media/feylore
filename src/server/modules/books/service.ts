@@ -1167,9 +1167,12 @@ export class BooksService {
     return {
       ...book,
       title: (overrides.title as string) ?? book.title,
-      subtitle: (overrides.subtitle as string | undefined) ?? book.subtitle,
-      description:
-        (overrides.description as string | undefined) ?? book.description,
+      subtitle: Object.hasOwn(overrides, "subtitle")
+        ? (overrides.subtitle as string | null)
+        : book.subtitle,
+      description: Object.hasOwn(overrides, "description")
+        ? (overrides.description as string | null)
+        : book.description,
     };
   }
 
@@ -1272,6 +1275,14 @@ export class BooksService {
   }
 
   async applyIngestedMetadata(
+    ...args: Parameters<BooksService["applyIngestedMetadataLocked"]>
+  ) {
+    return this.metadata.withSubjectWrite("book", args[0], () =>
+      this.applyIngestedMetadataLocked(...args),
+    );
+  }
+
+  private async applyIngestedMetadataLocked(
     bookId: string,
     sources: {
       merged: Partial<{
@@ -1329,9 +1340,19 @@ export class BooksService {
     const isbnFromOpf = sources.opfIdentifiers?.length
       ? detectIsbn(sources.opfIdentifiers)
       : undefined;
+    const opfIsbn = isbnFromOpf?.value.replace(/[-\s]/g, "");
     const isbn = isbnFromMerge
       ? { type: "isbn13" as const, value: isbnFromMerge.replace(/-/g, "") }
-      : isbnFromOpf;
+      : isbnFromOpf && opfIsbn
+        ? {
+            type: /^97[89]\d{10}$/.test(opfIsbn)
+              ? "isbn13"
+              : /^\d{9}[\dXx]$/.test(opfIsbn)
+                ? "isbn10"
+                : isbnFromOpf.type,
+            value: opfIsbn,
+          }
+        : undefined;
 
     if (isbn) {
       const manifestation =

@@ -3,7 +3,10 @@ import {
   type MetadataFetchContext,
   type MetadataProvider,
 } from "../../shared/metadata-contract/index.js";
-import { outboundFetchJson } from "../../server/modules/metadata/outbound-fetch.js";
+import {
+  outboundFetchJson,
+  OutboundFetchError,
+} from "../../server/modules/metadata/outbound-fetch.js";
 import { musicbrainzDescriptor } from "./descriptor.js";
 
 const USER_AGENT = "Feylore/1.0";
@@ -58,7 +61,9 @@ async function fetchRelease(
       `${API_BASE}/release/${encodeURIComponent(releaseId)}?inc=artist-credits+recordings&fmt=json`,
       { headers: { "User-Agent": USER_AGENT } },
     );
-  } catch {
+  } catch (error) {
+    if (!(error instanceof OutboundFetchError && error.status === 404))
+      throw error;
     return null;
   }
 }
@@ -71,7 +76,9 @@ async function fetchRecording(
       `${API_BASE}/recording/${encodeURIComponent(recordingId)}?inc=artist-credits+releases&fmt=json`,
       { headers: { "User-Agent": USER_AGENT } },
     );
-  } catch {
+  } catch (error) {
+    if (!(error instanceof OutboundFetchError && error.status === 404))
+      throw error;
     return null;
   }
 }
@@ -119,6 +126,13 @@ function recordingToPayload(
 export const musicbrainzProvider: MetadataProvider = {
   key: musicbrainzDescriptor.id,
   contractVersion: METADATA_PROVIDER_CONTRACT,
+  infrastructure: {
+    concurrency: 1,
+    minIntervalMs: 1000,
+    requestsPerWindow: 60,
+    dailyBudget: 5000,
+  },
+  requirements: { minIntervalMs: 1000 },
   plugin: {
     version: "1.0.0",
     upstreamId: "musicbrainz",
@@ -138,6 +152,10 @@ export const musicbrainzProvider: MetadataProvider = {
     if (releaseId) {
       const release = await fetchRelease(releaseId);
       if (!release) return null;
+      if (release.id && release.id !== releaseId)
+        throw new SyntaxError(
+          "MusicBrainz returned a different release identifier",
+        );
       return {
         externalId: release.id ?? releaseId,
         payload: releaseToPayload(release),
@@ -154,6 +172,10 @@ export const musicbrainzProvider: MetadataProvider = {
     if (recordingId) {
       const recording = await fetchRecording(recordingId);
       if (!recording) return null;
+      if (recording.id && recording.id !== recordingId)
+        throw new SyntaxError(
+          "MusicBrainz returned a different recording identifier",
+        );
       return {
         externalId: recording.id ?? recordingId,
         payload: recordingToPayload(recording),

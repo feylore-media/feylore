@@ -846,9 +846,7 @@ export async function registerRoutes(app: FastifyInstance, ctx: AppContext) {
     const { slug } = request.params as { slug: string };
     const book = await bookFromSlug(user.id, slug);
     const body = updateBookSchema.parse(request.body);
-    await ctx.books.updateBook(book.id, body);
-    if (body.authors) await ctx.books.setAuthors(book.id, body.authors);
-    if (body.genres) await ctx.books.setGenres(book.id, body.genres);
+    await ctx.metadataCanonical.setBookFieldsFromEdit(book.id, user.id, body);
     return { data: { ok: true } };
   });
 
@@ -1107,7 +1105,9 @@ export async function registerRoutes(app: FastifyInstance, ctx: AppContext) {
     const { slug } = request.params as { slug: string };
     const book = await bookFromSlug(user.id, slug);
     const body = setAuthorsSchema.parse(request.body);
-    await ctx.books.setAuthors(book.id, body.authors);
+    await ctx.metadataCanonical.setBookFieldsFromEdit(book.id, user.id, {
+      authors: body.authors,
+    });
     return { data: { ok: true } };
   });
 
@@ -1117,7 +1117,9 @@ export async function registerRoutes(app: FastifyInstance, ctx: AppContext) {
     const { slug } = request.params as { slug: string };
     const book = await bookFromSlug(user.id, slug);
     const body = setGenresSchema.parse(request.body);
-    await ctx.books.setGenres(book.id, body.genres);
+    await ctx.metadataCanonical.setBookFieldsFromEdit(book.id, user.id, {
+      genres: body.genres,
+    });
     return { data: { ok: true } };
   });
 
@@ -1285,12 +1287,15 @@ export async function registerRoutes(app: FastifyInstance, ctx: AppContext) {
     const user = requireAuth(request);
     ctx.authz.require(user, PERMISSIONS.BOOKS_WRITE);
     const body = bulkBookMetadataFetchSchema.parse(request.body);
+    if (body.refreshCache)
+      ctx.authz.require(user, PERMISSIONS.METADATA_PROVIDERS_WRITE);
     const results = await queueBookMetadataRefresh(
       ctx.books,
       ctx.jobs,
       user.id,
       body.bookRefs,
       "bulk",
+      body.refreshCache,
     );
     reply.status(202);
     return { data: { results } };
@@ -1300,11 +1305,18 @@ export async function registerRoutes(app: FastifyInstance, ctx: AppContext) {
     const user = requireAuth(request);
     ctx.authz.require(user, PERMISSIONS.BOOKS_WRITE);
     const { slug } = request.params as { slug: string };
+    const body = z
+      .object({ refreshCache: z.boolean().optional() })
+      .parse(request.body ?? {});
+    if (body.refreshCache)
+      ctx.authz.require(user, PERMISSIONS.METADATA_PROVIDERS_WRITE);
     const [result] = await queueBookMetadataRefresh(
       ctx.books,
       ctx.jobs,
       user.id,
       [slug],
+      "interactive",
+      body.refreshCache,
     );
     if (result?.outcome === "no-file") {
       reply.status(404);
@@ -3895,6 +3907,13 @@ export async function registerRoutes(app: FastifyInstance, ctx: AppContext) {
     const descriptor = ctx.metadataRegistry.getDescriptor(key);
     if (!descriptor) throw new NotFoundError("Provider not found");
     const body = providerConfigPatchSchema.parse(request.body);
+    if (body.infrastructure) {
+      const provider = ctx.metadataRegistry.get(key)!;
+      await ctx.metadataRegistry.infrastructure!.configure(
+        provider,
+        body.infrastructure,
+      );
+    }
     let configEncrypted: string | undefined;
     if (body.config) {
       const existing = await ctx.metadata.getProviderRow(key);
@@ -3911,6 +3930,22 @@ export async function registerRoutes(app: FastifyInstance, ctx: AppContext) {
       configEncrypted,
     });
     return { data: { ok: true } };
+  });
+
+  app.get("/api/v1/metadata/providers/:key/infrastructure", async (request) => {
+    const user = requireAuth(request);
+    ctx.authz.require(user, PERMISSIONS.METADATA_PROVIDERS_READ);
+    const provider = ctx.metadataRegistry.get(
+      (request.params as { key: string }).key,
+    );
+    if (!provider) throw new NotFoundError("Provider not found");
+    const infrastructure = ctx.metadataRegistry.infrastructure!;
+    return {
+      data: {
+        policy: await infrastructure.policy(provider),
+        state: await infrastructure.availability(provider),
+      },
+    };
   });
 
   app.post("/api/v1/metadata/providers/:key/test", async (request) => {

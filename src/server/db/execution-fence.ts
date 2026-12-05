@@ -8,14 +8,28 @@ export interface Execution {
   correlationId: string;
   controller: AbortController;
   outcome?: Outcome;
+  priority?: "interactive" | "bulk";
 }
 export const executionScope = new AsyncLocalStorage<Execution>();
+/** Allows cooperating metadata services to commit canonical values and protection together. */
+export const metadataWriteScope = new AsyncLocalStorage<{
+  pool: pg.Pool;
+  client: pg.PoolClient;
+  subjects: Set<string>;
+  active: boolean;
+  query(
+    query: pg.QueryConfig | string,
+    values?: unknown[],
+  ): Promise<pg.QueryResult>;
+  drain(): Promise<void>;
+}>();
 
 async function assertOwner(client: pg.PoolClient, execution: Execution) {
   const check = await client.query(
     `SELECT 1 FROM job_runs WHERE id=$1 AND execution_id=$2 AND status='running'
      AND cancel_requested_at IS NULL AND lease_until > clock_timestamp() FOR SHARE`,
-    [execution.runId, execution.attemptId]);
+    [execution.runId, execution.attemptId],
+  );
   if (!check.rowCount) {
     execution.controller.abort();
     throw new Error("Execution ownership lost");
@@ -25,8 +39,16 @@ async function assertOwner(client: pg.PoolClient, execution: Execution) {
 // Existing domain services use both single statements and explicit Drizzle transactions.
 // Hold a shared ownership lock through each commit, without holding it over filesystem or network I/O.
 export function executionAwarePool(pool: pg.Pool): pg.Pool {
-  return new Proxy(pool, {
+  const wrapped = new Proxy(pool, {
     get(target, key) {
+      const write = metadataWriteScope.getStore();
+      if (write?.active && write.pool === wrapped) {
+        if (key === "query") return write.query;
+        if (key === "connect")
+          return () => {
+            throw new Error("Nested connection inside metadata transaction");
+          };
+      }
       const execution = executionScope.getStore();
       if (execution && key === "query") {
         return async (query: pg.QueryConfig | string, values?: unknown[]) => {
@@ -41,7 +63,9 @@ export function executionAwarePool(pool: pg.Pool): pg.Pool {
           } catch (error) {
             await client.query("ROLLBACK");
             throw error;
-          } finally { client.release(); }
+          } finally {
+            client.release();
+          }
         };
       }
       if (execution && key === "connect") {
@@ -49,22 +73,34 @@ export function executionAwarePool(pool: pg.Pool): pg.Pool {
           const client = await target.connect();
           return new Proxy(client, {
             get(connection, method) {
-              if (method === "query") return async (query: pg.QueryConfig | string, values?: unknown[]) => {
-                const statement = (typeof query === "string" ? query : query.text).trim().toUpperCase();
-                if (statement === "COMMIT") await assertOwner(connection, execution);
-                const result = await connection.query(query, values);
-                if (statement.startsWith("BEGIN")) {
-                  try { await assertOwner(connection, execution); }
-                  catch (error) {
-                    await connection.query("ROLLBACK");
-                    connection.release();
-                    throw error;
+              if (method === "query")
+                return async (
+                  query: pg.QueryConfig | string,
+                  values?: unknown[],
+                ) => {
+                  const statement = (
+                    typeof query === "string" ? query : query.text
+                  )
+                    .trim()
+                    .toUpperCase();
+                  if (statement === "COMMIT")
+                    await assertOwner(connection, execution);
+                  const result = await connection.query(query, values);
+                  if (statement.startsWith("BEGIN")) {
+                    try {
+                      await assertOwner(connection, execution);
+                    } catch (error) {
+                      await connection.query("ROLLBACK");
+                      connection.release();
+                      throw error;
+                    }
                   }
-                }
-                return result;
-              };
+                  return result;
+                };
               const value = Reflect.get(connection, method);
-              return typeof value === "function" ? value.bind(connection) : value;
+              return typeof value === "function"
+                ? value.bind(connection)
+                : value;
             },
           });
         };
@@ -73,4 +109,5 @@ export function executionAwarePool(pool: pg.Pool): pg.Pool {
       return typeof value === "function" ? value.bind(target) : value;
     },
   });
+  return wrapped;
 }

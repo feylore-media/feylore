@@ -229,6 +229,8 @@ Automatic grouping is now a backend processing-policy capability using existing 
 - [ ] **ADMIN-12.11** Show deferred queue and unresolved review links
 - [ ] **ADMIN-12.12** Verify manual refresh and test connections cannot bypass provider budgets
 
+**Backend evidence:** Provider PATCH accepts validated infrastructure settings; authorized GET returns policy and shared control state. Single/bulk cache bypass requires provider-write authorization rechecked by the worker, and connection tests use the same budgets. PostgreSQL/API fixtures verify policy patch preservation and mandatory rate floors. ADMIN-12 UI, complete cache metrics, administrative failure suspension and dataset controls remain open. See [provider infrastructure evidence](METADATA-PROVIDERS.md#shared-infrastructure-validation).
+
 **Acceptance:** Provider outages and dataset updates are observable and safe.
 
 ## ADMIN-13 — Operations and execution history

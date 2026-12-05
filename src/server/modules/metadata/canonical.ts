@@ -77,6 +77,15 @@ export class MetadataCanonicalService {
   }
 
   async setCanonicalField(input: SetCanonicalFieldInput): Promise<boolean> {
+    return this.metadata.withSubjectWrite(
+      input.subjectType,
+      input.subjectId,
+      () => this.setCanonicalFieldLocked(input),
+    );
+  }
+  private async setCanonicalFieldLocked(
+    input: SetCanonicalFieldInput,
+  ): Promise<boolean> {
     if (input.subjectType !== "book") {
       throw new Error(`Unsupported subject type: ${input.subjectType}`);
     }

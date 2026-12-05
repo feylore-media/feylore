@@ -3,7 +3,10 @@ import {
   type MetadataFetchContext,
   type MetadataProvider,
 } from "../../shared/metadata-contract/index.js";
-import { outboundFetchJson } from "../../server/modules/metadata/outbound-fetch.js";
+import {
+  outboundFetchJson,
+  OutboundFetchError,
+} from "../../server/modules/metadata/outbound-fetch.js";
 import { audibleDescriptor } from "./descriptor.js";
 
 interface AudNexusBook {
@@ -25,7 +28,9 @@ async function fetchAudNexusBook(asin: string): Promise<AudNexusBook | null> {
     return await outboundFetchJson<AudNexusBook>(
       `https://api.audnex.us/books/${encodeURIComponent(asin)}`,
     );
-  } catch {
+  } catch (error) {
+    if (!(error instanceof OutboundFetchError && error.status === 404))
+      throw error;
     return null;
   }
 }
@@ -33,6 +38,12 @@ async function fetchAudNexusBook(asin: string): Promise<AudNexusBook | null> {
 export const audibleProvider: MetadataProvider = {
   key: audibleDescriptor.id,
   contractVersion: METADATA_PROVIDER_CONTRACT,
+  infrastructure: {
+    concurrency: 1,
+    minIntervalMs: 1000,
+    requestsPerWindow: 60,
+    dailyBudget: 5000,
+  },
   plugin: {
     version: "1.0.0",
     upstreamId: "audible",
@@ -52,6 +63,10 @@ export const audibleProvider: MetadataProvider = {
 
     const book = await fetchAudNexusBook(asin);
     if (!book) return null;
+    if (book.asin && book.asin.toUpperCase() !== asin.toUpperCase())
+      throw new SyntaxError(
+        "AudNexus returned a different publication identifier",
+      );
 
     const payload: Record<string, unknown> = { asin: book.asin ?? asin };
     if (book.title) payload.title = book.title;
@@ -78,6 +93,7 @@ export const audibleProvider: MetadataProvider = {
     }
     if (book.releaseDate) payload.releaseDate = book.releaseDate;
     if (book.image) payload.cover = { url: book.image };
+    payload.$identity = { asin, editionId: asin };
 
     return {
       externalId: asin,

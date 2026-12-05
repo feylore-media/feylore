@@ -19,6 +19,15 @@ export function parseHardcoverRecords(
     ...mapCanonicalFields({ book, selectedEdition }),
     ...mapProviderFields(book),
   };
+  payload.$identity = JSON.parse(
+    JSON.stringify({
+      workId: book.id?.toString(),
+      editionId: selectedEdition?.id?.toString(),
+      isbn10: selectedEdition?.isbn_10,
+      isbn13: selectedEdition?.isbn_13,
+      fieldScopes: { cover: "work" },
+    }),
+  );
 
   if (Object.keys(payload).length === 0) return null;
 

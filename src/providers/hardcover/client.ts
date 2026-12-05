@@ -93,7 +93,15 @@ async function hardcoverGraphQl<T>(
       status,
     );
   }
-  return JSON.parse(body) as HardcoverGraphQlResponse<T>;
+  const parsed = JSON.parse(body);
+  if (
+    !parsed ||
+    typeof parsed !== "object" ||
+    ((!parsed.data || typeof parsed.data !== "object") &&
+      !Array.isArray(parsed.errors))
+  )
+    throw new SyntaxError("Invalid Hardcover response");
+  return parsed as HardcoverGraphQlResponse<T>;
 }
 
 function recordsFromBook(book: HardcoverBook): HardcoverRecords {
@@ -121,10 +129,12 @@ async function fetchByIsbn13(
       "Hardcover rejected metadata lookup",
       "upstream",
     );
-  const editions = result.data?.editions ?? [];
+  const editions = result.data?.editions;
+  if (!Array.isArray(editions))
+    throw new SyntaxError("Invalid Hardcover edition response");
   if (editions.length === 0) return null;
   const book = editions[0]?.book;
-  if (!book) return null;
+  if (!book) throw new SyntaxError("Missing Hardcover edition Work");
   return { book, editions };
 }
 
@@ -146,10 +156,12 @@ async function fetchByIsbn10(
       "Hardcover rejected metadata lookup",
       "upstream",
     );
-  const editions = result.data?.editions ?? [];
+  const editions = result.data?.editions;
+  if (!Array.isArray(editions))
+    throw new SyntaxError("Invalid Hardcover edition response");
   if (editions.length === 0) return null;
   const book = editions[0]?.book;
-  if (!book) return null;
+  if (!book) throw new SyntaxError("Missing Hardcover edition Work");
   return { book, editions };
 }
 
@@ -177,8 +189,12 @@ async function fetchByTitle(
       "Hardcover rejected metadata lookup",
       "upstream",
     );
-  const book = result.data?.search?.results?.[0]?.book;
-  if (!book) return null;
+  const results = result.data?.search?.results;
+  if (!Array.isArray(results))
+    throw new SyntaxError("Invalid Hardcover search response");
+  if (!results.length) return null;
+  const book = results[0]?.book;
+  if (!book) throw new SyntaxError("Missing Hardcover search Work");
   return recordsFromBook(book);
 }
 

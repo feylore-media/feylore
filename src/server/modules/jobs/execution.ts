@@ -290,6 +290,7 @@ export class JobExecution {
       runId,
       attemptId,
       correlationId: row.correlation_id,
+      priority: row.priority,
       controller: new AbortController(),
     };
     let renewing = false;

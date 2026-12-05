@@ -43,15 +43,16 @@ describe("metadata providers", () => {
     expect(result).toBeNull();
   });
 
-  it("audible provider returns null when AudNexus fetch fails", async () => {
+  it("audible provider distinguishes a failed AudNexus request from no-match", async () => {
     const registry = new MetadataProviderRegistry();
     bootstrapMetadataProviders(registry);
     const provider = registry.get("audible");
     const spy = vi
       .spyOn(outboundFetch, "outboundFetchJson")
       .mockRejectedValue(new Error("network"));
-    const result = await provider!.fetch({ hints: { asin: "B012345678" } });
-    expect(result).toBeNull();
+    await expect(
+      provider!.fetch({ hints: { asin: "B012345678" } }),
+    ).rejects.toThrow("network");
     spy.mockRestore();
   });
 
@@ -115,6 +116,7 @@ describe("metadata providers", () => {
       .spyOn(outboundFetch, "outboundFetchJson")
       .mockImplementation(async (url: string) => {
         if (url.includes("/isbn/9780091953638")) return edition;
+        if (url.includes("/books/OL26095592M")) return edition;
         if (url.includes("/works/OL17507444W")) return work;
         throw new Error(`unexpected url: ${url}`);
       });

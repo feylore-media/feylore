@@ -281,7 +281,7 @@ EPUB matching uses [owner-scoped identity evidence](../src/server/modules/ingest
 - [x] **ING-10.06** Accept valid single-source result
 - [x] **ING-10.07** Resolve ties using existing metadata then provider priority
 - [ ] **ING-10.08** Deduplicate upstream source votes across cache, dump and API
-- [ ] **ING-10.09** Keep edition-compatible candidates together
+- [x] **ING-10.09** Keep edition-compatible candidates together
 - [x] **ING-10.10** Treat explicit user edits as authoritative source
 - [x] **ING-10.11** Protect individual fields and allow explicit unlock
 - [x] **ING-10.12** Persist selected and conflicting candidates with provenance
@@ -291,32 +291,34 @@ EPUB matching uses [owner-scoped identity evidence](../src/server/modules/ingest
 - [ ] **ING-10.16** Separate database enrichment from physical file writeback
 - [ ] **ING-10.17** Allow bypass of enrichment or writeback independently
 - [ ] **ING-10.18** Support targeted alias renormalization without remote requests
-- [ ] **ING-10.19** Recheck field protection at commit time
+- [x] **ING-10.19** Recheck field protection at commit time
 
 **Provider pluginization evidence:** [Contract and authoring guide](METADATA-PROVIDERS.md), [registry](../src/server/modules/metadata/registry.ts), [shared service](../src/server/modules/metadata/service.ts), [merge](../src/server/modules/metadata/merge.ts). Hardcover/Open Library own configuration, response validation and mapping; existing functional providers declare the same plugin identity/version/upstream contract. Application context shares the ingestion capability registry. Unit fixtures exercise independent providers, an additional registered provider, optional operation availability, cancellation, malformed responses, 7/12 consensus, weighted minority, upstream mirrors, priorities, union, missing fields and edition-identifier conflicts. PostgreSQL refresh tests verify retained original evidence, vocabulary/language normalization, canonical writes and intentional JSON-null clears; canonical writes reject stale protection snapshots. Worker ingestion persists shared embedded reconciliation in stage outcomes, and bounded authorized bulk Book refresh uses ordinary metadata jobs. Commands/results and remaining limits are recorded in the provider guide.
 
-**Remaining acceptance:** ING-10.08 has generic upstream deduplication and mirror tests, but actual cache/dataset transports remain unimplemented. ING-10.09 rejects known conflicting ISBN editions when a subject ISBN is supplied; full expression/edition-cohort compatibility is incomplete. ING-10.13 retains the existing unknown-term suggestion behavior; a stricter canonical-only genre policy is not introduced. ING-10.19 rechecks protection before automatic Book canonical writes, but this is not an atomic serialization guarantee for an edit racing between that check and the write. Keep concurrency acceptance open. Alias-only maintenance, module completeness, remote ingestion profiles, budgets and datasets remain separate V1 work.
+**Current safeguards:** ING-10.09 validates compatible ISBN/ASIN cohorts, distinguishes Work and edition fields and excludes conflicting/unknown edition evidence. ING-10.19 uses a subject-scoped transaction for protection, canonical writes and provenance; PostgreSQL tests exercise both race orders, intentional null clears and rollback. ING-10.08 deduplicates registered upstreams and cached candidates; actual dataset transports remain open. ING-10.13 retains unknown-term suggestions. Alias-only maintenance, module completeness, file writeback, remote intake profiles and datasets remain separate work. See [provider infrastructure evidence](METADATA-PROVIDERS.md#shared-infrastructure-validation).
 
 **Acceptance:** 7 of 12 votes wins in consensus; weighted mode uses configured weights; en/eng/English converge; user edits survive concurrent enrichment.
 
 ## ING-11 — Provider cache and API protection
 
-- [ ] **ING-11.01** Persist provider-specific raw response cache across batches and users
-- [ ] **ING-11.02** Use normalized keys and stable identifiers
-- [ ] **ING-11.03** Separate positive, negative and transient failure entries
-- [ ] **ING-11.04** Support provider-aware expiration and bounded storage
-- [ ] **ING-11.05** Coalesce concurrent identical requests
-- [ ] **ING-11.06** Share rate, concurrency and daily budgets across workers
-- [ ] **ING-11.07** Honor Retry-After and provider terms
+- [x] **ING-11.01** Persist provider-specific normalized candidate cache across batches and users
+- [x] **ING-11.02** Use normalized keys and stable identifiers
+- [x] **ING-11.03** Separate positive, negative and transient failure entries
+- [x] **ING-11.04** Support provider-aware expiration and bounded storage
+- [x] **ING-11.05** Coalesce concurrent identical requests
+- [x] **ING-11.06** Share rate, concurrency and daily budgets across workers
+- [x] **ING-11.07** Honor Retry-After and provider terms
 - [ ] **ING-11.08** Reserve capacity for interactive requests where permitted
-- [ ] **ING-11.09** Implement provider-wide circuit breaker and limited recovery probes
+- [x] **ING-11.09** Implement provider-wide circuit breaker and limited recovery probes
 - [ ] **ING-11.10** Defer failed requests instead of immediate per-file retries
 - [ ] **ING-11.11** Treat authentication failure as administrative issue
 - [ ] **ING-11.12** Configure per-module bulk thresholds across intake routes
 - [ ] **ING-11.13** Support local/cache/embedded-only, deferred remote and approval policies
-- [ ] **ING-11.14** Prevent small repeated batches bypassing global budgets
+- [x] **ING-11.14** Prevent small repeated batches bypassing global budgets
 - [ ] **ING-11.15** Reuse work, album and artist lookups
 - [ ] **ING-11.16** Expose cache and provider health metrics
+
+**Implementation evidence:** Migration 0079, [shared infrastructure](../src/server/modules/metadata/provider-infrastructure.ts), outbound admission and registered cache cleanup implement candidate caching, bounded claims/retention, live shared budgets, Retry-After and circuit probes. [Targeted PostgreSQL evidence](METADATA-PROVIDERS.md#shared-infrastructure-validation) includes separate processes, termination/recovery, stale-owner rejection, negative caching, TTL/quota changes, cancellation and HTTP/body timeouts. Positive cache evidence remains usable during outages. ING-11.08 has interactive-first waiting admission, but reserved capacity and bulk starvation bounds remain open. ING-11.10 has durable cooldown and structured next-eligible outcomes; deferred scheduling is excluded. ING-11.11 reports nonretryable authentication errors but dedicated administrative suspension/notification remains open. ING-11.15 can reuse identical normalized lookups; broad module-level subject coalescing remains open. ING-11.16 has authorized policy/control inspection, not complete cache metrics or UI. The 50k outage workload below has not been executed.
 
 **Acceptance:** A provider outage during 50k imports does not generate 50k repeated failing requests.
 

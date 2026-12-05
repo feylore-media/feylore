@@ -16,6 +16,7 @@ export const hardcoverDescriptor: MetadataSourceDescriptor = {
     "description",
     "publisher",
     "publicationDate",
+    "originalPublicationDate",
     "physicalFormat",
     "language",
     "genres",

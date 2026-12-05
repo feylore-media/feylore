@@ -1,6 +1,10 @@
 import { lookup } from "node:dns/promises";
 import { isIP } from "node:net";
 import { AsyncLocalStorage } from "node:async_hooks";
+import {
+  providerRequestControls,
+  ProviderUnavailableError,
+} from "./provider-infrastructure.js";
 
 /** Carries a bundled provider's cancellation through its existing HTTP client. */
 export const metadataRequestScope = new AsyncLocalStorage<AbortSignal>();
@@ -89,7 +93,12 @@ function redirectTarget(response: Response, currentUrl: URL): string {
 async function outboundFetchResponse(
   urlString: string,
   options: OutboundFetchOptions = {},
-): Promise<Response> {
+): Promise<{
+  response: Response;
+  signal: AbortSignal;
+  verify: () => Promise<void>;
+  release: () => Promise<void>;
+}> {
   const maxRedirects = options.maxRedirects ?? 0;
   const timeoutMs = options.timeoutMs ?? DEFAULT_TIMEOUT_MS;
   const cancellation = options.signal ?? metadataRequestScope.getStore();
@@ -105,32 +114,59 @@ async function outboundFetchResponse(
     for (;;) {
       signal.throwIfAborted();
       const url = await assertSafeUrl(currentUrl);
-      const response = await fetch(url.toString(), {
-        method: options.method ?? "GET",
-        headers: options.headers,
-        body: options.body,
-        signal,
-        redirect: "manual",
-      });
-
-      if (response.status >= 300 && response.status < 400) {
-        if (redirectsFollowed >= maxRedirects) {
-          throw new OutboundFetchError(
-            maxRedirects === 0
-              ? "Redirects are not allowed"
-              : "Too many redirects",
-            "redirect",
-          );
+      const controls = providerRequestControls.getStore();
+      const admission = await controls?.acquire(signal);
+      const requestSignal = admission?.signal ?? signal;
+      const release = admission?.release ?? (async () => {});
+      let received = false;
+      try {
+        const response = await fetch(url.toString(), {
+          method: options.method ?? "GET",
+          headers: options.headers,
+          body: options.body,
+          signal: requestSignal,
+          redirect: "manual",
+        });
+        received = true;
+        await admission?.verify();
+        await controls?.observe(response.status, response.headers);
+        if (response.status >= 300 && response.status < 400) {
+          await response.body?.cancel();
+          if (redirectsFollowed >= maxRedirects)
+            throw new OutboundFetchError(
+              maxRedirects === 0
+                ? "Redirects are not allowed"
+                : "Too many redirects",
+              "redirect",
+            );
+          currentUrl = redirectTarget(response, url);
+          redirectsFollowed++;
+          await release();
+          continue;
         }
-        currentUrl = redirectTarget(response, url);
-        redirectsFollowed++;
-        continue;
+        return {
+          response,
+          signal: requestSignal,
+          verify: admission?.verify ?? (async () => {}),
+          release,
+        };
+      } catch (error) {
+        await release();
+        if (
+          !received &&
+          !cancellation?.aborted &&
+          !(requestSignal.reason instanceof ProviderUnavailableError)
+        )
+          await controls?.failure();
+        throw error;
       }
-
-      return response;
     }
   } catch (err) {
-    if (err instanceof OutboundFetchError) throw err;
+    if (
+      err instanceof OutboundFetchError ||
+      err instanceof ProviderUnavailableError
+    )
+      throw err;
     if (err instanceof Error && err.name === "AbortError") {
       throw new OutboundFetchError("Request timed out", "timeout");
     }
@@ -146,8 +182,12 @@ export async function outboundFetch(
   options: OutboundFetchOptions = {},
 ): Promise<{ status: number; body: string; headers: Headers }> {
   const maxBytes = options.maxBytes ?? DEFAULT_MAX_BYTES;
+  let release = async () => {};
+  let admitted: Awaited<ReturnType<typeof outboundFetchResponse>> | undefined;
   try {
-    const response = await outboundFetchResponse(urlString, options);
+    admitted = await outboundFetchResponse(urlString, options);
+    const { response } = admitted;
+    release = admitted.release;
     const reader = response.body?.getReader();
     if (!reader) {
       return { status: response.status, body: "", headers: response.headers };
@@ -163,14 +203,29 @@ export async function outboundFetch(
       }
       chunks.push(value);
     }
+    admitted.signal.throwIfAborted();
+    await admitted.verify();
     const body = Buffer.concat(chunks).toString("utf8");
     return { status: response.status, body, headers: response.headers };
   } catch (err) {
-    if (err instanceof OutboundFetchError) throw err;
+    if (
+      admitted &&
+      !(options.signal ?? metadataRequestScope.getStore())?.aborted &&
+      !(err instanceof ProviderUnavailableError) &&
+      !(admitted.signal.reason instanceof ProviderUnavailableError)
+    )
+      await providerRequestControls.getStore()?.failure();
+    if (
+      err instanceof OutboundFetchError ||
+      err instanceof ProviderUnavailableError
+    )
+      throw err;
     throw new OutboundFetchError(
       err instanceof Error ? err.message : "Fetch failed",
       "fetch",
     );
+  } finally {
+    await release();
   }
 }
 
@@ -191,11 +246,15 @@ export async function outboundFetchBuffer(
 ): Promise<{ data: Buffer; mediaType: string }> {
   const maxBytes = options.maxBytes ?? DEFAULT_MAX_BYTES;
   const maxRedirects = options.maxRedirects ?? DEFAULT_BUFFER_MAX_REDIRECTS;
+  let release = async () => {};
+  let admitted: Awaited<ReturnType<typeof outboundFetchResponse>> | undefined;
   try {
-    const response = await outboundFetchResponse(urlString, {
+    admitted = await outboundFetchResponse(urlString, {
       ...options,
       maxRedirects,
     });
+    const { response } = admitted;
+    release = admitted.release;
     if (response.status < 200 || response.status >= 300) {
       throw new OutboundFetchError(`HTTP ${response.status}`, "http");
     }
@@ -214,16 +273,31 @@ export async function outboundFetchBuffer(
       }
       chunks.push(value);
     }
+    admitted.signal.throwIfAborted();
+    await admitted.verify();
     const data = Buffer.concat(chunks);
     const mediaType =
       response.headers.get("content-type")?.split(";")[0]?.trim() ??
       "application/octet-stream";
     return { data, mediaType };
   } catch (err) {
-    if (err instanceof OutboundFetchError) throw err;
+    if (
+      admitted &&
+      !(options.signal ?? metadataRequestScope.getStore())?.aborted &&
+      !(err instanceof ProviderUnavailableError) &&
+      !(admitted.signal.reason instanceof ProviderUnavailableError)
+    )
+      await providerRequestControls.getStore()?.failure();
+    if (
+      err instanceof OutboundFetchError ||
+      err instanceof ProviderUnavailableError
+    )
+      throw err;
     throw new OutboundFetchError(
       err instanceof Error ? err.message : "Fetch failed",
       "fetch",
     );
+  } finally {
+    await release();
   }
 }

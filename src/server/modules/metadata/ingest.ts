@@ -17,6 +17,7 @@ import { runMusicMetadataResolution } from "./music-metadata-resolution.js";
 import { runMovieMetadataResolution } from "./movie-metadata-resolution.js";
 
 export interface MetadataIngestPayload {
+  refreshCache?: boolean;
   fileId: string;
   bookId?: string;
   audiobookId?: string;
@@ -155,6 +156,7 @@ export async function runMetadataIngest(
         manifestationId: manifestationId!,
         userId,
         mode: payload.mode ?? "ingest",
+        refreshCache: payload.refreshCache,
       },
       jobService,
       formatting,

@@ -2,6 +2,10 @@ import { eq, and, isNull, sql } from "drizzle-orm";
 import type { Database } from "../../db/client.js";
 import * as schema from "../../db/schema.js";
 import { generateId } from "../../security/crypto.js";
+import { metadataWriteScope } from "../../db/execution-fence.js";
+import { AuthorizationService } from "../authorization/service.js";
+import { PERMISSIONS } from "../../../shared/permissions.js";
+import { ForbiddenError } from "../../../shared/errors.js";
 import type { MetadataProviderRegistry } from "./registry.js";
 import { getMetadataSourceCategory } from "../../../shared/metadata-source-category.js";
 import type { MetadataFetchContext } from "../../../shared/metadata-contract/index.js";
@@ -19,6 +23,77 @@ import type {
 } from "../../../shared/metadata-settings.js";
 
 export class MetadataService {
+  async getEditionIdentifiers(manifestationId: string) {
+    const row = await this.db.query.creativeWorkManifestations.findFirst({
+      where: eq(schema.creativeWorkManifestations.id, manifestationId),
+    });
+    if (row?.externalId && row.externalIdType === "isbn") {
+      const value = row.externalId.replace(/[-\s]/g, "");
+      if (/^97[89]\d{10}$/.test(value)) return { isbn13: value };
+      if (/^\d{9}[\dXx]$/.test(value)) return { isbn10: value };
+    }
+    return row?.externalId &&
+      (row.externalIdType === "isbn10" ||
+        row.externalIdType === "isbn13" ||
+        row.externalIdType === "asin")
+      ? { [row.externalIdType]: row.externalId }
+      : {};
+  }
+  async withSubjectWrite<T>(
+    type: string,
+    id: string,
+    write: () => Promise<T>,
+  ): Promise<T> {
+    const key = `metadata:${type}:${id}`;
+    const current = metadataWriteScope.getStore();
+    if (current?.active && current.pool === this.db.$client) {
+      if (!current.subjects.has(key)) {
+        await current.query(
+          "SELECT pg_advisory_xact_lock(hashtextextended($1,0))",
+          [key],
+        );
+        current.subjects.add(key);
+      }
+      return write();
+    }
+    const client = await this.db.$client.connect();
+    let pending = Promise.resolve();
+    const scope = {
+      pool: this.db.$client,
+      client,
+      subjects: new Set([key]),
+      active: true,
+      query: (query: import("pg").QueryConfig | string, values?: unknown[]) => {
+        const result = pending.then(() => client.query(query, values));
+        pending = result.then(
+          () => {},
+          () => {},
+        );
+        return result;
+      },
+      drain: () => pending,
+    };
+    try {
+      await client.query("BEGIN");
+      await client.query(
+        "SELECT pg_advisory_xact_lock(hashtextextended($1,0))",
+        [key],
+      );
+      const result = await metadataWriteScope.run(scope, write);
+      scope.active = false;
+      await scope.drain();
+      await client.query("COMMIT");
+      return result;
+    } catch (error) {
+      scope.active = false;
+      await scope.drain();
+      await client.query("ROLLBACK");
+      throw error;
+    } finally {
+      scope.active = false;
+      client.release();
+    }
+  }
   /** The same alias vocabulary is applied before voting, for every resolution entry point. */
   async reconcileFields(
     input: MergeInput,
@@ -293,7 +368,13 @@ export class MetadataService {
     const row = await this.getProviderRow(key);
     const stored = this.decryptProviderConfig(row?.configEncrypted) ?? {};
     const config = configOverride ? { ...stored, ...configOverride } : stored;
-    const result = await provider.testConnection(config);
+    const result = this.registry.infrastructure
+      ? await this.registry.infrastructure.executeRequests(
+          provider,
+          { priority: "interactive" },
+          () => provider.testConnection!(config),
+        )
+      : await provider.testConnection(config);
     this.setConnectionStatus(
       key,
       result.ok ? "connected" : "error",
@@ -354,6 +435,18 @@ export class MetadataService {
     value: unknown;
     userId: string;
   }) {
+    return this.withSubjectWrite(input.subjectType, input.subjectId, () =>
+      this.setOverrideLocked(input),
+    );
+  }
+
+  private async setOverrideLocked(input: {
+    subjectType: string;
+    subjectId: string;
+    field: string;
+    value: unknown;
+    userId: string;
+  }) {
     const existing = await this.db.query.fieldOverrides.findFirst({
       where: and(
         eq(schema.fieldOverrides.subjectType, input.subjectType),
@@ -394,6 +487,15 @@ export class MetadataService {
   }
 
   async clearOverride(subjectType: string, subjectId: string, field: string) {
+    return this.withSubjectWrite(subjectType, subjectId, () =>
+      this.clearOverrideLocked(subjectType, subjectId, field),
+    );
+  }
+  private async clearOverrideLocked(
+    subjectType: string,
+    subjectId: string,
+    field: string,
+  ) {
     await this.db
       .delete(schema.fieldOverrides)
       .where(
@@ -414,10 +516,30 @@ export class MetadataService {
     const fetchContext = await this.buildFetchContext(context, mediaModule);
     const enabledKeys = await this.getEnabledProviderKeysForModule(mediaModule);
     const configs = await this.loadProviderConfigs();
-    const results = await this.registry.fetchFromEnabled(
+    const outcomes = await this.registry.lookup(
       enabledKeys,
       fetchContext,
       configs,
+    );
+    if (outcomes.some((outcome) => outcome.outcome === "cancelled"))
+      throw new Error("Metadata lookup cancelled");
+    await this.storeRecord({
+      providerKey: "feylore.provider-outcomes",
+      subjectType,
+      subjectId,
+      payload: {
+        outcomes: outcomes.map(({ providerKey, outcome, error }) => ({
+          providerKey,
+          outcome,
+          error,
+        })),
+        at: new Date().toISOString(),
+      },
+    });
+    const results = outcomes.flatMap((outcome) =>
+      outcome.result
+        ? [{ providerKey: outcome.providerKey, ...outcome.result }]
+        : [],
     );
     for (const result of results) {
       const payload = { ...result.payload };
@@ -448,6 +570,17 @@ export class MetadataService {
     context: MetadataFetchContext,
     mediaModule: MediaModuleId,
   ): Promise<MetadataFetchContext> {
+    if (context.cacheMode === "refresh") {
+      const permissions = context.userId
+        ? await new AuthorizationService(this.db).loadUserPermissions(
+            context.userId,
+          )
+        : new Set();
+      if (!permissions.has(PERMISSIONS.METADATA_PROVIDERS_WRITE))
+        throw new ForbiddenError(
+          "Provider cache bypass requires metadata provider administration permission",
+        );
+    }
     let editionFormatPreference = context.editionFormatPreference;
     if (!editionFormatPreference && context.userId) {
       const configured = await readConfiguredEditionFormatPreference(

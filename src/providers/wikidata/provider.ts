@@ -48,6 +48,12 @@ function selectBestSearchResult(
 export const wikidataProvider: MetadataProvider = {
   key: wikidataDescriptor.id,
   contractVersion: METADATA_PROVIDER_CONTRACT,
+  infrastructure: {
+    concurrency: 1,
+    minIntervalMs: 1000,
+    requestsPerWindow: 60,
+    dailyBudget: 5000,
+  },
   plugin: {
     version: "1.0.0",
     upstreamId: "wikidata",

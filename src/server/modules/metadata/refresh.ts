@@ -10,6 +10,7 @@ export async function queueBookMetadataRefresh(
   userId: string,
   refs: string[],
   priority: "interactive" | "bulk" = "interactive",
+  refreshCache = false,
 ) {
   const { bookRefs } = bulkBookMetadataFetchSchema.parse({ bookRefs: refs });
   const targets = new Map<
@@ -44,6 +45,7 @@ export async function queueBookMetadataRefresh(
           manifestationId: target.manifestationId,
           userId,
           mode: "providers_only",
+          refreshCache,
         },
         { singletonKey: `book-metadata-fetch:${bookId}`, priority },
       ));

@@ -350,4 +350,59 @@ describe("Books metadata editor API", () => {
       expect(res.json().error.message).toBe("Invalid request");
     },
   );
+
+  it.skipIf(!dbAvailable)(
+    "exposes authorized shared provider policies and preserves omitted PATCH settings",
+    async () => {
+      const headers = { cookie, origin: "http://localhost:5173" };
+      expect(
+        (
+          await app.inject({
+            method: "PATCH",
+            url: "/api/v1/metadata/providers/open-library",
+            headers,
+            payload: { infrastructure: { positiveTtlMs: 12345 } },
+          })
+        ).statusCode,
+      ).toBe(200);
+      expect(
+        (
+          await app.inject({
+            method: "PATCH",
+            url: "/api/v1/metadata/providers/open-library",
+            headers,
+            payload: { infrastructure: { minIntervalMs: 1500 } },
+          })
+        ).statusCode,
+      ).toBe(200);
+      const response = await app.inject({
+        method: "GET",
+        url: "/api/v1/metadata/providers/open-library/infrastructure",
+        headers,
+      });
+      expect(response.statusCode).toBe(200);
+      expect(response.json().data.policy).toMatchObject({
+        positiveTtlMs: 12345,
+        minIntervalMs: 1500,
+      });
+      expect(
+        (
+          await app.inject({
+            method: "PATCH",
+            url: "/api/v1/metadata/providers/open-library",
+            headers,
+            payload: { infrastructure: { minIntervalMs: 0 } },
+          })
+        ).statusCode,
+      ).toBe(422);
+      expect(
+        (
+          await app.inject({
+            method: "GET",
+            url: "/api/v1/metadata/providers/open-library/infrastructure",
+          })
+        ).statusCode,
+      ).toBe(401);
+    },
+  );
 });

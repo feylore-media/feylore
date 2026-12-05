@@ -10,6 +10,7 @@ import {
 import fs from "node:fs/promises";
 import path from "node:path";
 import os from "node:os";
+import { setTimeout as delay } from "node:timers/promises";
 import { eq } from "drizzle-orm";
 import { migrate } from "drizzle-orm/node-postgres/migrator";
 import { createPool, createDb } from "../src/server/db/client.js";
@@ -97,6 +98,157 @@ describe("metadata ingest", () => {
 
   afterEach(() => {
     vi.restoreAllMocks();
+  });
+
+  it.each(["manual-first", "refresh-first"])(
+    "serializes protected canonical writes and null clears: %s",
+    async (order) => {
+      const fileId = await registerEpub(
+        `${generateId()}.epub`,
+        await buildMinimalEpub({ title: `Protection ${generateId()}` }),
+      );
+      const associated = await ctx.books.associateFile(fileId);
+      if (associated.skipped) throw new Error("Expected isolated publication");
+      await ctx.books.updateBook(associated.bookId, {
+        description: "Original",
+      });
+      const userId = generateId();
+      await ctx.db.insert(schema.users).values({
+        id: userId,
+        username: `write-${userId}`,
+        email: `${userId}@test.local`,
+        displayName: "Write fixture",
+        passwordHash: "not-used",
+      });
+      let reached!: () => void, release!: () => void;
+      const started = new Promise<void>((resolve) => {
+        reached = resolve;
+      });
+      const blocked = new Promise<void>((resolve) => {
+        release = resolve;
+      });
+      const original = ctx.books.updateBook.bind(ctx.books);
+      vi.spyOn(ctx.books, "updateBook").mockImplementation(async (...args) => {
+        if (
+          (order === "manual-first" && args[1].description === null) ||
+          (order === "refresh-first" && args[1].description === "Automatic")
+        ) {
+          reached();
+          await blocked;
+        }
+        return original(...args);
+      });
+      const manual = () =>
+        ctx.metadataCanonical.setCanonicalField({
+          subjectType: "book",
+          subjectId: associated.bookId,
+          field: "description",
+          value: null,
+          userId,
+          provenance: {
+            sourceKey: "feylore",
+            sourceCategory: "canonical",
+            origin: "edit",
+          },
+          lock: true,
+        });
+      const refresh = () =>
+        ctx.metadataCanonical.applyMergedFields({
+          subjectType: "book",
+          subjectId: associated.bookId,
+          origin: "merge",
+          overriddenFields: new Set(),
+          fields: {
+            description: {
+              value: "Automatic",
+              sourceKey: "fixture",
+              sourceCategory: "provider",
+            },
+          },
+        });
+      const first = order === "manual-first" ? manual() : refresh();
+      await started;
+      let finished = false;
+      const second = (order === "manual-first" ? refresh() : manual()).then(
+        () => {
+          finished = true;
+        },
+      );
+      try {
+        await delay(30);
+        expect(finished).toBe(false);
+        release();
+        await Promise.all([first, second]);
+        expect(
+          (await ctx.books.getBook(associated.bookId)).description,
+        ).toBeNull();
+        expect(
+          (await ctx.metadata.getOverrides("book", associated.bookId)).find(
+            (row) => row.field === "description",
+          )?.value,
+        ).toBeNull();
+        expect(
+          (
+            await ctx.metadataProvenance.getFieldProvenance(
+              "book",
+              associated.bookId,
+              "description",
+            )
+          )?.origin,
+        ).toBe("edit");
+      } finally {
+        release();
+        await Promise.allSettled([first, second]);
+      }
+    },
+  );
+
+  it("rolls back canonical and protection changes together when a write fails", async () => {
+    const fileId = await registerEpub(
+      `${generateId()}.epub`,
+      await buildMinimalEpub({ title: `Rollback ${generateId()}` }),
+    );
+    const associated = await ctx.books.associateFile(fileId);
+    if (associated.skipped) throw new Error("Expected isolated publication");
+    const userId = generateId();
+    await ctx.db.insert(schema.users).values({
+      id: userId,
+      username: `rollback-${userId}`,
+      email: `${userId}@test.local`,
+      displayName: "Rollback fixture",
+      passwordHash: "not-used",
+    });
+    const original = ctx.books.updateBook.bind(ctx.books);
+    vi.spyOn(ctx.books, "updateBook").mockImplementation(async (...args) => {
+      await original(...args);
+      throw new Error("Fixture write failure");
+    });
+    await expect(
+      ctx.metadataCanonical.setCanonicalField({
+        subjectType: "book",
+        subjectId: associated.bookId,
+        field: "description",
+        value: "Must roll back",
+        userId,
+        provenance: {
+          sourceKey: "feylore",
+          sourceCategory: "canonical",
+          origin: "edit",
+        },
+        lock: true,
+      }),
+    ).rejects.toThrow("Fixture write failure");
+    expect((await ctx.books.getBook(associated.bookId)).description).toBeNull();
+    expect(await ctx.metadata.getOverrides("book", associated.bookId)).toEqual(
+      [],
+    );
+    expect(
+      await ctx.metadataProvenance.getFieldProvenance(
+        "book",
+        associated.bookId,
+        "description",
+      ),
+    ).toBeNull();
   });
 
   it.skipIf(!dbAvailable)(
@@ -212,11 +364,13 @@ describe("metadata ingest", () => {
         expect(book.title).toBe("Winner");
         expect(book.subtitle).toBeNull();
         const languageResult = await ctx.metadata.reconcileFields({
-          fieldPolicies: new Map([["language", ["one", "two", "three"]]]),
+          fieldPolicies: new Map([
+            ["language", ["embedded.one", "embedded.two", "embedded.three"]],
+          ]),
           sourcePayloads: new Map([
-            ["one", { language: "eng" }],
-            ["two", { language: "en" }],
-            ["three", { language: "English" }],
+            ["embedded.one", { language: "eng" }],
+            ["embedded.two", { language: "en" }],
+            ["embedded.three", { language: "English" }],
           ]),
           overriddenFields: new Set(),
           matchingRules: {
