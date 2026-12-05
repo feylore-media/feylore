@@ -50,7 +50,9 @@ function artistNames(credits?: MusicBrainzArtistCredit[]): string[] {
     .filter((n): n is string => Boolean(n));
 }
 
-async function fetchRelease(releaseId: string): Promise<MusicBrainzRelease | null> {
+async function fetchRelease(
+  releaseId: string,
+): Promise<MusicBrainzRelease | null> {
   try {
     return await outboundFetchJson<MusicBrainzRelease>(
       `${API_BASE}/release/${encodeURIComponent(releaseId)}?inc=artist-credits+recordings&fmt=json`,
@@ -74,7 +76,9 @@ async function fetchRecording(
   }
 }
 
-function releaseToPayload(release: MusicBrainzRelease): Record<string, unknown> {
+function releaseToPayload(
+  release: MusicBrainzRelease,
+): Record<string, unknown> {
   const payload: Record<string, unknown> = {};
   if (release.title) payload.title = release.title;
   if (release.disambiguation) payload.description = release.disambiguation;
@@ -115,6 +119,11 @@ function recordingToPayload(
 export const musicbrainzProvider: MetadataProvider = {
   key: musicbrainzDescriptor.id,
   contractVersion: METADATA_PROVIDER_CONTRACT,
+  plugin: {
+    version: "1.0.0",
+    upstreamId: "musicbrainz",
+    lookupMethods: ["identifier"],
+  },
   descriptor: { ...musicbrainzDescriptor, implemented: true },
   async fetch(context: MetadataFetchContext) {
     const hints = context.hints ?? {};

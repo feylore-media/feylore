@@ -3,11 +3,13 @@ import { mapCanonicalFields, resolveExternalId } from "./canonical-map.js";
 import { selectEdition } from "./edition-selection.js";
 import { mapProviderFields } from "./provider-fields.js";
 import type { HardcoverRecords } from "./types.js";
+import { hardcoverRecordsSchema } from "./validation.js";
 
 export function parseHardcoverRecords(
   records: HardcoverRecords,
   hints?: Record<string, unknown>,
 ): MetadataProviderResult | null {
+  hardcoverRecordsSchema.parse(records);
   const { book, editions } = records;
   if (!book) return null;
 

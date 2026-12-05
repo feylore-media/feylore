@@ -6,6 +6,8 @@
 
 Feylore is plugin-native, not merely plugin-compatible. Built-in processors, bundled integrations and module-owned tasks should use shared, versioned extension contracts wherever practical. The application orchestrates capabilities rather than depending directly on particular conversion packages, metadata providers or maintenance implementations. A plugin is a packaging and ownership boundary; a capability is an independently selectable operation. A stage is an orchestration boundary, not a plugin package.
 
+Bundled metadata providers use the existing capability registry. Hardcover and Open Library are the reference implementations; see [Metadata provider contract and authoring guide](METADATA-PROVIDERS.md) for registration, normalized candidates, upstream identity, configuration, cancellation and shared reconciliation.
+
 V1 establishes the architecture using trusted, bundled code and supported declarative themes. V2 may introduce arbitrary external executable plugins only after isolation, distribution, compatibility and permission requirements are satisfied. Installing an external library as a reviewed application dependency is not equivalent to permitting an administrator to upload executable code at runtime.
 
 | Companion | Responsibility |

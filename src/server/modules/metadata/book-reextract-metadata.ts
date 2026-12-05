@@ -13,11 +13,7 @@ import {
   EXTRACTOR_FILENAME,
   extractFilenameMetadata,
 } from "./extractors/filename.js";
-import {
-  mergeMetadataFields,
-  opfToPayload,
-  filenameToPayload,
-} from "./merge.js";
+import { opfToPayload, filenameToPayload } from "./merge.js";
 import { resolveSourceCategory } from "./source-category.js";
 import type { CanonicalFieldId } from "../../../shared/metadata-fields.js";
 
@@ -51,9 +47,15 @@ export async function reextractBookImportedMetadata(
           providerKey: EXTRACTOR_EPUB_OPF,
           subjectType: "book",
           subjectId: bookId,
-          payload: extracted.bibliographic as unknown as Record<string, unknown>,
+          payload: extracted.bibliographic as unknown as Record<
+            string,
+            unknown
+          >,
         });
-        sourcePayloads.set(EXTRACTOR_EPUB_OPF, opfToPayload(extracted.bibliographic));
+        sourcePayloads.set(
+          EXTRACTOR_EPUB_OPF,
+          opfToPayload(extracted.bibliographic),
+        );
         log.push(`opf:${fileId}`);
       } catch (err) {
         log.push(
@@ -83,12 +85,15 @@ export async function reextractBookImportedMetadata(
   const overrides = await metadata.getOverrides("book", bookId);
   const overriddenFields = new Set(overrides.map((o) => o.field));
 
-  const { values, provenance } = mergeMetadataFields({
-    fieldPolicies,
-    sourcePayloads,
-    overriddenFields,
-    matchingRules,
-  });
+  const { values, provenance } = await metadata.reconcileFields(
+    {
+      fieldPolicies,
+      sourcePayloads,
+      overriddenFields,
+      matchingRules,
+    },
+    { type: "book", id: bookId },
+  );
 
   const fields: Partial<
     Record<

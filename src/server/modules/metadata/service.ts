@@ -1,4 +1,4 @@
-import { eq, and, isNull } from "drizzle-orm";
+import { eq, and, isNull, sql } from "drizzle-orm";
 import type { Database } from "../../db/client.js";
 import * as schema from "../../db/schema.js";
 import { generateId } from "../../security/crypto.js";
@@ -7,20 +7,104 @@ import { getMetadataSourceCategory } from "../../../shared/metadata-source-categ
 import type { MetadataFetchContext } from "../../../shared/metadata-contract/index.js";
 import type { MetadataSourceDescriptor } from "../../../shared/metadata-contract/index.js";
 import type { MediaModuleId } from "../../../shared/media-modules.js";
-import {
-  resolveEditionFormatPreference,
-} from "../../../shared/metadata-edition-preference.js";
+import { mergeMetadataFields, type MergeInput } from "./merge.js";
+import { MetadataFormattingService } from "./formatting.js";
+import { applyIngestFormatting } from "./apply-ingest-formatting.js";
+import { resolveEditionFormatPreference } from "../../../shared/metadata-edition-preference.js";
 import { readConfiguredEditionFormatPreference } from "./edition-preference.js";
-import {
-  decryptConfig,
-  encryptConfig,
-} from "../../security/secrets.js";
+import { decryptConfig, encryptConfig } from "../../security/secrets.js";
 import type {
   ConnectionStatus,
   SourceAvailabilityStatus,
 } from "../../../shared/metadata-settings.js";
 
 export class MetadataService {
+  /** The same alias vocabulary is applied before voting, for every resolution entry point. */
+  async reconcileFields(
+    input: MergeInput,
+    subject?: { type: string; id: string },
+  ) {
+    const sourcePayloads = new Map<string, Record<string, unknown>>();
+    const formatting = new MetadataFormattingService(this.db);
+    for (const [key, payload] of input.sourcePayloads) {
+      const normalized = structuredClone(payload);
+      await applyIngestFormatting(
+        formatting,
+        normalized,
+        input.overriddenFields,
+        { source: key },
+      );
+      sourcePayloads.set(key, normalized);
+    }
+    // Recheck persisted protection after provider I/O, including explicit null overrides.
+    const protectedFields = new Set(input.overriddenFields);
+    if (subject)
+      for (const override of await this.getOverrides(subject.type, subject.id))
+        protectedFields.add(override.field);
+    const existingValues: MergeInput["existingValues"] =
+      input.existingValues ??
+      (subject?.type === "book"
+        ? await this.db.query.books.findFirst({
+            where: eq(schema.books.id, subject.id),
+          })
+        : subject?.type === "audiobook"
+          ? await this.db.query.audiobooks.findFirst({
+              where: eq(schema.audiobooks.id, subject.id),
+            })
+          : subject?.type === "album"
+            ? await this.db.query.albums.findFirst({
+                where: eq(schema.albums.id, subject.id),
+              })
+            : subject?.type === "movie"
+              ? await this.db.query.movies.findFirst({
+                  where: eq(schema.movies.id, subject.id),
+                })
+              : undefined);
+    if (subject?.type === "book" && existingValues && !input.existingValues) {
+      existingValues.authors = (
+        await this.db
+          .select({ name: schema.bookAuthors.name })
+          .from(schema.bookAuthors)
+          .where(eq(schema.bookAuthors.bookId, subject.id))
+      ).map((row) => row.name);
+      existingValues.genres = (
+        await this.db
+          .select({ name: schema.bookGenres.name })
+          .from(schema.bookGenres)
+          .where(eq(schema.bookGenres.bookId, subject.id))
+      ).map((row) => row.name);
+    }
+    const comparableExisting = existingValues
+      ? (structuredClone(existingValues) as Record<string, unknown>)
+      : undefined;
+    if (comparableExisting)
+      await applyIngestFormatting(
+        formatting,
+        comparableExisting,
+        protectedFields,
+      );
+    const result = mergeMetadataFields({
+      ...input,
+      existingValues: comparableExisting,
+      sourcePayloads,
+      overriddenFields: protectedFields,
+    });
+    if (subject)
+      await this.storeRecord({
+        providerKey: "feylore.reconciliation",
+        subjectType: subject.type,
+        subjectId: subject.id,
+        payload: {
+          version: 1,
+          normalizationVersion: 1,
+          values: result.values,
+          provenance: result.provenance,
+          fields: result.evidence,
+          policy: input.matchingRules,
+        },
+      });
+    return result;
+  }
   private connectionCache = new Map<
     string,
     { status: ConnectionStatus; message?: string; at: number }
@@ -171,6 +255,9 @@ export class MetadataService {
       const configured = !!row?.hasConfig;
       return {
         key: descriptor.id,
+        implementationVersion: this.registry.get(descriptor.id)?.plugin.version,
+        upstreamId: this.registry.get(descriptor.id)?.plugin.upstreamId,
+        lookupMethods: this.registry.get(descriptor.id)?.plugin.lookupMethods,
         name: descriptor.name,
         sourceType: descriptor.sourceType,
         sourceCategory: getMetadataSourceCategory(descriptor),
@@ -205,9 +292,7 @@ export class MetadataService {
     }
     const row = await this.getProviderRow(key);
     const stored = this.decryptProviderConfig(row?.configEncrypted) ?? {};
-    const config = configOverride
-      ? { ...stored, ...configOverride }
-      : stored;
+    const config = configOverride ? { ...stored, ...configOverride } : stored;
     const result = await provider.testConnection(config);
     this.setConnectionStatus(
       key,
@@ -279,7 +364,10 @@ export class MetadataService {
     if (existing) {
       await this.db
         .update(schema.fieldOverrides)
-        .set({ value: input.value, setByUserId: input.userId })
+        .set({
+          value: input.value === null ? sql`'null'::jsonb` : input.value,
+          setByUserId: input.userId,
+        })
         .where(eq(schema.fieldOverrides.id, existing.id));
     } else {
       await this.db.insert(schema.fieldOverrides).values({
@@ -287,7 +375,7 @@ export class MetadataService {
         subjectType: input.subjectType,
         subjectId: input.subjectId,
         field: input.field,
-        value: input.value,
+        value: input.value === null ? sql`'null'::jsonb` : input.value,
         setByUserId: input.userId,
       });
     }
@@ -305,11 +393,7 @@ export class MetadataService {
       );
   }
 
-  async clearOverride(
-    subjectType: string,
-    subjectId: string,
-    field: string,
-  ) {
+  async clearOverride(subjectType: string, subjectId: string, field: string) {
     await this.db
       .delete(schema.fieldOverrides)
       .where(
@@ -335,14 +419,8 @@ export class MetadataService {
       fetchContext,
       configs,
     );
-    const overrides = await this.getOverrides(subjectType, subjectId);
-    const overriddenFields = new Set(overrides.map((o) => o.field));
-
     for (const result of results) {
       const payload = { ...result.payload };
-      for (const field of overriddenFields) {
-        delete payload[field];
-      }
       if (Object.keys(payload).length > 0) {
         await this.storeRecord({
           providerKey: result.providerKey,

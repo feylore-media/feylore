@@ -26,6 +26,7 @@ import type { ProcessingPolicyResolver } from "../processing/policy-resolver.js"
 import { IngestWatcher } from "./watcher.js";
 import { recoverIncompleteIngestItems } from "./recovery.js";
 import type { CapabilityRegistry } from "./capability-registry.js";
+import type { MetadataService } from "../metadata/service.js";
 import { SystemSettingsService } from "../settings/system-service.js";
 import {
   discoverAutomaticGroup,
@@ -60,6 +61,7 @@ export class IngestService {
     private readonly libraries: LibraryService,
     private readonly processingPolicyResolver: ProcessingPolicyResolver,
     readonly capabilities: CapabilityRegistry,
+    private readonly metadata: MetadataService,
   ) {
     this.items = new IngestItemService(db);
   }
@@ -72,6 +74,7 @@ export class IngestService {
         this.db,
         this.config,
         this.capabilities,
+        this.metadata,
       );
     }
     return this.pipeline;

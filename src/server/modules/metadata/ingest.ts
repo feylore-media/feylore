@@ -89,6 +89,8 @@ export async function runMetadataIngest(
       const result = await runMovieMetadataResolution(
         files,
         movies,
+        metadata,
+        metadataPolicy,
         {
           fileId,
           movieId,

@@ -1,4 +1,7 @@
-import { outboundFetchJson } from "../../server/modules/metadata/outbound-fetch.js";
+import {
+  outboundFetchJson,
+  OutboundFetchError,
+} from "../../server/modules/metadata/outbound-fetch.js";
 import type { EditionFormatPreference } from "../../shared/metadata-edition-preference.js";
 import {
   classifyEditionFormat,
@@ -60,20 +63,29 @@ function olPath(key: string): string {
   return `${API_BASE}${path}.json`;
 }
 
-async function fetchEditionByIsbn(isbn: string): Promise<OpenLibraryEdition | null> {
+async function fetchEditionByIsbn(
+  isbn: string,
+): Promise<OpenLibraryEdition | null> {
   try {
     return await outboundFetchJson<OpenLibraryEdition>(
       `${API_BASE}/isbn/${encodeURIComponent(isbn)}.json`,
       fetchOptions,
     );
-  } catch {
+  } catch (error) {
+    if (!(error instanceof OutboundFetchError && error.status === 404))
+      throw error;
     return null;
   }
 }
 
-async function fetchEditionByKey(key: string): Promise<OpenLibraryEdition | null> {
+async function fetchEditionByKey(
+  key: string,
+): Promise<OpenLibraryEdition | null> {
   try {
-    return await outboundFetchJson<OpenLibraryEdition>(olPath(key), fetchOptions);
+    return await outboundFetchJson<OpenLibraryEdition>(
+      olPath(key),
+      fetchOptions,
+    );
   } catch {
     return null;
   }
@@ -102,8 +114,8 @@ async function fetchWorkEditionSummaries(
       subtitle: entry.subtitle,
       isbn: entry.isbn_13 ?? entry.isbn_10,
       cover_i: entry.covers?.[0],
-      language: entry.languages?.map((lang) =>
-        lang.key?.replace(/^\/languages\//, "") ?? "",
+      language: entry.languages?.map(
+        (lang) => lang.key?.replace(/^\/languages\//, "") ?? "",
       ),
       number_of_pages: entry.number_of_pages,
       physical_format: entry.physical_format,
@@ -121,7 +133,10 @@ async function searchOpenLibrary(
   const url =
     `${API_BASE}/search.json?q=${encodeURIComponent(query)}` +
     `&limit=1&fields=${encodeURIComponent(SEARCH_FIELDS)}`;
-  const data = await outboundFetchJson<OpenLibrarySearchResponse>(url, fetchOptions);
+  const data = await outboundFetchJson<OpenLibrarySearchResponse>(
+    url,
+    fetchOptions,
+  );
   return data.docs ?? [];
 }
 
@@ -133,7 +148,10 @@ async function resolveAuthorNames(
 
   const addName = (name: string | undefined) => {
     const trimmed = name?.trim();
-    if (trimmed && !names.some((n) => n.toLowerCase() === trimmed.toLowerCase())) {
+    if (
+      trimmed &&
+      !names.some((n) => n.toLowerCase() === trimmed.toLowerCase())
+    ) {
       names.push(trimmed);
     }
   };
@@ -217,7 +235,10 @@ async function resolveEditionForWork(
     selectionOptions,
   );
   if (!selectedSummary?.key) {
-    if (fallbackEdition && editionMatchesPreference(fallbackEdition, preference)) {
+    if (
+      fallbackEdition &&
+      editionMatchesPreference(fallbackEdition, preference)
+    ) {
       return {
         edition: fallbackEdition,
         resolvedEditionKind: classifyEditionFormat(
@@ -236,7 +257,9 @@ async function resolveEditionForWork(
     (selectedSummary.key
       ? await fetchEditionByKey(selectedSummary.key)
       : null) ??
-    (fallbackEdition?.key === selectedSummary.key ? fallbackEdition : undefined);
+    (fallbackEdition?.key === selectedSummary.key
+      ? fallbackEdition
+      : undefined);
   const resolvedEditionKind = classifyEditionFormat(
     toEditionCandidate(edition ?? selectedSummary),
   );

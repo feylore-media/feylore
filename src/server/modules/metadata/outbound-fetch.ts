@@ -1,11 +1,16 @@
 import { lookup } from "node:dns/promises";
 import { isIP } from "node:net";
+import { AsyncLocalStorage } from "node:async_hooks";
+
+/** Carries a bundled provider's cancellation through its existing HTTP client. */
+export const metadataRequestScope = new AsyncLocalStorage<AbortSignal>();
 
 const DEFAULT_TIMEOUT_MS = 15_000;
 const DEFAULT_MAX_BYTES = 5 * 1024 * 1024;
 const DEFAULT_BUFFER_MAX_REDIRECTS = 5;
 
 export interface OutboundFetchOptions {
+  signal?: AbortSignal;
   method?: "GET" | "POST";
   headers?: Record<string, string>;
   body?: string;
@@ -19,6 +24,7 @@ export class OutboundFetchError extends Error {
   constructor(
     message: string,
     readonly code: string,
+    readonly status?: number,
   ) {
     super(message);
     this.name = "OutboundFetchError";
@@ -86,20 +92,24 @@ async function outboundFetchResponse(
 ): Promise<Response> {
   const maxRedirects = options.maxRedirects ?? 0;
   const timeoutMs = options.timeoutMs ?? DEFAULT_TIMEOUT_MS;
-  const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), timeoutMs);
+  const cancellation = options.signal ?? metadataRequestScope.getStore();
+  const signal = AbortSignal.any([
+    AbortSignal.timeout(timeoutMs),
+    ...(cancellation ? [cancellation] : []),
+  ]);
 
   let currentUrl = urlString;
   let redirectsFollowed = 0;
 
   try {
     for (;;) {
+      signal.throwIfAborted();
       const url = await assertSafeUrl(currentUrl);
       const response = await fetch(url.toString(), {
         method: options.method ?? "GET",
         headers: options.headers,
         body: options.body,
-        signal: controller.signal,
+        signal,
         redirect: "manual",
       });
 
@@ -128,8 +138,6 @@ async function outboundFetchResponse(
       err instanceof Error ? err.message : "Fetch failed",
       "fetch",
     );
-  } finally {
-    clearTimeout(timer);
   }
 }
 
@@ -172,7 +180,7 @@ export async function outboundFetchJson<T>(
 ): Promise<T> {
   const { status, body } = await outboundFetch(urlString, options);
   if (status < 200 || status >= 300) {
-    throw new OutboundFetchError(`HTTP ${status}`, "http");
+    throw new OutboundFetchError(`HTTP ${status}`, "http", status);
   }
   return JSON.parse(body) as T;
 }

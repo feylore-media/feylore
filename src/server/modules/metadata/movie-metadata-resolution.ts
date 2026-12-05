@@ -1,6 +1,8 @@
 import { parseBuffer } from "music-metadata";
 import type { FileService } from "../files/service.js";
 import type { MoviesService } from "../movies/service.js";
+import type { MetadataService } from "./service.js";
+import type { MetadataPolicyService } from "./policy.js";
 import type { MetadataFormattingService } from "./formatting.js";
 import { applyIngestFormatting } from "./apply-ingest-formatting.js";
 import { titleFromPath } from "../../../shared/subject.js";
@@ -9,6 +11,8 @@ import { parseMovieFilename } from "../ingest/organizers/movies.js";
 export async function runMovieMetadataResolution(
   files: FileService,
   movies: MoviesService,
+  metadata: MetadataService,
+  metadataPolicy: MetadataPolicyService,
   input: {
     fileId: string;
     movieId: string;
@@ -54,9 +58,12 @@ export async function runMovieMetadataResolution(
       if (Array.isArray(g)) genres.push(...g.map(String));
       else genres.push(String(g));
     }
-    const directorTag = (tags.common as { director?: string | string[] }).director;
+    const directorTag = (tags.common as { director?: string | string[] })
+      .director;
     if (directorTag) {
-      const directors = Array.isArray(directorTag) ? directorTag : [directorTag];
+      const directors = Array.isArray(directorTag)
+        ? directorTag
+        : [directorTag];
       for (const name of directors) {
         credits.push({ name: String(name), role: "director" });
       }
@@ -74,17 +81,56 @@ export async function runMovieMetadataResolution(
     log.push("no embedded tags");
   }
 
+  const sourcePayloads = new Map<string, Record<string, unknown>>([
+    [
+      "embedded.video.tags",
+      {
+        title,
+        releaseDate,
+        description,
+        runtime: runtimeSeconds,
+        genres,
+      },
+    ],
+  ]);
+  const matchingRules = await metadataPolicy.getMatchingRules("video");
+  const results = await metadata.refreshMetadata(
+    "movie",
+    input.movieId,
+    {
+      fileId: input.fileId,
+      hints: { title, year: parsed.year },
+      matchingRules,
+    },
+    "video",
+  );
+  for (const result of results)
+    sourcePayloads.set(result.providerKey, result.payload);
+  const fieldPolicies =
+    await metadataPolicy.getProviderFieldPriorities("video");
+  for (const [field, order] of fieldPolicies)
+    fieldPolicies.set(field, [...order, "embedded.video.tags"]);
+  const overriddenFields = new Set(
+    (await metadata.getOverrides("movie", input.movieId)).map(
+      (override) => override.field,
+    ),
+  );
+  const { values } = await metadata.reconcileFields(
+    { fieldPolicies, sourcePayloads, matchingRules, overriddenFields },
+    { type: "movie", id: input.movieId },
+  );
   const merged = {
-    title,
-    releaseDate,
-    description,
-    runtimeSeconds,
-    genres: genres.length > 0 ? genres : undefined,
+    title: values.title as string | undefined,
+    releaseDate: values.releaseDate as string | undefined,
+    description: values.description as string | undefined,
+    runtimeSeconds: values.runtime as number | undefined,
+    genres: values.genres as string[] | undefined,
+    studio: values.studio as string | undefined,
     credits: credits.length > 0 ? credits : undefined,
   };
 
   if (formatting && merged.genres) {
-    await applyIngestFormatting(formatting, merged, new Set(), {
+    await applyIngestFormatting(formatting, merged, overriddenFields, {
       module: "movies",
       subjectId: input.movieId,
     });

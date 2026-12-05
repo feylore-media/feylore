@@ -1,3 +1,4 @@
+import { z } from "zod";
 import {
   resolveEditionFormatPreference,
   type EditionFormatPreference,
@@ -17,7 +18,9 @@ import { parseOpenLibraryRecords } from "./parser.js";
 import { buildSearchPlan } from "./search-strategy.js";
 import type { EditionSelectionOptions } from "./edition-resolution.js";
 
-function resolvePreference(context: MetadataFetchContext): EditionFormatPreference {
+function resolvePreference(
+  context: MetadataFetchContext,
+): EditionFormatPreference {
   if (context.editionFormatPreference) return context.editionFormatPreference;
   const mediaModule = (context.mediaModule ?? "books") as MediaModuleId;
   return resolveEditionFormatPreference(mediaModule);
@@ -35,12 +38,38 @@ function selectionOptionsFromContext(
 }
 
 export const openLibraryProvider: MetadataProvider = {
+  plugin: {
+    version: "1.0.0",
+    upstreamId: "open-library",
+    lookupMethods: ["search", "identifier"],
+  },
+  configuration: z.object({}),
   key: openLibraryDescriptor.id,
   contractVersion: METADATA_PROVIDER_CONTRACT,
   descriptor: openLibraryDescriptor,
+  async search(context) {
+    const result = await openLibraryProvider.fetch({
+      ...context,
+      lookupMethod: "search",
+    });
+    return result ? [result] : [];
+  },
+  async lookup(context) {
+    return openLibraryProvider.fetch({
+      ...context,
+      lookupMethod: "identifier",
+    });
+  },
   async fetch(context: MetadataFetchContext) {
-    const plan = buildSearchPlan(context.hints, context.matchingRules);
+    const plan = buildSearchPlan(
+      context.hints,
+      context.lookupMethod === "search"
+        ? { ...context.matchingRules, preferIsbnMatching: false }
+        : context.matchingRules,
+    );
     if (!plan) return null;
+    if (context.lookupMethod === "identifier" && plan.type === "title")
+      return null;
 
     const records = await fetchOpenLibraryRecords(
       plan,

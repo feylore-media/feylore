@@ -81,9 +81,24 @@ export class MetadataCanonicalService {
       throw new Error(`Unsupported subject type: ${input.subjectType}`);
     }
 
+    if (
+      input.provenance.origin === "ingest" ||
+      input.provenance.origin === "merge"
+    ) {
+      const overrides = await this.metadata.getOverrides(
+        input.subjectType,
+        input.subjectId,
+      );
+      if (overrides.some((override) => override.field === input.field))
+        return false;
+    }
+
     const fieldId = input.field as CanonicalFieldId;
     const normalizedValue = normalizeScalarValue(fieldId, input.value);
-    const current = await this.getBookCanonicalValue(input.subjectId, input.field);
+    const current = await this.getBookCanonicalValue(
+      input.subjectId,
+      input.field,
+    );
     const valueChanged = !canonicalValuesEqual(current, normalizedValue);
 
     if (valueChanged) {
@@ -159,7 +174,10 @@ export class MetadataCanonicalService {
     for (const [fieldId, entry] of Object.entries(input.fields)) {
       if (!entry) continue;
       if (input.overriddenFields.has(fieldId)) continue;
-      const current = await this.getBookCanonicalValue(input.subjectId, fieldId);
+      const current = await this.getBookCanonicalValue(
+        input.subjectId,
+        fieldId,
+      );
       if (canonicalValuesEqual(current, entry.value)) continue;
       const didChange = await this.setCanonicalField({
         subjectType: input.subjectType,
@@ -219,21 +237,15 @@ export class MetadataCanonicalService {
 
   private async getBookCanonicalContext(bookId: string) {
     const book = await this.books.getBook(bookId);
-    const [
-      authors,
-      contributors,
-      genres,
-      tags,
-      series,
-      overrides,
-    ] = await Promise.all([
-      this.books.getAuthorNames(bookId),
-      this.books.getContributorNames(bookId),
-      this.books.getGenreNames(bookId),
-      this.books.getTagNames(bookId),
-      this.books.getSeriesForBook(bookId),
-      this.metadata.getOverrides("book", bookId),
-    ]);
+    const [authors, contributors, genres, tags, series, overrides] =
+      await Promise.all([
+        this.books.getAuthorNames(bookId),
+        this.books.getContributorNames(bookId),
+        this.books.getGenreNames(bookId),
+        this.books.getTagNames(bookId),
+        this.books.getSeriesForBook(bookId),
+        this.metadata.getOverrides("book", bookId),
+      ]);
 
     const overrideMap: Record<string, unknown> = {};
     for (const override of overrides) {
@@ -306,7 +318,9 @@ export class MetadataCanonicalService {
       case "series":
         if (fieldId === "series") {
           const seriesName =
-            typeof value === "string" ? parseCombinedSeriesValue(value).name : "";
+            typeof value === "string"
+              ? parseCombinedSeriesValue(value).name
+              : "";
           const current = await this.books.getSeriesForBook(bookId);
           await this.books.setSeriesByName(
             bookId,

@@ -16,6 +16,11 @@ describe("metadata source registry", () => {
     expect(descriptors.length).toBeGreaterThanOrEqual(8);
     expect(descriptors.map((d) => d.id)).toContain("open-library");
     expect(descriptors.map((d) => d.id)).toContain("hardcover");
+    expect(
+      registry.capabilities
+        .list()
+        .some((capability) => capability.id === "metadata.embedded.epub.opf"),
+    ).toBe(false);
   });
 
   it("filters descriptors by media module", () => {
@@ -31,6 +36,11 @@ describe("metadata source registry", () => {
       contractVersion: "feylore.metadata.provider.v1",
       provider: {
         key: "test-extra",
+        plugin: {
+          version: "1.0.0",
+          upstreamId: "test-extra",
+          lookupMethods: ["search", "identifier"],
+        },
         contractVersion: "feylore.metadata.provider.v1",
         descriptor: {
           id: "test-extra",

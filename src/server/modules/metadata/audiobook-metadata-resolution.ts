@@ -16,7 +16,7 @@ import {
   EXTRACTOR_FILENAME,
   extractFilenameMetadata,
 } from "./extractors/filename.js";
-import { mergeMetadataFields, filenameToPayload } from "./merge.js";
+import { filenameToPayload } from "./merge.js";
 import { detectAsinFromText } from "../../../shared/audio-ingest.js";
 
 function extractRemoteCoverUrl(cover: unknown): string | undefined {
@@ -24,7 +24,9 @@ function extractRemoteCoverUrl(cover: unknown): string | undefined {
     return undefined;
   }
   const url = (cover as { url?: unknown }).url;
-  return typeof url === "string" && url.startsWith("https://") ? url : undefined;
+  return typeof url === "string" && url.startsWith("https://")
+    ? url
+    : undefined;
 }
 
 export interface AudiobookMetadataResolutionInput {
@@ -137,32 +139,29 @@ export async function runAudiobookMetadataResolution(
   if (tagData?.authors?.[0]) hints.author = tagData.authors[0];
   if (asin) hints.asin = asin;
 
-  let providerResults: Awaited<
-    ReturnType<MetadataService["refreshMetadata"]>
-  > = [];
-  if (asin) {
-    try {
-      providerResults = await metadata.refreshMetadata(
-        "audiobook",
-        audiobookId,
-        {
-          fileId,
-          subjectType: "audiobook",
-          subjectId: audiobookId,
-          hints,
-        },
-        "audiobooks",
-      );
-      if (providerResults.length > 0) {
-        log.push(`providers:${providerResults.length}`);
-      } else {
-        log.push("audnexus-unavailable");
-      }
-    } catch (err) {
-      log.push(
-        `providers-failed:${err instanceof Error ? err.message : "unknown"}`,
-      );
+  let providerResults: Awaited<ReturnType<MetadataService["refreshMetadata"]>> =
+    [];
+  try {
+    providerResults = await metadata.refreshMetadata(
+      "audiobook",
+      audiobookId,
+      {
+        fileId,
+        subjectType: "audiobook",
+        subjectId: audiobookId,
+        hints,
+      },
+      "audiobooks",
+    );
+    if (providerResults.length > 0) {
+      log.push(`providers:${providerResults.length}`);
+    } else {
+      log.push("providers-no-match");
     }
+  } catch (err) {
+    log.push(
+      `providers-failed:${err instanceof Error ? err.message : "unknown"}`,
+    );
   }
 
   const sourcePayloads = new Map<string, Record<string, unknown>>();
@@ -179,12 +178,15 @@ export async function runAudiobookMetadataResolution(
   const overrides = await metadata.getOverrides("audiobook", audiobookId);
   const overriddenFields = new Set(overrides.map((o) => o.field));
 
-  const { values } = mergeMetadataFields({
-    fieldPolicies,
-    sourcePayloads,
-    overriddenFields,
-    matchingRules,
-  });
+  const { values } = await metadata.reconcileFields(
+    {
+      fieldPolicies,
+      sourcePayloads,
+      overriddenFields,
+      matchingRules,
+    },
+    { type: "audiobook", id: audiobookId },
+  );
 
   const narrators = values.narrator
     ? [String(values.narrator)]

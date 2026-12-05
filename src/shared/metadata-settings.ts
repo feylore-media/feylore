@@ -41,6 +41,16 @@ export const updateMetadataPersistenceSchema = z.object({
 });
 
 const metadataMatchingRuleFieldsSchema = z.object({
+  strategy: z.enum(["priority", "consensus", "weighted"]).optional(),
+  providerWeights: z
+    .record(z.string(), z.number().finite().min(0).max(100))
+    .optional(),
+  fieldStrategies: z
+    .partialRecord(
+      z.enum(CANONICAL_FIELD_IDS),
+      z.enum(["priority", "consensus", "weighted", "union"]),
+    )
+    .optional(),
   preferIsbnMatching: z.boolean(),
   fillMissingFromLowerPriority: z.boolean(),
   preferExactEditionMatch: z.boolean(),

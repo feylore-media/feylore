@@ -4,12 +4,139 @@ import type {
   MetadataSourceDescriptor,
 } from "../../../shared/metadata-contract/index.js";
 import type { MediaModuleId } from "../../../shared/media-modules.js";
+import { z } from "zod";
+import {
+  METADATA_PROVIDER_CONTRACT,
+  type MetadataFetchContext,
+  type MetadataLookupOutcome,
+} from "../../../shared/metadata-contract/index.js";
+import { CapabilityRegistry } from "../ingest/capability-registry.js";
+import { metadataRequestScope, OutboundFetchError } from "./outbound-fetch.js";
+import { executionScope } from "../../db/execution-fence.js";
+import { MEDIA_MODULE_IDS } from "../../../shared/media-modules.js";
+
+const payloadSchema = z
+  .object({
+    title: z.string().nullish(),
+    subtitle: z.string().nullish(),
+    description: z.string().nullish(),
+    authors: z.array(z.string()).nullish(),
+    genres: z.array(z.string()).nullish(),
+    tags: z.array(z.string()).nullish(),
+    isbn10: z.string().nullish(),
+    isbn13: z.string().nullish(),
+    language: z.string().nullish(),
+    pageCount: z.number().finite().nullish(),
+    seriesPosition: z.number().finite().nullish(),
+  })
+  .catchall(z.json());
+const resultSchema = z
+  .object({ externalId: z.string().optional(), payload: payloadSchema })
+  .nullable();
+const contextSchema = z
+  .object({
+    hints: z.record(z.string(), z.unknown()).optional(),
+    mediaModule: z.enum(MEDIA_MODULE_IDS).optional(),
+    lookupMethod: z.enum(["search", "identifier"]).optional(),
+    signal: z.instanceof(AbortSignal).optional(),
+  })
+  .passthrough();
+
+function configurationFor(provider: MetadataProvider) {
+  return (
+    provider.configuration ??
+    z.object(
+      Object.fromEntries(
+        (provider.descriptor.configSchema ?? []).map((field) => [
+          field.key,
+          field.required ? z.string().min(1) : z.string().optional(),
+        ]),
+      ),
+    )
+  );
+}
 
 export class MetadataProviderRegistry {
   private providers = new Map<string, MetadataProviderRegistration>();
+  constructor(readonly capabilities = new CapabilityRegistry()) {}
 
   register(registration: MetadataProviderRegistration) {
+    const provider = registration.provider;
+    z.object({
+      version: z.string().regex(/^\d+\.\d+\.\d+$/),
+      upstreamId: z.string().regex(/^[a-z][a-z0-9.-]+$/),
+      lookupMethods: z.array(z.enum(["search", "identifier"])),
+    }).parse(provider.plugin);
+    if (
+      registration.key !== provider.key ||
+      provider.key !== provider.descriptor.id ||
+      registration.contractVersion !== METADATA_PROVIDER_CONTRACT ||
+      provider.contractVersion !== METADATA_PROVIDER_CONTRACT ||
+      this.providers.has(provider.key)
+    )
+      throw new Error("Invalid or duplicate metadata plugin");
+    const configuration = configurationFor(provider);
+    const operations = [
+      ["metadata-lookup", undefined],
+      ["metadata-artwork", provider.artwork],
+      ["metadata-ratings", provider.ratings],
+      ["metadata-local-dataset", provider.localDataset],
+    ] as const;
+    for (const [operation, handler] of operations) {
+      if (operation !== "metadata-lookup" && !handler) continue;
+      if (
+        operation === "metadata-lookup" &&
+        !provider.plugin.lookupMethods.length
+      )
+        continue;
+      // Credentials are supplied per invocation; descriptors must never contain them.
+      this.capabilities.register({
+        descriptor: {
+          id: this.capabilityId(provider.key, operation),
+          pluginId: provider.key,
+          implementationVersion: provider.plugin.version,
+          contractVersion: 1,
+          stage: "metadata",
+          operation,
+          modules: provider.descriptor.mediaModules,
+          formats: ["metadata"],
+          positions: ["primary"],
+          dependencies: [],
+          incompatibilities: [],
+          permissions: [
+            operation === "metadata-local-dataset" ||
+            ["embedded", "local"].includes(provider.descriptor.sourceType)
+              ? "metadata.read"
+              : "network.outbound",
+          ],
+          resource: operation === "metadata-local-dataset" ? "io" : "network",
+          cancellation: "cooperative",
+          available: provider.descriptor.implemented !== false,
+          configuration: {},
+        },
+        input: contextSchema,
+        output: resultSchema,
+        // Required credentials are validated in execute; an unconfigured installed plugin is valid.
+        configuration: z.record(z.string(), z.unknown()),
+        async execute(input, config, signal) {
+          const parsedConfig = configuration.parse(config);
+          const context = { ...(input as MetadataFetchContext), signal };
+          return metadataRequestScope.run(signal, async () => {
+            if (handler) return handler.call(provider, context, parsedConfig);
+            if (context.lookupMethod === "search" && provider.search)
+              return (await provider.search(context, parsedConfig))[0] ?? null;
+            if (context.lookupMethod === "identifier" && provider.lookup)
+              return provider.lookup(context, parsedConfig);
+            return provider.fetch(context, parsedConfig);
+          });
+        },
+      });
+    }
     this.providers.set(registration.key, registration);
+  }
+
+  private capabilityId(key: string, operation = "metadata-lookup") {
+    return `metadata.${key}${operation === "metadata-lookup" ? "" : `.${operation}`}`;
   }
 
   get(key: string): MetadataProvider | undefined {
@@ -38,15 +165,117 @@ export class MetadataProviderRegistry {
     context: Parameters<MetadataProvider["fetch"]>[0],
     configs: Map<string, Record<string, unknown>> = new Map(),
   ) {
-    const results = [];
-    for (const key of enabledKeys) {
+    const outcomes = await this.lookup(enabledKeys, context, configs);
+    if (outcomes.some((outcome) => outcome.outcome === "cancelled"))
+      throw new Error("Metadata lookup cancelled");
+    return outcomes.flatMap((outcome) =>
+      outcome.result
+        ? [{ providerKey: outcome.providerKey, ...outcome.result }]
+        : [],
+    );
+  }
+
+  async lookup(
+    keys: string[],
+    context: MetadataFetchContext,
+    configs = new Map<string, Record<string, unknown>>(),
+  ): Promise<MetadataLookupOutcome[]> {
+    const signal =
+      context.signal ??
+      executionScope.getStore()?.controller.signal ??
+      new AbortController().signal;
+    const outcomes: MetadataLookupOutcome[] = [];
+    for (const key of new Set(keys)) {
       const provider = this.get(key);
-      if (!provider) continue;
-      if (provider.descriptor.implemented === false) continue;
-      const config = configs.get(key);
-      const result = await provider.fetch(context, config);
-      if (result) results.push({ providerKey: key, ...result });
+      if (signal.aborted) {
+        outcomes.push({ providerKey: key, outcome: "cancelled" });
+        break;
+      }
+      if (
+        !provider ||
+        provider.descriptor.implemented === false ||
+        (context.mediaModule &&
+          !provider.descriptor.mediaModules.includes(context.mediaModule)) ||
+        (context.lookupMethod &&
+          provider.plugin &&
+          !provider.plugin.lookupMethods.includes(context.lookupMethod))
+      ) {
+        outcomes.push({ providerKey: key, outcome: "unavailable" });
+        continue;
+      }
+      const operation = context.operation ?? "metadata-lookup";
+      const capabilityId = this.capabilityId(key, operation);
+      if (
+        !this.capabilities
+          .list()
+          .some((capability) => capability.id === capabilityId)
+      ) {
+        outcomes.push({ providerKey: key, outcome: "unavailable" });
+        continue;
+      }
+      const configuration = configurationFor(provider);
+      const config = configuration.safeParse(configs.get(key) ?? {});
+      if (!config.success) {
+        outcomes.push({
+          providerKey: key,
+          outcome: "failed",
+          error: { code: "configuration", retryable: false },
+        });
+        continue;
+      }
+      try {
+        const results = await this.capabilities.execute(
+          {
+            module: context.mediaModule ?? provider.descriptor.mediaModules[0]!,
+            format: "metadata",
+            operation,
+            before: [],
+            primary: capabilityId,
+            after: [],
+            configuration: { [capabilityId]: config.data },
+          },
+          context,
+          signal,
+        );
+        const result = resultSchema.parse(results.at(-1)?.value);
+        if (result)
+          result.payload.$provider = {
+            key,
+            upstreamId: provider.plugin.upstreamId,
+            version: provider.plugin.version,
+            contractVersion: METADATA_PROVIDER_CONTRACT,
+            externalId: result.externalId ?? null,
+            retrievedAt: new Date().toISOString(),
+          };
+        outcomes.push({
+          providerKey: key,
+          outcome: result ? "completed" : "no-match",
+          ...(result ? { result } : {}),
+        });
+      } catch (error) {
+        const malformed =
+          error instanceof z.ZodError ||
+          error instanceof SyntaxError ||
+          error instanceof TypeError;
+        const retryable =
+          !malformed &&
+          !(
+            error instanceof OutboundFetchError &&
+            (error.code === "upstream" ||
+              (error.status !== undefined &&
+                error.status < 500 &&
+                error.status !== 429))
+          );
+        outcomes.push({
+          providerKey: key,
+          outcome: signal.aborted ? "cancelled" : "failed",
+          error: {
+            code: malformed ? "invalid-response" : "request",
+            retryable,
+          },
+        });
+      }
     }
-    return results;
+    return outcomes;
   }
 }

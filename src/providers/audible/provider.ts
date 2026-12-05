@@ -33,6 +33,11 @@ async function fetchAudNexusBook(asin: string): Promise<AudNexusBook | null> {
 export const audibleProvider: MetadataProvider = {
   key: audibleDescriptor.id,
   contractVersion: METADATA_PROVIDER_CONTRACT,
+  plugin: {
+    version: "1.0.0",
+    upstreamId: "audible",
+    lookupMethods: ["identifier"],
+  },
   descriptor: { ...audibleDescriptor, implemented: true },
   async fetch(context: MetadataFetchContext) {
     const hints = context.hints ?? {};

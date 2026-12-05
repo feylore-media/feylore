@@ -64,6 +64,11 @@ describe("Metadata provider registry", () => {
       contractVersion: METADATA_PROVIDER_CONTRACT,
       provider: {
         key: "test",
+        plugin: {
+          version: "1.0.0",
+          upstreamId: "test",
+          lookupMethods: ["search"],
+        },
         contractVersion: METADATA_PROVIDER_CONTRACT,
         descriptor: {
           id: "test",

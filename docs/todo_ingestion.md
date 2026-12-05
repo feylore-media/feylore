@@ -51,9 +51,9 @@ The [five processor registrations](../src/server/modules/ingest/service.ts) and 
 
 #### Metadata and processor contracts
 
-- **Ordering and weighting.** Provider enablement/configuration and module/field policies are persisted. Ingest concatenates provider order and import order. Provider-only refresh uses the first tier. Merge picks the first nonempty eligible value and records its source. The fill-missing branch repeats the same traversal. No numeric provider weights, independent-source vote aggregation or consensus tie resolution were found in the schema, API contract or merge. Implement those in Metadata for later profiles. Preserve source order for deterministic priority. [Policy](../src/server/modules/metadata/policy.ts), [tier construction](../src/shared/metadata-source-category.ts), [merge](../src/server/modules/metadata/merge.ts), [settings contract](../src/shared/metadata-settings.ts)
-- **Local extraction and protection.** Books collects OPF and filename evidence but also calls enabled providers during ingest. OPF errors fall back to filename. Require explicit embedded-only eligibility and a separate container-validation gate. Overrides are keyed by subject and field. Book canonical writes support lock/unlock and skip protected fields. The book resolver sends title, subtitle, description, authors and genres through this canonical merge. Identifiers, language and cover take additional paths. Audio and album merges consult overrides. Movie resolution applies tags directly and passes an empty protection set to formatting. Uniform protection, deliberate empty values and edits racing a refresh need write-time tests. [Canonical writes](../src/server/modules/metadata/canonical.ts), [provider service](../src/server/modules/metadata/service.ts), [movie resolver](../src/server/modules/metadata/movie-metadata-resolution.ts)
-- **Aliases and provenance.** Reuse vocabulary terms, normalized aliases, suggestions and language normalization from the formatting service. Extractor/provider records, file technical metadata and field provenance already exist. Apply normalization before comparing candidates. Preserve source values and record policy/processor versions. Subject records alone do not provide a shared provider cache, upstream vote deduplication, dataset indexes or deferred enrichment. [Formatting](../src/server/modules/metadata/formatting.ts), [ingest formatting](../src/server/modules/metadata/apply-ingest-formatting.ts), [schema](../src/server/db/schema.ts)
+- **Ordering and weighting (updated after provider pluginization).** Provider enablement/configuration and module/field policies remain persisted. Shared reconciliation now supports normalized consensus, numeric provider weights, per-field priority/union and deterministic ties, with one contribution per declared upstream. Source order remains the priority strategy and tie breaker. The durable ingestion profile remains embedded-only; remote ingestion policy, caches and datasets are separate requirements. See [current provider implementation and limits](METADATA-PROVIDERS.md). [Policy](../src/server/modules/metadata/policy.ts), [merge](../src/server/modules/metadata/merge.ts), [settings contract](../src/shared/metadata-settings.ts)
+- **Local extraction and protection.** Books collects OPF and filename evidence but also calls enabled providers during ingest. OPF errors fall back to filename. Require explicit embedded-only eligibility and a separate container-validation gate. Overrides are keyed by subject and field. Book canonical writes support lock/unlock and skip protected fields. The book resolver sends title, subtitle, description, authors and genres through this canonical merge. Identifiers, language and cover take additional paths. Audio and album merges consult overrides. Movie resolution applies tags directly and passes an empty protection set to formatting. JSON-null intentional clears and stale protection snapshots now have database-backed tests. Atomic edit/refresh serialization and uniform protection of every module-specific field remain acceptance work. [Canonical writes](../src/server/modules/metadata/canonical.ts), [provider service](../src/server/modules/metadata/service.ts), [movie resolver](../src/server/modules/metadata/movie-metadata-resolution.ts)
+- **Aliases and provenance.** Reuse vocabulary terms, normalized aliases, suggestions and language normalization from the formatting service. Extractor/provider records, file technical metadata and field provenance already exist. Apply normalization before comparing candidates. Preserve source values and record policy/processor versions. Provider pluginization now stamps upstream/version evidence and persists field decision records. Subject records still do not provide a shared response cache, dataset indexes or deferred enrichment. [Formatting](../src/server/modules/metadata/formatting.ts), [ingest formatting](../src/server/modules/metadata/apply-ingest-formatting.ts), [schema](../src/server/db/schema.ts)
 - **Processor boundary.** The domain interface bundles detection, identity creation, metadata, optional normalize and organization around a mutable context and concrete services. Metadata already has a versioned registration and descriptor model. Playback's separate processor registry serves `media.process`. Reuse domain logic and provider adapters behind versioned stage operations. Replace constructor ordering with validated routing, declared formats, operation inputs/outputs, before/primary/after hooks, permissions, resource needs and cancellation. Keep storage verification, publication and authorization in core. V1 needs bundled registrations only. [Ingest interface](../src/server/modules/ingest/domain-processor.ts), [provider contract](../src/shared/metadata-contract/index.ts), [provider bootstrap](../src/server/modules/metadata/bootstrap.ts), [media handler](../src/server/modules/jobs/handlers/media-process.ts)
 
 The current module policies are a JSON record in `system_settings`. The processing summary derives conversion availability from the module ID, and the Books read-along branch appends a log string without dispatching enhancement. Browser upload displays server limits but submits the entire selection without checking its count. Use registered availability and server-resolved policies as the source for redesign work. [Policy service](../src/server/modules/processing/policy-service.ts), [Books processor](../src/server/modules/ingest/processors/books.ts), [upload panel](../src/web/components/ingest/UploadPanel.tsx)
@@ -273,27 +273,31 @@ EPUB matching uses [owner-scoped identity evidence](../src/server/modules/ingest
 
 ## ING-10 — Stage 05: Metadata reconciliation
 
-- [ ] **ING-10.01** Collect all enabled applicable independent provider candidates
-- [ ] **ING-10.02** Normalize values before voting
-- [ ] **ING-10.03** Reuse canonical genre and language aliases
-- [ ] **ING-10.04** Implement equal-source consensus and configurable provider weights in Metadata
-- [ ] **ING-10.05** Abstain on no result or unavailable provider
-- [ ] **ING-10.06** Accept valid single-source result
-- [ ] **ING-10.07** Resolve ties using existing metadata then provider priority
+- [x] **ING-10.01** Collect all enabled applicable independent provider candidates
+- [x] **ING-10.02** Normalize values before voting
+- [x] **ING-10.03** Reuse canonical genre and language aliases
+- [x] **ING-10.04** Implement equal-source consensus and configurable provider weights in Metadata
+- [x] **ING-10.05** Abstain on no result or unavailable provider
+- [x] **ING-10.06** Accept valid single-source result
+- [x] **ING-10.07** Resolve ties using existing metadata then provider priority
 - [ ] **ING-10.08** Deduplicate upstream source votes across cache, dump and API
 - [ ] **ING-10.09** Keep edition-compatible candidates together
-- [ ] **ING-10.10** Treat explicit user edits as authoritative source
-- [ ] **ING-10.11** Protect individual fields and allow explicit unlock
-- [ ] **ING-10.12** Persist selected and conflicting candidates with provenance
+- [x] **ING-10.10** Treat explicit user edits as authoritative source
+- [x] **ING-10.11** Protect individual fields and allow explicit unlock
+- [x] **ING-10.12** Persist selected and conflicting candidates with provenance
 - [ ] **ING-10.13** Aggregate canonical genres without inventing unknown genres
-- [ ] **ING-10.14** Allow blank optional fields
+- [x] **ING-10.14** Allow blank optional fields
 - [ ] **ING-10.15** Define module-specific identity completeness
 - [ ] **ING-10.16** Separate database enrichment from physical file writeback
 - [ ] **ING-10.17** Allow bypass of enrichment or writeback independently
 - [ ] **ING-10.18** Support targeted alias renormalization without remote requests
 - [ ] **ING-10.19** Recheck field protection at commit time
 
-**Acceptance:** 7 of 12 votes wins in consensus; weighted mode uses existing weights; en/eng/English converge; user edits survive concurrent enrichment.
+**Provider pluginization evidence:** [Contract and authoring guide](METADATA-PROVIDERS.md), [registry](../src/server/modules/metadata/registry.ts), [shared service](../src/server/modules/metadata/service.ts), [merge](../src/server/modules/metadata/merge.ts). Hardcover/Open Library own configuration, response validation and mapping; existing functional providers declare the same plugin identity/version/upstream contract. Application context shares the ingestion capability registry. Unit fixtures exercise independent providers, an additional registered provider, optional operation availability, cancellation, malformed responses, 7/12 consensus, weighted minority, upstream mirrors, priorities, union, missing fields and edition-identifier conflicts. PostgreSQL refresh tests verify retained original evidence, vocabulary/language normalization, canonical writes and intentional JSON-null clears; canonical writes reject stale protection snapshots. Worker ingestion persists shared embedded reconciliation in stage outcomes, and bounded authorized bulk Book refresh uses ordinary metadata jobs. Commands/results and remaining limits are recorded in the provider guide.
+
+**Remaining acceptance:** ING-10.08 has generic upstream deduplication and mirror tests, but actual cache/dataset transports remain unimplemented. ING-10.09 rejects known conflicting ISBN editions when a subject ISBN is supplied; full expression/edition-cohort compatibility is incomplete. ING-10.13 retains the existing unknown-term suggestion behavior; a stricter canonical-only genre policy is not introduced. ING-10.19 rechecks protection before automatic Book canonical writes, but this is not an atomic serialization guarantee for an edit racing between that check and the write. Keep concurrency acceptance open. Alias-only maintenance, module completeness, remote ingestion profiles, budgets and datasets remain separate V1 work.
+
+**Acceptance:** 7 of 12 votes wins in consensus; weighted mode uses configured weights; en/eng/English converge; user edits survive concurrent enrichment.
 
 ## ING-11 — Provider cache and API protection
 

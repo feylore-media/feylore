@@ -8,6 +8,11 @@ import { embeddedFilenameDescriptor } from "./descriptor.js";
 export const embeddedFilenameProvider: MetadataProvider = {
   key: embeddedFilenameDescriptor.id,
   contractVersion: METADATA_PROVIDER_CONTRACT,
+  plugin: {
+    version: "1.0.0",
+    upstreamId: "embedded.filename",
+    lookupMethods: [],
+  },
   descriptor: embeddedFilenameDescriptor,
   async fetch() {
     return null;

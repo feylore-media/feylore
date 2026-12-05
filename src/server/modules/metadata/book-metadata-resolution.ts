@@ -18,15 +18,14 @@ import {
   EXTRACTOR_FILENAME,
   extractFilenameMetadata,
 } from "./extractors/filename.js";
-import {
-  mergeMetadataFields,
-  opfToPayload,
-  filenameToPayload,
-} from "./merge.js";
+import { opfToPayload, filenameToPayload } from "./merge.js";
 import { resolveSourceCategory } from "./source-category.js";
 import type { CanonicalFieldId } from "../../../shared/metadata-fields.js";
 import { detectIsbn } from "./extractors/epub-opf.js";
-import { readEpubContainer, readEpubZipFromFile } from "./extractors/epub-opf.js";
+import {
+  readEpubContainer,
+  readEpubZipFromFile,
+} from "./extractors/epub-opf.js";
 import type { CapabilityRegistry } from "../ingest/capability-registry.js";
 import { executionScope } from "../../db/execution-fence.js";
 
@@ -35,7 +34,9 @@ function extractRemoteCoverUrl(cover: unknown): string | undefined {
     return undefined;
   }
   const url = (cover as { url?: unknown }).url;
-  return typeof url === "string" && url.startsWith("https://") ? url : undefined;
+  return typeof url === "string" && url.startsWith("https://")
+    ? url
+    : undefined;
 }
 
 export type BookMetadataResolutionMode = "ingest" | "providers_only";
@@ -87,12 +88,14 @@ export async function runBookMetadataResolution(
     mode = "ingest",
   } = input;
   const log: string[] = [];
+  if (userId) await books.ensureUserAccess(userId, bookId);
 
   const file = await files.getFile(fileId);
   const format = inferFormatFromPath(file.relativePath);
 
   let opfData: EpubOpfBibliographic | undefined;
-  let epubZip: Awaited<ReturnType<typeof extractEpubOpfFromFile>>["zip"] | undefined;
+  let epubZip:
+    Awaited<ReturnType<typeof extractEpubOpfFromFile>>["zip"] | undefined;
   let filenameData: ReturnType<typeof extractFilenameMetadata> | undefined;
 
   if (mode === "ingest") {
@@ -101,16 +104,29 @@ export async function runBookMetadataResolution(
         if (input.capabilities) {
           const { zip } = await readEpubZipFromFile(files, fileId);
           const { opfXml, opfDir } = await readEpubContainer(zip);
-          const signal = executionScope.getStore()?.controller.signal ?? new AbortController().signal;
-          const results = await input.capabilities.execute({
-            module: "books", format: "epub", operation: "opf-metadata",
-            before: [], primary: "feylore.epub.opf", after: [],
-          }, { xml: opfXml, directory: opfDir }, signal);
+          const signal =
+            executionScope.getStore()?.controller.signal ??
+            new AbortController().signal;
+          const results = await input.capabilities.execute(
+            {
+              module: "books",
+              format: "epub",
+              operation: "opf-metadata",
+              before: [],
+              primary: "feylore.epub.opf",
+              after: [],
+            },
+            { xml: opfXml, directory: opfDir },
+            signal,
+          );
           const result = results.at(-1);
-          if (result?.outcome !== "completed") throw new Error("OPF extraction did not complete");
+          if (result?.outcome !== "completed")
+            throw new Error("OPF extraction did not complete");
           opfData = result.value as EpubOpfBibliographic;
           epubZip = zip;
-          log.push(`capability:${result.capabilityId}@${result.implementationVersion}`);
+          log.push(
+            `capability:${result.capabilityId}@${result.implementationVersion}`,
+          );
         } else {
           const extracted = await extractEpubOpfFromFile(files, fileId);
           opfData = extracted.bibliographic;
@@ -130,7 +146,9 @@ export async function runBookMetadataResolution(
         log.push("opf");
       } catch (err) {
         if (input.capabilities) throw err;
-        log.push(`opf-failed:${err instanceof Error ? err.message : "unknown"}`);
+        log.push(
+          `opf-failed:${err instanceof Error ? err.message : "unknown"}`,
+        );
       }
     }
 
@@ -167,25 +185,25 @@ export async function runBookMetadataResolution(
 
   const matchingRules = await metadataPolicy.getMatchingRules("books");
 
-  let providerResults: Awaited<
-    ReturnType<MetadataService["refreshMetadata"]>
-  > = [];
+  let providerResults: Awaited<ReturnType<MetadataService["refreshMetadata"]>> =
+    [];
   try {
     if (!input.embeddedOnly) {
       providerResults = await metadata.refreshMetadata(
-      "book",
-      bookId,
-      {
-        fileId,
-        subjectType: "book",
-        subjectId: bookId,
-        hints,
-        userId,
-        matchingRules,
-      },
-      "books",
-    );
-      if (providerResults.length > 0) log.push(`providers:${providerResults.length}`);
+        "book",
+        bookId,
+        {
+          fileId,
+          subjectType: "book",
+          subjectId: bookId,
+          hints,
+          userId,
+          matchingRules,
+        },
+        "books",
+      );
+      if (providerResults.length > 0)
+        log.push(`providers:${providerResults.length}`);
     } else {
       log.push("providers-skipped-embedded-only");
     }
@@ -215,12 +233,18 @@ export async function runBookMetadataResolution(
   const overrides = await metadata.getOverrides("book", bookId);
   const overriddenFields = new Set(overrides.map((o) => o.field));
 
-  const { values, provenance } = mergeMetadataFields({
-    fieldPolicies,
-    sourcePayloads,
-    overriddenFields,
-    matchingRules,
-  });
+  const { values, provenance } = await metadata.reconcileFields(
+    {
+      subjectIdentifiers: {
+        isbn13: typeof hints.isbn13 === "string" ? hints.isbn13 : undefined,
+      },
+      fieldPolicies,
+      sourcePayloads,
+      overriddenFields,
+      matchingRules,
+    },
+    { type: "book", id: bookId },
+  );
 
   const merged = {
     title: values.title as string | undefined,
@@ -307,7 +331,9 @@ export async function runBookMetadataResolution(
         }
       }
     } catch (err) {
-      log.push(`cover-failed:${err instanceof Error ? err.message : "unknown"}`);
+      log.push(
+        `cover-failed:${err instanceof Error ? err.message : "unknown"}`,
+      );
     }
   }
 

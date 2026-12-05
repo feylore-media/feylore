@@ -25,9 +25,13 @@ export async function runPersonMetadataResolution(
   const hints: Record<string, unknown> = {};
   if (person.name) hints.name = person.name;
 
-  const identifiers = await people.listPersonProviderIdentifiers(input.personId);
-  const wikidata = identifiers.find((identifier) => identifier.provider === "wikidata");
-  if (wikidata) hints.qid = wikidata.identifier;
+  const identifiers = await people.listPersonProviderIdentifiers(
+    input.personId,
+  );
+  hints.providerIdentifiers = identifiers.map(({ provider, identifier }) => ({
+    provider,
+    identifier,
+  }));
 
   const matchingRules = await metadataPolicy.getMatchingRules("people");
 
@@ -44,6 +48,23 @@ export async function runPersonMetadataResolution(
         mediaModule: "people",
       },
       "people",
+    );
+    await metadata.reconcileFields(
+      {
+        fieldPolicies:
+          await metadataPolicy.getProviderFieldPriorities("people"),
+        sourcePayloads: new Map(
+          results.map((result) => [result.providerKey, result.payload]),
+        ),
+        overriddenFields: new Set(
+          (await metadata.getOverrides("person", input.personId)).map(
+            (override) => override.field,
+          ),
+        ),
+        matchingRules,
+        existingValues: person,
+      },
+      { type: "person", id: input.personId },
     );
     if (results.length > 0) log.push(`providers:${results.length}`);
     return { log, providerCount: results.length };

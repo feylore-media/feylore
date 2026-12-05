@@ -14,7 +14,6 @@ import type {
   MetadataEditorProviderFieldRow,
   MetadataEditorProviderFieldKind,
 } from "../../../shared/book-metadata-editor.js";
-import { mergeMetadataFields } from "./merge.js";
 import {
   getMetadataSourceCategory,
   FEYLORE_SOURCE_KEY,
@@ -39,7 +38,10 @@ export type {
 
 function formatCoverSourceCell(
   payload: Record<string, unknown> | undefined,
-): Pick<MetadataEditorSourceCell, "value" | "gap" | "coverFileId" | "coverUrl"> {
+): Pick<
+  MetadataEditorSourceCell,
+  "value" | "gap" | "coverFileId" | "coverUrl"
+> {
   if (!payload) {
     return { value: null, gap: true, coverFileId: null, coverUrl: null };
   }
@@ -116,23 +118,26 @@ function buildProviderSpecificFields(
   const rows: MetadataEditorProviderFieldRow[] = [];
 
   for (const descriptor of registry.listDescriptors("books")) {
-    if (!providerKeys.has(descriptor.id) || !descriptor.providerFields) continue;
+    if (!providerKeys.has(descriptor.id) || !descriptor.providerFields)
+      continue;
 
     for (const field of descriptor.providerFields) {
       const kind = field.kind ?? "text";
-      const sources: MetadataEditorSourceCell[] = providerSources.map((column) => {
-        const payload = sourcePayloads.get(column.key);
-        if (!payload) {
-          return { key: column.key, value: null, gap: true };
-        }
-        const raw = payload[field.key];
-        const formatted = formatProviderFieldValue(raw, kind);
-        return {
-          key: column.key,
-          value: formatted,
-          gap: formatted === null,
-        };
-      });
+      const sources: MetadataEditorSourceCell[] = providerSources.map(
+        (column) => {
+          const payload = sourcePayloads.get(column.key);
+          if (!payload) {
+            return { key: column.key, value: null, gap: true };
+          }
+          const raw = payload[field.key];
+          const formatted = formatProviderFieldValue(raw, kind);
+          return {
+            key: column.key,
+            value: formatted,
+            gap: formatted === null,
+          };
+        },
+      );
 
       if (!providerFieldHasValue(sources)) continue;
 
@@ -195,7 +200,8 @@ export async function buildBookMetadataEditor(
     overrideMap[o.field] = o.value;
   }
 
-  const fieldPolicies = await metadataPolicy.getProviderFieldPriorities("books");
+  const fieldPolicies =
+    await metadataPolicy.getProviderFieldPriorities("books");
   const matchingRules = await metadataPolicy.getMatchingRules("books");
   const providerPayloads = new Map<string, Record<string, unknown>>();
   for (const [key, payload] of sourcePayloads) {
@@ -204,7 +210,8 @@ export async function buildBookMetadataEditor(
       providerPayloads.set(key, payload);
     }
   }
-  const merged = mergeMetadataFields({
+  const merged = await metadata.reconcileFields({
+    existingValues: { ...book, authors, genres },
     fieldPolicies,
     sourcePayloads: providerPayloads,
     overriddenFields,
@@ -273,29 +280,31 @@ export async function buildBookMetadataEditor(
       : readBookCanonicalFieldValue(fieldId, ctx, overrideMap, merged.values);
     const feyloreValue = formatBookCanonicalValue(feyloreRaw);
 
-    const sourceCells: MetadataEditorSourceCell[] = providerSources.map((column) => {
-      const payload = sourcePayloads.get(column.key);
-      if (fieldId === "cover") {
+    const sourceCells: MetadataEditorSourceCell[] = providerSources.map(
+      (column) => {
+        const payload = sourcePayloads.get(column.key);
+        if (fieldId === "cover") {
+          return {
+            key: column.key,
+            ...formatCoverSourceCell(payload),
+          };
+        }
+        if (!payload) {
+          return {
+            key: column.key,
+            value: null,
+            gap: true,
+          };
+        }
+        const raw = extractEditorPayloadValue(payload, fieldId);
+        const formatted = formatBookCanonicalValue(raw);
         return {
           key: column.key,
-          ...formatCoverSourceCell(payload),
+          value: formatted,
+          gap: formatted === null,
         };
-      }
-      if (!payload) {
-        return {
-          key: column.key,
-          value: null,
-          gap: true,
-        };
-      }
-      const raw = extractEditorPayloadValue(payload, fieldId);
-      const formatted = formatBookCanonicalValue(raw);
-      return {
-        key: column.key,
-        value: formatted,
-        gap: formatted === null,
-      };
-    });
+      },
+    );
 
     fields.push({
       id: def.id,

@@ -1,26 +1,50 @@
+import { z } from "zod";
 import {
   METADATA_PROVIDER_CONTRACT,
   type MetadataFetchContext,
   type MetadataProvider,
 } from "../../shared/metadata-contract/index.js";
-import {
-  fetchHardcoverRecords,
-  testHardcoverConnection,
-} from "./client.js";
+import { fetchHardcoverRecords, testHardcoverConnection } from "./client.js";
 import { hardcoverDescriptor } from "./descriptor.js";
 import { parseHardcoverRecords } from "./parser.js";
 import { buildSearchPlan } from "./search-strategy.js";
 
 export const hardcoverProvider: MetadataProvider = {
+  plugin: {
+    version: "1.0.0",
+    upstreamId: "hardcover",
+    lookupMethods: ["search", "identifier"],
+  },
+  configuration: z.object({ apiKey: z.string().trim().min(1) }),
   key: hardcoverDescriptor.id,
   contractVersion: METADATA_PROVIDER_CONTRACT,
   descriptor: hardcoverDescriptor,
+  async search(context, config) {
+    const result = await hardcoverProvider.fetch(
+      { ...context, lookupMethod: "search" },
+      config,
+    );
+    return result ? [result] : [];
+  },
+  async lookup(context, config) {
+    return hardcoverProvider.fetch(
+      { ...context, lookupMethod: "identifier" },
+      config,
+    );
+  },
   async fetch(context: MetadataFetchContext, config?: Record<string, unknown>) {
     const apiKey = config?.apiKey;
     if (typeof apiKey !== "string" || !apiKey) return null;
 
-    const plan = buildSearchPlan(context.hints, context.matchingRules);
+    const plan = buildSearchPlan(
+      context.hints,
+      context.lookupMethod === "search"
+        ? { ...context.matchingRules, preferIsbnMatching: false }
+        : context.matchingRules,
+    );
     if (!plan) return null;
+    if (context.lookupMethod === "identifier" && plan.type === "title")
+      return null;
 
     const records = await fetchHardcoverRecords(plan, apiKey);
     if (!records) return null;

@@ -3,10 +3,7 @@ import {
   type MetadataFetchContext,
   type MetadataProvider,
 } from "../../shared/metadata-contract/index.js";
-import {
-  fetchWikidataEntities,
-  searchWikidataItems,
-} from "./client.js";
+import { fetchWikidataEntities, searchWikidataItems } from "./client.js";
 import { wikidataDescriptor } from "./descriptor.js";
 import {
   englishLabelOf,
@@ -15,19 +12,32 @@ import {
 } from "./parser.js";
 import type { WikidataEntity, WikidataSearchItem } from "./types.js";
 
-function qidFromHints(hints: Record<string, unknown> | undefined): string | undefined {
+function qidFromHints(
+  hints: Record<string, unknown> | undefined,
+): string | undefined {
+  if (Array.isArray(hints?.providerIdentifiers)) {
+    const identifier = hints.providerIdentifiers.find(
+      (value) => value?.provider === "wikidata",
+    );
+    if (typeof identifier?.identifier === "string")
+      return identifier.identifier.trim();
+  }
   if (typeof hints?.qid === "string") return hints.qid.trim();
   if (typeof hints?.wikidataId === "string") return hints.wikidataId.trim();
   return undefined;
 }
 
-function nameFromHints(hints: Record<string, unknown> | undefined): string | undefined {
+function nameFromHints(
+  hints: Record<string, unknown> | undefined,
+): string | undefined {
   if (typeof hints?.name === "string") return hints.name.trim();
   if (typeof hints?.authorName === "string") return hints.authorName.trim();
   return undefined;
 }
 
-function selectBestSearchResult(results: WikidataSearchItem[]): WikidataSearchItem | undefined {
+function selectBestSearchResult(
+  results: WikidataSearchItem[],
+): WikidataSearchItem | undefined {
   if (results.length === 0) return undefined;
   return (
     results.find((item) => item.description?.toLowerCase().includes("human")) ??
@@ -38,6 +48,11 @@ function selectBestSearchResult(results: WikidataSearchItem[]): WikidataSearchIt
 export const wikidataProvider: MetadataProvider = {
   key: wikidataDescriptor.id,
   contractVersion: METADATA_PROVIDER_CONTRACT,
+  plugin: {
+    version: "1.0.0",
+    upstreamId: "wikidata",
+    lookupMethods: ["search", "identifier"],
+  },
   descriptor: wikidataDescriptor,
   async fetch(context: MetadataFetchContext) {
     const hints = context.hints ?? {};

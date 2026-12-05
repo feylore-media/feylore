@@ -1,4 +1,5 @@
 import type { FastifyInstance } from "fastify";
+import { queueBookMetadataRefresh } from "../modules/metadata/refresh.js";
 import { ttrpgPublicationsQuery } from "../../shared/ttrpg.js";
 import { listTtrpgPublications } from "../modules/ingest/ttrpg-service.js";
 import path from "node:path";
@@ -25,6 +26,7 @@ import {
 } from "../modules/storage/admin-service.js";
 import {
   bookListQuerySchema,
+  bulkBookMetadataFetchSchema,
   createBookSchema,
   updateBookSchema,
   setAuthorsSchema,
@@ -1085,13 +1087,32 @@ export async function registerRoutes(app: FastifyInstance, ctx: AppContext) {
     return { data: { log: result.log } };
   });
 
+  app.post("/api/v1/books/metadata/fetch", async (request, reply) => {
+    const user = requireAuth(request);
+    ctx.authz.require(user, PERMISSIONS.BOOKS_WRITE);
+    const body = bulkBookMetadataFetchSchema.parse(request.body);
+    const results = await queueBookMetadataRefresh(
+      ctx.books,
+      ctx.jobs,
+      user.id,
+      body.bookRefs,
+      "bulk",
+    );
+    reply.status(202);
+    return { data: { results } };
+  });
+
   app.post("/api/v1/books/:slug/metadata/fetch", async (request, reply) => {
     const user = requireAuth(request);
     ctx.authz.require(user, PERMISSIONS.BOOKS_WRITE);
     const { slug } = request.params as { slug: string };
-    const book = await bookFromSlug(user.id, slug);
-    const target = await ctx.books.getMetadataIngestTarget(book.id);
-    if (!target) {
+    const [result] = await queueBookMetadataRefresh(
+      ctx.books,
+      ctx.jobs,
+      user.id,
+      [slug],
+    );
+    if (result?.outcome === "no-file") {
       reply.status(404);
       return {
         error: {
@@ -1099,25 +1120,8 @@ export async function registerRoutes(app: FastifyInstance, ctx: AppContext) {
         },
       };
     }
-    const existingJobId = await ctx.jobs.findActiveMetadataIngestJobForBook(
-      book.id,
-    );
-    const jobId =
-      existingJobId ??
-      (await ctx.jobs.enqueue(
-        JOB_TYPES.METADATA_INGEST,
-        {
-          fileId: target.fileId,
-          bookId: book.id,
-          representationId: target.representationId,
-          manifestationId: target.manifestationId,
-          userId: user.id,
-          mode: "providers_only",
-        },
-        { singletonKey: `book-metadata-fetch:${book.id}` },
-      ));
     reply.status(202);
-    return { data: { jobId } };
+    return { data: { jobId: result!.jobId } };
   });
 
   app.get("/api/v1/books/:slug/custom-fields", async (request) => {

@@ -197,7 +197,7 @@ Automatic grouping is now a backend processing-policy capability using existing 
 
 ## ADMIN-11 — Priority, aggregation and vocabulary
 
-- [ ] **ADMIN-11.01** Extend source-order table with strategy and provider/field weights
+- [ ] **ADMIN-11.01** Extend source-order table with strategy and provider/field weights. Backend matching-rules validation, persistence and shared resolution are implemented; the administration controls remain outstanding. See [provider implementation evidence](METADATA-PROVIDERS.md).
 - [ ] **ADMIN-11.02** Expose deterministic tie preferences and field-specific rules
 - [ ] **ADMIN-11.03** Show exact identifier/edition matching and abstentions
 - [ ] **ADMIN-11.04** Implement reconciliation preview from existing evidence

@@ -18,6 +18,10 @@ import {
   type IngestionStage,
 } from "../../../shared/ingestion-capabilities.js";
 import type { CapabilityRegistry } from "./capability-registry.js";
+import type { MetadataService } from "../metadata/service.js";
+import { CANONICAL_FIELD_IDS } from "../../../shared/metadata-fields.js";
+import { metadataMatchingRulesSchema } from "../../../shared/metadata-settings.js";
+import { opfToPayload } from "../metadata/merge.js";
 import {
   IngestArchiveService,
   readArchiveEntry,
@@ -157,6 +161,7 @@ export class IngestPipelineService {
     private readonly db: Database,
     private readonly config: AppConfig,
     private readonly capabilities: CapabilityRegistry,
+    private readonly metadata: MetadataService,
   ) {}
 
   async process(id: string): Promise<void> {
@@ -534,7 +539,9 @@ export class IngestPipelineService {
         stage,
         {
           id: implementation,
-          version: selected?.implementationVersion ?? "1.0.0",
+          version:
+            selected?.implementationVersion ??
+            (stage === "metadata" ? "1.1.0" : "1.0.0"),
           contractVersion: String(selected?.contractVersion ?? 1),
           configurationVersion: "1",
         },
@@ -1324,7 +1331,7 @@ export class IngestPipelineService {
       }
       case "metadata": {
         const group = await groupBinding(this.db.$client, id);
-        return {
+        const embedded: Record<string, unknown> = {
           ...(values.validation!.module === "podcasts"
             ? podcastEvidence(values.extraction!, group)
             : values.extraction),
@@ -1335,6 +1342,32 @@ export class IngestPipelineService {
               }
             : {}),
           ...(group?.definition.ttrpg ? { ttrpg: group.definition.ttrpg } : {}),
+        };
+        // Embedded-only policy remains network-free. Stage checkpoints own this evidence
+        // until publication; no canonical subject exists at this boundary.
+        const payload =
+          values.validation!.format === "epub"
+            ? { ...embedded, ...opfToPayload(embedded) }
+            : { ...embedded, genres: embedded.genres ?? embedded.subjects };
+        const reconciled = await this.metadata.reconcileFields({
+          fieldPolicies: new Map(
+            CANONICAL_FIELD_IDS.map((field) => [field, ["embedded.media"]]),
+          ),
+          sourcePayloads: new Map([["embedded.media", payload]]),
+          overriddenFields: new Set(),
+          matchingRules: metadataMatchingRulesSchema.parse({}),
+        });
+        return {
+          ...embedded,
+          ...reconciled.values,
+          ...(embedded.subjects
+            ? { subjects: reconciled.values.genres ?? embedded.subjects }
+            : {}),
+          reconciliation: {
+            version: 1,
+            provenance: reconciled.provenance,
+            fields: reconciled.evidence,
+          },
         };
       }
       case "conversion":

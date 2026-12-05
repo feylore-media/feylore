@@ -58,13 +58,15 @@ describe("Books metadata editor API", () => {
     });
     const userId = existingUser?.id ?? generateId();
     if (!existingUser) {
-      await createDb(pool).insert(schema.users).values({
-        id: userId,
-        email: "books-editor@test.local",
-        username: "bookseditor",
-        displayName: "Books Editor User",
-        passwordHash: await hash("password123"),
-      });
+      await createDb(pool)
+        .insert(schema.users)
+        .values({
+          id: userId,
+          email: "books-editor@test.local",
+          username: "bookseditor",
+          displayName: "Books Editor User",
+          passwordHash: await hash("password123"),
+        });
       await createDb(pool).insert(schema.userPreferences).values({ userId });
     }
 
@@ -137,71 +139,81 @@ describe("Books metadata editor API", () => {
     expect(titleField?.feyloreValue).toBe("Metadata Editor Test");
   });
 
-  it.skipIf(!dbAvailable)("returns provider-specific field values from payloads", async () => {
-    const db = createDb(pool);
-    await db.insert(schema.metadataRecords).values({
-      id: generateId(),
-      providerKey: "hardcover",
-      externalId: "123",
-      subjectType: "book",
-      subjectId: bookId,
-      payload: { "hardcover.rating": 4.5 },
-      fetchedAt: new Date(),
-    });
+  it.skipIf(!dbAvailable)(
+    "returns provider-specific field values from payloads",
+    async () => {
+      const db = createDb(pool);
+      await db.insert(schema.metadataRecords).values({
+        id: generateId(),
+        providerKey: "hardcover",
+        externalId: "123",
+        subjectType: "book",
+        subjectId: bookId,
+        payload: { "hardcover.rating": 4.5 },
+        fetchedAt: new Date(),
+      });
 
-    const res = await app.inject({
-      method: "GET",
-      url: `/api/v1/books/${bookSlug}/metadata/editor`,
-      headers: { cookie },
-    });
-    expect(res.statusCode).toBe(200);
-    const ratingRow = res.json().data.providerSpecificFields.find(
-      (f: { key: string }) => f.key === "hardcover.rating",
-    );
-    expect(ratingRow?.label).toBe("Hardcover rating");
-    expect(ratingRow?.providerKey).toBe("hardcover");
-    expect(ratingRow?.providerLabel).toBe("Hardcover");
-    const hardcoverCell = ratingRow?.sources.find(
-      (s: { key: string }) => s.key === "hardcover",
-    );
-    expect(hardcoverCell?.value).toBe("4.5");
-  });
+      const res = await app.inject({
+        method: "GET",
+        url: `/api/v1/books/${bookSlug}/metadata/editor`,
+        headers: { cookie },
+      });
+      expect(res.statusCode).toBe(200);
+      const ratingRow = res
+        .json()
+        .data.providerSpecificFields.find(
+          (f: { key: string }) => f.key === "hardcover.rating",
+        );
+      expect(ratingRow?.label).toBe("Hardcover rating");
+      expect(ratingRow?.providerKey).toBe("hardcover");
+      expect(ratingRow?.providerLabel).toBe("Hardcover");
+      const hardcoverCell = ratingRow?.sources.find(
+        (s: { key: string }) => s.key === "hardcover",
+      );
+      expect(hardcoverCell?.value).toBe("4.5");
+    },
+  );
 
-  it.skipIf(!dbAvailable)("returns open-library provider field identity from payloads", async () => {
-    const db = createDb(pool);
-    await db.insert(schema.metadataRecords).values({
-      id: generateId(),
-      providerKey: "open-library",
-      externalId: "works/OL1W",
-      subjectType: "book",
-      subjectId: bookId,
-      payload: { "open-library.series": '["Test Series", "1"]' },
-      fetchedAt: new Date(),
-    });
+  it.skipIf(!dbAvailable)(
+    "returns open-library provider field identity from payloads",
+    async () => {
+      const db = createDb(pool);
+      await db.insert(schema.metadataRecords).values({
+        id: generateId(),
+        providerKey: "open-library",
+        externalId: "works/OL1W",
+        subjectType: "book",
+        subjectId: bookId,
+        payload: { "open-library.series": '["Test Series", "1"]' },
+        fetchedAt: new Date(),
+      });
 
-    const res = await app.inject({
-      method: "GET",
-      url: `/api/v1/books/${bookSlug}/metadata/editor`,
-      headers: { cookie },
-    });
-    expect(res.statusCode).toBe(200);
-    const seriesRow = res.json().data.providerSpecificFields.find(
-      (f: { key: string }) => f.key === "open-library.series",
-    );
-    expect(seriesRow?.label).toBe("Series (raw)");
-    expect(seriesRow?.providerKey).toBe("open-library");
-    const providerFieldKeys = res.json().data.providerSpecificFields.map(
-      (f: { key: string }) => f.key,
-    );
-    expect(providerFieldKeys).toContain("open-library.series");
-    expect(providerFieldKeys).not.toContain("open-library.physicalFormat");
-    expect(providerFieldKeys).not.toContain("open-library.universe");
-    expect(seriesRow?.providerLabel).toBe("Open Library");
-    const openLibraryCell = seriesRow?.sources.find(
-      (s: { key: string }) => s.key === "open-library",
-    );
-    expect(openLibraryCell?.value).toBe('["Test Series", "1"]');
-  });
+      const res = await app.inject({
+        method: "GET",
+        url: `/api/v1/books/${bookSlug}/metadata/editor`,
+        headers: { cookie },
+      });
+      expect(res.statusCode).toBe(200);
+      const seriesRow = res
+        .json()
+        .data.providerSpecificFields.find(
+          (f: { key: string }) => f.key === "open-library.series",
+        );
+      expect(seriesRow?.label).toBe("Series (raw)");
+      expect(seriesRow?.providerKey).toBe("open-library");
+      const providerFieldKeys = res
+        .json()
+        .data.providerSpecificFields.map((f: { key: string }) => f.key);
+      expect(providerFieldKeys).toContain("open-library.series");
+      expect(providerFieldKeys).not.toContain("open-library.physicalFormat");
+      expect(providerFieldKeys).not.toContain("open-library.universe");
+      expect(seriesRow?.providerLabel).toBe("Open Library");
+      const openLibraryCell = seriesRow?.sources.find(
+        (s: { key: string }) => s.key === "open-library",
+      );
+      expect(openLibraryCell?.value).toBe('["Test Series", "1"]');
+    },
+  );
 
   it.skipIf(!dbAvailable)("locks and unlocks a metadata field", async () => {
     const lock = await app.inject({
@@ -221,9 +233,9 @@ describe("Books metadata editor API", () => {
       url: `/api/v1/books/${bookSlug}/metadata/editor`,
       headers: { cookie },
     });
-    const titleField = editor.json().data.fields.find(
-      (f: { id: string }) => f.id === "title",
-    );
+    const titleField = editor
+      .json()
+      .data.fields.find((f: { id: string }) => f.id === "title");
     expect(titleField?.isLocked).toBe(true);
     expect(titleField?.feyloreValue).toBe("Locked Title");
 
@@ -258,38 +270,84 @@ describe("Books metadata editor API", () => {
       url: `/api/v1/books/${bookSlug}`,
       headers: { cookie },
     });
-    const publisherField = detail.json().data.metadataFields.find(
-      (f: { id: string }) => f.id === "publisher",
-    );
+    const publisherField = detail
+      .json()
+      .data.metadataFields.find((f: { id: string }) => f.id === "publisher");
     expect(publisherField?.value).toBe("Test Publisher");
   });
 
-  it.skipIf(!dbAvailable)("metadata fetch returns 404 without representation", async () => {
-    const res = await app.inject({
-      method: "POST",
-      url: `/api/v1/books/${bookSlug}/metadata/fetch`,
-      headers: { cookie, origin: "http://localhost:5173" },
-    });
-    expect(res.statusCode).toBe(404);
-  });
+  it.skipIf(!dbAvailable)(
+    "metadata fetch returns 404 without representation",
+    async () => {
+      const res = await app.inject({
+        method: "POST",
+        url: `/api/v1/books/${bookSlug}/metadata/fetch`,
+        headers: { cookie, origin: "http://localhost:5173" },
+      });
+      expect(res.statusCode).toBe(404);
+    },
+  );
 
-  it.skipIf(!dbAvailable)("rejects local cover URLs without attempting an import", async () => {
-    const res = await app.inject({
-      method: "PATCH",
-      url: `/api/v1/books/${bookSlug}/metadata`,
-      headers: {
-        cookie,
-        origin: "http://localhost:5173",
-        "content-type": "application/json",
-      },
-      payload: {
-        field: "cover",
-        value: "file:///C:/private/cover.jpg",
-        sourceKey: "open-library",
-      },
-    });
+  it.skipIf(!dbAvailable)(
+    "bounds bulk metadata refresh and reports publications without a file",
+    async () => {
+      const request = {
+        method: "POST" as const,
+        url: "/api/v1/books/metadata/fetch",
+        headers: { cookie, origin: "http://localhost:5173" },
+      };
+      expect(
+        (await app.inject({ ...request, payload: { bookRefs: [] } }))
+          .statusCode,
+      ).toBe(400);
+      expect(
+        (
+          await app.inject({
+            ...request,
+            payload: { bookRefs: Array.from({ length: 101 }, () => bookSlug) },
+          })
+        ).statusCode,
+      ).toBe(400);
+      const response = await app.inject({
+        ...request,
+        payload: { bookRefs: [bookSlug, bookSlug] },
+      });
+      expect(response.statusCode).toBe(202);
+      expect(response.json().data.results).toEqual([
+        { bookId, outcome: "no-file" },
+      ]);
+      expect(
+        (
+          await app.inject({
+            method: "POST",
+            url: request.url,
+            payload: { bookRefs: [bookSlug] },
+          })
+        ).statusCode,
+      ).toBe(401);
+    },
+  );
 
-    expect(res.statusCode).toBe(400);
-    expect(res.json().error.message).toBe("Invalid request");
-  });
+  it.skipIf(!dbAvailable)(
+    "rejects local cover URLs without attempting an import",
+    async () => {
+      const res = await app.inject({
+        method: "PATCH",
+        url: `/api/v1/books/${bookSlug}/metadata`,
+        headers: {
+          cookie,
+          origin: "http://localhost:5173",
+          "content-type": "application/json",
+        },
+        payload: {
+          field: "cover",
+          value: "file:///C:/private/cover.jpg",
+          sourceKey: "open-library",
+        },
+      });
+
+      expect(res.statusCode).toBe(400);
+      expect(res.json().error.message).toBe("Invalid request");
+    },
+  );
 });

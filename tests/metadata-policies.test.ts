@@ -54,6 +54,11 @@ describe.skipIf(!dbAvailable)("metadata policies", () => {
       contractVersion: "feylore.metadata.provider.v1",
       provider: {
         key: "new-source",
+        plugin: {
+          version: "1.0.0",
+          upstreamId: "new-source",
+          lookupMethods: ["search", "identifier"],
+        },
         contractVersion: "feylore.metadata.provider.v1",
         descriptor: {
           id: "new-source",

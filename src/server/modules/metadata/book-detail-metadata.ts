@@ -4,7 +4,6 @@ import * as schema from "../../db/schema.js";
 import type { MetadataService } from "./service.js";
 import type { MetadataPolicyService } from "./policy.js";
 import type { MetadataProvenanceService } from "./provenance.js";
-import { mergeMetadataFields } from "./merge.js";
 import {
   buildBookMetadataFields,
   type BookCanonicalReadContext,
@@ -42,7 +41,8 @@ export async function resolveBookMetadataFields(
 
   const fieldPolicies = await metadataPolicy.getFieldPriorities("books");
   const matchingRules = await metadataPolicy.getMatchingRules("books");
-  const merged = mergeMetadataFields({
+  const merged = await metadata.reconcileFields({
+    existingValues: book,
     fieldPolicies,
     sourcePayloads,
     overriddenFields,

@@ -8,6 +8,11 @@ import { embeddedEpubOpfDescriptor } from "./descriptor.js";
 export const embeddedEpubOpfProvider: MetadataProvider = {
   key: embeddedEpubOpfDescriptor.id,
   contractVersion: METADATA_PROVIDER_CONTRACT,
+  plugin: {
+    version: "1.0.0",
+    upstreamId: "embedded.epub.opf",
+    lookupMethods: [],
+  },
   descriptor: embeddedEpubOpfDescriptor,
   async fetch() {
     return null;

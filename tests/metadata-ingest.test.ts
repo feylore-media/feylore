@@ -23,6 +23,10 @@ import { runBookMetadataResolution } from "../src/server/modules/metadata/book-m
 import { EXTRACTOR_EPUB_OPF } from "../src/server/modules/metadata/extractors/epub-opf.js";
 import { EXTRACTOR_FILENAME } from "../src/server/modules/metadata/extractors/filename.js";
 import { buildMinimalEpub } from "./fixtures/epub/build-minimal-epub.js";
+import {
+  METADATA_PROVIDER_CONTRACT,
+  type MetadataProvider,
+} from "../src/shared/metadata-contract/index.js";
 
 const DATABASE_URL =
   process.env.DATABASE_URL ??
@@ -82,7 +86,10 @@ describe("metadata ingest", () => {
     await ctx?.jobs.stop();
     await pool?.end();
     const relative = path.relative(os.tmpdir(), storageRoot);
-    if (!relative.startsWith("feylore-ingest-") || relative.includes(path.sep)) {
+    if (
+      !relative.startsWith("feylore-ingest-") ||
+      relative.includes(path.sep)
+    ) {
       throw new Error("Unexpected metadata-ingest test directory");
     }
     await fs.rm(storageRoot, { recursive: true, force: true });
@@ -91,6 +98,199 @@ describe("metadata ingest", () => {
   afterEach(() => {
     vi.restoreAllMocks();
   });
+
+  it.skipIf(!dbAvailable)(
+    "persists shared plugin consensus, aliases and intentional clears through refresh",
+    async () => {
+      const fileId = await registerEpub(
+        "plugin-consensus.epub",
+        await buildMinimalEpub({ title: "Original" }),
+      );
+      const associated = await ctx.books.associateFile(fileId);
+      expect(associated.skipped).toBe(false);
+      if (associated.skipped) throw new Error("Expected publication fixture");
+      const userId = generateId();
+      await ctx.db.insert(schema.users).values({
+        id: userId,
+        email: `${userId}@test.local`,
+        username: `plugin-${userId}`,
+        displayName: "Plugin fixture",
+        passwordHash: "hash",
+      });
+      await ctx.metadataCanonical.setCanonicalField({
+        subjectType: "book",
+        subjectId: associated.bookId,
+        field: "subtitle",
+        value: null,
+        userId,
+        provenance: {
+          sourceKey: "feylore",
+          sourceCategory: "canonical",
+          origin: "edit",
+        },
+        lock: true,
+      });
+      const term = await ctx.metadataFormatting.createTerm({
+        kind: "genre",
+        name: "Plugin Canonical Genre",
+      });
+      await ctx.metadataFormatting.setAliases(term, ["Plugin Alias"]);
+      const keys = [
+        "fixture-local",
+        "fixture-mirror",
+        "fixture-other",
+        "fixture-ref",
+      ];
+      for (const [index, key] of keys.entries()) {
+        const provider: MetadataProvider = {
+          key,
+          contractVersion: METADATA_PROVIDER_CONTRACT,
+          plugin: {
+            version: "1.2.3",
+            upstreamId: index < 2 ? "fixture-upstream" : key,
+            lookupMethods: ["search"],
+          },
+          descriptor: {
+            id: key,
+            name: key,
+            sourceType: "api",
+            mediaModules: ["books"],
+            fields: ["title", "subtitle", "genres"],
+          },
+          async fetch() {
+            return {
+              externalId: key,
+              payload: {
+                title: index < 2 ? "Other" : "Winner",
+                subtitle: "Must stay cleared",
+                genres: [index % 2 ? "Plugin Canonical Genre" : "Plugin Alias"],
+              },
+            };
+          },
+        };
+        ctx.metadataRegistry.register({
+          key,
+          contractVersion: METADATA_PROVIDER_CONTRACT,
+          provider,
+        });
+        await ctx.metadata.upsertProvider({
+          key,
+          contractVersion: METADATA_PROVIDER_CONTRACT,
+          enabled: true,
+        });
+      }
+      await ctx.metadataPolicy.setFieldPriorities(
+        "books",
+        ["title", "subtitle", "genres"].map((fieldId) => ({
+          fieldId: fieldId as "title" | "subtitle" | "genres",
+          providerSourceOrder: keys,
+        })),
+      );
+      await ctx.metadataPolicy.setMatchingRules("books", {
+        strategy: "consensus",
+      });
+      const refresh = () =>
+        runBookMetadataResolution(
+          ctx.files,
+          ctx.metadata,
+          ctx.metadataPolicy,
+          ctx.metadataCanonical,
+          ctx.metadataRegistry,
+          ctx.books,
+          ctx.coverPipeline,
+          {
+            fileId,
+            bookId: associated.bookId,
+            representationId: associated.representationId,
+            manifestationId: associated.manifestationId!,
+            mode: "providers_only",
+          },
+        );
+      try {
+        await refresh();
+        const book = await ctx.books.getBook(associated.bookId);
+        expect(book.title).toBe("Winner");
+        expect(book.subtitle).toBeNull();
+        const languageResult = await ctx.metadata.reconcileFields({
+          fieldPolicies: new Map([["language", ["one", "two", "three"]]]),
+          sourcePayloads: new Map([
+            ["one", { language: "eng" }],
+            ["two", { language: "en" }],
+            ["three", { language: "English" }],
+          ]),
+          overriddenFields: new Set(),
+          matchingRules: {
+            preferIsbnMatching: true,
+            preferExactEditionMatch: true,
+            fillMissingFromLowerPriority: true,
+          },
+        });
+        expect(languageResult.evidence.language?.score).toBe(3);
+        await ctx.metadataCanonical.applyMergedFields({
+          subjectType: "book",
+          subjectId: associated.bookId,
+          origin: "merge",
+          overriddenFields: new Set(),
+          fields: {
+            subtitle: {
+              value: "Stale protection snapshot",
+              sourceKey: "fixture-ref",
+              sourceCategory: "provider",
+            },
+          },
+        });
+        expect(
+          (await ctx.books.getBook(associated.bookId)).subtitle,
+        ).toBeNull();
+        const records = await ctx.db
+          .select()
+          .from(schema.metadataRecords)
+          .where(eq(schema.metadataRecords.subjectId, associated.bookId));
+        expect(
+          records.find((record) => record.providerKey === "fixture-local")
+            ?.payload.$provider,
+        ).toMatchObject({ version: "1.2.3", upstreamId: "fixture-upstream" });
+        expect(
+          records.find((record) => record.providerKey === "fixture-local")
+            ?.payload.subtitle,
+        ).toBe("Must stay cleared");
+        const evidence = records.find(
+          (record) => record.providerKey === "feylore.reconciliation",
+        )?.payload;
+        expect(evidence).toMatchObject({
+          fields: {
+            title: { score: 2, sources: ["fixture-other", "fixture-ref"] },
+          },
+          values: { genres: ["Plugin Canonical Genre"] },
+        });
+        expect(
+          (evidence?.values as Record<string, unknown>).subtitle,
+        ).toBeUndefined();
+        await ctx.metadataPolicy.setMatchingRules("books", {
+          strategy: "weighted",
+          providerWeights: { "fixture-local": 5 },
+        });
+        await refresh();
+        expect((await ctx.books.getBook(associated.bookId)).title).toBe(
+          "Other",
+        );
+        expect(
+          (await ctx.books.getBook(associated.bookId)).subtitle,
+        ).toBeNull();
+      } finally {
+        for (const key of keys)
+          await ctx.metadata.upsertProvider({
+            key,
+            contractVersion: METADATA_PROVIDER_CONTRACT,
+            enabled: false,
+          });
+        await ctx.metadataPolicy.setMatchingRules("books", {
+          strategy: "priority",
+          providerWeights: {},
+        });
+      }
+    },
+  );
 
   async function registerEpub(
     relativePath: string,

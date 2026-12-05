@@ -231,7 +231,8 @@ export function createContext(config: AppConfig, db: Database): AppContext {
   const storage = new StorageService();
   const fileRegistry = new FileReferenceRegistry();
   const files = new FileService(db, storage, fileRegistry);
-  const metadataRegistry = new MetadataProviderRegistry();
+  const ingestionCapabilities = createBundledCapabilities();
+  const metadataRegistry = new MetadataProviderRegistry(ingestionCapabilities);
   bootstrapMetadataProviders(metadataRegistry);
   const encryptionSecret = getConfigEncryptionSecret(config.SESSION_SECRET);
   const metadata = new MetadataService(db, metadataRegistry, encryptionSecret);
@@ -243,7 +244,6 @@ export function createContext(config: AppConfig, db: Database): AppContext {
   const metadataPersistence = new MetadataPersistenceService(db);
   const applicationConfig = new ApplicationConfigService(db, files);
   const processing = new ProcessingPolicyService(db, systemSettings);
-  const ingestionCapabilities = createBundledCapabilities();
   const processingPolicyResolver = new ProcessingPolicyResolver(
     processing,
     ingestionCapabilities,
@@ -549,6 +549,7 @@ export function createContext(config: AppConfig, db: Database): AppContext {
     libraries,
     processingPolicyResolver,
     ingestionCapabilities,
+    metadata,
   );
 
   const ratingsConfig = new RatingConfigService(db);

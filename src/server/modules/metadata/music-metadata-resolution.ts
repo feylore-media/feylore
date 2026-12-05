@@ -17,14 +17,16 @@ import {
   EXTRACTOR_FILENAME,
   extractFilenameMetadata,
 } from "./extractors/filename.js";
-import { mergeMetadataFields, filenameToPayload } from "./merge.js";
+import { filenameToPayload } from "./merge.js";
 
 function extractRemoteCoverUrl(cover: unknown): string | undefined {
   if (typeof cover !== "object" || cover === null || !("url" in cover)) {
     return undefined;
   }
   const url = (cover as { url?: unknown }).url;
-  return typeof url === "string" && url.startsWith("https://") ? url : undefined;
+  return typeof url === "string" && url.startsWith("https://")
+    ? url
+    : undefined;
 }
 
 export interface MusicMetadataResolutionInput {
@@ -123,32 +125,29 @@ export async function runMusicMetadataResolution(
     hints.musicbrainzRecordingId = tagData.musicbrainzRecordingId;
   }
 
-  let providerResults: Awaited<
-    ReturnType<MetadataService["refreshMetadata"]>
-  > = [];
-  if (tagData?.musicbrainzReleaseId || tagData?.musicbrainzRecordingId) {
-    try {
-      providerResults = await metadata.refreshMetadata(
-        "album",
-        albumId,
-        {
-          fileId,
-          subjectType: "album",
-          subjectId: albumId,
-          hints,
-        },
-        "music",
-      );
-      if (providerResults.length > 0) {
-        log.push(`providers:${providerResults.length}`);
-      } else {
-        log.push("musicbrainz-unavailable");
-      }
-    } catch (err) {
-      log.push(
-        `providers-failed:${err instanceof Error ? err.message : "unknown"}`,
-      );
+  let providerResults: Awaited<ReturnType<MetadataService["refreshMetadata"]>> =
+    [];
+  try {
+    providerResults = await metadata.refreshMetadata(
+      "album",
+      albumId,
+      {
+        fileId,
+        subjectType: "album",
+        subjectId: albumId,
+        hints,
+      },
+      "music",
+    );
+    if (providerResults.length > 0) {
+      log.push(`providers:${providerResults.length}`);
+    } else {
+      log.push("providers-no-match");
     }
+  } catch (err) {
+    log.push(
+      `providers-failed:${err instanceof Error ? err.message : "unknown"}`,
+    );
   }
 
   const sourcePayloads = new Map<string, Record<string, unknown>>();
@@ -165,19 +164,22 @@ export async function runMusicMetadataResolution(
   const overrides = await metadata.getOverrides("album", albumId);
   const overriddenFields = new Set(overrides.map((o) => o.field));
 
-  const { values } = mergeMetadataFields({
-    fieldPolicies,
-    sourcePayloads,
-    overriddenFields,
-    matchingRules,
-  });
+  const { values } = await metadata.reconcileFields(
+    {
+      fieldPolicies,
+      sourcePayloads,
+      overriddenFields,
+      matchingRules,
+    },
+    { type: "album", id: albumId },
+  );
 
   const artists = values.authors
     ? Array.isArray(values.authors)
       ? (values.authors as string[])
       : [String(values.authors)]
-    : tagData?.artists ??
-      (tagData?.albumArtist ? [tagData.albumArtist] : undefined);
+    : (tagData?.artists ??
+      (tagData?.albumArtist ? [tagData.albumArtist] : undefined));
 
   const merged = {
     title: values.title as string | undefined,

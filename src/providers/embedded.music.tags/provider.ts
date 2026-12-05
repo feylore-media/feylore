@@ -8,6 +8,11 @@ import { embeddedMusicTagsDescriptor } from "./descriptor.js";
 export const embeddedMusicTagsProvider: MetadataProvider = {
   key: embeddedMusicTagsDescriptor.id,
   contractVersion: METADATA_PROVIDER_CONTRACT,
+  plugin: {
+    version: "1.0.0",
+    upstreamId: "embedded.music.tags",
+    lookupMethods: [],
+  },
   descriptor: embeddedMusicTagsDescriptor,
   async fetch() {
     return null;

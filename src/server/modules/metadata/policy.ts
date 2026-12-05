@@ -29,7 +29,12 @@ const DEFAULT_POLICY_SEED: Record<
   Partial<Record<CanonicalFieldId, string[]>>
 > = {
   books: {
-    title: ["hardcover", "open-library", "embedded.epub.opf", "embedded.filename"],
+    title: [
+      "hardcover",
+      "open-library",
+      "embedded.epub.opf",
+      "embedded.filename",
+    ],
     subtitle: ["hardcover", "open-library", "embedded.epub.opf"],
     authors: ["hardcover", "open-library", "embedded.epub.opf"],
     contributors: ["hardcover", "open-library", "embedded.epub.opf"],
@@ -56,7 +61,12 @@ const DEFAULT_POLICY_SEED: Record<
     cover: ["hardcover", "open-library", "embedded.epub.opf"],
   },
   comics: {
-    title: ["hardcover", "open-library", "embedded.epub.opf", "embedded.filename"],
+    title: [
+      "hardcover",
+      "open-library",
+      "embedded.epub.opf",
+      "embedded.filename",
+    ],
     subtitle: ["hardcover", "open-library", "embedded.epub.opf"],
     authors: ["hardcover", "open-library", "embedded.epub.opf"],
     isbn13: ["open-library", "hardcover", "embedded.epub.opf"],
@@ -115,7 +125,9 @@ export class MetadataPolicyService {
     private readonly registry: MetadataProviderRegistry,
   ) {}
 
-  private resolveCategory(sourceId: string): "provider" | "imported" | undefined {
+  private resolveCategory(
+    sourceId: string,
+  ): "provider" | "imported" | undefined {
     const descriptor = this.registry.getDescriptor(sourceId);
     if (!descriptor) return undefined;
     return getMetadataSourceCategory(descriptor);
@@ -268,9 +280,8 @@ export class MetadataPolicyService {
       });
       const importSourceOrder = existing
         ? existing.importSourceOrder
-        : (
-            await this.ensureFieldPolicy(mediaModule, fieldId)
-          ).importSourceOrder;
+        : (await this.ensureFieldPolicy(mediaModule, fieldId))
+            .importSourceOrder;
       if (existing) {
         await this.db
           .update(schema.metadataPolicies)
@@ -286,12 +297,24 @@ export class MetadataPolicyService {
             ),
           );
       } else {
-        await this.db.insert(schema.metadataPolicies).values({
-          mediaModule,
-          fieldId,
-          providerSourceOrder: filteredProviders,
-          importSourceOrder,
-        });
+        await this.db
+          .insert(schema.metadataPolicies)
+          .values({
+            mediaModule,
+            fieldId,
+            providerSourceOrder: filteredProviders,
+            importSourceOrder,
+          })
+          .onConflictDoUpdate({
+            target: [
+              schema.metadataPolicies.mediaModule,
+              schema.metadataPolicies.fieldId,
+            ],
+            set: {
+              providerSourceOrder: filteredProviders,
+              updatedAt: new Date(),
+            },
+          });
       }
     }
   }

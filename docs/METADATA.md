@@ -118,7 +118,7 @@ For each compatible scalar field, group normalized candidates and count distinct
 
 ### Weighted resolution
 
-Wave 0 found per-field source ordering. Numeric weights and vote aggregation require implementation in shared Metadata configuration. Weighted resolution sums one validated weight per independent supporting source. Four independent sources totaling twelve points can defeat seven totaling seven points. Identity compatibility and field protection apply to either strategy. See the [repository audit](todo_ingestion.md#repository-audit).
+Wave 0 found per-field source ordering. Shared Metadata now implements consensus, numeric weights and field-specific priority/collection aggregation through the existing matching-rules settings. Weighted resolution sums one validated weight per independent supporting source. Four independent sources totaling twelve points can defeat seven totaling seven points. Identity compatibility and field protection apply to either strategy. See the [bundled provider contract, implementation and limitations](METADATA-PROVIDERS.md).
 
 | Example candidate | Independent votes | Weighted points |
 |---|---:|---:|

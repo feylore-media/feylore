@@ -1,4 +1,7 @@
-import { outboundFetch } from "../../server/modules/metadata/outbound-fetch.js";
+import {
+  outboundFetch,
+  OutboundFetchError,
+} from "../../server/modules/metadata/outbound-fetch.js";
 import { normalizeApiKey } from "./auth.js";
 import type { HardcoverSearchPlan } from "./search-strategy.js";
 import type {
@@ -84,7 +87,11 @@ async function hardcoverGraphQl<T>(
     body: JSON.stringify({ query, variables }),
   });
   if (status < 200 || status >= 300) {
-    throw new Error(parseHardcoverApiError(status, body));
+    throw new OutboundFetchError(
+      parseHardcoverApiError(status, body),
+      "http",
+      status,
+    );
   }
   return JSON.parse(body) as HardcoverGraphQlResponse<T>;
 }
@@ -109,7 +116,11 @@ async function fetchByIsbn13(
     }`,
     { isbn },
   );
-  if (result.errors?.length) return null;
+  if (result.errors?.length)
+    throw new OutboundFetchError(
+      "Hardcover rejected metadata lookup",
+      "upstream",
+    );
   const editions = result.data?.editions ?? [];
   if (editions.length === 0) return null;
   const book = editions[0]?.book;
@@ -130,7 +141,11 @@ async function fetchByIsbn10(
     }`,
     { isbn },
   );
-  if (result.errors?.length) return null;
+  if (result.errors?.length)
+    throw new OutboundFetchError(
+      "Hardcover rejected metadata lookup",
+      "upstream",
+    );
   const editions = result.data?.editions ?? [];
   if (editions.length === 0) return null;
   const book = editions[0]?.book;
@@ -157,7 +172,11 @@ async function fetchByTitle(
     }`,
     { query: title },
   );
-  if (result.errors?.length) return null;
+  if (result.errors?.length)
+    throw new OutboundFetchError(
+      "Hardcover rejected metadata lookup",
+      "upstream",
+    );
   const book = result.data?.search?.results?.[0]?.book;
   if (!book) return null;
   return recordsFromBook(book);
@@ -182,7 +201,9 @@ export async function testHardcoverConnection(
 ): Promise<{ ok: boolean; message: string }> {
   try {
     const result = await hardcoverGraphQl<{
-      me?: { id?: number; username?: string } | Array<{ id?: number; username?: string }>;
+      me?:
+        | { id?: number; username?: string }
+        | Array<{ id?: number; username?: string }>;
       search?: { results?: Array<{ query?: string }> };
     }>(
       apiKey,
