@@ -519,6 +519,20 @@
       "when": 1796419482566,
       "tag": "0073_club_schedule_order_pins",
       "breakpoints": true
+    },
+    {
+      "idx": 74,
+      "version": "7",
+      "when": 1796420000000,
+      "tag": "0074_physical_media_permissions",
+      "breakpoints": true
+    },
+    {
+      "idx": 75,
+      "version": "7",
+      "when": 1796420000001,
+      "tag": "0075_physical_copies_and_lending",
+      "breakpoints": true
     }
   ]
 }
