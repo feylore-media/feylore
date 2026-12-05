@@ -2224,9 +2224,7 @@ export const libraryMemberships = pgTable(
 // user-specific; Works and manifestations remain shared library entities. No
 // Representation/file rows are created for physical copies.
 //
-// Single-copy: one holding per (user, work). Repeated ownership requests and
-// ISBN scans are idempotent. A future `physical_copies` layer can reference
-// the holding id to support multiple copies without changing this meaning.
+// One holding per (user, work) groups one or more personal physical copies.
 
 export const physicalHoldings = pgTable(
   "physical_holdings",
@@ -2260,6 +2258,86 @@ export const physicalHoldings = pgTable(
     index("physical_holdings_work_idx").on(t.workType, t.workId),
     index("physical_holdings_manifestation_idx").on(t.manifestationId),
     check("physical_holdings_work_type_check", sql`${t.workType} IN ('book')`),
+  ],
+);
+
+// --- Physical copies (individual physical book copies with location, condition, etc.) ---
+//
+// Each physical copy belongs to a holding and tracks individual details:
+// location, condition, binding, signed status, copy number, and personal notes.
+// Multiple copies of the same work can be owned by one user.
+
+export const physicalCopies = pgTable(
+  "physical_copies",
+  {
+    id: uuid("id").primaryKey(),
+    holdingId: uuid("holding_id")
+      .notNull()
+      .references(() => physicalHoldings.id, { onDelete: "cascade" }),
+    manifestationId: uuid("manifestation_id").references(
+      () => creativeWorkManifestations.id,
+      { onDelete: "set null" },
+    ),
+    format: text("format"),
+    edition: text("edition"),
+    location: text("location"),
+    condition: text("condition"),
+    isSigned: boolean("is_signed").notNull().default(false),
+    signer: text("signer"),
+    copyNumber: integer("copy_number"),
+    notes: text("notes"),
+    createdAt: timestamp("created_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+    updatedAt: timestamp("updated_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+  },
+  (t) => [
+    index("physical_copies_holding_idx").on(t.holdingId),
+    index("physical_copies_edition_idx").on(t.edition),
+  ],
+);
+
+// --- Physical copy loans (lending history and active loans) ---
+//
+// Records borrower name, date lent, expected return date, actual return date, and notes.
+// A null returned_at indicates an active loan. Historical loans are retained after return.
+// Multiple loans per copy are supported (lending history). Database enforces one active
+// loan per copy via application logic.
+
+export const physicalCopyLoans = pgTable(
+  "physical_copy_loans",
+  {
+    id: uuid("id").primaryKey(),
+    copyId: uuid("copy_id")
+      .notNull()
+      .references(() => physicalCopies.id, { onDelete: "cascade" }),
+    borrowerName: text("borrower_name").notNull(),
+    borrowerUserId: uuid("borrower_user_id").references(() => users.id, {
+      onDelete: "set null",
+    }),
+    lentAt: timestamp("lent_at", { withTimezone: true }).notNull(),
+    expectedReturnAt: timestamp("expected_return_at", { withTimezone: true }),
+    returnedAt: timestamp("returned_at", { withTimezone: true }),
+    notes: text("notes"),
+    createdAt: timestamp("created_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+    updatedAt: timestamp("updated_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+  },
+  (t) => [
+    index("physical_copy_loans_copy_idx").on(t.copyId),
+    index("physical_copy_loans_active_idx")
+      .on(t.copyId)
+      .where(isNull(t.returnedAt)),
+    // Partial unique index: only one active (unreturned) loan per copy
+    uniqueIndex("physical_copy_loans_active_loan_unique_idx")
+      .on(t.copyId)
+      .where(isNull(t.returnedAt)),
+    index("physical_copy_loans_borrower_idx").on(t.borrowerUserId),
   ],
 );
 

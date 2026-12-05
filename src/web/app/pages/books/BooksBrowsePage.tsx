@@ -1,6 +1,7 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useBooksQuery } from "../../../hooks/books/useBooksQuery";
+import { api } from "../../api";
 import { BookCard } from "../../../components/books/BookCard";
 import { BookListRow } from "../../../components/books/BookListRow";
 import { BookGrid, BookGridSkeleton } from "../../../components/books/BookGrid";
@@ -12,6 +13,7 @@ import {
 } from "../../../components/shelves/DraggableBook";
 import { usePermission } from "../../auth-context";
 import { PERMISSIONS } from "@shared/permissions";
+import type { LibrarySettings } from "@shared/settings";
 import { Button, ButtonLink } from "../../../components/primitives";
 import styles from "../../../components/books/books.module.css";
 
@@ -37,9 +39,32 @@ export function BooksBrowsePage({
 }: BooksBrowsePageProps) {
   const { t } = useTranslation("books");
   const canWrite = usePermission(PERMISSIONS.BOOKS_WRITE);
+  const canManagePhysical = usePermission(PERMISSIONS.MEDIA_PHYSICAL_MANAGE);
   const [layout, setLayout] = useState<"grid" | "list">("grid");
+  const [librarySettings, setLibrarySettings] =
+    useState<LibrarySettings | null>(null);
+  const [librarySettingsLoaded, setLibrarySettingsLoaded] = useState(false);
   const [selectionMode, setSelectionMode] = useState(false);
   const [selected, setSelected] = useState<Set<string>>(new Set());
+
+  useEffect(() => {
+    let active = true;
+    void api<{ data: LibrarySettings }>("/settings/library")
+      .then(({ data }) => {
+        if (!active) return;
+        setLibrarySettings(data);
+        setLayout(data.libraryLayout);
+      })
+      .catch(() => {
+        if (active) setLibrarySettings(null);
+      })
+      .finally(() => {
+        if (active) setLibrarySettingsLoaded(true);
+      });
+    return () => {
+      active = false;
+    };
+  }, []);
 
   const {
     books,
@@ -49,6 +74,7 @@ export function BooksBrowsePage({
     nextCursor,
     filters,
     rawQ,
+    total,
     loadMore,
     reload,
     setFilter,
@@ -58,6 +84,10 @@ export function BooksBrowsePage({
   } = useBooksQuery({
     defaultView,
     defaultFavorite,
+    defaultSort: librarySettings?.librarySort ?? "title",
+    defaultAvailability:
+      librarySettings?.defaultMediaAvailability ?? "accessible-digital",
+    enabled: librarySettingsLoaded,
     debounceSearch: true,
   });
 
@@ -97,18 +127,11 @@ export function BooksBrowsePage({
     >
       <h1 className={styles.pageTitle}>
         {t(TITLE_KEYS[pageTitleKey as keyof typeof TITLE_KEYS] ?? pageTitleKey)}
-        {!loading &&
-          !error &&
-          !hasActiveFilters &&
-          !rawQ &&
-          filters.view === "all" &&
-          defaultView === "all" &&
-          !defaultFavorite &&
-          nextCursor === null && (
-            <span className={styles.pageCount}>
-              {t("bookCount", { count: books.length })}
-            </span>
-          )}
+        {!loading && !error && (
+          <span className={styles.pageCount}>
+            {t("bookCount", { count: total })}
+          </span>
+        )}
       </h1>
 
       <BooksFilterBar
@@ -125,6 +148,10 @@ export function BooksBrowsePage({
           setSelected(new Set());
         }}
         lockView={lockView}
+        showPhysicalFilters={
+          canManagePhysical &&
+          librarySettings?.physicalMediaManagementEnabled === true
+        }
       />
 
       {error && (

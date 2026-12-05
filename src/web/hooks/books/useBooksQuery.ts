@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { useSearchParams } from "react-router";
 import type { BookListItem, BookSortField } from "@shared/books";
 import type { PaginatedResponse } from "@shared/api";
+import type { MediaAvailability } from "@shared/settings";
 import { api } from "../../app/api";
 import { useDebouncedValue } from "./useDebouncedSearchParam";
 
@@ -14,6 +15,11 @@ export interface BooksQueryFilters {
   series?: string;
   genre?: string;
   favorite?: boolean;
+  availability?: MediaAvailability;
+  physicalFormat?: string;
+  physicalLocation?: string;
+  onLoan?: boolean;
+  signed?: boolean;
 }
 
 const SORT_FIELDS: BookSortField[] = ["title", "addedAt", "updatedAt"];
@@ -21,27 +27,40 @@ const SORT_FIELDS: BookSortField[] = ["title", "addedAt", "updatedAt"];
 function parseFilters(
   params: URLSearchParams,
   defaults: BooksQueryFilters,
+  defaultAvailability: MediaAvailability,
 ): BooksQueryFilters {
   const sortParam = params.get("sort");
   const sort =
     sortParam && SORT_FIELDS.includes(sortParam as BookSortField)
       ? (sortParam as BookSortField)
-      : defaults.sort ?? "title";
+      : (defaults.sort ?? "title");
 
   const orderParam = params.get("order");
-  const order = orderParam === "desc" ? "desc" : defaults.order ?? "asc";
+  const order = orderParam === "desc" ? "desc" : (defaults.order ?? "asc");
 
   const viewParam = params.get("view");
   const view =
     viewParam === "continue" || viewParam === "recent"
       ? viewParam
-      : defaults.view ?? "all";
+      : (defaults.view ?? "all");
 
   const favoriteParam = params.get("favorite");
   let favorite: boolean | undefined;
   if (favoriteParam === "true") favorite = true;
   else if (favoriteParam === "false") favorite = false;
   else favorite = defaults.favorite;
+  const availabilityParam = params.get("availability");
+  const validAvailability: MediaAvailability[] = [
+    "accessible-digital",
+    "accessible-digital-and-physical",
+    "physical-only",
+    "all",
+  ];
+  const availability = validAvailability.includes(
+    availabilityParam as MediaAvailability,
+  )
+    ? (availabilityParam as MediaAvailability)
+    : defaultAvailability;
 
   return {
     q: params.get("q") ?? defaults.q ?? undefined,
@@ -52,6 +71,11 @@ function parseFilters(
     series: params.get("series") ?? defaults.series ?? undefined,
     genre: params.get("genre") ?? defaults.genre ?? undefined,
     favorite,
+    availability,
+    physicalFormat: params.get("physicalFormat") ?? undefined,
+    physicalLocation: params.get("physicalLocation") ?? undefined,
+    onLoan: params.get("onLoan") === "true" ? true : undefined,
+    signed: params.get("signed") === "true" ? true : undefined,
   };
 }
 
@@ -70,6 +94,13 @@ function buildQueryString(
   if (filters.genre) params.set("genre", filters.genre);
   if (filters.favorite === true) params.set("favorite", "true");
   else if (filters.favorite === false) params.set("favorite", "false");
+  if (filters.availability) params.set("availability", filters.availability);
+  if (filters.physicalFormat)
+    params.set("physicalFormat", filters.physicalFormat);
+  if (filters.physicalLocation)
+    params.set("physicalLocation", filters.physicalLocation);
+  if (filters.onLoan === true) params.set("onLoan", "true");
+  if (filters.signed === true) params.set("signed", "true");
   if (cursor) params.set("cursor", cursor);
   if (limit) params.set("limit", String(limit));
   return params.toString();
@@ -82,6 +113,8 @@ export interface UseBooksQueryOptions {
   enabled?: boolean;
   defaultView?: "all" | "continue" | "recent";
   defaultFavorite?: boolean;
+  defaultSort?: BookSortField;
+  defaultAvailability?: MediaAvailability;
 }
 
 export function useBooksQuery(options: UseBooksQueryOptions = {}) {
@@ -91,14 +124,25 @@ export function useBooksQuery(options: UseBooksQueryOptions = {}) {
     enabled = true,
     defaultView = "all",
     defaultFavorite,
+    defaultSort = "title",
+    defaultAvailability = "accessible-digital",
   } = options;
 
   const [searchParams, setSearchParams] = useSearchParams();
   const filters = useMemo(() => {
-    const defaults: BooksQueryFilters = { view: defaultView };
+    const defaults: BooksQueryFilters = {
+      view: defaultView,
+      sort: defaultSort,
+    };
     if (defaultFavorite === true) defaults.favorite = true;
-    return parseFilters(searchParams, defaults);
-  }, [searchParams, defaultView, defaultFavorite]);
+    return parseFilters(searchParams, defaults, defaultAvailability);
+  }, [
+    searchParams,
+    defaultView,
+    defaultFavorite,
+    defaultSort,
+    defaultAvailability,
+  ]);
 
   const rawQ = filters.q ?? "";
   const debouncedQ = useDebouncedValue(rawQ, debounceSearch ? 300 : 0);
@@ -109,6 +153,7 @@ export function useBooksQuery(options: UseBooksQueryOptions = {}) {
 
   const [books, setBooks] = useState<BookListItem[]>([]);
   const [nextCursor, setNextCursor] = useState<string | null>(null);
+  const [total, setTotal] = useState(0);
   const [loading, setLoading] = useState(true);
   const [loadingMore, setLoadingMore] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -124,11 +169,13 @@ export function useBooksQuery(options: UseBooksQueryOptions = {}) {
       .then((r) => {
         setBooks(r.data);
         setNextCursor(r.page.nextCursor);
+        setTotal(r.page.total ?? r.data.length);
       })
       .catch((e: Error) => {
         setError(e.message);
         setBooks([]);
         setNextCursor(null);
+        setTotal(0);
       })
       .finally(() => setLoading(false));
   }, [queryKey, enabled]);
@@ -145,6 +192,7 @@ export function useBooksQuery(options: UseBooksQueryOptions = {}) {
       .then((r) => {
         setBooks((prev) => [...prev, ...r.data]);
         setNextCursor(r.page.nextCursor);
+        setTotal(r.page.total ?? r.data.length);
       })
       .catch((e: Error) => setError(e.message))
       .finally(() => setLoadingMore(false));
@@ -169,6 +217,11 @@ export function useBooksQuery(options: UseBooksQueryOptions = {}) {
         apply("series", "series");
         apply("genre", "genre");
         apply("favorite", "favorite");
+        apply("availability", "availability");
+        apply("physicalFormat", "physicalFormat");
+        apply("physicalLocation", "physicalLocation");
+        apply("onLoan", "onLoan");
+        apply("signed", "signed");
         next.delete("cursor");
         return next;
       });
@@ -216,7 +269,13 @@ export function useBooksQuery(options: UseBooksQueryOptions = {}) {
       Boolean(effectiveFilters.author) ||
       Boolean(effectiveFilters.series) ||
       Boolean(effectiveFilters.genre) ||
-      effectiveFilters.favorite === true,
+      effectiveFilters.favorite === true ||
+      Boolean(effectiveFilters.physicalFormat) ||
+      Boolean(effectiveFilters.physicalLocation) ||
+      effectiveFilters.onLoan === true ||
+      effectiveFilters.signed === true ||
+      effectiveFilters.availability !== defaultAvailability,
+    total,
   };
 }
 

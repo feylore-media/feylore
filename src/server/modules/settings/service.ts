@@ -11,6 +11,8 @@ import type {
   ReaderSettingsUpdate,
   PlaybackSettings,
   PlaybackSettingsUpdate,
+  LibrarySettings,
+  LibrarySettingsUpdate,
 } from "../../../shared/settings.js";
 import type {
   MetadataSettings,
@@ -191,5 +193,95 @@ export class SettingsService {
     update: MetadataSettingsUpdate,
   ): Promise<MetadataSettings> {
     return writeMetadataSettings(this.db, userId, update);
+  }
+
+  async getLibrarySettings(userId: string): Promise<LibrarySettings> {
+    const prefs = await this.db.query.userPreferences.findFirst({
+      where: eq(schema.userPreferences.userId, userId),
+    });
+    const settingsJson = prefs?.settingsJson ?? {};
+    const physicalMediaManagementEnabled =
+      settingsJson.physicalMediaManagementEnabled === true;
+    const defaultMediaAvailability =
+      settingsJson.defaultMediaAvailability ===
+        "accessible-digital-and-physical" ||
+      settingsJson.defaultMediaAvailability === "physical-only" ||
+      settingsJson.defaultMediaAvailability === "all"
+        ? settingsJson.defaultMediaAvailability
+        : "accessible-digital";
+    const libraryLayout = prefs?.libraryView === "list" ? "list" : "grid";
+    const librarySort =
+      prefs?.librarySort === "addedAt" || prefs?.librarySort === "updatedAt"
+        ? prefs.librarySort
+        : "title";
+    return {
+      physicalMediaManagementEnabled,
+      defaultMediaAvailability,
+      libraryLayout,
+      librarySort,
+    };
+  }
+
+  async updateLibrarySettings(
+    userId: string,
+    update: LibrarySettingsUpdate,
+  ): Promise<LibrarySettings> {
+    const preferenceUpdate: {
+      libraryView?: string;
+      librarySort?: string;
+    } = {};
+    if (update.libraryLayout !== undefined) {
+      preferenceUpdate.libraryView = update.libraryLayout;
+    }
+    if (update.librarySort !== undefined) {
+      preferenceUpdate.librarySort = update.librarySort;
+    }
+    if (Object.keys(preferenceUpdate).length > 0) {
+      await this.db
+        .insert(schema.userPreferences)
+        .values({
+          userId,
+          libraryView: update.libraryLayout,
+          librarySort: update.librarySort,
+        })
+        .onConflictDoUpdate({
+          target: schema.userPreferences.userId,
+          set: preferenceUpdate,
+        });
+    }
+    if (update.physicalMediaManagementEnabled !== undefined) {
+      await this.db
+        .insert(schema.userPreferences)
+        .values({
+          userId,
+          settingsJson: {
+            physicalMediaManagementEnabled:
+              update.physicalMediaManagementEnabled,
+          },
+        })
+        .onConflictDoUpdate({
+          target: schema.userPreferences.userId,
+          set: {
+            settingsJson: sql`jsonb_set(coalesce(${schema.userPreferences.settingsJson}, '{}'::jsonb), '{physicalMediaManagementEnabled}', ${JSON.stringify(update.physicalMediaManagementEnabled)}::jsonb, true)`,
+          },
+        });
+    }
+    if (update.defaultMediaAvailability !== undefined) {
+      await this.db
+        .insert(schema.userPreferences)
+        .values({
+          userId,
+          settingsJson: {
+            defaultMediaAvailability: update.defaultMediaAvailability,
+          },
+        })
+        .onConflictDoUpdate({
+          target: schema.userPreferences.userId,
+          set: {
+            settingsJson: sql`jsonb_set(coalesce(${schema.userPreferences.settingsJson}, '{}'::jsonb), '{defaultMediaAvailability}', ${JSON.stringify(update.defaultMediaAvailability)}::jsonb, true)`,
+          },
+        });
+    }
+    return this.getLibrarySettings(userId);
   }
 }

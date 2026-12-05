@@ -1,21 +1,22 @@
 export interface PaginatedResponse<T> {
   data: T[];
-  page: { nextCursor: string | null; prevCursor: string | null };
+  page: {
+    nextCursor: string | null;
+    prevCursor: string | null;
+    total?: number;
+  };
 }
 
 export type JobStatus =
-  | "queued"
-  | "running"
-  | "completed"
-  | "failed"
-  | "cancelled";
+  "queued" | "running" | "completed" | "failed" | "cancelled";
 
 export interface JobRun {
   id: string;
   type: string;
   taskKey?: string;
   status: JobStatus;
-  outcome?: "success" | "transient" | "permanent" | "blocked" | "cancelled" | null;
+  outcome?:
+    "success" | "transient" | "permanent" | "blocked" | "cancelled" | null;
   executionId?: string | null;
   attemptCount?: number;
   correlationId?: string;

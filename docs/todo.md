@@ -209,8 +209,9 @@ Do not expand unrelated feature tasks into blanket defect remediation. Record ne
 
 - [ ] Verify book browsing, authors, series, editions, genres, artwork, identifiers, collections and metadata editing.
 - [ ] Complete Files & Editions: resolved bibliographic fields, technical file facts, custom metadata values and safe replace/remove representation actions.
-- [ ] Complete physical ownership as a V1 workflow: catalog without digital files, manual or ISBN-based identification, mark/remove ownership, identify edition, ownership filters and shelf rules; verify user isolation and deletion safety.
-- [ ] Implement multiple physical copies and detailed copy management in V1 using Work → Edition → Item; reconcile with existing WEM/Representation and physical_holdings without duplicating identities. Support unknown editions, condition, location, signed-copy attributes and notes; design edition-grouped physical/digital presentation, item CRUD, migration, ownership predicates and deletion safety. Review lending and barcode workflows separately.
+- [x] Implement the Wave B physical book workflow for existing Works: user-scoped ownership, known/unknown Manifestations, availability and copy filters, private copy attributes, and active-loan deletion safeguards. See [PHYSICAL-MEDIA.md](./PHYSICAL-MEDIA.md).
+- [ ] Complete remaining physical-library work beyond Wave B: physical ownership predicates for shelves, manual/ISBN identity creation, barcode scanning, large-library performance and broader accessibility validation. Targeted desktop/mobile, light/dark, keyboard and copy-management browser checks are complete. Lending notifications and shared ownership remain out of scope.
+- [x] Implement multiple physical copies per Work with independent Manifestations and attributes, legacy-copy migration, per-copy CRUD, private detail presentation, and active-loan indicators. Checkout/return interaction remains for Wave C.
 - [ ] Verify related audiobook enrichment in both directions and independent deletion.
 - [ ] Implement common import wizard for books and other supported domains; replace text-only Add Audiobook flow; support review, destination, duplicates and job status.
 - [ ] Verify supported formats, conversion policy, embedded metadata and sidecar behavior; do not equate ingest support with reader support.
@@ -353,7 +354,7 @@ Security is a release concern throughout development, not a final cosmetic pass.
 
 ## 6. Scope decisions and technical deferral reconciliation
 
-- [ ] Physical ownership is V1; Wishlist and release-driven acquisition/calendar workflows are V2. Multiple copies and detailed copy management are V1 under Work → Edition → Item.
+- [x] Physical ownership and multiple-copy management are V1; Wishlist and release-driven acquisition/calendar workflows are V2. See [V1-SCOPE.md](./V1-SCOPE.md) and [PHYSICAL-MEDIA.md](./PHYSICAL-MEDIA.md).
 - [ ] V1 shelf nesting, ordering, save-view, Universe shelves and cloning are approved; mirroring is V2.
 - [ ] Resolve full-text content scope, specialized shelves, theme/font/widget expansion. External executable plugins are V2.
 - [ ] Reconcile every historical deferral in deffered_scopes.md against V1 requirements; do not interpret pass deferral as product deferral.

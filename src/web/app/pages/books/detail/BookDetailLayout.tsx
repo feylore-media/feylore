@@ -18,6 +18,7 @@ function BookDetailLayoutContent() {
     setRating,
     toggleFavorite,
     reload,
+    refreshPhysicalCopies,
   } = useBookDetailContext();
 
   if (loading) return <LoadingState />;
@@ -42,6 +43,7 @@ function BookDetailLayoutContent() {
         onRatingChange={setRating}
         onFavoriteToggle={() => void toggleFavorite()}
         onShelfChange={reload}
+        onPhysicalChange={refreshPhysicalCopies}
       />
 
       <BookDetailNavigation />

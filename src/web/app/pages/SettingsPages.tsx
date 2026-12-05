@@ -30,6 +30,7 @@ export function SettingsLayout() {
     ["notifications", "/settings/notifications"],
     ["devices", "/settings/devices"],
     ["reader", "/settings/reader"],
+    ["libraryView", "/settings/library"],
     ["metadata", "/settings/metadata"],
   ] as const;
 

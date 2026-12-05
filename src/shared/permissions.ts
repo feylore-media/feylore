@@ -55,6 +55,9 @@ export const PERMISSIONS = {
   INGEST_READ: "ingest.read",
   INGEST_WRITE: "ingest.write",
   INGEST_RETRY: "ingest.retry",
+  MEDIA_REFERENCE_CREATE: "media.reference.create",
+  MEDIA_PHYSICAL_MANAGE: "media.physical.manage",
+  MEDIA_IMPORT_COLLECTION: "media.import.collection",
 } as const;
 
 export type Permission = (typeof PERMISSIONS)[keyof typeof PERMISSIONS];
@@ -132,6 +135,9 @@ export const ROLE_PERMISSIONS: Record<RoleName, Permission[]> = {
     PERMISSIONS.INGEST_READ,
     PERMISSIONS.INGEST_WRITE,
     PERMISSIONS.INGEST_RETRY,
+    PERMISSIONS.MEDIA_REFERENCE_CREATE,
+    PERMISSIONS.MEDIA_PHYSICAL_MANAGE,
+    PERMISSIONS.MEDIA_IMPORT_COLLECTION,
   ],
   [ROLE_NAMES.MEMBER]: [
     PERMISSIONS.FILES_READ,
@@ -160,6 +166,7 @@ export const ROLE_PERMISSIONS: Record<RoleName, Permission[]> = {
     PERMISSIONS.TV_WRITE,
     PERMISSIONS.INGEST_READ,
     PERMISSIONS.INGEST_WRITE,
+    PERMISSIONS.MEDIA_PHYSICAL_MANAGE,
   ],
   [ROLE_NAMES.KID]: [
     PERMISSIONS.FILES_READ,
