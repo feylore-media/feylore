@@ -346,6 +346,8 @@ EPUB matching uses [owner-scoped identity evidence](../src/server/modules/ingest
 
 **Remaining acceptance:** ING-12.03 is UI work; backend latest-release download is implemented. ING-12.08 verifies published checksums and recovers indexing checkpoints, but interrupted downloads restart from byte zero; HTTP Range continuation remains open. ING-12.11 full-catalog sizing and import benchmarks were not run. ING-12.14 has manual checks/imports only; notify/automatic policies and schedules remain open. Imports support only the documented current OL records and MB core release/recording JSON subset. Linux Docker/multi-architecture execution is not claimed by native Windows fixture validation.
 
+**Final validation:** [Recorded selections and failure resolutions](METADATA-DATASETS.md#validation-evidence--2026-12-05) cover 47 integration cases and 51 unit cases across targeted runs, including actual worker termination/restart. The 0079 → 0081 upgrade preserves existing canonical data and offline policy. Full-catalog scale and production-platform coverage remain open as stated above.
+
 **Acceptance:** Failed dataset update leaves old version usable; local ingestion requires no API calls.
 
 ## ING-13 — Deferred enrichment

@@ -85,6 +85,14 @@ describe("metadata ingest", () => {
   afterAll(async () => {
     if (!dbAvailable) return;
     await ctx?.jobs.stop();
+    // These tests invoke resolution directly. Do not let their queued refreshes
+    // escape into a later file's real workers after fixture files are removed.
+    await pool.query(
+      `UPDATE job_runs SET status='cancelled',cancel_requested_at=now(),completed_at=now(),updated_at=now()
+       WHERE status='queued' AND payload->>'fileId' IN
+         (SELECT id::text FROM files WHERE storage_location_id=$1)`,
+      [storageId],
+    );
     await pool?.end();
     const relative = path.relative(os.tmpdir(), storageRoot);
     if (

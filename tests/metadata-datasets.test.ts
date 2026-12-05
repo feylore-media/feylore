@@ -33,7 +33,11 @@ const children: ChildProcess[] = [];
 beforeAll(async () => {
   root = await fs.mkdtemp(path.join(os.tmpdir(), "feylore-dataset-"));
   test = await createIngestTestContext(`datasets-${randomUUID()}@test.local`);
-  service = new MetadataDatasetService(test.ctx.db, test.ctx.metadataRegistry, path.join(root, ".metadata-datasets"));
+  service = new MetadataDatasetService(
+    test.ctx.db,
+    test.ctx.metadataRegistry,
+    path.join(root, ".metadata-datasets"),
+  );
   test.ctx.metadataRegistry.datasets = service;
   for (const [provider, dataset] of [
     ["open-library", "catalog"],

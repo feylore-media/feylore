@@ -174,6 +174,8 @@ Final foundation acceptance passed 144 PostgreSQL/real-worker cases across nine 
 
 **Dataset evidence (2026-12-05):** `metadata.dataset.check`, `metadata.dataset.import` and `metadata.dataset.remove` use registered shared task contracts and live administration authorization. Actual pg-boss process termination/restart resumes a durable dataset checkpoint. Existing hourly cache maintenance also reconciles terminal dataset tasks and removes owned stale attempts in bounded passes. No dataset-update scheduler or automatic library refresh is introduced. See [dataset setup and validation](METADATA-DATASETS.md).
 
+**Validation:** [Dataset evidence](METADATA-DATASETS.md#validation-evidence--2026-12-05) includes real pg-boss import, checkpoint recovery after process termination, shared provider budgets, cancellation reconciliation and a passing embedded-ingestion/bulk-refresh regression pair. Fixture-owned queued jobs are cancelled at teardown to prevent cross-file worker contamination.
+
 **Acceptance:** Scheduled metadata work cannot bypass ingestion API protections.
 
 ## TASK-11 — Search and library maintenance

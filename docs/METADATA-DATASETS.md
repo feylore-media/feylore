@@ -178,3 +178,39 @@ operator must provision its database volume. Full dump scale, Linux Docker and
 multi-architecture execution have not been validated by the small native Windows
 fixtures. Automatic/notify update policies, byte-range download continuation,
 complete catalog benchmarks, UI and full upstream format variants remain open.
+
+## Validation evidence — 2026-12-05
+
+Observed with Node 26.12.1, PostgreSQL 16.16, native Windows and isolated test
+databases/storage. Provider/download HTTP responses were mocked; no production
+dataset was downloaded. The tar.xz fixture used the actual configured 7-Zip
+reader. Recovery terminated an actual pg-boss worker after a committed checkpoint,
+expired its abandoned test lease, and restarted a worker against the same version.
+
+Run selections with `node node_modules/vitest/vitest.mjs run --config
+vitest.integration.config.ts <files>` or the corresponding unit config. Set
+`DATABASE_URL` and `TEST_DATABASE_URL` to a fresh isolated test database. The worker
+helper refuses databases whose names do not contain `test`.
+
+| Selection / check | Observed result |
+|---|---|
+| `tests/metadata-datasets.test.ts` | 10/10: offline joined lookup, persisted dataset provenance, failed-update preservation, successful replacement, retained canonical values/null protection, cancellation/checkpoint replay, mirrors/checksums, actual gzip/tar.xz readers, unsafe entries, quotas, authorization, cleanup, original-source retention and killed-worker recovery |
+| `tests/metadata-provider-infrastructure.test.ts` | 18/18: persistent cache and shared provider-control regressions, including actual separate processes |
+| `tests/books-metadata-editor.test.ts` | 9/9: canonical editor, policy and authorization regressions |
+| Final affected-pair rerun: `tests/metadata-ingest.test.ts tests/ingest-pipeline.test.ts` | 10/10, zero skips: protected-write races, canonical persistence, embedded cover extraction, actual pg-boss bulk refresh and zero provider calls from embedded ingestion |
+| Unit selection: metadata-provider-policy, metadata-edition-safety, metadata-plugin-contract, providers/hardcover, providers/open-library, metadata-merge, metadata-sources, metadata-module-resolution, metadata-canonical | 51/51 across nine files, zero skips; includes the subsequent Hardcover mapping fix |
+| Fresh migrations through 0081; 0079 → 0081 upgrade and repeated startup migrations | Passed; existing canonical title and offline retrieval policy preserved |
+| Drizzle check and `scripts/check-migrations.mjs` | Passed, 82 journal entries |
+| TypeScript checks for application, server and ingestion scripts; scoped ESLint; strict Prettier checks on task TypeScript | Passed |
+
+The broader resumed integration run initially passed 46/47: direct metadata tests
+left fixture-owned refresh jobs queued, which a later worker consumed during its
+zero-provider-call assertion. Teardown now cancels only queued jobs referencing
+that fixture's storage files; the affected pair passed with its assertions intact.
+Post-run PostgreSQL inspection confirmed seven fixture refresh jobs cancelled and
+zero fixture-owned jobs left queued.
+Dataset staging was also isolated from shared seeded storage so cleanup cannot
+remove another test's configured root. Earlier validation caught an overly strict
+Open Library author-role schema; direct and nested references now both validate.
+No tests were skipped or assertions weakened. These are targeted results, not a
+full-suite or Linux Docker/multi-architecture validation claim.
