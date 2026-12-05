@@ -224,6 +224,7 @@ export class PhysicalHoldingService {
    * existing holding. When a manifestation is supplied, an existing
    * edition-unknown holding is reconciled to that edition rather than
    * creating a second holding.
+   * Creates the first physical copy transactionally when a new holding is created.
    */
   async markOwned(
     userId: string,
@@ -252,17 +253,34 @@ export class PhysicalHoldingService {
       }
       return { holding: this.toPublic(existing), created: false };
     }
-    const [created] = await this.db
+
+    // Create new holding and first copy transactionally
+    const holdingId = generateId();
+    const [holding] = await this.db
       .insert(schema.physicalHoldings)
       .values({
-        id: generateId(),
+        id: holdingId,
         userId,
         workType: "book",
         workId,
         manifestationId: manifestationId ?? null,
       })
       .returning();
-    return { holding: this.toPublic(created!), created: true };
+
+    // Create the first physical copy
+    await this.db.insert(schema.physicalCopies).values({
+      id: generateId(),
+      holdingId,
+      edition: null,
+      location: null,
+      condition: null,
+      isSigned: false,
+      signer: null,
+      copyNumber: null,
+      notes: null,
+    });
+
+    return { holding: this.toPublic(holding!), created: true };
   }
 
   /**

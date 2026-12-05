@@ -45,6 +45,8 @@ describe("Physical book ownership", () => {
   let otherManifestationId = "";
   const isbn = "9781234567890";
 
+  let setupUser: (email: string, username: string) => Promise<string>;
+
   beforeAll(async () => {
     process.env.DATABASE_URL = DATABASE_URL;
     process.env.NODE_ENV = "test";
@@ -62,7 +64,7 @@ describe("Physical book ownership", () => {
     app = built.app;
     pool = built.pool;
 
-    async function setupUser(email: string, username: string) {
+    setupUser = async (email: string, username: string) => {
       const userId = generateId();
       await db.delete(schema.users).where(eq(schema.users.email, email));
       await db.insert(schema.users).values({
@@ -91,7 +93,7 @@ describe("Physical book ownership", () => {
         payload: { email, password: "password123" },
       });
       return login.headers["set-cookie"]?.toString() ?? "";
-    }
+    };
 
     cookieA = await setupUser("physical-a@test.local", "physicala");
     cookieB = await setupUser("physical-b@test.local", "physicalb");
@@ -391,6 +393,375 @@ describe("Physical book ownership", () => {
       expect(aGet.json().data).not.toBeNull();
     },
   );
+
+  // --- Physical Copies Tests ---
+
+  it.skipIf(!dbAvailable)(
+    "creates first copy when marking ownership",
+    async () => {
+      // Reset A's holding
+      await app.inject({
+        method: "DELETE",
+        url: `/api/v1/books/${bookSlug}/physical-holding`,
+        headers: headers(cookieA),
+      });
+
+      // Mark ownership (creates 1:1 copy)
+      const res = await app.inject({
+        method: "POST",
+        url: `/api/v1/books/${bookSlug}/physical-holding`,
+        headers: headers(cookieA),
+        payload: {},
+      });
+      expect(res.statusCode).toBe(201);
+
+      // List copies - should have exactly one
+      const copies = await app.inject({
+        method: "GET",
+        url: `/api/v1/books/${bookSlug}/physical-copies`,
+        headers: headers(cookieA),
+      });
+      expect(copies.statusCode).toBe(200);
+      expect(copies.json().data).toHaveLength(1);
+      expect(copies.json().data[0].isSigned).toBe(false);
+      expect(copies.json().data[0].activeLoan).toBeNull();
+    },
+  );
+
+  it.skipIf(!dbAvailable)(
+    "creates additional copies for the same work",
+    async () => {
+      let copies = await app.inject({
+        method: "GET",
+        url: `/api/v1/books/${bookSlug}/physical-copies`,
+        headers: headers(cookieA),
+      });
+      const initialCount = copies.json().data.length;
+
+      // Create a second copy
+      const create = await app.inject({
+        method: "POST",
+        url: `/api/v1/books/${bookSlug}/physical-copies`,
+        headers: headers(cookieA),
+        payload: {
+          location: "Shelf 2",
+          condition: "good",
+          isSigned: false,
+          notes: "Second copy",
+        },
+      });
+      expect(create.statusCode).toBe(201);
+      const copyId = create.json().data.id;
+
+      // Verify total copies
+      copies = await app.inject({
+        method: "GET",
+        url: `/api/v1/books/${bookSlug}/physical-copies`,
+        headers: headers(cookieA),
+      });
+      expect(copies.json().data).toHaveLength(initialCount + 1);
+
+      // Verify the new copy details
+      const copy = copies.json().data.find((c: { id: string }) => c.id === copyId);
+      expect(copy).toBeDefined();
+      expect(copy.location).toBe("Shelf 2");
+      expect(copy.condition).toBe("good");
+      expect(copy.notes).toBe("Second copy");
+    },
+  );
+
+  it.skipIf(!dbAvailable)(
+    "updates copy metadata",
+    async () => {
+      const copies = await app.inject({
+        method: "GET",
+        url: `/api/v1/books/${bookSlug}/physical-copies`,
+        headers: headers(cookieA),
+      });
+      const copyId = copies.json().data[0].id;
+
+      const update = await app.inject({
+        method: "PATCH",
+        url: `/api/v1/books/physical-copies/${copyId}`,
+        headers: headers(cookieA),
+        payload: {
+          location: "New Shelf",
+          condition: "excellent",
+          isSigned: true,
+          signer: "Author Name",
+          copyNumber: 42,
+          notes: "Signed edition",
+        },
+      });
+      expect(update.statusCode).toBe(200);
+      expect(update.json().data.location).toBe("New Shelf");
+      expect(update.json().data.condition).toBe("excellent");
+      expect(update.json().data.isSigned).toBe(true);
+      expect(update.json().data.signer).toBe("Author Name");
+      expect(update.json().data.copyNumber).toBe(42);
+      expect(update.json().data.notes).toBe("Signed edition");
+    },
+  );
+
+  it.skipIf(!dbAvailable)(
+    "deletes a copy",
+    async () => {
+      const copies = await app.inject({
+        method: "GET",
+        url: `/api/v1/books/${bookSlug}/physical-copies`,
+        headers: headers(cookieA),
+      });
+      const initialCount = copies.json().data.length;
+      const copyId = copies.json().data[0].id;
+
+      const del = await app.inject({
+        method: "DELETE",
+        url: `/api/v1/books/physical-copies/${copyId}`,
+        headers: headers(cookieA),
+      });
+      expect(del.statusCode).toBe(200);
+
+      const after = await app.inject({
+        method: "GET",
+        url: `/api/v1/books/${bookSlug}/physical-copies`,
+        headers: headers(cookieA),
+      });
+      expect(after.json().data).toHaveLength(initialCount - 1);
+    },
+  );
+
+  it.skipIf(!dbAvailable)(
+    "cross-user copy isolation - cannot access other user's copies",
+    async () => {
+      // Ensure user A has a holding and copy for this book
+      await app.inject({
+        method: "POST",
+        url: `/api/v1/books/${bookSlug}/physical-holding`,
+        headers: headers(cookieA),
+        payload: {},
+      });
+      // If it already exists, that's fine (idempotent)
+      
+      const copies = await app.inject({
+        method: "GET",
+        url: `/api/v1/books/${bookSlug}/physical-copies`,
+        headers: headers(cookieA),
+      });
+      expect(copies.statusCode).toBe(200);
+      expect(copies.json().data.length).toBeGreaterThan(0);
+      const copyId = copies.json().data[0].id;
+
+      // User B tries to access user A's copy
+      const bAccess = await app.inject({
+        method: "GET",
+        url: `/api/v1/books/physical-copies/${copyId}`,
+        headers: headers(cookieB),
+      });
+      if (bAccess.statusCode !== 404) {
+        console.error("Unexpected status:", bAccess.statusCode);
+        console.error("Response:", bAccess.json());
+        console.error("Copy ID:", copyId);
+      }
+      expect(bAccess.statusCode).toBe(404);
+
+      // User B tries to edit user A's copy
+      const bEdit = await app.inject({
+        method: "PATCH",
+        url: `/api/v1/books/physical-copies/${copyId}`,
+        headers: headers(cookieB),
+        payload: { location: "Hacked" },
+      });
+      expect(bEdit.statusCode).toBe(404);
+    },
+  );
+
+  // --- Lending Tests ---
+
+  it.skipIf(!dbAvailable)(
+    "lends a copy to external borrower",
+    async () => {
+      const copies = await app.inject({
+        method: "GET",
+        url: `/api/v1/books/${bookSlug}/physical-copies`,
+        headers: headers(cookieA),
+      });
+      const copyId = copies.json().data[0].id;
+
+      const lend = await app.inject({
+        method: "POST",
+        url: `/api/v1/books/physical-copies/${copyId}/lend`,
+        headers: headers(cookieA),
+        payload: {
+          borrowerName: "Friend Name",
+          expectedReturnAt: new Date(Date.now() + 30 * 24 * 60 * 60 * 1000).toISOString(),
+          notes: "On loan to friend",
+        },
+      });
+      expect(lend.statusCode).toBe(201);
+      expect(lend.json().data.borrowerName).toBe("Friend Name");
+      expect(lend.json().data.returnedAt).toBeNull();
+
+      // Copy should show active loan
+      const copiesAfter = await app.inject({
+        method: "GET",
+        url: `/api/v1/books/${bookSlug}/physical-copies`,
+        headers: headers(cookieA),
+      });
+      const copy = copiesAfter.json().data.find((c: { id: string }) => c.id === copyId);
+      expect(copy.activeLoan).not.toBeNull();
+      expect(copy.activeLoan.borrowerName).toBe("Friend Name");
+    },
+  );
+
+  it.skipIf(!dbAvailable)(
+    "returns a loaned copy",
+    async () => {
+      const copies = await app.inject({
+        method: "GET",
+        url: `/api/v1/books/${bookSlug}/physical-copies`,
+        headers: headers(cookieA),
+      });
+      const copyWithLoan = copies.json().data.find((c: { activeLoan?: { id: string } }) => c.activeLoan);
+      
+      if (!copyWithLoan) {
+        // Create a copy and lend it
+        const create = await app.inject({
+          method: "POST",
+          url: `/api/v1/books/${bookSlug}/physical-copies`,
+          headers: headers(cookieA),
+          payload: { location: "Shelf", notes: "To lend" },
+        });
+        const newCopyId = create.json().data.id;
+        
+        await app.inject({
+          method: "POST",
+          url: `/api/v1/books/physical-copies/${newCopyId}/lend`,
+          headers: headers(cookieA),
+          payload: { borrowerName: "Temp Borrower" },
+        });
+
+        const returnRes = await app.inject({
+          method: "POST",
+          url: `/api/v1/books/physical-copies/${newCopyId}/return`,
+          headers: headers(cookieA),
+        });
+        expect(returnRes.statusCode).toBe(200);
+        expect(returnRes.json().data.returnedAt).not.toBeNull();
+      } else {
+        const copyId = copyWithLoan.id;
+        const returnRes = await app.inject({
+          method: "POST",
+          url: `/api/v1/books/physical-copies/${copyId}/return`,
+          headers: headers(cookieA),
+        });
+        expect(returnRes.statusCode).toBe(200);
+        expect(returnRes.json().data.returnedAt).not.toBeNull();
+      }
+    },
+  );
+
+  it.skipIf(!dbAvailable)(
+    "lists lending history",
+    async () => {
+      // Create a copy and lend it
+      const create = await app.inject({
+        method: "POST",
+        url: `/api/v1/books/${bookSlug}/physical-copies`,
+        headers: headers(cookieA),
+        payload: { location: "Shelf", notes: "History test" },
+      });
+      const copyId = create.json().data.id;
+
+      // Create multiple loans
+      await app.inject({
+        method: "POST",
+        url: `/api/v1/books/physical-copies/${copyId}/lend`,
+        headers: headers(cookieA),
+        payload: { borrowerName: "First Borrower" },
+      });
+      
+      await app.inject({
+        method: "POST",
+        url: `/api/v1/books/physical-copies/${copyId}/return`,
+        headers: headers(cookieA),
+      });
+
+      await app.inject({
+        method: "POST",
+        url: `/api/v1/books/physical-copies/${copyId}/lend`,
+        headers: headers(cookieA),
+        payload: { borrowerName: "Second Borrower" },
+      });
+
+      // List history
+      const history = await app.inject({
+        method: "GET",
+        url: `/api/v1/books/physical-copies/${copyId}/loans`,
+        headers: headers(cookieA),
+      });
+      expect(history.statusCode).toBe(200);
+      expect(history.json().data.length).toBeGreaterThanOrEqual(2);
+    },
+  );
+
+  it.skipIf(!dbAvailable)(
+    "prevents duplicate active loans on same copy",
+    async () => {
+      const copies = await app.inject({
+        method: "GET",
+        url: `/api/v1/books/${bookSlug}/physical-copies`,
+        headers: headers(cookieA),
+      });
+      let loanedCopy = copies.json().data.find((c: { activeLoan?: { id: string } }) => c.activeLoan);
+
+      if (!loanedCopy) {
+        // Create and lend a copy
+        const create = await app.inject({
+          method: "POST",
+          url: `/api/v1/books/${bookSlug}/physical-copies`,
+          headers: headers(cookieA),
+          payload: { location: "Shelf" },
+        });
+        loanedCopy = { id: create.json().data.id };
+        
+        await app.inject({
+          method: "POST",
+          url: `/api/v1/books/physical-copies/${loanedCopy.id}/lend`,
+          headers: headers(cookieA),
+          payload: { borrowerName: "Active Borrower" },
+        });
+      }
+
+      // Try to lend again
+      const secondLend = await app.inject({
+        method: "POST",
+        url: `/api/v1/books/physical-copies/${loanedCopy.id}/lend`,
+        headers: headers(cookieA),
+        payload: { borrowerName: "Another Borrower" },
+      });
+      expect(secondLend.statusCode).toBe(422); // Should fail
+    },
+  );
+
+  // --- Permission and Authorization Tests ---
+
+  it.skipIf(!dbAvailable)(
+    "requires media.physical.manage permission",
+    async () => {
+      // Create a user without physical management permission
+      const noPermUser = await setupUser("noperm@test.local", "noperm");
+
+      const res = await app.inject({
+        method: "POST",
+        url: `/api/v1/books/${bookSlug}/physical-copies`,
+        headers: headers(noPermUser),
+        payload: { location: "Shelf" },
+      });
+      expect([403, 422]).toContain(res.statusCode); // Forbidden or validation error
+    },
+  );
+
+  // --- Migration and Regression Tests ---
 
   it.skipIf(!dbAvailable)(
     "deletion preview reports physical holdings",
