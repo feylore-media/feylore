@@ -119,8 +119,10 @@ edition cohorts abstain; Work fields can still contribute. Language and physical
 format conflicts also exclude edition fields. `$identity` records Work/Edition
 lineage and selected-edition identifiers. Only artwork may explicitly declare
 Work scope to override its default edition scope; a provider cannot bypass
-page-count protection by declaring it a Work field. Hardcover distinguishes
-edition publication date/pages from original Work publication date.
+page-count protection by declaring it a Work field. Hardcover maps matched
+edition publication dates and page counts to canonical edition fields, keeps its
+book-level page count as provider-specific evidence, and maps the book release
+date to original Work publication date.
 
 Canonical field writes and participating Book, audiobook, Music and Movie
 metadata applications share a subject-scoped PostgreSQL advisory transaction.

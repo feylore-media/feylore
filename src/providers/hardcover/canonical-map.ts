@@ -92,7 +92,11 @@ export function mapCanonicalFields(
   if (coverUrl) payload.cover = { url: coverUrl };
 
   const pageCount = selectedEdition?.pages;
-  if (typeof pageCount === "number" && pageCount > 0)
+  if (
+    typeof pageCount === "number" &&
+    Number.isFinite(pageCount) &&
+    pageCount > 0
+  )
     payload.pageCount = pageCount;
 
   if (selectedEdition) {

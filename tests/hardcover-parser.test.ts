@@ -6,7 +6,10 @@ import {
   HARDCOVER_PROVIDER_FIELD_KEYS,
   mapProviderFields,
 } from "../src/providers/hardcover/provider-fields.js";
-import type { HardcoverBook, HardcoverRecords } from "../src/providers/hardcover/types.js";
+import type {
+  HardcoverBook,
+  HardcoverRecords,
+} from "../src/providers/hardcover/types.js";
 import { getImageUrl } from "../src/providers/hardcover/utils.js";
 
 const bookFixture: HardcoverBook = {
@@ -33,6 +36,7 @@ const bookFixture: HardcoverBook = {
       isbn_13: "9780441007318",
       isbn_10: "0441007317",
       pages: 320,
+      release_date: "1970-01-01",
       physical_format: "Paperback",
       publisher: { name: "Ace Books" },
       language: { language: "English" },
@@ -76,7 +80,8 @@ describe("hardcover canonical-map", () => {
     expect(payload.title).toBe("The Left Hand of Darkness");
     expect(payload.subtitle).toBe("A novel");
     expect(payload.description).toBe("A science fiction classic.");
-    expect(payload.publicationDate).toBe("1969-03-01");
+    expect(payload.publicationDate).toBe("1970-01-01");
+    expect(payload.originalPublicationDate).toBe("1969-03-01");
     expect(payload.authors).toEqual(["Ursula K. Le Guin"]);
     expect(payload.genres).toEqual(["Science Fiction", "Fiction"]);
     expect(payload.series).toBe("Hainish Cycle");
@@ -100,18 +105,28 @@ describe("hardcover canonical-map", () => {
     expect(payload.pageCount).toBe(250);
   });
 
-  it("falls back to book pages when edition has no pages", () => {
+  it("does not map book-level pages as edition page count", () => {
     const payload = mapCanonicalFields({
       book: { ...bookFixture, pages: 304 },
       selectedEdition: { id: 1 },
     });
-    expect(payload.pageCount).toBe(304);
+    expect(payload.pageCount).toBeUndefined();
+  });
+
+  it("omits invalid edition page counts", () => {
+    for (const pages of [0, -1, Number.POSITIVE_INFINITY, Number.NaN]) {
+      const payload = mapCanonicalFields({
+        book: bookFixture,
+        selectedEdition: { id: 1, pages },
+      });
+      expect(payload.pageCount).toBeUndefined();
+    }
   });
 
   it("omits edition-level fields when no edition is selected", () => {
     const payload = mapCanonicalFields({ book: bookFixture });
     expect(payload.title).toBe("The Left Hand of Darkness");
-    expect(payload.pageCount).toBe(304);
+    expect(payload.pageCount).toBeUndefined();
     expect(payload.publisher).toBeUndefined();
     expect(payload.isbn13).toBeUndefined();
     expect(payload.language).toBeUndefined();
@@ -171,6 +186,7 @@ describe("hardcover provider-fields", () => {
     expect(payload[HARDCOVER_PROVIDER_FIELD_KEYS.slug]).toBe(
       "the-left-hand-of-darkness",
     );
+    expect(payload[HARDCOVER_PROVIDER_FIELD_KEYS.bookPageCount]).toBe(304);
   });
 });
 
@@ -182,6 +198,8 @@ describe("hardcover parser", () => {
     expect(result?.externalId).toBe("42");
     expect(result?.payload.title).toBe("The Left Hand of Darkness");
     expect(result?.payload.publisher).toBe("Ace Books");
+    expect(result?.payload.publicationDate).toBe("1970-01-01");
+    expect(result?.payload.originalPublicationDate).toBe("1969-03-01");
     expect(result?.payload[HARDCOVER_PROVIDER_FIELD_KEYS.rating]).toBe(4.2);
   });
 
@@ -191,12 +209,18 @@ describe("hardcover parser", () => {
       editions: [],
     });
     expect(result?.payload.title).toBe("The Left Hand of Darkness");
-    expect(result?.payload.pageCount).toBe(304);
+    expect(result?.payload.pageCount).toBeUndefined();
+    expect(result?.payload[HARDCOVER_PROVIDER_FIELD_KEYS.bookPageCount]).toBe(
+      304,
+    );
     expect(result?.payload.publisher).toBeUndefined();
   });
 
   it("descriptor providerFields keys match provider-fields constants", () => {
-    const descriptorKeys = hardcoverDescriptor.providerFields?.map((f) => f.key) ?? [];
-    expect(descriptorKeys).toEqual(Object.values(HARDCOVER_PROVIDER_FIELD_KEYS));
+    const descriptorKeys =
+      hardcoverDescriptor.providerFields?.map((f) => f.key) ?? [];
+    expect(descriptorKeys).toEqual(
+      Object.values(HARDCOVER_PROVIDER_FIELD_KEYS),
+    );
   });
 });

@@ -5,6 +5,7 @@ export const HARDCOVER_PROVIDER_FIELD_KEYS = {
   rating: "hardcover.rating",
   bookId: "hardcover.bookId",
   slug: "hardcover.slug",
+  bookPageCount: "hardcover.bookPageCount",
 } as const;
 
 export type HardcoverProviderFieldKey =
@@ -14,6 +15,14 @@ export function mapProviderFields(
   book: HardcoverBook,
 ): Record<string, string | number> {
   const payload: Record<string, string | number> = {};
+
+  if (
+    typeof book.pages === "number" &&
+    Number.isFinite(book.pages) &&
+    book.pages > 0
+  ) {
+    payload[HARDCOVER_PROVIDER_FIELD_KEYS.bookPageCount] = book.pages;
+  }
 
   if (book.rating != null && book.rating !== "") {
     const rating =

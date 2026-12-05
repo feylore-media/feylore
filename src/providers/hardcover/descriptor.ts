@@ -41,6 +41,11 @@ export const hardcoverDescriptor: MetadataSourceDescriptor = {
       label: "Hardcover slug",
       kind: "text",
     },
+    {
+      key: HARDCOVER_PROVIDER_FIELD_KEYS.bookPageCount,
+      label: "Hardcover book-level page count",
+      kind: "number",
+    },
   ],
   configSchema: [
     {
