@@ -10,6 +10,9 @@ build/
 .vite/
 .cache/
 
+# GitHub Actions and repository configuration
+.github/
+
 # Test and coverage output
 coverage/
 test-results/

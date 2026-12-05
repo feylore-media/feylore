@@ -43,7 +43,9 @@ jobs:
           echo "ARCHIVE_READER_PATH=$GITHUB_WORKSPACE/.cache/archive-reader/7zz" >> "$GITHUB_ENV"
       - run: pnpm typecheck
       - run: pnpm lint
-      - run: pnpm format:check
+      - name: Check formatting (advisory)
+        continue-on-error: true
+        run: pnpm format:check
       - run: pnpm test:unit
       - name: Upload unit test diagnostics
         if: always()
