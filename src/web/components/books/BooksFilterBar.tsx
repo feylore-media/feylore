@@ -3,6 +3,7 @@ import { useTranslation } from "react-i18next";
 import { api } from "../../app/api";
 import type { BooksQueryFilters } from "../../hooks/books/useBooksQuery";
 import { Button, Input, SearchField, Select } from "../primitives";
+import type { MediaAvailability } from "@shared/settings";
 import {
   LibraryFilters,
   LibraryLayoutControl,
@@ -27,6 +28,7 @@ interface BooksFilterBarProps {
   selectionMode: boolean;
   onToggleSelectionMode: () => void;
   lockView?: boolean;
+  showPhysicalFilters: boolean;
 }
 
 export function BooksFilterBar({
@@ -40,6 +42,7 @@ export function BooksFilterBar({
   selectionMode,
   onToggleSelectionMode,
   lockView = false,
+  showPhysicalFilters,
 }: BooksFilterBarProps) {
   const { t } = useTranslation("books");
   const [moreOpen, setMoreOpen] = useState(false);
@@ -50,6 +53,10 @@ export function BooksFilterBar({
     filters.genre,
     filters.favorite === true,
     filters.view === "continue" && !lockView,
+    showPhysicalFilters && filters.physicalFormat,
+    showPhysicalFilters && filters.physicalLocation,
+    showPhysicalFilters && filters.onLoan,
+    showPhysicalFilters && filters.signed,
   ].filter(Boolean).length;
 
   useEffect(() => {
@@ -71,6 +78,25 @@ export function BooksFilterBar({
         />
       </LibrarySearch>
       <div className={styles.filterSortGroup}>
+        <Select
+          className={styles.filterInput}
+          value={filters.availability ?? "accessible-digital"}
+          onChange={(e) =>
+            onFilterChange({
+              availability: e.target.value as MediaAvailability,
+            })
+          }
+          aria-label={t("availabilityLabel")}
+        >
+          <option value="accessible-digital">
+            {t("availabilityAccessibleDigital")}
+          </option>
+          <option value="accessible-digital-and-physical">
+            {t("availabilityDigitalAndPhysical")}
+          </option>
+          <option value="physical-only">{t("availabilityPhysicalOnly")}</option>
+          <option value="all">{t("availabilityAllKnown")}</option>
+        </Select>
         <Select
           className={styles.filterInput}
           value={filters.sort ?? "title"}
@@ -171,6 +197,44 @@ export function BooksFilterBar({
             <option value="all">{t("readingStateAll")}</option>
             <option value="continue">{t("readingStateInProgress")}</option>
           </Select>
+        )}
+        {showPhysicalFilters && (
+          <>
+            <Input
+              className={styles.filterInput}
+              placeholder={t("filterPhysicalFormat")}
+              value={filters.physicalFormat ?? ""}
+              onChange={(e) =>
+                onFilterChange({ physicalFormat: e.target.value })
+              }
+              aria-label={t("filterPhysicalFormat")}
+            />
+            <Input
+              className={styles.filterInput}
+              placeholder={t("filterPhysicalLocation")}
+              value={filters.physicalLocation ?? ""}
+              onChange={(e) =>
+                onFilterChange({ physicalLocation: e.target.value })
+              }
+              aria-label={t("filterPhysicalLocation")}
+            />
+            <label>
+              <input
+                type="checkbox"
+                checked={filters.onLoan === true}
+                onChange={(e) => onFilterChange({ onLoan: e.target.checked })}
+              />{" "}
+              {t("filterOnLoan")}
+            </label>
+            <label>
+              <input
+                type="checkbox"
+                checked={filters.signed === true}
+                onChange={(e) => onFilterChange({ signed: e.target.checked })}
+              />{" "}
+              {t("filterSigned")}
+            </label>
+          </>
         )}
       </LibraryFilters>
     </LibraryToolbar>

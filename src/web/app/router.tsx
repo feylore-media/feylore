@@ -36,6 +36,7 @@ import {
   SettingsDevicesPage,
 } from "./pages/SettingsPages";
 import { SettingsReaderPage } from "./pages/SettingsReaderPage";
+import { SettingsLibraryPage } from "./pages/SettingsLibraryPage";
 import { SettingsMetadataPage } from "./pages/SettingsMetadataPage";
 import { SettingsNotificationsPage } from "./pages/SettingsNotificationsPage";
 import { AddContentPage } from "./pages/AddContentPage";
@@ -496,6 +497,7 @@ function Bootstrap() {
           <Route path="notifications" element={<SettingsNotificationsPage />} />
           <Route path="devices" element={<SettingsDevicesPage />} />
           <Route path="reader" element={<SettingsReaderPage />} />
+          <Route path="library" element={<SettingsLibraryPage />} />
           <Route path="metadata" element={<SettingsMetadataPage />} />
         </Route>
         <Route

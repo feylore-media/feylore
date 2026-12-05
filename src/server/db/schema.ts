@@ -2224,9 +2224,7 @@ export const libraryMemberships = pgTable(
 // user-specific; Works and manifestations remain shared library entities. No
 // Representation/file rows are created for physical copies.
 //
-// Single-copy: one holding per (user, work). Repeated ownership requests and
-// ISBN scans are idempotent. A future `physical_copies` layer can reference
-// the holding id to support multiple copies without changing this meaning.
+// One holding per (user, work) groups one or more personal physical copies.
 
 export const physicalHoldings = pgTable(
   "physical_holdings",
@@ -2276,6 +2274,11 @@ export const physicalCopies = pgTable(
     holdingId: uuid("holding_id")
       .notNull()
       .references(() => physicalHoldings.id, { onDelete: "cascade" }),
+    manifestationId: uuid("manifestation_id").references(
+      () => creativeWorkManifestations.id,
+      { onDelete: "set null" },
+    ),
+    format: text("format"),
     edition: text("edition"),
     location: text("location"),
     condition: text("condition"),
@@ -2327,9 +2330,9 @@ export const physicalCopyLoans = pgTable(
   },
   (t) => [
     index("physical_copy_loans_copy_idx").on(t.copyId),
-    index("physical_copy_loans_active_idx").on(t.copyId).where(
-      isNull(t.returnedAt),
-    ),
+    index("physical_copy_loans_active_idx")
+      .on(t.copyId)
+      .where(isNull(t.returnedAt)),
     // Partial unique index: only one active (unreturned) loan per copy
     uniqueIndex("physical_copy_loans_active_loan_unique_idx")
       .on(t.copyId)

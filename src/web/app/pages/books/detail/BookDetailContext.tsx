@@ -30,6 +30,8 @@ interface BookDetailContextValue {
   updateUserState: (patch: Partial<BookDetail["userState"]>) => void;
   toggleFavorite: () => Promise<void>;
   metadataFetchStatus: MetadataFetchStatus;
+  physicalCopiesVersion: number;
+  refreshPhysicalCopies: () => void;
 }
 
 const BookDetailContext = createContext<BookDetailContextValue | null>(null);
@@ -37,19 +39,13 @@ const BookDetailContext = createContext<BookDetailContextValue | null>(null);
 export function BookDetailProvider({ children }: { children: ReactNode }) {
   const { slug: slugParam } = useParams<{ slug: string }>();
   const slug = slugParam ?? "";
-  const {
-    book,
-    shelves,
-    loading,
-    error,
-    reload,
-    updateBook,
-    updateUserState,
-  } = useBookDetail(slug);
+  const { book, shelves, loading, error, reload, updateBook, updateUserState } =
+    useBookDetail(slug);
   const { status: metadataFetchStatus } = useBookMetadataFetch(slug, {
     onComplete: reload,
   });
   const [rating, setRating] = useState<number | null>(null);
+  const [physicalCopiesVersion, setPhysicalCopiesVersion] = useState(0);
 
   useEffect(() => {
     if (book) setRating(book.userState.rating);
@@ -65,6 +61,10 @@ export function BookDetailProvider({ children }: { children: ReactNode }) {
     updateUserState({ favorite: next });
   }, [book, updateUserState]);
 
+  const refreshPhysicalCopies = useCallback(() => {
+    setPhysicalCopiesVersion((version) => version + 1);
+  }, []);
+
   const value = useMemo(
     () => ({
       slug,
@@ -79,6 +79,8 @@ export function BookDetailProvider({ children }: { children: ReactNode }) {
       updateUserState,
       toggleFavorite,
       metadataFetchStatus,
+      physicalCopiesVersion,
+      refreshPhysicalCopies,
     }),
     [
       slug,
@@ -92,6 +94,8 @@ export function BookDetailProvider({ children }: { children: ReactNode }) {
       updateUserState,
       toggleFavorite,
       metadataFetchStatus,
+      physicalCopiesVersion,
+      refreshPhysicalCopies,
     ],
   );
 
@@ -105,7 +109,9 @@ export function BookDetailProvider({ children }: { children: ReactNode }) {
 export function useBookDetailContext() {
   const ctx = useContext(BookDetailContext);
   if (!ctx) {
-    throw new Error("useBookDetailContext must be used within BookDetailProvider");
+    throw new Error(
+      "useBookDetailContext must be used within BookDetailProvider",
+    );
   }
   return ctx;
 }

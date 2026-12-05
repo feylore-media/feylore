@@ -1,8 +1,12 @@
-import { eq, and, inArray, ilike, asc, sql } from "drizzle-orm";
+import { eq, and, inArray, ilike, asc, isNull, sql } from "drizzle-orm";
 import type { Database } from "../../db/client.js";
 import * as schema from "../../db/schema.js";
 import { generateId } from "../../security/crypto.js";
-import { NotFoundError, ForbiddenError } from "../../../shared/errors.js";
+import {
+  ConflictError,
+  NotFoundError,
+  ForbiddenError,
+} from "../../../shared/errors.js";
 import {
   inferFormatFromPath,
   titleFromPath,
@@ -211,6 +215,28 @@ export class BooksService {
 
   async deleteBook(id: string) {
     await this.getBook(id);
+    const activeLoan = await this.db
+      .select({ id: schema.physicalCopyLoans.id })
+      .from(schema.physicalCopyLoans)
+      .innerJoin(
+        schema.physicalCopies,
+        eq(schema.physicalCopies.id, schema.physicalCopyLoans.copyId),
+      )
+      .innerJoin(
+        schema.physicalHoldings,
+        eq(schema.physicalHoldings.id, schema.physicalCopies.holdingId),
+      )
+      .where(
+        and(
+          eq(schema.physicalHoldings.workType, "book"),
+          eq(schema.physicalHoldings.workId, id),
+          isNull(schema.physicalCopyLoans.returnedAt),
+        ),
+      )
+      .limit(1);
+    if (activeLoan.length > 0) {
+      throw new ConflictError("Cannot delete a book while a copy is on loan");
+    }
     await this.search.remove("book", id);
     // Physical holdings are user-scoped ownership records, not files: removing
     // the Work removes every user's holding for it (the FK also cascades).
@@ -333,9 +359,9 @@ export class BooksService {
 
   async ensureUserAccess(userId: string, bookId: string) {
     const membership = await this.libraryMembership.listForUser(userId, "book");
-    if (!membership.some((m) => m.targetId === bookId)) {
-      throw new ForbiddenError("Book not in your library");
-    }
+    if (membership.some((m) => m.targetId === bookId)) return;
+    if (await this.physicalHoldings?.getForUser(userId, bookId)) return;
+    throw new ForbiddenError("Book not in your library");
   }
 
   /** Reader availability for composed experiences without loading private Journal data. */
@@ -409,33 +435,65 @@ export class BooksService {
       userId,
       "book",
     );
-    // Physical ownership is separate from library membership: a physically
-    // owned Work may have no membership row. Ownership filters therefore
-    // start from the user's holdings, not from memberships.
-    const ownershipFiltered =
-      query.physicalOwned === true || query.physicalWithoutDigital === true;
-    if (memberships.length === 0 && !ownershipFiltered) {
-      return { items: [] as BookListItem[], nextCursor: undefined };
-    }
-
     const membershipMap = new Map(
       memberships.map((m) => [m.targetId, m.addedAt]),
     );
-    let bookIds = memberships.map((m) => m.targetId);
-    if (ownershipFiltered) {
-      if (!this.physicalHoldings) {
-        return { items: [] as BookListItem[], nextCursor: undefined };
-      }
-      const held = await this.physicalHoldings.listForUser(userId, {
-        withoutDigital: query.physicalWithoutDigital === true,
-      });
-      bookIds = held.map((h) => h.workId);
-    } else if (query.physicalOwned === false) {
-      if (this.physicalHoldings) {
-        const held = await this.physicalHoldings.listForUser(userId);
-        const heldIds = new Set(held.map((h) => h.workId));
-        bookIds = bookIds.filter((id) => !heldIds.has(id));
-      }
+    const membershipIds = memberships.map((m) => m.targetId);
+    const legacyPhysicalOnly =
+      query.physicalOwned === true || query.physicalWithoutDigital === true;
+    const availability = legacyPhysicalOnly
+      ? "physical-only"
+      : (query.availability ?? "accessible-digital");
+    const physicalFilters = {
+      format: query.physicalFormat,
+      location: query.physicalLocation,
+      onLoan: query.onLoan,
+      signed: query.signed,
+    };
+    const hasPhysicalFilters = Object.values(physicalFilters).some(
+      (value) => value !== undefined,
+    );
+    const needsPhysicalIds =
+      availability !== "accessible-digital" ||
+      hasPhysicalFilters ||
+      query.physicalOwned === false;
+    const physicalIds =
+      this.physicalHoldings && needsPhysicalIds
+        ? await this.physicalHoldings.listMatchingWorkIds(
+            userId,
+            physicalFilters,
+          )
+        : [];
+    const physicalIdSet = new Set(physicalIds);
+
+    let bookIds: string[];
+    if (availability === "physical-only") {
+      bookIds = physicalIds;
+    } else if (availability === "all") {
+      bookIds = [...new Set([...membershipIds, ...physicalIds])];
+    } else {
+      const digitalIds = this.physicalHoldings
+        ? await this.physicalHoldings.workIdsWithDigitalRepresentation(
+            membershipIds,
+          )
+        : new Set<string>();
+      bookIds =
+        availability === "accessible-digital-and-physical"
+          ? [...new Set([...digitalIds, ...physicalIds])]
+          : [...digitalIds];
+    }
+
+    if (hasPhysicalFilters) {
+      bookIds = bookIds.filter((id) => physicalIdSet.has(id));
+    }
+    if (query.physicalOwned === false) {
+      bookIds = bookIds.filter((id) => !physicalIdSet.has(id));
+    }
+    if (query.physicalWithoutDigital === true) {
+      const digitalIds = this.physicalHoldings
+        ? await this.physicalHoldings.workIdsWithDigitalRepresentation(bookIds)
+        : new Set<string>();
+      bookIds = bookIds.filter((id) => !digitalIds.has(id));
     }
 
     if (query.q) {
@@ -538,7 +596,11 @@ export class BooksService {
     }
 
     if (bookIds.length === 0) {
-      return { items: [] as BookListItem[], nextCursor: undefined };
+      return {
+        items: [] as BookListItem[],
+        nextCursor: undefined,
+        total: 0,
+      };
     }
 
     const books = await this.db
@@ -579,18 +641,30 @@ export class BooksService {
     const limit = query.limit ?? 50;
     const offset = query.cursor ? parseInt(query.cursor, 10) : 0;
     const page = books.slice(offset, offset + limit + 1);
+    const total = books.length;
     const hasMore = page.length > limit;
     const pageBooks = hasMore ? page.slice(0, limit) : page;
+    const accessibleDigitalIds = this.physicalHoldings
+      ? await this.physicalHoldings.workIdsWithDigitalRepresentation(
+          pageBooks.map((book) => book.id),
+        )
+      : new Set<string>();
 
     const items = await Promise.all(
       pageBooks.map((book) =>
-        this.toListItem(book, userId, membershipMap.get(book.id)),
+        this.toListItem(
+          book,
+          userId,
+          membershipMap.get(book.id),
+          accessibleDigitalIds,
+        ),
       ),
     );
 
     return {
       items,
       nextCursor: hasMore ? String(offset + limit) : undefined,
+      total,
     };
   }
 
@@ -618,10 +692,22 @@ export class BooksService {
     const bookById = new Map(books.map((b) => [b.id, b]));
 
     const items: BookListItem[] = [];
+    const digitalIds = this.physicalHoldings
+      ? await this.physicalHoldings.workIdsWithDigitalRepresentation(
+          accessibleIds,
+        )
+      : new Set<string>();
     for (const id of bookIds) {
       const book = bookById.get(id);
       if (book) {
-        items.push(await this.toListItem(book, userId, membershipMap.get(id)));
+        items.push(
+          await this.toListItem(
+            book,
+            userId,
+            membershipMap.get(id),
+            digitalIds,
+          ),
+        );
       }
     }
     return items;
@@ -631,6 +717,7 @@ export class BooksService {
     book: typeof schema.books.$inferSelect,
     userId: string,
     addedAt?: Date,
+    accessibleDigitalIds?: Set<string>,
   ): Promise<BookListItem> {
     const authors = await this.getAuthorNames(book.id);
     const genres = await this.getGenreNames(book.id);
@@ -639,6 +726,13 @@ export class BooksService {
     const rating = await this.userState.getRating(userId, "book", book.id);
     const progress = await this.getReadingProgressForBook(userId, book.id);
     const reps = await this.representationsForBook(book.id);
+    const availableDigitalIds =
+      accessibleDigitalIds ??
+      (this.physicalHoldings
+        ? await this.physicalHoldings.workIdsWithDigitalRepresentation([
+            book.id,
+          ])
+        : new Set<string>());
 
     return {
       ...this.toPublic(book),
@@ -650,6 +744,7 @@ export class BooksService {
       progress: progress?.locator ?? null,
       addedAt: addedAt?.toISOString() ?? null,
       representationFormats: [...new Set(reps.map((r) => r.format))],
+      hasAccessibleDigital: availableDigitalIds.has(book.id),
     };
   }
 

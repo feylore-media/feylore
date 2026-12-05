@@ -75,11 +75,13 @@ export function BookCard({
       >
         {coverVisuals}
       </Link>
-      <div className={styles.cardQuickAction}>
-        <Link to={readTo} className={styles.cardQuickActionBtn}>
-          {readLabel}
-        </Link>
-      </div>
+      {book.hasAccessibleDigital !== false && (
+        <div className={styles.cardQuickAction}>
+          <Link to={readTo} className={styles.cardQuickActionBtn}>
+            {readLabel}
+          </Link>
+        </div>
+      )}
     </div>
   );
 

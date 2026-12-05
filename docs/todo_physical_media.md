@@ -1,6 +1,6 @@
 # Physical Media & Personal Collections — Implementation Checklist
 
-**Status**: Phase 0 audit complete; pending approval before Wave A
+**Status**: Wave A validation complete; Wave B implementation is in place. See the validation and remaining-scope notes below.
 
 **Reference**: [PHYSICAL-MEDIA.md](./PHYSICAL-MEDIA.md) — Architecture & Design
 
@@ -14,82 +14,59 @@
 
 ### Phase 2: Permission Registry Extension
 
-- [ ] Add permissions to `src/shared/permissions.ts`:
+- [x] Add permissions to `src/shared/permissions.ts`:
   - `media.reference.create`
   - `media.physical.manage`
-  - `media.physical.lend` (placeholder for future)
-  - `media.ownership.external`
   - `media.import.collection`
-  - `media.import.history`
   
-- [ ] Update `ROLE_PERMISSIONS` defaults:
+- [x] Update `ROLE_PERMISSIONS` defaults:
   - Admin: all new permissions
-  - Curator: `media.reference.create`, `media.physical.manage`, `media.import.collection`, `media.import.history`
+  - Curator: `media.reference.create`, `media.physical.manage`, `media.import.collection`
   - Member: `media.physical.manage`
   - Kid: none
   
-- [ ] Add TypeScript type exports
+- [x] Add TypeScript type exports
 
 ### Phase 3: Instance Administration Role Matrix
 
-- [ ] Create migration: add new permissions to `permissions` table with descriptions
-- [ ] Create migration: seed default role-permission mappings
-- [ ] Update admin UI route/documentation to reference physical media permissions (if applicable in V1)
-- [ ] Verify existing admin permission grant/revoke logic works for new permissions
-- [ ] Add test: verify role combination grants work correctly
-- [ ] Add test: verify permission revocation is enforced
+- [x] Create migrations for new permissions and default role-permission mappings, including existing administrator roles.
+- [x] Verify the existing administrator role matrix exposes the new permissions.
+- [x] Add integration coverage for role grants and permission revocation.
 
 ### Phase 4: User Settings — Library View
 
-- [ ] Add `libraryViewPreferences` to `userPreferences` JSONB schema (optional structure)
-- [ ] Extend `user_preferences` migration (if structure change needed) or use JSONB directly
-- [ ] Create settings service method: `getLibraryViewPreferences(userId)` and `setLibraryViewPreferences(userId, prefs)`
-- [ ] Preferences include:
-  - `showPhysicalMedia` (boolean, default false)
-  - `defaultPhysicalSort` (string)
-  - `physicalOnlyView` (boolean, default false)
-- [ ] Add test: preferences persist and default correctly
+- [x] Reuse `libraryView` and `librarySort`; store the physical-management toggle and availability default in the existing JSONB preference object.
+- [x] Add GET/PATCH settings service contracts with independent defaults, partial updates, JSONB merge semantics, and invalid-value validation.
+- [x] Add integration tests for defaults, partial updates, user isolation, persistence, invalid values, unrelated settings, and concurrent updates.
 
 ### Phase 4b: Authorization Middleware for Physical Features
 
-- [ ] Create guard function: `requirePermission(user, 'media.physical.manage')`
-- [ ] Apply to all physical holdings routes (created in Wave A Phase 5)
-- [ ] Add test: unauthorized user receives 403 on physical routes
-- [ ] Document authorization requirements in API spec
+- [x] Enforce `media.physical.manage` on physical copy mutations; keep reads scoped to the authenticated user.
+- [x] Add unauthorized and revoked-permission coverage.
 
 ### Phase 5: PhysicalHoldingService Route Exposure
 
-- [ ] Create routes file: `src/server/routes/books/physical-holdings.ts`
-- [ ] Endpoint: `POST /api/v1/books/:bookId/holdings` → register physical copy
+- [x] Expose ownership and copy APIs through the existing routes module.
+- [x] Endpoint: `POST /api/v1/books/:slug/physical-holding` → register ownership of an existing Work
   - Input: `{ manifestationId?: uuid }`
   - Output: `{ holding: PhysicalHoldingPublic; created: boolean }`
   - Guard: `media.physical.manage`
   
-- [ ] Endpoint: `GET /api/v1/books/:bookId/holdings` → fetch user's holding for work
+- [x] Endpoint: `GET /api/v1/books/:slug/physical-holding` → fetch the user's holding
   - Output: `PhysicalHoldingPublic | null`
   - Guard: `books.read`
   
-- [ ] Endpoint: `GET /api/v1/holdings?filter=&sort=` → list user's holdings (paginated)
+- [x] Endpoint: `GET /api/v1/books/:slug/physical-copies` → list the user's copies and active-loan status
   - Query params: `filter=physical_only|with_digital|all`, `sort=date_added|title`
   - Output: `{ items: PhysicalHoldingPublic[]; total: number }`
   - Guard: `books.read`
   
-- [ ] Endpoint: `POST /api/v1/holdings/by-isbn` → register by ISBN
-  - Input: `{ isbn: string }`
-  - Output: `{ holding: PhysicalHoldingPublic; created: boolean }`
-  - Guard: `media.physical.manage`
-  - Error handling: ISBN normalization, not-found, ambiguous matches
-  
-- [ ] Endpoint: `DELETE /api/v1/books/:bookId/holdings` → unregister
-  - Guard: `media.physical.manage`
-  
-- [ ] Add OpenAPI/Swagger documentation for new endpoints
+- [x] Add per-copy create, edit, and delete endpoints, plus ownership removal with active-loan safeguards.
 
 ### Phase 5b: Book Detail Integration
 
-- [ ] Update book detail response to include user's holding status
-- [ ] Update book detail response to include manifestation list (for edition selection)
-- [ ] Add test: detail view shows holding and edition options
+- [x] Return user-scoped holdings and actual Work Manifestations to the book detail surface.
+- [x] Test actual Manifestation relationships and unknown-Manifestation copy support.
 
 ### Phase 6: Tests — Wave A
 
@@ -112,19 +89,15 @@
 ### Wave A Acceptance Criteria
 
 - [x] Audit complete and documented
-- [ ] Permission system extended with new physical media permissions
-- [ ] Default role matrix includes physical media permissions (Curator, Member)
-- [ ] PhysicalHoldingService routes implemented and authorized
-- [ ] ISBN lookup working via API
-- [ ] Settings infrastructure ready for library view toggles
-- [ ] Authorization checks prevent unauthorized access
-- [ ] Existing features (books, metadata, ingestion) remain unchanged
-- [ ] All tests passing; no regressions
-- [ ] Type checking and linting clean
+- [x] Permission system and default role matrix include physical media permissions.
+- [x] Ownership and copy routes are implemented and authorized.
+- [x] ISBN identification API behavior remains covered by the existing tests.
+- [x] Library View settings infrastructure and authorization boundaries are in place.
+- [x] Focused integration tests, type checking, and linting pass.
 
 ---
 
-## Wave B: User-Facing Features (Shelves, Filters, Settings UI)
+## Wave B: User-Facing Features (Settings, Availability, Existing-Work Copies)
 
 **Goal**: Enable users to view, filter, and organize physical holdings
 
@@ -132,73 +105,61 @@
 
 ### Phase 4: Library View Settings UI
 
-- [ ] Settings page: "Library" tab (new)
-- [ ] Toggle: "Enable physical media management" (depends on `media.physical.manage` permission)
-- [ ] When enabled: settings for default view (digital-only, physical-only, combined)
-- [ ] When disabled: holdings preserved but all UI hidden
-- [ ] Save to user preferences
-- [ ] Test: settings toggle controls visibility
+- [x] Add a Library View tab using the existing user settings interface.
+- [x] Keep layout and default availability independent; physical management defaults off.
+- [x] Gate physical-management controls by `media.physical.manage`.
+- [x] Preserve holdings, copies, and loans when physical management is disabled.
+- [x] Persist preferences using existing settings and JSONB merge infrastructure.
 
 ### Phase 5: Library Query & Filter Foundation
 
-- [ ] Update `BookService.listLibrary()` to support ownership filters:
-  - `availableDigitally: boolean`
-  - `userOwnsPhysical: boolean`
-  - `excludeDigital: boolean`
-  
-- [ ] Query optimization: avoid N+1 on holdings lookup
-- [ ] Add indexes if needed: `(user_id, work_type, work_id)` on `physical_holdings`
-- [ ] Pagination support (cursor-based or offset)
+- [x] Add the four availability modes and apply the user's default unless an explicit URL filter overrides it.
+- [x] Apply user-scoped format, location, on-loan, and signed filters before totals and pagination.
+- [x] Preserve one Work result per card, search, sort, pagination, and existing digital defaults.
+- [x] Use batched/distinct query paths; do not fetch copies or loan histories per library card.
 
 ### Phase 6: Shelf Integration
 
-- [ ] Update shelf membership evaluator to handle physical ownership rules
-- [ ] Rule operator: `userOwnsPhysical` (boolean)
-- [ ] Support dynamic shelves like "My Physical Books"
-- [ ] Update shelf export to exclude personal data
+- [ ] Physical ownership predicates for dynamic shelves. Not part of the approved Wave B implementation; do not expose personal copy data through shared shelf/export responses.
 
 ### Phase 7: Library UI Components
 
-- [ ] Update library view: add filter controls (digital-only, physical-only, all)
-- [ ] Update library count badges to reflect selected filter
-- [ ] Update book card: show ownership indicator (badge or icon)
-- [ ] Responsive: filters work on mobile
+- [x] Add availability and composable physical filters to the existing Books filter surface.
+- [x] Keep result totals and pagination aligned with the active filters.
+- [x] Preserve the clean digital-only default experience.
 
 ### Phase 8: Tests — Wave B
 
-- [ ] Integration test: filter queries return correct results
-- [ ] Performance test: large library (1000+ holdings) with pagination
-- [ ] Shelf membership: rules evaluate correctly
-- [ ] Mobile responsive: filters work on small screens
+- [x] Add integration coverage for availability modes, duplicate Work/copy behavior, search, sort, pagination, totals, format/location/loan/signed filters, and user isolation.
+- [ ] Validate realistically populated 1000+ holding performance and responsiveness.
 
 ### Wave B Acceptance Criteria
 
-- [ ] Settings UI toggles physical media visibility
-- [ ] Library filters work (digital-only, physical-only, combined)
-- [ ] Ownership indicator visible on book cards
-- [ ] Dynamic shelves can group physical holdings
-- [ ] Performance acceptable for large collections
-- [ ] Mobile experience functional
+- [x] Settings, defaults, and user-scoped availability behavior are implemented.
+- [x] Physical filters are composed with search/sort/pagination and do not duplicate Work cards.
+- [x] Existing digital-only behavior remains the default.
+- [x] Validate settings and book detail at desktop/mobile sizes in light/dark themes; check keyboard dialog dismissal/focus return and physical filtering/copy flows.
+- [ ] Validate realistically populated 1000+ holding performance.
+
+### Wave B: Existing-Work Copy Management
+
+- [x] Add authorized Register physical copy action to the existing book contextual menu.
+- [x] Support existing Manifestations and unknown Manifestations; create no digital assets or ingest jobs.
+- [x] Show the user's copies, attributes, and active-loan status on the existing book detail page.
+- [x] Support independent copy edits/removals and protect active-loan copies, holdings, and Works from deletion.
+- [x] Add integration coverage for copy registration, editing, deletion, unknown editions, active-loan protection, and disabling management without data loss.
 
 ---
 
-## Wave C: Registration & Scanning (Add Media Window)
+## Later Proposal: ISBN / Barcode Identification
 
-**Goal**: Enable users to register physical copies from existing media and via scanning
+Existing-Work copy registration is implemented in Wave B above. New physical identity creation through Add Media, ISBN lookup, camera scanning, and QR labels are not part of this Wave B request and are not authorized by it.
 
-**Blockers**: Wave A complete
-
-### Phase 7: Add Media Window Architecture
+### Add Media / Scanner Proposal
 
 - [ ] Update "Add Media" modal to have tabs:
   - Upload digital files (existing)
-  - Register physical media (new)
-  - Import collection (new, deferred to Wave D)
-  
-- [ ] Tab visibility based on permissions:
-  - Upload: `books.write` (or media-specific)
-  - Register: `media.physical.manage`
-  - Import: `media.import.collection`
+  - Any future physical identity workflow requires a separate product decision.
 
 ### Phase 8: Barcode & QR Scanning Component
 
@@ -223,7 +184,7 @@
 - [ ] HTTPS required warning for self-hosters
 - [ ] Test: barcode detection accuracy
 
-### Phase 9: ISBN Lookup & Edition Selection
+### ISBN Lookup & Edition Selection (Proposal)
 
 - [ ] Endpoint: `GET /api/v1/isbn-lookup?isbn=...` → return candidates
   - Returns: list of (Work, Manifestations) for user to choose from
@@ -234,17 +195,7 @@
 - [ ] Allow user to override edition (or leave unknown)
 - [ ] Idempotency: repeated scans return existing holding
 
-### Phase 10: Register Physical from Existing Media
-
-- [ ] On book detail page: add "Register physical copy" to overflow menu
-- [ ] Modal: "Register Physical Copy"
-  - Scan ISBN / enter ISBN / search by title+author
-  - Edition selection (optional)
-  - Confirm & register
-  
-- [ ] Response: "Physical copy registered" with optional quick-add for location/condition (Wave B+)
-
-### Phase 11: Tests — Wave C
+### Scanner / ISBN Tests (Proposal)
 
 - [ ] Scanner: valid barcode → registration
 - [ ] Scanner: repeated scan → idempotent
@@ -255,23 +206,13 @@
 - [ ] Camera: permission denied → fallback to manual
 - [ ] Mobile: scanner usable on small screen
 
-### Wave C Acceptance Criteria
-
-- [ ] Scanner component functional (barcode + QR)
-- [ ] ISBN lookup works; candidates displayed
-- [ ] Register physical copy from book detail works
-- [ ] Repeated scans are idempotent
-- [ ] Mobile camera access functional
-- [ ] Manual ISBN entry available
-- [ ] Error handling graceful
+These acceptance items are future proposals only. They are not Wave B completion criteria.
 
 ---
 
-## Wave D: Collection Import (Goodreads + History)
+## Later Proposal: Collection Import (Goodreads + History)
 
-**Goal**: Enable users to import personal collections from Goodreads
-
-**Blockers**: Wave A complete; Wave B/C helpful but not blocking
+Collection import and history import are outside the current Wave B request and are not authorized here.
 
 ### Phase 9: Goodreads CSV Parser
 
@@ -394,36 +335,23 @@
 
 ---
 
-## Wave E: Advanced Features (Deferred to V2)
+## Deferred Extensions
 
-### Multiple Copies & Attributes (Phase B — future)
+- [ ] Wave C lending interaction: checkout/return UX. Existing active-loan status and deletion safeguards are implemented; no lending workflow is added in Wave B.
 
-- [ ] Schema: `physical_copies` table with condition, location, copy number, etc.
-- [ ] Service: `PhysicalCopyService` with CRUD
-- [ ] Routes: manage individual copies
-- [ ] UI: show multiple copies per work
-
-### Lending (Phase B — future)
-
-- [ ] Schema: `lending_records` table
-- [ ] Service: check-out/check-in workflow
-- [ ] Borrower management (name optional, Feylore user optional)
-- [ ] History preservation
-- [ ] (Deferred: notifications, due dates, auto-return reminders)
-
-### Managed Locations (Phase B — future)
+### Managed Locations (V2 proposal)
 
 - [ ] Hierarchy support (e.g., "Bookcase > Top Shelf > Poetry")
 - [ ] Bulk relocation tools
 - [ ] Storage inventory
 
-### Advanced Import Sources
+### Advanced Import Sources (proposal)
 
 - [ ] OpenLibrary export
 - [ ] Libby/OverDrive history
 - [ ] Other sources (pluginized)
 
-### Wishlist (Phase V2 — not Wave E scope)
+### Wishlist (V2; out of Wave B scope)
 
 ---
 
@@ -482,9 +410,9 @@
 
 **Audit completed by**: Architecture Review  
 **Date**: 2026-12-04  
-**Status**: ✅ Ready for Wave A approval
+**Status**: Wave A and Wave B implementation complete; targeted desktop/mobile, light/dark, keyboard, filtering, and copy-management browser checks are complete. Realistically populated 1000+ holding performance and broader accessibility validation remain.
 
-**Approval required from**: Product Owner, Engineering Lead
+**Next review**: Wave B review before any later proposal is started.
 
 ---
 

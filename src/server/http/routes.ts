@@ -688,10 +688,19 @@ export async function registerRoutes(app: FastifyInstance, ctx: AppContext) {
     const user = requireAuth(request);
     ctx.authz.require(user, PERMISSIONS.BOOKS_READ);
     const query = bookListQuerySchema.parse(request.query);
-    const result = await ctx.books.listBooksForUser(user.id, query);
+    const settings = await ctx.settings.getLibrarySettings(user.id);
+    const result = await ctx.books.listBooksForUser(user.id, {
+      ...query,
+      sort: query.sort ?? settings.librarySort,
+      availability: query.availability ?? settings.defaultMediaAvailability,
+    });
     return {
       data: result.items,
-      page: { nextCursor: result.nextCursor ?? null, prevCursor: null },
+      page: {
+        nextCursor: result.nextCursor ?? null,
+        prevCursor: null,
+        total: result.total,
+      },
     };
   });
 
@@ -944,6 +953,8 @@ export async function registerRoutes(app: FastifyInstance, ctx: AppContext) {
     }
     const body = z
       .object({
+        manifestationId: z.string().uuid().optional().nullable(),
+        format: z.string().trim().min(1).max(80).optional().nullable(),
         edition: z.string().optional().nullable(),
         location: z.string().optional().nullable(),
         condition: z.string().optional().nullable(),
@@ -1064,6 +1075,8 @@ export async function registerRoutes(app: FastifyInstance, ctx: AppContext) {
     }
     const body = z
       .object({
+        manifestationId: z.string().uuid().optional().nullable(),
+        format: z.string().trim().min(1).max(80).optional().nullable(),
         edition: z.string().optional().nullable(),
         location: z.string().optional().nullable(),
         condition: z.string().optional().nullable(),

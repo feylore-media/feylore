@@ -89,6 +89,8 @@ export type MediaAvailability = z.infer<typeof mediaAvailabilitySchema>;
 export const librarySettingsSchema = z.object({
   physicalMediaManagementEnabled: z.boolean(),
   defaultMediaAvailability: mediaAvailabilitySchema,
+  libraryLayout: z.enum(["grid", "list"]),
+  librarySort: z.enum(["title", "addedAt", "updatedAt"]),
 });
 
 export type LibrarySettings = z.infer<typeof librarySettingsSchema>;
@@ -96,6 +98,8 @@ export type LibrarySettings = z.infer<typeof librarySettingsSchema>;
 export const librarySettingsUpdateSchema = z.object({
   physicalMediaManagementEnabled: z.boolean().optional(),
   defaultMediaAvailability: mediaAvailabilitySchema.optional(),
+  libraryLayout: z.enum(["grid", "list"]).optional(),
+  librarySort: z.enum(["title", "addedAt", "updatedAt"]).optional(),
 });
 
 export type LibrarySettingsUpdate = z.infer<typeof librarySettingsUpdateSchema>;

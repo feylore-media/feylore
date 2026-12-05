@@ -11,9 +11,11 @@ import {
 import { BookDetailRelatedWorks } from "../../../../components/books/detail/BookDetailRelatedWorks";
 import { SeriesStrip } from "../../../../components/work-detail/SeriesStrip";
 import { MyRatingSection } from "../../../../components/books/detail/overview/MyRatingSection";
+import { PhysicalCopiesSection } from "../../../../components/books/detail/PhysicalCopiesSection";
 
 export function BookOverviewPage() {
-  const { book, shelves, slug, reload } = useBookDetailContext();
+  const { book, shelves, slug, reload, physicalCopiesVersion } =
+    useBookDetailContext();
   if (!book) return null;
 
   return (
@@ -31,6 +33,11 @@ export function BookOverviewPage() {
       />
       <OverviewGenresSection genres={book.genres} />
       <FormatsSummarySection book={book} />
+      <PhysicalCopiesSection
+        slug={slug}
+        manifestations={book.manifestations}
+        refreshVersion={physicalCopiesVersion}
+      />
       <BookDetailRelatedWorks book={book} />
       <JournalTeaserSection slug={slug} summary={book.journalSummary} />
       <YourActivitySection slug={slug} />

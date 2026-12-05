@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { slugStatusSchema } from "./media-identity.js";
+import { mediaAvailabilitySchema } from "./settings.js";
 import {
   locatorTextSchema,
   readingLocatorSchema,
@@ -51,8 +52,19 @@ export const bookListQuerySchema = z.object({
     .enum(["true", "false"])
     .optional()
     .transform((v) => (v === undefined ? undefined : v === "true")),
+  availability: mediaAvailabilitySchema.optional(),
+  physicalFormat: z.string().trim().min(1).max(80).optional(),
+  physicalLocation: z.string().trim().min(1).max(120).optional(),
+  onLoan: z
+    .enum(["true", "false"])
+    .optional()
+    .transform((v) => (v === undefined ? undefined : v === "true")),
+  signed: z
+    .enum(["true", "false"])
+    .optional()
+    .transform((v) => (v === undefined ? undefined : v === "true")),
   view: z.enum(["all", "continue", "recent"]).optional(),
-  sort: z.enum(BOOK_SORT_FIELDS).default("title"),
+  sort: z.enum(BOOK_SORT_FIELDS).optional(),
   order: z.enum(["asc", "desc"]).default("asc"),
   cursor: z.string().optional(),
   limit: z.coerce.number().min(1).max(100).default(50),
@@ -158,6 +170,7 @@ export interface BookListItem extends BookPublic {
   progress: ReadingLocator | null;
   addedAt: string | null;
   representationFormats: string[];
+  hasAccessibleDigital?: boolean;
 }
 
 export interface BookMetadataField {
@@ -287,6 +300,35 @@ export interface PhysicalHoldingPublic {
   workType: "book";
   workId: string;
   manifestationId: string | null;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface PhysicalCopyLoanPublic {
+  id: string;
+  borrowerName: string;
+  borrowerUserId: string | null;
+  lentAt: string;
+  expectedReturnAt: string | null;
+  returnedAt: string | null;
+  notes: string | null;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface PhysicalCopyPublic {
+  id: string;
+  holdingId: string;
+  manifestationId: string | null;
+  format: string | null;
+  edition: string | null;
+  location: string | null;
+  condition: string | null;
+  isSigned: boolean;
+  signer: string | null;
+  copyNumber: number | null;
+  notes: string | null;
+  activeLoan: PhysicalCopyLoanPublic | null;
   createdAt: string;
   updatedAt: string;
 }

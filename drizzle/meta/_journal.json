@@ -540,6 +540,20 @@
       "when": 1796421000000,
       "tag": "0076_physical_copy_active_loan_unique",
       "breakpoints": true
+    },
+    {
+      "idx": 77,
+      "version": "7",
+      "when": 1796421000001,
+      "tag": "0077_physical_copy_format",
+      "breakpoints": true
+    },
+    {
+      "idx": 78,
+      "version": "7",
+      "when": 1796421000002,
+      "tag": "0078_admin_physical_permissions",
+      "breakpoints": true
     }
   ]
 }

@@ -2,8 +2,8 @@
 
 ## Status
 
-**Phase:** 0 — Architecture Audit (Complete)
-**Recommendation:** Proceed to Wave A with approved architecture
+**Status:** Wave A and Wave B implementation are in place; see [todo_physical_media.md](./todo_physical_media.md) for verified coverage and remaining work.
+**Scope:** Physical book copies of existing Works. Copy registration creates no digital Representation, File, or ingestion job.
 
 ---
 
@@ -13,7 +13,7 @@
 
 #### Foundation already implemented:
 
-- **Physical Holdings table** (`0044_physical_holdings.sql`): Foundation created but minimally exposed; supports user-scoped ownership of book Works with optional edition (`manifestationId`). Single-copy model (one holding per user+work) with idempotent registration.
+- **Physical Holdings table** (`0044_physical_holdings.sql`): Stores user-scoped ownership of book Works with optional `manifestationId`. One holding per user+Work groups one or more physical copies; a copy may have an unknown Manifestation.
 - **PhysicalHoldingService** (`src/server/modules/books/physical-holdings.ts`): Comprehensive service with ISBN scanning, edition reconciliation, ownership marking, and digital-availability filtering. Ready for expansion.
 - **Work/Edition/Manifestation model**: Fully established. `creativeWorkExpressions` associates to Works; `creativeWorkManifestations` associate to Expressions with external ID support (ISBN-13, ISBN-10, ASIN). Separation of concerns correctly implemented.
 - **Representation model**: Cleanly separated from WEM; can reference a Manifestation or be standalone. Never creates files for physical holdings.
@@ -25,7 +25,7 @@
 #### Reusable infrastructure for all media:
 
 - **Metadata provider registry** (`src/server/modules/metadata/registry.ts`): Plugin system for external metadata sources (Goodreads, Wikidata, etc.). Extensible without duplicating infrastructure.
-- **Shelves** (`src/server/modules/shelves/`): Cross-domain collection model with rule evaluation, manual membership, and visibility controls. Ready for ownership filters.
+- **Shelves** (`src/server/modules/shelves/`): Cross-domain collection model with rule evaluation, manual membership, and visibility controls. Physical ownership predicates are not implemented by Wave B.
 - **Orders** (`src/server/modules/orders/`): Shared portable sequences supporting unresolved references. Framework exists for Universes, Clubs, and future imports.
 - **Search indexing** (`src/server/modules/search/`): PostgreSQL FTS-based entity search with domain awareness. No full-text publication search (intentionally excluded from V1).
 - **Jobs system** (`pg-boss`): Mature background job framework with `src/server/modules/jobs/registry.ts`. Used for ingest, metadata fetching, artwork processing.
@@ -147,7 +147,7 @@ File: `docs/references/goodreads_library_export.csv`
 #### Physical media implications
 
 - **Universe membership**: Can include Works with no local digital files. `mediaOrderResolution` already supports `unavailable` state.
-- **Custom shelves**: Can group physical holdings via rule engine (e.g., "my physical copies of mysteries").
+- **Custom shelves**: Existing shelf rules do not yet include physical ownership predicates.
 - **Privacy**: Universe and Order exports must exclude personal ownership, locations, notes, lending status.
 - **Reconciliation**: When a digital file is later uploaded for a referenced Work, existing identity remains stable. No duplicate works created.
 
@@ -169,7 +169,7 @@ No schema changes required for Universe/Order/Shelf integration. Existing polymo
 
 **Risk**: Deleting a Work deletes all user holdings for that Work.
 
-**Decision**: Acceptable trade-off. Physical holdings are user-scoped and optional. If a Work is removed from the instance, associated holdings are cleared. Users are notified if holdings are affected (see deletion preview UX).
+**Decision**: Work deletion removes associated holdings after its deletion preview; it is blocked while any associated copy has an active loan. Individual copy and holding deletion are also blocked while a copy is on loan.
 
 **UI mitigation**: Deletion preview shows "This work has 5 holdings across 2 users. Deleting will remove all physical records."
 
@@ -188,19 +188,19 @@ No schema changes required for Universe/Order/Shelf integration. Existing polymo
 
 #### Physical registration requirement
 
-Physical registration must NOT invoke ingest pipeline:
+Physical registration of an existing Work must NOT invoke the ingest pipeline:
 - No file scanning
 - No conversion/normalization jobs
 - No artifact generation
 - No edition-discovery processing
 
 Instead:
-- Query existing Works by ISBN/title/author
-- Create reference-only Work if authorized and unmatched
-- Create Manifestation if edition identified
-- Register holding without Representation/files
+- Select the existing Work from its contextual book action.
+- Select one of that Work's existing Manifestations or leave it unknown.
+- Register a copy with optional format and personal attributes.
+- Register no Representation or Files and dispatch no ingestion/conversion jobs.
 
-**Entry point**: New `PhysicalMediaService.registerFromIsbn()` or `registerManual()` calls existing metadata resolution WITHOUT file processing.
+Creating a new reference-only Work, ISBN camera scanning, and new-media registration are outside Wave B.
 
 ---
 
@@ -215,9 +215,10 @@ Instead:
 #### Populated database upgrade
 
 - `0044_physical_holdings.sql` already exists; no breaking changes expected.
-- New permissions inserted into `permissions` table.
-- Existing role-permission mappings unchanged.
-- New permissions default to unassigned; admins must explicitly grant.
+- Migrations `0074`–`0078` add permissions, copy and per-copy Manifestation fields, the active-loan uniqueness constraint, and administrator grants.
+- Migration `0075` creates one copy for every existing holding. Migration `0077` backfills each copy's Manifestation from its holding.
+- Curator/member grants and existing custom role grants are preserved; the new physical permissions are assigned by the existing defaults, including the non-editable administrator role.
+- A disposable populated pre-0074 upgrade was validated through the normal migration runner; the existing holding, owner, custom grant, unrelated preferences, and Manifestation association survived.
 
 #### Schema stability
 
@@ -230,19 +231,13 @@ Instead:
 
 ### 2.1 Multiple Copies Support
 
-**Current**: One holding per (user, work) — idempotent registration.
-
-**Future**: Phase 2 adds `physical_copies` table referencing `physical_holdings` with per-copy attributes (condition, location, copy number, lending status).
-
-**Rationale**: V1 simplicity; Wave A provides foundation. Users with multiple copies can be supported in Wave B without breaking existing holdings.
+**Current**: One holding per (user, Work), grouping independently managed copies. Each copy may have its own optional Manifestation, format, edition, location, condition, signed/signer attributes, copy number, and notes. Legacy holdings are migrated to one copy each.
 
 ---
 
 ### 2.2 Lending Architecture
 
-**Future**: `lending_records` table with borrower name, date lent, expected return, and status.
-
-**V1 scope**: Basic structure prepared; lending feature deferred to Wave C.
+**Current**: Existing loan records and active-loan uniqueness remain available. Wave B displays active-loan state and prevents deleting a loaned copy, its holding, or its Work. The checkout/return user interaction remains Wave C.
 
 **Key principle**: Lending is personal recordkeeping, not borrower participation. Borrowers do not need Feylore accounts.
 
@@ -268,87 +263,42 @@ Instead:
 
 ---
 
-## 3. Schema Extensions (Proposed)
+## 3. Implemented Schema and Preferences
 
-### 3.1 Immediate (Wave A — Foundation)
+### 3.1 Holdings, copies, and permissions
 
-**New tables**: None. Existing `physical_holdings` is sufficient for Phase 2.
+`physical_holdings` remains the user+Work ownership relationship. `physical_copies` stores individual copies and their private attributes; `physical_copy_loans` stores lending records. The copy's `manifestation_id` is nullable and independent for each copy.
 
-**Modified**: `permissions`, `user_preferences`, role defaults
+Migrations `0074`–`0078` extend permission grants and copy schema without replacing Works or the Work → Expression → Manifestation identity layer. Disabling physical management changes visibility and controls only; it does not delete holdings, copies, or loans.
 
-### 3.2 Wave B — Multiple Copies & Attributes
+### 3.2 Library View preferences and availability
 
-```sql
-CREATE TABLE physical_copies (
-  id UUID PRIMARY KEY,
-  holding_id UUID NOT NULL REFERENCES physical_holdings(id) ON DELETE CASCADE,
-  copy_number INT,
-  condition TEXT,  -- 'mint', 'fine', 'very_good', 'good', 'fair', 'poor'
-  location TEXT,
-  signed BOOLEAN DEFAULT false,
-  signed_by TEXT,
-  personal_note TEXT,
-  acquisition_date DATE,
-  created_at TIMESTAMP DEFAULT now(),
-  updated_at TIMESTAMP DEFAULT now()
-);
+Layout (`grid`/`list`) and sort preferences continue to use the existing `user_preferences` columns. Physical-management enablement and the default availability are independent settings in `settings_json`; writes merge individual JSON keys so concurrent and unrelated preferences survive.
 
-CREATE TABLE lending_records (
-  id UUID PRIMARY KEY,
-  copy_id UUID NOT NULL REFERENCES physical_copies(id),
-  borrower_name TEXT NOT NULL,
-  borrower_user_id UUID REFERENCES users(id),
-  date_lent DATE NOT NULL,
-  expected_return DATE,
-  date_returned DATE,
-  note TEXT,
-  created_at TIMESTAMP DEFAULT now(),
-  updated_at TIMESTAMP DEFAULT now()
-);
-```
+Availability modes are `accessible-digital`, `accessible-digital-and-physical`, `physical-only`, and `all`. The default is accessible digital. “All” means Works known through the user's library memberships or personal physical holdings, not every global Work. Physical availability and copy filters are user-scoped and applied before result counts and pagination. Books are the first complete implementation; no TTRPG expansion is included.
 
-### 3.3 Wave D — Collection Import & History
-
-```sql
-CREATE TABLE import_records (
-  id UUID PRIMARY KEY,
-  user_id UUID NOT NULL REFERENCES users(id),
-  source TEXT NOT NULL,  -- 'goodreads', etc.
-  source_identifier TEXT,  -- e.g., Goodreads export filename
-  created_at TIMESTAMP DEFAULT now()
-);
-
-CREATE TABLE imported_work_identities (
-  id UUID PRIMARY KEY,
-  import_id UUID NOT NULL REFERENCES import_records(id),
-  source_identifier TEXT,
-  feylore_work_id VARCHAR(6) REFERENCES books(id),
-  resolution_status TEXT,  -- 'matched', 'reference-created', 'skipped'
-  conflict_note TEXT
-);
-```
+Physical filters include format, location, on-loan, and signed status. They compose with search, sorting, and pagination. Library cards remain Work-level and do not fetch each copy or loan separately.
 
 ---
 
 ## 4. API Contract Sketch
 
-### Physical Holdings Endpoints (Wave B+)
+### Physical Holdings Endpoints
 
 ```
-POST   /api/v1/books/:bookId/holdings
+POST   /api/v1/books/:slug/physical-holding
        { manifestationId?: string }
-       → { holding: PhysicalHoldingPublic; created: boolean }
+       → user-scoped holding
 
-GET    /api/v1/books/:bookId/holdings
-       → PhysicalHoldingPublic | null
+GET    /api/v1/books/:slug/physical-copies
+       → user's copies with active-loan status
 
-GET    /api/v1/holdings?filter=physical_only&sort=date_added
-       → { items: PhysicalHoldingPublic[]; total: number }
+POST   /api/v1/books/:slug/physical-copies
+       → create another copy for an existing holding
 
-DELETE /api/v1/books/:bookId/holdings
-
-PATCH  /api/v1/holdings/:holdingId/copies/:copyId
-       { condition, location, signedBy, … }
+PATCH  /api/v1/books/physical-copies/:copyId
+DELETE /api/v1/books/physical-copies/:copyId
+DELETE /api/v1/books/:slug/physical-holding
 ```
 
 ### Collection Import Endpoints (Wave D)
@@ -370,14 +320,14 @@ GET    /api/v1/imports/:importId/status
 
 ## 5. Frontend Architecture (Deferred Detailed Design)
 
-### Core features (by Wave)
+### Implementation status
 
 | Wave | Frontend | Backend | 
 |------|----------|---------|
-| A | Settings tabs (Library View feature flag) | Permissions, role matrix |
-| B | Library filters (physical-only, by location) | Filter queries, shelf membership |
-| C | Register physical from book detail | ISBN lookup, barcode scanning |
-| D | Import preview & conflict UI | Goodreads parser, reconciliation |
+| A | Complete | Permissions, role matrix, ownership/copy APIs |
+| B | Implemented; responsive browser validation complete; large-library validation remains | User-scoped availability and copy CRUD |
+| C | Lending interaction remains for Wave C, outside this checkpoint | Existing active-loan data and safeguards remain |
+| Later / unapproved | No current commitment | Scanning, reference creation via Add Media, collection import |
 
 ---
 
@@ -394,55 +344,39 @@ GET    /api/v1/imports/:importId/status
 ### Full-suite validation
 
 - Physical holdings survive metadata refresh
-- Holdings survive book deletion (preview warning shown)
+- Active loans block copy, holding, and Work deletion
 - Large library performance (pagination, filtering)
 - Cross-user isolation
-- Goodreads CSV import with malformed data
 
 ---
 
-## 7. Outstanding Decisions Requiring Approval
+## 7. Scope Boundaries
 
-1. **Lending feature timing**: Include in V1 (Wave C) or defer to V2?
-2. **Shared physical collections**: Support household/group ownership in V1 or defer?
-3. **Managed locations hierarchy**: Support folder-like organization (e.g., "Bookshelf > Top Shelf > Books") in V1 or defer?
-4. **Other import sources**: Support only Goodreads in Wave D or add OpenLibrary, Libby, etc.?
-5. **QR scanning for Feylore-generated labels**: In-scope for V1 continuous scanning or deferred?
+- Wave B registers copies only for existing book Works. It does not create physical-only Works or new Manifestations.
+- ISBN camera scanning, QR scanning/labels, new-media registration through Add Media, Goodreads import, wishlist/acquisition workflows, shared physical collections, lending notifications, and structured location hierarchies are not part of Wave B.
+- Lending interaction may be considered in Wave C. Wave B only shows existing active-loan state and enforces deletion safeguards.
+- Books are the first complete implementation. Do not expand TTRPG or add cross-domain physical ownership without a separate approved scope.
+- Dynamic shelf ownership predicates are not implemented. Shared shelf/order responses must not expose personal copy attributes.
 
----
+## 8. Implementation Sequence
 
-## 8. Recommended Implementation Sequence
+### Wave A: Identity & Authorization Foundation — Complete
+- Permission registry and role matrix
+- Library View preference API
+- Ownership, copy, and loan data foundations
 
-### Wave A: Identity & Authorization Foundation
-- Extend permission registry
-- Add role matrix defaults
-- Add Library View setting
-- Expose existing PhysicalHoldingService via routes
+### Wave B: Existing-Work Physical Copies — Implemented
+- Library View settings and availability filtering
+- Physical format, location, active-loan, and signed filters
+- Registration and individual-copy editing on existing book surfaces
+- Desktop/mobile, light/dark, keyboard, and dialog checks completed; 1000+ holding performance remains
 
-### Wave B: User-Facing Features
-- Settings UI (Library View toggle)
-- Library filters (digital-only, physical-only, combined)
-- Shelf integration (ownership filters)
-- Dashboard counts
+### Wave C: Lending Interaction — Not Implemented
+- Checkout/return user interface, if separately approved
 
-### Wave C: Registration & Scanning
-- Add Media window extensions
-- ISBN lookup and validation
-- Barcode/QR scanning component (lazy-loaded)
-- Register physical from existing media
+Scanning, Add Media physical-identity creation, collection import, wishlist, and shared ownership remain unapproved proposals.
 
-### Wave D: Collection Import
-- Goodreads CSV parser
-- Shared import reconciliation framework
-- Preview & conflict UI
-- Idempotent job processing
-- History import (reading dates, ratings)
-
-### Wave E: Advanced Features (V2)
-- Multiple copies & lending
-- Managed locations
-- Wishlist
-- Advanced collector features
+Physical multiple-copy management is V1 and is implemented in Wave B. Optional collector extensions remain subject to separate scope approval.
 
 ---
 

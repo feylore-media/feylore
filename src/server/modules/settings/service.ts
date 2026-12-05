@@ -209,9 +209,16 @@ export class SettingsService {
       settingsJson.defaultMediaAvailability === "all"
         ? settingsJson.defaultMediaAvailability
         : "accessible-digital";
+    const libraryLayout = prefs?.libraryView === "list" ? "list" : "grid";
+    const librarySort =
+      prefs?.librarySort === "addedAt" || prefs?.librarySort === "updatedAt"
+        ? prefs.librarySort
+        : "title";
     return {
       physicalMediaManagementEnabled,
       defaultMediaAvailability,
+      libraryLayout,
+      librarySort,
     };
   }
 
@@ -219,6 +226,29 @@ export class SettingsService {
     userId: string,
     update: LibrarySettingsUpdate,
   ): Promise<LibrarySettings> {
+    const preferenceUpdate: {
+      libraryView?: string;
+      librarySort?: string;
+    } = {};
+    if (update.libraryLayout !== undefined) {
+      preferenceUpdate.libraryView = update.libraryLayout;
+    }
+    if (update.librarySort !== undefined) {
+      preferenceUpdate.librarySort = update.librarySort;
+    }
+    if (Object.keys(preferenceUpdate).length > 0) {
+      await this.db
+        .insert(schema.userPreferences)
+        .values({
+          userId,
+          libraryView: update.libraryLayout,
+          librarySort: update.librarySort,
+        })
+        .onConflictDoUpdate({
+          target: schema.userPreferences.userId,
+          set: preferenceUpdate,
+        });
+    }
     if (update.physicalMediaManagementEnabled !== undefined) {
       await this.db
         .insert(schema.userPreferences)

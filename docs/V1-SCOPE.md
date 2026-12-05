@@ -269,6 +269,14 @@ Examples include:
 
 Deleting one file must not implicitly delete unrelated representations.
 
+### Physical book copies
+
+- Physical copies belong to an existing book Work and are grouped under user-scoped ownership; each copy may reference an existing Manifestation or have an unknown edition.
+- Physical registration and copy attributes do not create digital Representations or Files and do not dispatch ingestion or conversion jobs.
+- Users may filter Books by accessible digital media, accessible digital plus their physical collection, their physical collection, or all Works known through their library memberships and physical ownership. The default remains accessible digital.
+- Layout and availability preferences are independent. Physical management defaults off, is permission-gated, and disabling it preserves ownership, copy, and loan records.
+- Physical copy data is private and user-scoped. Books are the first complete implementation; this scope does not add TTRPG expansion, shared physical collections, ISBN/QR scanning, Add Media identity creation, wishlist workflows, or lending notifications.
+
 ---
 
 # 5. Books: Magazines
