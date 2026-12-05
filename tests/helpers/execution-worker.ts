@@ -190,6 +190,15 @@ async function worker() {
     }
     if (args[1] === "wx" && String(args[0]).includes(".ingest-extract")) {
       await pause("after-extraction-create");
+      if (boundary === "partial-extraction-write") {
+        const write = handle.writeFile.bind(handle);
+        handle.writeFile = async (data, options) => {
+          if (Buffer.isBuffer(data) && data.length > 16384) {
+            await write(data.subarray(0, Math.floor(data.length / 2)), options);
+            await pause("partial-extraction-write");
+          } else await write(data, options);
+        };
+      }
       const sync = handle.sync.bind(handle);
       handle.sync = async () => {
         await sync();

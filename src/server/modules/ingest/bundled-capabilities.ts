@@ -80,61 +80,72 @@ export function createBundledCapabilities(): CapabilityRegistry {
       return extractLocalVideo(v.file, v.filename, v.module, signal);
     },
   });
-  registry.register({
-    descriptor: {
-      ...descriptor,
-      id: "feylore.transport.zip",
-      stage: "extraction",
-      operation: "transport-entries",
-      modules: [
-        "books",
-        "comics",
-        "ttrpg",
-        "audiobooks",
-        "music",
-        "movies",
-        "tv",
-        "podcasts",
-      ],
-      formats: ["zip"],
-    },
-    input: z.object({
-      file: z.string(),
-      limits: z
-        .object({
-          INGEST_ARCHIVE_MAX_BYTES: z.number().positive(),
-          INGEST_ARCHIVE_MAX_ENTRIES: z.number().int().positive().max(100000),
-          INGEST_ARCHIVE_MAX_DEPTH: z.number().int().positive(),
-          INGEST_ARCHIVE_MAX_EXPANDED_BYTES: z.number().positive(),
-          INGEST_TEMP_MAX_BYTES: z.number().positive(),
-        })
-        .strict(),
-    }),
-    output: z.object({
-      entries: z
-        .array(
-          z.object({
-            name: z.string(),
-            size: z.number().nonnegative(),
-            compressed: z.number().nonnegative(),
-            offset: z.number().nonnegative(),
-            crc: z.number().nonnegative(),
-            method: z.number().int(),
-          }),
-        )
-        .max(100000),
-    }),
-    configuration: emptyConfig,
-    async execute(input, _configuration, signal) {
-      signal.throwIfAborted();
-      const { file, limits } = input as { file: string; limits: ArchiveLimits };
-      const entries = await inspectArchive(file, limits, {
-        publicationMembers: true,
-      });
-      signal.throwIfAborted();
-      return { entries };
-    },
-  });
+  for (const native of [false, true])
+    registry.register({
+      descriptor: {
+        ...descriptor,
+        id: native ? "feylore.transport.7zip" : "feylore.transport.zip",
+        implementationVersion: native ? "26.06.1" : "1.0.0",
+        stage: "extraction",
+        operation: "transport-entries",
+        modules: [
+          "books",
+          "comics",
+          "ttrpg",
+          "audiobooks",
+          "music",
+          "movies",
+          "tv",
+          "podcasts",
+        ],
+        formats: native ? ["rar", "7z"] : ["zip"],
+      },
+      input: z.object({
+        file: z.string(),
+        format: z.enum(["zip", "rar", "7z"]).default("zip"),
+        limits: z
+          .object({
+            INGEST_ARCHIVE_MAX_BYTES: z.number().positive(),
+            INGEST_ARCHIVE_MAX_ENTRIES: z.number().int().positive().max(100000),
+            INGEST_ARCHIVE_MAX_DEPTH: z.number().int().positive(),
+            INGEST_ARCHIVE_MAX_EXPANDED_BYTES: z.number().positive(),
+            INGEST_TEMP_MAX_BYTES: z.number().positive(),
+          })
+          .strict(),
+      }),
+      output: z.object({
+        entries: z
+          .array(
+            z.object({
+              name: z.string(),
+              size: z.number().nonnegative(),
+              compressed: z.number().nonnegative(),
+              offset: z.number().nonnegative(),
+              crc: z.number().nonnegative(),
+              method: z.number().int(),
+              reader: z.enum(["rar", "7z"]).optional(),
+              readerVersion: z.string().max(20).optional(),
+            }),
+          )
+          .max(100000),
+      }),
+      configuration: emptyConfig,
+      async execute(input, _configuration, signal) {
+        signal.throwIfAborted();
+        const { file, limits, format } = input as {
+          file: string;
+          limits: ArchiveLimits;
+          format: "zip" | "rar" | "7z";
+        };
+        const entries = await inspectArchive(file, limits, {
+          publicationMembers: true,
+          signal,
+          ...(native ? { format: format as "rar" | "7z" } : {}),
+        });
+        signal.throwIfAborted();
+        return { entries };
+      },
+    });
   const opf: Capability = {
     descriptor: {
       ...descriptor,
@@ -274,7 +285,7 @@ export function createBundledCapabilities(): CapabilityRegistry {
       stage: "extraction",
       operation: "publication-metadata",
       modules: ["books", "comics"],
-      formats: ["cbz"],
+      formats: ["cbz", "cbr", "cb7"],
     },
     input: z.object({ xml: z.string(), filename: z.string() }),
     output: z
@@ -297,7 +308,7 @@ export function createBundledCapabilities(): CapabilityRegistry {
       stage: "extraction",
       operation: "publication-metadata",
       modules: ["books", "comics"],
-      formats: ["pdf", "cbz", "mobi", "azw", "azw3"],
+      formats: ["pdf", "cbz", "cbr", "cb7", "mobi", "azw", "azw3"],
     },
     input: z.object({ filename: z.string().min(1) }),
     output: z.object({
@@ -355,6 +366,7 @@ export function createBundledCapabilities(): CapabilityRegistry {
         "pdf",
         "cbz",
         "cbr",
+        "cb7",
         "mobi",
         "azw",
         "azw3",

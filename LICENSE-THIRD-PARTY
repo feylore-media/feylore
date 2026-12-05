@@ -1,5 +1,17 @@
 THIRD-PARTY LICENSES
 
+7-Zip archive reader
+  Copyright (C) 1999-2026 Igor Pavlov — https://www.7-zip.org/
+  Official unmodified 7-Zip 26.06 Linux binaries are used as a separate process.
+  Licenses: GNU LGPL 2.1-or-later, applicable BSD notices and the unRAR restriction.
+  The unRAR code must not be used to recreate the proprietary RAR compression algorithm.
+  Feylore does not use UnRAR sources to create its stored RAR test fixtures.
+  The application image contains License.txt, copying.txt, unRarLicense.txt and
+  matching source at /usr/share/feylore/7zip/7zip-source.tar.xz.
+  Upstream notices: https://www.7-zip.org/license.txt
+  Corresponding upstream source: https://github.com/ip7z/7zip/releases/tag/26.06
+  scripts/install-archive-reader.mjs pins the binaries and source by SHA-256.
+
 Solar Icons Set
   By 480 Design — https://www.figma.com/community/file/1166831539721848736
   Licensed under Creative Commons Attribution 4.0 International (CC BY 4.0)

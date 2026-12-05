@@ -38,3 +38,4 @@ tests/visual-baseline/
 seed_media/
 synthetic-workloads/
 benchmark-results/
+.cache/archive-reader/

@@ -39,6 +39,9 @@ First visit: `/setup` creates the initial Admin user when no users exist.
 | `INGEST_STABILITY_MS`               | No         | Minimum stable observation interval (default 2000ms)                 |
 | `INGEST_RECONCILE_MS`               | No         | Watched intake reconciliation interval (default 60000ms)             |
 | `INGEST_ARCHIVE_MAX_BYTES`          | No         | Maximum compressed EPUB size (default 512MiB)                        |
+| `ARCHIVE_READER_PATH`              | No         | Absolute official 7-Zip 26.06+ executable; Docker bundles `/usr/local/bin/7zz`, Windows defaults to Program Files/7-Zip/7z.exe |
+| `ARCHIVE_READER_MEMORY_MIB`        | No         | Per-decoder memory ceiling, 64–2048 MiB (default 512); Linux address-space limit, Windows process commit limit |
+| `ARCHIVE_READER_TIMEOUT_MS`        | No         | Per-command wall/CPU ceiling, 100–300000 ms (default 30000), plus bounded Windows launcher startup allowance |
 | `INGEST_ARCHIVE_MAX_EXPANDED_BYTES` | No         | Maximum total expanded EPUB bytes (default 1GiB)                     |
 | `INGEST_ARCHIVE_MAX_ENTRIES`        | No         | Maximum ZIP directory entries (default 10000)                        |
 | `INGEST_ARCHIVE_MAX_DEPTH`          | No         | Maximum entry path depth (default 16); nested archives are rejected  |
@@ -48,6 +51,10 @@ First visit: `/setup` creates the initial Admin user when no users exist.
 | `SMTP_*`                            | No         | Optional email for password reset                                    |
 
 Secrets are never logged. Production requires strong `SESSION_SECRET`.
+
+RAR/7Z and CBR/CB7 require the official current decoder plus process-limit support: Linux `prlimit` (util-linux), or built-in Windows PowerShell and Job Objects. Install official 7-Zip 26.06+ on native Windows, or run `node scripts/install-archive-reader.mjs .cache/archive-reader` on Linux and export `ARCHIVE_READER_PATH` to that absolute `7zz` path. Native Windows may point the variable at a portable official installation. Do not use old `7za`/p7zip packages lacking current RAR support. Missing/outdated readers or unavailable process limits produce explicit capability-unavailable outcomes and preserve inputs. Docker packages the pinned executable, notices and matching source; its build runs actual RAR/7Z integrity smoke checks. The resource launcher and fixtures under `resources/archive-reader` must accompany native server deployments.
+
+After `pnpm exec tsc -p tsconfig.server.json`, run `node scripts/check-archive-reader.mjs` to exercise the actual configured reader and process limits. This uses tiny deterministic fixtures, not remote media. Generated reader downloads/fixture tooling under `.cache/archive-reader/` stay outside version control. The normal application tests use the configured real reader and fail rather than skip if it is absent. Docker/CI setup uses the same pinned installer; reader setup does not introduce another runtime service.
 
 ## Database
 

@@ -499,7 +499,9 @@ export class IngestPipelineService {
       const implementation =
         stage === "extraction"
           ? values.validation?.format === "transport"
-            ? "feylore.transport.zip"
+            ? values.validation?.extension === "zip"
+              ? "feylore.transport.zip"
+              : "feylore.transport.7zip"
             : values.validation?.format === "companion"
               ? "feylore.companion.metadata"
               : values.validation?.module === "podcasts"
@@ -740,18 +742,20 @@ export class IngestPipelineService {
           if (candidate.role === "transport") {
             if (item.sourceKind === "derived")
               throw new ArchiveSafetyError("Nested transport forbidden");
-            if (candidate.id !== "zip")
-              throw new PublicationCapabilityUnavailableError(
-                `${candidate.id.toUpperCase()} transport reader unavailable`,
-              );
             return {
               format: "transport",
-              extension: "zip",
+              extension: candidate.id,
               module: targetModule,
               entries: await inspectArchive(
                 await source.resolve(item.sourcePath),
                 this.config,
-                { publicationMembers: true },
+                {
+                  publicationMembers: true,
+                  signal,
+                  ...(candidate.id === "zip"
+                    ? {}
+                    : { format: candidate.id as "rar" | "7z" }),
+                },
               ),
               ...observed,
             };
@@ -824,6 +828,7 @@ export class IngestPipelineService {
           full,
           item.originalFilename,
           this.config,
+          signal,
         );
         const entries = classified.entries ?? [];
         if (classified.format === "epub") {
@@ -879,14 +884,18 @@ export class IngestPipelineService {
           const results = await this.capabilities.execute(
             {
               module: String(values.validation!.module),
-              format: "zip",
+              format: String(values.validation!.extension),
               operation: "transport-entries",
-              primary: "feylore.transport.zip",
+              primary:
+                values.validation!.extension === "zip"
+                  ? "feylore.transport.zip"
+                  : "feylore.transport.7zip",
               before: [],
               after: [],
             },
             {
               file: await source.resolve(item.sourcePath),
+              format: values.validation!.extension,
               limits: {
                 INGEST_ARCHIVE_MAX_BYTES: this.config.INGEST_ARCHIVE_MAX_BYTES,
                 INGEST_ARCHIVE_MAX_ENTRIES:
@@ -935,7 +944,7 @@ export class IngestPipelineService {
             title: item.originalFilename,
             authors: [],
             subjects: [],
-            provenance: "transport.zip",
+            provenance: "transport." + values.validation!.extension,
             ...plan,
           };
         }
@@ -1042,6 +1051,18 @@ export class IngestPipelineService {
         if (values.validation!.format !== "epub") {
           const entries = values.validation!.entries as
             ArchiveEntry[] | undefined;
+          if (["cbr", "cb7"].includes(String(values.validation!.format))) {
+            const live = await inspectArchive(
+              await source.resolve(item.sourcePath),
+              this.config,
+              {
+                format: values.validation!.format === "cbr" ? "rar" : "7z",
+                signal,
+              },
+            );
+            if (checkpointKey(live) !== checkpointKey(entries))
+              throw new ArchiveSafetyError("Comic archive inspection changed");
+          }
           if (values.validation!.entries)
             await verifyArchiveEntries(
               await source.resolve(item.sourcePath),

@@ -9,3 +9,9 @@
 !src/**
 !drizzle
 !drizzle/**
+!scripts
+!scripts/install-archive-reader.mjs
+!scripts/check-archive-reader.mjs
+!resources
+!resources/archive-reader
+!resources/archive-reader/**

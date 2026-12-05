@@ -8,14 +8,15 @@ import {
 } from "./archive.js";
 
 export type PublicationFormat =
-  "epub" | "pdf" | "cbz" | "mobi" | "azw" | "azw3" | "fb2";
-export class PublicationCapabilityUnavailableError extends ArchiveSafetyError {}
+  "epub" | "pdf" | "cbz" | "cbr" | "cb7" | "mobi" | "azw" | "azw3" | "fb2";
+export { PublicationCapabilityUnavailableError } from "./archive-errors.js";
 
 /** Classification only: full rendering/conformance is a separate capability. */
 export async function inspectPublication(
   file: string,
   filename: string,
   config: AppConfig,
+  signal = new AbortController().signal,
 ): Promise<{
   format: PublicationFormat;
   module: "books" | "comics";
@@ -23,20 +24,28 @@ export async function inspectPublication(
   entries?: ArchiveEntry[];
 }> {
   const format = path.extname(filename).slice(1).toLowerCase();
-  if (format === "epub" || format === "cbz") {
-    const entries = await inspectArchive(file, config);
-    if (
-      format === "cbz" &&
-      !entries.some((e) => /\.(png|jpe?g|webp)$/i.test(e.name))
-    )
+  if (["epub", "cbz", "cbr", "cb7"].includes(format)) {
+    const comic = format !== "epub";
+    const entries = await inspectArchive(file, config, {
+      signal,
+      ...(format === "cbr"
+        ? { format: "rar" as const }
+        : format === "cb7"
+          ? { format: "7z" as const }
+          : {}),
+    });
+    if (comic && !entries.some((e) => /\.(png|jpe?g|webp)$/i.test(e.name)))
       throw new ArchiveSafetyError("Comic archive has no supported pages");
     return {
-      format,
-      module: format === "cbz" ? "comics" : "books",
-      mediaType:
-        format === "cbz"
-          ? "application/vnd.comicbook+zip"
-          : "application/epub+zip",
+      format: format as PublicationFormat,
+      module: comic ? "comics" : "books",
+      mediaType: comic
+        ? format === "cbr"
+          ? "application/vnd.comicbook-rar"
+          : format === "cb7"
+            ? "application/x-cb7"
+            : "application/vnd.comicbook+zip"
+        : "application/epub+zip",
       entries,
     };
   }

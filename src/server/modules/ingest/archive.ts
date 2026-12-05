@@ -10,16 +10,21 @@ import { normalizeRelativePath } from "../../security/paths.js";
 import { StorageAdapter } from "../storage/adapter.js";
 import { executionScope } from "../../db/execution-fence.js";
 import { ForbiddenError } from "../../../shared/errors.js";
+import { ArchiveSafetyError } from "./archive-errors.js";
+export { ArchiveSafetyError } from "./archive-errors.js";
+import { inspectNativeArchive, nativeArchiveChunks } from "./archive-reader.js";
 
 export interface ArchiveEntry {
+  // ZIP uses byte ranges/method below; native entries dispatch by reader.
   name: string;
   size: number;
   compressed: number;
   offset: number;
   crc: number;
   method: number;
+  reader?: "rar" | "7z";
+  readerVersion?: string;
 }
-export class ArchiveSafetyError extends Error {}
 export type ArchiveLimits = Pick<
   AppConfig,
   | "INGEST_ARCHIVE_MAX_BYTES"
@@ -32,13 +37,28 @@ const unsafe = (message: string): never => {
   throw new ArchiveSafetyError(message);
 };
 
-// Read only the bounded central directory before accepting any output path.
-// ZIP64, encryption, links and nested containers are deliberately unsupported.
+// Inspect bounded native entries or the ZIP central directory before output.
+// Built-in ZIP rejects ZIP64; encryption, links and recursive transport are rejected.
 export async function inspectArchive(
   file: string,
   config: ArchiveLimits,
-  options: { publicationMembers?: boolean } = {},
+  options: {
+    publicationMembers?: boolean;
+    format?: "rar" | "7z";
+    signal?: AbortSignal;
+  } = {},
 ): Promise<ArchiveEntry[]> {
+  if (options.format)
+    return validateNativeEntries(
+      await inspectNativeArchive(
+        file,
+        options.format,
+        config,
+        options.signal ?? new AbortController().signal,
+      ),
+      config,
+      options.publicationMembers,
+    );
   const handle = await fs.open(file, "r");
   try {
     const stat = await handle.stat();
@@ -138,8 +158,8 @@ export async function inspectArchive(
       if (kind && kind !== 0x8000 && kind !== 0x4000)
         unsafe("Unsafe archive link");
       if (
-        /\.(zip|epub|cbz|rar|7z|tar|gz|bz2|xz)$/i.test(name) &&
-        !(options.publicationMembers && /\.(epub|cbz)$/i.test(name))
+        /\.(zip|epub|cbz|cbr|cb7|rar|7z|tar|gz|bz2|xz)$/i.test(name) &&
+        !(options.publicationMembers && /\.(epub|cbz|cbr|cb7)$/i.test(name))
       )
         unsafe("Nested archives are not permitted");
       total += size;
@@ -190,7 +210,78 @@ export async function inspectArchive(
     await handle.close();
   }
 }
+function validateNativeEntries(
+  entries: ArchiveEntry[],
+  config: ArchiveLimits,
+  publicationMembers = false,
+) {
+  const names = new Set<string>(),
+    files = new Set<string>();
+  let expanded = 0;
+  for (const entry of entries) {
+    const name = entry.name,
+      canonical = name.replace(/\/$/, "");
+    if (
+      !name ||
+      name.startsWith("@") ||
+      /[\\:<>"|?*]/.test(name) ||
+      [...name].some((c) => c.charCodeAt(0) < 32 || c.charCodeAt(0) === 127) ||
+      /%(?:2e|2f|5c|00)/i.test(name) ||
+      name.startsWith("/") ||
+      canonical
+        .split("/")
+        .some(
+          (p) =>
+            !p ||
+            p === "." ||
+            p === ".." ||
+            /[. ]$/.test(p) ||
+            /^(con|prn|aux|nul|com[1-9]|lpt[1-9])(?:\.|$)/i.test(p),
+        ) ||
+      canonical.split("/").length > config.INGEST_ARCHIVE_MAX_DEPTH
+    )
+      unsafe("Unsafe archive path");
+    normalizeRelativePath(canonical);
+    const key = canonical.normalize("NFC").toLowerCase();
+    if (names.has(key)) unsafe("Aliased archive entries");
+    names.add(key);
+    if (!name.endsWith("/")) files.add(key);
+    if (
+      /\.(zip|rar|7z|tar|gz|bz2|xz|epub|cbz|cbr|cb7)$/i.test(canonical) &&
+      !(publicationMembers && /\.(epub|cbz|cbr|cb7)$/i.test(canonical))
+    )
+      unsafe("Nested archives are not permitted");
+    expanded += entry.size;
+    if (
+      !Number.isSafeInteger(expanded) ||
+      expanded > config.INGEST_ARCHIVE_MAX_EXPANDED_BYTES ||
+      entry.size > config.INGEST_TEMP_MAX_BYTES
+    )
+      unsafe("Archive expansion limit");
+  }
+  for (const name of names) {
+    const parts = name.split("/");
+    parts.pop();
+    while (parts.length) {
+      if (files.has(parts.join("/"))) unsafe("Conflicting archive hierarchy");
+      parts.pop();
+    }
+  }
+  return entries.filter((e) => !e.name.endsWith("/"));
+}
 async function* chunks(file: string, entry: ArchiveEntry, signal: AbortSignal) {
+  if (entry.reader) {
+    let size = 0,
+      crc = 0;
+    for await (const data of nativeArchiveChunks(file, entry, signal)) {
+      size += data.length;
+      crc = crc32(data, crc);
+      yield data;
+    }
+    if (size !== entry.size || crc !== entry.crc)
+      unsafe("Archive integrity failed");
+    return;
+  }
   if (!entry.compressed) {
     if (entry.size || entry.crc)
       unsafe("Missing compressed data or invalid CRC");
@@ -394,7 +485,8 @@ export class IngestArchiveService {
         ) ||
         e.crc > 0xffffffff ||
         ![0, 8].includes(e.method) ||
-        e.offset + e.compressed > sourceSize
+        (e.reader !== undefined && !["rar", "7z"].includes(e.reader)) ||
+        (!e.reader && e.offset + e.compressed > sourceSize)
       )
         unsafe("Invalid extraction member range");
     }
@@ -529,6 +621,13 @@ export class IngestArchiveService {
           ino: String(stat.ino),
           dev: String(stat.dev),
           birthtimeMs: stat.birthtimeMs,
+          archive: {
+            reader: entry.reader ?? "zip",
+            readerVersion: entry.readerVersion ?? "builtin",
+            entry: entry.name,
+            crc32: entry.crc,
+            verification: "pending",
+          },
         };
         await this.db.$client.query(
           "UPDATE ingestion_artifacts SET evidence=$2 WHERE id=$1",
@@ -545,7 +644,7 @@ export class IngestArchiveService {
         }
         await handle.sync();
         await this.db.$client.query(
-          "UPDATE ingestion_artifacts SET lifecycle='verified',checksum=$2,size=$3 WHERE id=$1",
+          "UPDATE ingestion_artifacts SET lifecycle='verified',checksum=$2,size=$3,evidence=jsonb_set(evidence,'{archive,verification}','\"size-crc32-sha256\"'::jsonb) WHERE id=$1",
           [id, hash.digest("hex"), entry.size],
         );
       } finally {

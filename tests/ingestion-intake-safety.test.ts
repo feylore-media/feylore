@@ -34,7 +34,7 @@ async function until(check: () => boolean | Promise<boolean>) {
   }
   throw new Error("Acceptance timed out");
 }
-async function worker(boundary = "") {
+async function worker(boundary = "", environment: Record<string, string> = {}) {
   const child = fork(
     fileURLToPath(new URL("./helpers/execution-worker.ts", import.meta.url)),
     [],
@@ -46,6 +46,7 @@ async function worker(boundary = "") {
         FEYLORE_EXECUTION_CHILD: "1",
         FEYLORE_TEST_INGEST_BUILTIN: "true",
         FEYLORE_TEST_BOUNDARY: boundary,
+        ...environment,
       },
     },
   );
@@ -596,7 +597,9 @@ it("extracts ComicInfo through its capability and serializes concurrent byte dup
 });
 
 it("rejects entity declarations in ComicInfo and records unavailable CBR inspection explicitly", async () => {
-  const child = await worker(),
+  const child = await worker("", {
+      ARCHIVE_READER_PATH: path.join(ctx.ingestRoot, "missing-reader.exe"),
+    }),
     zip = new JSZip();
   zip.file("page.png", "page");
   zip.file(

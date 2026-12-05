@@ -77,8 +77,9 @@ it("recognizes associated inputs without admitting independent media", () => {
 it("does not infer processing or rendering support from inventory membership", () => {
   expect(formatCapabilities("title.cb7", "comics")).toMatchObject({
     eligible: true,
-    managedIngestion: "unavailable",
-    validation: "unavailable",
+    managedIngestion: "implemented",
+    validation: "bounded-inspection",
+    playbackRendering: "separate-capability",
   });
   expect(formatCapabilities("title.mp3", "music")).toMatchObject({
     eligible: true,

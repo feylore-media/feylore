@@ -30,7 +30,7 @@ async function until(check: () => boolean | Promise<boolean>) {
   }
   throw new Error("Group acceptance timeout");
 }
-async function worker(boundary = "") {
+async function worker(boundary = "", environment: Record<string, string> = {}) {
   const child = fork(
     fileURLToPath(new URL("./helpers/execution-worker.ts", import.meta.url)),
     [],
@@ -42,6 +42,7 @@ async function worker(boundary = "") {
         FEYLORE_EXECUTION_CHILD: "1",
         FEYLORE_TEST_INGEST_BUILTIN: "true",
         FEYLORE_TEST_BOUNDARY: boundary,
+        ...environment,
       },
     },
   );
@@ -253,7 +254,9 @@ it.each(["traversal", "nested-transport"])(
 it.each(["rar", "7z"])(
   "records an explicit unavailable %s reader and retains the archive",
   async (extension) => {
-    await worker();
+    await worker("", {
+      ARCHIVE_READER_PATH: path.join(ctx.ingestRoot, "missing-reader.exe"),
+    });
     const full = path.join(ctx.ingestRoot, randomUUID() + "." + extension),
       bytes = Buffer.from("Unavailable reader fixture");
     await fs.writeFile(full, bytes);

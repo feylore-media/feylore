@@ -100,7 +100,9 @@ export function formatCapabilities(filename: string, module: FormatModule) {
   const publication =
     entry &&
     ["books", "comics", "ttrpg"].includes(module) &&
-    ["epub", "pdf", "cbz", "mobi", "azw", "azw3", "fb2"].includes(entry.id);
+    ["epub", "pdf", "cbz", "cbr", "cb7", "mobi", "azw", "azw3", "fb2"].includes(
+      entry.id,
+    );
   const audiobook =
     !!entry && ["audiobooks", "music", "podcasts"].includes(module);
   const video = !!entry && ["movies", "tv"].includes(module);
@@ -111,7 +113,9 @@ export function formatCapabilities(filename: string, module: FormatModule) {
     validation:
       publication || audiobook || video ? "bounded-inspection" : "unavailable",
     metadataExtraction:
-      (entry && ["epub", "cbz", "fb2"].includes(entry.id)) || audiobook || video
+      (entry && ["epub", "cbz", "cbr", "cb7", "fb2"].includes(entry.id)) ||
+      audiobook ||
+      video
         ? "embedded"
         : publication
           ? "filename-fallback"

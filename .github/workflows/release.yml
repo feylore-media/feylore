@@ -101,6 +101,10 @@ jobs:
           node-version: 26
           cache: pnpm
       - run: pnpm install --frozen-lockfile
+      - name: Install pinned archive reader and license/source bundle
+        run: |
+          node scripts/install-archive-reader.mjs .cache/archive-reader
+          echo "ARCHIVE_READER_PATH=$GITHUB_WORKSPACE/.cache/archive-reader/7zz" >> "$GITHUB_ENV"
       - run: pnpm typecheck
       - run: pnpm lint
       - run: pnpm format:check

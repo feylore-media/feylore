@@ -13,6 +13,12 @@ FROM base AS production-dependencies
 COPY package.json pnpm-lock.yaml pnpm-workspace.yaml ./
 RUN pnpm install --prod --frozen-lockfile
 
+FROM base AS archive-reader
+RUN apt-get update && apt-get install -y --no-install-recommends xz-utils \
+    && rm -rf /var/lib/apt/lists/*
+COPY scripts/install-archive-reader.mjs ./scripts/install-archive-reader.mjs
+RUN node scripts/install-archive-reader.mjs /opt/archive-reader
+
 FROM node:26-bookworm-slim AS runtime
 ARG VERSION=development
 ARG REVISION=unknown
@@ -27,7 +33,7 @@ ENV NODE_ENV=production STORAGE_ROOT=/data/storage INGEST_ROOT=/ingest \
     LIBRARY_BOOKS_ROOT=/libraries/books LIBRARY_AUDIOBOOKS_ROOT=/libraries/audiobooks LIBRARY_MUSIC_ROOT=/libraries/music \
     FEYLORE_VERSION=$VERSION FEYLORE_COMMIT=$REVISION FEYLORE_BUILD_DATE=$BUILD_DATE FEYLORE_CHANNEL=$CHANNEL FEYLORE_INSTALLATION_TYPE=docker
 WORKDIR /app
-RUN apt-get update && apt-get install -y --no-install-recommends ffmpeg tini ca-certificates \
+RUN apt-get update && apt-get install -y --no-install-recommends ffmpeg tini ca-certificates util-linux \
     && rm -rf /var/lib/apt/lists/* \
     && mkdir -p /data/storage /ingest /libraries/books /libraries/audiobooks /libraries/podcasts /libraries/music /libraries/movies /libraries/tv /libraries/ttrpg \
     && chown -R node:node /data /ingest /libraries
@@ -35,6 +41,11 @@ COPY --from=production-dependencies /app/node_modules ./node_modules
 COPY --from=build /app/dist ./dist
 COPY package.json ./package.json
 COPY drizzle ./drizzle
+COPY resources/archive-reader ./resources/archive-reader
+COPY --from=archive-reader /opt/archive-reader/7zz /usr/local/bin/7zz
+COPY --from=archive-reader /opt/archive-reader /usr/share/feylore/7zip
+COPY scripts/check-archive-reader.mjs ./scripts/check-archive-reader.mjs
+RUN node scripts/check-archive-reader.mjs
 USER node
 EXPOSE 3000
 HEALTHCHECK --interval=30s --timeout=5s --start-period=150s --retries=3 CMD node -e "Promise.all([3000,3001].map(p=>fetch('http://127.0.0.1:'+p+'/health/ready'))).then(r=>process.exit(r.every(x=>x.ok)?0:1)).catch(()=>process.exit(1))"
