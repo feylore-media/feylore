@@ -76,3 +76,26 @@ export const playbackSettingsUpdateSchema = z.object({
 export type PlaybackSettingsUpdate = z.infer<
   typeof playbackSettingsUpdateSchema
 >;
+
+export const mediaAvailabilitySchema = z.enum([
+  "accessible-digital",
+  "accessible-digital-and-physical",
+  "physical-only",
+  "all",
+]);
+
+export type MediaAvailability = z.infer<typeof mediaAvailabilitySchema>;
+
+export const librarySettingsSchema = z.object({
+  physicalMediaManagementEnabled: z.boolean(),
+  defaultMediaAvailability: mediaAvailabilitySchema,
+});
+
+export type LibrarySettings = z.infer<typeof librarySettingsSchema>;
+
+export const librarySettingsUpdateSchema = z.object({
+  physicalMediaManagementEnabled: z.boolean().optional(),
+  defaultMediaAvailability: mediaAvailabilitySchema.optional(),
+});
+
+export type LibrarySettingsUpdate = z.infer<typeof librarySettingsUpdateSchema>;

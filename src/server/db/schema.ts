@@ -2330,6 +2330,10 @@ export const physicalCopyLoans = pgTable(
     index("physical_copy_loans_active_idx").on(t.copyId).where(
       isNull(t.returnedAt),
     ),
+    // Partial unique index: only one active (unreturned) loan per copy
+    uniqueIndex("physical_copy_loans_active_loan_unique_idx")
+      .on(t.copyId)
+      .where(isNull(t.returnedAt)),
     index("physical_copy_loans_borrower_idx").on(t.borrowerUserId),
   ],
 );

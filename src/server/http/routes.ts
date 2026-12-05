@@ -116,6 +116,7 @@ import {
   playbackSettingsUpdateSchema,
   appearanceSettingsUpdateSchema,
   privacySettingsUpdateSchema,
+  librarySettingsUpdateSchema,
 } from "../../shared/settings.js";
 import { metadataSettingsUpdateSchema } from "../../shared/metadata-edition-preference.js";
 import {
@@ -642,6 +643,19 @@ export async function registerRoutes(app: FastifyInstance, ctx: AppContext) {
     return { data: settings };
   });
 
+  app.get("/api/v1/settings/library", async (request) => {
+    const user = requireAuth(request);
+    const settings = await ctx.settings.getLibrarySettings(user.id);
+    return { data: settings };
+  });
+
+  app.patch("/api/v1/settings/library", async (request) => {
+    const user = requireAuth(request);
+    const body = librarySettingsUpdateSchema.parse(request.body);
+    const settings = await ctx.settings.updateLibrarySettings(user.id, body);
+    return { data: settings };
+  });
+
   app.get("/api/v1/admin/system/modules", async (request) => {
     const user = requireAuth(request);
     ctx.authz.require(user, PERMISSIONS.SYSTEM_SETTINGS_READ);
@@ -960,30 +974,33 @@ export async function registerRoutes(app: FastifyInstance, ctx: AppContext) {
   });
 
   // Physical copy loans: Lending and return
-  app.post("/api/v1/books/physical-copies/:copyId/lend", async (request, reply) => {
-    const user = requireAuth(request);
-    ctx.authz.require(user, PERMISSIONS.MEDIA_PHYSICAL_MANAGE);
-    const { copyId } = request.params as { copyId: string };
-    const copy = await ctx.physicalHoldings.getCopy(copyId);
-    if (!copy) throw new NotFoundError("Physical copy not found");
-    const holding = await ctx.db.query.physicalHoldings.findFirst({
-      where: eq(schema.physicalHoldings.id, copy.holdingId),
-    });
-    if (!holding || holding.userId !== user.id) {
-      throw new NotFoundError("Physical copy not found");
-    }
-    const body = z
-      .object({
-        borrowerName: z.string().min(1),
-        borrowerUserId: z.string().uuid().optional().nullable(),
-        expectedReturnAt: z.string().datetime().optional().nullable(),
-        notes: z.string().optional().nullable(),
-      })
-      .parse(request.body ?? {});
-    const loan = await ctx.physicalHoldings.lendCopy(copyId, body);
-    reply.status(201);
-    return { data: loan };
-  });
+  app.post(
+    "/api/v1/books/physical-copies/:copyId/lend",
+    async (request, reply) => {
+      const user = requireAuth(request);
+      ctx.authz.require(user, PERMISSIONS.MEDIA_PHYSICAL_MANAGE);
+      const { copyId } = request.params as { copyId: string };
+      const copy = await ctx.physicalHoldings.getCopy(copyId);
+      if (!copy) throw new NotFoundError("Physical copy not found");
+      const holding = await ctx.db.query.physicalHoldings.findFirst({
+        where: eq(schema.physicalHoldings.id, copy.holdingId),
+      });
+      if (!holding || holding.userId !== user.id) {
+        throw new NotFoundError("Physical copy not found");
+      }
+      const body = z
+        .object({
+          borrowerName: z.string().min(1),
+          borrowerUserId: z.string().uuid().optional().nullable(),
+          expectedReturnAt: z.string().datetime().optional().nullable(),
+          notes: z.string().optional().nullable(),
+        })
+        .parse(request.body ?? {});
+      const loan = await ctx.physicalHoldings.lendCopy(copyId, body);
+      reply.status(201);
+      return { data: loan };
+    },
+  );
 
   app.post("/api/v1/books/physical-copies/:copyId/return", async (request) => {
     const user = requireAuth(request);
