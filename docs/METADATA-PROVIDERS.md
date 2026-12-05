@@ -22,6 +22,7 @@ reference implementations; their fixture tests are in `tests/providers/`.
 | `artwork`, `ratings`, `localDataset` | Optional independent operations using the same candidate contract; absence means unavailable, not an empty implementation |
 | `context.signal` | Cancellation; shared outbound requests inherit it through the invocation scope |
 | `infrastructure`, `requirements` | Recommended cache/execution defaults and mandatory minimum request interval / maximum concurrency; shared PostgreSQL controls enforce them per upstream |
+| `datasets` | Optional provider-owned dataset descriptors, release discovery, bounded record parsing and indexed local lookup; shared service owns activation and tasks |
 | `cacheKey(context)`, `cacheScope` | Optional provider-owned normalized lookup plan; default shared scope, or explicit `user` scope for private account evidence |
 
 Candidates contain `externalId` and a JSON `payload` with canonical field names
@@ -105,8 +106,9 @@ No live upstream compatibility or API availability is asserted by mocked tests.
 Audible, MusicBrainz and Open Library distinguish a valid 404/no-match from a
 request failure. Malformed Hardcover/Wikidata responses fail validation. Optional
 Open Library details may omit a missing 404 record; transport failures propagate.
-Hardcover/Open Library retain bounded selected-candidate searches. Datasets,
-deferred enrichment and richer administration/presentation remain separate work.
+Hardcover/Open Library retain bounded selected-candidate searches. Local Open Library/MusicBrainz dataset lookup now uses the same registered
+provider identities; see [dataset setup](METADATA-DATASETS.md). Deferred
+enrichment and richer administration/presentation remain separate work.
 
 ## Edition safety and protected writes
 
@@ -178,7 +180,8 @@ Cache quotas measure serialized candidate bytes, not physical PostgreSQL disk;
 large quota reductions may require multiple bounded cleanup cycles. A crash after
 an upstream response but before cache commit may repeat that request after lease
 expiry. There is no deferred retry scheduler, automatic remote intake profile,
-dataset transport or new administration UI in this implementation. Interactive
+new administration UI in this implementation. Local dataset lifecycle and initial
+provider adapters are documented in [dataset setup](METADATA-DATASETS.md). Interactive
 priority does not reserve idle capacity or guarantee bulk fairness under an
 unending interactive workload. Provider policy changes take effect at the next
 HTTP admission; ongoing calls are not retroactively cancelled.

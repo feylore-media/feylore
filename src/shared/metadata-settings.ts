@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { retrievalPolicySchema } from "./metadata-datasets.js";
 import { CANONICAL_FIELD_IDS } from "./metadata-fields.js";
 import { MEDIA_MODULE_IDS, type MediaModuleId } from "./media-modules.js";
 import { metadataProviderPolicyPatchSchema } from "./metadata-provider-policy.js";
@@ -79,6 +80,7 @@ export const updateMatchingRulesSchema =
   metadataMatchingRuleFieldsSchema.partial();
 
 export const providerConfigPatchSchema = z.object({
+  retrievalPolicy: retrievalPolicySchema.optional(),
   infrastructure: metadataProviderPolicyPatchSchema.optional(),
   enabled: z.boolean().optional(),
   config: z.record(z.string(), z.unknown()).optional(),

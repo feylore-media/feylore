@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { openLibraryDataset } from "./dataset.js";
 import {
   resolveEditionFormatPreference,
   type EditionFormatPreference,
@@ -38,6 +39,7 @@ function selectionOptionsFromContext(
 }
 
 export const openLibraryProvider: MetadataProvider = {
+  datasets: [openLibraryDataset],
   plugin: {
     version: "1.0.0",
     upstreamId: "open-library",

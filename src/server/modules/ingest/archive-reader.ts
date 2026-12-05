@@ -42,9 +42,15 @@ export async function* readerOutput(
   args: string[],
   signal: AbortSignal,
   max: number,
+  executionLimits?: { timeoutMs: number },
 ) {
   signal.throwIfAborted();
-  const { executable, memory, timeout } = settings();
+  const { executable, memory, timeout: defaultTimeout } = settings();
+  const timeout = executionLimits?.timeoutMs ?? defaultTimeout;
+  if (!Number.isSafeInteger(timeout) || timeout < 100 || timeout > 86_400_000)
+    throw new PublicationCapabilityUnavailableError(
+      "Invalid reader execution limit",
+    );
   const command =
     process.platform === "win32"
       ? path.join(

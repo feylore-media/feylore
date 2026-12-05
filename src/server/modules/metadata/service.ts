@@ -23,6 +23,14 @@ import type {
 } from "../../../shared/metadata-settings.js";
 
 export class MetadataService {
+  async permitsRemoteArtwork(sourceKey: string | undefined) {
+    if (!sourceKey || !this.registry.get(sourceKey)) return false;
+    return (
+      !this.registry.datasets ||
+      (await this.registry.datasets.retrievalPolicy(sourceKey)) ===
+        "local-cache-remote"
+    );
+  }
   async getEditionIdentifiers(manifestationId: string) {
     const row = await this.db.query.creativeWorkManifestations.findFirst({
       where: eq(schema.creativeWorkManifestations.id, manifestationId),

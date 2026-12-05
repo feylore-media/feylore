@@ -280,7 +280,7 @@ EPUB matching uses [owner-scoped identity evidence](../src/server/modules/ingest
 - [x] **ING-10.05** Abstain on no result or unavailable provider
 - [x] **ING-10.06** Accept valid single-source result
 - [x] **ING-10.07** Resolve ties using existing metadata then provider priority
-- [ ] **ING-10.08** Deduplicate upstream source votes across cache, dump and API
+- [x] **ING-10.08** Deduplicate upstream source votes across cache, dump and API
 - [x] **ING-10.09** Keep edition-compatible candidates together
 - [x] **ING-10.10** Treat explicit user edits as authoritative source
 - [x] **ING-10.11** Protect individual fields and allow explicit unlock
@@ -295,7 +295,7 @@ EPUB matching uses [owner-scoped identity evidence](../src/server/modules/ingest
 
 **Provider pluginization evidence:** [Contract and authoring guide](METADATA-PROVIDERS.md), [registry](../src/server/modules/metadata/registry.ts), [shared service](../src/server/modules/metadata/service.ts), [merge](../src/server/modules/metadata/merge.ts). Hardcover/Open Library own configuration, response validation and mapping; existing functional providers declare the same plugin identity/version/upstream contract. Application context shares the ingestion capability registry. Unit fixtures exercise independent providers, an additional registered provider, optional operation availability, cancellation, malformed responses, 7/12 consensus, weighted minority, upstream mirrors, priorities, union, missing fields and edition-identifier conflicts. PostgreSQL refresh tests verify retained original evidence, vocabulary/language normalization, canonical writes and intentional JSON-null clears; canonical writes reject stale protection snapshots. Worker ingestion persists shared embedded reconciliation in stage outcomes, and bounded authorized bulk Book refresh uses ordinary metadata jobs. Commands/results and remaining limits are recorded in the provider guide.
 
-**Current safeguards:** ING-10.09 validates compatible ISBN/ASIN cohorts, distinguishes Work and edition fields and excludes conflicting/unknown edition evidence. ING-10.19 uses a subject-scoped transaction for protection, canonical writes and provenance; PostgreSQL tests exercise both race orders, intentional null clears and rollback. ING-10.08 deduplicates registered upstreams and cached candidates; actual dataset transports remain open. ING-10.13 retains unknown-term suggestions. Alias-only maintenance, module completeness, file writeback, remote intake profiles and datasets remain separate work. See [provider infrastructure evidence](METADATA-PROVIDERS.md#shared-infrastructure-validation).
+**Current safeguards:** ING-10.09 validates compatible ISBN/ASIN cohorts, distinguishes Work and edition fields and excludes conflicting/unknown edition evidence. ING-10.19 uses a subject-scoped transaction for protection, canonical writes and provenance; PostgreSQL tests exercise both race orders, intentional null clears and rollback. ING-10.08 deduplicates registered upstreams across implemented local dataset, cached and API candidates; local retrieval returns one ordinary provider contribution. ING-10.13 retains unknown-term suggestions. Alias-only maintenance, module completeness, file writeback, remote intake profiles and datasets remain separate work. See [provider infrastructure evidence](METADATA-PROVIDERS.md#shared-infrastructure-validation).
 
 **Acceptance:** 7 of 12 votes wins in consensus; weighted mode uses configured weights; en/eng/English converge; user edits survive concurrent enrichment.
 
@@ -324,23 +324,27 @@ EPUB matching uses [owner-scoped identity evidence](../src/server/modules/ingest
 
 ## ING-12 — Local datasets and mirrors
 
-- [ ] **ING-12.01** Define provider dataset manifest and adapter contract
-- [ ] **ING-12.02** Implement Open Library and MusicBrainz initial adapters after format/license review
+- [x] **ING-12.01** Define provider dataset manifest and adapter contract
+- [x] **ING-12.02** Implement Open Library and MusicBrainz initial adapters after format/license review
 - [ ] **ING-12.03** Offer UI download of latest official release
-- [ ] **ING-12.04** Support registered and administrator-defined mirrors
-- [ ] **ING-12.05** Support local archive import and designated dataset storage
-- [ ] **ING-12.06** Validate URLs, redirects and network access; protect against SSRF
-- [ ] **ING-12.07** Check disk space and supported format
+- [x] **ING-12.04** Support registered and administrator-defined mirrors
+- [x] **ING-12.05** Support local archive import and designated dataset storage
+- [x] **ING-12.06** Validate URLs, redirects and network access; protect against SSRF
+- [x] **ING-12.07** Check disk space and supported format
 - [ ] **ING-12.08** Support resumable downloads and published checksums where available
-- [ ] **ING-12.09** Extract safely and index through background jobs
-- [ ] **ING-12.10** Isolate lookup datasets from canonical library tables
+- [x] **ING-12.09** Extract safely and index through background jobs
+- [x] **ING-12.10** Isolate lookup datasets from canonical library tables
 - [ ] **ING-12.11** Benchmark storage/index approach before selecting implementation
-- [ ] **ING-12.12** Stage updates separately and atomically activate validated version
-- [ ] **ING-12.13** Retain previous working dataset on failure
+- [x] **ING-12.12** Stage updates separately and atomically activate validated version
+- [x] **ING-12.13** Retain previous working dataset on failure
 - [ ] **ING-12.14** Support manual, notify and automatic update modes
-- [ ] **ING-12.15** Support archive retention and dataset removal
-- [ ] **ING-12.16** Expose progress, version, size and errors
-- [ ] **ING-12.17** Use same provider identity for local/cache/remote votes
+- [x] **ING-12.15** Support archive retention and dataset removal
+- [x] **ING-12.16** Expose progress, version, size and errors
+- [x] **ING-12.17** Use same provider identity for local/cache/remote votes
+
+**Implementation evidence (2026-12-05):** [Dataset setup and limits](METADATA-DATASETS.md), [shared lifecycle](../src/server/modules/metadata/datasets.ts), provider-owned [Open Library](../src/providers/open-library/dataset.ts) and [MusicBrainz](../src/providers/musicbrainz/dataset.ts) adapters, migrations 0080/0081 and `metadata.dataset.*` tasks. Isolated PostgreSQL fixtures exercise actual gzip/tar.xz reads, local candidate provenance persisted through refresh, offline/cache/API policies, failed-update preservation, replacement, cancellation/checkpoint replay, source retention, mirrors/checksums, quotas, authorization, cleanup and a killed/restarted pg-boss worker. Local misses abstain; dataset activation never enqueues a library refresh.
+
+**Remaining acceptance:** ING-12.03 is UI work; backend latest-release download is implemented. ING-12.08 verifies published checksums and recovers indexing checkpoints, but interrupted downloads restart from byte zero; HTTP Range continuation remains open. ING-12.11 full-catalog sizing and import benchmarks were not run. ING-12.14 has manual checks/imports only; notify/automatic policies and schedules remain open. Imports support only the documented current OL records and MB core release/recording JSON subset. Linux Docker/multi-architecture execution is not claimed by native Windows fixture validation.
 
 **Acceptance:** Failed dataset update leaves old version usable; local ingestion requires no API calls.
 

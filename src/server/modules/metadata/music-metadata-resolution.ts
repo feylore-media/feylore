@@ -164,7 +164,7 @@ export async function runMusicMetadataResolution(
   const overrides = await metadata.getOverrides("album", albumId);
   const overriddenFields = new Set(overrides.map((o) => o.field));
 
-  const { values } = await metadata.reconcileFields(
+  const { values, provenance } = await metadata.reconcileFields(
     {
       fieldPolicies,
       sourcePayloads,
@@ -206,7 +206,7 @@ export async function runMusicMetadataResolution(
 
   try {
     const coverUrl = extractRemoteCoverUrl(values.cover);
-    if (coverUrl) {
+    if (coverUrl && (await metadata.permitsRemoteArtwork(provenance.cover))) {
       const coverId = await coverPipeline.fetchAndStoreAlbumCoverFromUrl({
         albumId,
         representationId,

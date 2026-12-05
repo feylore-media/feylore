@@ -1,0 +1,1 @@
+CREATE INDEX metadata_dataset_keys_entity ON metadata_dataset_keys(version_id,entity_id);

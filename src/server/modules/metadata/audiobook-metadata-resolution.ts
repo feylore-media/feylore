@@ -179,7 +179,7 @@ export async function runAudiobookMetadataResolution(
   const overrides = await metadata.getOverrides("audiobook", audiobookId);
   const overriddenFields = new Set(overrides.map((o) => o.field));
 
-  const { values } = await metadata.reconcileFields(
+  const { values, provenance } = await metadata.reconcileFields(
     {
       subjectIdentifiers: {
         asin: typeof hints.asin === "string" ? hints.asin : undefined,
@@ -221,7 +221,7 @@ export async function runAudiobookMetadataResolution(
 
   try {
     const coverUrl = extractRemoteCoverUrl(values.cover);
-    if (coverUrl) {
+    if (coverUrl && (await metadata.permitsRemoteArtwork(provenance.cover))) {
       const coverId = await coverPipeline.fetchAndStoreAudiobookCoverFromUrl({
         audiobookId,
         representationId,

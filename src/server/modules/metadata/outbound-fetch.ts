@@ -15,7 +15,7 @@ const DEFAULT_BUFFER_MAX_REDIRECTS = 5;
 
 export interface OutboundFetchOptions {
   signal?: AbortSignal;
-  method?: "GET" | "POST";
+  method?: "GET" | "POST" | "HEAD";
   headers?: Record<string, string>;
   body?: string;
   timeoutMs?: number;
@@ -238,6 +238,44 @@ export async function outboundFetchJson<T>(
     throw new OutboundFetchError(`HTTP ${status}`, "http", status);
   }
   return JSON.parse(body) as T;
+}
+
+/** Long dataset transfers retain the same URL, cancellation and size checks. */
+export async function outboundFetchStream<T>(
+  url: string,
+  options: OutboundFetchOptions,
+  consume: (chunks: AsyncIterable<Uint8Array>, headers: Headers) => Promise<T>,
+): Promise<T> {
+  const admitted = await outboundFetchResponse(url, options);
+  const reader = admitted.response.body?.getReader();
+  try {
+    if (!admitted.response.ok)
+      throw new OutboundFetchError(
+        `HTTP ${admitted.response.status}`,
+        "http",
+        admitted.response.status,
+      );
+    async function* chunks() {
+      let total = 0;
+      if (reader)
+        for (;;) {
+          admitted.signal.throwIfAborted();
+          const { done, value } = await reader.read();
+          if (done) break;
+          total += value.byteLength;
+          if (total > (options.maxBytes ?? DEFAULT_MAX_BYTES))
+            throw new OutboundFetchError("Response too large", "size");
+          yield value;
+        }
+      admitted.signal.throwIfAborted();
+      await admitted.verify();
+    }
+    return await consume(chunks(), admitted.response.headers);
+  } finally {
+    await reader?.cancel().catch(() => {});
+    reader?.releaseLock();
+    await admitted.release();
+  }
 }
 
 export async function outboundFetchBuffer(

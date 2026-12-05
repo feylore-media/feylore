@@ -18,6 +18,8 @@ import { FileService, FileReferenceRegistry } from "./modules/files/service.js";
 import { MetadataProviderRegistry } from "./modules/metadata/registry.js";
 import { MetadataService } from "./modules/metadata/service.js";
 import { MetadataProviderInfrastructure } from "./modules/metadata/provider-infrastructure.js";
+import { MetadataDatasetService } from "./modules/metadata/datasets.js";
+import path from "node:path";
 import { MetadataPolicyService } from "./modules/metadata/policy.js";
 import { MetadataProvenanceService } from "./modules/metadata/provenance.js";
 import { MetadataCanonicalService } from "./modules/metadata/canonical.js";
@@ -241,6 +243,11 @@ export function createContext(config: AppConfig, db: Database): AppContext {
     new MetadataProviderInfrastructure(db, encryptionSecret),
   );
   bootstrapMetadataProviders(metadataRegistry);
+  metadataRegistry.datasets = new MetadataDatasetService(
+    db,
+    metadataRegistry,
+    path.join(config.STORAGE_ROOT, ".metadata-datasets"),
+  );
   const metadata = new MetadataService(db, metadataRegistry, encryptionSecret);
   const metadataPolicy = new MetadataPolicyService(db, metadataRegistry);
   const customFields = new CustomFieldService(db);

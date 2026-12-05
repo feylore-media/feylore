@@ -65,6 +65,12 @@ export function builtInTasks() {
   const id = z.string().uuid();
   const workId = z.string().length(6);
   const inputs: Record<string, z.ZodRawShape> = {
+    [JOB_TYPES.METADATA_DATASET_IMPORT]: { versionId: id },
+    [JOB_TYPES.METADATA_DATASET_CHECK]: {
+      providerKey: z.string().max(100),
+      datasetKey: z.string().max(100),
+    },
+    [JOB_TYPES.METADATA_DATASET_REMOVE]: { versionId: id },
     [JOB_TYPES.METADATA_CACHE_CLEANUP]: {},
     [JOB_TYPES.LIBRARY_SCAN]: { storageLocationId: id },
     [JOB_TYPES.LIBRARY_ASSOCIATE]: {
@@ -120,14 +126,17 @@ export function builtInTasks() {
       JOB_TYPES.INGEST_PROCESS,
       JOB_TYPES.INGEST_CLEANUP,
       JOB_TYPES.STATS_BACKFILL,
+      JOB_TYPES.METADATA_DATASET_IMPORT,
+      JOB_TYPES.METADATA_DATASET_REMOVE,
     ] as string[];
     registry.register({
       key,
       version: 1,
       queue: key,
       input: z.object({ userId: id.optional(), ...shape }),
-      manualPermission:
-        key === JOB_TYPES.INGEST_PROCESS || key === JOB_TYPES.INGEST_CLEANUP
+      manualPermission: key.startsWith("metadata.dataset.")
+        ? PERMISSIONS.METADATA_PROVIDERS_WRITE
+        : key === JOB_TYPES.INGEST_PROCESS || key === JOB_TYPES.INGEST_CLEANUP
           ? undefined
           : PERMISSIONS.JOBS_ENQUEUE,
       resource: bulk.includes(key) ? "library" : "general",
@@ -137,7 +146,8 @@ export function builtInTasks() {
       maxAttempts:
         key === JOB_TYPES.SEARCH_INDEX ||
         key === JOB_TYPES.INGEST_PROCESS ||
-        key === JOB_TYPES.INGEST_CLEANUP
+        key === JOB_TYPES.INGEST_CLEANUP ||
+        key === JOB_TYPES.METADATA_DATASET_IMPORT
           ? 3
           : 1,
     });

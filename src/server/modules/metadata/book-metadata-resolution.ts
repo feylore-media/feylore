@@ -331,7 +331,11 @@ export async function runBookMetadataResolution(
         log.push("cover");
       } else {
         const coverUrl = extractRemoteCoverUrl(values.cover);
-        if (coverUrl && jobs) {
+        if (
+          coverUrl &&
+          jobs &&
+          (await metadata.permitsRemoteArtwork(provenance.cover))
+        ) {
           await jobs.enqueue("artwork.fetch", {
             bookId,
             representationId,

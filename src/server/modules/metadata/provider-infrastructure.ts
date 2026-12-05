@@ -24,7 +24,8 @@ export class ProviderUnavailableError extends Error {
       | "backoff"
       | "coalescing"
       | "ownership"
-      | "capacity",
+      | "capacity"
+      | "policy",
     readonly retryAt?: Date,
   ) {
     super(`Metadata provider unavailable: ${reason}`);
@@ -336,6 +337,8 @@ export class MetadataProviderInfrastructure {
           await client.query("COMMIT");
           return row.candidate.result as MetadataProviderResult | null;
         }
+        if (context.retrievalPolicy === "local-cache")
+          throw new ProviderUnavailableError("policy");
         if (row?.retry_at > row?.now)
           throw new ProviderUnavailableError("backoff", row.retry_at);
         if (!row || row.state !== "pending" || row.lease_until <= row.now) {

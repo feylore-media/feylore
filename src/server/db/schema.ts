@@ -18,6 +18,7 @@ import {
   date,
   doublePrecision,
   uniqueIndex,
+  unique,
   index,
   pgEnum,
   primaryKey,
@@ -26,6 +27,116 @@ import {
   type PgTableExtraConfigValue,
   foreignKey,
 } from "drizzle-orm/pg-core";
+
+export const metadataDatasets = pgTable(
+  "metadata_datasets",
+  {
+    id: text("id").primaryKey(),
+    providerKey: text("provider_key").notNull(),
+    datasetKey: text("dataset_key").notNull(),
+    configuration: jsonb("configuration").notNull().default({}),
+    activeVersion: uuid("active_version"),
+    available: jsonb("available"),
+    checkedAt: timestamp("checked_at", { withTimezone: true }),
+  },
+  (t): PgTableExtraConfigValue[] => [
+    unique("metadata_datasets_provider_key_dataset_key_key").on(
+      t.providerKey,
+      t.datasetKey,
+    ),
+    foreignKey({
+      name: "metadata_datasets_active_version_fk",
+      columns: [t.activeVersion],
+      foreignColumns: [metadataDatasetVersions.id as AnyPgColumn],
+    }),
+  ],
+);
+export const metadataDatasetVersions = pgTable(
+  "metadata_dataset_versions",
+  {
+    id: uuid("id").primaryKey(),
+    datasetId: text("dataset_id").notNull(),
+    version: text("version").notNull(),
+    implementationVersion: text("implementation_version").notNull(),
+    status: text("status").notNull().default("queued"),
+    source: jsonb("source").notNull(),
+    claimToken: uuid("claim_token"),
+    artifact: text("artifact"),
+    bytes: bigint("bytes", { mode: "number" }).notNull().default(0),
+    records: bigint("records", { mode: "number" }).notNull().default(0),
+    indexBytes: bigint("index_bytes", { mode: "number" }).notNull().default(0),
+    checkpoint: bigint("checkpoint", { mode: "number" }).notNull().default(0),
+    verification: jsonb("verification"),
+    error: text("error"),
+    createdAt: timestamp("created_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+    updatedAt: timestamp("updated_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+  },
+  (t) => [
+    foreignKey({
+      name: "metadata_dataset_versions_dataset_id_fkey",
+      columns: [t.datasetId],
+      foreignColumns: [metadataDatasets.id],
+    }),
+    uniqueIndex("metadata_dataset_versions_active")
+      .on(t.datasetId)
+      .where(sql`${t.status}='active'`),
+    uniqueIndex("metadata_dataset_versions_pending")
+      .on(t.datasetId)
+      .where(sql`${t.status} IN ('queued','downloading','indexing')`),
+    index("metadata_dataset_versions_status").on(t.status, t.updatedAt),
+    check(
+      "metadata_dataset_versions_status_check",
+      sql`${t.status} IN ('queued','downloading','indexing','active','superseded','failed','cancelled','removed')`,
+    ),
+  ],
+);
+export const metadataDatasetRecords = pgTable(
+  "metadata_dataset_records",
+  {
+    versionId: uuid("version_id").notNull(),
+    entityId: text("entity_id").notNull(),
+    kind: text("kind").notNull(),
+    document: jsonb("document").notNull(),
+  },
+  (t) => [
+    primaryKey({
+      name: "metadata_dataset_records_pkey",
+      columns: [t.versionId, t.entityId],
+    }),
+    foreignKey({
+      name: "metadata_dataset_records_version_id_fkey",
+      columns: [t.versionId],
+      foreignColumns: [metadataDatasetVersions.id],
+    }).onDelete("cascade"),
+  ],
+);
+export const metadataDatasetKeys = pgTable(
+  "metadata_dataset_keys",
+  {
+    versionId: uuid("version_id").notNull(),
+    lookupKey: text("lookup_key").notNull(),
+    entityId: text("entity_id").notNull(),
+  },
+  (t) => [
+    primaryKey({
+      name: "metadata_dataset_keys_pkey",
+      columns: [t.versionId, t.lookupKey, t.entityId],
+    }),
+    index("metadata_dataset_keys_entity").on(t.versionId, t.entityId),
+    foreignKey({
+      name: "metadata_dataset_keys_version_id_entity_id_fkey",
+      columns: [t.versionId, t.entityId],
+      foreignColumns: [
+        metadataDatasetRecords.versionId,
+        metadataDatasetRecords.entityId,
+      ],
+    }).onDelete("cascade"),
+  ],
+);
 
 export const storageKindEnum = pgEnum("storage_kind", [
   "managed",

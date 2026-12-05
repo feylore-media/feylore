@@ -20,6 +20,8 @@ import {
   ProviderUnavailableError,
 } from "./provider-infrastructure.js";
 import { metadataProviderPolicyPatchSchema } from "../../../shared/metadata-provider-policy.js";
+import type { MetadataDatasetService } from "./datasets.js";
+import { retrievalPolicySchema } from "../../../shared/metadata-datasets.js";
 
 const payloadSchema = z
   .object({
@@ -78,6 +80,7 @@ function configurationFor(provider: MetadataProvider) {
 }
 
 export class MetadataProviderRegistry {
+  datasets?: MetadataDatasetService;
   private providers = new Map<string, MetadataProviderRegistration>();
   constructor(
     readonly capabilities = new CapabilityRegistry(),
@@ -86,6 +89,21 @@ export class MetadataProviderRegistry {
 
   register(registration: MetadataProviderRegistration) {
     const provider = registration.provider;
+    const datasets = z
+      .array(
+        z.object({
+          id: z.string().regex(/^[a-z][a-z0-9-]{0,50}$/),
+          name: z.string().min(1),
+          license: z.string().min(1),
+          documentation: z.url(),
+          format: z.string().regex(/^[a-z][a-z0-9.-]+$/),
+          containers: z.array(z.enum(["plain", "gzip", "tar.xz"])).min(1),
+          archiveEntry: z.string().optional(),
+        }),
+      )
+      .parse(provider.datasets ?? []);
+    if (new Set(datasets.map((dataset) => dataset.id)).size !== datasets.length)
+      throw new Error("Duplicate provider dataset descriptor");
     metadataProviderPolicyPatchSchema.parse(provider.infrastructure ?? {});
     z.enum(["configuration", "user"]).optional().parse(provider.cacheScope);
     z.object({
@@ -112,7 +130,15 @@ export class MetadataProviderRegistry {
       ["metadata-lookup", undefined],
       ["metadata-artwork", provider.artwork],
       ["metadata-ratings", provider.ratings],
-      ["metadata-local-dataset", provider.localDataset],
+      [
+        "metadata-local-dataset",
+        provider.localDataset ??
+          (provider.datasets?.length
+            ? (context: MetadataFetchContext) =>
+                this.datasets?.lookup(provider, context) ??
+                Promise.resolve(null)
+            : undefined),
+      ],
     ] as const;
     for (const [operation, handler] of operations) {
       if (operation !== "metadata-lookup" && !handler) continue;
@@ -213,6 +239,7 @@ export class MetadataProviderRegistry {
     context: MetadataFetchContext,
     configs = new Map<string, Record<string, unknown>>(),
   ): Promise<MetadataLookupOutcome[]> {
+    retrievalPolicySchema.optional().parse(context.retrievalPolicy);
     const signal =
       context.signal ??
       executionScope.getStore()?.controller.signal ??
@@ -220,6 +247,18 @@ export class MetadataProviderRegistry {
     const outcomes: MetadataLookupOutcome[] = [];
     for (const key of new Set(keys)) {
       const provider = this.get(key);
+      const retrievalPolicy =
+        (await this.datasets?.retrievalPolicy(key, context.retrievalPolicy)) ??
+        context.retrievalPolicy ??
+        "local-cache-remote";
+      if (retrievalPolicy === "embedded-only") {
+        outcomes.push({
+          providerKey: key,
+          outcome: "unavailable",
+          error: { code: "unavailable", reason: "policy", retryable: false },
+        });
+        continue;
+      }
       if (signal.aborted) {
         outcomes.push({ providerKey: key, outcome: "cancelled" });
         break;
@@ -260,6 +299,58 @@ export class MetadataProviderRegistry {
         continue;
       }
       try {
+        const localOnly =
+          context.operation === "metadata-local-dataset" ||
+          retrievalPolicy === "local-only";
+        if (
+          (context.operation === undefined ||
+            context.operation === "metadata-lookup" ||
+            localOnly) &&
+          (provider.datasets?.length || provider.localDataset)
+        ) {
+          const local = await this.capabilities.execute(
+            {
+              module:
+                context.mediaModule ?? provider.descriptor.mediaModules[0]!,
+              format: "metadata",
+              operation: "metadata-local-dataset",
+              before: [],
+              primary: this.capabilityId(key, "metadata-local-dataset"),
+              after: [],
+              configuration: {
+                [this.capabilityId(key, "metadata-local-dataset")]: config.data,
+              },
+            },
+            context,
+            signal,
+          );
+          const result = resultSchema.parse(local.at(-1)?.value);
+          if (result) {
+            result.payload.$provider = {
+              key,
+              upstreamId: provider.plugin.upstreamId,
+              version: provider.plugin.version,
+              contractVersion: METADATA_PROVIDER_CONTRACT,
+              externalId: result.externalId ?? null,
+              retrievedAt: new Date().toISOString(),
+              transport: "dataset",
+            };
+            outcomes.push({ providerKey: key, outcome: "completed", result });
+            continue;
+          }
+        }
+        if (localOnly) {
+          outcomes.push({
+            providerKey: key,
+            outcome: "unavailable",
+            error: {
+              code: "unavailable",
+              reason: "local-miss",
+              retryable: false,
+            },
+          });
+          continue;
+        }
         const invoke = async (invocationSignal: AbortSignal) => {
           const results = await this.capabilities.execute(
             {
@@ -290,11 +381,15 @@ export class MetadataProviderRegistry {
         const candidate = this.infrastructure
           ? await this.infrastructure.lookup(
               provider,
-              { ...context, signal },
+              { ...context, signal, retrievalPolicy },
               config.data,
               invoke,
             )
-          : await invoke(signal);
+          : retrievalPolicy === "local-cache"
+            ? (() => {
+                throw new ProviderUnavailableError("policy");
+              })()
+            : await invoke(signal);
         const result = resultSchema.parse(candidate);
         outcomes.push({
           providerKey: key,
@@ -309,7 +404,7 @@ export class MetadataProviderRegistry {
             error: {
               code: "unavailable",
               reason: error.reason,
-              retryable: true,
+              retryable: error.reason !== "policy",
               retryAt: error.retryAt?.toISOString(),
             },
           });

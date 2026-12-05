@@ -519,9 +519,38 @@ export async function registerJobHandlers(
 ) {
   await jobService.start();
   await jobService.execution.register(
+    JOB_TYPES.METADATA_DATASET_IMPORT,
+    async (payload, signal) => {
+      await metadataRegistry.datasets!.run(
+        String(payload.versionId),
+        String(payload.userId),
+        signal,
+      );
+    },
+  );
+  await jobService.execution.register(
+    JOB_TYPES.METADATA_DATASET_CHECK,
+    async (payload, signal) => {
+      await metadataRegistry.datasets!.authorize(String(payload.userId));
+      await metadataRegistry.datasets!.check(
+        String(payload.providerKey),
+        String(payload.datasetKey),
+        signal,
+      );
+    },
+  );
+  await jobService.execution.register(
+    JOB_TYPES.METADATA_DATASET_REMOVE,
+    async (payload) => {
+      await metadataRegistry.datasets!.authorize(String(payload.userId));
+      await metadataRegistry.datasets!.remove(String(payload.versionId));
+    },
+  );
+  await jobService.execution.register(
     JOB_TYPES.METADATA_CACHE_CLEANUP,
     async () => {
       await metadataRegistry.infrastructure?.cleanup();
+      await metadataRegistry.datasets?.cleanup();
     },
   );
   await jobService.execution.register(

@@ -5,6 +5,10 @@ import type { MetadataMatchingRules } from "../metadata-settings.js";
 import type { EditionFormatPreference } from "../metadata-edition-preference.js";
 import type { z } from "zod";
 import type { MetadataProviderPolicy } from "../metadata-provider-policy.js";
+import type {
+  ProviderDataset,
+  MetadataRetrievalPolicy,
+} from "../metadata-datasets.js";
 
 export const METADATA_PROVIDER_CONTRACT =
   "feylore.metadata.provider.v1" as const;
@@ -51,6 +55,7 @@ export interface MetadataSourceDescriptor {
 }
 
 export interface MetadataFetchContext {
+  retrievalPolicy?: MetadataRetrievalPolicy;
   cacheMode?: "use" | "refresh";
   priority?: "interactive" | "bulk";
   operation?:
@@ -90,6 +95,7 @@ export interface ConnectionTestResult {
 }
 
 export interface MetadataProvider {
+  readonly datasets?: ProviderDataset[];
   readonly infrastructure?: Partial<MetadataProviderPolicy>;
   readonly requirements?: { minIntervalMs?: number; maxConcurrency?: number };
   readonly cacheScope?: "configuration" | "user";

@@ -1,4 +1,5 @@
 import type { FastifyInstance } from "fastify";
+import { registerMetadataDatasetRoutes } from "./metadata-dataset-routes.js";
 import { queueBookMetadataRefresh } from "../modules/metadata/refresh.js";
 import { ttrpgPublicationsQuery } from "../../shared/ttrpg.js";
 import { listTtrpgPublications } from "../modules/ingest/ttrpg-service.js";
@@ -188,6 +189,7 @@ import { registerChallengesRoutes } from "./challenges-routes.js";
 import { ensureProgressSyncEnabled } from "../modules/reading-progress/sync-preference.js";
 
 export async function registerRoutes(app: FastifyInstance, ctx: AppContext) {
+  await registerMetadataDatasetRoutes(app, ctx);
   app.get("/api/v1/ttrpg/publications", async (request) => {
     const user = requireAuth(request);
     ctx.authz.require(user, PERMISSIONS.BOOKS_READ);
@@ -3907,6 +3909,11 @@ export async function registerRoutes(app: FastifyInstance, ctx: AppContext) {
     const descriptor = ctx.metadataRegistry.getDescriptor(key);
     if (!descriptor) throw new NotFoundError("Provider not found");
     const body = providerConfigPatchSchema.parse(request.body);
+    if (body.retrievalPolicy)
+      await ctx.metadataRegistry.datasets!.setRetrievalPolicy(
+        key,
+        body.retrievalPolicy,
+      );
     if (body.infrastructure) {
       const provider = ctx.metadataRegistry.get(key)!;
       await ctx.metadataRegistry.infrastructure!.configure(

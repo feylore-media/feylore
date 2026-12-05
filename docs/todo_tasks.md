@@ -164,13 +164,15 @@ Final foundation acceptance passed 144 PostgreSQL/real-worker cases across nine 
 
 - [x] **TASK-10.01** Register cache expiry and size maintenance
 - [ ] **TASK-10.02** Register provider health and deferred retry operations
-- [ ] **TASK-10.03** Register dataset update checks and optional download/index jobs
+- [x] **TASK-10.03** Register dataset update checks and optional download/index jobs
 - [ ] **TASK-10.04** Register alias renormalization and explicit metadata refresh
 - [ ] **TASK-10.05** Register deferred enrichment task with fixed jitter
 - [ ] **TASK-10.06** Reuse provider budgets across scheduled and manual tasks
 - [ ] **TASK-10.07** Aggregate provider and dataset failures
 
 **Current evidence:** `metadata.cache.cleanup` is registered in the shared task registry and enqueued at worker startup/hourly with singleton bulk execution. PostgreSQL tests verify bounded expiry/quota cleanup without deleting live claims. Shared provider admissions also govern manual refresh, connection tests and ordinary metadata jobs. TASK-10.06 remains open for future scheduled dataset/deferred operations. See [provider infrastructure evidence](METADATA-PROVIDERS.md#shared-infrastructure-validation).
+
+**Dataset evidence (2026-12-05):** `metadata.dataset.check`, `metadata.dataset.import` and `metadata.dataset.remove` use registered shared task contracts and live administration authorization. Actual pg-boss process termination/restart resumes a durable dataset checkpoint. Existing hourly cache maintenance also reconciles terminal dataset tasks and removes owned stale attempts in bounded passes. No dataset-update scheduler or automatic library refresh is introduced. See [dataset setup and validation](METADATA-DATASETS.md).
 
 **Acceptance:** Scheduled metadata work cannot bypass ingestion API protections.
 
