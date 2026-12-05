@@ -22,10 +22,9 @@ export async function api<T>(
   });
 
   const contentType = res.headers.get("content-type") ?? "";
-  const json =
-    contentType.includes("application/json")
-      ? await res.json()
-      : { error: { message: await res.text() } };
+  const json = contentType.includes("application/json")
+    ? await res.json()
+    : { error: { message: await res.text() } };
 
   if (!res.ok) {
     throw new Error(json.error?.message ?? "Request failed");

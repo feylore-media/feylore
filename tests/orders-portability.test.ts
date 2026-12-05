@@ -1,8 +1,5 @@
 import { describe, expect, it } from "vitest";
-import {
-  createOrderSchema,
-  type OrderDetail,
-} from "../src/shared/orders.js";
+import { createOrderSchema, type OrderDetail } from "../src/shared/orders.js";
 import {
   formatPlainTextOrder,
   parsePlainTextOrder,
@@ -144,18 +141,18 @@ describe("portable Orders", () => {
     ).toThrow(/unique/i);
     expect(() =>
       parsePortableOrderYaml(
-        portableYaml.replace("entries:\n", "entries: &items\n").replace(
-          "  - id: lightning-thief",
-          "  - id: lightning-thief",
-        ) + "\n---\n" + portableYaml,
+        portableYaml
+          .replace("entries:\n", "entries: &items\n")
+          .replace("  - id: lightning-thief", "  - id: lightning-thief") +
+          "\n---\n" +
+          portableYaml,
       ),
     ).toThrow(/exactly one document/i);
     expect(() =>
       parsePortableOrderYaml(
-        portableYaml.replace(
-          "entries:\n  - id:",
-          "entries: &entries\n  - id:",
-        ).replace("  - id: lightning-thief", "  - id: lightning-thief") +
+        portableYaml
+          .replace("entries:\n  - id:", "entries: &entries\n  - id:")
+          .replace("  - id: lightning-thief", "  - id: lightning-thief") +
           "\nalias: *entries",
       ),
     ).toThrow();
@@ -169,13 +166,19 @@ describe("plain-text Order editing", () => {
 * The Titan's Curse`;
     const parsed = parsePlainTextOrder(text);
     expect(parsed.issues).toEqual([]);
-    expect(parsed.entries.map(({ title, domain, releaseYear }) => ({
-      title,
-      domain,
-      releaseYear,
-    }))).toEqual([
+    expect(
+      parsed.entries.map(({ title, domain, releaseYear }) => ({
+        title,
+        domain,
+        releaseYear,
+      })),
+    ).toEqual([
       { title: "The Lightning Thief", domain: "book", releaseYear: 2005 },
-      { title: "The Sea of Monsters", domain: undefined, releaseYear: undefined },
+      {
+        title: "The Sea of Monsters",
+        domain: undefined,
+        releaseYear: undefined,
+      },
       { title: "The Titan's Curse", domain: undefined, releaseYear: undefined },
     ]);
     expect(formatPlainTextOrder(parsed.entries)).toBe(

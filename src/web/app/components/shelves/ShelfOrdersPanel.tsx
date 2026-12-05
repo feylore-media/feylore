@@ -9,10 +9,7 @@ import type {
   OrderResolutionPreview,
 } from "@shared/orders";
 import { WORK_SUBJECT_TYPES } from "@shared/subject";
-import {
-  formatPlainTextOrder,
-  parsePlainTextOrder,
-} from "@shared/orders-text";
+import { formatPlainTextOrder, parsePlainTextOrder } from "@shared/orders-text";
 import { api, apiText } from "../../api";
 import { Button, Input, Select } from "../../../components/primitives";
 import styles from "./ShelfOrdersPanel.module.css";
@@ -65,10 +62,14 @@ function mergePlainTextEntries(
   }
   const used = new Set<OrderEntryInput>();
   return parsed.map((entry, index) => {
-    const sameReference = queues.get(referenceKey(entry))?.find((item) => !used.has(item));
+    const sameReference = queues
+      .get(referenceKey(entry))
+      ?.find((item) => !used.has(item));
     const previous =
       sameReference ??
-      (current[index] && !used.has(current[index]) ? current[index] : undefined);
+      (current[index] && !used.has(current[index])
+        ? current[index]
+        : undefined);
     if (!previous) return entry;
     used.add(previous);
     return {
@@ -150,7 +151,9 @@ export function ShelfOrdersPanel({
         setPendingResolutions(new Map());
         setMode("visual");
       } catch (caught) {
-        setError(caught instanceof Error ? caught.message : t("orderLoadError"));
+        setError(
+          caught instanceof Error ? caught.message : t("orderLoadError"),
+        );
       }
     },
     [t],
@@ -189,11 +192,11 @@ export function ShelfOrdersPanel({
       const saved = await api<{ data: { revision: number } }>(
         `/orders/${detail.order.id}`,
         {
-        method: "PATCH",
-        body: JSON.stringify({
-          expectedRevision: detail.revision.number,
-          entries,
-        }),
+          method: "PATCH",
+          body: JSON.stringify({
+            expectedRevision: detail.revision.number,
+            entries,
+          }),
         },
       );
       let revision = saved.data.revision;
@@ -270,7 +273,9 @@ export function ShelfOrdersPanel({
       );
       setMediaResults(response.data);
     } catch (caught) {
-      setError(caught instanceof Error ? caught.message : t("orderSearchError"));
+      setError(
+        caught instanceof Error ? caught.message : t("orderSearchError"),
+      );
     } finally {
       setBusy(false);
     }
@@ -291,9 +296,7 @@ export function ShelfOrdersPanel({
         optional: false,
       },
     ]);
-    setPendingResolutions((current) =>
-      new Map(current).set(id, candidate),
-    );
+    setPendingResolutions((current) => new Map(current).set(id, candidate));
     setNotice(t("orderMediaSelected", { title: candidate.title }));
   }
 
@@ -307,7 +310,9 @@ export function ShelfOrdersPanel({
       );
       setMatchPreview(response.data.entries);
     } catch (caught) {
-      setError(caught instanceof Error ? caught.message : t("orderSearchError"));
+      setError(
+        caught instanceof Error ? caught.message : t("orderSearchError"),
+      );
     } finally {
       setBusy(false);
     }
@@ -318,14 +323,17 @@ export function ShelfOrdersPanel({
     setBusy(true);
     setError("");
     try {
-      await api(`/orders/${detail.order.id}/entries/${encodeURIComponent(entryId)}/resolve`, {
-        method: "POST",
-        body: JSON.stringify({
-          expectedRevision: detail.revision.number,
-          subjectType: candidate.type,
-          subjectId: candidate.id,
-        }),
-      });
+      await api(
+        `/orders/${detail.order.id}/entries/${encodeURIComponent(entryId)}/resolve`,
+        {
+          method: "POST",
+          body: JSON.stringify({
+            expectedRevision: detail.revision.number,
+            subjectType: candidate.type,
+            subjectId: candidate.id,
+          }),
+        },
+      );
       await openOrder(detail.order.id);
       setNotice(t("orderMediaLinked", { title: candidate.title }));
     } catch (caught) {
@@ -360,22 +368,28 @@ export function ShelfOrdersPanel({
 
   function applyText() {
     const result = parsePlainTextOrder(textDraft);
-    setTextIssues(result.issues.map((issue) => t("plainTextIssue", {
-      line: issue.line,
-      message: issue.message,
-    })));
+    setTextIssues(
+      result.issues.map((issue) =>
+        t("plainTextIssue", {
+          line: issue.line,
+          message: issue.message,
+        }),
+      ),
+    );
     if (result.issues.length) return;
     const merged = mergePlainTextEntries(draft, result.entries);
     setDraft(merged);
-    setPendingResolutions((current) =>
-      new Map(
-        [...current].filter(([id, candidate]) => {
-          const entry = merged.find((item) => item.id === id);
-          return (
-            entry?.title === candidate.title && entry.domain === candidate.type
-          );
-        }),
-      ),
+    setPendingResolutions(
+      (current) =>
+        new Map(
+          [...current].filter(([id, candidate]) => {
+            const entry = merged.find((item) => item.id === id);
+            return (
+              entry?.title === candidate.title &&
+              entry.domain === candidate.type
+            );
+          }),
+        ),
     );
     setTextDirty(false);
     setNotice(t("plainTextApplied"));
@@ -462,8 +476,16 @@ export function ShelfOrdersPanel({
         </form>
       )}
 
-      {error && <p className={styles.error} role="alert">{error}</p>}
-      {notice && <p className={styles.notice} role="status">{notice}</p>}
+      {error && (
+        <p className={styles.error} role="alert">
+          {error}
+        </p>
+      )}
+      {notice && (
+        <p className={styles.notice} role="status">
+          {notice}
+        </p>
+      )}
 
       {orders.length === 0 ? (
         <p className={styles.muted}>{t("noOrders")}</p>
@@ -473,12 +495,18 @@ export function ShelfOrdersPanel({
             <li key={order.id}>
               <button
                 type="button"
-                className={selectedId === order.id ? styles.orderActive : styles.orderButton}
+                className={
+                  selectedId === order.id
+                    ? styles.orderActive
+                    : styles.orderButton
+                }
                 aria-current={selectedId === order.id ? "page" : undefined}
                 onClick={() => void openOrder(order.id)}
               >
                 <span>{order.name}</span>
-                <small>{t("orderRevision", { revision: order.currentRevision })}</small>
+                <small>
+                  {t("orderRevision", { revision: order.currentRevision })}
+                </small>
               </button>
             </li>
           ))}
@@ -489,16 +517,24 @@ export function ShelfOrdersPanel({
         <div className={styles.editor}>
           <div className={styles.editorHeader}>
             <h3>{detail.revision.name}</h3>
-            <span>{t("orderRevision", { revision: detail.revision.number })}</span>
+            <span>
+              {t("orderRevision", { revision: detail.revision.number })}
+            </span>
           </div>
-          <nav className={styles.modes} role="tablist" aria-label={t("orderEditorModes")}>
+          <nav
+            className={styles.modes}
+            role="tablist"
+            aria-label={t("orderEditorModes")}
+          >
             {(["visual", "text", "yaml"] as const).map((editorMode) => (
               <button
                 key={editorMode}
                 type="button"
                 role="tab"
                 aria-selected={mode === editorMode}
-                className={mode === editorMode ? styles.modeActive : styles.mode}
+                className={
+                  mode === editorMode ? styles.modeActive : styles.mode
+                }
                 onClick={() => void changeMode(editorMode)}
               >
                 {t(`orderEditor.${editorMode}`)}
@@ -510,8 +546,13 @@ export function ShelfOrdersPanel({
             <div className={styles.entries}>
               {detail.order.canEdit && (
                 <section className={styles.searchSection}>
-                  <form className={styles.searchForm} onSubmit={(event) => void searchMedia(event)}>
-                    <label htmlFor="order-media-search">{t("searchOrderMedia")}</label>
+                  <form
+                    className={styles.searchForm}
+                    onSubmit={(event) => void searchMedia(event)}
+                  >
+                    <label htmlFor="order-media-search">
+                      {t("searchOrderMedia")}
+                    </label>
                     <Input
                       id="order-media-search"
                       value={mediaQuery}
@@ -526,7 +567,10 @@ export function ShelfOrdersPanel({
                       {mediaResults.map((candidate) => (
                         <li key={`${candidate.type}:${candidate.id}`}>
                           <span>{candidate.title}</span>
-                          <Button type="button" onClick={() => addSearchResult(candidate)}>
+                          <Button
+                            type="button"
+                            onClick={() => addSearchResult(candidate)}
+                          >
                             {t("addToOrder")}
                           </Button>
                         </li>
@@ -536,7 +580,10 @@ export function ShelfOrdersPanel({
                 </section>
               )}
               {draft.map((entry, index) => (
-                <fieldset className={styles.entry} key={entry.id ?? `new-${index}`}>
+                <fieldset
+                  className={styles.entry}
+                  key={entry.id ?? `new-${index}`}
+                >
                   <legend>{t("orderEntry", { number: index + 1 })}</legend>
                   <label>
                     {t("orderEntryTitle")}
@@ -544,7 +591,9 @@ export function ShelfOrdersPanel({
                       value={entry.title}
                       maxLength={500}
                       disabled={!detail.order.canEdit}
-                      onChange={(event) => updateEntry(index, { title: event.target.value })}
+                      onChange={(event) =>
+                        updateEntry(index, { title: event.target.value })
+                      }
                     />
                   </label>
                   <label>
@@ -645,7 +694,9 @@ export function ShelfOrdersPanel({
                       maxLength={4000}
                       disabled={!detail.order.canEdit}
                       onChange={(event) =>
-                        updateEntry(index, { note: event.target.value || undefined })
+                        updateEntry(index, {
+                          note: event.target.value || undefined,
+                        })
                       }
                     />
                   </label>
@@ -654,17 +705,25 @@ export function ShelfOrdersPanel({
                       type="checkbox"
                       checked={entry.optional ?? false}
                       disabled={!detail.order.canEdit}
-                      onChange={(event) => updateEntry(index, { optional: event.target.checked })}
+                      onChange={(event) =>
+                        updateEntry(index, { optional: event.target.checked })
+                      }
                     />
                     {t("optionalOrderEntry")}
                   </label>
                   <div className={styles.entryActions}>
-                    <Button type="button" disabled={!detail.order.canEdit || index === 0} onClick={() => moveEntry(index, -1)}>
+                    <Button
+                      type="button"
+                      disabled={!detail.order.canEdit || index === 0}
+                      onClick={() => moveEntry(index, -1)}
+                    >
                       {t("moveOrderEntryUp")}
                     </Button>
                     <Button
                       type="button"
-                      disabled={!detail.order.canEdit || index === draft.length - 1}
+                      disabled={
+                        !detail.order.canEdit || index === draft.length - 1
+                      }
                       onClick={() => moveEntry(index, 1)}
                     >
                       {t("moveOrderEntryDown")}
@@ -672,7 +731,11 @@ export function ShelfOrdersPanel({
                     <Button
                       type="button"
                       disabled={!detail.order.canEdit}
-                      onClick={() => setDraft((current) => current.filter((_, i) => i !== index))}
+                      onClick={() =>
+                        setDraft((current) =>
+                          current.filter((_, i) => i !== index),
+                        )
+                      }
                     >
                       {t("removeOrderEntry")}
                     </Button>
@@ -686,23 +749,27 @@ export function ShelfOrdersPanel({
                           <span>{t("noAccessibleOrderMatch")}</span>
                         )}
                         {match.candidates.map((candidate) => (
-                        <Button
-                          key={`${candidate.type}:${candidate.id}`}
-                          type="button"
-                          disabled={!detail.order.canEdit || busy}
-                          onClick={() =>
-                            void resolveMatch(match.entryId, candidate)
-                          }
-                        >
-                          {t("linkOrderMedia", { title: candidate.title })}
-                        </Button>
+                          <Button
+                            key={`${candidate.type}:${candidate.id}`}
+                            type="button"
+                            disabled={!detail.order.canEdit || busy}
+                            onClick={() =>
+                              void resolveMatch(match.entryId, candidate)
+                            }
+                          >
+                            {t("linkOrderMedia", { title: candidate.title })}
+                          </Button>
                         ))}
                       </div>
                     ))}
                 </fieldset>
               ))}
               {detail.order.canEdit && (
-                <Button type="button" disabled={busy} onClick={() => void findMatches()}>
+                <Button
+                  type="button"
+                  disabled={busy}
+                  onClick={() => void findMatches()}
+                >
                   {t("findOrderMatches")}
                 </Button>
               )}
@@ -712,13 +779,23 @@ export function ShelfOrdersPanel({
                 onClick={() =>
                   setDraft((current) => [
                     ...current,
-                    { title: "", optional: false, identifiers: [], alternatives: [] },
+                    {
+                      title: "",
+                      optional: false,
+                      identifiers: [],
+                      alternatives: [],
+                    },
                   ])
                 }
               >
                 {t("addOrderEntry")}
               </Button>
-              <Button type="button" variant="primary" disabled={!detail.order.canEdit || busy} onClick={() => void saveEntries()}>
+              <Button
+                type="button"
+                variant="primary"
+                disabled={!detail.order.canEdit || busy}
+                onClick={() => void saveEntries()}
+              >
                 {t("saveOrder")}
               </Button>
             </div>
@@ -737,12 +814,25 @@ export function ShelfOrdersPanel({
                   setTextDirty(true);
                 }}
               />
-              {textIssues.map((issue) => <p className={styles.error} key={issue}>{issue}</p>)}
+              {textIssues.map((issue) => (
+                <p className={styles.error} key={issue}>
+                  {issue}
+                </p>
+              ))}
               <div className={styles.entryActions}>
-                <Button type="button" disabled={!detail.order.canEdit} onClick={applyText}>
+                <Button
+                  type="button"
+                  disabled={!detail.order.canEdit}
+                  onClick={applyText}
+                >
                   {t("previewPlainText")}
                 </Button>
-                <Button type="button" variant="primary" disabled={!detail.order.canEdit || busy} onClick={() => void saveEntries()}>
+                <Button
+                  type="button"
+                  variant="primary"
+                  disabled={!detail.order.canEdit || busy}
+                  onClick={() => void saveEntries()}
+                >
                   {t("saveOrder")}
                 </Button>
               </div>
@@ -764,21 +854,37 @@ export function ShelfOrdersPanel({
                 }}
               />
               <div className={styles.entryActions}>
-                <Button type="button" disabled={busy} onClick={() => void previewYaml()}>
+                <Button
+                  type="button"
+                  disabled={busy}
+                  onClick={() => void previewYaml()}
+                >
                   {t("previewYaml")}
                 </Button>
-                <Button type="button" variant="primary" disabled={!detail.order.canEdit || busy} onClick={() => void saveYaml()}>
+                <Button
+                  type="button"
+                  variant="primary"
+                  disabled={!detail.order.canEdit || busy}
+                  onClick={() => void saveYaml()}
+                >
                   {t("saveOrder")}
                 </Button>
               </div>
               {preview.length > 0 && (
-                <ul className={styles.previewList} aria-label={t("orderMatchPreview")}>
+                <ul
+                  className={styles.previewList}
+                  aria-label={t("orderMatchPreview")}
+                >
                   {preview.map(({ title, position, match }) => (
                     <li key={`${position}-${match.entryId}`}>
                       <span>{title}</span>
                       <strong>{t(`orderMatch.${match.state}`)}</strong>
                       {match.candidates.length > 1 && (
-                        <small>{t("ambiguousOrderMatches", { count: match.candidates.length })}</small>
+                        <small>
+                          {t("ambiguousOrderMatches", {
+                            count: match.candidates.length,
+                          })}
+                        </small>
                       )}
                     </li>
                   ))}

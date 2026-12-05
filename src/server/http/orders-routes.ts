@@ -1,9 +1,6 @@
 import type { FastifyInstance } from "fastify";
 import { z } from "zod";
-import {
-  ConflictError,
-  ValidationError,
-} from "../../shared/errors.js";
+import { ConflictError, ValidationError } from "../../shared/errors.js";
 import {
   createOrderSchema,
   listOrdersQuerySchema,

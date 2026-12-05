@@ -315,7 +315,9 @@ export class ClubScheduleService {
       );
     if (
       input.mediaOrderId &&
-      (input.clubReadId || input.clubWorkId || input.eventKind === "final_discussion")
+      (input.clubReadId ||
+        input.clubWorkId ||
+        input.eventKind === "final_discussion")
     ) {
       throw new ValidationError(
         "An Order schedule cannot also use a Club Read or Work",
@@ -515,8 +517,8 @@ export class ClubScheduleService {
       schedule.clubWorkId,
     );
     let orderEntries:
-      | { mediaOrderEntryId: string; content: Record<string, unknown> }[]
-      | null = null;
+      { mediaOrderEntryId: string; content: Record<string, unknown> }[] | null =
+      null;
     if (schedule.mediaOrderId && schedule.mediaOrderRevisionNumber) {
       const revision = await this.db.query.mediaOrderRevisions.findFirst({
         where: and(

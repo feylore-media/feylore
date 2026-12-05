@@ -536,38 +536,39 @@ export const updateClubWorkSchema = z
     message: "At least one field is required",
   });
 
-export const createClubScheduleSchema = z.object({
-  mediaOrderId: z.string().uuid().nullable().optional(),
-  mediaOrderRevisionNumber: z.number().int().min(1).optional(),
-  clubReadId: z.string().uuid().nullable().optional(),
-  clubWorkId: z.string().uuid().nullable().optional(),
-  title: z.string().min(1).max(300),
-  eventKind: z.enum(["checkin", "final_discussion"]).default("checkin"),
-  frequency: z.enum(["once", "daily", "weekly", "monthly"]),
-  interval: z.number().int().min(1).max(365).default(1),
-  dayOfWeek: z.number().int().min(0).max(6).optional(),
-  dayOfMonth: z.number().int().min(1).max(31).optional(),
-  timeOfDay: z
-    .string()
-    .regex(/^\d{2}:\d{2}$/)
-    .default("19:00"),
-  timezone: z.string().min(1).max(100).default("UTC"),
-  startsAt: z.string().datetime(),
-  endsAt: z.string().datetime().nullable().optional(),
-  maxOccurrences: z.number().int().min(1).nullable().optional(),
-  consumption: consumptionTargetSchema,
-  topicTitleTemplate: z.string().min(1).max(500).optional(),
-  topicBodyTemplate: z.string().min(1).max(10_000).optional(),
-  topicTiming: z
-    .enum(["at_scheduled_time", "immediate", "hours_before"])
-    .default("at_scheduled_time"),
-  hoursBefore: z.number().int().min(1).max(168).optional(),
-  autoCreateTopic: z.boolean().default(true),
-})
+export const createClubScheduleSchema = z
+  .object({
+    mediaOrderId: z.string().uuid().nullable().optional(),
+    mediaOrderRevisionNumber: z.number().int().min(1).optional(),
+    clubReadId: z.string().uuid().nullable().optional(),
+    clubWorkId: z.string().uuid().nullable().optional(),
+    title: z.string().min(1).max(300),
+    eventKind: z.enum(["checkin", "final_discussion"]).default("checkin"),
+    frequency: z.enum(["once", "daily", "weekly", "monthly"]),
+    interval: z.number().int().min(1).max(365).default(1),
+    dayOfWeek: z.number().int().min(0).max(6).optional(),
+    dayOfMonth: z.number().int().min(1).max(31).optional(),
+    timeOfDay: z
+      .string()
+      .regex(/^\d{2}:\d{2}$/)
+      .default("19:00"),
+    timezone: z.string().min(1).max(100).default("UTC"),
+    startsAt: z.string().datetime(),
+    endsAt: z.string().datetime().nullable().optional(),
+    maxOccurrences: z.number().int().min(1).nullable().optional(),
+    consumption: consumptionTargetSchema,
+    topicTitleTemplate: z.string().min(1).max(500).optional(),
+    topicBodyTemplate: z.string().min(1).max(10_000).optional(),
+    topicTiming: z
+      .enum(["at_scheduled_time", "immediate", "hours_before"])
+      .default("at_scheduled_time"),
+    hoursBefore: z.number().int().min(1).max(168).optional(),
+    autoCreateTopic: z.boolean().default(true),
+  })
   .refine(
     (data) =>
       !data.mediaOrderRevisionNumber ||
-      data.mediaOrderId !== undefined && data.mediaOrderId !== null,
+      (data.mediaOrderId !== undefined && data.mediaOrderId !== null),
     {
       message: "An Order is required when pinning a revision",
       path: ["mediaOrderRevisionNumber"],
@@ -576,7 +577,9 @@ export const createClubScheduleSchema = z.object({
   .refine(
     (data) =>
       !data.mediaOrderId ||
-      (!data.clubReadId && !data.clubWorkId && data.eventKind !== "final_discussion"),
+      (!data.clubReadId &&
+        !data.clubWorkId &&
+        data.eventKind !== "final_discussion"),
     {
       message: "An Order schedule cannot also use a Club Read or Work",
       path: ["mediaOrderId"],

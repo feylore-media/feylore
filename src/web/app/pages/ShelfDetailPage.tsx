@@ -83,14 +83,20 @@ export function ShelfDetailPage({ universe = false }: { universe?: boolean }) {
         </p>
       )}
 
-      <nav className={pageStyles.shelfTabs} role="tablist" aria-label={t("shelves:shelfContentTabs")}>
+      <nav
+        className={pageStyles.shelfTabs}
+        role="tablist"
+        aria-label={t("shelves:shelfContentTabs")}
+      >
         {(["items", "orders"] as const).map((key) => (
           <button
             key={key}
             type="button"
             role="tab"
             aria-selected={tab === key}
-            className={tab === key ? pageStyles.shelfTabActive : pageStyles.shelfTab}
+            className={
+              tab === key ? pageStyles.shelfTabActive : pageStyles.shelfTab
+            }
             onClick={() => setTab(key)}
           >
             {t(`shelves:${key === "items" ? "shelfItemsTab" : "ordersTitle"}`)}

@@ -527,11 +527,8 @@ describe("Shared Orders API", () => {
       expect(
         preview
           .json()
-          .data.entries.every(
-            (entry: { match: { state: string } }) =>
-              ["resolved", "ambiguous", "unresolved"].includes(
-                entry.match.state,
-              ),
+          .data.entries.every((entry: { match: { state: string } }) =>
+            ["resolved", "ambiguous", "unresolved"].includes(entry.match.state),
           ),
       ).toBe(true);
 
@@ -557,9 +554,7 @@ describe("Shared Orders API", () => {
           .json()
           .data.entries.map((entry: { id: string }) => entry.id),
       ).toEqual(
-        preview
-          .json()
-          .data.entries.map((entry: { id: string }) => entry.id),
+        preview.json().data.entries.map((entry: { id: string }) => entry.id),
       );
 
       const renamedYaml = yaml.replace(

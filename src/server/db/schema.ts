@@ -1666,10 +1666,9 @@ export const clubSchedules = pgTable(
   "club_schedules",
   {
     id: uuid("id").primaryKey(),
-    mediaOrderId: uuid("media_order_id").references(
-      () => mediaOrders.id,
-      { onDelete: "restrict" },
-    ),
+    mediaOrderId: uuid("media_order_id").references(() => mediaOrders.id, {
+      onDelete: "restrict",
+    }),
     mediaOrderRevisionNumber: integer("media_order_revision_number"),
     clubReadId: uuid("club_read_id").references(() => clubReads.id, {
       onDelete: "restrict",

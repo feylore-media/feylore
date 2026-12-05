@@ -96,7 +96,9 @@ export function ClubScheduleForm({
       setOrderToAttach("");
     } catch (caught) {
       setError(
-        caught instanceof Error ? caught.message : t("scheduleOrderAttachError"),
+        caught instanceof Error
+          ? caught.message
+          : t("scheduleOrderAttachError"),
       );
     } finally {
       setSubmitting(false);
@@ -138,9 +140,10 @@ export function ClubScheduleForm({
           startsAt: new Date(startsAt).toISOString(),
           consumption,
           mediaOrderId: mediaOrderId || null,
-          clubWorkId: mediaOrderId || eventKind === "final_discussion"
-            ? null
-            : clubWorkId || null,
+          clubWorkId:
+            mediaOrderId || eventKind === "final_discussion"
+              ? null
+              : clubWorkId || null,
           clubReadId: mediaOrderId ? null : clubReadId || null,
           topicTiming: "at_scheduled_time",
         }),
@@ -224,7 +227,8 @@ export function ClubScheduleForm({
               <option value="">{t("scheduleNoOrder")}</option>
               {orders.map((order) => (
                 <option key={order.id} value={order.id}>
-                  {order.name} · {t("scheduleOrderRevision", {
+                  {order.name} ·{" "}
+                  {t("scheduleOrderRevision", {
                     revision: order.currentRevision,
                   })}
                 </option>
@@ -232,9 +236,7 @@ export function ClubScheduleForm({
             </select>
           </label>
         )}
-        {mediaOrderId && (
-          <p>{t("scheduleOrderPinNotice")}</p>
-        )}
+        {mediaOrderId && <p>{t("scheduleOrderPinNotice")}</p>}
         <label>
           {t("scheduleFrequency")}
           <select

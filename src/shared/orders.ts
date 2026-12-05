@@ -107,10 +107,7 @@ export const portableOrderEntrySchema = z
       .optional(),
     note: z.string().max(4000).optional(),
     optional: z.boolean().default(false),
-    alternatives: z
-      .array(portableOrderReferenceSchema)
-      .max(32)
-      .default([]),
+    alternatives: z.array(portableOrderReferenceSchema).max(32).default([]),
     group: orderEntryGroupSchema.optional(),
   })
   .strict();
@@ -148,9 +145,7 @@ export const portableOrderDocumentSchema = z
 
 export type OrderEntryInput = z.input<typeof orderEntrySchema>;
 export type OrderEntryDraft = z.output<typeof orderEntrySchema>;
-export type PortableOrderDocument = z.infer<
-  typeof portableOrderDocumentSchema
->;
+export type PortableOrderDocument = z.infer<typeof portableOrderDocumentSchema>;
 export type PortableOrderEntry = z.infer<typeof portableOrderEntrySchema>;
 export type OrderEntry = z.output<typeof orderEntrySchema> & {
   id: string;

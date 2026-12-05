@@ -27,7 +27,9 @@ export function parsePortableOrderYaml(input: string): PortableOrderDocument {
   const [document] = documents;
   if (!document) throw new ValidationError("Order YAML is empty");
   if (document.errors.length) {
-    throw new ValidationError(`Invalid Order YAML: ${document.errors[0]!.message}`);
+    throw new ValidationError(
+      `Invalid Order YAML: ${document.errors[0]!.message}`,
+    );
   }
 
   let value: unknown;
