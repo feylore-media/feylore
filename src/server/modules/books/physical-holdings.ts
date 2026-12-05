@@ -1,4 +1,4 @@
-import { and, eq, inArray } from "drizzle-orm";
+import { and, eq, inArray, isNull } from "drizzle-orm";
 import type { Database } from "../../db/client.js";
 import * as schema from "../../db/schema.js";
 import { generateId } from "../../security/crypto.js";
@@ -9,6 +9,33 @@ export interface PhysicalHoldingPublic {
   workType: "book";
   workId: string;
   manifestationId: string | null;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface PhysicalCopyPublic {
+  id: string;
+  holdingId: string;
+  edition: string | null;
+  location: string | null;
+  condition: string | null;
+  isSigned: boolean;
+  signer: string | null;
+  copyNumber: number | null;
+  notes: string | null;
+  activeLoan: PhysicalCopyLoanPublic | null;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface PhysicalCopyLoanPublic {
+  id: string;
+  borrowerName: string;
+  borrowerUserId: string | null;
+  lentAt: string;
+  expectedReturnAt: string | null;
+  returnedAt: string | null;
+  notes: string | null;
   createdAt: string;
   updatedAt: string;
 }
@@ -346,5 +373,267 @@ export class PhysicalHoldingService {
       holdings: rows.length,
       users: new Set(rows.map((r) => r.userId)).size,
     };
+  }
+
+  // --- Physical copies (individual copy tracking) ---
+
+  toCopyPublic(
+    row: typeof schema.physicalCopies.$inferSelect,
+    activeLoan: PhysicalCopyLoanPublic | null,
+  ): PhysicalCopyPublic {
+    return {
+      id: row.id,
+      holdingId: row.holdingId,
+      edition: row.edition,
+      location: row.location,
+      condition: row.condition,
+      isSigned: row.isSigned,
+      signer: row.signer,
+      copyNumber: row.copyNumber,
+      notes: row.notes,
+      activeLoan,
+      createdAt: row.createdAt.toISOString(),
+      updatedAt: row.updatedAt.toISOString(),
+    };
+  }
+
+  toLoanPublic(
+    row: typeof schema.physicalCopyLoans.$inferSelect,
+  ): PhysicalCopyLoanPublic {
+    return {
+      id: row.id,
+      borrowerName: row.borrowerName,
+      borrowerUserId: row.borrowerUserId,
+      lentAt: row.lentAt.toISOString(),
+      expectedReturnAt: row.expectedReturnAt?.toISOString() ?? null,
+      returnedAt: row.returnedAt?.toISOString() ?? null,
+      notes: row.notes,
+      createdAt: row.createdAt.toISOString(),
+      updatedAt: row.updatedAt.toISOString(),
+    };
+  }
+
+  private async requireHolding(holdingId: string) {
+    const holding = await this.db.query.physicalHoldings.findFirst({
+      where: eq(schema.physicalHoldings.id, holdingId),
+    });
+    if (!holding) throw new NotFoundError("Physical holding not found");
+    return holding;
+  }
+
+  private async requireCopy(copyId: string) {
+    const copy = await this.db.query.physicalCopies.findFirst({
+      where: eq(schema.physicalCopies.id, copyId),
+    });
+    if (!copy) throw new NotFoundError("Physical copy not found");
+    return copy;
+  }
+
+  /**
+   * Create an individual physical copy for a holding. Multiple copies of the
+   * same work can be owned by one user.
+   */
+  async createCopy(
+    holdingId: string,
+    data: {
+      edition?: string | null;
+      location?: string | null;
+      condition?: string | null;
+      isSigned?: boolean;
+      signer?: string | null;
+      copyNumber?: number | null;
+      notes?: string | null;
+    },
+  ): Promise<PhysicalCopyPublic> {
+    await this.requireHolding(holdingId);
+    const [copy] = await this.db
+      .insert(schema.physicalCopies)
+      .values({
+        id: generateId(),
+        holdingId,
+        edition: data.edition ?? null,
+        location: data.location ?? null,
+        condition: data.condition ?? null,
+        isSigned: data.isSigned ?? false,
+        signer: data.signer ?? null,
+        copyNumber: data.copyNumber ?? null,
+        notes: data.notes ?? null,
+      })
+      .returning();
+    return this.toCopyPublic(copy!, null);
+  }
+
+  /**
+   * Get a specific physical copy with its active loan (if any).
+   */
+  async getCopy(copyId: string): Promise<PhysicalCopyPublic | null> {
+    const copy = await this.db.query.physicalCopies.findFirst({
+      where: eq(schema.physicalCopies.id, copyId),
+    });
+    if (!copy) return null;
+    const activeLoan = await this.db.query.physicalCopyLoans.findFirst({
+      where: and(
+        eq(schema.physicalCopyLoans.copyId, copyId),
+        isNull(schema.physicalCopyLoans.returnedAt),
+      ),
+    });
+    return this.toCopyPublic(copy, activeLoan ? this.toLoanPublic(activeLoan) : null);
+  }
+
+  /**
+   * List all physical copies for a holding.
+   */
+  async listCopiesForHolding(
+    holdingId: string,
+  ): Promise<PhysicalCopyPublic[]> {
+    await this.requireHolding(holdingId);
+    const copies = await this.db.query.physicalCopies.findMany({
+      where: eq(schema.physicalCopies.holdingId, holdingId),
+    });
+    // Fetch active loans for all copies
+    const loansByCopy = new Map<string, PhysicalCopyLoanPublic>();
+    if (copies.length > 0) {
+      const loans = await this.db.query.physicalCopyLoans.findMany({
+        where: and(
+          inArray(
+            schema.physicalCopyLoans.copyId,
+            copies.map((c) => c.id),
+          ),
+          isNull(schema.physicalCopyLoans.returnedAt),
+        ),
+      });
+      for (const loan of loans) {
+        loansByCopy.set(loan.copyId, this.toLoanPublic(loan));
+      }
+    }
+    return copies.map((c) => this.toCopyPublic(c, loansByCopy.get(c.id) ?? null));
+  }
+
+  /**
+   * Update a physical copy.
+   */
+  async updateCopy(
+    copyId: string,
+    data: {
+      edition?: string | null;
+      location?: string | null;
+      condition?: string | null;
+      isSigned?: boolean;
+      signer?: string | null;
+      copyNumber?: number | null;
+      notes?: string | null;
+    },
+  ): Promise<PhysicalCopyPublic> {
+    await this.requireCopy(copyId);
+    const updates: Record<string, string | number | boolean | Date> = {
+      updatedAt: new Date(),
+    };
+    if (data.edition !== undefined) updates.edition = data.edition;
+    if (data.location !== undefined) updates.location = data.location;
+    if (data.condition !== undefined) updates.condition = data.condition;
+    if (data.isSigned !== undefined) updates.isSigned = data.isSigned;
+    if (data.signer !== undefined) updates.signer = data.signer;
+    if (data.copyNumber !== undefined) updates.copyNumber = data.copyNumber;
+    if (data.notes !== undefined) updates.notes = data.notes;
+    const [updated] = await this.db
+      .update(schema.physicalCopies)
+      .set(updates)
+      .where(eq(schema.physicalCopies.id, copyId))
+      .returning();
+    const activeLoan = await this.db.query.physicalCopyLoans.findFirst({
+      where: and(
+        eq(schema.physicalCopyLoans.copyId, copyId),
+        isNull(schema.physicalCopyLoans.returnedAt),
+      ),
+    });
+    return this.toCopyPublic(updated!, activeLoan ? this.toLoanPublic(activeLoan) : null);
+  }
+
+  /**
+   * Delete a physical copy. Cascades to delete loans.
+   */
+  async deleteCopy(copyId: string): Promise<boolean> {
+    const copy = await this.db.query.physicalCopies.findFirst({
+      where: eq(schema.physicalCopies.id, copyId),
+    });
+    if (!copy) return false;
+    await this.db
+      .delete(schema.physicalCopies)
+      .where(eq(schema.physicalCopies.id, copyId));
+    return true;
+  }
+
+  // --- Physical copy loans (lending) ---
+
+  /**
+   * Create or return an active loan for a copy. Only one active loan per copy
+   * is permitted (enforced by application logic).
+   */
+  async lendCopy(
+    copyId: string,
+    data: {
+      borrowerName: string;
+      borrowerUserId?: string | null;
+      expectedReturnAt?: string | null;
+      notes?: string | null;
+    },
+  ): Promise<PhysicalCopyLoanPublic> {
+    await this.requireCopy(copyId);
+    if (!data.borrowerName.trim())
+      throw new ValidationError("Borrower name is required");
+    // Check for existing active loan
+    const existing = await this.db.query.physicalCopyLoans.findFirst({
+      where: and(
+        eq(schema.physicalCopyLoans.copyId, copyId),
+        isNull(schema.physicalCopyLoans.returnedAt),
+      ),
+    });
+    if (existing) {
+      throw new ValidationError("Copy already has an active loan");
+    }
+    const [loan] = await this.db
+      .insert(schema.physicalCopyLoans)
+      .values({
+        id: generateId(),
+        copyId,
+        borrowerName: data.borrowerName,
+        borrowerUserId: data.borrowerUserId ?? null,
+        lentAt: new Date(),
+        expectedReturnAt: data.expectedReturnAt ? new Date(data.expectedReturnAt) : null,
+        returnedAt: null,
+        notes: data.notes ?? null,
+      })
+      .returning();
+    return this.toLoanPublic(loan!);
+  }
+
+  /**
+   * Return a loaned copy (mark as returned).
+   */
+  async returnCopy(copyId: string): Promise<PhysicalCopyLoanPublic | null> {
+    const activeLoan = await this.db.query.physicalCopyLoans.findFirst({
+      where: and(
+        eq(schema.physicalCopyLoans.copyId, copyId),
+        isNull(schema.physicalCopyLoans.returnedAt),
+      ),
+    });
+    if (!activeLoan) return null;
+    const [updated] = await this.db
+      .update(schema.physicalCopyLoans)
+      .set({ returnedAt: new Date(), updatedAt: new Date() })
+      .where(eq(schema.physicalCopyLoans.id, activeLoan.id))
+      .returning();
+    return this.toLoanPublic(updated!);
+  }
+
+  /**
+   * Get loan history for a copy (all loans, active and returned).
+   */
+  async listLoansForCopy(copyId: string): Promise<PhysicalCopyLoanPublic[]> {
+    await this.requireCopy(copyId);
+    const loans = await this.db.query.physicalCopyLoans.findMany({
+      where: eq(schema.physicalCopyLoans.copyId, copyId),
+    });
+    return loans.map((l) => this.toLoanPublic(l));
   }
 }
