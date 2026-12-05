@@ -15,6 +15,13 @@ export const profileVisibilitySchema = z.enum([
   PROFILE_VISIBILITY.PRIVATE,
 ]);
 
+export const profileDisplayNameSchema = z
+  .string()
+  .trim()
+  .min(1)
+  .max(100)
+  .optional();
+
 export const PROFILE_BIO_MAX = 500;
 
 export const profileBioSchema = z

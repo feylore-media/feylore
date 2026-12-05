@@ -4,6 +4,7 @@ import type { AppContext } from "../context.js";
 import { requireAuth } from "./auth-hooks.js";
 import { UnauthorizedError, ValidationError } from "../../shared/errors.js";
 import {
+  profileDisplayNameSchema,
   profileBioSchema,
   profileVisibilitySchema,
 } from "../../shared/profile.js";
@@ -37,7 +38,7 @@ export function registerProfileRoutes(app: FastifyInstance, ctx: AppContext) {
     const user = requireAuth(request);
     const body = z
       .object({
-        displayName: z.string().min(1).optional(),
+        displayName: profileDisplayNameSchema,
         locale: z.enum(["en", "en-GB", "fr", "de"]).optional(),
         bio: profileBioSchema,
         profileVisibility: profileVisibilitySchema.optional(),

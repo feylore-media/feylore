@@ -48,7 +48,9 @@ describe("Auth account API", () => {
     await seed(db);
 
     userId = generateId();
-    await db.delete(schema.users).where(eq(schema.users.email, "account@test.local"));
+    await db
+      .delete(schema.users)
+      .where(eq(schema.users.email, "account@test.local"));
     await db.insert(schema.users).values({
       id: userId,
       email: "account@test.local",
@@ -96,35 +98,77 @@ describe("Auth account API", () => {
         origin: "http://localhost:5173",
         "content-type": "application/json",
       },
-      payload: { displayName: "Renamed User", locale: "en-GB" },
+      payload: {
+        displayName: "  Renamed User  ",
+        locale: "en-GB",
+        bio: "Updated bio",
+      },
     });
     expect(res.statusCode).toBe(200);
     expect(res.json().data.user.displayName).toBe("Renamed User");
     expect(res.json().data.user.locale).toBe("en-GB");
+    expect(res.json().data.profile.bio).toBe("Updated bio");
+
+    const persisted = await app.inject({
+      method: "GET",
+      url: "/api/v1/auth/me/profile",
+      headers: { cookie },
+    });
+    expect(persisted.statusCode).toBe(200);
+    expect(persisted.json().data.displayName).toBe("Renamed User");
+    expect(persisted.json().data.bio).toBe("Updated bio");
   });
 
-  it.skipIf(!dbAvailable)("changes password via POST /auth/password", async () => {
-    const res = await app.inject({
-      method: "POST",
-      url: "/api/v1/auth/password",
-      headers: {
-        cookie,
-        origin: "http://localhost:5173",
-        "content-type": "application/json",
-      },
-      payload: {
-        currentPassword: "password123",
-        newPassword: "newpassword456",
-      },
-    });
-    expect(res.statusCode).toBe(200);
+  it.skipIf(!dbAvailable)(
+    "rejects a blank display name without changing the saved profile",
+    async () => {
+      const res = await app.inject({
+        method: "PATCH",
+        url: "/api/v1/auth/me",
+        headers: {
+          cookie,
+          origin: "http://localhost:5173",
+          "content-type": "application/json",
+        },
+        payload: { displayName: "   " },
+      });
+      expect(res.statusCode).toBe(400);
+      expect(res.json().error.code).toBe("VALIDATION_ERROR");
 
-    const db = createDb(pool);
-    const user = await db.query.users.findFirst({
-      where: eq(schema.users.id, userId),
-    });
-    expect(await verify(user!.passwordHash!, "newpassword456")).toBe(true);
-  });
+      const persisted = await app.inject({
+        method: "GET",
+        url: "/api/v1/auth/me/profile",
+        headers: { cookie },
+      });
+      expect(persisted.json().data.displayName).toBe("Renamed User");
+    },
+  );
+
+  it.skipIf(!dbAvailable)(
+    "changes password via POST /auth/password",
+    async () => {
+      const res = await app.inject({
+        method: "POST",
+        url: "/api/v1/auth/password",
+        headers: {
+          cookie,
+          origin: "http://localhost:5173",
+          "content-type": "application/json",
+        },
+        payload: {
+          currentPassword: "password123",
+          newPassword: "newpassword456",
+        },
+      });
+      expect(res.statusCode).toBe(200);
+
+      const db = createDb(pool);
+      const user = await db.query.users.findFirst({
+        where: eq(schema.users.id, userId),
+      });
+      expect(await verify(user!.passwordHash!, "newpassword456")).toBe(true);
+    },
+  );
 
   it.skipIf(!dbAvailable)("rejects wrong current password", async () => {
     const res = await app.inject({

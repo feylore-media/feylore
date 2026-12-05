@@ -501,6 +501,7 @@ export function SettingsAccountPage() {
   const [usernameMessage, setUsernameMessage] = useState<string | null>(null);
   const [passwordMessage, setPasswordMessage] = useState<string | null>(null);
   const [identityMessage, setIdentityMessage] = useState<string | null>(null);
+  const [profileLoading, setProfileLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [methods, setMethods] = useState<{
     internal: boolean;
@@ -519,6 +520,15 @@ export function SettingsAccountPage() {
       lastLoginAt: string | null;
     }>
   >([]);
+
+  const applySelfProfile = useCallback((next: SelfUserProfile) => {
+    setProfile(next);
+    setDisplayName(next.displayName);
+    setUsername(next.username);
+    setBio(next.bio ?? "");
+    setProfileVisibility(next.profileVisibility);
+    setAvatarUrl(next.avatarUrl);
+  }, []);
 
   const loadIdentities = useCallback(async () => {
     try {
@@ -542,16 +552,18 @@ export function SettingsAccountPage() {
   const loadProfile = useCallback(async () => {
     try {
       const res = await fetchSelfProfile();
-      setProfile(res.data);
-      setDisplayName(res.data.displayName);
-      setUsername(res.data.username);
-      setBio(res.data.bio ?? "");
-      setProfileVisibility(res.data.profileVisibility);
-      setAvatarUrl(res.data.avatarUrl);
-    } catch {
+      applySelfProfile(res.data);
+    } catch (err) {
       setProfile(null);
+      setProfileMessage(
+        err instanceof Error
+          ? err.message
+          : t("profileLoadError", { defaultValue: "Could not load profile." }),
+      );
+    } finally {
+      setProfileLoading(false);
     }
-  }, []);
+  }, [applySelfProfile, t]);
 
   useEffect(() => {
     void loadProfile();
@@ -581,7 +593,9 @@ export function SettingsAccountPage() {
     setSaving(true);
     setProfileMessage(null);
     try {
-      await api("/auth/me", {
+      const res = await api<{
+        data: { profile: SelfUserProfile };
+      }>("/auth/me", {
         method: "PATCH",
         body: JSON.stringify({
           displayName,
@@ -589,8 +603,8 @@ export function SettingsAccountPage() {
           profileVisibility,
         }),
       });
+      applySelfProfile(res.data.profile);
       await refresh();
-      await loadProfile();
       setProfileMessage(
         t("profileSaved", { defaultValue: "Profile updated." }),
       );
@@ -610,12 +624,14 @@ export function SettingsAccountPage() {
     setSaving(true);
     setUsernameMessage(null);
     try {
-      await api("/auth/me/username", {
+      const res = await api<{
+        data: { profile: SelfUserProfile };
+      }>("/auth/me/username", {
         method: "PATCH",
         body: JSON.stringify({ username }),
       });
+      applySelfProfile(res.data.profile);
       await refresh();
-      await loadProfile();
       setUsernameMessage(
         t("usernameSaved", { defaultValue: "Username updated." }),
       );
@@ -641,8 +657,10 @@ export function SettingsAccountPage() {
       const res = await api<{
         data: { avatarUrl?: string; profile: SelfUserProfile };
       }>("/auth/me/avatar", { method: "POST", body: form });
-      setAvatarUrl(res.data.avatarUrl);
-      setProfile(res.data.profile);
+      applySelfProfile({
+        ...res.data.profile,
+        avatarUrl: res.data.avatarUrl ?? res.data.profile.avatarUrl,
+      });
       setProfileMessage(t("avatarSaved", { defaultValue: "Avatar updated." }));
     } catch (err) {
       setProfileMessage(
@@ -772,6 +790,7 @@ export function SettingsAccountPage() {
               id="account-avatar"
               type="file"
               accept="image/jpeg,image/png,image/webp,image/gif"
+              disabled={profileLoading || !profile || saving}
               onChange={(e) => {
                 const file = e.target.files?.[0];
                 if (file) void uploadAvatar(file);
@@ -785,6 +804,8 @@ export function SettingsAccountPage() {
             <input
               id="account-display-name"
               value={displayName}
+              maxLength={100}
+              disabled={profileLoading || !profile || saving}
               onChange={(e) => setDisplayName(e.target.value)}
             />
           </div>
@@ -797,6 +818,7 @@ export function SettingsAccountPage() {
               value={bio}
               rows={4}
               maxLength={500}
+              disabled={profileLoading || !profile || saving}
               onChange={(e) => setBio(e.target.value)}
             />
           </div>
@@ -807,6 +829,7 @@ export function SettingsAccountPage() {
             <select
               id="profile-visibility"
               value={profileVisibility}
+              disabled={profileLoading || !profile || saving}
               onChange={(e) =>
                 setProfileVisibility(
                   e.target.value as SelfUserProfile["profileVisibility"],
@@ -824,13 +847,34 @@ export function SettingsAccountPage() {
               </option>
             </select>
           </div>
-          <Button type="submit" variant="primary" disabled={saving}>
+          <Button
+            type="submit"
+            variant="primary"
+            disabled={saving || profileLoading || !profile}
+          >
             {t("save")}
           </Button>
+          {profileLoading && (
+            <p role="status">
+              {t("loading", { defaultValue: "Loading profile…" })}
+            </p>
+          )}
           {profileMessage && (
             <p className={styles.settingsMessage} role="status">
               {profileMessage}
             </p>
+          )}
+          {!profileLoading && !profile && (
+            <Button
+              type="button"
+              onClick={() => {
+                setProfileLoading(true);
+                setProfileMessage(null);
+                void loadProfile();
+              }}
+            >
+              {t("retry", { defaultValue: "Retry" })}
+            </Button>
           )}
         </form>
       </section>
@@ -844,11 +888,16 @@ export function SettingsAccountPage() {
             <input
               id="new-username"
               value={username}
+              disabled={profileLoading || !profile || saving}
               onChange={(e) => setUsername(e.target.value)}
               autoComplete="username"
             />
           </div>
-          <Button type="submit" variant="primary" disabled={saving}>
+          <Button
+            type="submit"
+            variant="primary"
+            disabled={saving || profileLoading || !profile}
+          >
             {t("saveUsername", { defaultValue: "Save username" })}
           </Button>
           {usernameMessage && (

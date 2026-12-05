@@ -21,6 +21,17 @@ import {
   SUBJECT_TYPES,
 } from "../src/shared/subject.js";
 import { createShelfSchema, updateShelfSchema } from "../src/shared/shelves.js";
+import { profileDisplayNameSchema } from "../src/shared/profile.js";
+
+describe("Profile display name validation", () => {
+  it("trims valid names and rejects blank or oversized values", () => {
+    expect(profileDisplayNameSchema.parse("  Allie  ")).toBe("Allie");
+    expect(profileDisplayNameSchema.safeParse("   ").success).toBe(false);
+    expect(profileDisplayNameSchema.safeParse("a".repeat(101)).success).toBe(
+      false,
+    );
+  });
+});
 
 describe("Shelf presentation kind", () => {
   it("defaults new shelves to the standard presentation", () => {
