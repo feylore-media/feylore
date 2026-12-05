@@ -899,6 +899,150 @@ export async function registerRoutes(app: FastifyInstance, ctx: AppContext) {
     return { data: { ok: true } };
   });
 
+  // Physical copies: Individual copy management (location, condition, etc.)
+  app.get("/api/v1/books/:slug/physical-copies", async (request) => {
+    const user = requireAuth(request);
+    ctx.authz.require(user, PERMISSIONS.BOOKS_READ);
+    const { slug } = request.params as { slug: string };
+    const book = await ctx.books.getBookByRef(slug);
+    const holding = await ctx.physicalHoldings.getForUser(user.id, book.id);
+    if (!holding) {
+      return { data: [] };
+    }
+    const copies = await ctx.physicalHoldings.listCopiesForHolding(holding.id);
+    return { data: copies };
+  });
+
+  app.post("/api/v1/books/:slug/physical-copies", async (request, reply) => {
+    const user = requireAuth(request);
+    ctx.authz.require(user, PERMISSIONS.MEDIA_PHYSICAL_MANAGE);
+    const { slug } = request.params as { slug: string };
+    const book = await ctx.books.getBookByRef(slug);
+    const holding = await ctx.physicalHoldings.getForUser(user.id, book.id);
+    if (!holding) {
+      throw new ValidationError(
+        "Must own work before creating copies (call POST /physical-holding first)",
+      );
+    }
+    const body = z
+      .object({
+        edition: z.string().optional().nullable(),
+        location: z.string().optional().nullable(),
+        condition: z.string().optional().nullable(),
+        isSigned: z.boolean().optional().default(false),
+        signer: z.string().optional().nullable(),
+        copyNumber: z.number().int().positive().optional().nullable(),
+        notes: z.string().optional().nullable(),
+      })
+      .parse(request.body ?? {});
+    const copy = await ctx.physicalHoldings.createCopy(holding.id, body);
+    reply.status(201);
+    return { data: copy };
+  });
+
+  app.patch("/api/v1/books/physical-copies/:copyId", async (request) => {
+    const user = requireAuth(request);
+    ctx.authz.require(user, PERMISSIONS.MEDIA_PHYSICAL_MANAGE);
+    const { copyId } = request.params as { copyId: string };
+    const copy = await ctx.physicalHoldings.getCopy(copyId);
+    if (!copy) throw new AppError("not_found", "Physical copy not found");
+    const holding = await ctx.db.query.physicalHoldings.findFirst({
+      where: eq(schema.physicalHoldings.id, copy.holdingId),
+    });
+    if (!holding || holding.userId !== user.id) {
+      throw new ForbiddenError("You do not own this physical copy");
+    }
+    const body = z
+      .object({
+        edition: z.string().optional().nullable(),
+        location: z.string().optional().nullable(),
+        condition: z.string().optional().nullable(),
+        isSigned: z.boolean().optional(),
+        signer: z.string().optional().nullable(),
+        copyNumber: z.number().int().positive().optional().nullable(),
+        notes: z.string().optional().nullable(),
+      })
+      .parse(request.body ?? {});
+    const updated = await ctx.physicalHoldings.updateCopy(copyId, body);
+    return { data: updated };
+  });
+
+  app.delete("/api/v1/books/physical-copies/:copyId", async (request) => {
+    const user = requireAuth(request);
+    ctx.authz.require(user, PERMISSIONS.MEDIA_PHYSICAL_MANAGE);
+    const { copyId } = request.params as { copyId: string };
+    const copy = await ctx.physicalHoldings.getCopy(copyId);
+    if (!copy) throw new AppError("not_found", "Physical copy not found");
+    const holding = await ctx.db.query.physicalHoldings.findFirst({
+      where: eq(schema.physicalHoldings.id, copy.holdingId),
+    });
+    if (!holding || holding.userId !== user.id) {
+      throw new ForbiddenError("You do not own this physical copy");
+    }
+    await ctx.physicalHoldings.deleteCopy(copyId);
+    return { data: { ok: true } };
+  });
+
+  // Physical copy loans: Lending and return
+  app.post("/api/v1/books/physical-copies/:copyId/lend", async (request) => {
+    const user = requireAuth(request);
+    ctx.authz.require(user, PERMISSIONS.MEDIA_PHYSICAL_MANAGE);
+    const { copyId } = request.params as { copyId: string };
+    const copy = await ctx.physicalHoldings.getCopy(copyId);
+    if (!copy) throw new AppError("not_found", "Physical copy not found");
+    const holding = await ctx.db.query.physicalHoldings.findFirst({
+      where: eq(schema.physicalHoldings.id, copy.holdingId),
+    });
+    if (!holding || holding.userId !== user.id) {
+      throw new ForbiddenError("You do not own this physical copy");
+    }
+    const body = z
+      .object({
+        borrowerName: z.string().min(1),
+        borrowerUserId: z.string().uuid().optional().nullable(),
+        expectedReturnAt: z.string().datetime().optional().nullable(),
+        notes: z.string().optional().nullable(),
+      })
+      .parse(request.body ?? {});
+    const loan = await ctx.physicalHoldings.lendCopy(copyId, body);
+    return { data: loan };
+  });
+
+  app.post("/api/v1/books/physical-copies/:copyId/return", async (request) => {
+    const user = requireAuth(request);
+    ctx.authz.require(user, PERMISSIONS.MEDIA_PHYSICAL_MANAGE);
+    const { copyId } = request.params as { copyId: string };
+    const copy = await ctx.physicalHoldings.getCopy(copyId);
+    if (!copy) throw new AppError("not_found", "Physical copy not found");
+    const holding = await ctx.db.query.physicalHoldings.findFirst({
+      where: eq(schema.physicalHoldings.id, copy.holdingId),
+    });
+    if (!holding || holding.userId !== user.id) {
+      throw new ForbiddenError("You do not own this physical copy");
+    }
+    const loan = await ctx.physicalHoldings.returnCopy(copyId);
+    if (!loan) {
+      throw new ValidationError("No active loan for this copy");
+    }
+    return { data: loan };
+  });
+
+  app.get("/api/v1/books/physical-copies/:copyId/loans", async (request) => {
+    const user = requireAuth(request);
+    ctx.authz.require(user, PERMISSIONS.BOOKS_READ);
+    const { copyId } = request.params as { copyId: string };
+    const copy = await ctx.physicalHoldings.getCopy(copyId);
+    if (!copy) throw new AppError("not_found", "Physical copy not found");
+    const holding = await ctx.db.query.physicalHoldings.findFirst({
+      where: eq(schema.physicalHoldings.id, copy.holdingId),
+    });
+    if (!holding || holding.userId !== user.id) {
+      throw new ForbiddenError("You do not have access to this copy's loan history");
+    }
+    const loans = await ctx.physicalHoldings.listLoansForCopy(copyId);
+    return { data: loans };
+  });
+
   app.post("/api/v1/books/:slug/membership", async (request, reply) => {
     const user = requireAuth(request);
     ctx.authz.require(user, PERMISSIONS.BOOKS_WRITE);

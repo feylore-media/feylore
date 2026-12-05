@@ -525,7 +525,7 @@ export class PhysicalHoldingService {
     },
   ): Promise<PhysicalCopyPublic> {
     await this.requireCopy(copyId);
-    const updates: Record<string, string | number | boolean | Date> = {
+    const updates: Record<string, string | number | boolean | Date | null> = {
       updatedAt: new Date(),
     };
     if (data.edition !== undefined) updates.edition = data.edition;
