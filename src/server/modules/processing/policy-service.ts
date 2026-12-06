@@ -27,6 +27,18 @@ import { archiveOriginalToTarGz } from "../ingest/original-retention.js";
 import type { CapabilityRegistry } from "../ingest/capability-registry.js";
 import { DEFAULT_EPUB_VALIDATOR } from "../../../shared/publication-validation.js";
 import {
+  EMPTY_INGESTION_PROFILES,
+  INGESTION_PROFILES_KEY,
+  ingestionProfilesDocumentSchema,
+  selectIngestionProfile,
+  type IngestionProfilesDocument,
+} from "../../../shared/ingestion-profiles.js";
+import { getCanonicalFieldsForModule } from "../../../shared/metadata-fields.js";
+import {
+  metadataModule,
+  type EnrichmentModule,
+} from "../../../shared/metadata-enrichment.js";
+import {
   ProcessingDestinationResolver,
   type StorageLocationInfo,
 } from "./destination-resolver.js";
@@ -105,6 +117,276 @@ export class ProcessingPolicyService {
     return normalizePolicy(moduleId, record[moduleId]);
   }
 
+  async getProfiles(): Promise<IngestionProfilesDocument> {
+    const row = await this.db.query.systemSettings.findFirst({
+      where: eq(schema.systemSettings.key, INGESTION_PROFILES_KEY),
+    });
+    return ingestionProfilesDocumentSchema.parse(
+      row?.value ?? EMPTY_INGESTION_PROFILES,
+    );
+  }
+
+  async putProfiles(raw: unknown): Promise<IngestionProfilesDocument> {
+    const input = ingestionProfilesDocumentSchema.parse(raw);
+    if (
+      new Set(input.profiles.map((profile) => profile.id)).size !==
+      input.profiles.length
+    )
+      throw new ValidationError("Profile IDs must be unique");
+    for (const profile of input.profiles) {
+      for (const mountId of profile.mountIds) {
+        const mount = await this.db.query.storageLocations.findFirst({
+          where: eq(schema.storageLocations.id, mountId),
+        });
+        if (!mount)
+          throw new ValidationError(
+            `Profile ${profile.id} references an unknown mount`,
+          );
+        if (
+          mount.kind !== "managed" &&
+          profile.overrides.sourceRetirement === "delete-after-publication"
+        )
+          throw new ValidationError(
+            `Profile ${profile.id} cannot retire sources on a non-managed mount`,
+          );
+      }
+      for (const moduleId of profile.modules.length
+        ? profile.modules
+        : PROCESSING_MODULES.map((module) => module.id)) {
+        this.validatePolicyPatch(moduleId, profile.overrides);
+        if (profile.enrichment) {
+          const available = new Set(
+            getCanonicalFieldsForModule(
+              metadataModule(moduleId as EnrichmentModule),
+            ).map((field) => field.id),
+          );
+          if (
+            [
+              ...(profile.enrichment.requiredIdentity ?? []),
+              ...(profile.enrichment.desiredFields ?? []),
+            ].some((field) => !available.has(field))
+          )
+            throw new ValidationError(
+              `Enrichment field is unavailable for ${moduleId}`,
+            );
+        }
+        const policy = normalizePolicy(moduleId, {
+          ...(await this.getPolicy(moduleId)),
+          ...profile.overrides,
+        });
+        if (profile.enabled && policy.conversion.enabled) {
+          for (const format of profile.formats) {
+            const available =
+              this.capabilities
+                ?.list()
+                .filter(
+                  (capability) =>
+                    capability.available &&
+                    capability.operation === "publication-convert" &&
+                    capability.modules.includes(moduleId) &&
+                    capability.formats.includes(format) &&
+                    capability.targets?.includes("epub-3.3"),
+                ) ?? [];
+            const selected =
+              policy.conversion.implementations?.[
+                format as keyof typeof policy.conversion.implementations
+              ];
+            if (
+              selected
+                ? !available.some((capability) => capability.id === selected)
+                : available.length !== 1
+            )
+              throw new ValidationError(
+                `No unambiguous available converter for ${moduleId}/${format}`,
+              );
+          }
+          const validator =
+            policy.conversion.validator?.implementation ??
+            DEFAULT_EPUB_VALIDATOR;
+          if (
+            !this.capabilities
+              ?.list()
+              .some(
+                (capability) =>
+                  capability.id === validator &&
+                  capability.available &&
+                  capability.operation === "publication-conformance" &&
+                  capability.modules.includes(moduleId),
+              )
+          )
+            throw new ValidationError(
+              `Publication validator ${validator} is unavailable`,
+            );
+        }
+      }
+    }
+    const client = await this.db.$client.connect();
+    try {
+      await client.query("BEGIN");
+      await client.query("SELECT pg_advisory_xact_lock(1178949965)");
+      const current = await client.query(
+        "SELECT value FROM system_settings WHERE key=$1 FOR UPDATE",
+        [INGESTION_PROFILES_KEY],
+      );
+      const stored = ingestionProfilesDocumentSchema.parse(
+        current.rows[0]?.value ?? EMPTY_INGESTION_PROFILES,
+      );
+      if (input.revision !== stored.revision)
+        throw new ValidationError("Profiles changed; reload before saving");
+      for (const profile of input.profiles) {
+        const previous = stored.profiles.find(
+          (candidate) => candidate.id === profile.id,
+        );
+        if (
+          previous &&
+          profile.version <= previous.version &&
+          JSON.stringify(profile) !== JSON.stringify(previous)
+        )
+          throw new ValidationError(
+            `Increment version for changed profile ${profile.id}`,
+          );
+      }
+      const next = { ...input, revision: stored.revision + 1 };
+      await client.query(
+        "INSERT INTO system_settings(key,value) VALUES($1,$2) ON CONFLICT(key) DO UPDATE SET value=excluded.value,updated_at=now()",
+        [INGESTION_PROFILES_KEY, JSON.stringify(next)],
+      );
+      await client.query("COMMIT");
+      return next;
+    } catch (error) {
+      await client.query("ROLLBACK");
+      throw error;
+    } finally {
+      client.release();
+    }
+  }
+
+  async resolveEffectivePolicy(
+    moduleId: ProcessingModuleId,
+    format: string,
+    mountId?: string,
+  ) {
+    const base = await this.getPolicy(moduleId);
+    const profile = selectIngestionProfile(
+      (await this.getProfiles()).profiles,
+      moduleId,
+      format,
+      mountId,
+    );
+    const policy = profile
+      ? normalizePolicy(moduleId, { ...base, ...profile.overrides })
+      : base;
+    const constraints = await this.previewMountConstraints(mountId, policy);
+    return {
+      policy,
+      enrichment: profile?.enrichment ?? null,
+      constraints,
+      profile: profile ? { id: profile.id, version: profile.version } : null,
+      sources: profile
+        ? ["module", `profile:${profile.id}@${profile.version}`]
+        : ["module"],
+    };
+  }
+
+  async previewEffectivePolicy(
+    moduleId: ProcessingModuleId,
+    format: string,
+    mountId: string | undefined,
+    raw: unknown,
+  ) {
+    const document = ingestionProfilesDocumentSchema.parse(raw);
+    const base = await this.getPolicy(moduleId);
+    const profile = selectIngestionProfile(
+      document.profiles,
+      moduleId,
+      format,
+      mountId,
+    );
+    const policy = profile
+      ? normalizePolicy(moduleId, { ...base, ...profile.overrides })
+      : base;
+    if (profile) this.validatePolicyPatch(moduleId, profile.overrides);
+    if (policy.conversion.enabled) {
+      const available =
+        this.capabilities
+          ?.list()
+          .filter(
+            (capability) =>
+              capability.available &&
+              capability.operation === "publication-convert" &&
+              capability.modules.includes(moduleId) &&
+              capability.formats.includes(format) &&
+              capability.targets?.includes("epub-3.3"),
+          ) ?? [];
+      const requested =
+        policy.conversion.implementations?.[
+          format as keyof typeof policy.conversion.implementations
+        ];
+      if (
+        requested
+          ? !available.some((capability) => capability.id === requested)
+          : available.length !== 1
+      )
+        throw new ValidationError(
+          `No unambiguous available converter for ${moduleId}/${format}`,
+        );
+    }
+    const constraints = await this.previewMountConstraints(mountId, policy);
+    return {
+      policy,
+      enrichment: profile?.enrichment ?? null,
+      constraints,
+      profile: profile ? { id: profile.id, version: profile.version } : null,
+      sources: profile
+        ? ["module", `profile:${profile.id}@${profile.version}`]
+        : ["module"],
+    };
+  }
+
+  applyAuthorizedOverride(
+    moduleId: ProcessingModuleId,
+    base: ModuleProcessingPolicy,
+    raw: unknown,
+  ): ModuleProcessingPolicy {
+    const patch = patchProcessingPolicySchema.parse(raw);
+    this.validatePolicyPatch(moduleId, patch);
+    return normalizePolicy(moduleId, { ...base, ...patch });
+  }
+
+  async previewMountConstraints(
+    mountId: string | undefined,
+    policy: ModuleProcessingPolicy,
+  ) {
+    if (!mountId)
+      return {
+        source: null,
+        warnings: ["Select a source mount to inspect mount constraints"],
+      };
+    const mount = await this.db.query.storageLocations.findFirst({
+      where: eq(schema.storageLocations.id, mountId),
+    });
+    if (!mount) throw new ValidationError("Source mount not found");
+    const warnings: string[] = [];
+    if (
+      mount.kind !== "managed" &&
+      policy.sourceRetirement === "delete-after-publication"
+    )
+      warnings.push("Source retirement is forbidden for this mount");
+    if (!mount.hashEnabled && policy.identityHashing !== "disabled")
+      warnings.push(
+        "Mount hashing is disabled; identity hashing cannot be enabled here",
+      );
+    return {
+      source: {
+        id: mount.id,
+        name: mount.name,
+        kind: mount.kind,
+        hashEnabled: mount.hashEnabled,
+      },
+      warnings,
+    };
+  }
+
   async getAllPolicies(): Promise<
     Record<ProcessingModuleId, ModuleProcessingPolicy>
   > {
@@ -132,6 +414,44 @@ export class ProcessingPolicyService {
       throw new ValidationError(
         "readAlong is only supported for the books module",
       );
+    }
+
+    if (patch.conversion?.enabled) {
+      const capabilities = this.capabilities?.list() ?? [];
+      const converters = capabilities.filter(
+        (entry) =>
+          entry.operation === "publication-convert" &&
+          entry.available &&
+          entry.modules.includes(moduleId) &&
+          entry.targets?.includes("epub-3.3"),
+      );
+      if (!converters.length)
+        throw new ValidationError(`No available converter for ${moduleId}`);
+      for (const [format, id] of Object.entries(
+        patch.conversion.implementations ?? {},
+      ))
+        if (
+          !converters.some(
+            (entry) => entry.id === id && entry.formats.includes(format),
+          )
+        )
+          throw new ValidationError(
+            `Converter ${id} is unavailable for ${moduleId}/${format}`,
+          );
+      const validator =
+        patch.conversion.validator?.implementation ?? DEFAULT_EPUB_VALIDATOR;
+      if (
+        !capabilities.some(
+          (entry) =>
+            entry.id === validator &&
+            entry.operation === "publication-conformance" &&
+            entry.available &&
+            entry.modules.includes(moduleId),
+        )
+      )
+        throw new ValidationError(
+          `Publication validator ${validator} is unavailable`,
+        );
     }
 
     const current = createDefaultPolicy(moduleId);

@@ -1,6 +1,6 @@
-import { NavLink, Outlet } from "react-router";
+import { NavLink, Outlet, useLocation } from "react-router";
 import { useTranslation } from "react-i18next";
-import { Suspense } from "react";
+import { Suspense, useEffect, useState } from "react";
 import { filterAdminNavGroups } from "@shared/admin-sections";
 import { useAuth } from "../auth-context";
 import { AdminNavIcon } from "../../components/icons/AdminNavIcon";
@@ -15,31 +15,92 @@ function useVisibleAdminNavGroups() {
 export function AdminLayout() {
   const { t } = useTranslation("admin");
   const groups = useVisibleAdminNavGroups();
+  const location = useLocation();
+  const [drawerOpen, setDrawerOpen] = useState(false);
+  const [expanded, setExpanded] = useState<Record<string, boolean>>(() => {
+    try {
+      return JSON.parse(localStorage.getItem("feylore.admin.groups") ?? "{}");
+    } catch {
+      return {};
+    }
+  });
+  useEffect(() => {
+    setDrawerOpen(false);
+  }, [location.pathname]);
+  function toggleGroup(id: string) {
+    setExpanded((current) => {
+      const next = { ...current, [id]: current[id] === false };
+      localStorage.setItem("feylore.admin.groups", JSON.stringify(next));
+      return next;
+    });
+  }
 
   return (
     <div className={styles.adminShell}>
-      <nav className={styles.adminSidebar} aria-label={t("title")}>
+      <button
+        type="button"
+        className={styles.adminDrawerToggle}
+        aria-expanded={drawerOpen}
+        aria-controls="admin-navigation"
+        onClick={() => setDrawerOpen(!drawerOpen)}
+      >
+        {t("title")}
+      </button>
+      <nav
+        id="admin-navigation"
+        className={`${styles.adminSidebar} ${drawerOpen ? styles.adminSidebarOpen : ""}`}
+        aria-label={t("title")}
+      >
         <div className={styles.adminSidebarTitle}>{t("title")}</div>
         {groups.map((group) => (
           <div key={group.id} className={styles.adminNavGroup}>
-            <div className={styles.adminNavGroupLabel}>{t(group.labelKey)}</div>
-            {group.items.map((item) => (
-              <NavLink
-                key={item.id}
-                to={item.path}
-                end={item.path === "/admin"}
-                className={({ isActive }) =>
-                  isActive
-                    ? `${styles.adminNavLink} ${styles.adminNavActive}`
-                    : styles.adminNavLink
-                }
-              >
-                <span className={styles.adminNavIcon} aria-hidden>
-                  <AdminNavIcon name={item.icon} />
-                </span>
-                <span>{t(item.navKey)}</span>
-              </NavLink>
-            ))}
+            <button
+              type="button"
+              className={styles.adminNavGroupLabel}
+              aria-expanded={
+                expanded[group.id] !== false ||
+                group.items.some(
+                  (item) =>
+                    location.pathname === item.path ||
+                    (item.path !== "/admin" &&
+                      location.pathname.startsWith(item.path + "/")),
+                )
+              }
+              aria-controls={`admin-group-${group.id}`}
+              onClick={() => toggleGroup(group.id)}
+            >
+              {t(group.labelKey)}
+            </button>
+            <div
+              id={`admin-group-${group.id}`}
+              hidden={
+                expanded[group.id] === false &&
+                !group.items.some(
+                  (item) =>
+                    location.pathname === item.path ||
+                    (item.path !== "/admin" &&
+                      location.pathname.startsWith(item.path + "/")),
+                )
+              }
+            >
+              {group.items.map((item) => (
+                <NavLink
+                  key={item.id}
+                  to={item.path}
+                  end={item.path === "/admin"}
+                  className={({ isActive }) =>
+                    isActive
+                      ? `${styles.adminNavLink} ${styles.adminNavActive}`
+                      : styles.adminNavLink
+                  }
+                >
+                  <span className={styles.adminNavIcon} aria-hidden>
+                    <AdminNavIcon name={item.icon} />
+                  </span>
+                  <span>{t(item.navKey)}</span>
+                </NavLink>
+              ))}
+            </div>
           </div>
         ))}
       </nav>

@@ -22,7 +22,6 @@ export function MetadataProvidersPage() {
 
   return (
     <MetadataProvidersSection
-      moduleId={moduleId}
       moduleData={moduleData}
       message={message}
       setMessage={setMessage}

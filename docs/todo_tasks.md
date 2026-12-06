@@ -54,7 +54,7 @@ Automatic ingestion grouping persists inference plans before member attachment a
 
 ## TASK-03 — Resource and priority controls
 
-Admission is instance-wide with a four-job limit and two slots per declared resource class. Interactive work receives a 30-second ordering advantage, after which older bulk work takes precedence. Limits are currently fixed in code. Processor-specific limits, disk admission and live configuration remain open.
+Admission is instance-wide with a configurable global limit and per-class limits, with conservative defaults of four global jobs and one publication conversion slot. Interactive work receives a 30-second ordering advantage, after which older bulk work takes precedence. Resource settings are validated and read during admission. Conversion temporary reservations use a configurable ceiling and minimum free space; broader per-processor and disk admission remain open.
 
 - [ ] **TASK-03.01** Support interactive, normal, bulk and maintenance priorities
 - [x] **TASK-03.02** Prevent starvation with fair scheduling
@@ -63,12 +63,14 @@ Admission is instance-wide with a four-job limit and two slots per declared reso
 - [ ] **TASK-03.05** Enforce temporary disk and free-space thresholds
 - [ ] **TASK-03.06** Coordinate API budgets with ingestion provider controls
 - [x] **TASK-03.07** Support global ingestion pause independent of backups
-- [ ] **TASK-03.08** Expose low-resource, balanced and performance presets
+- [x] **TASK-03.08** Expose low-resource, balanced and performance presets
+
+**Administration resource evidence (2026-12-05):** `administration.resources.v1` is the authoritative resource document for global/class task admission and conversion staging ceilings. Six versioned, editable presets (low resource, balanced, high performance, large library migration, external library, offline operation) have a server-generated before/after preview and stale-state token before apply; only explicit resource and metadata acquisition values change. `tests/processing-policy-api.test.ts` covers invalid limits, preview/apply and stale tokens. Provider API capacity is configured through the existing metadata infrastructure settings. Per-implementation admission and temporary storage checks for every archive processor remain open.
 - [ ] **TASK-03.09** Apply live safety limits to running workloads at safe boundaries
 
 **Acceptance:** Heavy conversion cannot monopolize all workers or exceed configured limits.
 
-**Conversion foundation evidence (2026-12-05):** `ingest.convert` has an independent instance-wide `publication-conversion` resource limit of one, shared execution fencing/cancellation and bounded subprocess heap/time/workspace usage. The real-worker interruption test in `tests/ingestion-conversion.test.ts` holds one heavy operation, proves a second heavy operation waits while light ingestion publishes, kills the owner and recovers its verified artifact without duplication. Passed on Windows x64 and Linux Docker amd64. Shared execution regression: 8/8 after explicit database migration. TASK-03.04 remains partial: arbitrary processor-specific configurable limits and presets are not implemented. Shared conversion/archive temporary reservations and statfs admission add TASK-03.05 evidence without certifying every processor or mount. See [implementation and measured runtime cost](PUBLICATION-CONVERSION.md).
+**Conversion foundation evidence (2026-12-05):** `ingest.convert` has an independent instance-wide `publication-conversion` resource limit, shared execution fencing/cancellation and bounded subprocess heap/time/workspace usage. The real-worker interruption test in `tests/ingestion-conversion.test.ts` holds one heavy operation, proves a second heavy operation waits while light ingestion publishes, kills the owner and recovers its verified artifact without duplication. Passed on Windows x64 and Linux Docker amd64. Shared execution regression: 8/8 after explicit database migration. TASK-03.04 remains partial: arbitrary processor-specific admission is not implemented. Shared conversion/archive temporary reservations and statfs admission add TASK-03.05 evidence without certifying every processor or mount. See [implementation and measured runtime cost](PUBLICATION-CONVERSION.md).
 
 ## TASK-04 — Cron and adaptive scheduling
 

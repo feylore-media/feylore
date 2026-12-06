@@ -3,7 +3,9 @@
 **Specification:** [ADMINISTRATION.md](ADMINISTRATION.md)  
 **Companions:** [todo_ingestion.md](todo_ingestion.md), [todo_tasks.md](todo_tasks.md)
 
-The broader UI redesign is ongoing; Administration has not yet been migrated. This is a target backlog, not an audited inventory of missing code. All unchecked items require implementation or evidence of existing compliance. Reuse working components, services and settings. Stable IDs must not be renumbered after adoption. V1 unless explicitly deferred or marked for evaluation.
+The broader UI redesign is ongoing. The administration navigation and processing configuration foundation have begun; unchecked items still require implementation or evidence of compliance. Reuse working components, services and settings. Stable IDs must not be renumbered after adoption. V1 unless explicitly deferred or marked for evaluation.
+
+**Configuration foundation evidence (2026-12-05):** Eight permission-filtered groups and all 35 approved navigation destinations are represented by `src/shared/admin-sections.ts`; the responsive collapsible shell is in `AdminPages.tsx`. Named ingestion profiles, versioned preset documents, effective previews and resource settings use validated shared contracts and authorized API routes. Metadata General, Providers, Priority, Formatting, Datasets and Cache pages reuse existing APIs; the pipeline shows ten stages and registry availability, with editable module defaults on applicable stage pages and conversion defaults in stage 06. The superseded Processing screen and route were removed. The profile editor exposes routing, naming, file operations, enrichment and EPUB conversion overrides. Targeted API tests (`tests/processing-policy-api.test.ts`) passed 8/8 and worker snapshot test (`tests/ingestion-profile-snapshot.test.ts`) passed 1/1; typecheck and lint passed with 23 existing warnings; the production frontend build passed. `tests/admin-browser-smoke.mjs` passed against an isolated local server in Edge at 1440x900 and 390x844 with dark/light visual tokens, ten stages, no horizontal overflow, and keyboard activation of the mobile drawer. Desktop and mobile screenshots in both themes were inspected. The browser test loaded Import policies, applicable stage defaults, Resource limits, Configuration, Metadata General, Cache and Datasets, and verified editing, cancel, save through the API, and restoration of the global resource limit. Browser testing did not cover every configuration form or screen reader announcements. Complete hook controls, configuration migration coverage and broader administration acceptance remain open. No new provider or non-EPUB converter was added.
 
 ## Ownership and sequencing
 
@@ -39,10 +41,10 @@ Automatic grouping is now a backend processing-policy capability using existing 
 
 ## ADMIN-01 — Shared shell and navigation
 
-- [ ] **ADMIN-01.01** Implement eight navigation groups in approved order
+- [x] **ADMIN-01.01** Implement eight navigation groups in approved order
 - [ ] **ADMIN-01.02** Move Configuration and Appearance to Overview
 - [ ] **ADMIN-01.03** Keep Dashboard and Status as intentional placeholders
-- [ ] **ADMIN-01.04** Implement collapsible groups with persistent expansion and active route reveal
+- [x] **ADMIN-01.04** Implement collapsible groups with persistent expansion and active route reveal
 - [ ] **ADMIN-01.05** Implement responsive admin navigation drawer and accessible keyboard controls
 - [ ] **ADMIN-01.06** Add consistent page headers, breadcrumbs and contextual detail routes
 - [ ] **ADMIN-01.07** Preserve deep links, browser history and nonsecret selection context
@@ -71,9 +73,9 @@ Automatic grouping is now a backend processing-policy capability using existing 
 
 ## ADMIN-03 — Administration implementation and legacy removal.
 
-- [ ] **ADMIN-03.01** Map Processing to Pipeline overview and Import policies
-- [ ] **ADMIN-03.02** Move Book conversion into stage 06
-- [ ] **ADMIN-03.03** Move file metadata persistence from Providers to Metadata General
+- [x] **ADMIN-03.01** Map Processing to Pipeline overview and Import policies
+- [x] **ADMIN-03.02** Move Book conversion into stage 06
+- [x] **ADMIN-03.03** Move file metadata persistence from Providers to Metadata General
 - [ ] **ADMIN-03.04** Retain provider enablement, credential editing and connection testing
 - [ ] **ADMIN-03.05** Retain field source ordering and matching preferences
 - [ ] **ADMIN-03.06** Retain language, genre hierarchy, aliases, tags and custom fields

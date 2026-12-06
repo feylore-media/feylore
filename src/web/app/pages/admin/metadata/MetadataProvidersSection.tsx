@@ -1,27 +1,16 @@
-import { useState, useEffect } from "react";
+import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { api } from "../../../api";
 import { Button, TextField } from "../../../../components/primitives";
-import { SegmentedControl } from "../../../../components/ui/SegmentedControl";
 import styles from "../../../../components/metadata/metadata-settings.module.css";
-import type { MediaModuleId } from "@shared/media-modules";
-import type { MetadataPersistence } from "@shared/metadata-settings";
 import type { ModuleSettings } from "./useMetadataModuleSettings";
 
-const PERSISTENCE_OPTIONS: MetadataPersistence[] = [
-  "write_to_file",
-  "write_to_sidecar",
-  "neither",
-];
-
 export function MetadataProvidersSection({
-  moduleId,
   moduleData,
   message,
   setMessage,
   onReload,
 }: {
-  moduleId: MediaModuleId;
   moduleData: ModuleSettings;
   message: { type: "ok" | "err"; text: string } | null;
   setMessage: (msg: { type: "ok" | "err"; text: string } | null) => void;
@@ -30,37 +19,6 @@ export function MetadataProvidersSection({
   const { t } = useTranslation("metadata");
   const [configuringKey, setConfiguringKey] = useState<string | null>(null);
   const [configDraft, setConfigDraft] = useState<Record<string, string>>({});
-  const [persistence, setPersistence] = useState<MetadataPersistence>(
-    moduleData.metadataPersistence,
-  );
-  const [savingPersistence, setSavingPersistence] = useState(false);
-
-  useEffect(() => {
-    setPersistence(moduleData.metadataPersistence);
-  }, [moduleData.metadataPersistence]);
-
-  const persistenceOptions = PERSISTENCE_OPTIONS.map((value) => ({
-    value,
-    label: t(`metadataPersistence_${value}`),
-    description: t(`metadataPersistence_${value}_description`),
-  }));
-
-  async function savePersistence(value: MetadataPersistence) {
-    setSavingPersistence(true);
-    try {
-      await api(`/metadata/settings/${moduleId}/metadata-persistence`, {
-        method: "PATCH",
-        body: JSON.stringify({ persistence: value }),
-      });
-      setPersistence(value);
-      await onReload();
-      setMessage({ type: "ok", text: t("saveSuccess") });
-    } catch {
-      setMessage({ type: "err", text: t("saveError") });
-    } finally {
-      setSavingPersistence(false);
-    }
-  }
 
   async function toggleProvider(key: string, enabled: boolean) {
     await api(`/metadata/providers/${key}`, {
@@ -92,7 +50,9 @@ export function MetadataProvidersSection({
     );
     setMessage({
       type: res.data.ok ? "ok" : "err",
-      text: res.data.message ?? (res.data.ok ? t("connection.connected") : t("saveError")),
+      text:
+        res.data.message ??
+        (res.data.ok ? t("connection.connected") : t("saveError")),
     });
     await onReload();
   }
@@ -109,28 +69,6 @@ export function MetadataProvidersSection({
           {message.text}
         </p>
       )}
-
-      <section className={styles.section} aria-labelledby="metadata-file-metadata">
-        <h3 id="metadata-file-metadata" className={styles.sectionTitle}>
-          {t("fileMetadata")}
-        </h3>
-        <p className={styles.sectionLead}>{t("fileMetadataHelp")}</p>
-        <div className={styles.persistenceBlock}>
-          <p className={styles.generalBlockTitle}>{t("metadataPersistence")}</p>
-          <SegmentedControl
-            name={`metadataPersistence-${moduleId}`}
-            value={persistence}
-            options={persistenceOptions}
-            onChange={(value) => void savePersistence(value)}
-            aria-label={t("metadataPersistence")}
-          />
-          {savingPersistence && (
-            <p className={styles.sectionLead} role="status">
-              {t("saving")}
-            </p>
-          )}
-        </div>
-      </section>
 
       <section className={styles.section} aria-labelledby="metadata-sources">
         <h3 id="metadata-sources" className={styles.sectionTitle}>

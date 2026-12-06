@@ -9,13 +9,17 @@ import {
   ingestionGroupBlocked,
 } from "./ingestion-dispatch.js";
 import type { TaskRegistry, Outcome } from "./registry.js";
+import {
+  DEFAULT_RESOURCE_POLICY,
+  RESOURCE_POLICY_KEY,
+  resourcePolicySchema,
+} from "../../../shared/resource-policy.js";
 
 type Handler = (
   payload: Record<string, unknown>,
   signal: AbortSignal,
 ) => Promise<void>;
 const leaseSeconds = 15;
-const instanceConcurrency = 4;
 
 export class TaskFailure extends Error {
   constructor(readonly outcome: Exclude<Outcome, "success">) {
@@ -206,6 +210,14 @@ export class JobExecution {
           [row.id, pending ? row.boss_job_id : null],
         );
       }
+      const configured = await client.query(
+        "SELECT value FROM system_settings WHERE key=$1",
+        [RESOURCE_POLICY_KEY],
+      );
+      const resources = resourcePolicySchema.parse(
+        configured.rows[0]?.value ?? DEFAULT_RESOURCE_POLICY,
+      );
+      const instanceConcurrency = resources.globalConcurrency;
       for (let i = 0; i < instanceConcurrency; i++) {
         const physical = await client.query(
           "SELECT count(*)::int n FROM pgboss.job WHERE name=ANY($1) AND state IN ('created','retry','active')",
@@ -222,7 +234,12 @@ export class JobExecution {
           break;
         const eligible = keys.filter((key) => {
           const def = this.registry.get(key);
-          return (occupied.get(def.resource) ?? 0) < def.concurrency;
+          const configuredLimit =
+            resources.classes[def.resource as keyof typeof resources.classes];
+          return (
+            (occupied.get(def.resource) ?? 0) <
+            (configuredLimit ?? def.concurrency)
+          );
         });
         const next = await client.query(
           `SELECT id,type FROM job_runs WHERE type=ANY($1) AND status='queued'

@@ -1,6 +1,6 @@
 # Feylore — Administration architecture and UI redesign
 
-**Status:** V1 target design; administration migration not started at time of drafting. The broader UI redesign is ongoing.
+**Status:** V1 target design; administration and processing configuration foundation in progress. The broader UI redesign is ongoing.
 **Implementation:** [todo_admin.md](todo_admin.md)
 
 ## 1. Purpose and scope
@@ -184,4 +184,4 @@ The administration interface must adopt the shared design system, components, ty
 
 ## 15. Scope and verification
 
-V1 includes administration navigation and interfaces for verified V1 capabilities; Dashboard and Status remain placeholders. Future setup wizard, external executable plugin installation, marketplace and automatic updates are not required. The exact route paths, component names, API schemas, role permissions, update repository access, and available integrations require repository audit. Proposed interaction details (persistent navigation state, conflict handling, curated discovery and update channels) should be validated during implementation. This document does not claim the administration redesign or backend architecture has already been implemented.
+V1 includes administration navigation and interfaces for verified V1 capabilities; Dashboard and Status remain placeholders. Future setup wizard, external executable plugin installation, marketplace and automatic updates are not required. The configuration foundation now has permission-filtered navigation, versioned ingestion profiles and snapshots, six editable instance presets, validated resource admission, registered EPUB conversion selection, and applicable metadata settings. General scheduling, advanced diagnostics, external executable plugins, and publication converters beyond EPUB remain outside this wave. The broader administration design and acceptance gates remain in progress; implementation evidence and open items are tracked in the administration, ingestion, and task backlogs.

@@ -18,6 +18,7 @@ import { NotFoundError, AppError } from "../../shared/errors.js";
 import { IngestionStateService } from "../modules/ingest/state-service.js";
 import { IngestionGroupService } from "../modules/ingest/group-service.js";
 import { ingestionGroupDefinition } from "../../shared/ingestion-groups.js";
+import { authorizedBatchOverrideSchema } from "../../shared/ingestion-profiles.js";
 
 export async function registerIngestRoutes(
   app: FastifyInstance,
@@ -166,13 +167,29 @@ export async function registerIngestRoutes(
   app.post("/api/v1/ingest/upload", async (request, reply) => {
     const user = requireAuth(request);
     ctx.authz.require(user, PERMISSIONS.INGEST_WRITE);
-    const { targetLibraryId, groupId, memberName } = z
+    const { targetLibraryId, groupId, memberName, policyOverride } = z
       .object({
         targetLibraryId: z.string().uuid().optional(),
         groupId: z.string().uuid().optional(),
         memberName: z.string().min(1).max(1024).optional(),
+        policyOverride: z.string().max(4096).optional(),
       })
       .parse(request.query);
+    let authorizedOverride;
+    if (policyOverride) {
+      ctx.authz.require(user, PERMISSIONS.SYSTEM_SETTINGS_WRITE);
+      try {
+        authorizedOverride = authorizedBatchOverrideSchema.parse(
+          JSON.parse(policyOverride),
+        );
+      } catch {
+        throw new AppError(
+          "VALIDATION_ERROR",
+          "Invalid batch policy override",
+          400,
+        );
+      }
+    }
     if (memberName && !groupId)
       throw new AppError(
         "VALIDATION_ERROR",
@@ -239,6 +256,7 @@ export async function registerIngestRoutes(
           targetLibraryId,
           groupId,
           memberName,
+          authorizedOverride,
         });
         itemIds.push(result.item.id);
       }

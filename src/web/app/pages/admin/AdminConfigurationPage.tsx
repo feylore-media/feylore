@@ -7,6 +7,7 @@ import { api } from "../../api";
 import { Button } from "../../../components/primitives";
 import { themeRegistry } from "../../../theme/registry";
 import styles from "../pages.module.css";
+import { AdminPresetsSection } from "./AdminPresetsSection";
 
 const LOCALE_OPTIONS = [
   { value: "en", label: "English" },
@@ -123,6 +124,8 @@ export function AdminConfigurationPage() {
       <p className={styles.adminPageDescription}>
         {t("configurationDescription")}
       </p>
+
+      <AdminPresetsSection />
 
       <section className={styles.settingsSection}>
         <h3>{t("configurationGeneralTitle")}</h3>

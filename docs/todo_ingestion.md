@@ -64,7 +64,7 @@ The [worker](../src/server/worker.ts) starts pg-boss, registers handlers, requeu
 
 Claims read then update by ID without a conditional lease predicate. Cancellation signals are process-local. Recovery resets incomplete rows to queued without inspecting verified artifacts, prior publication or completed operations. A fresh claim can survive requeue and prevent the replacement worker from claiming. History consists of item JSON stage logs, progress, job excerpts/errors and task-key summaries. No shared persisted cron registry, resource admission, heartbeat/fencing protocol or correlated stage-attempt log was found. Reuse pg-boss and application history. Replace raw ingest sends and startup replay with bounded, idempotent dispatch and checkpoint reconciliation. [Claims and retry](../src/server/modules/ingest/item-service.ts), [startup recovery](../src/server/modules/ingest/recovery.ts)
 
-Administration already reads processing settings, storage/ingest roots, provider/source ordering and task history. Ingest Activity projects item state. Root CRUD reloads the watcher on its local service instance, while the worker owns the active watcher. Verify propagation across processes. Provide the redesign with versioned capability/availability, effective-policy preview and authorized task/item projections. Storage owns mount permissions, Metadata owns provider settings and Operations owns controls. UI work can use these contracts independently of the EPUB worker. [Processing routes](../src/server/http/processing-routes.ts), [storage page](../src/web/app/pages/admin/AdminStoragePage.tsx), [processing card](../src/web/components/admin/processing/ProcessingModuleCard.tsx), [metadata settings](../src/web/app/pages/admin/metadata/useMetadataModuleSettings.ts), [jobs page](../src/web/app/pages/admin/AdminJobsPage.tsx), [activity](../src/web/app/pages/IngestActivityPage.tsx)
+Administration already reads processing settings, storage/ingest roots, provider/source ordering and task history. Ingest Activity projects item state. Root CRUD reloads the watcher on its local service instance, while the worker owns the active watcher. Verify propagation across processes. The redesign now exposes versioned capability/availability and effective-policy previews; authorized task/item projections remain broader work. Storage owns mount permissions, Metadata owns provider settings and Operations owns controls. [Processing routes](../src/server/http/processing-routes.ts), [pipeline page](../src/web/app/pages/admin/AdminPipelinePage.tsx), [storage page](../src/web/app/pages/admin/AdminStoragePage.tsx), [metadata settings](../src/web/app/pages/admin/metadata/useMetadataModuleSettings.ts), [jobs page](../src/web/app/pages/admin/AdminJobsPage.tsx), [activity](../src/web/app/pages/IngestActivityPage.tsx)
 
 #### Proposed Wave 1 sequence and acceptance
 
@@ -172,18 +172,20 @@ The final separate `pnpm vitest run tests/ingestion-transfer-recovery.test.ts` p
 
 ## ING-04 — Profiles and effective policies
 
-- [ ] **ING-04.01** Create reusable named profiles primarily targeting file types
-- [ ] **ING-04.02** Support module and mount routing conditions
-- [ ] **ING-04.03** Resolve multiple matches by explicit deterministic priority
-- [ ] **ING-04.04** Allow mount assignments and authorized import overrides
+- [x] **ING-04.01** Create reusable named profiles primarily targeting file types
+- [x] **ING-04.02** Support module and mount routing conditions
+- [x] **ING-04.03** Resolve multiple matches by explicit deterministic priority
+- [x] **ING-04.04** Allow mount assignments and authorized import overrides
 - [ ] **ING-04.05** Include stage enablement, implementations and hook ordering
 - [ ] **ING-04.06** Include metadata strategy, providers and writeback
 - [ ] **ING-04.07** Include conversion, enhancement, hashing and duplicate policy
 - [ ] **ING-04.08** Include original retention, naming pattern and destination routing
 - [ ] **ING-04.09** Include failure, review and notification policy
-- [ ] **ING-04.10** Validate profile against mount permissions
-- [ ] **ING-04.11** Persist effective policy snapshot
-- [ ] **ING-04.12** Support clone, versioned import/export and preview
+- [ ] **ING-04.10** Validate profile against mount permissions (save checks named mounts and preview reports constraints; broader live permission coverage remains)
+- [x] **ING-04.11** Persist effective policy snapshot
+- [x] **ING-04.12** Support clone, versioned import/export and preview
+
+**Profile foundation evidence (2026-12-05):** `ingestion.profiles.v1` validates named profile versions, module/file type/mount eligibility and deterministic priority, and snapshots the selected version with effective processing and enrichment at intake. Uploads permit an authorized, validated batch override. Backend previews expose inheritance and mount warnings; tests in `administration-configuration.test.ts`, `processing-policy-api.test.ts` and `ingestion-profile-snapshot.test.ts` cover ordering, revision conflict, authorization and worker snapshot persistence. ING-04.05–09 remain open for stage hooks, profile-owned provider strategy/writeback, archive execution, and general failure/notification routing. Existing EPUB conversion failure and managed source retirement are exposed within their implemented limits.
 
 **Acceptance:** EPUB, PDF and comics can have different policies without changing code.
 

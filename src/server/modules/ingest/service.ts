@@ -36,6 +36,7 @@ import {
 } from "./automatic-groups.js";
 import type { GroupDefinition } from "../../../shared/ingestion-groups.js";
 import { IngestionStateService } from "./state-service.js";
+import type { AuthorizedBatchOverride } from "../../../shared/ingestion-profiles.js";
 import {
   libraryFormatModule,
   MEDIA_FORMAT_POLICY_VERSION,
@@ -108,11 +109,12 @@ export class IngestService {
       )
     ).rows[0]?.evidence;
     const module = libraryFormatModule(library)!;
-    const policy =
-      recorded?.processingPolicy ??
-      (await this.processingPolicyResolver.getPolicyForModule(
-        module === "ttrpg" ? "books" : module,
-      ));
+    const selected = await this.processingPolicyResolver.getEffectivePolicy(
+      module === "ttrpg" ? "books" : module,
+      item.originalFilename,
+      item.sourceStorageLocationId,
+    );
+    const policy = recorded?.processingPolicy ?? selected.policy;
     if (!recorded) {
       await new IngestionStateService(this.db).artifact(item.id, {
         key: "intake-source",
@@ -122,7 +124,11 @@ export class IngestService {
         relativePath: item.sourcePath,
         checksum: item.sourceChecksum ?? undefined,
         size: item.sourceSize ?? undefined,
-        evidence: { processingPolicy: policy },
+        evidence: {
+          processingPolicy: policy,
+          profile: selected.profile,
+          enrichmentOverride: selected.enrichment,
+        },
       });
       recorded = { processingPolicy: policy };
     }
@@ -377,14 +383,23 @@ export class IngestService {
           [item.id],
         )
       ).rows[0]?.evidence ?? {};
-    const policy =
-      recorded.processingPolicy ??
-      (await this.processingPolicyResolver.getPolicyForModule(
-        module === "ttrpg" ? "books" : module,
-      ));
+    const selected = await this.processingPolicyResolver.getEffectivePolicy(
+      module === "ttrpg" ? "books" : module,
+      item.originalFilename,
+      item.sourceStorageLocationId,
+    );
+    const policy = recorded.processingPolicy ?? selected.policy;
     await this.db.$client.query(
       "UPDATE ingestion_artifacts SET evidence=evidence||$2::jsonb WHERE item_id=$1 AND artifact_key='intake-source'",
-      [item.id, { processingPolicy: policy }],
+      [
+        item.id,
+        {
+          processingPolicy: policy,
+          profile: recorded.profile ?? selected.profile,
+          enrichmentOverride:
+            recorded.enrichmentOverride ?? selected.enrichment,
+        },
+      ],
     );
     if (policy.automaticGrouping === false) return;
     await this.files.loadStorageLocations();
@@ -577,14 +592,20 @@ export class IngestService {
             : library?.intendedDomain === "comics"
               ? "comics"
               : "books";
+    const intakeEvidence = (
+      await this.db.$client.query(
+        "SELECT evidence FROM ingestion_artifacts WHERE item_id=$1 AND artifact_key='intake-source'",
+        [item.id],
+      )
+    ).rows[0]?.evidence;
+    const selectedPolicy =
+      await this.processingPolicyResolver.getEffectivePolicy(
+        module,
+        item.originalFilename,
+        item.sourceStorageLocationId,
+      );
     const processing =
-      (
-        await this.db.$client.query(
-          "SELECT evidence->'processingPolicy' policy FROM ingestion_artifacts WHERE item_id=$1 AND artifact_key='intake-source'",
-          [item.id],
-        )
-      ).rows[0]?.policy ??
-      (await this.processingPolicyResolver.getPolicyForModule(module));
+      intakeEvidence?.processingPolicy ?? selectedPolicy.policy;
     const destination = library?.storageLocationId
       ? await this.db.query.storageLocations.findFirst({
           where: eq(schema.storageLocations.id, library.storageLocationId),
@@ -618,16 +639,25 @@ export class IngestService {
       processing.sourceRetirement === "delete-after-publication" &&
       !processing.conversion.enabled &&
       !processing.originalRetention.enabled;
+    const enrichmentModule = (
+      library?.intendedDomain === "ttrpg" ? "ttrpg" : module
+    ) as EnrichmentModule;
+    const enrichmentOverride =
+      intakeEvidence?.enrichmentOverride ?? selectedPolicy.enrichment;
+    const enrichmentDefaults = enrichmentOverride
+      ? (await this.metadata.enrichment?.settings())?.modules[enrichmentModule]
+      : undefined;
     const enrichment = await this.metadata.enrichment?.intakePolicy(
-      (library?.intendedDomain === "ttrpg"
-        ? "ttrpg"
-        : module) as EnrichmentModule,
+      enrichmentModule,
       {
         userId: item.submittedByUserId,
         libraryId: item.targetLibraryId,
         rootId: item.sourceIngestRootId,
         batchId: item.batchId ?? uploadBatch ?? item.id,
       },
+      enrichmentDefaults
+        ? { ...enrichmentDefaults, ...enrichmentOverride }
+        : undefined,
     );
     await new IngestionStateService(this.db).assignIntake(
       item.id,
@@ -651,6 +681,7 @@ export class IngestService {
         retirement: retire ? "delete-after-publication" : "preserve",
         destinationLibraryId: item.targetLibraryId,
         processing,
+        profile: intakeEvidence?.profile ?? selectedPolicy.profile,
         authorization: {
           ownerId: item.submittedByUserId,
           libraryId: item.targetLibraryId,
@@ -983,6 +1014,7 @@ export class IngestService {
     targetLibraryId?: string;
     groupId?: string;
     memberName?: string;
+    authorizedOverride?: AuthorizedBatchOverride;
   }) {
     const sourceIdentity = this.items.buildSourceIdentity({
       sourceKind: "upload",
@@ -1025,6 +1057,31 @@ export class IngestService {
         "Browser uploads require managed destination storage",
       );
 
+    const routeModule = defaultLibrary
+      ? libraryFormatModule(defaultLibrary)
+      : null;
+    if (params.authorizedOverride && !routeModule)
+      throw new ValidationError("Batch override requires a selected library");
+    const selectedPolicy = routeModule
+      ? await this.processingPolicyResolver.getEffectivePolicy(
+          routeModule === "ttrpg" ? "books" : routeModule,
+          params.originalFilename,
+          params.storageLocationId,
+        )
+      : null;
+    const processingPolicy =
+      selectedPolicy && params.authorizedOverride?.processing
+        ? this.processingPolicyResolver.applyAuthorizedOverride(
+            routeModule === "ttrpg" ? "books" : routeModule!,
+            selectedPolicy.policy,
+            params.authorizedOverride.processing,
+          )
+        : selectedPolicy?.policy;
+    const enrichmentOverride = {
+      ...(selectedPolicy?.enrichment ?? {}),
+      ...(params.authorizedOverride?.enrichment ?? {}),
+    };
+
     const client = await this.db.$client.connect();
     let result: Awaited<ReturnType<IngestItemService["reconcileDiscovered"]>>;
     try {
@@ -1051,6 +1108,16 @@ export class IngestService {
         size: params.size,
         evidence: {
           algorithm: "sha256",
+          ...(processingPolicy
+            ? {
+                processingPolicy,
+                profile: selectedPolicy?.profile,
+                enrichmentOverride,
+                batchOverride: params.authorizedOverride
+                  ? { authorized: true, version: 1 }
+                  : undefined,
+              }
+            : {}),
           ...(params.groupId
             ? {
                 group: {

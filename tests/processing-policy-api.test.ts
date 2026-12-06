@@ -172,6 +172,218 @@ describe("Processing policy API", () => {
   );
 
   it.skipIf(!dbAvailable)(
+    "selects and previews a versioned ingestion profile without changing existing policy",
+    async () => {
+      const headers = {
+        cookie,
+        origin: "http://localhost:5173",
+        "content-type": "application/json",
+      };
+      const get = () =>
+        app.inject({
+          method: "GET",
+          url: "/api/v1/processing/profiles",
+          headers,
+        });
+      const prior = (await get()).json().data;
+      const id = `administration-${Date.now()}`;
+      try {
+        const document = {
+          ...prior,
+          profiles: [
+            ...prior.profiles,
+            {
+              id,
+              version: 1,
+              name: "Administration test",
+              enabled: true,
+              priority: 10000,
+              formats: ["epub"],
+              modules: ["books"],
+              mountIds: [],
+              overrides: { metadataProcessingEnabled: false },
+            },
+          ],
+        };
+        const unavailable = await app.inject({
+          method: "PUT",
+          url: "/api/v1/processing/profiles",
+          headers,
+          payload: {
+            ...document,
+            profiles: document.profiles.map((profile: { id: string }) =>
+              profile.id === id
+                ? {
+                    ...profile,
+                    overrides: {
+                      conversion: {
+                        enabled: true,
+                        target: "epub-3.3",
+                        implementations: { epub: "missing.converter" },
+                      },
+                    },
+                  }
+                : profile,
+            ),
+          },
+        });
+        expect(unavailable.statusCode).toBe(422);
+        const saved = await app.inject({
+          method: "PUT",
+          url: "/api/v1/processing/profiles",
+          headers,
+          payload: document,
+        });
+        expect(saved.statusCode).toBe(200);
+        expect(saved.json().data.revision).toBe(prior.revision + 1);
+        const preview = await app.inject({
+          method: "POST",
+          url: "/api/v1/processing/effective/preview",
+          headers,
+          payload: { moduleId: "books", format: "epub", document },
+        });
+        expect(preview.statusCode).toBe(200);
+        expect(preview.json().data.profile.id).toBe(id);
+        expect(preview.json().data.policy.metadataProcessingEnabled).toBe(
+          false,
+        );
+        const effective = await app.inject({
+          method: "GET",
+          url: "/api/v1/processing/effective?moduleId=books&filename=sample.epub",
+          headers,
+        });
+        expect(effective.json().data.profile.id).toBe(id);
+        const batchPreview = await app.inject({
+          method: "POST",
+          url: "/api/v1/processing/batch-preview",
+          headers,
+          payload: {
+            moduleId: "books",
+            format: "epub",
+            override: { processing: { metadataProcessingEnabled: true } },
+          },
+        });
+        expect(batchPreview.statusCode).toBe(200);
+        expect(batchPreview.json().data.policy.metadataProcessingEnabled).toBe(
+          true,
+        );
+        expect(batchPreview.json().data.sources).toContain(
+          "authorized-batch-override",
+        );
+        expect(
+          (
+            await app.inject({
+              method: "POST",
+              url: "/api/v1/processing/batch-preview",
+              payload: { moduleId: "books", format: "epub", override: {} },
+            })
+          ).statusCode,
+        ).toBe(401);
+        expect(
+          (
+            await app.inject({
+              method: "PUT",
+              url: "/api/v1/processing/profiles",
+              headers,
+              payload: document,
+            })
+          ).statusCode,
+        ).toBe(422);
+        expect(
+          (
+            await app.inject({
+              method: "GET",
+              url: "/api/v1/processing/profiles",
+            })
+          ).statusCode,
+        ).toBe(401);
+      } finally {
+        const current = (await get()).json().data;
+        await app.inject({
+          method: "PUT",
+          url: "/api/v1/processing/profiles",
+          headers,
+          payload: {
+            ...current,
+            profiles: current.profiles.filter(
+              (profile: { id: string }) => profile.id !== id,
+            ),
+          },
+        });
+      }
+    },
+  );
+
+  it.skipIf(!dbAvailable)(
+    "validates live resource limits and applies a reviewed preset",
+    async () => {
+      const headers = {
+        cookie,
+        origin: "http://localhost:5173",
+        "content-type": "application/json",
+      };
+      const get = () =>
+        app.inject({
+          method: "GET",
+          url: "/api/v1/admin/operations/resources",
+          headers,
+        });
+      const before = (await get()).json().data;
+      expect(
+        (
+          await app.inject({
+            method: "GET",
+            url: "/api/v1/admin/operations/resources",
+          })
+        ).statusCode,
+      ).toBe(401);
+      const bad = await app.inject({
+        method: "PUT",
+        url: "/api/v1/admin/operations/resources",
+        headers,
+        payload: { ...before, globalConcurrency: 0 },
+      });
+      expect(bad.statusCode).toBe(400);
+      const preview = await app.inject({
+        method: "POST",
+        url: "/api/v1/admin/system/presets/low-resource/preview",
+        headers,
+        payload: {},
+      });
+      expect(preview.statusCode, JSON.stringify(preview.json())).toBe(200);
+      expect(preview.json().data.resources.after.globalConcurrency).toBe(2);
+      try {
+        const applied = await app.inject({
+          method: "POST",
+          url: "/api/v1/admin/system/presets/low-resource/apply",
+          headers,
+          payload: { token: preview.json().data.token },
+        });
+        expect(applied.statusCode).toBe(200);
+        expect((await get()).json().data.globalConcurrency).toBe(2);
+        expect(
+          (
+            await app.inject({
+              method: "POST",
+              url: "/api/v1/admin/system/presets/low-resource/apply",
+              headers,
+              payload: { token: preview.json().data.token },
+            })
+          ).statusCode,
+        ).toBe(422);
+      } finally {
+        const current = (await get()).json().data;
+        await app.inject({
+          method: "PUT",
+          url: "/api/v1/admin/operations/resources",
+          headers,
+          payload: { ...before, revision: current.revision },
+        });
+      }
+    },
+  );
+
+  it.skipIf(!dbAvailable)(
     "comics default has conversion disabled",
     async () => {
       const res = await app.inject({

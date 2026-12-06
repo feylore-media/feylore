@@ -2,6 +2,13 @@ import { useCallback, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Link } from "react-router";
 import { api } from "../../app/api";
+import { usePermission } from "../../app/auth-context";
+import { PERMISSIONS } from "@shared/permissions";
+import type { EnrichmentMode } from "@shared/metadata-enrichment";
+import {
+  PROCESSING_MODULE_IDS,
+  type ProcessingModuleId,
+} from "@shared/processing-policy";
 import { Button } from "../primitives";
 import styles from "./ingest.module.css";
 
@@ -22,6 +29,50 @@ export function UploadPanel() {
   const [uploading, setUploading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [done, setDone] = useState(false);
+  const canOverride = usePermission(PERMISSIONS.SYSTEM_SETTINGS_WRITE);
+  const [metadataMode, setMetadataMode] = useState<EnrichmentMode | "inherit">(
+    "inherit",
+  );
+  const [embeddedMetadata, setEmbeddedMetadata] = useState<
+    "inherit" | "true" | "false"
+  >("inherit");
+  const [previewModule, setPreviewModule] =
+    useState<ProcessingModuleId>("books");
+  const [previewFormat, setPreviewFormat] = useState("epub");
+  const [overridePreview, setOverridePreview] = useState<unknown>(null);
+  function batchOverride() {
+    return {
+      ...(embeddedMetadata !== "inherit"
+        ? {
+            processing: {
+              metadataProcessingEnabled: embeddedMetadata === "true",
+            },
+          }
+        : {}),
+      ...(metadataMode !== "inherit"
+        ? { enrichment: { mode: metadataMode } }
+        : {}),
+    };
+  }
+  async function previewOverride() {
+    try {
+      const { data } = await api<{ data: unknown }>(
+        "/processing/batch-preview",
+        {
+          method: "POST",
+          body: JSON.stringify({
+            moduleId: previewModule,
+            format: previewFormat,
+            override: batchOverride(),
+          }),
+        },
+      );
+      setOverridePreview(data);
+      setError(null);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : t("uploadFailed"));
+    }
+  }
 
   const loadLimits = useCallback(async () => {
     if (limits) return limits;
@@ -51,7 +102,12 @@ export function UploadPanel() {
       for (const file of files) {
         form.append("files", file);
       }
-      await api("/ingest/upload", { method: "POST", body: form });
+      const override = batchOverride();
+      const query =
+        canOverride && Object.keys(override).length
+          ? `?${new URLSearchParams({ policyOverride: JSON.stringify(override) })}`
+          : "";
+      await api(`/ingest/upload${query}`, { method: "POST", body: form });
       setDone(true);
     } catch (err) {
       setError(err instanceof Error ? err.message : t("uploadFailed"));
@@ -63,6 +119,83 @@ export function UploadPanel() {
   return (
     <div className={styles.uploadPanel}>
       <p className={styles.hint}>{t("uploadHint")}</p>
+      {canOverride && (
+        <details className={styles.uploadOverrides}>
+          <summary>{t("batchOverridesTitle")}</summary>
+          <p className={styles.hint}>{t("batchOverridesHelp")}</p>
+          <label>
+            {t("batchMetadataMode")}
+            <select
+              value={metadataMode}
+              onChange={(event) => {
+                setMetadataMode(
+                  event.target.value as EnrichmentMode | "inherit",
+                );
+                setOverridePreview(null);
+              }}
+            >
+              <option value="inherit">{t("batchInherit")}</option>
+              <option value="embedded-only">{t("batchEmbeddedOnly")}</option>
+              <option value="local-only">{t("batchLocalOnly")}</option>
+              <option value="local-cache">{t("batchLocalCache")}</option>
+              <option value="remote">{t("batchRemote")}</option>
+              <option value="deferred-remote">
+                {t("batchDeferredRemote")}
+              </option>
+            </select>
+          </label>
+          <label>
+            {t("batchEmbeddedMetadata")}
+            <select
+              value={embeddedMetadata}
+              onChange={(event) => {
+                setEmbeddedMetadata(
+                  event.target.value as "inherit" | "true" | "false",
+                );
+                setOverridePreview(null);
+              }}
+            >
+              <option value="inherit">{t("batchInherit")}</option>
+              <option value="true">{t("enabled")}</option>
+              <option value="false">{t("disabled")}</option>
+            </select>
+          </label>
+          <label>
+            {t("batchPreviewModule")}
+            <select
+              value={previewModule}
+              onChange={(event) => {
+                setPreviewModule(event.target.value as ProcessingModuleId);
+                setOverridePreview(null);
+              }}
+            >
+              {PROCESSING_MODULE_IDS.map((module) => (
+                <option key={module} value={module}>
+                  {module}
+                </option>
+              ))}
+            </select>
+          </label>
+          <label>
+            {t("batchPreviewFormat")}
+            <input
+              value={previewFormat}
+              onChange={(event) => {
+                setPreviewFormat(event.target.value.toLowerCase());
+                setOverridePreview(null);
+              }}
+            />
+          </label>
+          <Button type="button" onClick={() => void previewOverride()}>
+            {t("batchPreview")}
+          </Button>
+          {overridePreview !== null && (
+            <pre className={styles.batchPreview}>
+              {JSON.stringify(overridePreview, null, 2)}
+            </pre>
+          )}
+        </details>
+      )}
       {limits && (
         <p className={styles.limits}>
           {t("uploadLimits", {

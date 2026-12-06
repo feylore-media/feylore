@@ -141,9 +141,29 @@ const AdminModulesPage = lazyPage(
   () => import("./pages/admin/AdminModulesPage"),
   "AdminModulesPage",
 );
-const AdminProcessingPage = lazyPage(
-  () => import("./pages/admin/AdminProcessingPage"),
-  "AdminProcessingPage",
+const AdminPipelinePage = lazyPage(
+  () => import("./pages/admin/AdminPipelinePage"),
+  "AdminPipelinePage",
+);
+const AdminImportPoliciesPage = lazyPage(
+  () => import("./pages/admin/AdminImportPoliciesPage"),
+  "AdminImportPoliciesPage",
+);
+const AdminResourcesPage = lazyPage(
+  () => import("./pages/admin/AdminResourcesPage"),
+  "AdminResourcesPage",
+);
+const MetadataGeneralPage = lazyPage(
+  () => import("./pages/admin/metadata/MetadataGeneralPage"),
+  "MetadataGeneralPage",
+);
+const MetadataCachePage = lazyPage(
+  () => import("./pages/admin/metadata/MetadataCachePage"),
+  "MetadataCachePage",
+);
+const MetadataDatasetsPage = lazyPage(
+  () => import("./pages/admin/metadata/MetadataDatasetsPage"),
+  "MetadataDatasetsPage",
 );
 const AdminStoragePage = lazyPage(
   () => import("./pages/admin/AdminStoragePage"),
@@ -534,13 +554,80 @@ function Bootstrap() {
           />
 
           <Route
-            path="processing"
+            path="ingestion/pipeline"
             element={
-              <AdminSectionRoute sectionId="processing">
-                <AdminProcessingPage />
+              <AdminSectionRoute sectionId="pipeline">
+                <AdminPipelinePage />
               </AdminSectionRoute>
             }
           />
+          <Route
+            path="ingestion/policies"
+            element={
+              <AdminSectionRoute sectionId="importPolicies">
+                <AdminImportPoliciesPage />
+              </AdminSectionRoute>
+            }
+          />
+          <Route
+            path="ingestion/stages/:stage"
+            element={
+              <AdminSectionRoute sectionId="pipeline">
+                <AdminPipelinePage />
+              </AdminSectionRoute>
+            }
+          />
+          <Route
+            path="operations/resources"
+            element={
+              <AdminSectionRoute sectionId="resources">
+                <AdminResourcesPage />
+              </AdminSectionRoute>
+            }
+          />
+          <Route
+            path="metadata/general"
+            element={
+              <AdminSectionRoute sectionId="metadataGeneral">
+                <MetadataGeneralPage />
+              </AdminSectionRoute>
+            }
+          />
+          <Route
+            path="metadata/cache"
+            element={
+              <AdminSectionRoute sectionId="metadataCache">
+                <MetadataCachePage />
+              </AdminSectionRoute>
+            }
+          />
+          <Route
+            path="metadata/datasets"
+            element={
+              <AdminSectionRoute sectionId="metadataDatasets">
+                <MetadataDatasetsPage />
+              </AdminSectionRoute>
+            }
+          />
+          {(
+            [
+              ["operations/schedules", "schedules"],
+              ["operations/history", "history"],
+              ["operations/logs", "logs"],
+              ["extensions/plugins", "plugins"],
+              ["system/update", "update"],
+            ] as const
+          ).map(([path, sectionId]) => (
+            <Route
+              key={path}
+              path={path}
+              element={
+                <AdminSectionRoute sectionId={sectionId}>
+                  <AdminDestinationPlaceholder destinationKey={sectionId} />
+                </AdminSectionRoute>
+              }
+            />
+          ))}
           <Route
             path="jobs"
             element={

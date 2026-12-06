@@ -1,0 +1,51 @@
+import { z } from "zod";
+
+export const RESOURCE_POLICY_KEY = "administration.resources.v1";
+
+export const resourcePolicySchema = z
+  .object({
+    version: z.literal(1),
+    revision: z.number().int().nonnegative(),
+    globalConcurrency: z.number().int().min(1).max(16),
+    classes: z
+      .object({
+        general: z.number().int().min(1).max(16),
+        library: z.number().int().min(1).max(16),
+        "metadata-enrichment": z.number().int().min(1).max(8),
+        "publication-conversion": z.number().int().min(1).max(4),
+      })
+      .strict(),
+    temporaryStorage: z
+      .object({
+        maxBytes: z
+          .number()
+          .int()
+          .min(1024 ** 3)
+          .max(1024 ** 4),
+        minimumFreeBytes: z
+          .number()
+          .int()
+          .min(512 * 1024 ** 2)
+          .max(1024 ** 4),
+      })
+      .strict(),
+  })
+  .strict();
+
+export type ResourcePolicy = z.infer<typeof resourcePolicySchema>;
+
+export const DEFAULT_RESOURCE_POLICY: ResourcePolicy = {
+  version: 1,
+  revision: 0,
+  globalConcurrency: 4,
+  classes: {
+    general: 2,
+    library: 2,
+    "metadata-enrichment": 1,
+    "publication-conversion": 1,
+  },
+  temporaryStorage: {
+    maxBytes: 8 * 1024 ** 3,
+    minimumFreeBytes: 2 * 1024 ** 3,
+  },
+};

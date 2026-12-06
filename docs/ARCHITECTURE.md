@@ -144,10 +144,10 @@ Upload limits (`MAX_UPLOAD_BYTES`, `MAX_UPLOAD_FILES`) apply to browser transpor
 
 ### Processing administration
 
-Operations → Processing (`/admin/processing`) configures per-module ingest policy independently from the job monitor. Policy is module-first (`ProcessingModuleId`), not operation-first.
+Ingestion → Pipeline (`/admin/ingestion/pipeline`) presents effective policy by module, file type and optional source mount. Applicable stage pages edit module defaults; named import profiles provide validated overrides. Resource limits are configured under Operations, independently from the job monitor.
 
 - **Persistence:** `system_settings.processing.policies`
-- **Resolution:** `ProcessingPolicyResolver` supplies ingest processors with module policy; `ProcessingDestinationResolver` maps destination/archive intents to mounted storage (mono-directory fallback; ambiguous/unresolved states never guess a mount)
+- **Resolution:** `ProcessingPolicyResolver` combines module defaults with a deterministic file-type/module/mount profile and authorized batch overrides, then snapshots the effective selection at intake. `ProcessingDestinationResolver` maps destination/archive intents to mounted storage (mono-directory fallback; ambiguous/unresolved states never guess a mount)
 - **Templates:** shared `processing-templates.ts` renders title vs path separately; server validates fields per module
 - **Library bridge:** saving policy syncs organization/normalization fields on the default library for the content type (migration aid; policy stores intent only)
 - **Lifecycle:** verify destination → `destination_verified` → `retireSource()` → remove empty `.ingest-uploads/{uploadId}/` staging directories

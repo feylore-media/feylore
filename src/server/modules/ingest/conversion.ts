@@ -26,6 +26,11 @@ import { lockIntakeAuthorization } from "./intake-authorization.js";
 import { validatePublication } from "./publication-validation.js";
 import type { PublicationValidationResult } from "../../../shared/publication-validation.js";
 import { IdentityReviewError } from "./identity.js";
+import {
+  DEFAULT_RESOURCE_POLICY,
+  RESOURCE_POLICY_KEY,
+  resourcePolicySchema,
+} from "../../../shared/resource-policy.js";
 
 class ValidationExecutionError extends Error {
   constructor(readonly validation: PublicationValidationResult) {
@@ -183,10 +188,26 @@ export class IngestionConversionService {
           AND ((artifact_key LIKE 'extract:%' AND relative_path ~ '^\\.ingest-extract/[^/]+$') OR artifact_key LIKE 'conversion:workspace:%')`)
           ).rows[0].bytes,
         );
-        if (used + this.limit() > this.config.INGEST_TEMP_MAX_BYTES)
+        const configured = await reservation.query(
+          "SELECT value FROM system_settings WHERE key=$1",
+          [RESOURCE_POLICY_KEY],
+        );
+        const resources = resourcePolicySchema.parse(
+          configured.rows[0]?.value ?? DEFAULT_RESOURCE_POLICY,
+        );
+        if (
+          used + this.limit() >
+          Math.min(
+            this.config.INGEST_TEMP_MAX_BYTES,
+            resources.temporaryStorage.maxBytes,
+          )
+        )
           throw new Error("conversion_temporary_quota");
         const disk = await fs.statfs(await staging.resolve(""));
-        if (disk.bavail * disk.bsize < this.limit() + 64 * 1024 ** 2)
+        if (
+          disk.bavail * disk.bsize <
+          this.limit() + resources.temporaryStorage.minimumFreeBytes
+        )
           throw new Error("conversion_disk_space");
         directoryId = randomUUID();
         await reservation.query(

@@ -7,6 +7,7 @@ import { fork, type ChildProcess } from "node:child_process";
 import { once } from "node:events";
 import { setTimeout as delay } from "node:timers/promises";
 import JSZip from "jszip";
+import { z } from "zod";
 import {
   createIngestTestContext,
   destroyIngestTestContext,
@@ -19,6 +20,14 @@ import {
 import { validatePublication } from "../src/server/modules/ingest/publication-validation.js";
 import { executionScope } from "../src/server/db/execution-fence.js";
 import type { ModuleProcessingPolicy } from "../src/shared/processing-policy.js";
+import {
+  conversionInputSchema,
+  conversionOutputSchema,
+} from "../src/shared/publication-conversion.js";
+import {
+  publicationValidationInput,
+  publicationValidationResult,
+} from "../src/shared/publication-validation.js";
 
 if (
   !process.env.TEST_DATABASE_URL ||
@@ -84,6 +93,7 @@ async function policy(
       enabled: true,
       target: "epub-3.3",
       failurePolicy: "publish-original",
+      implementations: { epub: "feylore.convert.storyteller" },
       ...patch,
     },
   });
@@ -292,7 +302,64 @@ it("reports invalid publications and missing resources without accepting unvalid
 }, 60000);
 
 it("publishes a usable original on optional failure and routes required failure to review", async () => {
-  await policy({ implementations: { epub: "test.unavailable.converter" } });
+  const registry = test.ctx.ingest.capabilities;
+  registry.register({
+    descriptor: {
+      pluginId: "test.failing-converter",
+      id: "test.failing.converter",
+      implementationVersion: "1.0.0",
+      contractVersion: 1,
+      configurationVersion: 1,
+      stage: "conversion",
+      operation: "publication-convert",
+      modules: ["books"],
+      formats: ["epub"],
+      targets: ["epub-3.3"],
+      positions: ["primary"],
+      dependencies: [],
+      incompatibilities: [],
+      permissions: [],
+      resource: "publication-conversion",
+      cancellation: "cooperative",
+      configuration: {},
+      available: true,
+    },
+    input: conversionInputSchema,
+    output: conversionOutputSchema,
+    configuration: z.object({}).strict(),
+    async execute() {
+      throw new Error("simulated_converter_failure");
+    },
+  });
+  registry.register({
+    descriptor: {
+      pluginId: "test.failing-validator",
+      id: "test.failing.validator",
+      implementationVersion: "1.0.0",
+      contractVersion: 1,
+      configurationVersion: 1,
+      stage: "conversion",
+      operation: "publication-conformance",
+      modules: ["books"],
+      formats: ["epub"],
+      targets: ["epub-3.3"],
+      positions: ["primary"],
+      dependencies: [],
+      incompatibilities: [],
+      permissions: [],
+      resource: "publication-conversion",
+      cancellation: "cooperative",
+      configuration: {},
+      available: true,
+    },
+    input: publicationValidationInput,
+    output: publicationValidationResult,
+    configuration: z.object({}).strict(),
+    async execute() {
+      throw new Error("simulated_validator_failure");
+    },
+  });
+  await policy({ implementations: { epub: "test.failing.converter" } });
   const input = await intake(
     await buildConversionEpub("Fallback " + randomUUID(), 2),
   );
@@ -303,7 +370,7 @@ it("publishes a usable original on optional failure and routes required failure 
   );
   await policy({
     failurePolicy: "review",
-    validator: { implementation: "test.missing.validator" },
+    validator: { implementation: "test.failing.validator" },
   });
   const required = await intake(
     await buildConversionEpub("Required " + randomUUID(), 2),
