@@ -257,7 +257,11 @@ export function createContext(config: AppConfig, db: Database): AppContext {
   const systemSettings = new SystemSettingsService(db);
   const metadataPersistence = new MetadataPersistenceService(db);
   const applicationConfig = new ApplicationConfigService(db, files);
-  const processing = new ProcessingPolicyService(db, systemSettings);
+  const processing = new ProcessingPolicyService(
+    db,
+    systemSettings,
+    ingestionCapabilities,
+  );
   const processingPolicyResolver = new ProcessingPolicyResolver(
     processing,
     ingestionCapabilities,

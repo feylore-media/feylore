@@ -74,6 +74,8 @@ import {
 import { groupBinding, type GroupBinding } from "./group-service.js";
 import { inspectCompanion } from "./processors/companion.js";
 import { IngestionTransportService } from "./transport.js";
+import { IngestionConversionService, converterFor } from "./conversion.js";
+import { conversionPolicySchema } from "../../../shared/publication-conversion.js";
 import { ForbiddenError } from "../../../shared/errors.js";
 import { registerEmbeddedArtwork } from "./embedded-artwork.js";
 import type { EmbeddedArtwork } from "./processors/audio-artwork.js";
@@ -565,9 +567,19 @@ export class IngestPipelineService {
                               )?.some((e) => /^ComicInfo\.xml$/i.test(e.name))
                             ? "feylore.comics.comicinfo"
                             : "feylore.publication.filename"
-          : stage === "organization"
-            ? "feylore.naming.templates"
-            : "feylore.core";
+          : stage === "conversion" && item.policySnapshot?.processing
+            ? (converterFor(
+                String(values.validation?.format),
+                conversionPolicySchema.parse(
+                  (item.policySnapshot.processing as { conversion: unknown })
+                    .conversion,
+                ),
+                this.capabilities,
+                String(values.validation?.module ?? "books"),
+              ) ?? "feylore.core")
+            : stage === "organization"
+              ? "feylore.naming.templates"
+              : "feylore.core";
       const selected = this.capabilities
         .list()
         .find((d) => d.id === implementation);
@@ -588,16 +600,19 @@ export class IngestPipelineService {
         const result = await this.executeStage(stage, id, values, observed);
         execution.controller.signal.throwIfAborted();
         const checkpoint = { fingerprint, inputHash, result };
-        if (stage === "publication" && result.waiting === true) {
+        if (
+          (stage === "publication" || stage === "conversion") &&
+          result.waiting === true
+        ) {
           await state.checkpoint(
             attempt,
             "blocked",
             checkpoint,
-            "group_waiting",
+            stage === "conversion" ? "conversion_dispatched" : "group_waiting",
           );
           await this.db.$client.query(
-            "UPDATE ingest_items SET execution_state='waiting' WHERE id=$1",
-            [id],
+            "UPDATE ingest_items SET execution_state='waiting',status=CASE WHEN $2 THEN 'normalizing'::ingest_pipeline_status ELSE status END WHERE id=$1",
+            [id, stage === "conversion"],
           );
           return;
         }
@@ -609,7 +624,7 @@ export class IngestPipelineService {
           ["identification", "organization", "storage"].includes(stage);
         await state.checkpoint(
           attempt,
-          stage === "conversion" ||
+          (stage === "conversion" && result.outcome !== "completed") ||
             stage === "enhancement" ||
             duplicateSkip ||
             transportSkip
@@ -620,11 +635,18 @@ export class IngestPipelineService {
             stage === "enhancement" ||
             duplicateSkip ||
             transportSkip
-            ? transportSkip
-              ? "transport_delegated"
-              : duplicateSkip
-                ? "verified_duplicate"
-                : "policy_disabled"
+            ? stage === "conversion"
+              ? String(
+                  result.reason ??
+                    (result.outcome === "completed"
+                      ? "converted"
+                      : "conversion_failed"),
+                )
+              : transportSkip
+                ? "transport_delegated"
+                : duplicateSkip
+                  ? "verified_duplicate"
+                  : "policy_disabled"
             : undefined,
         );
         values[stage] = result;
@@ -636,7 +658,14 @@ export class IngestPipelineService {
         await state.checkpoint(
           attempt,
           unavailable ? "blocked" : review ? "needs-review" : "failed",
-          review ? { reviewReason: (error as Error).message } : {},
+          review
+            ? {
+                reviewReason: (error as Error).message,
+                ...("validation" in error
+                  ? { validation: error.validation }
+                  : {}),
+              }
+            : {},
           unavailable
             ? "capability_unavailable"
             : review
@@ -1193,6 +1222,12 @@ export class IngestPipelineService {
         };
       }
       case "identification": {
+        if (item.policySnapshot?.convertedFrom)
+          return new IngestionConversionService(
+            this.db,
+            this.capabilities,
+            this.config,
+          ).matchDerivative(id, observed.checksum);
         if (item.policySnapshot?.storageMode === "reference") {
           const match = await this.matchReference(id, source);
           if (match) return { ...match, equivalence: "source-observation" };
@@ -1436,7 +1471,50 @@ export class IngestPipelineService {
           },
         };
       }
-      case "conversion":
+      case "conversion": {
+        const conversion = conversionPolicySchema.parse(
+          (item.policySnapshot!.processing as { conversion: unknown })
+            .conversion,
+        );
+        if (
+          !conversion.enabled ||
+          item.policySnapshot?.convertedFrom ||
+          !["epub", "mobi", "azw", "azw3", "fb2"].includes(
+            String(values.validation?.format),
+          )
+        )
+          return { outcome: "skipped", reason: "policy_disabled" };
+        if (
+          item.policySnapshot?.storageMode === "reference" &&
+          !conversion.allowExternalDerivatives
+        )
+          return { outcome: "skipped", reason: "external_conversion_disabled" };
+        const library = (await this.db.query.libraries.findFirst({
+          where: eq(schema.libraries.id, item.targetLibraryId!),
+        }))!;
+        let storageId: string;
+        try {
+          storageId = await this.stagingStorageId(item, library);
+        } catch (error) {
+          if (conversion.failurePolicy === "review") throw error;
+          return {
+            outcome: "fallback",
+            reason: "authorized_derivative_storage_required",
+          };
+        }
+        return new IngestionConversionService(
+          this.db,
+          this.capabilities,
+          this.config,
+        ).stage(
+          id,
+          String(values.validation!.format),
+          source,
+          this.files.getStorageService().getAdapter(storageId),
+          storageId,
+          observed,
+        );
+      }
       case "enhancement":
         return { reason: "policy_disabled" };
       case "organization": {
@@ -2438,6 +2516,11 @@ export class IngestPipelineService {
     client: Pick<pg.Pool, "query"> | pg.PoolClient,
     id: string,
   ) {
+    await new IngestionConversionService(
+      this.db,
+      this.capabilities,
+      this.config,
+    ).publishDerivative(client, id);
     await this.metadata.enrichment?.registerPublication(client, id);
     await client.query(
       `INSERT INTO job_runs(id,type,task_key,operation_key,correlation_id,resource,priority,payload)
@@ -2754,6 +2837,11 @@ export class IngestPipelineService {
         return;
     }
     await new IngestArchiveService(this.db, this.config).cleanup(id);
+    await new IngestionConversionService(
+      this.db,
+      this.capabilities,
+      this.config,
+    ).cleanup(id);
     const recovered = await new IngestionStateService(this.db).recover(id);
     if (!recovered.transfer) return;
     if (recovered.transfer.evidence?.mode === "reference") {

@@ -46,8 +46,22 @@ COPY --from=archive-reader /opt/archive-reader/7zz /usr/local/bin/7zz
 COPY --from=archive-reader /opt/archive-reader /usr/share/feylore/7zip
 COPY scripts/check-archive-reader.mjs ./scripts/check-archive-reader.mjs
 RUN node scripts/check-archive-reader.mjs
+COPY scripts/check-publication-tools.mjs ./scripts/check-publication-tools.mjs
+RUN node scripts/check-publication-tools.mjs
 USER node
 EXPOSE 3000
 HEALTHCHECK --interval=30s --timeout=5s --start-period=150s --retries=3 CMD node -e "Promise.all([3000,3001].map(p=>fetch('http://127.0.0.1:'+p+'/health/ready'))).then(r=>process.exit(r.every(x=>x.ok)?0:1)).catch(()=>process.exit(1))"
 ENTRYPOINT ["/usr/bin/tini", "--"]
 CMD ["node", "dist/server/server/supervisor.js"]
+
+# Acceptance target shares the exact runtime tools and Linux native dependencies.
+# Development/test source is never copied to the production target.
+FROM runtime AS conversion-validation
+COPY --from=build --chown=node:node /app/node_modules ./node_modules
+COPY --from=build /app/src ./src
+COPY --from=build /app/tsconfig*.json ./
+COPY tests ./tests
+COPY vitest*.ts ./
+CMD ["node", "node_modules/vitest/vitest.mjs", "run", "--config", "vitest.integration.config.ts", "tests/ingestion-conversion.test.ts"]
+
+FROM runtime AS production

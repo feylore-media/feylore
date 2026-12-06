@@ -279,7 +279,12 @@ export class JobService {
   }
 
   async retry(id: string) {
-    if ((await this.getJob(id))?.type === JOB_TYPES.INGEST_PROCESS) return null;
+    if (
+      [JOB_TYPES.INGEST_PROCESS, JOB_TYPES.INGEST_CONVERT].includes(
+        (await this.getJob(id))?.type as typeof JOB_TYPES.INGEST_PROCESS,
+      )
+    )
+      return null;
     return retryJob(
       this.db,
       (type, payload, opts) => this.enqueue(type, payload, opts),
@@ -339,7 +344,7 @@ export class JobService {
       WHERE id=$1 AND (status='queued' OR (status='running' AND type=ANY($2))) AND cancel_requested_at IS NULL RETURNING id,type,status,operation_key),
       item AS (UPDATE ingest_items i SET status='completed',terminal_state='needs_attention',
         error='cancel_requested',completed_at=now(),updated_at=now() FROM cancelled c
-        WHERE c.type='ingest.process' AND c.status='cancelled' AND c.operation_key=i.dispatch_key::text
+        WHERE c.type IN ('ingest.process','ingest.convert') AND c.status='cancelled' AND c.operation_key=i.dispatch_key::text
         AND i.status <> 'completed')
       SELECT id FROM cancelled`,
       [
@@ -724,9 +729,8 @@ export async function registerJobHandlers(
           await ingestPipeline.cleanup!(String(payload.ingestItemId));
         },
       );
-    await jobService.execution.register(
-      JOB_TYPES.INGEST_PROCESS,
-      async (payload) => {
+    for (const task of [JOB_TYPES.INGEST_PROCESS, JOB_TYPES.INGEST_CONVERT])
+      await jobService.execution.register(task, async (payload) => {
         const data = payload as { ingestItemId?: string; feyloreJobId: string };
         if (data.ingestItemId) {
           const run = await jobService.getJob(data.feyloreJobId);
@@ -752,8 +756,7 @@ export async function registerJobHandlers(
           )
             throw new TaskFailure("blocked");
         }
-      },
-    );
+      });
   }
 
   await jobService.execution.register(

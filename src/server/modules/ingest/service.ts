@@ -616,6 +616,7 @@ export class IngestService {
       libraryFormatModule(library ?? { contentType: null }) !== "ttrpg" &&
       item.originalFilename.toLowerCase().endsWith(".epub") &&
       processing.sourceRetirement === "delete-after-publication" &&
+      !processing.conversion.enabled &&
       !processing.originalRetention.enabled;
     const enrichment = await this.metadata.enrichment?.intakePolicy(
       (library?.intendedDomain === "ttrpg"
@@ -644,7 +645,7 @@ export class IngestService {
         derivativeStorageId:
           library?.organizationPolicy?.derivativeStorageLocationId,
         hashEnabled: destination?.hashEnabled ?? true,
-        conversion: false,
+        conversion: processing.conversion.enabled,
         enhancement: false,
         retainOriginal: !retire,
         retirement: retire ? "delete-after-publication" : "preserve",

@@ -90,6 +90,7 @@ export function builtInTasks() {
       fileIds: z.array(id).optional(),
     },
     [JOB_TYPES.INGEST_PROCESS]: { ingestItemId: id },
+    [JOB_TYPES.INGEST_CONVERT]: { ingestItemId: id },
     [JOB_TYPES.INGEST_CLEANUP]: { ingestItemId: id },
     [JOB_TYPES.METADATA_INGEST]: {
       refreshCache: z.boolean().optional(),
@@ -136,6 +137,7 @@ export function builtInTasks() {
       JOB_TYPES.LIBRARY_SCAN,
       JOB_TYPES.SEARCH_INDEX,
       JOB_TYPES.INGEST_PROCESS,
+      JOB_TYPES.INGEST_CONVERT,
       JOB_TYPES.INGEST_CLEANUP,
       JOB_TYPES.STATS_BACKFILL,
       JOB_TYPES.METADATA_DATASET_IMPORT,
@@ -150,16 +152,23 @@ export function builtInTasks() {
         ? PERMISSIONS.METADATA_PROVIDERS_WRITE
         : key.startsWith("metadata.enrichment.") ||
             key === JOB_TYPES.INGEST_PROCESS ||
+            key === JOB_TYPES.INGEST_CONVERT ||
             key === JOB_TYPES.INGEST_CLEANUP
           ? undefined
           : PERMISSIONS.JOBS_ENQUEUE,
       resource:
-        key === JOB_TYPES.METADATA_ENRICHMENT_CYCLE
-          ? "metadata-enrichment"
-          : bulk.includes(key)
-            ? "library"
-            : "general",
-      concurrency: key === JOB_TYPES.METADATA_ENRICHMENT_CYCLE ? 1 : 2,
+        key === JOB_TYPES.INGEST_CONVERT
+          ? "publication-conversion"
+          : key === JOB_TYPES.METADATA_ENRICHMENT_CYCLE
+            ? "metadata-enrichment"
+            : bulk.includes(key)
+              ? "library"
+              : "general",
+      concurrency:
+        key === JOB_TYPES.METADATA_ENRICHMENT_CYCLE ||
+        key === JOB_TYPES.INGEST_CONVERT
+          ? 1
+          : 2,
       priority:
         key.startsWith("metadata.enrichment.") || bulk.includes(key)
           ? "bulk"
@@ -168,6 +177,7 @@ export function builtInTasks() {
       maxAttempts:
         key === JOB_TYPES.SEARCH_INDEX ||
         key === JOB_TYPES.INGEST_PROCESS ||
+        key === JOB_TYPES.INGEST_CONVERT ||
         key === JOB_TYPES.INGEST_CLEANUP ||
         key === JOB_TYPES.METADATA_DATASET_IMPORT ||
         key.startsWith("metadata.enrichment.")

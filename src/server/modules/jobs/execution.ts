@@ -124,7 +124,7 @@ export class JobExecution {
         await client.query(`SELECT * FROM job_runs WHERE status='running'
         AND lease_until <= clock_timestamp() ORDER BY lease_until LIMIT 32 FOR UPDATE SKIP LOCKED`);
       for (const row of expired.rows) {
-        if (row.type === "ingest.process") {
+        if (["ingest.process", "ingest.convert"].includes(row.type)) {
           const done = await client.query(
             `SELECT terminal_state FROM ingest_items WHERE dispatch_key::text=$1
             AND id=$2 AND status='completed'`,
@@ -227,12 +227,13 @@ export class JobExecution {
         const next = await client.query(
           `SELECT id,type FROM job_runs WHERE type=ANY($1) AND status='queued'
           AND boss_job_id IS NULL AND eligible_at <= now()
-          AND (type<>'ingest.process' OR NOT EXISTS(
+          AND (type<>'ingest.convert' OR NOT EXISTS(SELECT 1 FROM job_runs predecessor WHERE predecessor.type='ingest.process' AND predecessor.correlation_id=job_runs.correlation_id AND predecessor.status IN ('queued','running')))
+          AND (type NOT IN ('ingest.process','ingest.convert') OR NOT EXISTS(
             SELECT 1 FROM ingestion_group_members own JOIN ingestion_group_members peer ON peer.group_id=own.group_id
             JOIN ingestion_groups g ON g.id=own.group_id AND g.module IS NOT NULL
-            JOIN job_runs other ON other.correlation_id=peer.item_id AND other.type='ingest.process'
+            JOIN job_runs other ON other.correlation_id=peer.item_id AND other.type IN ('ingest.process','ingest.convert')
             WHERE own.item_id=job_runs.correlation_id AND other.id<>job_runs.id AND other.status IN ('queued','running') AND other.boss_job_id IS NOT NULL))
-          AND (type<>'ingest.process' OR ((${ingestionEnabled}) AND NOT (${ingestionGroupBlocked}) AND NOT EXISTS(
+          AND (type NOT IN ('ingest.process','ingest.convert') OR ((${ingestionEnabled}) AND NOT (${ingestionGroupBlocked}) AND NOT EXISTS(
             SELECT 1 FROM ingest_items i JOIN ingestion_batches b ON b.id=i.batch_id WHERE i.id=job_runs.correlation_id AND b.control_state<>'active')))
           ORDER BY created_at - CASE WHEN priority='interactive' THEN interval '30 seconds' ELSE interval '0' END,id
           LIMIT 1 FOR UPDATE SKIP LOCKED`,
@@ -276,7 +277,7 @@ export class JobExecution {
       UPDATE job_runs SET status='running', execution_id=$3, attempt_count=attempt_count+1,
       updated_at=now(), lease_until=now()+make_interval(secs=>$4)
       WHERE id=$1 AND boss_job_id=$2 AND type=$5 AND status='queued' AND cancel_requested_at IS NULL
-      AND (type<>'ingest.process' OR ((${ingestionEnabled}) AND NOT (${ingestionGroupBlocked}) AND NOT EXISTS(
+      AND (type NOT IN ('ingest.process','ingest.convert') OR ((${ingestionEnabled}) AND NOT (${ingestionGroupBlocked}) AND NOT EXISTS(
         SELECT 1 FROM ingest_items i JOIN ingestion_batches b ON b.id=i.batch_id WHERE i.id=job_runs.correlation_id AND b.control_state<>'active')))
       RETURNING *)
       , attempt AS (INSERT INTO job_execution_attempts(id,run_id,worker_id)
@@ -414,7 +415,7 @@ export class JobExecution {
     if (!retry && outcome !== "success") {
       await client.query(
         `UPDATE ingest_items i SET status='completed',execution_state='settled',terminal_state=coalesce(i.terminal_state,'needs_attention'),
-        error=coalesce(i.error,$2),updated_at=now(),completed_at=now() FROM job_runs j WHERE j.id=$1 AND j.type='ingest.process'
+        error=coalesce(i.error,$2),updated_at=now(),completed_at=now() FROM job_runs j WHERE j.id=$1 AND j.type IN ('ingest.process','ingest.convert')
         AND j.operation_key=i.dispatch_key::text AND i.status <> 'completed'`,
         [id, reason],
       );

@@ -167,6 +167,7 @@ export const INGEST_UPLOAD_STAGING_PREFIX = ".ingest-uploads";
 export const INGEST_STAGING_DIRECTORIES = new Set([
   ".ingest",
   ".ingest-extract",
+  ".ingest-convert",
   ".ingest-retired",
   INGEST_UPLOAD_STAGING_PREFIX,
 ]);

@@ -68,6 +68,8 @@ Admission is instance-wide with a four-job limit and two slots per declared reso
 
 **Acceptance:** Heavy conversion cannot monopolize all workers or exceed configured limits.
 
+**Conversion foundation evidence (2026-12-05):** `ingest.convert` has an independent instance-wide `publication-conversion` resource limit of one, shared execution fencing/cancellation and bounded subprocess heap/time/workspace usage. The real-worker interruption test in `tests/ingestion-conversion.test.ts` holds one heavy operation, proves a second heavy operation waits while light ingestion publishes, kills the owner and recovers its verified artifact without duplication. Passed on Windows x64 and Linux Docker amd64. Shared execution regression: 8/8 after explicit database migration. TASK-03.04 remains partial: arbitrary processor-specific configurable limits and presets are not implemented. Shared conversion/archive temporary reservations and statfs admission add TASK-03.05 evidence without certifying every processor or mount. See [implementation and measured runtime cost](PUBLICATION-CONVERSION.md).
+
 ## TASK-04 — Cron and adaptive scheduling
 
 - [ ] **TASK-04.01** Persist schedules and instance timezone

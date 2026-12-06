@@ -25,6 +25,7 @@ export const unitTestFiles = [
   "tests/hardcover-parser.test.ts",
   "tests/ingestion-capabilities.test.ts",
   "tests/ingestion-formats.test.ts",
+  "tests/publication-validation.test.ts",
   "tests/m3u-parser.test.ts",
   "tests/media-identity.test.ts",
   "tests/metadata-canonical.test.ts",

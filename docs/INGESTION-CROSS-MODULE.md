@@ -317,3 +317,8 @@ Approved-inventory integration adds a shared module/role registry to the actual 
 - Performance remains an unresolved V1 release requirement. No further benchmark matrices or throughput optimization were run; see [preserved benchmark results and limitations](INGESTION-BENCHMARKS.md).
 
 These are remaining implementation and validation requirements, not claims of technical blockers or completed cross-module acceptance.
+
+
+## Publication conversion and standalone validation
+
+[Conversion implementation and source-adapter feasibility](PUBLICATION-CONVERSION.md) records the current EPUB Stage 06 implementation, pinned Storyteller and epubcheck-standalone plugins, independent heavy admission and durable artifact-backed derived publication. Conversion remains opt-in and source-preserving. The ten-stage regression, policy API and shared execution tests passed (17 tests); conversion acceptance passed 8/8 on Windows and 8/8 in Linux Docker with isolated PostgreSQL/real workers. The compiled Linux converter/validator also passed offline with a read-only fixture. No Calibre or Java executable is present in the revised runtime. Non-EPUB conversion is explicitly unavailable; source inspection of Foliate is not reported as conversion acceptance. No new rendering, conversion pair or arm64 validation claim is implied.

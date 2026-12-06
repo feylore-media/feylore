@@ -1,13 +1,21 @@
 /** Stable stage identifiers used in persisted plans and administration. */
 export const INGESTION_STAGES = [
-  "discovery", "validation", "extraction", "identification", "metadata",
-  "conversion", "enhancement", "organization", "storage", "publication",
+  "discovery",
+  "validation",
+  "extraction",
+  "identification",
+  "metadata",
+  "conversion",
+  "enhancement",
+  "organization",
+  "storage",
+  "publication",
 ] as const;
 
 export type IngestionStage = (typeof INGESTION_STAGES)[number];
 export type CapabilityPosition = "before" | "primary" | "after";
 export type CapabilityOutcome =
-  | "completed" | "skipped" | "blocked" | "needs-review" | "failed" | "cancelled";
+  "completed" | "skipped" | "blocked" | "needs-review" | "failed" | "cancelled";
 
 /** References are resolved by core services; processors do not own source files. */
 export interface IngestionArtifact {
@@ -27,6 +35,7 @@ export interface CapabilityDescriptor {
   operation: string;
   modules: string[];
   formats: string[];
+  targets?: string[];
   positions: CapabilityPosition[];
   dependencies: string[];
   incompatibilities: string[];

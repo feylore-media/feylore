@@ -88,7 +88,12 @@ it("does not infer processing or rendering support from inventory membership", (
   expect(formatCapabilities("title.epub", "books")).toMatchObject({
     managedIngestion: "implemented",
     playbackRendering: "separate-capability",
-    conversion: "unavailable",
+    conversion: "registered-capability",
     enhancement: "unavailable",
   });
+  for (const format of ["mobi", "azw", "azw3", "fb2"])
+    expect(formatCapabilities(`title.${format}`, "books")).toMatchObject({
+      managedIngestion: "implemented",
+      conversion: "unavailable",
+    });
 });

@@ -41,15 +41,18 @@ export async function reconcileIngestionControls(
   boss: PgBoss,
 ) {
   const paused =
-    await client.query(`SELECT j.id,j.boss_job_id FROM job_runs j JOIN ingest_items i ON i.id=j.correlation_id
- LEFT JOIN ingestion_batches b ON b.id=i.batch_id WHERE j.type='ingest.process' AND j.status='queued' AND j.boss_job_id IS NOT NULL
+    await client.query(`SELECT j.id,j.type,j.boss_job_id FROM job_runs j JOIN ingest_items i ON i.id=j.correlation_id
+ LEFT JOIN ingestion_batches b ON b.id=i.batch_id WHERE j.type IN ('ingest.process','ingest.convert') AND j.status='queued' AND j.boss_job_id IS NOT NULL
  AND (coalesce(b.control_state,'active')<>'active' OR NOT (${ingestionEnabled}) OR EXISTS(SELECT 1 FROM ingestion_group_members gm JOIN ingestion_groups g ON g.id=gm.group_id WHERE gm.item_id=j.correlation_id AND g.module IS NOT NULL AND g.state IN ('collecting','needs-review'))) ORDER BY j.id LIMIT 32 FOR UPDATE OF j SKIP LOCKED`);
   if (paused.rowCount) {
-    await boss.cancel(
-      "ingest.process",
-      paused.rows.map((r) => r.boss_job_id),
-      { db: { executeSql: (q, v) => client.query(q, v) } },
-    );
+    for (const type of new Set(paused.rows.map((row) => row.type)))
+      await boss.cancel(
+        type,
+        paused.rows
+          .filter((row) => row.type === type)
+          .map((r) => r.boss_job_id),
+        { db: { executeSql: (q, v) => client.query(q, v) } },
+      );
     await client.query(
       "UPDATE job_runs SET boss_job_id=NULL WHERE id=ANY($1)",
       [paused.rows.map((r) => r.id)],
@@ -59,11 +62,11 @@ export async function reconcileIngestionControls(
  status=CASE WHEN j.status='queued' THEN 'cancelled' ELSE j.status END,
  outcome=CASE WHEN j.status='queued' THEN 'cancelled' ELSE j.outcome END
  WHERE j.id IN (SELECT j.id FROM job_runs j JOIN ingest_items i ON i.id=j.correlation_id JOIN ingestion_batches b ON b.id=i.batch_id
- WHERE j.type='ingest.process' AND j.status IN ('queued','running') AND b.control_state='cancelled' LIMIT 100)`);
+ WHERE j.type IN ('ingest.process','ingest.convert') AND j.status IN ('queued','running') AND b.control_state='cancelled' LIMIT 100)`);
   await client.query(`UPDATE ingest_items SET status='completed',terminal_state='needs_attention',execution_state='settled',
  error='batch_cancelled',completed_at=now() WHERE id IN (
  SELECT i.id FROM ingest_items i JOIN ingestion_batches b ON b.id=i.batch_id WHERE b.control_state='cancelled'
  AND i.publication_state <> 'published' AND (i.status='queued' OR i.execution_state='waiting')
- AND NOT EXISTS(SELECT 1 FROM job_runs j WHERE j.type='ingest.process' AND j.correlation_id=i.id AND j.status='running')
+ AND NOT EXISTS(SELECT 1 FROM job_runs j WHERE j.type IN ('ingest.process','ingest.convert') AND j.correlation_id=i.id AND j.status='running')
  ORDER BY i.id LIMIT 100)`);
 }

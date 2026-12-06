@@ -1,5 +1,9 @@
 import { z } from "zod";
 import type { MediaModuleId } from "./media-modules.js";
+import {
+  conversionPolicySchema,
+  type ConversionPolicy,
+} from "./publication-conversion.js";
 
 export const PROCESSING_MODULE_IDS = [
   "books",
@@ -39,10 +43,7 @@ export interface ModuleProcessingPolicy {
     renameFiles: boolean;
     organizeIntoLibrary: boolean;
   };
-  conversion: {
-    enabled: boolean;
-    target: ProcessingConversionTarget | null;
-  };
+  conversion: ConversionPolicy;
   readAlong?: {
     enabled: boolean;
   };
@@ -239,7 +240,7 @@ export function resolveEnabledProcessingModules(
 export function createDefaultPolicy(
   moduleId: ProcessingModuleId,
 ): ModuleProcessingPolicy {
-  const conversionEnabled = moduleId === "books";
+  const conversionEnabled = false;
   return {
     metadataProcessingEnabled: true,
     automaticGrouping: true,
@@ -270,10 +271,7 @@ const fileOperationsSchema = z.object({
   organizeIntoLibrary: z.boolean(),
 });
 
-const conversionSchema = z.object({
-  enabled: z.boolean(),
-  target: z.enum(PROCESSING_CONVERSION_TARGETS).nullable(),
-});
+const conversionSchema = conversionPolicySchema;
 
 const originalRetentionSchema = z.object({
   enabled: z.boolean(),

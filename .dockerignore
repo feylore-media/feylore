@@ -12,6 +12,10 @@
 !scripts
 !scripts/install-archive-reader.mjs
 !scripts/check-archive-reader.mjs
+!scripts/check-publication-tools.mjs
+!tests
+!tests/**
+!vitest*.ts
 !resources
 !resources/archive-reader
 !resources/archive-reader/**

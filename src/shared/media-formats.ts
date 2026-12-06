@@ -123,7 +123,10 @@ export function formatCapabilities(filename: string, module: FormatModule) {
     managedIngestion:
       publication || audiobook || video ? "implemented" : "unavailable",
     playbackRendering: "separate-capability",
-    conversion: "unavailable",
+    conversion:
+      entry?.id === "epub" && ["books", "ttrpg"].includes(module)
+        ? "registered-capability"
+        : "unavailable",
     enhancement: "unavailable",
   } as const;
 }

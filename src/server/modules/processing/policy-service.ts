@@ -24,6 +24,8 @@ import { ValidationError } from "../../../shared/errors.js";
 import type { SystemSettingsService } from "../settings/system-service.js";
 import type { FileService } from "../files/service.js";
 import { archiveOriginalToTarGz } from "../ingest/original-retention.js";
+import type { CapabilityRegistry } from "../ingest/capability-registry.js";
+import { DEFAULT_EPUB_VALIDATOR } from "../../../shared/publication-validation.js";
 import {
   ProcessingDestinationResolver,
   type StorageLocationInfo,
@@ -59,6 +61,7 @@ export class ProcessingPolicyService {
   constructor(
     private readonly db: Database,
     private readonly systemSettings: SystemSettingsService,
+    private readonly capabilities?: CapabilityRegistry,
   ) {}
 
   async getPoliciesRecord(): Promise<
@@ -277,7 +280,23 @@ export class ProcessingPolicyService {
         archiveDestination,
         capabilities: {
           ingestAvailable: def.ingestAvailable,
-          conversionAvailable: false,
+          conversionAvailable:
+            !!this.capabilities
+              ?.list()
+              .some(
+                (d) =>
+                  d.operation === "publication-convert" &&
+                  d.modules.includes(moduleId) &&
+                  d.available,
+              ) &&
+            !!this.capabilities
+              ?.list()
+              .some(
+                (d) =>
+                  d.id ===
+                    (policy.conversion.validator?.implementation ??
+                      DEFAULT_EPUB_VALIDATOR) && d.available,
+              ),
           archiveAvailable: false,
           readAlongAvailable: false,
         },

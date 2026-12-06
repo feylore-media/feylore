@@ -90,20 +90,33 @@ describe("Processing policy API", () => {
     if (pool) await pool.end();
   });
 
-  it.skipIf(!dbAvailable)("persists explicit EPUB retirement and validates its scope",async ()=>{
-    expect(createDefaultPolicy("books").sourceRetirement).toBe("preserve");
-    const patch=(moduleId:string,sourceRetirement:string)=>app.inject({
-      method:"PATCH",url:"/api/v1/processing/policies/"+moduleId,
-      headers:{cookie,origin:"http://localhost:5173","content-type":"application/json"},
-      payload:{sourceRetirement},
-    });
-    const enabled=await patch("books","delete-after-publication");
-    expect(enabled.statusCode).toBe(200);
-    expect(enabled.json().data.sourceRetirement).toBe("delete-after-publication");
-    expect((await patch("music","delete-after-publication")).statusCode).toBe(422);
-    expect((await patch("books","ambiguous")).statusCode).toBe(400);
-    expect((await patch("books","preserve")).statusCode).toBe(200);
-  });
+  it.skipIf(!dbAvailable)(
+    "persists explicit EPUB retirement and validates its scope",
+    async () => {
+      expect(createDefaultPolicy("books").sourceRetirement).toBe("preserve");
+      const patch = (moduleId: string, sourceRetirement: string) =>
+        app.inject({
+          method: "PATCH",
+          url: "/api/v1/processing/policies/" + moduleId,
+          headers: {
+            cookie,
+            origin: "http://localhost:5173",
+            "content-type": "application/json",
+          },
+          payload: { sourceRetirement },
+        });
+      const enabled = await patch("books", "delete-after-publication");
+      expect(enabled.statusCode).toBe(200);
+      expect(enabled.json().data.sourceRetirement).toBe(
+        "delete-after-publication",
+      );
+      expect(
+        (await patch("music", "delete-after-publication")).statusCode,
+      ).toBe(422);
+      expect((await patch("books", "ambiguous")).statusCode).toBe(400);
+      expect((await patch("books", "preserve")).statusCode).toBe(200);
+    },
+  );
 
   it.skipIf(!dbAvailable)("lists enabled processing modules", async () => {
     const res = await app.inject({
@@ -112,11 +125,14 @@ describe("Processing policy API", () => {
       headers: { cookie, origin: "http://localhost:5173" },
     });
     expect(res.statusCode).toBe(200);
-    const modules = res.json().data as Array<{ moduleId: string; policy: { conversion: { enabled: boolean; target: string } } }>;
+    const modules = res.json().data as Array<{
+      moduleId: string;
+      policy: { conversion: { enabled: boolean; target: string } };
+    }>;
     expect(modules.some((m) => m.moduleId === "books")).toBe(true);
     const books = modules.find((m) => m.moduleId === "books");
-    expect(books?.policy.conversion.enabled).toBe(true);
-    expect(books?.policy.conversion.target).toBe("epub-3.3");
+    expect(books?.policy.conversion.enabled).toBe(false);
+    expect(books?.policy.conversion.target).toBeNull();
   });
 
   it.skipIf(!dbAvailable)("updates books readAlong policy", async () => {
@@ -136,40 +152,46 @@ describe("Processing policy API", () => {
     expect(patch.json().data.readAlong?.enabled).toBe(true);
   });
 
-  it.skipIf(!dbAvailable)("rejects readAlong for non-books modules", async () => {
-    const patch = await app.inject({
-      method: "PATCH",
-      url: "/api/v1/processing/policies/movies",
-      headers: {
-        cookie,
-        origin: "http://localhost:5173",
-        "content-type": "application/json",
-      },
-      payload: {
-        readAlong: { enabled: true },
-      },
-    });
-    expect(patch.statusCode).toBe(422);
-  });
+  it.skipIf(!dbAvailable)(
+    "rejects readAlong for non-books modules",
+    async () => {
+      const patch = await app.inject({
+        method: "PATCH",
+        url: "/api/v1/processing/policies/movies",
+        headers: {
+          cookie,
+          origin: "http://localhost:5173",
+          "content-type": "application/json",
+        },
+        payload: {
+          readAlong: { enabled: true },
+        },
+      });
+      expect(patch.statusCode).toBe(422);
+    },
+  );
 
-  it.skipIf(!dbAvailable)("comics default has conversion disabled", async () => {
-    const res = await app.inject({
-      method: "GET",
-      url: "/api/v1/processing/policies",
-      headers: { cookie, origin: "http://localhost:5173" },
-    });
-    expect(res.statusCode).toBe(200);
-    const comics = res
-      .json()
-      .data.find((m: { moduleId: string }) => m.moduleId === "comics");
-    if (comics) {
-      expect(comics.policy.conversion.enabled).toBe(false);
-      expect(comics.policy.conversion.target).toBeNull();
-    } else {
-      const defaults = createDefaultPolicy("comics");
-      expect(defaults.conversion.enabled).toBe(false);
-    }
-  });
+  it.skipIf(!dbAvailable)(
+    "comics default has conversion disabled",
+    async () => {
+      const res = await app.inject({
+        method: "GET",
+        url: "/api/v1/processing/policies",
+        headers: { cookie, origin: "http://localhost:5173" },
+      });
+      expect(res.statusCode).toBe(200);
+      const comics = res
+        .json()
+        .data.find((m: { moduleId: string }) => m.moduleId === "comics");
+      if (comics) {
+        expect(comics.policy.conversion.enabled).toBe(false);
+        expect(comics.policy.conversion.target).toBeNull();
+      } else {
+        const defaults = createDefaultPolicy("comics");
+        expect(defaults.conversion.enabled).toBe(false);
+      }
+    },
+  );
 
   it.skipIf(!dbAvailable)("returns template preview for a module", async () => {
     const res = await app.inject({

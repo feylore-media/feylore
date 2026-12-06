@@ -32,7 +32,7 @@ Historical Wave 0 audit at application revision `2e38da4`. The observations and 
 | Execution                     | Worker claims the item, checks existence and nonzero size, upserts a source File, routes on extension/MIME/hints, checks domain checksum duplicates, identifies, then creates Work and Representation. Books can create user membership here. Metadata resolution indexes the book before organization. Optional normalization precedes organize. Completion records destination and cleans empty upload staging. Exceptions become terminal item outcomes. [Pipeline](../src/server/modules/ingest/pipeline.ts), [Books registration](../src/server/modules/books/service.ts), [metadata resolution](../src/server/modules/metadata/book-metadata-resolution.ts) | Replace this ordering. Extract evidence before matching. Delay canonical writes, membership and indexing intent until the verified publication transaction. Require an authorized membership owner for watched publication.                                                                                                |
 | Storage commit                | Same-location rename precedes checksum verification. Across locations, the helper copies to the final name, checks size, computes a destination hash but does not compare it with the source hash, then deletes the source. Both organizer paths retire before updating or relinking the File. Direct filesystem copy bypasses the adapter's write guard. [Lifecycle](../src/server/modules/ingest/file-lifecycle.ts), [Books organizer](../src/server/modules/ingest/processors/books.ts), [shared organizer](../src/server/modules/ingest/processors/processing-organize.ts)                                                                                    | Replace both transfer paths with one Storage-owned reservation, temporary artifact, verification and no-clobber finalization protocol. Core rechecks permissions and source identity after durable Stage 10 commit. Keep cleanup failures retryable independently.                                                         |
 | Scan and manual association   | Library scan schedules `library.scan`, walks storage, upserts Files and marks unseen paths missing. Separate `library.associate` tries Books, Audiobooks, Movies and Music in sequence. Manual module import routes also call domain services. [Job handlers](../src/server/modules/jobs/service.ts), [module routes](../src/server/http/routes.ts), [TV routes](../src/server/http/tv-routes.ts)                                                                                                                                                                                                                                                                 | Reuse in-place scan and domain identity services. Share classification and registration primitives. Keep scan free of managed moves and ingest items.                                                                                                                                                                      |
-| Naming, policy and conversion | Module settings and templates drive rename/organize. Comics selection is extension-based. The destination resolver reports matching mounts, while Books organize uses the library storage ID. Original archiving shells out to tar. The EPUB normalizer edits package version/namespace and rewrites the source. [Policies](../src/server/modules/processing/policy-service.ts), [resolver](../src/server/modules/processing/policy-resolver.ts), [templates](../src/shared/processing-templates.ts), [destination](../src/server/modules/processing/destination-resolver.ts), [normalizer](../src/server/modules/ingest/normalizers/epub.ts)                     | Reuse template rendering, validation and storage adapters. Replace live per-module reads with a versioned effective policy. Remove source rewriting from the shared path. No verified converter to EPUB 3.3, Storyteller adapter or enhancement operation was found. These require independent artifact/conformance tests. |
+| Naming, policy and conversion | Module settings and templates drive rename/organize. Comics selection is extension-based. The destination resolver reports matching mounts, while Books organize uses the library storage ID. Original archiving shells out to tar. The EPUB normalizer edits package version/namespace and rewrites the source. [Policies](../src/server/modules/processing/policy-service.ts), [resolver](../src/server/modules/processing/policy-resolver.ts), [templates](../src/shared/processing-templates.ts), [destination](../src/server/modules/processing/destination-resolver.ts), former normalizer (removed; see [current conversion](PUBLICATION-CONVERSION.md))                     | Reuse template rendering, validation and storage adapters. Replace live per-module reads with a versioned effective policy. Remove source rewriting from the shared path. No verified converter to EPUB 3.3, Storyteller adapter or enhancement operation was found. These require independent artifact/conformance tests. |
 
 #### Module and format matrix
 
@@ -377,18 +377,20 @@ EPUB matching uses [owner-scoped identity evidence](../src/server/modules/ingest
 
 ## ING-14 — Stage 06: Conversion and normalization
 
-- [ ] **ING-14.01** Define target representation contracts including EPUB 3.3
+- [x] **ING-14.01** Define target representation contracts including EPUB 3.3
 - [ ] **ING-14.02** Register selectable converter adapters per file type
-- [ ] **ING-14.03** Evaluate Storyteller library/service integration and licensing
-- [ ] **ING-14.04** Test Storyteller before selecting it as default for supported operations
-- [ ] **ING-14.05** Validate generated EPUB using suitable conformance checks
-- [ ] **ING-14.06** Skip compliant input when policy permits
-- [ ] **ING-14.07** Preserve source on failed conversion
-- [ ] **ING-14.08** Track derived artifacts and conversion provenance
-- [ ] **ING-14.09** Support optional conversion and configured fallback
-- [ ] **ING-14.10** Defer Calibre-like TOC stripping/regeneration to V2
+- [x] **ING-14.03** Evaluate Storyteller library/service integration and licensing
+- [x] **ING-14.04** Test Storyteller before selecting it as default for supported operations
+- [x] **ING-14.05** Validate generated EPUB using suitable conformance checks
+- [x] **ING-14.06** Skip compliant input when policy permits
+- [x] **ING-14.07** Preserve source on failed conversion
+- [x] **ING-14.08** Track derived artifacts and conversion provenance
+- [x] **ING-14.09** Support optional conversion and configured fallback
+- [x] **ING-14.10** Defer Calibre-like TOC stripping/regeneration to V2
 
 **Acceptance:** Alternative converter can replace Storyteller; invalid output never replaces a valid original.
+
+**EPUB conversion evidence (2026-12-05):** [Implementation and Calibre-independent feasibility](PUBLICATION-CONVERSION.md). Versioned conversion/validation contracts, selectable single-primary standalone validator, Storyteller 1.1.1 EPUB upgrade, compliant skip, owned artifacts/provenance, original fallback and ordinary derived-item publication are implemented. `tests/ingestion-conversion.test.ts`: **8/8 Windows x64 and 8/8 Linux Docker amd64**, using isolated PostgreSQL and real workers, including killed-owner/restart, output reuse, stale fencing, independent heavy admission, existing Media Overlays, invalid/missing resources and external/read-only derivatives. `tests/publication-validation.test.ts`: replacement selection and explicit unavailable/failed results. **ING-14.02 remains partial:** non-EPUB conversion is unavailable pending Foliate/Storyteller source adapters and quality tests; no Calibre backend or silent fallback is bundled. Existing metadata-only FB2/MOBI admission does not establish conversion support. Generated EPUBs use standalone engine 5.3.0 conformance; no Java/JAR or LikeCoin integration.
 
 ## ING-15 — Stage 07: Enhancement
 
@@ -416,6 +418,8 @@ EPUB matching uses [owner-scoped identity evidence](../src/server/modules/ingest
 - [ ] **ING-16.08** Hold in staging if no eligible destination exists
 
 **Acceptance:** Books route to books mounts and comics can route to a dedicated destination.
+
+**Conversion-specific ING-05/ING-17/ING-21 evidence:** registered converters and validators declare versioned contracts, targets, heavy resource and cancellation; mandatory archive/CRC/storage/authorization gates stay in core. Independent conversion tasks share durable ownership and bounded staging reservations. Verified artifacts carry producer attempts, source evidence and validator versions; original publication transactionally creates an idempotent artifact-backed child attached to the same canonical identity. Linux/Windows conversion acceptance proves authorized managed derivatives from read-only hash-disabled inputs and no source mutation. This does not close broader mount-permission, retention-policy, processor-configuration or physical/network-filesystem acceptance.
 
 ## ING-17 — Stage 09: Storage and verification
 
