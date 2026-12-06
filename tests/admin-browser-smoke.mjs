@@ -250,6 +250,16 @@ try {
       );
     }
   }
+  await navigate(
+    "/admin/ingestion/stages/conversion?module=books&format=mobi",
+    "Conversion defaults",
+  );
+  const mobiChoices = await waitFor(
+    "(() => { const label=[...document.querySelectorAll('label')].find(e=>e.textContent.includes('Primary converter')); return label?.querySelector('select') && [...label.querySelectorAll('option')].map(e=>e.value); })()",
+  );
+  assert.deepEqual(mobiChoices, ["feylore.convert.foliate"]);
+  assert.ok(await evaluate("document.body.innerText.includes('feylore.validate.epubcheck-standalone')"));
+  console.log("MOBI conversion settings: compatible Foliate converter and EPUB validator passed");
 } finally {
   socket.close();
 }

@@ -16,6 +16,7 @@ import {
 import {
   buildConversionEpub,
   buildConversionFb2,
+  conversionPng,
 } from "./fixtures/conversion/build-publication.js";
 import { validatePublication } from "../src/server/modules/ingest/publication-validation.js";
 import { executionScope } from "../src/server/db/execution-fence.js";
@@ -225,35 +226,58 @@ it("upgrades EPUB 2 through ten stages and attaches a validated representation w
   ).toBe(2);
 }, 90000);
 
-it("preserves FB2 and reports unsupported conversion without a silent fallback converter", async () => {
+it("converts FB2 with notes, links, image and reading order while retaining its source", async () => {
   await policy();
-  expect(
-    test.ctx.ingest.capabilities
-      .list()
-      .filter((d) => d.operation === "publication-convert")
-      .map((d) => d.id),
-  ).toEqual(["feylore.convert.storyteller"]);
   const input = await intake(
-    buildConversionFb2("Unsupported conversion " + randomUUID()),
+    buildConversionFb2("FB2 conversion " + randomUUID()),
     "fb2",
   );
-  await done(input.id, false);
+  const original = await done(input.id);
+  const child = await derived(input.id);
+  expect(child.work_id).toBe(original.workId);
   expect(await conversion(input.id)).toMatchObject({
-    outcome: "fallback",
-    reason: "conversion_unsupported",
+    outcome: "completed",
+    validation: { outcome: "valid", valid: true },
   });
-  expect(
-    (
-      await test.pool.query(
-        "SELECT id FROM ingest_items WHERE parent_item_id=$1",
-        [input.id],
-      )
-    ).rowCount,
-  ).toBe(0);
+  const zip = await JSZip.loadAsync(await fs.readFile(await fileFor(child)));
+  const chapters = await Promise.all([1, 2, 3].map((n) => zip.file(`OEBPS/chapter-${n}.xhtml`)!.async("string")));
+  expect(chapters[0]).toContain("First chapter preserved.");
+  expect(chapters[1]).toContain("chapter-1.xhtml#first");
+  expect(chapters[1]).toContain("chapter-3.xhtml#note-1");
+  expect(chapters[2]).toContain("Note text preserved.");
+  expect(await zip.file("OEBPS/assets/resource-2.png")!.async("nodebuffer")).toEqual(conversionPng);
+  expect(await zip.file("OEBPS/nav.xhtml")!.async("string")).toContain("chapter-3.xhtml");
   expect(await fs.readFile(path.join(test.ingestRoot, input.filename))).toEqual(
     input.bytes,
   );
-}, 60000);
+}, 90000);
+
+it.each([
+  ["mobi", "alice-gutenberg.mobi"],
+  ["azw", "alice-gutenberg.mobi"],
+  ["azw3", "alice-gutenberg.azw3"],
+] as const)("converts ordinary DRM-free %s content with navigation and source retention", async (format, fixture) => {
+  await policy();
+  const bytes = await fs.readFile(path.resolve("tests/fixtures/conversion", fixture));
+  const input = await intake(bytes, format);
+  const original = await done(input.id);
+  const child = await derived(input.id);
+  expect(child.work_id).toBe(original.workId);
+  expect(await conversion(input.id)).toMatchObject({
+    outcome: "completed",
+    validation: { outcome: "valid", valid: true },
+  });
+  const zip = await JSZip.loadAsync(await fs.readFile(await fileFor(child)));
+  const chapters = Object.keys(zip.files).filter((name) => /^OEBPS\/chapter-\d+\.xhtml$/.test(name));
+  expect(chapters.length).toBeGreaterThanOrEqual(19);
+  const text = (await Promise.all(chapters.map((name) => zip.file(name)!.async("string")))).join(" ");
+  expect(text).toContain("Down the Rabbit-Hole");
+  expect(text).toContain("Alice’s Adventures in Wonderland");
+  expect(text).not.toMatch(/blob:nodedata:|kindle:pos:|filepos:/);
+  const nav = await zip.file("OEBPS/nav.xhtml")!.async("string");
+  expect(nav).toContain("chapter-5.xhtml#");
+  expect(await fs.readFile(path.join(test.ingestRoot, input.filename))).toEqual(bytes);
+}, 120000);
 
 it("skips already-compliant EPUB 3 and preserves existing Media Overlays when conversion is selected", async () => {
   await policy();

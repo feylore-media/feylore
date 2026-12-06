@@ -3,9 +3,9 @@
 **Specification:** [ADMINISTRATION.md](ADMINISTRATION.md)  
 **Companions:** [todo_ingestion.md](todo_ingestion.md), [todo_tasks.md](todo_tasks.md)
 
-The broader UI redesign is ongoing. The administration navigation and processing configuration foundation have begun; unchecked items still require implementation or evidence of compliance. Reuse working components, services and settings. Stable IDs must not be renumbered after adoption. V1 unless explicitly deferred or marked for evaluation.
+The broader UI redesign is ongoing. The administration navigation and processing configuration foundation are implemented; unchecked items still require implementation or evidence of compliance. Reuse working components, services and settings. Stable IDs must not be renumbered after adoption. V1 unless explicitly deferred or marked for evaluation.
 
-**Configuration foundation evidence (2026-12-05):** Eight permission-filtered groups and all 35 approved navigation destinations are represented by `src/shared/admin-sections.ts`; the responsive collapsible shell is in `AdminPages.tsx`. Named ingestion profiles, versioned preset documents, effective previews and resource settings use validated shared contracts and authorized API routes. Metadata General, Providers, Priority, Formatting, Datasets and Cache pages reuse existing APIs; the pipeline shows ten stages and registry availability, with editable module defaults on applicable stage pages and conversion defaults in stage 06. The superseded Processing screen and route were removed. The profile editor exposes routing, naming, file operations, enrichment and EPUB conversion overrides. Targeted API tests (`tests/processing-policy-api.test.ts`) passed 8/8 and worker snapshot test (`tests/ingestion-profile-snapshot.test.ts`) passed 1/1; typecheck and lint passed with 23 existing warnings; the production frontend build passed. `tests/admin-browser-smoke.mjs` passed against an isolated local server in Edge at 1440x900 and 390x844 with dark/light visual tokens, ten stages, no horizontal overflow, and keyboard activation of the mobile drawer. Desktop and mobile screenshots in both themes were inspected. The browser test loaded Import policies, applicable stage defaults, Resource limits, Configuration, Metadata General, Cache and Datasets, and verified editing, cancel, save through the API, and restoration of the global resource limit. Browser testing did not cover every configuration form or screen reader announcements. Complete hook controls, configuration migration coverage and broader administration acceptance remain open. No new provider or non-EPUB converter was added.
+**Configuration foundation evidence (2026-12-05; conversion check 2026-12-06):** Eight permission-filtered groups and all 35 approved navigation destinations are represented by `src/shared/admin-sections.ts`; the responsive collapsible shell is in `AdminPages.tsx`. Named ingestion profiles, versioned preset documents, effective previews and resource settings use validated shared contracts and authorized API routes. Metadata General, Providers, Priority, Formatting, Datasets and Cache pages reuse existing APIs; the pipeline shows ten stages and registry availability, with editable module defaults on applicable stage pages and conversion defaults in stage 06. The superseded Processing screen and route were removed. The profile editor exposes routing, naming, file operations, enrichment and conversion overrides. Foundation API tests passed 8/8 and worker snapshot testing passed 1/1; typecheck, lint and production frontend build passed. `tests/admin-browser-smoke.mjs` passed again against an isolated local server in Edge at desktop and mobile sizes with editing, cancel, save and resource-limit restoration; it additionally verified that MOBI Stage 06 offers Foliate and the EPUB validator. Browser testing did not cover every configuration form or screen reader announcements. Complete hook controls, configuration migration coverage and broader administration acceptance remain open. The conversion work adds registered Foliate format pairs through these same controls; `tests/processing-policy-api.test.ts` passed 9/9 in Linux Docker amd64, including incompatible-pair rejection and inherited resource preview.
 
 ## Ownership and sequencing
 
@@ -42,13 +42,13 @@ Automatic grouping is now a backend processing-policy capability using existing 
 ## ADMIN-01 — Shared shell and navigation
 
 - [x] **ADMIN-01.01** Implement eight navigation groups in approved order
-- [ ] **ADMIN-01.02** Move Configuration and Appearance to Overview
-- [ ] **ADMIN-01.03** Keep Dashboard and Status as intentional placeholders
+- [x] **ADMIN-01.02** Move Configuration and Appearance to Overview
+- [x] **ADMIN-01.03** Keep Dashboard and Status as intentional placeholders
 - [x] **ADMIN-01.04** Implement collapsible groups with persistent expansion and active route reveal
-- [ ] **ADMIN-01.05** Implement responsive admin navigation drawer and accessible keyboard controls
+- [x] **ADMIN-01.05** Implement responsive admin navigation drawer and accessible keyboard controls
 - [ ] **ADMIN-01.06** Add consistent page headers, breadcrumbs and contextual detail routes
 - [ ] **ADMIN-01.07** Preserve deep links, browser history and nonsecret selection context
-- [ ] **ADMIN-01.08** Filter navigation by permissions without relying on UI for authorization
+- [x] **ADMIN-01.08** Filter navigation by permissions without relying on UI for authorization
 - [ ] **ADMIN-01.09** Fix untranslated module labels and inconsistent tab styles
 - [ ] **ADMIN-01.10** Reuse shared theme tokens and components from ongoing UI redesign
 
@@ -119,8 +119,8 @@ Automatic grouping is now a backend processing-policy capability using existing 
 
 ## ADMIN-06 — Pipeline overview and policies
 
-- [ ] **ADMIN-06.01** Replace read-only Processing cards with effective pipeline overview
-- [ ] **ADMIN-06.02** Add module, actual file type, policy and optional mount selectors
+- [x] **ADMIN-06.01** Replace read-only Processing cards with effective pipeline overview
+- [x] **ADMIN-06.02** Add module, actual file type, policy and optional mount selectors
 - [ ] **ADMIN-06.03** Show all ten stages, selected operations, hooks and skip/defer reasons
 - [ ] **ADMIN-06.04** Show effective destination, ownership, retention and remote eligibility
 - [ ] **ADMIN-06.05** Link each stage with context preserved
@@ -131,7 +131,7 @@ Automatic grouping is now a backend processing-policy capability using existing 
 - [ ] **ADMIN-06.10** Implement policy import/export without secrets
 - [ ] **ADMIN-06.11** Implement server-backed dry run without media writes or remote lookups
 - [ ] **ADMIN-06.12** Show provisional metadata-dependent paths and collision warnings
-- [ ] **ADMIN-06.13** Explain snapshot behavior for active imports and live safety constraints
+- [x] **ADMIN-06.13** Explain snapshot behavior for active imports and live safety constraints
 - [ ] **ADMIN-06.14** Link actual batch progress and exception review to shared task views
 
 **Acceptance:** Administrator can explain an EPUB or external file route without executing it.
@@ -168,9 +168,9 @@ Automatic grouping is now a backend processing-policy capability using existing 
 
 ## ADMIN-09 — Stage-specific pages 06–10
 
-- [ ] **ADMIN-09.01** 06: migrate existing conversion configuration and target format selection
-- [ ] **ADMIN-09.02** 06: expose Storyteller only as verified capability or clearly planned integration
-- [ ] **ADMIN-09.03** 06: expose skip compliant, output validation and conversion failure policy
+- [x] **ADMIN-09.01** 06: migrate existing conversion configuration and target format selection
+- [x] **ADMIN-09.02** 06: expose Storyteller only as verified capability or clearly planned integration
+- [x] **ADMIN-09.03** 06: expose skip compliant, output validation and conversion failure policy
 - [ ] **ADMIN-09.04** 07: expose supported enhancement operations, companions and deferral
 - [ ] **ADMIN-09.05** 07: show resource constraints and Media Overlay capability independently
 - [ ] **ADMIN-09.06** 08: expose naming references, routing, collisions and provisional paths

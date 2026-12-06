@@ -1,7 +1,8 @@
 import { fork } from "node:child_process";
-import { fileURLToPath } from "node:url";
+import { fileURLToPath, pathToFileURL } from "node:url";
 import fs from "node:fs/promises";
 import path from "node:path";
+import { createRequire } from "node:module";
 
 export interface ProcessorLimits {
   timeoutMs: number;
@@ -19,6 +20,11 @@ export async function runBoundedProcessor<T>(
 ): Promise<T> {
   signal.throwIfAborted();
   const memoryFlag = `--max-old-space-size=${limits.memoryMiB}`;
+  // Source-mode workers need the same TypeScript loader as their caller.
+  // Production workers use emitted JavaScript and do not load a dev dependency.
+  const loader = script.pathname.endsWith(".ts")
+    ? ["--import", pathToFileURL(createRequire(import.meta.url).resolve("tsx")).href]
+    : [];
   const child = fork(fileURLToPath(script), [], {
     execArgv:
       process.platform === "linux"
@@ -28,8 +34,9 @@ export async function runBoundedProcessor<T>(
             "--",
             process.execPath,
             memoryFlag,
+            ...loader,
           ]
-        : [memoryFlag],
+        : [memoryFlag, ...loader],
     ...(process.platform === "linux" ? { execPath: "/usr/bin/prlimit" } : {}),
     cwd: workspace,
     windowsHide: true,

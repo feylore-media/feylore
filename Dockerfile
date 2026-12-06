@@ -39,6 +39,7 @@ RUN apt-get update && apt-get install -y --no-install-recommends ffmpeg tini ca-
     && chown -R node:node /data /ingest /libraries
 COPY --from=production-dependencies /app/node_modules ./node_modules
 COPY --from=build /app/dist ./dist
+COPY --from=build /app/src/server/modules/ingest/converters/foliate/LICENSE ./licenses/foliate-js.LICENSE
 COPY package.json ./package.json
 COPY drizzle ./drizzle
 COPY resources/archive-reader ./resources/archive-reader

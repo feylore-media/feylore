@@ -83,7 +83,7 @@ All stage pages share a header, context selectors, purpose, input/output explana
 | 03 · Extraction | Embedded metadata, identifiers, technical inspection, artwork and companion extraction; compatible extractors and artifacts |
 | 04 · Identification & matching | Identity evidence, edition matching, duplicate policy, hash availability, review rules; link shared matching settings |
 | 05 · Metadata enrichment | Enabled/selected providers, reconciliation and persistence references, bulk remote eligibility, completeness and deferred behavior; link Metadata pages |
-| 06 · Conversion | Target formats, converter selection, skip compliant inputs, failure policy, output validation; Storyteller proposed for EPUB 3.3 pending tests |
+| 06 · Conversion | Target formats, compatible registered converter selection, skip compliant inputs, failure policy and output validation; Storyteller upgrades EPUB and Foliate converts supported FB2/MOBI/AZW/AZW3 content |
 | 07 · Enhancement | Media Overlays, alignment, artwork or other registered enhancements, companion requirements, optional deferral, resource policy |
 | 08 · Organization | Naming pattern references, destination routing, collision policy, provisional path preview; link Storage |
 | 09 · Storage & verification | Effective transfer mode, ownership, hash policy, verification, retention and recovery constraints; mandatory safe commit protocol |
@@ -146,7 +146,7 @@ Large batches require server-side pagination, bounded polling or existing event 
 
 Provide Installed and Discovery views. Installed includes bundled implementations and integrations registered as plugins, not only third-party packages. Show origin, version, compatibility, capabilities, availability, enablement, dependencies, permissions, selected profiles, active tasks and dependent schedules. Detail pages link to the authoritative capability configuration. Disable/upgrade/removal previews must identify affected work and never silently substitute a processor or delete user media. One plugin may expose multiple independently selectable capabilities.
 
-Discovery in V1 may be a curated catalog or informational view of available compatible extensions; clearly distinguish bundled, available, planned and unsupported. Do not imply that arbitrary external executable installation is available. V2 external execution requires isolation and permission foundations described in PLUGINS.md. Storyteller remains a proposed default only after compatibility and output tests.
+Discovery in V1 may be a curated catalog or informational view of available compatible extensions; clearly distinguish bundled, available, planned and unsupported. Do not imply that arbitrary external executable installation is available. V2 external execution requires isolation and permission foundations described in PLUGINS.md. Storyteller and Foliate-js are bundled, tested publication converters whose selectable format pairs come from the capability registry.
 
 ### Integrations
 
@@ -184,4 +184,4 @@ The administration interface must adopt the shared design system, components, ty
 
 ## 15. Scope and verification
 
-V1 includes administration navigation and interfaces for verified V1 capabilities; Dashboard and Status remain placeholders. Future setup wizard, external executable plugin installation, marketplace and automatic updates are not required. The configuration foundation now has permission-filtered navigation, versioned ingestion profiles and snapshots, six editable instance presets, validated resource admission, registered EPUB conversion selection, and applicable metadata settings. General scheduling, advanced diagnostics, external executable plugins, and publication converters beyond EPUB remain outside this wave. The broader administration design and acceptance gates remain in progress; implementation evidence and open items are tracked in the administration, ingestion, and task backlogs.
+V1 includes administration navigation and interfaces for verified V1 capabilities; Dashboard and Status remain placeholders. Future setup wizard, external executable plugin installation, marketplace and automatic updates are not required. The configuration foundation has permission-filtered navigation, versioned ingestion profiles and snapshots, six editable instance presets, validated resource admission, format-compatible registered publication conversion selection, and applicable metadata settings. General scheduling, advanced diagnostics and external executable plugins remain outside this wave. The broader administration design and acceptance gates remain in progress; implementation evidence and open items are tracked in the administration, ingestion, and task backlogs.

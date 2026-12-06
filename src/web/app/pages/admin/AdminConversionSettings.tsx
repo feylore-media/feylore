@@ -42,7 +42,8 @@ export function AdminConversionSettings({
     (entry) =>
       entry.operation === "publication-convert" &&
       entry.modules.includes(moduleId) &&
-      entry.formats.includes(format),
+      entry.formats.includes(format) &&
+      entry.targets?.includes("epub-3.3"),
   );
   const validators = capabilities.filter(
     (entry) =>

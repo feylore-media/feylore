@@ -1,5 +1,6 @@
 import { describe, it, expect, beforeAll, afterAll } from "vitest";
 import { buildMinimalEpub } from "./fixtures/epub/build-minimal-epub.js";
+import { setTimeout as delay } from "node:timers/promises";
 import {
   createIngestTestContext,
   destroyIngestTestContext,
@@ -11,7 +12,7 @@ describe.skipIf(!ingestDbAvailable)("Ingest upload", () => {
   let testCtx: IngestTestContext;
 
   beforeAll(async () => {
-    testCtx = await createIngestTestContext("ingest-upload@test.local");
+    testCtx = await createIngestTestContext("ingest-upload@test.local", true);
   });
 
   afterAll(async () => {
@@ -41,7 +42,7 @@ describe.skipIf(!ingestDbAvailable)("Ingest upload", () => {
 
     expect(result.created).toBe(true);
 
-    await testCtx.ctx.ingest.getPipeline().process(result.item.id);
+    await waitForCompletion(testCtx, result.item.id);
 
     const item = await testCtx.ctx.ingest.items.getById(result.item.id);
     expect(item?.status).toBe("completed");
@@ -74,10 +75,21 @@ describe.skipIf(!ingestDbAvailable)("Ingest upload", () => {
     expect(payload.data.ingestItemIds.length).toBeGreaterThan(0);
 
     const itemId = payload.data.ingestItemIds[0]!;
-    await testCtx.ctx.ingest.getPipeline().process(itemId);
+    await waitForCompletion(testCtx, itemId);
 
     const item = await testCtx.ctx.ingest.items.getById(itemId);
     expect(item?.status).toBe("completed");
     expect(item?.terminalState).toBeNull();
   });
 });
+
+async function waitForCompletion(testCtx: IngestTestContext, id: string) {
+  const deadline = Date.now() + 30_000;
+  while (Date.now() < deadline) {
+    const item = await testCtx.ctx.ingest.items.getById(id);
+    if (item?.terminalState) throw new Error(`Ingest failed: ${item.error}`);
+    if (item?.status === "completed") return;
+    await delay(50);
+  }
+  throw new Error("Ingest worker did not complete upload");
+}

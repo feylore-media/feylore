@@ -3,7 +3,8 @@ import { runBoundedProcessor } from "../../jobs/processor-process.js";
 
 export async function runPublicationTool(
   request: {
-    tool: "storyteller";
+    tool: "storyteller" | "foliate";
+    sourceFormat?: "fb2" | "mobi" | "azw" | "azw3";
     source: string;
     output: string;
     sourceMetadata?: { identifiers: { id: string; value: string }[] };

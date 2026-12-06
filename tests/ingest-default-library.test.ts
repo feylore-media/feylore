@@ -1,5 +1,4 @@
 import { describe, it, expect, beforeAll, afterAll } from "vitest";
-import { eq } from "drizzle-orm";
 import fs from "node:fs/promises";
 import path from "node:path";
 import os from "node:os";
@@ -10,7 +9,6 @@ import { seed } from "../src/server/db/seed.js";
 import { generateId } from "../src/server/security/crypto.js";
 import { createContext } from "../src/server/context.js";
 import { loadConfig } from "../src/server/config.js";
-import { buildMinimalEpub } from "./fixtures/epub/build-minimal-epub.js";
 import { INGEST_TEST_DATABASE_URL, ingestDbAvailable } from "./helpers/ingest-setup.js";
 
 describe.skipIf(!ingestDbAvailable)("Ingest default Books library", () => {
@@ -89,47 +87,14 @@ describe.skipIf(!ingestDbAvailable)("Ingest default Books library", () => {
     await pool.end();
   });
 
-  it("auto-creates Books library and completes ingest when none exists", async () => {
-    await ctx.db
-      .delete(schema.libraries)
-      .where(eq(schema.libraries.contentType, "book"));
-    const bookLibsBefore = await ctx.db
-      .select()
-      .from(schema.libraries)
-      .where(eq(schema.libraries.contentType, "book"));
-    expect(bookLibsBefore.length).toBe(0);
-
-    const ingestLoc = await ctx.db.query.storageLocations.findFirst({
-      where: eq(schema.storageLocations.id, ingestStorageId),
-    });
-    const epubPath = path.join(ingestLoc!.rootPath, "auto-lib.epub");
-    await fs.writeFile(
-      epubPath,
-      await buildMinimalEpub({ title: "Auto Library Book" }),
-    );
-
-    const result = await ctx.ingest.reconcileFilesystemFile({
+  it("requires an explicit owner and destination for filesystem intake", async () => {
+    await expect(ctx.ingest.reconcileFilesystemFile({
       ingestRootId,
       storageLocationId: ingestStorageId,
       relativePath: "auto-lib.epub",
       originalFilename: "auto-lib.epub",
-      size: (await fs.stat(epubPath)).size,
-    });
+      size: 0,
+    })).rejects.toThrow("Explicit intake owner and destination required");
 
-    await ctx.jobs.stop();
-    await ctx.ingest.getPipeline().process(result.item.id);
-
-    const item = await ctx.ingest.items.getById(result.item.id);
-    expect(item?.status).toBe("completed");
-    expect(item?.terminalState).toBeNull();
-    expect(item?.workType).toBe("book");
-
-    const librariesAfter = await ctx.db
-      .select()
-      .from(schema.libraries)
-      .where(eq(schema.libraries.contentType, "book"));
-    expect(librariesAfter.length).toBe(1);
-    expect(librariesAfter[0]!.name).toBe("Books");
-    expect(item?.targetLibraryId).toBe(librariesAfter[0]!.id);
   });
 });

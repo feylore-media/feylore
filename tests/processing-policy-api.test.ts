@@ -135,6 +135,33 @@ describe("Processing policy API", () => {
     expect(books?.policy.conversion.target).toBeNull();
   });
 
+  it.skipIf(!dbAvailable)("registers format-compatible publication converters and rejects mismatched selections", async () => {
+    const headers = { cookie, origin: "http://localhost:5173", "content-type": "application/json" };
+    const capabilities = await app.inject({ method: "GET", url: "/api/v1/ingest/capabilities", headers });
+    expect(capabilities.statusCode).toBe(200);
+    const converters = capabilities.json().data.filter((entry: { operation: string }) => entry.operation === "publication-convert");
+    expect(converters).toEqual(expect.arrayContaining([
+      expect.objectContaining({ id: "feylore.convert.storyteller", formats: ["epub"], available: true }),
+      expect.objectContaining({ id: "feylore.convert.foliate", formats: ["fb2", "mobi", "azw", "azw3"], available: true }),
+    ]));
+    const before = await app.inject({ method: "GET", url: "/api/v1/processing/policies", headers });
+    const original = before.json().data.find((entry: { moduleId: string }) => entry.moduleId === "books").policy;
+    try {
+      const patch = (implementations: Record<string, string>) => app.inject({
+        method: "PATCH", url: "/api/v1/processing/policies/books", headers,
+        payload: { conversion: { enabled: true, target: "epub-3.3", implementations } },
+      });
+      expect((await patch({ mobi: "feylore.convert.storyteller" })).statusCode).toBe(422);
+      expect((await patch({ mobi: "feylore.convert.foliate", epub: "feylore.convert.storyteller" })).statusCode).toBe(200);
+      const preview = await app.inject({ method: "GET", url: "/api/v1/processing/effective?moduleId=books&filename=sample.mobi", headers });
+      expect(preview.statusCode).toBe(200);
+      expect(preview.json().data.policy.conversion.implementations.mobi).toBe("feylore.convert.foliate");
+      expect(preview.json().data.inheritedResources.classes["publication-conversion"]).toBeGreaterThan(0);
+    } finally {
+      await app.inject({ method: "PATCH", url: "/api/v1/processing/policies/books", headers, payload: original });
+    }
+  });
+
   it.skipIf(!dbAvailable)("updates books readAlong policy", async () => {
     const patch = await app.inject({
       method: "PATCH",

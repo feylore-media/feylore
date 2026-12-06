@@ -1,7 +1,9 @@
 import { Epub } from "@storyteller/epub";
+import { convertFoliate } from "./foliate/export.js";
 
 type Request = {
-  tool: "storyteller";
+  tool: "storyteller" | "foliate";
+  sourceFormat?: "fb2" | "mobi" | "azw" | "azw3";
   source: string;
   output: string;
   sourceMetadata?: { identifiers: { id: string; value: string }[] };
@@ -10,6 +12,13 @@ process.on("disconnect", () => process.exit(1));
 process.on("SIGTERM", () => process.exit(1));
 process.once("message", async (request: Request) => {
   try {
+    if (request.tool === "foliate") {
+      if (!request.sourceFormat) throw new Error("Missing source format");
+      await convertFoliate(request.source, request.output, request.sourceFormat);
+      process.send?.({ ok: true, stdout: "Foliate-js 78914ae; Storyteller 1.1.1", code: 0 });
+      process.disconnect?.();
+      return;
+    }
     const epub = await Epub.upgrade(request.source, {
       outputPath: request.output,
       removeNcx: false,
@@ -34,8 +43,11 @@ process.once("message", async (request: Request) => {
       epub.discardAndClose();
     }
     process.send?.({ ok: true, stdout: "Storyteller 1.1.1", code: 0 });
-  } catch {
-    process.send?.({ ok: false, reason: "conversion_failed" });
+  } catch (error) {
+    const reason = error instanceof Error && /^conversion_[a-z_]+$/.test(error.message)
+      ? error.message
+      : "conversion_failed";
+    process.send?.({ ok: false, reason });
   }
   process.disconnect?.();
 });

@@ -514,6 +514,41 @@ export function AdminImportPoliciesPage() {
               </label>
               {selected.overrides.conversion?.enabled && (
                 <>
+                  {selected.formats.filter((format) => format !== "epub").map((format) => {
+                    const compatible = converters.filter(
+                      (capability) =>
+                        selected.modules.some((module) => capability.modules.includes(module)) &&
+                        capability.formats.includes(format) &&
+                        capability.targets?.includes("epub-3.3"),
+                    );
+                    if (!compatible.length) return null;
+                    return (
+                      <label className={styles.field} key={format}>
+                        {format.toUpperCase()} primary converter
+                        <select
+                          value={selected.overrides.conversion?.implementations?.[
+                            format as "mobi" | "azw" | "azw3" | "fb2"
+                          ] ?? compatible.find((capability) => capability.available)?.id ?? ""}
+                          disabled={!canWrite}
+                          onChange={(event) =>
+                            setOverride("conversion", {
+                              ...selected.overrides.conversion,
+                              implementations: {
+                                ...selected.overrides.conversion?.implementations,
+                                [format]: event.target.value,
+                              },
+                            })
+                          }
+                        >
+                          {compatible.map((capability) => (
+                            <option key={capability.id} value={capability.id} disabled={!capability.available}>
+                              {capability.id}
+                            </option>
+                          ))}
+                        </select>
+                      </label>
+                    );
+                  })}
                   <label className={styles.field}>
                     Already compliant EPUB
                     <select
@@ -601,7 +636,7 @@ export function AdminImportPoliciesPage() {
                         })
                       }
                     >
-                      {converters.map((capability) => (
+                      {converters.filter((capability) => capability.formats.includes("epub") && capability.targets?.includes("epub-3.3") && selected.modules.some((module) => capability.modules.includes(module))).map((capability) => (
                         <option
                           key={capability.id}
                           value={capability.id}
