@@ -1,4 +1,8 @@
 import { z } from "zod";
+import {
+  ingestionStoragePolicySchema,
+  type IngestionStoragePolicy,
+} from "./storage-policy.js";
 import { ctcPolicySchema, type CtcPolicy } from "./storyteller-ctc.js";
 import type { MediaModuleId } from "./media-modules.js";
 import {
@@ -36,6 +40,7 @@ export type DestinationResolutionStatus =
   (typeof DESTINATION_RESOLUTION_STATUSES)[number];
 
 export interface ModuleProcessingPolicy {
+  storage?: IngestionStoragePolicy;
   automaticGrouping?: boolean;
   metadataProcessingEnabled: boolean;
   titleTemplate: string;
@@ -287,6 +292,7 @@ const readAlongSchema = z.object({
 });
 
 export const moduleProcessingPolicySchema = z.object({
+  storage: ingestionStoragePolicySchema.optional(),
   automaticGrouping: z.boolean().optional(),
   sourceRetirement: z.enum(["preserve", "delete-after-publication"]).optional(),
   identityHashing: z.enum(["full", "on-demand", "disabled"]).optional(),

@@ -210,6 +210,7 @@ export class PublicationAlignment {
     const dest = storage.getAdapter(book.destination);
     if (
       dest.kind !== "managed" ||
+      !dest.operations.write ||
       !dest.hashEnabled ||
       policy.mode === "disabled"
     )
@@ -602,6 +603,7 @@ export class PublicationAlignment {
   }
 
   async cleanup(id: string) {
+    await this.files.loadStorageLocations();
     const attempt = executionScope.getStore()?.attemptId;
     const rows = (
       await this.db.$client.query(
@@ -621,7 +623,12 @@ export class PublicationAlignment {
       )
         continue;
       const adapter = this.files.getStorageService().getAdapter(row.storage_id);
-      if (adapter.kind !== "managed") continue;
+      if (
+        adapter.kind !== "managed" ||
+        !adapter.operations.write ||
+        !adapter.operations.delete
+      )
+        continue;
       const directory = await adapter.resolve(row.relative_path);
       const info = await fs
         .lstat(directory)

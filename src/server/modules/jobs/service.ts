@@ -516,6 +516,7 @@ export async function registerJobHandlers(
   ingestPipeline?: {
     process: (id: string) => Promise<void>;
     align?: (payload: unknown) => Promise<void>;
+    reprocess?: (payload: unknown) => Promise<void>;
     cleanup?: (id: string) => Promise<void>;
   },
   metadataPersistenceSync?: MetadataPersistenceSyncService,
@@ -723,8 +724,21 @@ export async function registerJobHandlers(
   );
 
   if (ingestPipeline) {
+    if (ingestPipeline.reprocess)
+      await jobService.execution.register(
+        JOB_TYPES.INGEST_REPROCESS,
+        (payload) =>
+          ingestPipeline.reprocess!({
+            ingestItemId: payload.ingestItemId,
+            userId: payload.userId,
+            operation: payload.operation,
+            policy: payload.policy,
+          }),
+      );
     if (ingestPipeline.align)
-      await jobService.execution.register(JOB_TYPES.INGEST_ALIGN, payload => ingestPipeline.align!(payload));
+      await jobService.execution.register(JOB_TYPES.INGEST_ALIGN, (payload) =>
+        ingestPipeline.align!(payload),
+      );
     if (ingestPipeline.cleanup)
       await jobService.execution.register(
         JOB_TYPES.INGEST_CLEANUP,
@@ -734,6 +748,10 @@ export async function registerJobHandlers(
       );
     for (const task of [JOB_TYPES.INGEST_PROCESS, JOB_TYPES.INGEST_CONVERT])
       await jobService.execution.register(task, async (payload) => {
+        if (payload.reprocessing && ingestPipeline.reprocess) {
+          await ingestPipeline.reprocess(payload.reprocessing);
+          return;
+        }
         const data = payload as { ingestItemId?: string; feyloreJobId: string };
         if (data.ingestItemId) {
           const run = await jobService.getJob(data.feyloreJobId);

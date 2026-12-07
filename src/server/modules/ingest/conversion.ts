@@ -93,17 +93,28 @@ export class IngestionConversionService {
     staging: StorageAdapter,
     stagingId: string,
     observed: { size: number; checksum: string },
+    reprocessing?: {
+      policy: import("../../../shared/publication-conversion.js").ConversionPolicy;
+      sourcePath: string;
+    },
   ) {
     const execution = executionScope.getStore()!;
-    const item = (
+    const storedItem = (
       await this.db.$client.query("SELECT * FROM ingest_items WHERE id=$1", [
         id,
       ])
     ).rows[0];
+    const item = {
+      ...storedItem,
+      source_path: reprocessing?.sourcePath ?? storedItem.source_path,
+    };
     const policy = conversionPolicySchema.parse(
-      item.policy_snapshot.processing.conversion,
+      reprocessing?.policy ?? item.policy_snapshot.processing.conversion,
     );
-    if (!policy.enabled || item.policy_snapshot.convertedFrom)
+    if (
+      !policy.enabled ||
+      (item.policy_snapshot.convertedFrom && !reprocessing)
+    )
       return { outcome: "skipped", reason: "policy_disabled" };
     if (!(conversionFormats as readonly string[]).includes(format))
       return { outcome: "skipped", reason: "format_not_applicable" };
@@ -117,7 +128,7 @@ export class IngestionConversionService {
         execution.runId,
       ])
     ).rows[0];
-    if (run.type !== "ingest.convert") {
+    if (run.type !== "ingest.convert" && !reprocessing) {
       await this.db.$client.query(
         `INSERT INTO job_runs(id,type,task_key,operation_key,correlation_id,resource,priority,payload)
         VALUES(gen_random_uuid(),'ingest.convert',$1,$2,$4::uuid,'publication-conversion','bulk',$3) ON CONFLICT DO NOTHING`,
@@ -450,6 +461,7 @@ export class IngestionConversionService {
       ).rows[0];
       if (
         row?.kind !== "managed" ||
+        !row.operations.write ||
         path.resolve(row.root_path) !== (await adapter.resolve(""))
       )
         throw new ForbiddenError("Conversion managed storage revoked");
@@ -567,7 +579,11 @@ export class IngestionConversionService {
           [artifact.storage_id],
         )
       ).rows[0];
-      if (location?.kind !== "managed")
+      if (
+        location?.kind !== "managed" ||
+        !location.operations.write ||
+        !location.operations.delete
+      )
         throw new ForbiddenError("Conversion cleanup storage revoked");
       const adapter = new StorageAdapter({
         id: location.id,
@@ -596,20 +612,37 @@ export class IngestionConversionService {
     }
   }
 
-  async publishDerivative(client: Pick<pg.PoolClient, "query">, id: string, alignedArtifactId?: string) {
+  async publishDerivative(
+    client: Pick<pg.PoolClient, "query">,
+    id: string,
+    alignedArtifactId?: string,
+    explicit?: {
+      reprocessing: boolean;
+      processing: import("../../../shared/processing-policy.js").ModuleProcessingPolicy;
+    },
+  ) {
     const parent = (
       await client.query(
         "SELECT * FROM ingest_items WHERE id=$1 AND publication_state='published'",
         [id],
       )
     ).rows[0];
-    if (!parent || parent.policy_snapshot.enhancedFrom || (parent.policy_snapshot.convertedFrom && !alignedArtifactId)) return;
-    const attempt = alignedArtifactId ? { artifactId: alignedArtifactId } : (
-      await client.query(
-        "SELECT checkpoint->'result' result FROM ingestion_stage_attempts WHERE item_id=$1 AND stage='conversion' AND outcome='completed' ORDER BY started_at DESC LIMIT 1",
-        [id],
-      )
-    ).rows[0]?.result;
+    if (
+      !parent ||
+      parent.policy_snapshot.enhancedFrom ||
+      (parent.policy_snapshot.convertedFrom &&
+        !alignedArtifactId &&
+        !explicit?.reprocessing)
+    )
+      return;
+    const attempt = alignedArtifactId
+      ? { artifactId: alignedArtifactId }
+      : (
+          await client.query(
+            "SELECT checkpoint->'result' result FROM ingestion_stage_attempts WHERE item_id=$1 AND stage='conversion' AND outcome='completed' ORDER BY started_at DESC LIMIT 1",
+            [id],
+          )
+        ).rows[0]?.result;
     if (!attempt?.artifactId) return;
     if (
       (
@@ -644,9 +677,13 @@ export class IngestionConversionService {
       destinationStorageId: artifact.storage_id,
       retainOriginal: true,
       retirement: "preserve",
-      [alignedArtifactId ? "enhancedFrom" : "convertedFrom"]: { itemId: id, artifactId: artifact.id },
+      sourceRetention: { mode: "preserve" },
+      [alignedArtifactId ? "enhancedFrom" : "convertedFrom"]: {
+        itemId: id,
+        artifactId: artifact.id,
+      },
       processing: {
-        ...parent.policy_snapshot.processing,
+        ...(explicit?.processing ?? parent.policy_snapshot.processing),
         conversion: { enabled: false, target: null },
         automaticGrouping: false,
         readAlong: { enabled: false },

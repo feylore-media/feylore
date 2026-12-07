@@ -3,6 +3,8 @@ import {
   ctcInstallationStatus,
 } from "../modules/ingest/storyteller-ctc.js";
 import { ctcPolicySchema } from "../../shared/storyteller-ctc.js";
+import { previewStorage } from "../modules/processing/storage-preview.js";
+import { patchProcessingPolicySchema } from "../../shared/processing-policy.js";
 import type { FastifyInstance } from "fastify";
 import { z } from "zod";
 import type { AppContext } from "../context.js";
@@ -34,6 +36,47 @@ export async function registerProcessingRoutes(
   app: FastifyInstance,
   ctx: AppContext,
 ) {
+  app.post("/api/v1/processing/destination-preview", async (request) => {
+    const user = requireAuth(request);
+    ctx.authz.require(user, PERMISSIONS.SYSTEM_SETTINGS_READ);
+    const body = z
+      .object({
+        moduleId: z.enum([
+          "books",
+          "comics",
+          "audiobooks",
+          "music",
+          "movies",
+          "tv",
+          "podcasts",
+        ]),
+        libraryId: z.uuid(),
+        filename: z
+          .string()
+          .min(1)
+          .max(255)
+          .refine((name) => !name.includes("/") && !name.includes("\\")),
+        mountId: z.uuid().optional(),
+        metadata: z
+          .record(
+            z.string().max(80),
+            z.union([
+              z.string().max(1000),
+              z.number(),
+              z.array(z.string().max(1000)).max(50),
+            ]),
+          )
+          .optional(),
+        override: patchProcessingPolicySchema.optional(),
+      })
+      .strict()
+      .parse(request.body);
+    if (body.override)
+      ctx.authz.require(user, PERMISSIONS.SYSTEM_SETTINGS_WRITE);
+    return {
+      data: await previewStorage(ctx.db, ctx.files, ctx.processing, body),
+    };
+  });
   const presetState = async (
     client: Pick<import("pg").PoolClient, "query">,
     presetId: string,

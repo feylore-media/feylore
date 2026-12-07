@@ -74,6 +74,8 @@ Storyteller CTC adds the independent `publication-alignment` class with default 
 
 **Conversion foundation evidence (2026-12-05):** `ingest.convert` has an independent instance-wide `publication-conversion` resource limit, shared execution fencing/cancellation and bounded subprocess heap/time/workspace usage. The real-worker interruption test in `tests/ingestion-conversion.test.ts` holds one heavy operation, proves a second heavy operation waits while light ingestion publishes, kills the owner and recovers its verified artifact without duplication. Passed on Windows x64 and Linux Docker amd64. Shared execution regression: 8/8 after explicit database migration. TASK-03.04 remains partial: arbitrary processor-specific admission is not implemented. Shared conversion/archive temporary reservations and statfs admission add TASK-03.05 evidence without certifying every processor or mount. See [implementation and measured runtime cost](PUBLICATION-CONVERSION.md).
 
+**Storage retention milestone (2026-12-06):** Original period retention queues the existing fenced `ingest.cleanup` task with a persisted deadline and `eligible_at`. Reprocessing uses existing library admission, conversion admission and alignment admission. Archive execution has bounded bytes/time/cancellation. This adds no general scheduler or operational reporting surface. Broader processor disk admission, archive termination/reclamation and uncommon filesystem acceptance remain open; see [storage policy evidence](INGESTION-STORAGE-POLICIES.md).
+
 ## TASK-04 — Cron and adaptive scheduling
 
 - [ ] **TASK-04.01** Persist schedules and instance timezone

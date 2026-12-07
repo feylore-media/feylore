@@ -1,3 +1,4 @@
+import { IngestReprocessActions } from "../../components/ingest/IngestReprocessActions";
 import { useCallback, useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Link } from "react-router";
@@ -6,7 +7,13 @@ import { api } from "../api";
 import { Button } from "../../components/primitives";
 import styles from "../../components/ingest/ingest.module.css";
 
-type Tab = "processing" | "completed" | "failed" | "needs_attention" | "duplicate" | "unsupported";
+type Tab =
+  | "processing"
+  | "completed"
+  | "failed"
+  | "needs_attention"
+  | "duplicate"
+  | "unsupported";
 
 export function IngestActivityPage() {
   const { t } = useTranslation("ingest");
@@ -91,17 +98,23 @@ export function IngestActivityPage() {
               <Button
                 type="button"
                 onClick={() =>
-                  void api(`/ingest/items/${item.id}/retry`, { method: "POST" }).then(
-                    () => load(),
-                  )
+                  void api(`/ingest/items/${item.id}/retry`, {
+                    method: "POST",
+                  }).then(() => load())
                 }
               >
                 {t("retry")}
               </Button>
             )}
-            {item.workType === "book" && item.workId && item.terminalState === null && item.status === "completed" && (
-              <Link to={`/books/${item.workId}`}>{t("viewBook")}</Link>
+            {item.status === "completed" && !item.terminalState && (
+              <IngestReprocessActions id={item.id} />
             )}
+            {item.workType === "book" &&
+              item.workId &&
+              item.terminalState === null &&
+              item.status === "completed" && (
+                <Link to={`/books/${item.workId}`}>{t("viewBook")}</Link>
+              )}
           </li>
         ))}
       </ul>

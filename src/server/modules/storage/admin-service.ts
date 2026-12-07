@@ -19,6 +19,7 @@ export type StorageLocationAdminView = {
   kind: (typeof schema.storageKindEnum.enumValues)[number];
   rootPath: string;
   watchEnabled: boolean;
+  operations: import("../../../shared/storage-policy.js").MountOperations;
   createdAt: Date;
   health: StorageLocationHealth;
 };
@@ -43,7 +44,7 @@ async function probeHealth(
       readable = false;
     }
 
-    if (location.kind === "read_only") {
+    if (location.kind === "read_only" || !location.operations.write) {
       writable = false;
     } else {
       try {
@@ -79,6 +80,7 @@ export async function listStorageLocationsForAdmin(
       kind: row.kind,
       rootPath: row.rootPath,
       watchEnabled: row.watchEnabled,
+      operations: row.operations,
       createdAt: row.createdAt,
       health: await probeHealth(files, row),
     });
@@ -90,7 +92,11 @@ export async function listStorageLocationsForAdmin(
 export async function patchStorageLocation(
   db: Database,
   id: string,
-  patch: { name?: string; watchEnabled?: boolean },
+  patch: {
+    name?: string;
+    watchEnabled?: boolean;
+    operations?: import("../../../shared/storage-policy.js").MountOperations;
+  },
 ) {
   const existing = await db.query.storageLocations.findFirst({
     where: eq(schema.storageLocations.id, id),

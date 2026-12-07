@@ -332,7 +332,11 @@ export async function readArchiveEntry(
 }
 
 /** Verify bounded expansion and CRC without materializing an archive entry. */
-export async function hashArchiveEntry(file: string, entry: ArchiveEntry, signal: AbortSignal) {
+export async function hashArchiveEntry(
+  file: string,
+  entry: ArchiveEntry,
+  signal: AbortSignal,
+) {
   const hash = createHash("sha256");
   for await (const data of chunks(file, entry, signal)) hash.update(data);
   return hash.digest("hex");
@@ -391,7 +395,11 @@ export class IngestArchiveService {
           [artifact.storage_id],
         )
       ).rows[0];
-      if (loc?.kind !== "managed")
+      if (
+        loc?.kind !== "managed" ||
+        !loc.operations.write ||
+        !loc.operations.delete
+      )
         throw new Error("Extraction cleanup permission revoked");
       const adapter = new StorageAdapter({
         id: loc.id,
@@ -456,7 +464,7 @@ export class IngestArchiveService {
           [storageId],
         )
       ).rows[0];
-      if (location?.kind !== "managed")
+      if (location?.kind !== "managed" || !location.operations.write)
         throw new ForbiddenError(
           "Managed extraction storage permission revoked",
         );

@@ -1,4 +1,13 @@
 {
+  "reprocess": "Reprocess",
+  "reprocessOperation": "Processing operation",
+  "reprocess_metadata": "Refresh metadata",
+  "reprocess_conversion": "Convert with current policy",
+  "reprocess_organization": "Organize a managed representation",
+  "reprocess_storage": "Publish to current managed destination",
+  "reprocessQueued": "Processing queued with the current effective policy.",
+  "reprocessFailed": "Could not queue processing.",
+
   "addContentTitle": "Add content",
   "recommended": "Recommended",
   "ingestFilesTitle": "Ingest files",

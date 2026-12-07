@@ -1,6 +1,11 @@
 import fs from "node:fs/promises";
 import { createReadStream, constants } from "node:fs";
 import path from "node:path";
+import { randomUUID } from "node:crypto";
+import {
+  mountOperationsSchema,
+  type MountOperations,
+} from "../../../shared/storage-policy.js";
 import { createHash } from "node:crypto";
 import type { Readable } from "node:stream";
 import {
@@ -13,6 +18,7 @@ import { INGEST_STAGING_DIRECTORIES } from "../../../shared/ingest.js";
 export type StorageKind = "managed" | "external" | "read_only";
 
 export interface StorageLocationRecord {
+  operations?: MountOperations;
   id: string;
   name: string;
   kind: StorageKind;
@@ -38,13 +44,16 @@ export class StorageAdapter {
   get hashEnabled(): boolean {
     return this.location.hashEnabled !== false;
   }
+  get operations(): MountOperations {
+    return mountOperationsSchema.parse(this.location.operations ?? {});
+  }
 
   async resolve(relativePath: string): Promise<string> {
     return resolveSafePath(this.location.rootPath, relativePath);
   }
 
   assertWritable(): void {
-    if (this.location.kind === "read_only") {
+    if (this.location.kind === "read_only" || !this.operations.write) {
       throw new StorageReadOnlyError();
     }
   }
@@ -82,7 +91,26 @@ export class StorageAdapter {
     this.assertWritable();
     const full = await this.resolve(relativePath);
     await fs.mkdir(path.dirname(full), { recursive: true });
-    await fs.writeFile(full, data);
+    const existing = await fs
+      .stat(full)
+      .catch((error: NodeJS.ErrnoException) => {
+        if (error.code !== "ENOENT") throw error;
+        return null;
+      });
+    if (existing && existing.nlink > 1) {
+      const temporary = await this.resolve(
+        relativePath + ".detach-" + randomUUID(),
+      );
+      try {
+        await fs.writeFile(temporary, data, { flag: "wx" });
+        const current = await fs.stat(await this.resolve(relativePath));
+        if (current.ino !== existing.ino || current.dev !== existing.dev)
+          throw new Error("Shared file identity changed");
+        await fs.rename(temporary, await this.resolve(relativePath));
+      } finally {
+        await fs.rm(temporary, { force: true });
+      }
+    } else await fs.writeFile(full, data);
   }
 
   async copyFrom(
@@ -151,16 +179,39 @@ export class StorageAdapter {
 
   async delete(relativePath: string): Promise<void> {
     this.assertWritable();
+    if (!this.operations.delete) throw new StorageReadOnlyError();
     const full = await this.resolve(relativePath);
     await fs.unlink(full);
   }
 
   async move(from: string, to: string): Promise<void> {
     this.assertWritable();
+    if (!this.operations.move) throw new StorageReadOnlyError();
     const fromPath = await this.resolve(from);
     const toPath = await this.resolve(to);
     await fs.mkdir(path.dirname(toPath), { recursive: true });
     await fs.rename(fromPath, toPath);
+  }
+
+  async linkFrom(
+    source: StorageAdapter,
+    sourcePath: string,
+    targetPath: string,
+  ) {
+    this.assertWritable();
+    if (
+      !this.operations.hardlink ||
+      !source.operations.hardlink ||
+      source.kind === "read_only" ||
+      this.kind !== "managed"
+    )
+      throw new StorageReadOnlyError();
+    const destination = await this.resolve(targetPath);
+    await fs.mkdir(path.dirname(destination), { recursive: true });
+    await fs.link(
+      await source.resolve(sourcePath),
+      await this.resolve(targetPath),
+    );
   }
 
   async *walk(relativeDir = "."): AsyncGenerator<DiscoveredFile> {

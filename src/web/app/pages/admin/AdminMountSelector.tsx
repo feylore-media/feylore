@@ -20,25 +20,35 @@ function useMounts() {
 export function AdminMountSelect({
   value,
   onChange,
+  label = "Source mount",
+  emptyLabel = "Any mount",
+  disabled = false,
+  managedOnly = false,
 }: {
+  label?: string;
+  emptyLabel?: string;
+  disabled?: boolean;
+  managedOnly?: boolean;
   value: string;
   onChange: (value: string) => void;
 }) {
   const { allowed, mounts } = useMounts();
   return (
     <label className={styles.field}>
-      Source mount
+      {label}
       <select
         value={value}
-        disabled={!allowed}
+        disabled={!allowed || disabled}
         onChange={(event) => onChange(event.target.value)}
       >
-        <option value="">Any mount</option>
-        {mounts.map((mount) => (
-          <option key={mount.id} value={mount.id}>
-            {mount.name} ({mount.kind})
-          </option>
-        ))}
+        <option value="">{emptyLabel}</option>
+        {mounts
+          .filter((mount) => !managedOnly || mount.kind === "managed")
+          .map((mount) => (
+            <option key={mount.id} value={mount.id}>
+              {mount.name} ({mount.kind})
+            </option>
+          ))}
       </select>
       {!allowed && (
         <span className={styles.hint}>

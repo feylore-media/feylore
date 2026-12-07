@@ -14,6 +14,7 @@ export const JOB_TYPES = {
   INGEST_CONVERT: "ingest.convert",
   INGEST_ALIGN: "ingest.align",
   INGEST_CLEANUP: "ingest.cleanup",
+  INGEST_REPROCESS: "ingest.reprocess",
   ARTWORK_FETCH: "artwork.fetch",
   SEARCH_INDEX: "search.index",
   DOWNLOAD_PREPARE: "download.prepare",

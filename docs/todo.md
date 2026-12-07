@@ -68,6 +68,7 @@ Existing discovery, jobs, storage services and domain processors are foundations
 - [ ] Establish configurable logical stages and domain-specific processing hooks.
 - [ ] Support optional conversion/normalization, including existing EPUB behavior.
 - [ ] Provide naming and organization templates with safe path resolution.
+  Functional organization/storage/retention milestone implemented with targeted worker and administration evidence. See [owning requirements and remaining acceptance](INGESTION-STORAGE-POLICIES.md).
 - [ ] Implement or verify copy → verify → commit → retire-source behavior; never remove source data before successful commit.
 - [ ] Preserve read-only/external storage and existing user organization.
 - [ ] Make retries idempotent; recover interrupted processing and prevent duplicate file-location records.

@@ -580,6 +580,10 @@ export const storageLocations = pgTable(
     rootPath: text("root_path").notNull(),
     watchEnabled: boolean("watch_enabled").notNull().default(false),
     hashEnabled: boolean("hash_enabled").notNull().default(true),
+    operations: jsonb("operations")
+      .$type<import("../../shared/storage-policy.js").MountOperations>()
+      .notNull()
+      .default({ write: true, move: true, delete: true, hardlink: false }),
     createdAt: timestamp("created_at", { withTimezone: true })
       .notNull()
       .defaultNow(),

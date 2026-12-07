@@ -313,6 +313,7 @@ export class IngestionTransportService {
             hashEnabled: true,
             retainOriginal: true,
             retirement: "preserve",
+            sourceRetention: { mode: "preserve" },
             authorization: {
               ...parent.policy_snapshot.authorization,
               parentItemId: parentId,

@@ -1,3 +1,5 @@
+import { AdminDestinationPreview } from "./AdminDestinationPreview";
+import { AdminStoragePolicyFields } from "./AdminStoragePolicyFields";
 import { useEffect, useState } from "react";
 import { Link } from "react-router";
 import { api } from "../../api";
@@ -11,7 +13,12 @@ import styles from "./admin-configuration.module.css";
 import { AdminCtcSettings } from "./AdminCtcSettings";
 
 type EditableStage =
-  "discovery" | "extraction" | "identification" | "organization" | "storage" | "enhancement";
+  | "discovery"
+  | "extraction"
+  | "identification"
+  | "organization"
+  | "storage"
+  | "enhancement";
 type ModuleView = {
   moduleId: ProcessingModuleId;
   policy: ModuleProcessingPolicy;
@@ -28,13 +35,15 @@ export function AdminStageDefaults({
   const [saved, setSaved] = useState<ModuleProcessingPolicy | null>(null);
   const [draft, setDraft] = useState<ModuleProcessingPolicy | null>(null);
   const [message, setMessage] = useState("");
-  const editable = [
-    "discovery",
-    "extraction",
-    "identification",
-    "organization",
-    "storage",
-  ].includes(stage) || (stage === "enhancement" && moduleId === "books");
+  const editable =
+    [
+      "discovery",
+      "extraction",
+      "identification",
+      "organization",
+      "storage",
+    ].includes(stage) ||
+    (stage === "enhancement" && moduleId === "books");
   useEffect(() => {
     if (!editable) return;
     void api<{ data: ModuleView[] }>("/processing/policies")
@@ -74,7 +83,10 @@ export function AdminStageDefaults({
           fileOperations: policy.fileOperations,
         };
       case "storage":
-        return { sourceRetirement: policy.sourceRetirement };
+        return {
+          storage: policy.storage,
+          sourceRetirement: policy.sourceRetirement,
+        };
     }
   }
   async function save() {
@@ -105,8 +117,15 @@ export function AdminStageDefaults({
         them.
       </p>
       <div className={styles.grid}>
-        {stage === "enhancement" && <AdminCtcSettings value={draft.readAlong?.ctc} disabled={!canWrite}
-          onChange={ctc => update({ readAlong: { enabled: ctc.mode !== "disabled", ctc } })}/>}
+        {stage === "enhancement" && (
+          <AdminCtcSettings
+            value={draft.readAlong?.ctc}
+            disabled={!canWrite}
+            onChange={(ctc) =>
+              update({ readAlong: { enabled: ctc.mode !== "disabled", ctc } })
+            }
+          />
+        )}
         {stage === "discovery" && (
           <label className={styles.field}>
             Automatic grouping
@@ -214,7 +233,7 @@ export function AdminStageDefaults({
                 }
               >
                 <option value="true">Managed organization</option>
-                <option value="false">Keep in place</option>
+                <option value="false">Flat destination, original name</option>
               </select>
             </label>
             <label className={styles.field}>
@@ -238,31 +257,27 @@ export function AdminStageDefaults({
           </>
         )}
         {stage === "storage" && (
-          <label className={styles.field}>
-            Source retention
-            <select
-              value={draft.sourceRetirement ?? "preserve"}
-              disabled={!canWrite || moduleId !== "books"}
-              onChange={(event) =>
-                update({
-                  sourceRetirement: event.target
-                    .value as ModuleProcessingPolicy["sourceRetirement"],
-                })
-              }
-            >
-              <option value="preserve">Preserve source</option>
-              <option value="delete-after-publication">
-                Retire after verified publication (managed EPUB only)
-              </option>
-            </select>
-          </label>
+          <AdminStoragePolicyFields
+            value={draft.storage}
+            disabled={!canWrite}
+            onChange={(storage) =>
+              update({ storage, sourceRetirement: "preserve" })
+            }
+          />
         )}
       </div>
       {stage === "storage" && (
         <p className={styles.hint}>
-          Mount permissions and ownership are mandatory. Retirement is limited
-          to managed EPUB intake after successful publication.
+          Mount permissions and ownership are mandatory. Originals are preserved
+          by default. Retirement waits for verified publication and dependent
+          processing.
         </p>
+      )}
+      {stage === "organization" && (
+        <AdminDestinationPreview
+          moduleId={moduleId}
+          override={canWrite ? stagePatch(draft) : undefined}
+        />
       )}
       <div className={styles.actions}>
         {canWrite && (

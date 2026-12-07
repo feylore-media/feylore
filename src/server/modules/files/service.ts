@@ -47,6 +47,7 @@ export class FileService {
         kind: loc.kind,
         rootPath: path.resolve(loc.rootPath),
         hashEnabled: loc.hashEnabled,
+        operations: loc.operations,
       });
     }
     return locations;

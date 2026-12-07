@@ -1,3 +1,7 @@
+import {
+  mountOperationsSchema,
+  type MountOperations,
+} from "@shared/storage-policy";
 import { Fragment, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Button, TextField } from "../../primitives";
@@ -18,6 +22,7 @@ export interface StorageLocationRow {
   kind: "managed" | "external" | "read_only";
   rootPath: string;
   watchEnabled: boolean;
+  operations?: MountOperations;
   health: StorageLocationHealth;
 }
 
@@ -52,7 +57,11 @@ export function LocalStorageStatusTable({
   canWrite: boolean;
   onPatch: (
     id: string,
-    patch: { name?: string; watchEnabled?: boolean },
+    patch: {
+      name?: string;
+      watchEnabled?: boolean;
+      operations?: MountOperations;
+    },
   ) => Promise<void>;
   onRefresh: () => void;
 }) {
@@ -60,6 +69,9 @@ export function LocalStorageStatusTable({
   const [expandedId, setExpandedId] = useState<string | null>(null);
   const [editName, setEditName] = useState("");
   const [editWatch, setEditWatch] = useState(false);
+  const [editOperations, setEditOperations] = useState<MountOperations>(
+    mountOperationsSchema.parse({}),
+  );
   const [saving, setSaving] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
 
@@ -81,6 +93,7 @@ export function LocalStorageStatusTable({
     setExpandedId(loc.id);
     setEditName(loc.name);
     setEditWatch(loc.watchEnabled);
+    setEditOperations(loc.operations ?? mountOperationsSchema.parse({}));
     setMessage(null);
   }
 
@@ -88,7 +101,11 @@ export function LocalStorageStatusTable({
     setSaving(true);
     setMessage(null);
     try {
-      await onPatch(id, { name: editName, watchEnabled: editWatch });
+      await onPatch(id, {
+        name: editName,
+        watchEnabled: editWatch,
+        operations: editOperations,
+      });
       setMessage(t("storageSaved"));
       onRefresh();
     } catch (err) {
@@ -109,13 +126,21 @@ export function LocalStorageStatusTable({
         <table className={adminStyles.adminTable}>
           <thead>
             <tr>
-              <th className={storageStyles.colLocation}>{t("storageColName")}</th>
+              <th className={storageStyles.colLocation}>
+                {t("storageColName")}
+              </th>
               <th className={storageStyles.colPath}>{t("storageColPath")}</th>
-              <th className={storageStyles.colProvider}>{t("storageColKind")}</th>
-              <th className={storageStyles.colStatus}>{t("storageColStatus")}</th>
+              <th className={storageStyles.colProvider}>
+                {t("storageColKind")}
+              </th>
+              <th className={storageStyles.colStatus}>
+                {t("storageColStatus")}
+              </th>
               <th className={storageStyles.colWatch}>{t("storageColWatch")}</th>
               {canWrite ? (
-                <th className={storageStyles.colActions}>{t("storageColActions")}</th>
+                <th className={storageStyles.colActions}>
+                  {t("storageColActions")}
+                </th>
               ) : null}
             </tr>
           </thead>
@@ -128,12 +153,16 @@ export function LocalStorageStatusTable({
                   <td>{t(kindLabelKey(loc.kind))}</td>
                   <td>{healthLabel(loc.health, t)}</td>
                   <td>
-                    {loc.watchEnabled ? t("storageWatchOn") : t("storageWatchOff")}
+                    {loc.watchEnabled
+                      ? t("storageWatchOn")
+                      : t("storageWatchOff")}
                   </td>
                   {canWrite ? (
                     <td>
                       <Button type="button" onClick={() => openEdit(loc)}>
-                        {expandedId === loc.id ? t("storageClose") : t("storageEdit")}
+                        {expandedId === loc.id
+                          ? t("storageClose")
+                          : t("storageEdit")}
                       </Button>
                     </td>
                   ) : null}
@@ -156,8 +185,33 @@ export function LocalStorageStatusTable({
                           />
                           {t("storageWatchEnabled")}
                         </label>
+                        <fieldset disabled={saving || loc.kind === "read_only"}>
+                          <legend>{t("storageOperations")}</legend>
+                          {(
+                            ["write", "move", "delete", "hardlink"] as const
+                          ).map((operation) => (
+                            <label
+                              key={operation}
+                              className={storageStyles.checkboxRow}
+                            >
+                              <input
+                                type="checkbox"
+                                checked={editOperations[operation]}
+                                onChange={(event) =>
+                                  setEditOperations({
+                                    ...editOperations,
+                                    [operation]: event.target.checked,
+                                  })
+                                }
+                              />
+                              {t(`storageOperation_${operation}`)}
+                            </label>
+                          ))}
+                        </fieldset>
                         {loc.health.error ? (
-                          <p className={storageStyles.footnote}>{loc.health.error}</p>
+                          <p className={storageStyles.footnote}>
+                            {loc.health.error}
+                          </p>
                         ) : null}
                         <div className={storageStyles.editActions}>
                           <Button

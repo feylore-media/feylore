@@ -1,3 +1,4 @@
+import type { MountOperations } from "@shared/storage-policy";
 import { useCallback, useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { PERMISSIONS } from "@shared/permissions";
@@ -146,7 +147,11 @@ export function AdminStoragePage() {
 
   async function patchLocation(
     id: string,
-    patch: { name?: string; watchEnabled?: boolean },
+    patch: {
+      name?: string;
+      watchEnabled?: boolean;
+      operations?: MountOperations;
+    },
   ) {
     await api(`/storage/locations/${id}`, {
       method: "PATCH",
@@ -255,7 +260,9 @@ export function AdminStoragePage() {
             id="upload-chunk-size"
             value={chunkSize.value}
             unit={chunkSize.unit}
-            onValueChange={(v) => setChunkSize((prev) => ({ ...prev, value: v }))}
+            onValueChange={(v) =>
+              setChunkSize((prev) => ({ ...prev, value: v }))
+            }
             onUnitChange={(u) => setChunkSize((prev) => ({ ...prev, unit: u }))}
             t={t}
           />

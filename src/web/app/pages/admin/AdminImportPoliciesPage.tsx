@@ -1,3 +1,5 @@
+import { AdminDestinationPreview } from "./AdminDestinationPreview";
+import { AdminStoragePolicyFields } from "./AdminStoragePolicyFields";
 import { useEffect, useState } from "react";
 import { Link } from "react-router";
 import { api } from "../../api";
@@ -390,27 +392,13 @@ export function AdminImportPoliciesPage() {
                   <option value="keep">Keep</option>
                 </select>
               </label>
-              <label className={styles.field}>
-                Source retention
-                <select
-                  value={selected.overrides.sourceRetirement ?? "inherit"}
-                  disabled={!canWrite}
-                  onChange={(event) =>
-                    setOverride(
-                      "sourceRetirement",
-                      event.target.value === "inherit"
-                        ? undefined
-                        : event.target.value,
-                    )
-                  }
-                >
-                  <option value="inherit">Inherit module default</option>
-                  <option value="preserve">Preserve</option>
-                  <option value="delete-after-publication">
-                    Delete after verified publication (managed EPUB only)
-                  </option>
-                </select>
-              </label>
+              <AdminStoragePolicyFields
+                value={selected.overrides.storage}
+                disabled={!canWrite}
+                onChange={(value) => setOverride("storage", value)}
+                allowInheritance
+              />
+
               <label className={styles.field}>
                 Title naming pattern
                 <input
@@ -514,41 +502,56 @@ export function AdminImportPoliciesPage() {
               </label>
               {selected.overrides.conversion?.enabled && (
                 <>
-                  {selected.formats.filter((format) => format !== "epub").map((format) => {
-                    const compatible = converters.filter(
-                      (capability) =>
-                        selected.modules.some((module) => capability.modules.includes(module)) &&
-                        capability.formats.includes(format) &&
-                        capability.targets?.includes("epub-3.3"),
-                    );
-                    if (!compatible.length) return null;
-                    return (
-                      <label className={styles.field} key={format}>
-                        {format.toUpperCase()} primary converter
-                        <select
-                          value={selected.overrides.conversion?.implementations?.[
-                            format as "mobi" | "azw" | "azw3" | "fb2"
-                          ] ?? compatible.find((capability) => capability.available)?.id ?? ""}
-                          disabled={!canWrite}
-                          onChange={(event) =>
-                            setOverride("conversion", {
-                              ...selected.overrides.conversion,
-                              implementations: {
-                                ...selected.overrides.conversion?.implementations,
-                                [format]: event.target.value,
-                              },
-                            })
-                          }
-                        >
-                          {compatible.map((capability) => (
-                            <option key={capability.id} value={capability.id} disabled={!capability.available}>
-                              {capability.id}
-                            </option>
-                          ))}
-                        </select>
-                      </label>
-                    );
-                  })}
+                  {selected.formats
+                    .filter((format) => format !== "epub")
+                    .map((format) => {
+                      const compatible = converters.filter(
+                        (capability) =>
+                          selected.modules.some((module) =>
+                            capability.modules.includes(module),
+                          ) &&
+                          capability.formats.includes(format) &&
+                          capability.targets?.includes("epub-3.3"),
+                      );
+                      if (!compatible.length) return null;
+                      return (
+                        <label className={styles.field} key={format}>
+                          {format.toUpperCase()} primary converter
+                          <select
+                            value={
+                              selected.overrides.conversion?.implementations?.[
+                                format as "mobi" | "azw" | "azw3" | "fb2"
+                              ] ??
+                              compatible.find(
+                                (capability) => capability.available,
+                              )?.id ??
+                              ""
+                            }
+                            disabled={!canWrite}
+                            onChange={(event) =>
+                              setOverride("conversion", {
+                                ...selected.overrides.conversion,
+                                implementations: {
+                                  ...selected.overrides.conversion
+                                    ?.implementations,
+                                  [format]: event.target.value,
+                                },
+                              })
+                            }
+                          >
+                            {compatible.map((capability) => (
+                              <option
+                                key={capability.id}
+                                value={capability.id}
+                                disabled={!capability.available}
+                              >
+                                {capability.id}
+                              </option>
+                            ))}
+                          </select>
+                        </label>
+                      );
+                    })}
                   <label className={styles.field}>
                     Already compliant EPUB
                     <select
@@ -636,18 +639,27 @@ export function AdminImportPoliciesPage() {
                         })
                       }
                     >
-                      {converters.filter((capability) => capability.formats.includes("epub") && capability.targets?.includes("epub-3.3") && selected.modules.some((module) => capability.modules.includes(module))).map((capability) => (
-                        <option
-                          key={capability.id}
-                          value={capability.id}
-                          disabled={!capability.available}
-                        >
-                          {capability.id}
-                          {capability.available
-                            ? ""
-                            : ` — ${capability.unavailableReason}`}
-                        </option>
-                      ))}
+                      {converters
+                        .filter(
+                          (capability) =>
+                            capability.formats.includes("epub") &&
+                            capability.targets?.includes("epub-3.3") &&
+                            selected.modules.some((module) =>
+                              capability.modules.includes(module),
+                            ),
+                        )
+                        .map((capability) => (
+                          <option
+                            key={capability.id}
+                            value={capability.id}
+                            disabled={!capability.available}
+                          >
+                            {capability.id}
+                            {capability.available
+                              ? ""
+                              : ` — ${capability.unavailableReason}`}
+                          </option>
+                        ))}
                     </select>
                   </label>
                   <label className={styles.field}>
@@ -763,6 +775,10 @@ export function AdminImportPoliciesPage() {
           </section>
         )}
         <section className={styles.panel}>
+          <AdminDestinationPreview
+            moduleId={previewModule}
+            override={canWrite ? selected?.overrides : undefined}
+          />
           <h3>Effective policy preview</h3>
           <div className={styles.toolbar}>
             <label className={styles.field}>

@@ -39,3 +39,6 @@ seed_media/
 synthetic-workloads/
 benchmark-results/
 .cache/archive-reader/
+
+# Local browser acceptance artifacts
+.acceptance/

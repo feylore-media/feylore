@@ -134,6 +134,7 @@ export class ProcessingPolicyService {
     )
       throw new ValidationError("Profile IDs must be unique");
     for (const profile of input.profiles) {
+      await this.validateStorageReferences(profile.overrides);
       for (const mountId of profile.mountIds) {
         const mount = await this.db.query.storageLocations.findFirst({
           where: eq(schema.storageLocations.id, mountId),
@@ -144,7 +145,10 @@ export class ProcessingPolicyService {
           );
         if (
           mount.kind !== "managed" &&
-          profile.overrides.sourceRetirement === "delete-after-publication"
+          (profile.overrides.sourceRetirement === "delete-after-publication" ||
+            ["retire", "period"].includes(
+              profile.overrides.storage?.retention.mode ?? "",
+            ))
         )
           throw new ValidationError(
             `Profile ${profile.id} cannot retire sources on a non-managed mount`,
@@ -369,7 +373,8 @@ export class ProcessingPolicyService {
     const warnings: string[] = [];
     if (
       mount.kind !== "managed" &&
-      policy.sourceRetirement === "delete-after-publication"
+      (policy.sourceRetirement === "delete-after-publication" ||
+        ["retire", "period"].includes(policy.storage?.retention.mode ?? ""))
     )
       warnings.push("Source retirement is forbidden for this mount");
     if (!mount.hashEnabled && policy.identityHashing !== "disabled")
@@ -382,6 +387,7 @@ export class ProcessingPolicyService {
         name: mount.name,
         kind: mount.kind,
         hashEnabled: mount.hashEnabled,
+        operations: mount.operations,
       },
       warnings,
     };
@@ -405,11 +411,10 @@ export class ProcessingPolicyService {
     if (
       patch.sourceRetirement === "delete-after-publication" &&
       moduleId !== "books"
-    ) {
+    )
       throw new ValidationError(
-        "Source retirement is currently supported for managed EPUB imports",
+        "Legacy source retirement is limited to books; use storage.retention for other modules",
       );
-    }
     if (patch.readAlong !== undefined && moduleId !== "books") {
       throw new ValidationError(
         "readAlong is only supported for the books module",
@@ -489,6 +494,33 @@ export class ProcessingPolicyService {
     }
   }
 
+  private async validateStorageReferences(
+    policy: Partial<ModuleProcessingPolicy>,
+  ) {
+    const storage = policy.storage;
+    if (!storage) return;
+    for (const [id, archive] of [
+      [storage.destinationStorageLocationId, false],
+      [storage.retention.archiveStorageLocationId, true],
+    ] as const) {
+      if (!id) continue;
+      const mount = await this.db.query.storageLocations.findFirst({
+        where: eq(schema.storageLocations.id, id),
+      });
+      if (!mount) throw new ValidationError("Unknown storage policy mount");
+      if (archive && (mount.kind !== "managed" || !mount.operations.write))
+        throw new ValidationError("Archive requires a writable managed mount");
+      if (
+        !archive &&
+        storage.operation !== "reference" &&
+        (mount.kind !== "managed" || !mount.operations.write)
+      )
+        throw new ValidationError(
+          "Managed operation requires a writable managed mount",
+        );
+    }
+  }
+
   async updatePolicy(
     moduleId: ProcessingModuleId,
     patch: unknown,
@@ -498,6 +530,7 @@ export class ProcessingPolicyService {
     }
     const parsed = patchProcessingPolicySchema.parse(patch);
     this.validatePolicyPatch(moduleId, parsed);
+    await this.validateStorageReferences(parsed);
 
     const record = await this.getPoliciesRecord();
     const updated = normalizePolicy(moduleId, {
@@ -618,7 +651,11 @@ export class ProcessingPolicyService {
                       DEFAULT_EPUB_VALIDATOR) && d.available,
               ),
           archiveAvailable: false,
-          readAlongAvailable: moduleId === "books" && !!this.capabilities?.list().some(c => c.id === "feylore.storyteller.ctc" && c.available),
+          readAlongAvailable:
+            moduleId === "books" &&
+            !!this.capabilities
+              ?.list()
+              .some((c) => c.id === "feylore.storyteller.ctc" && c.available),
         },
       };
     });

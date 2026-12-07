@@ -1,4 +1,11 @@
 import { PublicationAlignment } from "./alignment-task.js";
+import { archiveOriginalToTarGz } from "./original-retention.js";
+import { reprocessingTaskSchema } from "../../../shared/ingestion-reprocessing.js";
+import { SystemSettingsService } from "../settings/system-service.js";
+import {
+  resolveEnabledProcessingModules,
+  type ProcessingModuleId,
+} from "../../../shared/processing-policy.js";
 import { createHash, randomUUID } from "node:crypto";
 import fs from "node:fs/promises";
 import { createReadStream } from "node:fs";
@@ -76,7 +83,10 @@ import { groupBinding, type GroupBinding } from "./group-service.js";
 import { inspectCompanion } from "./processors/companion.js";
 import { IngestionTransportService } from "./transport.js";
 import { IngestionConversionService, converterFor } from "./conversion.js";
-import { conversionPolicySchema } from "../../../shared/publication-conversion.js";
+import {
+  conversionFormats,
+  conversionPolicySchema,
+} from "../../../shared/publication-conversion.js";
 import { ForbiddenError } from "../../../shared/errors.js";
 import { registerEmbeddedArtwork } from "./embedded-artwork.js";
 import type { EmbeddedArtwork } from "./processors/audio-artwork.js";
@@ -153,7 +163,7 @@ interface TransferRecord {
     finalIdentity?: FileIdentity;
     sourceIdentity: FileIdentity;
     sourceObservation?: { mtimeMs: number; ctimeMs: number };
-    mode?: "reference";
+    mode?: "reference" | "hardlink";
   };
 }
 
@@ -167,8 +177,279 @@ export class IngestPipelineService {
     private readonly metadata: MetadataService,
   ) {}
 
-  get alignment() { return new PublicationAlignment(this.db, this.files, this.capabilities, this.config); }
-  async align(payload: unknown) { await this.alignment.run(payload); }
+  get alignment() {
+    return new PublicationAlignment(
+      this.db,
+      this.files,
+      this.capabilities,
+      this.config,
+    );
+  }
+  async align(payload: unknown) {
+    await this.alignment.run(payload);
+  }
+  async reprocess(raw: unknown) {
+    const request = reprocessingTaskSchema.parse(raw);
+    const item = (await this.items.getById(request.ingestItemId))!;
+    if (
+      !item ||
+      item.submittedByUserId !== request.userId ||
+      item.publicationState !== "published"
+    )
+      throw new ForbiddenError("Owned published source required");
+    await this.authorizeItem(item.id);
+    const module = String(item.policySnapshot?.module) as ProcessingModuleId;
+    if (
+      !resolveEnabledProcessingModules(
+        await new SystemSettingsService(this.db).getEnabledModules(),
+      ).includes(module)
+    )
+      throw new ForbiddenError("Module disabled");
+    if (request.operation === "metadata") {
+      await this.metadata.enrichment!.retry(
+        item.workType!,
+        item.workId!,
+        request.userId,
+      );
+      return;
+    }
+    await this.files.loadStorageLocations();
+    const file = await this.files.getFile(item.fileId!);
+    const source = this.files
+      .getStorageService()
+      .getAdapter(file.storageLocationId);
+    const observed = await new IngestFileLifecycle().verifySource(
+      source,
+      file.relativePath,
+      file.size,
+      file.checksum,
+    );
+    const policy = request.policy;
+    const library = (await this.db.query.libraries.findFirst({
+      where: eq(schema.libraries.id, item.targetLibraryId!),
+    }))!;
+    const state = new IngestionStateService(this.db);
+    const conversionSkip =
+      request.operation === "conversion"
+        ? !policy.conversion.enabled
+          ? "policy_disabled"
+          : !(conversionFormats as readonly string[]).includes(
+                file.relativePath.split(".").at(-1)!,
+              )
+            ? "format_not_applicable"
+            : item.policySnapshot?.storageMode === "reference" &&
+                !policy.conversion.allowExternalDerivatives
+              ? "external_conversion_disabled"
+              : null
+        : null;
+    if (
+      conversionSkip ||
+      (policy.storage?.operation === "reference" &&
+        request.operation !== "conversion")
+    ) {
+      const attempt = await state.startAttempt(
+        item.id,
+        request.operation,
+        "reprocess:" + executionScope.getStore()!.runId,
+        {
+          id: "feylore.core",
+          version: "1.0.0",
+          contractVersion: "1",
+          configurationVersion: "1",
+        },
+      );
+      await state.checkpoint(attempt, "skipped", {
+        result: { reason: conversionSkip ?? "reference_preserved" },
+      });
+      return;
+    }
+    const destinationId =
+      request.operation === "conversion" &&
+      item.policySnapshot?.storageMode === "reference"
+        ? library.organizationPolicy?.derivativeStorageLocationId
+        : (policy.storage?.destinationStorageLocationId ??
+          (item.policySnapshot?.storageMode === "reference"
+            ? library.organizationPolicy?.derivativeStorageLocationId
+            : library.storageLocationId));
+    if (!destinationId)
+      throw new IdentityReviewError("Managed destination required");
+    const allowed = await this.db.$client.query(
+      `SELECT 1 FROM libraries l WHERE l.id=$1 AND
+      (l.storage_location_id=$2 OR l.organization_policy->>'derivativeStorageLocationId'=$2::text OR EXISTS(SELECT 1 FROM library_storage_locations a WHERE a.library_id=l.id AND a.storage_location_id=$2))`,
+      [item.targetLibraryId, destinationId],
+    );
+    if (!allowed.rowCount)
+      throw new ForbiddenError("Destination is not assigned to this library");
+    const destination = this.files
+      .getStorageService()
+      .getAdapter(destinationId);
+    if (destination.kind !== "managed")
+      throw new IdentityReviewError("Managed destination required");
+    const signal = executionScope.getStore()!.controller.signal;
+    if (request.operation === "conversion") {
+      const attempt = await state.startAttempt(
+        item.id,
+        "conversion",
+        "reprocess:" + executionScope.getStore()!.runId,
+        {
+          id: "feylore.core",
+          version: "1.0.0",
+          contractVersion: "1",
+          configurationVersion: "1",
+        },
+      );
+      const result = await new IngestionConversionService(
+        this.db,
+        this.capabilities,
+        this.config,
+      ).stage(
+        item.id,
+        file.relativePath.split(".").at(-1)!,
+        source,
+        destination,
+        destinationId,
+        observed,
+        { policy: policy.conversion, sourcePath: file.relativePath },
+      );
+      await state.checkpoint(
+        attempt,
+        result.outcome === "completed" ? "completed" : "skipped",
+        { result, explicitReprocessing: true },
+      );
+      if (result.outcome === "completed")
+        await new IngestionConversionService(
+          this.db,
+          this.capabilities,
+          this.config,
+        ).publishDerivative(this.db.$client, item.id, undefined, {
+          processing: policy,
+          reprocessing: true,
+        });
+      return;
+    }
+    const canonical = (
+      await this.db.$client.query(
+        `SELECT e.work_id,e.work_type,e.id expression_id,m.id manifestation_id
+      FROM representation_files rf JOIN representations r ON r.id=rf.representation_id JOIN creative_work_manifestations m ON m.id=r.manifestation_id
+      JOIN creative_work_expressions e ON e.id=m.expression_id WHERE rf.file_id=$1 LIMIT 1`,
+        [file.id],
+      )
+    ).rows[0];
+    if (!canonical)
+      throw new IdentityReviewError("Canonical publication required");
+    const prior = await state.recover(item.id);
+    const values = Object.fromEntries(
+      ["validation", "extraction", "metadata"].map((stage) => [
+        stage,
+        [...prior.attempts]
+          .reverse()
+          .find((a) => a.stage === stage && a.outcome === "completed")
+          ?.checkpoint?.result,
+      ]),
+    );
+    if (!values.validation || !values.metadata)
+      throw new IdentityReviewError("Verified stage checkpoints required");
+    const tables: Record<string, string> = {
+      book: "books",
+      audiobook: "audiobooks",
+      album: "albums",
+      movie: "movies",
+      tv_episode: "tv_episodes",
+      podcast_episode: "podcast_episodes",
+    };
+    const table = tables[canonical.work_type];
+    if (table) {
+      const current = (
+        await this.db.$client.query(`SELECT title FROM ${table} WHERE id=$1`, [
+          canonical.work_id,
+        ])
+      ).rows[0];
+      if (current)
+        values.metadata = { ...values.metadata, title: current.title };
+    }
+    const overrides = await this.metadata.getOverrides(
+      canonical.work_type,
+      canonical.work_id,
+    );
+    const namingAliases: Record<string, string> = {
+      seriesName: "series",
+      seriesPosition: "seriesNumber",
+      publishedDate: "publicationDate",
+    };
+    for (const override of overrides)
+      values.metadata[namingAliases[override.field] ?? override.field] =
+        override.value;
+    values.identification = {
+      decision: "edition",
+      workId: canonical.work_id,
+      workType: canonical.work_type,
+      expressionId: canonical.expression_id,
+      manifestationId: canonical.manifestation_id,
+    };
+    const artifactId = await state.artifact(item.id, {
+      key:
+        "reprocessing-source:" +
+        checkpointKey({
+          fileId: file.id,
+          source: observed,
+          operation: request.operation,
+          policy,
+          metadata: values.metadata,
+        }),
+      owner: source.kind === "managed" ? "managed" : "external",
+      lifecycle: "verified",
+      storageId: file.storageLocationId,
+      relativePath: file.relativePath,
+      ...observed,
+      evidence: { reprocessingFileId: file.id },
+    });
+    const snapshot = {
+      ...item.policySnapshot,
+      processing: {
+        ...policy,
+        conversion: { enabled: false, target: null },
+        automaticGrouping: false,
+        sourceRetirement: "preserve",
+        storage: {
+          ...policy.storage,
+          operation: policy.storage?.operation ?? "copy",
+          retention: { mode: "preserve" },
+        },
+      },
+      destinationStorageId: destinationId,
+      storageMode: "managed",
+      conversion: false,
+      enhancement: false,
+      retainOriginal: true,
+      retirement: "preserve",
+      sourceRetention: { mode: "preserve" },
+      reprocessing: { operation: request.operation, values },
+      authorization: {
+        ...(item.policySnapshot!.authorization as Record<string, unknown>),
+        parentItemId: item.id,
+        sourceArtifactId: artifactId,
+      },
+    };
+    await this.db.$client.query(
+      `INSERT INTO ingest_items(id,source_kind,source_identity,source_path,source_storage_location_id,source_checksum,source_size,original_filename,
+      submitted_by_user_id,target_library_id,parent_item_id,source_artifact_id,policy_snapshot,status)
+      VALUES(gen_random_uuid(),'derived',$1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,'queued') ON CONFLICT(source_identity) DO NOTHING`,
+      [
+        "artifact:" + artifactId,
+        file.relativePath,
+        file.storageLocationId,
+        observed.checksum,
+        observed.size,
+        item.originalFilename,
+        request.userId,
+        item.targetLibraryId,
+        item.id,
+        artifactId,
+        snapshot,
+      ],
+    );
+    signal.throwIfAborted();
+  }
 
   async process(id: string): Promise<void> {
     const locks: pg.PoolClient[] = [];
@@ -450,9 +731,18 @@ export class IngestPipelineService {
         [id],
       );
     }
-    const values: Record<string, Record<string, unknown>> = {};
+    const targeted = policy.reprocessing as
+      { values: Record<string, Record<string, unknown>> } | undefined;
+    const values: Record<string, Record<string, unknown>> = targeted?.values
+      ? structuredClone(targeted.values)
+      : {};
     let chain = fingerprint;
     for (const stage of INGESTION_STAGES) {
+      if (
+        targeted &&
+        !["organization", "storage", "publication"].includes(stage)
+      )
+        continue;
       execution.controller.signal.throwIfAborted();
       if (stage === "identification") {
         const client = await this.db.$client.connect();
@@ -1226,7 +1516,10 @@ export class IngestPipelineService {
         };
       }
       case "identification": {
-        if (item.policySnapshot?.convertedFrom || item.policySnapshot?.enhancedFrom)
+        if (
+          item.policySnapshot?.convertedFrom ||
+          item.policySnapshot?.enhancedFrom
+        )
           return new IngestionConversionService(
             this.db,
             this.capabilities,
@@ -1563,7 +1856,10 @@ export class IngestPipelineService {
         const processing = item.policySnapshot!.processing as {
           pathTemplate: string;
           titleTemplate: string;
-          fileOperations: { renameFiles: boolean };
+          fileOperations: {
+            renameFiles: boolean;
+            organizeIntoLibrary?: boolean;
+          };
         };
         const results = await this.capabilities.execute(
           {
@@ -1575,14 +1871,19 @@ export class IngestPipelineService {
             after: [],
           },
           {
-            pathTemplate: processing.pathTemplate,
+            pathTemplate:
+              processing.fileOperations.organizeIntoLibrary === false
+                ? ""
+                : processing.pathTemplate,
             titleTemplate: processing.titleTemplate,
             metadata: values.metadata,
             moduleId: String(values.validation!.module ?? "books"),
             extension: String(
               values.validation!.extension ?? values.validation!.format,
             ),
-            renameFiles: processing.fileOperations.renameFiles,
+            renameFiles:
+              processing.fileOperations.organizeIntoLibrary !== false &&
+              processing.fileOperations.renameFiles,
             originalFilename: item.originalFilename,
           },
           signal,
@@ -1616,6 +1917,7 @@ export class IngestPipelineService {
           );
         if (destination.kind !== "managed")
           throw new Error("Managed destination required");
+        destination.assertWritable();
         const artifactId = await state.artifact(id, {
           key: observed.checksum,
           owner: "source",
@@ -1815,11 +2117,25 @@ export class IngestPipelineService {
               // The parent path is resolved again after creation to enforce containment.
               const path = await import("node:path");
               await fs.mkdir(path.dirname(full), { recursive: true });
-              const handle = await fs.open(
-                await destination.resolve(temporaryPath),
-                "wx",
-              );
-              await handle.close();
+              if (
+                item.policySnapshot?.processing &&
+                (
+                  item.policySnapshot
+                    .processing as import("../../../shared/processing-policy.js").ModuleProcessingPolicy
+                ).storage?.operation === "hardlink"
+              )
+                await destination.linkFrom(
+                  liveSource,
+                  item.sourcePath,
+                  temporaryPath,
+                );
+              else {
+                const handle = await fs.open(
+                  await destination.resolve(temporaryPath),
+                  "wx",
+                );
+                await handle.close();
+              }
             }
             const sourceIdentity =
               evidence.sourceIdentity ??
@@ -1850,6 +2166,13 @@ export class IngestPipelineService {
                 temporaryPath,
                 {
                   ...observed,
+                  mode:
+                    (
+                      item.policySnapshot
+                        ?.processing as import("../../../shared/processing-policy.js").ModuleProcessingPolicy
+                    )?.storage?.operation === "hardlink"
+                      ? "hardlink"
+                      : undefined,
                   sourceIdentity,
                   sourceObservation,
                   temporaryIdentity: await this.identity(
@@ -2937,9 +3260,134 @@ export class IngestPipelineService {
       );
       return;
     }
+    const retention = item.policySnapshot?.sourceRetention as
+      | import("../../../shared/storage-policy.js").IngestionStoragePolicy["retention"]
+      | undefined;
+    const publicationTime = item.completedAt ?? new Date();
+    if (retention?.mode === "period")
+      await this.db.$client.query(
+        `UPDATE ingestion_transfer_intents SET evidence=jsonb_set(evidence,'{retireAt}',to_jsonb($2::text))
+      WHERE item_id=$1 AND NOT evidence ? 'retireAt'`,
+        [
+          id,
+          new Date(
+            publicationTime.getTime() + retention.days! * 86400000,
+          ).toISOString(),
+        ],
+      );
+    const retentionEvidence =
+      retention?.mode === "period"
+        ? (await new IngestionStateService(this.db).recover(id)).transfer
+            ?.evidence
+        : undefined;
+    const retireAt = retentionEvidence?.retireAt
+      ? new Date(String(retentionEvidence.retireAt))
+      : null;
+    if (retireAt && retireAt.getTime() > Date.now()) {
+      await this.db.$client.query(
+        `INSERT INTO job_runs(id,type,task_key,operation_key,correlation_id,resource,priority,payload,eligible_at)
+        VALUES(gen_random_uuid(),'ingest.cleanup',$1,'retention:'||$1,$1::uuid,'library','bulk',jsonb_build_object('ingestItemId',$1::text),$2)
+        ON CONFLICT DO NOTHING`,
+        [id, retireAt],
+      );
+    }
+    if (retention?.mode === "archive") {
+      await this.withTransfer(
+        id,
+        async (client, transfer, source, destination) => {
+          await this.verifyRegistration(client, id, transfer);
+          await this.ensurePublishedDestination(transfer, destination);
+          const archived = (
+            await client.query(
+              "SELECT * FROM ingestion_artifacts WHERE item_id=$1 AND artifact_key='source-archive' AND lifecycle='retained'",
+              [id],
+            )
+          ).rows[0];
+          if (archived) {
+            await new IngestFileLifecycle().verifySource(
+              this.files.getStorageService().getAdapter(archived.storage_id),
+              archived.relative_path,
+              Number(archived.size),
+              archived.checksum,
+            );
+            return;
+          }
+          const archiveId =
+            retention.archiveStorageLocationId ??
+            transfer.destination_storage_id;
+          const row = (
+            await client.query(
+              `SELECT s.* FROM storage_locations s JOIN libraries l ON l.id=$2
+          WHERE s.id=$1 AND s.kind='managed' AND (s.id=l.storage_location_id OR EXISTS(SELECT 1 FROM library_storage_locations a WHERE a.library_id=l.id AND a.storage_location_id=s.id))
+          FOR SHARE OF s,l`,
+              [archiveId, item.targetLibraryId],
+            )
+          ).rows[0];
+          if (!row)
+            throw new Error("Archive destination authorization revoked");
+          const archive = new StorageAdapter({
+            id: row.id,
+            name: row.name,
+            kind: row.kind,
+            rootPath: row.root_path,
+            operations: row.operations,
+          });
+          const relative =
+            ".ingest-originals/" + id + "/" + randomUUID() + ".tar.gz";
+          const artifactId = randomUUID();
+          await this.db.$client.query(
+            `INSERT INTO ingestion_artifacts(id,item_id,artifact_key,owner,lifecycle,storage_id,relative_path,evidence)
+          VALUES($1,$2,$3,'managed','prepared',$4,$5,'{}')`,
+            [
+              artifactId,
+              id,
+              "source-archive-attempt:" + artifactId,
+              archiveId,
+              relative,
+            ],
+          );
+          await new IngestFileLifecycle().verifySource(
+            source,
+            item.sourcePath,
+            transfer.evidence.size,
+            transfer.evidence.checksum,
+          );
+          const archivedSource = await archiveOriginalToTarGz({
+            sourceAdapter: source,
+            sourceRelativePath: item.sourcePath,
+            destAdapter: archive,
+            destRelativeArchivePath: relative,
+            signal: executionScope.getStore()!.controller.signal,
+            maxBytes: this.config.INGEST_ARCHIVE_MAX_BYTES,
+          });
+          if (archivedSource.sourceChecksum !== transfer.evidence.checksum)
+            throw new Error("Archived source checksum changed");
+          await new IngestFileLifecycle().verifySource(
+            source,
+            item.sourcePath,
+            transfer.evidence.size,
+            transfer.evidence.checksum,
+          );
+          const verified = await new IngestFileLifecycle().verifySource(
+            archive,
+            relative,
+          );
+          await client.query(
+            "UPDATE ingestion_artifacts SET artifact_key='source-archive',lifecycle='retained',size=$2,checksum=$3,evidence=$4 WHERE id=$1",
+            [
+              artifactId,
+              verified.size,
+              verified.checksum,
+              { sourceChecksum: transfer.evidence.checksum },
+            ],
+          );
+        },
+      );
+    }
     const deleteSource =
       item.policySnapshot?.retainOriginal === false &&
-      item.policySnapshot.retirement === "delete-after-publication";
+      item.policySnapshot.retirement === "delete-after-publication" &&
+      (!retireAt || retireAt.getTime() <= Date.now());
     if (deleteSource) {
       // Persist the recovery path before renaming anything. A crash after rename
       // can then locate the original inode without guessing from a missing source.
@@ -2948,7 +3396,7 @@ export class IngestPipelineService {
         retirement_path=coalesce(retirement_path,$2),
         retirement_state=CASE WHEN retirement_state='retained' THEN 'pending' ELSE retirement_state END
         WHERE item_id=$1`,
-        [id, `.ingest-retired/${id}.epub`],
+        [id, `.ingest-retired/${id}.source`],
       );
     }
     try {
@@ -2997,7 +3445,8 @@ export class IngestPipelineService {
               if (
                 !expected.sourceObservation ||
                 stat.mtimeMs !== expected.sourceObservation.mtimeMs ||
-                stat.ctimeMs !== expected.sourceObservation.ctimeMs
+                (expected.mode !== "hardlink" &&
+                  stat.ctimeMs !== expected.sourceObservation.ctimeMs)
               )
                 throw new Error("Source observation changed");
               await verify.verifySource(
@@ -3449,10 +3898,16 @@ export class IngestPipelineService {
           kind: row.kind,
           rootPath: row.root_path,
           hashEnabled: row.hash_enabled,
+          operations: row.operations,
         });
       };
       const source = adapter(item.source_storage_location_id),
         destination = adapter(transfer.destination_storage_id);
+      if (
+        destination.kind === "managed" &&
+        item.policy_snapshot?.storageMode !== "reference"
+      )
+        destination.assertWritable();
       if (
         destination.kind !== "managed" &&
         !(
@@ -3514,6 +3969,7 @@ export class IngestPipelineService {
         kind: location.kind,
         rootPath: location.root_path,
         hashEnabled: location.hash_enabled,
+        operations: location.operations,
       });
       if (transfer.evidence.mode === "reference")
         await this.verifyReference(transfer, destination);
@@ -3530,6 +3986,7 @@ export class IngestPipelineService {
           kind: sourceRow.kind,
           rootPath: sourceRow.root_path,
           hashEnabled: sourceRow.hash_enabled,
+          operations: sourceRow.operations,
         });
         if (
           !this.sameIdentity(

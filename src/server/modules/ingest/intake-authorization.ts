@@ -33,13 +33,14 @@ export async function lockIntakeAuthorization(
     )
       throw new ForbiddenError("Derived source authorization revoked");
     const artifact = await client.query(
-      "SELECT id FROM ingestion_artifacts WHERE id=$1 AND item_id=$2 AND storage_id=$3 AND relative_path=$4 AND (lifecycle='verified' OR (lifecycle='retired' AND $5)) AND owner='temporary' FOR SHARE",
+      "SELECT id FROM ingestion_artifacts WHERE id=$1 AND item_id=$2 AND storage_id=$3 AND relative_path=$4 AND (lifecycle='verified' OR (lifecycle='retired' AND $5)) AND (owner='temporary' OR (owner IN ('managed','external') AND evidence->>'reprocessingFileId'=$6)) FOR SHARE",
       [
         item.source_artifact_id,
         parent.id,
         item.source_storage_location_id,
         item.source_path,
         item.publication_state === "published" && item.status === "completed",
+        parent.file_id,
       ],
     );
     if (!artifact.rowCount)
@@ -79,12 +80,28 @@ export async function lockIntakeAuthorization(
   );
   if (!permission.rowCount)
     throw new ForbiddenError("Intake authorization revoked");
+  if (item.policy_snapshot.storageMode === "managed") {
+    const allowed = await client.query(
+      `SELECT d.id FROM libraries l JOIN storage_locations d ON d.id=$2
+      WHERE l.id=$1 AND d.kind='managed' AND coalesce((d.operations->>'write')::boolean,true)
+      AND (l.storage_location_id=d.id OR EXISTS(SELECT 1 FROM library_storage_locations a WHERE a.library_id=l.id AND a.storage_location_id=d.id)
+        OR (l.organization_policy->>'derivativeStorageLocationId'=d.id::text AND $3))
+      FOR SHARE OF l,d`,
+      [
+        item.target_library_id,
+        item.policy_snapshot.destinationStorageId,
+        item.source_kind === "derived",
+      ],
+    );
+    if (!allowed.rowCount)
+      throw new ForbiddenError("Destination authorization revoked");
+  }
   if (
     item.policy_snapshot.storageMode === "reference" &&
     item.policy_snapshot.derivativeStorageId
   ) {
     const derivative = await client.query(
-      "SELECT d.id FROM libraries l JOIN storage_locations d ON d.id=$2 WHERE l.id=$1 AND d.kind='managed' AND l.organization_policy->>'derivativeStorageLocationId'=d.id::text FOR SHARE OF l,d",
+      "SELECT d.id FROM libraries l JOIN storage_locations d ON d.id=$2 WHERE l.id=$1 AND d.kind='managed' AND coalesce((d.operations->>'write')::boolean,true) AND l.organization_policy->>'derivativeStorageLocationId'=d.id::text FOR SHARE OF l,d",
       [item.target_library_id, item.policy_snapshot.derivativeStorageId],
     );
     if (!derivative.rowCount)

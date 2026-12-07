@@ -169,6 +169,8 @@ export const INGEST_STAGING_DIRECTORIES = new Set([
   ".ingest-extract",
   ".ingest-convert",
   ".ingest-retired",
+  ".ingest-originals",
+  ".ingest-align",
   INGEST_UPLOAD_STAGING_PREFIX,
 ]);
 

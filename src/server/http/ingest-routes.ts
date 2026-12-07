@@ -20,26 +20,141 @@ import { IngestionGroupService } from "../modules/ingest/group-service.js";
 import { ingestionGroupDefinition } from "../../shared/ingestion-groups.js";
 import { authorizedBatchOverrideSchema } from "../../shared/ingestion-profiles.js";
 import { ctcPolicySchema } from "../../shared/storyteller-ctc.js";
+import {
+  patchProcessingPolicySchema,
+  type ProcessingModuleId,
+} from "../../shared/processing-policy.js";
 
 export async function registerIngestRoutes(
   app: FastifyInstance,
   ctx: AppContext,
 ) {
+  app.post("/api/v1/ingest/items/:id/reprocess", async (request, reply) => {
+    const user = requireAuth(request);
+    ctx.authz.require(user, PERMISSIONS.INGEST_RETRY);
+    ctx.authz.require(user, PERMISSIONS.INGEST_WRITE);
+    const { id } = z.object({ id: z.uuid() }).parse(request.params);
+    const body = z
+      .object({
+        operation: z.enum([
+          "metadata",
+          "conversion",
+          "enhancement",
+          "organization",
+          "storage",
+        ]),
+        override: patchProcessingPolicySchema.optional(),
+        audiobookRepresentationId: z.uuid().optional(),
+      })
+      .strict()
+      .parse(request.body);
+    const item = await ctx.ingest.items.getById(id);
+    if (
+      !item ||
+      item.submittedByUserId !== user.id ||
+      item.publicationState !== "published"
+    )
+      throw new NotFoundError("Owned published intake required");
+    const module = String(item.policySnapshot?.module) as ProcessingModuleId;
+    const effective = await ctx.processing.resolveEffectivePolicy(
+      module,
+      item.originalFilename.split(".").at(-1)!,
+      item.sourceStorageLocationId,
+    );
+    if (body.override)
+      ctx.authz.require(user, PERMISSIONS.SYSTEM_SETTINGS_WRITE);
+    const policy = body.override
+      ? ctx.processing.applyAuthorizedOverride(
+          module,
+          effective.policy,
+          body.override,
+        )
+      : effective.policy;
+    if (body.operation === "enhancement") {
+      if (!body.audiobookRepresentationId)
+        throw new AppError(
+          "companion_required",
+          "Audiobook representation required",
+          422,
+        );
+      await ctx.ingest
+        .getPipeline()
+        .alignment.sources(id, body.audiobookRepresentationId, user.id);
+      const runId = await ctx.jobs.enqueue(
+        "ingest.align",
+        {
+          ingestItemId: id,
+          audiobookRepresentationId: body.audiobookRepresentationId,
+          userId: user.id,
+          policy: ctcPolicySchema.parse(policy.readAlong?.ctc ?? {}),
+        },
+        { correlationId: id },
+      );
+      return { data: { runId } };
+    }
+    reply.status(202);
+    const payload = {
+      ingestItemId: id,
+      userId: user.id,
+      operation: body.operation,
+      policy,
+    };
+    const runId = await ctx.jobs.enqueue(
+      body.operation === "conversion" ? "ingest.convert" : "ingest.reprocess",
+      body.operation === "conversion"
+        ? { ingestItemId: id, reprocessing: payload }
+        : payload,
+      { correlationId: id, singletonKey: `reprocess:${id}:${body.operation}` },
+    );
+    return { data: { runId } };
+  });
   app.post("/api/v1/ingest/items/:id/align", async (request) => {
     const user = requireAuth(request);
     ctx.authz.require(user, PERMISSIONS.INGEST_WRITE);
     const { id } = z.object({ id: z.uuid() }).parse(request.params);
-    const body = z.object({ audiobookRepresentationId: z.uuid(), emissionsArtifactId: z.uuid().optional(), importId:z.uuid().optional() }).strict().parse(request.body);
-    if (body.importId) ctx.authz.require(user, PERMISSIONS.SYSTEM_SETTINGS_WRITE);
-    const { book } = await ctx.ingest.getPipeline().alignment.sources(id, body.audiobookRepresentationId, user.id);
+    const body = z
+      .object({
+        audiobookRepresentationId: z.uuid(),
+        emissionsArtifactId: z.uuid().optional(),
+        importId: z.uuid().optional(),
+      })
+      .strict()
+      .parse(request.body);
+    if (body.importId)
+      ctx.authz.require(user, PERMISSIONS.SYSTEM_SETTINGS_WRITE);
+    const { book } = await ctx.ingest
+      .getPipeline()
+      .alignment.sources(id, body.audiobookRepresentationId, user.id);
     const settings = (await ctx.processing.getPolicy("books")).readAlong;
     const policy = ctcPolicySchema.parse(settings?.ctc ?? {});
-    const available = ctx.ingest.capabilities.list().filter(c => c.available).map(c => c.id);
-    if (!settings?.enabled || policy.mode === "disabled" || !available.includes("feylore.storyteller.ctc") ||
-      (policy.mode === "precomputed" ? !(body.emissionsArtifactId || (body.importId && process.env.FEYLORE_CTC_IMPORT_STORAGE_ID)) : !available.includes("feylore.storyteller.emit-" + policy.mode)))
-      throw new AppError("alignment_unavailable", "Alignment capability unavailable", 409);
-    const runId = await ctx.jobs.enqueue("ingest.align", { ingestItemId: id, userId: user.id, policy, ...body },
-      { correlationId: id, singletonKey: "align:" + id + ":" + body.audiobookRepresentationId });
+    const available = ctx.ingest.capabilities
+      .list()
+      .filter((c) => c.available)
+      .map((c) => c.id);
+    if (
+      !settings?.enabled ||
+      policy.mode === "disabled" ||
+      !available.includes("feylore.storyteller.ctc") ||
+      (policy.mode === "precomputed"
+        ? !(
+            body.emissionsArtifactId ||
+            (body.importId && process.env.FEYLORE_CTC_IMPORT_STORAGE_ID)
+          )
+        : !available.includes("feylore.storyteller.emit-" + policy.mode))
+    )
+      throw new AppError(
+        "alignment_unavailable",
+        "Alignment capability unavailable",
+        409,
+      );
+    const runId = await ctx.jobs.enqueue(
+      "ingest.align",
+      { ingestItemId: id, userId: user.id, policy, ...body },
+      {
+        correlationId: id,
+        singletonKey: "align:" + id + ":" + body.audiobookRepresentationId,
+      },
+    );
     return { data: { runId, workId: book.work_id } };
   });
   app.post("/api/v1/ingest/groups", async (request) => {

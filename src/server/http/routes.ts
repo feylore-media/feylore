@@ -1,3 +1,4 @@
+import { mountOperationsSchema } from "../../shared/storage-policy.js";
 import type { FastifyInstance } from "fastify";
 import { registerMetadataDatasetRoutes } from "./metadata-dataset-routes.js";
 import { registerMetadataEnrichmentRoutes } from "./metadata-enrichment-routes.js";
@@ -499,6 +500,7 @@ export async function registerRoutes(app: FastifyInstance, ctx: AppContext) {
       .object({
         name: z.string().min(1).optional(),
         watchEnabled: z.boolean().optional(),
+        operations: mountOperationsSchema.optional(),
       })
       .parse(request.body);
     await patchStorageLocation(ctx.db, id, body);
@@ -522,6 +524,7 @@ export async function registerRoutes(app: FastifyInstance, ctx: AppContext) {
         rootPath: z.string(),
         watchEnabled: z.boolean().optional(),
         hashEnabled: z.boolean().optional(),
+        operations: mountOperationsSchema.optional(),
       })
       .refine(
         (value) => value.kind !== "managed" || value.hashEnabled !== false,
@@ -540,6 +543,7 @@ export async function registerRoutes(app: FastifyInstance, ctx: AppContext) {
       rootPath: resolvedRoot,
       watchEnabled: body.watchEnabled ?? false,
       hashEnabled: body.hashEnabled ?? true,
+      operations: body.operations,
     });
     await ctx.audit.log(
       user.id,

@@ -1,3 +1,4 @@
+import { ProcessingDestinationResolver } from "../processing/destination-resolver.js";
 import { eq, isNull } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/node-postgres";
 import path from "node:path";
@@ -606,15 +607,34 @@ export class IngestService {
       );
     const processing =
       intakeEvidence?.processingPolicy ?? selectedPolicy.policy;
-    const destination = library?.storageLocationId
+    const destinationId =
+      processing.storage?.destinationStorageLocationId ??
+      library?.storageLocationId;
+    if (
+      destinationId &&
+      destinationId !== library?.storageLocationId &&
+      !(
+        await this.db.$client.query(
+          "SELECT 1 FROM library_storage_locations WHERE library_id=$1 AND storage_location_id=$2",
+          [library?.id, destinationId],
+        )
+      ).rowCount
+    )
+      throw new ValidationError(
+        "Destination mount is not assigned to this library",
+      );
+    const destination = destinationId
       ? await this.db.query.storageLocations.findFirst({
-          where: eq(schema.storageLocations.id, library.storageLocationId),
+          where: eq(schema.storageLocations.id, destinationId),
         })
       : null;
     const sourceLocation = await this.db.query.storageLocations.findFirst({
       where: eq(schema.storageLocations.id, item.sourceStorageLocationId),
     });
-    const reference = destination && destination.kind !== "managed";
+    const reference =
+      destination &&
+      (destination.kind !== "managed" ||
+        processing.storage?.operation === "reference");
     if (!reference && sourceLocation?.hashEnabled === false)
       throw new ValidationError(
         "Hash-disabled source requires reference-only ingestion",
@@ -631,15 +651,61 @@ export class IngestService {
       processing.identityHashing = destination.hashEnabled
         ? processing.identityHashing
         : "disabled";
+    const retention = processing.storage?.retention ?? {
+      mode: processing.originalRetention.enabled
+        ? "archive"
+        : processing.sourceRetirement === "delete-after-publication"
+          ? "retire"
+          : "preserve",
+    };
+    if (
+      !processing.storage &&
+      processing.originalRetention.enabled &&
+      processing.originalRetention.archiveDestinationIntent
+    ) {
+      const locations = await this.db.$client.query(
+        `SELECT s.id,s.name,s.root_path AS "rootPath",s.kind FROM storage_locations s
+        WHERE s.kind='managed' AND (s.id=$1 OR EXISTS(SELECT 1 FROM library_storage_locations a WHERE a.library_id=$2 AND a.storage_location_id=s.id))`,
+        [library?.storageLocationId, library?.id],
+      );
+      const resolved =
+        new ProcessingDestinationResolver().resolveArchiveDestination(
+          processing.originalRetention.archiveDestinationIntent,
+          locations.rows,
+        );
+      if (!resolved.storageLocationId)
+        throw new ValidationError(
+          "Original archive destination is unresolved or ambiguous",
+        );
+      Object.assign(retention, {
+        archiveStorageLocationId: resolved.storageLocationId,
+      });
+    }
+    if (reference && retention.mode !== "preserve")
+      throw new ValidationError("Reference sources must be preserved");
     const retire =
       !reference &&
       sourceLocation?.kind === "managed" &&
       libraryFormatModule(library ?? { contentType: null }) !== "ttrpg" &&
-      item.originalFilename.toLowerCase().endsWith(".epub") &&
-      processing.sourceRetirement === "delete-after-publication" &&
-      !processing.conversion.enabled &&
-        !processing.readAlong?.enabled &&
-      !processing.originalRetention.enabled;
+      ["retire", "period"].includes(retention.mode);
+    if (
+      ["retire", "period"].includes(retention.mode) &&
+      (!retire ||
+        !sourceLocation?.operations.move ||
+        !sourceLocation.operations.delete)
+    )
+      throw new ValidationError(
+        "Source retirement requires managed move and delete permissions",
+      );
+    if (
+      processing.storage?.operation === "hardlink" &&
+      (!destination?.operations.hardlink ||
+        !sourceLocation?.operations.hardlink ||
+        sourceLocation.kind === "read_only")
+    )
+      throw new ValidationError(
+        "Hardlink requires explicit permission on both mounts",
+      );
     const enrichmentModule = (
       library?.intendedDomain === "ttrpg" ? "ttrpg" : module
     ) as EnrichmentModule;
@@ -677,9 +743,12 @@ export class IngestService {
           library?.organizationPolicy?.derivativeStorageLocationId,
         hashEnabled: destination?.hashEnabled ?? true,
         conversion: processing.conversion.enabled,
-        enhancement: processing.readAlong?.enabled === true && processing.readAlong.ctc?.automatic === true,
+        enhancement:
+          processing.readAlong?.enabled === true &&
+          processing.readAlong.ctc?.automatic === true,
         retainOriginal: !retire,
         retirement: retire ? "delete-after-publication" : "preserve",
+        sourceRetention: retention,
         destinationLibraryId: item.targetLibraryId,
         processing,
         profile: intakeEvidence?.profile ?? selectedPolicy.profile,

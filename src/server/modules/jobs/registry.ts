@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { PERMISSIONS, type Permission } from "../../../shared/permissions.js";
 import { JOB_TYPES } from "./types.js";
+import { reprocessingTaskSchema } from "../../../shared/ingestion-reprocessing.js";
 import { ctcPolicySchema } from "../../../shared/storyteller-ctc.js";
 
 export type Outcome =
@@ -91,8 +92,19 @@ export function builtInTasks() {
       fileIds: z.array(id).optional(),
     },
     [JOB_TYPES.INGEST_PROCESS]: { ingestItemId: id },
-    [JOB_TYPES.INGEST_CONVERT]: { ingestItemId: id },
-    [JOB_TYPES.INGEST_ALIGN]: { ingestItemId: id, audiobookRepresentationId: id, policy: ctcPolicySchema, userId: id, emissionsArtifactId: id.optional(), importId: id.optional() },
+    [JOB_TYPES.INGEST_CONVERT]: {
+      ingestItemId: id,
+      reprocessing: reprocessingTaskSchema.optional(),
+    },
+    [JOB_TYPES.INGEST_REPROCESS]: reprocessingTaskSchema.shape,
+    [JOB_TYPES.INGEST_ALIGN]: {
+      ingestItemId: id,
+      audiobookRepresentationId: id,
+      policy: ctcPolicySchema,
+      userId: id,
+      emissionsArtifactId: id.optional(),
+      importId: id.optional(),
+    },
     [JOB_TYPES.INGEST_CLEANUP]: { ingestItemId: id },
     [JOB_TYPES.METADATA_INGEST]: {
       refreshCache: z.boolean().optional(),
@@ -142,6 +154,7 @@ export function builtInTasks() {
       JOB_TYPES.INGEST_CONVERT,
       JOB_TYPES.INGEST_ALIGN,
       JOB_TYPES.INGEST_CLEANUP,
+      JOB_TYPES.INGEST_REPROCESS,
       JOB_TYPES.STATS_BACKFILL,
       JOB_TYPES.METADATA_DATASET_IMPORT,
       JOB_TYPES.METADATA_DATASET_REMOVE,
@@ -157,19 +170,23 @@ export function builtInTasks() {
             key === JOB_TYPES.INGEST_PROCESS ||
             key === JOB_TYPES.INGEST_CONVERT ||
             key === JOB_TYPES.INGEST_ALIGN ||
-            key === JOB_TYPES.INGEST_CLEANUP
+            key === JOB_TYPES.INGEST_CLEANUP ||
+            key === JOB_TYPES.INGEST_REPROCESS
           ? undefined
           : PERMISSIONS.JOBS_ENQUEUE,
       resource:
-        key === JOB_TYPES.INGEST_ALIGN ? "publication-alignment" : key === JOB_TYPES.INGEST_CONVERT
-          ? "publication-conversion"
-          : key === JOB_TYPES.METADATA_ENRICHMENT_CYCLE
-            ? "metadata-enrichment"
-            : bulk.includes(key)
-              ? "library"
-              : "general",
+        key === JOB_TYPES.INGEST_ALIGN
+          ? "publication-alignment"
+          : key === JOB_TYPES.INGEST_CONVERT
+            ? "publication-conversion"
+            : key === JOB_TYPES.METADATA_ENRICHMENT_CYCLE
+              ? "metadata-enrichment"
+              : bulk.includes(key)
+                ? "library"
+                : "general",
       concurrency:
-        key === JOB_TYPES.INGEST_ALIGN || key === JOB_TYPES.METADATA_ENRICHMENT_CYCLE ||
+        key === JOB_TYPES.INGEST_ALIGN ||
+        key === JOB_TYPES.METADATA_ENRICHMENT_CYCLE ||
         key === JOB_TYPES.INGEST_CONVERT
           ? 1
           : 2,
@@ -179,10 +196,12 @@ export function builtInTasks() {
           : "interactive",
       cancellation: "cooperative",
       maxAttempts:
-        key === JOB_TYPES.INGEST_ALIGN || key === JOB_TYPES.SEARCH_INDEX ||
+        key === JOB_TYPES.INGEST_ALIGN ||
+        key === JOB_TYPES.SEARCH_INDEX ||
         key === JOB_TYPES.INGEST_PROCESS ||
         key === JOB_TYPES.INGEST_CONVERT ||
         key === JOB_TYPES.INGEST_CLEANUP ||
+        key === JOB_TYPES.INGEST_REPROCESS ||
         key === JOB_TYPES.METADATA_DATASET_IMPORT ||
         key.startsWith("metadata.enrichment.")
           ? 3

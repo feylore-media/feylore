@@ -137,6 +137,7 @@ export async function registerEmbeddedArtwork(
       hashEnabled: true,
       retainOriginal: true,
       retirement: "preserve",
+      sourceRetention: { mode: "preserve" },
       authorization: {
         ...parent.policy_snapshot.authorization,
         parentItemId: itemId,

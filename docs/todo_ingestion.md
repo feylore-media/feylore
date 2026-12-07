@@ -410,15 +410,17 @@ EPUB matching uses [owner-scoped identity evidence](../src/server/modules/ingest
 
 **Acceptance:** Small hosts can limit heavy jobs without stopping normal ingestion.
 
+**Organization/storage functional milestone (2026-12-06):** [Implementation, representative evidence and remaining acceptance](INGESTION-STORAGE-POLICIES.md). Existing safe transfer and recovery infrastructure is retained. Module/profile/explicit storage policies now govern assigned destinations, naming, copy/move/reference/opt-in hardlink and independent original retention. Targeted reprocessing preserves published representations and canonical identities. Consolidated filesystem/platform/recovery and administration acceptance remains open.
+
 ## ING-16 — Stage 08: Organization
 
-- [ ] **ING-16.01** Reuse existing file and directory naming patterns
-- [ ] **ING-16.02** Reference naming patterns from profiles
-- [ ] **ING-16.03** Resolve explicit destination rules and module default mount
-- [ ] **ING-16.04** Support profile destination overrides
-- [ ] **ING-16.05** Preview resulting paths and detect collisions
-- [ ] **ING-16.06** Sanitize names and enforce allowed roots
-- [ ] **ING-16.07** Never silently overwrite unrelated media
+- [x] **ING-16.01** Reuse existing file and directory naming patterns
+- [x] **ING-16.02** Reference naming patterns from profiles
+- [x] **ING-16.03** Resolve explicit destination rules and module default mount
+- [x] **ING-16.04** Support profile destination overrides
+- [x] **ING-16.05** Preview resulting paths and detect collisions
+- [x] **ING-16.06** Sanitize names and enforce allowed roots
+- [x] **ING-16.07** Never silently overwrite unrelated media
 - [ ] **ING-16.08** Hold in staging if no eligible destination exists
 
 **Acceptance:** Books route to books mounts and comics can route to a dedicated destination.
@@ -432,17 +434,17 @@ Current foundation: [storage independence evidence](INGESTION-CROSS-MODULE.md#fo
 Final acceptance: 35 new storage cases and 109 shared worker regressions passed together (144 tests, nine files, no failures/skips), including actual termination around transfer, publication and opt-in EPUB retirement. Reference-only hashing/authority and managed derivative routing are tested; source preservation remains the default. See [commands, migration checks and remaining limits](INGESTION-CROSS-MODULE.md#foundation-acceptance-2026-12-04).
 
 - [x] **ING-17.01** Distinguish staging, managed destination and external mounts
-- [ ] **ING-17.02** Support copy, move, reference and opt-in hardlink
-- [ ] **ING-17.03** Default hardlinks off per mount
-      The local-link fast path and owned exclusive-copy fallback preserve no-clobber application publication. There is no per-mount user hardlink opt-in setting yet; source hardlinks are not created.
-- [ ] **ING-17.04** Treat hardlinked content as shared; detach before authorized mutation
-- [ ] **ING-17.05** Enforce mount-level write, move, delete and hash permissions
-- [ ] **ING-17.06** Copy to temporary destination, verify, commit then retire source
-      Managed EPUB copy/verify/publication and explicit retirement are verified. Added publication formats reuse managed copy/verify/publication with source preservation; cross-module transfer modes remain open.
+- [x] **ING-17.02** Support copy, move, reference and opt-in hardlink
+- [x] **ING-17.03** Default hardlinks off per mount
+      Source hardlinks now require opt-in independently on both mounts. The existing finalization link and exclusive-copy fallback remain separate implementation details.
+- [x] **ING-17.04** Treat hardlinked content as shared; detach before authorized mutation
+- [x] **ING-17.05** Enforce mount-level write, move, delete and hash permissions
+- [x] **ING-17.06** Copy to temporary destination, verify, commit then retire source
+      Managed formats reuse the existing copy/verify/publication and independent retirement protocol. Representative non-EPUB retirement passes; broader module/platform combinations remain release acceptance.
 - [ ] **ING-17.07** Use suitable verification without persisting content hash when disabled
       External/read-only ingestion, scans and reconciliation use nullable hashes and explicit source-observation evidence. Managed storage still requires integrity hashing; general hash-disabled managed transfer verification remains open.
-- [ ] **ING-17.08** Support preserve, archive, delete-after-verification and time-limited retention policies
-      Preserve and delete-after-publication are implemented for managed EPUB. Archive and time-limited policies remain open.
+- [x] **ING-17.08** Support preserve, archive, delete-after-verification and time-limited retention policies
+      Preserve, bounded archive and delayed retirement now use independent original retention. Source retirement supports eligible managed formats, with live authority and registration checks. Additional archive interruption/reclamation acceptance remains open.
 - [ ] **ING-17.09** Recover interrupted cross-volume transfers
       Copy across independent storage roots is interruption-tested. Physical cross-device and network mount validation remain open.
 - [x] **ING-17.10** Prevent source retirement before durable registration
@@ -498,7 +500,7 @@ External/read-only mounts now use the existing ten-stage pipeline in place, with
 - [ ] **ING-19.08** Preserve user history by default; support configurable removal policy
       Missing/changed/renamed observations retain canonical identities, representations and user progress. Configurable removal remains unimplemented.
 - [x] **ING-19.09** Avoid watcher feedback loops and duplicate registration
-- [ ] **ING-19.10** Apply mount-specific hardlink opt-in independently
+- [x] **ING-19.10** Apply mount-specific hardlink opt-in independently
 
 **Acceptance:** External library synchronization never unexpectedly reorganizes or deletes source media.
 
@@ -523,15 +525,17 @@ External/read-only mounts now use the existing ten-stage pipeline in place, with
 
 - [x] **ING-21.01** Retry same durable item rather than create duplicates
 - [ ] **ING-21.02** Compute dependency closure for targeted stage reruns
+      Explicit metadata, conversion, enhancement and organization/storage paths reuse existing checkpoints and artifacts. Arbitrary dependency closure remains open.
 - [x] **ING-21.03** Reuse valid artifacts and invalidate stale downstream outputs
 - [ ] **ING-21.04** Allow metadata-only refresh and alias-only renormalization
+      Metadata-only refresh is implemented through the existing enrichment service. Alias-only renormalization remains unimplemented.
 - [x] **ING-21.05** Reconcile filesystem and database after interruption
       Grouped publication, ZIP-derived members and embedded-artwork children use the same fenced recovery and independent cleanup. Source/group request evidence survives interrupted intake; retry restores declared membership rather than silently importing standalone. See [group/recovery validation](INGESTION-CROSS-MODULE.md#grouped-audiobooks-and-music).
       Inferred plans are frozen before attachment, changed single-publication observations have distinct group identity, and coordinated reference publication preserves live source-observation matching. Automatic intake/publication termination and reference rename regression evidence are recorded with [automatic grouping](INGESTION-CROSS-MODULE.md#automatic-grouping).
 - [x] **ING-21.06** Preserve already published media on cancellation
 - [ ] **ING-21.07** Respect current permissions and protected fields
-      Recovery/cleanup reread live storage permissions and identity evidence. Concurrent metadata override protection remains open.
-- [ ] **ING-21.08** Record policy changes and explicit reprocessing decisions
+      Recovery/cleanup and explicit reprocessing reread current authority. Metadata refresh reuses protected-field synchronization, and organization uses current canonical titles/overrides. Broader concurrent multi-stage acceptance remains open.
+- [x] **ING-21.08** Record policy changes and explicit reprocessing decisions
 
 **Acceptance:** Retrying a failed enhancement does not repeat successful conversion or delete published media.
 
