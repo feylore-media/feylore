@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { PERMISSIONS, type Permission } from "../../../shared/permissions.js";
 import { JOB_TYPES } from "./types.js";
+import { ctcPolicySchema } from "../../../shared/storyteller-ctc.js";
 
 export type Outcome =
   "success" | "transient" | "permanent" | "blocked" | "cancelled";
@@ -91,6 +92,7 @@ export function builtInTasks() {
     },
     [JOB_TYPES.INGEST_PROCESS]: { ingestItemId: id },
     [JOB_TYPES.INGEST_CONVERT]: { ingestItemId: id },
+    [JOB_TYPES.INGEST_ALIGN]: { ingestItemId: id, audiobookRepresentationId: id, policy: ctcPolicySchema, userId: id, emissionsArtifactId: id.optional(), importId: id.optional() },
     [JOB_TYPES.INGEST_CLEANUP]: { ingestItemId: id },
     [JOB_TYPES.METADATA_INGEST]: {
       refreshCache: z.boolean().optional(),
@@ -138,6 +140,7 @@ export function builtInTasks() {
       JOB_TYPES.SEARCH_INDEX,
       JOB_TYPES.INGEST_PROCESS,
       JOB_TYPES.INGEST_CONVERT,
+      JOB_TYPES.INGEST_ALIGN,
       JOB_TYPES.INGEST_CLEANUP,
       JOB_TYPES.STATS_BACKFILL,
       JOB_TYPES.METADATA_DATASET_IMPORT,
@@ -153,11 +156,12 @@ export function builtInTasks() {
         : key.startsWith("metadata.enrichment.") ||
             key === JOB_TYPES.INGEST_PROCESS ||
             key === JOB_TYPES.INGEST_CONVERT ||
+            key === JOB_TYPES.INGEST_ALIGN ||
             key === JOB_TYPES.INGEST_CLEANUP
           ? undefined
           : PERMISSIONS.JOBS_ENQUEUE,
       resource:
-        key === JOB_TYPES.INGEST_CONVERT
+        key === JOB_TYPES.INGEST_ALIGN ? "publication-alignment" : key === JOB_TYPES.INGEST_CONVERT
           ? "publication-conversion"
           : key === JOB_TYPES.METADATA_ENRICHMENT_CYCLE
             ? "metadata-enrichment"
@@ -165,7 +169,7 @@ export function builtInTasks() {
               ? "library"
               : "general",
       concurrency:
-        key === JOB_TYPES.METADATA_ENRICHMENT_CYCLE ||
+        key === JOB_TYPES.INGEST_ALIGN || key === JOB_TYPES.METADATA_ENRICHMENT_CYCLE ||
         key === JOB_TYPES.INGEST_CONVERT
           ? 1
           : 2,
@@ -175,7 +179,7 @@ export function builtInTasks() {
           : "interactive",
       cancellation: "cooperative",
       maxAttempts:
-        key === JOB_TYPES.SEARCH_INDEX ||
+        key === JOB_TYPES.INGEST_ALIGN || key === JOB_TYPES.SEARCH_INDEX ||
         key === JOB_TYPES.INGEST_PROCESS ||
         key === JOB_TYPES.INGEST_CONVERT ||
         key === JOB_TYPES.INGEST_CLEANUP ||

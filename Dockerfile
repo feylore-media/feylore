@@ -65,4 +65,20 @@ COPY tests ./tests
 COPY vitest*.ts ./
 CMD ["node", "node_modules/vitest/vitest.mjs", "run", "--config", "vitest.integration.config.ts", "tests/ingestion-conversion.test.ts"]
 
+FROM node:26-bookworm-slim AS storyteller-dependencies
+WORKDIR /opt/storyteller
+COPY processors/storyteller/package*.json ./
+RUN ONNXRUNTIME_NODE_INSTALL_CUDA=skip npm ci --omit=dev --no-audit --no-fund \
+    && npm cache clean --force
+FROM runtime AS storyteller-processor
+WORKDIR /opt/storyteller
+COPY --from=storyteller-dependencies /opt/storyteller ./
+COPY processors/storyteller/align.mjs processors/storyteller/emit.mjs ./
+RUN node --input-type=module -e "import {emit, markup, ctcAlign} from '@storyteller/align'; if (![emit, markup, ctcAlign].every(fn => typeof fn === 'function')) process.exit(1)"
+WORKDIR /app
+
+FROM conversion-validation AS alignment-validation
+COPY --from=storyteller-processor /opt/storyteller /opt/storyteller
+CMD ["node", "node_modules/vitest/vitest.mjs", "run", "tests/acceptance/storyteller.test.ts"]
+
 FROM runtime AS production

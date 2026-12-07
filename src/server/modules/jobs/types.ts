@@ -12,6 +12,7 @@ export const JOB_TYPES = {
   METADATA_PERSISTENCE_SYNC: "metadata.persistence.sync",
   INGEST_PROCESS: "ingest.process",
   INGEST_CONVERT: "ingest.convert",
+  INGEST_ALIGN: "ingest.align",
   INGEST_CLEANUP: "ingest.cleanup",
   ARTWORK_FETCH: "artwork.fetch",
   SEARCH_INDEX: "search.index",

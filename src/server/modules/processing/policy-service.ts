@@ -618,7 +618,7 @@ export class ProcessingPolicyService {
                       DEFAULT_EPUB_VALIDATOR) && d.available,
               ),
           archiveAvailable: false,
-          readAlongAvailable: false,
+          readAlongAvailable: moduleId === "books" && !!this.capabilities?.list().some(c => c.id === "feylore.storyteller.ctc" && c.available),
         },
       };
     });

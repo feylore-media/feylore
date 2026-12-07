@@ -515,6 +515,7 @@ export async function registerJobHandlers(
   search: PostgresSearchIndex,
   ingestPipeline?: {
     process: (id: string) => Promise<void>;
+    align?: (payload: unknown) => Promise<void>;
     cleanup?: (id: string) => Promise<void>;
   },
   metadataPersistenceSync?: MetadataPersistenceSyncService,
@@ -722,6 +723,8 @@ export async function registerJobHandlers(
   );
 
   if (ingestPipeline) {
+    if (ingestPipeline.align)
+      await jobService.execution.register(JOB_TYPES.INGEST_ALIGN, payload => ingestPipeline.align!(payload));
     if (ingestPipeline.cleanup)
       await jobService.execution.register(
         JOB_TYPES.INGEST_CLEANUP,

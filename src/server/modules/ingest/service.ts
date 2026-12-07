@@ -638,6 +638,7 @@ export class IngestService {
       item.originalFilename.toLowerCase().endsWith(".epub") &&
       processing.sourceRetirement === "delete-after-publication" &&
       !processing.conversion.enabled &&
+        !processing.readAlong?.enabled &&
       !processing.originalRetention.enabled;
     const enrichmentModule = (
       library?.intendedDomain === "ttrpg" ? "ttrpg" : module
@@ -676,7 +677,7 @@ export class IngestService {
           library?.organizationPolicy?.derivativeStorageLocationId,
         hashEnabled: destination?.hashEnabled ?? true,
         conversion: processing.conversion.enabled,
-        enhancement: false,
+        enhancement: processing.readAlong?.enabled === true && processing.readAlong.ctc?.automatic === true,
         retainOriginal: !retire,
         retirement: retire ? "delete-after-publication" : "preserve",
         destinationLibraryId: item.targetLibraryId,

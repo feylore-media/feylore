@@ -19,11 +19,29 @@ import { IngestionStateService } from "../modules/ingest/state-service.js";
 import { IngestionGroupService } from "../modules/ingest/group-service.js";
 import { ingestionGroupDefinition } from "../../shared/ingestion-groups.js";
 import { authorizedBatchOverrideSchema } from "../../shared/ingestion-profiles.js";
+import { ctcPolicySchema } from "../../shared/storyteller-ctc.js";
 
 export async function registerIngestRoutes(
   app: FastifyInstance,
   ctx: AppContext,
 ) {
+  app.post("/api/v1/ingest/items/:id/align", async (request) => {
+    const user = requireAuth(request);
+    ctx.authz.require(user, PERMISSIONS.INGEST_WRITE);
+    const { id } = z.object({ id: z.uuid() }).parse(request.params);
+    const body = z.object({ audiobookRepresentationId: z.uuid(), emissionsArtifactId: z.uuid().optional(), importId:z.uuid().optional() }).strict().parse(request.body);
+    if (body.importId) ctx.authz.require(user, PERMISSIONS.SYSTEM_SETTINGS_WRITE);
+    const { book } = await ctx.ingest.getPipeline().alignment.sources(id, body.audiobookRepresentationId, user.id);
+    const settings = (await ctx.processing.getPolicy("books")).readAlong;
+    const policy = ctcPolicySchema.parse(settings?.ctc ?? {});
+    const available = ctx.ingest.capabilities.list().filter(c => c.available).map(c => c.id);
+    if (!settings?.enabled || policy.mode === "disabled" || !available.includes("feylore.storyteller.ctc") ||
+      (policy.mode === "precomputed" ? !(body.emissionsArtifactId || (body.importId && process.env.FEYLORE_CTC_IMPORT_STORAGE_ID)) : !available.includes("feylore.storyteller.emit-" + policy.mode)))
+      throw new AppError("alignment_unavailable", "Alignment capability unavailable", 409);
+    const runId = await ctx.jobs.enqueue("ingest.align", { ingestItemId: id, userId: user.id, policy, ...body },
+      { correlationId: id, singletonKey: "align:" + id + ":" + body.audiobookRepresentationId });
+    return { data: { runId, workId: book.work_id } };
+  });
   app.post("/api/v1/ingest/groups", async (request) => {
     const user = requireAuth(request);
     ctx.authz.require(user, PERMISSIONS.INGEST_WRITE);

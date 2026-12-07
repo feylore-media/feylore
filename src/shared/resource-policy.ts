@@ -13,6 +13,7 @@ export const resourcePolicySchema = z
         library: z.number().int().min(1).max(16),
         "metadata-enrichment": z.number().int().min(1).max(8),
         "publication-conversion": z.number().int().min(1).max(4),
+        "publication-alignment": z.number().int().min(1).max(4).default(1),
       })
       .strict(),
     temporaryStorage: z
@@ -43,6 +44,7 @@ export const DEFAULT_RESOURCE_POLICY: ResourcePolicy = {
     library: 2,
     "metadata-enrichment": 1,
     "publication-conversion": 1,
+    "publication-alignment": 1,
   },
   temporaryStorage: {
     maxBytes: 8 * 1024 ** 3,

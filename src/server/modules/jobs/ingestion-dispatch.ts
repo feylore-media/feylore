@@ -2,6 +2,8 @@ import type pg from "pg";
 import type PgBoss from "pg-boss";
 
 export const ingestionEnabled = `NOT EXISTS (SELECT 1 FROM system_settings WHERE key='ingestion.execution' AND value->>'paused'='true')`;
+export const alignmentEnabled = `NOT EXISTS (SELECT 1 FROM system_settings WHERE key='modules.enabled'
+  AND jsonb_array_length(value->'enabled')>0 AND NOT ((value->'enabled') ?& array['books','audiobooks']))`;
 export const ingestionGroupBlocked = `EXISTS(SELECT 1 FROM ingestion_group_members gm JOIN ingestion_groups g ON g.id=gm.group_id WHERE gm.item_id=job_runs.correlation_id AND g.module IS NOT NULL AND (g.state IN ('collecting','needs-review') OR (gm.role<>'content' AND g.work_id IS NULL AND coalesce(g.definition->>'publication','incremental')<>'coordinated')))`;
 
 // Caller holds the shared admission lock. Items, not queue rows, are the backlog.

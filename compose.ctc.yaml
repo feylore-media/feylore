@@ -1,0 +1,18 @@
+# Local opt-in build. Distribution license review is recorded in the feasibility document.
+services:
+  feylore:
+    build:
+      context: .
+      target: storyteller-processor
+    environment:
+      FEYLORE_CTC_SERVER_URL: ${FEYLORE_CTC_SERVER_URL:-}
+      FEYLORE_CTC_API_KEY_FILE: /run/secrets/ctc_api_key
+      FEYLORE_CTC_ALLOW_AUDIO_UPLOAD: ${FEYLORE_CTC_ALLOW_AUDIO_UPLOAD:-false}
+      FEYLORE_CTC_LOCAL: ${FEYLORE_CTC_LOCAL:-false}
+    secrets:
+      - ctc_api_key
+    volumes:
+      - ${CTC_MODELS_PATH:-./ctc-models}:/home/node/.local/share/ghost-story/models:ro
+secrets:
+  ctc_api_key:
+    file: ${CTC_API_KEY_FILE:?Set CTC_API_KEY_FILE to the protected Ghost Story credential file}

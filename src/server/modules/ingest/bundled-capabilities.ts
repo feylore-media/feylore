@@ -9,6 +9,7 @@ import { extractLocalVideo } from "./processors/video-input.js";
 import { extractFb2 } from "./processors/fb2.js";
 import { inspectArchive, type ArchiveLimits } from "./archive.js";
 import { registerPublicationConverters } from "./converters/capabilities.js";
+import { registerStorytellerCtc } from "./storyteller-ctc.js";
 import { registerEpubcheckStandalone } from "./validators/epubcheck-standalone/plugin.js";
 
 const emptyConfig = z.object({}).strict();
@@ -30,6 +31,7 @@ export function createBundledCapabilities(): CapabilityRegistry {
   const registry = new CapabilityRegistry();
   registerPublicationConverters(registry);
   registerEpubcheckStandalone(registry);
+  registerStorytellerCtc(registry);
   registry.register({
     descriptor: {
       ...descriptor,

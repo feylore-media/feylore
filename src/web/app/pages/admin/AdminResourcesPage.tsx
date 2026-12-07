@@ -15,6 +15,7 @@ const labels: Record<keyof ResourcePolicy["classes"], string> = {
   library: "Library tasks",
   "metadata-enrichment": "Metadata enrichment",
   "publication-conversion": "Publication conversion",
+  "publication-alignment": "Publication alignment",
 };
 
 export function AdminResourcesPage() {
@@ -92,7 +93,7 @@ export function AdminResourcesPage() {
                 <input
                   type="number"
                   min="1"
-                  max={key === "publication-conversion" ? "4" : "16"}
+                  max={key.startsWith("publication-") ? "4" : key === "metadata-enrichment" ? "8" : "16"}
                   value={draft.classes[key]}
                   disabled={!canWrite}
                   onChange={(event) =>

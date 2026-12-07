@@ -6,6 +6,7 @@ import {
   replenishIngestion,
   reconcileIngestionControls,
   ingestionEnabled,
+  alignmentEnabled,
   ingestionGroupBlocked,
 } from "./ingestion-dispatch.js";
 import type { TaskRegistry, Outcome } from "./registry.js";
@@ -244,6 +245,7 @@ export class JobExecution {
         const next = await client.query(
           `SELECT id,type FROM job_runs WHERE type=ANY($1) AND status='queued'
           AND boss_job_id IS NULL AND eligible_at <= now()
+          AND (type<>'ingest.align' OR ((${alignmentEnabled}) AND (${ingestionEnabled})))
           AND (type<>'ingest.convert' OR NOT EXISTS(SELECT 1 FROM job_runs predecessor WHERE predecessor.type='ingest.process' AND predecessor.correlation_id=job_runs.correlation_id AND predecessor.status IN ('queued','running')))
           AND (type NOT IN ('ingest.process','ingest.convert') OR NOT EXISTS(
             SELECT 1 FROM ingestion_group_members own JOIN ingestion_group_members peer ON peer.group_id=own.group_id
@@ -294,6 +296,7 @@ export class JobExecution {
       UPDATE job_runs SET status='running', execution_id=$3, attempt_count=attempt_count+1,
       updated_at=now(), lease_until=now()+make_interval(secs=>$4)
       WHERE id=$1 AND boss_job_id=$2 AND type=$5 AND status='queued' AND cancel_requested_at IS NULL
+      AND (type<>'ingest.align' OR ((${alignmentEnabled}) AND (${ingestionEnabled})))
       AND (type NOT IN ('ingest.process','ingest.convert') OR ((${ingestionEnabled}) AND NOT (${ingestionGroupBlocked}) AND NOT EXISTS(
         SELECT 1 FROM ingest_items i JOIN ingestion_batches b ON b.id=i.batch_id WHERE i.id=job_runs.correlation_id AND b.control_state<>'active')))
       RETURNING *)

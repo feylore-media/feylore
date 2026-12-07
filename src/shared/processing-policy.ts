@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { ctcPolicySchema, type CtcPolicy } from "./storyteller-ctc.js";
 import type { MediaModuleId } from "./media-modules.js";
 import {
   conversionPolicySchema,
@@ -46,6 +47,7 @@ export interface ModuleProcessingPolicy {
   conversion: ConversionPolicy;
   readAlong?: {
     enabled: boolean;
+    ctc?: CtcPolicy;
   };
   originalRetention: {
     enabled: boolean;
@@ -281,6 +283,7 @@ const originalRetentionSchema = z.object({
 
 const readAlongSchema = z.object({
   enabled: z.boolean(),
+  ctc: ctcPolicySchema.optional(),
 });
 
 export const moduleProcessingPolicySchema = z.object({
@@ -336,6 +339,7 @@ export function normalizePolicy(
   };
   if (moduleId === "books") {
     merged.readAlong = {
+      ...partial.readAlong,
       enabled:
         partial.readAlong?.enabled ?? defaults.readAlong?.enabled ?? false,
     };

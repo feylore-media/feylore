@@ -8,9 +8,10 @@ import type {
   ProcessingModuleId,
 } from "@shared/processing-policy";
 import styles from "./admin-configuration.module.css";
+import { AdminCtcSettings } from "./AdminCtcSettings";
 
 type EditableStage =
-  "discovery" | "extraction" | "identification" | "organization" | "storage";
+  "discovery" | "extraction" | "identification" | "organization" | "storage" | "enhancement";
 type ModuleView = {
   moduleId: ProcessingModuleId;
   policy: ModuleProcessingPolicy;
@@ -33,7 +34,7 @@ export function AdminStageDefaults({
     "identification",
     "organization",
     "storage",
-  ].includes(stage);
+  ].includes(stage) || (stage === "enhancement" && moduleId === "books");
   useEffect(() => {
     if (!editable) return;
     void api<{ data: ModuleView[] }>("/processing/policies")
@@ -55,6 +56,8 @@ export function AdminStageDefaults({
   }
   function stagePatch(policy: ModuleProcessingPolicy) {
     switch (stage as EditableStage) {
+      case "enhancement":
+        return { readAlong: policy.readAlong };
       case "discovery":
         return { automaticGrouping: policy.automaticGrouping };
       case "extraction":
@@ -102,6 +105,8 @@ export function AdminStageDefaults({
         them.
       </p>
       <div className={styles.grid}>
+        {stage === "enhancement" && <AdminCtcSettings value={draft.readAlong?.ctc} disabled={!canWrite}
+          onChange={ctc => update({ readAlong: { enabled: ctc.mode !== "disabled", ctc } })}/>}
         {stage === "discovery" && (
           <label className={styles.field}>
             Automatic grouping

@@ -1,0 +1,9 @@
+{
+  "name": "feylore-storyteller-processor",
+  "private": true,
+  "type": "module",
+  "dependencies": {
+    "@storyteller/align": "0.2.18",
+    "@storyteller/ghost-story": "0.3.5"
+  }
+}

@@ -19,3 +19,8 @@
 !resources
 !resources/archive-reader
 !resources/archive-reader/**
+!processors
+!processors/storyteller
+!processors/storyteller/package*.json
+!processors/storyteller/align.mjs
+!processors/storyteller/emit.mjs

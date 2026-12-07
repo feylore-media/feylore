@@ -1,3 +1,4 @@
+import { PublicationAlignment } from "./alignment-task.js";
 import { createHash, randomUUID } from "node:crypto";
 import fs from "node:fs/promises";
 import { createReadStream } from "node:fs";
@@ -165,6 +166,9 @@ export class IngestPipelineService {
     private readonly capabilities: CapabilityRegistry,
     private readonly metadata: MetadataService,
   ) {}
+
+  get alignment() { return new PublicationAlignment(this.db, this.files, this.capabilities, this.config); }
+  async align(payload: unknown) { await this.alignment.run(payload); }
 
   async process(id: string): Promise<void> {
     const locks: pg.PoolClient[] = [];
@@ -1222,7 +1226,7 @@ export class IngestPipelineService {
         };
       }
       case "identification": {
-        if (item.policySnapshot?.convertedFrom)
+        if (item.policySnapshot?.convertedFrom || item.policySnapshot?.enhancedFrom)
           return new IngestionConversionService(
             this.db,
             this.capabilities,
@@ -2516,6 +2520,7 @@ export class IngestPipelineService {
     client: Pick<pg.Pool, "query"> | pg.PoolClient,
     id: string,
   ) {
+    await this.alignment.queueConfirmed(client, id);
     await new IngestionConversionService(
       this.db,
       this.capabilities,
@@ -2837,6 +2842,7 @@ export class IngestPipelineService {
         return;
     }
     await new IngestArchiveService(this.db, this.config).cleanup(id);
+    await this.alignment.cleanup(id);
     await new IngestionConversionService(
       this.db,
       this.capabilities,

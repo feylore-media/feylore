@@ -185,7 +185,7 @@ export class IngestionConversionService {
         const used = Number(
           (
             await reservation.query(`SELECT coalesce(sum(size),0) bytes FROM ingestion_artifacts WHERE owner='temporary' AND lifecycle<>'retired'
-          AND ((artifact_key LIKE 'extract:%' AND relative_path ~ '^\\.ingest-extract/[^/]+$') OR artifact_key LIKE 'conversion:workspace:%')`)
+          AND ((artifact_key LIKE 'extract:%' AND relative_path ~ '^\\.ingest-extract/[^/]+$') OR artifact_key LIKE 'conversion:workspace:%' OR artifact_key LIKE 'alignment:workspace:%')`)
           ).rows[0].bytes,
         );
         const configured = await reservation.query(
@@ -596,15 +596,15 @@ export class IngestionConversionService {
     }
   }
 
-  async publishDerivative(client: Pick<pg.PoolClient, "query">, id: string) {
+  async publishDerivative(client: Pick<pg.PoolClient, "query">, id: string, alignedArtifactId?: string) {
     const parent = (
       await client.query(
         "SELECT * FROM ingest_items WHERE id=$1 AND publication_state='published'",
         [id],
       )
     ).rows[0];
-    if (!parent || parent.policy_snapshot.convertedFrom) return;
-    const attempt = (
+    if (!parent || parent.policy_snapshot.enhancedFrom || (parent.policy_snapshot.convertedFrom && !alignedArtifactId)) return;
+    const attempt = alignedArtifactId ? { artifactId: alignedArtifactId } : (
       await client.query(
         "SELECT checkpoint->'result' result FROM ingestion_stage_attempts WHERE item_id=$1 AND stage='conversion' AND outcome='completed' ORDER BY started_at DESC LIMIT 1",
         [id],
@@ -644,11 +644,12 @@ export class IngestionConversionService {
       destinationStorageId: artifact.storage_id,
       retainOriginal: true,
       retirement: "preserve",
-      convertedFrom: { itemId: id, artifactId: artifact.id },
+      [alignedArtifactId ? "enhancedFrom" : "convertedFrom"]: { itemId: id, artifactId: artifact.id },
       processing: {
         ...parent.policy_snapshot.processing,
         conversion: { enabled: false, target: null },
         automaticGrouping: false,
+        readAlong: { enabled: false },
       },
       authorization: {
         ...parent.policy_snapshot.authorization,
@@ -658,7 +659,7 @@ export class IngestionConversionService {
     };
     await client.query(
       `INSERT INTO ingest_items(id,source_kind,source_identity,source_path,source_storage_location_id,source_checksum,source_size,original_filename,submitted_by_user_id,target_library_id,parent_item_id,source_artifact_id,batch_id,policy_snapshot,status)
-      VALUES(gen_random_uuid(),'derived',$1,$2,$3,$4,$5,'converted.epub',$6,$7,$8,$9,$10,$11,'queued') ON CONFLICT(source_identity) DO NOTHING`,
+      VALUES(gen_random_uuid(),'derived',$1,$2,$3,$4,$5,$12,$6,$7,$8,$9,$10,$11,'queued') ON CONFLICT(source_identity) DO NOTHING`,
       [
         "artifact:" + artifact.id,
         artifact.relative_path,
@@ -671,6 +672,7 @@ export class IngestionConversionService {
         artifact.id,
         parent.batch_id,
         childPolicy,
+        alignedArtifactId ? "read-along.epub" : "converted.epub",
       ],
     );
   }
@@ -678,7 +680,7 @@ export class IngestionConversionService {
     const row = (
       await this.db.$client.query(
         `SELECT p.work_id,p.work_type,r.manifestation_id,m.expression_id FROM ingest_items i JOIN ingest_items p ON p.id=i.parent_item_id AND p.publication_state='published'
-      JOIN representation_files rf ON rf.file_id=p.file_id JOIN representations r ON r.id=rf.representation_id JOIN creative_work_manifestations m ON m.id=r.manifestation_id WHERE i.id=$1 AND i.policy_snapshot->'convertedFrom'->>'itemId'=p.id::text`,
+      JOIN representation_files rf ON rf.file_id=p.file_id JOIN representations r ON r.id=rf.representation_id JOIN creative_work_manifestations m ON m.id=r.manifestation_id WHERE i.id=$1 AND coalesce(i.policy_snapshot->'enhancedFrom'->>'itemId',i.policy_snapshot->'convertedFrom'->>'itemId')=p.id::text`,
         [id],
       )
     ).rows[0];

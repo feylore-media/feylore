@@ -332,6 +332,12 @@ export async function readArchiveEntry(
 }
 
 /** Verify bounded expansion and CRC without materializing an archive entry. */
+export async function hashArchiveEntry(file: string, entry: ArchiveEntry, signal: AbortSignal) {
+  const hash = createHash("sha256");
+  for await (const data of chunks(file, entry, signal)) hash.update(data);
+  return hash.digest("hex");
+}
+
 export async function verifyArchiveEntries(
   file: string,
   entries: ArchiveEntry[],
@@ -518,7 +524,7 @@ export class IngestArchiveService {
       const used = Number(
         (
           await reservation.query(
-            "SELECT coalesce(sum(size),0) bytes FROM ingestion_artifacts WHERE artifact_key LIKE 'extract:%' AND relative_path ~ '^\\.ingest-extract/[^/]+$' AND lifecycle <> 'retired' AND owner='temporary'",
+            "SELECT coalesce(sum(size),0) bytes FROM ingestion_artifacts WHERE ((artifact_key LIKE 'extract:%' AND relative_path ~ '^\\.ingest-extract/[^/]+$') OR artifact_key LIKE 'alignment:workspace:%' OR artifact_key LIKE 'conversion:workspace:%') AND lifecycle <> 'retired' AND owner='temporary'",
           )
         ).rows[0].bytes,
       );
