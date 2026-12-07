@@ -166,7 +166,14 @@ export class PublicationAlignment {
 
   async run(raw: unknown) {
     const request = alignmentTask.parse(raw);
+    const lock = await this.db.$client.connect();
+    const key = "ctc:" + request.ingestItemId;
     try {
+      const acquired = await lock.query(
+        "SELECT pg_try_advisory_lock(hashtextextended($1,0)) locked",
+        [key],
+      );
+      if (!acquired.rows[0].locked) throw new TaskFailure("transient");
       await this.execute(request);
     } catch (error) {
       executionScope.getStore()!.controller.signal.throwIfAborted();
@@ -174,6 +181,14 @@ export class PublicationAlignment {
       if (request.policy.failure === "skip") return;
       if (request.policy.failure === "review") throw new TaskFailure("blocked");
       throw error;
+    } finally {
+      try {
+        await lock.query("SELECT pg_advisory_unlock(hashtextextended($1,0))", [
+          key,
+        ]);
+      } finally {
+        lock.release();
+      }
     }
   }
 

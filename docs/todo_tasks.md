@@ -61,7 +61,7 @@ Admission is instance-wide with a configurable global limit and per-class limits
 - [x] **TASK-03.03** Set global and resource-class concurrency
 - [ ] **TASK-03.04** Allow per-processor heavy job limits
 
-Storyteller CTC adds the independent `publication-alignment` class with default concurrency one, shared durable execution ownership and bounded child processes. The Linux remote and precomputed job paths have passed application acceptance. Cancellation and killed-owner acceptance remain open for alignment.
+Storyteller CTC adds the independent `publication-alignment` class with default concurrency one, shared durable execution ownership and bounded child processes. The Linux remote and precomputed job paths passed real-worker cancellation, killed-owner recovery, stale fencing, verified evidence reuse, duplicate prevention and abandoned-workspace cleanup. A held alignment blocks another alignment while light ingestion publishes. Broader per-implementation limits and disk admission across every processor remain open.
 - [ ] **TASK-03.05** Enforce temporary disk and free-space thresholds
 - [ ] **TASK-03.06** Coordinate API budgets with ingestion provider controls
 - [x] **TASK-03.07** Support global ingestion pause independent of backups

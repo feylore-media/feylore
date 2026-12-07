@@ -171,10 +171,10 @@ Automatic grouping is now a backend processing-policy capability using existing 
 - [x] **ADMIN-09.01** 06: migrate existing conversion configuration and target format selection
 - [x] **ADMIN-09.02** 06: expose Storyteller only as verified capability or clearly planned integration
 - [x] **ADMIN-09.03** 06: expose skip compliant, output validation and conversion failure policy
-- [ ] **ADMIN-09.04** 07: expose supported enhancement operations, companions and deferral
+- [x] **ADMIN-09.04** 07: expose supported enhancement operations, companions and deferral
 
-Stage 07 now exposes Storyteller CTC policies through existing module defaults and profiles, explicit capability availability, confirmed companion IDs, remote connection testing and an independent alignment resource limit. Remote authorization and secret files are installation-level configuration. Desktop/mobile inspection and full operational acceptance remain pending. See [alignment evidence](PUBLICATION-ENHANCEMENT-FEASIBILITY.md).
-- [ ] **ADMIN-09.05** 07: show resource constraints and Media Overlay capability independently
+Stage 07 now exposes Storyteller CTC policies through existing module defaults and profiles, explicit capability availability, confirmed companion IDs, remote connection testing and an independent alignment resource limit. Remote authorization and secret files are installation-level configuration. Desktop/mobile Stage 07 checks passed in both themes, including installed/unavailable states, missing local models, connection testing and automatic-off defaults. Real-worker interruption and recovery acceptance passed. See [alignment evidence](PUBLICATION-ENHANCEMENT-FEASIBILITY.md).
+- [x] **ADMIN-09.05** 07: show resource constraints and Media Overlay capability independently
 - [ ] **ADMIN-09.06** 08: expose naming references, routing, collisions and provisional paths
 - [ ] **ADMIN-09.07** 09: expose transfer mode, hash, verification and retention restrictions
 - [ ] **ADMIN-09.08** 09: show mandatory safe commit protocol and external reference route

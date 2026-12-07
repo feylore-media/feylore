@@ -452,5 +452,13 @@ export class JobExecution {
       error=CASE WHEN $3='success' THEN NULL ELSE $5 END WHERE id=$1 AND execution_id=$6`,
       [id, status, outcome, retry, reason, attempt],
     );
+    if (!retry)
+      await client.query(
+        `INSERT INTO job_runs(id,type,task_key,operation_key,correlation_id,resource,priority,payload)
+       SELECT gen_random_uuid(),'ingest.cleanup',j.correlation_id::text,'alignment-cleanup:'||j.id::text,
+       j.correlation_id,'library','bulk',jsonb_build_object('ingestItemId',j.correlation_id::text)
+       FROM job_runs j WHERE j.id=$1 AND j.type='ingest.align' ON CONFLICT DO NOTHING`,
+        [id],
+      );
   }
 }

@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { ctcPolicySchema, type CtcPolicy } from "@shared/storyteller-ctc";
 import { api } from "../../api";
@@ -15,6 +15,20 @@ export function AdminCtcSettings({
 }) {
   const { t } = useTranslation("admin");
   const [probe, setProbe] = useState("");
+  const [installation, setInstallation] = useState<{
+    installed: boolean;
+    serverUrl?: string;
+    credentialConfigured: boolean;
+    uploadAuthorized: boolean;
+    localEnabled: boolean;
+  }>();
+  useEffect(() => {
+    void api<{ data: NonNullable<typeof installation> }>(
+      "/processing/ctc/status",
+    )
+      .then((result) => setInstallation(result.data))
+      .catch(() => setProbe("unavailable"));
+  }, []);
   const policy = value ?? ctcPolicySchema.parse({});
   function select(
     key:
@@ -48,6 +62,16 @@ export function AdminCtcSettings({
   return (
     <fieldset disabled={disabled} className={styles.grid}>
       <legend>{t("ctc.title")}</legend>
+      {installation && (
+        <p role="status">
+          {t(installation.installed ? "ctc.installed" : "ctc.uninstalled")}
+        </p>
+      )}
+      {installation?.serverUrl && (
+        <p>
+          {t("ctc.endpoint")} {installation.serverUrl}
+        </p>
+      )}
       {select("mode", ["disabled", "remote", "local", "precomputed"])}
       {select("model", ["quartznet15x5", "mms"])}
       <label className={styles.field}>
@@ -114,7 +138,7 @@ export function AdminCtcSettings({
           {t("ctc." + key)}
         </label>
       ))}
-      {policy.mode === "remote" && (
+      {(policy.mode === "remote" || policy.mode === "local") && (
         <button
           type="button"
           onClick={async () => {
@@ -128,9 +152,11 @@ export function AdminCtcSettings({
                 },
               );
               setProbe(
-                result.data.outcome === "available"
-                  ? "available"
-                  : "unavailable",
+                result.data.outcome === "missing-model"
+                  ? "missingModel"
+                  : result.data.outcome === "available"
+                    ? "available"
+                    : "unavailable",
               );
             } catch {
               setProbe("unavailable");

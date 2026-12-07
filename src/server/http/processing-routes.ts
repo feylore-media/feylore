@@ -1,4 +1,7 @@
-import { testCtcConnection } from "../modules/ingest/storyteller-ctc.js";
+import {
+  testCtcConnection,
+  ctcInstallationStatus,
+} from "../modules/ingest/storyteller-ctc.js";
 import { ctcPolicySchema } from "../../shared/storyteller-ctc.js";
 import type { FastifyInstance } from "fastify";
 import { z } from "zod";
@@ -417,10 +420,24 @@ export async function registerProcessingRoutes(
     return { data: modules };
   });
 
-  app.post("/api/v1/processing/ctc/test", { config: { rateLimit: { max: 4, timeWindow: "1 minute" } } }, async (request) => {
+  app.post(
+    "/api/v1/processing/ctc/test",
+    { config: { rateLimit: { max: 4, timeWindow: "1 minute" } } },
+    async (request) => {
+      const user = requireAuth(request);
+      ctx.authz.require(user, PERMISSIONS.SYSTEM_SETTINGS_WRITE);
+      return {
+        data: await testCtcConnection(
+          ctcPolicySchema.parse(request.body),
+          AbortSignal.timeout(15000),
+        ),
+      };
+    },
+  );
+  app.get("/api/v1/processing/ctc/status", async (request) => {
     const user = requireAuth(request);
-    ctx.authz.require(user, PERMISSIONS.SYSTEM_SETTINGS_WRITE);
-    return { data: await testCtcConnection(ctcPolicySchema.parse(request.body), AbortSignal.timeout(15000)) };
+    ctx.authz.require(user, PERMISSIONS.SYSTEM_SETTINGS_READ);
+    return { data: ctcInstallationStatus() };
   });
   app.get("/api/v1/processing/policies", async (request) => {
     const user = requireAuth(request);

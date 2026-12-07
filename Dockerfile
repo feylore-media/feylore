@@ -73,7 +73,7 @@ RUN ONNXRUNTIME_NODE_INSTALL_CUDA=skip npm ci --omit=dev --no-audit --no-fund \
 FROM runtime AS storyteller-processor
 WORKDIR /opt/storyteller
 COPY --from=storyteller-dependencies /opt/storyteller ./
-COPY processors/storyteller/align.mjs processors/storyteller/emit.mjs ./
+COPY processors/storyteller/align.mjs processors/storyteller/emit.mjs processors/storyteller/endpoint.mjs ./
 RUN node --input-type=module -e "import {emit, markup, ctcAlign} from '@storyteller/align'; if (![emit, markup, ctcAlign].every(fn => typeof fn === 'function')) process.exit(1)"
 WORKDIR /app
 

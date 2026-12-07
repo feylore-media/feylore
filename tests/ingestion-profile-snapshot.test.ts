@@ -1,4 +1,5 @@
 import { afterAll, beforeAll, expect, it } from "vitest";
+import { ctcPolicySchema } from "../src/shared/storyteller-ctc.js";
 import { randomUUID } from "node:crypto";
 import fs from "node:fs/promises";
 import { setTimeout as delay } from "node:timers/promises";
@@ -51,7 +52,13 @@ it("freezes selected profile version and authorized batch override before worker
         formats: ["epub"],
         modules: ["books"],
         mountIds: [],
-        overrides: { metadataProcessingEnabled: false },
+        overrides: {
+          metadataProcessingEnabled: false,
+          readAlong: {
+            enabled: true,
+            ctc: ctcPolicySchema.parse({ mode: "precomputed" }),
+          },
+        },
       },
     ],
   });
@@ -81,13 +88,22 @@ it("freezes selected profile version and authorized batch override before worker
           ? {
               ...profile,
               version: 2,
-              overrides: { metadataProcessingEnabled: true },
+              overrides: {
+                metadataProcessingEnabled: true,
+                readAlong: {
+                  enabled: true,
+                  ctc: ctcPolicySchema.parse({ mode: "remote" }),
+                },
+              },
             }
           : profile,
       ),
     });
     const frozen = await waitForSnapshot(first.item.id);
     expect(frozen.profile).toEqual({ id: profileId, version: 1 });
+    expect(frozen.processing).toMatchObject({
+      readAlong: { ctc: { mode: "precomputed", automatic: false } },
+    });
     expect(
       (frozen.processing as { metadataProcessingEnabled: boolean })
         .metadataProcessingEnabled,
@@ -113,6 +129,9 @@ it("freezes selected profile version and authorized batch override before worker
     });
     const overridden = await waitForSnapshot(second.item.id);
     expect(overridden.profile).toEqual({ id: profileId, version: 2 });
+    expect(overridden.processing).toMatchObject({
+      readAlong: { ctc: { mode: "remote", automatic: false } },
+    });
     expect(
       (overridden.processing as { metadataProcessingEnabled: boolean })
         .metadataProcessingEnabled,

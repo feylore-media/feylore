@@ -1,5 +1,9 @@
 {
   "ctc": {
+    "installed": "Alignment processor installed",
+    "uninstalled": "Alignment processor unavailable",
+    "endpoint": "Configured inference server",
+    "missingModel": "Selected local model is missing",
     "title": "Storyteller CTC alignment",
     "mode": "Processing mode",
     "model": "CTC model family",

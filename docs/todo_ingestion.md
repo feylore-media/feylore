@@ -396,17 +396,17 @@ EPUB matching uses [owner-scoped identity evidence](../src/server/modules/ingest
 
 ## ING-15 — Stage 07: Enhancement
 
-- [ ] **ING-15.01** Register independent enhancement capabilities
-- [ ] **ING-15.02** Support EPUB Media Overlays in V1
+- [x] **ING-15.01** Register independent enhancement capabilities
+- [x] **ING-15.02** Support EPUB Media Overlays in V1
 - [x] **ING-15.03** Evaluate Storyteller alignment capability separately from conversion
 - [ ] **ING-15.04** Support applicable artwork, chapters and other module enhancements
-- [ ] **ING-15.05** Declare heavy processor resource requirements
-- [ ] **ING-15.06** Limit concurrency independently of light ingestion jobs
-- [ ] **ING-15.07** Support optional skip, defer and retry
-- [ ] **ING-15.08** Publish usable representation before optional enhancement when permitted
-- [ ] **ING-15.09** Validate enhancement artifacts before attachment
+- [x] **ING-15.05** Declare heavy processor resource requirements
+- [x] **ING-15.06** Limit concurrency independently of light ingestion jobs
+- [x] **ING-15.07** Support optional skip, defer and retry
+- [x] **ING-15.08** Publish usable representation before optional enhancement when permitted
+- [x] **ING-15.09** Validate enhancement artifacts before attachment
 
-**Implementation evidence (2026-12-06):** [Storyteller alignment assessment and acceptance](PUBLICATION-ENHANCEMENT-FEASIBILITY.md) records the optional pinned processor, remote and precomputed-emissions acceptance, Stage 07 configuration, artifact ownership, existing derivative publication and measured Linux amd64 runtime cost. The core image excludes inference dependencies. ING-15 remains open pending cancellation/killed-owner acceptance, desktop/mobile inspection and the remaining acceptance items. Official processor distribution requires resolving the recorded GPL obligations and checkpoint licensing review.
+**Completion evidence (2026-12-06)** [Storyteller CTC acceptance](PUBLICATION-ENHANCEMENT-FEASIBILITY.md) records real-worker cancellation, killed-owner recovery, fencing, verified emissions reuse, idempotent derivative publication, abandoned-workspace cleanup and independent alignment admission on Linux amd64. DNS and Compose endpoints use checked socket resolution and bounded requests. Word overlays preserve unread text and existing valid overlays. Stage 07 passed desktop/mobile browser checks in both themes. Official optional processor distribution remains disabled pending license obligations. ING-15.04 covers other module enhancements and remains outside this CTC milestone.
 
 **Acceptance:** Small hosts can limit heavy jobs without stopping normal ingestion.
 

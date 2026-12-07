@@ -24,3 +24,4 @@
 !processors/storyteller/package*.json
 !processors/storyteller/align.mjs
 !processors/storyteller/emit.mjs
+!processors/storyteller/endpoint.mjs

@@ -33,13 +33,16 @@ export async function testCtcConnection(
   signal: AbortSignal,
 ) {
   if (!installed()) return { outcome: "unavailable" };
+  if (policy.mode === "local" && process.env.FEYLORE_CTC_LOCAL !== "true")
+    return { outcome: "unavailable" };
   const directory = await mkdtemp(path.join(tmpdir(), "feylore-ctc-probe-"));
   try {
     return await runBoundedProcessor(
       emitter,
       {
-        ...(await remoteSettings()),
-        mode: "remote",
+        ...(policy.mode === "local" ? {} : await remoteSettings()),
+        mode: policy.mode === "local" ? "local" : "remote",
+        device: policy.device,
         model: policy.model,
         language: policy.language,
         dtype: policy.precision,
@@ -57,6 +60,21 @@ export async function testCtcConnection(
   }
 }
 const sha256 = z.string().regex(/^[a-f0-9]{64}$/);
+export function ctcInstallationStatus() {
+  let serverUrl: string | undefined;
+  try {
+    serverUrl = new URL(process.env.FEYLORE_CTC_SERVER_URL ?? "").origin;
+  } catch {
+    /* Unconfigured. */
+  }
+  return {
+    installed: installed(),
+    serverUrl,
+    credentialConfigured: Boolean(process.env.FEYLORE_CTC_API_KEY_FILE),
+    uploadAuthorized: process.env.FEYLORE_CTC_ALLOW_AUDIO_UPLOAD === "true",
+    localEnabled: process.env.FEYLORE_CTC_LOCAL === "true",
+  };
+}
 const input = z.object({
   maxBytes: z
     .number()

@@ -37,6 +37,39 @@ export const ctcPolicySchema = z
   })
   .strict()
   .superRefine((value, ctx) => {
+    let language: string;
+    try {
+      language = new Intl.Locale(value.language).language;
+    } catch {
+      return;
+    }
+    if (
+      value.model === "quartznet15x5" &&
+      ![
+        "ar",
+        "ca",
+        "de",
+        "en",
+        "es",
+        "fo",
+        "fr",
+        "hy",
+        "is",
+        "it",
+        "kk",
+        "mt",
+        "pl",
+        "pt",
+        "ru",
+        "zh",
+        "ja",
+      ].includes(language)
+    )
+      ctx.addIssue({
+        code: "custom",
+        message: "QuartzNet does not support this language",
+        path: ["language"],
+      });
     if (
       value.mode === "local" &&
       value.device === "cpu" &&

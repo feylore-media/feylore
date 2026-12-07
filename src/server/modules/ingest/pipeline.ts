@@ -2510,7 +2510,7 @@ export class IngestPipelineService {
   ) {
     await client.query(
       `INSERT INTO job_runs(id,type,task_key,operation_key,correlation_id,resource,priority,payload)
-      SELECT gen_random_uuid(),'ingest.cleanup',p.id::text,'cleanup:'||p.id::text,p.id,'library','bulk',jsonb_build_object('ingestItemId',p.id::text)
+      SELECT gen_random_uuid(),'ingest.cleanup',p.id::text,CASE WHEN child.policy_snapshot ? 'enhancedFrom' THEN 'enhanced-cleanup:'||child.id::text ELSE 'cleanup:'||p.id::text END,p.id,'library','bulk',jsonb_build_object('ingestItemId',p.id::text)
       FROM ingest_items p JOIN ingest_items child ON child.parent_item_id=p.id
       WHERE child.id=$1 AND p.status='completed' AND NOT EXISTS(SELECT 1 FROM ingest_items sibling WHERE sibling.parent_item_id=p.id AND (sibling.publication_state<>'published' OR sibling.status<>'completed')) ON CONFLICT DO NOTHING`,
       [id],

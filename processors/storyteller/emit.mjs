@@ -1,6 +1,7 @@
 import { mkdtemp, readdir, readFile, rm, stat } from "node:fs/promises";
 import { join, parse } from "node:path";
-import { isIP } from "node:net";
+import { homedir } from "node:os";
+import { configuredEndpoint, endpointAgent } from "./endpoint.mjs";
 import { emit } from "@storyteller/align";
 import { hashFile, resolveRemoteCtcRun } from "@storyteller/ghost-story";
 import {
@@ -13,6 +14,7 @@ import {
 // this origin and byte budget, including polling, downloads and cancellation.
 function restrictNetwork(server, signal, maxBytes) {
   const nativeFetch = globalThis.fetch;
+  const dispatcher = server ? endpointAgent(server) : undefined;
   let received = 0;
   globalThis.fetch = async (input, init) => {
     const url = new URL(input);
@@ -24,6 +26,7 @@ function restrictNetwork(server, signal, maxBytes) {
       throw new Error("destination_unavailable");
     const response = await nativeFetch(url, {
       ...init,
+      dispatcher,
       redirect: "error",
       signal:
         init?.method === "DELETE"
@@ -68,19 +71,7 @@ export async function produce(
   const options = { language: locale, model, dtype, signal };
   let variant;
   if (mode === "remote") {
-    const url = new URL(request.serverUrl);
-    // The installation explicitly identifies one IP and port. A hostname
-    // could resolve differently between authorization and the upload.
-    if (
-      !isIP(url.hostname.replace(/^\[|\]$/g, "")) ||
-      url.username ||
-      url.password ||
-      url.pathname !== "/" ||
-      url.search ||
-      url.hash ||
-      !["https:", "http:"].includes(url.protocol)
-    )
-      throw new Error("invalid_configured_endpoint");
+    const url = configuredEndpoint(request.serverUrl);
     if (!request.apiKey || (!request.probe && !request.allowAudioUpload))
       throw new Error("remote_audio_not_authorized");
     restrictNetwork(url, signal, request.probe ? 65536 : request.maxBytes);
@@ -112,6 +103,21 @@ export async function produce(
   } else if (mode === "local") {
     restrictNetwork(null, signal, 0);
     variant = resolveCtcModelVariant(model, locale.language, device, dtype);
+    const modelPackage = CTC_MODEL_PACKAGES[variant];
+    const directory = join(
+      homedir(),
+      ".local",
+      "share",
+      "ghost-story",
+      "models",
+      modelPackage.subdir,
+    );
+    const present = await stat(join(directory, modelPackage.entryFile)).then(
+      (file) => file.isFile(),
+      () => false,
+    );
+    if (!present) return { outcome: "missing-model" };
+    if (request.probe) return { outcome: "available", variant, device, dtype };
     Object.assign(options, {
       engine: "ctc-local",
       device,
