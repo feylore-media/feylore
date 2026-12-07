@@ -1,4 +1,5 @@
 import { AdminDestinationPreview } from "./AdminDestinationPreview";
+import { AdminReportingPolicyFields } from "./AdminReportingPolicyFields";
 import { AdminStoragePolicyFields } from "./AdminStoragePolicyFields";
 import { useEffect, useState } from "react";
 import { Link } from "react-router";
@@ -396,6 +397,12 @@ export function AdminImportPoliciesPage() {
                 value={selected.overrides.storage}
                 disabled={!canWrite}
                 onChange={(value) => setOverride("storage", value)}
+                allowInheritance
+              />
+              <AdminReportingPolicyFields
+                value={selected.overrides.reporting}
+                disabled={!canWrite}
+                onChange={(value) => setOverride("reporting", value)}
                 allowInheritance
               />
 

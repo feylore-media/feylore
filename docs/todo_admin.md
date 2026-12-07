@@ -258,6 +258,8 @@ Stage 07 now exposes Storyteller CTC policies through existing module defaults a
 
 **Acceptance:** Large imports can be monitored and controlled without losing completed work.
 
+**ING-18 evidence (2026-12-06):** [Publication reporting](INGESTION-REPORTING.md) adds owned Activity / Ingest reports, replaceable server-paginated pages, reason groups, bounded acknowledgement/export, existing retry/reprocessing and authorized destination/companion controls. Stage 10 and Import policies expose snapshotted notification controls. Representative desktop/mobile acceptance covers these controls; general operations drilldown, 200k-record performance, scheduling and the full administration acceptance matrix remain open.
+
 ## ADMIN-14 — Schedules and logs
 
 - [ ] **ADMIN-14.01** Build registered schedule list and weekly calendar

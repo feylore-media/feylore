@@ -322,3 +322,8 @@ These are remaining implementation and validation requirements, not claims of te
 ## Publication conversion and standalone validation
 
 [Conversion implementation and source-adapter feasibility](PUBLICATION-CONVERSION.md) records the current EPUB Stage 06 implementation, pinned Storyteller and epubcheck-standalone plugins, independent heavy admission and durable artifact-backed derived publication. Conversion remains opt-in and source-preserving. The ten-stage regression, policy API and shared execution tests passed (17 tests); conversion acceptance passed 8/8 on Windows and 8/8 in Linux Docker with isolated PostgreSQL/real workers. The compiled Linux converter/validator also passed offline with a read-only fixture. No Calibre or Java executable is present in the revised runtime. Non-EPUB conversion is explicitly unavailable; source inspection of Foliate is not reported as conversion acceptance. No new rendering, conversion pair or arm64 validation claim is implied.
+
+
+## Publication and reporting milestone - 2026-12-06
+
+[ING-18 reporting](INGESTION-REPORTING.md) extends the existing shared publication and durable evidence across all supported modules with outcome projection, optional-child-independent batch settlement, private library activity, owned bounded reports/export and exception/notification handling. It adds no replacement execution state or identity system. Earlier references above to aggregate reports/actions and library events remaining open are superseded by this functional milestone; the recorded performance, filesystem and consolidated release acceptance limitations remain open.

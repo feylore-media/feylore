@@ -136,6 +136,8 @@ Cancellation requests persist and running handlers receive a cooperative signal.
 - [ ] **TASK-07.09** Track worker health, retry rates, provider failures and temporary storage
 - [ ] **TASK-07.10** Avoid unbounded per-file success logging
 
+**Ingestion evidence (2026-12-06):** [ING-18 reporting](INGESTION-REPORTING.md) uses existing batch/item/job/execution correlation IDs, stage reasons and durations, bounded redacted exports and preserved failure history. It avoids per-file success logs and does not introduce another logging platform. This supplies the ingestion portion of TASK-07.02-05/07-08/10; the unchecked general diagnostics/retention/health work remains open.
+
 **Acceptance:** A failed stage is traceable across worker and task history without leaking secrets.
 
 ## TASK-08 — Maintenance presets and calendar
@@ -162,6 +164,7 @@ Final foundation acceptance passed 144 PostgreSQL/real-worker cases across nine 
 - [ ] **TASK-09.03** Detect missing and orphaned files without destructive default actions
 - [x] **TASK-09.04** Register temporary artifact cleanup with lease checks
 - [ ] **TASK-09.05** Register artwork and derivative cleanup
+      Carry forward interrupted archive reclamation: establish identity-safe evidence and termination/restart acceptance before reclaiming uncertain archive creations. Original files and published representations remain protected.
 - [ ] **TASK-09.06** Register optional integrity sampling and monthly comprehensive audit
 - [x] **TASK-09.07** Respect read-only, external and hash-disabled mount policies
 - [ ] **TASK-09.08** Report missing media and cleanup results
@@ -174,6 +177,7 @@ Final foundation acceptance passed 144 PostgreSQL/real-worker cases across nine 
 - [ ] **TASK-10.02** Register provider health and deferred retry operations
 - [x] **TASK-10.03** Register dataset update checks and optional download/index jobs
 - [ ] **TASK-10.04** Register alias renormalization and explicit metadata refresh
+      Carry alias-only renormalization into metadata maintenance. Existing explicit refresh/reprocessing does not implement alias-only library-wide renormalization.
 - [x] **TASK-10.05** Register deferred enrichment task with fixed jitter
 - [x] **TASK-10.06** Reuse provider budgets across scheduled and manual tasks
 - [ ] **TASK-10.07** Aggregate provider and dataset failures
@@ -242,7 +246,9 @@ Final foundation acceptance passed 144 PostgreSQL/real-worker cases across nine 
 - [ ] **TASK-15.05** Aggregate recurring maintenance failures
 - [ ] **TASK-15.06** Expose retry and report export actions
 - [ ] **TASK-15.07** Prevent notification storms with deduplication
-- [ ] **TASK-15.08** Link ingestion reports to ING-17
+- [x] **TASK-15.08** Link ingestion reports to ING-17
+
+**Ingestion evidence (2026-12-06):** [ING-18](INGESTION-REPORTING.md) implements the ingestion portions of TASK-15.01-04/06-07: persistent owned reports, eligible recipients, grouped early and settled notifications, bounded existing actions/export and concurrent deduplication. Optional deferred successes do not notify per subject. Acknowledgement and notification dismissal preserve failure outcomes. These general task items remain unchecked for non-ingestion adoption; recurring maintenance aggregation is explicitly outside this wave.
 
 **Acceptance:** Dismissed notifications do not remove task history or actionable failures.
 

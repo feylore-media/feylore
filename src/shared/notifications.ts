@@ -1,4 +1,5 @@
 export const NOTIFICATION_TYPES = {
+  INGESTION_REPORT: "ingestion.report",
   SYSTEM_ANNOUNCEMENT: "system.announcement",
   CLUB_MENTION: "club.mention",
   ACHIEVEMENT_EARNED: "achievement.earned",
@@ -45,6 +46,14 @@ export const NOTIFICATION_TYPE_CATALOG: Record<
   NotificationType,
   NotificationTypeDefinition
 > = {
+  [NOTIFICATION_TYPES.INGESTION_REPORT]: {
+    key: NOTIFICATION_TYPES.INGESTION_REPORT,
+    labelKey: "typeIngestionReport",
+    nameKey: "typeIngestionReportName",
+    category: "library",
+    description: "Import summaries and grouped exceptions.",
+    defaultEnabled: true,
+  },
   [NOTIFICATION_TYPES.CLUB_MENTION]: {
     key: NOTIFICATION_TYPES.CLUB_MENTION,
     labelKey: "typeClubMention",

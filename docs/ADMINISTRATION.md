@@ -185,3 +185,8 @@ The administration interface must adopt the shared design system, components, ty
 ## 15. Scope and verification
 
 V1 includes administration navigation and interfaces for verified V1 capabilities; Dashboard and Status remain placeholders. Future setup wizard, external executable plugin installation, marketplace and automatic updates are not required. The configuration foundation has permission-filtered navigation, versioned ingestion profiles and snapshots, six editable instance presets, validated resource admission, format-compatible registered publication conversion selection, and applicable metadata settings. General scheduling, advanced diagnostics and external executable plugins remain outside this wave. The broader administration design and acceptance gates remain in progress; implementation evidence and open items are tracked in the administration, ingestion, and task backlogs.
+
+
+### Publication reporting milestone - 2026-12-06
+
+Stage 10 and Import policies expose settled/intervention summary controls through existing policy inheritance, previews and snapshots. Activity / Ingest provides owned batch reports, bounded item pages, grouped exceptions, existing authorized actions and JSON/CSV page exports. Notification preferences remain separate from mandatory publication/indexing/report integrity. Additional recipient configuration does not grant access to private intake reports. See [implementation, acceptance and limitations](INGESTION-REPORTING.md). General scheduling, comprehensive maintenance and performance optimization remain separate work.

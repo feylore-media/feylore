@@ -111,6 +111,23 @@
 
 .activityFilename {
   font-weight: 500;
+  overflow-wrap: anywhere;
+}
+
+.reportSelect {
+  display: block;
+  max-width: 100%;
+  margin-block: 0.5rem;
+}
+.reportActions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.75rem;
+  margin-block: 0.75rem;
+}
+.reportPolicy {
+  overflow: auto;
+  max-height: 20rem;
 }
 
 .activityMeta {

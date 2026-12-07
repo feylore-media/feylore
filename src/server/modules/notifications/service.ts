@@ -101,7 +101,9 @@ export class NotificationService {
       eq(schema.notifications.hidden, false),
     ];
     if (options.cursor) {
-      conditions.push(lt(schema.notifications.createdAt, new Date(options.cursor)));
+      conditions.push(
+        lt(schema.notifications.createdAt, new Date(options.cursor)),
+      );
     }
     if (options.types && options.types.length > 0) {
       conditions.push(inArray(schema.notifications.type, options.types));
@@ -114,15 +116,19 @@ export class NotificationService {
         actorAvatarFileId: schema.users.avatarFileId,
       })
       .from(schema.notifications)
-      .leftJoin(schema.users, eq(schema.users.id, schema.notifications.actorUserId))
+      .leftJoin(
+        schema.users,
+        eq(schema.users.id, schema.notifications.actorUserId),
+      )
       .where(and(...conditions))
       .orderBy(desc(schema.notifications.createdAt))
       .limit(limit + 1);
 
-    const items = rows.slice(0, limit).map(
-      ({ row, actorDisplayName, actorAvatarFileId }) =>
+    const items = rows
+      .slice(0, limit)
+      .map(({ row, actorDisplayName, actorAvatarFileId }) =>
         this.toPublic(row, actorDisplayName, actorAvatarFileId),
-    );
+      );
     const hasMore = rows.length > limit;
     return {
       items,
@@ -301,10 +307,7 @@ export class NotificationService {
           .select({ id: schema.users.id })
           .from(schema.users)
           .where(
-            and(
-              inArray(schema.users.id, ids),
-              isNull(schema.users.disabledAt),
-            ),
+            and(inArray(schema.users.id, ids), isNull(schema.users.disabledAt)),
           );
         userIds = rows.map((r) => r.id);
       }
@@ -373,7 +376,9 @@ export class NotificationService {
       );
     const overrides = new Map(rows.map((r) => [r.userId, r.enabled]));
     const definition = NOTIFICATION_TYPE_CATALOG[type];
-    return userIds.filter((id) => overrides.get(id) ?? definition.defaultEnabled);
+    return userIds.filter(
+      (id) => overrides.get(id) ?? definition.defaultEnabled,
+    );
   }
 
   /**
@@ -448,23 +453,27 @@ export class NotificationService {
     }
 
     const id = generateId();
-    await this.db.insert(schema.notifications).values({
-      id,
-      recipientUserId,
-      type: draft.type,
-      title: draft.title,
-      body: draft.body ?? null,
-      href: draft.href ?? null,
-      actorUserId: draft.actorUserId ?? null,
-      subjectType: draft.subjectType ?? null,
-      subjectId: draft.subjectId ?? null,
-      payload: draft.payload ?? {},
-      dedupeKey: draft.dedupeKey ?? null,
-      aggregateKey: draft.aggregateKey ?? null,
-      aggregatedCount: 1,
-      hidden: draft.hidden ?? false,
-    });
-    return id;
+    const inserted = await this.db
+      .insert(schema.notifications)
+      .values({
+        id,
+        recipientUserId,
+        type: draft.type,
+        title: draft.title,
+        body: draft.body ?? null,
+        href: draft.href ?? null,
+        actorUserId: draft.actorUserId ?? null,
+        subjectType: draft.subjectType ?? null,
+        subjectId: draft.subjectId ?? null,
+        payload: draft.payload ?? {},
+        dedupeKey: draft.dedupeKey ?? null,
+        aggregateKey: draft.aggregateKey ?? null,
+        aggregatedCount: 1,
+        hidden: draft.hidden ?? false,
+      })
+      .onConflictDoNothing()
+      .returning({ id: schema.notifications.id });
+    return inserted[0]?.id ?? null;
   }
 
   private toPublic(

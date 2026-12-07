@@ -26,7 +26,8 @@ export class IngestionStateService {
         OR EXISTS(SELECT 1 FROM ingestion_artifacts a WHERE a.item_id=p.item_id AND a.artifact_key LIKE 'extract:%' AND a.lifecycle <> 'retired'))
         AND NOT EXISTS (SELECT 1 FROM job_runs j WHERE j.type='ingest.cleanup' AND j.operation_key='cleanup:'||p.item_id::text)
       ORDER BY p.created_at LIMIT 100 ON CONFLICT DO NOTHING`);
-    return this.db.$client.query(`INSERT INTO job_runs(id,type,task_key,operation_key,correlation_id,resource,priority,payload)
+    return this.db.$client
+      .query(`INSERT INTO job_runs(id,type,task_key,operation_key,correlation_id,resource,priority,payload)
       SELECT gen_random_uuid(),'ingest.cleanup',p.id::text,'cleanup:'||p.id::text,p.id,'library','bulk',jsonb_build_object('ingestItemId',p.id::text)
       FROM ingest_items p WHERE p.status='completed'
       AND EXISTS(SELECT 1 FROM ingest_items c WHERE c.parent_item_id=p.id)
@@ -112,6 +113,8 @@ export class IngestionStateService {
     const progress = await this.db.$client.query(
       `SELECT count(*)::int total,
       count(*) FILTER(WHERE execution_state='settled')::int settled,
+      count(*) FILTER(WHERE NOT (coalesce(policy_snapshot,'{}'::jsonb) ? 'convertedFrom' OR coalesce(policy_snapshot,'{}'::jsonb) ? 'enhancedFrom'))::int required_total,
+      count(*) FILTER(WHERE NOT (coalesce(policy_snapshot,'{}'::jsonb) ? 'convertedFrom' OR coalesce(policy_snapshot,'{}'::jsonb) ? 'enhancedFrom') AND (execution_state='settled' OR terminal_state IS NOT NULL OR status='completed'))::int required_settled,
       count(*) FILTER(WHERE publication_state='published')::int published,
       count(*) FILTER(WHERE terminal_state IS NOT NULL AND terminal_state<>'duplicate')::int attention
       FROM ingest_items WHERE batch_id=$1`,
@@ -124,7 +127,8 @@ export class IngestionStateService {
       nextCursor: items.rows.length > 100 ? items.rows[99].id : null,
       progress: counts,
       complete:
-        !!batch.rows[0]?.discovery_closed && counts.total === counts.settled,
+        !!batch.rows[0]?.discovery_closed &&
+        counts.required_total === counts.required_settled,
     };
   }
 

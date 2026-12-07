@@ -68,11 +68,6 @@ export interface IngestItemSummary {
 }
 
 export interface IngestItemDetail extends IngestItemSummary {
-  sourcePath: string;
-  sourceIdentity: string;
-  destinationRelativePath: string | null;
-  stageLog: IngestStageLogEntry[];
-  warnings: string[];
   retryCount: number;
 }
 

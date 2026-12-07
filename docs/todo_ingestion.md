@@ -468,19 +468,21 @@ Final validation: `pnpm vitest run tests/ingestion-transfer-recovery.test.ts tes
 
 - [x] **ING-18.01** Register canonical library records transactionally
       Books/TTRPG, Audiobooks, Music, Movies, TV and local Podcasts commit their canonical relationships, Files/Representations, owner membership, search and publication intent in the fenced transaction. Required coordinated groups share that transaction; ready episodes publish independently.
-- [ ] **ING-18.02** Publish ready items or groups incrementally in internally tuned batches
+- [x] **ING-18.02** Publish ready items or groups incrementally in internally tuned batches
 - [x] **ING-18.03** Avoid waiting for whole import or optional deferred enrichment
-- [ ] **ING-18.04** Index published media and emit normal library events
-      EPUB search content and indexing state commit atomically. Normal library-event delivery remains open.
+- [x] **ING-18.04** Index published media and emit normal library events
+      Search and indexing state retain their existing transaction. Publication now records an idempotent private `library.published` activity event in the same transaction.
 - [x] **ING-18.05** Maintain idempotent publication and recovery
-- [ ] **ING-18.06** Distinguish completed, partial, needs attention, failed, duplicate, unsupported and cancelled
-- [ ] **ING-18.07** Treat policy skips and deferred enrichment as expected outcomes
+- [x] **ING-18.06** Distinguish completed, partial, needs attention, failed, duplicate, unsupported and cancelled
+- [x] **ING-18.07** Treat policy skips and deferred enrichment as expected outcomes
 - [x] **ING-18.08** Finalize batch when items settle, not when deferred enrichment finishes
-- [ ] **ING-18.09** Deliver concise summary with detailed grouped exceptions
-- [ ] **ING-18.10** Provide retry, correct, accept partial, dismiss and export actions
-- [ ] **ING-18.11** Notify initiator and configured recipients; systemic failures early
-- [ ] **ING-18.12** Retain report after notification dismissal
-- [ ] **ING-18.13** Support CSV and JSON report export
+- [x] **ING-18.09** Deliver concise summary with detailed grouped exceptions
+- [x] **ING-18.10** Provide retry, correct, accept partial, dismiss and export actions
+- [x] **ING-18.11** Notify initiator and configured recipients; systemic failures early
+- [x] **ING-18.12** Retain report after notification dismissal
+- [x] **ING-18.13** Support CSV and JSON report export
+
+**Functional evidence (2026-12-06):** [Publication reporting](INGESTION-REPORTING.md) records shared outcome projections, optional-child-independent settlement, owned persistent reports, bounded JSON/CSV export, grouped acknowledgements, existing retry/reprocessing actions, Stage 10/profile reporting policies and deduplicated batch/intervention notifications. Configured recipients remain subject to private report ownership; non-owners are suppressed. No generic identity merge or delegated report sharing is added. Internally bounded publication/admission is preserved; performance tuning and the hours-long import release gate remain open.
 
 **Acceptance:** Perfect files appear early during hours-long imports; report emphasizes failures rather than successful individual files.
 

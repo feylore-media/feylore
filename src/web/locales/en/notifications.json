@@ -39,5 +39,7 @@
   "preferencesSaveError": "Could not save notification preferences.",
   "loadError": "Could not load notification preferences.",
   "accountMenu": "Account menu",
-  "accountMenuUnread": "Account menu, {{count}} unread notifications"
+  "accountMenuUnread": "Account menu, {{count}} unread notifications",
+  "typeIngestionReport": "Import report",
+  "typeIngestionReportName": "Import summaries and exceptions"
 }

@@ -1,4 +1,5 @@
 import { AdminDestinationPreview } from "./AdminDestinationPreview";
+import { AdminReportingPolicyFields } from "./AdminReportingPolicyFields";
 import { AdminStoragePolicyFields } from "./AdminStoragePolicyFields";
 import { useEffect, useState } from "react";
 import { Link } from "react-router";
@@ -13,6 +14,7 @@ import styles from "./admin-configuration.module.css";
 import { AdminCtcSettings } from "./AdminCtcSettings";
 
 type EditableStage =
+  | "publication"
   | "discovery"
   | "extraction"
   | "identification"
@@ -42,6 +44,7 @@ export function AdminStageDefaults({
       "identification",
       "organization",
       "storage",
+      "publication",
     ].includes(stage) ||
     (stage === "enhancement" && moduleId === "books");
   useEffect(() => {
@@ -65,6 +68,8 @@ export function AdminStageDefaults({
   }
   function stagePatch(policy: ModuleProcessingPolicy) {
     switch (stage as EditableStage) {
+      case "publication":
+        return { reporting: policy.reporting };
       case "enhancement":
         return { readAlong: policy.readAlong };
       case "discovery":
@@ -117,6 +122,13 @@ export function AdminStageDefaults({
         them.
       </p>
       <div className={styles.grid}>
+        {stage === "publication" && (
+          <AdminReportingPolicyFields
+            value={draft.reporting}
+            disabled={!canWrite}
+            onChange={(reporting) => update({ reporting })}
+          />
+        )}
         {stage === "enhancement" && (
           <AdminCtcSettings
             value={draft.readAlong?.ctc}

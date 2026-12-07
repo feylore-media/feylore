@@ -12,5 +12,6 @@
   "type_book.reading_finished": "Finished reading {{title}}",
   "type_download.requested": "Requested a download",
   "type_download.removed": "Removed a download",
-  "type_default": "{{type}}"
+  "type_default": "{{type}}",
+  "type_library.published": "Published an item to your library"
 }

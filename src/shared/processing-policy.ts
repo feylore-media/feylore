@@ -1,5 +1,9 @@
 import { z } from "zod";
 import {
+  publicationReportingPolicy,
+  type PublicationReportingPolicy,
+} from "./ingestion-reporting.js";
+import {
   ingestionStoragePolicySchema,
   type IngestionStoragePolicy,
 } from "./storage-policy.js";
@@ -40,6 +44,7 @@ export type DestinationResolutionStatus =
   (typeof DESTINATION_RESOLUTION_STATUSES)[number];
 
 export interface ModuleProcessingPolicy {
+  reporting?: PublicationReportingPolicy;
   storage?: IngestionStoragePolicy;
   automaticGrouping?: boolean;
   metadataProcessingEnabled: boolean;
@@ -292,6 +297,7 @@ const readAlongSchema = z.object({
 });
 
 export const moduleProcessingPolicySchema = z.object({
+  reporting: publicationReportingPolicy.optional(),
   storage: ingestionStoragePolicySchema.optional(),
   automaticGrouping: z.boolean().optional(),
   sourceRetirement: z.enum(["preserve", "delete-after-publication"]).optional(),

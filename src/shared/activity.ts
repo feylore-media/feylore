@@ -1,4 +1,5 @@
 export const ACTIVITY_TYPES = {
+  LIBRARY_PUBLISHED: "library.published",
   BOOK_FAVORITED: "book.favorited",
   BOOK_UNFAVORITED: "book.unfavorited",
   BOOK_RATED: "book.rated",

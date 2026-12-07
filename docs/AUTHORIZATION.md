@@ -152,3 +152,8 @@ Cookie sessions require Origin/Referer validation on POST/PATCH/DELETE/PUT. Same
 - **Audit events:** admin/security; separate retention policy.
 
 Never use one for the other.
+
+
+### Ingestion reports and exceptions
+
+Ingestion report/list/export endpoints require `ingest.read` and submitting-user/batch ownership. Retry and acknowledgement require `ingest.retry` and ownership; existing reprocessing also requires `ingest.write`, with system settings write authority for policy overrides. Destination discovery requires system settings read and owned intake. Group operations keep their existing owner checks. Canonical references require the corresponding user holding. Notification sources reload current permissions, suppress inaccessible holdings and never treat configured recipient IDs as a grant of private report access. See [reporting evidence](INGESTION-REPORTING.md).

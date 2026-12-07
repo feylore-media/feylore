@@ -1,4 +1,6 @@
 import { ProcessingDestinationResolver } from "../processing/destination-resolver.js";
+import { deliverIngestionReports } from "../notifications/sources/ingestion-report.js";
+import type { NotificationService } from "../notifications/service.js";
 import { eq, isNull } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/node-postgres";
 import path from "node:path";
@@ -65,6 +67,7 @@ export class IngestService {
     private readonly processingPolicyResolver: ProcessingPolicyResolver,
     readonly capabilities: CapabilityRegistry,
     private readonly metadata: MetadataService,
+    private readonly notifications?: NotificationService,
   ) {
     this.items = new IngestItemService(db);
   }
@@ -1311,6 +1314,11 @@ export class IngestService {
           recoverIncompleteIngestItems(this.items, (id) =>
             this.enqueueProcess(id),
           ),
+        )
+        .then(() =>
+          this.notifications
+            ? deliverIngestionReports(this.db, this.notifications)
+            : undefined,
         )
         .finally(() => {
           this.reconciliation = undefined;

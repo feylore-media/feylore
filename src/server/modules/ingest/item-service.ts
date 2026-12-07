@@ -2,6 +2,7 @@ import { and, desc, eq, isNull, lt, sql } from "drizzle-orm";
 import type { Database } from "../../db/client.js";
 import * as schema from "../../db/schema.js";
 import { generateId } from "../../security/crypto.js";
+import { reportReason } from "./reporting.js";
 import type {
   IngestFileLifecycle,
   IngestPipelineStatus,
@@ -11,9 +12,7 @@ import type {
 import type { IngestStageLogEntry } from "../../db/schema.js";
 
 export class IngestItemService {
-  constructor(
-    private readonly db: Database,
-  ) {}
+  constructor(private readonly db: Database) {}
 
   async getById(id: string) {
     return this.db.query.ingestItems.findFirst({
@@ -22,6 +21,7 @@ export class IngestItemService {
   }
 
   async list(params: {
+    userId?: string;
     status?: IngestPipelineStatus;
     terminalState?: IngestTerminalState;
     processing?: boolean;
@@ -30,6 +30,8 @@ export class IngestItemService {
   }) {
     const limit = params.limit ?? 50;
     const conditions = [];
+    if (params.userId)
+      conditions.push(eq(schema.ingestItems.submittedByUserId, params.userId));
 
     if (params.status) {
       conditions.push(eq(schema.ingestItems.status, params.status));
@@ -41,16 +43,15 @@ export class IngestItemService {
     }
     if (params.processing === true) {
       conditions.push(isNull(schema.ingestItems.terminalState));
-      conditions.push(
-        sql`${schema.ingestItems.status} != 'completed'`,
-      );
+      conditions.push(sql`${schema.ingestItems.status} != 'completed'`);
     }
     if (params.cursor) {
-      conditions.push(lt(schema.ingestItems.createdAt, new Date(params.cursor)));
+      conditions.push(
+        lt(schema.ingestItems.createdAt, new Date(params.cursor)),
+      );
     }
 
-    const where =
-      conditions.length > 0 ? and(...conditions) : undefined;
+    const where = conditions.length > 0 ? and(...conditions) : undefined;
 
     const rows = await this.db
       .select()
@@ -201,7 +202,11 @@ export class IngestItemService {
 
   async claim(id: string, workerId: string): Promise<boolean> {
     const existing = await this.getById(id);
-    if (!existing || existing.terminalState || existing.status === "completed") {
+    if (
+      !existing ||
+      existing.terminalState ||
+      existing.status === "completed"
+    ) {
       return false;
     }
     const stageLog = appendStageLog(existing.stageLog ?? [], {
@@ -220,8 +225,14 @@ export class IngestItemService {
         updatedAt: new Date(),
         stageLog,
       })
-      .where(and(eq(schema.ingestItems.id, id), isNull(schema.ingestItems.terminalState),
-        eq(schema.ingestItems.status, "queued"), isNull(schema.ingestItems.claimedAt)))
+      .where(
+        and(
+          eq(schema.ingestItems.id, id),
+          isNull(schema.ingestItems.terminalState),
+          eq(schema.ingestItems.status, "queued"),
+          isNull(schema.ingestItems.claimedAt),
+        ),
+      )
       .returning({ id: schema.ingestItems.id });
 
     return result.length > 0;
@@ -311,7 +322,9 @@ export class IngestItemService {
     if (!existing) return null;
     if (
       !existing.terminalState ||
-      !["failed", "needs_attention", "unsupported"].includes(existing.terminalState)
+      !["failed", "needs_attention", "unsupported"].includes(
+        existing.terminalState,
+      )
     ) {
       return null;
     }
@@ -346,14 +359,20 @@ export class IngestItemService {
   }
 
   async findMissingDispatches() {
-    return this.db.select({ id: schema.ingestItems.id }).from(schema.ingestItems)
-      .where(and(eq(schema.ingestItems.status, "queued"), isNull(schema.ingestItems.terminalState),
-        isNull(schema.ingestItems.policySnapshot),
-        sql`NOT EXISTS (SELECT 1 FROM job_runs WHERE type = 'ingest.process'
-          AND operation_key = ${schema.ingestItems.dispatchKey}::text)`))
+    return this.db
+      .select({ id: schema.ingestItems.id })
+      .from(schema.ingestItems)
+      .where(
+        and(
+          eq(schema.ingestItems.status, "queued"),
+          isNull(schema.ingestItems.terminalState),
+          isNull(schema.ingestItems.policySnapshot),
+          sql`NOT EXISTS (SELECT 1 FROM job_runs WHERE type = 'ingest.process'
+          AND operation_key = ${schema.ingestItems.dispatchKey}::text)`,
+        ),
+      )
       .limit(100);
   }
-
 }
 
 function appendStageLog(
@@ -363,7 +382,9 @@ function appendStageLog(
   return [...existing, entry];
 }
 
-export function toIngestItemSummary(row: typeof schema.ingestItems.$inferSelect) {
+export function toIngestItemSummary(
+  row: typeof schema.ingestItems.$inferSelect,
+) {
   return {
     id: row.id,
     status: row.status as IngestPipelineStatus,
@@ -375,7 +396,7 @@ export function toIngestItemSummary(row: typeof schema.ingestItems.$inferSelect)
     detectedDomain: row.detectedDomain,
     targetLibraryId: row.targetLibraryId,
     progress: row.progress,
-    error: row.error,
+    error: reportReason(row.error),
     workType: row.workType,
     workId: row.workId,
     duplicateOfWorkType: row.duplicateOfWorkType,
@@ -386,14 +407,11 @@ export function toIngestItemSummary(row: typeof schema.ingestItems.$inferSelect)
   };
 }
 
-export function toIngestItemDetail(row: typeof schema.ingestItems.$inferSelect) {
+export function toIngestItemDetail(
+  row: typeof schema.ingestItems.$inferSelect,
+) {
   return {
     ...toIngestItemSummary(row),
-    sourcePath: row.sourcePath,
-    sourceIdentity: row.sourceIdentity,
-    destinationRelativePath: row.destinationRelativePath,
-    stageLog: (row.stageLog ?? []) as IngestStageLogEntry[],
-    warnings: (row.warnings ?? []) as string[],
     retryCount: row.retryCount,
   };
 }

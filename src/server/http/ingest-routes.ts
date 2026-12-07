@@ -1,4 +1,6 @@
 import type { FastifyInstance } from "fastify";
+import { registerIngestionReportRoutes } from "./ingestion-report-routes.js";
+import { IngestionReportingService } from "../modules/ingest/reporting.js";
 import { z } from "zod";
 import type { AppContext } from "../context.js";
 import { requireAuth } from "./auth-hooks.js";
@@ -29,6 +31,7 @@ export async function registerIngestRoutes(
   app: FastifyInstance,
   ctx: AppContext,
 ) {
+  registerIngestionReportRoutes(app, ctx);
   app.post("/api/v1/ingest/items/:id/reprocess", async (request, reply) => {
     const user = requireAuth(request);
     ctx.authz.require(user, PERMISSIONS.INGEST_RETRY);
@@ -211,6 +214,7 @@ export async function registerIngestRoutes(
     const user = requireAuth(request);
     ctx.authz.require(user, PERMISSIONS.INGEST_READ);
     const { id } = z.object({ id: z.string().uuid() }).parse(request.params);
+    await new IngestionReportingService(ctx.db).requireBatch(id, user.id);
     const { cursor } = z
       .object({ cursor: z.string().uuid().optional() })
       .parse(request.query);
@@ -218,29 +222,17 @@ export async function registerIngestRoutes(
       id,
       cursor ?? null,
     );
-    if (
-      !data.batch ||
-      (data.batch.owner_id !== user.id &&
-        !ctx.authz.can(user, PERMISSIONS.SYSTEM_SETTINGS_WRITE))
-    )
-      throw new NotFoundError("Batch not found");
     return { data };
   });
   app.post("/api/v1/ingest/batches/:id/control", async (request) => {
     const user = requireAuth(request);
     ctx.authz.require(user, PERMISSIONS.INGEST_RETRY);
     const { id } = z.object({ id: z.string().uuid() }).parse(request.params);
+    await new IngestionReportingService(ctx.db).requireBatch(id, user.id);
     const { state } = z
       .object({ state: z.enum(["active", "paused", "cancelled"]) })
       .parse(request.body);
-    const service = new IngestionStateService(ctx.db),
-      batch = await service.readBatch(id);
-    if (
-      !batch.batch ||
-      (batch.batch.owner_id !== user.id &&
-        !ctx.authz.can(user, PERMISSIONS.SYSTEM_SETTINGS_WRITE))
-    )
-      throw new NotFoundError("Batch not found");
+    const service = new IngestionStateService(ctx.db);
     await service.controlBatch(id, state);
     return { data: await service.readBatch(id) };
   });
@@ -265,6 +257,7 @@ export async function registerIngestRoutes(
     ctx.authz.require(user, PERMISSIONS.INGEST_READ);
     const query = ingestItemListQuerySchema.parse(request.query);
     const result = await ctx.ingest.items.list({
+      userId: user.id,
       status: query.status,
       terminalState: query.terminalState,
       processing: query.processing,
@@ -281,6 +274,7 @@ export async function registerIngestRoutes(
     const user = requireAuth(request);
     ctx.authz.require(user, PERMISSIONS.INGEST_READ);
     const { id } = z.object({ id: z.string().uuid() }).parse(request.params);
+    await new IngestionReportingService(ctx.db).requireItem(id, user.id);
     const item = await ctx.ingest.items.getById(id);
     if (!item) throw new NotFoundError("Ingest item not found");
     return { data: toIngestItemDetail(item) };
@@ -290,6 +284,7 @@ export async function registerIngestRoutes(
     const user = requireAuth(request);
     ctx.authz.require(user, PERMISSIONS.INGEST_RETRY);
     const { id } = z.object({ id: z.string().uuid() }).parse(request.params);
+    await new IngestionReportingService(ctx.db).requireItem(id, user.id);
     const item = await ctx.ingest.items.retry(id);
     if (!item) throw new NotFoundError("Ingest item cannot be retried");
     await ctx.ingest.enqueueProcess(item.id);

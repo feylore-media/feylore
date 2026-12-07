@@ -1,4 +1,5 @@
 import { IngestReprocessActions } from "../../components/ingest/IngestReprocessActions";
+import { IngestionReports } from "../../components/ingest/IngestionReports";
 import { useCallback, useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Link } from "react-router";
@@ -54,6 +55,7 @@ export function IngestActivityPage() {
     <div>
       <h1>{t("activityTitle")}</h1>
       <p className={styles.hint}>{t("activityDescription")}</p>
+      <IngestionReports />
 
       <div className={styles.tabs} role="tablist">
         {tabs.map((key) => (

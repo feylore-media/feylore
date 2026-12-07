@@ -664,6 +664,7 @@ export const ingestionBatches = pgTable(
     id: uuid("id").primaryKey(),
     ownerId: uuid("owner_id").references(() => users.id),
     discoveryClosed: boolean("discovery_closed").notNull().default(false),
+    reportCheckedAt: timestamp("report_checked_at", { withTimezone: true }),
     controlState: text("control_state").notNull().default("active"),
     createdAt: timestamp("created_at", { withTimezone: true })
       .notNull()
@@ -5021,6 +5022,29 @@ export const ingestionGroupMembers = pgTable(
     ),
   ],
 );
+export const ingestionExceptionAcknowledgements = pgTable(
+  "ingestion_exception_acknowledgements",
+  {
+    itemId: uuid("item_id")
+      .primaryKey()
+      .references(() => ingestItems.id, { onDelete: "cascade" }),
+    revision: text("revision").notNull(),
+    action: text("action").notNull(),
+    userId: uuid("user_id")
+      .notNull()
+      .references(() => users.id),
+    acknowledgedAt: timestamp("acknowledged_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+  },
+  (t) => [
+    check(
+      "ingestion_exception_acknowledgements_action_check",
+      sql`${t.action} IN ('dismiss','accept_partial')`,
+    ),
+  ],
+);
+
 export const ingestionStageAttempts = pgTable(
   "ingestion_stage_attempts",
   {

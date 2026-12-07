@@ -940,7 +940,7 @@ export class IngestPipelineService {
                 ? "transport_delegated"
                 : duplicateSkip
                   ? "verified_duplicate"
-                  : "policy_disabled"
+                  : String(result.reason ?? "policy_disabled")
             : undefined,
         );
         values[stage] = result;
@@ -1773,14 +1773,14 @@ export class IngestPipelineService {
           (item.policySnapshot!.processing as { conversion: unknown })
             .conversion,
         );
+        if (!conversion.enabled || item.policySnapshot?.convertedFrom)
+          return { outcome: "skipped", reason: "policy_disabled" };
         if (
-          !conversion.enabled ||
-          item.policySnapshot?.convertedFrom ||
           !["epub", "mobi", "azw", "azw3", "fb2"].includes(
             String(values.validation?.format),
           )
         )
-          return { outcome: "skipped", reason: "policy_disabled" };
+          return { outcome: "skipped", reason: "format_not_applicable" };
         if (
           item.policySnapshot?.storageMode === "reference" &&
           !conversion.allowExternalDerivatives
@@ -1812,8 +1812,30 @@ export class IngestPipelineService {
           observed,
         );
       }
-      case "enhancement":
-        return { reason: "policy_disabled" };
+      case "enhancement": {
+        if (!item.policySnapshot?.enhancement)
+          return { reason: "policy_disabled" };
+        if (values.validation?.format !== "epub")
+          return { reason: "format_not_applicable" };
+        const settings = (
+          item.policySnapshot.processing as {
+            readAlong?: { ctc?: { mode?: string } };
+          }
+        )?.readAlong?.ctc;
+        const available = this.capabilities
+          .list()
+          .filter((c) => c.available)
+          .map((c) => c.id);
+        const canDefer =
+          available.includes("feylore.storyteller.ctc") &&
+          available.includes("feylore.storyteller.emit-" + settings?.mode);
+        return {
+          outcome: canDefer ? "skipped" : "fallback",
+          reason: canDefer
+            ? "deferred_until_publication"
+            : "capability_unavailable",
+        };
+      }
       case "organization": {
         if (values.identification?.decision === "exact")
           return { ...values.identification };
@@ -2843,6 +2865,14 @@ export class IngestPipelineService {
     client: Pick<pg.Pool, "query"> | pg.PoolClient,
     id: string,
   ) {
+    await client.query(
+      `INSERT INTO activity_events(id,actor_user_id,type,subject_type,subject_id,visibility,payload)
+      SELECT i.id,i.submitted_by_user_id,'library.published',i.work_type,i.work_id,'private',
+        jsonb_build_object('batchId',i.batch_id,'ingestItemId',i.id,'libraryId',i.target_library_id)
+      FROM ingest_items i WHERE i.id=$1 AND i.publication_state='published' AND i.submitted_by_user_id IS NOT NULL
+        AND i.terminal_state IS DISTINCT FROM 'duplicate' ON CONFLICT(id) DO NOTHING`,
+      [id],
+    );
     await this.alignment.queueConfirmed(client, id);
     await new IngestionConversionService(
       this.db,

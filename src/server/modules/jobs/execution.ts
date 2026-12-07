@@ -434,10 +434,10 @@ export class JobExecution {
           : "failed";
     if (!retry && outcome !== "success") {
       await client.query(
-        `UPDATE ingest_items i SET status='completed',execution_state='settled',terminal_state=coalesce(i.terminal_state,'needs_attention'),
+        `UPDATE ingest_items i SET status='completed',execution_state='settled',terminal_state=coalesce(i.terminal_state,CASE WHEN $3='permanent' THEN 'failed'::ingest_terminal_state ELSE 'needs_attention'::ingest_terminal_state END),
         error=coalesce(i.error,$2),updated_at=now(),completed_at=now() FROM job_runs j WHERE j.id=$1 AND j.type IN ('ingest.process','ingest.convert')
         AND j.operation_key=i.dispatch_key::text AND i.status <> 'completed'`,
-        [id, reason],
+        [id, reason, outcome],
       );
     }
     await client.query(

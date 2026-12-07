@@ -591,6 +591,7 @@ export function createContext(config: AppConfig, db: Database): AppContext {
     processingPolicyResolver,
     ingestionCapabilities,
     metadata,
+    notifications,
   );
 
   const ratingsConfig = new RatingConfigService(db);
