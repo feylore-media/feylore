@@ -3,18 +3,32 @@ import { PERMISSIONS, type Permission } from "../../../shared/permissions.js";
 import { JOB_TYPES } from "./types.js";
 import { reprocessingTaskSchema } from "../../../shared/ingestion-reprocessing.js";
 import { ctcPolicySchema } from "../../../shared/storyteller-ctc.js";
+import {
+  TASK_TRIGGERS,
+  type TaskPriority,
+} from "../../../shared/task-platform.js";
 
 export type Outcome =
   "success" | "transient" | "permanent" | "blocked" | "cancelled";
 export type TaskDefinition = {
   key: string;
+  owner?: string;
+  capability?: string;
+  modules?: string[];
+  triggers?: Array<(typeof TASK_TRIGGERS)[number]>;
+  configuration?: z.ZodType<Record<string, unknown>>;
+  available?: boolean;
+  unavailableReason?: string;
+  dependencies?: string[];
+  unattended?: boolean;
+  overlapScope?: "allow" | "input" | "instance";
   version: 1;
   queue: string;
   manualPermission?: Permission;
   input: z.ZodType<Record<string, unknown>>;
   resource: string;
   concurrency: number;
-  priority: "interactive" | "bulk";
+  priority: TaskPriority;
   cancellation: "cooperative" | "queued";
   // Only repeat handlers whose side effects can safely be replayed.
   maxAttempts: number;
@@ -33,7 +47,8 @@ export class TaskRegistry {
       !Number.isSafeInteger(definition.maxAttempts) ||
       definition.maxAttempts < 1 ||
       !definition.resource ||
-      this.definitions.has(definition.key)
+      this.definitions.has(definition.key) ||
+      this.definitions.size >= 512
     )
       throw new Error("Invalid task definition");
     for (const other of this.definitions.values()) {
@@ -44,7 +59,25 @@ export class TaskRegistry {
       )
         throw new Error("Conflicting queue or resource definition");
     }
-    this.definitions.set(definition.key, Object.freeze({ ...definition }));
+    if (
+      definition.triggers?.some((t) => !TASK_TRIGGERS.includes(t)) ||
+      definition.dependencies?.includes(definition.key)
+    )
+      throw new Error("Invalid task eligibility");
+    this.definitions.set(
+      definition.key,
+      Object.freeze({
+        owner: "platform",
+        triggers: [
+          "event" as const,
+          ...(definition.manualPermission ? ["manual" as const] : []),
+        ],
+        configuration: z.object({}).strict(),
+        available: true,
+        overlapScope: definition.unattended ? "input" : "allow",
+        ...definition,
+      }),
+    );
   }
 
   get(key: string) {
@@ -161,6 +194,34 @@ export function builtInTasks() {
     ] as string[];
     registry.register({
       key,
+      owner: key.startsWith("metadata.")
+        ? "metadata"
+        : key.startsWith("ingest.")
+          ? "ingestion"
+          : key.split(".")[0],
+      capability:
+        key === JOB_TYPES.INGEST_ALIGN ? "feylore.storyteller.ctc" : undefined,
+      modules: key.startsWith("podcast.")
+        ? ["audiobooks"]
+        : key === JOB_TYPES.PERSON_METADATA_FETCH
+          ? ["people"]
+          : undefined,
+      triggers:
+        key === JOB_TYPES.METADATA_ENRICHMENT_CYCLE
+          ? ["adaptive"]
+          : [
+              "event",
+              ...(key === JOB_TYPES.METADATA_CACHE_CLEANUP ||
+              key === JOB_TYPES.STATS_BACKFILL ||
+              key === JOB_TYPES.SEARCH_INDEX
+                ? ["manual" as const, "cron" as const, "interval" as const]
+                : ["manual" as const]),
+            ],
+      unattended: [
+        JOB_TYPES.METADATA_CACHE_CLEANUP,
+        JOB_TYPES.SEARCH_INDEX,
+        JOB_TYPES.STATS_BACKFILL,
+      ].includes(key as typeof JOB_TYPES.METADATA_CACHE_CLEANUP),
       version: 1,
       queue: key,
       input: z.object({ userId: id.optional(), ...shape }),
@@ -194,7 +255,12 @@ export function builtInTasks() {
         key.startsWith("metadata.enrichment.") || bulk.includes(key)
           ? "bulk"
           : "interactive",
-      cancellation: "cooperative",
+      cancellation: [
+        JOB_TYPES.NOTIFICATION_EMAIL,
+        JOB_TYPES.STATS_BACKFILL,
+      ].includes(key as typeof JOB_TYPES.NOTIFICATION_EMAIL)
+        ? "queued"
+        : "cooperative",
       maxAttempts:
         key === JOB_TYPES.INGEST_ALIGN ||
         key === JOB_TYPES.SEARCH_INDEX ||

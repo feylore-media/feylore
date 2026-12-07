@@ -1101,6 +1101,20 @@ export const jobRuns = pgTable(
     id: uuid("id").primaryKey(),
     bossJobId: text("boss_job_id"),
     definitionVersion: integer("definition_version").notNull().default(1),
+    parentRunId: uuid("parent_run_id").references(():AnyPgColumn=>jobRuns.id,{onDelete:"set null"}),
+    actorUserId: uuid("actor_user_id").references(()=>users.id,{onDelete:"set null"}),
+    configurationSnapshot: jsonb("configuration_snapshot")
+      .$type<Record<string, unknown>>()
+      .notNull()
+      .default({}),
+    definitionSnapshot: jsonb("definition_snapshot")
+      .$type<Record<string, unknown>>()
+      .notNull()
+      .default({}),
+    triggerKind: text("trigger_kind").notNull().default("event"),
+    controlState: text("control_state").notNull().default("active"),
+    blockedReason: text("blocked_reason"),
+    processorId: text("processor_id"),
     operationKey: text("operation_key"),
     singletonKey: text("singleton_key"),
     correlationId: uuid("correlation_id").notNull().defaultRandom(),
@@ -1153,6 +1167,16 @@ export const jobRuns = pgTable(
       ),
   ],
 );
+
+export const taskSchedules=pgTable('task_schedules',{
+ id:uuid('id').primaryKey(),name:text('name').notNull(),task:text('task').notNull(),definitionVersion:integer('definition_version').notNull(),triggerKind:text('trigger_kind').notNull(),cron:text('cron'),intervalMinutes:integer('interval_minutes'),timezone:text('timezone').notNull(),enabled:boolean('enabled').notNull(),missed:text('missed').notNull(),payload:jsonb('payload').$type<Record<string,unknown>>().notNull(),configuration:jsonb('configuration').$type<Record<string,unknown>>().notNull(),actorUserId:uuid('actor_user_id').references(()=>users.id),revision:integer('revision').notNull().default(0),nextRun:timestamp('next_run',{withTimezone:true}).notNull(),lastRun:timestamp('last_run',{withTimezone:true}),reason:text('reason'),presetKey:text('preset_key').unique(),createdAt:timestamp('created_at',{withTimezone:true}).notNull().defaultNow(),updatedAt:timestamp('updated_at',{withTimezone:true}).notNull().defaultNow()
+});
+export const taskScheduleOccurrences=pgTable('task_schedule_occurrences',{
+ scheduleId:uuid('schedule_id').notNull().references(()=>taskSchedules.id,{onDelete:'cascade'}),scheduledAt:timestamp('scheduled_at',{withTimezone:true}).notNull(),runId:uuid('run_id').references(()=>jobRuns.id,{onDelete:'set null'}),reason:text('reason').notNull(),createdAt:timestamp('created_at',{withTimezone:true}).notNull().defaultNow()
+},t=>[primaryKey({columns:[t.scheduleId,t.scheduledAt]})]);
+export const taskWorkers=pgTable('task_workers',{
+ id:uuid('id').primaryKey(),heartbeatAt:timestamp('heartbeat_at',{withTimezone:true}).notNull(),handlers:jsonb('handlers').$type<string[]>().notNull(),draining:boolean('draining').notNull().default(false)
+});
 
 export const jobExecutionAttempts = pgTable(
   "job_execution_attempts",

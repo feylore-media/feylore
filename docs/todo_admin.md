@@ -82,7 +82,7 @@ Automatic grouping is now a backend processing-policy capability using existing 
 - [ ] **ADMIN-03.05** Retain field source ordering and matching preferences
 - [ ] **ADMIN-03.06** Retain language, genre hierarchy, aliases, tags and custom fields
 - [ ] **ADMIN-03.07** Retain Ratings, Users, Roles and Audit log
-- [ ] **ADMIN-03.08** Map Jobs to Operations pages without losing supported controls
+- [x] **ADMIN-03.08** Map Jobs to Operations pages without losing supported controls
 - [ ] **ADMIN-03.09** Implement and test versioned idempotent configuration migrations where needed
 - [ ] **ADMIN-03.10** Verify existing secrets, theme preferences and naming patterns remain intact
 
@@ -241,20 +241,24 @@ Stage 07 now exposes Storyteller CTC policies through existing module defaults a
 
 **Acceptance:** Provider outages and dataset updates are observable and safe.
 
+## Shared task administration - 2026-12-07
+
+[Implementation and validation](TASK-SCHEDULING-IMPLEMENTATION.md) replace Schedules, History and Logs placeholders. Checked controls apply to supported handlers; stage details use ingestion reports. ADMIN-13.02/08/09 retain broader monitoring, exception grouping and virtualization; pagination/polling are implemented. ADMIN-14.06 remains open for severity/time/component log search: shipped diagnostics expose durable execution attempts, not process log files. Unsupported maintenance categories are explicit in the weekly preview.
+
 ## ADMIN-13 — Operations and execution history
 
-- [ ] **ADMIN-13.01** Build Tasks & jobs active, queued and blocked views
+- [x] **ADMIN-13.01** Build Tasks & jobs active, queued and blocked views
 - [ ] **ADMIN-13.02** Show batch progress, throughput, queue age/depth and worker health
-- [ ] **ADMIN-13.03** Show resource limits, contention and blocked reasons
-- [ ] **ADMIN-13.04** Expose supported start/pause/resume/stop/restart/cancel/retry controls
-- [ ] **ADMIN-13.05** Explain safe boundaries and completed-work preservation
-- [ ] **ADMIN-13.06** Wait for backend acknowledgement before reporting success
-- [ ] **ADMIN-13.07** Build execution history with task/job/attempt/stage drilldown
+- [x] **ADMIN-13.03** Show resource limits, contention and blocked reasons
+- [x] **ADMIN-13.04** Expose supported start/pause/resume/stop/restart/cancel/retry controls
+- [x] **ADMIN-13.05** Explain safe boundaries and completed-work preservation
+- [x] **ADMIN-13.06** Wait for backend acknowledgement before reporting success
+- [x] **ADMIN-13.07** Build execution history with task/job/attempt/stage drilldown
 - [ ] **ADMIN-13.08** Group exceptions and expose eligible bulk retry/review
 - [ ] **ADMIN-13.09** Support server pagination, bounded polling and virtualization
-- [ ] **ADMIN-13.10** Preserve filters and links to domain records
-- [ ] **ADMIN-13.11** Provide redacted diagnostic exports
-- [ ] **ADMIN-13.12** Avoid second job controller in Ingestion
+- [x] **ADMIN-13.10** Preserve filters and links to domain records
+- [x] **ADMIN-13.11** Provide redacted diagnostic exports
+- [x] **ADMIN-13.12** Avoid second job controller in Ingestion
 
 **Acceptance:** Large imports can be monitored and controlled without losing completed work.
 
@@ -262,16 +266,16 @@ Stage 07 now exposes Storyteller CTC policies through existing module defaults a
 
 ## ADMIN-14 — Schedules and logs
 
-- [ ] **ADMIN-14.01** Build registered schedule list and weekly calendar
-- [ ] **ADMIN-14.02** Expose cron/simple editor, timezone and next/last run
-- [ ] **ADMIN-14.03** Expose overlap, missed-run policy, enablement and run now
-- [ ] **ADMIN-14.04** Support maintenance presets and preview changes
-- [ ] **ADMIN-14.05** Display adaptive enrichment separately with no interval editor
+- [x] **ADMIN-14.01** Build registered schedule list and weekly calendar
+- [x] **ADMIN-14.02** Expose cron/simple editor, timezone and next/last run
+- [x] **ADMIN-14.03** Expose overlap, missed-run policy, enablement and run now
+- [x] **ADMIN-14.04** Support maintenance presets and preview changes
+- [x] **ADMIN-14.05** Display adaptive enrichment separately with no interval editor
 - [ ] **ADMIN-14.06** Build searchable structured logs with severity/time/component filters
-- [ ] **ADMIN-14.07** Correlate batch, item, stage, task, job and worker identifiers
-- [ ] **ADMIN-14.08** Provide bounded pagination, retention controls and redacted export
-- [ ] **ADMIN-14.09** Keep operational logs separate from durable history and audit log
-- [ ] **ADMIN-14.10** Verify schedule and log authorization
+- [x] **ADMIN-14.07** Correlate batch, item, stage, task, job and worker identifiers
+- [x] **ADMIN-14.08** Provide bounded pagination, retention controls and redacted export
+- [x] **ADMIN-14.09** Keep operational logs separate from durable history and audit log
+- [x] **ADMIN-14.10** Verify schedule and log authorization
 
 **Acceptance:** Recurring work and operational diagnostics are manageable and distinct from audit.
 

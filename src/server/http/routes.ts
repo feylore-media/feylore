@@ -173,6 +173,8 @@ import { buildPersonMetadataEditor } from "../modules/people/person-metadata-edi
 import { adoptPersonPhoto } from "../modules/people/person-photo.js";
 import { registerIngestRoutes } from "./ingest-routes.js";
 import { registerProcessingRoutes } from "./processing-routes.js";
+import { registerTaskPlatformRoutes } from "./task-platform-routes.js";
+import { safeReason } from "../modules/jobs/operations.js";
 import { registerFormattingRoutes } from "./formatting-routes.js";
 import { registerTvRoutes } from "./tv-routes.js";
 import { registerClubsRoutes } from "./clubs-routes.js";
@@ -3141,8 +3143,8 @@ export async function registerRoutes(app: FastifyInstance, ctx: AppContext) {
       priority: job.priority,
       cancelRequestedAt: job.cancelRequestedAt,
       progress: job.progress,
-      error: job.error,
-      logExcerpt: job.logExcerpt,
+      error: safeReason(job.error),
+      logExcerpt: null,
       createdAt: job.createdAt,
       completedAt: job.completedAt,
       updatedAt: job.updatedAt,
@@ -3197,6 +3199,7 @@ export async function registerRoutes(app: FastifyInstance, ctx: AppContext) {
   app.post("/api/v1/jobs", async (request, reply) => {
     const user = requireAuth(request);
     ctx.authz.require(user, PERMISSIONS.JOBS_ENQUEUE);
+    ctx.authz.require(user, PERMISSIONS.SYSTEM_SETTINGS_WRITE);
     const body = z
       .object({
         type: z.string(),
@@ -3207,7 +3210,10 @@ export async function registerRoutes(app: FastifyInstance, ctx: AppContext) {
     if (!definition?.manualPermission)
       throw new ValidationError("Task is unavailable for manual dispatch");
     ctx.authz.require(user, definition.manualPermission);
-    const id = await ctx.jobs.enqueue(body.type, body.payload ?? {});
+    const id = await ctx.jobs.enqueue(body.type, body.payload ?? {}, {
+      trigger: "manual",
+      actorUserId: user.id,
+    });
     reply.status(202);
     return { data: { id } };
   });
@@ -3240,19 +3246,35 @@ export async function registerRoutes(app: FastifyInstance, ctx: AppContext) {
     ctx.authz.require(user, PERMISSIONS.JOBS_CANCEL);
     const { id } = request.params as { id: string };
     const cancelled = await ctx.jobs.cancel(id);
-    return { data: { cancelled } };
+    const run = await ctx.jobs.getJob(id),
+      definition = run ? ctx.jobs.execution.registry.find(run.type) : undefined;
+    return {
+      data: {
+        cancelled,
+        reason: cancelled
+          ? "cancellation_requested"
+          : run?.status === "running" && definition?.cancellation === "queued"
+            ? "queued_cancellation_only"
+            : "not_cancellable",
+      },
+    };
   });
 
   app.post("/api/v1/jobs/:id/retry", async (request, reply) => {
     const user = requireAuth(request);
     ctx.authz.require(user, PERMISSIONS.JOBS_ENQUEUE);
+    ctx.authz.require(user, PERMISSIONS.SYSTEM_SETTINGS_WRITE);
     const { id } = request.params as { id: string };
     const job = await ctx.jobs.getJob(id);
     if (!job) throw new NotFoundError("Job not found");
     if (job.status !== "failed" && job.status !== "cancelled") {
       throw new ValidationError("Only failed or cancelled jobs can be retried");
     }
-    const newId = await ctx.jobs.retry(id);
+    const definition = ctx.jobs.execution.registry.find(job.type);
+    if (!definition?.manualPermission)
+      throw new ValidationError("Use the owning domain's retry operation");
+    ctx.authz.require(user, definition.manualPermission);
+    const newId = await ctx.jobs.retry(id, user.id);
     if (!newId) throw new ValidationError("Job cannot be retried");
     reply.status(202);
     return { data: { id: newId } };
@@ -4108,6 +4130,7 @@ export async function registerRoutes(app: FastifyInstance, ctx: AppContext) {
 
   await registerIngestRoutes(app, ctx);
   await registerProcessingRoutes(app, ctx);
+  registerTaskPlatformRoutes(app, ctx);
   await registerFormattingRoutes(app, ctx);
   await registerTvRoutes(app, ctx);
   await registerClubsRoutes(app, ctx);

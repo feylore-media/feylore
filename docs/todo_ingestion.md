@@ -608,3 +608,8 @@ The regression evidence is recorded in [cross-module implementation evidence](IN
 - [ ] Record implementation evidence, migration results and test artifacts for every requirement.
 - [ ] Link this backlog from `todo.md` and reconcile `V1-SCOPE.md`; move deferred items to `todo_v2.md`.
 - [ ] Document unresolved release blockers explicitly.
+
+
+## Shared task infrastructure milestone - 2026-12-07
+
+[Shared scheduling and administration](TASK-SCHEDULING-IMPLEMENTATION.md) reuse ingestion dispatch, fenced attempts, correlation IDs and batch reports without changing ten-stage processing. Domain retry and verified artifacts remain authoritative. Randomized deferred scheduling remains unchanged. Interrupted archive reclamation, alias-only renormalization, dataset activation processing and deferred enrichment retry policies remain outstanding.

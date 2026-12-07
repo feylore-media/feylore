@@ -327,3 +327,8 @@ These are remaining implementation and validation requirements, not claims of te
 ## Publication and reporting milestone - 2026-12-06
 
 [ING-18 reporting](INGESTION-REPORTING.md) extends the existing shared publication and durable evidence across all supported modules with outcome projection, optional-child-independent batch settlement, private library activity, owned bounded reports/export and exception/notification handling. It adds no replacement execution state or identity system. Earlier references above to aggregate reports/actions and library events remaining open are superseded by this functional milestone; the recorded performance, filesystem and consolidated release acceptance limitations remain open.
+
+
+## Shared task infrastructure milestone - 2026-12-07
+
+[Shared scheduling and administration](TASK-SCHEDULING-IMPLEMENTATION.md) reuse ingestion dispatch, fenced attempts, correlation IDs and batch reports. Global/processor admission and bounded parent controls do not create another ingestion controller or alter ten-stage processing. Domain retry/recovery and verified artifacts remain authoritative. Adaptive enrichment keeps randomized 31-150 minute scheduling. Interrupted archive reclamation, alias-only renormalization, dataset activation processing and deferred enrichment retry policies remain outstanding; this milestone does not close them.

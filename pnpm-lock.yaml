@@ -74,6 +74,9 @@ importers:
       chokidar:
         specifier: ^5.0.0
         version: 5.0.0
+      cron-parser:
+        specifier: 4.9.0
+        version: 4.9.0
       drizzle-orm:
         specifier: ^0.45.2
         version: 0.45.4(@types/pg@8.23.1)(gel@2.2.0(supports-color@8.1.1))(pg@8.23.0)

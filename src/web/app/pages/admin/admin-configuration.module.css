@@ -3,6 +3,21 @@
   gap: var(--space-4);
   min-width: 0;
 }
+.taskList {
+  list-style: none;
+  padding: 0;
+  min-width: 0;
+}
+.taskList > li {
+  border-bottom: 1px solid var(--color-border);
+  padding-block: var(--space-4);
+  overflow-wrap: anywhere;
+}
+.taskEvidence {
+  max-width: 100%;
+  overflow: auto;
+  max-height: 20rem;
+}
 .grid {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 16rem), 1fr));

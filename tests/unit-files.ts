@@ -1,5 +1,6 @@
 // Tests in this list run without PostgreSQL, workers, or external services.
 export const unitTestFiles = [
+  "tests/task-platform-scheduling.test.ts",
   "tests/administration-configuration.test.ts",
   "tests/admin-search.test.ts",
   "tests/admin-sections.test.ts",

@@ -1,3 +1,4 @@
+import { AdminTaskPlatformPage } from "./pages/admin/AdminTaskPlatformPage";
 import {
   BrowserRouter,
   Navigate,
@@ -611,9 +612,6 @@ function Bootstrap() {
           />
           {(
             [
-              ["operations/schedules", "schedules"],
-              ["operations/history", "history"],
-              ["operations/logs", "logs"],
               ["extensions/plugins", "plugins"],
               ["system/update", "update"],
             ] as const
@@ -628,6 +626,38 @@ function Bootstrap() {
               }
             />
           ))}
+          <Route
+            path="operations/tasks"
+            element={
+              <AdminSectionRoute sectionId="jobs">
+                <AdminTaskPlatformPage key="definitions" view="definitions" />
+              </AdminSectionRoute>
+            }
+          />
+          <Route
+            path="operations/schedules"
+            element={
+              <AdminSectionRoute sectionId="schedules">
+                <AdminTaskPlatformPage key="schedules" view="schedules" />
+              </AdminSectionRoute>
+            }
+          />
+          <Route
+            path="operations/history"
+            element={
+              <AdminSectionRoute sectionId="history">
+                <AdminTaskPlatformPage key="history" view="history" />
+              </AdminSectionRoute>
+            }
+          />
+          <Route
+            path="operations/logs"
+            element={
+              <AdminSectionRoute sectionId="logs">
+                <AdminTaskPlatformPage key="logs" view="logs" />
+              </AdminSectionRoute>
+            }
+          />
           <Route
             path="jobs"
             element={

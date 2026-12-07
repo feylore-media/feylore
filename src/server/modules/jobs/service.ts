@@ -1,4 +1,11 @@
 import { executionScope } from "../../db/execution-fence.js";
+import {
+  definitionSnapshot,
+  taskOverlapKey,
+  configurationSnapshot,
+} from "./scheduling.js";
+import type { TaskPriority } from "../../../shared/task-platform.js";
+import { ValidationError } from "../../../shared/errors.js";
 import { builtInTasks, type TaskRegistry } from "./registry.js";
 import { JobExecution, TaskFailure } from "./execution.js";
 import PgBoss from "pg-boss";
@@ -31,7 +38,7 @@ import type { PlaybackService } from "../playback/service.js";
 import type { PostgresSearchIndex } from "../search/index.js";
 import { JOB_TYPES } from "./types.js";
 import { deriveTaskKey } from "./task-key.js";
-import { listJobTasks, nextAttemptNumber, retryJob } from "./task-summary.js";
+import { listJobTasks, nextAttemptNumber } from "./task-summary.js";
 import { runArtworkFetch } from "./handlers/artwork-fetch.js";
 import { runSearchIndex } from "./handlers/search-index.js";
 import { runPodcastFeedSyncJob } from "./handlers/podcast-feed-sync.js";
@@ -157,11 +164,30 @@ export class JobService {
       singletonKey?: string;
       operationKey?: string;
       correlationId?: string;
-      priority?: "interactive" | "bulk";
+      priority?: TaskPriority;
+      trigger?: "manual" | "event" | "cron" | "interval" | "adaptive";
+      actorUserId?: string;
+      configuration?: Record<string, unknown>;
+      parentRunId?: string;
     } = {},
   ): Promise<string> {
     const definition = this.execution.registry.get(type);
     const input = definition.input.parse(payload);
+    const reason = await this.execution.eligibility(
+      type,
+      input,
+      options.actorUserId,
+    );
+    if (reason) throw new ValidationError(reason);
+    const parent = options.parentRunId ?? executionScope.getStore()?.runId;
+    if (parent) {
+      // Serialize fan-out against the fenced parent; the parent row lock is held until its scope commits.
+      const count = await this.db.$client.query(
+        "SELECT count(*)::int n FROM job_runs WHERE parent_run_id=$1",
+        [parent],
+      );
+      if (count.rows[0].n >= 128) throw new Error("parent_child_limit");
+    }
     const id = generateId();
     const taskKey = deriveTaskKey(type, input, id);
     const attempts = await nextAttemptNumber(this.db, type, taskKey);
@@ -171,11 +197,28 @@ export class JobService {
       taskKey,
       attempts,
       payload: input,
+      actorUserId: options.actorUserId,
+      parentRunId: parent,
+      configurationSnapshot: configurationSnapshot(
+        definition,
+        options.configuration ?? {},
+      ),
+      definitionSnapshot: definitionSnapshot(definition),
+      processorId: definition.capability ?? definition.key,
+      triggerKind:
+        options.trigger ??
+        (definition.triggers?.includes("adaptive") ? "adaptive" : "event"),
       definitionVersion: definition.version,
       resource: definition.resource,
       priority: options.priority ?? definition.priority,
       operationKey: options.operationKey ?? id,
-      singletonKey: options.singletonKey,
+      singletonKey:
+        options.singletonKey ??
+        (definition.overlapScope === "instance"
+          ? taskOverlapKey(type, {})
+          : definition.overlapScope === "input"
+            ? taskOverlapKey(type, input)
+            : undefined),
       correlationId:
         options.correlationId ?? executionScope.getStore()?.correlationId ?? id,
     };
@@ -193,9 +236,9 @@ export class JobService {
             options.operationKey
               ? eq(schema.jobRuns.operationKey, options.operationKey)
               : undefined,
-            options.singletonKey
+            values.singletonKey
               ? and(
-                  eq(schema.jobRuns.singletonKey, options.singletonKey),
+                  eq(schema.jobRuns.singletonKey, values.singletonKey),
                   or(
                     eq(schema.jobRuns.status, "queued"),
                     eq(schema.jobRuns.status, "running"),
@@ -278,18 +321,30 @@ export class JobService {
     return listJobTasks(this.db, options);
   }
 
-  async retry(id: string) {
+  async retry(id: string, actorUserId?: string) {
     if (
       [JOB_TYPES.INGEST_PROCESS, JOB_TYPES.INGEST_CONVERT].includes(
         (await this.getJob(id))?.type as typeof JOB_TYPES.INGEST_PROCESS,
       )
     )
       return null;
-    return retryJob(
-      this.db,
-      (type, payload, opts) => this.enqueue(type, payload, opts),
-      id,
-    );
+    const prior = await this.getJob(id);
+    if (!prior || !["failed", "cancelled"].includes(prior.status)) return null;
+    if (
+      prior.type.startsWith("ingest.") ||
+      prior.type.startsWith("metadata.enrichment.")
+    )
+      return null;
+    const payload = { ...prior.payload };
+    delete payload.feyloreJobId;
+    return this.enqueue(prior.type, payload, {
+      configuration: prior.configurationSnapshot,
+      actorUserId: actorUserId ?? prior.actorUserId ?? undefined,
+      trigger: "manual",
+      parentRunId: prior.parentRunId ?? undefined,
+      correlationId: prior.correlationId,
+      priority: prior.priority as TaskPriority,
+    });
   }
 
   async updateStatus(

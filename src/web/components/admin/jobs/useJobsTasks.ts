@@ -3,7 +3,7 @@ import type { JobsTasksResponse } from "@shared/api";
 import { isJobActive } from "@shared/api";
 import { api } from "../../../app/api";
 
-export function useJobsTasks(failuresOnly: boolean) {
+export function useJobsTasks(failuresOnly: boolean, cursor?: string) {
   const [response, setResponse] = useState<JobsTasksResponse | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -12,7 +12,10 @@ export function useJobsTasks(failuresOnly: boolean) {
     try {
       const params = new URLSearchParams();
       if (failuresOnly) params.set("failuresOnly", "true");
-      const res = await api<JobsTasksResponse>(`/jobs/tasks?${params.toString()}`);
+      if (cursor) params.set("cursor", cursor);
+      const res = await api<JobsTasksResponse>(
+        `/jobs/tasks?${params.toString()}`,
+      );
       setResponse(res);
       setError(null);
     } catch (err) {
@@ -20,7 +23,7 @@ export function useJobsTasks(failuresOnly: boolean) {
     } finally {
       setLoading(false);
     }
-  }, [failuresOnly]);
+  }, [failuresOnly, cursor]);
 
   useEffect(() => {
     setLoading(true);

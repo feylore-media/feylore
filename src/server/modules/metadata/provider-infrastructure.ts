@@ -228,8 +228,11 @@ export class MetadataProviderInfrastructure {
               provider,
               effective,
               context.priority ??
-                executionScope.getStore()?.priority ??
-                "interactive",
+                (["bulk", "normal", "maintenance"].includes(
+                  executionScope.getStore()?.priority ?? "",
+                )
+                  ? "bulk"
+                  : "interactive"),
               signal,
             );
             attempted = true;

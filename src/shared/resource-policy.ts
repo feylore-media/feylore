@@ -7,13 +7,20 @@ export const resourcePolicySchema = z
     version: z.literal(1),
     revision: z.number().int().nonnegative(),
     globalConcurrency: z.number().int().min(1).max(16),
+    processors: z
+      .record(
+        z.string().regex(/^[a-z][a-z0-9.-]{1,100}$/),
+        z.number().int().min(0).max(16),
+      )
+      .refine((v) => Object.keys(v).length <= 128)
+      .default({}),
     classes: z
       .object({
         general: z.number().int().min(1).max(16),
         library: z.number().int().min(1).max(16),
-        "metadata-enrichment": z.number().int().min(1).max(8),
-        "publication-conversion": z.number().int().min(1).max(4),
-        "publication-alignment": z.number().int().min(1).max(4).default(1),
+        "metadata-enrichment": z.number().int().min(0).max(8),
+        "publication-conversion": z.number().int().min(0).max(4),
+        "publication-alignment": z.number().int().min(0).max(4).default(1),
       })
       .strict(),
     temporaryStorage: z
@@ -39,6 +46,7 @@ export const DEFAULT_RESOURCE_POLICY: ResourcePolicy = {
   version: 1,
   revision: 0,
   globalConcurrency: 4,
+  processors: {},
   classes: {
     general: 2,
     library: 2,

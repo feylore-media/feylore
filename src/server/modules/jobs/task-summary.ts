@@ -1,4 +1,4 @@
-import { max, and, eq, desc } from "drizzle-orm";
+import { max, and, eq } from "drizzle-orm";
 import type { Database } from "../../db/client.js";
 import * as schema from "../../db/schema.js";
 import type { JobStatus } from "@shared/api.js";
@@ -37,21 +37,6 @@ export interface JobsTasksSummary {
   totalTaskCount: number;
 }
 
-function toJobRunDetail(row: JobRunRow): JobRunDetail {
-  return {
-    id: row.id,
-    type: row.type,
-    taskKey: row.taskKey,
-    status: row.status,
-    attempts: row.attempts,
-    error: row.error,
-    logExcerpt: row.logExcerpt,
-    createdAt: row.createdAt.toISOString(),
-    updatedAt: row.updatedAt.toISOString(),
-    completedAt: row.completedAt?.toISOString() ?? null,
-  };
-}
-
 export function computeFailureStreak(runsNewestFirst: JobRunRow[]): number {
   const latest = runsNewestFirst[0];
   if (!latest || latest.status === "queued" || latest.status === "running") {
@@ -69,79 +54,6 @@ export function computeFailureStreak(runsNewestFirst: JobRunRow[]): number {
   return streak;
 }
 
-function sortTaskSummaries(
-  summaries: JobTaskSummary[],
-): JobTaskSummary[] {
-  return [...summaries].sort((a, b) => {
-    const aKeepsFailing = a.failureStreak >= 2 ? 1 : 0;
-    const bKeepsFailing = b.failureStreak >= 2 ? 1 : 0;
-    if (aKeepsFailing !== bKeepsFailing) return bKeepsFailing - aKeepsFailing;
-
-    const aFailed = a.latest.status === "failed" ? 1 : 0;
-    const bFailed = b.latest.status === "failed" ? 1 : 0;
-    if (aFailed !== bFailed) return bFailed - aFailed;
-
-    const aActive =
-      a.latest.status === "queued" || a.latest.status === "running" ? 1 : 0;
-    const bActive =
-      b.latest.status === "queued" || b.latest.status === "running" ? 1 : 0;
-    if (aActive !== bActive) return bActive - aActive;
-
-    return (
-      new Date(b.latest.updatedAt).getTime() -
-      new Date(a.latest.updatedAt).getTime()
-    );
-  });
-}
-
-function buildTaskSummaries(
-  allRuns: JobRunRow[],
-): {
-  summaries: JobTaskSummary[];
-  runsByTask: Map<string, JobRunRow[]>;
-} {
-  const latestByTask = new Map<string, JobRunRow>();
-  const runCounts = new Map<string, number>();
-  const runsByTask = new Map<string, JobRunRow[]>();
-
-  for (const run of allRuns) {
-    const key = taskMapKey(run.type, run.taskKey);
-    runCounts.set(key, (runCounts.get(key) ?? 0) + 1);
-    if (!latestByTask.has(key)) {
-      latestByTask.set(key, run);
-    }
-    const history = runsByTask.get(key) ?? [];
-    history.push(run);
-    runsByTask.set(key, history);
-  }
-
-  const summaries: JobTaskSummary[] = [];
-  for (const [key, latest] of latestByTask) {
-    const runs = runsByTask.get(key) ?? [latest];
-    summaries.push({
-      type: latest.type,
-      taskKey: latest.taskKey,
-      taskLabel: "",
-      latest: toJobRunDetail(latest),
-      failureStreak: computeFailureStreak(runs),
-      runCount: runCounts.get(key) ?? 1,
-    });
-  }
-
-  return { summaries, runsByTask };
-}
-
-function computeGlobalSummary(summaries: JobTaskSummary[]): JobsTasksSummary {
-  return {
-    failedCount: summaries.filter((s) => s.latest.status === "failed").length,
-    keepsFailingCount: summaries.filter((s) => s.failureStreak >= 2).length,
-    activeCount: summaries.filter(
-      (s) => s.latest.status === "queued" || s.latest.status === "running",
-    ).length,
-    totalTaskCount: summaries.length,
-  };
-}
-
 export async function listJobTasks(
   db: Database,
   options?: {
@@ -156,48 +68,64 @@ export async function listJobTasks(
   nextCursor?: string;
   summary: JobsTasksSummary;
 }> {
-  const allRuns = await db
-    .select()
-    .from(schema.jobRuns)
-    .orderBy(desc(schema.jobRuns.createdAt), desc(schema.jobRuns.id));
-
-  const { summaries: rawSummaries } = buildTaskSummaries(allRuns);
-
-  let filtered = rawSummaries;
-  if (options?.type) {
-    filtered = filtered.filter((s) => s.type === options.type);
-  }
-  if (options?.status) {
-    filtered = filtered.filter((s) => s.latest.status === options.status);
-  }
-  if (options?.failuresOnly) {
-    filtered = filtered.filter((s) => s.latest.status === "failed");
-  }
-
-  const summary = computeGlobalSummary(filtered);
-  const sorted = sortTaskSummaries(filtered);
-
+  const limit = Math.min(Math.max(options?.limit ?? 50, 1), 100);
+  const cte = `WITH ranked AS (SELECT j.*,row_number() OVER(PARTITION BY type,task_key ORDER BY created_at DESC,id DESC) rn FROM job_runs j),
+    totals AS (SELECT type,task_key,count(*)::int run_count,coalesce(min(rn) FILTER(WHERE status<>'failed')-1,count(*))::int failure_streak FROM ranked GROUP BY type,task_key),
+    latest AS (SELECT r.*,t.run_count,t.failure_streak,CASE WHEN t.failure_streak>=2 THEN 3 WHEN status='failed' THEN 2 WHEN status IN ('queued','running') THEN 1 ELSE 0 END urgency FROM ranked r JOIN totals t USING(type,task_key) WHERE r.rn=1),
+    filtered AS (SELECT * FROM latest WHERE ($1::text IS NULL OR type=$1) AND ($2::text IS NULL OR status::text=$2) AND ($3::bool=false OR status='failed'))`;
+  const args = [
+    options?.type ?? null,
+    options?.status ?? null,
+    !!options?.failuresOnly,
+  ];
+  const summaryRows = await db.$client.query(
+    `${cte} SELECT count(*)::int total,count(*) FILTER(WHERE status='failed')::int failed,count(*) FILTER(WHERE failure_streak>=2)::int keeps_failing,count(*) FILTER(WHERE status IN ('queued','running'))::int active FROM filtered`,
+    args,
+  );
+  const result = await db.$client.query(
+    `${cte} SELECT * FROM filtered WHERE ($4::uuid IS NULL OR (urgency,updated_at,id)<(SELECT urgency,updated_at,id FROM filtered WHERE id=$4)) ORDER BY urgency DESC,updated_at DESC,id DESC LIMIT $5`,
+    [...args, options?.cursor ?? null, limit + 1],
+  );
+  const page = result.rows.slice(0, limit);
   const labels = await resolveTaskLabels(
     db,
-    sorted.map((s) => ({ type: s.type, taskKey: s.taskKey })),
+    page.map((r) => ({ type: r.type, taskKey: r.task_key })),
   );
-  for (const task of sorted) {
-    task.taskLabel =
-      labels.get(taskMapKey(task.type, task.taskKey)) ?? task.taskKey;
-  }
-
-  const limit = Math.min(Math.max(options?.limit ?? 50, 1), 100);
-  let startIndex = 0;
-  if (options?.cursor) {
-    const cursorIndex = sorted.findIndex((s) => s.latest.id === options.cursor);
-    if (cursorIndex >= 0) startIndex = cursorIndex + 1;
-  }
-
-  const page = sorted.slice(startIndex, startIndex + limit);
-  const hasMore = startIndex + limit < sorted.length;
-  const nextCursor = hasMore ? page[page.length - 1]?.latest.id : undefined;
-
-  return { data: page, nextCursor, summary };
+  const data: JobTaskSummary[] = page.map((r) => ({
+    type: r.type,
+    taskKey: r.task_key,
+    taskLabel: labels.get(taskMapKey(r.type, r.task_key)) ?? r.task_key,
+    runCount: r.run_count,
+    failureStreak: r.failure_streak,
+    latest: {
+      id: r.id,
+      type: r.type,
+      taskKey: r.task_key,
+      status: r.status,
+      attempts: Number(r.attempts),
+      error:
+        typeof r.error === "string" && /^[a-z0-9_.-]{1,120}$/i.test(r.error)
+          ? r.error
+          : r.error
+            ? "task_failed"
+            : null,
+      logExcerpt: null,
+      createdAt: r.created_at.toISOString(),
+      updatedAt: r.updated_at.toISOString(),
+      completedAt: r.completed_at?.toISOString() ?? null,
+    },
+  }));
+  const counts = summaryRows.rows[0];
+  return {
+    data,
+    nextCursor: result.rows.length > limit ? page.at(-1)!.id : undefined,
+    summary: {
+      totalTaskCount: counts.total,
+      failedCount: counts.failed,
+      keepsFailingCount: counts.keeps_failing,
+      activeCount: counts.active,
+    },
+  };
 }
 
 export async function nextAttemptNumber(

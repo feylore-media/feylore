@@ -273,6 +273,7 @@ export function createContext(config: AppConfig, db: Database): AppContext {
     config.JOB_ATTEMPT_RETENTION_DAYS,
     config.INGEST_DISPATCH_WINDOW,
   );
+  jobs.execution.setCapabilities(() => ingestionCapabilities.list());
   const search = new PostgresSearchIndex(db);
   const downloads = new DownloadService(db);
   const profiles = new ProfileService(db, files);

@@ -21,6 +21,10 @@ Reconciled against `640fdb9`: [foundation evidence](INGESTION-CROSS-MODULE.md#fo
 
 **Acceptance:** Existing working infrastructure is reused; ownership is documented.
 
+## Shared functional milestone - 2026-12-07
+
+[Implementation and evidence](TASK-SCHEDULING-IMPLEMENTATION.md) supersede earlier open scheduler/configuration statements below. Checked items cover the implemented shared platform. TASK-03.05/09 remain partial for every processor/mount and long-I/O boundary; TASK-06.03/05 and TASK-07.01/06/09 retain broader monitoring, virtualization, logger audit and total-storage acceptance. Cursor pagination is implemented. TASK-08.08 remains open for future storage/backup conflict coordination. Empty weekly categories are unavailable. Archive reclamation, alias renormalization, dataset activation and enrichment retry policies remain open.
+
 ## TASK-01 — Task registry
 
 Wave 1A/1B adds a versioned registry, validated inputs, declared queue, permission, cancellation, resource limits and retry count. Built-in handlers register against it. Remaining work includes plugin lifecycle integration, scheduling declarations and richer task contracts. See [execution](../src/server/modules/jobs/execution.ts) and [registry](../src/server/modules/jobs/registry.ts).
@@ -28,8 +32,8 @@ Wave 1A/1B adds a versioned registry, validated inputs, declared queue, permissi
 - [x] **TASK-01.01** Define versioned task definition contract
 - [x] **TASK-01.02** Allow modules and processors to register tasks independently
 - [x] **TASK-01.03** Declare input schema, permissions, resource class and retry policy
-- [ ] **TASK-01.04** Declare scheduling eligibility and concurrency scope
-- [ ] **TASK-01.05** Support manual, event-driven, cron and adaptive execution
+- [x] **TASK-01.04** Declare scheduling eligibility and concurrency scope
+- [x] **TASK-01.05** Support manual, event-driven, cron and adaptive execution
 - [x] **TASK-01.06** Validate task configuration and unknown versions
 - [x] **TASK-01.07** Register built-in tasks through shared contract
 
@@ -42,13 +46,13 @@ Migration 0057 extends job runs with operation and correlation IDs, dispatch sta
 Automatic ingestion grouping persists inference plans before member attachment and reuses these same jobs, leases and coordinated/incremental publication. Actual worker termination covers interrupted inferred intake and grouped publication; see [grouping evidence](INGESTION-CROSS-MODULE.md#automatic-grouping). This does not close general task hierarchy, configuration UI or long-I/O admission/heartbeat requirements.
 
 - [x] **TASK-02.01** Distinguish user-facing task, executable job and worker
-- [ ] **TASK-02.02** Link parent tasks, batches and child jobs
+- [x] **TASK-02.02** Link parent tasks, batches and child jobs
 - [x] **TASK-02.03** Persist lifecycle, progress, timestamps and outcome
 - [x] **TASK-02.04** Use pg-boss for execution, application records for durable history
-- [ ] **TASK-02.05** Record correlation IDs and configuration snapshots
+- [x] **TASK-02.05** Record correlation IDs and configuration snapshots
 - [x] **TASK-02.06** Define idempotency and execution leases
 - [x] **TASK-02.07** Index active and historical queries
-- [ ] **TASK-02.08** Migrate without losing existing task history
+- [x] **TASK-02.08** Migrate without losing existing task history
 
 **Acceptance:** Queue cleanup does not erase user-visible task history.
 
@@ -56,14 +60,14 @@ Automatic ingestion grouping persists inference plans before member attachment a
 
 Admission is instance-wide with a configurable global limit and per-class limits, with conservative defaults of four global jobs and one publication conversion slot. Interactive work receives a 30-second ordering advantage, after which older bulk work takes precedence. Resource settings are validated and read during admission. Conversion temporary reservations use a configurable ceiling and minimum free space; broader per-processor and disk admission remain open.
 
-- [ ] **TASK-03.01** Support interactive, normal, bulk and maintenance priorities
+- [x] **TASK-03.01** Support interactive, normal, bulk and maintenance priorities
 - [x] **TASK-03.02** Prevent starvation with fair scheduling
 - [x] **TASK-03.03** Set global and resource-class concurrency
-- [ ] **TASK-03.04** Allow per-processor heavy job limits
+- [x] **TASK-03.04** Allow per-processor heavy job limits
 
 Storyteller CTC adds the independent `publication-alignment` class with default concurrency one, shared durable execution ownership and bounded child processes. The Linux remote and precomputed job paths passed real-worker cancellation, killed-owner recovery, stale fencing, verified evidence reuse, duplicate prevention and abandoned-workspace cleanup. A held alignment blocks another alignment while light ingestion publishes. Broader per-implementation limits and disk admission across every processor remain open.
 - [ ] **TASK-03.05** Enforce temporary disk and free-space thresholds
-- [ ] **TASK-03.06** Coordinate API budgets with ingestion provider controls
+- [x] **TASK-03.06** Coordinate API budgets with ingestion provider controls
 - [x] **TASK-03.07** Support global ingestion pause independent of backups
 - [x] **TASK-03.08** Expose low-resource, balanced and performance presets
 
@@ -78,17 +82,17 @@ Storyteller CTC adds the independent `publication-alignment` class with default 
 
 ## TASK-04 — Cron and adaptive scheduling
 
-- [ ] **TASK-04.01** Persist schedules and instance timezone
-- [ ] **TASK-04.02** Support daily, weekly and raw cron editor
-- [ ] **TASK-04.03** Validate cron expressions and preview next executions
-- [ ] **TASK-04.04** Define DST and timezone-change behavior
-- [ ] **TASK-04.05** Prevent overlapping runs by default
-- [ ] **TASK-04.06** Support skip or run-once missed execution policy
-- [ ] **TASK-04.07** Avoid replay storms after downtime
-- [ ] **TASK-04.08** Use durable scheduler ownership across replicas
-- [ ] **TASK-04.09** Support enable/disable and run now
+- [x] **TASK-04.01** Persist schedules and instance timezone
+- [x] **TASK-04.02** Support daily, weekly and raw cron editor
+- [x] **TASK-04.03** Validate cron expressions and preview next executions
+- [x] **TASK-04.04** Define DST and timezone-change behavior
+- [x] **TASK-04.05** Prevent overlapping runs by default
+- [x] **TASK-04.06** Support skip or run-once missed execution policy
+- [x] **TASK-04.07** Avoid replay storms after downtime
+- [x] **TASK-04.08** Use durable scheduler ownership across replicas
+- [x] **TASK-04.09** Support enable/disable and run now
 - [x] **TASK-04.10** Keep deferred enrichment fixed random 31–150 minutes per ING-13
-- [ ] **TASK-04.11** Honor task dependencies and resource availability
+- [x] **TASK-04.11** Honor task dependencies and resource availability
 
 **Acceptance:** Restart and multiple schedulers do not duplicate scheduled executions.
 
@@ -102,9 +106,9 @@ Cancellation requests persist and running handlers receive a cooperative signal.
 - [x] **TASK-05.04** Preserve completed work
 - [x] **TASK-05.05** Recover expired leases and reconcile artifacts
 - [x] **TASK-05.06** Bound retries with backoff and classify permanent errors
-- [ ] **TASK-05.07** Expose unsupported cancellation clearly
-      Registry cancellation modes are enforced, but the cancel API returns only `{ cancelled: boolean }`; an explicit unsupported reason and corresponding operator presentation remain open.
-- [ ] **TASK-05.08** Restrict force interruption to safe recovery path
+- [x] **TASK-05.07** Expose unsupported cancellation clearly
+      Active queued-only handlers return an explicit reason; cooperative cancellation remains a request acknowledged at safe boundaries.
+- [x] **TASK-05.08** Restrict force interruption to safe recovery path
 - [x] **TASK-05.09** Handle worker shutdown and deployment restarts
 - [x] **TASK-05.10** Avoid Docker socket or arbitrary command execution
 
@@ -112,29 +116,29 @@ Cancellation requests persist and running handlers receive a cooperative signal.
 
 ## TASK-06 — Administration and monitoring
 
-- [ ] **TASK-06.01** Build active tasks, schedules, queues, workers and history pages
-- [ ] **TASK-06.02** Show next run, last success, duration and outcome
+- [x] **TASK-06.01** Build active tasks, schedules, queues, workers and history pages
+- [x] **TASK-06.02** Show next run, last success, duration and outcome
 - [ ] **TASK-06.03** Show progress, throughput, queue depth and oldest job age
-- [ ] **TASK-06.04** Provide task-specific controls and logs
+- [x] **TASK-06.04** Provide task-specific controls and logs
 - [ ] **TASK-06.05** Support filters, pagination and virtualized large lists
-- [ ] **TASK-06.06** Show blocked reason and resource contention
-- [ ] **TASK-06.07** Provide weekly calendar view
-- [ ] **TASK-06.08** Enforce authorization and audit control actions
+- [x] **TASK-06.06** Show blocked reason and resource contention
+- [x] **TASK-06.07** Provide weekly calendar view
+- [x] **TASK-06.08** Enforce authorization and audit control actions
 
 **Acceptance:** Administrator can identify and safely control a stalled bulk import.
 
 ## TASK-07 — Structured logging and diagnostics
 
 - [ ] **TASK-07.01** Audit existing logger and adopt structured logging consistently
-- [ ] **TASK-07.02** Separate operational logs, durable task history and security audit
-- [ ] **TASK-07.03** Correlate batch, item, stage, task, job and worker IDs
-- [ ] **TASK-07.04** Capture processor/provider errors and durations
-- [ ] **TASK-07.05** Redact credentials, tokens and sensitive paths where appropriate
+- [x] **TASK-07.02** Separate operational logs, durable task history and security audit
+- [x] **TASK-07.03** Correlate batch, item, stage, task, job and worker IDs
+- [x] **TASK-07.04** Capture processor/provider errors and durations
+- [x] **TASK-07.05** Redact credentials, tokens and sensitive paths where appropriate
 - [ ] **TASK-07.06** Support configurable retention and bounded log storage
-- [ ] **TASK-07.07** Preserve unresolved failure diagnostics
-- [ ] **TASK-07.08** Expose redacted diagnostic export
+- [x] **TASK-07.07** Preserve unresolved failure diagnostics
+- [x] **TASK-07.08** Expose redacted diagnostic export
 - [ ] **TASK-07.09** Track worker health, retry rates, provider failures and temporary storage
-- [ ] **TASK-07.10** Avoid unbounded per-file success logging
+- [x] **TASK-07.10** Avoid unbounded per-file success logging
 
 **Ingestion evidence (2026-12-06):** [ING-18 reporting](INGESTION-REPORTING.md) uses existing batch/item/job/execution correlation IDs, stage reasons and durations, bounded redacted exports and preserved failure history. It avoids per-file success logs and does not introduce another logging platform. This supplies the ingestion portion of TASK-07.02-05/07-08/10; the unchecked general diagnostics/retention/health work remains open.
 
@@ -142,13 +146,13 @@ Cancellation requests persist and running handlers receive a cooperative signal.
 
 ## TASK-08 — Maintenance presets and calendar
 
-- [ ] **TASK-08.01** Create versioned weekly maintenance presets
-- [ ] **TASK-08.02** Distribute expensive jobs across days rather than one nightly burst
-- [ ] **TASK-08.03** Allow administrator changes to ordinary schedules
-- [ ] **TASK-08.04** Use instance timezone and configurable maintenance windows
-- [ ] **TASK-08.05** Separate continuous/event-driven work from cron reconciliation
-- [ ] **TASK-08.06** Keep disabled modules from scheduling irrelevant tasks
-- [ ] **TASK-08.07** Expose effective schedule preview
+- [x] **TASK-08.01** Create versioned weekly maintenance presets
+- [x] **TASK-08.02** Distribute expensive jobs across days rather than one nightly burst
+- [x] **TASK-08.03** Allow administrator changes to ordinary schedules
+- [x] **TASK-08.04** Use instance timezone and configurable maintenance windows
+- [x] **TASK-08.05** Separate continuous/event-driven work from cron reconciliation
+- [x] **TASK-08.06** Keep disabled modules from scheduling irrelevant tasks
+- [x] **TASK-08.07** Expose effective schedule preview
 - [ ] **TASK-08.08** Avoid overlap between conflicting storage, indexing and backup jobs
 
 **Acceptance:** Default calendar spreads load; small hosts can run maintenance without blocking normal use.

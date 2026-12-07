@@ -1,6 +1,6 @@
 # Feylore — Tasks & Jobs
 
-**Status:** V1 target architecture; implementation and repository audit pending.
+**Status:** Shared functional infrastructure implemented; remaining maintenance and broader operational requirements remain tracked below. See [implementation, scheduling semantics and validation](TASK-SCHEDULING-IMPLEMENTATION.md).
 
 ## 1. Purpose and ownership
 

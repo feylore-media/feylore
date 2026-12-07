@@ -608,3 +608,10 @@ Clubs Discussions: GET `/clubs/:id/topics/index?clubReadId=...&cursor=...&quoteC
 ### Ingestion reports
 
 [Publication reporting](INGESTION-REPORTING.md#authorized-reports-and-export) documents the owned batch/item report, bounded stage history, JSON/CSV page export, authorized destination discovery and bounded exception acknowledgement endpoints. Existing item and batch operations now enforce submitting-user ownership in addition to ingest permissions. Export excludes paths, credentials and raw checkpoints; other users, including administrators, cannot read a private intake by ID.
+
+
+## Task administration
+
+`/task-platform` exposes registered definitions, versioned settings, schedules, history, durable attempt diagnostics, workers, preset preview/edit/apply and bounded diagnostic export. Schedule creation uses POST `/task-platform/schedules`; edits use PUT `/task-platform/schedules/:id` with revision. Preview is POST `/task-platform/schedules/preview`; run now is POST `/task-platform/schedules/:id/run`. Manual definition dispatch is POST `/task-platform/definitions/:task/run` with validated payload/configuration. Controls are POST `/task-platform/executions/:id/control` with action `pause`, `resume`, `stop` or `cancel`; results acknowledge acceptance and a reason, including queued-only cancellation restrictions.
+
+List queries support task, cursor and limit (1-100); history additionally supports status/run and failures, diagnostics supports run/failures. Exports contain one bounded redacted attempt page and a next cursor. Writes use current permissions, task eligibility and optimistic revisions. See [scheduling contracts and time semantics](TASK-SCHEDULING-IMPLEMENTATION.md).

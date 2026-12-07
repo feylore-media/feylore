@@ -157,3 +157,8 @@ Never use one for the other.
 ### Ingestion reports and exceptions
 
 Ingestion report/list/export endpoints require `ingest.read` and submitting-user/batch ownership. Retry and acknowledgement require `ingest.retry` and ownership; existing reprocessing also requires `ingest.write`, with system settings write authority for policy overrides. Destination discovery requires system settings read and owned intake. Group operations keep their existing owner checks. Canonical references require the corresponding user holding. Notification sources reload current permissions, suppress inaccessible holdings and never treat configured recipient IDs as a grant of private report access. See [reporting evidence](INGESTION-REPORTING.md).
+
+
+## Shared task administration
+
+Task catalog, schedules, history, diagnostics and exports require `jobs.read`. Shared configuration and manual dispatch require `system.settings.write`, `jobs.enqueue` and any task-specific permission; execution controls additionally require `jobs.cancel`. The legacy generic enqueue/retry endpoints also require system-settings write. Domain-specific operations retain their own authorization. Stored schedule actors are rechecked for active status and task permission at reconciliation/claim; module/capability disablement blocks new applicable work. Control/configuration actions are audited. Ingestion reports retain ownership checks through their own endpoints. See [shared task implementation](TASK-SCHEDULING-IMPLEMENTATION.md).

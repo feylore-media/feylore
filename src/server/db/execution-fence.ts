@@ -8,7 +8,8 @@ export interface Execution {
   correlationId: string;
   controller: AbortController;
   outcome?: Outcome;
-  priority?: "interactive" | "bulk";
+  priority?: "interactive" | "normal" | "bulk" | "maintenance";
+  configuration?: Record<string, unknown>;
 }
 export const executionScope = new AsyncLocalStorage<Execution>();
 /** Allows cooperating metadata services to commit canonical values and protection together. */

@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { useTranslation } from "react-i18next";
 import { Link } from "react-router";
 import { usePermission } from "../../auth-context";
 import { api } from "../../api";
@@ -19,6 +20,8 @@ const labels: Record<keyof ResourcePolicy["classes"], string> = {
 };
 
 export function AdminResourcesPage() {
+  const { t } = useTranslation("admin");
+  const [processorText, setProcessorText] = useState("{}");
   const canRead = usePermission(PERMISSIONS.SYSTEM_SETTINGS_READ);
   const canWrite = usePermission(PERMISSIONS.SYSTEM_SETTINGS_WRITE);
   const [saved, setSaved] = useState<ResourcePolicy | null>(null);
@@ -30,6 +33,7 @@ export function AdminResourcesPage() {
       .then(({ data }) => {
         setSaved(data);
         setDraft(data);
+        setProcessorText(JSON.stringify(data.processors, null, 2));
       })
       .catch(() => setMessage("Could not load resource settings."));
   }, [canRead]);
@@ -38,7 +42,14 @@ export function AdminResourcesPage() {
     return <p role="status">{message || "Loading resource settings…"}</p>;
   const dirty = JSON.stringify(draft) !== JSON.stringify(saved);
   async function save() {
-    const result = resourcePolicySchema.safeParse(draft);
+    let processors: unknown;
+    try {
+      processors = JSON.parse(processorText);
+    } catch {
+      setMessage(t("tasks.error"));
+      return;
+    }
+    const result = resourcePolicySchema.safeParse({ ...draft, processors });
     if (!result.success) {
       setMessage(
         result.error.issues[0]?.message ?? "Invalid resource settings.",
@@ -92,8 +103,19 @@ export function AdminResourcesPage() {
                 {labels[key]}
                 <input
                   type="number"
-                  min="1"
-                  max={key.startsWith("publication-") ? "4" : key === "metadata-enrichment" ? "8" : "16"}
+                  min={
+                    key.startsWith("publication-") ||
+                    key === "metadata-enrichment"
+                      ? "0"
+                      : "1"
+                  }
+                  max={
+                    key.startsWith("publication-")
+                      ? "4"
+                      : key === "metadata-enrichment"
+                        ? "8"
+                        : "16"
+                  }
                   value={draft.classes[key]}
                   disabled={!canWrite}
                   onChange={(event) =>
@@ -149,6 +171,15 @@ export function AdminResourcesPage() {
             />
           </label>
         </div>
+        <label className={styles.field}>
+          {t("tasks.processorLimits")}
+          <textarea
+            disabled={!canWrite}
+            value={processorText}
+            onChange={(e) => setProcessorText(e.target.value)}
+          />
+          <span>{t("tasks.processorHelp")}</span>
+        </label>
         <div className={styles.actions}>
           {canWrite && (
             <>
