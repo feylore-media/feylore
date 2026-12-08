@@ -92,7 +92,9 @@ export function MetadataRuleControls({
         </>
       )}
       <details>
-        <summary>{t("waveB.fieldRules")}</summary>
+        <summary>
+          {t(updateOnly ? "waveB.fieldUpdateRules" : "waveB.fieldRules")}
+        </summary>
         <div className={styles.stack}>
           {moduleData.fieldPriorities.map((field) => {
             const id = field.fieldId as CanonicalFieldId;
@@ -174,6 +176,36 @@ export function MetadataRuleControls({
                               })
                             }
                           />
+                          <button
+                            type="button"
+                            disabled={
+                              !Object.hasOwn(
+                                value.fieldProviderWeights?.[id] ?? {},
+                                key,
+                              )
+                            }
+                            aria-label={t("waveB.inheritFieldWeightFor", {
+                              field: field.label,
+                              provider:
+                                moduleData.providers.find(
+                                  (provider) => provider.key === key,
+                                )?.name ?? key,
+                            })}
+                            onClick={() => {
+                              const fields = { ...value.fieldProviderWeights };
+                              const weights = { ...fields[id] };
+                              delete weights[key];
+                              if (Object.keys(weights).length)
+                                fields[id] = weights;
+                              else delete fields[id];
+                              onChange({
+                                ...value,
+                                fieldProviderWeights: fields,
+                              });
+                            }}
+                          >
+                            {t("waveB.inheritWeight")}
+                          </button>
                         </label>
                       ))}
                     </div>

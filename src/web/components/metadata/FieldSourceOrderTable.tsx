@@ -69,21 +69,24 @@ export function FieldSourceOrderTable({
                       ? styles.sourceOrderRowExpanded
                       : styles.sourceOrderRow
                   }
-                  tabIndex={0}
-                  role="button"
-                  aria-expanded={isExpanded}
-                  aria-controls={`source-order-editor-${field.fieldId}`}
-                  onClick={() => toggleExpand(field.fieldId)}
-                  onKeyDown={(e) => {
-                    if (e.key === "Enter" || e.key === " ") {
-                      e.preventDefault();
-                      toggleExpand(field.fieldId);
-                    }
-                  }}
                 >
                   <td>{field.label}</td>
                   <td>{field.group}</td>
-                  <td className={styles.sourceOrderSummaryCell}>{summaryText}</td>
+                  <td className={styles.sourceOrderSummaryCell}>
+                    {summaryText}{" "}
+                    <button
+                      type="button"
+                      className={styles.configureLink}
+                      aria-label={t("editSourceOrderFor", {
+                        field: field.label,
+                      })}
+                      aria-expanded={isExpanded}
+                      aria-controls={`source-order-editor-${field.fieldId}`}
+                      onClick={() => toggleExpand(field.fieldId)}
+                    >
+                      {t("editSourceOrderAction")}
+                    </button>
+                  </td>
                 </tr>
                 {isExpanded && (
                   <tr id={`source-order-editor-${field.fieldId}`}>
@@ -91,7 +94,9 @@ export function FieldSourceOrderTable({
                       <SourceOrderFieldEditor
                         field={field}
                         providerName={providerName}
-                        onChange={(updated) => updateField(field.fieldId, () => updated)}
+                        onChange={(updated) =>
+                          updateField(field.fieldId, () => updated)
+                        }
                       />
                     </td>
                   </tr>

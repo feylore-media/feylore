@@ -384,3 +384,13 @@ Stage 07 now exposes Storyteller CTC policies through existing module defaults a
 ## Maintenance administration evidence - 2026-12-07
 
 [Shared maintenance](MAINTENANCE-IMPLEMENTATION.md) adds scoped operational configuration and reports to Tasks & jobs, Schedules and Execution history. Backup creation and verification are distinct and there is no automatic restore control. Recipient IDs use the existing administration form patterns; full dataset settings UI, monitoring dashboards, generalized log search and the comprehensive administration backlog remain open. [Restore and operator responsibilities](DATABASE-BACKUPS.md).
+
+### Wave B nonblocking UI follow-ups (2026-12-08)
+
+The milestone review adds a visible, keyboard-native Edit action to each source-order row, explicit field-rule discovery text, catalog-backed English module labels and a field-weight action that restores inheritance. These are bounded corrections to the existing UI.
+
+- [ ] Add more concise inline explanations for fields with no applicable implemented providers, particularly descriptor-only Video coverage.
+- [ ] Consider a compact effective-rule summary and more descriptive section-specific save feedback after ordinary use; retain the current shared controls and API ownership.
+- [ ] Extend exhaustive assistive-technology and full locale/platform acceptance beyond the representative browser checks. Actual translated content remains external translation work.
+
+These are nonblocking refinements, not authorization for a redesign or Wave C. The unresolved music-import and Windows backup cases remain in `todo_ingestion.md` and `todo_tasks.md` respectively, with baseline evidence; neither is marked resolved.

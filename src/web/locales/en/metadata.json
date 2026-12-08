@@ -44,7 +44,7 @@
   "saving": "Saving…",
   "cancel": "Cancel",
   "fieldsCount": "{{count}} fields",
-  "sourceOrderHelp": "Determines preferred source when multiple providers supply metadata and helps resolve conflicts.",
+  "sourceOrderHelp": "Choose Edit beside a field to add, remove or reorder its applicable providers. Use the arrow buttons or drag handles, then Save this source-order section. Field strategies and weights are under Matching & reconciliation ? Field overrides.",
   "tableField": "Field",
   "tableGroup": "Group",
   "tableSourceOrder": "Source order",
@@ -117,7 +117,7 @@
     "union": "Collection aggregation",
     "tieHelp": "Ties retain an equivalent existing canonical value, then use configured source order and normalized lexical order. Provider priority uses source order first. Weights are between 0 and 100; zero abstains in weighted consensus.",
     "providerWeight": "{{provider}} weight",
-    "fieldRules": "Field overrides",
+    "fieldRules": "Field overrides (strategy and weights)",
     "fieldWeights": "Field-specific provider weights",
     "inherit": "Inherit module default",
     "preview": "Preview stored evidence",
@@ -218,6 +218,11 @@
     "subjectRef": "Library reference ({{type}})",
     "enabled": "Enabled",
     "disabled": "Disabled",
-    "tieResolution": "Actual selection / tie resolution"
-  }
+    "tieResolution": "Actual selection / tie resolution",
+    "fieldUpdateRules": "Field update overrides",
+    "inheritWeight": "Inherit provider weight",
+    "inheritFieldWeightFor": "Inherit provider weight for {{field}} from {{provider}}"
+  },
+  "editSourceOrderAction": "Edit",
+  "editSourceOrderFor": "Edit source order for {{field}}"
 }

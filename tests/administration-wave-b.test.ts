@@ -7,6 +7,13 @@ import {
 } from "./helpers/ingest-setup.js";
 import { redactMetadataDiagnostic } from "../src/server/modules/metadata/diagnostics.js";
 import { metadataProviderFixture } from "./helpers/metadata-provider-fixture.js";
+import {
+  MEDIA_MODULE_IDS,
+  type MediaModuleId,
+} from "../src/shared/media-modules.js";
+import type { CanonicalFieldId } from "../src/shared/metadata-fields.js";
+import { mergeMetadataFields } from "../src/server/modules/metadata/merge.js";
+import type { MetadataMatchingRules } from "../src/shared/metadata-settings.js";
 let test: IngestTestContext;
 let previousMatching: unknown;
 let previousPriorities: Awaited<
@@ -70,6 +77,120 @@ function request(
     ...(payload === undefined ? {} : { payload: JSON.stringify(payload) }),
   });
 }
+it("keeps all metadata modules independently editable and restores field inheritance on reload", async () => {
+  type Settings = {
+    moduleId: MediaModuleId;
+    matchingRules: MetadataMatchingRules;
+    fieldPriorities: {
+      fieldId: CanonicalFieldId;
+      providerSourceOrder: string[];
+    }[];
+  };
+  const initial: Settings[] = (await request("/metadata/settings")).json().data
+    .modules;
+  expect(initial.map((module) => module.moduleId).sort()).toEqual(
+    [...MEDIA_MODULE_IDS].sort(),
+  );
+  for (const module of initial) {
+    const original = (
+      await test.pool.query(
+        "SELECT rules FROM metadata_matching_rules WHERE media_module=$1",
+        [module.moduleId],
+      )
+    ).rows[0]?.rules;
+    const field = module.fieldPriorities[0]!;
+    const sourceField =
+      module.fieldPriorities.find(
+        (row) => row.providerSourceOrder.length > 1,
+      ) ?? field;
+    const order = [...sourceField.providerSourceOrder].reverse();
+    try {
+      expect(
+        (
+          await request(
+            `/metadata/settings/${module.moduleId}/priorities`,
+            "PATCH",
+            {
+              priorities: [
+                { fieldId: sourceField.fieldId, providerSourceOrder: order },
+              ],
+            },
+          )
+        ).statusCode,
+      ).toBe(200);
+      expect(
+        (
+          await request(
+            `/metadata/settings/${module.moduleId}/matching`,
+            "PATCH",
+            {
+              strategy: "consensus",
+              fieldStrategies: { [field.fieldId]: "priority" },
+            },
+          )
+        ).statusCode,
+      ).toBe(200);
+      let settings: Settings[] = (await request("/metadata/settings")).json()
+        .data.modules;
+      let saved = settings.find((row) => row.moduleId === module.moduleId)!;
+      expect(
+        saved.fieldPriorities.find((row) => row.fieldId === sourceField.fieldId)
+          ?.providerSourceOrder,
+      ).toEqual(order);
+      expect(saved.matchingRules.fieldStrategies?.[field.fieldId]).toBe(
+        "priority",
+      );
+      const resolve = (rules: MetadataMatchingRules) =>
+        mergeMetadataFields({
+          fieldPolicies: new Map([[field.fieldId, ["a", "b"]]]),
+          sourcePayloads: new Map([
+            ["a", { [field.fieldId]: "First" }],
+            ["b", { [field.fieldId]: "Existing" }],
+          ]),
+          existingValues: { [field.fieldId]: "Existing" },
+          overriddenFields: new Set(),
+          matchingRules: rules,
+        }).selectedValues[field.fieldId];
+      expect(resolve(saved.matchingRules)).toBe("First");
+      expect(
+        (
+          await request(
+            `/metadata/settings/${module.moduleId}/matching`,
+            "PATCH",
+            { fieldStrategies: {} },
+          )
+        ).statusCode,
+      ).toBe(200);
+      settings = (await request("/metadata/settings")).json().data.modules;
+      saved = settings.find((row) => row.moduleId === module.moduleId)!;
+      expect(saved.matchingRules.fieldStrategies).toEqual({});
+      expect(resolve(saved.matchingRules)).toBe("Existing");
+      for (const other of settings.filter(
+        (row) => row.moduleId !== module.moduleId,
+      ))
+        expect(other.matchingRules).toEqual(
+          initial.find((row) => row.moduleId === other.moduleId)!.matchingRules,
+        );
+    } finally {
+      await test.ctx.metadataPolicy.setFieldPriorities(module.moduleId, [
+        {
+          fieldId: sourceField.fieldId,
+          providerSourceOrder: sourceField.providerSourceOrder,
+        },
+      ]);
+      if (original)
+        await test.pool.query(
+          "UPDATE metadata_matching_rules SET rules=$2 WHERE media_module=$1",
+          [module.moduleId, original],
+        );
+      else
+        await test.pool.query(
+          "DELETE FROM metadata_matching_rules WHERE media_module=$1",
+          [module.moduleId],
+        );
+    }
+  }
+});
 it("saves field-specific strategies, weights and independent update policies and rejects incompatible rules", async () => {
   const rules = {
     strategy: "weighted",

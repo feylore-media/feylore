@@ -173,6 +173,99 @@ try {
       "weighted",
     );
     await screenshot("aggregation", width, theme);
+    const bookSettings = (
+      await request("/metadata/settings")
+    ).body.data.modules.find((module) => module.moduleId === "books");
+    await waitFor(
+      "document.querySelectorAll('a[href^=\"/admin/metadata/aggregation/\"]').length===6",
+    );
+    const labels = await evaluate(
+      "[...document.querySelectorAll('a[href^=\"/admin/metadata/aggregation/\"]')].map(a=>a.textContent.trim())",
+    );
+    assert.deepEqual(labels, [
+      "Books",
+      "Comics",
+      "Audiobooks",
+      "Music",
+      "Video",
+      "People",
+    ]);
+    const originalOrder = bookSettings.fieldPriorities.find(
+      (field) => field.fieldId === "title",
+    ).providerSourceOrder;
+    assert.ok(
+      originalOrder.length > 1,
+      "fixture offers editable title provider ordering",
+    );
+    await evaluate(
+      "document.querySelector('button[aria-label=\"Edit source order for Title\"]').click()",
+    );
+    await waitFor(
+      "!!document.querySelector('#source-order-editor-title select')",
+    );
+    await evaluate(
+      "document.querySelector('#source-order-editor-title button[aria-label=\"Move down\"]').click()",
+    );
+    await evaluate(
+      "[...document.querySelector('[aria-labelledby=\"source-order\"]').querySelectorAll('button')].find(b=>b.textContent.trim()==='Save').click()",
+    );
+    const reordered = [
+      originalOrder[1],
+      originalOrder[0],
+      ...originalOrder.slice(2),
+    ];
+    await waitFor(
+      `fetch('/api/v1/metadata/settings').then(r=>r.json()).then(r=>JSON.stringify(r.data.modules.find(m=>m.moduleId==='books').fieldPriorities.find(f=>f.fieldId==='title').providerSourceOrder)===${JSON.stringify(JSON.stringify(reordered))})`,
+    );
+    await evaluate(
+      "document.querySelector('[aria-labelledby=\"matching-rules\"] details').open=true",
+    );
+    await choose("Title", "priority");
+    await evaluate(
+      "document.querySelector('[aria-labelledby=\"matching-rules\"] details details').open=true;(()=>{const label=[...document.querySelector('[aria-labelledby=\"matching-rules\"] details details').querySelectorAll('label')].find(l=>l.textContent.trim().startsWith('Open Library'));const input=label.querySelector('input');Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set.call(input,'9');input.dispatchEvent(new Event('input',{bubbles:true}));})()",
+    );
+    await evaluate(
+      "[...document.querySelector('[aria-labelledby=\"matching-rules\"]').querySelectorAll('button')].find(b=>b.textContent.trim()==='Save').click()",
+    );
+    await waitFor(
+      "fetch('/api/v1/metadata/settings').then(r=>r.json()).then(r=>{const rules=r.data.modules.find(m=>m.moduleId==='books').matchingRules;return rules.fieldStrategies?.title==='priority'&&rules.fieldProviderWeights?.title?.['open-library']===9})",
+    );
+    await evaluate(
+      "document.querySelector('button[aria-label=\"Inherit provider weight for Title from Open Library\"]').click()",
+    );
+    await evaluate(
+      "[...document.querySelector('[aria-labelledby=\"matching-rules\"]').querySelectorAll('button')].find(b=>b.textContent.trim()==='Save').click()",
+    );
+    await waitFor(
+      "fetch('/api/v1/metadata/settings').then(r=>r.json()).then(r=>!Object.hasOwn(r.data.modules.find(m=>m.moduleId==='books').matchingRules.fieldProviderWeights?.title??{},'open-library'))",
+    );
+    await choose("Title", "");
+    await evaluate(
+      "[...document.querySelector('[aria-labelledby=\"matching-rules\"]').querySelectorAll('button')].find(b=>b.textContent.trim()==='Save').click()",
+    );
+    await waitFor(
+      "fetch('/api/v1/metadata/settings').then(r=>r.json()).then(r=>{const rules=r.data.modules.find(m=>m.moduleId==='books').matchingRules;return !Object.hasOwn(rules.fieldStrategies??{},'title')&&rules.strategy==='weighted'})",
+    );
+    assert.equal(
+      (
+        await request("/metadata/settings/books/priorities", "PATCH", {
+          priorities: [
+            { fieldId: "title", providerSourceOrder: originalOrder },
+          ],
+        })
+      ).status,
+      200,
+    );
+    assert.equal(
+      (
+        await request("/metadata/settings/books/matching", "PATCH", {
+          fieldStrategies: bookSettings.matchingRules.fieldStrategies ?? {},
+          fieldProviderWeights:
+            bookSettings.matchingRules.fieldProviderWeights ?? {},
+        })
+      ).status,
+      200,
+    );
     await evaluate(
       "document.querySelector('#matching-rules').scrollIntoView({block:'start'})",
     );
@@ -215,7 +308,7 @@ try {
     await new Promise((resolve) => setTimeout(resolve, 20000));
   }
   console.log(
-    "Wave B browser checks passed: seven metadata destinations, desktop/mobile, light/dark, acquisition save/reload and weighted strategy persistence.",
+    "Wave B browser checks passed: metadata destinations, configured desktop/mobile themes, all module labels, source reordering, field weights and inheritance save/reload.",
   );
 } finally {
   socket.close();

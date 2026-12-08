@@ -283,7 +283,7 @@
 }
 
 .sourceOrderRow {
-  cursor: pointer;
+  cursor: default;
 }
 
 .sourceOrderRow:hover,
