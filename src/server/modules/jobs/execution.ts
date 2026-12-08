@@ -1,3 +1,5 @@
+import { retainTaskHistory } from "./retention.js";
+import { taskConflictScopes } from "./conflicts.js";
 import { randomUUID } from "node:crypto";
 import type { CapabilityDescriptor } from "../../../shared/ingestion-capabilities.js";
 import { taskEligibility } from "./eligibility.js";
@@ -168,19 +170,9 @@ export class JobExecution {
         )
       ).rows[0]?.value;
       if (Date.now() >= this.nextRetentionCheck) {
-        await client.query(
-          `DELETE FROM job_execution_attempts WHERE id IN (
-          SELECT id FROM job_execution_attempts a WHERE outcome='success'
-          AND NOT EXISTS(SELECT 1 FROM ingestion_stage_attempts s WHERE s.execution_id=a.id)
-          AND finished_at < now()-make_interval(days=>$1) ORDER BY finished_at LIMIT 256)`,
-          [platform?.historyDays ?? this.historyDays],
-        );
-        await client.query(
-          `DELETE FROM task_schedule_occurrences WHERE (schedule_id,scheduled_at) IN (SELECT schedule_id,scheduled_at FROM task_schedule_occurrences WHERE created_at<now()-make_interval(days=>$1) AND reason IN ('dispatched','overlap_skipped','missed_skipped') ORDER BY created_at LIMIT 256)`,
-          [platform?.historyDays ?? this.historyDays],
-        );
-        await client.query(
-          "DELETE FROM task_workers WHERE heartbeat_at<now()-interval '30 days' AND NOT EXISTS(SELECT 1 FROM job_execution_attempts a WHERE a.worker_id=task_workers.id AND a.outcome IS NULL)",
+        await retainTaskHistory(
+          client,
+          platform?.historyDays ?? this.historyDays,
         );
         this.nextRetentionCheck = Date.now() + 60_000;
       }
@@ -336,6 +328,29 @@ export class JobExecution {
           row.actor_user_id,
         );
         const def = this.registry.get(row.type);
+        const backupPolicy = (
+          await client.query(
+            "SELECT value #>> '{backup,storageLocationId}' id,(value #>> '{integrity,sampleEnabled}')::boolean sample FROM system_settings WHERE key='maintenance.policy.v1'",
+          )
+        ).rows[0];
+        const conflicts = taskConflictScopes(
+          row.type,
+          row.payload,
+          backupPolicy?.id,
+          backupPolicy?.sample === true,
+        );
+        if (conflicts.length) {
+          const occupied = await client.query(
+            `SELECT 1 FROM job_runs WHERE id<>$1 AND status IN ('queued','running') AND boss_job_id IS NOT NULL
+          AND (conflict_scopes && $2::text[] OR ('storage:*'=ANY(conflict_scopes) AND EXISTS(SELECT 1 FROM unnest($2::text[]) s WHERE s LIKE 'storage:%')) OR ('storage:*'=ANY($2::text[]) AND EXISTS(SELECT 1 FROM unnest(conflict_scopes) s WHERE s LIKE 'storage:%'))) LIMIT 1`,
+            [row.id, conflicts],
+          );
+          if (occupied.rowCount) reason = "maintenance_conflict";
+        }
+        await client.query(
+          "UPDATE job_runs SET conflict_scopes=$2 WHERE id=$1",
+          [row.id, conflicts],
+        );
         let processor = row.processor_id ?? def.capability ?? row.type;
         if (row.type === "ingest.convert") {
           const selected = await client.query(

@@ -16,6 +16,8 @@ export const resourcePolicySchema = z
       .default({}),
     classes: z
       .object({
+        maintenance: z.number().int().min(0).max(8).default(2),
+        "database-backup": z.number().int().min(0).max(2).default(1),
         general: z.number().int().min(1).max(16),
         library: z.number().int().min(1).max(16),
         "metadata-enrichment": z.number().int().min(0).max(8),
@@ -48,6 +50,8 @@ export const DEFAULT_RESOURCE_POLICY: ResourcePolicy = {
   globalConcurrency: 4,
   processors: {},
   classes: {
+    maintenance: 2,
+    "database-backup": 1,
     general: 2,
     library: 2,
     "metadata-enrichment": 1,

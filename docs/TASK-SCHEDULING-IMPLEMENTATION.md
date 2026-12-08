@@ -41,3 +41,7 @@ Initial worker validation failed with incomplete test environment and cascading 
 Desktop 1440x900 dark and mobile 390x844 light Edge checks use `tests/acceptance/task-platform-browser.test.ts` and `tests/task-platform-browser-smoke.mjs`: registered tasks, schedule creation/preview, weekly preset and repeat saves, history/diagnostics pagination and exports. Screenshots are local ignored evidence.
 
 Remaining maintenance requirements stay open: interrupted archive reclamation, alias-only renormalization, dataset activation processing and deferred enrichment retry policies. Broader maintenance conflict coordination, every-processor disk/long-I/O safety, throughput/queue-age dashboards, arbitrary log search, exhaustive DST/filesystem acceptance and large-library optimization are not claimed complete.
+
+## Shared maintenance adoption
+
+[Shared maintenance](MAINTENANCE-IMPLEMENTATION.md) now supplies implemented weekly tasks, scoped storage/index/backup conflicts, durable reports and native backup controls. Earlier empty-category and future-maintenance statements in this document describe the scheduling-only milestone and are superseded for these operations. Existing saved preset versions remain unchanged until explicitly edited/applied.

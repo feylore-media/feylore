@@ -661,6 +661,9 @@ export type IngestStageLogEntry = {
 export const ingestionBatches = pgTable(
   "ingestion_batches",
   {
+    deferredRetryCheckedAt: timestamp("deferred_retry_checked_at", {
+      withTimezone: true,
+    }),
     id: uuid("id").primaryKey(),
     ownerId: uuid("owner_id").references(() => users.id),
     discoveryClosed: boolean("discovery_closed").notNull().default(false),
@@ -1101,8 +1104,17 @@ export const jobRuns = pgTable(
     id: uuid("id").primaryKey(),
     bossJobId: text("boss_job_id"),
     definitionVersion: integer("definition_version").notNull().default(1),
-    parentRunId: uuid("parent_run_id").references(():AnyPgColumn=>jobRuns.id,{onDelete:"set null"}),
-    actorUserId: uuid("actor_user_id").references(()=>users.id,{onDelete:"set null"}),
+    conflictScopes: text("conflict_scopes")
+      .array()
+      .notNull()
+      .default(sql`'{}'`),
+    parentRunId: uuid("parent_run_id").references(
+      (): AnyPgColumn => jobRuns.id,
+      { onDelete: "set null" },
+    ),
+    actorUserId: uuid("actor_user_id").references(() => users.id, {
+      onDelete: "set null",
+    }),
     configurationSnapshot: jsonb("configuration_snapshot")
       .$type<Record<string, unknown>>()
       .notNull()
@@ -1168,14 +1180,56 @@ export const jobRuns = pgTable(
   ],
 );
 
-export const taskSchedules=pgTable('task_schedules',{
- id:uuid('id').primaryKey(),name:text('name').notNull(),task:text('task').notNull(),definitionVersion:integer('definition_version').notNull(),triggerKind:text('trigger_kind').notNull(),cron:text('cron'),intervalMinutes:integer('interval_minutes'),timezone:text('timezone').notNull(),enabled:boolean('enabled').notNull(),missed:text('missed').notNull(),payload:jsonb('payload').$type<Record<string,unknown>>().notNull(),configuration:jsonb('configuration').$type<Record<string,unknown>>().notNull(),actorUserId:uuid('actor_user_id').references(()=>users.id),revision:integer('revision').notNull().default(0),nextRun:timestamp('next_run',{withTimezone:true}).notNull(),lastRun:timestamp('last_run',{withTimezone:true}),reason:text('reason'),presetKey:text('preset_key').unique(),createdAt:timestamp('created_at',{withTimezone:true}).notNull().defaultNow(),updatedAt:timestamp('updated_at',{withTimezone:true}).notNull().defaultNow()
+export const taskSchedules = pgTable("task_schedules", {
+  id: uuid("id").primaryKey(),
+  name: text("name").notNull(),
+  task: text("task").notNull(),
+  definitionVersion: integer("definition_version").notNull(),
+  triggerKind: text("trigger_kind").notNull(),
+  cron: text("cron"),
+  intervalMinutes: integer("interval_minutes"),
+  timezone: text("timezone").notNull(),
+  enabled: boolean("enabled").notNull(),
+  missed: text("missed").notNull(),
+  payload: jsonb("payload").$type<Record<string, unknown>>().notNull(),
+  configuration: jsonb("configuration")
+    .$type<Record<string, unknown>>()
+    .notNull(),
+  actorUserId: uuid("actor_user_id").references(() => users.id),
+  revision: integer("revision").notNull().default(0),
+  nextRun: timestamp("next_run", { withTimezone: true }).notNull(),
+  lastRun: timestamp("last_run", { withTimezone: true }),
+  reason: text("reason"),
+  presetKey: text("preset_key").unique(),
+  createdAt: timestamp("created_at", { withTimezone: true })
+    .notNull()
+    .defaultNow(),
+  updatedAt: timestamp("updated_at", { withTimezone: true })
+    .notNull()
+    .defaultNow(),
 });
-export const taskScheduleOccurrences=pgTable('task_schedule_occurrences',{
- scheduleId:uuid('schedule_id').notNull().references(()=>taskSchedules.id,{onDelete:'cascade'}),scheduledAt:timestamp('scheduled_at',{withTimezone:true}).notNull(),runId:uuid('run_id').references(()=>jobRuns.id,{onDelete:'set null'}),reason:text('reason').notNull(),createdAt:timestamp('created_at',{withTimezone:true}).notNull().defaultNow()
-},t=>[primaryKey({columns:[t.scheduleId,t.scheduledAt]})]);
-export const taskWorkers=pgTable('task_workers',{
- id:uuid('id').primaryKey(),heartbeatAt:timestamp('heartbeat_at',{withTimezone:true}).notNull(),handlers:jsonb('handlers').$type<string[]>().notNull(),draining:boolean('draining').notNull().default(false)
+export const taskScheduleOccurrences = pgTable(
+  "task_schedule_occurrences",
+  {
+    scheduleId: uuid("schedule_id")
+      .notNull()
+      .references(() => taskSchedules.id, { onDelete: "cascade" }),
+    scheduledAt: timestamp("scheduled_at", { withTimezone: true }).notNull(),
+    runId: uuid("run_id").references(() => jobRuns.id, {
+      onDelete: "set null",
+    }),
+    reason: text("reason").notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+  },
+  (t) => [primaryKey({ columns: [t.scheduleId, t.scheduledAt] })],
+);
+export const taskWorkers = pgTable("task_workers", {
+  id: uuid("id").primaryKey(),
+  heartbeatAt: timestamp("heartbeat_at", { withTimezone: true }).notNull(),
+  handlers: jsonb("handlers").$type<string[]>().notNull(),
+  draining: boolean("draining").notNull().default(false),
 });
 
 export const jobExecutionAttempts = pgTable(
@@ -2338,6 +2392,9 @@ export const integrations = pgTable("integrations", {
 export const searchDocuments = pgTable(
   "search_documents",
   {
+    indexedAt: timestamp("indexed_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
     id: uuid("id").primaryKey(),
     entityType: text("entity_type").notNull(),
     entityId: text("entity_id").notNull(),
@@ -5333,4 +5390,123 @@ export const metadataEnrichmentControl = pgTable(
       foreignColumns: [jobRuns.id],
     }).onDelete("set null"),
   ],
+);
+
+export const maintenanceReports = pgTable("maintenance_reports", {
+  runId: uuid("run_id")
+    .primaryKey()
+    .references(() => jobRuns.id),
+  scope: jsonb("scope").$type<Record<string, unknown>>().notNull(),
+  checkpoint: jsonb("checkpoint")
+    .$type<Record<string, unknown>>()
+    .notNull()
+    .default({}),
+  examined: bigint("examined", { mode: "number" }).notNull().default(0),
+  updated: bigint("updated", { mode: "number" }).notNull().default(0),
+  skipped: bigint("skipped", { mode: "number" }).notNull().default(0),
+  unresolved: bigint("unresolved", { mode: "number" }).notNull().default(0),
+  createdAt: timestamp("created_at", { withTimezone: true })
+    .notNull()
+    .defaultNow(),
+  updatedAt: timestamp("updated_at", { withTimezone: true })
+    .notNull()
+    .defaultNow(),
+});
+export const maintenanceFindings = pgTable(
+  "maintenance_findings",
+  {
+    id: uuid("id").primaryKey(),
+    runId: uuid("run_id")
+      .notNull()
+      .references(() => maintenanceReports.runId),
+    findingKey: text("finding_key").notNull(),
+    reason: text("reason").notNull(),
+    subjectType: text("subject_type"),
+    subjectId: text("subject_id"),
+  },
+  (t) => [
+    unique().on(t.runId, t.findingKey, t.reason),
+    index("maintenance_findings_page").on(t.runId, t.id),
+  ],
+);
+export const maintenanceDirectories = pgTable(
+  "maintenance_directories",
+  {
+    runId: uuid("run_id")
+      .notNull()
+      .references(() => maintenanceReports.runId),
+    storageId: uuid("storage_id")
+      .notNull()
+      .references(() => storageLocations.id),
+    relativePath: text("relative_path").notNull(),
+    complete: boolean("complete").notNull().default(false),
+  },
+  (t) => [primaryKey({ columns: [t.runId, t.storageId, t.relativePath] })],
+);
+export const maintenanceScanEntries = pgTable(
+  "maintenance_scan_entries",
+  {
+    runId: uuid("run_id")
+      .notNull()
+      .references(() => maintenanceReports.runId),
+    storageId: uuid("storage_id")
+      .notNull()
+      .references(() => storageLocations.id),
+    relativePath: text("relative_path").notNull(),
+  },
+  (t) => [primaryKey({ columns: [t.runId, t.storageId, t.relativePath] })],
+);
+export const databaseBackups = pgTable(
+  "database_backups",
+  {
+    id: uuid("id").primaryKey(),
+    runId: uuid("run_id")
+      .notNull()
+      .references(() => jobRuns.id),
+    storageId: uuid("storage_id")
+      .notNull()
+      .references(() => storageLocations.id),
+    relativePath: text("relative_path").notNull(),
+    state: text("state").notNull(),
+    evidence: jsonb("evidence")
+      .$type<Record<string, unknown>>()
+      .notNull()
+      .default({}),
+    checksum: text("checksum"),
+    size: bigint("size", { mode: "number" }),
+    createdAt: timestamp("created_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+    verifiedAt: timestamp("verified_at", { withTimezone: true }),
+    verificationRunId: uuid("verification_run_id").references(() => jobRuns.id),
+    reason: text("reason"),
+  },
+  (t) => [
+    index("database_backups_retention").on(t.storageId, t.state, t.createdAt),
+  ],
+);
+export const metadataDatasetActivationWork = pgTable(
+  "metadata_dataset_activation_work",
+  {
+    versionId: uuid("version_id")
+      .primaryKey()
+      .references(() => metadataDatasetVersions.id, { onDelete: "cascade" }),
+    providerKey: text("provider_key").notNull(),
+    actorUserId: uuid("actor_user_id").references(() => users.id),
+    cursorType: text("cursor_type"),
+    cursorId: text("cursor_id"),
+    completedAt: timestamp("completed_at", { withTimezone: true }),
+  },
+);
+
+export const maintenanceAlertStates = pgTable(
+  "maintenance_alert_states",
+  {
+    task: text("task").notNull(),
+    scopeKey: text("scope_key").notNull(),
+    signature: text("signature").notNull(),
+    generation: bigint("generation", { mode: "number" }).notNull().default(0),
+    active: boolean("active").notNull().default(false),
+  },
+  (t) => [primaryKey({ columns: [t.task, t.scopeKey] })],
 );

@@ -93,6 +93,7 @@ export interface TaskSchedulePublic extends TaskScheduleInput {
   reason: string | null;
 }
 export interface TaskRunPublic {
+  definition: Record<string, unknown>;
   ingestionBatchId: string | null;
   id: string;
   type: string;
@@ -148,4 +149,13 @@ export const maintenancePresetSchema = z
     (v) => new Set(v.rows.map((r) => r.category)).size === 7,
     "Preset categories must be unique",
   );
-export type MaintenancePreset = z.infer<typeof maintenancePresetSchema>;
+type MaintenancePresetDocument = z.infer<typeof maintenancePresetSchema>;
+export type MaintenancePreset = Omit<MaintenancePresetDocument, "rows"> & {
+  rows: Array<
+    MaintenancePresetDocument["rows"][number] & {
+      available?: boolean;
+      reason?: string | null;
+      nextRun?: string | null;
+    }
+  >;
+};

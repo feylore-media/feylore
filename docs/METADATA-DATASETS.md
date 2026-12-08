@@ -214,3 +214,7 @@ remove another test's configured root. Earlier validation caught an overly stric
 Open Library author-role schema; direct and nested references now both validate.
 No tests were skipped or assertions weakened. These are targeted results, not a
 full-suite or Linux Docker/multi-architecture validation claim.
+
+## Maintenance update policies and activation
+
+Dataset configuration supports `updatePolicy: manual | notify | automatic`; nonmanual configuration captures the authorized actor server-side and rechecks live provider administration before updates. `maintenance.metadata` uses shared budgets/circuits for checks and existing import jobs. Successful activation records durable eligible local-only enrichment work. See [maintenance behavior and tests](MAINTENANCE-IMPLEMENTATION.md).

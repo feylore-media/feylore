@@ -216,7 +216,7 @@ Stage 07 now exposes Storyteller CTC policies through existing module defaults a
 - [ ] **ADMIN-11.09** Support hierarchy search, module filters and term counts
 - [ ] **ADMIN-11.10** Support alias management and safe merge/delete/move previews
 - [ ] **ADMIN-11.11** Validate cycles, duplicate aliases and conflicting mappings
-- [ ] **ADMIN-11.12** Offer targeted alias renormalization through registered tasks
+- [x] **ADMIN-11.12** Offer targeted alias renormalization through registered tasks
 - [ ] **ADMIN-11.13** Preserve custom field types, scope and validation
 - [ ] **ADMIN-11.14** Retain Ratings and distinguish provider aggregates from personal ratings
 
@@ -243,7 +243,7 @@ Stage 07 now exposes Storyteller CTC policies through existing module defaults a
 
 ## Shared task administration - 2026-12-07
 
-[Implementation and validation](TASK-SCHEDULING-IMPLEMENTATION.md) replace Schedules, History and Logs placeholders. Checked controls apply to supported handlers; stage details use ingestion reports. ADMIN-13.02/08/09 retain broader monitoring, exception grouping and virtualization; pagination/polling are implemented. ADMIN-14.06 remains open for severity/time/component log search: shipped diagnostics expose durable execution attempts, not process log files. Unsupported maintenance categories are explicit in the weekly preview.
+[Implementation and validation](TASK-SCHEDULING-IMPLEMENTATION.md) replace Schedules, History and Logs placeholders. Checked controls apply to supported handlers; stage details use ingestion reports. ADMIN-13.02/08/09 retain broader monitoring, exception grouping and virtualization; pagination/polling are implemented. ADMIN-14.06 remains open for severity/time/component log search: shipped diagnostics expose durable execution attempts, not process log files. The [shared maintenance milestone](MAINTENANCE-IMPLEMENTATION.md) populates useful weekly categories; backup verification is explicitly unavailable until configured. Maintenance policies, backup destinations/limits/retention, integrity controls and durable grouped reports/exports now live in existing task/history views. Desktop/mobile acceptance covers these additions.
 
 ## ADMIN-13 — Operations and execution history
 
@@ -351,3 +351,7 @@ Stage 07 now exposes Storyteller CTC policies through existing module defaults a
 - [ ] Record repository audit evidence and verified existing implementations.
 - [x] Reconcile companion references and known TASK-04.10 ING-12/ING-13 correction.
 - [ ] Complete applicable V1 acceptance gates and document deferred work.
+
+## Maintenance administration evidence - 2026-12-07
+
+[Shared maintenance](MAINTENANCE-IMPLEMENTATION.md) adds scoped operational configuration and reports to Tasks & jobs, Schedules and Execution history. Backup creation and verification are distinct and there is no automatic restore control. Recipient IDs use the existing administration form patterns; full dataset settings UI, monitoring dashboards, generalized log search and the comprehensive administration backlog remain open. [Restore and operator responsibilities](DATABASE-BACKUPS.md).

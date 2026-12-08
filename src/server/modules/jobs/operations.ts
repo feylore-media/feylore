@@ -285,6 +285,7 @@ export class TaskOperations {
         durationMs: r.completed_at ? r.completed_at - r.created_at : null,
         control: r.control_state,
         configuration: publicConfiguration(r.configuration_snapshot),
+        definition: publicConfiguration(r.definition_snapshot),
         children: r.children,
       })),
       nextCursor: rows.rows.length > q.limit ? rows.rows[q.limit - 1].id : null,
@@ -387,25 +388,35 @@ export class TaskOperations {
           category: entry.category,
           task: entry.task,
           cron: `0 ${hour} * * ${entry.day}`,
-          enabled: entry.task !== null,
+          enabled: entry.category !== "backup_verification",
           payload: "payload" in entry ? entry.payload : {},
         })),
       },
     );
     return {
       ...preset,
-      rows: preset.rows.map((row) => ({
-        ...row,
-        available:
-          row.task !== null &&
-          !!this.jobs.execution.registry.find(row.task)?.unattended,
-        nextRun: row.task
-          ? nextOccurrence(
-              { trigger: "cron", cron: row.cron, timezone: preset.timezone },
-              new Date(),
-            ).toISOString()
-          : null,
-      })),
+      rows: await Promise.all(
+        preset.rows.map(async (row) => {
+          const reason = row.task
+            ? await this.jobs.execution.eligibility(row.task, row.payload)
+            : "task_unavailable";
+          return {
+            ...row,
+            available: !reason,
+            reason,
+            nextRun: row.task
+              ? nextOccurrence(
+                  {
+                    trigger: "cron",
+                    cron: row.cron,
+                    timezone: preset.timezone,
+                  },
+                  new Date(),
+                ).toISOString()
+              : null,
+          };
+        }),
+      ),
     };
   }
   async savePreset(raw: unknown) {

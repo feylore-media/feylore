@@ -39,6 +39,11 @@ beforeAll(async () => {
   test.ctx.jobs.execution.registry.register({
     key: task,
     owner: "test",
+    implementation: {
+      id: "feylore.test",
+      version: "2.1.0",
+      contractVersion: 1,
+    },
     version: 1,
     queue: task,
     input: z.object({
@@ -129,6 +134,11 @@ it("runs manual and event tasks with immutable configuration and correlated atte
   ).toEqual({ label: "two" });
   const history = (await ops.history({ task })).data.find((r) => r.id === id)!;
   expect(history.configuration).toEqual({ label: "two" });
+  expect(history.definition.implementation).toEqual({
+    id: "feylore.test",
+    version: "2.1.0",
+    contractVersion: 1,
+  });
   expect(history.trigger).toBe("manual");
   const event = await test.ctx.jobs.enqueue(task, { subject: randomUUID() });
   await until(
@@ -471,6 +481,9 @@ it("authorizes settings, schedules and controls and exports bounded redacted dia
   );
 });
 it("keeps editable weekly preset versions separate from unrelated schedules and resources", async () => {
+  await test.pool.query(
+    "UPDATE system_settings SET value=jsonb_set(value,'{backup,enabled}','false') WHERE key='maintenance.policy.v1'",
+  );
   const settings = await ops.settings();
   await ops.saveSettings({ ...settings, timezone: "America/Los_Angeles" });
   const preview = await request("/task-platform/preset");
@@ -485,7 +498,10 @@ it("keeps editable weekly preset versions separate from unrelated schedules and 
     "backup_verification",
     "temporary_history",
   ]);
-  expect(current.rows.filter((r) => r.available)).toHaveLength(3);
+  expect(current.rows.filter((r) => r.available)).toHaveLength(6);
+  expect(
+    current.rows.find((r) => r.category === "backup_verification")?.available,
+  ).toBe(false);
   const clean = ({
     schemaVersion,
     version,
@@ -526,7 +542,7 @@ it("keeps editable weekly preset versions separate from unrelated schedules and 
   );
   expect(
     await ops.applyPreset({ version: saved.version }, test.userId),
-  ).toHaveLength(3);
+  ).toHaveLength(6);
   expect(
     (
       await test.pool.query("SELECT enabled FROM task_schedules WHERE id=$1", [

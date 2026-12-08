@@ -49,6 +49,8 @@ export interface ProviderDataset {
   ): Promise<MetadataProviderResult | null>;
 }
 export const datasetConfigSchema = z.object({
+  updatePolicy: z.enum(["manual", "notify", "automatic"]).default("manual"),
+  updateActorUserId: z.uuid().nullable().default(null),
   mirror: z.url().optional(),
   maxDownloadBytes: z
     .number()

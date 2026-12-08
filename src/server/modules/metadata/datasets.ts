@@ -1,3 +1,4 @@
+import { taskOverlapKey } from "../jobs/scheduling.js";
 import fs from "node:fs/promises";
 import { createReadStream } from "node:fs";
 import path from "node:path";
@@ -127,9 +128,22 @@ export class MetadataDatasetService {
     }
     return result;
   }
-  async configure(providerKey: string, datasetKey: string, input: unknown) {
+  async configure(
+    providerKey: string,
+    datasetKey: string,
+    input: unknown,
+    actorUserId?: string,
+  ) {
     const row = await this.row(providerKey, datasetKey);
     const value = datasetConfigSchema.parse(input);
+    if (value.updatePolicy !== "manual") {
+      if (!actorUserId)
+        throw new ValidationError(
+          "Dataset update policy requires an authorized actor",
+        );
+      await this.authorize(actorUserId);
+      value.updateActorUserId = actorUserId;
+    } else value.updateActorUserId = null;
     if (value.mirror) {
       const url = await assertSafeUrl(value.mirror);
       if (
@@ -149,25 +163,33 @@ export class MetadataDatasetService {
     );
   }
   async check(providerKey: string, datasetKey: string, signal?: AbortSignal) {
-    const { descriptor } = this.descriptor(providerKey, datasetKey);
+    const { descriptor, provider } = this.descriptor(providerKey, datasetKey);
     const row = await this.row(providerKey, datasetKey);
-    const release = await descriptor.check({
-      text: async (url) => {
-        const response = await outboundFetch(url, {
-          signal,
-          maxBytes: 1024 ** 2,
-        });
-        if (response.status !== 200)
-          throw new Error("Dataset manifest request failed");
-        return response.body;
-      },
-      head: (url) =>
-        outboundFetchStream(
-          url,
-          { signal, method: "HEAD", maxRedirects: 5 },
-          async (_chunks, headers) => headers,
-        ),
-    });
+    const invoke = () =>
+      descriptor.check({
+        text: async (url) => {
+          const response = await outboundFetch(url, {
+            signal,
+            maxBytes: 1024 ** 2,
+          });
+          if (response.status !== 200)
+            throw new Error("Dataset manifest request failed");
+          return response.body;
+        },
+        head: (url) =>
+          outboundFetchStream(
+            url,
+            { signal, method: "HEAD", maxRedirects: 5 },
+            async (_chunks, headers) => headers,
+          ),
+      });
+    const release = this.registry.infrastructure
+      ? await this.registry.infrastructure.executeRequests(
+          provider,
+          { priority: "bulk", signal },
+          invoke,
+        )
+      : await invoke();
     await this.db.$client.query(
       "UPDATE metadata_datasets SET available=$2,checked_at=now() WHERE id=$1",
       [row.id, JSON.stringify(release)],
@@ -222,7 +244,14 @@ export class MetadataDatasetService {
     const permissions = await new AuthorizationService(
       this.db,
     ).loadUserPermissions(userId);
+    const active = (
+      await this.db.$client.query(
+        "SELECT 1 FROM users WHERE id=$1 AND disabled_at IS NULL",
+        [userId],
+      )
+    ).rowCount;
     if (
+      !active ||
       !permissions.has(PERMISSIONS.METADATA_PROVIDERS_WRITE) ||
       (local && !permissions.has(PERMISSIONS.STORAGE_READ))
     )
@@ -269,6 +298,19 @@ export class MetadataDatasetService {
     if (version.implementation_version !== provider.plugin.version)
       throw new ValidationError(
         "Dataset parser version changed; create a new import",
+      );
+    const execution = executionScope.getStore();
+    if (execution)
+      await this.db.$client.query(
+        "UPDATE job_runs SET definition_snapshot=jsonb_set(definition_snapshot,'{implementation}',$2,true) WHERE id=$1",
+        [
+          execution.runId,
+          {
+            id: provider.key,
+            version: provider.plugin.version,
+            contractVersion: provider.contractVersion,
+          },
+        ],
       );
     const input = datasetImportSchema.parse(version.source);
     const lock = await this.db.$client.connect();
@@ -552,6 +594,14 @@ export class MetadataDatasetService {
         await client.query(
           "UPDATE metadata_datasets SET active_version=$2 WHERE id=$1",
           [version.dataset_id, id],
+        );
+        await client.query(
+          "INSERT INTO metadata_dataset_activation_work(version_id,provider_key,actor_user_id) VALUES($1,$2,$3) ON CONFLICT DO NOTHING",
+          [id, version.provider_key, userId],
+        );
+        await client.query(
+          "INSERT INTO job_runs(id,type,task_key,operation_key,singleton_key,resource,priority,payload) VALUES(gen_random_uuid(),'maintenance.dataset-local','dataset-local:'||$1,'dataset-local:'||$1,$2,'maintenance','maintenance','{}') ON CONFLICT DO NOTHING",
+          [id, taskOverlapKey("maintenance.dataset-local", {})],
         );
         await client.query("COMMIT");
       } catch (error) {

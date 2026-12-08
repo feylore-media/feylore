@@ -162,3 +162,7 @@ Ingestion report/list/export endpoints require `ingest.read` and submitting-user
 ## Shared task administration
 
 Task catalog, schedules, history, diagnostics and exports require `jobs.read`. Shared configuration and manual dispatch require `system.settings.write`, `jobs.enqueue` and any task-specific permission; execution controls additionally require `jobs.cancel`. The legacy generic enqueue/retry endpoints also require system-settings write. Domain-specific operations retain their own authorization. Stored schedule actors are rechecked for active status and task permission at reconciliation/claim; module/capability disablement blocks new applicable work. Control/configuration actions are audited. Ingestion reports retain ownership checks through their own endpoints. See [shared task implementation](TASK-SCHEDULING-IMPLEMENTATION.md).
+
+## Maintenance report privacy
+
+Global maintenance report/export, backup list and policy read require both `jobs.read` and `system.settings.write`; policy writes also require `jobs.enqueue`. Manual maintenance tasks require system settings administration plus normal enqueue authorization. Notification recipients must still be active and possess both report permissions. Unattended dataset policy captures and rechecks provider administration authority. [Maintenance permissions](MAINTENANCE-IMPLEMENTATION.md).

@@ -1,8 +1,9 @@
+import { registerMaintenanceTasks } from "./maintenance-registry.js";
+import { registerPublicationProcessingTasks } from "../ingest/task-definitions.js";
 import { z } from "zod";
 import { PERMISSIONS, type Permission } from "../../../shared/permissions.js";
 import { JOB_TYPES } from "./types.js";
 import { reprocessingTaskSchema } from "../../../shared/ingestion-reprocessing.js";
-import { ctcPolicySchema } from "../../../shared/storyteller-ctc.js";
 import {
   TASK_TRIGGERS,
   type TaskPriority,
@@ -11,6 +12,7 @@ import {
 export type Outcome =
   "success" | "transient" | "permanent" | "blocked" | "cancelled";
 export type TaskDefinition = {
+  implementation?: { id: string; version: string; contractVersion: 1 };
   key: string;
   owner?: string;
   capability?: string;
@@ -40,6 +42,13 @@ export class TaskRegistry {
   register(definition: TaskDefinition) {
     if (
       definition.version !== 1 ||
+      (definition.implementation !== undefined &&
+        (!/^[a-z][a-z0-9.-]{1,100}$/.test(definition.implementation.id) ||
+          !definition.implementation.version ||
+          definition.implementation.version.length > 100 ||
+          definition.implementation.contractVersion !== 1)) ||
+      (definition.manualPermission !== undefined &&
+        !Object.values(PERMISSIONS).includes(definition.manualPermission)) ||
       !/^[a-z][a-z0-9.-]+$/.test(definition.key) ||
       !/^[a-z][a-z0-9.-]+$/.test(definition.queue) ||
       !Number.isSafeInteger(definition.concurrency) ||
@@ -125,19 +134,7 @@ export function builtInTasks() {
       fileIds: z.array(id).optional(),
     },
     [JOB_TYPES.INGEST_PROCESS]: { ingestItemId: id },
-    [JOB_TYPES.INGEST_CONVERT]: {
-      ingestItemId: id,
-      reprocessing: reprocessingTaskSchema.optional(),
-    },
     [JOB_TYPES.INGEST_REPROCESS]: reprocessingTaskSchema.shape,
-    [JOB_TYPES.INGEST_ALIGN]: {
-      ingestItemId: id,
-      audiobookRepresentationId: id,
-      policy: ctcPolicySchema,
-      userId: id,
-      emissionsArtifactId: id.optional(),
-      importId: id.optional(),
-    },
     [JOB_TYPES.INGEST_CLEANUP]: { ingestItemId: id },
     [JOB_TYPES.METADATA_INGEST]: {
       refreshCache: z.boolean().optional(),
@@ -274,5 +271,7 @@ export function builtInTasks() {
           : 1,
     });
   }
+  registerPublicationProcessingTasks(registry);
+  registerMaintenanceTasks(registry);
   return registry;
 }

@@ -1,3 +1,4 @@
+import { maintenancePolicySchema } from "../../../shared/maintenance.js";
 import type pg from "pg";
 import type { TaskRegistry } from "./registry.js";
 import type { CapabilityDescriptor } from "../../../shared/ingestion-capabilities.js";
@@ -13,6 +14,26 @@ export async function taskEligibility(
   const def = registry.find(key);
   if (!def || def.available === false)
     return def?.unavailableReason ?? "task_unavailable";
+  if (key.startsWith("maintenance.backup") || key === "maintenance.integrity") {
+    const policy = maintenancePolicySchema.parse(
+      (
+        await pool.query(
+          "SELECT value FROM system_settings WHERE key='maintenance.policy.v1'",
+        )
+      ).rows[0]?.value ?? {},
+    );
+    if (
+      key.startsWith("maintenance.backup") &&
+      (!policy.backup.enabled || !policy.backup.storageLocationId)
+    )
+      return "backup_not_configured";
+    if (
+      key === "maintenance.integrity" &&
+      payload.full === true &&
+      !policy.integrity.comprehensiveEnabled
+    )
+      return "comprehensive_integrity_disabled";
+  }
   if (key === "metadata.enrichment.cycle") {
     const settings = (
       await pool.query(

@@ -643,6 +643,34 @@
       "statistics": "Statistics and derived data",
       "backup_verification": "Backup and verification",
       "temporary_history": "Temporary files and history"
-    }
+    },
+    "refresh": "Refresh"
+  },
+  "maintenance": {
+    "settings": "Maintenance policies",
+    "help": "Maintenance reports preserve findings independently of notifications. Backups contain database state; protect media, secrets and external configuration separately.",
+    "error": "Could not load or save maintenance settings. Check the values and reload if another administrator changed them.",
+    "backups": "Database backups",
+    "enableBackup": "Enable configured database backups",
+    "destination": "Managed backup destination",
+    "chooseDestination": "Select a writable managed location",
+    "daily": "Schedule a daily backup",
+    "cron": "Daily backup cron expression",
+    "retain": "Verified backups to retain",
+    "minimumFreeBytes": "Minimum additional free bytes",
+    "maxBytes": "Maximum backup bytes",
+    "timeoutMinutes": "Backup timeout (minutes)",
+    "verificationHelp": "Creation and verification are separate tasks. Schedule Backup verification and review its report; an unverified archive is not a proven restore.",
+    "integrity": "Integrity checks",
+    "sampleEnabled": "Include integrity sampling in weekly library maintenance",
+    "sampleSize": "Files per integrity sample",
+    "comprehensive": "Allow explicitly requested comprehensive integrity audits",
+    "recipients": "Authorized notification recipient IDs (JSON array)",
+    "backupHistory": "Backup creation and verification history",
+    "notVerified": "Not verified",
+    "report": "Maintenance report",
+    "counts": "{{examined}} examined; {{updated}} updated; {{skipped}} skipped; {{unresolved}} unresolved.",
+    "export": "Export a bounded maintenance report",
+    "reviewStorage": "Review storage"
   }
 }

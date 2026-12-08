@@ -511,6 +511,7 @@ export class MetadataEnrichmentService {
     signal: AbortSignal,
     remote = false,
     blocked = new Set<string>(),
+    localOnly = false,
   ) {
     const execution = executionScope.getStore();
     if (!execution) throw new Error("Shared execution ownership required");
@@ -522,8 +523,8 @@ export class MetadataEnrichmentService {
     const row = (
       await this.db.$client.query(
         `UPDATE metadata_enrichment_subjects SET state='processing',run_id=$3,execution_id=$4,updated_at=now()
-      WHERE subject_type=$1 AND subject_id=$2 AND state IN ('pending','failed') RETURNING *`,
-        [type, id, execution.runId, execution.attemptId],
+      WHERE subject_type=$1 AND subject_id=$2 AND (state IN ('pending','failed') OR ($5::bool AND state='disabled')) RETURNING *`,
+        [type, id, execution.runId, execution.attemptId, localOnly],
       )
     ).rows[0];
     if (!row) return "unchanged";
@@ -547,7 +548,11 @@ export class MetadataEnrichmentService {
         result = await this.resolve(
           {
             ...policy,
-            effectiveMode: remote ? "remote" : policy.effectiveMode,
+            effectiveMode: localOnly
+              ? "local-only"
+              : remote
+                ? "remote"
+                : policy.effectiveMode,
           },
           { ...row.embedded, ...current },
           { type, id, userId: row.requested_by },
@@ -592,19 +597,23 @@ export class MetadataEnrichmentService {
             ["completed", "no-match"].includes(outcome.outcome),
         );
         const state =
-          policy.effectiveMode === "embedded-only" && !remote
-            ? "not_required"
-            : result.missingIdentity.length
-              ? "failed"
-              : failures && missingNow.length
+          localOnly &&
+          missingNow.length &&
+          ["remote", "deferred-remote"].includes(policy.effectiveMode)
+            ? "pending"
+            : policy.effectiveMode === "embedded-only" && !remote
+              ? "not_required"
+              : result.missingIdentity.length
                 ? "failed"
-                : followup
-                  ? settings.enabled
-                    ? "pending"
-                    : "disabled"
-                  : missingNow.length && !successful
-                    ? "disabled"
-                    : "completed";
+                : failures && missingNow.length
+                  ? "failed"
+                  : followup
+                    ? settings.enabled
+                      ? "pending"
+                      : "disabled"
+                    : missingNow.length && !successful
+                      ? "disabled"
+                      : "completed";
         await this.setState(
           row,
           state,
@@ -666,7 +675,7 @@ export class MetadataEnrichmentService {
         )
       : 0;
     const result = await this.db.$client.query(
-      "UPDATE metadata_enrichment_subjects SET state=$3,reason=$4,outcomes=$5,attempts=attempts+$6,needs_apply=$11,evidence=CASE WHEN $11 THEN evidence ELSE '{}'::jsonb END,run_id=NULL,execution_id=NULL,eligible_at=greatest(now()+$7*interval '1 millisecond',$10::timestamptz),updated_at=now() WHERE subject_type=$1 AND subject_id=$2 AND run_id=$8 AND execution_id=$9",
+      "UPDATE metadata_enrichment_subjects SET state=$3,reason=$4,outcomes=$5,attempts=attempts+$6,needs_apply=$11,evidence=CASE WHEN $11 THEN evidence ELSE '{}'::jsonb END,run_id=NULL,execution_id=NULL,eligible_at=greatest(eligible_at,now()+$7*interval '1 millisecond',$10::timestamptz),updated_at=now() WHERE subject_type=$1 AND subject_id=$2 AND run_id=$8 AND execution_id=$9",
       [
         row.subject_type,
         row.subject_id,

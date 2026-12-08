@@ -23,7 +23,10 @@ export async function runBoundedProcessor<T>(
   // Source-mode workers need the same TypeScript loader as their caller.
   // Production workers use emitted JavaScript and do not load a dev dependency.
   const loader = script.pathname.endsWith(".ts")
-    ? ["--import", pathToFileURL(createRequire(import.meta.url).resolve("tsx")).href]
+    ? [
+        "--import",
+        pathToFileURL(createRequire(import.meta.url).resolve("tsx")).href,
+      ]
     : [];
   const child = fork(fileURLToPath(script), [], {
     execArgv:
@@ -43,6 +46,7 @@ export async function runBoundedProcessor<T>(
     stdio: ["ignore", "ignore", "ignore", "ipc"],
     env: {
       PATH: process.env.PATH,
+      LD_LIBRARY_PATH: process.env.LD_LIBRARY_PATH,
       SystemRoot: process.env.SystemRoot,
       WINDIR: process.env.WINDIR,
       HOME: process.env.HOME,
@@ -51,6 +55,7 @@ export async function runBoundedProcessor<T>(
       TMP: workspace,
       TEMP: workspace,
       LANG: "C.UTF-8",
+      TSX_DISABLE_CACHE: "1",
     },
   });
   let failure: Error | undefined, diskWork: Promise<void> | undefined;

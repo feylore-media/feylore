@@ -13,6 +13,8 @@ import styles from "./admin-configuration.module.css";
 
 const labels: Record<keyof ResourcePolicy["classes"], string> = {
   general: "General tasks",
+  maintenance: "Maintenance tasks",
+  "database-backup": "Database backups",
   library: "Library tasks",
   "metadata-enrichment": "Metadata enrichment",
   "publication-conversion": "Publication conversion",

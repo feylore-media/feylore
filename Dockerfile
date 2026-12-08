@@ -19,6 +19,11 @@ RUN apt-get update && apt-get install -y --no-install-recommends xz-utils \
 COPY scripts/install-archive-reader.mjs ./scripts/install-archive-reader.mjs
 RUN node scripts/install-archive-reader.mjs /opt/archive-reader
 
+FROM postgres:16-bookworm AS postgres-tools
+RUN mkdir -p /opt/feylore-postgres/bin /opt/feylore-postgres/lib \
+    && cp /usr/lib/postgresql/16/bin/pg_dump /usr/lib/postgresql/16/bin/pg_restore /opt/feylore-postgres/bin/ \
+    && find /usr/lib -name libpq.so.5 -exec cp -L '{}' /opt/feylore-postgres/lib/libpq.so.5 \;
+
 FROM node:26-bookworm-slim AS runtime
 ARG VERSION=development
 ARG REVISION=unknown
@@ -33,10 +38,12 @@ ENV NODE_ENV=production STORAGE_ROOT=/data/storage INGEST_ROOT=/ingest \
     LIBRARY_BOOKS_ROOT=/libraries/books LIBRARY_AUDIOBOOKS_ROOT=/libraries/audiobooks LIBRARY_MUSIC_ROOT=/libraries/music \
     FEYLORE_VERSION=$VERSION FEYLORE_COMMIT=$REVISION FEYLORE_BUILD_DATE=$BUILD_DATE FEYLORE_CHANNEL=$CHANNEL FEYLORE_INSTALLATION_TYPE=docker
 WORKDIR /app
-RUN apt-get update && apt-get install -y --no-install-recommends ffmpeg tini ca-certificates util-linux \
+RUN apt-get update && apt-get install -y --no-install-recommends ffmpeg tini ca-certificates util-linux libpq5 liblz4-1 libzstd1 \
     && rm -rf /var/lib/apt/lists/* \
     && mkdir -p /data/storage /ingest /libraries/books /libraries/audiobooks /libraries/podcasts /libraries/music /libraries/movies /libraries/tv /libraries/ttrpg \
     && chown -R node:node /data /ingest /libraries
+COPY --from=postgres-tools /opt/feylore-postgres /opt/feylore-postgres
+ENV PATH="/opt/feylore-postgres/bin:${PATH}" LD_LIBRARY_PATH="/opt/feylore-postgres/lib"
 COPY --from=production-dependencies /app/node_modules ./node_modules
 COPY --from=build /app/dist ./dist
 COPY --from=build /app/src/server/modules/ingest/converters/foliate/LICENSE ./licenses/foliate-js.LICENSE
@@ -49,6 +56,7 @@ COPY scripts/check-archive-reader.mjs ./scripts/check-archive-reader.mjs
 RUN node scripts/check-archive-reader.mjs
 COPY scripts/check-publication-tools.mjs ./scripts/check-publication-tools.mjs
 RUN node scripts/check-publication-tools.mjs
+RUN pg_dump --version && pg_restore --version
 USER node
 EXPOSE 3000
 HEALTHCHECK --interval=30s --timeout=5s --start-period=150s --retries=3 CMD node -e "Promise.all([3000,3001].map(p=>fetch('http://127.0.0.1:'+p+'/health/ready'))).then(r=>process.exit(r.every(x=>x.ok)?0:1)).catch(()=>process.exit(1))"

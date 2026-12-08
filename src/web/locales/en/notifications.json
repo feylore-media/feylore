@@ -41,5 +41,7 @@
   "accountMenu": "Account menu",
   "accountMenuUnread": "Account menu, {{count}} unread notifications",
   "typeIngestionReport": "Import report",
-  "typeIngestionReportName": "Import summaries and exceptions"
+  "typeIngestionReportName": "Import summaries and exceptions",
+  "typeMaintenanceReport": "Maintenance",
+  "typeMaintenanceReportName": "Maintenance exceptions"
 }

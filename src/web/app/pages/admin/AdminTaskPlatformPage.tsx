@@ -1,3 +1,7 @@
+import {
+  AdminMaintenancePanel,
+  MaintenanceReportView,
+} from "./AdminMaintenancePanel";
 import { useCallback, useEffect, useState, useRef } from "react";
 import { Link, useSearchParams } from "react-router";
 import { useTranslation } from "react-i18next";
@@ -225,6 +229,7 @@ export function AdminTaskPlatformPage({ view }: { view: View }) {
       </nav>
       {error && <p role="alert">{error}</p>}
       {message && <p role="status">{message}</p>}
+      {view === "definitions" && canConfigure && <AdminMaintenancePanel />}
       {view !== "definitions" && (
         <div className={styles.grid}>
           <label className={styles.field}>
@@ -665,7 +670,7 @@ export function AdminTaskPlatformPage({ view }: { view: View }) {
                     </p>
                     <p>
                       {row.task ?? t("tasks.maintenanceUnavailable")} /{" "}
-                      {row.cron} / {preset.timezone} /{" "}
+                      {row.reason} / {row.cron} / {preset.timezone} /{" "}
                       {row.enabled ? t("tasks.enabled") : t("tasks.disabled")}
                     </p>
                   </li>
@@ -777,9 +782,19 @@ export function AdminTaskPlatformPage({ view }: { view: View }) {
               <details>
                 <summary>{t("tasks.configuration")}</summary>
                 <pre className={styles.taskEvidence}>
-                  {JSON.stringify(r.configuration, null, 2)}
+                  {JSON.stringify(
+                    {
+                      configuration: r.configuration,
+                      definition: r.definition,
+                    },
+                    null,
+                    2,
+                  )}
                 </pre>
               </details>
+              {canSettings && r.type.startsWith("maintenance.") && (
+                <MaintenanceReportView runId={r.id} />
+              )}
               <Link
                 to={`/admin/operations/logs?task=${encodeURIComponent(r.type)}&run=${r.id}`}
               >

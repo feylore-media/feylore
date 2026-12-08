@@ -332,3 +332,7 @@ These are remaining implementation and validation requirements, not claims of te
 ## Shared task infrastructure milestone - 2026-12-07
 
 [Shared scheduling and administration](TASK-SCHEDULING-IMPLEMENTATION.md) reuse ingestion dispatch, fenced attempts, correlation IDs and batch reports. Global/processor admission and bounded parent controls do not create another ingestion controller or alter ten-stage processing. Domain retry/recovery and verified artifacts remain authoritative. Adaptive enrichment keeps randomized 31-150 minute scheduling. Interrupted archive reclamation, alias-only renormalization, dataset activation processing and deferred enrichment retry policies remain outstanding; this milestone does not close them.
+
+## Shared maintenance recovery
+
+[Maintenance acceptance](MAINTENANCE-IMPLEMENTATION.md) adds actual worker termination/reclamation tests for confirmed and uncertain ZIP creations and selected native RAR/7Z decoder/child-publication regressions. Temporary artifacts remain protected until consumers settle; canonical Files, originals and uncertain creation evidence survive. Ordinary filesystem reconciliation does not manufacture ingestion work.

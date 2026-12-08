@@ -122,3 +122,7 @@ download expansion or new canonical edition writers. Explicit retry/normal cycle
 handle unresolved subjects. Large-library performance and Linux Docker/ARM64
 execution are separate validation requirements; native Windows tests do not prove
 those environments.
+
+## End-of-import eligibility
+
+A settled discovery-closed batch receives one retry eligibility pass for bounded failed optional enrichment. Eligibility never moves earlier than existing provider backoff or 31 minutes from the pass. No immediate dispatch or global cadence reset occurs. Activated local datasets may drain eligible local-only work separately. [Maintenance implementation](MAINTENANCE-IMPLEMENTATION.md).

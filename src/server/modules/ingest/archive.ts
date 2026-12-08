@@ -373,6 +373,62 @@ export class IngestArchiveService {
     private readonly db: Database,
     private readonly config: AppConfig,
   ) {}
+  async reclaimAbandoned(limit = 128, after = "") {
+    const candidates = await this.db.$client.query(
+      `SELECT DISTINCT a.item_id FROM ingestion_artifacts a JOIN ingest_items i ON i.id=a.item_id
+      WHERE a.artifact_key LIKE 'extract:%' AND a.owner='temporary' AND a.lifecycle<>'retired'
+      AND i.execution_state='settled' AND i.status='completed' AND a.item_id::text>$2
+      AND NOT EXISTS(SELECT 1 FROM job_runs j WHERE j.correlation_id=i.id AND j.status IN ('queued','running'))
+      ORDER BY a.item_id LIMIT $1`,
+      [limit, after],
+    );
+    let retired = 0,
+      review = 0;
+    for (const item of candidates.rows) {
+      const lock = await this.db.$client.connect();
+      try {
+        const acquired = (
+          await lock.query(
+            "SELECT pg_try_advisory_lock(hashtextextended($1,87)) acquired",
+            [`archive:${item.item_id}`],
+          )
+        ).rows[0].acquired;
+        if (!acquired) continue;
+        const active = await lock.query(
+          "SELECT 1 FROM job_runs WHERE correlation_id=$1 AND status IN ('queued','running') LIMIT 1",
+          [item.item_id],
+        );
+        if (active.rowCount) continue;
+        const before = await lock.query(
+          "SELECT id FROM ingestion_artifacts WHERE item_id=$1 AND artifact_key LIKE 'extract:%' AND lifecycle<>'retired'",
+          [item.item_id],
+        );
+        await this.cleanup(item.item_id);
+        const after = await lock.query(
+          "SELECT count(*)::int n FROM ingestion_artifacts WHERE id=ANY($1::uuid[]) AND lifecycle<>'retired'",
+          [before.rows.map((r) => r.id)],
+        );
+        retired += before.rows.length - after.rows[0].n;
+        review += after.rows[0].n;
+      } finally {
+        await lock
+          .query("SELECT pg_advisory_unlock(hashtextextended($1,87))", [
+            `archive:${item.item_id}`,
+          ])
+          .catch(() => {});
+        lock.release();
+      }
+    }
+    return {
+      examined: candidates.rows.length,
+      retired,
+      review,
+      nextCursor:
+        candidates.rows.length === limit
+          ? (candidates.rows.at(-1).item_id as string)
+          : null,
+    };
+  }
   async cleanup(itemId: string) {
     // Unpublished derived sources survive failure, pause and cancellation.
     if (
@@ -385,10 +441,23 @@ export class IngestArchiveService {
     )
       return;
     const rows = await this.db.$client.query(
-      "SELECT * FROM ingestion_artifacts WHERE item_id=$1 AND artifact_key LIKE 'extract:%' AND lifecycle <> 'retired' ORDER BY length(relative_path) DESC",
+      "SELECT * FROM ingestion_artifacts WHERE item_id=$1 AND artifact_key LIKE 'extract:%' AND owner='temporary' AND lifecycle <> 'retired' ORDER BY length(relative_path) DESC",
       [itemId],
     );
     for (const artifact of rows.rows) {
+      // Canonical resources, transfer sources and retained originals override temporary ownership.
+      if (
+        (
+          await this.db.$client.query(
+            `SELECT 1 FROM files WHERE storage_location_id=$1 AND relative_path=$2
+        UNION ALL SELECT 1 FROM ingestion_publication_intents WHERE artifact_id=$3 AND state<>'indexed'
+        UNION ALL SELECT 1 FROM ingestion_transfer_intents WHERE source_artifact_id=$3 AND state<>'settled'
+        UNION ALL SELECT 1 FROM ingest_items WHERE source_artifact_id=$3 AND (publication_state<>'published' OR status<>'completed') LIMIT 1`,
+            [artifact.storage_id, artifact.relative_path, artifact.id],
+          )
+        ).rowCount
+      )
+        continue;
       const loc = (
         await this.db.$client.query(
           "SELECT * FROM storage_locations WHERE id=$1",
@@ -447,7 +516,23 @@ export class IngestArchiveService {
       );
     }
   }
-  async extract(
+  async extract(...args: Parameters<IngestArchiveService["extractOwned"]>) {
+    const lock = await this.db.$client.connect();
+    try {
+      await lock.query("SELECT pg_advisory_lock(hashtextextended($1,87))", [
+        `archive:${args[0]}`,
+      ]);
+      return await this.extractOwned(...args);
+    } finally {
+      await lock
+        .query("SELECT pg_advisory_unlock(hashtextextended($1,87))", [
+          `archive:${args[0]}`,
+        ])
+        .catch(() => {});
+      lock.release();
+    }
+  }
+  private async extractOwned(
     itemId: string,
     source: string,
     staging: StorageAdapter,

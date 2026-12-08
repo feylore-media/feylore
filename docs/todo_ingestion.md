@@ -444,7 +444,7 @@ Final acceptance: 35 new storage cases and 109 shared worker regressions passed 
 - [ ] **ING-17.07** Use suitable verification without persisting content hash when disabled
       External/read-only ingestion, scans and reconciliation use nullable hashes and explicit source-observation evidence. Managed storage still requires integrity hashing; general hash-disabled managed transfer verification remains open.
 - [x] **ING-17.08** Support preserve, archive, delete-after-verification and time-limited retention policies
-      Preserve, bounded archive and delayed retirement now use independent original retention. Source retirement supports eligible managed formats, with live authority and registration checks. Additional archive interruption/reclamation acceptance remains open.
+      Preserve, bounded archive and delayed retirement now use independent original retention. Source retirement supports eligible managed formats, with live authority and registration checks. Identity-proven interrupted archive reclamation now has actual-worker Linux acceptance in [shared maintenance](MAINTENANCE-IMPLEMENTATION.md); uncertain creations remain intentionally retained.
 - [ ] **ING-17.09** Recover interrupted cross-volume transfers
       Copy across independent storage roots is interruption-tested. Physical cross-device and network mount validation remain open.
 - [x] **ING-17.10** Prevent source retirement before durable registration
@@ -612,4 +612,4 @@ The regression evidence is recorded in [cross-module implementation evidence](IN
 
 ## Shared task infrastructure milestone - 2026-12-07
 
-[Shared scheduling and administration](TASK-SCHEDULING-IMPLEMENTATION.md) reuse ingestion dispatch, fenced attempts, correlation IDs and batch reports without changing ten-stage processing. Domain retry and verified artifacts remain authoritative. Randomized deferred scheduling remains unchanged. Interrupted archive reclamation, alias-only renormalization, dataset activation processing and deferred enrichment retry policies remain outstanding.
+[Shared scheduling and administration](TASK-SCHEDULING-IMPLEMENTATION.md) reuse ingestion dispatch, fenced attempts, correlation IDs and batch reports without changing ten-stage processing. Domain retry and verified artifacts remain authoritative. Randomized deferred scheduling remains unchanged. The [shared maintenance milestone](MAINTENANCE-IMPLEMENTATION.md) now implements identity-proven abandoned archive reclamation, alias-only renormalization, eligible local-only dataset activation processing and one end-of-import deferred retry eligibility pass. Uncertain artifacts remain for review, originals/publications remain protected, and remote cadence/backoff are unchanged. Linux actual-worker termination and native RAR/7Z publication regressions cover the new cleanup boundary.

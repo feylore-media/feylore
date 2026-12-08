@@ -1,3 +1,4 @@
+import { scheduleImportDeferredRetries } from "../../metadata/maintenance.js";
 import type { Database } from "../../../db/client.js";
 import { IngestionReportingService } from "../../ingest/reporting.js";
 import { AuthorizationService } from "../../authorization/service.js";
@@ -77,6 +78,7 @@ export async function deliverIngestionReports(
         OR EXISTS(SELECT 1 FROM job_runs j WHERE j.correlation_id=i.id AND j.type IN ('ingest.align','ingest.reprocess') AND j.status='failed')))
         AND NOT EXISTS(SELECT 1 FROM notifications n WHERE n.recipient_user_id=b.owner_id AND n.dedupe_key='ingestion:'||b.id::text||':intervention')))
     ORDER BY b.report_checked_at NULLS FIRST,b.created_at,b.id LIMIT 32`);
+  await scheduleImportDeferredRetries(db);
   const source = new IngestionReportNotificationSource(db);
   for (const batch of batches.rows) {
     const drafts = await source.resolve({

@@ -1,4 +1,5 @@
 export const NOTIFICATION_TYPES = {
+  MAINTENANCE_REPORT: "maintenance.report",
   INGESTION_REPORT: "ingestion.report",
   SYSTEM_ANNOUNCEMENT: "system.announcement",
   CLUB_MENTION: "club.mention",
@@ -46,6 +47,14 @@ export const NOTIFICATION_TYPE_CATALOG: Record<
   NotificationType,
   NotificationTypeDefinition
 > = {
+  [NOTIFICATION_TYPES.MAINTENANCE_REPORT]: {
+    key: NOTIFICATION_TYPES.MAINTENANCE_REPORT,
+    labelKey: "typeMaintenanceReport",
+    nameKey: "typeMaintenanceReportName",
+    category: "system",
+    description: "Grouped actionable maintenance failures.",
+    defaultEnabled: true,
+  },
   [NOTIFICATION_TYPES.INGESTION_REPORT]: {
     key: NOTIFICATION_TYPES.INGESTION_REPORT,
     labelKey: "typeIngestionReport",

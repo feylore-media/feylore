@@ -29,7 +29,7 @@ export class PostgresSearchIndex implements SearchIndex {
     if (existing) {
       await db
         .update(schema.searchDocuments)
-        .set({ title: doc.title, body })
+        .set({ title: doc.title, body, indexedAt: new Date() })
         .where(eq(schema.searchDocuments.id, existing.id));
     } else {
       await db.insert(schema.searchDocuments).values({

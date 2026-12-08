@@ -34,7 +34,7 @@ export async function registerMetadataDatasetRoutes(
         key: string;
         dataset: string;
       };
-      await service.configure(key, dataset, request.body);
+      await service.configure(key, dataset, request.body, user.id);
       return { data: { ok: true } };
     },
   );

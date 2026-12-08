@@ -104,6 +104,11 @@ export function definitionSnapshot(d: TaskDefinition) {
   return {
     version: d.version,
     owner: d.owner,
+    implementation: d.implementation ?? {
+      id: d.owner ?? "feylore.core",
+      version: "1.0.0",
+      contractVersion: 1,
+    },
     capability: d.capability ?? null,
     resource: d.resource,
     cancellation: d.cancellation,
@@ -223,16 +228,15 @@ export async function reconcileSchedules(
 
 /** Only implemented tasks appear as applicable; absent maintenance is described, never dispatched. */
 export const BALANCED_WEEK = [
-  { day: 1, category: "storage", task: null },
-  { day: 2, category: "metadata", task: "metadata.cache.cleanup" },
+  { day: 1, category: "storage", task: "maintenance.filesystem" },
+  { day: 2, category: "metadata", task: "maintenance.metadata" },
+  { day: 3, category: "search_artwork", task: "maintenance.search" },
+  { day: 4, category: "integrity_orphans", task: "maintenance.library" },
+  { day: 5, category: "statistics", task: "maintenance.users" },
   {
-    day: 3,
-    category: "search_artwork",
-    task: "search.index",
-    payload: { entityType: "book" },
+    day: 6,
+    category: "backup_verification",
+    task: "maintenance.backup-verify",
   },
-  { day: 4, category: "integrity_orphans", task: null },
-  { day: 5, category: "statistics", task: "stats.backfill" },
-  { day: 6, category: "backup_verification", task: null },
-  { day: 0, category: "temporary_history", task: null },
+  { day: 0, category: "temporary_history", task: "maintenance.cleanup" },
 ] as const;

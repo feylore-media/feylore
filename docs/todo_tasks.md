@@ -23,7 +23,7 @@ Reconciled against `640fdb9`: [foundation evidence](INGESTION-CROSS-MODULE.md#fo
 
 ## Shared functional milestone - 2026-12-07
 
-[Implementation and evidence](TASK-SCHEDULING-IMPLEMENTATION.md) supersede earlier open scheduler/configuration statements below. Checked items cover the implemented shared platform. TASK-03.05/09 remain partial for every processor/mount and long-I/O boundary; TASK-06.03/05 and TASK-07.01/06/09 retain broader monitoring, virtualization, logger audit and total-storage acceptance. Cursor pagination is implemented. TASK-08.08 remains open for future storage/backup conflict coordination. Empty weekly categories are unavailable. Archive reclamation, alias renormalization, dataset activation and enrichment retry policies remain open.
+[Implementation and evidence](TASK-SCHEDULING-IMPLEMENTATION.md) supersede earlier open scheduler/configuration statements below. Checked items cover the implemented shared platform. TASK-03.05/09 remain partial for every processor/mount and long-I/O boundary; TASK-06.03/05 and TASK-07.01/06/09 retain broader monitoring, virtualization, logger audit and total-storage acceptance. Cursor pagination is implemented. The subsequent [maintenance milestone](MAINTENANCE-IMPLEMENTATION.md) completes scoped storage/index/backup conflicts, useful weekly categories, conservative archive reclamation, alias renormalization, dataset activation and eligible end-of-import retries. Backup verification remains unavailable until explicitly configured.
 
 ## TASK-01 — Task registry
 
@@ -153,108 +153,122 @@ Cancellation requests persist and running handlers receive a cooperative signal.
 - [x] **TASK-08.05** Separate continuous/event-driven work from cron reconciliation
 - [x] **TASK-08.06** Keep disabled modules from scheduling irrelevant tasks
 - [x] **TASK-08.07** Expose effective schedule preview
-- [ ] **TASK-08.08** Avoid overlap between conflicting storage, indexing and backup jobs
+- [x] **TASK-08.08** Avoid overlap between conflicting storage, indexing and backup jobs
 
 **Acceptance:** Default calendar spreads load; small hosts can run maintenance without blocking normal use.
 
 ## TASK-09 — Storage maintenance
 
-The registered `ingest.cleanup` handler and startup dispatch reconciliation use shared leases/fencing and publication/artifact ownership checks. External watcher maintenance pages registered Files, records missing status and reports changed observations without deleting canonical data. Scans honor external hash settings and preserve published source evidence; see [storage acceptance](INGESTION-CROSS-MODULE.md#foundation-reconciliation-and-storage-independence). Periodic schedules, general orphan/derivative GC, integrity calendars and operator reports remain open.
+The registered `ingest.cleanup` handler and startup dispatch reconciliation use shared leases/fencing and publication/artifact ownership checks. External watcher maintenance pages registered Files, records missing status and reports changed observations without deleting canonical data. Scans honor external hash settings and preserve published source evidence; see [storage acceptance](INGESTION-CROSS-MODULE.md#foundation-reconciliation-and-storage-independence). Shared maintenance now provides schedules, conservative orphan/derivative review/cleanup, integrity sampling/opt-in audit and durable reports; see [implementation and evidence](MAINTENANCE-IMPLEMENTATION.md).
 
 Final foundation acceptance passed 144 PostgreSQL/real-worker cases across nine files, including eight shared-execution cases and 35 storage-independence cases. Fresh and populated migration/repeat-startup checks passed. Long-I/O ownership/heartbeat/cancellation acceptance remains a specific TASK-02/05 gap; the short deterministic fixtures do not close it. See [recorded evidence and commands](INGESTION-CROSS-MODULE.md#foundation-acceptance-2026-12-04).
 
-- [ ] **TASK-09.01** Register hourly staging reconciliation alongside watchers
-- [ ] **TASK-09.02** Register weekly media filesystem reconciliation
-- [ ] **TASK-09.03** Detect missing and orphaned files without destructive default actions
+- [x] **TASK-09.01** Register hourly staging reconciliation alongside watchers
+- [x] **TASK-09.02** Register weekly media filesystem reconciliation
+- [x] **TASK-09.03** Detect missing and orphaned files without destructive default actions
 - [x] **TASK-09.04** Register temporary artifact cleanup with lease checks
-- [ ] **TASK-09.05** Register artwork and derivative cleanup
-      Carry forward interrupted archive reclamation: establish identity-safe evidence and termination/restart acceptance before reclaiming uncertain archive creations. Original files and published representations remain protected.
-- [ ] **TASK-09.06** Register optional integrity sampling and monthly comprehensive audit
+- [x] **TASK-09.05** Register artwork and derivative cleanup
+      Known abandoned creations are reclaimed using persisted identity and execution/reference guards. Actual worker termination tests preserve uncertain creations for review; originals and published representations remain protected.
+- [x] **TASK-09.06** Register optional integrity sampling and monthly comprehensive audit
 - [x] **TASK-09.07** Respect read-only, external and hash-disabled mount policies
-- [ ] **TASK-09.08** Report missing media and cleanup results
+- [x] **TASK-09.08** Report missing media and cleanup results
 
 **Acceptance:** Maintenance never deletes active artifacts or external media unexpectedly.
+
+**Maintenance evidence (2026-12-07):** [Operation ownership, safety, schedules, authorization, validation and limits](MAINTENANCE-IMPLEMENTATION.md). The listed checks cover the applicable implemented capabilities; broader performance/release gates remain open.
 
 ## TASK-10 — Metadata and datasets
 
 - [x] **TASK-10.01** Register cache expiry and size maintenance
-- [ ] **TASK-10.02** Register provider health and deferred retry operations
+- [x] **TASK-10.02** Register provider health and deferred retry operations
 - [x] **TASK-10.03** Register dataset update checks and optional download/index jobs
-- [ ] **TASK-10.04** Register alias renormalization and explicit metadata refresh
-      Carry alias-only renormalization into metadata maintenance. Existing explicit refresh/reprocessing does not implement alias-only library-wide renormalization.
+- [x] **TASK-10.04** Register alias renormalization and explicit metadata refresh
+      Bounded alias-only maintenance reuses canonical vocabulary relationships, domain setters and indexes while retaining overrides/provenance. Explicit remote refresh remains the existing authorized API.
 - [x] **TASK-10.05** Register deferred enrichment task with fixed jitter
 - [x] **TASK-10.06** Reuse provider budgets across scheduled and manual tasks
-- [ ] **TASK-10.07** Aggregate provider and dataset failures
+- [x] **TASK-10.07** Aggregate provider and dataset failures
 
-**Current evidence:** `metadata.cache.cleanup` is registered in the shared task registry and enqueued at worker startup/hourly with singleton bulk execution. PostgreSQL tests verify bounded expiry/quota cleanup without deleting live claims. Shared provider admissions also govern manual refresh, connection tests and ordinary metadata jobs. TASK-10.05/06 now use registered deferred/application jobs and the same provider admission controls as interactive refresh. Fixed 31-150 minute cycle jitter, durable restart recovery, bounded module fairness and interactive reservations are documented/tested in [enrichment evidence](METADATA-ENRICHMENT.md). TASK-10.02 remains partial: deferred retry is registered; a dedicated provider-health operation is still outstanding. TASK-10.07 has aggregate enrichment outcomes, not complete cross-task exception reporting. See [provider infrastructure evidence](METADATA-PROVIDERS.md#shared-infrastructure-validation).
+**Current evidence:** `metadata.cache.cleanup` is registered in the shared task registry and enqueued at worker startup/hourly with singleton bulk execution. PostgreSQL tests verify bounded expiry/quota cleanup without deleting live claims. Shared provider admissions also govern manual refresh, connection tests and ordinary metadata jobs. TASK-10.05/06 now use registered deferred/application jobs and the same provider admission controls as interactive refresh. Fixed 31-150 minute cycle jitter, durable restart recovery, bounded module fairness and interactive reservations are documented/tested in [enrichment evidence](METADATA-ENRICHMENT.md). `maintenance.metadata` inspects existing recovery/circuit state without remote health probes, performs authorized dataset checks and persists grouped provider/dataset failures. End-of-import retries preserve cycle cadence and backoff. See [provider infrastructure evidence](METADATA-PROVIDERS.md#shared-infrastructure-validation).
 
-**Dataset evidence (2026-12-05):** `metadata.dataset.check`, `metadata.dataset.import` and `metadata.dataset.remove` use registered shared task contracts and live administration authorization. Actual pg-boss process termination/restart resumes a durable dataset checkpoint. Existing hourly cache maintenance also reconciles terminal dataset tasks and removes owned stale attempts in bounded passes. No dataset-update scheduler or automatic library refresh is introduced. See [dataset setup and validation](METADATA-DATASETS.md).
+**Dataset evidence (2026-12-05):** `metadata.dataset.check`, `metadata.dataset.import` and `metadata.dataset.remove` use registered shared task contracts and live administration authorization. Actual pg-boss process termination/restart resumes a durable dataset checkpoint. Existing hourly cache maintenance also reconciles terminal dataset tasks and removes owned stale attempts in bounded passes. The subsequent shared maintenance milestone adds manual/notify/automatic dataset policies and bounded eligible local-only activation work, without unconditional library refresh. See [dataset setup and validation](METADATA-DATASETS.md).
 
 **Validation:** [Dataset evidence](METADATA-DATASETS.md#validation-evidence--2026-12-05) includes real pg-boss import, checkpoint recovery after process termination, shared provider budgets, cancellation reconciliation and a passing embedded-ingestion/bulk-refresh regression pair. Fixture-owned queued jobs are cancelled at teardown to prevent cross-file worker contamination.
 
 **Acceptance:** Scheduled metadata work cannot bypass ingestion API protections.
 
+**Maintenance evidence (2026-12-07):** [Operation ownership, safety, schedules, authorization, validation and limits](MAINTENANCE-IMPLEMENTATION.md). The listed checks cover the applicable implemented capabilities; broader performance/release gates remain open.
+
 ## TASK-11 — Search and library maintenance
 
-- [ ] **TASK-11.01** Register incremental indexing event consumers
-- [ ] **TASK-11.02** Register weekly search reconciliation
-- [ ] **TASK-11.03** Support explicit full rebuild with progress and resource controls
-- [ ] **TASK-11.04** Detect orphaned records and inconsistent relationships
-- [ ] **TASK-11.05** Register duplicate review tasks without automatic destructive merges
-- [ ] **TASK-11.06** Register library statistics reconciliation
+- [x] **TASK-11.01** Register incremental indexing event consumers
+- [x] **TASK-11.02** Register weekly search reconciliation
+- [x] **TASK-11.03** Support explicit full rebuild with progress and resource controls
+- [x] **TASK-11.04** Detect orphaned records and inconsistent relationships
+- [x] **TASK-11.05** Register duplicate review tasks without automatic destructive merges
+- [x] **TASK-11.06** Register library statistics reconciliation
 
 **Acceptance:** Search repairs are idempotent and do not require full rebuild for ordinary changes.
 
+**Maintenance evidence (2026-12-07):** [Operation ownership, safety, schedules, authorization, validation and limits](MAINTENANCE-IMPLEMENTATION.md). The listed checks cover the applicable implemented capabilities; broader performance/release gates remain open.
+
 ## TASK-12 — User and club maintenance
 
-- [ ] **TASK-12.01** Register daily reading/listening statistics reconciliation
-- [ ] **TASK-12.02** Register goals and achievement reconciliation
-- [ ] **TASK-12.03** Keep normal progress updates event-driven
-- [ ] **TASK-12.04** Register club goal and membership consistency tasks where supported
-- [ ] **TASK-12.05** Respect user privacy and club permissions
-- [ ] **TASK-12.06** Defer release calendar and federation-specific jobs until corresponding features exist
+- [x] **TASK-12.01** Register daily reading/listening statistics reconciliation
+- [x] **TASK-12.02** Register goals and achievement reconciliation
+- [x] **TASK-12.03** Keep normal progress updates event-driven
+- [x] **TASK-12.04** Register club goal and membership consistency tasks where supported
+- [x] **TASK-12.05** Respect user privacy and club permissions
+- [x] **TASK-12.06** Defer release calendar and federation-specific jobs until corresponding features exist
 
 **Acceptance:** Scheduled reconciliation repairs drift without delaying ordinary user updates.
 
+**Maintenance evidence (2026-12-07):** [Operation ownership, safety, schedules, authorization, validation and limits](MAINTENANCE-IMPLEMENTATION.md). The listed checks cover the applicable implemented capabilities; broader performance/release gates remain open.
+
 ## TASK-13 — System maintenance and backups
 
-- [ ] **TASK-13.01** Register abandoned job recovery and worker health monitoring
-- [ ] **TASK-13.02** Register database backup only when configured
-- [ ] **TASK-13.03** Support daily backup schedule and periodic verification
-- [ ] **TASK-13.04** Validate backup destination, retention and free space
-- [ ] **TASK-13.05** Document restore procedure and test restoration
-- [ ] **TASK-13.06** Register job history and log retention
-- [ ] **TASK-13.07** Register safe temporary cleanup
-- [ ] **TASK-13.08** Coordinate backup and migration locks
-- [ ] **TASK-13.09** Do not assume backup success without verification
+- [x] **TASK-13.01** Register abandoned job recovery and worker health monitoring
+- [x] **TASK-13.02** Register database backup only when configured
+- [x] **TASK-13.03** Support daily backup schedule and periodic verification
+- [x] **TASK-13.04** Validate backup destination, retention and free space
+- [x] **TASK-13.05** Document restore procedure and test restoration
+- [x] **TASK-13.06** Register job history and log retention
+- [x] **TASK-13.07** Register safe temporary cleanup
+- [x] **TASK-13.08** Coordinate backup and migration locks
+- [x] **TASK-13.09** Do not assume backup success without verification
 
 **Acceptance:** A verified backup can be restored; maintenance cannot erase unresolved diagnostics.
 
+**Maintenance evidence (2026-12-07):** [Operation ownership, safety, schedules, authorization, validation and limits](MAINTENANCE-IMPLEMENTATION.md). [Native packaging and disposable restore procedure](DATABASE-BACKUPS.md). Operational process logs remain stdout and use deployment logging-driver rotation; the application retains unresolved execution diagnostics and does not delete host logs.
+
 ## TASK-14 — Plugin task registration
 
-- [ ] **TASK-14.01** Allow bundled processors to register task capabilities
-- [ ] **TASK-14.02** Validate task schema, permissions and resource requirements
-- [ ] **TASK-14.03** Record implementation version in execution history
-- [ ] **TASK-14.04** Disable unavailable implementations safely
-- [ ] **TASK-14.05** Prevent plugins from bypassing scheduler and resource controls
-- [ ] **TASK-14.06** Prepare contract for V2 external executable plugins without loading arbitrary code
+- [x] **TASK-14.01** Allow bundled processors to register task capabilities
+- [x] **TASK-14.02** Validate task schema, permissions and resource requirements
+- [x] **TASK-14.03** Record implementation version in execution history
+- [x] **TASK-14.04** Disable unavailable implementations safely
+- [x] **TASK-14.05** Prevent plugins from bypassing scheduler and resource controls
+- [x] **TASK-14.06** Prepare contract for V2 external executable plugins without loading arbitrary code
 
 **Acceptance:** Storyteller adapter can register work through the same task infrastructure.
 
+**Maintenance evidence (2026-12-07):** [Operation ownership, safety, schedules, authorization, validation and limits](MAINTENANCE-IMPLEMENTATION.md). Versioned bundled registration and live capability gates are implemented; external executable installation remains V2 and is not loaded.
+
 ## TASK-15 — Reporting and notifications
 
-- [ ] **TASK-15.01** Persist task outcome and detailed report independently of notification
-- [ ] **TASK-15.02** Notify initiator and configured recipients
-- [ ] **TASK-15.03** Group exceptions and suppress routine per-item success notifications
-- [ ] **TASK-15.04** Notify systemic failures early
-- [ ] **TASK-15.05** Aggregate recurring maintenance failures
-- [ ] **TASK-15.06** Expose retry and report export actions
-- [ ] **TASK-15.07** Prevent notification storms with deduplication
-- [x] **TASK-15.08** Link ingestion reports to ING-17
+- [x] **TASK-15.01** Persist task outcome and detailed report independently of notification
+- [x] **TASK-15.02** Notify initiator and configured recipients
+- [x] **TASK-15.03** Group exceptions and suppress routine per-item success notifications
+- [x] **TASK-15.04** Notify systemic failures early
+- [x] **TASK-15.05** Aggregate recurring maintenance failures
+- [x] **TASK-15.06** Expose retry and report export actions
+- [x] **TASK-15.07** Prevent notification storms with deduplication
+- [x] **TASK-15.08** Link ingestion reports to ING-18
 
-**Ingestion evidence (2026-12-06):** [ING-18](INGESTION-REPORTING.md) implements the ingestion portions of TASK-15.01-04/06-07: persistent owned reports, eligible recipients, grouped early and settled notifications, bounded existing actions/export and concurrent deduplication. Optional deferred successes do not notify per subject. Acknowledgement and notification dismissal preserve failure outcomes. These general task items remain unchecked for non-ingestion adoption; recurring maintenance aggregation is explicitly outside this wave.
+**Ingestion evidence (2026-12-06):** [ING-18](INGESTION-REPORTING.md) implements the ingestion portions of TASK-15.01-04/06-07: persistent owned reports, eligible recipients, grouped early and settled notifications, bounded existing actions/export and concurrent deduplication. Optional deferred successes do not notify per subject. Acknowledgement and notification dismissal preserve failure outcomes. The subsequent shared maintenance milestone extends these requirements to non-ingestion tasks with authorized reports, grouped recurring-condition generations and bounded exports.
 
 **Acceptance:** Dismissed notifications do not remove task history or actionable failures.
+
+**Maintenance evidence (2026-12-07):** [Operation ownership, safety, schedules, authorization, validation and limits](MAINTENANCE-IMPLEMENTATION.md). The listed checks cover the applicable implemented capabilities; broader performance/release gates remain open.
 
 ## TASK-16 — Performance and recovery tests
 

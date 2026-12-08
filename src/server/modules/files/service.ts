@@ -1,3 +1,4 @@
+import { executionScope } from "../../db/execution-fence.js";
 import path from "node:path";
 import fs from "node:fs/promises";
 import type pg from "pg";
@@ -398,6 +399,19 @@ export class FileService {
     adapter.assertWritable();
     await adapter.write(input.relativePath, input.data);
 
+    const stat = await adapter.stat(input.relativePath);
+    const sourceEvidence = {
+      generated: true,
+      producerRunId: executionScope.getStore()?.runId ?? null,
+      identity: {
+        ino: String(stat.ino),
+        dev: String(stat.dev),
+        birthtimeMs: stat.birthtimeMs,
+      },
+      size: stat.size,
+      mtimeMs: stat.mtimeMs,
+      ctimeMs: stat.ctimeMs,
+    };
     const checksum = createHash("sha256").update(input.data).digest("hex");
     const existing = await this.findByRelativePath(
       input.storageLocationId,
@@ -411,6 +425,7 @@ export class FileService {
           size: input.data.length,
           mediaType: input.mediaType,
           checksum,
+          sourceEvidence,
           missingAt: null,
           updatedAt: new Date(),
         })
@@ -418,7 +433,6 @@ export class FileService {
       return existing.id;
     }
 
-    const stat = await adapter.stat(input.relativePath);
     const id = generateId();
     await this.db.insert(schema.files).values({
       id,
@@ -428,6 +442,7 @@ export class FileService {
       mtime: stat.mtime,
       mediaType: input.mediaType,
       checksum,
+      sourceEvidence,
     });
     return id;
   }

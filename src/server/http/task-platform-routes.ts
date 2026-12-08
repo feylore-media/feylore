@@ -1,3 +1,4 @@
+import { registerMaintenanceRoutes } from "./maintenance-routes.js";
 import { z } from "zod";
 import type { FastifyInstance } from "fastify";
 import type { AppContext } from "../context.js";
@@ -19,6 +20,7 @@ export function registerTaskPlatformRoutes(
   app: FastifyInstance,
   ctx: AppContext,
 ) {
+  registerMaintenanceRoutes(app, ctx);
   const operations = new TaskOperations(ctx.db, ctx.jobs);
   const param = z.object({ id: z.uuid() });
   function read(request: Parameters<typeof requireAuth>[0]) {

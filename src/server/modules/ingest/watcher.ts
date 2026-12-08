@@ -12,7 +12,13 @@ export class IngestWatcher {
   private watcher: ReturnType<ChokidarModule["watch"]> | null = null;
   private pending = new Set<string>();
   private running?: Promise<void>;
-  private reconciliation?: Promise<void>;
+  private reconciliation?: Promise<{
+    examined: number;
+    submitted: number;
+    missing: number;
+    changed: number;
+    unavailable: string[];
+  }>;
   private timer?: ReturnType<typeof setInterval>;
   private stopped = false;
   constructor(
@@ -126,13 +132,21 @@ export class IngestWatcher {
       originalFilename: path.basename(relativePath),
     });
   }
-  async reconcileNow() {
+  async reconcileNow(signal?: AbortSignal) {
     // An explicit reconciliation requested during a scan must include files
     // that arrived after that scan began. The timer coalesces separately.
     while (this.reconciliation) await this.reconciliation;
     if (this.stopped) return;
     this.reconciliation = (async () => {
+      const counts = {
+        examined: 0,
+        submitted: 0,
+        missing: 0,
+        changed: 0,
+        unavailable: [] as string[],
+      };
       for (const root of await this.ingest.listRoots()) {
+        signal?.throwIfAborted();
         if (this.stopped || !root.enabled || !root.ownerUserId) continue;
         const adapter = this.files
           .getStorageService()
@@ -140,6 +154,7 @@ export class IngestWatcher {
         const walk = async (dir: string): Promise<void> => {
           const handle = await fs.opendir(await adapter.resolve(dir));
           for await (const entry of handle) {
+            signal?.throwIfAborted();
             if (this.stopped) break;
             if (
               entry.name.startsWith(".") ||
@@ -150,7 +165,9 @@ export class IngestWatcher {
             if (entry.isDirectory() && root.recursive) await walk(rel);
             else if (entry.isFile())
               try {
-                await this.discover(await adapter.resolve(rel));
+                counts.examined++;
+                const result = await this.discover(await adapter.resolve(rel));
+                if (result?.created) counts.submitted++;
               } catch {
                 console.error(
                   JSON.stringify({ event: "ingest.intake.rejected" }),
@@ -167,6 +184,8 @@ export class IngestWatcher {
               root.storageLocationId,
               cursor,
             );
+            counts.missing += result.missing.length;
+            counts.changed += result.changed.length;
             if (result.missing.length || result.changed.length)
               console.info(
                 JSON.stringify({
@@ -179,9 +198,11 @@ export class IngestWatcher {
             cursor = result.nextCursor ?? undefined;
           } while (cursor);
         } catch {
+          counts.unavailable.push(root.storageLocationId);
           console.error(JSON.stringify({ event: "ingest.reconcile.failed" }));
         }
       }
+      return counts;
     })().finally(() => {
       this.reconciliation = undefined;
     });
