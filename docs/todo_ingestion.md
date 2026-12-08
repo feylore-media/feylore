@@ -291,13 +291,13 @@ EPUB matching uses [owner-scoped identity evidence](../src/server/modules/ingest
 - [x] **ING-10.14** Allow blank optional fields
 - [x] **ING-10.15** Define module-specific identity completeness
 - [x] **ING-10.16** Separate database enrichment from physical file writeback
-- [ ] **ING-10.17** Allow bypass of enrichment or writeback independently
-- [ ] **ING-10.18** Support targeted alias renormalization without remote requests
+- [x] **ING-10.17** Allow bypass of enrichment or writeback independently
+- [x] **ING-10.18** Support targeted alias renormalization without remote requests
 - [x] **ING-10.19** Recheck field protection at commit time
 
 **Provider pluginization evidence:** [Contract and authoring guide](METADATA-PROVIDERS.md), [registry](../src/server/modules/metadata/registry.ts), [shared service](../src/server/modules/metadata/service.ts), [merge](../src/server/modules/metadata/merge.ts). Hardcover/Open Library own configuration, response validation and mapping; existing functional providers declare the same plugin identity/version/upstream contract. Application context shares the ingestion capability registry. Unit fixtures exercise independent providers, an additional registered provider, optional operation availability, cancellation, malformed responses, 7/12 consensus, weighted minority, upstream mirrors, priorities, union, missing fields and edition-identifier conflicts. PostgreSQL refresh tests verify retained original evidence, vocabulary/language normalization, canonical writes and intentional JSON-null clears; canonical writes reject stale protection snapshots. Worker ingestion persists shared embedded reconciliation in stage outcomes, and bounded authorized bulk Book refresh uses ordinary metadata jobs. Commands/results and remaining limits are recorded in the provider guide.
 
-**Current safeguards:** ING-10.09 validates compatible ISBN/ASIN cohorts, distinguishes Work and edition fields and excludes conflicting/unknown edition evidence. ING-10.19 uses a subject-scoped transaction for protection, canonical writes and provenance; PostgreSQL tests exercise both race orders, intentional null clears and rollback. ING-10.08 deduplicates registered upstreams across implemented local dataset, cached and API candidates; local retrieval returns one ordinary provider contribution. ING-10.13 retains unknown-term suggestions. Alias-only maintenance and physical file writeback remain separate work. Module/field completeness and effective offline/remote/deferred intake policies are implemented; dataset lifecycle has its own evidence. See [provider infrastructure evidence](METADATA-PROVIDERS.md#shared-infrastructure-validation).
+**Current safeguards:** ING-10.09 validates compatible ISBN/ASIN cohorts, distinguishes Work and edition fields and excludes conflicting/unknown edition evidence. ING-10.19 uses a subject-scoped transaction for protection, canonical writes and provenance; PostgreSQL tests exercise both race orders, intentional null clears and rollback. ING-10.08 deduplicates registered upstreams across implemented local dataset, cached and API candidates; local retrieval returns one ordinary provider contribution. ING-10.13 retains unknown-term suggestions. Registered alias-only maintenance is exposed in Formatting. Physical writeback remains an independent policy with existing Books EPUB/sidecar support; other writers are unavailable. Module/field completeness and effective offline/remote/deferred intake policies are implemented; dataset lifecycle has its own evidence. See [provider infrastructure evidence](METADATA-PROVIDERS.md#shared-infrastructure-validation).
 
 **Acceptance:** 7 of 12 votes wins in consensus; weighted mode uses configured weights; en/eng/English converge; user edits survive concurrent enrichment.
 
@@ -318,7 +318,7 @@ EPUB matching uses [owner-scoped identity evidence](../src/server/modules/ingest
 - [ ] **ING-11.13** Support local/cache/embedded-only, deferred remote and approval policies
 - [x] **ING-11.14** Prevent small repeated batches bypassing global budgets
 - [ ] **ING-11.15** Reuse work, album and artist lookups
-- [ ] **ING-11.16** Expose cache and provider health metrics
+- [x] **ING-11.16** Expose cache and provider health metrics
 
 **Implementation evidence:** Migration 0079, [shared infrastructure](../src/server/modules/metadata/provider-infrastructure.ts), outbound admission and registered cache cleanup implement candidate caching, bounded claims/retention, live shared budgets, Retry-After and circuit probes. [Targeted PostgreSQL evidence](METADATA-PROVIDERS.md#shared-infrastructure-validation) includes separate processes, termination/recovery, stale-owner rejection, negative caching, TTL/quota changes, cancellation and HTTP/body timeouts. Positive cache evidence remains usable during outages. ING-11.08 now reserves concurrency and window/day units for interactive requests when provider capacity permits; single-slot calls cannot be preempted. ING-11.10 uses canonical-subject deferred jobs, bounded retry eligibility and cycle-wide failed-provider suppression. ING-11.11 reports nonretryable authentication errors but dedicated administrative suspension/notification remains open. ING-11.15 can reuse identical normalized lookups; broad module-level subject coalescing remains open. ING-11.16 has authorized policy/control inspection, not complete cache metrics or UI. The 50k outage workload below has not been executed.
 
@@ -328,7 +328,7 @@ EPUB matching uses [owner-scoped identity evidence](../src/server/modules/ingest
 
 - [x] **ING-12.01** Define provider dataset manifest and adapter contract
 - [x] **ING-12.02** Implement Open Library and MusicBrainz initial adapters after format/license review
-- [ ] **ING-12.03** Offer UI download of latest official release
+- [x] **ING-12.03** Offer UI download of latest official release
 - [x] **ING-12.04** Support registered and administrator-defined mirrors
 - [x] **ING-12.05** Support local archive import and designated dataset storage
 - [x] **ING-12.06** Validate URLs, redirects and network access; protect against SSRF
@@ -339,14 +339,14 @@ EPUB matching uses [owner-scoped identity evidence](../src/server/modules/ingest
 - [ ] **ING-12.11** Benchmark storage/index approach before selecting implementation
 - [x] **ING-12.12** Stage updates separately and atomically activate validated version
 - [x] **ING-12.13** Retain previous working dataset on failure
-- [ ] **ING-12.14** Support manual, notify and automatic update modes
+- [x] **ING-12.14** Support manual, notify and automatic update modes
 - [x] **ING-12.15** Support archive retention and dataset removal
 - [x] **ING-12.16** Expose progress, version, size and errors
 - [x] **ING-12.17** Use same provider identity for local/cache/remote votes
 
 **Implementation evidence (2026-12-05):** [Dataset setup and limits](METADATA-DATASETS.md), [shared lifecycle](../src/server/modules/metadata/datasets.ts), provider-owned [Open Library](../src/providers/open-library/dataset.ts) and [MusicBrainz](../src/providers/musicbrainz/dataset.ts) adapters, migrations 0080/0081 and `metadata.dataset.*` tasks. Isolated PostgreSQL fixtures exercise actual gzip/tar.xz reads, local candidate provenance persisted through refresh, offline/cache/API policies, failed-update preservation, replacement, cancellation/checkpoint replay, source retention, mirrors/checksums, quotas, authorization, cleanup and a killed/restarted pg-boss worker. Local misses abstain; dataset activation never enqueues a library refresh.
 
-**Remaining acceptance:** ING-12.03 is UI work; backend latest-release download is implemented. ING-12.08 verifies published checksums and recovers indexing checkpoints, but interrupted downloads restart from byte zero; HTTP Range continuation remains open. ING-12.11 full-catalog sizing and import benchmarks were not run. ING-12.14 has manual checks/imports only; notify/automatic policies and schedules remain open. Imports support only the documented current OL records and MB core release/recording JSON subset. Linux Docker/multi-architecture execution is not claimed by native Windows fixture validation.
+**Remaining acceptance:** ING-12.03 now has a registered check/import UI, local archive import, version integrity evidence and eligible retry/cancel/inactive removal. ING-12.08 verifies published checksums and recovers indexing checkpoints, but interrupted downloads restart from byte zero; HTTP Range continuation remains open. ING-12.11 full-catalog sizing and import benchmarks were not run. ING-12.14 uses the existing registered metadata maintenance schedule for manual/notify/automatic policies; Wave B exposes those settings and resource quotas. Imports support only the documented current OL records and MB core release/recording JSON subset. Linux Docker/multi-architecture execution is not claimed by native Windows fixture validation.
 
 **Final validation:** [Recorded selections and failure resolutions](METADATA-DATASETS.md#validation-evidence--2026-12-05) cover 47 integration cases and 51 unit cases across targeted runs, including actual worker termination/restart. The 0079 → 0081 upgrade preserves existing canonical data and offline policy. Full-catalog scale and production-platform coverage remain open as stated above.
 
@@ -369,11 +369,11 @@ EPUB matching uses [owner-scoped identity evidence](../src/server/modules/ingest
 - [x] **ING-13.13** Distinguish no new metadata from failed retrieval
 - [x] **ING-13.14** Mark sufficiently complete items complete; incomplete identity needs review
 - [x] **ING-13.15** Avoid infinite retries; retain unresolved reason and manual retry
-- [ ] **ING-13.16** Make pending items eligible for local-only processing after dataset activation
+- [x] **ING-13.16** Make pending items eligible for local-only processing after dataset activation
 - [x] **ING-13.17** Protect user edits and update affected indexes
 - [x] **ING-13.18** Expose queue status and aggregated exceptions without per-cycle notifications
 
-**Implementation evidence:** [Automatic enrichment](METADATA-ENRICHMENT.md) connects production stage 05, transactional publication intent and registered `metadata.enrichment.apply/cycle` tasks (migrations 0082-0083). `tests/metadata-enrichment.test.ts` exercises actual PostgreSQL/pg-boss jobs, offline cached/dataset candidates, bulk policy, canonical subject deduplication, null protection and real worker termination/restart with fenced stale writes. Policies define applicable required identity/desired fields; missing required identity enters existing review. ING-13.12 remains partial: bounded ordinary-cycle retry exists, but no end-of-import special trigger. ING-13.16 remains open: pending subjects recheck activated datasets on their next eligible cycle, without an independent activation-triggered local-only drain. ING-11.13 remains partial because approval workflows are not implemented. See provider evidence for actual final test counts and platform limits.
+**Implementation evidence:** [Automatic enrichment](METADATA-ENRICHMENT.md) connects production stage 05, transactional publication intent and registered `metadata.enrichment.apply/cycle` tasks (migrations 0082-0083). `tests/metadata-enrichment.test.ts` exercises actual PostgreSQL/pg-boss jobs, offline cached/dataset candidates, bulk policy, canonical subject deduplication, null protection and real worker termination/restart with fenced stale writes. Policies define applicable required identity/desired fields; missing required identity enters existing review. ING-13.12 remains partial: bounded ordinary-cycle retry exists, but no end-of-import special trigger. ING-13.16 is implemented by durable dataset activation work and the existing maintenance.dataset-local task; activation schedules eligible local-only work and never an unconditional full-library refresh. ING-11.13 remains partial because approval workflows are not implemented. See provider evidence for actual final test counts and platform limits.
 
 **Acceptance:** Published media stays usable; scheduler persists jitter and never floods providers after restart.
 
@@ -615,3 +615,7 @@ The regression evidence is recorded in [cross-module implementation evidence](IN
 ## Shared task infrastructure milestone - 2026-12-07
 
 [Shared scheduling and administration](TASK-SCHEDULING-IMPLEMENTATION.md) reuse ingestion dispatch, fenced attempts, correlation IDs and batch reports without changing ten-stage processing. Domain retry and verified artifacts remain authoritative. Randomized deferred scheduling remains unchanged. The [shared maintenance milestone](MAINTENANCE-IMPLEMENTATION.md) now implements identity-proven abandoned archive reclamation, alias-only renormalization, eligible local-only dataset activation processing and one end-of-import deferred retry eligibility pass. Uncertain artifacts remain for review, originals/publications remain protected, and remote cadence/backoff are unchanged. Linux actual-worker termination and native RAR/7Z publication regressions cover the new cleanup boundary.
+
+### Administration Wave B reconciliation ? 2026-12-07
+
+[Functional evidence](ADMINISTRATION.md#wave-b-functional-implementation) closes the implemented metadata administration controls, reconciliation/update policy separation, stored-evidence previews, alias safety and measured provider/cache diagnostics. Stage 05 continues to reference these authoritative settings and existing profile overrides. Unknown genres remain reviewable raw values/suggestions rather than invented canonical taxonomy entries (ING-10.13 is not newly closed). ING-11.11 now has redacted authentication failure classification and ordinary shared backoff, but indefinite administrative suspension remains open. ING-11.13 still excludes an approval workflow; ING-11.15 artist/work coalescing, ING-12.08 HTTP Range continuation, ING-12.11 full-catalog benchmarks and ING-13.12 special end-of-import retries remain open. This is functional administration evidence, not large-library or release acceptance.

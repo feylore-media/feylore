@@ -311,7 +311,10 @@ export class MetadataFormattingService {
 
     const canonicalKey = normalizeVocabularyKey(term.name);
     const canonicalTerms = await this.db
-      .select({ id: schema.metadataVocabularyTerms.id, normalizedName: schema.metadataVocabularyTerms.normalizedName })
+      .select({
+        id: schema.metadataVocabularyTerms.id,
+        normalizedName: schema.metadataVocabularyTerms.normalizedName,
+      })
       .from(schema.metadataVocabularyTerms)
       .where(eq(schema.metadataVocabularyTerms.kind, term.kind));
     for (const alias of cleaned) {
@@ -319,30 +322,91 @@ export class MetadataFormattingService {
         throw new ValidationError("Alias cannot match the canonical term name");
       }
       const key = normalizeVocabularyKey(alias);
-      if (canonicalTerms.some((candidate) => candidate.id !== termId && candidate.normalizedName === key)) {
-        throw new ValidationError("Alias conflicts with an existing canonical term name");
+      if (
+        canonicalTerms.some(
+          (candidate) =>
+            candidate.id !== termId && candidate.normalizedName === key,
+        )
+      ) {
+        throw new ValidationError(
+          "Alias conflicts with an existing canonical term name",
+        );
       }
     }
 
-    await this.db
-      .delete(schema.metadataVocabularyAliases)
-      .where(eq(schema.metadataVocabularyAliases.termId, termId));
-
-    if (cleaned.length === 0) return;
-
     try {
-      await this.db.insert(schema.metadataVocabularyAliases).values(
-        cleaned.map((alias) => ({
-          id: generateId(),
-          termId,
-          kind: term.kind,
-          alias,
-          normalizedAlias: normalizeVocabularyKey(alias),
-        })),
-      );
+      await this.db.transaction(async (tx) => {
+        await tx
+          .delete(schema.metadataVocabularyAliases)
+          .where(eq(schema.metadataVocabularyAliases.termId, termId));
+        if (cleaned.length === 0) return;
+        await tx.insert(schema.metadataVocabularyAliases).values(
+          cleaned.map((alias) => ({
+            id: generateId(),
+            termId,
+            kind: term.kind,
+            alias,
+            normalizedAlias: normalizeVocabularyKey(alias),
+          })),
+        );
+      });
     } catch {
-      throw new ValidationError("One or more aliases conflict with an existing alias");
+      throw new ValidationError(
+        "One or more aliases conflict with an existing alias",
+      );
     }
+  }
+
+  async termImpact(id: string) {
+    const term = await this.getTermOrThrow(id);
+    const terms = await this.listTerms(term.kind as VocabularyKind);
+    const find = (rows: VocabularyTermDto[]): VocabularyTermDto | undefined => {
+      for (const row of rows) {
+        if (row.id === id) return row;
+        const found = find(row.children ?? []);
+        if (found) return found;
+      }
+      return undefined;
+    };
+    const publicTerm = find(terms);
+    const rating = await this.db.query.bookRatingGenreDefinitions.findFirst({
+      where: eq(schema.bookRatingGenreDefinitions.genreTermId, id),
+    });
+    return {
+      term: publicTerm,
+      ratingReference: !!rating,
+      canDelete: !(publicTerm?.children.length || rating),
+      relationshipsPreserved: true,
+    };
+  }
+
+  async mergeTerm(id: string, targetId: string) {
+    if (id === targetId)
+      throw new ValidationError("Choose a different target term");
+    await this.db.transaction(async (tx) => {
+      const service = new MetadataFormattingService(tx as unknown as Database);
+      const source = await service.getTermOrThrow(id),
+        target = await service.getTermOrThrow(targetId);
+      if (source.kind !== target.kind)
+        throw new ValidationError("Terms must have the same vocabulary kind");
+      const impact = await service.termImpact(id);
+      if (!impact.canDelete)
+        throw new ValidationError(
+          "Move child terms and rating references before merging",
+        );
+      const aliases = await tx
+        .select()
+        .from(schema.metadataVocabularyAliases)
+        .where(eq(schema.metadataVocabularyAliases.kind, source.kind));
+      const names = [
+        ...aliases
+          .filter((a) => a.termId === id || a.termId === targetId)
+          .map((a) => a.alias),
+        source.name,
+      ];
+      await service.deleteTerm(id);
+      await service.setAliases(targetId, names);
+    });
   }
 
   private async assertCanonicalNameAvailable(
@@ -467,15 +531,17 @@ export class MetadataFormattingService {
   async resolveGenres(
     values: string[],
     context?: Record<string, unknown>,
+    preview = false,
   ): Promise<string[]> {
-    return this.resolveVocabulary("genre", values, context);
+    return this.resolveVocabulary("genre", values, context, preview);
   }
 
   async resolveTags(
     values: string[],
     context?: Record<string, unknown>,
+    preview = false,
   ): Promise<string[]> {
-    return this.resolveVocabulary("tag", values, context);
+    return this.resolveVocabulary("tag", values, context, preview);
   }
 
   resolveLanguageValue(
@@ -489,6 +555,7 @@ export class MetadataFormattingService {
     kind: VocabularyKind,
     values: string[],
     context?: Record<string, unknown>,
+    preview = false,
   ): Promise<string[]> {
     const maps = await this.loadResolutionMaps(kind);
     const resolved: string[] = [];
@@ -503,7 +570,7 @@ export class MetadataFormattingService {
         continue;
       }
       if (!resolved.includes(trimmed)) resolved.push(trimmed);
-      await this.enqueueSuggestion(kind, trimmed, key, context);
+      if (!preview) await this.enqueueSuggestion(kind, trimmed, key, context);
     }
 
     return resolved;

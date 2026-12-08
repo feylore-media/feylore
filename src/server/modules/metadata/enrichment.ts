@@ -932,11 +932,11 @@ export class MetadataEnrichmentService {
       ).rows,
     };
   }
-  async subjects(limit = 50, after = "") {
+  async subjects(limit = 50, after = "", state?: string) {
     return (
       await this.db.$client.query(
-        "SELECT subject_type,subject_id,module,state,attempts,eligible_at,reason,outcomes,updated_at FROM metadata_enrichment_subjects WHERE subject_type||':'||subject_id>$2 ORDER BY subject_type,subject_id LIMIT $1",
-        [Math.min(100, Math.max(1, limit)), after],
+        "SELECT subject_type,subject_id,module,state,attempts,eligible_at,reason,outcomes,updated_at FROM metadata_enrichment_subjects WHERE subject_type||':'||subject_id>$2 AND ($3::text IS NULL OR state=$3) ORDER BY subject_type,subject_id LIMIT $1",
+        [Math.min(100, Math.max(1, limit)), after, state ?? null],
       )
     ).rows;
   }

@@ -215,10 +215,14 @@ export class MetadataProviderInfrastructure {
     let attempted = false;
     let reportedFailure = false;
     let blocked: ProviderUnavailableError | undefined;
-    const reportFailure = async (retryAt?: Date) => {
+    const reportFailure = async (retryAt?: Date, reason = "transport") => {
       if (reportedFailure) return;
       reportedFailure = true;
       await this.failure(upstream, effective, retryAt);
+      await this.db.$client.query(
+        "INSERT INTO system_settings(key,value) VALUES($1,jsonb_build_object('reason',$2::text,'at',clock_timestamp())) ON CONFLICT(key) DO UPDATE SET value=excluded.value",
+        [`metadata.failure.${upstream}`, reason],
+      );
     };
     return providerRequestControls.run(
       {
@@ -287,6 +291,34 @@ export class MetadataProviderInfrastructure {
         )
       ).rows[0] ?? null
     );
+  }
+
+  async cacheStatus(provider: MetadataProvider) {
+    const upstream = provider.plugin.upstreamId;
+    const cache = await this.db.$client.query(
+      `SELECT state,count(*)::int entries,coalesce(sum(bytes),0)::text bytes,
+       min(retrieved_at) oldest,max(retrieved_at) newest,
+       count(*) FILTER (WHERE expires_at>clock_timestamp())::int fresh
+       FROM metadata_provider_cache WHERE upstream_id=$1 GROUP BY state ORDER BY state`,
+      [upstream],
+    );
+    const requests = await this.db.$client.query(
+      "SELECT state,priority,count(*)::int count FROM metadata_provider_requests WHERE upstream_id=$1 AND lease_until>clock_timestamp() GROUP BY state,priority",
+      [upstream],
+    );
+    const failure =
+      (
+        await this.db.$client.query(
+          "SELECT value FROM system_settings WHERE key=$1",
+          [`metadata.failure.${upstream}`],
+        )
+      ).rows[0]?.value ?? null;
+    return {
+      cache: cache.rows,
+      requests: requests.rows,
+      hitRate: null,
+      lastFailure: failure,
+    };
   }
 
   async lookup(
@@ -700,9 +732,9 @@ export class MetadataProviderInfrastructure {
   private async observe(
     status: number,
     headers: Headers,
-    reportFailure: (retryAt?: Date) => Promise<void>,
+    reportFailure: (retryAt?: Date, reason?: string) => Promise<void>,
   ) {
-    if (status === 429 || status >= 500) {
+    if (status === 401 || status === 403 || status === 429 || status >= 500) {
       const value = headers.get("retry-after");
       const milliseconds =
         value && /^\d+$/.test(value) ? Number(value) * 1000 : undefined;
@@ -714,6 +746,11 @@ export class MetadataProviderInfrastructure {
             : undefined;
       await reportFailure(
         date && Number.isFinite(date.getTime()) ? date : undefined,
+        status === 401 || status === 403
+          ? "authentication"
+          : status === 429
+            ? "rate-limit"
+            : "upstream-server",
       );
     }
   }

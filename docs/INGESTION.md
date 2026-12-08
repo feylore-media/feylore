@@ -176,7 +176,7 @@ Register canonical identity and verified representations transactionally and ide
 
 ## 8. Provider protection and deferred enrichment
 
-METADATA.md will own the detailed provider architecture. Ingestion requires a persistent instance-wide provider-specific raw response cache, normalized lookup keys, request coalescing, distinct positive/negative/transient failure handling and provider-aware expiration. Local datasets, cache and embedded metadata must be usable without remote calls. Local and cached evidence is reconciled by upstream identity, not transport. Reuse logical work, album and artist lookups across representations.
+METADATA.md owns the detailed provider architecture. Ingestion requires a persistent instance-wide provider-specific raw response cache, normalized lookup keys, request coalescing, distinct positive/negative/transient failure handling and provider-aware expiration. Local datasets, cache and embedded metadata must be usable without remote calls. Local and cached evidence is reconciled by upstream identity, not transport. Reuse logical work, album and artist lookups across representations.
 
 Per-module bulk thresholds control remote lookup eligibility across intake routes. Policies include embedded-only, local/cache/embedded-only, deferred remote and explicit approval. Small repeated batches must not evade instance-wide limits. All remote calls share provider rate, concurrency and daily budgets, honor provider terms and Retry-After, and use provider-wide circuit breakers. Repeated failures suspend that provider across workers; limited recovery probes determine when it can resume. Authentication failures require administrative attention. A failed lookup must not trigger immediate retries for every subsequent file.
 

@@ -75,6 +75,25 @@ async function until(check: () => Promise<boolean>) {
   throw new Error("Timed out waiting for provider fixture");
 }
 
+it("records credential-free authentication failures separately from valid no-match results", async () => {
+  const f = fixture();
+  vi.stubGlobal(
+    "fetch",
+    vi.fn(
+      async () =>
+        new Response("Unauthorized secret upstream response", { status: 401 }),
+    ),
+  );
+  await f.lookup();
+  const status = await infrastructure.cacheStatus(f.provider);
+  expect(status.lastFailure).toMatchObject({ reason: "authentication" });
+  expect(JSON.stringify(status)).not.toContain("secret upstream response");
+  expect(status.cache.some((row) => row.state === "negative")).toBe(false);
+  expect(
+    (await infrastructure.availability(f.provider))?.failures,
+  ).toBeGreaterThan(0);
+});
+
 it.each(["headers", "body"])(
   "counts %s timeouts without negative caching and opens the circuit",
   async (phase) => {

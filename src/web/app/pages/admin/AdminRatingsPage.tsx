@@ -477,6 +477,7 @@ export function AdminRatingsPage() {
 
   return (
     <AdminPage title={t("ratingsTitle")} description={t("ratingsDescription")}>
+      <p>{t("metadata:waveB.ratingHelp")}</p>
       <section className={pageStyles.settingsSection}>
         <h3>{t("ratingsMode")}</h3>
         <SettingsEditor

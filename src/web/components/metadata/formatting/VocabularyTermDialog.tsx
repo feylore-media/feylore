@@ -101,6 +101,17 @@ export function VocabularyTermDialog({
           <DialogTitle>{title}</DialogTitle>
         </DialogHeader>
         <DialogBody>
+          {term && (
+            <p>
+              {t("metadata:waveB.moveImpact", {
+                usage: term.usageCount,
+                children: term.children.length,
+                parent:
+                  flat.find((row) => row.id === selectedParentId)?.name ??
+                  t("formattingNoParent"),
+              })}
+            </p>
+          )}
           {mode !== "aliases" && (
             <>
               <TextField

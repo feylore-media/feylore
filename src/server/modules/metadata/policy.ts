@@ -1,4 +1,5 @@
 import { eq, and } from "drizzle-orm";
+import { ValidationError } from "../../../shared/errors.js";
 import type { Database } from "../../db/client.js";
 import * as schema from "../../db/schema.js";
 import type { MetadataProviderRegistry } from "./registry.js";
@@ -336,6 +337,55 @@ export class MetadataPolicyService {
     const current = await this.getMatchingRules(mediaModule);
     const merged = { ...current, ...rules };
     const parsed = metadataMatchingRulesSchema.parse(merged);
+    const fields = new Set(
+      getCanonicalFieldsForModule(mediaModule).map((f) => f.id),
+    );
+    const validateProvider = (key: string, field?: CanonicalFieldId) => {
+      const descriptor = this.registry.getDescriptor(key);
+      if (
+        !descriptor ||
+        !descriptor.mediaModules.includes(mediaModule) ||
+        getMetadataSourceCategory(descriptor) !== "provider" ||
+        (field && !descriptor.fields.includes(field))
+      )
+        throw new ValidationError(
+          "Provider is not applicable to this module or field",
+        );
+    };
+    for (const key of Object.keys(parsed.providerWeights ?? {}))
+      validateProvider(key);
+    for (const [field, weights] of Object.entries(
+      parsed.fieldProviderWeights ?? {},
+    )) {
+      if (!fields.has(field as CanonicalFieldId))
+        throw new ValidationError("Field is not applicable to this module");
+      for (const key of Object.keys(weights))
+        validateProvider(key, field as CanonicalFieldId);
+    }
+    for (const [field, strategy] of Object.entries(
+      parsed.fieldStrategies ?? {},
+    )) {
+      if (!fields.has(field as CanonicalFieldId))
+        throw new ValidationError("Field is not applicable to this module");
+      if (
+        strategy === "union" &&
+        ![
+          "authors",
+          "contributors",
+          "genres",
+          "tags",
+          "cast",
+          "alternateNames",
+          "identifiers",
+        ].includes(field)
+      )
+        throw new ValidationError(
+          "Collection aggregation requires a collection field",
+        );
+    }
+    for (const field of Object.keys(parsed.fieldUpdatePolicies ?? {}))
+      if (!fields.has(field as CanonicalFieldId))
+        throw new ValidationError("Field is not applicable to this module");
     const existing = await this.db.query.metadataMatchingRules.findFirst({
       where: eq(schema.metadataMatchingRules.mediaModule, mediaModule),
     });

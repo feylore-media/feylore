@@ -20,6 +20,7 @@ import {
   VocabularyTermDialog,
 } from "./VocabularyTermDialog";
 import { SuggestionsPanel } from "./SuggestionsPanel";
+import { VocabularySafetyPanel } from "./VocabularySafetyPanel";
 import {
   Dialog,
   DialogBody,
@@ -250,6 +251,14 @@ export function FormattingVocabularySection({
           </DialogHeader>
           <DialogBody>
             <p>{t("formattingDeleteConfirmBody", { name: deleteTerm?.name })}</p>
+            <p>
+              {t("metadata:waveB.termImpact", {
+                usage: deleteTerm?.usageCount ?? 0,
+                aliases: deleteTerm?.aliases.length ?? 0,
+                children: deleteTerm?.children.length ?? 0,
+                ratings: "—",
+              })}
+            </p>
           </DialogBody>
           <DialogFooter>
             <Button type="button" onClick={() => setDeleteTerm(null)}>
@@ -261,6 +270,7 @@ export function FormattingVocabularySection({
           </DialogFooter>
         </DialogContent>
       </Dialog>
+      <VocabularySafetyPanel terms={terms} reload={load} />
     </section>
   );
 }

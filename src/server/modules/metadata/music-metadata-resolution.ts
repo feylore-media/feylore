@@ -178,8 +178,7 @@ export async function runMusicMetadataResolution(
     ? Array.isArray(values.authors)
       ? (values.authors as string[])
       : [String(values.authors)]
-    : (tagData?.artists ??
-      (tagData?.albumArtist ? [tagData.albumArtist] : undefined));
+    : undefined;
 
   const merged = {
     title: values.title as string | undefined,

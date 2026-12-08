@@ -192,9 +192,11 @@ export async function runAudiobookMetadataResolution(
     { type: "audiobook", id: audiobookId },
   );
 
-  const narrators = values.narrator
-    ? [String(values.narrator)]
-    : tagData?.narrators;
+  const narrators = Array.isArray(values.narrator)
+    ? values.narrator.map(String)
+    : values.narrator
+      ? [String(values.narrator)]
+      : undefined;
 
   const merged = {
     title: values.title as string | undefined,

@@ -1,4 +1,7 @@
 import { registerAdministrationRoutes } from "./administration-routes.js";
+import { redactMetadataDiagnostic } from "../modules/metadata/diagnostics.js";
+import { reconciliationPreviewSchema } from "../../shared/metadata-settings.js";
+import { opfToPayload } from "../modules/metadata/merge.js";
 import { mountOperationsSchema } from "../../shared/storage-policy.js";
 import type { FastifyInstance } from "fastify";
 import { registerMetadataDatasetRoutes } from "./metadata-dataset-routes.js";
@@ -3982,6 +3985,7 @@ export async function registerRoutes(app: FastifyInstance, ctx: AppContext) {
       data: {
         policy: await infrastructure.policy(provider),
         state: await infrastructure.availability(provider),
+        usage: await infrastructure.cacheStatus(provider),
       },
     };
   });
@@ -4102,6 +4106,151 @@ export async function registerRoutes(app: FastifyInstance, ctx: AppContext) {
     const body = updateMatchingRulesSchema.parse(request.body);
     const rules = await ctx.metadataPolicy.setMatchingRules(moduleId, body);
     return { data: rules };
+  });
+
+  app.post("/api/v1/metadata/reconciliation/preview", async (request) => {
+    const user = requireAuth(request);
+    ctx.authz.require(user, PERMISSIONS.METADATA_PROVIDERS_READ);
+    const body = reconciliationPreviewSchema.parse(request.body);
+    const type = body.subjectType;
+    const subject =
+      type === "book"
+        ? await ctx.books.getBookByRef(body.subjectRef)
+        : type === "audiobook"
+          ? await ctx.audiobooks.getAudiobookByRef(body.subjectRef)
+          : type === "album"
+            ? await ctx.music.getAlbumByRef(body.subjectRef)
+            : await ctx.movies.getMovieByRef(body.subjectRef);
+    if (type === "book") await ctx.books.ensureUserAccess(user.id, subject.id);
+    else if (type === "audiobook")
+      await ctx.audiobooks.ensureUserAccess(user.id, subject.id);
+    else if (type === "album")
+      await ctx.music.ensureUserAccess(user.id, subject.id);
+    else await ctx.movies.ensureUserAccess(user.id, subject.id);
+    const moduleId =
+      type === "book"
+        ? "books"
+        : type === "audiobook"
+          ? "audiobooks"
+          : type === "album"
+            ? "music"
+            : "video";
+    const enrichmentModule =
+      type === "movie" ? "movies" : moduleId === "video" ? "movies" : moduleId;
+    const editions = await ctx.db
+      .select({ id: schema.creativeWorkManifestations.id })
+      .from(schema.creativeWorkManifestations)
+      .innerJoin(
+        schema.creativeWorkExpressions,
+        eq(
+          schema.creativeWorkExpressions.id,
+          schema.creativeWorkManifestations.expressionId,
+        ),
+      )
+      .where(
+        and(
+          eq(schema.creativeWorkExpressions.workType, type),
+          eq(schema.creativeWorkExpressions.workId, subject.id),
+        ),
+      );
+    if (
+      body.manifestationId &&
+      !editions.some((edition) => edition.id === body.manifestationId)
+    )
+      throw new NotFoundError("Edition not found for this book");
+    if (!body.manifestationId && editions.length > 1)
+      throw new ValidationError(
+        "Select an edition ID for a book with multiple editions",
+      );
+    const manifestationId = body.manifestationId ?? editions[0]?.id;
+    const subjectIdentifiers = manifestationId
+      ? await ctx.metadata.getEditionIdentifiers(manifestationId)
+      : {};
+    const records = await ctx.db
+      .select()
+      .from(schema.metadataRecords)
+      .where(
+        and(
+          eq(schema.metadataRecords.subjectType, type),
+          eq(schema.metadataRecords.subjectId, subject.id),
+        ),
+      );
+    const sourcePayloads = new Map(
+      records
+        .filter((r) => !r.providerKey.startsWith("feylore."))
+        .map((r) => [
+          r.providerKey,
+          r.providerKey === "embedded.epub.opf"
+            ? opfToPayload(r.payload as Parameters<typeof opfToPayload>[0])
+            : (r.payload as Record<string, unknown>),
+        ]),
+    );
+    const matchingRules = await ctx.metadataPolicy.getMatchingRules(moduleId);
+    const raw = new Map(
+      records
+        .filter((record) => !record.providerKey.startsWith("feylore."))
+        .map((record) => [record.providerKey, record.payload]),
+    );
+    let outcomes;
+    if (body.remoteComparison) {
+      ctx.authz.require(user, PERMISSIONS.METADATA_PROVIDERS_WRITE);
+      const policy = (await ctx.metadata.enrichment!.settings()).modules[
+        enrichmentModule
+      ];
+      const retrievalPolicy =
+        policy.mode === "remote" || policy.mode === "deferred-remote"
+          ? "local-cache-remote"
+          : policy.mode;
+      outcomes = await ctx.metadata.collectCandidates(moduleId, {
+        userId: user.id,
+        subjectType: type,
+        priority: "interactive",
+        hints: { title: subject.title, ...subjectIdentifiers },
+        matchingRules,
+        retrievalPolicy,
+      });
+      for (const outcome of outcomes)
+        if (outcome.result) {
+          sourcePayloads.set(outcome.providerKey, outcome.result.payload);
+          raw.set(outcome.providerKey, outcome.result.payload);
+        }
+    }
+    const fieldPolicies =
+      await ctx.metadataPolicy.getIngestFieldPriorities(moduleId);
+    const result = await ctx.metadata.reconcileFields(
+      {
+        fieldPolicies,
+        sourcePayloads,
+        overriddenFields: new Set(),
+        matchingRules,
+        subjectIdentifiers,
+      },
+      { type, id: subject.id },
+      true,
+    );
+    const secrets: string[] = [];
+    for (const [key, config] of await ctx.metadata.loadProviderConfigs())
+      for (const field of ctx.metadataRegistry.getDescriptor(key)
+        ?.configSchema ?? [])
+        if (field.type === "secret" && typeof config[field.key] === "string")
+          secrets.push(config[field.key] as string);
+    return {
+      data: redactMetadataDiagnostic(
+        {
+          ...result,
+          raw: Object.fromEntries(raw),
+          matchingRules,
+          outcomes,
+          tieRule:
+            "Existing canonical value, then configured source order, then normalized lexical order",
+          writes: false,
+          remoteRequests: body.remoteComparison
+            ? "authorized-provider-comparison"
+            : false,
+        },
+        secrets,
+      ),
+    };
   });
 
   app.get("/api/v1/integrations", async (request) => {

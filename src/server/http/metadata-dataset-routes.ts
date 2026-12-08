@@ -90,6 +90,7 @@ export async function registerMetadataDatasetRoutes(
       const versionId = z
         .uuid()
         .parse((request.params as { version: string }).version);
+      await service.assertRetryable(versionId);
       const jobId = await ctx.jobs.enqueue(
         JOB_TYPES.METADATA_DATASET_IMPORT,
         { versionId, userId: user.id },

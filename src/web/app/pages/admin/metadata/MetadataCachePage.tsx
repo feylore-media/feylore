@@ -9,14 +9,23 @@ import {
 } from "@shared/metadata-provider-policy";
 import type { ProviderView } from "./useMetadataModuleSettings";
 import { AdminPage } from "../AdminPage";
+import {
+  ProviderStatus,
+  type InfrastructureStatus,
+} from "./ProviderOperationalDetails";
+import { MetadataMaintenanceActions } from "./MetadataMaintenanceActions";
 import styles from "../admin-configuration.module.css";
 
-type Infrastructure = { policy: MetadataProviderPolicy; state: unknown };
+type Infrastructure = { policy: MetadataProviderPolicy } & InfrastructureStatus;
 const fields: Array<[keyof MetadataProviderPolicy, string, number]> = [
   ["concurrency", "Concurrent provider requests", 16],
   ["interactiveReserve", "Interactive reservation", 16],
   ["requestsPerWindow", "Requests per window", 100000],
   ["dailyBudget", "Daily request budget", 1000000],
+  ["windowMs", "Request window (ms)", 86400000],
+  ["minIntervalMs", "Minimum request interval (ms)", 60000],
+  ["failureThreshold", "Circuit failure threshold", 100],
+  ["circuitMs", "Circuit recovery delay (ms)", 86400000],
   ["positiveTtlMs", "Positive cache lifetime (ms)", 31536000000],
   ["negativeTtlMs", "Negative cache lifetime (ms)", 604800000],
   ["maxEntries", "Maximum cached entries", 100000],
@@ -30,28 +39,38 @@ export function MetadataCachePage() {
   const [key, setKey] = useState("");
   const [saved, setSaved] = useState<MetadataProviderPolicy | null>(null);
   const [draft, setDraft] = useState<MetadataProviderPolicy | null>(null);
-  const [state, setState] = useState<unknown>(null);
+  const [state, setState] = useState<InfrastructureStatus | null>(null);
   const [message, setMessage] = useState("");
   useEffect(() => {
     if (canRead)
       void api<{ data: ProviderView[] }>("/metadata/providers")
         .then(({ data }) => {
-          setProviders(data);
-          setKey(data[0]?.key ?? "");
+          const implemented = data.filter(
+            (p) => p.implemented && p.sourceCategory === "provider",
+          );
+          setProviders(implemented);
+          setKey(implemented[0]?.key ?? "");
         })
         .catch(() => setMessage("Could not load providers."));
   }, [canRead]);
   useEffect(() => {
     if (!key) return;
+    let active = true;
+    setDraft(null);
+    setState(null);
     void api<{ data: Infrastructure }>(
       `/metadata/providers/${encodeURIComponent(key)}/infrastructure`,
     )
       .then(({ data }) => {
+        if (!active) return;
         setSaved(data.policy);
         setDraft(data.policy);
-        setState(data.state);
+        setState(data);
       })
       .catch(() => setMessage("Could not load provider limits."));
+    return () => {
+      active = false;
+    };
   }, [key]);
   if (!canRead) return <p>Metadata provider read permission required.</p>;
   async function save() {
@@ -101,7 +120,13 @@ export function MetadataCachePage() {
                   {label}
                   <input
                     type="number"
-                    min="1"
+                    min={
+                      field === "positiveTtlMs" ||
+                      field === "negativeTtlMs" ||
+                      field === "minIntervalMs"
+                        ? 0
+                        : 1
+                    }
                     max={max}
                     value={draft[field]}
                     disabled={!canWrite}
@@ -115,7 +140,7 @@ export function MetadataCachePage() {
                 </label>
               ))}
             </div>
-            <p className={styles.hint}>Availability: {JSON.stringify(state)}</p>
+            {state && <ProviderStatus data={state} />}
             <div className={styles.actions}>
               {canWrite && (
                 <>
@@ -143,6 +168,9 @@ export function MetadataCachePage() {
           <p role="status">Loading provider limits…</p>
         )}
         {message && <p role="status">{message}</p>}
+        <MetadataMaintenanceActions
+          tasks={["metadata.cache.cleanup", "maintenance.metadata"]}
+        />
       </div>
     </AdminPage>
   );

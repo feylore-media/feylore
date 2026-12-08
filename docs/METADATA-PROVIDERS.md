@@ -314,3 +314,7 @@ administration presentation, artist-level queue coalescing, broader canonical
 edition writers, performance/load acceptance and Linux Docker/ARM64 validation
 remain separate requirements. Full repository validation and live upstream
 interoperability were not run in this wave.
+
+## Administration Wave B — 2026-12-07
+
+[Functional administration evidence](ADMINISTRATION.md#wave-b-functional-implementation) supersedes earlier statements that strategy/weight presentation, cache diagnostics and all metadata administration are outstanding. Implemented provider descriptors expose versions, upstream identity, fields, modules, methods, dataset/artwork/rating declarations and availability without config values. Tests/comparisons share existing admission. Authentication/429/5xx/transport failures record only a safe classification and timestamp; authentication failures now participate in ordinary shared backoff/breaker handling. Indefinite administrative suspension is not implemented. Preview diagnostics recursively redact credential keys, known secret values and URL credentials/query parameters. Descriptor-only providers cannot return a successful placeholder connection test.

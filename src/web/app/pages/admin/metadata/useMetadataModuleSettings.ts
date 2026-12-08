@@ -12,6 +12,14 @@ import type {
 import type { MetadataConfigField } from "@shared/metadata-contract/index";
 
 export interface ProviderView {
+  implementationVersion?: string;
+  contractVersion?: string;
+  upstreamId?: string;
+  lookupMethods?: string[];
+  datasets?: { id: string; name: string }[];
+  artwork?: boolean;
+  ratings?: boolean;
+  providerFields?: { key: string; label: string; kind: string }[];
   key: string;
   name: string;
   sourceType: string;

@@ -109,6 +109,28 @@ export async function registerFormattingRoutes(
     return { data: { ok: true } };
   });
 
+  app.get("/api/v1/metadata/formatting/terms/:id/impact", async (request) => {
+    ctx.authz.require(
+      requireAuth(request),
+      PERMISSIONS.METADATA_FORMATTING_READ,
+    );
+    const { id } = z.object({ id: z.uuid() }).parse(request.params);
+    return { data: await ctx.metadataFormatting.termImpact(id) };
+  });
+  app.post("/api/v1/metadata/formatting/terms/:id/merge", async (request) => {
+    ctx.authz.require(
+      requireAuth(request),
+      PERMISSIONS.METADATA_FORMATTING_WRITE,
+    );
+    const { id } = z.object({ id: z.uuid() }).parse(request.params);
+    const { targetId } = z
+      .object({ targetId: z.uuid() })
+      .strict()
+      .parse(request.body);
+    await ctx.metadataFormatting.mergeTerm(id, targetId);
+    return { data: { ok: true } };
+  });
+
   app.put("/api/v1/metadata/formatting/terms/:id/aliases", async (request) => {
     const user = requireAuth(request);
     ctx.authz.require(user, PERMISSIONS.METADATA_FORMATTING_WRITE);

@@ -60,9 +60,21 @@ export async function registerMetadataEnrichmentRoutes(
       .object({
         limit: z.coerce.number().int().min(1).max(100).default(50),
         after: z.string().max(100).default(""),
+        state: z
+          .enum([
+            "not_required",
+            "pending",
+            "processing",
+            "completed",
+            "failed",
+            "disabled",
+          ])
+          .optional(),
       })
       .parse(request.query);
-    return { data: await enrichment.subjects(query.limit, query.after) };
+    return {
+      data: await enrichment.subjects(query.limit, query.after, query.state),
+    };
   });
   app.post(
     "/api/v1/metadata/enrichment/subjects/:type/:id/retry",

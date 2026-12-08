@@ -10,6 +10,8 @@ import {
 import type { ProviderView } from "./useMetadataModuleSettings";
 import { AdminPage } from "../AdminPage";
 import styles from "../admin-configuration.module.css";
+import { DatasetOperations, type DatasetVersion } from "./DatasetOperations";
+import { useTranslation } from "react-i18next";
 
 type Dataset = {
   id: string;
@@ -18,10 +20,16 @@ type Dataset = {
   documentation: string;
   configuration: ReturnType<typeof datasetConfigSchema.parse>;
   activeVersion: string | null;
-  available: { version: string; url: string; sha256?: string } | null;
+  available: {
+    version: string;
+    url: string;
+    sha256?: string;
+    bytes?: number;
+  } | null;
+  capacity: { freeBytes: number; totalBytes: number } | null;
   updateAvailable: boolean;
   checkedAt: string | null;
-  versions: { id: string; version: string; status: string; error?: string }[];
+  versions: DatasetVersion[];
 };
 type ProviderDatasets = {
   retrievalPolicy: MetadataRetrievalPolicy;
@@ -29,6 +37,7 @@ type ProviderDatasets = {
 };
 
 export function MetadataDatasetsPage() {
+  const { t } = useTranslation("metadata");
   const canRead = usePermission(PERMISSIONS.METADATA_PROVIDERS_READ);
   const canWrite = usePermission(PERMISSIONS.METADATA_PROVIDERS_WRITE);
   const [providers, setProviders] = useState<ProviderView[]>([]);
@@ -40,8 +49,11 @@ export function MetadataDatasetsPage() {
     if (canRead)
       void api<{ data: ProviderView[] }>("/metadata/providers")
         .then(({ data }) => {
-          setProviders(data);
-          setProviderKey(data[0]?.key ?? "");
+          const supported = data.filter(
+            (p) => p.implemented && p.datasets?.length,
+          );
+          setProviders(supported);
+          setProviderKey(supported[0]?.key ?? "");
         })
         .catch(() => setMessage("Could not load providers."));
   }, [canRead]);
@@ -161,6 +173,31 @@ export function MetadataDatasetsPage() {
               {dataset.updateAvailable ? " (update available)" : ""}.
             </p>
             <p>Last check: {dataset.checkedAt ?? "Never"}</p>
+            <p>
+              {t("waveB.datasetCapacity", {
+                download: dataset.available?.bytes ?? "—",
+                free: dataset.capacity?.freeBytes ?? "—",
+                total: dataset.capacity?.totalBytes ?? "—",
+              })}
+            </p>
+            <p>
+              {t("waveB.lastActivation")}:{" "}
+              {dataset.versions.find(
+                (version) => version.id === dataset.activeVersion,
+              )?.updated_at ?? "—"}
+            </p>
+            {dataset.available && (
+              <p>
+                {t("waveB.datasetSource")}:{" "}
+                <a
+                  href={dataset.available.url}
+                  target="_blank"
+                  rel="noreferrer"
+                >
+                  {dataset.available.url}
+                </a>
+              </p>
+            )}
             <label className={styles.field}>
               HTTPS mirror directory
               <input
@@ -204,16 +241,15 @@ export function MetadataDatasetsPage() {
               )}
               <Link to="/admin/jobs">Tasks & jobs</Link>
             </div>
-            {dataset.versions.length > 0 && (
-              <ul className={styles.list}>
-                {dataset.versions.map((version) => (
-                  <li key={version.id}>
-                    {version.version} · {version.status}
-                    {version.error ? ` · ${version.error}` : ""}
-                  </li>
-                ))}
-              </ul>
-            )}
+            {dataset.versions.length > 0 && <p>{t("waveB.activationHelp")}</p>}
+            <DatasetOperations
+              key={JSON.stringify(dataset.configuration)}
+              providerKey={providerKey}
+              datasetId={dataset.id}
+              configuration={dataset.configuration}
+              versions={dataset.versions}
+              reload={() => load(providerKey)}
+            />
           </section>
         ))}
         {message && <p role="status">{message}</p>}

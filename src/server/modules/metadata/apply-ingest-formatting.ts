@@ -9,18 +9,25 @@ export async function applyIngestFormatting(
   },
   overriddenFields: Set<string>,
   context?: Record<string, unknown>,
+  preview = false,
 ): Promise<void> {
   const { languageRepresentation } = await formatting.getSettings();
 
   if (merged.genres && !overriddenFields.has("genres")) {
-    merged.genres = await formatting.resolveGenres(merged.genres, context);
+    merged.genres = await formatting.resolveGenres(
+      merged.genres,
+      context,
+      preview,
+    );
   }
   if (merged.tags && !overriddenFields.has("tags")) {
-    merged.tags = await formatting.resolveTags(merged.tags, context);
+    merged.tags = await formatting.resolveTags(merged.tags, context, preview);
   }
   if (merged.language && !overriddenFields.has("language")) {
     merged.language =
-      formatting.resolveLanguageValue(merged.language, languageRepresentation) ??
-      merged.language;
+      formatting.resolveLanguageValue(
+        merged.language,
+        languageRepresentation,
+      ) ?? merged.language;
   }
 }

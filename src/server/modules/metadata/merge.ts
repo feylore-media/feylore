@@ -21,6 +21,20 @@ export interface MergeInput {
 }
 
 export interface MergeResult {
+  selectedValues: Partial<Record<CanonicalFieldId, unknown>>;
+  candidates: Partial<
+    Record<
+      CanonicalFieldId,
+      Array<{
+        source: string;
+        upstream: string;
+        raw: unknown;
+        normalized: string;
+        status: string;
+        weight: number;
+      }>
+    >
+  >;
   values: Partial<Record<CanonicalFieldId, unknown>>;
   provenance: Partial<Record<CanonicalFieldId, string>>;
   evidence: Partial<
@@ -31,6 +45,8 @@ export interface MergeResult {
         sources: string[];
         score: number;
         alternatives: number;
+        tie?: boolean;
+        tieResolution?: string;
       }
     >
   >;
@@ -40,7 +56,7 @@ function buildFieldPayloadKeys(): Partial<
   Record<CanonicalFieldId, string | string[]>
 > {
   const result: Partial<Record<CanonicalFieldId, string | string[]>> = {
-    narrator: "narrator",
+    narrator: ["narrator", "narrators"],
     runtime: "runtime",
     director: "director",
     cast: "cast",
@@ -83,6 +99,23 @@ function isEmptyValue(value: unknown): boolean {
   if (typeof value === "string" && !value.trim()) return true;
   if (Array.isArray(value) && value.length === 0) return true;
   return false;
+}
+
+export function permitsMetadataFieldUpdate(
+  field: CanonicalFieldId,
+  existing: unknown,
+  rules: MetadataMatchingRules,
+  protectedFields: Set<string>,
+): boolean {
+  if (protectedFields.has(field)) return false;
+  const policy =
+    rules.fieldUpdatePolicies?.[field] ?? rules.updatePolicy ?? "replace";
+  if (policy === "preserve") return false;
+  return !(
+    (policy === "fill-missing" ||
+      ((field === "cover" || field === "photo") && rules.preserveArtwork)) &&
+    !isEmptyValue(existing)
+  );
 }
 
 /** Normalizes comparison keys, retaining the winning source's display spelling. */
@@ -233,6 +266,7 @@ export function mergeMetadataFields(input: MergeInput): MergeResult {
   const values: MergeResult["values"] = {};
   const provenance: MergeResult["provenance"] = {};
   const evidence: MergeResult["evidence"] = {};
+  const diagnostics: MergeResult["candidates"] = {};
   for (const [fieldId, sourceOrder] of input.fieldPolicies) {
     if (input.overriddenFields.has(fieldId)) continue;
     const bookSpec = getBookCanonicalFieldSpec(fieldId);
@@ -250,7 +284,27 @@ export function mergeMetadataFields(input: MergeInput): MergeResult {
     }> = [];
     for (const source of sourceOrder) {
       const payload = input.sourcePayloads.get(source);
-      if (!payload) continue;
+      const raw = payload ? extractFieldValue(payload, fieldId) : undefined;
+      const upstream =
+        (payload?.$provider as { upstreamId?: string } | undefined)
+          ?.upstreamId ?? source;
+      const weight =
+        input.matchingRules.fieldProviderWeights?.[fieldId]?.[source] ??
+        input.matchingRules.providerWeights?.[source] ??
+        1;
+      const diagnostic = {
+        source,
+        upstream,
+        raw: raw ?? null,
+        normalized: metadataComparisonKey(raw, fieldId),
+        status: "eligible",
+        weight,
+      };
+      (diagnostics[fieldId] ??= []).push(diagnostic);
+      if (!payload) {
+        diagnostic.status = "unavailable-abstention";
+        continue;
+      }
       const scopes = (
         payload.$identity as
           { fieldScopes?: Record<string, string> } | undefined
@@ -260,17 +314,31 @@ export function mergeMetadataFields(input: MergeInput): MergeResult {
         (EDITION_METADATA_FIELDS.has(fieldId) &&
           !(fieldId === "cover" && scopes?.cover === "work")) ||
         scopes?.[fieldId] === "edition";
-      if (editionField && !editionCompatible(source, payload)) continue;
-      const value = extractFieldValue(payload, fieldId);
-      if (isEmptyValue(value)) continue; // An absent field never votes against another value.
-      if ((fieldId === "isbn10" || fieldId === "isbn13") && !editionIsbn(value))
+      if (editionField && !editionCompatible(source, payload)) {
+        diagnostic.status = "incompatible-edition";
         continue;
-      const info = payload.$provider as { upstreamId?: string } | undefined;
-      const upstream = info?.upstreamId ?? source;
-      if (seen.has(upstream)) continue;
+      }
+      const value = extractFieldValue(payload, fieldId);
+      if (isEmptyValue(value)) {
+        diagnostic.status = "missing-abstention";
+        continue;
+      }
+      if (
+        (fieldId === "isbn10" || fieldId === "isbn13") &&
+        !editionIsbn(value)
+      ) {
+        diagnostic.status = "invalid-identifier";
+        continue;
+      }
+      if (seen.has(upstream)) {
+        diagnostic.status = "duplicate-upstream";
+        continue;
+      }
       seen.add(upstream);
-      const weight = input.matchingRules.providerWeights?.[source] ?? 1;
-      if (strategy === "weighted" && weight === 0) continue;
+      if (strategy === "weighted" && weight === 0) {
+        diagnostic.status = "zero-weight";
+        continue;
+      }
       candidates.push({
         source,
         value,
@@ -331,11 +399,45 @@ export function mergeMetadataFields(input: MergeInput): MergeResult {
         sources: winner.sources,
         score: winner.score,
         alternatives: buckets.size - 1,
+        tie:
+          strategy !== "priority" &&
+          ranked.filter(([, bucket]) => bucket.score === winner.score).length >
+            1,
+        tieResolution:
+          strategy === "priority"
+            ? "provider-order"
+            : ranked.filter(([, bucket]) => bucket.score === winner.score)
+                  .length > 1
+              ? ranked[0]![0] === existingKey
+                ? "existing-canonical-value"
+                : "configured-source-order"
+              : "highest-score",
       };
     }
     provenance[fieldId] = winner.sources[0];
   }
-  return { values, provenance, evidence };
+  const selectedValues = { ...values };
+  // Selection never grants permission to replace an existing value.
+  for (const field of Object.keys(values) as CanonicalFieldId[]) {
+    if (
+      !permitsMetadataFieldUpdate(
+        field,
+        input.existingValues?.[field],
+        input.matchingRules,
+        input.overriddenFields,
+      )
+    ) {
+      delete values[field];
+      delete provenance[field];
+    }
+  }
+  return {
+    values,
+    selectedValues,
+    provenance,
+    evidence,
+    candidates: diagnostics,
+  };
 }
 
 /** Map OPF bibliographic data to canonical field payload shape. */

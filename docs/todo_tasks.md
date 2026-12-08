@@ -303,3 +303,7 @@ Final foundation acceptance passed 144 PostgreSQL/real-worker cases across nine 
 - [ ] Record implementation evidence, migration results and test artifacts for every requirement.
 - [ ] Link this backlog from `todo.md` and reconcile `V1-SCOPE.md`; move deferred items to `todo_v2.md`.
 - [ ] Document unresolved release blockers explicitly.
+
+### Administration Wave B ? metadata task integration (2026-12-07)
+
+Metadata General exposes the existing fixed randomized 31?150-minute scheduler, enable/pause controls, persisted next run, paged pending/unresolved subjects and authorized retries. Formatting invokes maintenance.aliases with its supported entityType scope; Cache links metadata.cache.cleanup and maintenance.metadata. Dataset check/import/retry/remove use metadata.dataset.* tasks, and cancellation uses the existing execution controller. Dataset activation continues to enqueue maintenance.dataset-local. No metadata-specific scheduler or task controller was added. Execution reports and maintenance schedules remain the authoritative operational surfaces. [Implementation and validation limits](ADMINISTRATION.md#wave-b-functional-implementation). TASK-04.10 stays closed; broader TASK acceptance is unchanged.

@@ -102,11 +102,12 @@ export class MetadataDatasetService {
     const provider = this.registry.get(providerKey);
     if (!provider) throw new NotFoundError("Provider not found");
     const result = [];
+    const disk = await fs.statfs(this.root).catch(() => null);
     for (const descriptor of provider.datasets ?? []) {
       const row = await this.row(providerKey, descriptor.id);
       const versions = (
         await this.db.$client.query(
-          "SELECT id,version,implementation_version,status,bytes,records,index_bytes,checkpoint,verification,error,created_at,updated_at FROM metadata_dataset_versions WHERE dataset_id=$1 ORDER BY CASE WHEN id=$2 THEN 0 ELSE 1 END,created_at DESC LIMIT 20",
+          "SELECT id,version,implementation_version,status,bytes,records,index_bytes,checkpoint,verification,error,source->>'jobRunId' AS job_id,created_at,updated_at FROM metadata_dataset_versions WHERE dataset_id=$1 ORDER BY CASE WHEN id=$2 THEN 0 ELSE 1 END,created_at DESC LIMIT 20",
           [row.id, row.active_version],
         )
       ).rows;
@@ -124,6 +125,12 @@ export class MetadataDatasetService {
           : false,
         checkedAt: row.checked_at,
         versions,
+        capacity: disk
+          ? {
+              freeBytes: disk.bavail * disk.bsize,
+              totalBytes: disk.blocks * disk.bsize,
+            }
+          : null,
       });
     }
     return result;
@@ -264,6 +271,19 @@ export class MetadataDatasetService {
       "UPDATE metadata_dataset_versions SET source=jsonb_set(source,'{jobRunId}',to_jsonb($2::text)) WHERE id=$1 AND status IN ('queued','failed','cancelled','downloading','indexing')",
       [versionId, jobId],
     );
+  }
+  async assertRetryable(versionId: string) {
+    const version = (
+      await this.db.$client.query(
+        "SELECT status FROM metadata_dataset_versions WHERE id=$1",
+        [versionId],
+      )
+    ).rows[0];
+    if (!version) throw new NotFoundError("Dataset version not found");
+    if (!["failed", "cancelled"].includes(version.status))
+      throw new ValidationError(
+        "Only failed or cancelled dataset imports can be retried",
+      );
   }
   private async directory() {
     await fs.mkdir(this.root, { recursive: true });

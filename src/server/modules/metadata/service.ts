@@ -12,12 +12,18 @@ import { getMetadataSourceCategory } from "../../../shared/metadata-source-categ
 import type { MetadataFetchContext } from "../../../shared/metadata-contract/index.js";
 import type { MetadataSourceDescriptor } from "../../../shared/metadata-contract/index.js";
 import type { MediaModuleId } from "../../../shared/media-modules.js";
-import { mergeMetadataFields, type MergeInput } from "./merge.js";
+import {
+  mergeMetadataFields,
+  extractPayloadValueForField,
+  permitsMetadataFieldUpdate,
+  type MergeInput,
+} from "./merge.js";
 import { MetadataFormattingService } from "./formatting.js";
 import { applyIngestFormatting } from "./apply-ingest-formatting.js";
 import { resolveEditionFormatPreference } from "../../../shared/metadata-edition-preference.js";
 import { readConfiguredEditionFormatPreference } from "./edition-preference.js";
 import { decryptConfig, encryptConfig } from "../../security/secrets.js";
+import { redactMetadataDiagnostic } from "./diagnostics.js";
 import type {
   ConnectionStatus,
   SourceAvailabilityStatus,
@@ -108,6 +114,7 @@ export class MetadataService {
   async reconcileFields(
     input: MergeInput,
     subject?: { type: string; id: string },
+    preview = false,
   ) {
     const sourcePayloads = new Map<string, Record<string, unknown>>();
     const formatting = new MetadataFormattingService(this.db);
@@ -118,14 +125,17 @@ export class MetadataService {
         normalized,
         input.overriddenFields,
         { source: key },
+        preview,
       );
       sourcePayloads.set(key, normalized);
     }
     // Recheck persisted protection after provider I/O, including explicit null overrides.
     const protectedFields = new Set(input.overriddenFields);
+    const overrides = subject
+      ? await this.getOverrides(subject.type, subject.id)
+      : [];
     if (subject)
-      for (const override of await this.getOverrides(subject.type, subject.id))
-        protectedFields.add(override.field);
+      for (const override of overrides) protectedFields.add(override.field);
     const existingValues: MergeInput["existingValues"] =
       input.existingValues ??
       (subject?.type === "book"
@@ -144,7 +154,15 @@ export class MetadataService {
               ? await this.db.query.movies.findFirst({
                   where: eq(schema.movies.id, subject.id),
                 })
-              : undefined);
+              : subject?.type === "tv_episode"
+                ? await this.db.query.tvEpisodes.findFirst({
+                    where: eq(schema.tvEpisodes.id, subject.id),
+                  })
+                : subject?.type === "podcast_episode"
+                  ? await this.db.query.podcastEpisodes.findFirst({
+                      where: eq(schema.podcastEpisodes.id, subject.id),
+                    })
+                  : undefined);
     if (subject?.type === "book" && existingValues && !input.existingValues) {
       existingValues.authors = (
         await this.db
@@ -158,15 +176,90 @@ export class MetadataService {
           .from(schema.bookGenres)
           .where(eq(schema.bookGenres.bookId, subject.id))
       ).map((row) => row.name);
+      existingValues.tags = (
+        await this.db
+          .select({ name: schema.bookTags.name })
+          .from(schema.bookTags)
+          .where(eq(schema.bookTags.bookId, subject.id))
+      ).map((r) => r.name);
     }
     const comparableExisting = existingValues
       ? (structuredClone(existingValues) as Record<string, unknown>)
       : undefined;
+    if (comparableExisting && "coverFileId" in comparableExisting)
+      comparableExisting.cover = comparableExisting.coverFileId;
+    if (comparableExisting && "runtimeSeconds" in comparableExisting)
+      comparableExisting.runtime = comparableExisting.runtimeSeconds;
+    if (comparableExisting && subject) {
+      // Explicit relational mappings keep fill-only-missing policy aware of existing collections.
+      const associations: Record<string, Array<[string, string]>> = {
+        book: [
+          [
+            "contributors",
+            "SELECT name FROM book_contributors WHERE book_id=$1 ORDER BY sort_order",
+          ],
+          ["tags", "SELECT name FROM book_tags WHERE book_id=$1 ORDER BY name"],
+        ],
+        audiobook: [
+          [
+            "authors",
+            "SELECT name FROM audiobook_authors WHERE audiobook_id=$1 ORDER BY sort_order",
+          ],
+          [
+            "narrator",
+            "SELECT name FROM audiobook_narrators WHERE audiobook_id=$1 ORDER BY sort_order",
+          ],
+          [
+            "genres",
+            "SELECT name FROM audiobook_genres WHERE audiobook_id=$1 ORDER BY name",
+          ],
+        ],
+        album: [
+          [
+            "authors",
+            "SELECT a.name FROM music_artists a JOIN album_artists r ON r.artist_id=a.id WHERE r.album_id=$1 ORDER BY r.sort_order",
+          ],
+          [
+            "genres",
+            "SELECT name FROM album_genres WHERE album_id=$1 ORDER BY name",
+          ],
+        ],
+        movie: [
+          [
+            "genres",
+            "SELECT name FROM movie_genres WHERE movie_id=$1 ORDER BY name",
+          ],
+        ],
+      };
+      for (const [field, query] of associations[subject.type] ?? [])
+        comparableExisting[field] = (
+          await this.db.$client.query(query, [subject.id])
+        ).rows.map((row) => row.name);
+      if (subject.type === "book") {
+        const series = (
+          await this.db.$client.query(
+            "SELECT s.name,m.position FROM book_series s JOIN book_series_members m ON m.series_id=s.id WHERE m.book_id=$1 ORDER BY s.id LIMIT 1",
+            [subject.id],
+          )
+        ).rows[0];
+        comparableExisting.series = series?.name;
+        comparableExisting.seriesPosition = series?.position;
+      }
+      if ("cover_file_id" in comparableExisting)
+        comparableExisting.cover = comparableExisting.cover_file_id;
+      if ("runtime_seconds" in comparableExisting)
+        comparableExisting.runtime = comparableExisting.runtime_seconds;
+    }
+    if (comparableExisting)
+      for (const override of overrides)
+        comparableExisting[override.field] = override.value;
     if (comparableExisting)
       await applyIngestFormatting(
         formatting,
         comparableExisting,
         protectedFields,
+        undefined,
+        preview,
       );
     const result = mergeMetadataFields({
       ...input,
@@ -174,7 +267,18 @@ export class MetadataService {
       sourcePayloads,
       overriddenFields: protectedFields,
     });
-    if (subject)
+    if (preview)
+      for (const [field, candidates] of Object.entries(result.candidates))
+        for (const candidate of candidates) {
+          const original = input.sourcePayloads.get(candidate.source);
+          candidate.raw = original
+            ? (extractPayloadValueForField(
+                original,
+                field as import("../../../shared/metadata-fields.js").CanonicalFieldId,
+              ) ?? null)
+            : null;
+        }
+    if (subject && !preview)
       await this.storeRecord({
         providerKey: "feylore.reconciliation",
         subjectType: subject.type,
@@ -188,7 +292,24 @@ export class MetadataService {
           policy: input.matchingRules,
         },
       });
-    return result;
+    return {
+      ...result,
+      writableFields: [...input.fieldPolicies.keys()].filter((field) =>
+        permitsMetadataFieldUpdate(
+          field,
+          comparableExisting?.[field],
+          input.matchingRules,
+          protectedFields,
+        ),
+      ),
+      preview: preview
+        ? {
+            normalized: Object.fromEntries(sourcePayloads),
+            existing: comparableExisting,
+            protectedFields: [...protectedFields],
+          }
+        : undefined,
+    };
   }
   private connectionCache = new Map<
     string,
@@ -337,12 +458,33 @@ export class MetadataService {
     return descriptors.map((descriptor) => {
       const row = dbByKey.get(descriptor.id);
       const enabled = row?.enabled ?? false;
-      const configured = !!row?.hasConfig;
+      const required =
+        descriptor.configSchema?.filter((field) => field.required) ?? [];
+      const config = this.decryptProviderConfig(row?.hasConfig);
+      const configured = required.length
+        ? required.every((field) => {
+            const value = config?.[field.key];
+            return typeof value === "string"
+              ? !!value.trim()
+              : value !== undefined && value !== null;
+          })
+        : !!row?.hasConfig;
       return {
         key: descriptor.id,
         implementationVersion: this.registry.get(descriptor.id)?.plugin.version,
         upstreamId: this.registry.get(descriptor.id)?.plugin.upstreamId,
         lookupMethods: this.registry.get(descriptor.id)?.plugin.lookupMethods,
+        datasets:
+          this.registry
+            .get(descriptor.id)
+            ?.datasets?.map((d) => ({ id: d.id, name: d.name })) ?? [],
+        artwork:
+          descriptor.fields.includes("cover") ||
+          descriptor.fields.includes("photo"),
+        ratings:
+          descriptor.fields.includes("rating") ||
+          !!descriptor.providerFields?.some((field) => field.kind === "rating"),
+        providerFields: descriptor.providerFields ?? [],
         name: descriptor.name,
         sourceType: descriptor.sourceType,
         sourceCategory: getMetadataSourceCategory(descriptor),
@@ -373,7 +515,10 @@ export class MetadataService {
       if (provider?.descriptor.implemented === false) {
         return { ok: false, message: "Not yet implemented" };
       }
-      return { ok: true, message: "No connection test required" };
+      return {
+        ok: false,
+        message: "No connection test is implemented for this source",
+      };
     }
     const row = await this.getProviderRow(key);
     const stored = this.decryptProviderConfig(row?.configEncrypted) ?? {};
@@ -390,7 +535,15 @@ export class MetadataService {
       result.ok ? "connected" : "error",
       result.message,
     );
-    return result;
+    const secrets = (provider.descriptor.configSchema ?? [])
+      .filter((field) => field.type === "secret")
+      .map((field) => config[field.key])
+      .filter((value): value is string => typeof value === "string");
+    return {
+      ok: result.ok,
+      message: redactMetadataDiagnostic(result.message, secrets) as
+        string | undefined,
+    };
   }
 
   async storeRecord(input: {

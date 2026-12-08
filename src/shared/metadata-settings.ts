@@ -43,6 +43,20 @@ export const updateMetadataPersistenceSchema = z.object({
 });
 
 const metadataMatchingRuleFieldsSchema = z.object({
+  updatePolicy: z.enum(["replace", "fill-missing", "preserve"]).optional(),
+  fieldUpdatePolicies: z
+    .partialRecord(
+      z.enum(CANONICAL_FIELD_IDS),
+      z.enum(["replace", "fill-missing", "preserve"]),
+    )
+    .optional(),
+  preserveArtwork: z.boolean().optional(),
+  fieldProviderWeights: z
+    .partialRecord(
+      z.enum(CANONICAL_FIELD_IDS),
+      z.record(z.string(), z.number().finite().min(0).max(100)),
+    )
+    .optional(),
   strategy: z.enum(["priority", "consensus", "weighted"]).optional(),
   providerWeights: z
     .record(z.string(), z.number().finite().min(0).max(100))
@@ -89,6 +103,17 @@ export const providerConfigPatchSchema = z.object({
 export const providerConfigTestSchema = z.object({
   config: z.record(z.string(), z.unknown()).optional(),
 });
+
+export const reconciliationPreviewSchema = z
+  .object({
+    subjectType: z
+      .enum(["book", "audiobook", "album", "movie"])
+      .default("book"),
+    subjectRef: z.string().min(1).max(100),
+    manifestationId: z.uuid().optional(),
+    remoteComparison: z.boolean().default(false),
+  })
+  .strict();
 
 export type SourceAvailabilityStatus =
   | "available"

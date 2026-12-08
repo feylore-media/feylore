@@ -236,7 +236,7 @@ export async function runBookMetadataResolution(
   const overrides = await metadata.getOverrides("book", bookId);
   const overriddenFields = new Set(overrides.map((o) => o.field));
 
-  const { values, provenance } = await metadata.reconcileFields(
+  const { values, provenance, writableFields } = await metadata.reconcileFields(
     {
       subjectIdentifiers: {
         isbn10: typeof hints.isbn10 === "string" ? hints.isbn10 : undefined,
@@ -318,7 +318,7 @@ export async function runBookMetadataResolution(
   });
   log.push("metadata-applied");
 
-  if (mode === "ingest") {
+  if (mode === "ingest" && writableFields.includes("cover")) {
     try {
       const coverId = await coverPipeline.resolveAndStoreCover({
         bookId,

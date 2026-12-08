@@ -4,6 +4,9 @@ import { api } from "../../../api";
 import { Button, TextField } from "../../../../components/primitives";
 import styles from "../../../../components/metadata/metadata-settings.module.css";
 import type { ModuleSettings } from "./useMetadataModuleSettings";
+import { usePermission } from "../../../auth-context";
+import { PERMISSIONS } from "@shared/permissions";
+import { ProviderOperationalDetails } from "./ProviderOperationalDetails";
 
 export function MetadataProvidersSection({
   moduleData,
@@ -17,6 +20,12 @@ export function MetadataProvidersSection({
   onReload: () => Promise<void>;
 }) {
   const { t } = useTranslation("metadata");
+  const canWrite = usePermission(PERMISSIONS.METADATA_PROVIDERS_WRITE);
+  const reportError = (error: unknown) =>
+    setMessage({
+      type: "err",
+      text: error instanceof Error ? error.message : t("saveError"),
+    });
   const [configuringKey, setConfiguringKey] = useState<string | null>(null);
   const [configDraft, setConfigDraft] = useState<Record<string, string>>({});
 
@@ -59,6 +68,7 @@ export function MetadataProvidersSection({
 
   return (
     <>
+      <p>{t("waveB.credentialsHelp")}</p>
       {message && (
         <p
           className={
@@ -93,6 +103,8 @@ export function MetadataProvidersSection({
                       {source.region && ` · ${source.region.label}`}
                     </p>
                     <p className={styles.sourceStatus}>
+                      {t(source.enabled ? "waveB.enabled" : "waveB.disabled")}
+                      {" · "}
                       <span
                         className={
                           source.connectionStatus === "connected"
@@ -115,9 +127,12 @@ export function MetadataProvidersSection({
                       <input
                         type="checkbox"
                         checked={source.enabled}
-                        disabled={!source.implemented}
+                        disabled={!source.implemented || !canWrite}
                         onChange={(e) =>
-                          void toggleProvider(source.key, e.target.checked)
+                          void toggleProvider(
+                            source.key,
+                            e.target.checked,
+                          ).catch(reportError)
                         }
                       />
                       {t("enableSource")}
@@ -169,14 +184,20 @@ export function MetadataProvidersSection({
                       <Button
                         type="button"
                         variant="primary"
-                        onClick={() => void saveProviderConfig(source.key)}
+                        disabled={!canWrite}
+                        onClick={() =>
+                          void saveProviderConfig(source.key).catch(reportError)
+                        }
                       >
                         {t("save")}
                       </Button>
                       {source.implemented && (
                         <Button
                           type="button"
-                          onClick={() => void testConnection(source.key)}
+                          disabled={!canWrite}
+                          onClick={() =>
+                            void testConnection(source.key).catch(reportError)
+                          }
                         >
                           {t("testConnection")}
                         </Button>
@@ -201,6 +222,52 @@ export function MetadataProvidersSection({
                     </details>
                   </div>
                 )}
+                <details className={styles.sourceCapabilities}>
+                  <summary>{t("capabilities")}</summary>
+                  <p>
+                    {source.key} ·{" "}
+                    {source.upstreamId ?? t("waveB.descriptorOnly")} ·{" "}
+                    {source.implementationVersion ?? "—"} ·{" "}
+                    {source.contractVersion}
+                  </p>
+                  <p>
+                    {t("waveB.modules")}: {source.mediaModules.join(", ")}
+                  </p>
+                  <p>
+                    {t("waveB.methods")}:{" "}
+                    {source.lookupMethods?.join(", ") ?? "—"}
+                  </p>
+                  <p>
+                    {t("waveB.artwork")}: {String(source.artwork ?? false)} ·{" "}
+                    {t("waveB.ratings")}: {String(source.ratings ?? false)}
+                  </p>
+                  <p>
+                    {t("waveB.datasets")}:{" "}
+                    {source.datasets?.map((d) => d.name).join(", ") || "—"}
+                  </p>
+                  <p>{source.fields.join(", ")}</p>
+                  <ul>
+                    {source.providerFields?.map((field) => (
+                      <li key={field.key}>
+                        {field.label} · {field.kind}
+                      </li>
+                    ))}
+                  </ul>
+                  {source.implemented && (
+                    <>
+                      <button
+                        type="button"
+                        disabled={!canWrite}
+                        onClick={() =>
+                          void testConnection(source.key).catch(reportError)
+                        }
+                      >
+                        {t("testConnection")}
+                      </button>
+                      <ProviderOperationalDetails providerKey={source.key} />
+                    </>
+                  )}
+                </details>
               </li>
             );
           })}

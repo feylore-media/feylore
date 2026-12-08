@@ -218,3 +218,7 @@ full-suite or Linux Docker/multi-architecture validation claim.
 ## Maintenance update policies and activation
 
 Dataset configuration supports `updatePolicy: manual | notify | automatic`; nonmanual configuration captures the authorized actor server-side and rechecks live provider administration before updates. `maintenance.metadata` uses shared budgets/circuits for checks and existing import jobs. Successful activation records durable eligible local-only enrichment work. See [maintenance behavior and tests](MAINTENANCE-IMPLEMENTATION.md).
+
+## Administration Wave B — 2026-12-07
+
+[Administration evidence](ADMINISTRATION.md#wave-b-functional-implementation) now exposes the registered Open Library/MusicBrainz lifecycle: official checks/downloads, HTTPS mirror configuration, authorized-root local archives, version integrity/checkpoint state, optional measured disk capacity, quotas, manual/notify/automatic policies, retained archive selection, shared task cancellation, eligible retry and inactive removal. Unknown disk size/space stays unknown rather than becoming a fabricated zero. Failed/cancelled-only retry is checked before dispatch. Failed updates retain the active valid version. Existing registered metadata maintenance schedules implement update policy; successful activation already records durable local-only enrichment work. Earlier manual-only/UI-pending statements are superseded for these implemented paths. Range download continuation and full-catalog benchmarks remain open.

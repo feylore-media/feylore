@@ -6,6 +6,7 @@ import styles from "../../../../components/metadata/metadata-settings.module.css
 import { FormattingLanguageSection } from "../../../../components/metadata/formatting/FormattingLanguageSection";
 import { FormattingVocabularySection } from "../../../../components/metadata/formatting/FormattingVocabularySection";
 import { CustomFieldsSection } from "../../../../components/metadata/formatting/CustomFieldsSection";
+import { MetadataMaintenanceActions } from "./MetadataMaintenanceActions";
 
 const FORMATTING_TABS = [
   "formattingLanguage",
@@ -69,6 +70,7 @@ export function MetadataFormattingPage() {
       {activeTab === "formattingCustomFields" && (
         <CustomFieldsSection message={message} setMessage={setMessage} />
       )}
+      <MetadataMaintenanceActions tasks={["maintenance.aliases"]} />
     </div>
   );
 }

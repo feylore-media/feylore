@@ -11,7 +11,7 @@ Administration Wave A completes the applicable configuration, storage and ingest
 
 ## Ownership and sequencing
 
-Automatic/deferred enrichment backend contracts, module thresholds, subject status and authorized controls are implemented; see [implementation and validation](METADATA-ENRICHMENT.md). Wave A exposes applicable Stage 05 eligibility and links authoritative metadata controls. Comprehensive ADMIN-10/12 remains pending.
+Automatic/deferred enrichment backend contracts, module thresholds, subject status and authorized controls are implemented; see [implementation and validation](METADATA-ENRICHMENT.md). Wave A exposes applicable Stage 05 eligibility and links authoritative metadata controls. Wave B exposes the implemented Metadata configuration and operational controls; see the Wave B evidence in ADMINISTRATION.md.
 
 - ADMIN-00–03: audit, shared shell/components and migration; can begin before new backend capabilities land.
 - ADMIN-04–09: overview, library and ingestion; depend on applicable ING-03–20 and storage services.
@@ -208,58 +208,67 @@ Stage 07 now exposes Storyteller CTC policies through existing module defaults a
 
 ## ADMIN-10 — Metadata General and Providers
 
-- [ ] **ADMIN-10.01** Build General with module defaults and consensus/weighted selection
-- [ ] **ADMIN-10.02** Move persistence options to General; distinguish database/file/sidecar
-- [ ] **ADMIN-10.03** Show mount restrictions on physical writeback
-- [ ] **ADMIN-10.04** Expose matching, completeness and refresh policies
-- [ ] **ADMIN-10.05** Show mandatory user authority and protected explicit clears
-- [ ] **ADMIN-10.06** Show canonical alias application and unknown genre handling
-- [ ] **ADMIN-10.07** Expose deferred enablement, pending count and fixed 31–150 minute interval
-- [ ] **ADMIN-10.08** Extend provider list with capabilities, field coverage and availability
-- [ ] **ADMIN-10.09** Preserve credential configuration and budgeted connection testing
-- [ ] **ADMIN-10.10** Show disabled, unsupported, missing credentials and rate-limited states
-- [ ] **ADMIN-10.11** Separate provider credentials from user account integration credentials
-- [ ] **ADMIN-10.12** Redact stored secrets in UI, diagnostics and exports
+- [x] **ADMIN-10.01** Build General with module defaults and consensus/weighted selection
+- [x] **ADMIN-10.02** Move persistence options to General; distinguish database/file/sidecar
+- [x] **ADMIN-10.03** Show mount restrictions on physical writeback
+- [x] **ADMIN-10.04** Expose matching, completeness and refresh policies
+- [x] **ADMIN-10.05** Show mandatory user authority and protected explicit clears
+- [x] **ADMIN-10.06** Show canonical alias application and unknown genre handling
+- [x] **ADMIN-10.07** Expose deferred enablement, pending count and fixed 31–150 minute interval
+- [x] **ADMIN-10.08** Extend provider list with capabilities, field coverage and availability
+- [x] **ADMIN-10.09** Preserve credential configuration and budgeted connection testing
+- [x] **ADMIN-10.10** Show disabled, unsupported, missing credentials and rate-limited states
+- [x] **ADMIN-10.11** Separate provider credentials from user account integration credentials
+- [x] **ADMIN-10.12** Redact stored secrets in UI, diagnostics and exports
 
 **Acceptance:** Shared metadata settings work across ingestion and manual refresh.
 
+**Wave B functional evidence (2026-12-07):** [Owning code, validation, supported subject families and remaining acceptance](ADMINISTRATION.md#wave-b-functional-implementation). Closure covers existing implemented capabilities. Physical writing remains Books EPUB/sidecar only; no external ratings aggregation service or additional provider/dataset adapters is implied. Preview has separate stored-evidence and explicitly authorized provider-comparison actions. Broader compatibility, platform, performance and release acceptance remain open.
+
+
 ## ADMIN-11 — Priority, aggregation and vocabulary
 
-- [ ] **ADMIN-11.01** Extend source-order table with strategy and provider/field weights. Backend matching-rules validation, persistence and shared resolution are implemented; the administration controls remain outstanding. See [provider implementation evidence](METADATA-PROVIDERS.md).
-- [ ] **ADMIN-11.02** Expose deterministic tie preferences and field-specific rules
-- [ ] **ADMIN-11.03** Show exact identifier/edition matching and abstentions
-- [ ] **ADMIN-11.04** Implement reconciliation preview from existing evidence
-- [ ] **ADMIN-11.05** Support explicitly requested budgeted lookup preview without writes
-- [ ] **ADMIN-11.06** Show raw/normalized candidates, independent sources, scores and chosen value
-- [ ] **ADMIN-11.07** Show protected fields and user authority without ordinary voting
-- [ ] **ADMIN-11.08** Retain language, genre, tag and custom field tabs
-- [ ] **ADMIN-11.09** Support hierarchy search, module filters and term counts
-- [ ] **ADMIN-11.10** Support alias management and safe merge/delete/move previews
-- [ ] **ADMIN-11.11** Validate cycles, duplicate aliases and conflicting mappings
+- [x] **ADMIN-11.01** Extend source-order table with strategy and provider/field weights. Backend matching-rules validation, persistence and shared resolution are implemented; Wave B now exposes strategy, provider weights, field weights and collection-compatible overrides. See [provider implementation evidence](METADATA-PROVIDERS.md).
+- [x] **ADMIN-11.02** Expose deterministic tie preferences and field-specific rules
+- [x] **ADMIN-11.03** Show exact identifier/edition matching and abstentions
+- [x] **ADMIN-11.04** Implement reconciliation preview from existing evidence
+- [x] **ADMIN-11.05** Support explicitly requested budgeted lookup preview without writes
+- [x] **ADMIN-11.06** Show raw/normalized candidates, independent sources, scores and chosen value
+- [x] **ADMIN-11.07** Show protected fields and user authority without ordinary voting
+- [x] **ADMIN-11.08** Retain language, genre, tag and custom field tabs
+- [x] **ADMIN-11.09** Support hierarchy search, module filters and term counts
+- [x] **ADMIN-11.10** Support alias management and safe merge/delete/move previews
+- [x] **ADMIN-11.11** Validate cycles, duplicate aliases and conflicting mappings
 - [x] **ADMIN-11.12** Offer targeted alias renormalization through registered tasks
-- [ ] **ADMIN-11.13** Preserve custom field types, scope and validation
-- [ ] **ADMIN-11.14** Retain Ratings and distinguish provider aggregates from personal ratings
+- [x] **ADMIN-11.13** Preserve custom field types, scope and validation
+- [x] **ADMIN-11.14** Retain Ratings and distinguish provider aggregates from personal ratings
 
 **Acceptance:** Reconciliation is explainable and existing canonical vocabulary is preserved.
 
+**Wave B functional evidence (2026-12-07):** [Owning code, validation, supported subject families and remaining acceptance](ADMINISTRATION.md#wave-b-functional-implementation). Closure covers existing implemented capabilities. Physical writing remains Books EPUB/sidecar only; no external ratings aggregation service or additional provider/dataset adapters is implied. Preview has separate stored-evidence and explicitly authorized provider-comparison actions. Broader compatibility, platform, performance and release acceptance remain open.
+
+
 ## ADMIN-12 — Datasets, cache and API protection
 
-- [ ] **ADMIN-12.01** Build dataset inventory with active version, source, size and status
-- [ ] **ADMIN-12.02** Expose latest download, registered/custom mirror and local archive import
-- [ ] **ADMIN-12.03** Expose manual/notify/automatic update policies where supported
-- [ ] **ADMIN-12.04** Show disk requirements, download/index progress and cancellation
-- [ ] **ADMIN-12.05** Show actual integrity evidence and previous version on failed activation
-- [ ] **ADMIN-12.06** Link dataset tasks and diagnostics
-- [ ] **ADMIN-12.07** Build cache metrics, freshness, retention and maintenance controls
-- [ ] **ADMIN-12.08** Show shared provider budgets, concurrency, circuit state and cooldown
-- [ ] **ADMIN-12.09** Expose module bulk thresholds and remote lookup policies
-- [ ] **ADMIN-12.10** Distinguish no match from transport/auth/rate-limit failure
-- [ ] **ADMIN-12.11** Show deferred queue and unresolved review links
-- [ ] **ADMIN-12.12** Verify manual refresh and test connections cannot bypass provider budgets
+- [x] **ADMIN-12.01** Build dataset inventory with active version, source, size and status
+- [x] **ADMIN-12.02** Expose latest download, registered/custom mirror and local archive import
+- [x] **ADMIN-12.03** Expose manual/notify/automatic update policies where supported
+- [x] **ADMIN-12.04** Show disk requirements, download/index progress and cancellation
+- [x] **ADMIN-12.05** Show actual integrity evidence and previous version on failed activation
+- [x] **ADMIN-12.06** Link dataset tasks and diagnostics
+- [x] **ADMIN-12.07** Build cache metrics, freshness, retention and maintenance controls
+- [x] **ADMIN-12.08** Show shared provider budgets, concurrency, circuit state and cooldown
+- [x] **ADMIN-12.09** Expose module bulk thresholds and remote lookup policies
+- [x] **ADMIN-12.10** Distinguish no match from transport/auth/rate-limit failure
+- [x] **ADMIN-12.11** Show deferred queue and unresolved review links
+- [x] **ADMIN-12.12** Verify manual refresh and test connections cannot bypass provider budgets
 
-**Backend evidence:** Provider PATCH accepts validated infrastructure settings; authorized GET returns policy and shared control state. Single/bulk cache bypass requires provider-write authorization rechecked by the worker, and connection tests use the same budgets. PostgreSQL/API fixtures verify policy patch preservation and mandatory rate floors. ADMIN-12 UI, complete cache metrics, administrative failure suspension and dataset UI remain open. Dataset configuration, version/update status, check/import/retry/remove task APIs and local/cache/remote provider policies are implemented in the backend; see [dataset setup](METADATA-DATASETS.md). See [provider infrastructure evidence](METADATA-PROVIDERS.md#shared-infrastructure-validation).
+**Backend evidence:** Provider PATCH accepts validated infrastructure settings; authorized GET returns policy and shared control state. Single/bulk cache bypass requires provider-write authorization rechecked by the worker, and connection tests use the same budgets. PostgreSQL/API fixtures verify policy patch preservation and mandatory rate floors. Wave B exposes dataset operations and measured cache/provider state. Historical hit percentages are not collected; indefinite authentication suspension is still an explicit backend limitation. Dataset configuration, version/update status, check/import/retry/remove task APIs and local/cache/remote provider policies are implemented in the backend; see [dataset setup](METADATA-DATASETS.md). See [provider infrastructure evidence](METADATA-PROVIDERS.md#shared-infrastructure-validation).
 
 **Acceptance:** Provider outages and dataset updates are observable and safe.
+
+**Wave B functional evidence (2026-12-07):** [Owning code, validation, supported subject families and remaining acceptance](ADMINISTRATION.md#wave-b-functional-implementation). Closure covers existing implemented capabilities. Physical writing remains Books EPUB/sidecar only; no external ratings aggregation service or additional provider/dataset adapters is implied. Preview has separate stored-evidence and explicitly authorized provider-comparison actions. Broader compatibility, platform, performance and release acceptance remain open.
+
 
 ## Shared task administration - 2026-12-07
 

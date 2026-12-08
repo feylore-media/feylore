@@ -11,6 +11,14 @@ import {
   type EnrichmentSettings,
 } from "@shared/metadata-enrichment";
 import type { MetadataPersistence } from "@shared/metadata-settings";
+import type { MediaModuleId } from "@shared/media-modules";
+import type { CanonicalFieldId } from "@shared/metadata-fields";
+import { getCanonicalFieldsForModule } from "@shared/metadata-fields";
+import { useTranslation } from "react-i18next";
+import { MetadataUpdatePolicies } from "./MetadataUpdatePolicies";
+import { MetadataEnrichmentSubjects } from "./MetadataEnrichmentSubjects";
+import { useAdminDraftGuard } from "../useAdminDraftGuard";
+import { MetadataWritebackMounts } from "./MetadataWritebackMounts";
 import { AdminPage } from "../AdminPage";
 import styles from "../admin-configuration.module.css";
 
@@ -20,7 +28,7 @@ type ModuleSetting = {
 };
 type Status = {
   settings: EnrichmentSettings;
-  control: { next_eligible_at?: string | null } | null;
+  control: { next_run_at?: string | null } | null;
   counts: { module: string; state: string; count: number }[];
 };
 const modes: EnrichmentMode[] = [
@@ -32,6 +40,7 @@ const modes: EnrichmentMode[] = [
 ];
 
 export function MetadataGeneralPage() {
+  const { t } = useTranslation("metadata");
   const canRead = usePermission(PERMISSIONS.METADATA_PROVIDERS_READ);
   const canWrite = usePermission(PERMISSIONS.METADATA_PROVIDERS_WRITE);
   const [status, setStatus] = useState<Status | null>(null);
@@ -69,6 +78,23 @@ export function MetadataGeneralPage() {
     if (canRead)
       void load().catch(() => setMessage("Could not load metadata settings."));
   }, [canRead, load]);
+  useAdminDraftGuard(
+    !!draft &&
+      !!status &&
+      (JSON.stringify(draft) !== JSON.stringify(status.settings) ||
+        persistence !==
+          (modules.find(
+            (entry) =>
+              entry.moduleId ===
+              (moduleId === "ttrpg"
+                ? "books"
+                : moduleId === "podcasts"
+                  ? "audiobooks"
+                  : moduleId === "movies" || moduleId === "tv"
+                    ? "video"
+                    : moduleId),
+          )?.metadataPersistence ?? "neither")),
+  );
   if (!canRead) return <p>Metadata provider read permission required.</p>;
   if (!draft || !status)
     return <p role="status">{message || "Loading metadata settings…"}</p>;
@@ -155,8 +181,7 @@ export function MetadataGeneralPage() {
           </p>
           <p>Pending subjects: {pending}</p>
           <p>
-            Next eligible run:{" "}
-            {status.control?.next_eligible_at ?? "Not scheduled"}
+            Next eligible run: {status.control?.next_run_at ?? "Not scheduled"}
           </p>
           <div className={styles.grid}>
             <label>
@@ -200,6 +225,7 @@ export function MetadataGeneralPage() {
               Module
               <select
                 value={moduleId}
+                disabled={dirty}
                 onChange={(event) => {
                   const next = event.target.value as EnrichmentModule;
                   setModuleId(next);
@@ -272,10 +298,58 @@ export function MetadataGeneralPage() {
               />
             </label>
             <label className={styles.field}>
+              {t("waveB.requiredIdentity")}
+              <select
+                multiple
+                value={current.requiredIdentity}
+                disabled={!canWrite}
+                onChange={(event) =>
+                  updateModule({
+                    requiredIdentity: Array.from(
+                      event.target.selectedOptions,
+                      (option) => option.value as CanonicalFieldId,
+                    ),
+                  })
+                }
+              >
+                {getCanonicalFieldsForModule(
+                  persistenceModule as MediaModuleId,
+                ).map((field) => (
+                  <option key={field.id} value={field.id}>
+                    {field.label}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <label className={styles.field}>
+              {t("waveB.desiredFields")}
+              <select
+                multiple
+                value={current.desiredFields}
+                disabled={!canWrite}
+                onChange={(event) =>
+                  updateModule({
+                    desiredFields: Array.from(
+                      event.target.selectedOptions,
+                      (option) => option.value as CanonicalFieldId,
+                    ),
+                  })
+                }
+              >
+                {getCanonicalFieldsForModule(
+                  persistenceModule as MediaModuleId,
+                ).map((field) => (
+                  <option key={field.id} value={field.id}>
+                    {field.label}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <label className={styles.field}>
               File metadata persistence
               <select
                 value={persistence}
-                disabled={!canWrite}
+                disabled={!canWrite || persistenceModule !== "books"}
                 onChange={(event) =>
                   setPersistence(event.target.value as MetadataPersistence)
                 }
@@ -286,6 +360,7 @@ export function MetadataGeneralPage() {
               </select>
             </label>
           </div>
+          <p className={styles.hint}>{t("waveB.persistenceHelp")}</p>
           <p className={styles.hint}>
             Writeback remains subject to storage mount permissions and protected
             user fields. Local or embedded metadata remains usable during
@@ -295,6 +370,11 @@ export function MetadataGeneralPage() {
             <Link to="/admin/metadata/providers">Providers</Link>
             <Link to="/admin/metadata/aggregation">Priority & aggregation</Link>
             <Link to="/admin/metadata/cache">Cache & API limits</Link>
+            <Link to="/admin/library/storage">{t("waveB.mounts")}</Link>
+            <Link to="/admin/ingestion/policies">
+              {t("waveB.profileOverrides")}
+            </Link>
+            <Link to="/admin/metadata/formatting">{t("waveB.vocabulary")}</Link>
           </div>
         </section>
         <div className={styles.actions}>
@@ -322,6 +402,9 @@ export function MetadataGeneralPage() {
           )}
         </div>
         {message && <p role="status">{message}</p>}
+        <MetadataUpdatePolicies moduleId={persistenceModule as MediaModuleId} />
+        <MetadataEnrichmentSubjects />
+        <MetadataWritebackMounts />
       </div>
     </AdminPage>
   );
