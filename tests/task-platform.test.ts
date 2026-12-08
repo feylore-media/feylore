@@ -319,7 +319,7 @@ it("checks live module eligibility and processor limits without failing queued w
   );
   expect((await test.ctx.jobs.getJob(run))?.status).toBe("queued");
   await test.pool.query(
-    "UPDATE system_settings SET value='{\"enabled\":[]}' WHERE key='modules.enabled'",
+    'UPDATE system_settings SET value=\'{"enabled":["books","comics","audiobooks","music","video","people"]}\' WHERE key=\'modules.enabled\'',
   );
   await test.pool.query(
     "INSERT INTO system_settings(key,value) VALUES($1,$2) ON CONFLICT(key) DO UPDATE SET value=excluded.value",

@@ -147,7 +147,8 @@ export function AdminAppearancePage() {
       </p>
       <p className={styles.lead}>
         {t("appearanceThemeNote")}{" "}
-        <Link to="/admin/system/configuration">{t("configuration")}</Link>.
+        <Link to="/admin/system/configuration">{t("configuration")}</Link>.{" "}
+        <Link to="/admin/extensions/plugins">{t("plugins")}</Link>
       </p>
 
       <section className={styles.settingsSection}>

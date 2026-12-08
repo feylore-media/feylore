@@ -253,3 +253,7 @@ Cross-reference ING-05 for registry and processor architecture, stage-specific I
 V1 includes plugin-native internal architecture, registered built-in processors, bundled integrations, versioned capability contracts, file-type selection, ordered hooks, configuration and compatibility validation, provenance, shared task registration and supported declarative theme foundations. Storyteller is conditional on acceptance. Arbitrary external executable loading, marketplace/distribution, untrusted frontend execution and advanced judgment-assistance are future scope.
 
 Technical verification remains required for existing registry and theme architecture, package layout, configuration schema tooling, provider contracts, Storyteller integration model and license, worker compatibility, capability migrations and actual format coverage. The manifest shape, availability state model, configuration migration mechanics and permission vocabulary in this document are proposed implementation designs, not verified repository APIs. No existing source or companion document is changed by this specification.
+
+## Registered administration selections
+
+Wave A adds schema-backed selection and supported hook ordering for existing registered extraction and conversion operations. CapabilityRegistry enforces availability, positions, dependencies, configuration and adjacent input/output contracts. [Evidence](ADMINISTRATION-WAVE-A.md). No external code installation or plugin-discovery system is introduced.

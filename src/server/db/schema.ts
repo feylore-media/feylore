@@ -574,6 +574,9 @@ export const ingestRoots = pgTable(
 export const storageLocations = pgTable(
   "storage_locations",
   {
+    processingEnabled: boolean("processing_enabled").notNull().default(true),
+    externalManager: text("external_manager"),
+    revision: integer("revision").notNull().default(0),
     id: uuid("id").primaryKey(),
     name: text("name").notNull(),
     kind: storageKindEnum("kind").notNull().default("managed"),

@@ -1,3 +1,4 @@
+import { registerAdministrationRoutes } from "./administration-routes.js";
 import { mountOperationsSchema } from "../../shared/storage-policy.js";
 import type { FastifyInstance } from "fastify";
 import { registerMetadataDatasetRoutes } from "./metadata-dataset-routes.js";
@@ -5,7 +6,6 @@ import { registerMetadataEnrichmentRoutes } from "./metadata-enrichment-routes.j
 import { queueBookMetadataRefresh } from "../modules/metadata/refresh.js";
 import { ttrpgPublicationsQuery } from "../../shared/ttrpg.js";
 import { listTtrpgPublications } from "../modules/ingest/ttrpg-service.js";
-import path from "node:path";
 import { z } from "zod";
 import { eq, inArray, and, asc } from "drizzle-orm";
 import type { AppContext } from "../context.js";
@@ -25,6 +25,7 @@ import { generateId } from "../security/crypto.js";
 import * as schema from "../db/schema.js";
 import {
   listStorageLocationsForAdmin,
+  validateStorageRoot,
   patchStorageLocation,
 } from "../modules/storage/admin-service.js";
 import {
@@ -127,14 +128,7 @@ import {
   playbackProgressUpdateSchema,
   playbackHistoryQuerySchema,
 } from "../../shared/playback.js";
-import {
-  MEDIA_MODULE_IDS,
-  isMediaModuleId,
-} from "../../shared/media-modules.js";
-import {
-  FEATURE_MODULE_IDS,
-  isFeatureModuleId,
-} from "../../shared/feature-modules.js";
+import { isMediaModuleId } from "../../shared/media-modules.js";
 import {
   updateFieldPrioritiesSchema,
   updateMatchingRulesSchema,
@@ -193,6 +187,7 @@ import { registerChallengesRoutes } from "./challenges-routes.js";
 import { ensureProgressSyncEnabled } from "../modules/reading-progress/sync-preference.js";
 
 export async function registerRoutes(app: FastifyInstance, ctx: AppContext) {
+  registerAdministrationRoutes(app, ctx);
   await registerMetadataDatasetRoutes(app, ctx);
   await registerMetadataEnrichmentRoutes(app, ctx);
   app.get("/api/v1/ttrpg/publications", async (request) => {
@@ -480,7 +475,14 @@ export async function registerRoutes(app: FastifyInstance, ctx: AppContext) {
   app.get("/api/v1/storage/locations", async (request) => {
     const user = requireAuth(request);
     ctx.authz.require(user, PERMISSIONS.STORAGE_READ);
-    const rows = await listStorageLocationsForAdmin(ctx.db, ctx.files);
+    const query = z
+      .object({
+        q: z.string().max(100).optional(),
+        cursor: z.uuid().optional(),
+        limit: z.coerce.number().int().min(1).max(256).default(256),
+      })
+      .parse(request.query);
+    const rows = await listStorageLocationsForAdmin(ctx.db, ctx.files, query);
     return {
       data: rows.map((row) => ({
         id: row.id,
@@ -490,6 +492,14 @@ export async function registerRoutes(app: FastifyInstance, ctx: AppContext) {
         watchEnabled: row.watchEnabled,
         createdAt: row.createdAt.toISOString(),
         health: row.health,
+        roles: row.roles,
+        modules: row.modules,
+        operations: row.operations,
+        hashEnabled: row.hashEnabled,
+        processingEnabled: row.processingEnabled,
+        externalManager: row.externalManager,
+        revision: row.revision,
+        capacity: row.capacity,
       })),
     };
   });
@@ -501,6 +511,10 @@ export async function registerRoutes(app: FastifyInstance, ctx: AppContext) {
     const body = z
       .object({
         name: z.string().min(1).optional(),
+        revision: z.number().int().nonnegative().optional(),
+        processingEnabled: z.boolean().optional(),
+        hashEnabled: z.boolean().optional(),
+        externalManager: z.string().trim().max(100).nullable().optional(),
         watchEnabled: z.boolean().optional(),
         operations: mountOperationsSchema.optional(),
       })
@@ -537,7 +551,7 @@ export async function registerRoutes(app: FastifyInstance, ctx: AppContext) {
       )
       .parse(request.body);
     const id = generateId();
-    const resolvedRoot = path.resolve(body.rootPath);
+    const resolvedRoot = await validateStorageRoot(ctx.db, body.rootPath);
     await ctx.db.insert(schema.storageLocations).values({
       id,
       name: body.name,
@@ -545,7 +559,11 @@ export async function registerRoutes(app: FastifyInstance, ctx: AppContext) {
       rootPath: resolvedRoot,
       watchEnabled: body.watchEnabled ?? false,
       hashEnabled: body.hashEnabled ?? true,
-      operations: body.operations,
+      operations:
+        body.operations ??
+        (body.kind !== "managed"
+          ? { write: false, move: false, delete: false, hardlink: false }
+          : undefined),
     });
     await ctx.audit.log(
       user.id,
@@ -677,27 +695,6 @@ export async function registerRoutes(app: FastifyInstance, ctx: AppContext) {
     requireAuth(request);
     const enabledModules = await ctx.systemSettings.getEnabledModules();
     return { data: { enabledModules } };
-  });
-
-  app.patch("/api/v1/admin/system/modules", async (request) => {
-    const user = requireAuth(request);
-    ctx.authz.require(user, PERMISSIONS.SYSTEM_SETTINGS_WRITE);
-    const body = z
-      .object({
-        enabled: z
-          .array(z.enum([...MEDIA_MODULE_IDS, ...FEATURE_MODULE_IDS]))
-          .min(1),
-      })
-      .parse(request.body);
-    // Media and feature module toggles persist independently; partitioning
-    // here keeps metadata configuration isolated from feature policy.
-    const mediaEnabled = body.enabled.filter(isMediaModuleId);
-    const featureEnabled = body.enabled.filter(isFeatureModuleId);
-    const [media, features] = await Promise.all([
-      ctx.systemSettings.setEnabledModules(mediaEnabled),
-      ctx.systemSettings.setEnabledFeatureModules(featureEnabled),
-    ]);
-    return { data: { enabled: [...media, ...features] } };
   });
 
   app.get("/api/v1/books", async (request) => {

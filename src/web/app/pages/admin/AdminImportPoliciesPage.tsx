@@ -1,8 +1,12 @@
+import { AdminSelectionField } from "./AdminSelectionField";
+import { useTranslation } from "react-i18next";
+import { AdminOperationEditor } from "./AdminOperationEditor";
+import { useAdminDraftGuard } from "./useAdminDraftGuard";
 import { AdminDestinationPreview } from "./AdminDestinationPreview";
 import { AdminReportingPolicyFields } from "./AdminReportingPolicyFields";
 import { AdminStoragePolicyFields } from "./AdminStoragePolicyFields";
 import { useEffect, useState } from "react";
-import { Link } from "react-router";
+import { Link, useSearchParams } from "react-router";
 import { api } from "../../api";
 import { usePermission } from "../../auth-context";
 import { PERMISSIONS } from "@shared/permissions";
@@ -44,17 +48,24 @@ const enabledValue = (value: boolean | undefined) =>
   value === undefined ? "inherit" : String(value);
 
 export function AdminImportPoliciesPage() {
+  const [context] = useSearchParams();
+  const { t } = useTranslation("admin");
   const canRead = usePermission(PERMISSIONS.SYSTEM_SETTINGS_READ);
   const canWrite = usePermission(PERMISSIONS.SYSTEM_SETTINGS_WRITE);
   const [saved, setSaved] = useState<IngestionProfilesDocument | null>(null);
   const [draft, setDraft] = useState<IngestionProfilesDocument | null>(null);
-  const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [selectedId, setSelectedId] = useState<string | null>(
+    context.get("profile"),
+  );
   const [capabilities, setCapabilities] = useState<CapabilityDescriptor[]>([]);
   const [message, setMessage] = useState("");
   const [preview, setPreview] = useState<unknown>(null);
-  const [previewModule, setPreviewModule] =
-    useState<ProcessingModuleId>("books");
-  const [previewFormat, setPreviewFormat] = useState("epub");
+  const [previewModule, setPreviewModule] = useState<ProcessingModuleId>(
+    (context.get("module") as ProcessingModuleId) || "books",
+  );
+  const [previewFormat, setPreviewFormat] = useState(
+    context.get("format") || "epub",
+  );
   useEffect(() => {
     if (!canRead) return;
     void Promise.all([
@@ -68,6 +79,7 @@ export function AdminImportPoliciesPage() {
       })
       .catch(() => setMessage("Could not load import policies."));
   }, [canRead]);
+  useAdminDraftGuard(JSON.stringify(draft) !== JSON.stringify(saved));
   if (!canRead) return <p>System settings permission required.</p>;
   if (!draft)
     return <p role="status">{message || "Loading import policies…"}</p>;
@@ -167,6 +179,7 @@ export function AdminImportPoliciesPage() {
             moduleId: previewModule,
             format: previewFormat,
             document: draft,
+            ...(context.get("mount") ? { mountId: context.get("mount") } : {}),
           }),
         },
       );
@@ -189,6 +202,10 @@ export function AdminImportPoliciesPage() {
   }
   async function importProfiles(file: File | undefined) {
     if (!file) return;
+    if (file.size > 1024 * 1024) {
+      setMessage("Profile document exceeds 1 MiB");
+      return;
+    }
     try {
       const parsed = ingestionProfilesDocumentSchema.parse(
         JSON.parse(await file.text()),
@@ -205,24 +222,22 @@ export function AdminImportPoliciesPage() {
   return (
     <AdminPage
       title="Import policies"
-      description="Named profiles select processing overrides for matching file types, modules and mounts. Higher priority wins; ties use profile ID order."
+      description="Named profiles select processing overrides for matching file types, modules and mounts. Higher priority wins; overlapping equal-priority routes are rejected."
     >
       <div className={styles.stack}>
         <div className={styles.toolbar}>
-          <label className={styles.field}>
-            Profiles
-            <select
-              value={selectedId ?? ""}
-              onChange={(event) => setSelectedId(event.target.value || null)}
-            >
-              <option value="">Select a profile</option>
-              {draft.profiles.map((profile) => (
-                <option key={profile.id} value={profile.id}>
-                  {profile.name} {profile.enabled ? "" : "(disabled)"}
-                </option>
-              ))}
-            </select>
-          </label>
+          <AdminSelectionField
+            label={t("waveA.profiles")}
+            value={selectedId ?? ""}
+            onChange={(value) => setSelectedId(value || null)}
+            options={[
+              { value: "", label: t("waveA.chooseProfile") },
+              ...draft.profiles.map((p) => ({
+                value: p.id,
+                label: `${p.name}${p.enabled ? "" : " (" + t("waveA.disabled") + ")"}`,
+              })),
+            ]}
+          />
           {canWrite && (
             <>
               <button type="button" onClick={add}>
@@ -781,6 +796,20 @@ export function AdminImportPoliciesPage() {
             </div>
           </section>
         )}
+        {selected &&
+          ["extraction", "conversion"].map((stage) => (
+            <AdminOperationEditor
+              key={selected.id + stage}
+              moduleId={selected.modules[0] ?? previewModule}
+              format={selected.formats[0] ?? previewFormat}
+              stage={stage}
+              capabilities={capabilities}
+              profile={{
+                value: selected.overrides.operationSelections,
+                onChange: (value) => setOverride("operationSelections", value),
+              }}
+            />
+          ))}
         <section className={styles.panel}>
           <AdminDestinationPreview
             moduleId={previewModule}

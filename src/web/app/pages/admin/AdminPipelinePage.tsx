@@ -1,3 +1,10 @@
+import { AdminSelectionField } from "./AdminSelectionField";
+import { AdminDestinationPreview } from "./AdminDestinationPreview";
+import type { IngestionProfile } from "@shared/ingestion-profiles";
+import { AdminOperationEditor } from "./AdminOperationEditor";
+import { AdminInstanceControls } from "./AdminInstanceControls";
+import { MEDIA_FORMATS, capabilityFormat } from "@shared/media-formats";
+import { useTranslation } from "react-i18next";
 import { useEffect, useState } from "react";
 import { Link, useParams, useSearchParams } from "react-router";
 import { api } from "../../api";
@@ -95,11 +102,19 @@ type Effective = {
     source: { name: string; kind: string } | null;
     warnings: string[];
   };
+  metadataEligibility: {
+    effectiveMode: string;
+    bulkThreshold: number;
+    bulkMode: string;
+    requiredIdentity: string[];
+    desiredFields: string[];
+  };
   inheritedResources: ResourcePolicy;
 };
 
 export function AdminPipelinePage() {
   const { stage } = useParams();
+  const { t } = useTranslation("admin");
   const canRead = usePermission(PERMISSIONS.SYSTEM_SETTINGS_READ);
   const [params, setParams] = useSearchParams();
   const moduleId = PROCESSING_MODULE_IDS.includes(
@@ -109,6 +124,8 @@ export function AdminPipelinePage() {
     : "books";
   const format = params.get("format") || "epub";
   const mountId = params.get("mount") || "";
+  const profileId = params.get("profile") || "";
+  const [profiles, setProfiles] = useState<IngestionProfile[]>([]);
   const [effective, setEffective] = useState<Effective | null>(null);
   const [capabilities, setCapabilities] = useState<
     CapabilityDescriptor[] | null
@@ -121,11 +138,14 @@ export function AdminPipelinePage() {
       filename: `sample.${format}`,
     });
     if (mountId) query.set("mountId", mountId);
+    if (profileId) query.set("profileId", profileId);
     void Promise.all([
       api<{ data: Effective }>(`/processing/effective?${query}`),
       api<{ data: CapabilityDescriptor[] }>("/ingest/capabilities"),
+      api<{ data: { profiles: IngestionProfile[] } }>("/processing/profiles"),
     ])
-      .then(([policy, caps]) => {
+      .then(([policy, caps, profileDocument]) => {
+        setProfiles(profileDocument.data.profiles);
         setEffective(policy.data);
         setCapabilities(caps.data);
         setError("");
@@ -134,7 +154,7 @@ export function AdminPipelinePage() {
         setError("Could not load the effective pipeline.");
         setEffective(null);
       });
-  }, [canRead, moduleId, format, mountId]);
+  }, [canRead, moduleId, format, mountId, profileId]);
   if (!canRead) return <p>System settings permission required.</p>;
   const stageIndex = stage
     ? INGESTION_STAGES.indexOf(stage as (typeof INGESTION_STAGES)[number])
@@ -143,10 +163,26 @@ export function AdminPipelinePage() {
     stageIndex >= 0 ? [INGESTION_STAGES[stageIndex]!] : INGESTION_STAGES;
   const context = new URLSearchParams({ module: moduleId, format });
   if (mountId) context.set("mount", mountId);
+  if (profileId) context.set("profile", profileId);
   function setContext(key: string, value: string) {
     const next = new URLSearchParams(params);
     if (value) next.set(key, value);
     else next.delete(key);
+    if (key === "module") {
+      next.delete("profile");
+      if (
+        !MEDIA_FORMATS.some(
+          (f) =>
+            f.id === format && (f.modules as readonly string[]).includes(value),
+        )
+      )
+        next.set(
+          "format",
+          MEDIA_FORMATS.find((f) =>
+            (f.modules as readonly string[]).includes(value),
+          )?.id ?? "epub",
+        );
+    }
     setParams(next);
   }
   return (
@@ -160,28 +196,37 @@ export function AdminPipelinePage() {
     >
       <div className={styles.stack}>
         <div className={styles.toolbar}>
-          <label className={styles.field}>
-            Module
-            <select
-              value={moduleId}
-              onChange={(event) => setContext("module", event.target.value)}
-            >
-              {PROCESSING_MODULE_IDS.map((module) => (
-                <option key={module} value={module}>
-                  {module}
-                </option>
-              ))}
-            </select>
-          </label>
-          <label className={styles.field}>
-            File type
-            <input
-              value={format}
-              onChange={(event) =>
-                setContext("format", event.target.value.toLowerCase())
-              }
-            />
-          </label>
+          <AdminSelectionField
+            label={t("waveA.module")}
+            value={moduleId}
+            onChange={(value) => setContext("module", value)}
+            options={PROCESSING_MODULE_IDS.map((id) => ({
+              value: id,
+              label: t(`waveA.moduleNames.${id}`),
+            }))}
+          />
+          <AdminSelectionField
+            label={t("waveA.fileType")}
+            value={format}
+            onChange={(value) => setContext("format", value)}
+            options={MEDIA_FORMATS.filter(
+              (f) =>
+                f.role === "transport" ||
+                (f.modules as readonly string[]).includes(moduleId),
+            ).map((f) => ({ value: f.id, label: f.id }))}
+          />
+          <AdminSelectionField
+            label={t("waveA.profileContext")}
+            value={profileId}
+            onChange={(value) => setContext("profile", value)}
+            options={[
+              { value: "", label: t("waveA.inherit") },
+              ...profiles.map((p) => ({
+                value: p.id,
+                label: `${p.name} v${p.version}`,
+              })),
+            ]}
+          />
           <AdminMountSelect
             value={mountId}
             onChange={(value) => setContext("mount", value)}
@@ -206,6 +251,14 @@ export function AdminPipelinePage() {
               Sources: {effective.sources.join(" → ")}. Stored intake snapshots
               keep their selected policy; live permissions and safety limits
               still apply.
+            </p>
+            <p>
+              {t("waveA.metadata")}:{" "}
+              {effective.metadataEligibility.effectiveMode};{" "}
+              {effective.metadataEligibility.bulkThreshold} /{" "}
+              {effective.metadataEligibility.bulkMode}.{" "}
+              {effective.metadataEligibility.requiredIdentity.join(", ")} /{" "}
+              {effective.metadataEligibility.desiredFields.join(", ")}
             </p>
             <div className={styles.grid}>
               <p>
@@ -235,7 +288,9 @@ export function AdminPipelinePage() {
               </p>
             ))}
             <div className={styles.actions}>
-              <Link to="/admin/ingestion/policies">Import policies</Link>
+              <Link to={`/admin/ingestion/policies?${context}`}>
+                Import policies
+              </Link>
               <Link to="/admin/operations/resources">
                 Inherited resource limits
               </Link>
@@ -250,7 +305,7 @@ export function AdminPipelinePage() {
               (capability) =>
                 capability.stage === stageId &&
                 capability.modules.includes(moduleId) &&
-                capability.formats.includes(format),
+                capability.formats.includes(capabilityFormat(moduleId, format)),
             ) ?? [];
           const detail = stageDetails[stageId]!;
           return (
@@ -272,6 +327,23 @@ export function AdminPipelinePage() {
                     ? `${matching.length} compatible registered implementation${matching.length === 1 ? "" : "s"}.`
                     : "Core processing or no optional implementation for this context."}
               </p>
+              {effective &&
+                [...new Set(matching.map((c) => c.operation))].map(
+                  (operation) => {
+                    const selection =
+                      effective.policy.operationSelections?.[operation];
+                    return selection ? (
+                      <p key={operation}>
+                        {operation}:{" "}
+                        {[
+                          ...selection.before,
+                          selection.primary,
+                          ...selection.after,
+                        ].join(" ? ")}
+                      </p>
+                    ) : null;
+                  },
+                )}
               {matching.length > 0 && (
                 <ul className={styles.list}>
                   {matching.map((capability) => (
@@ -330,6 +402,9 @@ export function AdminPipelinePage() {
             </section>
           );
         })}
+        {(!stage || stage === "organization" || stage === "storage") && (
+          <AdminDestinationPreview moduleId={moduleId} />
+        )}
         {stage === "conversion" && capabilities && (
           <AdminConversionSettings
             moduleId={moduleId}
@@ -337,9 +412,42 @@ export function AdminPipelinePage() {
             capabilities={capabilities}
           />
         )}
+        {stage && capabilities && (
+          <AdminOperationEditor
+            moduleId={moduleId}
+            format={format}
+            stage={stage}
+            capabilities={capabilities}
+          />
+        )}
+        {stage === "discovery" && (
+          <>
+            <AdminInstanceControls upload />
+            <p>{t("waveA.stability")}</p>
+            <Link to="/admin/library/storage">{t("waveA.routes")}</Link>
+          </>
+        )}
+        {stage === "validation" && <p>{t("waveA.reviewRules")}</p>}
+        {stage === "identification" && (
+          <Link to="/admin/metadata/general">{t("waveA.metadata")}</Link>
+        )}
+        {stage === "metadata" && (
+          <>
+            <p>{t("waveA.metadataLinks")}</p>
+            {["general", "providers", "priority", "datasets", "cache"].map(
+              (path) => (
+                <Link key={path} to={"/admin/metadata/" + path}>
+                  {path}
+                </Link>
+              ),
+            )}
+          </>
+        )}
+        {stage === "storage" && <p>{t("waveA.safeCommit")}</p>}
+        {stage === "publication" && <p>{t("waveA.publication")}</p>}
         {stage && <AdminStageDefaults stage={stage} moduleId={moduleId} />}
         <div className={styles.actions}>
-          <Link to="/admin/jobs">View batch activity</Link>
+          <Link to="/admin/operations/reports">{t("waveA.activity")}</Link>
         </div>
       </div>
     </AdminPage>

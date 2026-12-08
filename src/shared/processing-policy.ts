@@ -43,7 +43,44 @@ export const DESTINATION_RESOLUTION_STATUSES = [
 export type DestinationResolutionStatus =
   (typeof DESTINATION_RESOLUTION_STATUSES)[number];
 
+export const operationSelectionSchema = z
+  .object({
+    primary: z.string().regex(/^[a-z][a-z0-9.-]+$/),
+    before: z.array(z.string()).max(16).default([]),
+    after: z.array(z.string()).max(16).default([]),
+    configuration: z
+      .record(z.string(), z.unknown())
+      .refine(
+        (value) => {
+          const pending: unknown[] = [value];
+          let visited = 0;
+          while (pending.length) {
+            if (++visited > 2048) return false;
+            const next = pending.pop();
+            if (next && typeof next === "object") {
+              for (const [key, child] of Object.entries(next)) {
+                if (
+                  /password|secret|credential|authorization|api.?key/i.test(key)
+                )
+                  return false;
+                pending.push(child);
+              }
+            }
+          }
+          return true;
+        },
+        { message: "Credentials belong in protected installation settings" },
+      )
+      .optional(),
+  })
+  .strict();
+export const operationSelectionsSchema = z.record(
+  z.string().regex(/^[a-z][a-z0-9.-]+$/),
+  operationSelectionSchema,
+);
+export type OperationSelections = z.infer<typeof operationSelectionsSchema>;
 export interface ModuleProcessingPolicy {
+  operationSelections?: OperationSelections;
   reporting?: PublicationReportingPolicy;
   storage?: IngestionStoragePolicy;
   automaticGrouping?: boolean;
@@ -296,21 +333,26 @@ const readAlongSchema = z.object({
   ctc: ctcPolicySchema.optional(),
 });
 
-export const moduleProcessingPolicySchema = z.object({
-  reporting: publicationReportingPolicy.optional(),
-  storage: ingestionStoragePolicySchema.optional(),
-  automaticGrouping: z.boolean().optional(),
-  sourceRetirement: z.enum(["preserve", "delete-after-publication"]).optional(),
-  identityHashing: z.enum(["full", "on-demand", "disabled"]).optional(),
-  duplicateHandling: z.enum(["reuse", "review", "keep"]).optional(),
-  metadataProcessingEnabled: z.boolean(),
-  titleTemplate: z.string().min(1),
-  pathTemplate: z.string().min(1),
-  fileOperations: fileOperationsSchema,
-  conversion: conversionSchema,
-  readAlong: readAlongSchema.optional(),
-  originalRetention: originalRetentionSchema,
-});
+export const moduleProcessingPolicySchema = z
+  .object({
+    operationSelections: operationSelectionsSchema.optional(),
+    reporting: publicationReportingPolicy.optional(),
+    storage: ingestionStoragePolicySchema.optional(),
+    automaticGrouping: z.boolean().optional(),
+    sourceRetirement: z
+      .enum(["preserve", "delete-after-publication"])
+      .optional(),
+    identityHashing: z.enum(["full", "on-demand", "disabled"]).optional(),
+    duplicateHandling: z.enum(["reuse", "review", "keep"]).optional(),
+    metadataProcessingEnabled: z.boolean(),
+    titleTemplate: z.string().min(1),
+    pathTemplate: z.string().min(1),
+    fileOperations: fileOperationsSchema,
+    conversion: conversionSchema,
+    readAlong: readAlongSchema.optional(),
+    originalRetention: originalRetentionSchema,
+  })
+  .strict();
 
 export const patchProcessingPolicySchema = moduleProcessingPolicySchema
   .partial()

@@ -1,3 +1,6 @@
+import { capabilityFormat } from "../../../shared/media-formats.js";
+import { AsyncLocalStorage } from "node:async_hooks";
+import type { OperationSelections } from "../../../shared/processing-policy.js";
 import { z } from "zod";
 import {
   INGESTION_STAGES,
@@ -30,6 +33,38 @@ export interface CapabilitySelection {
 }
 
 export class CapabilityRegistry {
+  private readonly selections = new AsyncLocalStorage<OperationSelections>();
+  withSelections<T>(
+    selections: OperationSelections | undefined,
+    work: () => Promise<T>,
+  ) {
+    return this.selections.run(selections ?? {}, work);
+  }
+  validateSelections(
+    selections: OperationSelections,
+    module: string,
+    formats: string[],
+  ) {
+    for (const [operation, selection] of Object.entries(selections)) {
+      for (const format of formats)
+        this.resolve({
+          operation,
+          module,
+          format: capabilityFormat(module, format),
+          ...selection,
+        });
+      const descriptor = this.entries.get(selection.primary)?.descriptor;
+      if (
+        !descriptor ||
+        !(
+          descriptor.stage === "extraction" ||
+          (descriptor.stage === "conversion" &&
+            operation === "publication-convert")
+        )
+      )
+        throw new Error("Mandatory core operation cannot be replaced");
+    }
+  }
   private readonly entries = new Map<string, Capability>();
 
   register(capability: Capability): void {
@@ -52,9 +87,18 @@ export class CapabilityRegistry {
   }
 
   list(): CapabilityDescriptor[] {
-    return [...this.entries.values()].map(({ descriptor }) =>
-      structuredClone(descriptor),
-    );
+    return [...this.entries.values()].map(({ descriptor, configuration }) => {
+      let configurationSchema: Record<string, unknown> | undefined;
+      try {
+        configurationSchema = z.toJSONSchema(configuration) as Record<
+          string,
+          unknown
+        >;
+      } catch {
+        configurationSchema = undefined;
+      }
+      return { ...structuredClone(descriptor), configurationSchema };
+    });
   }
 
   resolve(selection: CapabilitySelection): Capability[] {
@@ -95,6 +139,31 @@ export class CapabilityRegistry {
       )
         throw new Error("Invalid capability dependency or ordering");
     }
+    for (let i = 1; i < selected.length; i++) {
+      const previous = z.toJSONSchema(selected[i - 1]!.output, {
+          unrepresentable: "any",
+        }),
+        next = z.toJSONSchema(selected[i]!.input, { unrepresentable: "any" });
+      if (previous.type && next.type && previous.type !== next.type)
+        throw new Error("Incompatible capability input/output contract");
+      const required = next.required ?? [];
+      for (const key of required) {
+        if (!previous.required?.includes(key))
+          throw new Error("Hook output does not guarantee required input");
+        const before = previous.properties?.[key],
+          after = next.properties?.[key];
+        if (
+          before &&
+          after &&
+          typeof before !== "boolean" &&
+          typeof after !== "boolean" &&
+          before.type &&
+          after.type &&
+          before.type !== after.type
+        )
+          throw new Error("Incompatible hook field contract");
+      }
+    }
     return selected;
   }
 
@@ -103,6 +172,15 @@ export class CapabilityRegistry {
     input: unknown,
     signal: AbortSignal,
   ): Promise<CapabilityResult[]> {
+    const configured = this.selections.getStore()?.[selection.operation];
+    if (configured) {
+      this.validateSelections(
+        { [selection.operation]: configured },
+        selection.module,
+        [selection.format],
+      );
+      selection = { ...selection, ...configured };
+    }
     const plan = this.resolve(selection);
     const results: CapabilityResult[] = [];
     let value = input;

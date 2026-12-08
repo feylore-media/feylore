@@ -1,3 +1,4 @@
+import { useAdminDraftGuard } from "./useAdminDraftGuard";
 import { useEffect, useState } from "react";
 import { Link } from "react-router";
 import { api } from "../../api";
@@ -13,6 +14,7 @@ import styles from "./admin-configuration.module.css";
 type ModuleView = {
   moduleId: ProcessingModuleId;
   policy: ModuleProcessingPolicy;
+  token: string;
 };
 export function AdminConversionSettings({
   moduleId,
@@ -27,9 +29,11 @@ export function AdminConversionSettings({
   const [saved, setSaved] = useState<ModuleProcessingPolicy | null>(null);
   const [draft, setDraft] = useState<ModuleProcessingPolicy | null>(null);
   const [message, setMessage] = useState("");
+  const [token, setToken] = useState<string>();
   useEffect(() => {
     void api<{ data: ModuleView[] }>("/processing/policies")
       .then(({ data }) => {
+        setToken(data.find((entry) => entry.moduleId === moduleId)?.token);
         const policy = data.find(
           (module) => module.moduleId === moduleId,
         )?.policy;
@@ -51,6 +55,7 @@ export function AdminConversionSettings({
       entry.modules.includes(moduleId) &&
       entry.formats.includes("epub"),
   );
+  useAdminDraftGuard(JSON.stringify(draft) !== JSON.stringify(saved));
   if (!draft)
     return (
       <p role="status">{message || "No conversion policy for this module."}</p>
@@ -78,13 +83,17 @@ export function AdminConversionSettings({
   async function save() {
     if (!draft) return;
     try {
-      const { data } = await api<{ data: ModuleProcessingPolicy }>(
-        `/processing/policies/${moduleId}`,
-        {
-          method: "PATCH",
-          body: JSON.stringify({ conversion: draft.conversion }),
-        },
-      );
+      const { data, token: nextToken } = await api<{
+        data: ModuleProcessingPolicy;
+        token: string;
+      }>(`/processing/policies/${moduleId}`, {
+        method: "PATCH",
+        body: JSON.stringify({
+          expectedToken: token,
+          conversion: draft.conversion,
+        }),
+      });
+      setToken(nextToken);
       setSaved(data);
       setDraft(data);
       setMessage(

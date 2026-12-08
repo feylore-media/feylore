@@ -1,3 +1,4 @@
+import { processingPolicyToken } from "../modules/processing/policy-service.js";
 import {
   testCtcConnection,
   ctcInstallationStatus,
@@ -36,6 +37,28 @@ export async function registerProcessingRoutes(
   app: FastifyInstance,
   ctx: AppContext,
 ) {
+  function operationPermissions(
+    user: ReturnType<typeof requireAuth>,
+    selections:
+      | import("../../shared/processing-policy.js").OperationSelections
+      | undefined,
+  ) {
+    for (const selection of Object.values(selections ?? {})) {
+      for (const id of [
+        ...selection.before,
+        selection.primary,
+        ...selection.after,
+      ]) {
+        for (const permission of ctx.ingest.capabilities
+          .list()
+          .find((c) => c.id === id)?.permissions ?? [])
+          ctx.authz.require(
+            user,
+            permission as import("../../shared/permissions.js").Permission,
+          );
+      }
+    }
+  }
   app.post("/api/v1/processing/destination-preview", async (request) => {
     const user = requireAuth(request);
     ctx.authz.require(user, PERMISSIONS.SYSTEM_SETTINGS_READ);
@@ -281,9 +304,10 @@ export async function registerProcessingRoutes(
   app.put("/api/v1/processing/profiles", async (request) => {
     const user = requireAuth(request);
     ctx.authz.require(user, PERMISSIONS.SYSTEM_SETTINGS_WRITE);
-    const data = await ctx.processing.putProfiles(
-      ingestionProfilesDocumentSchema.parse(request.body),
-    );
+    const document = ingestionProfilesDocumentSchema.parse(request.body);
+    for (const profile of document.profiles)
+      operationPermissions(user, profile.overrides.operationSelections);
+    const data = await ctx.processing.putProfiles(document);
     await ctx.audit.log(
       user.id,
       "ingestion.profiles.updated",
@@ -306,6 +330,7 @@ export async function registerProcessingRoutes(
         moduleId: z.string(),
         filename: z.string().min(1).max(255),
         mountId: z.uuid().optional(),
+        profileId: z.string().optional(),
       })
       .parse(request.query);
     if (!isProcessingModuleId(query.moduleId))
@@ -320,9 +345,35 @@ export async function registerProcessingRoutes(
         where: eq(schema.systemSettings.key, RESOURCE_POLICY_KEY),
       }),
     ]);
+    if (query.profileId) {
+      const document = await ctx.processing.getProfiles();
+      const selected = document.profiles.find((p) => p.id === query.profileId);
+      if (!selected) throw new ValidationError("Profile not found");
+      const preview = await ctx.processing.previewEffectivePolicy(
+        query.moduleId,
+        query.filename.split(".").at(-1)?.toLowerCase() ?? "",
+        query.mountId,
+        { ...document, profiles: [{ ...selected, enabled: true }] },
+      );
+      if (!preview.profile)
+        throw new ValidationError("Profile does not match this context");
+      Object.assign(effective, preview, {
+        sources: ["selected-profile-preview", ...preview.sources],
+      });
+    }
+    const settings = await ctx.metadata.enrichment!.settings();
+    const enrichment = {
+      ...settings.modules[query.moduleId],
+      ...effective.enrichment,
+    };
     return {
       data: {
         ...effective,
+        metadataEligibility: {
+          ...enrichment,
+          enabled: settings.enabled,
+          effectiveMode: settings.enabled ? enrichment.mode : "embedded-only",
+        },
         inheritedResources: resourcePolicySchema.parse(
           resources?.value ?? DEFAULT_RESOURCE_POLICY,
         ),
@@ -460,7 +511,12 @@ export async function registerProcessingRoutes(
     const user = requireAuth(request);
     ctx.authz.require(user, PERMISSIONS.SYSTEM_SETTINGS_READ);
     const modules = await ctx.processing.listModules();
-    return { data: modules };
+    return {
+      data: modules.map((m) => ({
+        ...m,
+        token: processingPolicyToken(m.policy),
+      })),
+    };
   });
 
   app.post(
@@ -486,7 +542,12 @@ export async function registerProcessingRoutes(
     const user = requireAuth(request);
     ctx.authz.require(user, PERMISSIONS.SYSTEM_SETTINGS_READ);
     const modules = await ctx.processing.listModules();
-    return { data: modules };
+    return {
+      data: modules.map((m) => ({
+        ...m,
+        token: processingPolicyToken(m.policy),
+      })),
+    };
   });
 
   app.get("/api/v1/processing/policies/:moduleId/preview", async (request) => {
@@ -512,7 +573,17 @@ export async function registerProcessingRoutes(
     if (!isProcessingModuleId(moduleId)) {
       throw new ValidationError("Invalid processing module");
     }
-    const updated = await ctx.processing.updatePolicy(moduleId, request.body);
-    return { data: updated };
+    const { expectedToken, ...patch } = z
+      .object({ expectedToken: z.string().length(64).optional() })
+      .passthrough()
+      .parse(request.body);
+    const parsed = patchProcessingPolicySchema.parse(patch);
+    operationPermissions(user, parsed.operationSelections);
+    const updated = await ctx.processing.updatePolicy(
+      moduleId,
+      parsed,
+      expectedToken,
+    );
+    return { data: updated, token: processingPolicyToken(updated) };
   });
 }

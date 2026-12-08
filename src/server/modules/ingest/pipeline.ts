@@ -1,3 +1,4 @@
+import type { ModuleProcessingPolicy } from "../../../shared/processing-policy.js";
 import { PublicationAlignment } from "./alignment-task.js";
 import { archiveOriginalToTarGz } from "./original-retention.js";
 import { reprocessingTaskSchema } from "../../../shared/ingestion-reprocessing.js";
@@ -835,7 +836,7 @@ export class IngestPipelineService {
         chain = checkpointKey({ inputHash, result: cached.checkpoint.result });
         continue;
       }
-      const implementation =
+      let implementation =
         stage === "extraction"
           ? values.validation?.format === "transport"
             ? values.validation?.extension === "zip"
@@ -874,6 +875,13 @@ export class IngestPipelineService {
             : stage === "organization"
               ? "feylore.naming.templates"
               : "feylore.core";
+      const originalDescriptor = this.capabilities
+        .list()
+        .find((d) => d.id === implementation);
+      const configured = (
+        policy?.processing as ModuleProcessingPolicy | undefined
+      )?.operationSelections?.[originalDescriptor?.operation ?? ""];
+      if (configured) implementation = configured.primary;
       const selected = this.capabilities
         .list()
         .find((d) => d.id === implementation);
@@ -891,7 +899,11 @@ export class IngestPipelineService {
         },
       );
       try {
-        const result = await this.executeStage(stage, id, values, observed);
+        const result = await this.capabilities.withSelections(
+          (policy?.processing as ModuleProcessingPolicy | undefined)
+            ?.operationSelections,
+          () => this.executeStage(stage, id, values, observed),
+        );
         execution.controller.signal.throwIfAborted();
         const checkpoint = { fingerprint, inputHash, result };
         if (
@@ -2912,6 +2924,15 @@ export class IngestPipelineService {
 
   private async authorizeItem(id: string) {
     const item = (await this.items.getById(id))!;
+    if (
+      (
+        await this.db.$client.query(
+          "SELECT 1 FROM storage_locations WHERE id=$1 AND NOT processing_enabled",
+          [item.sourceStorageLocationId],
+        )
+      ).rowCount
+    )
+      throw new ForbiddenError("Mount processing is disabled");
     if (item.sourceKind === "derived") {
       const client = await this.db.$client.connect();
       try {

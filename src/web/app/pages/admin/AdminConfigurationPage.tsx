@@ -1,3 +1,5 @@
+import { useAdminDraftGuard } from "./useAdminDraftGuard";
+import { AdminInstanceControls } from "./AdminInstanceControls";
 import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { usePermission } from "../../auth-context";
@@ -50,19 +52,27 @@ export function AdminConfigurationPage() {
   const [presence, setPresence] = useState<PresencePolicy | null>(null);
   const [authMethods, setAuthMethods] = useState<AuthMethods | null>(null);
   const [uploadLimits, setUploadLimits] = useState<UploadLimits | null>(null);
+  const [savedGeneral, setSavedGeneral] = useState<ApplicationGeneral | null>(
+      null,
+    ),
+    [token, setToken] = useState<string>();
   const [saving, setSaving] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
 
   useEffect(() => {
     if (!canRead) return;
     void Promise.all([
-      api<{ data: ApplicationGeneral }>("/admin/system/configuration"),
+      api<{ data: ApplicationGeneral; token: string }>(
+        "/admin/system/configuration",
+      ),
       api<{ data: AuthMethods }>("/auth/methods"),
       api<{ data: UploadLimits }>("/ingest/upload-limits"),
       api<{ data: PresencePolicy }>("/admin/system/presence"),
     ])
       .then(([configRes, methodsRes, limitsRes, presenceRes]) => {
         setConfig(configRes.data);
+        setSavedGeneral(configRes.data);
+        setToken(configRes.token);
         setAuthMethods(methodsRes.data);
         setUploadLimits(limitsRes.data);
         setPresence(presenceRes.data);
@@ -75,14 +85,16 @@ export function AdminConfigurationPage() {
     setSaving(true);
     setMessage(null);
     try {
-      const res = await api<{ data: ApplicationGeneral }>(
+      const res = await api<{ data: ApplicationGeneral; token: string }>(
         "/admin/system/configuration",
         {
           method: "PATCH",
-          body: JSON.stringify(config),
+          body: JSON.stringify({ ...config, expectedToken: token }),
         },
       );
       setConfig(res.data);
+      setSavedGeneral(res.data);
+      setToken(res.token);
       setMessage(t("configurationSaved"));
     } catch {
       setMessage(t("configurationSaveFailed"));
@@ -112,6 +124,7 @@ export function AdminConfigurationPage() {
     }
   }
 
+  useAdminDraftGuard(JSON.stringify(config) !== JSON.stringify(savedGeneral));
   if (!canRead) {
     return <p>{t("configurationPermissionDenied")}</p>;
   }
@@ -126,6 +139,7 @@ export function AdminConfigurationPage() {
       </p>
 
       <AdminPresetsSection />
+      <AdminInstanceControls />
 
       <section className={styles.settingsSection}>
         <h3>{t("configurationGeneralTitle")}</h3>
@@ -223,14 +237,25 @@ export function AdminConfigurationPage() {
           </select>
         </div>
         {canWrite && (
-          <Button
-            type="button"
-            variant="primary"
-            disabled={saving}
-            onClick={() => void save()}
-          >
-            {t("configurationSave")}
-          </Button>
+          <>
+            <Button
+              type="button"
+              variant="primary"
+              disabled={saving}
+              onClick={() => void save()}
+            >
+              {t("configurationSave")}
+            </Button>
+            <Button
+              disabled={JSON.stringify(config) === JSON.stringify(savedGeneral)}
+              onClick={() => {
+                setConfig(savedGeneral);
+                setMessage(null);
+              }}
+            >
+              {t("waveA.cancel")}
+            </Button>
+          </>
         )}
         {message && <p role="status">{message}</p>}
       </section>

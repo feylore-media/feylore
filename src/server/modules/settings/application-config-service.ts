@@ -1,4 +1,5 @@
 import path from "node:path";
+import { createHash } from "node:crypto";
 import { eq } from "drizzle-orm";
 import type { Database } from "../../db/client.js";
 import * as schema from "../../db/schema.js";
@@ -15,7 +16,7 @@ import {
   type ApplicationProfilesUpdate,
   type PublicInstance,
 } from "../../../shared/application-config.js";
-import { ValidationError } from "../../../shared/errors.js";
+import { ValidationError, ConflictError } from "../../../shared/errors.js";
 import type { FileService } from "../files/service.js";
 import { generateId } from "../../security/crypto.js";
 
@@ -143,8 +144,46 @@ export class ApplicationConfigService {
     return config.profiles;
   }
 
+  private async saveSection(
+    section: "general" | "appearance" | "profiles",
+    value: unknown,
+    expectedToken?: string,
+  ) {
+    const client = await this.db.$client.connect();
+    try {
+      await client.query("BEGIN");
+      await client.query("SELECT pg_advisory_xact_lock(1178949965)");
+      await client.query(
+        "INSERT INTO system_settings(key,value) VALUES($1,$2) ON CONFLICT DO NOTHING",
+        [APPLICATION_KEY, DEFAULT_APPLICATION_CONFIG],
+      );
+      const row = (
+        await client.query(
+          "SELECT value FROM system_settings WHERE key=$1 FOR UPDATE",
+          [APPLICATION_KEY],
+        )
+      ).rows[0];
+      const current = normalizeApplicationConfig(row.value);
+      if (
+        expectedToken &&
+        applicationSectionToken(current[section]) !== expectedToken
+      )
+        throw new ConflictError("Configuration changed; reload before saving");
+      await client.query(
+        "UPDATE system_settings SET value=jsonb_set(value,ARRAY[$2::text],$3,true),updated_at=now() WHERE key=$1",
+        [APPLICATION_KEY, section, value],
+      );
+      await client.query("COMMIT");
+    } catch (error) {
+      await client.query("ROLLBACK");
+      throw error;
+    } finally {
+      client.release();
+    }
+  }
   async updateGeneral(
     patch: ApplicationGeneralUpdate,
+    expectedToken?: string,
   ): Promise<ApplicationGeneral> {
     if (
       patch.defaultThemeId !== undefined &&
@@ -161,7 +200,7 @@ export class ApplicationConfigService {
       ...current,
       general: { ...current.general, ...patch },
     };
-    await this.saveConfig(next);
+    await this.saveSection("general", next.general, expectedToken);
     return next.general;
   }
 
@@ -176,7 +215,7 @@ export class ApplicationConfigService {
       ...current,
       appearance: { ...current.appearance, ...patch },
     };
-    await this.saveConfig(next);
+    await this.saveSection("appearance", next.appearance);
     return this.getAppearance(next);
   }
 
@@ -188,7 +227,7 @@ export class ApplicationConfigService {
       ...current,
       profiles: { ...current.profiles, ...patch },
     };
-    await this.saveConfig(next);
+    await this.saveSection("profiles", next.profiles);
     return next.profiles;
   }
 
@@ -257,23 +296,6 @@ export class ApplicationConfigService {
       : config.appearance.faviconFileId;
   }
 
-  private async saveConfig(config: ApplicationConfig): Promise<void> {
-    const existing = await this.db.query.systemSettings.findFirst({
-      where: eq(schema.systemSettings.key, APPLICATION_KEY),
-    });
-    if (existing) {
-      await this.db
-        .update(schema.systemSettings)
-        .set({ value: config, updatedAt: new Date() })
-        .where(eq(schema.systemSettings.key, APPLICATION_KEY));
-    } else {
-      await this.db.insert(schema.systemSettings).values({
-        key: APPLICATION_KEY,
-        value: config,
-      });
-    }
-  }
-
   private async storeBrandingFile(
     data: Buffer,
     declaredType: string,
@@ -316,3 +338,6 @@ export class ApplicationConfigService {
     });
   }
 }
+
+export const applicationSectionToken = (value: unknown) =>
+  createHash("sha256").update(JSON.stringify(value)).digest("hex");

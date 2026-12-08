@@ -508,20 +508,22 @@ External/read-only mounts now use the existing ten-stage pipeline in place, with
 
 ## ING-20 — Administration and review
 
-- [ ] **ING-20.01** Build overview with module/file-type routing and profile selection
-- [ ] **ING-20.02** Provide individual pages for all ten stages
-- [ ] **ING-20.03** Configure replacement and ordered hooks on relevant stage page
-- [ ] **ING-20.04** Reuse provider, storage and plugin settings rather than duplicate them
-- [ ] **ING-20.05** Show effective policy and dry-run destination/operations
-- [ ] **ING-20.06** Expose batch and item progress with stage drilldown
+- [x] **ING-20.01** Build overview with module/file-type routing and profile selection
+- [x] **ING-20.02** Provide individual pages for all ten stages
+- [x] **ING-20.03** Configure replacement and ordered hooks on relevant stage page
+- [x] **ING-20.04** Reuse provider, storage and plugin settings rather than duplicate them
+- [x] **ING-20.05** Show effective policy and dry-run destination/operations
+- [x] **ING-20.06** Expose batch and item progress with stage drilldown
 - [ ] **ING-20.07** Virtualize large lists and paginate server-side
 - [ ] **ING-20.08** Show enrichment filter and detail-page status
 - [ ] **ING-20.09** Provide bulk review and retry controls
 - [ ] **ING-20.10** Show provider cache, budgets, datasets and failures
-- [ ] **ING-20.11** Use shared Tasks & Jobs for execution controls
-- [ ] **ING-20.12** Enforce administrative authorization and redact secrets
+- [x] **ING-20.11** Use shared Tasks & Jobs for execution controls
+- [x] **ING-20.12** Enforce administrative authorization and redact secrets
 
 **Acceptance:** Administrator can explain exactly what will happen to an EPUB before importing it.
+
+**Administration Wave A:** [Configuration and storage/ingestion presentation](ADMINISTRATION-WAVE-A.md) supplies actual module/file-type/profile/mount context, all ten stages, registered selection/hook controls, dry-run plans, shared report/task links and backend authorization. Existing reports own stage drilldown and eligible actions. ING-20.07 retains broader large operational-list virtualization; ING-20.08/10 comprehensive Metadata presentation remains ADMIN-10-12, and generalized bulk review remains in its owning work. No placeholder processors or duplicate scheduler are added.
 
 ## ING-21 — Reprocessing and recovery
 

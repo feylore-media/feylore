@@ -634,6 +634,11 @@ export class IngestService {
     const sourceLocation = await this.db.query.storageLocations.findFirst({
       where: eq(schema.storageLocations.id, item.sourceStorageLocationId),
     });
+    if (
+      sourceLocation?.processingEnabled === false ||
+      destination?.processingEnabled === false
+    )
+      throw new ValidationError("Mount processing is disabled");
     const reference =
       destination &&
       (destination.kind !== "managed" ||
@@ -857,7 +862,8 @@ export class IngestService {
       const location = await this.db.query.storageLocations.findFirst({
         where: eq(schema.storageLocations.id, input.storageLocationId),
       });
-      if (!location) throw new ValidationError("Source storage required");
+      if (!location || !location.processingEnabled)
+        throw new ValidationError("Enabled source storage required");
       const real = await fs.realpath(location.rootPath);
       const others = await this.db
         .select()
@@ -1346,10 +1352,15 @@ export class IngestService {
     await this.watcher?.stop();
   }
 
-  getUploadLimits() {
+  async getUploadLimits() {
+    const value = (
+      await this.db.$client.query(
+        "SELECT value FROM system_settings WHERE key='ingest.browser-upload'",
+      )
+    ).rows[0]?.value;
     return {
       maxUploadBytes: this.config.MAX_UPLOAD_BYTES,
-      maxUploadFiles: this.config.MAX_UPLOAD_FILES,
+      maxUploadFiles: value?.maxUploadFiles ?? this.config.MAX_UPLOAD_FILES,
     };
   }
 }

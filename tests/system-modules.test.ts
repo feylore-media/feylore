@@ -13,13 +13,28 @@ describe.skipIf(!dbAvailable)("system module settings", () => {
   const db = createDb(pool);
   const systemSettings = new SystemSettingsService(db);
 
+  let prior: Record<string, unknown> | undefined;
   beforeAll(async () => {
+    prior = (
+      await pool.query(
+        "SELECT value FROM system_settings WHERE key='modules.enabled'",
+      )
+    ).rows[0]?.value;
     await db
       .delete(schema.systemSettings)
       .where(eq(schema.systemSettings.key, "modules.enabled"));
   });
 
   afterAll(async () => {
+    if (prior)
+      await pool.query(
+        "UPDATE system_settings SET value=$1 WHERE key='modules.enabled'",
+        [prior],
+      );
+    else
+      await pool.query(
+        "DELETE FROM system_settings WHERE key='modules.enabled'",
+      );
     await pool.end();
   });
 
@@ -28,13 +43,13 @@ describe.skipIf(!dbAvailable)("system module settings", () => {
     expect(enabled).toEqual(DEFAULT_ENABLED_MODULES);
   });
 
-  it("treats persisted empty list as defaults", async () => {
+  it("preserves an explicitly empty enabled-module list", async () => {
     await db.insert(schema.systemSettings).values({
       key: "modules.enabled",
       value: { enabled: [] },
     });
     const enabled = await systemSettings.getEnabledModules();
-    expect(enabled).toEqual(DEFAULT_ENABLED_MODULES);
+    expect(enabled).toEqual([]);
   });
 
   it("persists module enable/disable", async () => {

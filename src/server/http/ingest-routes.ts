@@ -249,7 +249,7 @@ export async function registerIngestRoutes(
     return { data: ctx.ingest.capabilities.list() };
   });
   app.get("/api/v1/ingest/upload-limits", async () => ({
-    data: ctx.ingest.getUploadLimits(),
+    data: await ctx.ingest.getUploadLimits(),
   }));
 
   app.get("/api/v1/ingest/items", async (request) => {
@@ -325,7 +325,7 @@ export async function registerIngestRoutes(
         400,
       );
 
-    const limits = ctx.ingest.getUploadLimits();
+    const limits = await ctx.ingest.getUploadLimits();
     const parts = request.parts({
       limits: {
         files: limits.maxUploadFiles,

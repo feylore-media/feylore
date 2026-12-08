@@ -1,3 +1,4 @@
+import { useAdminDraftGuard } from "./useAdminDraftGuard";
 import { AdminDestinationPreview } from "./AdminDestinationPreview";
 import { AdminReportingPolicyFields } from "./AdminReportingPolicyFields";
 import { AdminStoragePolicyFields } from "./AdminStoragePolicyFields";
@@ -24,6 +25,7 @@ type EditableStage =
 type ModuleView = {
   moduleId: ProcessingModuleId;
   policy: ModuleProcessingPolicy;
+  token: string;
 };
 
 export function AdminStageDefaults({
@@ -37,6 +39,7 @@ export function AdminStageDefaults({
   const [saved, setSaved] = useState<ModuleProcessingPolicy | null>(null);
   const [draft, setDraft] = useState<ModuleProcessingPolicy | null>(null);
   const [message, setMessage] = useState("");
+  const [token, setToken] = useState<string>();
   const editable =
     [
       "discovery",
@@ -51,6 +54,7 @@ export function AdminStageDefaults({
     if (!editable) return;
     void api<{ data: ModuleView[] }>("/processing/policies")
       .then(({ data }) => {
+        setToken(data.find((entry) => entry.moduleId === moduleId)?.token);
         const policy =
           data.find((entry) => entry.moduleId === moduleId)?.policy ?? null;
         setSaved(policy);
@@ -59,6 +63,7 @@ export function AdminStageDefaults({
       })
       .catch(() => setMessage("Could not load module defaults."));
   }, [editable, moduleId, stage]);
+  useAdminDraftGuard(JSON.stringify(draft) !== JSON.stringify(saved));
   if (!editable) return null;
   if (!draft || !saved)
     return <p role="status">{message || "Loading module defaults…"}</p>;
@@ -97,10 +102,14 @@ export function AdminStageDefaults({
   async function save() {
     if (!draft) return;
     try {
-      const { data } = await api<{ data: ModuleProcessingPolicy }>(
-        `/processing/policies/${moduleId}`,
-        { method: "PATCH", body: JSON.stringify(stagePatch(draft)) },
-      );
+      const { data, token: nextToken } = await api<{
+        data: ModuleProcessingPolicy;
+        token: string;
+      }>(`/processing/policies/${moduleId}`, {
+        method: "PATCH",
+        body: JSON.stringify({ ...stagePatch(draft), expectedToken: token }),
+      });
+      setToken(nextToken);
       setSaved(data);
       setDraft(data);
       setMessage(

@@ -1,3 +1,4 @@
+import { DEFAULT_ENABLED_MODULES } from "../../../shared/media-modules.js";
 import { eq } from "drizzle-orm";
 import type { Database } from "../../db/client.js";
 import * as schema from "../../db/schema.js";
@@ -17,6 +18,37 @@ export async function lockIntakeAuthorization(
     await client.query("SELECT * FROM ingest_items WHERE id=$1", [itemId])
   ).rows[0];
   if (!item?.policy_snapshot?.authorization) return;
+  await client.query("SELECT pg_advisory_xact_lock_shared(1178949965)");
+  const module = item.policy_snapshot.module;
+  const mediaModule = ["movies", "tv"].includes(module)
+    ? "video"
+    : module === "podcasts"
+      ? "audiobooks"
+      : module === "ttrpg"
+        ? "books"
+        : module;
+  const enabled =
+    (
+      await client.query(
+        "SELECT value FROM system_settings WHERE key='modules.enabled' FOR SHARE",
+      )
+    ).rows[0]?.value?.enabled ?? DEFAULT_ENABLED_MODULES;
+  if (mediaModule && !enabled.includes(mediaModule))
+    throw new ForbiddenError("Module is disabled");
+  const mounts = (
+    await client.query(
+      "SELECT processing_enabled FROM storage_locations WHERE id=ANY($1::uuid[]) FOR SHARE",
+      [
+        [
+          item.source_storage_location_id,
+          item.policy_snapshot.destinationStorageId,
+          item.policy_snapshot.derivativeStorageId,
+        ].filter(Boolean),
+      ],
+    )
+  ).rows;
+  if (mounts.some((m) => !m.processing_enabled))
+    throw new ForbiddenError("Mount processing is disabled");
   const authorization = item.policy_snapshot.authorization;
   if (item.source_kind === "derived") {
     const parent = (
@@ -165,6 +197,7 @@ export async function authorizeIntake(
   const destination = await db.query.storageLocations.findFirst({
     where: eq(schema.storageLocations.id, library.storageLocationId),
   });
-  if (!destination) throw new ForbiddenError("Destination storage required");
+  if (!destination || !destination.processingEnabled)
+    throw new ForbiddenError("Enabled destination storage required");
   return library;
 }

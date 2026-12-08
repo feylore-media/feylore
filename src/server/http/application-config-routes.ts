@@ -1,3 +1,5 @@
+import { applicationSectionToken } from "../modules/settings/application-config-service.js";
+import { z } from "zod";
 import type { FastifyInstance, FastifyReply } from "fastify";
 import type { AppContext } from "../context.js";
 import { requireAuth } from "./auth-hooks.js";
@@ -51,7 +53,10 @@ export async function registerApplicationConfigRoutes(
     const user = requireAuth(request);
     ctx.authz.require(user, PERMISSIONS.SYSTEM_SETTINGS_READ);
     const config = await ctx.applicationConfig.getConfig();
-    return { data: ctx.applicationConfig.getGeneral(config) };
+    return {
+      data: ctx.applicationConfig.getGeneral(config),
+      token: applicationSectionToken(config.general),
+    };
   });
 
   app.get("/api/v1/admin/system/version", async (request) => {
@@ -72,8 +77,15 @@ export async function registerApplicationConfigRoutes(
   app.patch("/api/v1/admin/system/configuration", async (request) => {
     const user = requireAuth(request);
     ctx.authz.require(user, PERMISSIONS.SYSTEM_SETTINGS_WRITE);
-    const body = applicationGeneralUpdateSchema.parse(request.body);
-    const updated = await ctx.applicationConfig.updateGeneral(body);
+    const { expectedToken, ...patch } = z
+      .object({ expectedToken: z.string().length(64).optional() })
+      .passthrough()
+      .parse(request.body);
+    const body = applicationGeneralUpdateSchema.parse(patch);
+    const updated = await ctx.applicationConfig.updateGeneral(
+      body,
+      expectedToken,
+    );
     await ctx.audit.log(
       user.id,
       "system.application.updated",
@@ -82,7 +94,7 @@ export async function registerApplicationConfigRoutes(
       "system_settings",
       "application",
     );
-    return { data: updated };
+    return { data: updated, token: applicationSectionToken(updated) };
   });
 
   app.get("/api/v1/admin/system/appearance", async (request) => {

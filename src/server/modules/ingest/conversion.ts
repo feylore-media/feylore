@@ -136,12 +136,17 @@ export class IngestionConversionService {
       );
       return { waiting: true, reason: "conversion_dispatched" };
     }
-    const implementation = converterFor(
-      format,
-      policy,
-      this.capabilities,
-      String(item.policy_snapshot.module),
-    );
+    const implementation =
+      (
+        item.policy_snapshot
+          .processing as import("../../../shared/processing-policy.js").ModuleProcessingPolicy
+      ).operationSelections?.["publication-convert"]?.primary ??
+      converterFor(
+        format,
+        policy,
+        this.capabilities,
+        String(item.policy_snapshot.module),
+      );
     const producer = (
       await this.db.$client.query(
         "SELECT id FROM ingestion_stage_attempts WHERE item_id=$1 AND stage='conversion' AND execution_id=$2 AND outcome='running' ORDER BY started_at DESC LIMIT 1",
@@ -289,28 +294,35 @@ export class IngestionConversionService {
             };
         }
       }
-      const selected = await this.capabilities.execute(
-        {
-          module: String(item.policy_snapshot.module),
-          format,
-          operation: "publication-convert",
-          target: "epub-3.3",
-          before: [],
-          primary: implementation,
-          after: [],
-        },
-        {
-          contract: PUBLICATION_CONVERSION_CONTRACT,
-          source: input,
-          sourceFormat: format,
-          output,
-          workspace,
-          target: "epub-3.3",
-          sourceMetadata: sourcePackage
-            ? { identifiers: sourcePackage.identifierEntries }
-            : undefined,
-        },
-        execution.controller.signal,
+      const selected = await this.capabilities.withSelections(
+        (
+          item.policy_snapshot
+            .processing as import("../../../shared/processing-policy.js").ModuleProcessingPolicy
+        ).operationSelections,
+        () =>
+          this.capabilities.execute(
+            {
+              module: String(item.policy_snapshot.module),
+              format,
+              operation: "publication-convert",
+              target: "epub-3.3",
+              before: [],
+              primary: implementation,
+              after: [],
+            },
+            {
+              contract: PUBLICATION_CONVERSION_CONTRACT,
+              source: input,
+              sourceFormat: format,
+              output,
+              workspace,
+              target: "epub-3.3",
+              sourceMetadata: sourcePackage
+                ? { identifiers: sourcePackage.identifierEntries }
+                : undefined,
+            },
+            execution.controller.signal,
+          ),
       );
       const converted = selected.at(-1)!.value as {
         output: string;

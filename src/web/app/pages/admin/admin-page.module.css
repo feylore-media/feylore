@@ -43,3 +43,10 @@
   color: var(--color-ink-muted);
   font-size: 0.875rem;
 }
+
+.breadcrumb {
+  margin-block-end: var(--space-3);
+  color: var(--color-ink-muted);
+  font-size: 0.875rem;
+  overflow-wrap: anywhere;
+}

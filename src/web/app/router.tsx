@@ -555,6 +555,22 @@ function Bootstrap() {
           />
 
           <Route
+            path="library/storage/:id"
+            element={
+              <AdminSectionRoute sectionId="storage">
+                <AdminStoragePage />
+              </AdminSectionRoute>
+            }
+          />
+          <Route
+            path="library/modules/:moduleId"
+            element={
+              <AdminSectionRoute sectionId="modules">
+                <AdminModulesPage />
+              </AdminSectionRoute>
+            }
+          />
+          <Route
             path="ingestion/pipeline"
             element={
               <AdminSectionRoute sectionId="pipeline">

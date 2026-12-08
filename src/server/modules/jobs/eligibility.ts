@@ -34,6 +34,21 @@ export async function taskEligibility(
     )
       return "comprehensive_integrity_disabled";
   }
+  const storageId =
+    typeof payload.storageLocationId === "string"
+      ? payload.storageLocationId
+      : null;
+  if (
+    storageId &&
+    ["library.scan", "library.associate"].includes(key) &&
+    (
+      await pool.query(
+        "SELECT 1 FROM storage_locations WHERE id=$1 AND NOT processing_enabled",
+        [storageId],
+      )
+    ).rowCount
+  )
+    return "mount_processing_disabled";
   if (key === "metadata.enrichment.cycle") {
     const settings = (
       await pool.query(
@@ -86,7 +101,7 @@ export async function taskEligibility(
             ? "video"
             : "books",
     );
-  if (enabled?.length && required.some((m) => !enabled.includes(m)))
+  if (enabled && required.some((m) => !enabled.includes(m)))
     return "module_disabled";
   if (actor) {
     const permission = await pool.query(

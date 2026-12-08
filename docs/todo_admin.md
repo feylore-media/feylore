@@ -3,15 +3,15 @@
 **Specification:** [ADMINISTRATION.md](ADMINISTRATION.md)  
 **Companions:** [todo_ingestion.md](todo_ingestion.md), [todo_tasks.md](todo_tasks.md)
 
-The broader UI redesign is ongoing. The administration navigation and processing configuration foundation are implemented; unchecked items still require implementation or evidence of compliance. Reuse working components, services and settings. Stable IDs must not be renumbered after adoption. V1 unless explicitly deferred or marked for evaluation.
+Administration Wave A completes the applicable configuration, storage and ingestion surfaces in ADMIN-00 through ADMIN-09. Broader Metadata, monitoring, extension and system administration remain in their owning ranges. Unchecked items still require implementation or evidence of compliance. Reuse working components, services and settings. Stable IDs must not be renumbered after adoption. V1 unless explicitly deferred or marked for evaluation.
 
-**Configuration foundation evidence (2026-12-05; conversion check 2026-12-06):** Eight permission-filtered groups and all 35 approved navigation destinations are represented by `src/shared/admin-sections.ts`; the responsive collapsible shell is in `AdminPages.tsx`. Named ingestion profiles, versioned preset documents, effective previews and resource settings use validated shared contracts and authorized API routes. Metadata General, Providers, Priority, Formatting, Datasets and Cache pages reuse existing APIs; the pipeline shows ten stages and registry availability, with editable module defaults on applicable stage pages and conversion defaults in stage 06. The superseded Processing screen and route were removed. The profile editor exposes routing, naming, file operations, enrichment and conversion overrides. Foundation API tests passed 8/8 and worker snapshot testing passed 1/1; typecheck, lint and production frontend build passed. `tests/admin-browser-smoke.mjs` passed again against an isolated local server in Edge at desktop and mobile sizes with editing, cancel, save and resource-limit restoration; it additionally verified that MOBI Stage 06 offers Foliate and the EPUB validator. Browser testing did not cover every configuration form or screen reader announcements. Complete hook controls, configuration migration coverage and broader administration acceptance remain open. The conversion work adds registered Foliate format pairs through these same controls; `tests/processing-policy-api.test.ts` passed 9/9 in Linux Docker amd64, including incompatible-pair rejection and inherited resource preview.
+**Configuration foundation evidence (2026-12-05; conversion check 2026-12-06):** Eight permission-filtered groups and all 35 approved navigation destinations are represented by `src/shared/admin-sections.ts`; the responsive collapsible shell is in `AdminPages.tsx`. Named ingestion profiles, versioned preset documents, effective previews and resource settings use validated shared contracts and authorized API routes. Metadata General, Providers, Priority, Formatting, Datasets and Cache pages reuse existing APIs; the pipeline shows ten stages and registry availability, with editable module defaults on applicable stage pages and conversion defaults in stage 06. The superseded Processing screen and route were removed. The profile editor exposes routing, naming, file operations, enrichment and conversion overrides. Foundation API tests passed 8/8 and worker snapshot testing passed 1/1; typecheck, lint and production frontend build passed. `tests/admin-browser-smoke.mjs` passed again against an isolated local server in Edge at desktop and mobile sizes with editing, cancel, save and resource-limit restoration; it additionally verified that MOBI Stage 06 offers Foliate and the EPUB validator. Browser testing did not cover every configuration form or screen reader announcements. Wave A subsequently adds registered hook controls, upgrade coverage, stale-edit guards and representative desktop/mobile acceptance; see [Wave A evidence](ADMINISTRATION-WAVE-A.md). The conversion work adds registered Foliate format pairs through these same controls; `tests/processing-policy-api.test.ts` passed 9/9 in Linux Docker amd64, including incompatible-pair rejection and inherited resource preview.
 
-**Storage policy milestone (2026-12-06):** Stage 08 has an assigned-destination/naming preview with provisional metadata and collision status. Stage 09 and Import policies reuse one authoritative storage/retention form and draft presets. Storage exposes per-mount operation capabilities, with hardlinks off by default. Completed intake supports targeted reprocessing. [Evidence and explicit remaining acceptance](INGESTION-STORAGE-POLICIES.md) distinguish implemented forms from complete ADMIN-05/09 acceptance. Mount inventory/detail/removal administration, broader browser/accessibility coverage and unavailable-operation explanations remain partial.
+**Storage policy milestone (2026-12-06):** Stage 08 has an assigned-destination/naming preview with provisional metadata and collision status. Stage 09 and Import policies reuse one authoritative storage/retention form and draft presets. Storage exposes per-mount operation capabilities, with hardlinks off by default. Completed intake supports targeted reprocessing. [Evidence and explicit remaining acceptance](INGESTION-STORAGE-POLICIES.md) distinguish implemented forms from complete ADMIN-05/09 acceptance. Wave A completes mount inventory/detail, impact-guarded unused registration removal, capability explanations and representative browser checks. Broader accessibility/platform acceptance remains explicit in [Wave A evidence](ADMINISTRATION-WAVE-A.md).
 
 ## Ownership and sequencing
 
-Automatic/deferred enrichment backend contracts, module thresholds, subject status and authorized controls are implemented; see [implementation and validation](METADATA-ENRICHMENT.md). ADMIN-08/10/12 presentation remains pending. No frontend requirement is closed by this backend evidence.
+Automatic/deferred enrichment backend contracts, module thresholds, subject status and authorized controls are implemented; see [implementation and validation](METADATA-ENRICHMENT.md). Wave A exposes applicable Stage 05 eligibility and links authoritative metadata controls. Comprehensive ADMIN-10/12 remains pending.
 
 - ADMIN-00–03: audit, shared shell/components and migration; can begin before new backend capabilities land.
 - ADMIN-04–09: overview, library and ingestion; depend on applicable ING-03–20 and storage services.
@@ -20,26 +20,28 @@ Automatic/deferred enrichment backend contracts, module thresholds, subject stat
 - ADMIN-15: extensions; depend on ING-05, TASK-14 and PLUGINS.md.
 - ADMIN-16–17: access, system and release acceptance.
 
-Foundation reconciliation after `640fdb9` is recorded in [cross-module evidence](INGESTION-CROSS-MODULE.md#foundation-reconciliation-and-storage-independence). TASK-04.10 correctly refers to ING-13 (deferred enrichment), not ING-12 (datasets). Shared backend persistence/execution and fixed adaptive deferred-enrichment scheduling are implemented; general cron, configurable resource presets, reporting and storage-policy controls remain incomplete. These findings do not complete administration UI requirements.
+Foundation reconciliation after `640fdb9` is recorded in [cross-module evidence](INGESTION-CROSS-MODULE.md#foundation-reconciliation-and-storage-independence). TASK-04.10 correctly refers to ING-13 (deferred enrichment), not ING-12 (datasets). Shared backend persistence/execution and fixed adaptive deferred-enrichment scheduling are implemented; general schedules, resource presets, reporting and storage-policy controls are now implemented; see [maintenance](MAINTENANCE-IMPLEMENTATION.md) and [Wave A](ADMINISTRATION-WAVE-A.md). These findings do not complete administration UI requirements.
 
-Final foundation validation passed 144 PostgreSQL/real-worker cases and the final 14-case processing-policy/storage API check; see [specific evidence and platform limits](INGESTION-CROSS-MODULE.md#foundation-acceptance-2026-12-04). Mount registration exposes external/read-only hash policy and libraries accept managed derivative routing. Broader editing/preset controls and explicit unsupported-cancellation reasons remain backend/UI dependencies, not completed screens.
+Final foundation validation passed 144 PostgreSQL/real-worker cases and the final 14-case processing-policy/storage API check; see [specific evidence and platform limits](INGESTION-CROSS-MODULE.md#foundation-acceptance-2026-12-04). Mount registration exposes external/read-only hash policy and libraries accept managed derivative routing. Existing task and configuration controls now cover those applicable paths; broader monitoring and release acceptance remain separate.
 
 Backend work remains in its owning backlog. UI requirements here reference ING-20, TASK-06 and TASK-07 rather than create competing implementations. Do not mark a backend capability complete merely because its UI exists. Unsupported controls must show honest unavailable states. Record evidence and dependencies per item.
 
-Automatic grouping is now a backend processing-policy capability using existing ingestion groups and review outcomes; see [implementation evidence](INGESTION-CROSS-MODULE.md#automatic-grouping). Its policy/review presentation remains part of the pending administration work. No administration screen requirement is closed by this ingestion milestone.
+Automatic grouping is now a backend processing-policy capability using existing ingestion groups and review outcomes; see [implementation evidence](INGESTION-CROSS-MODULE.md#automatic-grouping). Wave A exposes its supported grouping defaults, sources and review/report links without replacing inference behavior.
 
 ## ADMIN-00 — Audit and scope
 
-- [ ] **ADMIN-00.01** Inventory admin routes, React components, configuration APIs and permissions
-- [ ] **ADMIN-00.02** Map current UI redesign components and theme tokens to admin needs
-- [ ] **ADMIN-00.03** Capture populated and empty desktop/mobile visual baselines
-- [ ] **ADMIN-00.04** Inventory persisted settings, defaults, credentials and migration risks
-- [ ] **ADMIN-00.05** Map existing Processing, Providers, Priority, Formatting, Ratings, Conversion and Jobs features
-- [ ] **ADMIN-00.06** Reconcile ADMINISTRATION.md with master todo and V1 scope
-- [ ] **ADMIN-00.07** Cross-reference ING-20, TASK-06 and TASK-07; assign backend ownership
-- [ ] **ADMIN-00.08** Record unsupported features and explicit placeholders
+- [x] **ADMIN-00.01** Inventory admin routes, React components, configuration APIs and permissions
+- [x] **ADMIN-00.02** Map current UI redesign components and theme tokens to admin needs
+- [x] **ADMIN-00.03** Capture populated and empty desktop/mobile visual baselines
+- [x] **ADMIN-00.04** Inventory persisted settings, defaults, credentials and migration risks
+- [x] **ADMIN-00.05** Map existing Processing, Providers, Priority, Formatting, Ratings, Conversion and Jobs features
+- [x] **ADMIN-00.06** Reconcile ADMINISTRATION.md with master todo and V1 scope
+- [x] **ADMIN-00.07** Cross-reference ING-20, TASK-06 and TASK-07; assign backend ownership
+- [x] **ADMIN-00.08** Record unsupported features and explicit placeholders
 
 **Acceptance:** Existing code paths, settings and test evidence mapped; no working functionality assumed missing.
+
+**Wave A evidence:** [Audit, owning code paths, configuration/mount safety, per-stage behavior, targeted tests and platform limits](ADMINISTRATION-WAVE-A.md). Closure applies to the implemented V1 capability set; unsupported implementations and broader acceptance limits are explicit.
 
 ## ADMIN-01 — Shared shell and navigation
 
@@ -48,125 +50,141 @@ Automatic grouping is now a backend processing-policy capability using existing 
 - [x] **ADMIN-01.03** Keep Dashboard and Status as intentional placeholders
 - [x] **ADMIN-01.04** Implement collapsible groups with persistent expansion and active route reveal
 - [x] **ADMIN-01.05** Implement responsive admin navigation drawer and accessible keyboard controls
-- [ ] **ADMIN-01.06** Add consistent page headers, breadcrumbs and contextual detail routes
-- [ ] **ADMIN-01.07** Preserve deep links, browser history and nonsecret selection context
+- [x] **ADMIN-01.06** Add consistent page headers, breadcrumbs and contextual detail routes
+- [x] **ADMIN-01.07** Preserve deep links, browser history and nonsecret selection context
 - [x] **ADMIN-01.08** Filter navigation by permissions without relying on UI for authorization
-- [ ] **ADMIN-01.09** Fix untranslated module labels and inconsistent tab styles
-- [ ] **ADMIN-01.10** Reuse shared theme tokens and components from ongoing UI redesign
+- [x] **ADMIN-01.09** Fix untranslated module labels and inconsistent tab styles
+- [x] **ADMIN-01.10** Reuse shared theme tokens and components from ongoing UI redesign
 
 **Acceptance:** All 35 primary pages are reachable in approved order, including two honest placeholders.
 
+**Wave A evidence:** [Audit, owning code paths, configuration/mount safety, per-stage behavior, targeted tests and platform limits](ADMINISTRATION-WAVE-A.md). Closure applies to the implemented V1 capability set; unsupported implementations and broader acceptance limits are explicit.
+
 ## ADMIN-02 — Shared configuration components
 
-- [ ] **ADMIN-02.01** Build reusable module, file-type, mount and policy selectors
-- [ ] **ADMIN-02.02** Preserve selector context across relevant pages
-- [ ] **ADMIN-02.03** Implement inherited, explicit, restricted, unavailable and mandatory indicators
-- [ ] **ADMIN-02.04** Show source of effective values and reset-to-inherited action
-- [ ] **ADMIN-02.05** Reuse shared schema-driven fields with specialized editors when needed
-- [ ] **ADMIN-02.06** Implement explicit save/cancel and unsaved-change protection
-- [ ] **ADMIN-02.07** Show server-side validation errors and concurrent edit conflicts
-- [ ] **ADMIN-02.08** Provide loading, empty, unavailable and error states
-- [ ] **ADMIN-02.09** Implement safe confirmation and impact previews for broad changes
-- [ ] **ADMIN-02.10** Provide reusable search/filter, pagination and virtualized table patterns
-- [ ] **ADMIN-02.11** Support nonsecret versioned configuration import/export and validation
-- [ ] **ADMIN-02.12** Ensure keyboard, focus, contrast and mobile layout accessibility
+- [x] **ADMIN-02.01** Build reusable module, file-type, mount and policy selectors
+- [x] **ADMIN-02.02** Preserve selector context across relevant pages
+- [x] **ADMIN-02.03** Implement inherited, explicit, restricted, unavailable and mandatory indicators
+- [x] **ADMIN-02.04** Show source of effective values and reset-to-inherited action
+- [x] **ADMIN-02.05** Reuse shared schema-driven fields with specialized editors when needed
+- [x] **ADMIN-02.06** Implement explicit save/cancel and unsaved-change protection
+- [x] **ADMIN-02.07** Show server-side validation errors and concurrent edit conflicts
+- [x] **ADMIN-02.08** Provide loading, empty, unavailable and error states
+- [x] **ADMIN-02.09** Implement safe confirmation and impact previews for broad changes
+- [x] **ADMIN-02.10** Provide reusable search/filter, pagination and virtualized table patterns
+- [x] **ADMIN-02.11** Support nonsecret versioned configuration import/export and validation
+- [x] **ADMIN-02.12** Ensure keyboard, focus, contrast and mobile layout accessibility
 
 **Acceptance:** Forms use authoritative APIs and explain inheritance, errors and effective values.
+
+**Wave A evidence:** [Audit, owning code paths, configuration/mount safety, per-stage behavior, targeted tests and platform limits](ADMINISTRATION-WAVE-A.md). Catalog lists are bounded (mount pages 32; profile documents at most 256); virtualization is conditional and is not added for these small configuration lists. General large operational-list virtualization remains outside Wave A.
 
 ## ADMIN-03 — Administration implementation and legacy removal.
 
 - [x] **ADMIN-03.01** Map Processing to Pipeline overview and Import policies
 - [x] **ADMIN-03.02** Move Book conversion into stage 06
 - [x] **ADMIN-03.03** Move file metadata persistence from Providers to Metadata General
-- [ ] **ADMIN-03.04** Retain provider enablement, credential editing and connection testing
-- [ ] **ADMIN-03.05** Retain field source ordering and matching preferences
-- [ ] **ADMIN-03.06** Retain language, genre hierarchy, aliases, tags and custom fields
-- [ ] **ADMIN-03.07** Retain Ratings, Users, Roles and Audit log
+- [x] **ADMIN-03.04** Retain provider enablement, credential editing and connection testing
+- [x] **ADMIN-03.05** Retain field source ordering and matching preferences
+- [x] **ADMIN-03.06** Retain language, genre hierarchy, aliases, tags and custom fields
+- [x] **ADMIN-03.07** Retain Ratings, Users, Roles and Audit log
 - [x] **ADMIN-03.08** Map Jobs to Operations pages without losing supported controls
-- [ ] **ADMIN-03.09** Implement and test versioned idempotent configuration migrations where needed
-- [ ] **ADMIN-03.10** Verify existing secrets, theme preferences and naming patterns remain intact
+- [x] **ADMIN-03.09** Implement and test versioned idempotent configuration migrations where needed
+- [x] **ADMIN-03.10** Verify existing secrets, theme preferences and naming patterns remain intact
 
 **Acceptance:** Existing settings and functionality survive migration and reload.
 
+**Wave A evidence:** [Audit, owning code paths, configuration/mount safety, per-stage behavior, targeted tests and platform limits](ADMINISTRATION-WAVE-A.md). Provider secrets, naming, themes and user state remain in their existing stores; migration 0088 only extends mount administration. Obsolete auto-save/display-only storage UI is removed.
+
 ## ADMIN-04 — Overview and modules
 
-- [ ] **ADMIN-04.01** Provide navigable Dashboard and Status placeholders with useful existing links
-- [ ] **ADMIN-04.02** Migrate general instance configuration and locale/timezone settings
-- [ ] **ADMIN-04.03** Explain schedule implications of timezone changes
-- [ ] **ADMIN-04.04** Reuse existing Appearance and theme preview controls
-- [ ] **ADMIN-04.05** Preserve user theme overrides and link registered themes to Plugins
-- [ ] **ADMIN-04.06** Build Modules overview with enabled and available states
-- [ ] **ADMIN-04.07** Provide module detail pages for general domain configuration
-- [ ] **ADMIN-04.08** Show supported capabilities without implying unsupported reader/playback support
-- [ ] **ADMIN-04.09** Preview module disablement effects on active work and schedules
-- [ ] **ADMIN-04.10** Ensure module disablement does not delete records or media
+- [x] **ADMIN-04.01** Provide navigable Dashboard and Status placeholders with useful existing links
+- [x] **ADMIN-04.02** Migrate general instance configuration and locale/timezone settings
+- [x] **ADMIN-04.03** Explain schedule implications of timezone changes
+- [x] **ADMIN-04.04** Reuse existing Appearance and theme preview controls
+- [x] **ADMIN-04.05** Preserve user theme overrides and link registered themes to Plugins
+- [x] **ADMIN-04.06** Build Modules overview with enabled and available states
+- [x] **ADMIN-04.07** Provide module detail pages for general domain configuration
+- [x] **ADMIN-04.08** Show supported capabilities without implying unsupported reader/playback support
+- [x] **ADMIN-04.09** Preview module disablement effects on active work and schedules
+- [x] **ADMIN-04.10** Ensure module disablement does not delete records or media
 
 **Acceptance:** General settings and module controls have clear ownership.
 
+**Wave A evidence:** [Audit, owning code paths, configuration/mount safety, per-stage behavior, targeted tests and platform limits](ADMINISTRATION-WAVE-A.md). Closure applies to the implemented V1 capability set; unsupported implementations and broader acceptance limits are explicit.
+
 ## ADMIN-05 — Storage administration
 
-- [ ] **ADMIN-05.01** Build mount inventory with role, path, modules, availability and capacity
-- [ ] **ADMIN-05.02** Provide individual mount detail and configuration pages
-- [ ] **ADMIN-05.03** Expose external manager designation and in-place processing defaults
-- [ ] **ADMIN-05.04** Expose permissions, hash policy and per-mount hardlinks default off
-- [ ] **ADMIN-05.05** Expose destination assignments, naming references and retention constraints
-- [ ] **ADMIN-05.06** Reuse naming pattern editor and provisional expansion preview
-- [ ] **ADMIN-05.07** Validate mount paths, overlapping roots and runtime access via storage service
-- [ ] **ADMIN-05.08** Distinguish unavailable mounts from empty mounts
-- [ ] **ADMIN-05.09** Preview mount disable/removal impact without implicit file deletion
-- [ ] **ADMIN-05.10** Link scans and reconciliation to registered tasks
-- [ ] **ADMIN-05.11** Show applicable import profiles and effective restrictions
+- [x] **ADMIN-05.01** Build mount inventory with role, path, modules, availability and capacity
+- [x] **ADMIN-05.02** Provide individual mount detail and configuration pages
+- [x] **ADMIN-05.03** Expose external manager designation and in-place processing defaults
+- [x] **ADMIN-05.04** Expose permissions, hash policy and per-mount hardlinks default off
+- [x] **ADMIN-05.05** Expose destination assignments, naming references and retention constraints
+- [x] **ADMIN-05.06** Reuse naming pattern editor and provisional expansion preview
+- [x] **ADMIN-05.07** Validate mount paths, overlapping roots and runtime access via storage service
+- [x] **ADMIN-05.08** Distinguish unavailable mounts from empty mounts
+- [x] **ADMIN-05.09** Preview mount disable/removal impact without implicit file deletion
+- [x] **ADMIN-05.10** Link scans and reconciliation to registered tasks
+- [x] **ADMIN-05.11** Show applicable import profiles and effective restrictions
 
 **Acceptance:** Mount details explain ownership, permissions and effective import behavior.
+
+**Wave A evidence:** [Audit, owning code paths, configuration/mount safety, per-stage behavior, targeted tests and platform limits](ADMINISTRATION-WAVE-A.md). Closure applies to the implemented V1 capability set; unsupported implementations and broader acceptance limits are explicit.
 
 ## ADMIN-06 — Pipeline overview and policies
 
 - [x] **ADMIN-06.01** Replace read-only Processing cards with effective pipeline overview
 - [x] **ADMIN-06.02** Add module, actual file type, policy and optional mount selectors
-- [ ] **ADMIN-06.03** Show all ten stages, selected operations, hooks and skip/defer reasons
-- [ ] **ADMIN-06.04** Show effective destination, ownership, retention and remote eligibility
-- [ ] **ADMIN-06.05** Link each stage with context preserved
-- [ ] **ADMIN-06.06** Build named versioned policy list, create/edit and clone flows
-- [ ] **ADMIN-06.07** Support file-type targeting, module/mount assignment and explicit priority
-- [ ] **ADMIN-06.08** Expose profile settings through shared domain controls
-- [ ] **ADMIN-06.09** Show conflicting routes and missing dependencies before activation
-- [ ] **ADMIN-06.10** Implement policy import/export without secrets
-- [ ] **ADMIN-06.11** Implement server-backed dry run without media writes or remote lookups
-- [ ] **ADMIN-06.12** Show provisional metadata-dependent paths and collision warnings
+- [x] **ADMIN-06.03** Show all ten stages, selected operations, hooks and skip/defer reasons
+- [x] **ADMIN-06.04** Show effective destination, ownership, retention and remote eligibility
+- [x] **ADMIN-06.05** Link each stage with context preserved
+- [x] **ADMIN-06.06** Build named versioned policy list, create/edit and clone flows
+- [x] **ADMIN-06.07** Support file-type targeting, module/mount assignment and explicit priority
+- [x] **ADMIN-06.08** Expose profile settings through shared domain controls
+- [x] **ADMIN-06.09** Show conflicting routes and missing dependencies before activation
+- [x] **ADMIN-06.10** Implement policy import/export without secrets
+- [x] **ADMIN-06.11** Implement server-backed dry run without media writes or remote lookups
+- [x] **ADMIN-06.12** Show provisional metadata-dependent paths and collision warnings
 - [x] **ADMIN-06.13** Explain snapshot behavior for active imports and live safety constraints
-- [ ] **ADMIN-06.14** Link actual batch progress and exception review to shared task views
+- [x] **ADMIN-06.14** Link actual batch progress and exception review to shared task views
 
 **Acceptance:** Administrator can explain an EPUB or external file route without executing it.
 
+**Wave A evidence:** [Audit, owning code paths, configuration/mount safety, per-stage behavior, targeted tests and platform limits](ADMINISTRATION-WAVE-A.md). Closure applies to the implemented V1 capability set; unsupported implementations and broader acceptance limits are explicit.
+
 ## ADMIN-07 — Stage page framework
 
-- [ ] **ADMIN-07.01** Create shared stage header, input/output summary and context selectors
-- [ ] **ADMIN-07.02** Render compatible registered operations and implementations
-- [ ] **ADMIN-07.03** Support one primary/replacement per operation and ordered before/after hooks
-- [ ] **ADMIN-07.04** Provide accessible reorder controls and explicit position tags
-- [ ] **ADMIN-07.05** Validate dependencies, compatibility and permissions before save
-- [ ] **ADMIN-07.06** Show unavailable implementations with reasons; never silently substitute
-- [ ] **ADMIN-07.07** Render registered configuration schemas and specialized editors
-- [ ] **ADMIN-07.08** Show mandatory locked core checks and optional skip/defer controls
-- [ ] **ADMIN-07.09** Expose failure policies and inherited resource references
-- [ ] **ADMIN-07.10** Reuse metadata, storage and task settings rather than duplicating persistence
-- [ ] **ADMIN-07.11** Provide effective policy preview on each stage
+- [x] **ADMIN-07.01** Create shared stage header, input/output summary and context selectors
+- [x] **ADMIN-07.02** Render compatible registered operations and implementations
+- [x] **ADMIN-07.03** Support one primary/replacement per operation and ordered before/after hooks
+- [x] **ADMIN-07.04** Provide accessible reorder controls and explicit position tags
+- [x] **ADMIN-07.05** Validate dependencies, compatibility and permissions before save
+- [x] **ADMIN-07.06** Show unavailable implementations with reasons; never silently substitute
+- [x] **ADMIN-07.07** Render registered configuration schemas and specialized editors
+- [x] **ADMIN-07.08** Show mandatory locked core checks and optional skip/defer controls
+- [x] **ADMIN-07.09** Expose failure policies and inherited resource references
+- [x] **ADMIN-07.10** Reuse metadata, storage and task settings rather than duplicating persistence
+- [x] **ADMIN-07.11** Provide effective policy preview on each stage
 
 **Acceptance:** Each stage uses common controls while preserving its own operations and core gates.
 
+**Wave A evidence:** [Audit, owning code paths, configuration/mount safety, per-stage behavior, targeted tests and platform limits](ADMINISTRATION-WAVE-A.md). No optional hook is invented where the bundled registry lacks one. Compatible reviewed test capabilities prove runtime ordering; mandatory core gates cannot be selected out.
+
 ## ADMIN-08 — Stage-specific pages 01–05
 
-- [ ] **ADMIN-08.01** 01: expose intake adapters, watched sources, grouping and stability policy
-- [ ] **ADMIN-08.02** 01: expose configurable browser soft limit default 10 without mount import cap
-- [ ] **ADMIN-08.03** 02: expose format validation, classification and ambiguous/unsupported handling
-- [ ] **ADMIN-08.04** 03: expose metadata, identifier, technical and artwork extraction capabilities
-- [ ] **ADMIN-08.05** 04: expose identity matching, duplicate policy and review rules
-- [ ] **ADMIN-08.06** 04: show hash availability and link shared edition matching settings
-- [ ] **ADMIN-08.07** 05: expose provider selection, reconciliation and persistence references
-- [ ] **ADMIN-08.08** 05: show bulk lookup eligibility, completeness and deferred enrichment policy
-- [ ] **ADMIN-08.09** 05: link General, Providers, Priority, Datasets and Cache pages
+- [x] **ADMIN-08.01** 01: expose intake adapters, watched sources, grouping and stability policy
+- [x] **ADMIN-08.02** 01: expose configurable browser soft limit default 10 without mount import cap
+- [x] **ADMIN-08.03** 02: expose format validation, classification and ambiguous/unsupported handling
+- [x] **ADMIN-08.04** 03: expose metadata, identifier, technical and artwork extraction capabilities
+- [x] **ADMIN-08.05** 04: expose identity matching, duplicate policy and review rules
+- [x] **ADMIN-08.06** 04: show hash availability and link shared edition matching settings
+- [x] **ADMIN-08.07** 05: expose provider selection, reconciliation and persistence references
+- [x] **ADMIN-08.08** 05: show bulk lookup eligibility, completeness and deferred enrichment policy
+- [x] **ADMIN-08.09** 05: link General, Providers, Priority, Datasets and Cache pages
 
 **Acceptance:** First five stages expose their supported capabilities and shared settings.
+
+**Wave A evidence:** [Audit, owning code paths, configuration/mount safety, per-stage behavior, targeted tests and platform limits](ADMINISTRATION-WAVE-A.md). The existing two-second watcher stability safeguard is exposed accurately; no new tunable polling system is introduced.
 
 ## ADMIN-09 — Stage-specific pages 06–10
 
@@ -178,13 +196,15 @@ Automatic grouping is now a backend processing-policy capability using existing 
 Stage 07 now exposes Storyteller CTC policies through existing module defaults and profiles, explicit capability availability, confirmed companion IDs, remote connection testing and an independent alignment resource limit. Remote authorization and secret files are installation-level configuration. Desktop/mobile Stage 07 checks passed in both themes, including installed/unavailable states, missing local models, connection testing and automatic-off defaults. Real-worker interruption and recovery acceptance passed. See [alignment evidence](PUBLICATION-ENHANCEMENT-FEASIBILITY.md).
 - [x] **ADMIN-09.05** 07: show resource constraints and Media Overlay capability independently
 - [x] **ADMIN-09.06** 08: expose naming references, routing, collisions and provisional paths
-- [ ] **ADMIN-09.07** 09: expose transfer mode, hash, verification and retention restrictions
-- [ ] **ADMIN-09.08** 09: show mandatory safe commit protocol and external reference route
-- [ ] **ADMIN-09.09** 10: expose notification recipients and exception-focused reporting policy
-- [ ] **ADMIN-09.10** 10: show incremental publication and mandatory canonical registration
-- [ ] **ADMIN-09.11** Verify external Arr policy preview skips unauthorized source mutation
+- [x] **ADMIN-09.07** 09: expose transfer mode, hash, verification and retention restrictions
+- [x] **ADMIN-09.08** 09: show mandatory safe commit protocol and external reference route
+- [x] **ADMIN-09.09** 10: expose notification recipients and exception-focused reporting policy
+- [x] **ADMIN-09.10** 10: show incremental publication and mandatory canonical registration
+- [x] **ADMIN-09.11** Verify external Arr policy preview skips unauthorized source mutation
 
 **Acceptance:** Later stages respect ownership, verification and incremental publication.
+
+**Wave A evidence:** [Audit, owning code paths, configuration/mount safety, per-stage behavior, targeted tests and platform limits](ADMINISTRATION-WAVE-A.md). Closure applies to the implemented V1 capability set; unsupported implementations and broader acceptance limits are explicit.
 
 ## ADMIN-10 — Metadata General and Providers
 

@@ -257,3 +257,7 @@ Retirement checks current managed-storage permission, registered source referenc
 Local Windows process-termination acceptance and migration evidence are recorded in [the ingestion backlog](todo_ingestion.md#ing-17--stage-09-storage-and-verification). Power-loss durability and network-filesystem behavior require deployment-specific validation.
 
 Outstanding V1 storage requirements include hardlink-independent safe no-clobber finalization and validation on physical cross-device and network filesystems. The current destination-local hardlink protocol remains mandatory until an equally safe alternative is implemented and interruption-tested.
+
+## Mount administration implementation
+
+[Wave A](ADMINISTRATION-WAVE-A.md) implements bounded mount inventory/detail and safe registration/edit/removal. Existing mounts gain processing enablement and revisions without changing ownership or media. Disablement preserves reads and blocks new processing; referenced or deployment-configured mounts cannot be removed. Registration validates existing canonical roots and overlap and never creates a missing mount.

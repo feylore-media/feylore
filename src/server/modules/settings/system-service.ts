@@ -39,8 +39,6 @@ export class SystemSettingsService {
     const filtered = enabled.filter((m): m is MediaModuleId =>
       isMediaModuleId(m),
     );
-    // Empty persisted list is treated as unset — use defaults.
-    if (filtered.length === 0) return [...DEFAULT_ENABLED_MODULES];
     return filtered;
   }
 
@@ -102,7 +100,6 @@ export class SystemSettingsService {
     const filtered = enabled.filter((m): m is FeatureModuleId =>
       isFeatureModuleId(m),
     );
-    if (filtered.length === 0) return [...DEFAULT_ENABLED_FEATURE_MODULES];
     return filtered;
   }
 

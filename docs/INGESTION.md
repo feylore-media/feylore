@@ -286,3 +286,7 @@ Use legal open datasets or synthetic fixtures and mock remote providers for stre
 V1 includes plugin-native internal processors, bundled adapters, file-type profiles, ordered hooks, EPUB 3.3 normalization target, EPUB Media Overlays, local datasets, deferred enrichment, external mount partial processing and shared task integration. Storyteller becomes default only for verified supported capabilities. Arbitrary external executable plugin loading, advanced TOC stripping/regeneration and the first-time setup wizard UI are deferred. Future judgment-assistance integrations are not part of this pipeline's V1 execution authority.
 
 Wave 0 reconciled cross-module scope and traced the existing services. Remaining verification includes Storyteller interfaces and licensing, dataset formats/licensing, end-to-end format coverage and storage/index benchmarks. Exact schema names beyond known existing records, scheduler mechanics, batch sizes and preset values remain implementation decisions. Record evidence against stable ING/TASK requirements.
+
+## Administration Wave A
+
+[Administration implementation](ADMINISTRATION-WAVE-A.md) exposes existing ten-stage configuration and snapshots. Registered extraction/conversion selections and ordered supported hooks are snapshotted; mandatory core gates remain unreplaceable. Browser file-count policy persists separately and applies only to browser uploads. Equal-priority overlapping active profile routes are rejected.

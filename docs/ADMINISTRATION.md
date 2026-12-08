@@ -190,3 +190,7 @@ V1 includes administration navigation and interfaces for verified V1 capabilitie
 ### Publication reporting milestone - 2026-12-06
 
 Stage 10 and Import policies expose settled/intervention summary controls through existing policy inheritance, previews and snapshots. Activity / Ingest provides owned batch reports, bounded item pages, grouped exceptions, existing authorized actions and JSON/CSV page exports. Notification preferences remain separate from mandatory publication/indexing/report integrity. Additional recipient configuration does not grant access to private intake reports. See [implementation, acceptance and limitations](INGESTION-REPORTING.md). General scheduling, comprehensive maintenance and performance optimization remain separate work.
+
+## Wave A functional implementation
+
+[Wave A evidence](ADMINISTRATION-WAVE-A.md) records completed applicable ADMIN-00-09 behavior, contextual routes, configuration revisions, storage impact controls, runtime capability selection and representative acceptance. Earlier foundation-only gaps are superseded for these paths. Dashboard and Status remain intentional placeholders; comprehensive Metadata and operational monitoring remain outside this milestone.

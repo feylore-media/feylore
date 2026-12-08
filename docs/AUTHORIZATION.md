@@ -166,3 +166,7 @@ Task catalog, schedules, history, diagnostics and exports require `jobs.read`. S
 ## Maintenance report privacy
 
 Global maintenance report/export, backup list and policy read require both `jobs.read` and `system.settings.write`; policy writes also require `jobs.enqueue`. Manual maintenance tasks require system settings administration plus normal enqueue authorization. Notification recipients must still be active and possess both report permissions. Unattended dataset policy captures and rechecks provider administration authority. [Maintenance permissions](MAINTENANCE-IMPLEMENTATION.md).
+
+## Wave A administration boundaries
+
+Module previews/applies and instance timezone require current system settings read/write respectively. Mount detail/removal additionally require storage read/write. Existing storage edit/registration permission remains storage.write; scan/task controls retain their own execution grants. Runtime intake and canonical commit recheck active module and source/destination processing enablement; disablement preserves normal existing reads. Registered operation configuration also validates declared capability grants before save. [Evidence](ADMINISTRATION-WAVE-A.md).

@@ -130,3 +130,19 @@ export function formatCapabilities(filename: string, module: FormatModule) {
     enhancement: "unavailable",
   } as const;
 }
+
+/** Runtime capability families retain actual file-type routing in profiles. */
+export function capabilityFormat(module: string, format: string) {
+  const candidate = MEDIA_FORMATS.find((f) => f.id === format);
+  if (
+    candidate?.role &&
+    candidate.role !== "media" &&
+    candidate.role !== "transport"
+  )
+    return "companion";
+  if (candidate?.role === "media") {
+    if (["audiobooks", "music", "podcasts"].includes(module)) return "audio";
+    if (["movies", "tv"].includes(module)) return "video";
+  }
+  return format;
+}

@@ -1,3 +1,4 @@
+import { useSearchParams } from "react-router";
 import { useTranslation } from "react-i18next";
 import { useEffect, useState } from "react";
 import type {
@@ -24,10 +25,13 @@ export function AdminDestinationPreview({
   override?: Partial<ModuleProcessingPolicy>;
 }) {
   const { t } = useTranslation("admin");
+  const [context] = useSearchParams();
   const [libraries, setLibraries] = useState<Library[]>([]),
     [libraryId, setLibraryId] = useState("");
-  const [filename, setFilename] = useState("Example.epub"),
-    [mountId, setMountId] = useState("");
+  const [filename, setFilename] = useState(
+      "Example." + (context.get("format") || "epub"),
+    ),
+    [mountId, setMountId] = useState(context.get("mount") || "");
   const [result, setResult] = useState<unknown>(null),
     [error, setError] = useState("");
   useEffect(() => {
@@ -35,6 +39,10 @@ export function AdminDestinationPreview({
       .then(({ data }) => setLibraries(data))
       .catch(() => setError(t("storagePreviewLibrariesFailed")));
   }, [t]);
+  useEffect(() => {
+    setResult(null);
+    setError("");
+  }, [moduleId, override, filename, libraryId, mountId]);
   async function preview() {
     try {
       const { data } = await api<{ data: unknown }>(

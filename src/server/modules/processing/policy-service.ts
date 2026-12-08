@@ -1,3 +1,5 @@
+import { MEDIA_FORMATS } from "../../../shared/media-formats.js";
+import { createHash } from "node:crypto";
 import { eq } from "drizzle-orm";
 import type { Database } from "../../db/client.js";
 import * as schema from "../../db/schema.js";
@@ -20,7 +22,7 @@ import {
   validateTemplateFields,
   type ProcessingTemplateMetadata,
 } from "../../../shared/processing-templates.js";
-import { ValidationError } from "../../../shared/errors.js";
+import { ValidationError, ConflictError } from "../../../shared/errors.js";
 import type { SystemSettingsService } from "../settings/system-service.js";
 import type { FileService } from "../files/service.js";
 import { archiveOriginalToTarGz } from "../ingest/original-retention.js";
@@ -90,26 +92,6 @@ export class ProcessingPolicyService {
     >;
   }
 
-  private async savePoliciesRecord(
-    policies: Record<ProcessingModuleId, ModuleProcessingPolicy>,
-  ): Promise<void> {
-    const existing = await this.db.query.systemSettings.findFirst({
-      where: eq(schema.systemSettings.key, PROCESSING_POLICIES_KEY),
-    });
-    const value = { policies };
-    if (existing) {
-      await this.db
-        .update(schema.systemSettings)
-        .set({ value, updatedAt: new Date() })
-        .where(eq(schema.systemSettings.key, PROCESSING_POLICIES_KEY));
-    } else {
-      await this.db.insert(schema.systemSettings).values({
-        key: PROCESSING_POLICIES_KEY,
-        value,
-      });
-    }
-  }
-
   async getPolicy(
     moduleId: ProcessingModuleId,
   ): Promise<ModuleProcessingPolicy> {
@@ -128,12 +110,35 @@ export class ProcessingPolicyService {
 
   async putProfiles(raw: unknown): Promise<IngestionProfilesDocument> {
     const input = ingestionProfilesDocumentSchema.parse(raw);
+    for (let i = 0; i < input.profiles.length; i++)
+      for (const other of input.profiles.slice(i + 1)) {
+        const p = input.profiles[i]!;
+        const intersects = (a: string[], b: string[]) =>
+          !a.length || !b.length || a.some((v) => b.includes(v));
+        if (
+          p.enabled &&
+          other.enabled &&
+          p.priority === other.priority &&
+          intersects(p.formats, other.formats) &&
+          intersects(p.modules, other.modules) &&
+          intersects(p.mountIds, other.mountIds)
+        )
+          throw new ValidationError(
+            "Equal-priority profiles have ambiguous routing",
+          );
+      }
     if (
       new Set(input.profiles.map((profile) => profile.id)).size !==
       input.profiles.length
     )
       throw new ValidationError("Profile IDs must be unique");
     for (const profile of input.profiles) {
+      if (
+        profile.formats.some(
+          (format) => !MEDIA_FORMATS.some((entry) => entry.id === format),
+        )
+      )
+        throw new ValidationError("Profile file type is not registered");
       await this.validateStorageReferences(profile.overrides);
       for (const mountId of profile.mountIds) {
         const mount = await this.db.query.storageLocations.findFirst({
@@ -158,6 +163,21 @@ export class ProcessingPolicyService {
         ? profile.modules
         : PROCESSING_MODULES.map((module) => module.id)) {
         this.validatePolicyPatch(moduleId, profile.overrides);
+        if (profile.overrides.operationSelections) {
+          try {
+            this.capabilities?.validateSelections(
+              profile.overrides.operationSelections,
+              moduleId,
+              profile.formats,
+            );
+          } catch (error) {
+            throw new ValidationError(
+              error instanceof Error
+                ? error.message
+                : "Invalid operation selection",
+            );
+          }
+        }
         if (profile.enrichment) {
           const available = new Set(
             getCanonicalFieldsForModule(
@@ -278,7 +298,14 @@ export class ProcessingPolicyService {
       mountId,
     );
     const policy = profile
-      ? normalizePolicy(moduleId, { ...base, ...profile.overrides })
+      ? normalizePolicy(moduleId, {
+          ...base,
+          ...profile.overrides,
+          operationSelections: {
+            ...base.operationSelections,
+            ...profile.overrides.operationSelections,
+          },
+        })
       : base;
     const constraints = await this.previewMountConstraints(mountId, policy);
     return {
@@ -307,7 +334,14 @@ export class ProcessingPolicyService {
       mountId,
     );
     const policy = profile
-      ? normalizePolicy(moduleId, { ...base, ...profile.overrides })
+      ? normalizePolicy(moduleId, {
+          ...base,
+          ...profile.overrides,
+          operationSelections: {
+            ...base.operationSelections,
+            ...profile.overrides.operationSelections,
+          },
+        })
       : base;
     if (profile) this.validatePolicyPatch(moduleId, profile.overrides);
     if (policy.conversion.enabled) {
@@ -524,23 +558,69 @@ export class ProcessingPolicyService {
   async updatePolicy(
     moduleId: ProcessingModuleId,
     patch: unknown,
+    expectedToken?: string,
   ): Promise<ModuleProcessingPolicy> {
     if (!isProcessingModuleId(moduleId)) {
       throw new ValidationError("Invalid processing module");
     }
     const parsed = patchProcessingPolicySchema.parse(patch);
+    if (parsed.operationSelections)
+      for (const [operation, selection] of Object.entries(
+        parsed.operationSelections,
+      )) {
+        const formats =
+          this.capabilities?.list().find((c) => c.id === selection.primary)
+            ?.formats ?? [];
+        try {
+          this.capabilities?.validateSelections(
+            { [operation]: selection },
+            moduleId,
+            formats,
+          );
+        } catch (error) {
+          throw new ValidationError(
+            error instanceof Error
+              ? error.message
+              : "Invalid operation selection",
+          );
+        }
+      }
     this.validatePolicyPatch(moduleId, parsed);
     await this.validateStorageReferences(parsed);
 
-    const record = await this.getPoliciesRecord();
-    const updated = normalizePolicy(moduleId, {
-      ...record[moduleId],
-      ...parsed,
-    });
-
-    const all = await this.getAllPolicies();
-    all[moduleId] = updated;
-    await this.savePoliciesRecord(all);
+    const client = await this.db.$client.connect();
+    let updated: ModuleProcessingPolicy;
+    try {
+      await client.query("BEGIN");
+      await client.query("SELECT pg_advisory_xact_lock(1178949965)");
+      const record =
+        (
+          await client.query(
+            "SELECT value FROM system_settings WHERE key=$1 FOR UPDATE",
+            [PROCESSING_POLICIES_KEY],
+          )
+        ).rows[0]?.value?.policies ?? {};
+      if (
+        expectedToken &&
+        expectedToken !==
+          processingPolicyToken(normalizePolicy(moduleId, record[moduleId]))
+      )
+        throw new ConflictError(
+          "Module defaults changed; reload before saving",
+        );
+      updated = normalizePolicy(moduleId, { ...record[moduleId], ...parsed });
+      record[moduleId] = updated;
+      await client.query(
+        "INSERT INTO system_settings(key,value) VALUES($1,$2) ON CONFLICT(key) DO UPDATE SET value=excluded.value,updated_at=now()",
+        [PROCESSING_POLICIES_KEY, { policies: record }],
+      );
+      await client.query("COMMIT");
+    } catch (error) {
+      await client.query("ROLLBACK");
+      throw error;
+    } finally {
+      client.release();
+    }
     await this.syncLibraryPolicy(moduleId, updated);
     return updated;
   }
@@ -726,3 +806,6 @@ export class ProcessingPolicyService {
     return [`original-archived:${archiveRelative}.tar.gz`];
   }
 }
+
+export const processingPolicyToken = (policy: ModuleProcessingPolicy) =>
+  createHash("sha256").update(JSON.stringify(policy)).digest("hex");

@@ -619,3 +619,7 @@ List queries support task, cursor and limit (1-100); history additionally suppor
 ## Shared maintenance APIs
 
 `GET/PUT /api/v1/task-platform/maintenance/policy` reads/saves revisioned policy; `GET .../backups` lists bounded creation/verification receipts; `GET .../reports/:id` and `.../reports/:id/export` return authorized bounded maintenance reports. Lists accept existing limit/cursor contracts (max 100); exports page explicitly. Public data excludes storage paths, credentials and raw errors. See [contracts and operations](MAINTENANCE-IMPLEMENTATION.md).
+
+## Wave A administration contracts
+
+Module changes use POST `/api/v1/admin/system/modules/preview` followed by PATCH `/api/v1/admin/system/modules` with the reviewed token; auto-save is superseded. Mount GET `/storage/locations/:id/detail`, GET `.../impact` and DELETE `.../:id` expose authorized impact-guarded registration removal. Mount edits accept `revision`. General and module-policy reads expose content tokens; updates accept `expectedToken`. GET/PUT `/admin/system/timezone` use the task-platform revision. PUT `/ingest/upload-limits` changes only the persisted browser file-count policy. [Full ownership and behavior](ADMINISTRATION-WAVE-A.md).

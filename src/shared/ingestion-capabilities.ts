@@ -44,6 +44,7 @@ export interface CapabilityDescriptor {
   cancellation: "cooperative" | "none";
   available: boolean;
   unavailableReason?: string;
+  configurationSchema?: Record<string, unknown>;
   configuration: Record<string, unknown>;
 }
 
