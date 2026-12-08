@@ -19,7 +19,7 @@ RUN apt-get update && apt-get install -y --no-install-recommends xz-utils \
 COPY scripts/install-archive-reader.mjs ./scripts/install-archive-reader.mjs
 RUN node scripts/install-archive-reader.mjs /opt/archive-reader
 
-FROM postgres:16-bookworm AS postgres-tools
+FROM postgres:19-bookworm AS postgres-tools
 RUN mkdir -p /opt/feylore-postgres/bin /opt/feylore-postgres/lib \
     && cp /usr/lib/postgresql/16/bin/pg_dump /usr/lib/postgresql/16/bin/pg_restore /opt/feylore-postgres/bin/ \
     && find /usr/lib -name libpq.so.5 -exec cp -L '{}' /opt/feylore-postgres/lib/libpq.so.5 \;
