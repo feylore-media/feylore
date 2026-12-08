@@ -812,6 +812,7 @@ export const ingestItems = pgTable(
     index("ingest_items_status_idx").on(t.status),
     index("ingest_items_terminal_idx").on(t.terminalState),
     index("ingest_items_created_idx").on(t.createdAt),
+    index("ingestion_recent_observation").on(t.createdAt.desc(), t.id.desc()),
   ],
 );
 
@@ -1180,6 +1181,11 @@ export const jobRuns = pgTable(
       .where(
         sql`${t.type}='ingest.process' AND ${t.status} IN ('queued','running')`,
       ),
+    index("job_children_page").on(
+      t.parentRunId,
+      t.createdAt.desc(),
+      t.id.desc(),
+    ),
   ],
 );
 
@@ -1252,6 +1258,7 @@ export const jobExecutionAttempts = pgTable(
   },
   (t) => [
     index("job_execution_history").on(t.runId, t.startedAt),
+    index("job_attempt_observation").on(t.startedAt.desc(), t.id.desc()),
     index("job_attempt_retention")
       .on(t.finishedAt)
       .where(sql`${t.outcome}='success'`),
@@ -5162,6 +5169,10 @@ export const ingestionStageAttempts = pgTable(
       .on(t.itemId, t.operationKey)
       .where(sql`${t.outcome}='running'`),
     index("ingestion_attempt_history").on(t.itemId, t.startedAt, t.id),
+    index("ingestion_stage_monitoring").on(t.startedAt.desc(), t.id.desc()),
+    index("ingestion_publication_stage_observation")
+      .on(t.finishedAt.desc(), t.id.desc())
+      .where(sql`${t.stage}='publication' AND ${t.outcome}='completed'`),
     check(
       "ingestion_stage_attempts_outcome_check",
       sql`${t.outcome} IN ('running','completed','skipped','blocked','needs-review','failed','cancelled')`,
@@ -5273,6 +5284,10 @@ export const ingestionPublicationIntents = pgTable(
     check(
       "ingestion_publication_intents_state_check",
       sql`${t.state} IN ('pending','committed','indexed')`,
+    ),
+    index("ingestion_publication_monitoring").on(
+      t.createdAt.desc(),
+      t.itemId.desc(),
     ),
   ],
 );
@@ -5512,4 +5527,30 @@ export const maintenanceAlertStates = pgTable(
     active: boolean("active").notNull().default(false),
   },
   (t) => [primaryKey({ columns: [t.task, t.scopeKey] })],
+);
+
+export const operationalLogs = pgTable(
+  "operational_logs",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    observedAt: timestamp("observed_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+    severity: text("severity").notNull(),
+    component: text("component").notNull(),
+    event: text("event").notNull(),
+    repetitions: integer("repetitions").notNull().default(1),
+    context: jsonb("context").notNull().default({}),
+  },
+  (t) => [
+    index("operational_logs_page").on(t.observedAt.desc(), t.id.desc()),
+    index("operational_logs_run").on(
+      sql`(${t.context}->>'runId')`,
+      t.observedAt.desc(),
+    ),
+    check(
+      "operational_logs_severity_check",
+      sql`${t.severity} IN ('info','warn','error')`,
+    ),
+  ],
 );

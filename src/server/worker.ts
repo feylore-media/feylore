@@ -10,6 +10,7 @@ import { startClubScheduleSweep } from "./modules/clubs/worker-sweep.js";
 import { startChallengeSweep } from "./modules/challenges/worker-sweep.js";
 import { applyStartupMigrations } from "./db/startup-migrations.js";
 import { createServer } from "node:http";
+import Fastify from "fastify";
 
 async function main() {
   const config = loadConfig();
@@ -17,6 +18,7 @@ async function main() {
   if (config.NODE_ENV === "production") await applyStartupMigrations(pool);
   const db = createDb(pool);
   const ctx = createContext(config, db);
+  ctx.jobs.execution.logs.setLogger(Fastify({ logger: true }).log);
   await ensureDefaultMetadataProviders(ctx.metadata, ctx.metadataRegistry);
 
   await ctx.jobs.start();
@@ -59,17 +61,31 @@ async function main() {
   const enrichment = setInterval(() => {
     void ctx.metadata
       .enrichment!.tick()
-      .catch(() => console.error("Metadata enrichment dispatch failed"));
+      .catch(
+        () =>
+          void ctx.jobs.execution.logs.record(
+            "error",
+            "metadata",
+            "enrichment.dispatch.failed",
+          ),
+      );
   }, 60_000);
   enrichment.unref();
   await ctx.metadata.enrichment!.tick();
 
-  const stopPodcastSweep = startPodcastFeedSweep(ctx.podcasts);
+  const stopPodcastSweep = startPodcastFeedSweep(
+    ctx.podcasts,
+    ctx.jobs.execution.logs,
+  );
   const stopClubScheduleSweep = startClubScheduleSweep(
     ctx.clubSchedules,
     ctx.clubSelection,
+    ctx.jobs.execution.logs,
   );
-  const stopChallengeSweep = startChallengeSweep(ctx.challenges);
+  const stopChallengeSweep = startChallengeSweep(
+    ctx.challenges,
+    ctx.jobs.execution.logs,
+  );
 
   const health = createServer(async (request, response) => {
     if (request.url !== "/health/ready") {
@@ -88,7 +104,9 @@ async function main() {
     health.listen(3001, "127.0.0.1", resolve);
   });
 
-  console.log("Feylore worker started");
+  await ctx.jobs.execution.logs.record("info", "worker", "worker.started", {
+    workerId: ctx.jobs.execution.workerIdentity,
+  });
 
   const shutdown = async () => {
     clearInterval(enrichment);
@@ -107,7 +125,9 @@ async function main() {
   process.on("SIGTERM", shutdown);
 }
 
-main().catch((err) => {
-  console.error(err);
+main().catch(() => {
+  console.error(
+    JSON.stringify({ component: "worker", event: "worker.startup.failed" }),
+  );
   process.exit(1);
 });

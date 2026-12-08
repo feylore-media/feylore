@@ -1,4 +1,6 @@
 import { registerMaintenanceRoutes } from "./maintenance-routes.js";
+import { observeOperations } from "../modules/jobs/monitoring.js";
+import { operationalRetentionSchema } from "../../shared/operations-monitoring.js";
 import { z } from "zod";
 import type { FastifyInstance } from "fastify";
 import type { AppContext } from "../context.js";
@@ -22,6 +24,72 @@ export function registerTaskPlatformRoutes(
 ) {
   registerMaintenanceRoutes(app, ctx);
   const operations = new TaskOperations(ctx.db, ctx.jobs);
+  const logs = ctx.jobs.execution.logs;
+  let observation: ReturnType<typeof observeOperations> | undefined,
+    observedAt = 0;
+  app.get("/api/v1/task-platform/observations", async (request, reply) => {
+    read(request);
+    reply.header("Cache-Control", "private, no-store");
+    if (!observation || Date.now() - observedAt >= 30000) {
+      observedAt = Date.now();
+      observation = observeOperations(
+        ctx.db.$client,
+        ctx.jobs.execution.registry.list().map((d) => d.queue),
+      );
+    }
+    return { data: await observation };
+  });
+  app.get("/api/v1/task-platform/operational-logs", async (request) => {
+    read(request);
+    return logs.page(request.query);
+  });
+  app.get(
+    "/api/v1/task-platform/operational-logs/export",
+    async (request, reply) => {
+      read(request);
+      const page = await logs.page(request.query);
+      if (page.nextCursor) reply.header("X-Next-Cursor", page.nextCursor);
+      return reply
+        .header("Cache-Control", "private, no-store")
+        .header(
+          "Content-Disposition",
+          'attachment; filename="operational-diagnostics.json"',
+        )
+        .send(page);
+    },
+  );
+  app.get(
+    "/api/v1/task-platform/operational-logs/retention",
+    async (request) => {
+      read(request);
+      return { data: await logs.policy() };
+    },
+  );
+  app.put(
+    "/api/v1/task-platform/operational-logs/retention",
+    async (request) => {
+      const user = write(request),
+        input = operationalRetentionSchema.parse(request.body);
+      const client = await ctx.db.$client.connect();
+      try {
+        await client.query("BEGIN");
+        await client.query("SELECT pg_advisory_xact_lock(1178949975)");
+        await client.query(
+          "INSERT INTO system_settings(key,value) VALUES('operations.logs.retention.v1',$1) ON CONFLICT(key) DO UPDATE SET value=excluded.value,updated_at=now()",
+          [input],
+        );
+        await logs.retain(client, input);
+        await client.query("COMMIT");
+      } catch (error) {
+        await client.query("ROLLBACK");
+        throw error;
+      } finally {
+        client.release();
+      }
+      await audit(user.id, "operations.retention.updated");
+      return { data: input };
+    },
+  );
   const param = z.object({ id: z.uuid() });
   function read(request: Parameters<typeof requireAuth>[0]) {
     const user = requireAuth(request);

@@ -9,6 +9,7 @@ import {
   type ResourcePolicy,
 } from "@shared/resource-policy";
 import { AdminPage } from "./AdminPage";
+import { AdminOperationsObservation } from "./AdminOperationsObservation";
 import styles from "./admin-configuration.module.css";
 
 const labels: Record<keyof ResourcePolicy["classes"], string> = {
@@ -25,6 +26,7 @@ export function AdminResourcesPage() {
   const { t } = useTranslation("admin");
   const [processorText, setProcessorText] = useState("{}");
   const canRead = usePermission(PERMISSIONS.SYSTEM_SETTINGS_READ);
+  const canObserve = usePermission(PERMISSIONS.JOBS_READ);
   const canWrite = usePermission(PERMISSIONS.SYSTEM_SETTINGS_WRITE);
   const [saved, setSaved] = useState<ResourcePolicy | null>(null);
   const [draft, setDraft] = useState<ResourcePolicy | null>(null);
@@ -78,6 +80,7 @@ export function AdminResourcesPage() {
       description="Instance admission limits for background work. Conversion also respects the deployment temporary storage ceiling."
     >
       <div className={styles.stack}>
+        {canObserve && <AdminOperationsObservation />}
         <p className={styles.hint}>
           These limits are safety ceilings. Ingestion profiles and stage
           settings inherit them.

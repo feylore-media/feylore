@@ -26,7 +26,10 @@ import {
   INGESTION_STAGES,
   type IngestionStage,
 } from "../../../shared/ingestion-capabilities.js";
-import type { CapabilityRegistry } from "./capability-registry.js";
+import {
+  CapabilityDisabledError,
+  type CapabilityRegistry,
+} from "./capability-registry.js";
 import type { MetadataService } from "../metadata/service.js";
 import { CANONICAL_FIELD_IDS } from "../../../shared/metadata-fields.js";
 import { metadataMatchingRulesSchema } from "../../../shared/metadata-settings.js";
@@ -739,6 +742,7 @@ export class IngestPipelineService {
       : {};
     let chain = fingerprint;
     for (const stage of INGESTION_STAGES) {
+      await this.capabilities.refreshAvailability();
       if (
         targeted &&
         !["organization", "storage", "publication"].includes(stage)
@@ -958,9 +962,10 @@ export class IngestPipelineService {
         values[stage] = result;
         chain = checkpointKey({ inputHash, result });
       } catch (error) {
-        const review = error instanceof IdentityReviewError;
+        const disabled = error instanceof CapabilityDisabledError;
+        const review = error instanceof IdentityReviewError || disabled;
         const unavailable =
-          error instanceof PublicationCapabilityUnavailableError;
+          error instanceof PublicationCapabilityUnavailableError || disabled;
         await state.checkpoint(
           attempt,
           unavailable ? "blocked" : review ? "needs-review" : "failed",
@@ -972,13 +977,15 @@ export class IngestPipelineService {
                   : {}),
               }
             : {},
-          unavailable
-            ? "capability_unavailable"
-            : review
-              ? error instanceof ClassificationReviewError
-                ? error.reason
-                : "identity_ambiguous"
-              : "stage_failed",
+          disabled
+            ? "capability_disabled"
+            : unavailable
+              ? "capability_unavailable"
+              : review
+                ? error instanceof ClassificationReviewError
+                  ? error.reason
+                  : "identity_ambiguous"
+                : "stage_failed",
         );
         if (review || error instanceof ArchiveSafetyError) {
           if (
@@ -995,11 +1002,13 @@ export class IngestPipelineService {
             );
           await this.items.update(id, {
             terminalState: review ? "needs_attention" : "unsupported",
-            error: review
-              ? error instanceof ClassificationReviewError
-                ? "Classification requires review"
-                : "Identity requires review"
-              : "Unsafe or unsupported archive",
+            error: disabled
+              ? "Selected capability disabled; re-enable and retry"
+              : review
+                ? error instanceof ClassificationReviewError
+                  ? "Classification requires review"
+                  : "Identity requires review"
+                : "Unsafe or unsupported archive",
           });
           await new IngestArchiveService(this.db, this.config).cleanup(id);
           await this.db.$client.query(

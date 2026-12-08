@@ -156,7 +156,18 @@ export const ADMIN_NAV_GROUPS: AdminNavGroup[] = [
     id: "operations",
     labelKey: "navGroups.operations",
     items: [
-      item("jobs", "/admin/jobs", "jobs", PERMISSIONS.JOBS_READ),
+      {
+        ...item("jobs", "/admin/jobs", "jobs", PERMISSIONS.JOBS_READ),
+        searchKeywords: [
+          "scan",
+          "task",
+          "queue",
+          "worker",
+          "blocked",
+          "retry",
+          "monitoring",
+        ],
+      },
       item(
         "schedules",
         "/admin/operations/schedules",

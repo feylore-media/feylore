@@ -257,3 +257,7 @@ Technical verification remains required for existing registry and theme architec
 ## Registered administration selections
 
 Wave A adds schema-backed selection and supported hook ordering for existing registered extraction and conversion operations. CapabilityRegistry enforces availability, positions, dependencies, configuration and adjacent input/output contracts. [Evidence](ADMINISTRATION-WAVE-A.md). No external code installation or plugin-discovery system is introduced.
+
+## Wave C bundled discovery and lifecycle
+
+[Wave C evidence and limits](ADMINISTRATION-WAVE-C.md) supersede the earlier discovery-placeholder statement for an informational bundled catalog. `PluginAdministration` projects the runtime registry, authoritative provider configuration and task references; themes use the existing theme registry. Inventory is not a separate hardcoded capability list. Impact previews and revision checks guard supported disablement; live selection/admission and safe execution boundaries reject disabled implementations, preserve media/provenance and expose owning-domain recovery. Required conformance/integrity/publication gates remain nonreplaceable. Optional Storyteller absence and its distribution licensing gate remain explicit. Remote marketplaces, runtime executable installation, dynamic code loading, model downloads and third-party theme installation are not implemented.

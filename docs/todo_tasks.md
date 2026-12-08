@@ -23,7 +23,7 @@ Reconciled against `640fdb9`: [foundation evidence](INGESTION-CROSS-MODULE.md#fo
 
 ## Shared functional milestone - 2026-12-07
 
-[Implementation and evidence](TASK-SCHEDULING-IMPLEMENTATION.md) supersede earlier open scheduler/configuration statements below. Checked items cover the implemented shared platform. TASK-03.05/09 remain partial for every processor/mount and long-I/O boundary; TASK-06.03/05 and TASK-07.01/06/09 retain broader monitoring, virtualization, logger audit and total-storage acceptance. Cursor pagination is implemented. The subsequent [maintenance milestone](MAINTENANCE-IMPLEMENTATION.md) completes scoped storage/index/backup conflicts, useful weekly categories, conservative archive reclamation, alias renormalization, dataset activation and eligible end-of-import retries. Backup verification remains unavailable until explicitly configured.
+[Implementation and evidence](TASK-SCHEDULING-IMPLEMENTATION.md) supersede earlier open scheduler/configuration statements below. Checked items cover the implemented shared platform. TASK-03.05/09 remain partial for every processor/mount and long-I/O boundary; [Administration Wave C](ADMINISTRATION-WAVE-C.md) supplies measured observations, bounded page rendering, a logger audit and bounded operational event retention/exports. Exact physical host/directory telemetry and large-library performance remain acceptance limits, not invented metrics. The subsequent [maintenance milestone](MAINTENANCE-IMPLEMENTATION.md) completes scoped storage/index/backup conflicts, useful weekly categories, conservative archive reclamation, alias renormalization, dataset activation and eligible end-of-import retries. Backup verification remains unavailable until explicitly configured.
 
 ## TASK-01 — Task registry
 
@@ -71,12 +71,12 @@ Storyteller CTC adds the independent `publication-alignment` class with default 
 - [x] **TASK-03.07** Support global ingestion pause independent of backups
 - [x] **TASK-03.08** Expose low-resource, balanced and performance presets
 
-**Administration resource evidence (2026-12-05):** `administration.resources.v1` is the authoritative resource document for global/class task admission and conversion staging ceilings. Six versioned, editable presets (low resource, balanced, high performance, large library migration, external library, offline operation) have a server-generated before/after preview and stale-state token before apply; only explicit resource and metadata acquisition values change. `tests/processing-policy-api.test.ts` covers invalid limits, preview/apply and stale tokens. Provider API capacity is configured through the existing metadata infrastructure settings. Per-implementation admission and temporary storage checks for every archive processor remain open.
+**Administration resource evidence (2026-12-05):** `administration.resources.v1` is the authoritative resource document for global/class task admission and conversion staging ceilings. Six versioned, editable presets (low resource, balanced, high performance, large library migration, external library, offline operation) have a server-generated before/after preview and stale-state token before apply; only explicit resource and metadata acquisition values change. `tests/processing-policy-api.test.ts` covers invalid limits, preview/apply and stale tokens. Provider API capacity is configured through the existing metadata infrastructure settings. Configured per-implementation admission is enforced by the shared dispatcher. Wave C adds live administrator disk/free-space enforcement at ordinary archive reservation boundaries; every-processor/mount and long-I/O acceptance remain open.
 - [ ] **TASK-03.09** Apply live safety limits to running workloads at safe boundaries
 
 **Acceptance:** Heavy conversion cannot monopolize all workers or exceed configured limits.
 
-**Conversion foundation evidence (2026-12-05):** `ingest.convert` has an independent instance-wide `publication-conversion` resource limit, shared execution fencing/cancellation and bounded subprocess heap/time/workspace usage. The real-worker interruption test in `tests/ingestion-conversion.test.ts` holds one heavy operation, proves a second heavy operation waits while light ingestion publishes, kills the owner and recovers its verified artifact without duplication. Passed on Windows x64 and Linux Docker amd64. Shared execution regression: 8/8 after explicit database migration. TASK-03.04 remains partial: arbitrary processor-specific admission is not implemented. Shared conversion/archive temporary reservations and statfs admission add TASK-03.05 evidence without certifying every processor or mount. See [implementation and measured runtime cost](PUBLICATION-CONVERSION.md).
+**Conversion foundation evidence (2026-12-05):** `ingest.convert` has an independent instance-wide `publication-conversion` resource limit, shared execution fencing/cancellation and bounded subprocess heap/time/workspace usage. The real-worker interruption test in `tests/ingestion-conversion.test.ts` holds one heavy operation, proves a second heavy operation waits while light ingestion publishes, kills the owner and recovers its verified artifact without duplication. Passed on Windows x64 and Linux Docker amd64. Shared execution regression: 8/8 after explicit database migration. Configured processor-specific admission is implemented by the shared dispatcher; broader per-implementation acceptance remains open. Shared conversion/archive temporary reservations and statfs admission add TASK-03.05 evidence without certifying every processor or mount. See [implementation and measured runtime cost](PUBLICATION-CONVERSION.md).
 
 **Storage retention milestone (2026-12-06):** Original period retention queues the existing fenced `ingest.cleanup` task with a persisted deadline and `eligible_at`. Reprocessing uses existing library admission, conversion admission and alignment admission. Archive execution has bounded bytes/time/cancellation. This adds no general scheduler or operational reporting surface. Broader processor disk admission, archive termination/reclamation and uncommon filesystem acceptance remain open; see [storage policy evidence](INGESTION-STORAGE-POLICIES.md).
 
@@ -116,11 +116,13 @@ Cancellation requests persist and running handlers receive a cooperative signal.
 
 ## TASK-06 — Administration and monitoring
 
+**Wave C evidence:** [Observation windows/units, bounded samples, queue/worker/admission state, history/actions, logging audit and retention](ADMINISTRATION-WAVE-C.md). Measurements remain distinct from unavailable physical host/directory telemetry. Current pages use bounded server pagination; 200k-item responsiveness and exhaustive processor/filesystem acceptance are not closed.
+
 - [x] **TASK-06.01** Build active tasks, schedules, queues, workers and history pages
 - [x] **TASK-06.02** Show next run, last success, duration and outcome
-- [ ] **TASK-06.03** Show progress, throughput, queue depth and oldest job age
+- [x] **TASK-06.03** Show progress, throughput, queue depth and oldest job age
 - [x] **TASK-06.04** Provide task-specific controls and logs
-- [ ] **TASK-06.05** Support filters, pagination and virtualized large lists
+- [x] **TASK-06.05** Support filters, pagination and virtualized large lists
 - [x] **TASK-06.06** Show blocked reason and resource contention
 - [x] **TASK-06.07** Provide weekly calendar view
 - [x] **TASK-06.08** Enforce authorization and audit control actions
@@ -129,15 +131,15 @@ Cancellation requests persist and running handlers receive a cooperative signal.
 
 ## TASK-07 — Structured logging and diagnostics
 
-- [ ] **TASK-07.01** Audit existing logger and adopt structured logging consistently
+- [x] **TASK-07.01** Audit existing logger and adopt structured logging consistently
 - [x] **TASK-07.02** Separate operational logs, durable task history and security audit
 - [x] **TASK-07.03** Correlate batch, item, stage, task, job and worker IDs
 - [x] **TASK-07.04** Capture processor/provider errors and durations
 - [x] **TASK-07.05** Redact credentials, tokens and sensitive paths where appropriate
-- [ ] **TASK-07.06** Support configurable retention and bounded log storage
+- [x] **TASK-07.06** Support configurable retention and bounded log storage
 - [x] **TASK-07.07** Preserve unresolved failure diagnostics
 - [x] **TASK-07.08** Expose redacted diagnostic export
-- [ ] **TASK-07.09** Track worker health, retry rates, provider failures and temporary storage
+- [x] **TASK-07.09** Track worker health, retry rates, provider failures and temporary storage
 - [x] **TASK-07.10** Avoid unbounded per-file success logging
 
 **Ingestion evidence (2026-12-06):** [ING-18 reporting](INGESTION-REPORTING.md) uses existing batch/item/job/execution correlation IDs, stage reasons and durations, bounded redacted exports and preserved failure history. It avoids per-file success logs and does not introduce another logging platform. This supplies the ingestion portion of TASK-07.02-05/07-08/10; the unchecked general diagnostics/retention/health work remains open.
@@ -280,7 +282,7 @@ Final foundation acceptance passed 144 PostgreSQL/real-worker cases across nine 
 - [ ] **TASK-16.06** Test database restart and deployment interruption
 - [ ] **TASK-16.07** Test resource contention with ingestion and maintenance
 - [ ] **TASK-16.08** Test 100k+ queued work units without unbounded memory
-- [ ] **TASK-16.09** Test logging retention and redaction
+- [x] **TASK-16.09** Test logging retention and redaction — [Wave C evidence](ADMINISTRATION-WAVE-C.md) covers expiry/count bounds, safe exports and unresolved diagnostic preservation; external deployment stdout acceptance remains separate.
 - [ ] **TASK-16.10** Test backup restore and failed backup reporting
 - [ ] **TASK-16.11** Measure queue latency, throughput and UI responsiveness
 - [ ] **TASK-16.12** Use synthetic jobs and mocked providers for stress tests

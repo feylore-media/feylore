@@ -33,7 +33,28 @@ export async function buildApp() {
   await bootstrapIngestStorage(db, config, ctx.files, ctx.libraries);
   await ctx.files.loadStorageLocations();
 
-  const app = Fastify({ logger: config.NODE_ENV !== "test" });
+  const app = Fastify({
+    logger:
+      config.NODE_ENV === "test"
+        ? false
+        : {
+            redact: [
+              "req.headers.authorization",
+              "req.headers.cookie",
+              "res.headers.set-cookie",
+              "password",
+              "token",
+              "apiKey",
+            ],
+            serializers: {
+              req: (request) => ({
+                method: request.method,
+                url: request.url?.split("?")[0],
+              }),
+            },
+          },
+  });
+  ctx.jobs.execution.logs.setLogger(app.log);
 
   await app.register(helmet, {
     contentSecurityPolicy: config.NODE_ENV === "production",

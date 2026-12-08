@@ -1,4 +1,5 @@
 import { registerAdministrationRoutes } from "./administration-routes.js";
+import { registerPluginAdministrationRoutes } from "./plugin-administration-routes.js";
 import { redactMetadataDiagnostic } from "../modules/metadata/diagnostics.js";
 import { reconciliationPreviewSchema } from "../../shared/metadata-settings.js";
 import { opfToPayload } from "../modules/metadata/merge.js";
@@ -4277,6 +4278,7 @@ export async function registerRoutes(app: FastifyInstance, ctx: AppContext) {
   await registerIngestRoutes(app, ctx);
   await registerProcessingRoutes(app, ctx);
   registerTaskPlatformRoutes(app, ctx);
+  registerPluginAdministrationRoutes(app, ctx);
   await registerFormattingRoutes(app, ctx);
   await registerTvRoutes(app, ctx);
   await registerClubsRoutes(app, ctx);

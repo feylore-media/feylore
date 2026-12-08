@@ -1,4 +1,5 @@
 import type { ChallengeService } from "./service.js";
+import type { OperationalLogs } from "../jobs/operational-logs.js";
 
 const CHALLENGE_SWEEP_INTERVAL_MS = 60 * 60 * 1000;
 
@@ -10,10 +11,11 @@ const CHALLENGE_SWEEP_INTERVAL_MS = 60 * 60 * 1000;
  */
 export function startChallengeSweep(
   challenges: ChallengeService,
+  logs?: OperationalLogs,
 ): () => void {
   const run = () => {
-    void challenges.runLifecycleSweep().catch((err) => {
-      console.error("Challenge lifecycle sweep failed:", err);
+    void challenges.runLifecycleSweep().catch(() => {
+      void logs?.record("error", "challenges", "lifecycle.sweep.failed");
     });
   };
   run();

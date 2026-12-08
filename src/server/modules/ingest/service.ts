@@ -1331,10 +1331,13 @@ export class IngestService {
         }));
     await reconcile();
     this.reconciliationTimer = setInterval(() => {
-      void reconcile().catch(() =>
-        console.error(
-          JSON.stringify({ event: "ingest.dispatch.reconcile_failed" }),
-        ),
+      void reconcile().catch(
+        () =>
+          void this.jobs.execution.logs.record(
+            "error",
+            "ingestion",
+            "ingest.dispatch.reconcile-failed",
+          ),
       );
     }, 5000);
     this.watcher = new IngestWatcher(
@@ -1342,6 +1345,7 @@ export class IngestService {
       this.db,
       this.files,
       this.config.INGEST_RECONCILE_MS,
+      this.jobs.execution.logs,
     );
     await this.watcher.start();
   }

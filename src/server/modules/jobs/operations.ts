@@ -110,7 +110,7 @@ export class TaskOperations {
   }
   async definitions(): Promise<TaskDefinitionPublic[]> {
     const rows = await this.db.$client.query(
-        `SELECT j.type,max(a.started_at) last_run FROM job_execution_attempts a JOIN job_runs j ON j.id=a.run_id GROUP BY j.type`,
+        `SELECT j.type,max(a.started_at) last_run FROM (SELECT run_id,started_at FROM job_execution_attempts ORDER BY started_at DESC,id DESC LIMIT 5001) a JOIN job_runs j ON j.id=a.run_id GROUP BY j.type`,
       ),
       next = await this.db.$client.query(
         "SELECT task,min(next_run) next_run FROM task_schedules WHERE enabled GROUP BY task",
@@ -154,11 +154,30 @@ export class TaskOperations {
   async schedules(raw: unknown = {}) {
     const q = taskPageSchema.parse(raw);
     const rows = await this.db.$client.query(
-      `SELECT * FROM task_schedules WHERE ($1::uuid IS NULL OR id>$1) AND ($2::text IS NULL OR task=$2) ORDER BY id LIMIT $3`,
+      `SELECT s.*,previous.status previous_outcome,previous.run_id previous_run_id,previous.duration previous_duration FROM task_schedules s LEFT JOIN LATERAL(SELECT j.status,o.run_id,extract(epoch FROM j.completed_at-j.created_at)*1000 duration FROM task_schedule_occurrences o JOIN job_runs j ON j.id=o.run_id WHERE o.schedule_id=s.id ORDER BY o.scheduled_at DESC LIMIT 1) previous ON true WHERE ($1::uuid IS NULL OR s.id>$1) AND ($2::text IS NULL OR s.task=$2) ORDER BY s.id LIMIT $3`,
       [q.cursor ?? null, q.task ?? null, q.limit + 1],
     );
     return {
-      data: rows.rows.slice(0, q.limit).map(schedulePublic),
+      data: await Promise.all(
+        rows.rows.slice(0, q.limit).map(async (r) => {
+          const reason = await this.jobs.execution.eligibility(
+            r.task,
+            r.payload,
+          );
+          return {
+            ...schedulePublic(r),
+            available: !reason,
+            availabilityReason: reason,
+            overlap:
+              this.jobs.execution.registry.find(r.task)?.overlapScope ??
+              "input",
+            previousOutcome: r.previous_outcome ?? null,
+            previousRunId: r.previous_run_id ?? null,
+            previousDurationMs:
+              r.previous_duration === null ? null : Number(r.previous_duration),
+          };
+        }),
+      ),
       nextCursor: rows.rows.length > q.limit ? rows.rows[q.limit - 1].id : null,
     };
   }
@@ -255,7 +274,7 @@ export class TaskOperations {
   ): Promise<{ data: TaskRunPublic[]; nextCursor: string | null }> {
     const q = taskPageSchema.parse(raw);
     const rows = await this.db.$client.query(
-      `SELECT j.*,(SELECT batch_id FROM ingest_items i WHERE i.id=j.correlation_id) ingestion_batch_id,coalesce((SELECT count(*)::int FROM job_runs child WHERE child.parent_run_id=j.id),0) children FROM job_runs j WHERE ($1::uuid IS NULL OR (created_at,id)<(SELECT created_at,id FROM job_runs WHERE id=$1)) AND ($2::text IS NULL OR type=$2) AND ($3::text IS NULL OR status::text=$3) AND ($4::bool=false OR status='failed') AND ($6::uuid IS NULL OR id=$6) ORDER BY created_at DESC,id DESC LIMIT $5`,
+      `SELECT j.*,(SELECT batch_id FROM ingest_items i WHERE i.id=j.correlation_id) ingestion_batch_id,coalesce((SELECT count(*)::int FROM job_runs child WHERE child.parent_run_id=j.id),0) children FROM job_runs j WHERE ($1::uuid IS NULL OR (created_at,id)<(SELECT created_at,id FROM job_runs WHERE id=$1)) AND ($2::text IS NULL OR type=$2) AND ($3::text IS NULL OR status::text=$3) AND ($4::bool=false OR status='failed') AND ($6::uuid IS NULL OR id=$6) AND ($7::uuid IS NULL OR parent_run_id=$7) ORDER BY created_at DESC,id DESC LIMIT $5`,
       [
         q.cursor ?? null,
         q.task ?? null,
@@ -263,11 +282,20 @@ export class TaskOperations {
         q.failures === "true",
         q.limit + 1,
         q.run ?? null,
+        q.parent ?? null,
       ],
     );
     return {
       data: rows.rows.slice(0, q.limit).map((r) => ({
+        retryEligible:
+          ["failed", "cancelled"].includes(r.status) &&
+          !r.type.startsWith("ingest.") &&
+          !r.type.startsWith("metadata.enrichment.") &&
+          !!this.jobs.execution.registry.find(r.type)?.manualPermission,
         id: r.id,
+        bossJobId: r.boss_job_id,
+        eligibleAt: r.eligible_at.toISOString(),
+        attemptCount: r.attempt_count,
         ingestionBatchId: r.ingestion_batch_id ?? null,
         type: r.type,
         status: r.status,

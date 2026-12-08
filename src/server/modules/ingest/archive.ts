@@ -1,4 +1,9 @@
 import fs from "node:fs/promises";
+import {
+  DEFAULT_RESOURCE_POLICY,
+  RESOURCE_POLICY_KEY,
+  resourcePolicySchema,
+} from "../../../shared/resource-policy.js";
 import { createReadStream } from "node:fs";
 import { createInflateRaw, crc32 } from "node:zlib";
 import { createHash, randomUUID } from "node:crypto";
@@ -621,8 +626,28 @@ export class IngestArchiveService {
           )
         ).rows[0].bytes,
       );
-      if (used + total > this.config.INGEST_TEMP_MAX_BYTES)
+      const resources = resourcePolicySchema.parse(
+        (
+          await reservation.query(
+            "SELECT value FROM system_settings WHERE key=$1",
+            [RESOURCE_POLICY_KEY],
+          )
+        ).rows[0]?.value ?? DEFAULT_RESOURCE_POLICY,
+      );
+      if (
+        used + total >
+        Math.min(
+          this.config.INGEST_TEMP_MAX_BYTES,
+          resources.temporaryStorage.maxBytes,
+        )
+      )
         unsafe("Temporary storage quota exceeded");
+      const disk = await fs.statfs(await staging.resolve(""));
+      if (
+        disk.bavail * disk.bsize <
+        total + resources.temporaryStorage.minimumFreeBytes
+      )
+        unsafe("Temporary free space threshold exceeded");
       await reservation.query(
         "INSERT INTO ingestion_artifacts(id,item_id,artifact_key,owner,lifecycle,storage_id,relative_path,size,evidence) VALUES($1,$2,$3,'temporary','prepared',$4,$5,$6,'{}')",
         [

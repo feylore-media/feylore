@@ -5,6 +5,7 @@ import type { Database } from "../../db/client.js";
 import * as schema from "../../db/schema.js";
 import type { FileService } from "../files/service.js";
 import type { IngestService } from "./service.js";
+import type { OperationalLogs } from "../jobs/operational-logs.js";
 import { isPathContainedInRoot } from "../../security/paths.js";
 type ChokidarModule = typeof import("chokidar");
 
@@ -26,6 +27,7 @@ export class IngestWatcher {
     private readonly db: Database,
     private readonly files: FileService,
     private readonly reconcileMs = 60000,
+    private readonly logs?: OperationalLogs,
   ) {}
   async start() {
     this.stopped = false;
@@ -56,8 +58,10 @@ export class IngestWatcher {
     this.watcher
       .on("add", handle)
       .on("change", handle)
-      .on("error", () =>
-        console.error(JSON.stringify({ event: "ingest.watch.failed" })),
+      .on(
+        "error",
+        () =>
+          void this.logs?.record("error", "ingestion", "ingest.watch.failed"),
       );
     this.timer = setInterval(() => {
       if (!this.reconciliation) void this.reconcileNow();
@@ -73,7 +77,7 @@ export class IngestWatcher {
         try {
           await this.discover(full);
         } catch {
-          console.error(JSON.stringify({ event: "ingest.intake.rejected" }));
+          void this.logs?.record("warn", "ingestion", "ingest.intake.rejected");
         }
       }
     })().finally(() => {
@@ -169,8 +173,10 @@ export class IngestWatcher {
                 const result = await this.discover(await adapter.resolve(rel));
                 if (result?.created) counts.submitted++;
               } catch {
-                console.error(
-                  JSON.stringify({ event: "ingest.intake.rejected" }),
+                void this.logs?.record(
+                  "warn",
+                  "ingestion",
+                  "ingest.intake.rejected",
                 );
               }
           }
@@ -187,19 +193,21 @@ export class IngestWatcher {
             counts.missing += result.missing.length;
             counts.changed += result.changed.length;
             if (result.missing.length || result.changed.length)
-              console.info(
-                JSON.stringify({
-                  event: "storage.external.reconciled",
-                  storageId: root.storageLocationId,
-                  missing: result.missing.length,
-                  changed: result.changed.length,
-                }),
+              void this.logs?.record(
+                "info",
+                "storage",
+                "storage.external.reconciled",
+                { count: result.missing.length + result.changed.length },
               );
             cursor = result.nextCursor ?? undefined;
           } while (cursor);
         } catch {
           counts.unavailable.push(root.storageLocationId);
-          console.error(JSON.stringify({ event: "ingest.reconcile.failed" }));
+          void this.logs?.record(
+            "error",
+            "ingestion",
+            "ingest.reconcile.failed",
+          );
         }
       }
       return counts;

@@ -35,7 +35,9 @@ export function useJobsTasks(failuresOnly: boolean, cursor?: string) {
       isJobActive(task.latest.status),
     );
     if (!hasActive) return;
-    const id = setInterval(() => void load(), 4000);
+    const id = setInterval(() => {
+      if (!document.hidden) void load();
+    }, 30000);
     return () => clearInterval(id);
   }, [load, response?.data]);
 

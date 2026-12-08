@@ -54,6 +54,7 @@ export const taskScheduleSchema = z
 export type TaskScheduleInput = z.infer<typeof taskScheduleSchema>;
 export const taskPageSchema = z.object({
   run: z.uuid().optional(),
+  parent: z.uuid().optional(),
   cursor: z.uuid().optional(),
   limit: z.coerce.number().int().min(1).max(100).default(50),
   task: z.string().max(100).optional(),
@@ -87,12 +88,22 @@ export interface TaskDefinitionPublic {
   nextRun: string | null;
 }
 export interface TaskSchedulePublic extends TaskScheduleInput {
+  available?: boolean;
+  availabilityReason?: string | null;
+  overlap?: string;
+  previousOutcome?: string | null;
+  previousDurationMs?: number | null;
+  previousRunId?: string | null;
   id: string;
   nextRun: string;
   lastRun: string | null;
   reason: string | null;
 }
 export interface TaskRunPublic {
+  retryEligible: boolean;
+  bossJobId: string | null;
+  eligibleAt: string;
+  attemptCount: number;
   definition: Record<string, unknown>;
   ingestionBatchId: string | null;
   id: string;

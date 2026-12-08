@@ -15,13 +15,19 @@ async function main() {
   }
   const { app } = await buildApp();
   await app.listen({ port: config.PORT, host: config.HOST });
-  console.log(`Feylore API listening on ${config.HOST}:${config.PORT}`);
+  app.log.info(
+    { component: "server", event: "server.started" },
+    "server.started",
+  );
   const shutdown = async () => {
     try {
       await app.close();
       process.exitCode = 0;
-    } catch (error) {
-      console.error(error);
+    } catch {
+      app.log.error(
+        { component: "server", event: "server.shutdown.failed" },
+        "server.shutdown.failed",
+      );
       process.exitCode = 1;
     }
   };
@@ -29,7 +35,9 @@ async function main() {
   process.once("SIGINT", shutdown);
 }
 
-main().catch((err) => {
-  console.error(err);
+main().catch(() => {
+  console.error(
+    JSON.stringify({ component: "server", event: "server.startup.failed" }),
+  );
   process.exit(1);
 });

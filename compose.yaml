@@ -2,6 +2,11 @@ services:
   feylore:
     image: ${FEYLORE_IMAGE:-ghcr.io/feylore-media/feylore:0.1.2}
     restart: unless-stopped
+    logging:
+      driver: json-file
+      options:
+        max-size: "${FEYLORE_LOG_MAX_SIZE:-10m}"
+        max-file: "${FEYLORE_LOG_MAX_FILES:-3}"
     environment:
       DATABASE_URL: ${DATABASE_URL:-}
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD}

@@ -23,6 +23,7 @@ export function SettingsLayout() {
   const { t } = useTranslation(["settings", "common"]);
   const links = [
     ["account", "/settings/account"],
+    ["connections", "/settings/connections"],
     ["profile", "/settings/profile"],
     ["appearance", "/settings/appearance"],
     ["language", "/settings/language"],

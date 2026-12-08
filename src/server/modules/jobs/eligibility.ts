@@ -14,6 +14,28 @@ export async function taskEligibility(
   const def = registry.find(key);
   if (!def || def.available === false)
     return def?.unavailableReason ?? "task_unavailable";
+  const disabled: string[] =
+    (
+      await pool.query(
+        "SELECT value FROM system_settings WHERE key='plugins.disabled-capabilities.v1'",
+      )
+    ).rows[0]?.value?.ids ?? [];
+  if (def.capability && disabled.includes(def.capability))
+    return "capability_disabled";
+  if (
+    disabled.length &&
+    key.startsWith("ingest.") &&
+    typeof payload.ingestItemId === "string"
+  ) {
+    const item = (
+      await pool.query("SELECT policy_snapshot FROM ingest_items WHERE id=$1", [
+        payload.ingestItemId,
+      ])
+    ).rows[0];
+    const snapshot = JSON.stringify(item?.policy_snapshot ?? {});
+    if (disabled.some((id) => snapshot.includes(JSON.stringify(id))))
+      return "selected_capability_disabled";
+  }
   if (key.startsWith("maintenance.backup") || key === "maintenance.integrity") {
     const policy = maintenancePolicySchema.parse(
       (

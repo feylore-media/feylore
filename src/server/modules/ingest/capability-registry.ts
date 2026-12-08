@@ -21,6 +21,8 @@ export interface Capability {
   ): Promise<unknown>;
 }
 
+export class CapabilityDisabledError extends Error {}
+
 export interface CapabilitySelection {
   module: string;
   format: string;
@@ -33,6 +35,14 @@ export interface CapabilitySelection {
 }
 
 export class CapabilityRegistry {
+  private disabled = new Set<string>();
+  private availability?: () => Promise<string[]>;
+  setAvailability(read: () => Promise<string[]>) {
+    this.availability = read;
+  }
+  async refreshAvailability() {
+    if (this.availability) this.disabled = new Set(await this.availability());
+  }
   private readonly selections = new AsyncLocalStorage<OperationSelections>();
   withSelections<T>(
     selections: OperationSelections | undefined,
@@ -97,7 +107,13 @@ export class CapabilityRegistry {
       } catch {
         configurationSchema = undefined;
       }
-      return { ...structuredClone(descriptor), configurationSchema };
+      return {
+        ...structuredClone(descriptor),
+        configurationSchema,
+        ...(this.disabled.has(descriptor.id)
+          ? { available: false, unavailableReason: "administratively_disabled" }
+          : {}),
+      };
     });
   }
 
@@ -111,12 +127,17 @@ export class CapabilityRegistry {
       ...selection.after.map(() => "after" as const),
     ];
     const selected = ids.map((id, index) => {
+      if (this.disabled.has(id))
+        throw new CapabilityDisabledError(
+          "Selected capability is administratively disabled",
+        );
       const capability = this.entries.get(id);
       const d = capability?.descriptor;
       if (
         !capability ||
         !d ||
         !d.available ||
+        this.disabled.has(d.id) ||
         d.operation !== selection.operation ||
         (selection.target && !d.targets?.includes(selection.target)) ||
         !d.modules.includes(selection.module) ||
@@ -172,6 +193,7 @@ export class CapabilityRegistry {
     input: unknown,
     signal: AbortSignal,
   ): Promise<CapabilityResult[]> {
+    await this.refreshAvailability();
     const configured = this.selections.getStore()?.[selection.operation];
     if (configured) {
       this.validateSelections(

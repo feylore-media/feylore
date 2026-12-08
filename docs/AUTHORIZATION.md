@@ -170,3 +170,9 @@ Global maintenance report/export, backup list and policy read require both `jobs
 ## Wave A administration boundaries
 
 Module previews/applies and instance timezone require current system settings read/write respectively. Mount detail/removal additionally require storage read/write. Existing storage edit/registration permission remains storage.write; scan/task controls retain their own execution grants. Runtime intake and canonical commit recheck active module and source/destination processing enablement; disablement preserves normal existing reads. Registered operation configuration also validates declared capability grants before save. [Evidence](ADMINISTRATION-WAVE-A.md).
+
+## Wave C operations and extension boundaries
+
+Observations, structured event search/export and retention reads require `jobs.read`. Retention writes additionally require `system.settings.write` and `jobs.enqueue`; execution actions retain their existing task-specific grants. Bundled plugin/integration inventory and impact reads require `integrations.read`; availability writes additionally require `integrations.write` and `system.settings.write` and are audited. Mandatory integrity/conformance/publication gates cannot be disabled through plugin availability.
+
+Personal Connections requires authentication and always uses the session user ID. Token save/removal retains the existing `books.write` boundary; credentials are never returned to either personal or administrator inventory. Instance disablement blocks posting without deleting private credentials, reviews or history; a user can still remove their local credential. Metadata lookup credentials remain in Metadata. [Lifecycle and diagnostic semantics](ADMINISTRATION-WAVE-C.md).

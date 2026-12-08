@@ -109,6 +109,7 @@ export class ProcessingPolicyService {
   }
 
   async putProfiles(raw: unknown): Promise<IngestionProfilesDocument> {
+    await this.capabilities?.refreshAvailability();
     const input = ingestionProfilesDocumentSchema.parse(raw);
     for (let i = 0; i < input.profiles.length; i++)
       for (const other of input.profiles.slice(i + 1)) {
@@ -560,6 +561,7 @@ export class ProcessingPolicyService {
     patch: unknown,
     expectedToken?: string,
   ): Promise<ModuleProcessingPolicy> {
+    await this.capabilities?.refreshAvailability();
     if (!isProcessingModuleId(moduleId)) {
       throw new ValidationError("Invalid processing module");
     }

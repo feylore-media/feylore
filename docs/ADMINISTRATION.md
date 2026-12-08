@@ -3,6 +3,8 @@
 **Status:** V1 target design; administration and processing configuration foundation in progress. The broader UI redesign is ongoing.
 **Implementation:** [todo_admin.md](todo_admin.md)
 
+**Administration Wave C (2026-12-08):** [Operations, measured monitoring, structured diagnostics, bundled capability lifecycle and implemented integration controls](ADMINISTRATION-WAVE-C.md). This evidence supersedes earlier operations/plugins placeholders and explicitly separates functional completion from large-library and release acceptance.
+
 ## 1. Purpose and scope
 
 Administration is the configuration and operational control surface for a self-hosted Feylore instance. It must expose extensive configuration without requiring administrators to understand internal queue, database or processor implementation details. Common setups should be achievable through defaults and presets; advanced settings should remain discoverable. Preserve existing working functionality and configuration during the redesign.

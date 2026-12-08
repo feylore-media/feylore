@@ -33,14 +33,28 @@ function start(name: string) {
     stdio: "inherit",
   });
   children.add(child);
-  child.once("error", (error) => {
-    console.error(`${name} failed to start`, error);
+  child.once("error", () => {
+    console.error(
+      JSON.stringify({
+        component: "supervisor",
+        event: "process.start.failed",
+        process: name,
+      }),
+    );
     void stop(1);
   });
   child.once("exit", (code, signal) => {
     children.delete(child);
     if (!stopping) {
-      console.error(`${name} exited`, { code, signal });
+      console.error(
+        JSON.stringify({
+          component: "supervisor",
+          event: "process.exited",
+          process: name,
+          code,
+          signal,
+        }),
+      );
       void stop(1);
     }
   });
@@ -83,7 +97,12 @@ process.once("SIGTERM", () => {
 process.once("SIGINT", () => {
   void stop(0);
 });
-main().catch((error) => {
-  console.error(error);
+main().catch(() => {
+  console.error(
+    JSON.stringify({
+      component: "supervisor",
+      event: "supervisor.startup.failed",
+    }),
+  );
   void stop(1);
 });

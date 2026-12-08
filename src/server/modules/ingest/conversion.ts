@@ -13,7 +13,10 @@ import {
   PUBLICATION_CONVERSION_CONTRACT,
   type ConversionPolicy,
 } from "../../../shared/publication-conversion.js";
-import type { CapabilityRegistry } from "./capability-registry.js";
+import {
+  CapabilityDisabledError,
+  type CapabilityRegistry,
+} from "./capability-registry.js";
 import { IngestionStateService } from "./state-service.js";
 import { StorageAdapter } from "../storage/adapter.js";
 import { IngestFileLifecycle } from "./file-lifecycle.js";
@@ -407,7 +410,11 @@ export class IngestionConversionService {
       return { outcome: "completed", artifactId, ...evidence.conversion };
     } catch (error) {
       execution.controller.signal.throwIfAborted();
-      if (error instanceof ForbiddenError) throw error;
+      if (
+        error instanceof ForbiddenError ||
+        error instanceof CapabilityDisabledError
+      )
+        throw error;
       if (policy.failurePolicy === "review")
         throw Object.assign(
           new IdentityReviewError("Required publication conversion failed", {

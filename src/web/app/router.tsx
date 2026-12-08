@@ -1,4 +1,8 @@
 import { AdminTaskPlatformPage } from "./pages/admin/AdminTaskPlatformPage";
+import { AdminPluginsPage } from "./pages/admin/AdminPluginsPage";
+import { AdminIntegrationsPage } from "./pages/admin/AdminIntegrationsPage";
+import { AdminOperationalLogs } from "./pages/admin/AdminOperationalLogs";
+import { SettingsConnectionsPage } from "./pages/SettingsConnectionsPage";
 import {
   BrowserRouter,
   Navigate,
@@ -515,6 +519,7 @@ function Bootstrap() {
         <Route path="settings" element={<SettingsLayout />}>
           <Route index element={<Navigate to="/settings/account" replace />} />
           <Route path="account" element={<SettingsAccountPage />} />
+          <Route path="connections" element={<SettingsConnectionsPage />} />
           <Route path="profile" element={<SettingsProfilePage />} />
           <Route path="appearance" element={<SettingsAppearancePage />} />
           <Route path="language" element={<SettingsLanguagePage />} />
@@ -637,7 +642,11 @@ function Bootstrap() {
               path={path}
               element={
                 <AdminSectionRoute sectionId={sectionId}>
-                  <AdminDestinationPlaceholder destinationKey={sectionId} />
+                  {sectionId === "plugins" ? (
+                    <AdminPluginsPage />
+                  ) : (
+                    <AdminDestinationPlaceholder destinationKey={sectionId} />
+                  )}
                 </AdminSectionRoute>
               }
             />
@@ -670,7 +679,7 @@ function Bootstrap() {
             path="operations/logs"
             element={
               <AdminSectionRoute sectionId="logs">
-                <AdminTaskPlatformPage key="logs" view="logs" />
+                <AdminOperationalLogs />
               </AdminSectionRoute>
             }
           />
@@ -762,7 +771,7 @@ function Bootstrap() {
             path="integrations"
             element={
               <AdminSectionRoute sectionId="integrations">
-                <AdminDestinationPlaceholder destinationKey="integrations" />
+                <AdminIntegrationsPage />
               </AdminSectionRoute>
             }
           />

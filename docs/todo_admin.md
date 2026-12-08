@@ -272,26 +272,28 @@ Stage 07 now exposes Storyteller CTC policies through existing module defaults a
 
 ## Shared task administration - 2026-12-07
 
-[Implementation and validation](TASK-SCHEDULING-IMPLEMENTATION.md) replace Schedules, History and Logs placeholders. Checked controls apply to supported handlers; stage details use ingestion reports. ADMIN-13.02/08/09 retain broader monitoring, exception grouping and virtualization; pagination/polling are implemented. ADMIN-14.06 remains open for severity/time/component log search: shipped diagnostics expose durable execution attempts, not process log files. The [shared maintenance milestone](MAINTENANCE-IMPLEMENTATION.md) populates useful weekly categories; backup verification is explicitly unavailable until configured. Maintenance policies, backup destinations/limits/retention, integrity controls and durable grouped reports/exports now live in existing task/history views. Desktop/mobile acceptance covers these additions.
+[Implementation and validation](TASK-SCHEDULING-IMPLEMENTATION.md) replace Schedules, History and Logs placeholders. Checked controls apply to supported handlers; stage details use ingestion reports. [Administration Wave C](ADMINISTRATION-WAVE-C.md) now completes measured monitoring, page-scoped exception groups/eligible retries, bounded pagination/polling and severity/time/component operational event search. Durable attempts remain distinct from operational events; arbitrary process/host log files are not exposed. Large-library performance and exhaustive acceptance remain open. The [shared maintenance milestone](MAINTENANCE-IMPLEMENTATION.md) populates useful weekly categories; backup verification is explicitly unavailable until configured. Maintenance policies, backup destinations/limits/retention, integrity controls and durable grouped reports/exports now live in existing task/history views. Desktop/mobile acceptance covers these additions.
 
 ## ADMIN-13 — Operations and execution history
 
+**Wave C evidence:** [Measured observations, pending/delivery distinction, page-scoped exception groups, eligible task retries, schedule/history drilldown and operational logs](ADMINISTRATION-WAVE-C.md). Supported operational pages render at most 50/100 server-paginated rows, so virtualization is not required for those page sizes. Large-library performance and exhaustive administration acceptance remain ADMIN-17/ING-23.
+
 - [x] **ADMIN-13.01** Build Tasks & jobs active, queued and blocked views
-- [ ] **ADMIN-13.02** Show batch progress, throughput, queue age/depth and worker health
+- [x] **ADMIN-13.02** Show batch progress, throughput, queue age/depth and worker health
 - [x] **ADMIN-13.03** Show resource limits, contention and blocked reasons
 - [x] **ADMIN-13.04** Expose supported start/pause/resume/stop/restart/cancel/retry controls
 - [x] **ADMIN-13.05** Explain safe boundaries and completed-work preservation
 - [x] **ADMIN-13.06** Wait for backend acknowledgement before reporting success
 - [x] **ADMIN-13.07** Build execution history with task/job/attempt/stage drilldown
-- [ ] **ADMIN-13.08** Group exceptions and expose eligible bulk retry/review
-- [ ] **ADMIN-13.09** Support server pagination, bounded polling and virtualization
+- [x] **ADMIN-13.08** Group exceptions and expose eligible bulk retry/review
+- [x] **ADMIN-13.09** Support server pagination, bounded polling and virtualization
 - [x] **ADMIN-13.10** Preserve filters and links to domain records
 - [x] **ADMIN-13.11** Provide redacted diagnostic exports
 - [x] **ADMIN-13.12** Avoid second job controller in Ingestion
 
 **Acceptance:** Large imports can be monitored and controlled without losing completed work.
 
-**ING-18 evidence (2026-12-06):** [Publication reporting](INGESTION-REPORTING.md) adds owned Activity / Ingest reports, replaceable server-paginated pages, reason groups, bounded acknowledgement/export, existing retry/reprocessing and authorized destination/companion controls. Stage 10 and Import policies expose snapshotted notification controls. Representative desktop/mobile acceptance covers these controls; general operations drilldown, 200k-record performance, scheduling and the full administration acceptance matrix remain open.
+**ING-18 evidence (2026-12-06):** [Publication reporting](INGESTION-REPORTING.md) adds owned Activity / Ingest reports, replaceable server-paginated pages, reason groups, bounded acknowledgement/export, existing retry/reprocessing and authorized destination/companion controls. Stage 10 and Import policies expose snapshotted notification controls. Representative desktop/mobile acceptance covers these controls; Wave C adds general operations drilldown and schedule evidence; 200k-record performance and the full administration acceptance matrix remain open.
 
 ## ADMIN-14 — Schedules and logs
 
@@ -300,7 +302,7 @@ Stage 07 now exposes Storyteller CTC policies through existing module defaults a
 - [x] **ADMIN-14.03** Expose overlap, missed-run policy, enablement and run now
 - [x] **ADMIN-14.04** Support maintenance presets and preview changes
 - [x] **ADMIN-14.05** Display adaptive enrichment separately with no interval editor
-- [ ] **ADMIN-14.06** Build searchable structured logs with severity/time/component filters
+- [x] **ADMIN-14.06** Build searchable structured logs with severity/time/component filters
 - [x] **ADMIN-14.07** Correlate batch, item, stage, task, job and worker identifiers
 - [x] **ADMIN-14.08** Provide bounded pagination, retention controls and redacted export
 - [x] **ADMIN-14.09** Keep operational logs separate from durable history and audit log
@@ -310,19 +312,21 @@ Stage 07 now exposes Storyteller CTC policies through existing module defaults a
 
 ## ADMIN-15 — Plugins and integrations
 
-- [ ] **ADMIN-15.01** Build Plugins Installed view including bundled capabilities
-- [ ] **ADMIN-15.02** Build Discovery view with curated/informational V1 catalog
-- [ ] **ADMIN-15.03** Show origin, version, compatibility, permissions and availability
-- [ ] **ADMIN-15.04** Show capabilities, dependent profiles, tasks and schedules
-- [ ] **ADMIN-15.05** Link capability-specific settings to authoritative pages
-- [ ] **ADMIN-15.06** Preview disable/upgrade/removal effects without deleting user media
-- [ ] **ADMIN-15.07** Prevent arbitrary external executable installation in V1
-- [ ] **ADMIN-15.08** Build instance Integrations availability and permitted scope controls
-- [ ] **ADMIN-15.09** Support instance credentials only where required
-- [ ] **ADMIN-15.10** Coordinate user-profile account connection, preferences and revocation UI
-- [ ] **ADMIN-15.11** Separate personal account secrets from provider lookup credentials
-- [ ] **ADMIN-15.12** Show unsupported/planned integrations honestly
-- [ ] **ADMIN-15.13** Verify Hardcover metadata and account integration remain separate
+**Wave C evidence:** [Bundled inventory/discovery, live disablement, mandatory-gate protection, impact previews, implementation provenance and personal account boundaries](ADMINISTRATION-WAVE-C.md). Closure applies to implemented bundled capabilities, existing declarative themes and registered account operations. Upgrade/removal remain application-deployment operations; external executable installation, new integrations and automatic account synchronization are excluded. Explicit-reference previews identify possible default-route module effects without claiming an exhaustive routing simulation.
+
+- [x] **ADMIN-15.01** Build Plugins Installed view including bundled capabilities
+- [x] **ADMIN-15.02** Build Discovery view with curated/informational V1 catalog
+- [x] **ADMIN-15.03** Show origin, version, compatibility, permissions and availability
+- [x] **ADMIN-15.04** Show capabilities, dependent profiles, tasks and schedules
+- [x] **ADMIN-15.05** Link capability-specific settings to authoritative pages
+- [x] **ADMIN-15.06** Preview disable/upgrade/removal effects without deleting user media
+- [x] **ADMIN-15.07** Prevent arbitrary external executable installation in V1
+- [x] **ADMIN-15.08** Build instance Integrations availability and permitted scope controls
+- [x] **ADMIN-15.09** Support instance credentials only where required
+- [x] **ADMIN-15.10** Coordinate user-profile account connection, preferences and revocation UI
+- [x] **ADMIN-15.11** Separate personal account secrets from provider lookup credentials
+- [x] **ADMIN-15.12** Show unsupported/planned integrations honestly
+- [x] **ADMIN-15.13** Verify Hardcover metadata and account integration remain separate
 
 **Acceptance:** Capability lifecycle and personal account connectivity are clearly separated.
 

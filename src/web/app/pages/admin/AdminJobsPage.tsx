@@ -2,6 +2,7 @@ import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Link } from "react-router";
 import { AdminPage } from "./AdminPage";
+import { AdminOperationsObservation } from "./AdminOperationsObservation";
 import { JobsSummaryBanner } from "../../../components/admin/jobs/JobsSummaryBanner";
 import { JobsTaskTable } from "../../../components/admin/jobs/JobsTaskTable";
 import { useJobsTasks } from "../../../components/admin/jobs/useJobsTasks";
@@ -33,6 +34,7 @@ export function AdminJobsPage() {
         summary={response?.summary ?? null}
         loading={loading}
       />
+      <AdminOperationsObservation />
 
       <div className={styles.jobsToolbar}>
         <span />

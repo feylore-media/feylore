@@ -156,7 +156,7 @@ Books-only capabilities in V1: EPUB 3.3 conversion policy, Read Along policy fla
 
 ## Job architecture
 
-pg-boss with Feylore job view. Implemented: `library.scan`, `library.associate`, `metadata.ingest`, `ingest.process`, `download.prepare`, `artwork.fetch`, `search.index`, `metadata.person.fetch`. `media.process` uses a `MediaDomainProcessor` registry; concrete processors register per domain (Audiobooks in Pass 6). Cancellation: queued cancellable; running cooperative cancel; `cancelled` ≠ `failed`; no retry of cancelled jobs.
+pg-boss delivers bounded work admitted from the shared task registry and durable application records. Fenced execution attempts, resource admission, schedules, worker heartbeats and task/domain reports remain authoritative independently of queue retention. `media.process` retains its domain processor registry. Cancellation capabilities are task-specific; cancelled and failed remain distinct. Explicit authorized retry of eligible ordinary failed/cancelled work creates a new execution; ingestion uses its owning item/group recovery operations. [Task contracts](TASK-SCHEDULING-IMPLEMENTATION.md), [Wave C monitoring, logging and bundled lifecycle](ADMINISTRATION-WAVE-C.md).
 
 ## Playback architecture
 

@@ -1,4 +1,5 @@
 import { retainTaskHistory } from "./retention.js";
+import { OperationalLogs } from "./operational-logs.js";
 import { taskConflictScopes } from "./conflicts.js";
 import { randomUUID } from "node:crypto";
 import type { CapabilityDescriptor } from "../../../shared/ingestion-capabilities.js";
@@ -39,6 +40,7 @@ export class TaskFailure extends Error {
 }
 
 export class JobExecution {
+  readonly logs: OperationalLogs;
   private readonly workerId = randomUUID();
   private readonly handlers = new Map<string, Handler>();
   private nextRetentionCheck = 0;
@@ -73,7 +75,9 @@ export class JobExecution {
     readonly registry: TaskRegistry,
     private historyDays: number,
     private ingestionWindow = 32,
-  ) {}
+  ) {
+    this.logs = new OperationalLogs(pool);
+  }
 
   async replenishIngestion() {
     const client = await this.pool.connect();
@@ -112,8 +116,8 @@ export class JobExecution {
     );
     if (!this.timer)
       this.timer = setInterval(() => {
-        void this.reconcile().catch(() =>
-          console.error(JSON.stringify({ event: "job.reconcile.failed" })),
+        void this.reconcile().catch(
+          () => void this.logs.record("error", "jobs", "job.reconcile.failed"),
         );
       }, 1000);
   }
@@ -170,6 +174,8 @@ export class JobExecution {
         )
       ).rows[0]?.value;
       if (Date.now() >= this.nextRetentionCheck) {
+        await client.query("SELECT pg_advisory_xact_lock(1178949975)");
+        await this.logs.retain(client, await this.logs.policy(client));
         await retainTaskHistory(
           client,
           platform?.historyDays ?? this.historyDays,
@@ -544,27 +550,37 @@ export class JobExecution {
         );
       }
       await client.query("COMMIT");
-      if (owner.rowCount && outcome !== "success")
-        console.info(
-          JSON.stringify({
-            event: "job.finished",
-            task: key,
-            runId,
-            attemptId,
-            workerId: this.workerId,
-            correlationId: row.correlation_id,
-            ingestItemId:
-              key === "ingest.process" ? row.correlation_id : undefined,
-            outcome,
-            reason,
-            resource: definition.resource,
-            durationMs: Date.now() - started,
-          }),
-        );
+      if (owner.rowCount && outcome !== "success") {
+        const detail = key.startsWith("ingest.")
+          ? (
+              await client.query(
+                `SELECT i.batch_id,s.stage,s.implementation FROM ingest_items i LEFT JOIN LATERAL(SELECT stage,implementation FROM ingestion_stage_attempts WHERE item_id=i.id AND execution_id=$2 ORDER BY started_at DESC LIMIT 1) s ON true WHERE i.id=$1`,
+                [row.correlation_id, attemptId],
+              )
+            ).rows[0]
+          : undefined;
+        await this.logs.record("warn", "jobs", "job.finished", {
+          jobId: delivery,
+          batchId: detail?.batch_id,
+          stage: detail?.stage,
+          processor: detail?.implementation ?? row.processor_id,
+          task: key,
+          runId,
+          attemptId,
+          workerId: this.workerId,
+          correlationId: row.correlation_id,
+          itemId: key === "ingest.process" ? row.correlation_id : undefined,
+          outcome,
+          reason,
+          resource: definition.resource,
+          durationMs: Date.now() - started,
+        });
+      }
       if (owner.rowCount)
         setTimeout(() => {
-          void this.reconcile().catch(() =>
-            console.error(JSON.stringify({ event: "job.reconcile.failed" })),
+          void this.reconcile().catch(
+            () =>
+              void this.logs.record("error", "jobs", "job.reconcile.failed"),
           );
         }, 10).unref();
     } catch (error) {

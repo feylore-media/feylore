@@ -1,4 +1,5 @@
 import { generateId } from "../../security/crypto.js";
+import type { OperationalLogs } from "../jobs/operational-logs.js";
 
 export interface DomainEvent<
   P extends Record<string, unknown> = Record<string, unknown>,
@@ -24,6 +25,7 @@ export type DomainEventHandler = (
  * continues. Delivery is not transactional with raising event.
  */
 export class DomainEventBus {
+  constructor(private readonly logs?: OperationalLogs) {}
   private readonly handlers = new Map<string, Set<DomainEventHandler>>();
 
   subscribe(type: string, handler: DomainEventHandler): () => void {
@@ -56,8 +58,10 @@ export class DomainEventBus {
     for (const handler of handlers) {
       try {
         await handler(event);
-      } catch (error) {
-        console.error(`[notifications] handler for "${type}" failed`, error);
+      } catch {
+        void this.logs?.record("error", "notifications", "handler.failed", {
+          reason: type,
+        });
       }
     }
   }

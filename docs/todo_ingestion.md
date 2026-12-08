@@ -137,7 +137,7 @@ The former Wave 1C prerequisites are implemented. Remaining execution work is pr
 - [x] **ING-02.04** Implement idempotency keys and execution leases
       Shared leases fence checkpoint and publication commits. Real-worker restart tests verify checkpoint reuse and changed-input invalidation.
 - [x] **ING-02.05** Support safe cancellation and checkpoint recovery
-- [ ] **ING-02.06** Apply global and processor-specific resource limits
+- [x] **ING-02.06** Apply global and processor-specific resource limits
 - [x] **ING-02.07** Prioritize interactive work without starving bulk
 - [x] **ING-02.08** Avoid loading whole batches into memory
 - [x] **ING-02.09** Snapshot effective processing policy; enforce live safety limits
@@ -191,7 +191,7 @@ The final separate `pnpm vitest run tests/ingestion-transfer-recovery.test.ts` p
 
 ## ING-05 — Plugin-native architecture
 
-Bundled publication/audio/video/companion extractors and naming execute through the capability registry inside the durable ten-stage loop. The core owns authorization, archive limits, artifacts, checkpoint fencing, transfer verification and final publication. Descriptor/operation schemas, ordered hooks, version provenance and independent contract tests exist. Fully typed payload contracts for every stage, plugin installation/lifecycle, per-processor resource admission and administrator selection remain partial. See [verified foundation evidence](INGESTION-CROSS-MODULE.md#foundation-reconciliation-and-storage-independence).
+Bundled publication/audio/video/companion extractors and naming execute through the capability registry inside the durable ten-stage loop. The core owns authorization, archive limits, artifacts, checkpoint fencing, transfer verification and final publication. Descriptor/operation schemas, ordered hooks, version provenance and independent contract tests exist. Fully typed payload contracts for every stage and comprehensive resource/dependency declarations remain partial. Wave A supplies administrator stage selections; shared Tasks supplies configured processor admission, and [Wave C](ADMINISTRATION-WAVE-C.md) supplies bundled discovery/lifecycle and live availability checks. Runtime executable installation remains out of V1 scope. See [verified foundation evidence](INGESTION-CROSS-MODULE.md#foundation-reconciliation-and-storage-independence).
 
 - [ ] **ING-05.01** Define fixed ten-stage registry with typed versioned contracts
 - [x] **ING-05.02** Register built-in processors through same capability registry as adapters
@@ -508,13 +508,15 @@ External/read-only mounts now use the existing ten-stage pipeline in place, with
 
 ## ING-20 — Administration and review
 
+**Wave C evidence:** [Shared operational surfaces and bounded rendering](ADMINISTRATION-WAVE-C.md) close supported server-paginated monitoring without allocating one pg-boss job per discovered item. ING-02.06 uses the existing dispatcher for global/class/processor limits. Archive reservation now enforces live administrator temporary budgets/free-space floors; all-processor/mount and long-I/O acceptance remains TASK-03.05/09. A default disabled implementation records a blocked stage and actionable review without publication; re-enable and owning group retry reuse the same durable item. Item retries reject a still-running owner and concurrent duplicate retries. Broader generic bulk review and ING-23 performance gates remain open.
+
 - [x] **ING-20.01** Build overview with module/file-type routing and profile selection
 - [x] **ING-20.02** Provide individual pages for all ten stages
 - [x] **ING-20.03** Configure replacement and ordered hooks on relevant stage page
 - [x] **ING-20.04** Reuse provider, storage and plugin settings rather than duplicate them
 - [x] **ING-20.05** Show effective policy and dry-run destination/operations
 - [x] **ING-20.06** Expose batch and item progress with stage drilldown
-- [ ] **ING-20.07** Virtualize large lists and paginate server-side
+- [x] **ING-20.07** Virtualize large lists and paginate server-side
 - [ ] **ING-20.08** Show enrichment filter and detail-page status
 - [ ] **ING-20.09** Provide bulk review and retry controls
 - [ ] **ING-20.10** Show provider cache, budgets, datasets and failures
@@ -523,7 +525,7 @@ External/read-only mounts now use the existing ten-stage pipeline in place, with
 
 **Acceptance:** Administrator can explain exactly what will happen to an EPUB before importing it.
 
-**Administration Wave A:** [Configuration and storage/ingestion presentation](ADMINISTRATION-WAVE-A.md) supplies actual module/file-type/profile/mount context, all ten stages, registered selection/hook controls, dry-run plans, shared report/task links and backend authorization. Existing reports own stage drilldown and eligible actions. ING-20.07 retains broader large operational-list virtualization; ING-20.08/10 comprehensive Metadata presentation remains ADMIN-10-12, and generalized bulk review remains in its owning work. No placeholder processors or duplicate scheduler are added.
+**Administration Wave A:** [Configuration and storage/ingestion presentation](ADMINISTRATION-WAVE-A.md) supplies actual module/file-type/profile/mount context, all ten stages, registered selection/hook controls, dry-run plans, shared report/task links and backend authorization. Existing reports own stage drilldown and eligible actions. Wave C closes ING-20.07 for supported operational lists through bounded server pages (50 default/100 maximum) and bounded rendering; virtualization is unnecessary for these page sizes. Large-library performance acceptance remains ING-23/ADMIN-17.10; ING-20.08/10 comprehensive Metadata presentation remains ADMIN-10-12, and generalized bulk review remains in its owning work. No placeholder processors or duplicate scheduler are added.
 
 ## ING-21 — Reprocessing and recovery
 

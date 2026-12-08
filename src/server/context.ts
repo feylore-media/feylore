@@ -238,6 +238,14 @@ export function createContext(config: AppConfig, db: Database): AppContext {
   const fileRegistry = new FileReferenceRegistry();
   const files = new FileService(db, storage, fileRegistry);
   const ingestionCapabilities = createBundledCapabilities();
+  ingestionCapabilities.setAvailability(
+    async () =>
+      (
+        await db.$client.query(
+          "SELECT value FROM system_settings WHERE key='plugins.disabled-capabilities.v1'",
+        )
+      ).rows[0]?.value?.ids ?? [],
+  );
   const encryptionSecret = getConfigEncryptionSecret(config.SESSION_SECRET);
   const metadataRegistry = new MetadataProviderRegistry(
     ingestionCapabilities,
@@ -376,7 +384,7 @@ export function createContext(config: AppConfig, db: Database): AppContext {
   );
   const goals = new GoalService(db);
   const challenges = new ChallengeService(db, systemSettings);
-  const domainEvents = new DomainEventBus();
+  const domainEvents = new DomainEventBus(jobs.execution.logs);
   const notificationSourceRegistry = new NotificationSourceRegistry();
   const notifications = new NotificationService(
     db,

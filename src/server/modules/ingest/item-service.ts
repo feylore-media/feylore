@@ -352,7 +352,15 @@ export class IngestItemService {
         completedAt: null,
         updatedAt: new Date(),
       })
-      .where(eq(schema.ingestItems.id, id))
+      .where(
+        and(
+          eq(schema.ingestItems.id, id),
+          eq(schema.ingestItems.retryCount, existing.retryCount),
+          sql`${schema.ingestItems.terminalState} IN ('failed','needs_attention','unsupported')`,
+          // A terminal review marker can be visible before its fenced owner drains.
+          sql`NOT EXISTS(SELECT 1 FROM job_runs j WHERE j.correlation_id=${id} AND j.status='running' AND j.lease_until>clock_timestamp())`,
+        ),
+      )
       .returning();
 
     return updated ?? null;

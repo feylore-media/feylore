@@ -2,6 +2,8 @@ import {
   AdminMaintenancePanel,
   MaintenanceReportView,
 } from "./AdminMaintenancePanel";
+import { AdminOperationsObservation } from "./AdminOperationsObservation";
+import { AdminExecutionAttempts } from "./AdminExecutionAttempts";
 import { useCallback, useEffect, useState, useRef } from "react";
 import { Link, useSearchParams } from "react-router";
 import { useTranslation } from "react-i18next";
@@ -13,14 +15,13 @@ import type {
   TaskRunPublic,
   TaskSchedulePublic,
   TaskScheduleInput,
-  TaskAttemptPublic,
   MaintenancePreset,
 } from "@shared/task-platform";
 import { AdminPage } from "./AdminPage";
 import { Button } from "../../../components/primitives";
 import styles from "./admin-configuration.module.css";
 
-type View = "definitions" | "schedules" | "history" | "logs";
+type View = "definitions" | "schedules" | "history";
 function localTime(iso: string, timezone: string) {
   try {
     return new Date(iso).toLocaleString(undefined, { timeZone: timezone });
@@ -65,11 +66,9 @@ export function AdminTaskPlatformPage({ view }: { view: View }) {
     [params, setParams] = useSearchParams(),
     [definitions, setDefinitions] = useState<TaskDefinitionPublic[]>([]),
     [schedules, setSchedules] = useState<TaskSchedulePublic[]>([]),
-    [history, setHistory] = useState<TaskRunPublic[]>([]),
-    [logs, setLogs] = useState<
-      (TaskAttemptPublic & { task: string; correlationId: string })[]
-    >([]);
+    [history, setHistory] = useState<TaskRunPublic[]>([]);
   const [next, setNext] = useState<string | null>(null),
+    [selectedRetries, setSelectedRetries] = useState<string[]>([]),
     [previous, setPrevious] = useState<(string | undefined)[]>([]),
     [error, setError] = useState(""),
     [message, setMessage] = useState(""),
@@ -102,6 +101,22 @@ export function AdminTaskPlatformPage({ view }: { view: View }) {
     status = params.get("status") ?? "",
     failures = params.get("failures") === "true";
   const query = params.toString();
+  const exceptionGroups = [
+    ...history
+      .filter((r) => r.status === "failed")
+      .reduce((groups, row) => {
+        const key = `${row.type}:${row.reason ?? "unknown"}`;
+        const group = groups.get(key) ?? {
+          task: row.type,
+          reason: row.reason,
+          count: 0,
+        };
+        group.count++;
+        groups.set(key, group);
+        return groups;
+      }, new Map<string, { task: string; reason: string | null; count: number }>())
+      .values(),
+  ];
   const reload = useCallback(async () => {
     const version = ++requestVersion.current;
     const defs = await api<{ data: TaskDefinitionPublic[] }>(
@@ -138,26 +153,29 @@ export function AdminTaskPlatformPage({ view }: { view: View }) {
       );
       if (version !== requestVersion.current) return;
       setHistory(r.data);
-      setNext(r.nextCursor);
-    }
-    if (view === "logs") {
-      const r = await api<{ data: typeof logs; nextCursor: string | null }>(
-        `/task-platform/logs?${query}`,
-      );
-      if (version !== requestVersion.current) return;
-      setLogs(r.data);
+      setSelectedRetries([]);
       setNext(r.nextCursor);
     }
   }, [view, query]);
   useEffect(() => {
     let active = true;
     const requests = requestVersion;
-    const refresh = () =>
-      void reload().catch(() => {
-        if (active) setError(t("tasks.error"));
-      });
+    let refreshing = false;
+    const refresh = () => {
+      if (refreshing) return;
+      refreshing = true;
+      void reload()
+        .catch(() => {
+          if (active) setError(t("tasks.error"));
+        })
+        .finally(() => {
+          refreshing = false;
+        });
+    };
     refresh();
-    const timer = setInterval(refresh, 5000);
+    const timer = setInterval(() => {
+      if (!document.hidden) refresh();
+    }, 30000);
     return () => {
       active = false;
       requests.current++;
@@ -224,12 +242,20 @@ export function AdminTaskPlatformPage({ view }: { view: View }) {
         <Link to="/admin/operations/schedules">{t("tasks.schedules")}</Link>
         <Link to="/admin/operations/history">{t("tasks.history")}</Link>
         <Link to="/admin/operations/logs">{t("tasks.logs")}</Link>
-        <Link to="/admin/system/resources">{t("tasks.resources")}</Link>
+        <Link to="/admin/operations/resources">{t("tasks.resources")}</Link>
         <Link to="/activity/ingest">{t("tasks.ingestion")}</Link>
       </nav>
       {error && <p role="alert">{error}</p>}
       {message && <p role="status">{message}</p>}
       {view === "definitions" && canConfigure && <AdminMaintenancePanel />}
+      {view === "definitions" && (
+        <>
+          <AdminOperationsObservation />
+          <Link to="/admin/operations/history?status=running">
+            {t("waveC.inspectActive")}
+          </Link>
+        </>
+      )}
       {view !== "definitions" && (
         <div className={styles.grid}>
           <label className={styles.field}>
@@ -348,7 +374,7 @@ export function AdminTaskPlatformPage({ view }: { view: View }) {
                   {t("tasks.cancellation")}: {d.cancellation}
                 </p>
                 <p>
-                  {t("tasks.last")}: {d.lastRun ?? t("tasks.never")} /{" "}
+                  {t("tasks.last")}: {d.lastRun ?? t("waveC.noRecentRun")} /{" "}
                   {t("tasks.next")}: {d.nextRun ?? t("tasks.never")}
                 </p>
                 {canConfigure && d.manual && (
@@ -404,6 +430,7 @@ export function AdminTaskPlatformPage({ view }: { view: View }) {
               </li>
             ))}
           </ul>
+          <p>{t("waveC.definitionWindow")}</p>
         </>
       )}
       {view === "schedules" && (
@@ -731,6 +758,28 @@ export function AdminTaskPlatformPage({ view }: { view: View }) {
                   })}{" "}
                   / {s.reason}
                 </p>
+                <p>
+                  {t("waveC.scheduleRules", {
+                    missed: s.missed,
+                    overlap: s.overlap,
+                    availability: s.available
+                      ? t("tasks.available")
+                      : s.availabilityReason,
+                  })}
+                </p>
+                <p>
+                  {t("waveC.previousOutcome", {
+                    outcome: s.previousOutcome ?? t("tasks.never"),
+                    duration: s.previousDurationMs ?? t("waveC.unavailable"),
+                  })}{" "}
+                  {s.previousRunId && (
+                    <Link
+                      to={`/admin/operations/history?run=${s.previousRunId}`}
+                    >
+                      {t("tasks.history")}
+                    </Link>
+                  )}
+                </p>
                 {canConfigure && (
                   <div className={styles.actions}>
                     <Button onClick={() => edit(s)}>{t("tasks.edit")}</Button>
@@ -754,77 +803,167 @@ export function AdminTaskPlatformPage({ view }: { view: View }) {
         </>
       )}
       {view === "history" && (
-        <ul className={styles.taskList}>
-          {history.map((r) => (
-            <li key={r.id}>
-              <h3>{r.type}</h3>
-              <p>
-                {r.status} / {r.reason} /{" "}
-                {r.progress === null
-                  ? t("tasks.unknownProgress")
-                  : `${r.progress}%`}
-              </p>
-              <p>
-                {r.id} / {r.correlationId}
-              </p>
-              <p>
-                {r.trigger} / {r.resource} / {r.priority} / {r.createdAt} /{" "}
-                {r.durationMs ?? "-"} ms
-              </p>
-              <p>
-                {t("tasks.children", { count: r.children })} / {r.control}
-              </p>
-              {r.ingestionBatchId && (
-                <Link to={`/activity/ingest?batch=${r.ingestionBatchId}`}>
-                  {t("tasks.ingestion")}
+        <>
+          {params.get("run") && (
+            <AdminExecutionAttempts
+              key={params.get("run")}
+              runId={params.get("run")!}
+            />
+          )}
+          <p>{t("waveC.exceptionsHelp")}</p>
+          {exceptionGroups.length > 0 && (
+            <details>
+              <summary>{t("waveC.exceptionGroups")}</summary>
+              <ul>
+                {exceptionGroups.map((g) => (
+                  <li key={`${g.task}:${g.reason}`}>
+                    {g.task} / {g.reason ?? t("waveC.unavailable")}: {g.count}{" "}
+                    <Link
+                      to={`/admin/operations/history?failures=true&task=${encodeURIComponent(g.task)}`}
+                    >
+                      {t("waveC.inspectFailures")}
+                    </Link>
+                  </li>
+                ))}
+              </ul>
+            </details>
+          )}
+          {canConfigure && failures && (
+            <Button
+              disabled={busy || selectedRetries.length === 0}
+              onClick={() => {
+                if (
+                  !window.confirm(
+                    t("waveC.bulkRetryConfirm", {
+                      count: selectedRetries.length,
+                    }),
+                  )
+                )
+                  return;
+                void act(async () => {
+                  let accepted = 0,
+                    failed = 0;
+                  for (const id of selectedRetries) {
+                    try {
+                      await api(`/jobs/${id}/retry`, { method: "POST" });
+                      accepted++;
+                    } catch {
+                      failed++;
+                    }
+                  }
+                  return t("waveC.bulkRetryResult", { accepted, failed });
+                });
+              }}
+            >
+              {t("waveC.retrySelected", { count: selectedRetries.length })}
+            </Button>
+          )}
+          <ul className={styles.taskList}>
+            {history.map((r) => (
+              <li key={r.id}>
+                <h3>{r.type}</h3>
+                {canConfigure && failures && r.retryEligible && (
+                  <label>
+                    <input
+                      type="checkbox"
+                      checked={selectedRetries.includes(r.id)}
+                      onChange={(e) =>
+                        setSelectedRetries(
+                          e.target.checked
+                            ? [...selectedRetries, r.id]
+                            : selectedRetries.filter((id) => id !== r.id),
+                        )
+                      }
+                    />
+                    {t("waveC.selectRetry")}
+                  </label>
+                )}
+                <p>
+                  {r.status} / {r.reason} /{" "}
+                  {r.progress === null
+                    ? t("tasks.unknownProgress")
+                    : `${r.progress}%`}
+                </p>
+                <p>
+                  {r.id} / {r.correlationId}
+                </p>
+                <p>
+                  {r.trigger} / {r.resource} / {r.priority} / {r.createdAt} /{" "}
+                  {r.durationMs ?? "-"} ms
+                </p>
+                <p>
+                  {t("tasks.children", { count: r.children })} / {r.control}
+                </p>
+                <p>
+                  {r.bossJobId
+                    ? `${t("waveC.dispatched")}: ${r.bossJobId}`
+                    : r.status === "queued"
+                      ? t("waveC.pending")
+                      : ""}{" "}
+                  /{" "}
+                  {t("waveC.eligible", {
+                    at: r.eligibleAt,
+                    count: r.attemptCount,
+                  })}
+                </p>
+                {r.children > 0 && (
+                  <Link to={`/admin/operations/history?parent=${r.id}`}>
+                    {t("waveC.childWork")}
+                  </Link>
+                )}
+                {r.ingestionBatchId && (
+                  <Link to={`/activity/ingest?batch=${r.ingestionBatchId}`}>
+                    {t("tasks.ingestion")}
+                  </Link>
+                )}
+                <details>
+                  <summary>{t("tasks.configuration")}</summary>
+                  <pre className={styles.taskEvidence}>
+                    {JSON.stringify(
+                      {
+                        configuration: r.configuration,
+                        definition: r.definition,
+                      },
+                      null,
+                      2,
+                    )}
+                  </pre>
+                </details>
+                {canSettings && r.type.startsWith("maintenance.") && (
+                  <MaintenanceReportView runId={r.id} />
+                )}
+                <Link
+                  to={`/admin/operations/logs?task=${encodeURIComponent(r.type)}&run=${r.id}`}
+                >
+                  {t("tasks.logs")}
                 </Link>
-              )}
-              <details>
-                <summary>{t("tasks.configuration")}</summary>
-                <pre className={styles.taskEvidence}>
-                  {JSON.stringify(
-                    {
-                      configuration: r.configuration,
-                      definition: r.definition,
-                    },
-                    null,
-                    2,
-                  )}
-                </pre>
-              </details>
-              {canSettings && r.type.startsWith("maintenance.") && (
-                <MaintenanceReportView runId={r.id} />
-              )}
-              <Link
-                to={`/admin/operations/logs?task=${encodeURIComponent(r.type)}&run=${r.id}`}
-              >
-                {t("tasks.logs")}
-              </Link>
-              {canConfigure && (
-                <div className={styles.actions}>
-                  {(["pause", "resume", "stop", "cancel"] as const).map(
-                    (action) => (
-                      <Button
-                        disabled={busy || (action === "cancel" && !canCancel)}
-                        key={action}
-                        onClick={() =>
-                          void act(async () => {
-                            const result = await api<{
-                              data: { accepted: boolean; reason: string };
-                            }>(`/task-platform/executions/${r.id}/control`, {
-                              method: "POST",
-                              body: JSON.stringify({ action }),
-                            });
-                            return result.data.reason;
-                          })
-                        }
-                      >
-                        {t(`tasks.${action}`)}
-                      </Button>
-                    ),
-                  )}
-                  {["failed", "cancelled"].includes(r.status) &&
-                    !r.type.startsWith("ingest.") && (
+                <Link to={`/admin/operations/history?run=${r.id}`}>
+                  {t("waveC.attempts")}
+                </Link>
+                {canConfigure && (
+                  <div className={styles.actions}>
+                    {(["pause", "resume", "stop", "cancel"] as const).map(
+                      (action) => (
+                        <Button
+                          disabled={busy || (action === "cancel" && !canCancel)}
+                          key={action}
+                          onClick={() =>
+                            void act(async () => {
+                              const result = await api<{
+                                data: { accepted: boolean; reason: string };
+                              }>(`/task-platform/executions/${r.id}/control`, {
+                                method: "POST",
+                                body: JSON.stringify({ action }),
+                              });
+                              return result.data.reason;
+                            })
+                          }
+                        >
+                          {t(`tasks.${action}`)}
+                        </Button>
+                      ),
+                    )}
+                    {r.retryEligible && (
                       <Button
                         disabled={busy}
                         onClick={() =>
@@ -836,30 +975,8 @@ export function AdminTaskPlatformPage({ view }: { view: View }) {
                         {t("tasks.retry")}
                       </Button>
                     )}
-                </div>
-              )}
-            </li>
-          ))}
-        </ul>
-      )}
-      {view === "logs" && (
-        <>
-          <p>{t("tasks.logsHelp")}</p>
-          <a href={`/api/v1/task-platform/export?${query}`}>
-            {t("tasks.export")}
-          </a>
-          <ul className={styles.taskList}>
-            {logs.map((l) => (
-              <li key={l.id}>
-                <strong>
-                  {l.task}: {l.outcome ?? t("tasks.running")}
-                </strong>
-                <p>
-                  {l.reason} / {l.durationMs ?? "-"} ms / {l.startedAt}
-                </p>
-                <p>
-                  {l.runId} / {l.id} / {l.workerId} / {l.correlationId}
-                </p>
+                  </div>
+                )}
               </li>
             ))}
           </ul>

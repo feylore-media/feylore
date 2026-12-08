@@ -45,3 +45,7 @@ Remaining maintenance requirements stay open: interrupted archive reclamation, a
 ## Shared maintenance adoption
 
 [Shared maintenance](MAINTENANCE-IMPLEMENTATION.md) now supplies implemented weekly tasks, scoped storage/index/backup conflicts, durable reports and native backup controls. Earlier empty-category and future-maintenance statements in this document describe the scheduling-only milestone and are superseded for these operations. Existing saved preset versions remain unchanged until explicitly edited/applied.
+
+## Administration Wave C
+
+[Wave C](ADMINISTRATION-WAVE-C.md) supersedes earlier missing monitoring/log-search UI statements: current durable/queue state, measured bounded historical observations, worker health, separate operational event search/retention/export, schedule availability/outcome drilldown and bundled capability lifecycle use the same platform. Ordinary archive reservations now honor current administrator temporary/free-space limits. Durable attempt diagnostics remain independently accessible. Item recovery cannot race a still-live owner or duplicate a concurrent retry. Large-library, every-processor/mount, long-I/O, backup/platform and comprehensive release acceptance remain in their owning backlogs.

@@ -616,6 +616,14 @@ Clubs Discussions: GET `/clubs/:id/topics/index?clubReadId=...&cursor=...&quoteC
 
 List queries support task, cursor and limit (1-100); history additionally supports status/run and failures, diagnostics supports run/failures. Exports contain one bounded redacted attempt page and a next cursor. Writes use current permissions, task eligibility and optimistic revisions. See [scheduling contracts and time semantics](TASK-SCHEDULING-IMPLEMENTATION.md).
 
+Wave C adds history filtering by `parent`, delivery identity, retry eligibility/time and child links, plus effective schedule availability/overlap and previous retained outcome/duration. `GET /task-platform/observations` returns a cached, timestamped observation with explicit historical sample/window limits and unavailable metrics.
+
+`GET /task-platform/operational-logs` accepts `severity`, `component`, `since`, `until`, `run`, UUID `cursor` and `limit` (1–100). `/operational-logs/export` returns one redacted page with continuation metadata and `private, no-store`; `/operational-logs/retention` supports GET/PUT for validated `days` and `maxRows`. Existing `/task-platform/logs` and `/export` continue to expose durable attempts, independently of operational retention. [Semantics, authorization and storage bounds](ADMINISTRATION-WAVE-C.md).
+
+`GET /admin/plugins` projects registered bundled capabilities; `GET /admin/plugins/:id/impact` returns a preview token; PUT `/admin/plugins/:id` accepts `{enabled, token}` and rejects stale previews, unknown implementations and mandatory-gate disablement. Provider/stage/task settings retain their existing owners. There is no executable upload/install endpoint.
+
+`GET /admin/integration-catalog` projects registered implemented account operations without personal credentials; PUT `/:key` changes existing instance availability through Ratings settings. `GET /account/connections` returns only the authenticated user's connection state. Existing `/reviews/external/credentials` POST and `/:providerKey` DELETE remain the personal credential operations. Ingestion retries reject an item while a live execution owner is still draining and reject duplicate concurrent retries; grouped intake continues to use its owning group retry operation.
+
 ## Shared maintenance APIs
 
 `GET/PUT /api/v1/task-platform/maintenance/policy` reads/saves revisioned policy; `GET .../backups` lists bounded creation/verification receipts; `GET .../reports/:id` and `.../reports/:id/export` return authorized bounded maintenance reports. Lists accept existing limit/cursor contracts (max 100); exports page explicitly. Public data excludes storage paths, credentials and raw errors. See [contracts and operations](MAINTENANCE-IMPLEMENTATION.md).
