@@ -1,3 +1,4 @@
+import { useAdminDraftGuard } from "./useAdminDraftGuard";
 import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Button } from "../../../components/primitives";
@@ -10,6 +11,7 @@ interface RolePermissionEditorProps {
   allPermissions: PermissionItem[];
   canWrite: boolean;
   onSave: (permissions: string[]) => Promise<void>;
+  onDirtyChange?: (dirty: boolean) => void;
 }
 
 export function RolePermissionEditor({
@@ -18,6 +20,7 @@ export function RolePermissionEditor({
   allPermissions,
   canWrite,
   onSave,
+  onDirtyChange,
 }: RolePermissionEditorProps) {
   const { t } = useTranslation("admin");
   const [editPermissions, setEditPermissions] = useState(initialPermissions);
@@ -27,6 +30,14 @@ export function RolePermissionEditor({
     setEditPermissions(initialPermissions);
   }, [initialPermissions, roleName]);
 
+  const dirty =
+    JSON.stringify([...editPermissions].sort()) !==
+    JSON.stringify([...initialPermissions].sort());
+  useAdminDraftGuard(dirty);
+  useEffect(() => {
+    onDirtyChange?.(dirty);
+    return () => onDirtyChange?.(false);
+  }, [dirty, onDirtyChange]);
   const groups = groupPermissions(allPermissions);
 
   function togglePermission(key: string, checked: boolean) {
@@ -41,6 +52,8 @@ export function RolePermissionEditor({
     setSaving(true);
     try {
       await onSave(editPermissions);
+    } catch {
+      // The owning page presents the server error and retains this draft.
     } finally {
       setSaving(false);
     }
@@ -80,10 +93,17 @@ export function RolePermissionEditor({
         <p>
           <Button
             type="button"
-            disabled={saving}
+            disabled={saving || !dirty}
             onClick={() => void handleSave()}
           >
             {t("rolesSave")}
+          </Button>{" "}
+          <Button
+            type="button"
+            disabled={saving || !dirty}
+            onClick={() => setEditPermissions(initialPermissions)}
+          >
+            {t("waveA.cancel")}
           </Button>
         </p>
       )}

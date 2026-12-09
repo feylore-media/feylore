@@ -1,4 +1,5 @@
 import { registerMaintenanceHandlers } from "./modules/jobs/maintenance.js";
+import { registerUpdateHandler } from "./modules/jobs/update-check.js";
 import { loadConfig } from "./config.js";
 import { createPool, createDb } from "./db/client.js";
 import { createContext } from "./context.js";
@@ -57,6 +58,7 @@ async function main() {
   );
 
   await registerMaintenanceHandlers(ctx);
+  await registerUpdateHandler(ctx);
   await ctx.ingest.startWorkerSideEffects();
   const enrichment = setInterval(() => {
     void ctx.metadata

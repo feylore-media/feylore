@@ -1,0 +1,66 @@
+import { sql } from "drizzle-orm";
+import type { Database } from "../../db/client.js";
+
+// Only account-owned state with existing cascade semantics may be removed.
+// Shared ownership, canonical metadata provenance and other users' records require
+// explicit resolution; disabling is always the conservative alternative.
+const personalTables = new Set([
+  "sessions",
+  "user_roles",
+  "user_preferences",
+  "user_oidc_identities",
+  "oidc_auth_states",
+  "password_reset_tokens",
+  "devices",
+  "downloads",
+  "download_requests",
+  "user_external_post_credentials",
+  "user_progress",
+  "user_history",
+  "user_favorites",
+  "user_ratings",
+  "user_states",
+  "reading_sessions",
+  "reading_activity",
+  "user_notifications",
+  "notification_preferences",
+  "notifications",
+  "user_notification_settings",
+  "club_members",
+]);
+export async function accountDeletionImpact(db: Database, id: string) {
+  const constraints = await db.execute(
+    sql`SELECT c.confdeltype,n.nspname,t.relname,a.attname FROM pg_constraint c JOIN pg_class t ON t.oid=c.conrelid JOIN pg_namespace n ON n.oid=t.relnamespace JOIN pg_attribute a ON a.attrelid=t.oid AND a.attnum=c.conkey[1] WHERE c.contype='f' AND c.confrelid='users'::regclass AND n.nspname='public' ORDER BY t.relname,a.attname LIMIT 256`,
+  );
+  if (constraints.rows.length === 256)
+    throw new Error("Account reference limit exceeded");
+  let blocked = false;
+  for (const r of constraints.rows) {
+    if (
+      r.confdeltype === "n" ||
+      (r.confdeltype === "c" &&
+        personalTables.has(String(r.relname)) &&
+        ["user_id", "recipient_user_id", "owner_user_id"].includes(
+          String(r.attname),
+        ))
+    )
+      continue;
+    const table = String(r.relname),
+      column = String(r.attname);
+    if (!/^[a-z_][a-z0-9_]*$/.test(table) || !/^[a-z_][a-z0-9_]*$/.test(column))
+      throw new Error("Unsupported account reference");
+    const found = await db.execute(
+      sql`SELECT 1 FROM ${sql.identifier(table)} WHERE ${sql.identifier(column)}=${id} LIMIT 1`,
+    );
+    if (found.rows.length) {
+      blocked = true;
+      break;
+    }
+  }
+  return {
+    deletionBlocked: blocked,
+    policy: "preserve_shared_and_retained_records" as const,
+    privateContentExported: false,
+    alternative: "disable_account" as const,
+  };
+}

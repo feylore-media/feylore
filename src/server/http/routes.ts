@@ -1,4 +1,5 @@
 import { registerAdministrationRoutes } from "./administration-routes.js";
+import { registerSecurityAdministrationRoutes } from "./security-administration-routes.js";
 import { registerPluginAdministrationRoutes } from "./plugin-administration-routes.js";
 import { redactMetadataDiagnostic } from "../modules/metadata/diagnostics.js";
 import { reconciliationPreviewSchema } from "../../shared/metadata-settings.js";
@@ -296,10 +297,16 @@ export async function registerRoutes(app: FastifyInstance, ctx: AppContext) {
     const { name } = request.params as { name: string };
     const body = z
       .object({
-        permissions: z.array(z.string()),
+        permissions: z.array(z.string()).max(256),
+        token: z.string().length(64).optional(),
       })
       .parse(request.body);
-    const row = await ctx.roleAdmin.setRolePermissions(name, body.permissions);
+    const row = await ctx.roleAdmin.setRolePermissions(
+      name,
+      body.permissions,
+      user.id,
+      body.token,
+    );
     return { data: row };
   });
 
@@ -313,8 +320,7 @@ export async function registerRoutes(app: FastifyInstance, ctx: AppContext) {
   app.get("/api/v1/users", async (request) => {
     const user = requireAuth(request);
     ctx.authz.require(user, PERMISSIONS.USERS_READ);
-    const rows = await ctx.userAdmin.listUsers();
-    return { data: rows };
+    return ctx.userAdmin.listUsers(request.query);
   });
 
   app.get("/api/v1/users/search", async (request) => {
@@ -374,9 +380,10 @@ export async function registerRoutes(app: FastifyInstance, ctx: AppContext) {
         username: usernameSchema.optional(),
         displayName: z.string().min(1).optional(),
         password: z.string().min(8).optional(),
+        token: z.string().length(64).optional(),
       })
       .parse(request.body);
-    const row = await ctx.userAdmin.updateUser(id, body, user.id);
+    const row = await ctx.userAdmin.updateUser(id, body, user.id, body.token);
     return { data: row };
   });
 
@@ -387,9 +394,15 @@ export async function registerRoutes(app: FastifyInstance, ctx: AppContext) {
     const body = z
       .object({
         disabled: z.boolean(),
+        token: z.string().length(64).optional(),
       })
       .parse(request.body);
-    const row = await ctx.userAdmin.setDisabled(id, body.disabled, user.id);
+    const row = await ctx.userAdmin.setDisabled(
+      id,
+      body.disabled,
+      user.id,
+      body.token,
+    );
     return { data: row };
   });
 
@@ -400,10 +413,11 @@ export async function registerRoutes(app: FastifyInstance, ctx: AppContext) {
     const _body = z
       .object({
         confirm: z.literal(true),
+        token: z.string().length(64).optional(),
       })
       .parse(request.body ?? {});
     void _body;
-    await ctx.userAdmin.deleteUser(id, user.id);
+    await ctx.userAdmin.deleteUser(id, user.id, _body.token);
     return { data: { deleted: true } };
   });
 
@@ -413,13 +427,15 @@ export async function registerRoutes(app: FastifyInstance, ctx: AppContext) {
     const { id } = request.params as { id: string };
     const body = z
       .object({
-        roleNames: z.array(z.string()).min(1),
+        roleNames: z.array(z.string()).min(1).max(32),
+        token: z.string().length(64).optional(),
       })
       .parse(request.body);
     const result = await ctx.userAdmin.setUserRoles(
       id,
       body.roleNames,
       user.id,
+      body.token,
     );
     return { data: result };
   });
@@ -3921,8 +3937,7 @@ export async function registerRoutes(app: FastifyInstance, ctx: AppContext) {
   app.get("/api/v1/audit", async (request) => {
     const user = requireAuth(request);
     ctx.authz.require(user, PERMISSIONS.AUDIT_READ);
-    const rows = await ctx.db.select().from(schema.auditEvents).limit(100);
-    return { data: rows };
+    return ctx.audit.page(request.query);
   });
 
   app.get("/api/v1/metadata/providers", async (request) => {
@@ -4278,6 +4293,7 @@ export async function registerRoutes(app: FastifyInstance, ctx: AppContext) {
   await registerIngestRoutes(app, ctx);
   await registerProcessingRoutes(app, ctx);
   registerTaskPlatformRoutes(app, ctx);
+  registerSecurityAdministrationRoutes(app, ctx);
   registerPluginAdministrationRoutes(app, ctx);
   await registerFormattingRoutes(app, ctx);
   await registerTvRoutes(app, ctx);

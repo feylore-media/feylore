@@ -1306,20 +1306,36 @@ export const activityEvents = pgTable("activity_events", {
     .defaultNow(),
 });
 
-export const auditEvents = pgTable("audit_events", {
-  id: uuid("id").primaryKey(),
-  actorUserId: uuid("actor_user_id").references(() => users.id, {
-    onDelete: "set null",
-  }),
-  type: text("type").notNull(),
-  resourceType: text("resource_type"),
-  resourceId: text("resource_id"),
-  ipAddress: text("ip_address"),
-  payload: jsonb("payload").$type<Record<string, unknown>>(),
-  createdAt: timestamp("created_at", { withTimezone: true })
-    .notNull()
-    .defaultNow(),
-});
+export const auditEvents = pgTable(
+  "audit_events",
+  {
+    outcome: text("outcome").notNull().default("recorded"),
+    id: uuid("id").primaryKey(),
+    actorUserId: uuid("actor_user_id").references(() => users.id, {
+      onDelete: "set null",
+    }),
+    type: text("type").notNull(),
+    resourceType: text("resource_type"),
+    resourceId: text("resource_id"),
+    ipAddress: text("ip_address"),
+    payload: jsonb("payload").$type<Record<string, unknown>>(),
+    createdAt: timestamp("created_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+  },
+  (t) => [
+    check(
+      "audit_events_outcome_check",
+      sql`${t.outcome} IN ('recorded','success','denied','failure')`,
+    ),
+    index("audit_events_page").on(t.createdAt.desc(), t.id.desc()),
+    index("audit_events_actor_page").on(
+      t.actorUserId,
+      t.createdAt.desc(),
+      t.id.desc(),
+    ),
+  ],
+);
 
 export const goals = pgTable("goals", {
   id: uuid("id").primaryKey(),

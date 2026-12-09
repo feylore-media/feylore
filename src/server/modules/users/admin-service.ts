@@ -1,5 +1,15 @@
+import { createHash } from "node:crypto";
+import {
+  accessMutation,
+  assertGrantable,
+  requireCurrentGrant,
+} from "../authorization/administration-safety.js";
+import { accountDeletionImpact } from "./deletion-impact.js";
+import { AuditService } from "../audit/service.js";
+import { administrationPageSchema } from "../../../shared/access-administration.js";
+import { PERMISSIONS } from "../../../shared/permissions.js";
 import { hash } from "@node-rs/argon2";
-import { and, count, eq, max, ne, sql } from "drizzle-orm";
+import { count, eq, max, sql } from "drizzle-orm";
 import type { Database } from "../../db/client.js";
 import * as schema from "../../db/schema.js";
 import { generateId } from "../../security/crypto.js";
@@ -13,8 +23,9 @@ import {
   ELEVATED_ROLES,
   RESTRICTIVE_ROLES,
   ROLE_NAMES,
+  ROLE_PERMISSIONS,
 } from "../../../shared/permissions.js";
-import type { AuthorizationService } from "../authorization/service.js";
+import { AuthorizationService } from "../authorization/service.js";
 import type { ProfileService } from "./profile-service.js";
 import type { ApplicationConfigService } from "../settings/application-config-service.js";
 
@@ -30,6 +41,8 @@ export interface AdminUserSummary {
 }
 
 export interface AdminUserDetail extends AdminUserSummary {
+  token: string;
+  effectivePermissions: string[];
   hasPassword: boolean;
   oidcIdentityCount: number;
 }
@@ -56,61 +69,16 @@ export class UserAdminService {
     private readonly authz: AuthorizationService,
     private readonly profiles: ProfileService,
     private readonly applicationConfig: ApplicationConfigService,
+    private readonly guarded = false,
   ) {}
 
   private async loadRoleNames(userId: string): Promise<string[]> {
     return this.authz.loadUserRoleNames(userId);
   }
 
-  private async countAdmins(excludeUserId?: string): Promise<number> {
-    const adminRole = await this.db.query.roles.findFirst({
-      where: eq(schema.roles.name, ROLE_NAMES.ADMIN),
-    });
-    if (!adminRole) return 0;
-
-    const conditions = [eq(schema.userRoles.roleId, adminRole.id)];
-    if (excludeUserId) {
-      conditions.push(ne(schema.userRoles.userId, excludeUserId));
-    }
-
-    const [row] = await this.db
-      .select({ count: count() })
-      .from(schema.userRoles)
-      .where(and(...conditions));
-    return row?.count ?? 0;
-  }
-
-  private async userHasAdminRole(userId: string): Promise<boolean> {
-    const roleNames = await this.loadRoleNames(userId);
-    return roleNames.includes(ROLE_NAMES.ADMIN);
-  }
-
   private assertNotSelf(actorId: string, targetId: string, action: string) {
     if (actorId === targetId) {
       throw new ForbiddenError(`Cannot ${action} your own account`);
-    }
-  }
-
-  private async assertCanRemoveAdmin(
-    targetUserId: string,
-    newRoleNames: string[],
-  ) {
-    const currentlyAdmin = await this.userHasAdminRole(targetUserId);
-    const willBeAdmin = newRoleNames.includes(ROLE_NAMES.ADMIN);
-    if (currentlyAdmin && !willBeAdmin) {
-      const otherAdmins = await this.countAdmins(targetUserId);
-      if (otherAdmins === 0) {
-        throw new ForbiddenError("Cannot remove admin role from the last admin");
-      }
-    }
-  }
-
-  private async assertCanDeleteAdmin(targetUserId: string) {
-    if (await this.userHasAdminRole(targetUserId)) {
-      const otherAdmins = await this.countAdmins(targetUserId);
-      if (otherAdmins === 0) {
-        throw new ForbiddenError("Cannot delete the last admin");
-      }
     }
   }
 
@@ -138,10 +106,11 @@ export class UserAdminService {
       .delete(schema.userRoles)
       .where(eq(schema.userRoles.userId, userId));
 
-    for (const roleName of roleNames) {
+    for (const roleName of new Set(roleNames)) {
       const role = await this.db.query.roles.findFirst({
         where: eq(schema.roles.name, roleName),
       });
+      if (!role) throw new ValidationError("Unknown role");
       if (role) {
         await this.db
           .insert(schema.userRoles)
@@ -156,41 +125,65 @@ export class UserAdminService {
       .where(eq(schema.sessions.userId, userId));
   }
 
-  async listUsers(): Promise<AdminUserSummary[]> {
-    const rows = await this.db
-      .select({
-        id: schema.users.id,
-        email: schema.users.email,
-        username: schema.users.username,
-        displayName: schema.users.displayName,
-        disabledAt: schema.users.disabledAt,
-        createdAt: schema.users.createdAt,
-      })
-      .from(schema.users)
-      .orderBy(schema.users.username);
-
-    const loginRows = await this.db
-      .select({
-        userId: schema.sessions.userId,
-        lastLoginAt: max(schema.sessions.createdAt),
-      })
-      .from(schema.sessions)
-      .groupBy(schema.sessions.userId);
-    const lastLoginByUser = new Map(
-      loginRows.map((row) => [row.userId, row.lastLoginAt]),
-    );
-
-    const result: AdminUserSummary[] = [];
-    for (const row of rows) {
-      result.push({
-        ...row,
-        roleNames: await this.loadRoleNames(row.id),
-        lastLoginAt: lastLoginByUser.get(row.id) ?? null,
-      });
-    }
-    return result;
+  async listUsers(raw: unknown = {}) {
+    const q = administrationPageSchema.parse(raw);
+    const result = await this.db
+      .execute(sql`SELECT u.id,u.email,u.username,u.display_name AS "displayName",u.disabled_at AS "disabledAt",u.created_at AS "createdAt",
+      coalesce((SELECT jsonb_agg(r.name ORDER BY r.name) FROM user_roles ur JOIN roles r ON r.id=ur.role_id WHERE ur.user_id=u.id),'[]') AS "roleNames",
+      (SELECT max(s.created_at) FROM sessions s WHERE s.user_id=u.id) AS "lastLoginAt"
+      FROM users u WHERE (${q.cursor ?? null}::uuid IS NULL OR u.id>${q.cursor ?? null}::uuid)
+      AND (${q.status ?? null}::text IS NULL OR (u.disabled_at IS NOT NULL)=(${q.status ?? null}='disabled'))
+      AND (${q.q}='' OR position(lower(${q.q}) in lower(u.username||' '||u.display_name||' '||u.email))>0)
+      AND (${q.role ?? null}::text IS NULL OR EXISTS(SELECT 1 FROM user_roles ur JOIN roles r ON r.id=ur.role_id WHERE ur.user_id=u.id AND r.name=${q.role ?? null}))
+      ORDER BY u.id LIMIT ${q.limit + 1}`);
+    return {
+      data: result.rows.slice(0, q.limit),
+      nextCursor:
+        result.rows.length > q.limit
+          ? String(result.rows[q.limit - 1].id)
+          : null,
+    };
   }
 
+  async impact(id: string) {
+    await this.getUser(id);
+    return accountDeletionImpact(this.db, id);
+  }
+  private async roleGrant(names: string[], actor: string, baseline = false) {
+    if (!names.length || names.length > 32)
+      throw new ValidationError("Choose between one and 32 roles");
+    const rows = await this.db.execute(
+      sql`SELECT name FROM roles WHERE name=ANY(${sql.param(names)}::text[])`,
+    );
+    if (rows.rows.length !== new Set(names).size)
+      throw new ValidationError("Unknown role");
+    const permissions = await this.db.execute(
+      sql`SELECT DISTINCT p.key FROM roles r JOIN role_permissions rp ON rp.role_id=r.id JOIN permissions p ON p.id=rp.permission_id WHERE r.name=ANY(${sql.param(names)}::text[])`,
+    );
+    if (
+      baseline &&
+      names.length === 1 &&
+      names[0] === ROLE_NAMES.MEMBER &&
+      permissions.rows.every((row) =>
+        ROLE_PERMISSIONS.member.some((p) => p === row.key),
+      )
+    )
+      return;
+    const grants = await requireCurrentGrant(
+      this.db,
+      actor,
+      PERMISSIONS.USERS_ROLES_ASSIGN,
+    );
+    assertGrantable(
+      grants,
+      permissions.rows.map((r) => String(r.key)),
+    );
+  }
+
+  private async checkToken(id: string, token?: string) {
+    if (token && token !== (await this.getUser(id)).token)
+      throw new ConflictError("Account changed; reload and preview again");
+  }
   async getUser(id: string): Promise<AdminUserDetail> {
     const user = await this.db.query.users.findFirst({
       where: eq(schema.users.id, id),
@@ -207,7 +200,21 @@ export class UserAdminService {
       .from(schema.sessions)
       .where(eq(schema.sessions.userId, id));
 
+    const effectivePermissions = [
+      ...(await this.authz.loadUserPermissions(id)),
+    ].sort();
+    const roleNames = await this.loadRoleNames(id);
     return {
+      token: createHash("sha256")
+        .update(
+          JSON.stringify({
+            updatedAt: user.updatedAt,
+            disabledAt: user.disabledAt,
+            roleNames: [...roleNames].sort(),
+            effectivePermissions,
+          }),
+        )
+        .digest("hex"),
       id: user.id,
       email: user.email,
       username: user.username,
@@ -216,6 +223,7 @@ export class UserAdminService {
       createdAt: user.createdAt,
       roleNames: await this.loadRoleNames(id),
       lastLoginAt: loginRow?.lastLoginAt ?? null,
+      effectivePermissions,
       hasPassword: Boolean(user.passwordHash),
       oidcIdentityCount: oidcRow?.count ?? 0,
     };
@@ -230,13 +238,25 @@ export class UserAdminService {
       roleNames?: string[];
       locale?: string;
     },
-    _actorId: string,
-  ) {
+    actorId: string,
+  ): Promise<{ id: string; warnings: string[] }> {
+    if (!this.guarded)
+      return accessMutation(this.db, (tx) =>
+        new UserAdminService(
+          tx,
+          new AuthorizationService(tx),
+          this.profiles,
+          this.applicationConfig,
+          true,
+        ).createUser(input, actorId),
+      );
+    await requireCurrentGrant(this.db, actorId, PERMISSIONS.USERS_WRITE);
     const username = this.profiles.validateUsernameForCreate(input.username);
     await this.assertUniqueEmail(input.email);
     await this.assertUniqueUsername(username);
 
     const roleNames = input.roleNames ?? [ROLE_NAMES.MEMBER];
+    await this.roleGrant(roleNames, actorId, true);
     const locale =
       input.locale ?? (await this.applicationConfig.getDefaultLocale());
 
@@ -253,6 +273,18 @@ export class UserAdminService {
     });
     await this.db.insert(schema.userPreferences).values({ userId });
     await this.assignRoles(userId, roleNames);
+    await this.db
+      .update(schema.users)
+      .set({ updatedAt: new Date() })
+      .where(eq(schema.users.id, userId));
+    await new AuditService(this.db).log(
+      actorId,
+      "user.created",
+      { roleNames },
+      undefined,
+      "user",
+      userId,
+    );
 
     return {
       id: userId,
@@ -268,8 +300,26 @@ export class UserAdminService {
       displayName?: string;
       password?: string;
     },
-    _actorId: string,
-  ) {
+    actorId: string,
+    token?: string,
+  ): Promise<AdminUserDetail> {
+    if (!this.guarded)
+      return accessMutation(this.db, (tx) =>
+        new UserAdminService(
+          tx,
+          new AuthorizationService(tx),
+          this.profiles,
+          this.applicationConfig,
+          true,
+        ).updateUser(id, input, actorId, token),
+      );
+    await this.checkToken(id, token);
+    const actorGrants = await requireCurrentGrant(
+      this.db,
+      actorId,
+      PERMISSIONS.USERS_WRITE,
+    );
+    assertGrantable(actorGrants, await this.authz.loadUserPermissions(id));
     const user = await this.db.query.users.findFirst({
       where: eq(schema.users.id, id),
     });
@@ -302,10 +352,43 @@ export class UserAdminService {
         .where(eq(schema.users.id, id));
     }
 
+    await new AuditService(this.db).log(
+      actorId,
+      "user.updated",
+      {
+        fields: Object.keys(input).filter((k) => k !== "password"),
+        passwordChanged: input.password !== undefined,
+      },
+      undefined,
+      "user",
+      id,
+    );
+    if (input.password !== undefined) await this.revokeAllSessions(id);
     return this.getUser(id);
   }
 
-  async setDisabled(id: string, disabled: boolean, actorId: string) {
+  async setDisabled(
+    id: string,
+    disabled: boolean,
+    actorId: string,
+    token?: string,
+  ): Promise<AdminUserDetail> {
+    if (!this.guarded)
+      return accessMutation(this.db, (tx) =>
+        new UserAdminService(
+          tx,
+          new AuthorizationService(tx),
+          this.profiles,
+          this.applicationConfig,
+          true,
+        ).setDisabled(id, disabled, actorId, token),
+      );
+    const actorGrants = await requireCurrentGrant(
+      this.db,
+      actorId,
+      PERMISSIONS.USERS_WRITE,
+    );
+    assertGrantable(actorGrants, await this.authz.loadUserPermissions(id));
     this.assertNotSelf(actorId, id, disabled ? "disable" : "enable");
 
     const user = await this.db.query.users.findFirst({
@@ -314,7 +397,9 @@ export class UserAdminService {
     if (!user) throw new NotFoundError("User not found");
 
     if (disabled) {
-      await this.assertCanDeleteAdmin(id);
+      await this.db.execute(
+        sql`UPDATE job_runs SET cancel_requested_at=now() WHERE status='running' AND (actor_user_id=${id} OR correlation_id IN(SELECT id FROM ingest_items WHERE submitted_by_user_id=${id}))`,
+      );
     }
 
     await this.db
@@ -329,13 +414,39 @@ export class UserAdminService {
     if (disabled) {
       await this.revokeAllSessions(id);
     }
-
+    await new AuditService(this.db).log(
+      actorId,
+      "user.availability.updated",
+      { disabled },
+      undefined,
+      "user",
+      id,
+    );
     return this.getUser(id);
   }
 
-  async deleteUser(id: string, actorId: string) {
+  async deleteUser(id: string, actorId: string, token?: string): Promise<void> {
+    if (!this.guarded)
+      return accessMutation(this.db, (tx) =>
+        new UserAdminService(
+          tx,
+          new AuthorizationService(tx),
+          this.profiles,
+          this.applicationConfig,
+          true,
+        ).deleteUser(id, actorId, token),
+      );
+    const actorGrants = await requireCurrentGrant(
+      this.db,
+      actorId,
+      PERMISSIONS.USERS_WRITE,
+    );
+    assertGrantable(actorGrants, await this.authz.loadUserPermissions(id));
     this.assertNotSelf(actorId, id, "delete");
-    await this.assertCanDeleteAdmin(id);
+    if ((await this.impact(id)).deletionBlocked)
+      throw new ConflictError(
+        "Account has retained shared ownership or records; resolve these first or disable the account",
+      );
 
     const user = await this.db.query.users.findFirst({
       where: eq(schema.users.id, id),
@@ -343,9 +454,39 @@ export class UserAdminService {
     if (!user) throw new NotFoundError("User not found");
 
     await this.db.delete(schema.users).where(eq(schema.users.id, id));
+    await new AuditService(this.db).log(
+      actorId,
+      "user.deleted",
+      {},
+      undefined,
+      "user",
+      id,
+    );
   }
 
-  async setUserRoles(userId: string, roleNames: string[], _actorId: string) {
+  async setUserRoles(
+    userId: string,
+    roleNames: string[],
+    actorId: string,
+    token?: string,
+  ): Promise<{ user: AdminUserDetail; warnings: string[] }> {
+    if (!this.guarded)
+      return accessMutation(this.db, (tx) =>
+        new UserAdminService(
+          tx,
+          new AuthorizationService(tx),
+          this.profiles,
+          this.applicationConfig,
+          true,
+        ).setUserRoles(userId, roleNames, actorId, token),
+      );
+    await this.checkToken(userId, token);
+    const actorGrants = await requireCurrentGrant(
+      this.db,
+      actorId,
+      PERMISSIONS.USERS_ROLES_ASSIGN,
+    );
+    assertGrantable(actorGrants, await this.authz.loadUserPermissions(userId));
     const user = await this.db.query.users.findFirst({
       where: eq(schema.users.id, userId),
     });
@@ -355,8 +496,20 @@ export class UserAdminService {
       throw new ValidationError("At least one role is required");
     }
 
-    await this.assertCanRemoveAdmin(userId, roleNames);
+    await this.roleGrant(roleNames, actorId);
     await this.assignRoles(userId, roleNames);
+    await this.db
+      .update(schema.users)
+      .set({ updatedAt: new Date() })
+      .where(eq(schema.users.id, userId));
+    await new AuditService(this.db).log(
+      actorId,
+      "user.roles.assigned",
+      { roleNames },
+      undefined,
+      "user",
+      userId,
+    );
 
     return {
       user: await this.getUser(userId),

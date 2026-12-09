@@ -1,3 +1,5 @@
+import { useSearchParams } from "react-router";
+import { useAdminDraftGuard } from "./useAdminDraftGuard";
 import { Fragment, useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useAuth, usePermission } from "../../auth-context";
@@ -17,13 +19,6 @@ interface RoleOption {
   description: string | null;
   permissions?: string[];
 }
-
-const ALL_ROLE_NAMES = [
-  ROLE_NAMES.ADMIN,
-  ROLE_NAMES.CURATOR,
-  ROLE_NAMES.MEMBER,
-  ROLE_NAMES.KID,
-];
 
 const emptyCreateForm = {
   email: "",
@@ -66,6 +61,7 @@ export function AdminUsersPage() {
   const { user: currentUser } = useAuth();
   const canWrite = usePermission(PERMISSIONS.USERS_WRITE);
   const canAssignRoles = usePermission(PERMISSIONS.USERS_ROLES_ASSIGN);
+  const canReadRoles = usePermission(PERMISSIONS.ROLES_READ);
   const [users, setUsers] = useState<AdminUserSummary[] | null>(null);
   const [roles, setRoles] = useState<RoleOption[]>([]);
   const [expandedId, setExpandedId] = useState<string | null>(null);
@@ -75,6 +71,15 @@ export function AdminUsersPage() {
   const [error, setError] = useState<string | null>(null);
   const [roleWarning, setRoleWarning] = useState<string | null>(null);
 
+  const [params, setParams] = useSearchParams();
+  const [nextCursor, setNextCursor] = useState<string | null>(null);
+  const [search, setSearch] = useState(params.get("q") ?? "");
+  const [pending, setPending] = useState(false);
+  const [detailDirty, setDetailDirty] = useState(false);
+  useAdminDraftGuard(
+    creating && JSON.stringify(createForm) !== JSON.stringify(emptyCreateForm),
+  );
+  const query = params.toString();
   const expandedUser = users?.find((u) => u.id === expandedId) ?? null;
   const rolesWithPermissions: RoleWithPermissions[] = roles.map((role) => ({
     name: role.name,
@@ -83,8 +88,12 @@ export function AdminUsersPage() {
 
   async function loadUsers() {
     try {
-      const res = await api<{ data: AdminUserSummary[] }>("/users");
+      const res = await api<{
+        data: AdminUserSummary[];
+        nextCursor: string | null;
+      }>(`/users?${query}`);
       setUsers(res.data);
+      setNextCursor(res.nextCursor);
       if (expandedId && !res.data.some((u) => u.id === expandedId)) {
         setExpandedId(null);
       }
@@ -96,13 +105,20 @@ export function AdminUsersPage() {
 
   useEffect(() => {
     void loadUsers();
-    void api<{ data: RoleOption[] }>("/roles")
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- reload bounded page when its URL filters change
+  }, [query]);
+  useEffect(() => {
+    if (!canReadRoles && !canAssignRoles) return;
+    void api<{ data: RoleOption[] }>(
+      canReadRoles ? "/roles" : "/users/role-options",
+    )
       .then((res) => setRoles(res.data))
-      .catch(() => setRoles([]));
+      .catch(() => setError(t("waveD.rolesUnavailable")));
     // eslint-disable-next-line react-hooks/exhaustive-deps -- load once on mount
-  }, []);
+  }, [canReadRoles, canAssignRoles]);
 
   function toggleExpand(userId: string) {
+    if (detailDirty && !window.confirm(t("waveA.unsaved"))) return;
     setExpandedId((prev) => (prev === userId ? null : userId));
     setMessage(null);
     setError(null);
@@ -111,7 +127,8 @@ export function AdminUsersPage() {
 
   async function handleCreate(e: React.FormEvent) {
     e.preventDefault();
-    if (!canWrite) return;
+    if (!canWrite || pending) return;
+    setPending(true);
     setError(null);
     setMessage(null);
     try {
@@ -135,10 +152,12 @@ export function AdminUsersPage() {
       setExpandedId(res.data.id);
     } catch (err) {
       setError(err instanceof Error ? err.message : t("usersLoadError"));
+    } finally {
+      setPending(false);
     }
   }
 
-  if (users === null) return <p>Loading…</p>;
+  if (users === null) return <p role="status">{t("waveA.loading")}</p>;
 
   return (
     <div>
@@ -154,6 +173,72 @@ export function AdminUsersPage() {
         )}
       </div>
 
+      <form
+        onSubmit={(e) => {
+          e.preventDefault();
+          setParams({
+            ...Object.fromEntries([...params].filter(([k]) => k !== "cursor")),
+            q: search,
+          });
+        }}
+      >
+        <div className={pageStyles.settingsField}>
+          <label htmlFor="user-search">{t("waveD.userSearch")}</label>
+          <input
+            id="user-search"
+            value={search}
+            maxLength={120}
+            onChange={(e) => setSearch(e.target.value)}
+          />
+        </div>
+        <label htmlFor="user-status">{t("colStatus")}</label>
+        <select
+          id="user-status"
+          value={params.get("status") ?? ""}
+          onChange={(e) =>
+            setParams({
+              ...Object.fromEntries(
+                [...params].filter(([k]) => k !== "cursor" && k !== "status"),
+              ),
+              ...(e.target.value ? { status: e.target.value } : {}),
+            })
+          }
+        >
+          <option value="">{t("waveD.all")}</option>
+          <option value="active">{t("usersStatusActive")}</option>
+          <option value="disabled">{t("usersStatusDisabled")}</option>
+        </select>
+        <label htmlFor="user-role">{t("colRole")}</label>
+        <select
+          id="user-role"
+          value={params.get("role") ?? ""}
+          onChange={(e) =>
+            setParams({
+              ...Object.fromEntries(
+                [...params].filter(([k]) => k !== "cursor" && k !== "role"),
+              ),
+              ...(e.target.value ? { role: e.target.value } : {}),
+            })
+          }
+        >
+          <option value="">{t("waveD.all")}</option>
+          {roles.map((r) => (
+            <option key={r.name} value={r.name}>
+              {r.name}
+            </option>
+          ))}
+        </select>
+        <Button type="submit">{t("waveD.filter")}</Button>
+        <Button
+          type="button"
+          onClick={() => {
+            setParams({});
+            setSearch("");
+          }}
+        >
+          {t("waveD.reset")}
+        </Button>
+      </form>
       {message && <p className={pageStyles.settingsMessage}>{message}</p>}
       {error && <p className={adminStyles.error}>{error}</p>}
       {roleWarning && (
@@ -214,7 +299,7 @@ export function AdminUsersPage() {
           {canAssignRoles && (
             <fieldset className={pageStyles.settingsField}>
               <legend>{t("usersRoles")}</legend>
-              {ALL_ROLE_NAMES.map((roleName) => (
+              {roles.map(({ name: roleName }) => (
                 <label key={roleName} style={{ display: "block" }}>
                   <input
                     type="checkbox"
@@ -235,10 +320,33 @@ export function AdminUsersPage() {
               ))}
             </fieldset>
           )}
-          <Button type="submit">{t("usersCreate")}</Button>
+          <Button type="submit" disabled={pending}>
+            {t("usersCreate")}
+          </Button>{" "}
+          <Button
+            type="button"
+            disabled={pending}
+            onClick={() => {
+              setCreating(false);
+              setCreateForm(emptyCreateForm);
+            }}
+          >
+            {t("waveA.cancel")}
+          </Button>
         </form>
       )}
 
+      {nextCursor && (
+        <Button
+          type="button"
+          onClick={() => {
+            setExpandedId(null);
+            setParams({ ...Object.fromEntries(params), cursor: nextCursor });
+          }}
+        >
+          {t("waveD.next")}
+        </Button>
+      )}
       {users.length === 0 ? (
         <p className={adminStyles.hint}>{t("usersNoUsers")}</p>
       ) : (
@@ -348,10 +456,7 @@ export function AdminUsersPage() {
                     </tr>
                     {isExpanded && expandedUser && (
                       <tr className={adminStyles.adminExpandRow}>
-                        <td
-                          colSpan={8}
-                          className={adminStyles.adminExpandCell}
-                        >
+                        <td colSpan={8} className={adminStyles.adminExpandCell}>
                           <div
                             id={panelId}
                             onClick={(e) => e.stopPropagation()}
@@ -367,6 +472,7 @@ export function AdminUsersPage() {
                               onMessage={setMessage}
                               onError={setError}
                               onRoleWarning={setRoleWarning}
+                              onDirtyChange={setDetailDirty}
                             />
                           </div>
                         </td>

@@ -1,12 +1,16 @@
 # Feylore — V1 Development Backlog
 
-**Updated:** 2026-12-04
+**Updated:** 2026-12-08
 
 **Development version:** 0.1.2 (last reported)  
 **Product authority:** [V1-SCOPE.md](./V1-SCOPE.md) · **Design:** [DESIGN-SYSTEM.md](./DESIGN-SYSTEM.md)  
 **Future:** [todo_v2.md](./todo_v2.md) · **Technical deferrals:** [deffered_scopes.md](./deffered_scopes.md)
 
 V1 is not yet a working end-to-end product. Reader implementation is outstanding. This backlog combines implementation, defect repair and acceptance verification; unchecked does not mean absent code. Existing checked tasks below are historical reported completions, not fresh verification. No release dates are assigned. Reconcile with the repository and feature specifications before implementation.
+
+## Administration milestone and next functional handoff
+
+[Administration architecture](ADMINISTRATION.md), [stable administration backlog](todo_admin.md) and [Wave D evidence](ADMINISTRATION-WAVE-D.md) now reconcile ADMIN-00 through ADMIN-17 individually. Supported access, security audit and informational updates join Waves A–C. The [consolidated functional handoff](ADMINISTRATION-WAVE-D.md#remaining-functional-handoff) lists ingestion/metadata/task gaps separately from performance, compatibility, image/distribution and release acceptance. Music-import HTTP 403 and native Windows backup failures remain unresolved. Dashboard/Status remain intentional placeholders. This milestone stops before consolidated functional acceptance, large-library optimization and unrelated feature work.
 
 ## 1. Release priorities
 

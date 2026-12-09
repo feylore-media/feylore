@@ -1,3 +1,5 @@
+import { Button } from "../../../components/primitives";
+import { useAdminDraftGuard } from "./useAdminDraftGuard";
 import { Fragment, useEffect, useState } from "react";
 import { Link } from "react-router";
 import { useTranslation } from "react-i18next";
@@ -12,6 +14,7 @@ import { RolePermissionEditor } from "./RolePermissionEditor";
 
 interface RoleRow {
   id: string;
+  token: string;
   name: string;
   description: string | null;
   permissions: string[];
@@ -31,27 +34,38 @@ export function AdminRolesPage() {
   const [expandedName, setExpandedName] = useState<string | null>(null);
   const [message, setMessage] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [loaded, setLoaded] = useState(false);
+  const [roleDirty, setRoleDirty] = useState(false);
 
+  const [creating, setCreating] = useState<{
+    name: string;
+    description: string;
+    permissions: string[];
+  } | null>(null);
+  const [pending, setPending] = useState(false);
+  useAdminDraftGuard(!!creating);
   const expandedRole = roles.find((r) => r.name === expandedName) ?? null;
   const isAdminRole = expandedName === ROLE_NAMES.ADMIN;
 
   async function loadRoles() {
     const res = await api<{ data: RoleRow[] }>("/roles");
     setRoles(res.data);
+    setLoaded(true);
     if (expandedName && !res.data.some((r) => r.name === expandedName)) {
       setExpandedName(null);
     }
   }
 
   useEffect(() => {
-    void loadRoles().catch(() => setRoles([]));
+    void loadRoles().catch((e) => setError(e.message));
     void api<{ data: PermissionRow[] }>("/permissions")
       .then((res) => setAllPermissions(res.data))
-      .catch(() => setAllPermissions([]));
+      .catch((e) => setError(e.message));
     // eslint-disable-next-line react-hooks/exhaustive-deps -- load once on mount
   }, []);
 
   function toggleExpand(roleName: string) {
+    if (roleDirty && !window.confirm(t("waveA.unsaved"))) return;
     setExpandedName((prev) => (prev === roleName ? null : roleName));
     setMessage(null);
     setError(null);
@@ -62,9 +76,18 @@ export function AdminRolesPage() {
     setError(null);
     setMessage(null);
     try {
+      const { data: impact } = await api<{
+        data: { token: string; assignedUsers: number };
+      }>(`/roles/${expandedName}/impact`);
+      if (impact.token !== expandedRole?.token)
+        throw new Error(t("waveD.roleStale"));
+      if (
+        !window.confirm(t("waveD.roleImpact", { count: impact.assignedUsers }))
+      )
+        throw new Error(t("waveD.cancelled"));
       await api(`/roles/${expandedName}/permissions`, {
         method: "PUT",
-        body: JSON.stringify({ permissions }),
+        body: JSON.stringify({ permissions, token: expandedRole?.token }),
       });
       setMessage(t("rolesSaved"));
       await loadRoles();
@@ -74,6 +97,50 @@ export function AdminRolesPage() {
     }
   }
 
+  async function create() {
+    if (!creating || pending) return;
+    setPending(true);
+    setError(null);
+    try {
+      await api("/roles", { method: "POST", body: JSON.stringify(creating) });
+      setCreating(null);
+      await loadRoles();
+      setMessage(t("rolesSaved"));
+    } catch (e) {
+      setError((e as Error).message);
+    } finally {
+      setPending(false);
+    }
+  }
+  async function remove(role: RoleRow) {
+    if (pending) return;
+    setPending(true);
+    setError(null);
+    try {
+      const { data: impact } = await api<{
+        data: { token: string; assignedUsers: number; builtIn: boolean };
+      }>(`/roles/${role.name}/impact`);
+      if (impact.token !== role.token) throw new Error(t("waveD.roleStale"));
+      if (
+        !window.confirm(
+          t("waveD.removeRoleImpact", {
+            role: role.name,
+            count: impact.assignedUsers,
+          }),
+        )
+      )
+        return;
+      await api(`/roles/${role.name}`, {
+        method: "DELETE",
+        body: JSON.stringify({ token: impact.token, confirm: true }),
+      });
+      await loadRoles();
+    } catch (e) {
+      setError((e as Error).message);
+    } finally {
+      setPending(false);
+    }
+  }
   return (
     <div>
       <h2>{t("rolesTitle")}</h2>
@@ -83,7 +150,69 @@ export function AdminRolesPage() {
       </p>
       {message && <p className={pageStyles.settingsMessage}>{message}</p>}
       {error && <p className={adminStyles.error}>{error}</p>}
+      {!loaded && !error && <p role="status">{t("waveA.loading")}</p>}
 
+      {canWrite && (
+        <Button
+          type="button"
+          disabled={pending}
+          onClick={() =>
+            setCreating({ name: "", description: "", permissions: [] })
+          }
+        >
+          {t("waveD.createRole")}
+        </Button>
+      )}
+      {creating && (
+        <form
+          onSubmit={(e) => {
+            e.preventDefault();
+            void create();
+          }}
+          className={pageStyles.settingsSection}
+        >
+          <div className={pageStyles.settingsField}>
+            <label htmlFor="role-name">{t("waveD.roleName")}</label>
+            <input
+              id="role-name"
+              required
+              minLength={2}
+              maxLength={64}
+              pattern="[a-z][a-z0-9-]{1,63}"
+              value={creating.name}
+              onChange={(e) =>
+                setCreating({ ...creating, name: e.target.value })
+              }
+            />
+          </div>
+          <div className={pageStyles.settingsField}>
+            <label htmlFor="role-description">{t("colDescription")}</label>
+            <input
+              id="role-description"
+              maxLength={500}
+              value={creating.description}
+              onChange={(e) =>
+                setCreating({ ...creating, description: e.target.value })
+              }
+            />
+          </div>
+          <p>
+            {t("effectivePermissionsCount", {
+              count: creating.permissions.length,
+            })}
+          </p>
+          <Button type="submit" disabled={pending}>
+            {t("waveD.createRole")}
+          </Button>{" "}
+          <Button
+            type="button"
+            disabled={pending}
+            onClick={() => setCreating(null)}
+          >
+            {t("waveA.cancel")}
+          </Button>
+        </form>
+      )}
       <div className={adminStyles.adminTableWrap}>
         <table className={adminStyles.adminTable}>
           <thead>
@@ -146,14 +275,36 @@ export function AdminRolesPage() {
                   </tr>
                   {isExpanded && expandedRole && (
                     <tr className={adminStyles.adminExpandRow}>
-                      <td
-                        colSpan={4}
-                        className={adminStyles.adminExpandCell}
-                      >
-                        <div
-                          id={panelId}
-                          onClick={(e) => e.stopPropagation()}
-                        >
+                      <td colSpan={4} className={adminStyles.adminExpandCell}>
+                        <div id={panelId} onClick={(e) => e.stopPropagation()}>
+                          {canWrite && (
+                            <p>
+                              <Button
+                                type="button"
+                                disabled={pending}
+                                onClick={() =>
+                                  setCreating({
+                                    name: "",
+                                    description: expandedRole.description ?? "",
+                                    permissions: expandedRole.permissions,
+                                  })
+                                }
+                              >
+                                {t("waveD.cloneRole")}
+                              </Button>
+                              {!Object.values(ROLE_NAMES).includes(
+                                expandedRole.name as never,
+                              ) && (
+                                <Button
+                                  type="button"
+                                  disabled={pending}
+                                  onClick={() => void remove(expandedRole)}
+                                >
+                                  {t("waveD.removeRole")}
+                                </Button>
+                              )}
+                            </p>
+                          )}
                           {isAdminRole ? (
                             <div className={adminStyles.adminPanel}>
                               <p className={adminStyles.hint}>
@@ -165,8 +316,9 @@ export function AdminRolesPage() {
                               roleName={expandedRole.name}
                               initialPermissions={expandedRole.permissions}
                               allPermissions={allPermissions}
-                              canWrite={canWrite}
+                              canWrite={canWrite && allPermissions.length > 0}
                               onSave={handleSavePermissions}
+                              onDirtyChange={setRoleDirty}
                             />
                           )}
                         </div>

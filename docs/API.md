@@ -631,3 +631,27 @@ Wave C adds history filtering by `parent`, delivery identity, retry eligibility/
 ## Wave A administration contracts
 
 Module changes use POST `/api/v1/admin/system/modules/preview` followed by PATCH `/api/v1/admin/system/modules` with the reviewed token; auto-save is superseded. Mount GET `/storage/locations/:id/detail`, GET `.../impact` and DELETE `.../:id` expose authorized impact-guarded registration removal. Mount edits accept `revision`. General and module-policy reads expose content tokens; updates accept `expectedToken`. GET/PUT `/admin/system/timezone` use the task-platform revision. PUT `/ingest/upload-limits` changes only the persisted browser file-count policy. [Full ownership and behavior](ADMINISTRATION-WAVE-A.md).
+
+
+## Wave D administration endpoints
+
+All paths below use `/api/v1`; [authorization and safety details](AUTHORIZATION.md#wave-d-account-and-role-administration) remain authoritative.
+
+| Endpoint | Public contract |
+| --- | --- |
+| `GET /users` | `q`, `status`, `role`, UUID `cursor`, `limit` (1–100); `{data,nextCursor}`. Existing personal `/users/search` is unchanged. |
+| `GET /users/:id` | Safe account summary, effectivePermissions, hasPassword, oidcIdentityCount, concurrency token. |
+| `GET /users/:id/impact` | Deletion-blocked boolean and preserve/disable policy; no private content. |
+| `GET /users/role-options` | Grantable role names/descriptions for authorized role assignment; no catalog-administration grant. |
+| `PATCH /users/:id`, `POST /users/:id/disable`, `PUT /users/:id/roles`, `DELETE /users/:id` | Existing lifecycle contracts plus optional current account token; delete still requires confirm=true. |
+| `POST /roles` | Validated custom name, nullable description and existing permission keys; cloning submits a copied document. |
+| `GET /roles/:name/impact` | Current token, assignedUsers, builtIn. |
+| `PUT /roles/:name/permissions` | Existing permissions array plus optional current role token. |
+| `DELETE /roles/:name` | Current token and confirm=true; unused custom roles only. |
+| `GET /audit`, `GET /audit/export` | actor UUID, exact action/resource/outcome, ISO UTC since/until, UUID cursor, limit 1–100; `{data,nextCursor}`. Export includes continuation header and redacted page only. |
+| `GET /admin/system/version` | Shared installed build identity; source/development and unknown fields are explicit. |
+| `GET /admin/system/updates` | Installed build, effective revisioned settings and retained check observation. |
+| `PUT /admin/system/updates` | Current revision/token, stable/prerelease, notifications, scheduleEnabled, scheduleTrigger, cron/timezone and optional intervalMinutes. Uses shared schedule validation and returns current settings. |
+| `POST /admin/system/updates/check` | HTTP 202 with shared durable run ID, including coalesced pending instance check. |
+
+Stale tokens return 409. Authorization/privilege ceilings are authoritative even when older clients omit optional access-edit tokens. Update settings require their current token. Security audit and access responses are private/no-store; ordinary operational log retention cannot erase security audit. Release check failure details are safe classifications, never raw upstream bodies.

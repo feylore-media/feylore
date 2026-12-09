@@ -1,4 +1,5 @@
 import { registerMaintenanceTasks } from "./maintenance-registry.js";
+import { registerUpdateTask } from "./update-check.js";
 import { registerPublicationProcessingTasks } from "../ingest/task-definitions.js";
 import { z } from "zod";
 import { PERMISSIONS, type Permission } from "../../../shared/permissions.js";
@@ -273,5 +274,6 @@ export function builtInTasks() {
   }
   registerPublicationProcessingTasks(registry);
   registerMaintenanceTasks(registry);
+  registerUpdateTask(registry);
   return registry;
 }

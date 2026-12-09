@@ -16,22 +16,46 @@ export const PERMISSION_GROUPS: {
   { key: "system", labelKey: "permissionsGroupSystem", prefix: "system." },
   { key: "users", labelKey: "permissionsGroupUsers", prefix: "users." },
   { key: "roles", labelKey: "permissionsGroupRoles", prefix: "roles." },
-  { key: "libraries", labelKey: "permissionsGroupLibraries", prefix: "libraries." },
+  {
+    key: "libraries",
+    labelKey: "permissionsGroupLibraries",
+    prefix: "libraries.",
+  },
   { key: "storage", labelKey: "permissionsGroupLibraries", prefix: "storage." },
   { key: "files", labelKey: "permissionsGroupFiles", prefix: "files." },
   { key: "jobs", labelKey: "permissionsGroupJobs", prefix: "jobs." },
-  { key: "metadata", labelKey: "permissionsGroupMetadata", prefix: "metadata." },
-  { key: "integrations", labelKey: "permissionsGroupMetadata", prefix: "integrations." },
+  {
+    key: "metadata",
+    labelKey: "permissionsGroupMetadata",
+    prefix: "metadata.",
+  },
+  {
+    key: "integrations",
+    labelKey: "permissionsGroupMetadata",
+    prefix: "integrations.",
+  },
   { key: "shelves", labelKey: "permissionsGroupShelves", prefix: "shelves." },
   { key: "shelf", labelKey: "permissionsGroupShelves", prefix: "shelf." },
   { key: "clubs", labelKey: "permissionsGroupClubs", prefix: "clubs." },
   { key: "club", labelKey: "permissionsGroupClubs", prefix: "club." },
-  { key: "downloads", labelKey: "permissionsGroupDownloads", prefix: "downloads." },
+  {
+    key: "downloads",
+    labelKey: "permissionsGroupDownloads",
+    prefix: "downloads.",
+  },
   { key: "devices", labelKey: "permissionsGroupDownloads", prefix: "devices." },
-  { key: "activity", labelKey: "permissionsGroupActivity", prefix: "activity." },
+  {
+    key: "activity",
+    labelKey: "permissionsGroupActivity",
+    prefix: "activity.",
+  },
   { key: "audit", labelKey: "permissionsGroupSystem", prefix: "audit." },
   { key: "books", labelKey: "permissionsGroupMedia", prefix: "books." },
-  { key: "audiobooks", labelKey: "permissionsGroupMedia", prefix: "audiobooks." },
+  {
+    key: "audiobooks",
+    labelKey: "permissionsGroupMedia",
+    prefix: "audiobooks.",
+  },
   { key: "podcasts", labelKey: "permissionsGroupMedia", prefix: "podcasts." },
   { key: "music", labelKey: "permissionsGroupMedia", prefix: "music." },
   { key: "movies", labelKey: "permissionsGroupMedia", prefix: "movies." },
@@ -59,7 +83,11 @@ export function groupPermissions(permissions: PermissionItem[]) {
 
   const remaining = permissions.filter((p) => !assigned.has(p.key));
   if (remaining.length > 0) {
-    groups.push({ labelKey: "permissionsGroupSystem", items: remaining });
+    const system = groups.find(
+      (group) => group.labelKey === "permissionsGroupSystem",
+    );
+    if (system) system.items.push(...remaining);
+    else groups.push({ labelKey: "permissionsGroupSystem", items: remaining });
   }
 
   return groups;

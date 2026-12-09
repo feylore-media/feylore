@@ -1,3 +1,4 @@
+import { installedApplication } from "../modules/settings/application-updates.js";
 import { applicationSectionToken } from "../modules/settings/application-config-service.js";
 import { z } from "zod";
 import type { FastifyInstance, FastifyReply } from "fastify";
@@ -63,14 +64,7 @@ export async function registerApplicationConfigRoutes(
     const user = requireAuth(request);
     ctx.authz.require(user, PERMISSIONS.SYSTEM_SETTINGS_READ);
     return {
-      data: {
-        version: process.env.FEYLORE_VERSION ?? "development",
-        channel: process.env.FEYLORE_CHANNEL ?? "development",
-        commit: process.env.FEYLORE_COMMIT ?? "unknown",
-        buildDate: process.env.FEYLORE_BUILD_DATE ?? "unknown",
-        architecture: process.arch,
-        installationType: process.env.FEYLORE_INSTALLATION_TYPE ?? "source",
-      },
+      data: installedApplication(),
     };
   });
 

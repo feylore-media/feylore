@@ -1,3 +1,5 @@
+import { AdminAuditPage } from "./pages/admin/AdminAuditPage";
+import { AdminUpdatePage } from "./pages/admin/AdminUpdatePage";
 import { AdminTaskPlatformPage } from "./pages/admin/AdminTaskPlatformPage";
 import { AdminPluginsPage } from "./pages/admin/AdminPluginsPage";
 import { AdminIntegrationsPage } from "./pages/admin/AdminIntegrationsPage";
@@ -118,7 +120,6 @@ import {
   AdminDashboardPage,
   AdminStatusPage,
   AdminConversionPage,
-  AdminDestinationPlaceholder,
 } from "./pages/AdminPages";
 import { UserProfilePage } from "./pages/UserProfilePage";
 import { StatsPage, StatsRedirect } from "./pages/stats/StatsPage";
@@ -645,7 +646,7 @@ function Bootstrap() {
                   {sectionId === "plugins" ? (
                     <AdminPluginsPage />
                   ) : (
-                    <AdminDestinationPlaceholder destinationKey={sectionId} />
+                    <AdminUpdatePage />
                   )}
                 </AdminSectionRoute>
               }
@@ -797,7 +798,7 @@ function Bootstrap() {
             path="system/audit"
             element={
               <AdminSectionRoute sectionId="audit">
-                <AdminDestinationPlaceholder destinationKey="audit" />
+                <AdminAuditPage />
               </AdminSectionRoute>
             }
           />

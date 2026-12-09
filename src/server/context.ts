@@ -95,6 +95,7 @@ import { PasswordResetService } from "./modules/auth/password-reset.js";
 import { ProcessingPolicyService } from "./modules/processing/policy-service.js";
 import { ProcessingPolicyResolver } from "./modules/processing/policy-resolver.js";
 import { createBundledCapabilities } from "./modules/ingest/bundled-capabilities.js";
+import { ApplicationUpdates } from "./modules/settings/application-updates.js";
 import { PeopleService } from "./modules/people/service.js";
 import { PersonCanonicalService } from "./modules/people/person-canonical.js";
 import { PresenceService } from "./modules/presence/service.js";
@@ -123,6 +124,7 @@ import {
 } from "./modules/achievements/source-guards.js";
 
 export interface AppContext {
+  updates: ApplicationUpdates;
   config: AppConfig;
   db: Database;
   auth: AuthService;
@@ -631,6 +633,7 @@ export function createContext(config: AppConfig, db: Database): AppContext {
   registerExternalPostingAdapter(hardcoverExternalPostingAdapter);
 
   return {
+    updates: new ApplicationUpdates(db, jobs, notifications),
     config,
     db,
     auth,

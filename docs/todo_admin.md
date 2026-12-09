@@ -3,6 +3,8 @@
 **Specification:** [ADMINISTRATION.md](ADMINISTRATION.md)  
 **Companions:** [todo_ingestion.md](todo_ingestion.md), [todo_tasks.md](todo_tasks.md)
 
+**Wave D reconciliation (2026-12-08):** [Every ADMIN-00–17 requirement is classified individually](ADMINISTRATION-WAVE-D.md#requirement-by-requirement-disposition), with a [consolidated functional handoff](ADMINISTRATION-WAVE-D.md#remaining-functional-handoff) separated from performance, platform and release acceptance. Checked items describe supported implemented behavior; IA/UV1 acceptance items remain unchecked. No consolidated functional acceptance is claimed.
+
 Administration Wave A completes the applicable configuration, storage and ingestion surfaces in ADMIN-00 through ADMIN-09. Broader Metadata, monitoring, extension and system administration remain in their owning ranges. Unchecked items still require implementation or evidence of compliance. Reuse working components, services and settings. Stable IDs must not be renumbered after adoption. V1 unless explicitly deferred or marked for evaluation.
 
 **Configuration foundation evidence (2026-12-05; conversion check 2026-12-06):** Eight permission-filtered groups and all 35 approved navigation destinations are represented by `src/shared/admin-sections.ts`; the responsive collapsible shell is in `AdminPages.tsx`. Named ingestion profiles, versioned preset documents, effective previews and resource settings use validated shared contracts and authorized API routes. Metadata General, Providers, Priority, Formatting, Datasets and Cache pages reuse existing APIs; the pipeline shows ten stages and registry availability, with editable module defaults on applicable stage pages and conversion defaults in stage 06. The superseded Processing screen and route were removed. The profile editor exposes routing, naming, file operations, enrichment and conversion overrides. Foundation API tests passed 8/8 and worker snapshot testing passed 1/1; typecheck, lint and production frontend build passed. `tests/admin-browser-smoke.mjs` passed again against an isolated local server in Edge at desktop and mobile sizes with editing, cancel, save and resource-limit restoration; it additionally verified that MOBI Stage 06 offers Foliate and the EPUB validator. Browser testing did not cover every configuration form or screen reader announcements. Wave A subsequently adds registered hook controls, upgrade coverage, stale-edit guards and representative desktop/mobile acceptance; see [Wave A evidence](ADMINISTRATION-WAVE-A.md). The conversion work adds registered Foliate format pairs through these same controls; `tests/processing-policy-api.test.ts` passed 9/9 in Linux Docker amd64, including incompatible-pair rejection and inherited resource preview.
@@ -332,41 +334,45 @@ Stage 07 now exposes Storyteller CTC policies through existing module defaults a
 
 ## ADMIN-16 — Access, audit and update
 
-- [ ] **ADMIN-16.01** Migrate Users and Roles without changing permission semantics silently
+**Wave D evidence:** [Account lifecycle/privilege ceilings, effective-administrator safety, audit projection/retention and informational update checks](ADMINISTRATION-WAVE-D.md). Account deletion blocks retained/shared references; broader transfer/erasure policy is not invented. ADMIN-16.02 retains broader security acceptance beyond targeted changed endpoints.
+
+- [x] **ADMIN-16.01** Migrate Users and Roles without changing permission semantics silently
 - [ ] **ADMIN-16.02** Validate all privileged operations server-side
-- [ ] **ADMIN-16.03** Confirm destructive account actions and preserve required admin access
-- [ ] **ADMIN-16.04** Retain Audit log with actor, action, target, timestamp and outcome
-- [ ] **ADMIN-16.05** Provide audit filters, pagination and redacted export
-- [ ] **ADMIN-16.06** Keep audit retention independent of operational logs
-- [ ] **ADMIN-16.07** Build Update page with installed version/build and last check
-- [ ] **ADMIN-16.08** Implement bounded GitHub release check and safe changelog rendering
-- [ ] **ADMIN-16.09** Handle offline, private repository, no release and unknown states
-- [ ] **ADMIN-16.10** Compare release versions correctly and link upgrade instructions
-- [ ] **ADMIN-16.11** Evaluate optional stable/prerelease channels and scheduled checks
-- [ ] **ADMIN-16.12** Prevent automatic container replacement, shell execution and Docker socket access
+- [x] **ADMIN-16.03** Confirm destructive account actions and preserve required admin access
+- [x] **ADMIN-16.04** Retain Audit log with actor, action, target, timestamp and outcome
+- [x] **ADMIN-16.05** Provide audit filters, pagination and redacted export
+- [x] **ADMIN-16.06** Keep audit retention independent of operational logs
+- [x] **ADMIN-16.07** Build Update page with installed version/build and last check
+- [x] **ADMIN-16.08** Implement bounded GitHub release check and safe changelog rendering
+- [x] **ADMIN-16.09** Handle offline, private repository, no release and unknown states
+- [x] **ADMIN-16.10** Compare release versions correctly and link upgrade instructions
+- [x] **ADMIN-16.11** Evaluate optional stable/prerelease channels and scheduled checks
+- [x] **ADMIN-16.12** Prevent automatic container replacement, shell execution and Docker socket access
 
 **Acceptance:** Existing access controls survive and release checking is informational only.
 
 ## ADMIN-17 — Security, performance and release acceptance
 
+**Wave D disposition:** [Individual IDs and actual evidence](ADMINISTRATION-WAVE-D.md#requirement-by-requirement-disposition). Earlier A–C targeted evidence is reused. Unchecked requirements retain broader route/action, accessibility/platform or performance acceptance; the 200k workload was not executed.
+
 - [ ] **ADMIN-17.01** Test all 35 primary routes and two intentional placeholders
-- [ ] **ADMIN-17.02** Test settings migration against populated database and reload
+- [x] **ADMIN-17.02** Test settings migration against populated database and reload
 - [ ] **ADMIN-17.03** Test direct API authorization, role changes and secret redaction
-- [ ] **ADMIN-17.04** Test concurrent edits, invalid configuration and unsaved navigation
-- [ ] **ADMIN-17.05** Test managed EPUB, PDF, CBZ and external Arr policy previews
-- [ ] **ADMIN-17.06** Test hook ordering, incompatible processors and mandatory gates
-- [ ] **ADMIN-17.07** Test consensus, weights, aliases and protected metadata preview
-- [ ] **ADMIN-17.08** Test dataset activation failure and provider outage display
+- [x] **ADMIN-17.04** Test concurrent edits, invalid configuration and unsaved navigation
+- [x] **ADMIN-17.05** Test managed EPUB, PDF, CBZ and external Arr policy previews
+- [x] **ADMIN-17.06** Test hook ordering, incompatible processors and mandatory gates
+- [x] **ADMIN-17.07** Test consensus, weights, aliases and protected metadata preview
+- [x] **ADMIN-17.08** Test dataset activation failure and provider outage display
 - [ ] **ADMIN-17.09** Test task pause/resume/retry and interrupted execution recovery
 - [ ] **ADMIN-17.10** Test 200k-record batch monitoring without unbounded fetching/rendering
-- [ ] **ADMIN-17.11** Test schedule timezone/cron validation and fixed adaptive interval
-- [ ] **ADMIN-17.12** Test plugin disablement and user integration credential isolation
-- [ ] **ADMIN-17.13** Test release check offline/private/no-release behavior
+- [x] **ADMIN-17.11** Test schedule timezone/cron validation and fixed adaptive interval
+- [x] **ADMIN-17.12** Test plugin disablement and user integration credential isolation
+- [x] **ADMIN-17.13** Test release check offline/private/no-release behavior
 - [ ] **ADMIN-17.14** Capture desktop/mobile light/dark visual regressions using shared UI baseline
 - [ ] **ADMIN-17.15** Test keyboard navigation, focus, localization and responsive forms
-- [ ] **ADMIN-17.16** Link ING-20 and TASK-06/07 evidence rather than duplicate backend tests
-- [ ] **ADMIN-17.17** Reconcile master todo, V1 scope and companion specification references
-- [ ] **ADMIN-17.18** Record remaining unsupported features and V2 deferrals
+- [x] **ADMIN-17.16** Link ING-20 and TASK-06/07 evidence rather than duplicate backend tests
+- [x] **ADMIN-17.17** Reconcile master todo, V1 scope and companion specification references
+- [x] **ADMIN-17.18** Record remaining unsupported features and V2 deferrals
 
 **Acceptance:** All applicable UI and domain acceptance gates pass with evidence.
 
@@ -380,8 +386,8 @@ Stage 07 now exposes Storyteller CTC policies through existing module defaults a
 
 ## Completion
 
-- [ ] Link this backlog and ADMINISTRATION.md from master todo.
-- [ ] Record repository audit evidence and verified existing implementations.
+- [x] Link this backlog and ADMINISTRATION.md from master todo.
+- [x] Record repository audit evidence and verified existing implementations.
 - [x] Reconcile companion references and known TASK-04.10 ING-12/ING-13 correction.
 - [ ] Complete applicable V1 acceptance gates and document deferred work.
 
