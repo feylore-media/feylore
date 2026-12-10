@@ -63,8 +63,8 @@ importers:
         specifier: ^2.4.0
         version: 2.4.0
       '@solar-icons/react':
-        specifier: ^2.1.0
-        version: 2.1.0(react-dom@19.2.8(react@19.2.8))(react@19.2.8)
+        specifier: ^2.8.0
+        version: 2.8.0(@types/react@19.2.18)(react-dom@19.2.8(react@19.2.8))(react@19.2.8)
       '@storyteller-platform/uri-fragment':
         specifier: 0.1.0
         version: 0.1.0
@@ -2168,12 +2168,16 @@ packages:
     cpu: [x64]
     os: [win32]
 
-  '@solar-icons/react@2.1.0':
-    resolution: {integrity: sha512-vwCmOYgcfmFk4VRtwztzIfB/HBRASsDhPj8eZPgeniJbY5ocuwiIVMasdubg4MxyB60TcXUbQRzpLEOjoIn4SA==}
+  '@solar-icons/react@2.8.0':
+    resolution: {integrity: sha512-KP9okgh7Qp6UTm/PXd2a3s0FyQ7Vi9sOjDbAI1BaIJVBrvRwbJXWjL2v6vhHk5VsSLkRv4NDaYvmcpDdrYWeAw==}
     engines: {node: '>=16'}
     peerDependencies:
+      '@types/react': '>= 16.8'
       react: '>= 16.8'
       react-dom: '>= 16.8'
+    peerDependenciesMeta:
+      '@types/react':
+        optional: true
 
   '@standard-schema/spec@1.1.0':
     resolution: {integrity: sha512-l2aFy5jALhniG5HgqrD6jXLi/rUWrKvqN/qJx6yoJsgKhblVd+iqqU4RCXavm/jPityDo5TCvKMnpjKnOriy0w==}
@@ -6428,10 +6432,12 @@ snapshots:
   '@rollup/rollup-win32-x64-msvc@4.63.1':
     optional: true
 
-  '@solar-icons/react@2.1.0(react-dom@19.2.8(react@19.2.8))(react@19.2.8)':
+  '@solar-icons/react@2.8.0(@types/react@19.2.18)(react-dom@19.2.8(react@19.2.8))(react@19.2.8)':
     dependencies:
       react: 19.2.8
       react-dom: 19.2.8(react@19.2.8)
+    optionalDependencies:
+      '@types/react': 19.2.18
 
   '@standard-schema/spec@1.1.0': {}
 
