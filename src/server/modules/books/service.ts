@@ -29,6 +29,13 @@ import type {
 } from "./physical-holdings.js";
 import type { JobService } from "../jobs/service.js";
 import type { ReadingProgressService } from "../reading-progress/service.js";
+import type { ReadingHistoryService } from "../reading-history/service.js";
+import type { ReadingJournalService } from "../reading-journal/service.js";
+import {
+  readingLocatorFromPosition,
+  type ReadingPositionAnchor,
+} from "../../../shared/reading-position.js";
+import type { ReadingStatus } from "../../../shared/reading-history.js";
 import { JOB_TYPES } from "../jobs/types.js";
 import type {
   BookListQuery,
@@ -66,6 +73,8 @@ const BOOK_FORMATS: RepresentationFormat[] = [
 export class BooksService {
   private jobs: JobService | undefined;
   private readingProgress?: ReadingProgressService;
+  private readingHistory?: ReadingHistoryService;
+  private readingJournal?: ReadingJournalService;
   private physicalHoldings?: PhysicalHoldingService;
 
   constructor(
@@ -103,7 +112,39 @@ export class BooksService {
     this.readingProgress = service;
   }
 
+  setReadingHistoryService(service: ReadingHistoryService) {
+    this.readingHistory = service;
+  }
+
+  setReadingJournalService(service: ReadingJournalService) {
+    this.readingJournal = service;
+  }
+
   private async getReadingProgressForBook(userId: string, bookId: string) {
+    if (this.readingHistory) {
+      const history = await this.readingHistory.getHistory(
+        userId,
+        "book",
+        bookId,
+      );
+      if (history.record) {
+        const latestPosition = [
+          ...(history.record.currentOccurrence?.positions ?? []),
+        ].sort(
+          (a, b) =>
+            new Date(b.observedAt).getTime() - new Date(a.observedAt).getTime(),
+        )[0];
+        return {
+          locator: latestPosition
+            ? this.locatorFromPosition(latestPosition.position)
+            : null,
+          representationId: latestPosition?.representationId ?? null,
+          updatedAt: latestPosition?.observedAt ?? history.record.updatedAt,
+          status: history.record.status,
+        };
+      }
+      return null;
+    }
     if (this.readingProgress) {
       const primary = await this.readingProgress.getPrimaryProgressForWork(
         userId,
@@ -115,9 +156,21 @@ export class BooksService {
         locator: primary.progress.locator,
         representationId: primary.representationId,
         updatedAt: primary.progress.updatedAt,
+        status: null,
       };
     }
-    return this.userState.getReadingProgress(userId, "book", bookId);
+    const progress = await this.userState.getReadingProgress(
+      userId,
+      "book",
+      bookId,
+    );
+    return progress ? { ...progress, status: null } : null;
+  }
+
+  private locatorFromPosition(
+    position: ReadingPositionAnchor,
+  ): ReadingLocator | null {
+    return readingLocatorFromPosition(position);
   }
 
   async createBook(input: {
@@ -859,6 +912,7 @@ export class BooksService {
     let progressRecord: Awaited<
       ReturnType<BooksService["getReadingProgressForBook"]>
     > = null;
+    let readingStatus: ReadingStatus | null = null;
 
     if (userId) {
       progressRecord = await this.getReadingProgressForBook(userId, bookId);
@@ -868,6 +922,7 @@ export class BooksService {
         progress: progressRecord?.locator ?? null,
         progressRepresentationId: progressRecord?.representationId ?? null,
       };
+      readingStatus = progressRecord?.status ?? null;
     }
 
     const progressUpdatedAt = progressRecord?.updatedAt ?? null;
@@ -931,6 +986,7 @@ export class BooksService {
       userState.progress,
       userState.progressRepresentationId,
       progressUpdatedAt,
+      readingStatus,
       representationsWithFiles,
       manifestations,
     );
@@ -1034,7 +1090,9 @@ export class BooksService {
         current: currentSlug != null && book.slug === currentSlug,
         readingState: {
           progress: locator,
-          finished: progression >= 0.99,
+          finished: progress?.status
+            ? progress.status === "finished"
+            : progression >= 0.99,
         },
       });
     }
@@ -1065,6 +1123,11 @@ export class BooksService {
       "book",
       bookId,
     );
+    const journalEntries =
+      (await this.readingJournal?.list(userId, {
+        workType: "book",
+        workId: bookId,
+      })) ?? [];
 
     const quoteCountApprox = annotations.filter(
       (a) => a.highlightText && !a.note,
@@ -1101,7 +1164,7 @@ export class BooksService {
       bookmarkCount: bookmarks.length,
       annotationCount: annotations.length,
       quoteCountApprox: quoteCountApprox > 0 ? quoteCountApprox : undefined,
-      journalEntryCount: 0,
+      journalEntryCount: journalEntries.length,
       recent,
     };
   }
@@ -1116,6 +1179,7 @@ export class BooksService {
     progress: ReadingLocator | null,
     progressRepresentationId: string | null,
     progressUpdatedAt: string | null,
+    status: ReadingStatus | null,
     representations: BookDetail["representations"],
     manifestations: Array<{ id: string; label: string | null }>,
   ): BookReadingStateDetail {
@@ -1129,8 +1193,8 @@ export class BooksService {
 
     const progression =
       progress?.totalProgression ?? progress?.progression ?? 0;
-    const started = progression > 0;
-    const finished = progression >= 0.99;
+    const started = status ? status !== "to_read" : progression > 0;
+    const finished = status ? status === "finished" : progression >= 0.99;
 
     let activeRepresentationLabel: string | null = null;
     if (progressRepresentationId) {
@@ -1152,6 +1216,7 @@ export class BooksService {
       progress,
       progressRepresentationId,
       progressUpdatedAt,
+      status,
       activeRepresentationLabel,
       finished,
       started,

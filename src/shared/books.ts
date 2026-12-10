@@ -7,6 +7,7 @@ import {
   type LocatorText,
   type ReadingLocator,
 } from "./reading-progress.js";
+import type { ReadingStatus } from "./reading-history.js";
 
 export {
   locatorTextSchema,
@@ -239,6 +240,7 @@ export interface BookReadingStateDetail {
   progress: ReadingLocator | null;
   progressRepresentationId: string | null;
   progressUpdatedAt: string | null;
+  status: ReadingStatus | null;
   activeRepresentationLabel: string | null;
   finished: boolean;
   started: boolean;

@@ -88,7 +88,7 @@ Integration capabilities may include importing history, synchronizing status/pro
 - [ ] **Expanded podcast features.**
 - [ ] **CBX conversion.**
 - [ ] **Non-EPUB in-reader formats**, including PDF and CBZ rendering.
-- [ ] **Advanced synchronization** across devices and clients.
+- [ ] **Advanced synchronization** across devices and clients, including external Kobo/KOReader synchronization and reliable cross-format position mapping. The V1 reading-history foundation retains independent source positions; URI fragments do not perform conversion.
 - [ ] **Full offline sophistication** beyond the V1 download/read/play boundaries.
 - [ ] Additional media integrations and formats as the shared media model matures.
 

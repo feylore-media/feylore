@@ -12,6 +12,7 @@ export const readingLocatorSchema = z.object({
   type: z.string().default("epub-cfi"),
   href: z.string().optional(),
   cfi: z.string().optional(),
+  resourceFragment: z.string().optional(),
   progression: z.number().min(0).max(1).optional(),
   totalProgression: z.number().min(0).max(1).optional(),
   position: z.number().int().min(0).optional(),
@@ -68,9 +69,7 @@ export type ReadingProgressPublic = {
   totalProgression: number | null;
 };
 
-export function deriveTotalProgression(
-  locator: ReadingLocator,
-): number | null {
+export function deriveTotalProgression(locator: ReadingLocator): number | null {
   if (locator.totalProgression != null) return locator.totalProgression;
   if (locator.progression != null) return locator.progression;
   return null;
@@ -80,6 +79,7 @@ export function locatorCompletenessScore(locator: ReadingLocator): number {
   let score = 0;
   if (locator.href) score += 1;
   if (locator.cfi) score += 4;
+  if (locator.resourceFragment) score += 4;
   if (locator.progression != null) score += 2;
   if (locator.position != null) score += 1;
   if (locator.locatorText) score += 1;
@@ -94,14 +94,14 @@ export function mergeReadingLocators(
     type: incoming.type ?? existing.type,
     href: incoming.href ?? existing.href,
     cfi: incoming.cfi ?? existing.cfi,
+    resourceFragment: incoming.resourceFragment ?? existing.resourceFragment,
     progression: incoming.progression ?? existing.progression,
     totalProgression: incoming.totalProgression ?? existing.totalProgression,
     position: incoming.position ?? existing.position,
     title: incoming.title ?? existing.title,
     locatorText: incoming.locatorText ?? existing.locatorText,
     displayPage: incoming.displayPage ?? existing.displayPage,
-    displayTotalPages:
-      incoming.displayTotalPages ?? existing.displayTotalPages,
+    displayTotalPages: incoming.displayTotalPages ?? existing.displayTotalPages,
   };
 }
 

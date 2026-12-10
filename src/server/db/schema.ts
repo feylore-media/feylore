@@ -3,6 +3,7 @@ import type {
   MediaLocation,
 } from "../../shared/club-reads.js";
 import type { ProfileCosmetics } from "../../shared/profile-cosmetics.js";
+import type { ReadingPositionAnchor } from "../../shared/reading-position.js";
 import { DEFAULT_PROFILE_COSMETICS } from "../../shared/profile-cosmetics.js";
 import { sql, isNull } from "drizzle-orm";
 import {
@@ -3931,6 +3932,187 @@ export const readingProgressEvents = pgTable(
       t.userId,
       t.representationId,
       t.occurredAt,
+    ),
+  ],
+);
+
+export const readingOccurrences = pgTable(
+  "reading_occurrences",
+  {
+    id: uuid("id").primaryKey(),
+    userId: uuid("user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    workType: text("work_type").notNull(),
+    workId: text("work_id").notNull(),
+    status: text("status").notNull().default("reading"),
+    startedAt: timestamp("started_at", { withTimezone: true }),
+    completedAt: timestamp("completed_at", { withTimezone: true }),
+    manifestationId: uuid("manifestation_id").references(
+      () => creativeWorkManifestations.id,
+      { onDelete: "set null" },
+    ),
+    representationId: uuid("representation_id").references(
+      () => representations.id,
+      { onDelete: "set null" },
+    ),
+    sourceType: text("source_type").notNull().default("feylore"),
+    sourceRecordId: text("source_record_id"),
+    createdAt: timestamp("created_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+    updatedAt: timestamp("updated_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+  },
+  (t) => [
+    check(
+      "reading_occurrence_status_check",
+      sql`${t.status} IN ('reading', 'paused', 'completed', 'abandoned')`,
+    ),
+    uniqueIndex("reading_occurrence_source_record_unique")
+      .on(t.userId, t.sourceType, t.sourceRecordId)
+      .where(sql`${t.sourceRecordId} IS NOT NULL`),
+    index("reading_occurrence_user_work_idx").on(
+      t.userId,
+      t.workType,
+      t.workId,
+      t.createdAt,
+    ),
+  ],
+);
+
+export const workReadingRecords = pgTable(
+  "work_reading_records",
+  {
+    id: uuid("id").primaryKey(),
+    userId: uuid("user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    workType: text("work_type").notNull(),
+    workId: text("work_id").notNull(),
+    status: text("status").notNull().default("to_read"),
+    currentOccurrenceId: uuid("current_occurrence_id").references(
+      () => readingOccurrences.id,
+      { onDelete: "set null" },
+    ),
+    createdAt: timestamp("created_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+    updatedAt: timestamp("updated_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+  },
+  (t) => [
+    check(
+      "work_reading_record_status_check",
+      sql`${t.status} IN ('to_read', 'reading', 'paused', 'finished', 'abandoned')`,
+    ),
+    uniqueIndex("work_reading_record_user_work_unique").on(
+      t.userId,
+      t.workType,
+      t.workId,
+    ),
+  ],
+);
+
+export const readingPositions = pgTable(
+  "reading_positions",
+  {
+    id: uuid("id").primaryKey(),
+    occurrenceId: uuid("occurrence_id")
+      .notNull()
+      .references(() => readingOccurrences.id, { onDelete: "cascade" }),
+    sourceType: text("source_type").notNull(),
+    sourceKey: text("source_key").notNull(),
+    positionJson: jsonb("position_json")
+      .$type<ReadingPositionAnchor>()
+      .notNull(),
+    mappingQuality: text("mapping_quality").notNull().default("independent"),
+    manifestationId: uuid("manifestation_id").references(
+      () => creativeWorkManifestations.id,
+      { onDelete: "set null" },
+    ),
+    representationId: uuid("representation_id").references(
+      () => representations.id,
+      { onDelete: "set null" },
+    ),
+    observedAt: timestamp("observed_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+    createdAt: timestamp("created_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+  },
+  (t) => [
+    check(
+      "reading_position_mapping_quality_check",
+      sql`${t.mappingQuality} IN ('exact', 'mapped', 'approximate', 'independent')`,
+    ),
+    uniqueIndex("reading_position_occurrence_source_unique").on(
+      t.occurrenceId,
+      t.sourceType,
+      t.sourceKey,
+    ),
+    index("reading_position_occurrence_observed_idx").on(
+      t.occurrenceId,
+      t.observedAt,
+    ),
+  ],
+);
+
+export const journalEntries = pgTable(
+  "journal_entries",
+  {
+    id: uuid("id").primaryKey(),
+    userId: uuid("user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    subjectType: text("subject_type").notNull(),
+    subjectId: text("subject_id").notNull(),
+    kind: text("kind").notNull(),
+    content: text("content").notNull(),
+    note: text("note"),
+    occurrenceId: uuid("occurrence_id").references(
+      () => readingOccurrences.id,
+      { onDelete: "set null" },
+    ),
+    manifestationId: uuid("manifestation_id").references(
+      () => creativeWorkManifestations.id,
+      { onDelete: "set null" },
+    ),
+    representationId: uuid("representation_id").references(
+      () => representations.id,
+      { onDelete: "set null" },
+    ),
+    locationJson: jsonb("location_json").$type<ReadingPositionAnchor>(),
+    mappingQuality: text("mapping_quality").notNull().default("independent"),
+    sourceType: text("source_type").notNull().default("feylore"),
+    sourceRecordId: text("source_record_id"),
+    createdAt: timestamp("created_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+    updatedAt: timestamp("updated_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+  },
+  (t) => [
+    check(
+      "journal_entry_kind_check",
+      sql`${t.kind} IN ('note', 'quote', 'highlight')`,
+    ),
+    check(
+      "journal_entry_mapping_quality_check",
+      sql`${t.mappingQuality} IN ('exact', 'mapped', 'approximate', 'independent')`,
+    ),
+    uniqueIndex("journal_entry_source_record_unique")
+      .on(t.userId, t.sourceType, t.sourceRecordId)
+      .where(sql`${t.sourceRecordId} IS NOT NULL`),
+    index("journal_entry_user_subject_created_idx").on(
+      t.userId,
+      t.subjectType,
+      t.subjectId,
+      t.createdAt,
     ),
   ],
 );

@@ -70,6 +70,7 @@ describe("ReadingProgressService", () => {
   let ctx: ReturnType<typeof createContext>;
   let userId = "";
   let bookId = "";
+  let manifestationId = "";
   let representationId = "";
 
   beforeAll(async () => {
@@ -106,7 +107,7 @@ describe("ReadingProgressService", () => {
     await ctx.libraryMembership.ensureWorkMembership(userId, "book", bookId);
 
     const expressionId = generateId();
-    const manifestationId = generateId();
+    manifestationId = generateId();
     representationId = generateId();
     await db.insert(schema.creativeWorkExpressions).values({
       id: expressionId,
@@ -183,5 +184,135 @@ describe("ReadingProgressService", () => {
     if (!stale.accepted) {
       expect(stale.reason).toBe("stale");
     }
+  });
+
+  it("keeps native and manual positions on the current read, then starts a distinct reread", async () => {
+    const current = await ctx.readingHistory.getHistory(userId, "book", bookId);
+    const firstOccurrenceId = current.record?.currentOccurrenceId;
+    expect(firstOccurrenceId).toBeTruthy();
+    expect(current.record?.status).toBe("reading");
+    expect(
+      current.record?.currentOccurrence?.positions.some(
+        (position) => position.sourceType === "native-epub",
+      ),
+    ).toBe(true);
+
+    await ctx.readingHistory.recordManualPosition(
+      userId,
+      { workType: "book", workId: bookId },
+      {
+        position: { kind: "page", page: 18, totalPages: 240 },
+        manifestationId,
+        mappingQuality: "independent",
+      },
+    );
+    await ctx.readingHistory.recordSourcePosition(
+      userId,
+      { workType: "book", workId: bookId },
+      {
+        sourceType: "koreader",
+        sourceKey: "reader-device",
+        position: {
+          kind: "resource",
+          resourceId: "chapter.xhtml",
+          fragment: "crengine(page=18)",
+        },
+        mappingQuality: "independent",
+        manifestationId,
+      },
+    );
+    await ctx.readingHistory.recordSourcePosition(
+      userId,
+      { workType: "book", workId: bookId },
+      {
+        sourceType: "kobo",
+        sourceKey: "kobo-device",
+        position: { kind: "percentage", value: 30 },
+        mappingQuality: "independent",
+        manifestationId,
+      },
+    );
+    await ctx.readingHistory.recordManualPosition(
+      userId,
+      { workType: "book", workId: bookId },
+      {
+        position: { kind: "page", page: 42, totalPages: 240 },
+        sourceKey: "physical-copy-2",
+        manifestationId,
+        mappingQuality: "independent",
+      },
+    );
+    const withManual = await ctx.readingHistory.getHistory(
+      userId,
+      "book",
+      bookId,
+    );
+    expect(withManual.record?.currentOccurrenceId).toBe(firstOccurrenceId);
+    expect(withManual.record?.currentOccurrence?.positions).toHaveLength(5);
+    expect(
+      withManual.record?.currentOccurrence?.positions.map(
+        (position) => position.sourceType,
+      ),
+    ).toEqual(
+      expect.arrayContaining(["native-epub", "manual", "koreader", "kobo"]),
+    );
+
+    await ctx.readingHistory.setStatus(
+      userId,
+      { workType: "book", workId: bookId },
+      "finished",
+    );
+    const finished = await ctx.readingHistory.getHistory(
+      userId,
+      "book",
+      bookId,
+    );
+    expect(finished.record?.completedReadCount).toBe(1);
+    expect(
+      await ctx.readingActivity.listActivity(userId, { representationId }),
+    ).toHaveLength(0);
+    expect(
+      await ctx.readingSessions.listSessions(userId, { representationId }),
+    ).toHaveLength(0);
+
+    await ctx.readingHistory.setStatus(
+      userId,
+      { workType: "book", workId: bookId },
+      "reading",
+    );
+    const reread = await ctx.readingHistory.getHistory(userId, "book", bookId);
+    expect(reread.record?.currentOccurrenceId).not.toBe(firstOccurrenceId);
+    expect(reread.record?.currentOccurrence?.positions).toHaveLength(0);
+    expect(reread.record?.completedReadCount).toBe(1);
+    const bookDetail = await ctx.books.getBookDetail(bookId, userId);
+    expect(bookDetail.readingState.status).toBe("reading");
+    expect(bookDetail.readingState.progress).toBeNull();
+  });
+
+  it("stores standalone journal entries with normalized URI fragments", async () => {
+    const entry = await ctx.readingJournal.create(
+      userId,
+      { workType: "book", workId: bookId },
+      {
+        kind: "quote",
+        content: "A quoted passage",
+        mappingQuality: "independent",
+        location: {
+          kind: "resource",
+          resourceId: "chapter.xhtml",
+          fragment: "#epubcfi(/6/4!/4/2/1:0)",
+        },
+      },
+    );
+    expect(entry.location?.kind).toBe("resource");
+    if (entry.location?.kind === "resource") {
+      expect(entry.location.fragment).toBe("epubcfi(/6/4!/4/2/1:0)");
+    }
+    expect(entry.occurrenceId).toBeNull();
+    await ctx.readingJournal.delete(
+      userId,
+      { workType: "book", workId: bookId },
+      entry.id,
+    );
   });
 });

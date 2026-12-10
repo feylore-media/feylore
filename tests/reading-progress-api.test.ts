@@ -21,6 +21,8 @@ describe("Reading progress API", () => {
   let cookie = "";
   let representationId = "";
   let bookId = "";
+  let bookSlug = "";
+  let privateBookSlug = "";
 
   beforeAll(async () => {
     process.env.DATABASE_URL = DATABASE_URL;
@@ -76,6 +78,12 @@ describe("Reading progress API", () => {
       title: "API Reading Book",
       authors: ["Author"],
     });
+    bookSlug = (await built.ctx.books.getBook(bookId)).slug;
+    const privateBookId = await built.ctx.books.createBook({
+      title: "Unowned Reading Book",
+      authors: ["Author"],
+    });
+    privateBookSlug = (await built.ctx.books.getBook(privateBookId)).slug;
     await built.ctx.libraryMembership.ensureWorkMembership(
       userId,
       "book",
@@ -155,5 +163,65 @@ describe("Reading progress API", () => {
     });
     expect(post.statusCode).toBe(201);
     expect(post.json().data.sessionId).toBeTruthy();
+  });
+
+  it("serves owner-scoped reading history and standalone journal entries", async () => {
+    const history = await app.inject({
+      method: "GET",
+      url: `/api/v1/books/${bookSlug}/reading-history`,
+      headers: { cookie },
+    });
+    expect(history.statusCode).toBe(200);
+    expect(history.json().data.record.status).toBe("reading");
+    expect(
+      history
+        .json()
+        .data.record.currentOccurrence.positions.some(
+          (position: { sourceType: string }) =>
+            position.sourceType === "native-epub",
+        ),
+    ).toBe(true);
+
+    const created = await app.inject({
+      method: "POST",
+      url: `/api/v1/books/${bookSlug}/journal-entries`,
+      headers: {
+        cookie,
+        origin: "http://localhost:5173",
+        "content-type": "application/json",
+      },
+      payload: {
+        kind: "note",
+        content: "Remember this passage",
+      },
+    });
+    expect(created.statusCode).toBe(201);
+    expect(created.json().data.occurrenceId).toBeNull();
+
+    const updated = await app.inject({
+      method: "PATCH",
+      url: `/api/v1/books/${bookSlug}/journal-entries/${created.json().data.id}`,
+      headers: {
+        cookie,
+        origin: "http://localhost:5173",
+        "content-type": "application/json",
+      },
+      payload: {
+        content: "Remember this passage after editing",
+        note: "Updated from the journal",
+      },
+    });
+    expect(updated.statusCode).toBe(200);
+    expect(updated.json().data.content).toBe(
+      "Remember this passage after editing",
+    );
+    expect(updated.json().data.note).toBe("Updated from the journal");
+
+    const denied = await app.inject({
+      method: "GET",
+      url: `/api/v1/books/${privateBookSlug}/reading-history`,
+      headers: { cookie },
+    });
+    expect(denied.statusCode).toBe(403);
   });
 });

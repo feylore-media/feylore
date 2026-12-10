@@ -4,6 +4,7 @@ import * as schema from "../../db/schema.js";
 import { generateId } from "../../security/crypto.js";
 import type { ReadingLocator } from "../../../shared/books.js";
 import type { ProgressLocator } from "../../../shared/progress-locator.js";
+import { normalizeReadingLocatorFragment } from "../../../shared/reading-position.js";
 import {
   isReadingProgressLocator,
   normalizeProgressLocator,
@@ -126,7 +127,11 @@ export class UserStateService {
   }
 
   /** @deprecated Use ReadingProgressService instead */
-  async getReadingProgress(userId: string, subjectType: string, subjectId: string) {
+  async getReadingProgress(
+    userId: string,
+    subjectType: string,
+    subjectId: string,
+  ) {
     const progress = await this.getProgress(userId, subjectType, subjectId);
     if (!progress || !isReadingProgressLocator(progress.locator)) return null;
     const { kind, ...locator } = progress.locator;
@@ -242,11 +247,7 @@ export class UserStateService {
       .limit(limit);
   }
 
-  async listBookmarks(
-    userId: string,
-    subjectType: string,
-    subjectId: string,
-  ) {
+  async listBookmarks(userId: string, subjectType: string, subjectId: string) {
     const rows = await this.db
       .select()
       .from(schema.userBookmarks)
@@ -277,7 +278,7 @@ export class UserStateService {
       subjectType,
       subjectId,
       label: input.label,
-      locatorJson: input.locator,
+      locatorJson: normalizeReadingLocatorFragment(input.locator),
       representationId: input.representationId,
     });
     const row = await this.db.query.userBookmarks.findFirst({
@@ -343,7 +344,7 @@ export class UserStateService {
       userId,
       subjectType,
       subjectId,
-      locatorJson: input.locator,
+      locatorJson: normalizeReadingLocatorFragment(input.locator),
       highlightText: input.highlightText,
       note: input.note,
       color: input.color,
@@ -366,9 +367,16 @@ export class UserStateService {
       representationId: string;
     }>,
   ) {
+    const { locator, ...fields } = input;
     await this.db
       .update(schema.userAnnotations)
-      .set({ ...input, updatedAt: new Date() })
+      .set({
+        ...fields,
+        ...(locator
+          ? { locatorJson: normalizeReadingLocatorFragment(locator) }
+          : {}),
+        updatedAt: new Date(),
+      })
       .where(
         and(
           eq(schema.userAnnotations.id, annotationId),
@@ -396,7 +404,9 @@ export class UserStateService {
     return {
       id: row.id,
       label: row.label,
-      locator: row.locatorJson as ReadingLocator,
+      locator: normalizeReadingLocatorFragment(
+        row.locatorJson as ReadingLocator,
+      ),
       representationId: row.representationId,
       createdAt: row.createdAt.toISOString(),
     };
@@ -405,7 +415,9 @@ export class UserStateService {
   toPublicAnnotation(row: typeof schema.userAnnotations.$inferSelect) {
     return {
       id: row.id,
-      locator: row.locatorJson as ReadingLocator,
+      locator: normalizeReadingLocatorFragment(
+        row.locatorJson as ReadingLocator,
+      ),
       highlightText: row.highlightText,
       note: row.note,
       color: row.color,

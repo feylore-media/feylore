@@ -1,0 +1,961 @@
+import { and, count, desc, eq, inArray, lte } from "drizzle-orm";
+import type { Database } from "../../db/client.js";
+import * as schema from "../../db/schema.js";
+import { generateId } from "../../security/crypto.js";
+import { NotFoundError, ValidationError } from "../../../shared/errors.js";
+import {
+  normalizeUriFragment,
+  readingPositionFromLocator,
+  readingPositionInputSchema,
+  type ReadingPositionAnchor,
+  type ReadingPositionInput,
+  type ReadingPositionPublic,
+} from "../../../shared/reading-position.js";
+import {
+  readingOccurrenceCreateSchema,
+  readingStatusSchema,
+  type ReadingOccurrenceCreate,
+  type ReadingOccurrencePublic,
+  type ReadingStatus,
+  type WorkReadingHistoryPublic,
+} from "../../../shared/reading-history.js";
+import type { ReadingLocator } from "../../../shared/reading-progress.js";
+
+type ReadingDb = Pick<
+  Database,
+  "select" | "insert" | "update" | "delete" | "query"
+>;
+
+type WorkRef = { workType: string; workId: string };
+
+function publicPosition(
+  row: typeof schema.readingPositions.$inferSelect,
+): ReadingPositionPublic {
+  return {
+    id: row.id,
+    sourceType: row.sourceType,
+    sourceKey: row.sourceKey,
+    position: row.positionJson,
+    mappingQuality:
+      row.mappingQuality as ReadingPositionPublic["mappingQuality"],
+    manifestationId: row.manifestationId,
+    representationId: row.representationId,
+    observedAt: row.observedAt.toISOString(),
+  };
+}
+
+function statusForOccurrence(
+  status: ReadingOccurrencePublic["status"],
+): ReadingStatus {
+  switch (status) {
+    case "reading":
+      return "reading";
+    case "paused":
+      return "paused";
+    case "completed":
+      return "finished";
+    case "abandoned":
+      return "abandoned";
+  }
+}
+
+function normalizeAnchor(
+  position: ReadingPositionAnchor,
+): ReadingPositionAnchor {
+  if (position.kind !== "resource" || !position.fragment) return position;
+  return {
+    ...position,
+    fragment: normalizeUriFragment(position.fragment),
+  };
+}
+
+export class ReadingHistoryService {
+  constructor(private readonly db: Database) {}
+
+  private async validateWorkReference(
+    db: ReadingDb,
+    work: WorkRef,
+    manifestationId?: string | null,
+    representationId?: string | null,
+  ) {
+    if (manifestationId) {
+      const manifestation = await db
+        .select({ id: schema.creativeWorkManifestations.id })
+        .from(schema.creativeWorkManifestations)
+        .innerJoin(
+          schema.creativeWorkExpressions,
+          eq(
+            schema.creativeWorkExpressions.id,
+            schema.creativeWorkManifestations.expressionId,
+          ),
+        )
+        .where(
+          and(
+            eq(schema.creativeWorkManifestations.id, manifestationId),
+            eq(schema.creativeWorkExpressions.workType, work.workType),
+            eq(schema.creativeWorkExpressions.workId, work.workId),
+          ),
+        )
+        .limit(1);
+      if (!manifestation.length)
+        throw new ValidationError("Manifestation does not belong to this work");
+    }
+
+    if (representationId) {
+      const representation = await db
+        .select({
+          id: schema.representations.id,
+          manifestationId: schema.representations.manifestationId,
+        })
+        .from(schema.representations)
+        .innerJoin(
+          schema.creativeWorkManifestations,
+          eq(
+            schema.creativeWorkManifestations.id,
+            schema.representations.manifestationId,
+          ),
+        )
+        .innerJoin(
+          schema.creativeWorkExpressions,
+          eq(
+            schema.creativeWorkExpressions.id,
+            schema.creativeWorkManifestations.expressionId,
+          ),
+        )
+        .where(
+          and(
+            eq(schema.representations.id, representationId),
+            eq(schema.creativeWorkExpressions.workType, work.workType),
+            eq(schema.creativeWorkExpressions.workId, work.workId),
+          ),
+        )
+        .limit(1);
+      if (!representation.length)
+        throw new ValidationError(
+          "Representation does not belong to this work",
+        );
+      if (
+        manifestationId &&
+        representation[0]!.manifestationId &&
+        representation[0]!.manifestationId !== manifestationId
+      )
+        throw new ValidationError(
+          "Representation does not belong to this manifestation",
+        );
+    }
+  }
+
+  private async createOccurrenceInTransaction(
+    db: ReadingDb,
+    userId: string,
+    work: WorkRef,
+    input: ReadingOccurrenceCreate,
+    source: { type: string; recordId?: string | null } = {
+      type: "feylore",
+    },
+  ) {
+    const startedAt =
+      input.startedAt == null ? null : new Date(input.startedAt);
+    const completedAt =
+      input.completedAt == null ? null : new Date(input.completedAt);
+    if (startedAt && completedAt && startedAt.getTime() > completedAt.getTime())
+      throw new ValidationError("Start date must not be after completion date");
+    await this.validateWorkReference(
+      db,
+      work,
+      input.manifestationId,
+      input.representationId,
+    );
+
+    if (source.recordId) {
+      const [existing] = await db
+        .select()
+        .from(schema.readingOccurrences)
+        .where(
+          and(
+            eq(schema.readingOccurrences.userId, userId),
+            eq(schema.readingOccurrences.sourceType, source.type),
+            eq(schema.readingOccurrences.sourceRecordId, source.recordId),
+          ),
+        )
+        .limit(1);
+      if (existing) {
+        if (
+          existing.workType !== work.workType ||
+          existing.workId !== work.workId
+        )
+          throw new ValidationError(
+            "Source record is already associated with another work",
+          );
+        return existing;
+      }
+    }
+
+    const occurrenceId = generateId();
+    const [occurrence] = await db
+      .insert(schema.readingOccurrences)
+      .values({
+        id: occurrenceId,
+        userId,
+        workType: work.workType,
+        workId: work.workId,
+        status: input.status,
+        startedAt,
+        completedAt,
+        manifestationId: input.manifestationId ?? null,
+        representationId: input.representationId ?? null,
+        sourceType: source.type,
+        sourceRecordId: source.recordId ?? null,
+      })
+      .onConflictDoNothing()
+      .returning();
+    if (!occurrence && source.recordId) {
+      const [raced] = await db
+        .select()
+        .from(schema.readingOccurrences)
+        .where(
+          and(
+            eq(schema.readingOccurrences.userId, userId),
+            eq(schema.readingOccurrences.sourceType, source.type),
+            eq(schema.readingOccurrences.sourceRecordId, source.recordId),
+          ),
+        )
+        .limit(1);
+      if (raced) {
+        if (raced.workType !== work.workType || raced.workId !== work.workId)
+          throw new ValidationError(
+            "Source record is already associated with another work",
+          );
+        return raced;
+      }
+    }
+    if (!occurrence) throw new Error("Reading occurrence could not be created");
+    const recordStatus = statusForOccurrence(input.status);
+    await db
+      .insert(schema.workReadingRecords)
+      .values({
+        id: generateId(),
+        userId,
+        workType: work.workType,
+        workId: work.workId,
+        status: recordStatus,
+        currentOccurrenceId: occurrenceId,
+      })
+      .onConflictDoUpdate({
+        target: [
+          schema.workReadingRecords.userId,
+          schema.workReadingRecords.workType,
+          schema.workReadingRecords.workId,
+        ],
+        set: {
+          status: recordStatus,
+          currentOccurrenceId: occurrenceId,
+          updatedAt: new Date(),
+        },
+      });
+    return occurrence;
+  }
+
+  private async savePositionInTransaction(
+    db: ReadingDb,
+    occurrenceId: string,
+    input: ReadingPositionInput,
+    now = new Date(),
+  ) {
+    const position = normalizeAnchor(input.position);
+    const observedAt = input.observedAt ? new Date(input.observedAt) : now;
+    const [existing] = await db
+      .select()
+      .from(schema.readingPositions)
+      .where(
+        and(
+          eq(schema.readingPositions.occurrenceId, occurrenceId),
+          eq(schema.readingPositions.sourceType, input.sourceType),
+          eq(schema.readingPositions.sourceKey, input.sourceKey),
+        ),
+      )
+      .limit(1);
+    if (existing && existing.observedAt > observedAt) return existing;
+    if (existing) {
+      const [updated] = await db
+        .update(schema.readingPositions)
+        .set({
+          positionJson: position,
+          mappingQuality: input.mappingQuality,
+          manifestationId: input.manifestationId ?? null,
+          representationId: input.representationId ?? null,
+          observedAt,
+        })
+        .where(
+          and(
+            eq(schema.readingPositions.id, existing.id),
+            lte(schema.readingPositions.observedAt, observedAt),
+          ),
+        )
+        .returning();
+      if (updated) return updated;
+      const [latest] = await db
+        .select()
+        .from(schema.readingPositions)
+        .where(eq(schema.readingPositions.id, existing.id))
+        .limit(1);
+      if (!latest) throw new Error("Reading position could not be saved");
+      return latest;
+    }
+    const [created] = await db
+      .insert(schema.readingPositions)
+      .values({
+        id: generateId(),
+        occurrenceId,
+        sourceType: input.sourceType,
+        sourceKey: input.sourceKey,
+        positionJson: position,
+        mappingQuality: input.mappingQuality,
+        manifestationId: input.manifestationId ?? null,
+        representationId: input.representationId ?? null,
+        observedAt,
+      })
+      .onConflictDoNothing()
+      .returning();
+    if (created) return created;
+    const [raced] = await db
+      .select()
+      .from(schema.readingPositions)
+      .where(
+        and(
+          eq(schema.readingPositions.occurrenceId, occurrenceId),
+          eq(schema.readingPositions.sourceType, input.sourceType),
+          eq(schema.readingPositions.sourceKey, input.sourceKey),
+        ),
+      )
+      .limit(1);
+    if (!raced) throw new Error("Reading position could not be saved");
+    if (raced.observedAt <= observedAt) {
+      const [updated] = await db
+        .update(schema.readingPositions)
+        .set({
+          positionJson: position,
+          mappingQuality: input.mappingQuality,
+          manifestationId: input.manifestationId ?? null,
+          representationId: input.representationId ?? null,
+          observedAt,
+        })
+        .where(
+          and(
+            eq(schema.readingPositions.id, raced.id),
+            lte(schema.readingPositions.observedAt, observedAt),
+          ),
+        )
+        .returning();
+      if (updated) return updated;
+      const [latest] = await db
+        .select()
+        .from(schema.readingPositions)
+        .where(eq(schema.readingPositions.id, raced.id))
+        .limit(1);
+      if (!latest) throw new Error("Reading position could not be saved");
+      return latest;
+    }
+    return raced;
+  }
+
+  async getHistory(
+    userId: string,
+    workType: string,
+    workId: string,
+  ): Promise<WorkReadingHistoryPublic> {
+    const [recordRow] = await this.db
+      .select()
+      .from(schema.workReadingRecords)
+      .where(
+        and(
+          eq(schema.workReadingRecords.userId, userId),
+          eq(schema.workReadingRecords.workType, workType),
+          eq(schema.workReadingRecords.workId, workId),
+        ),
+      )
+      .limit(1);
+    const occurrenceRows = await this.db
+      .select()
+      .from(schema.readingOccurrences)
+      .where(
+        and(
+          eq(schema.readingOccurrences.userId, userId),
+          eq(schema.readingOccurrences.workType, workType),
+          eq(schema.readingOccurrences.workId, workId),
+        ),
+      )
+      .orderBy(desc(schema.readingOccurrences.createdAt))
+      .limit(200);
+    if (!recordRow && occurrenceRows.length === 0)
+      return { record: null, occurrences: [] };
+
+    const occurrenceIds = occurrenceRows.map((row) => row.id);
+    const [positionRows, completedCounts] = await Promise.all([
+      occurrenceIds.length
+        ? this.db
+            .select()
+            .from(schema.readingPositions)
+            .where(inArray(schema.readingPositions.occurrenceId, occurrenceIds))
+            .orderBy(desc(schema.readingPositions.observedAt))
+            .limit(2000)
+        : Promise.resolve([]),
+      this.db
+        .select({ value: count() })
+        .from(schema.readingOccurrences)
+        .where(
+          and(
+            eq(schema.readingOccurrences.userId, userId),
+            eq(schema.readingOccurrences.workType, workType),
+            eq(schema.readingOccurrences.workId, workId),
+            eq(schema.readingOccurrences.status, "completed"),
+          ),
+        ),
+    ]);
+    const positionsByOccurrence = new Map<string, ReadingPositionPublic[]>();
+    for (const row of positionRows) {
+      const positions = positionsByOccurrence.get(row.occurrenceId) ?? [];
+      positions.push(publicPosition(row));
+      positionsByOccurrence.set(row.occurrenceId, positions);
+    }
+    const occurrences: ReadingOccurrencePublic[] = occurrenceRows.map(
+      (row) => ({
+        id: row.id,
+        status: row.status as ReadingOccurrencePublic["status"],
+        startedAt: row.startedAt?.toISOString() ?? null,
+        completedAt: row.completedAt?.toISOString() ?? null,
+        manifestationId: row.manifestationId,
+        representationId: row.representationId,
+        sourceType: row.sourceType,
+        positions: positionsByOccurrence.get(row.id) ?? [],
+        createdAt: row.createdAt.toISOString(),
+      }),
+    );
+    const currentOccurrence =
+      occurrences.find(
+        (occurrence) => occurrence.id === recordRow?.currentOccurrenceId,
+      ) ?? null;
+
+    return {
+      record: recordRow
+        ? {
+            id: recordRow.id,
+            status: recordRow.status as ReadingStatus,
+            currentOccurrenceId: recordRow.currentOccurrenceId,
+            completedReadCount: completedCounts[0]?.value ?? 0,
+            currentOccurrence,
+            updatedAt: recordRow.updatedAt.toISOString(),
+          }
+        : null,
+      occurrences,
+    };
+  }
+
+  async createOccurrence(
+    userId: string,
+    work: WorkRef,
+    input: ReadingOccurrenceCreate,
+    source?: { type: string; recordId?: string | null },
+  ): Promise<WorkReadingHistoryPublic> {
+    const parsed = readingOccurrenceCreateSchema.parse(input);
+    await this.db.transaction(async (tx) => {
+      await this.createOccurrenceInTransaction(
+        tx,
+        userId,
+        work,
+        parsed,
+        source,
+      );
+    });
+    return this.getHistory(userId, work.workType, work.workId);
+  }
+
+  async setStatus(
+    userId: string,
+    work: WorkRef,
+    rawStatus: ReadingStatus,
+  ): Promise<WorkReadingHistoryPublic> {
+    const status = readingStatusSchema.parse(rawStatus);
+    await this.db.transaction(async (tx) => {
+      const [record] = await tx
+        .select()
+        .from(schema.workReadingRecords)
+        .where(
+          and(
+            eq(schema.workReadingRecords.userId, userId),
+            eq(schema.workReadingRecords.workType, work.workType),
+            eq(schema.workReadingRecords.workId, work.workId),
+          ),
+        )
+        .limit(1);
+      const [current] = record?.currentOccurrenceId
+        ? await tx
+            .select()
+            .from(schema.readingOccurrences)
+            .where(
+              and(
+                eq(schema.readingOccurrences.id, record.currentOccurrenceId),
+                eq(schema.readingOccurrences.userId, userId),
+              ),
+            )
+            .limit(1)
+        : [];
+      const now = new Date();
+      let currentOccurrenceId = record?.currentOccurrenceId ?? null;
+      const nextStatus = status;
+
+      if (status === "reading") {
+        if (
+          !current ||
+          current.status === "completed" ||
+          current.status === "abandoned"
+        ) {
+          const created = await this.createOccurrenceInTransaction(
+            tx,
+            userId,
+            work,
+            { status: "reading", startedAt: now.toISOString() },
+          );
+          currentOccurrenceId = created.id;
+        } else {
+          await tx
+            .update(schema.readingOccurrences)
+            .set({ status: "reading", updatedAt: now })
+            .where(eq(schema.readingOccurrences.id, current.id));
+        }
+      } else if (status === "paused") {
+        if (current && current.status === "reading") {
+          await tx
+            .update(schema.readingOccurrences)
+            .set({ status: "paused", updatedAt: now })
+            .where(eq(schema.readingOccurrences.id, current.id));
+        }
+      } else if (status === "finished") {
+        if (!current || current.status === "abandoned") {
+          const created = await this.createOccurrenceInTransaction(
+            tx,
+            userId,
+            work,
+            { status: "completed", completedAt: now.toISOString() },
+          );
+          currentOccurrenceId = created.id;
+        } else if (current.status !== "completed") {
+          await tx
+            .update(schema.readingOccurrences)
+            .set({ status: "completed", completedAt: now, updatedAt: now })
+            .where(eq(schema.readingOccurrences.id, current.id));
+        }
+      } else if (status === "abandoned") {
+        if (current && current.status !== "completed") {
+          await tx
+            .update(schema.readingOccurrences)
+            .set({ status: "abandoned", updatedAt: now })
+            .where(eq(schema.readingOccurrences.id, current.id));
+        } else {
+          currentOccurrenceId = null;
+        }
+      } else {
+        if (
+          current &&
+          (current.status === "reading" || current.status === "paused")
+        ) {
+          await tx
+            .update(schema.readingOccurrences)
+            .set({ status: "abandoned", updatedAt: now })
+            .where(eq(schema.readingOccurrences.id, current.id));
+        }
+        currentOccurrenceId = null;
+      }
+
+      const [updatedRecord] = await tx
+        .insert(schema.workReadingRecords)
+        .values({
+          id: generateId(),
+          userId,
+          workType: work.workType,
+          workId: work.workId,
+          status: nextStatus,
+          currentOccurrenceId,
+        })
+        .onConflictDoUpdate({
+          target: [
+            schema.workReadingRecords.userId,
+            schema.workReadingRecords.workType,
+            schema.workReadingRecords.workId,
+          ],
+          set: {
+            status: nextStatus,
+            currentOccurrenceId,
+            updatedAt: now,
+          },
+        })
+        .returning();
+      if (!updatedRecord) throw new Error("Reading status could not be saved");
+    });
+    return this.getHistory(userId, work.workType, work.workId);
+  }
+
+  async recordManualPosition(
+    userId: string,
+    work: WorkRef,
+    input: {
+      position: ReadingPositionAnchor;
+      sourceKey?: string;
+      manifestationId?: string | null;
+      representationId?: string | null;
+      mappingQuality: ReadingPositionInput["mappingQuality"];
+    },
+  ): Promise<WorkReadingHistoryPublic> {
+    const position = normalizeAnchor(input.position);
+    await this.validateWorkReference(
+      this.db,
+      work,
+      input.manifestationId,
+      input.representationId,
+    );
+    await this.db.transaction(async (tx) => {
+      const [record] = await tx
+        .select()
+        .from(schema.workReadingRecords)
+        .where(
+          and(
+            eq(schema.workReadingRecords.userId, userId),
+            eq(schema.workReadingRecords.workType, work.workType),
+            eq(schema.workReadingRecords.workId, work.workId),
+          ),
+        )
+        .limit(1);
+      const [current] = record?.currentOccurrenceId
+        ? await tx
+            .select()
+            .from(schema.readingOccurrences)
+            .where(
+              and(
+                eq(schema.readingOccurrences.id, record.currentOccurrenceId),
+                eq(schema.readingOccurrences.userId, userId),
+              ),
+            )
+            .limit(1)
+        : [];
+      const now = new Date();
+      let occurrence = current;
+      if (
+        !occurrence ||
+        occurrence.status === "completed" ||
+        occurrence.status === "abandoned"
+      ) {
+        occurrence = await this.createOccurrenceInTransaction(
+          tx,
+          userId,
+          work,
+          {
+            status: "reading",
+            startedAt: now.toISOString(),
+            manifestationId: input.manifestationId,
+            representationId: input.representationId,
+          },
+          { type: "manual-position" },
+        );
+      } else if (occurrence.status === "paused") {
+        await tx
+          .update(schema.readingOccurrences)
+          .set({ status: "reading", updatedAt: now })
+          .where(eq(schema.readingOccurrences.id, occurrence.id));
+      }
+
+      const sourceKey =
+        input.sourceKey?.trim() ||
+        `${input.manifestationId ?? "work"}:${input.representationId ?? "physical"}`;
+      await this.savePositionInTransaction(tx, occurrence.id, {
+        sourceType: "manual",
+        sourceKey,
+        position,
+        mappingQuality: input.mappingQuality,
+        manifestationId: input.manifestationId,
+        representationId: input.representationId,
+      });
+      await tx
+        .insert(schema.workReadingRecords)
+        .values({
+          id: generateId(),
+          userId,
+          workType: work.workType,
+          workId: work.workId,
+          status: "reading",
+          currentOccurrenceId: occurrence.id,
+        })
+        .onConflictDoUpdate({
+          target: [
+            schema.workReadingRecords.userId,
+            schema.workReadingRecords.workType,
+            schema.workReadingRecords.workId,
+          ],
+          set: {
+            status: "reading",
+            currentOccurrenceId: occurrence.id,
+            updatedAt: now,
+          },
+        });
+    });
+    return this.getHistory(userId, work.workType, work.workId);
+  }
+
+  async recordSourcePosition(
+    userId: string,
+    work: WorkRef,
+    rawInput: ReadingPositionInput,
+  ): Promise<WorkReadingHistoryPublic> {
+    const input = readingPositionInputSchema.parse(rawInput);
+    const position = normalizeAnchor(input.position);
+    await this.validateWorkReference(
+      this.db,
+      work,
+      input.manifestationId,
+      input.representationId,
+    );
+    await this.db.transaction(async (tx) => {
+      const [record] = await tx
+        .select()
+        .from(schema.workReadingRecords)
+        .where(
+          and(
+            eq(schema.workReadingRecords.userId, userId),
+            eq(schema.workReadingRecords.workType, work.workType),
+            eq(schema.workReadingRecords.workId, work.workId),
+          ),
+        )
+        .limit(1);
+      const [current] = record?.currentOccurrenceId
+        ? await tx
+            .select()
+            .from(schema.readingOccurrences)
+            .where(
+              and(
+                eq(schema.readingOccurrences.id, record.currentOccurrenceId),
+                eq(schema.readingOccurrences.userId, userId),
+              ),
+            )
+            .limit(1)
+        : [];
+      const now = new Date();
+      let occurrence = current;
+      if (
+        !occurrence ||
+        occurrence.status === "completed" ||
+        occurrence.status === "abandoned"
+      ) {
+        occurrence = await this.createOccurrenceInTransaction(
+          tx,
+          userId,
+          work,
+          {
+            status: "reading",
+            manifestationId: input.manifestationId,
+            representationId: input.representationId,
+          },
+          { type: input.sourceType },
+        );
+      } else if (occurrence.status === "paused") {
+        await tx
+          .update(schema.readingOccurrences)
+          .set({ status: "reading", updatedAt: now })
+          .where(eq(schema.readingOccurrences.id, occurrence.id));
+      }
+
+      await this.savePositionInTransaction(tx, occurrence.id, {
+        ...input,
+        position,
+      });
+      await tx
+        .insert(schema.workReadingRecords)
+        .values({
+          id: generateId(),
+          userId,
+          workType: work.workType,
+          workId: work.workId,
+          status: "reading",
+          currentOccurrenceId: occurrence.id,
+        })
+        .onConflictDoUpdate({
+          target: [
+            schema.workReadingRecords.userId,
+            schema.workReadingRecords.workType,
+            schema.workReadingRecords.workId,
+          ],
+          set: {
+            status: "reading",
+            currentOccurrenceId: occurrence.id,
+            updatedAt: now,
+          },
+        });
+    });
+    return this.getHistory(userId, work.workType, work.workId);
+  }
+
+  async recordRepresentationProgress(
+    userId: string,
+    work: WorkRef,
+    representationId: string,
+    locator: ReadingLocator,
+    options: {
+      completed: boolean;
+      reopened: boolean;
+      deviceId?: string | null;
+      clientId?: string | null;
+      observedAt?: Date | null;
+      replay?: boolean;
+    },
+  ) {
+    const representation = await this.db.query.representations.findFirst({
+      where: eq(schema.representations.id, representationId),
+    });
+    if (!representation) throw new NotFoundError("Representation not found");
+    await this.validateWorkReference(
+      this.db,
+      work,
+      representation.manifestationId,
+      representationId,
+    );
+    const now = options.observedAt ?? new Date();
+    await this.db.transaction(async (tx) => {
+      const [record] = await tx
+        .select()
+        .from(schema.workReadingRecords)
+        .where(
+          and(
+            eq(schema.workReadingRecords.userId, userId),
+            eq(schema.workReadingRecords.workType, work.workType),
+            eq(schema.workReadingRecords.workId, work.workId),
+          ),
+        )
+        .limit(1);
+      const [current] = record?.currentOccurrenceId
+        ? await tx
+            .select()
+            .from(schema.readingOccurrences)
+            .where(
+              and(
+                eq(schema.readingOccurrences.id, record.currentOccurrenceId),
+                eq(schema.readingOccurrences.userId, userId),
+              ),
+            )
+            .limit(1)
+        : [];
+      let occurrence = current;
+      if (
+        !occurrence ||
+        (!options.replay &&
+          (options.reopened ||
+            (occurrence.status === "abandoned" && !options.completed) ||
+            (occurrence.status === "completed" && !options.completed)))
+      ) {
+        occurrence = await this.createOccurrenceInTransaction(
+          tx,
+          userId,
+          work,
+          {
+            status: options.completed ? "completed" : "reading",
+            startedAt: options.completed ? null : now.toISOString(),
+            completedAt: options.completed ? now.toISOString() : null,
+            manifestationId: representation.manifestationId,
+            representationId,
+          },
+          { type: "feylore-reader" },
+        );
+      } else if (
+        !options.replay &&
+        options.completed &&
+        occurrence.status !== "completed"
+      ) {
+        await tx
+          .update(schema.readingOccurrences)
+          .set({
+            status: "completed",
+            completedAt: now,
+            updatedAt: now,
+            manifestationId:
+              representation.manifestationId ?? occurrence.manifestationId,
+            representationId,
+          })
+          .where(eq(schema.readingOccurrences.id, occurrence.id));
+      } else if (
+        !options.replay &&
+        !options.completed &&
+        occurrence.status === "paused"
+      ) {
+        await tx
+          .update(schema.readingOccurrences)
+          .set({ status: "reading", updatedAt: now })
+          .where(eq(schema.readingOccurrences.id, occurrence.id));
+      }
+
+      const anchor = readingPositionFromLocator(locator) ?? {
+        kind: "resource" as const,
+        resourceId:
+          representation.format === "epub"
+            ? "epub-publication"
+            : "representation-resource",
+      };
+      const sourceKey = [
+        representationId,
+        options.deviceId ?? options.clientId ?? "default",
+      ].join(":");
+      const sourceType =
+        representation.format === "epub"
+          ? "native-epub"
+          : representation.domainModule === "audiobooks"
+            ? "native-audiobook"
+            : "native-reader";
+      await this.savePositionInTransaction(
+        tx,
+        occurrence.id,
+        {
+          sourceType,
+          sourceKey,
+          position: anchor,
+          mappingQuality: "independent",
+          manifestationId: representation.manifestationId,
+          representationId,
+          observedAt: now.toISOString(),
+        },
+        now,
+      );
+
+      const nextStatus: ReadingStatus = options.replay
+        ? record
+          ? readingStatusSchema.parse(record.status)
+          : options.completed
+            ? "finished"
+            : "reading"
+        : options.completed
+          ? "finished"
+          : occurrence.status === "completed"
+            ? record
+              ? readingStatusSchema.parse(record.status)
+              : "finished"
+            : "reading";
+      await tx
+        .insert(schema.workReadingRecords)
+        .values({
+          id: generateId(),
+          userId,
+          workType: work.workType,
+          workId: work.workId,
+          status: nextStatus,
+          currentOccurrenceId: occurrence.id,
+        })
+        .onConflictDoUpdate({
+          target: [
+            schema.workReadingRecords.userId,
+            schema.workReadingRecords.workType,
+            schema.workReadingRecords.workId,
+          ],
+          set: {
+            status: nextStatus,
+            currentOccurrenceId: occurrence.id,
+            updatedAt: now,
+          },
+        });
+    });
+  }
+}

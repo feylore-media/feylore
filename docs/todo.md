@@ -228,6 +228,7 @@ Do not expand unrelated feature tasks into blanket defect remediation. Record ne
 
 ### 4.4 Reader — implementation required
 
+- [x] Add personal Work-level reading status, distinct read occurrences, concurrent native/manual positions, and standalone or locator-linked private journal entries without changing representation-level progress or session semantics. See [READING-PROGRESS.md](./READING-PROGRESS.md).
 - [ ] Inspect READER.md and existing code; identify reusable infrastructure, then implement actual EPUB reading rather than treating reader as verification-only.
 - [ ] Implement authorized file opening, reader navigation/TOC, pagination or scrolling, responsive controls and independent typography/preferences.
 - [ ] Implement representation-independent locators, Readium locator integration and EPUB CFI preservation where available; persist, restore and recover positions.

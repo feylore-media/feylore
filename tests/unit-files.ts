@@ -67,6 +67,7 @@ export const unitTestFiles = [
   "tests/processing-templates.test.ts",
   "tests/ratings-calculation.test.ts",
   "tests/ratings-draft.test.ts",
+  "tests/reading-position.test.ts",
   "tests/stats-aggregate.test.ts",
   "tests/stats-range.test.ts",
   "tests/task-key.test.ts",

@@ -65,6 +65,9 @@ importers:
       '@solar-icons/react':
         specifier: ^2.1.0
         version: 2.1.0(react-dom@19.2.8(react@19.2.8))(react@19.2.8)
+      '@storyteller-platform/uri-fragment':
+        specifier: 0.1.0
+        version: 0.1.0
       '@storyteller/epub':
         specifier: 1.1.1
         version: 1.1.1
@@ -2174,6 +2177,9 @@ packages:
 
   '@standard-schema/spec@1.1.0':
     resolution: {integrity: sha512-l2aFy5jALhniG5HgqrD6jXLi/rUWrKvqN/qJx6yoJsgKhblVd+iqqU4RCXavm/jPityDo5TCvKMnpjKnOriy0w==}
+
+  '@storyteller-platform/uri-fragment@0.1.0':
+    resolution: {integrity: sha512-vattvmk/2pzjZFH+tt0/JV1+AnSLhI1/Q9O54RTARMCiUz5vD+qlPVSXYxYA9igNGnhAUsdLtWrNFxS1+kLYvQ==}
 
   '@storyteller/epub@1.1.1':
     resolution: {integrity: sha512-kQJH+u8OMFC4yqhOn2kYAQzR9iDDg4ZoihOS2MZlB7E9My+Kzh7UKv3HS0013MPQ8ndCKOJR2VnWg+awwfd+tA==}
@@ -6428,6 +6434,8 @@ snapshots:
       react-dom: 19.2.8(react@19.2.8)
 
   '@standard-schema/spec@1.1.0': {}
+
+  '@storyteller-platform/uri-fragment@0.1.0': {}
 
   '@storyteller/epub@1.1.1':
     dependencies:

@@ -74,6 +74,8 @@ import { IngestService } from "./modules/ingest/service.js";
 import { ActivityService } from "./modules/activity/service.js";
 import { PlaybackService } from "./modules/playback/service.js";
 import { ReadingProgressService } from "./modules/reading-progress/service.js";
+import { ReadingHistoryService } from "./modules/reading-history/service.js";
+import { ReadingJournalService } from "./modules/reading-journal/service.js";
 import { ReadingActivityService } from "./modules/reading-activity/service.js";
 import { ReadingSessionService } from "./modules/reading-sessions/service.js";
 import { getReadingSessionPolicy } from "./modules/reading-sessions/policy.js";
@@ -190,6 +192,8 @@ export interface AppContext {
   activity: ActivityService;
   playback: PlaybackService;
   readingProgress: ReadingProgressService;
+  readingHistory: ReadingHistoryService;
+  readingJournal: ReadingJournalService;
   readingActivity: ReadingActivityService;
   readingSessions: ReadingSessionService;
   home: HomeService;
@@ -549,12 +553,15 @@ export function createContext(config: AppConfig, db: Database): AppContext {
   );
 
   const readingSessionPolicy = getReadingSessionPolicy(config);
+  const readingHistory = new ReadingHistoryService(db);
+  const readingJournal = new ReadingJournalService(db);
   const readingProgress = new ReadingProgressService(
     db,
     libraryMembership,
     representations,
     statsRecorder,
   );
+  readingProgress.setReadingHistoryService(readingHistory);
   const readingSessions = new ReadingSessionService(db, readingSessionPolicy);
   const readingActivity = new ReadingActivityService(
     db,
@@ -564,6 +571,8 @@ export function createContext(config: AppConfig, db: Database): AppContext {
     statsRecorder,
   );
   books.setReadingProgressService(readingProgress);
+  books.setReadingHistoryService(readingHistory);
+  books.setReadingJournalService(readingJournal);
   clubWorks.setReadingProgressService(readingProgress);
 
   const home = new HomeService(
@@ -699,6 +708,8 @@ export function createContext(config: AppConfig, db: Database): AppContext {
     activity,
     playback,
     readingProgress,
+    readingHistory,
+    readingJournal,
     readingActivity,
     readingSessions,
     home,

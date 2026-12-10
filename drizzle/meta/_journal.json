@@ -645,6 +645,13 @@
       "when": 1796680005000,
       "tag": "0091_administration_wave_d",
       "breakpoints": true
+    },
+    {
+      "idx": 92,
+      "version": "7",
+      "when": 1796896080709,
+      "tag": "0092_reading_history_journal",
+      "breakpoints": true
     }
   ]
 }

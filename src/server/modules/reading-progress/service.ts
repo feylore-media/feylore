@@ -18,14 +18,21 @@ import type { RepresentationService } from "../representations/service.js";
 import { resolveWorkFromRepresentation } from "./resolve-work.js";
 import { resolveProgressConflict } from "./conflict.js";
 import type { StatsFactRecorder } from "../stats/facts.js";
+import type { ReadingHistoryService } from "../reading-history/service.js";
 
 export class ReadingProgressService {
+  private readingHistory?: ReadingHistoryService;
+
   constructor(
     private readonly db: Database,
     private readonly libraryMembership: LibraryMembershipService,
     private readonly representations: RepresentationService,
     private readonly statsRecorder?: StatsFactRecorder,
   ) {}
+
+  setReadingHistoryService(service: ReadingHistoryService) {
+    this.readingHistory = service;
+  }
 
   async ensureRepresentationAccess(userId: string, representationId: string) {
     const work = await resolveWorkFromRepresentation(this.db, representationId);
@@ -106,6 +113,37 @@ export class ReadingProgressService {
     progress: ReadingProgressPublic;
     representationId: string;
   } | null> {
+    if (this.readingHistory) {
+      const history = await this.readingHistory.getHistory(
+        userId,
+        workType,
+        workId,
+      );
+      const currentPositions =
+        history.record?.currentOccurrence?.positions ?? [];
+      const nativePosition = [...currentPositions]
+        .filter(
+          (position) =>
+            position.sourceType.startsWith("native-") &&
+            position.representationId != null,
+        )
+        .sort(
+          (a, b) =>
+            new Date(b.observedAt).getTime() - new Date(a.observedAt).getTime(),
+        )[0];
+      if (!nativePosition?.representationId) return null;
+      const progress = await this.getProgress(
+        userId,
+        nativePosition.representationId,
+      );
+      return progress
+        ? {
+            progress,
+            representationId: nativePosition.representationId,
+          }
+        : null;
+    }
+
     const rows = await this.listProgressForWork(userId, workType, workId);
     if (rows.length === 0) return null;
 
@@ -160,6 +198,20 @@ export class ReadingProgressService {
       }
 
       if (conflict.action === "idempotent") {
+        await this.readingHistory?.recordRepresentationProgress(
+          userId,
+          work,
+          representationId,
+          storedLocator,
+          {
+            completed: existing.completedAt != null,
+            reopened: false,
+            deviceId: update.deviceId,
+            clientId: update.clientId,
+            observedAt: existing.clientUpdatedAt,
+            replay: true,
+          },
+        );
         return {
           accepted: true,
           idempotent: true,
@@ -174,14 +226,15 @@ export class ReadingProgressService {
       );
       const wasCompleted = existing.completedAt != null;
       const nowCompleted = completion.completed;
-      const eventType = !wasCompleted && nowCompleted
-        ? "completed"
-        : wasCompleted && !nowCompleted
-          ? "reopened"
-          : "updated";
+      const eventType =
+        !wasCompleted && nowCompleted
+          ? "completed"
+          : wasCompleted && !nowCompleted
+            ? "reopened"
+            : "updated";
 
       const completedAt = nowCompleted
-        ? existing.completedAt ?? new Date()
+        ? (existing.completedAt ?? new Date())
         : null;
       const completionSource = nowCompleted ? completion.source : null;
 
@@ -213,7 +266,8 @@ export class ReadingProgressService {
           version: existing.version + 1,
           lastDeviceId: update.deviceId ?? existing.lastDeviceId,
           lastClientId: update.clientId ?? existing.lastClientId,
-          lastIdempotencyKey: update.idempotencyKey ?? existing.lastIdempotencyKey,
+          lastIdempotencyKey:
+            update.idempotencyKey ?? existing.lastIdempotencyKey,
         })
         .where(eq(schema.readingProgress.id, existing.id));
 
@@ -235,6 +289,19 @@ export class ReadingProgressService {
       const updated = await this.db.query.readingProgress.findFirst({
         where: eq(schema.readingProgress.id, existing.id),
       });
+      await this.readingHistory?.recordRepresentationProgress(
+        userId,
+        work,
+        representationId,
+        mergedLocator,
+        {
+          completed: nowCompleted,
+          reopened: eventType === "reopened",
+          deviceId: update.deviceId,
+          clientId: update.clientId,
+          observedAt: clientUpdatedAt,
+        },
+      );
       return { accepted: true, progress: this.toPublic(updated!) };
     }
 
@@ -288,6 +355,19 @@ export class ReadingProgressService {
     const created = await this.db.query.readingProgress.findFirst({
       where: eq(schema.readingProgress.id, id),
     });
+    await this.readingHistory?.recordRepresentationProgress(
+      userId,
+      work,
+      representationId,
+      locator,
+      {
+        completed: completion.completed,
+        reopened: false,
+        deviceId: update.deviceId,
+        clientId: update.clientId,
+        observedAt: clientUpdatedAt,
+      },
+    );
     return { accepted: true, progress: this.toPublic(created!) };
   }
 
