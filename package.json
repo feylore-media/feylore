@@ -55,6 +55,7 @@
     "@solar-icons/react": "^2.1.0",
     "@storyteller/epub": "1.1.1",
     "@xmldom/xmldom": "^0.9.12",
+    "@zxing/browser": "^0.2.1",
     "chokidar": "^5.0.0",
     "cron-parser": "4.9.0",
     "drizzle-orm": "^0.45.2",

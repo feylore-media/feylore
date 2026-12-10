@@ -7,7 +7,7 @@
   "reprocess_storage": "Publish to current managed destination",
   "reprocessQueued": "Processing queued with the current effective policy.",
   "reprocessFailed": "Could not queue processing.",
-  "addContentTitle": "Add content",
+  "addContentTitle": "Add Media",
   "recommended": "Recommended",
   "ingestFilesTitle": "Ingest files",
   "ingestFilesDescription": "Copy or move files into a configured ingest folder. Feylore will recursively discover them, identify content, and process them in the background.",

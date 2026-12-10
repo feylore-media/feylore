@@ -1,6 +1,8 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useJobPoll } from "../../app/useJobPoll";
 import { api } from "../../app/api";
+import { usePermission } from "../../app/auth-context";
+import { PERMISSIONS } from "@shared/permissions";
 
 export type MetadataFetchStatus = "idle" | "fetching" | "done" | "error";
 
@@ -12,6 +14,7 @@ export function useBookMetadataFetch(
   slug: string | undefined,
   options: UseBookMetadataFetchOptions = {},
 ) {
+  const canWrite = usePermission(PERMISSIONS.BOOKS_WRITE);
   const [status, setStatus] = useState<MetadataFetchStatus>("idle");
   const [jobId, setJobId] = useState<string | null>(null);
   const fetchedRef = useRef<string | null>(null);
@@ -45,7 +48,7 @@ export function useBookMetadataFetch(
   }, [status, jobStatus]);
 
   const triggerFetch = useCallback(() => {
-    if (!slug) return;
+    if (!slug || !canWrite) return;
     setStatus("fetching");
     setJobId(null);
     void api<{ data: { jobId: string } }>(`/books/${slug}/metadata/fetch`, {
@@ -55,7 +58,7 @@ export function useBookMetadataFetch(
         setJobId(res.data.jobId);
       })
       .catch(() => setStatus("error"));
-  }, [slug]);
+  }, [slug, canWrite]);
 
   useEffect(() => {
     if (!slug || fetchedRef.current === slug) return;

@@ -40,9 +40,12 @@ export function BookMetadataEditPage() {
     error: editorError,
   } = useBookMetadataEditor(slug);
 
-  const { status: metadataFetchStatus } = useBookMetadataFetch(slug, {
-    onComplete: reloadEditor,
-  });
+  const { status: metadataFetchStatus } = useBookMetadataFetch(
+    book?.representations.some((r) => r.files.length > 0) ? slug : undefined,
+    {
+      onComplete: reloadEditor,
+    },
+  );
 
   const {
     fields: customFields,

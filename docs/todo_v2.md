@@ -35,7 +35,7 @@ V2 primarily expands the social, personalization, integration, and library-manag
 
 ### Personal library and organization
 
-- [ ] Review optional physical collection extensions only: barcode/QR workflows, lending automation and cross-domain ownership. Basic and detailed physical book copy management, including multiple copies, are V1 and tracked in [PHYSICAL-MEDIA.md](./PHYSICAL-MEDIA.md).
+- [ ] Review optional physical collection extensions only: wishlist/acquisition, shared physical collections, managed location hierarchies, printable QR labels, continuous inventory scanning, advanced collector features, lending automation and cross-domain ownership. Wave C identifier scanning and manual registration are V1. Basic and detailed physical book copy management, including multiple copies, are V1 and tracked in [PHYSICAL-MEDIA.md](./PHYSICAL-MEDIA.md).
 - [ ] **Wishlist** and acquisition-oriented workflows.
 - [ ] **Shelf mirroring / polyhierarchy** — allow one shelf to appear beneath multiple parent shelves while remaining one canonical shelf.
 - [ ] **Advanced shelf ordering** — basic ordering is V1.

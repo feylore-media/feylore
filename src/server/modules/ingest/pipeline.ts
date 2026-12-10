@@ -4246,7 +4246,9 @@ export class IngestPipelineService {
         matched.workId &&
         !(
           await client.query(
-            "SELECT 1 FROM library_memberships lm JOIN ingest_items i ON lm.user_id=i.submitted_by_user_id WHERE i.id=$1 AND lm.target_type=$3 AND lm.target_id=$2 FOR SHARE OF lm",
+            `SELECT 1 FROM ingest_items i WHERE i.id=$1 AND (
+              EXISTS (SELECT 1 FROM library_memberships lm WHERE lm.user_id=i.submitted_by_user_id AND lm.target_type=$3 AND lm.target_id=$2 FOR SHARE OF lm)
+              OR ($3='book' AND EXISTS (SELECT 1 FROM physical_holdings h WHERE h.user_id=i.submitted_by_user_id AND h.work_type='book' AND h.work_id=$2 FOR SHARE OF h)))`,
             [id, matched.workId, workType],
           )
         ).rowCount

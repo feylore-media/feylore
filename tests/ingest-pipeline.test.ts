@@ -30,6 +30,82 @@ describe("Ingest pipeline", () => {
     await destroyIngestTestContext(testCtx);
   });
 
+  it("reconciles a physical-only Work through real digital ingestion and preserves personal copy data", async () => {
+    const title = "Physical Reference Reconciliation";
+    const bookId = await testCtx.ctx.books.createBook({
+      title,
+      authors: ["Fixture Author"],
+    });
+    const { holding } = await testCtx.ctx.physicalHoldings.markOwned(
+      testCtx.userId,
+      bookId,
+    );
+    const copy = (
+      await testCtx.ctx.physicalHoldings.listCopiesForHolding(holding.id)
+    )[0]!;
+    await testCtx.ctx.physicalHoldings.updateCopy(copy.id, {
+      location: "Private study",
+      notes: "Keep this note",
+      isSigned: true,
+    });
+    const filename = "physical-reference.epub";
+    const bytes = await buildMinimalEpub({
+      title,
+      authors: ["Fixture Author"],
+    });
+    await fs.writeFile(path.join(testCtx.ingestRoot, filename), bytes);
+    const { item } = await testCtx.ctx.ingest.reconcileFilesystemFile({
+      ingestRootId: testCtx.ingestRootId,
+      storageLocationId: testCtx.ingestStorageId,
+      relativePath: filename,
+      originalFilename: filename,
+      size: bytes.length,
+    });
+    let current = await testCtx.ctx.ingest.items.getById(item.id);
+    for (
+      let attempt = 0;
+      attempt < 250 &&
+      current?.status !== "completed" &&
+      !current?.terminalState;
+      attempt++
+    ) {
+      await delay(100);
+      current = await testCtx.ctx.ingest.items.getById(item.id);
+    }
+    expect(current?.status, current?.error ?? "").toBe("completed");
+    expect(current?.workId).toBe(bookId);
+    expect(await testCtx.ctx.physicalHoldings.getCopy(copy.id)).toMatchObject({
+      location: "Private study",
+      notes: "Keep this note",
+      isSigned: true,
+    });
+    const book = await testCtx.ctx.books.getBook(bookId);
+    const detail = await testCtx.app.inject({
+      method: "GET",
+      url: `/api/v1/books/${book.slug}`,
+      headers: { cookie: testCtx.cookie },
+    });
+    expect(detail.statusCode).toBe(200);
+    expect(detail.json().data.readingState.canContinueInReader).toBe(true);
+    const list = await testCtx.app.inject({
+      method: "GET",
+      url: "/api/v1/books?availability=physical-only",
+      headers: { cookie: testCtx.cookie },
+    });
+    expect(
+      list.json().data.some((work: { id: string }) => work.id === bookId),
+    ).toBe(true);
+    const exclusive = await testCtx.app.inject({
+      method: "GET",
+      url: "/api/v1/books?physicalWithoutDigital=true",
+      headers: { cookie: testCtx.cookie },
+    });
+    expect(
+      exclusive.json().data.some((work: { id: string }) => work.id === bookId),
+    ).toBe(false);
+    await waitForCleanup(testCtx, item.id);
+  }, 60000);
+
   it("dispatches authorized bulk refresh through ordinary metadata workers and registered plugins", async () => {
     const provider: MetadataProvider = {
       key: "fixture-bulk",

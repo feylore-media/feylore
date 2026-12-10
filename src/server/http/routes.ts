@@ -1,4 +1,6 @@
 import { registerAdministrationRoutes } from "./administration-routes.js";
+import { registerPhysicalRegistrationRoutes } from "./physical-registration-routes.js";
+import { physicalLoanSchema } from "../../shared/physical-registration.js";
 import { registerSecurityAdministrationRoutes } from "./security-administration-routes.js";
 import { registerPluginAdministrationRoutes } from "./plugin-administration-routes.js";
 import { redactMetadataDiagnostic } from "../modules/metadata/diagnostics.js";
@@ -192,6 +194,7 @@ import { registerChallengesRoutes } from "./challenges-routes.js";
 import { ensureProgressSyncEnabled } from "../modules/reading-progress/sync-preference.js";
 
 export async function registerRoutes(app: FastifyInstance, ctx: AppContext) {
+  registerPhysicalRegistrationRoutes(app, ctx);
   registerAdministrationRoutes(app, ctx);
   await registerMetadataDatasetRoutes(app, ctx);
   await registerMetadataEnrichmentRoutes(app, ctx);
@@ -1021,14 +1024,7 @@ export async function registerRoutes(app: FastifyInstance, ctx: AppContext) {
       if (!holding || holding.userId !== user.id) {
         throw new NotFoundError("Physical copy not found");
       }
-      const body = z
-        .object({
-          borrowerName: z.string().min(1),
-          borrowerUserId: z.string().uuid().optional().nullable(),
-          expectedReturnAt: z.string().datetime().optional().nullable(),
-          notes: z.string().optional().nullable(),
-        })
-        .parse(request.body ?? {});
+      const body = physicalLoanSchema.parse(request.body ?? {});
       const loan = await ctx.physicalHoldings.lendCopy(copyId, body);
       reply.status(201);
       return { data: loan };

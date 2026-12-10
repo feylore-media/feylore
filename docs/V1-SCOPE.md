@@ -275,7 +275,9 @@ Deleting one file must not implicitly delete unrelated representations.
 - Physical registration and copy attributes do not create digital Representations or Files and do not dispatch ingestion or conversion jobs.
 - Users may filter Books by accessible digital media, accessible digital plus their physical collection, their physical collection, or all Works known through their library memberships and physical ownership. The default remains accessible digital.
 - Layout and availability preferences are independent. Physical management defaults off, is permission-gated, and disabling it preserves ownership, copy, and loan records.
-- Physical copy data is private and user-scoped. Books are the first complete implementation; this scope does not add TTRPG expansion, shared physical collections, ISBN/QR scanning, Add Media identity creation, wishlist workflows, or lending notifications.
+- Physical copy data is private and user-scoped. Books are the first supported domain. Wave C adds local-first ISBN/title registration, manual fileless reference creation, optional identifier scanning, edition confirmation, and private per-copy checkout/return through existing permissions and services.
+- Digital upload and existing-Work physical registration have independent permissions. Creating global references requires `media.reference.create`; shared edition creation requires `books.write`. Manual registration remains available without camera access or ISBN.
+- Collection import remains Wave D; Universe/Order/Shelf reconciliation remains Wave E; final performance, accessibility, privacy and regression acceptance remains Wave F. TTRPG expansion, shared collections, wishlist/acquisition, managed locations, printable labels, and lending notifications are not added by Wave C.
 
 ---
 

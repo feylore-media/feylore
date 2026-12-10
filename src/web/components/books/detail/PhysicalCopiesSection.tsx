@@ -4,7 +4,9 @@ import type { BookDetail, PhysicalCopyPublic } from "@shared/books";
 import { PERMISSIONS } from "@shared/permissions";
 import { api } from "../../../app/api";
 import { usePermission } from "../../../app/auth-context";
-import { Button, Input, Select } from "../../primitives";
+import { Button, Select } from "../../primitives";
+import { PhysicalCopyFields } from "../PhysicalCopyFields";
+import { PhysicalLoanActions } from "../PhysicalLoanActions";
 import {
   Dialog,
   DialogBody,
@@ -27,6 +29,7 @@ export function PhysicalCopiesSection({
 }: PhysicalCopiesSectionProps) {
   const { t } = useTranslation("books");
   const canManagePhysical = usePermission(PERMISSIONS.MEDIA_PHYSICAL_MANAGE);
+  const [locations, setLocations] = useState<string[]>([]);
   const [enabled, setEnabled] = useState(false);
   const [copies, setCopies] = useState<PhysicalCopyPublic[]>([]);
   const [loading, setLoading] = useState(true);
@@ -68,6 +71,19 @@ export function PhysicalCopiesSection({
       active = false;
     };
   }, [loadCopies, refreshVersion, t]);
+
+  useEffect(() => {
+    if (!canManagePhysical || !enabled) return;
+    let active = true;
+    void api<{ data: string[] }>("/books/physical-registration/locations")
+      .then((r) => {
+        if (active) setLocations(r.data);
+      })
+      .catch(() => {});
+    return () => {
+      active = false;
+    };
+  }, [canManagePhysical, enabled]);
 
   function updateEditing(patch: Partial<PhysicalCopyPublic>) {
     setEditing((current) => (current ? { ...current, ...patch } : null));
@@ -156,6 +172,7 @@ export function PhysicalCopiesSection({
               {copy.condition && (
                 <p>{t("physicalConditionValue", { value: copy.condition })}</p>
               )}
+              {copy.notes && <p>{copy.notes}</p>}
               {(copy.isSigned || copy.copyNumber != null) && (
                 <p>
                   {copy.isSigned &&
@@ -172,6 +189,13 @@ export function PhysicalCopiesSection({
               )}
               {canManagePhysical && (
                 <div>
+                  <PhysicalLoanActions
+                    copy={copy}
+                    onChanged={async () => {
+                      const result = await loadCopies();
+                      setCopies(result.copies);
+                    }}
+                  />
                   <Button type="button" onClick={() => setEditing({ ...copy })}>
                     {t("editPhysicalCopy")}
                   </Button>
@@ -218,87 +242,11 @@ export function PhysicalCopiesSection({
                     </option>
                   ))}
                 </Select>
-                <label htmlFor="copy-format">{t("physicalFormat")}</label>
-                <Input
-                  id="copy-format"
-                  value={editing.format ?? ""}
+                <PhysicalCopyFields
+                  value={editing}
+                  onChange={updateEditing}
+                  locations={locations}
                   disabled={saving}
-                  onChange={(event) =>
-                    updateEditing({ format: event.target.value || null })
-                  }
-                />
-                <label htmlFor="copy-edition">{t("physicalEdition")}</label>
-                <Input
-                  id="copy-edition"
-                  value={editing.edition ?? ""}
-                  disabled={saving}
-                  onChange={(event) =>
-                    updateEditing({ edition: event.target.value || null })
-                  }
-                />
-                <label htmlFor="copy-location">{t("physicalLocation")}</label>
-                <Input
-                  id="copy-location"
-                  value={editing.location ?? ""}
-                  disabled={saving}
-                  onChange={(event) =>
-                    updateEditing({ location: event.target.value || null })
-                  }
-                />
-                <label htmlFor="copy-condition">{t("physicalCondition")}</label>
-                <Input
-                  id="copy-condition"
-                  value={editing.condition ?? ""}
-                  disabled={saving}
-                  onChange={(event) =>
-                    updateEditing({ condition: event.target.value || null })
-                  }
-                />
-                <label>
-                  <input
-                    type="checkbox"
-                    checked={editing.isSigned}
-                    disabled={saving}
-                    onChange={(event) =>
-                      updateEditing({ isSigned: event.target.checked })
-                    }
-                  />{" "}
-                  {t("physicalSignedLabel")}
-                </label>
-                <label htmlFor="copy-signer">{t("physicalSigner")}</label>
-                <Input
-                  id="copy-signer"
-                  value={editing.signer ?? ""}
-                  disabled={saving}
-                  onChange={(event) =>
-                    updateEditing({ signer: event.target.value || null })
-                  }
-                />
-                <label htmlFor="copy-number">
-                  {t("physicalCopyNumberLabel")}
-                </label>
-                <Input
-                  id="copy-number"
-                  type="number"
-                  min={1}
-                  value={editing.copyNumber ?? ""}
-                  disabled={saving}
-                  onChange={(event) =>
-                    updateEditing({
-                      copyNumber: event.target.value
-                        ? Number(event.target.value)
-                        : null,
-                    })
-                  }
-                />
-                <label htmlFor="copy-notes">{t("physicalNotes")}</label>
-                <Input
-                  id="copy-notes"
-                  value={editing.notes ?? ""}
-                  disabled={saving}
-                  onChange={(event) =>
-                    updateEditing({ notes: event.target.value || null })
-                  }
                 />
               </DialogBody>
               <DialogFooter>

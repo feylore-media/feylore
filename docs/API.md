@@ -256,7 +256,7 @@ API responses include all three fields. Title changes after `slugStatus === cano
 | GET                   | `/books`                                | `books.read`                 | Paginated library books (`q`, `author`, `series`, `genre`, `favorite`, `physicalOwned`, `physicalWithoutDigital`, `view`, `sort`, `cursor`)   |
 | POST                  | `/books`                                | `books.write`                | Create book (Work + default WEM shell). Returns `{ id, slug, slugStatus }`.                                                                   |
 | GET                   | `/books/physical-holdings`              | `books.read`                 | Current user's physical holdings (`withoutDigital=true` for holdings without a digital representation)                                        |
-| POST                  | `/books/physical-holdings/by-isbn`      | `books.write`                | ISBN scan entry point: resolve manifestation/Work, then mark owned (idempotent; reconciles edition-unknown holdings)                          |
+| POST                  | `/books/physical-holdings/by-isbn`      | `media.physical.manage`                | Legacy ISBN ownership endpoint; interactive registration uses candidate confirmation through physical-registration                          |
 | GET                   | `/books/authors`                        | `books.read`                 | Authors in user's library                                                                                                                     |
 | GET                   | `/books/series`                         | `books.read`                 | All series                                                                                                                                    |
 | POST                  | `/books/import`                         | `books.write`                | Enqueue association for file IDs (`202`)                                                                                                      |
@@ -264,7 +264,7 @@ API responses include all three fields. Title changes after `slugStatus === cano
 | PATCH                 | `/books/:slug`                          | `books.write`                | Update canonical fields                                                                                                                       |
 | DELETE                | `/books/:slug`                          | `books.write`                | Delete book Work (removes every user's physical holding for the Work)                                                                         |
 | GET                   | `/books/:slug/deletion-preview`         | `books.write`                | Deletion confirmation summary (files, manifestations, physical holdings/users, Journal data, reviews, relationships)                          |
-| GET/POST/PATCH/DELETE | `/books/:slug/physical-holding`         | `books.read` / `books.write` | Current user's physical holding (GET null when unowned; POST marks owned edition-unknown; PATCH identifies edition; DELETE removes ownership) |
+| GET/POST/PATCH/DELETE | `/books/:slug/physical-holding`         | `books.read` / `media.physical.manage` | Current user's physical holding (GET null when unowned; POST marks owned edition-unknown; PATCH identifies edition; DELETE removes ownership) |
 | POST                  | `/books/:slug/membership`               | `books.write`                | Ensure library membership                                                                                                                     |
 | PUT                   | `/books/:slug/authors`                  | `books.write`                | Replace authors                                                                                                                               |
 | PUT                   | `/books/:slug/genres`                   | `books.write`                | Replace genres                                                                                                                                |
@@ -294,6 +294,23 @@ See [READING-PROGRESS.md](READING-PROGRESS.md) for architecture and conflict rul
 | GET | `/representations/:id/publication/manifest` | `books.read` | EPUB Readium manifest |
 | GET | `/representations/:id/publication/resource` | `files.stream` | EPUB resource (`?path=`) |
 | GET | `/files/unassociated` | `storage.read` | Files not linked to representations |
+
+### Physical book registration and lending
+
+Wave C uses existing personal holding/copy services, global Books/WEM identity, and enabled metadata providers. No permission identifiers or migrations are added. See [PHYSICAL-MEDIA.md](./PHYSICAL-MEDIA.md) for payload limits and availability semantics.
+
+| Method | Path | Permission | Behavior |
+| --- | --- | --- | --- |
+| POST | `/books/physical-registration/search` | `books.read` + `media.physical.manage` | Local ISBN/title/author candidates first; explicit `providers: true` uses enabled shared providers. No identity mutations. |
+| GET | `/books/physical-registration/locations` | Same | Current user's location suggestions. |
+| POST | `/books/physical-registration` | Same; additionally `media.reference.create` for `reference`, `books.write` for `newEdition` | Atomically creates a copy of an existing Work or new fileless reference; copy UUID prevents duplicate retries. 201 created / 200 replay. |
+| GET/POST | `/books/:slug/physical-copies` | `books.read` / `media.physical.manage` | Owner's copies / add another copy. |
+| GET/PATCH/DELETE | `/books/physical-copies/:copyId` | Owner + read/manage | Owner's copy attributes; active loans prevent deletion. |
+| POST | `/books/physical-copies/:copyId/lend` | Owner + `media.physical.manage` | Borrower name, optional ISO `lentAt`, expected return and note. Concurrent checkout returns 409. |
+| POST | `/books/physical-copies/:copyId/return` | Same | Close active loan and retain history. |
+| GET | `/books/physical-copies/:copyId/loans` | Owner + `books.read` | Private loan history. |
+
+New registration creates no digital files, representations or ingestion work. Digital upload separately requires `ingest.write`. The legacy holding mutation endpoints require `media.physical.manage` (their reads require `books.read`). `availability=physical-only` includes owned Works that also have digital copies; `physicalWithoutDigital=true` is the exclusive filter. All known media remains limited to the user's library memberships and holdings.
 
 ## Audiobooks endpoints
 

@@ -101,22 +101,11 @@ DB migration to drop import_source_order column (keep for now; stop exposing via
 
 
 
-Physical book ownership (foundational pass)
+Physical book ownership
 
-Scope note: V1-SCOPE §28 lists "Mark media as owned" as a V2 candidate.
-This pass implements only the minimal Books foundation — user-scoped
-single-copy `physical_holdings` (Work + optional manifestation, null =
-edition unknown), ownership service/API with idempotent ISBN resolution,
-Files & Editions UI (Mark as owned / Identify edition / Remove ownership),
-deletion-preview counts, and `physicalOwned` / `physicalWithoutDigital`
-query support for future Shelf/Wishlist use. No dedicated physical-library
-UI, pages, or cross-domain ownership.
+Waves A?C implement V1 personal book ownership, multiple copies, copy attributes, settings/availability, local-first ISBN/title registration, reusable camera scanning with manual fallback, private lending/return, and reconciliation with subsequent digital uploads. See [PHYSICAL-MEDIA.md](./PHYSICAL-MEDIA.md).
 
-Still deferred: multiple copies (future `physical_copies` layer referencing
-the holding), condition/purchase/location/lending/signed-copy metadata,
-digital ownership, barcode-scanner UI, Wishlist integration, dedicated
-physical collection pages, non-Book domains (`work_type` is `'book'`-only),
-and a delete-confirmation dialog consuming `GET /books/:slug/deletion-preview`.
+Collection import/Goodreads remains Wave D; Universe/Order/Shelf identity reconciliation remains Wave E; release performance/accessibility/privacy/regression acceptance remains Wave F. Wishlist/acquisition, shared physical collections, managed locations, generated printable QR labels, continuous inventory, advanced collector features and cross-domain ownership remain V2.
 
 Going forward: if you see EADDRINUSE on 3000, stop pnpm dev (Ctrl+C), clear the stale process, then restart:
 

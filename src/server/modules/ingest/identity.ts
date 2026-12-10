@@ -113,7 +113,7 @@ export async function matchIdentity(
   );
   if (candidates.rows.length > 100)
     throw new IdentityReviewError("Identity candidate limit requires review");
-  const sameMetadata = (r: (typeof candidates.rows)[number]) =>
+  const sameMetadata = (r: { title: string; authors: string[] }) =>
     normal(r.title) === normal(evidence.title) &&
     JSON.stringify((r.authors as string[]).map(normal).sort()) ===
       JSON.stringify(evidence.authors.map(normal).sort());
@@ -177,5 +177,36 @@ export async function matchIdentity(
     )
   )
     throw new IdentityReviewError("Probable identity requires review");
+  if (workType === "book" && evidence.authors.length) {
+    // Reuse an owned bibliographic identity, never another user's bytes or an
+    // edition inferred solely from an ISBN. Publication creates a digital edition.
+    const physical = await db.$client.query<{
+      work_id: string;
+      title: string;
+      authors: string[];
+    }>(
+      `SELECT b.id work_id,b.title,
+       coalesce((SELECT jsonb_agg(a.name ORDER BY a.sort_order) FROM book_authors a WHERE a.book_id=b.id),'[]') authors
+       FROM books b JOIN physical_holdings h ON h.work_id=b.id AND h.work_type='book'
+       WHERE h.user_id=$1 AND lower(trim(b.title))=$2 ORDER BY b.id LIMIT 31`,
+      [owner, normal(evidence.title)],
+    );
+    if (physical.rows.length > 30)
+      throw new IdentityReviewError(
+        "Physical identity candidate limit requires review",
+      );
+    const matches = physical.rows.filter(sameMetadata);
+    if (matches.length > 1)
+      throw new IdentityReviewError(
+        "Ambiguous physical Work identity requires review",
+      );
+    if (matches[0])
+      return {
+        decision: "edition",
+        workType: "book",
+        workId: matches[0].work_id,
+        isbn,
+      };
+  }
   return { decision: "new", isbn };
 }

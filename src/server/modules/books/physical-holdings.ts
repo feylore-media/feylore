@@ -265,6 +265,7 @@ export class PhysicalHoldingService {
     userId: string,
     workId: string,
     manifestationId?: string | null,
+    firstCopyId?: string,
   ): Promise<{ holding: PhysicalHoldingPublic; created: boolean }> {
     await this.requireBook(workId);
     if (manifestationId) {
@@ -304,7 +305,7 @@ export class PhysicalHoldingService {
 
     // Create the first physical copy
     await this.db.insert(schema.physicalCopies).values({
-      id: generateId(),
+      id: firstCopyId ?? generateId(),
       holdingId,
       manifestationId: manifestationId ?? null,
       edition: null,
@@ -511,6 +512,7 @@ export class PhysicalHoldingService {
   async createCopy(
     holdingId: string,
     data: {
+      id?: string;
       manifestationId?: string | null;
       format?: string | null;
       edition?: string | null;
@@ -532,7 +534,7 @@ export class PhysicalHoldingService {
     const [copy] = await this.db
       .insert(schema.physicalCopies)
       .values({
-        id: generateId(),
+        id: data.id ?? generateId(),
         holdingId,
         manifestationId: data.manifestationId ?? null,
         format: data.format ?? null,
@@ -696,6 +698,7 @@ export class PhysicalHoldingService {
     copyId: string,
     data: {
       borrowerName: string;
+      lentAt?: string;
       borrowerUserId?: string | null;
       expectedReturnAt?: string | null;
       notes?: string | null;
@@ -722,7 +725,7 @@ export class PhysicalHoldingService {
           copyId,
           borrowerName: data.borrowerName,
           borrowerUserId: data.borrowerUserId ?? null,
-          lentAt: new Date(),
+          lentAt: data.lentAt ? new Date(data.lentAt) : new Date(),
           expectedReturnAt: data.expectedReturnAt
             ? new Date(data.expectedReturnAt)
             : null,

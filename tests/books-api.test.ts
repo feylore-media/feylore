@@ -117,7 +117,18 @@ describe("Books API", () => {
       headers: { cookie },
     });
     expect(list.statusCode).toBe(200);
+    // Fileless reference identities belong to All known media, while the
+    // default library continues to require accessible digital files.
     expect(list.json().data.some((b: { id: string }) => b.id === bookId)).toBe(
+      false,
+    );
+    const known = await app.inject({
+      method: "GET",
+      url: "/api/v1/books?availability=all",
+      headers: { cookie },
+    });
+    expect(known.statusCode).toBe(200);
+    expect(known.json().data.some((b: { id: string }) => b.id === bookId)).toBe(
       true,
     );
   });

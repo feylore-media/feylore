@@ -41,9 +41,12 @@ export function BookDetailProvider({ children }: { children: ReactNode }) {
   const slug = slugParam ?? "";
   const { book, shelves, loading, error, reload, updateBook, updateUserState } =
     useBookDetail(slug);
-  const { status: metadataFetchStatus } = useBookMetadataFetch(slug, {
-    onComplete: reload,
-  });
+  const { status: metadataFetchStatus } = useBookMetadataFetch(
+    book?.representations.some((r) => r.files.length > 0) ? slug : undefined,
+    {
+      onComplete: reload,
+    },
+  );
   const [rating, setRating] = useState<number | null>(null);
   const [physicalCopiesVersion, setPhysicalCopiesVersion] = useState(0);
 
@@ -63,7 +66,8 @@ export function BookDetailProvider({ children }: { children: ReactNode }) {
 
   const refreshPhysicalCopies = useCallback(() => {
     setPhysicalCopiesVersion((version) => version + 1);
-  }, []);
+    reload();
+  }, [reload]);
 
   const value = useMemo(
     () => ({

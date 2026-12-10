@@ -12,5 +12,13 @@
   "search": "Search",
   "offline": "You are offline. Downloaded content may still be available.",
   "administration": "Administration",
-  "settings": "Settings"
+  "settings": "Settings",
+  "scannerLocalHelp": "Camera frames are processed on this device. Manual identifier entry is always available.",
+  "scannerUnavailable": "Camera unavailable or permission denied. Camera access requires HTTPS or localhost. Enter an identifier manually.",
+  "scannerPreview": "Barcode camera preview",
+  "scannerCamera": "Camera",
+  "scannerRearCamera": "Prefer rear camera",
+  "scannerCameraNumber": "Camera {{number}}",
+  "scannerTorch": "Toggle light",
+  "scannerClose": "Close camera"
 }
