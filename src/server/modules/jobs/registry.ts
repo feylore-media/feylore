@@ -272,6 +272,21 @@ export function builtInTasks() {
           : 1,
     });
   }
+  registry.register({
+    key: JOB_TYPES.GOODREADS_IMPORT,
+    owner: "books",
+    modules: ["books"],
+    triggers: ["manual"],
+    version: 1,
+    queue: JOB_TYPES.GOODREADS_IMPORT,
+    input: z.object({ userId: id, importId: id }).strict(),
+    manualPermission: PERMISSIONS.MEDIA_IMPORT_COLLECTION,
+    resource: "goodreads-import",
+    concurrency: 1,
+    priority: "bulk",
+    cancellation: "cooperative",
+    maxAttempts: 1,
+  });
   registerPublicationProcessingTasks(registry);
   registerMaintenanceTasks(registry);
   registerUpdateTask(registry);

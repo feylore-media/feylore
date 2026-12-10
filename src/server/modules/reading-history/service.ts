@@ -470,6 +470,86 @@ export class ReadingHistoryService {
     return this.getHistory(userId, work.workType, work.workId);
   }
 
+  async createSourceOccurrences(
+    userId: string,
+    work: WorkRef,
+    sourceType: string,
+    occurrences: Array<{ recordId: string; input: ReadingOccurrenceCreate }>,
+    preserveCurrent = true,
+  ): Promise<WorkReadingHistoryPublic> {
+    if (!sourceType.trim() || occurrences.length === 0)
+      throw new ValidationError("Imported reading history is empty");
+    const parsed = occurrences.map((occurrence) => ({
+      recordId: occurrence.recordId.trim(),
+      input: readingOccurrenceCreateSchema.parse(occurrence.input),
+    }));
+    if (parsed.some((occurrence) => !occurrence.recordId))
+      throw new ValidationError("Imported reading occurrence needs an ID");
+
+    await this.db.transaction(async (tx) => {
+      const [previousRecord] = await tx
+        .select()
+        .from(schema.workReadingRecords)
+        .where(
+          and(
+            eq(schema.workReadingRecords.userId, userId),
+            eq(schema.workReadingRecords.workType, work.workType),
+            eq(schema.workReadingRecords.workId, work.workId),
+          ),
+        )
+        .limit(1);
+      let latest = null as
+        | Awaited<ReturnType<ReadingHistoryService["createOccurrenceInTransaction"]>>
+        | null;
+      for (const occurrence of parsed) {
+        latest = await this.createOccurrenceInTransaction(
+          tx,
+          userId,
+          work,
+          occurrence.input,
+          { type: sourceType, recordId: occurrence.recordId },
+        );
+      }
+
+      if (latest && (!preserveCurrent || !previousRecord)) {
+        await tx
+          .insert(schema.workReadingRecords)
+          .values({
+            id: generateId(),
+            userId,
+            workType: work.workType,
+            workId: work.workId,
+            status: statusForOccurrence(latest.status as ReadingOccurrencePublic["status"]),
+            currentOccurrenceId: latest.id,
+          })
+          .onConflictDoUpdate({
+            target: [
+              schema.workReadingRecords.userId,
+              schema.workReadingRecords.workType,
+              schema.workReadingRecords.workId,
+            ],
+            set: {
+              status: statusForOccurrence(
+                latest.status as ReadingOccurrencePublic["status"],
+              ),
+              currentOccurrenceId: latest.id,
+              updatedAt: new Date(),
+            },
+          });
+      } else if (previousRecord && preserveCurrent) {
+        await tx
+          .update(schema.workReadingRecords)
+          .set({
+            status: previousRecord.status,
+            currentOccurrenceId: previousRecord.currentOccurrenceId,
+            updatedAt: previousRecord.updatedAt,
+          })
+          .where(eq(schema.workReadingRecords.id, previousRecord.id));
+      }
+    });
+    return this.getHistory(userId, work.workType, work.workId);
+  }
+
   async setStatus(
     userId: string,
     work: WorkRef,

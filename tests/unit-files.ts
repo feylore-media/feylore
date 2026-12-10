@@ -24,6 +24,7 @@ export const unitTestFiles = [
   "tests/epub-opf-extractor.test.ts",
   "tests/epub-opf-write.test.ts",
   "tests/format-source-order-summary.test.ts",
+  "tests/goodreads-csv.test.ts",
   "tests/goal-evaluation.test.ts",
   "tests/goals-engine.test.ts",
   "tests/hardcover-auth.test.ts",

@@ -33,6 +33,7 @@ export function SettingsLayout() {
     ["reader", "/settings/reader"],
     ["libraryView", "/settings/library"],
     ["metadata", "/settings/metadata"],
+    ["imports", "/settings/imports"],
   ] as const;
 
   return (

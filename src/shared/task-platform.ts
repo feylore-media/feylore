@@ -13,6 +13,56 @@ export const TASK_PRIORITIES = [
   "maintenance",
 ] as const;
 export type TaskPriority = (typeof TASK_PRIORITIES)[number];
+export const taskImportResultSummarySchema = z.object({
+  processed: z.number().int().nonnegative(),
+  matched: z.number().int().nonnegative(),
+  created: z.number().int().nonnegative(),
+  skipped: z.number().int().nonnegative(),
+  failed: z.number().int().nonnegative(),
+  skippedRows: z.array(z.number().int().positive()).max(10),
+  failedRows: z.array(z.number().int().positive()).max(10),
+});
+export type TaskImportResultSummary = z.infer<
+  typeof taskImportResultSummarySchema
+>;
+export function formatTaskImportResultSummary(
+  summary: TaskImportResultSummary,
+): string {
+  return `Import results: processed=${summary.processed}; matched=${summary.matched}; created=${summary.created}; skipped=${summary.skipped}; failed=${summary.failed}; skippedRows=${summary.skippedRows.join(",") || "-"}; failedRows=${summary.failedRows.join(",") || "-"}`;
+}
+export function parseTaskImportResultSummary(
+  value: string | null | undefined,
+): TaskImportResultSummary | null {
+  if (!value?.startsWith("Import results: ")) return null;
+  const fields = value.slice("Import results: ".length).split("; ");
+  if (fields.length !== 7) return null;
+  const values = new Map(
+    fields.map((field) => {
+      const separator = field.indexOf("=");
+      return [field.slice(0, separator), field.slice(separator + 1)];
+    }),
+  );
+  const numeric = (key: string) => Number(values.get(key));
+  const rowNumbers = (key: string) =>
+    values.get(key) === "-"
+      ? []
+      : values
+          .get(key)!
+          .split(",")
+          .map((row) => Number(row));
+  const parsed = taskImportResultSummarySchema.safeParse({
+    processed: numeric("processed"),
+    matched: numeric("matched"),
+    created: numeric("created"),
+    skipped: numeric("skipped"),
+    failed: numeric("failed"),
+    skippedRows: rowNumbers("skippedRows"),
+    failedRows: rowNumbers("failedRows"),
+  });
+  return parsed.success && formatTaskImportResultSummary(parsed.data) === value
+    ? parsed.data
+    : null;
+}
 export const taskTimezoneSchema = z
   .string()
   .max(100)

@@ -10,6 +10,7 @@ import { startPodcastFeedSweep } from "./modules/podcasts/worker-sweep.js";
 import { startClubScheduleSweep } from "./modules/clubs/worker-sweep.js";
 import { startChallengeSweep } from "./modules/challenges/worker-sweep.js";
 import { applyStartupMigrations } from "./db/startup-migrations.js";
+import { registerGoodreadsImportHandler } from "./modules/imports/goodreads-task.js";
 import { createServer } from "node:http";
 import Fastify from "fastify";
 
@@ -58,6 +59,8 @@ async function main() {
   );
 
   await registerMaintenanceHandlers(ctx);
+  const stopGoodreadsImportCleanup =
+    await registerGoodreadsImportHandler(ctx);
   await registerUpdateHandler(ctx);
   await ctx.ingest.startWorkerSideEffects();
   const enrichment = setInterval(() => {
@@ -118,6 +121,7 @@ async function main() {
     stopPodcastSweep();
     stopClubScheduleSweep();
     stopChallengeSweep();
+    stopGoodreadsImportCleanup();
     await ctx.ingest.stopWorkerSideEffects();
     await ctx.jobs.stop();
     await pool.end();

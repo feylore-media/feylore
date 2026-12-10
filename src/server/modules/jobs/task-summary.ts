@@ -5,6 +5,10 @@ import type { JobStatus } from "@shared/api.js";
 import { resolveTaskLabels, taskMapKey } from "./task-labels.js";
 import { deriveTaskKey } from "./task-key.js";
 import type { JobType } from "./types.js";
+import {
+  formatTaskImportResultSummary,
+  parseTaskImportResultSummary,
+} from "../../../shared/task-platform.js";
 
 type JobRunRow = typeof schema.jobRuns.$inferSelect;
 
@@ -109,7 +113,11 @@ export async function listJobTasks(
           : r.error
             ? "task_failed"
             : null,
-      logExcerpt: null,
+      logExcerpt: parseTaskImportResultSummary(r.log_excerpt)
+        ? formatTaskImportResultSummary(
+            parseTaskImportResultSummary(r.log_excerpt)!,
+          )
+        : null,
       createdAt: r.created_at.toISOString(),
       updatedAt: r.updated_at.toISOString(),
       completedAt: r.completed_at?.toISOString() ?? null,

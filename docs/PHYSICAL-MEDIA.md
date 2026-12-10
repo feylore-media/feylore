@@ -2,7 +2,7 @@
 
 ## Status and scope
 
-Waves A–C implement personal physical book copies, registration, identifier scanning, and lending. Wave B was accepted at `2eb6084d81a735cf80ba9b8f02360682a5eb869b`. Wave C preserves its identity, ownership, authorization, and availability model.
+Waves A–C implement personal physical book copies, registration, identifier scanning, and lending. Wave B was accepted at `2eb6084d81a735cf80ba9b8f02360682a5eb869b`. Wave C preserves its identity, ownership, authorization, and availability model. Wave D Goodreads CSV collection import is implemented in the current worktree and remains under validation; tracking is in [todo_physical_media.md](./todo_physical_media.md).
 
 Books are the only supported domain in this wave. Physical registration never creates Files, digital Representations, ingestion jobs, conversions, or media-overlay tasks.
 
@@ -27,7 +27,7 @@ Physical-only Works appear in the owner's physical views, have ordinary usable d
 
 ## Registration
 
-The existing Add Media destination retains digital ingestion/upload behavior and adds a secondary Register physical copy action when physical management is enabled and the user has `books.read` and `media.physical.manage`. Digital upload independently requires `ingest.write`. No collection-import action is exposed.
+The existing Add Media destination retains digital ingestion/upload behavior and adds a secondary Register physical copy action when physical management is enabled and the user has `books.read` and `media.physical.manage`. Digital upload independently requires `ingest.write`. Goodreads collection import is a separate Settings feature, not an Add Media upload or a general import wizard.
 
 The contextual book detail action and Add Media use `PhysicalRegistrationDialog`, shared copy fields, and the same atomic registration contract.
 
@@ -53,6 +53,18 @@ The client generates a fresh copy UUID for each intentional registration. The ex
 `copy` contains optional `manifestationId`, `format`, `edition`, `location`, `condition`, `isSigned`, `signer`, `copyNumber`, and `notes`. Shared edition fields and personal edition notes are separate. When a Work has multiple Expressions and no expression evidence is available, a new edition receives an unspecified Expression instead of being attached to an arbitrary translation or revision. Inputs have bounded lengths and identifiers are checksum-validated. Search has a 30-request/minute route limit in addition to existing global and provider limits.
 
 Legacy holding/copy endpoints remain available. The Add Media and contextual workflows use the atomic endpoint instead of the former multi-request registration sequence.
+
+## Goodreads CSV collection import — Wave D
+
+The built-in Goodreads CSV import is available from the user Settings **Imports** tab. It uses the shared collection-import permission and background task infrastructure, stages parsed data temporarily, processes bounded batches, and reports aggregate counts plus limited row numbers. It does not require digital upload permission or create files/representations.
+
+The Goodreads parser is source-specific and separate from persistence. Import first matches local Works/Manifestations using Goodreads source identity, ISBN, then title/author evidence; external metadata candidates are considered only after local matching. Unmatched records can be skipped, created as fileless Works, or deliberately registered as physical copies. The latter is distinct from **Physical ownership**, which must be explicitly enabled to register the export's reported `Owned Copies`; this ownership option defaults off. Both physical paths use existing physical registration and permission boundaries.
+
+Available options control metadata, ratings/reviews, reading history, personal shelves, journal notes, reported physical ownership, overwriting existing personal data, and unmatched-record handling. Standard exclusive shelves map to `finished`, `reading`, and `to_read`; Goodreads read counts create distinct source-idempotent completed occurrences. Dates are imported only when present. Positions, reading sessions, and activity are not fabricated. Repeated imports reuse the same source identities, shelf memberships, journal entries, occurrences, and copy retry IDs.
+
+Personal ratings/reviews remain in their existing services. Custom bookshelves become private personal shelves, and private notes become standalone journal notes. The inspected fixture has no quote-data field. The `Spoiler` and `Bookshelves with positions` fields are not imported. Goodreads publisher, binding, page-count, and publication-year values are retained in the source metadata record, but current canonical Books metadata writes support only title, authors, and ISBN; these other fields are not promoted into canonical Work/Manifestation fields. Text-only reviews remain drafts where the existing review service requires a rating to publish.
+
+The upload endpoint is `POST /api/v1/imports/goodreads`. CSV staging is stored in `goodreads_import_staging` and removed after task completion, with stale staging cleanup as a recovery path. Authorization is rechecked by the worker; reference creation and physical management require their existing permissions in addition to collection import.
 
 ## Identifier scanner
 
@@ -110,8 +122,8 @@ The book detail provider previously triggered metadata fetching on every visit, 
 - Wave A: identity and authorization foundation — accepted.
 - Wave B: settings, availability, existing-Work copies — accepted.
 - Wave C: registration, scanning, lending — implemented; evidence in [todo_physical_media.md](./todo_physical_media.md).
-- Wave D: pluginized collection-import foundation and Goodreads — not implemented.
+- Wave D: Goodreads CSV collection import — implemented in the current worktree; validation and commit remain pending. Additional import sources are deferred.
 - Wave E: Universe, Order, Shelf, broader identity reconciliation — not implemented.
 - Wave F: final 1000+ holding performance, accessibility, privacy, hardware/browser, and regression validation — pending.
 
-Wishlist/acquisition, shared physical collections, managed locations, printable labels, advanced collector features, lending automation, and cross-domain expansion remain V2. No Wave D–F feature implementation is included here.
+Wishlist/acquisition, shared physical collections, managed locations, printable labels, advanced collector features, lending automation, additional media-list import sources, and cross-domain expansion remain V2. Waves E–F are not started.

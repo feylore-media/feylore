@@ -220,10 +220,10 @@ Do not expand unrelated feature tasks into blanket defect remediation. Record ne
 - [ ] Complete Files & Editions: resolved bibliographic fields, technical file facts, custom metadata values and safe replace/remove representation actions.
 - [x] Implement the Wave B physical book workflow for existing Works: user-scoped ownership, known/unknown Manifestations, availability and copy filters, private copy attributes, and active-loan deletion safeguards. See [PHYSICAL-MEDIA.md](./PHYSICAL-MEDIA.md).
 - [x] Implement Wave C: shared Add Media/contextual registration, local-first ISBN/title matching, provider confirmation, manual fileless references, reusable lazy scanner, private location suggestions, atomic copy retries, lending/return and owner-scoped digital identity reconciliation. See [todo_physical_media.md](./todo_physical_media.md) for validation and hardware limitations.
-- [ ] Continue the approved physical-media roadmap: Wave D pluginized collection import/Goodreads; Wave E Universe/Order/Shelf reconciliation; Wave F 1000+ holding performance, broader accessibility, privacy and regression acceptance. Lending notifications and shared ownership remain outside V1.
+- [ ] Finalize Wave D Goodreads CSV collection import and its validation/commit; implementation evidence and remaining checks are in [todo_physical_media.md](./todo_physical_media.md). Wave E Universe/Order/Shelf reconciliation and Wave F 1000+ holding performance, broader accessibility, privacy and regression acceptance remain outstanding. Lending notifications and shared ownership remain outside V1.
 - [x] Implement multiple physical copies per Work with independent Manifestations and attributes, legacy-copy migration, per-copy CRUD, private detail presentation, and active-loan indicators. Wave C adds checkout, return and private history.
 - [ ] Verify related audiobook enrichment in both directions and independent deletion.
-- [ ] Implement common import wizard for books and other supported domains; replace text-only Add Audiobook flow; support review, destination, duplicates and job status.
+- [ ] Keep import entry points domain-appropriate; do not add a generic import wizard/dashboard. Goodreads CSV has a built-in Settings import for V1; additional media-list sources remain V2.
 - [ ] Verify supported formats, conversion policy, embedded metadata and sidecar behavior; do not equate ingest support with reader support.
 
 ### 4.4 Reader — implementation required

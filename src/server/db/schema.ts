@@ -2,6 +2,10 @@ import type {
   CandidateSnapshot,
   MediaLocation,
 } from "../../shared/club-reads.js";
+import type {
+  GoodreadsImportOptions,
+  GoodreadsImportRecord,
+} from "../../shared/goodreads-import.js";
 import type { ProfileCosmetics } from "../../shared/profile-cosmetics.js";
 import type { ReadingPositionAnchor } from "../../shared/reading-position.js";
 import { DEFAULT_PROFILE_COSMETICS } from "../../shared/profile-cosmetics.js";
@@ -854,6 +858,22 @@ export const metadataRecords = pgTable("metadata_records", {
     .notNull()
     .defaultNow(),
 });
+
+export const goodreadsImportStaging = pgTable(
+  "goodreads_import_staging",
+  {
+    id: uuid("id").primaryKey(),
+    userId: uuid("user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    options: jsonb("options").$type<GoodreadsImportOptions>().notNull(),
+    records: jsonb("records").$type<GoodreadsImportRecord[]>().notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+  },
+  (t) => [index("goodreads_import_staging_created_at_idx").on(t.createdAt)],
+);
 
 export const metadataProviderCache = pgTable(
   "metadata_provider_cache",

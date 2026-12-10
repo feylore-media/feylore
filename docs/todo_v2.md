@@ -43,7 +43,7 @@ V2 primarily expands the social, personalization, integration, and library-manag
 - [ ] **Series-focused views.**
 - [ ] **Advanced shelf capabilities** beyond the V1 rules engine and scope-aware membership system.
 - [ ] **Limit or curate incoming genres and tags.**
-- [ ] **Import media lists** from Goodreads CSV and similar formats.
+- [ ] **Additional media-list import sources** beyond the built-in V1 Goodreads CSV Settings import.
 - [ ] **Export media lists and metadata per module.**
 - [ ] **Export shelves, user settings, and other portable personal configuration.**
 

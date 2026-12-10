@@ -4,7 +4,11 @@ import {
   taskOverlapKey,
   configurationSnapshot,
 } from "./scheduling.js";
-import type { TaskPriority } from "../../../shared/task-platform.js";
+import {
+  formatTaskImportResultSummary,
+  parseTaskImportResultSummary,
+  type TaskPriority,
+} from "../../../shared/task-platform.js";
 import { ValidationError } from "../../../shared/errors.js";
 import { builtInTasks, type TaskRegistry } from "./registry.js";
 import { JobExecution, TaskFailure } from "./execution.js";
@@ -356,12 +360,18 @@ export class JobService {
     if (execution?.runId === id) {
       if (status === "failed") execution.outcome = "permanent";
       if (status === "cancelled") execution.outcome = "cancelled";
-      // Legacy messages can contain names, URLs or provider data. Only structured
-      // outcome codes enter shared execution history.
-      if (extra?.progress !== undefined)
+      const resultSummary = parseTaskImportResultSummary(extra?.logExcerpt);
+      if (extra?.progress !== undefined || resultSummary)
         await this.db
           .update(schema.jobRuns)
-          .set({ progress: extra.progress })
+          .set({
+            ...(extra?.progress === undefined
+              ? {}
+              : { progress: extra.progress }),
+            ...(resultSummary
+              ? { logExcerpt: formatTaskImportResultSummary(resultSummary) }
+              : {}),
+          })
           .where(eq(schema.jobRuns.id, id));
       return;
     }

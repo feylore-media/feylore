@@ -277,7 +277,8 @@ Deleting one file must not implicitly delete unrelated representations.
 - Layout and availability preferences are independent. Physical management defaults off, is permission-gated, and disabling it preserves ownership, copy, and loan records.
 - Physical copy data is private and user-scoped. Books are the first supported domain. Wave C adds local-first ISBN/title registration, manual fileless reference creation, optional identifier scanning, edition confirmation, and private per-copy checkout/return through existing permissions and services.
 - Digital upload and existing-Work physical registration have independent permissions. Creating global references requires `media.reference.create`; shared edition creation requires `books.write`. Manual registration remains available without camera access or ISBN.
-- Collection import remains Wave D; Universe/Order/Shelf reconciliation remains Wave E; final performance, accessibility, privacy and regression acceptance remains Wave F. TTRPG expansion, shared collections, wishlist/acquisition, managed locations, printable labels, and lending notifications are not added by Wave C.
+- Goodreads CSV collection import is a V1 Wave D feature under user Settings. It uses local-first identity resolution, existing metadata and personal-state services, background tasks, and the collection-import permission. Physical ownership import defaults off and is distinct from registering an unmatched Work as a physical book; neither path requires digital upload permission.
+- Universe/Order/Shelf reconciliation remains Wave E; final performance, accessibility, privacy and regression acceptance remains Wave F. Additional media-list import sources, TTRPG expansion, shared collections, wishlist/acquisition, managed locations, printable labels, and lending notifications remain deferred.
 
 ---
 

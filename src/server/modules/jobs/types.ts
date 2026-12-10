@@ -1,6 +1,7 @@
 export const JOB_TYPES = {
   LIBRARY_SCAN: "library.scan",
   LIBRARY_ASSOCIATE: "library.associate",
+  GOODREADS_IMPORT: "imports.goodreads",
   METADATA_INGEST: "metadata.ingest",
   METADATA_CACHE_CLEANUP: "metadata.cache.cleanup",
   METADATA_DATASET_IMPORT: "metadata.dataset.import",

@@ -80,9 +80,43 @@ Headless Chromium, disposable authenticated fixtures; desktop 1280×720 and mobi
 
 Browser checks do not establish actual camera hardware compatibility, complete assistive-technology acceptance, a full regression suite, CI success or release readiness.
 
+## Wave D — Goodreads CSV collection import (V1, in progress)
+
+The implementation is in the current worktree and has not been committed.
+
+### Implemented
+
+- Source-specific Goodreads CSV parsing, normalized import contracts, fixture and common CSV-edge tests.
+- Settings Imports page with metadata, ratings/reviews, reading history, shelves, journal notes, physical ownership, overwrite, and unmatched-record options.
+- Authenticated multipart endpoint, bounded CSV limits, temporary staging, background task registration, worker cleanup, and aggregate task summaries that do not expose imported private text.
+- Local-first Work/Manifestation identity matching, Goodreads source identity, fileless reference creation, and explicit unmatched physical registration.
+- Reuse of existing rating/review, reading-history, journal, shelf, membership, metadata, physical-registration, and job services.
+- Conservative ownership and personal-data overwrite defaults; source-stable occurrence, shelf, note, and physical-copy retry identifiers.
+- Worker-side collection/reference/physical permission rechecks. Goodreads import does not require digital upload permission.
+- Migration `0093_goodreads_import_staging.sql`.
+
+### Validation completed so far
+
+- `pnpm exec vitest run --config vitest.unit.config.ts tests/goodreads-csv.test.ts`: **4 passed**.
+- `TEST_DATABASE_URL=<disposable> pnpm exec vitest run --config vitest.integration.config.ts tests/goodreads-import.test.ts`: **3 passed**. Covers local ISBN matching and metadata update, ratings/reviews, read occurrences, shelves, private notes, optional reported physical copies, repeated import, current-reading status without fabricated date/position, no digital-upload permission, and physical permission enforcement.
+- `pnpm typecheck`: passed.
+- `pnpm db:check`: passed; migration journal has **94 entries**.
+- `DATABASE_URL=<disposable> pnpm db:migrate`: passed against a fresh disposable PostgreSQL 16 database; migration `0093` applied.
+
+The first physical-copy assertion failed because the test used the intentionally disabled-by-default ownership option. The test was corrected to opt in and the focused integration run then passed. A first context initialization also exposed a task-resource registry conflict; the Goodreads task now uses a dedicated resource and the integration tests initialize successfully.
+
+### Remaining before Wave D completion
+
+- [ ] Run lint and relevant formatting checks.
+- [ ] Perform authenticated desktop and mobile browser checks of Settings → Imports, upload/options, task status, and safe result summary. The currently shared browser page is still the earlier reading-history validation page.
+- [ ] Add/verify HTTP-level permission tests for the upload route, unmatched physical registration, `to-read` mapping, and failed/skipped record reporting.
+- [ ] Verify metadata override behavior and document which Goodreads metadata the current Books services cannot promote to canonical fields.
+- [ ] Reconcile the remaining implementation/backlog references, review the final task diff, commit Wave D, and leave the worktree clean.
+- [ ] Stop before Wave E.
+
 ## Approved remaining roadmap
 
-- [ ] **Wave D:** pluginized collection-import foundation and Goodreads. No implementation in Wave C.
+- [ ] **Wave D:** Goodreads CSV is V1 and implemented in the current worktree; validation/commit remain pending. Additional import sources are deferred.
 - [ ] **Wave E:** Universe, Order, Shelf and broader identity reconciliation. No ownership predicates or shared export expansion in Wave C.
 - [ ] **Wave F:** final realistic 1000+ holding performance, broader accessibility/assistive technology, privacy/export, mobile hardware/browser and regression validation.
 - [ ] **V2:** wishlist/acquisition, shared physical collections, managed locations, printable inventory labels, continuous inventory scanning, advanced collector features, lending automation and cross-domain ownership.

@@ -165,6 +165,10 @@ import { NotFoundError } from "../../shared/errors.js";
 import { ACTIVITY_TYPES } from "../../shared/activity.js";
 import { JOB_TYPES } from "../modules/jobs/types.js";
 import {
+  formatTaskImportResultSummary,
+  parseTaskImportResultSummary,
+} from "../../shared/task-platform.js";
+import {
   buildBookMetadataEditor,
   resolveAdoptSourceCategory,
 } from "../modules/metadata/book-metadata-editor.js";
@@ -174,6 +178,7 @@ import { buildPersonMetadataEditor } from "../modules/people/person-metadata-edi
 import { adoptPersonPhoto } from "../modules/people/person-photo.js";
 import { registerIngestRoutes } from "./ingest-routes.js";
 import { registerProcessingRoutes } from "./processing-routes.js";
+import { registerGoodreadsImportRoutes } from "./goodreads-import-routes.js";
 import { registerTaskPlatformRoutes } from "./task-platform-routes.js";
 import { safeReason } from "../modules/jobs/operations.js";
 import { registerFormattingRoutes } from "./formatting-routes.js";
@@ -195,6 +200,7 @@ import { registerChallengesRoutes } from "./challenges-routes.js";
 import { ensureProgressSyncEnabled } from "../modules/reading-progress/sync-preference.js";
 
 export async function registerRoutes(app: FastifyInstance, ctx: AppContext) {
+  await registerGoodreadsImportRoutes(app, ctx);
   registerPhysicalRegistrationRoutes(app, ctx);
   registerAdministrationRoutes(app, ctx);
   await registerMetadataDatasetRoutes(app, ctx);
@@ -3120,6 +3126,7 @@ export async function registerRoutes(app: FastifyInstance, ctx: AppContext) {
   function toJobState(
     job: NonNullable<Awaited<ReturnType<typeof ctx.jobs.getJob>>>,
   ) {
+    const importSummary = parseTaskImportResultSummary(job.logExcerpt);
     return {
       id: job.id,
       type: job.type,
@@ -3135,7 +3142,9 @@ export async function registerRoutes(app: FastifyInstance, ctx: AppContext) {
       cancelRequestedAt: job.cancelRequestedAt,
       progress: job.progress,
       error: safeReason(job.error),
-      logExcerpt: null,
+      logExcerpt: importSummary
+        ? formatTaskImportResultSummary(importSummary)
+        : null,
       createdAt: job.createdAt,
       completedAt: job.completedAt,
       updatedAt: job.updatedAt,
