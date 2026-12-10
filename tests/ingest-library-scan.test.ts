@@ -6,11 +6,10 @@ import * as schema from "../src/server/db/schema.js";
 import {
   createIngestTestContext,
   destroyIngestTestContext,
-  ingestDbAvailable,
   type IngestTestContext,
 } from "./helpers/ingest-setup.js";
 
-describe.skipIf(!ingestDbAvailable)("Ingest library scan", () => {
+describe("Ingest library scan", () => {
   let testCtx: IngestTestContext;
 
   beforeAll(async () => {

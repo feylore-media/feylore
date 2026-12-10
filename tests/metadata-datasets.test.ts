@@ -75,6 +75,95 @@ async function until(check: () => Promise<boolean>, timeout = 30000) {
   }
   throw new Error("Dataset acceptance timed out");
 }
+
+it.each(["range", "restart", "invalid-range", "truncated"] as const)(
+  "recovers an interrupted dataset download with %s response",
+  async (mode) => {
+    const bytes = gzipSync(catalog("Resumed catalog")),
+      cut = Math.floor(bytes.length / 2),
+      etag = '"closure-snapshot"';
+    const http = vi.fn(async (_url: unknown, options: RequestInit) => {
+      if (options.method === "HEAD")
+        return new Response(null, {
+          headers: {
+            "last-modified": "Wed, 02 Dec 2026 00:00:00 GMT",
+            "content-length": String(bytes.length),
+          },
+        });
+      let part = 0;
+      return new Response(
+        new ReadableStream({
+          async pull(controller) {
+            await delay(20);
+            if (part++ === 0) controller.enqueue(bytes.subarray(0, cut));
+            else controller.error(new Error("Fixture connection lost"));
+          },
+        }),
+        { headers: { etag } },
+      );
+    });
+    vi.stubGlobal("fetch", http);
+    await service.configure("open-library", "catalog", {
+      minFreeBytes: 0,
+      mirror: "https://203.0.113.10/resume/",
+    });
+    const release = await service.check("open-library", "catalog");
+    const id = await service.prepare("open-library", "catalog", {
+      version: release.version,
+      source: { kind: "download" },
+      sha256: createHash("sha256").update(bytes).digest("hex"),
+    });
+    await expect(
+      service.run(id, test.userId, new AbortController().signal),
+    ).rejects.toThrow("Fixture connection lost");
+    const partial = await state(id);
+    expect(partial.status).toBe("failed");
+    expect(
+      (await fs.stat(path.join(root, ".metadata-datasets", partial.artifact)))
+        .size,
+    ).toBe(cut);
+    const resumed = vi.fn(async (_url: unknown, options: RequestInit) => {
+      expect(options.headers).toMatchObject({
+        Range: `bytes=${cut}-`,
+        "If-Range": etag,
+      });
+      return mode === "restart"
+        ? new Response(bytes, { headers: { etag } })
+        : new Response(
+            bytes.subarray(
+              cut,
+              mode === "truncated" ? bytes.length - 1 : bytes.length,
+            ),
+            {
+              status: 206,
+              headers: {
+                etag,
+                "content-range": `bytes ${mode === "invalid-range" ? cut + 1 : cut}-${bytes.length - 1}/${bytes.length}`,
+              },
+            },
+          );
+    });
+    vi.stubGlobal("fetch", resumed);
+    if (mode === "invalid-range" || mode === "truncated") {
+      await expect(
+        service.run(id, test.userId, new AbortController().signal),
+      ).rejects.toThrow(
+        mode === "truncated"
+          ? "Dataset resumed response ended before the declared total"
+          : "Dataset resume response changed",
+      );
+      expect((await state(id)).status).toBe("failed");
+    } else {
+      await service.run(id, test.userId, new AbortController().signal);
+      expect((await state(id)).status).toBe("active");
+      expect((await state(id)).verification).toMatchObject({
+        bytes: bytes.length,
+        sha256: createHash("sha256").update(bytes).digest("hex"),
+      });
+    }
+    expect(resumed).toHaveBeenCalledTimes(1);
+  },
+);
 function ol(type: string, id: string, value: Record<string, unknown>) {
   return [
     `/type/${type}`,
@@ -204,8 +293,9 @@ it("imports an actual gzip catalog through pg-boss and performs offline joined l
     value: null,
     userId: test.userId,
   });
-  vi.mocked(
-    test.ctx.metadata.getEnabledProviderKeysForModule,
+  vi.spyOn(
+    test.ctx.metadata,
+    "getEnabledProviderKeysForModule",
   ).mockResolvedValue(["open-library"]);
   await test.ctx.metadata.refreshMetadata("book", canonicalId, {
     hints: { isbn13: "9780140328721" },

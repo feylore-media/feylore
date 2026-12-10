@@ -1,3 +1,4 @@
+import { testDatabaseUrl } from "./helpers/test-database.js";
 import { describe, it, expect, beforeAll, afterAll } from "vitest";
 import { hash } from "@node-rs/argon2";
 import { eq } from "drizzle-orm";
@@ -15,21 +16,7 @@ import { ACTIVITY_TYPES } from "../src/shared/activity.js";
 import { HOME_LIMITS } from "../src/shared/home.js";
 import { createBookRepresentation } from "./helpers/book-representation.js";
 
-const DATABASE_URL =
-  process.env.DATABASE_URL ??
-  "postgresql://feylore:feylore@localhost:5432/feylore_test";
-
-const dbAvailable = await (async () => {
-  try {
-    const pool = createPool(DATABASE_URL);
-    const db = createDb(pool);
-    await migrate(db, { migrationsFolder: "./drizzle" });
-    await pool.end();
-    return true;
-  } catch {
-    return false;
-  }
-})();
+const DATABASE_URL = testDatabaseUrl();
 
 async function loginUser(
   app: Awaited<ReturnType<typeof buildApp>>["app"],
@@ -92,7 +79,9 @@ describe("Home API", () => {
     pool = built.pool;
 
     userId = generateId();
-    await db.delete(schema.users).where(eq(schema.users.email, "home@test.local"));
+    await db
+      .delete(schema.users)
+      .where(eq(schema.users.email, "home@test.local"));
     await db.insert(schema.users).values({
       id: userId,
       email: "home@test.local",
@@ -106,7 +95,9 @@ describe("Home API", () => {
       where: eq(schema.roles.name, ROLE_NAMES.ADMIN),
     });
     if (adminRole) {
-      await db.insert(schema.userRoles).values({ userId, roleId: adminRole.id });
+      await db
+        .insert(schema.userRoles)
+        .values({ userId, roleId: adminRole.id });
     }
 
     cookie = await loginUser(app, "home@test.local", "password123");
@@ -116,7 +107,7 @@ describe("Home API", () => {
     if (pool) await pool.end();
   });
 
-  it.skipIf(!dbAvailable)("returns stable HomeResponse contract shape", async () => {
+  it("returns stable HomeResponse contract shape", async () => {
     const res = await app.inject({
       method: "GET",
       url: "/api/v1/home",
@@ -142,7 +133,7 @@ describe("Home API", () => {
     });
   });
 
-  it.skipIf(!dbAvailable)("isEmpty true for user with no library or activity", async () => {
+  it("isEmpty true for user with no library or activity", async () => {
     const emptyUserId = generateId();
     await db
       .delete(schema.users)
@@ -180,58 +171,55 @@ describe("Home API", () => {
     expect(res.json().data.sections.recommendations).toEqual([]);
   });
 
-  it.skipIf(!dbAvailable)(
-    "isEmpty false when user has activity but no memberships",
-    async () => {
-      const orphanUserId = generateId();
+  it("isEmpty false when user has activity but no memberships", async () => {
+    const orphanUserId = generateId();
+    await db
+      .delete(schema.users)
+      .where(eq(schema.users.email, "home-orphan@test.local"));
+    await db.insert(schema.users).values({
+      id: orphanUserId,
+      email: "home-orphan@test.local",
+      username: "homeorphan",
+      displayName: "Orphan User",
+      passwordHash: await hash("password123"),
+    });
+    await db.insert(schema.userPreferences).values({ userId: orphanUserId });
+
+    const memberRole = await db.query.roles.findFirst({
+      where: eq(schema.roles.name, ROLE_NAMES.MEMBER),
+    });
+    if (memberRole) {
       await db
-        .delete(schema.users)
-        .where(eq(schema.users.email, "home-orphan@test.local"));
-      await db.insert(schema.users).values({
-        id: orphanUserId,
-        email: "home-orphan@test.local",
-        username: "homeorphan",
-        displayName: "Orphan User",
-        passwordHash: await hash("password123"),
-      });
-      await db.insert(schema.userPreferences).values({ userId: orphanUserId });
+        .insert(schema.userRoles)
+        .values({ userId: orphanUserId, roleId: memberRole.id });
+    }
 
-      const memberRole = await db.query.roles.findFirst({
-        where: eq(schema.roles.name, ROLE_NAMES.MEMBER),
-      });
-      if (memberRole) {
-        await db
-          .insert(schema.userRoles)
-          .values({ userId: orphanUserId, roleId: memberRole.id });
-      }
+    await db.insert(schema.activityEvents).values({
+      id: generateId(),
+      actorUserId: orphanUserId,
+      type: ACTIVITY_TYPES.BOOK_FAVORITED,
+      subjectType: "book",
+      subjectId: "orphan1",
+      visibility: "private",
+      payload: { title: "Ghost Book" },
+    });
 
-      await db.insert(schema.activityEvents).values({
-        id: generateId(),
-        actorUserId: orphanUserId,
-        type: ACTIVITY_TYPES.BOOK_FAVORITED,
-        subjectType: "book",
-        subjectId: "orphan1",
-        visibility: "private",
-        payload: { title: "Ghost Book" },
-      });
+    const orphanCookie = await loginUser(
+      app,
+      "home-orphan@test.local",
+      "password123",
+    );
 
-      const orphanCookie = await loginUser(
-        app,
-        "home-orphan@test.local",
-        "password123",
-      );
+    const res = await app.inject({
+      method: "GET",
+      url: "/api/v1/home",
+      headers: { cookie: orphanCookie },
+    });
+    expect(res.json().data.isEmpty).toBe(false);
+    expect(res.json().data.sections.recentActivity.length).toBeGreaterThan(0);
+  });
 
-      const res = await app.inject({
-        method: "GET",
-        url: "/api/v1/home",
-        headers: { cookie: orphanCookie },
-      });
-      expect(res.json().data.isEmpty).toBe(false);
-      expect(res.json().data.sections.recentActivity.length).toBeGreaterThan(0);
-    },
-  );
-
-  it.skipIf(!dbAvailable)("orders continue reading by most recent progress", async () => {
+  it("orders continue reading by most recent progress", async () => {
     const user2Id = generateId();
     await db
       .delete(schema.users)
@@ -304,7 +292,7 @@ describe("Home API", () => {
     expect(continueReading[1].id).toBe(bookA.id);
   });
 
-  it.skipIf(!dbAvailable)("recently finished preserves event order after dedup", async () => {
+  it("recently finished preserves event order after dedup", async () => {
     const user3Id = generateId();
     await db
       .delete(schema.users)
@@ -377,7 +365,7 @@ describe("Home API", () => {
     expect(finished[1].item.id).toBe(older.id);
   });
 
-  it.skipIf(!dbAvailable)("recently added sorts by membership addedAt", async () => {
+  it("recently added sorts by membership addedAt", async () => {
     const user4Id = generateId();
     await db
       .delete(schema.users)
@@ -424,7 +412,7 @@ describe("Home API", () => {
     expect(recent[1].item.id).toBe(first.id);
   });
 
-  it.skipIf(!dbAvailable)("enforces section limits", async () => {
+  it("enforces section limits", async () => {
     const user5Id = generateId();
     await db
       .delete(schema.users)
@@ -470,7 +458,7 @@ describe("Home API", () => {
     expect(sections.recommendations).toEqual([]);
   });
 
-  it.skipIf(!dbAvailable)("returns empty arrays for sections with no data", async () => {
+  it("returns empty arrays for sections with no data", async () => {
     const res = await app.inject({
       method: "GET",
       url: "/api/v1/home",

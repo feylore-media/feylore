@@ -1,3 +1,4 @@
+import { testDatabaseUrl } from "./helpers/test-database.js";
 import { describe, it, expect, beforeAll, afterAll } from "vitest";
 import { hash } from "@node-rs/argon2";
 import { eq } from "drizzle-orm";
@@ -12,21 +13,7 @@ import { seed } from "../src/server/db/seed.js";
 import { generateId } from "../src/server/security/crypto.js";
 import { ROLE_NAMES } from "../src/shared/permissions.js";
 
-const DATABASE_URL =
-  process.env.DATABASE_URL ??
-  "postgresql://feylore:feylore@localhost:5432/feylore_test";
-
-const dbAvailable = await (async () => {
-  try {
-    const pool = createPool(DATABASE_URL);
-    const db = createDb(pool);
-    await migrate(db, { migrationsFolder: "./drizzle" });
-    await pool.end();
-    return true;
-  } catch {
-    return false;
-  }
-})();
+const DATABASE_URL = testDatabaseUrl();
 
 async function createBook(
   app: Awaited<ReturnType<typeof buildApp>>["app"],
@@ -101,10 +88,7 @@ describe("Club schedules API", () => {
       return login.headers["set-cookie"]?.toString() ?? "";
     }
 
-    ownerCookie = await setupUser(
-      "club-sched-owner@test.local",
-      "schedowner",
-    );
+    ownerCookie = await setupUser("club-sched-owner@test.local", "schedowner");
     memberCookie = await setupUser(
       "club-sched-member@test.local",
       "schedmember",
@@ -174,7 +158,7 @@ describe("Club schedules API", () => {
     if (pool) await pool.end();
   });
 
-  it.skipIf(!dbAvailable)("creates weekly schedule with occurrences", async () => {
+  it("creates weekly schedule with occurrences", async () => {
     const past = new Date(Date.now() - 24 * 60 * 60 * 1000).toISOString();
     const create = await app.inject({
       method: "POST",
@@ -207,7 +191,7 @@ describe("Club schedules API", () => {
     ).toBeGreaterThan(0);
   });
 
-  it.skipIf(!dbAvailable)("immediate schedule creates discussion topic", async () => {
+  it("immediate schedule creates discussion topic", async () => {
     const topicsBefore = await db
       .select()
       .from(schema.clubTopics)
@@ -241,7 +225,7 @@ describe("Club schedules API", () => {
     expect(linked).toBeTruthy();
   });
 
-  it.skipIf(!dbAvailable)("paused schedule stops at update", async () => {
+  it("paused schedule stops at update", async () => {
     const create = await app.inject({
       method: "POST",
       url: `/api/v1/clubs/${clubId}/schedules`,

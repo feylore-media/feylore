@@ -1,3 +1,4 @@
+import { testDatabaseUrl } from "./helpers/test-database.js";
 import { describe, it, expect, beforeAll, afterAll } from "vitest";
 import { hash } from "@node-rs/argon2";
 import { eq } from "drizzle-orm";
@@ -12,21 +13,7 @@ import { generateId } from "../src/server/security/crypto.js";
 import { createContext } from "../src/server/context.js";
 import { loadConfig } from "../src/server/config.js";
 
-const DATABASE_URL =
-  process.env.DATABASE_URL ??
-  "postgresql://feylore:feylore@localhost:5432/feylore_test";
-
-const dbAvailable = await (async () => {
-  try {
-    const pool = createPool(DATABASE_URL);
-    const db = createDb(pool);
-    await migrate(db, { migrationsFolder: "./drizzle" });
-    await pool.end();
-    return true;
-  } catch {
-    return false;
-  }
-})();
+const DATABASE_URL = testDatabaseUrl();
 
 describe("ReadingSessionService", () => {
   let pool: ReturnType<typeof createPool>;
@@ -93,7 +80,7 @@ describe("ReadingSessionService", () => {
     if (pool) await pool.end();
   });
 
-  it.skipIf(!dbAvailable)("short session does not qualify", async () => {
+  it("short session does not qualify", async () => {
     const locator = {
       type: "epub-cfi" as const,
       cfi: "epubcfi(/6/short)",
@@ -121,7 +108,7 @@ describe("ReadingSessionService", () => {
     expect(session?.status).toBe("pending");
   });
 
-  it.skipIf(!dbAvailable)("multiple activities sum to qualify session", async () => {
+  it("multiple activities sum to qualify session", async () => {
     const locator = {
       type: "epub-cfi" as const,
       cfi: "epubcfi(/6/qualify)",
@@ -145,7 +132,7 @@ describe("ReadingSessionService", () => {
     expect(qualified!.activeDuration).toBeGreaterThanOrEqual(300);
   });
 
-  it.skipIf(!dbAvailable)("progress sync works without qualified session", async () => {
+  it("progress sync works without qualified session", async () => {
     const locator = {
       type: "epub-cfi" as const,
       cfi: "epubcfi(/6/progress-only)",
@@ -176,7 +163,7 @@ describe("ReadingSessionService", () => {
     ).toBeTruthy();
   });
 
-  it.skipIf(!dbAvailable)("ending session sets ended status", async () => {
+  it("ending session sets ended status", async () => {
     const locator = {
       type: "epub-cfi" as const,
       cfi: "epubcfi(/6/end)",

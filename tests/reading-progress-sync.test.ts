@@ -1,3 +1,4 @@
+import { testDatabaseUrl } from "./helpers/test-database.js";
 import { describe, it, expect, beforeAll, afterAll } from "vitest";
 import { hash } from "@node-rs/argon2";
 import { eq } from "drizzle-orm";
@@ -14,21 +15,7 @@ import { createContext } from "../src/server/context.js";
 import { loadConfig } from "../src/server/config.js";
 import { ROLE_NAMES } from "../src/shared/permissions.js";
 
-const DATABASE_URL =
-  process.env.DATABASE_URL ??
-  "postgresql://feylore:feylore@localhost:5432/feylore_test";
-
-const dbAvailable = await (async () => {
-  try {
-    const pool = createPool(DATABASE_URL);
-    const db = createDb(pool);
-    await migrate(db, { migrationsFolder: "./drizzle" });
-    await pool.end();
-    return true;
-  } catch {
-    return false;
-  }
-})();
+const DATABASE_URL = testDatabaseUrl();
 
 describe("Reading progress sync preference", () => {
   let app: Awaited<ReturnType<typeof buildApp>>["app"];
@@ -75,7 +62,9 @@ describe("Reading progress sync preference", () => {
       where: eq(schema.roles.name, ROLE_NAMES.MEMBER),
     });
     if (memberRole) {
-      await db.insert(schema.userRoles).values({ userId, roleId: memberRole.id });
+      await db
+        .insert(schema.userRoles)
+        .values({ userId, roleId: memberRole.id });
     }
 
     const login = await app.inject({
@@ -121,7 +110,7 @@ describe("Reading progress sync preference", () => {
     if (pool) await pool.end();
   });
 
-  it.skipIf(!dbAvailable)("blocks progress PUT when sync disabled", async () => {
+  it("blocks progress PUT when sync disabled", async () => {
     const res = await app.inject({
       method: "PUT",
       url: `/api/v1/representations/${representationId}/reading-progress`,
@@ -137,7 +126,7 @@ describe("Reading progress sync preference", () => {
     expect(res.statusCode).toBe(403);
   });
 
-  it.skipIf(!dbAvailable)("blocks activity POST when sync disabled", async () => {
+  it("blocks activity POST when sync disabled", async () => {
     const res = await app.inject({
       method: "POST",
       url: `/api/v1/representations/${representationId}/reading-activity`,
@@ -221,9 +210,13 @@ describe("Reading progress idempotency", () => {
     if (pool) await pool.end();
   });
 
-  it.skipIf(!dbAvailable)("returns idempotent progress on duplicate key", async () => {
+  it("returns idempotent progress on duplicate key", async () => {
     const update = {
-      locator: { type: "epub-cfi" as const, cfi: "epubcfi(/6/2)", progression: 0.2 },
+      locator: {
+        type: "epub-cfi" as const,
+        cfi: "epubcfi(/6/2)",
+        progression: 0.2,
+      },
       idempotencyKey: "progress-key-1",
     };
     const first = await ctx.readingProgress.setProgress(
@@ -244,9 +237,13 @@ describe("Reading progress idempotency", () => {
     }
   });
 
-  it.skipIf(!dbAvailable)("activity idempotency does not duplicate records", async () => {
+  it("activity idempotency does not duplicate records", async () => {
     const input = {
-      locator: { type: "epub-cfi" as const, cfi: "epubcfi(/6/4)", progression: 0.3 },
+      locator: {
+        type: "epub-cfi" as const,
+        cfi: "epubcfi(/6/4)",
+        progression: 0.3,
+      },
       duration: 15,
       visibility: "active" as const,
       clientId: "idem-client",

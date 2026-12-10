@@ -1,3 +1,4 @@
+import { testDatabaseUrl } from "./helpers/test-database.js";
 import { describe, it, expect, beforeAll, afterAll } from "vitest";
 import { hash } from "@node-rs/argon2";
 import { eq } from "drizzle-orm";
@@ -13,21 +14,7 @@ import { generateId } from "../src/server/security/crypto.js";
 import { ROLE_NAMES } from "../src/shared/permissions.js";
 import { generateUniquePodcastShowId } from "../src/server/modules/podcasts/identity.js";
 
-const DATABASE_URL =
-  process.env.FEYLORE_TEST_DATABASE_URL ??
-  "postgresql://feylore:feylore@localhost:5432/feylore_test";
-
-const dbAvailable = await (async () => {
-  try {
-    const pool = createPool(DATABASE_URL);
-    const db = createDb(pool);
-    await migrate(db, { migrationsFolder: "./drizzle" });
-    await pool.end();
-    return true;
-  } catch {
-    return false;
-  }
-})();
+const DATABASE_URL = testDatabaseUrl();
 
 describe("podcast playback progress", () => {
   let app: Awaited<ReturnType<typeof buildApp>>["app"];
@@ -71,7 +58,9 @@ describe("podcast playback progress", () => {
       where: eq(schema.roles.name, ROLE_NAMES.ADMIN),
     });
     if (adminRole) {
-      await db.insert(schema.userRoles).values({ userId, roleId: adminRole.id });
+      await db
+        .insert(schema.userRoles)
+        .values({ userId, roleId: adminRole.id });
     }
 
     const login = await app.inject({
@@ -81,7 +70,10 @@ describe("podcast playback progress", () => {
         origin: "http://localhost:5173",
         "content-type": "application/json",
       },
-      payload: { email: "podcast-progress@test.local", password: "password123" },
+      payload: {
+        email: "podcast-progress@test.local",
+        password: "password123",
+      },
     });
     cookie = login.headers["set-cookie"]?.toString() ?? "";
 
@@ -158,7 +150,7 @@ describe("podcast playback progress", () => {
     if (pool) await pool.end();
   });
 
-  it.skipIf(!dbAvailable)("returns playback manifest without library membership", async () => {
+  it("returns playback manifest without library membership", async () => {
     const res = await app.inject({
       method: "GET",
       url: `/api/v1/representations/${representationId}/playback`,
@@ -169,7 +161,7 @@ describe("podcast playback progress", () => {
     expect(res.json().data.subject.id).toBe(episodeId);
   });
 
-  it.skipIf(!dbAvailable)("round-trips playback progress for podcast_episode", async () => {
+  it("round-trips playback progress for podcast_episode", async () => {
     const put = await app.inject({
       method: "PUT",
       url: "/api/v1/playback/progress",

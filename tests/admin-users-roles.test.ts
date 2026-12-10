@@ -1,3 +1,4 @@
+import { testDatabaseUrl } from "./helpers/test-database.js";
 import { describe, it, expect, beforeAll, afterAll } from "vitest";
 import { hash } from "@node-rs/argon2";
 import { eq } from "drizzle-orm";
@@ -9,21 +10,7 @@ import { seed } from "../src/server/db/seed.js";
 import { generateId } from "../src/server/security/crypto.js";
 import { PERMISSIONS, ROLE_NAMES } from "../src/shared/permissions.js";
 
-const DATABASE_URL =
-  process.env.DATABASE_URL ??
-  "postgresql://feylore:feylore@localhost:5432/feylore_test";
-
-const dbAvailable = await (async () => {
-  try {
-    const pool = createPool(DATABASE_URL);
-    const db = createDb(pool);
-    await migrate(db, { migrationsFolder: "./drizzle" });
-    await pool.end();
-    return true;
-  } catch {
-    return false;
-  }
-})();
+const DATABASE_URL = testDatabaseUrl();
 
 const originHeaders = {
   origin: "http://localhost:5173",
@@ -44,8 +31,6 @@ describe("admin users and roles", () => {
   let memberId = "";
 
   beforeAll(async () => {
-    if (!dbAvailable) return;
-
     process.env.DATABASE_URL = DATABASE_URL;
     process.env.NODE_ENV = "test";
     process.env.SESSION_SECRET = "test-session-secret-min-16-chars";
@@ -65,7 +50,9 @@ describe("admin users and roles", () => {
     const db2 = createDb(pool);
 
     adminId = generateId();
-    await db2.delete(schema.users).where(eq(schema.users.email, "admin-users@test.local"));
+    await db2
+      .delete(schema.users)
+      .where(eq(schema.users.email, "admin-users@test.local"));
     await db2.insert(schema.users).values({
       id: adminId,
       email: "admin-users@test.local",
@@ -77,11 +64,15 @@ describe("admin users and roles", () => {
       where: eq(schema.roles.name, ROLE_NAMES.ADMIN),
     });
     if (adminRole) {
-      await db2.insert(schema.userRoles).values({ userId: adminId, roleId: adminRole.id });
+      await db2
+        .insert(schema.userRoles)
+        .values({ userId: adminId, roleId: adminRole.id });
     }
 
     memberId = generateId();
-    await db2.delete(schema.users).where(eq(schema.users.email, "member-users@test.local"));
+    await db2
+      .delete(schema.users)
+      .where(eq(schema.users.email, "member-users@test.local"));
     await db2.insert(schema.users).values({
       id: memberId,
       email: "member-users@test.local",
@@ -93,7 +84,9 @@ describe("admin users and roles", () => {
       where: eq(schema.roles.name, ROLE_NAMES.MEMBER),
     });
     if (memberRole) {
-      await db2.insert(schema.userRoles).values({ userId: memberId, roleId: memberRole.id });
+      await db2
+        .insert(schema.userRoles)
+        .values({ userId: memberId, roleId: memberRole.id });
     }
 
     const adminLogin = await app.inject({
@@ -114,20 +107,23 @@ describe("admin users and roles", () => {
   }, 60000);
 
   afterAll(async () => {
-    if (!dbAvailable) return;
     const db2 = createDb(pool);
     const adminRole = await db2.query.roles.findFirst({
       where: eq(schema.roles.name, ROLE_NAMES.ADMIN),
     });
     if (adminRole) {
-      await db2.delete(schema.userRoles).where(eq(schema.userRoles.userId, adminId));
-      await db2.insert(schema.userRoles).values({ userId: adminId, roleId: adminRole.id });
+      await db2
+        .delete(schema.userRoles)
+        .where(eq(schema.userRoles.userId, adminId));
+      await db2
+        .insert(schema.userRoles)
+        .values({ userId: adminId, roleId: adminRole.id });
     }
     if (ctx) await ctx.jobs.stop();
     await app?.close();
   });
 
-  it.skipIf(!dbAvailable)("member cannot list users", async () => {
+  it("member cannot list users", async () => {
     const res = await app.inject({
       method: "GET",
       url: "/api/v1/users",
@@ -136,7 +132,7 @@ describe("admin users and roles", () => {
     expect(res.statusCode).toBe(403);
   });
 
-  it.skipIf(!dbAvailable)("admin can list and create users", async () => {
+  it("admin can list and create users", async () => {
     const list = await app.inject({
       method: "GET",
       url: "/api/v1/users",
@@ -172,7 +168,7 @@ describe("admin users and roles", () => {
     expect(detail.json().data.email).toBe(email);
   });
 
-  it.skipIf(!dbAvailable)("role assignment requires users.roles.assign", async () => {
+  it("role assignment requires users.roles.assign", async () => {
     const email = `norole-${generateId()}@test.local`;
     const create = await app.inject({
       method: "POST",
@@ -205,7 +201,7 @@ describe("admin users and roles", () => {
     });
   });
 
-  it.skipIf(!dbAvailable)("disable blocks login and invalidates session", async () => {
+  it("disable blocks login and invalidates session", async () => {
     const email = `disable-${generateId()}@test.local`;
     const username = testUsername("dis");
     const create = await app.inject({
@@ -262,7 +258,7 @@ describe("admin users and roles", () => {
     expect(loginAgain.statusCode).toBe(401);
   });
 
-  it.skipIf(!dbAvailable)("cannot disable or delete self", async () => {
+  it("cannot disable or delete self", async () => {
     const disableSelf = await app.inject({
       method: "POST",
       url: `/api/v1/users/${adminId}/disable`,
@@ -280,7 +276,7 @@ describe("admin users and roles", () => {
     expect(deleteSelf.statusCode).toBe(403);
   });
 
-  it.skipIf(!dbAvailable)("cannot delete last admin", async () => {
+  it("cannot delete last admin", async () => {
     const email = `solo-admin-${generateId()}@test.local`;
     const create = await app.inject({
       method: "POST",
@@ -343,7 +339,7 @@ describe("admin users and roles", () => {
     }
   });
 
-  it.skipIf(!dbAvailable)("role permission update affects grants on next request", async () => {
+  it("role permission update affects grants on next request", async () => {
     const email = `curator-perms-${generateId()}@test.local`;
     const create = await app.inject({
       method: "POST",
@@ -419,7 +415,7 @@ describe("admin users and roles", () => {
     });
   });
 
-  it.skipIf(!dbAvailable)("admin role permissions cannot be modified", async () => {
+  it("admin role permissions cannot be modified", async () => {
     const res = await app.inject({
       method: "PUT",
       url: `/api/v1/roles/${ROLE_NAMES.ADMIN}/permissions`,
@@ -429,7 +425,7 @@ describe("admin users and roles", () => {
     expect(res.statusCode).toBe(403);
   });
 
-  it.skipIf(!dbAvailable)("GET roles includes permission keys", async () => {
+  it("GET roles includes permission keys", async () => {
     const res = await app.inject({
       method: "GET",
       url: "/api/v1/roles",

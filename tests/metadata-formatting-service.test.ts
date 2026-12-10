@@ -1,3 +1,4 @@
+import { testDatabaseUrl } from "./helpers/test-database.js";
 import { describe, it, expect, beforeAll, afterAll, beforeEach } from "vitest";
 import { migrate } from "drizzle-orm/node-postgres/migrator";
 import { createPool, createDb } from "../src/server/db/client.js";
@@ -10,21 +11,7 @@ import {
   scoreTermSimilarity,
 } from "../src/shared/metadata-formatting.js";
 
-const DATABASE_URL =
-  process.env.DATABASE_URL ??
-  "postgresql://feylore:feylore@localhost:5432/feylore_test";
-
-const dbAvailable = await (async () => {
-  try {
-    const pool = createPool(DATABASE_URL);
-    const db = createDb(pool);
-    await migrate(db, { migrationsFolder: "./drizzle" });
-    await pool.end();
-    return true;
-  } catch {
-    return false;
-  }
-})();
+const DATABASE_URL = testDatabaseUrl();
 
 describe("metadata formatting helpers", () => {
   it("normalizes vocabulary keys case-insensitively", () => {
@@ -33,7 +20,10 @@ describe("metadata formatting helpers", () => {
   });
 
   it("parses language inputs to canonical language data", () => {
-    expect(parseLanguageInput("en-US")).toEqual({ language: "en", region: "US" });
+    expect(parseLanguageInput("en-US")).toEqual({
+      language: "en",
+      region: "US",
+    });
     expect(parseLanguageInput("english")).toEqual({ language: "en" });
     expect(parseLanguageInput("ja")).toEqual({ language: "ja" });
   });
@@ -46,12 +36,14 @@ describe("metadata formatting helpers", () => {
   });
 
   it("scores term similarity deterministically", () => {
-    expect(scoreTermSimilarity("Romantasy", "Romance Fantasy")).toBeGreaterThan(0);
+    expect(scoreTermSimilarity("Romantasy", "Romance Fantasy")).toBeGreaterThan(
+      0,
+    );
     expect(scoreTermSimilarity("Horror", "Science Fiction")).toBeLessThan(20);
   });
 });
 
-describe.skipIf(!dbAvailable)("MetadataFormattingService", () => {
+describe("MetadataFormattingService", () => {
   const pool = createPool(DATABASE_URL);
   const db = createDb(pool);
   const formatting = new MetadataFormattingService(db);
@@ -73,7 +65,10 @@ describe.skipIf(!dbAvailable)("MetadataFormattingService", () => {
   });
 
   it("creates hierarchy up to three levels and rejects deeper trees", async () => {
-    const root = await formatting.createTerm({ kind: "genre", name: "Fantasy" });
+    const root = await formatting.createTerm({
+      kind: "genre",
+      name: "Fantasy",
+    });
     const child = await formatting.createTerm({
       kind: "genre",
       name: "Epic Fantasy",
@@ -94,24 +89,44 @@ describe.skipIf(!dbAvailable)("MetadataFormattingService", () => {
   });
 
   it("resolves aliases to canonical genre names", async () => {
-    const fantasy = await formatting.createTerm({ kind: "genre", name: "Fantasy" });
+    const fantasy = await formatting.createTerm({
+      kind: "genre",
+      name: "Fantasy",
+    });
     const romanceFantasy = await formatting.createTerm({
       kind: "genre",
       name: "Romance Fantasy",
       parentId: fantasy,
     });
-    await formatting.setAliases(romanceFantasy, ["Romantasy", "Fantasy Romance"]);
+    await formatting.setAliases(romanceFantasy, [
+      "Romantasy",
+      "Fantasy Romance",
+    ]);
 
-    const resolved = await formatting.resolveGenres(["Romantasy", "Unknown Genre"]);
+    const resolved = await formatting.resolveGenres([
+      "Romantasy",
+      "Unknown Genre",
+    ]);
     expect(resolved).toContain("Romance Fantasy");
     expect(resolved).toContain("Unknown Genre");
+    expect(
+      await formatting.resolveCanonicalGenres(["Romantasy", "Unknown Genre"]),
+    ).toEqual(["Romance Fantasy"]);
 
     const suggestions = await formatting.listSuggestions("genre", "open");
     expect(suggestions.some((s) => s.rawValue === "Unknown Genre")).toBe(true);
+    expect(
+      (await formatting.listTerms("genre")).some(
+        (term) => term.name === "Unknown Genre",
+      ),
+    ).toBe(false);
   });
 
   it("resolveSuggestion assign_existing_term creates alias only", async () => {
-    const sciFi = await formatting.createTerm({ kind: "genre", name: "Science Fiction" });
+    const sciFi = await formatting.createTerm({
+      kind: "genre",
+      name: "Science Fiction",
+    });
     const military = await formatting.createTerm({
       kind: "genre",
       name: "Military",
@@ -132,7 +147,10 @@ describe.skipIf(!dbAvailable)("MetadataFormattingService", () => {
   });
 
   it("search returns ancestor path for nested terms", async () => {
-    const root = await formatting.createTerm({ kind: "tag", name: "Award Winner" });
+    const root = await formatting.createTerm({
+      kind: "tag",
+      name: "Award Winner",
+    });
     await formatting.createTerm({ kind: "tag", name: "Hugo", parentId: root });
     const matches = await formatting.searchTerms("tag", "hugo");
     expect(matches[0]?.ancestorIds).toContain(root);
@@ -157,9 +175,13 @@ describe.skipIf(!dbAvailable)("MetadataFormattingService", () => {
   });
 
   it("prevents aliases from colliding with canonical genre names", async () => {
-    const fantasy = await formatting.createTerm({ kind: "genre", name: "Fantasy" });
+    const fantasy = await formatting.createTerm({
+      kind: "genre",
+      name: "Fantasy",
+    });
     await formatting.createTerm({ kind: "genre", name: "Science Fiction" });
-    await expect(formatting.setAliases(fantasy, ["Science Fiction"]))
-      .rejects.toThrow(/canonical term/i);
+    await expect(
+      formatting.setAliases(fantasy, ["Science Fiction"]),
+    ).rejects.toThrow(/canonical term/i);
   });
 });

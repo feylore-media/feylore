@@ -1,3 +1,4 @@
+import { testDatabaseUrl } from "./helpers/test-database.js";
 import { readingLocatorSchema } from "../src/shared/books.js";
 import { randomUUID } from "node:crypto";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
@@ -42,9 +43,7 @@ describe("Clubs Reading Room PostgreSQL API", () => {
     });
 
   beforeAll(async () => {
-    process.env.DATABASE_URL =
-      process.env.TEST_DATABASE_URL ??
-      "postgresql://feylore:feylore@localhost:5432/feylore_test";
+    process.env.DATABASE_URL = testDatabaseUrl();
     process.env.NODE_ENV = "test";
     process.env.SESSION_SECRET = "test-session-secret-min-16-chars";
     const pool = createPool(process.env.DATABASE_URL);
@@ -475,18 +474,16 @@ describe("Clubs Reading Room PostgreSQL API", () => {
     ).json().data;
     expect(firstShares.passages).toHaveLength(20);
     expect(firstShares.nextPassageCursor).toBeTruthy();
-    await built.ctx.db
-      .insert(schema.clubQuotes)
-      .values({
-        id: randomUUID(),
-        clubId,
-        authorUserId: fixtureUserIds[0]!,
-        workSubjectType: "book",
-        workSubjectId: bookId,
-        text: "Legacy club-wide shared snapshot",
-        mediaLocation: { kind: "general" },
-        spoilerBoundary: { kind: "general" },
-      });
+    await built.ctx.db.insert(schema.clubQuotes).values({
+      id: randomUUID(),
+      clubId,
+      authorUserId: fixtureUserIds[0]!,
+      workSubjectType: "book",
+      workSubjectId: bookId,
+      text: "Legacy club-wide shared snapshot",
+      mediaLocation: { kind: "general" },
+      spoilerBoundary: { kind: "general" },
+    });
     const generalOnly = (
       await request("GET", "/topics/index", undefined, member)
     ).json().data;

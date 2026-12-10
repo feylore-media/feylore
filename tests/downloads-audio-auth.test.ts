@@ -1,3 +1,4 @@
+import { testDatabaseUrl } from "./helpers/test-database.js";
 import { describe, it, expect, beforeAll, afterAll } from "vitest";
 import { hash } from "@node-rs/argon2";
 import { eq } from "drizzle-orm";
@@ -15,21 +16,7 @@ import { runDownloadPrepare } from "../src/server/modules/downloads/prepare.js";
 import { generateUniqueAudiobookId } from "../src/server/modules/audiobooks/identity.js";
 import { generateUniquePodcastShowId } from "../src/server/modules/podcasts/identity.js";
 
-const DATABASE_URL =
-  process.env.FEYLORE_TEST_DATABASE_URL ??
-  "postgresql://feylore:feylore@localhost:5432/feylore_test";
-
-const dbAvailable = await (async () => {
-  try {
-    const pool = createPool(DATABASE_URL);
-    const db = createDb(pool);
-    await migrate(db, { migrationsFolder: "./drizzle" });
-    await pool.end();
-    return true;
-  } catch {
-    return false;
-  }
-})();
+const DATABASE_URL = testDatabaseUrl();
 
 describe("download audio auth", () => {
   let app: Awaited<ReturnType<typeof buildApp>>["app"];
@@ -283,67 +270,58 @@ describe("download audio auth", () => {
     );
   }
 
-  it.skipIf(!dbAvailable)(
-    "allows audiobook download prepare with library membership",
-    async () => {
-      await expect(
-        runPrepare(audiobookRepId, audiobookFileId),
-      ).resolves.toBeUndefined();
-    },
-  );
+  it("allows audiobook download prepare with library membership", async () => {
+    await expect(
+      runPrepare(audiobookRepId, audiobookFileId),
+    ).resolves.toBeUndefined();
+  });
 
-  it.skipIf(!dbAvailable)(
-    "allows podcast download prepare without library membership",
-    async () => {
-      await expect(
-        runPrepare(podcastRepId, podcastFileId),
-      ).resolves.toBeUndefined();
-    },
-  );
+  it("allows podcast download prepare without library membership", async () => {
+    await expect(
+      runPrepare(podcastRepId, podcastFileId),
+    ).resolves.toBeUndefined();
+  });
 
-  it.skipIf(!dbAvailable)(
-    "authorizes protected file GET, HEAD, and byte-range requests",
-    async () => {
-      const url = `/api/v1/files/${audiobookFileId}/content`;
-      const get = await app.inject({
-        method: "GET",
+  it("authorizes protected file GET, HEAD, and byte-range requests", async () => {
+    const url = `/api/v1/files/${audiobookFileId}/content`;
+    const get = await app.inject({
+      method: "GET",
+      url,
+      headers: { cookie: userCookie },
+    });
+    expect(get.statusCode).toBe(200);
+    expect(get.rawPayload).toEqual(Buffer.from("audio"));
+
+    const head = await app.inject({
+      method: "HEAD",
+      url,
+      headers: { cookie: userCookie },
+    });
+    expect(head.statusCode).toBe(200);
+    expect(head.headers["content-length"]).toBe("5");
+
+    const range = await app.inject({
+      method: "GET",
+      url,
+      headers: { cookie: userCookie, range: "bytes=1-3" },
+    });
+    expect(range.statusCode).toBe(206);
+    expect(range.headers["content-range"]).toBe("bytes 1-3/5");
+    expect(range.rawPayload).toEqual(Buffer.from("udi"));
+
+    for (const method of ["GET", "HEAD"] as const) {
+      const denied = await app.inject({
+        method,
         url,
-        headers: { cookie: userCookie },
+        headers: { cookie: strangerCookie },
       });
-      expect(get.statusCode).toBe(200);
-      expect(get.rawPayload).toEqual(Buffer.from("audio"));
-
-      const head = await app.inject({
-        method: "HEAD",
-        url,
-        headers: { cookie: userCookie },
-      });
-      expect(head.statusCode).toBe(200);
-      expect(head.headers["content-length"]).toBe("5");
-
-      const range = await app.inject({
-        method: "GET",
-        url,
-        headers: { cookie: userCookie, range: "bytes=1-3" },
-      });
-      expect(range.statusCode).toBe(206);
-      expect(range.headers["content-range"]).toBe("bytes 1-3/5");
-      expect(range.rawPayload).toEqual(Buffer.from("udi"));
-
-      for (const method of ["GET", "HEAD"] as const) {
-        const denied = await app.inject({
-          method,
-          url,
-          headers: { cookie: strangerCookie },
-        });
-        expect(denied.statusCode).toBe(403);
-      }
-      const deniedRange = await app.inject({
-        method: "GET",
-        url,
-        headers: { cookie: strangerCookie, range: "bytes=1-3" },
-      });
-      expect(deniedRange.statusCode).toBe(403);
-    },
-  );
+      expect(denied.statusCode).toBe(403);
+    }
+    const deniedRange = await app.inject({
+      method: "GET",
+      url,
+      headers: { cookie: strangerCookie, range: "bytes=1-3" },
+    });
+    expect(deniedRange.statusCode).toBe(403);
+  });
 });

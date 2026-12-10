@@ -1,3 +1,4 @@
+import { testDatabaseUrl } from "./helpers/test-database.js";
 import { describe, it, expect, beforeAll, afterAll } from "vitest";
 import { hash } from "@node-rs/argon2";
 import { eq } from "drizzle-orm";
@@ -12,21 +13,7 @@ import { seed } from "../src/server/db/seed.js";
 import { generateId } from "../src/server/security/crypto.js";
 import { ROLE_NAMES } from "../src/shared/permissions.js";
 
-const DATABASE_URL =
-  process.env.DATABASE_URL ??
-  "postgresql://feylore:feylore@localhost:5432/feylore_test";
-
-const dbAvailable = await (async () => {
-  try {
-    const pool = createPool(DATABASE_URL);
-    const db = createDb(pool);
-    await migrate(db, { migrationsFolder: "./drizzle" });
-    await pool.end();
-    return true;
-  } catch {
-    return false;
-  }
-})();
+const DATABASE_URL = testDatabaseUrl();
 
 describe("Club discussion anchors API", () => {
   let app: Awaited<ReturnType<typeof buildApp>>["app"];
@@ -38,8 +25,6 @@ describe("Club discussion anchors API", () => {
   let emptyOccurrenceId = "";
 
   beforeAll(async () => {
-    if (!dbAvailable) return;
-
     process.env.DATABASE_URL = DATABASE_URL;
     process.env.NODE_ENV = "test";
     process.env.SESSION_SECRET = "test-session-secret-min-16-chars";
@@ -85,7 +70,10 @@ describe("Club discussion anchors API", () => {
       return login.headers["set-cookie"]?.toString() ?? "";
     }
 
-    ownerCookie = await setupUser("club-anchors-owner@test.local", "anchorsowner");
+    ownerCookie = await setupUser(
+      "club-anchors-owner@test.local",
+      "anchorsowner",
+    );
     memberCookie = await setupUser(
       "club-anchors-member@test.local",
       "anchorsmember",
@@ -164,7 +152,7 @@ describe("Club discussion anchors API", () => {
     if (pool) await pool.end();
   });
 
-  it.skipIf(!dbAvailable)("lists empty anchor without topic", async () => {
+  it("lists empty anchor without topic", async () => {
     const res = await app.inject({
       method: "GET",
       url: `/api/v1/clubs/${clubId}/discussion-anchors`,
@@ -182,7 +170,7 @@ describe("Club discussion anchors API", () => {
     expect(current?.messageCount).toBe(0);
   });
 
-  it.skipIf(!dbAvailable)("creates topic lazily for empty anchor", async () => {
+  it("creates topic lazily for empty anchor", async () => {
     const open = await app.inject({
       method: "POST",
       url: `/api/v1/clubs/${clubId}/schedule/occurrences/${emptyOccurrenceId}/discussion`,
@@ -200,9 +188,9 @@ describe("Club discussion anchors API", () => {
       url: `/api/v1/clubs/${clubId}/discussion-anchors/all`,
       headers: { cookie: memberCookie },
     });
-    const anchor = res.json().data.anchors.find(
-      (row: { id: string }) => row.id === emptyOccurrenceId,
-    );
+    const anchor = res
+      .json()
+      .data.anchors.find((row: { id: string }) => row.id === emptyOccurrenceId);
     expect(anchor.topicId).toBe(topicId);
     expect(anchor.messageCount).toBeGreaterThan(0);
   });

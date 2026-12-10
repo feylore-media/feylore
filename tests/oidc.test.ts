@@ -1,3 +1,4 @@
+import { testDatabaseUrl } from "./helpers/test-database.js";
 import { describe, it, expect, beforeAll, afterAll, beforeEach } from "vitest";
 import { hash } from "@node-rs/argon2";
 import { eq, inArray } from "drizzle-orm";
@@ -14,21 +15,7 @@ import { AuthPolicyService } from "../src/server/modules/auth/auth-policy.js";
 import { issuerBoundFetch } from "../src/server/modules/auth/oidc/issuer-fetch.js";
 import { MockOidcServer } from "./helpers/mock-oidc-server.js";
 
-const DATABASE_URL =
-  process.env.DATABASE_URL ??
-  "postgresql://feylore:feylore@localhost:5432/feylore_test";
-
-const dbAvailable = await (async () => {
-  try {
-    const pool = createPool(DATABASE_URL);
-    const db = createDb(pool);
-    await migrate(db, { migrationsFolder: "./drizzle" });
-    await pool.end();
-    return true;
-  } catch {
-    return false;
-  }
-})();
+const DATABASE_URL = testDatabaseUrl();
 
 describe("AuthPolicyService", () => {
   it("exposes recovery only when internal auth is disabled", () => {
@@ -81,7 +68,7 @@ describe("issuer-bound fetch", () => {
   });
 });
 
-describe.skipIf(!dbAvailable)("OIDC authentication", () => {
+describe("OIDC authentication", () => {
   let mockIdp: MockOidcServer;
   let app: Awaited<ReturnType<typeof buildApp>>["app"];
   let pool: Awaited<ReturnType<typeof buildApp>>["pool"];
@@ -201,7 +188,9 @@ describe.skipIf(!dbAvailable)("OIDC authentication", () => {
       method: "GET",
       url: "/api/v1/auth/oidc/login",
     });
-    const idpRes = await fetch(loginRes.headers.location!, { redirect: "manual" });
+    const idpRes = await fetch(loginRes.headers.location!, {
+      redirect: "manual",
+    });
     const callbackUrl = idpRes.headers.get("location")!;
 
     const callbackRes = await app.inject({
@@ -280,7 +269,9 @@ describe.skipIf(!dbAvailable)("OIDC authentication", () => {
     });
     await app.inject({
       method: "GET",
-      url: firstCallback.headers.get("location")!.replace("http://localhost:5173", ""),
+      url: firstCallback.headers
+        .get("location")!
+        .replace("http://localhost:5173", ""),
     });
 
     const db = createDb(createPool(DATABASE_URL));
@@ -337,7 +328,9 @@ describe.skipIf(!dbAvailable)("OIDC authentication", () => {
       method: "GET",
       url: "/api/v1/auth/methods",
     });
-    const body = (methods.json() as { data: { internal: boolean; recovery: boolean } }).data;
+    const body = (
+      methods.json() as { data: { internal: boolean; recovery: boolean } }
+    ).data;
     expect(body.internal).toBe(false);
     expect(body.recovery).toBe(true);
 
@@ -370,7 +363,9 @@ describe.skipIf(!dbAvailable)("OIDC authentication", () => {
       method: "GET",
       url: "/api/v1/auth/oidc/login",
     });
-    const idpRes = await fetch(loginRes.headers.location!, { redirect: "manual" });
+    const idpRes = await fetch(loginRes.headers.location!, {
+      redirect: "manual",
+    });
     const callbackRes = await app.inject({
       method: "GET",
       url: idpRes.headers.get("location")!.replace("http://localhost:5173", ""),

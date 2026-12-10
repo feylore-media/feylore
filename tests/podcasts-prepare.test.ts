@@ -1,3 +1,4 @@
+import { testDatabaseUrl } from "./helpers/test-database.js";
 import { describe, it, expect, vi } from "vitest";
 import { eq } from "drizzle-orm";
 import fs from "node:fs/promises";
@@ -18,21 +19,7 @@ import * as enclosureValidation from "../src/server/modules/podcasts/enclosure-v
 import { PostgresSearchIndex } from "../src/server/modules/search/index.js";
 import { RepresentationService } from "../src/server/modules/representations/service.js";
 
-const DATABASE_URL =
-  process.env.FEYLORE_TEST_DATABASE_URL ??
-  "postgresql://feylore:feylore@localhost:5432/feylore_test";
-
-const dbAvailable = await (async () => {
-  try {
-    const pool = createPool(DATABASE_URL);
-    const db = createDb(pool);
-    await migrate(db, { migrationsFolder: "./drizzle" });
-    await pool.end();
-    return true;
-  } catch {
-    return false;
-  }
-})();
+const DATABASE_URL = testDatabaseUrl();
 
 const SAMPLE_FEED = `<?xml version="1.0"?>
 <rss version="2.0"><channel><title>Prepare Test Show</title>
@@ -41,7 +28,7 @@ const SAMPLE_FEED = `<?xml version="1.0"?>
 </channel></rss>`;
 
 describe("podcast prepare", () => {
-  it.skipIf(!dbAvailable)("concurrent prepare shares one in-flight fetch", async () => {
+  it("concurrent prepare shares one in-flight fetch", async () => {
     process.env.DATABASE_URL = DATABASE_URL;
     process.env.NODE_ENV = "test";
     process.env.SESSION_SECRET = "test-session-secret-min-16-chars";
@@ -149,7 +136,7 @@ describe("podcast prepare", () => {
     vi.unstubAllGlobals();
   });
 
-  it.skipIf(!dbAvailable)("two prepare calls share one managed representation", async () => {
+  it("two prepare calls share one managed representation", async () => {
     process.env.DATABASE_URL = DATABASE_URL;
     process.env.NODE_ENV = "test";
     process.env.SESSION_SECRET = "test-session-secret-min-16-chars";
@@ -228,7 +215,7 @@ describe("podcast prepare", () => {
     vi.unstubAllGlobals();
   });
 
-  it.skipIf(!dbAvailable)("retries when episode is stuck in pending", async () => {
+  it("retries when episode is stuck in pending", async () => {
     process.env.DATABASE_URL = DATABASE_URL;
     process.env.NODE_ENV = "test";
     process.env.SESSION_SECRET = "test-session-secret-min-16-chars";

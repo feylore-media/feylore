@@ -62,6 +62,8 @@ Temporary scripts and the separate Edge profile were removed; local API/Vite pro
 
 ## Remaining functional handoff
 
+Historical handoff at `279296b`: the subsequent [owning ingestion disposition](todo_ingestion.md#consolidated-functional-disposition--2026-12-09) and [closure evidence](INGESTION-CROSS-MODULE.md#consolidated-functional-closure--2026-12-09) supersede resolved Music intake, authentication suspension, download continuation and stale end-of-import/alias-maintenance claims below. The prior disposable Wave D container was confirmed absent when Docker became available.
+
 These are remaining owning-backlog gaps or unresolved defects, not permission to implement unrelated work in Wave D. An unchecked companion item may already have partial evidence; reconcile that evidence before replacing services.
 
 | Owner | Remaining functional issue | Classification / next boundary |

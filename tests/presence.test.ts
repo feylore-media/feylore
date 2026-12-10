@@ -1,3 +1,4 @@
+import { testDatabaseUrl } from "./helpers/test-database.js";
 import { describe, it, expect, beforeAll, afterAll } from "vitest";
 import { hash } from "@node-rs/argon2";
 import { eq } from "drizzle-orm";
@@ -12,21 +13,7 @@ import { seed } from "../src/server/db/seed.js";
 import { generateId } from "../src/server/security/crypto.js";
 import { ROLE_NAMES } from "../src/shared/permissions.js";
 
-const DATABASE_URL =
-  process.env.DATABASE_URL ??
-  "postgresql://feylore:feylore@localhost:5432/feylore_test";
-
-const dbAvailable = await (async () => {
-  try {
-    const pool = createPool(DATABASE_URL);
-    const db = createDb(pool);
-    await migrate(db, { migrationsFolder: "./drizzle" });
-    await pool.end();
-    return true;
-  } catch {
-    return false;
-  }
-})();
+const DATABASE_URL = testDatabaseUrl();
 
 const ORIGIN = "http://localhost:5173";
 const jsonHeaders = (cookie: string) => ({
@@ -61,8 +48,12 @@ describe("Presence 1.0", () => {
 
     userAId = generateId();
     userBId = generateId();
-    await db.delete(schema.users).where(eq(schema.users.email, "presence-a@test.local"));
-    await db.delete(schema.users).where(eq(schema.users.email, "presence-b@test.local"));
+    await db
+      .delete(schema.users)
+      .where(eq(schema.users.email, "presence-a@test.local"));
+    await db
+      .delete(schema.users)
+      .where(eq(schema.users.email, "presence-b@test.local"));
     await db.insert(schema.users).values({
       id: userAId,
       email: "presence-a@test.local",
@@ -86,10 +77,16 @@ describe("Presence 1.0", () => {
       where: eq(schema.roles.name, ROLE_NAMES.MEMBER),
     });
     if (adminRole) {
-      await db.insert(schema.userRoles).values({ userId: userAId, roleId: adminRole.id }).onConflictDoNothing();
+      await db
+        .insert(schema.userRoles)
+        .values({ userId: userAId, roleId: adminRole.id })
+        .onConflictDoNothing();
     }
     if (memberRole) {
-      await db.insert(schema.userRoles).values({ userId: userBId, roleId: memberRole.id }).onConflictDoNothing();
+      await db
+        .insert(schema.userRoles)
+        .values({ userId: userBId, roleId: memberRole.id })
+        .onConflictDoNothing();
     }
     await setupPool.end();
 
@@ -138,10 +135,7 @@ describe("Presence 1.0", () => {
     if (pool) await pool.end();
   });
 
-  async function start(
-    cookie: string,
-    body: Record<string, unknown>,
-  ) {
+  async function start(cookie: string, body: Record<string, unknown>) {
     const res = await app.inject({
       method: "POST",
       url: "/api/v1/presence/start",
@@ -163,7 +157,7 @@ describe("Presence 1.0", () => {
     };
   }
 
-  it.skipIf(!dbAvailable)("Reading X → Listening Y → music ends → Reading X", async () => {
+  it("Reading X → Listening Y → music ends → Reading X", async () => {
     const reading = await start(cookieA, {
       kind: "reading",
       workType: "book",
@@ -220,7 +214,7 @@ describe("Presence 1.0", () => {
     expect(me.presence?.liveness).toBe("recent");
   });
 
-  it.skipIf(!dbAvailable)("newest of two recent books wins", async () => {
+  it("newest of two recent books wins", async () => {
     await start(cookieA, {
       kind: "reading",
       workType: "book",
@@ -238,7 +232,7 @@ describe("Presence 1.0", () => {
     expect(me.presence?.workId).toBe(bookY);
   });
 
-  it.skipIf(!dbAvailable)("reading ages out beyond recency window", async () => {
+  it("reading ages out beyond recency window", async () => {
     const db = createDb(pool);
     const s = await start(cookieA, {
       kind: "reading",
@@ -261,7 +255,7 @@ describe("Presence 1.0", () => {
     expect(me.presence).toBeNull();
   });
 
-  it.skipIf(!dbAvailable)("stale crashed playback expires automatically", async () => {
+  it("stale crashed playback expires automatically", async () => {
     const db = createDb(pool);
     const s = await start(cookieA, {
       kind: "listening",
@@ -280,7 +274,7 @@ describe("Presence 1.0", () => {
     expect(me.presence).toBeNull();
   });
 
-  it.skipIf(!dbAvailable)("presence visibility is enforced server-side", async () => {
+  it("presence visibility is enforced server-side", async () => {
     await start(cookieA, {
       kind: "reading",
       workType: "book",
@@ -337,7 +331,7 @@ describe("Presence 1.0", () => {
     });
   });
 
-  it.skipIf(!dbAvailable)("deleted works drop out of presence", async () => {
+  it("deleted works drop out of presence", async () => {
     const create = await app.inject({
       method: "POST",
       url: "/api/v1/books",
@@ -365,7 +359,7 @@ describe("Presence 1.0", () => {
     }
   });
 
-  it.skipIf(!dbAvailable)("heartbeat rejected for reading; touch rejected after end", async () => {
+  it("heartbeat rejected for reading; touch rejected after end", async () => {
     const s = await start(cookieA, {
       kind: "reading",
       workType: "book",
@@ -395,7 +389,7 @@ describe("Presence 1.0", () => {
     expect(touch.statusCode).toBe(403);
   });
 
-  it.skipIf(!dbAvailable)("unknown works are rejected for owned sources", async () => {
+  it("unknown works are rejected for owned sources", async () => {
     const res = await app.inject({
       method: "POST",
       url: "/api/v1/presence/start",
@@ -410,7 +404,7 @@ describe("Presence 1.0", () => {
     expect(res.statusCode).toBe(404);
   });
 
-  it.skipIf(!dbAvailable)("admin can read and update presence policy", async () => {
+  it("admin can read and update presence policy", async () => {
     const get = await app.inject({
       method: "GET",
       url: "/api/v1/admin/system/presence",

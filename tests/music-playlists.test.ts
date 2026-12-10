@@ -1,3 +1,4 @@
+import { testDatabaseUrl } from "./helpers/test-database.js";
 import { describe, it, expect, beforeAll, afterAll } from "vitest";
 import { hash } from "@node-rs/argon2";
 import { eq } from "drizzle-orm";
@@ -12,21 +13,7 @@ import { seed } from "../src/server/db/seed.js";
 import { generateId } from "../src/server/security/crypto.js";
 import { ROLE_NAMES } from "../src/shared/permissions.js";
 
-const DATABASE_URL =
-  process.env.DATABASE_URL ??
-  "postgresql://feylore:feylore@localhost:5432/feylore_test";
-
-const dbAvailable = await (async () => {
-  try {
-    const pool = createPool(DATABASE_URL);
-    const db = createDb(pool);
-    await migrate(db, { migrationsFolder: "./drizzle" });
-    await pool.end();
-    return true;
-  } catch {
-    return false;
-  }
-})();
+const DATABASE_URL = testDatabaseUrl();
 
 describe("Music playlists", () => {
   let app: Awaited<ReturnType<typeof buildApp>>["app"];
@@ -69,7 +56,9 @@ describe("Music playlists", () => {
       where: eq(schema.roles.name, ROLE_NAMES.ADMIN),
     });
     if (adminRole) {
-      await db.insert(schema.userRoles).values({ userId, roleId: adminRole.id });
+      await db
+        .insert(schema.userRoles)
+        .values({ userId, roleId: adminRole.id });
     }
 
     const login = await app.inject({
@@ -112,7 +101,7 @@ describe("Music playlists", () => {
     if (pool) await pool.end();
   });
 
-  it.skipIf(!dbAvailable)("creates and lists playlists", async () => {
+  it("creates and lists playlists", async () => {
     const create = await app.inject({
       method: "POST",
       url: "/api/v1/music/playlists",
@@ -136,7 +125,7 @@ describe("Music playlists", () => {
     ).toBe(true);
   });
 
-  it.skipIf(!dbAvailable)("adds tracks and returns playlist detail", async () => {
+  it("adds tracks and returns playlist detail", async () => {
     const add = await app.inject({
       method: "POST",
       url: `/api/v1/music/playlists/${playlistSlug}/tracks`,
@@ -159,7 +148,7 @@ describe("Music playlists", () => {
     expect(detail.json().data.tracks[0].id).toBe(trackId);
   });
 
-  it.skipIf(!dbAvailable)("removes track from playlist", async () => {
+  it("removes track from playlist", async () => {
     const remove = await app.inject({
       method: "DELETE",
       url: `/api/v1/music/playlists/${playlistSlug}/tracks/${trackId}`,
@@ -175,7 +164,7 @@ describe("Music playlists", () => {
     expect(detail.json().data.tracks).toHaveLength(0);
   });
 
-  it.skipIf(!dbAvailable)("reorders playlist tracks", async () => {
+  it("reorders playlist tracks", async () => {
     const track2 = await app.inject({
       method: "POST",
       url: `/api/v1/music/albums/${albumSlug}/tracks`,

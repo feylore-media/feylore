@@ -123,7 +123,7 @@ describe("achievement contracts (no database)", () => {
   });
 });
 
-describe.skipIf(!DATABASE_URL)("achievements service", () => {
+describe("achievements service", () => {
   const pool = createPool(DATABASE_URL!);
   const db = createDb(pool);
   const systemSettings = new SystemSettingsService(db);

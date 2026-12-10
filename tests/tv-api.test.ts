@@ -1,3 +1,4 @@
+import { testDatabaseUrl } from "./helpers/test-database.js";
 import { describe, it, expect, beforeAll, afterAll } from "vitest";
 import { hash } from "@node-rs/argon2";
 import { eq } from "drizzle-orm";
@@ -9,21 +10,7 @@ import { seed } from "../src/server/db/seed.js";
 import { generateId } from "../src/server/security/crypto.js";
 import { ROLE_NAMES } from "../src/shared/permissions.js";
 
-const DATABASE_URL =
-  process.env.DATABASE_URL ??
-  "postgresql://feylore:feylore@localhost:5432/feylore_test";
-
-const dbAvailable = await (async () => {
-  try {
-    const pool = createPool(DATABASE_URL);
-    const db = createDb(pool);
-    await migrate(db, { migrationsFolder: "./drizzle" });
-    await pool.end();
-    return true;
-  } catch {
-    return false;
-  }
-})();
+const DATABASE_URL = testDatabaseUrl();
 
 describe("TV API", () => {
   let app: Awaited<ReturnType<typeof buildApp>>["app"];
@@ -47,7 +34,9 @@ describe("TV API", () => {
     pool = built.pool;
 
     const userId = generateId();
-    await db.delete(schema.users).where(eq(schema.users.email, "tv-api@test.local"));
+    await db
+      .delete(schema.users)
+      .where(eq(schema.users.email, "tv-api@test.local"));
     await db.insert(schema.users).values({
       id: userId,
       email: "tv-api@test.local",
@@ -60,7 +49,9 @@ describe("TV API", () => {
       where: eq(schema.roles.name, ROLE_NAMES.ADMIN),
     });
     if (adminRole) {
-      await db.insert(schema.userRoles).values({ userId, roleId: adminRole.id });
+      await db
+        .insert(schema.userRoles)
+        .values({ userId, roleId: adminRole.id });
     }
     const login = await app.inject({
       method: "POST",
@@ -78,7 +69,7 @@ describe("TV API", () => {
     if (pool) await pool.end();
   });
 
-  it.skipIf(!dbAvailable)("creates show, season, and episode hierarchy", async () => {
+  it("creates show, season, and episode hierarchy", async () => {
     const create = await app.inject({
       method: "POST",
       url: "/api/v1/tv/shows",
@@ -113,7 +104,7 @@ describe("TV API", () => {
     expect(detail.json().data.title).toBe("TV API Test Show");
   });
 
-  it.skipIf(!dbAvailable)("sets show favorite and rating only", async () => {
+  it("sets show favorite and rating only", async () => {
     const fav = await app.inject({
       method: "PUT",
       url: `/api/v1/tv/shows/${showSlug}/favorite`,

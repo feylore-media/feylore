@@ -1,3 +1,4 @@
+import { testDatabaseUrl } from "./helpers/test-database.js";
 import { describe, it, expect, beforeAll } from "vitest";
 import fs from "node:fs/promises";
 import path from "node:path";
@@ -6,7 +7,10 @@ import { createPool, createDb } from "../src/server/db/client.js";
 import * as schema from "../src/server/db/schema.js";
 import { generateId } from "../src/server/security/crypto.js";
 import { EpubPublicationService } from "../src/server/modules/books/epub-publication.js";
-import { FileService, FileReferenceRegistry } from "../src/server/modules/files/service.js";
+import {
+  FileService,
+  FileReferenceRegistry,
+} from "../src/server/modules/files/service.js";
 import { StorageService } from "../src/server/modules/storage/adapter.js";
 import { PathTraversalError } from "../src/shared/errors.js";
 import { buildMinimalEpub } from "./fixtures/epub/build-minimal-epub.js";
@@ -20,10 +24,11 @@ describe("EpubPublicationService", () => {
   beforeAll(async () => {
     storageRoot = await fs.mkdtemp(path.join(os.tmpdir(), "feylore-epub-"));
     storage = new StorageService();
-    files = new FileService(createDb(createPool(
-      process.env.DATABASE_URL ??
-        "postgresql://feylore:feylore@localhost:5432/feylore_test",
-    )), storage, new FileReferenceRegistry());
+    files = new FileService(
+      createDb(createPool(testDatabaseUrl())),
+      storage,
+      new FileReferenceRegistry(),
+    );
     epub = new EpubPublicationService(files);
   });
 
@@ -37,10 +42,7 @@ describe("EpubPublicationService", () => {
       rootPath: storageRoot,
     });
     const fileId = generateId();
-    const db = createDb(createPool(
-      process.env.DATABASE_URL ??
-        "postgresql://feylore:feylore@localhost:5432/feylore_test",
-    ));
+    const db = createDb(createPool(testDatabaseUrl()));
     await db.insert(schema.storageLocations).values({
       id: storageId,
       name: "EPUB Test",
@@ -88,8 +90,12 @@ describe("EpubPublicationService", () => {
       "/api/v1/representations/test/publication/resource",
     );
 
-    const metadata = manifest.metadata as { mediaOverlay?: { activeClass?: string } };
-    expect(metadata.mediaOverlay?.activeClass).toBe("-epub-media-overlay-active");
+    const metadata = manifest.metadata as {
+      mediaOverlay?: { activeClass?: string };
+    };
+    expect(metadata.mediaOverlay?.activeClass).toBe(
+      "-epub-media-overlay-active",
+    );
     const first = manifest.readingOrder[0] as { alternates?: unknown[] };
     expect(first.alternates?.length).toBeGreaterThan(0);
   });
@@ -97,9 +103,8 @@ describe("EpubPublicationService", () => {
 
 describe("Media overlay SMIL parsing", () => {
   it("parses segments from SMIL", async () => {
-    const { parseSmilDocument } = await import(
-      "../src/web/reader/adapter/mediaOverlay.js"
-    );
+    const { parseSmilDocument } =
+      await import("../src/web/reader/adapter/mediaOverlay.js");
     const xml = `<?xml version="1.0"?>
 <smil xmlns="http://www.w3.org/ns/SMIL"><body><seq>
 <par><text src="chapter.xhtml#p1"/><audio src="audio.mp3" clipBegin="0s" clipEnd="1.5s"/></par>

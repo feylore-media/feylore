@@ -523,11 +523,14 @@ export class MetadataService {
     const row = await this.getProviderRow(key);
     const stored = this.decryptProviderConfig(row?.configEncrypted) ?? {};
     const config = configOverride ? { ...stored, ...configOverride } : stored;
+    await this.registry.infrastructure?.retryAuthentication(provider, config);
     const result = this.registry.infrastructure
       ? await this.registry.infrastructure.executeRequests(
           provider,
           { priority: "interactive" },
           () => provider.testConnection!(config),
+          undefined,
+          config,
         )
       : await provider.testConnection(config);
     this.setConnectionStatus(

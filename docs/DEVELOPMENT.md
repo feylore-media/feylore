@@ -94,7 +94,9 @@ pnpm test
 pnpm test:watch
 ```
 
-The unit suite runs without PostgreSQL. The integration suite requires an explicit isolated PostgreSQL database whose name contains `test` and fails before running tests if it is unavailable. It covers PostgreSQL, pg-boss, workers, ingestion, storage, recovery, and upgrade paths. An integration run fails if a selected test is skipped. Use a fresh test database and isolated media roots for full validation.
+The unit suite runs without PostgreSQL. Integration requires an explicit `TEST_DATABASE_URL` whose database name contains the underscore-delimited word `test`; it never falls back to `DATABASE_URL`. The connection must belong to a disposable PostgreSQL instance and have database creation privileges. Global setup migrates a fresh run-owned template once, then each test file receives its own database clone and all child-worker URL aliases point to that clone. Global teardown closes fixture connections and removes only generated databases bearing that run's random prefix. The supplied database is an administration connection, not a shared fixture dataset. Configured development media roots are replaced with temporary test roots. Failed setup or unavailable PostgreSQL fails the run rather than silently skipping tests.
+
+The normal integration selection covers root test files, including PostgreSQL, pg-boss, workers, ingestion, storage, recovery and upgrade paths. Selected skips fail the normal script. Explicit acceptance suites under `tests/acceptance` retain their documented opt-in capability/environment gates and are separate from normal integration selection. Linux backup acceptance needs the PostgreSQL tools packaged by the supported deployment; native Windows intentionally reports `postgres_backup_requires_linux`. Run the normal full integration selection under Linux for backup acceptance.
 
 ## Quality gates
 

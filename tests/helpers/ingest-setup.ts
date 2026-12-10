@@ -1,3 +1,4 @@
+import { testDatabaseUrl } from "./test-database.js";
 import { vi } from "vitest";
 import { eq } from "drizzle-orm";
 import fs from "node:fs/promises";
@@ -12,21 +13,7 @@ import { generateId } from "../../src/server/security/crypto.js";
 import { ROLE_NAMES } from "../../src/shared/permissions.js";
 import { ensureTestUser } from "./test-user.js";
 
-export const INGEST_TEST_DATABASE_URL =
-  process.env.DATABASE_URL ??
-  "postgresql://feylore:feylore@localhost:5432/feylore_test";
-
-export const ingestDbAvailable = await (async () => {
-  try {
-    const pool = createPool(INGEST_TEST_DATABASE_URL);
-    const db = createDb(pool);
-    await migrate(db, { migrationsFolder: "./drizzle" });
-    await pool.end();
-    return true;
-  } catch {
-    return false;
-  }
-})();
+export const INGEST_TEST_DATABASE_URL = testDatabaseUrl();
 
 export type IngestTestContext = {
   app: Awaited<ReturnType<typeof buildApp>>["app"];
@@ -65,7 +52,9 @@ async function createIngestTestContextInner(
   process.env.SESSION_SECRET = "test-session-secret-min-16-chars";
 
   const libraryRoot = await fs.mkdtemp(path.join(os.tmpdir(), "feylore-lib-"));
-  const ingestRoot = await fs.mkdtemp(path.join(os.tmpdir(), "feylore-ingest-"));
+  const ingestRoot = await fs.mkdtemp(
+    path.join(os.tmpdir(), "feylore-ingest-"),
+  );
 
   const pool = createPool(INGEST_TEST_DATABASE_URL);
   const db = createDb(pool);
@@ -95,7 +84,10 @@ async function createIngestTestContextInner(
     name: "Books",
     contentType: "book",
     storageLocationId: libraryStorageId,
-    organizationPolicy: { mode: "managed", template: "{author}/{series}/{title}" },
+    organizationPolicy: {
+      mode: "managed",
+      template: "{author}/{series}/{title}",
+    },
   });
 
   const ingestRootId = generateId();
@@ -108,14 +100,15 @@ async function createIngestTestContextInner(
 
   const built = await buildApp();
   const { app, ctx } = built;
-  vi.spyOn(ctx.metadata, "getEnabledProviderKeysForModule").mockResolvedValue([]);
+  vi.spyOn(ctx.metadata, "getEnabledProviderKeysForModule").mockResolvedValue(
+    [],
+  );
   await ctx.files.loadStorageLocations();
   await ctx.jobs.start();
 
   const pipeline = ctx.ingest.getPipeline();
-  const { registerJobHandlers } = await import(
-    "../../src/server/modules/jobs/service.js"
-  );
+  const { registerJobHandlers } =
+    await import("../../src/server/modules/jobs/service.js");
   await registerJobHandlers(
     ctx.jobs,
     ctx.files,
@@ -149,7 +142,10 @@ async function createIngestTestContextInner(
     displayName: "Ingest User",
     roleId: adminRole?.id,
   });
-  await db.update(schema.ingestRoots).set({ownerUserId:userId}).where(eq(schema.ingestRoots.id,ingestRootId));
+  await db
+    .update(schema.ingestRoots)
+    .set({ ownerUserId: userId })
+    .where(eq(schema.ingestRoots.id, ingestRootId));
 
   const login = await app.inject({
     method: "POST",
@@ -165,8 +161,8 @@ async function createIngestTestContextInner(
   }
   const setCookie = login.headers["set-cookie"];
   const cookie = Array.isArray(setCookie)
-    ? setCookie[0]?.split(";")[0] ?? ""
-    : setCookie?.split(";")[0] ?? "";
+    ? (setCookie[0]?.split(";")[0] ?? "")
+    : (setCookie?.split(";")[0] ?? "");
 
   return {
     app,

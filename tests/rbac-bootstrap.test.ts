@@ -1,3 +1,4 @@
+import { testDatabaseUrl } from "./helpers/test-database.js";
 import { describe, it, expect, beforeAll, afterAll } from "vitest";
 import { hash } from "@node-rs/argon2";
 import { eq } from "drizzle-orm";
@@ -7,41 +8,35 @@ import * as schema from "../src/server/db/schema.js";
 import { generateId } from "../src/server/security/crypto.js";
 import { bootstrapRbac } from "../src/server/db/bootstrap.js";
 import { ROLE_NAMES } from "../src/shared/permissions.js";
+import { ensureTestUser } from "./helpers/test-user.js";
 
-const DATABASE_URL =
-  process.env.DATABASE_URL ??
-  "postgresql://feylore:feylore@localhost:5432/feylore_test";
-
-const dbAvailable = await (async () => {
-  try {
-    const pool = createPool(DATABASE_URL);
-    const db = createDb(pool);
-    await migrate(db, { migrationsFolder: "./drizzle" });
-    await pool.end();
-    return true;
-  } catch {
-    return false;
-  }
-})();
+const DATABASE_URL = testDatabaseUrl();
 
 describe("RBAC bootstrap repair", () => {
   let pool: ReturnType<typeof createPool>;
 
   beforeAll(async () => {
-    if (!dbAvailable) return;
     process.env.DATABASE_URL = DATABASE_URL;
     pool = createPool(DATABASE_URL);
     const db = createDb(pool);
     await migrate(db, { migrationsFolder: "./drizzle" });
     await bootstrapRbac(db);
+    const admin = await db.query.roles.findFirst({
+      where: eq(schema.roles.name, ROLE_NAMES.ADMIN),
+    });
+    if (!admin) throw new Error("Bootstrap must create the administrator role");
+    // Test repair on an initialized instance; the first user of an empty
+    // installation is deliberately promoted to administrator instead.
+    await ensureTestUser(db, `bootstrap-existing-${generateId()}@test.local`, {
+      roleId: admin.id,
+    });
   });
 
   afterAll(async () => {
-    if (!dbAvailable) return;
     await pool?.end();
   });
 
-  it.skipIf(!dbAvailable)("assigns a role to users with no role assignments", async () => {
+  it("assigns a role to users with no role assignments", async () => {
     const db = createDb(pool);
     const userId = generateId();
     const email = `bootstrap-${generateId()}@test.local`;
@@ -69,7 +64,7 @@ describe("RBAC bootstrap repair", () => {
     await db.delete(schema.users).where(eq(schema.users.id, userId));
   });
 
-  it.skipIf(!dbAvailable)("promotes oldest user when installation has no admin", async () => {
+  it("promotes oldest user when installation has no admin", async () => {
     const db = createDb(pool);
     const adminRole = await db.query.roles.findFirst({
       where: eq(schema.roles.name, ROLE_NAMES.ADMIN),

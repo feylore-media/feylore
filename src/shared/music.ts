@@ -5,10 +5,8 @@ import type { PlaybackLocator } from "./playback.js";
 export const MUSIC_IMPORT_FILE_LIMIT = 50;
 
 export const musicImportSchema = z.object({
-  fileIds: z
-    .array(z.string().uuid())
-    .min(1)
-    .max(MUSIC_IMPORT_FILE_LIMIT),
+  targetLibraryId: z.uuid().optional(),
+  fileIds: z.array(z.string().uuid()).min(1).max(MUSIC_IMPORT_FILE_LIMIT),
 });
 
 export const ALBUM_SORT_FIELDS = [

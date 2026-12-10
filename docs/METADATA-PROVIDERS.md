@@ -307,9 +307,7 @@ before any migration and failed with missing tables; the standalone final run
 explicitly migrated its database. No tests or assertions were skipped to pass.
 
 Operational setup, backend endpoints and remaining scope are recorded in
-[METADATA-ENRICHMENT.md](METADATA-ENRICHMENT.md). ING-13.12's special end-of-import
-retry trigger and ING-13.16's activation-triggered local-only drain remain open;
-ordinary bounded cycles/retry and dataset rechecks work. Approval workflows,
+[METADATA-ENRICHMENT.md](METADATA-ENRICHMENT.md). Shared maintenance now implements ING-13.12 end-of-import eligibility and ING-13.16 activation-triggered local-only draining; ordinary bounded cycles, provider backoff and randomized cadence remain authoritative. Approval workflows,
 administration presentation, artist-level queue coalescing, broader canonical
 edition writers, performance/load acceptance and Linux Docker/ARM64 validation
 remain separate requirements. Full repository validation and live upstream
@@ -317,4 +315,9 @@ interoperability were not run in this wave.
 
 ## Administration Wave B — 2026-12-07
 
-[Functional administration evidence](ADMINISTRATION.md#wave-b-functional-implementation) supersedes earlier statements that strategy/weight presentation, cache diagnostics and all metadata administration are outstanding. Implemented provider descriptors expose versions, upstream identity, fields, modules, methods, dataset/artwork/rating declarations and availability without config values. Tests/comparisons share existing admission. Authentication/429/5xx/transport failures record only a safe classification and timestamp; authentication failures now participate in ordinary shared backoff/breaker handling. Indefinite administrative suspension is not implemented. Preview diagnostics recursively redact credential keys, known secret values and URL credentials/query parameters. Descriptor-only providers cannot return a successful placeholder connection test.
+[Functional administration evidence](ADMINISTRATION.md#wave-b-functional-implementation) supersedes earlier statements that strategy/weight presentation, cache diagnostics and all metadata administration are outstanding. Implemented provider descriptors expose versions, upstream identity, fields, modules, methods, dataset/artwork/rating declarations and availability without config values. Tests/comparisons share existing admission. Authentication/429/5xx/transport failures record only a safe classification and timestamp; authentication failures now participate in ordinary shared backoff/breaker handling. Credential-scoped administrative suspension is now persisted; see the recovery contract below. Preview diagnostics recursively redact credential keys, known secret values and URL credentials/query parameters. Descriptor-only providers cannot return a successful placeholder connection test.
+
+
+## Authentication recovery contract — 2026-12-09
+
+A 401/403 records a keyed configuration fingerprint in the existing private failure diagnostic and pauses further remote HTTP for that configuration across infrastructure restarts. No credential or fingerprint is returned by public status; it exposes only safe reason/time and requiresConfiguration. Cached and local candidates stay available. Changed configuration or an authorized existing connection test releases the corresponding pause; neither resets daily/window budgets, Retry-After, circuit cooldown or ordinary backoff. Automatic refresh/retry does not release suspension. A paused authentication result is nonretryable without administrative intervention. Provider status gives an English localized recovery message using existing controls.

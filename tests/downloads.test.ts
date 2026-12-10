@@ -1,4 +1,13 @@
-import { describe, it, expect, beforeAll, afterAll, vi, beforeEach } from "vitest";
+import { testDatabaseUrl } from "./helpers/test-database.js";
+import {
+  describe,
+  it,
+  expect,
+  beforeAll,
+  afterAll,
+  vi,
+  beforeEach,
+} from "vitest";
 import { hash } from "@node-rs/argon2";
 import { eq } from "drizzle-orm";
 import fs from "node:fs/promises";
@@ -13,21 +22,7 @@ import { generateId } from "../src/server/security/crypto.js";
 import { ROLE_NAMES } from "../src/shared/permissions.js";
 import { collectManifestUrls } from "../src/server/modules/downloads/prepare.js";
 
-const DATABASE_URL =
-  process.env.DATABASE_URL ??
-  "postgresql://feylore:feylore@localhost:5432/feylore_test";
-
-const dbAvailable = await (async () => {
-  try {
-    const pool = createPool(DATABASE_URL);
-    const db = createDb(pool);
-    await migrate(db, { migrationsFolder: "./drizzle" });
-    await pool.end();
-    return true;
-  } catch {
-    return false;
-  }
-})();
+const DATABASE_URL = testDatabaseUrl();
 
 describe("collectManifestUrls", () => {
   it("collects and deduplicates hrefs from manifest sections", () => {
@@ -71,7 +66,9 @@ describe("Downloads API", () => {
     process.env.DATABASE_URL = DATABASE_URL;
     process.env.NODE_ENV = "test";
     process.env.SESSION_SECRET = "test-session-secret-min-16-chars";
-    storageRoot = await fs.mkdtemp(path.join(os.tmpdir(), "feylore-downloads-"));
+    storageRoot = await fs.mkdtemp(
+      path.join(os.tmpdir(), "feylore-downloads-"),
+    );
     process.env.STORAGE_ROOT = storageRoot;
 
     pool = createPool(DATABASE_URL);
@@ -89,13 +86,15 @@ describe("Downloads API", () => {
     await createDb(pool)
       .delete(schema.users)
       .where(eq(schema.users.email, "downloads@test.local"));
-    await createDb(pool).insert(schema.users).values({
-      id: userId,
-      email: "downloads@test.local",
-      username: "downloads",
-      displayName: "Downloads User",
-      passwordHash: await hash("password123"),
-    });
+    await createDb(pool)
+      .insert(schema.users)
+      .values({
+        id: userId,
+        email: "downloads@test.local",
+        username: "downloads",
+        displayName: "Downloads User",
+        passwordHash: await hash("password123"),
+      });
     await createDb(pool).insert(schema.userPreferences).values({ userId });
 
     const memberRole = await createDb(pool).query.roles.findFirst({
@@ -126,7 +125,10 @@ describe("Downloads API", () => {
       kind: "managed",
       rootPath: storageRoot,
     });
-    await fs.writeFile(path.join(storageRoot, "book.txt"), "offline book content");
+    await fs.writeFile(
+      path.join(storageRoot, "book.txt"),
+      "offline book content",
+    );
 
     fileId = generateId();
     await createDb(pool).insert(schema.files).values({
@@ -147,37 +149,34 @@ describe("Downloads API", () => {
     }
   });
 
-  it.skipIf(!dbAvailable)(
-    "POST /downloads enqueues download.prepare job",
-    async () => {
-      const res = await app.inject({
-        method: "POST",
-        url: "/api/v1/downloads",
-        headers: {
-          cookie,
-          origin: "http://localhost:5173",
-          "content-type": "application/json",
-        },
-        payload: { fileId },
-      });
+  it("POST /downloads enqueues download.prepare job", async () => {
+    const res = await app.inject({
+      method: "POST",
+      url: "/api/v1/downloads",
+      headers: {
+        cookie,
+        origin: "http://localhost:5173",
+        "content-type": "application/json",
+      },
+      payload: { fileId },
+    });
 
-      expect(res.statusCode).toBe(201);
-      const { id: downloadId, jobId } = res.json().data;
-      expect(downloadId).toBeTruthy();
-      expect(jobId).toBeTruthy();
+    expect(res.statusCode).toBe(201);
+    const { id: downloadId, jobId } = res.json().data;
+    expect(downloadId).toBeTruthy();
+    expect(jobId).toBeTruthy();
 
-      const job = await createDb(pool).query.jobRuns.findFirst({
-        where: eq(schema.jobRuns.id, jobId),
-      });
-      expect(job?.type).toBe("download.prepare");
-      expect(job?.payload).toMatchObject({
-        downloadId,
-        fileId,
-      });
-    },
-  );
+    const job = await createDb(pool).query.jobRuns.findFirst({
+      where: eq(schema.jobRuns.id, jobId),
+    });
+    expect(job?.type).toBe("download.prepare");
+    expect(job?.payload).toMatchObject({
+      downloadId,
+      fileId,
+    });
+  });
 
-  it.skipIf(!dbAvailable)("PATCH progress and complete flow", async () => {
+  it("PATCH progress and complete flow", async () => {
     const createRes = await app.inject({
       method: "POST",
       url: "/api/v1/downloads",
@@ -271,7 +270,9 @@ describe("cachedFetch offline behavior", () => {
     getCachedResponse.mockResolvedValue(cachedResponse);
 
     const { cachedFetch } = await import("../src/web/downloads/cachedFetch.js");
-    const res = await cachedFetch("/api/v1/representations/x/publication/manifest");
+    const res = await cachedFetch(
+      "/api/v1/representations/x/publication/manifest",
+    );
 
     expect(res.status).toBe(200);
     expect(await res.text()).toBe("cached manifest");
@@ -284,9 +285,8 @@ describe("cachedFetch offline behavior", () => {
   it("throws OfflineUnavailableError when offline and uncached", async () => {
     getCachedResponse.mockResolvedValue(undefined);
 
-    const { cachedFetch, OfflineUnavailableError } = await import(
-      "../src/web/downloads/cachedFetch.js"
-    );
+    const { cachedFetch, OfflineUnavailableError } =
+      await import("../src/web/downloads/cachedFetch.js");
 
     await expect(
       cachedFetch("/api/v1/representations/x/publication/manifest"),

@@ -1,3 +1,4 @@
+import { testDatabaseUrl } from "./helpers/test-database.js";
 import { describe, it, expect, beforeAll, afterAll } from "vitest";
 import { hash } from "@node-rs/argon2";
 import { eq } from "drizzle-orm";
@@ -12,21 +13,7 @@ import { seed } from "../src/server/db/seed.js";
 import { generateId } from "../src/server/security/crypto.js";
 import { ROLE_NAMES } from "../src/shared/permissions.js";
 
-const DATABASE_URL =
-  process.env.DATABASE_URL ??
-  "postgresql://feylore:feylore@localhost:5432/feylore_test";
-
-const dbAvailable = await (async () => {
-  try {
-    const pool = createPool(DATABASE_URL);
-    const db = createDb(pool);
-    await migrate(db, { migrationsFolder: "./drizzle" });
-    await pool.end();
-    return true;
-  } catch {
-    return false;
-  }
-})();
+const DATABASE_URL = testDatabaseUrl();
 
 describe("Movies API", () => {
   let app: Awaited<ReturnType<typeof buildApp>>["app"];
@@ -53,7 +40,9 @@ describe("Movies API", () => {
     pool = built.pool;
 
     const userId = generateId();
-    await db.delete(schema.users).where(eq(schema.users.email, "movies-api@test.local"));
+    await db
+      .delete(schema.users)
+      .where(eq(schema.users.email, "movies-api@test.local"));
     await db.insert(schema.users).values({
       id: userId,
       email: "movies-api@test.local",
@@ -66,7 +55,9 @@ describe("Movies API", () => {
       where: eq(schema.roles.name, ROLE_NAMES.ADMIN),
     });
     if (adminRole) {
-      await db.insert(schema.userRoles).values({ userId, roleId: adminRole.id });
+      await db
+        .insert(schema.userRoles)
+        .values({ userId, roleId: adminRole.id });
     }
     const login = await app.inject({
       method: "POST",
@@ -84,7 +75,7 @@ describe("Movies API", () => {
     if (pool) await pool.end();
   });
 
-  it.skipIf(!dbAvailable)("creates and lists movies", async () => {
+  it("creates and lists movies", async () => {
     const create = await app.inject({
       method: "POST",
       url: "/api/v1/movies",
@@ -122,7 +113,7 @@ describe("Movies API", () => {
     expect(items.some((m: { id: string }) => m.id === movieId)).toBe(true);
   });
 
-  it.skipIf(!dbAvailable)("updates favorite and rating", async () => {
+  it("updates favorite and rating", async () => {
     const fav = await app.inject({
       method: "PUT",
       url: `/api/v1/movies/${movieSlug}/favorite`,
@@ -148,7 +139,7 @@ describe("Movies API", () => {
     expect(rating.statusCode).toBe(200);
   });
 
-  it.skipIf(!dbAvailable)("creates a collection and adds the movie", async () => {
+  it("creates a collection and adds the movie", async () => {
     const create = await app.inject({
       method: "POST",
       url: "/api/v1/movies/collections",

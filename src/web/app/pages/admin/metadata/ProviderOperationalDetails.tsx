@@ -25,7 +25,11 @@ export type InfrastructureStatus = {
     }[];
     requests: { state: string; priority: string; count: number }[];
     hitRate: null;
-    lastFailure?: { at: string; reason: string } | null;
+    lastFailure?: {
+      at: string;
+      reason: string;
+      requiresConfiguration?: boolean;
+    } | null;
   };
 };
 export function ProviderStatus({ data }: { data: InfrastructureStatus }) {
@@ -41,6 +45,9 @@ export function ProviderStatus({ data }: { data: InfrastructureStatus }) {
         ))}
       </dl>
       <p>{t("waveB.cacheSemantics")}</p>
+      {data.usage.lastFailure?.requiresConfiguration && (
+        <p role="status">{t("authenticationPaused")}</p>
+      )}
       <p>
         {t("waveB.lastFailure")}:{" "}
         {data.usage.lastFailure

@@ -1,3 +1,4 @@
+import { testDatabaseUrl } from "./helpers/test-database.js";
 import { describe, it, expect, beforeAll, afterAll } from "vitest";
 import { hash } from "@node-rs/argon2";
 import { eq, and } from "drizzle-orm";
@@ -24,21 +25,7 @@ import { NotificationSourceRegistry } from "../src/server/modules/notifications/
 import type { NotificationDraft } from "../src/server/modules/notifications/sources.js";
 import { ClubMentionSource } from "../src/server/modules/notifications/sources/club-mention.js";
 
-const DATABASE_URL =
-  process.env.DATABASE_URL ??
-  "postgresql://feylore:feylore@localhost:5432/feylore_test";
-
-const dbAvailable = await (async () => {
-  try {
-    const pool = createPool(DATABASE_URL);
-    const db = createDb(pool);
-    await migrate(db, { migrationsFolder: "./drizzle" });
-    await pool.end();
-    return true;
-  } catch {
-    return false;
-  }
-})();
+const DATABASE_URL = testDatabaseUrl();
 
 describe("Notifications API", () => {
   let app: Awaited<ReturnType<typeof buildApp>>["app"];
@@ -139,7 +126,9 @@ describe("Notifications API", () => {
     ghostId = ghost.userId;
     ghostCookie = ghost.cookie;
 
-    await db.delete(schema.users).where(eq(schema.users.email, "notif-bird@test.local"));
+    await db
+      .delete(schema.users)
+      .where(eq(schema.users.email, "notif-bird@test.local"));
     await db.insert(schema.users).values({
       id: generateId(),
       email: "notif-bird@test.local",
@@ -237,7 +226,7 @@ describe("Notifications API", () => {
     });
   }
 
-  it.skipIf(!dbAvailable)("mention in a topic delivers a notification", async () => {
+  it("mention in a topic delivers a notification", async () => {
     const res = await mentionTopic("Hey @notifmemberb");
     expect(res.statusCode).toBe(201);
     topicId = res.json().data.id;
@@ -258,7 +247,7 @@ describe("Notifications API", () => {
     expect(await unreadCount(memberBCookie)).toBe(1);
   });
 
-  it.skipIf(!dbAvailable)("mention in a post delivers a notification", async () => {
+  it("mention in a post delivers a notification", async () => {
     const res = await app.inject({
       method: "POST",
       url: `/api/v1/clubs/${clubId}/topics/${topicId}/posts`,
@@ -281,7 +270,7 @@ describe("Notifications API", () => {
     expect(list.json().data[0].subjectId).toBe(topicId);
   });
 
-  it.skipIf(!dbAvailable)("dedupe key prevents duplicate deliveries", async () => {
+  it("dedupe key prevents duplicate deliveries", async () => {
     const service = new NotificationService(serviceDb);
     const draft: NotificationDraft = {
       recipient: { kind: "users", userIds: [memberBId] },
@@ -300,7 +289,7 @@ describe("Notifications API", () => {
     expect(result.items.filter((n) => n.id === row!.id).length).toBe(1);
   });
 
-  it.skipIf(!dbAvailable)("aggregation merges unread rows", async () => {
+  it("aggregation merges unread rows", async () => {
     const service = new NotificationService(serviceDb);
     const aggregateKey = `aggregate-test:${generateId()}`;
     await service.deliverDraft({
@@ -324,7 +313,7 @@ describe("Notifications API", () => {
     expect(matching[0].aggregatedCount).toBe(2);
   });
 
-  it.skipIf(!dbAvailable)("mark read/seen and ownership checks", async () => {
+  it("mark read/seen and ownership checks", async () => {
     const before = await unreadCount(memberBCookie);
 
     const list = await app.inject({
@@ -365,7 +354,7 @@ describe("Notifications API", () => {
     expect(missing.statusCode).toBe(404);
   });
 
-  it.skipIf(!dbAvailable)("read-all clears unread count", async () => {
+  it("read-all clears unread count", async () => {
     await app.inject({
       method: "POST",
       url: "/api/v1/notifications/read-all",
@@ -374,7 +363,7 @@ describe("Notifications API", () => {
     expect(await unreadCount(memberBCookie)).toBe(0);
   });
 
-  it.skipIf(!dbAvailable)("member cannot send system announcement", async () => {
+  it("member cannot send system announcement", async () => {
     const res = await app.inject({
       method: "POST",
       url: "/api/v1/admin/notifications",
@@ -388,7 +377,7 @@ describe("Notifications API", () => {
     expect(res.statusCode).toBe(403);
   });
 
-  it.skipIf(!dbAvailable)("admin announcement reaches admins only", async () => {
+  it("admin announcement reaches admins only", async () => {
     const res = await app.inject({
       method: "POST",
       url: "/api/v1/admin/notifications",
@@ -424,11 +413,14 @@ describe("Notifications API", () => {
     expect(
       memberList
         .json()
-        .data.some((n: { type: string }) => n.type === NOTIFICATION_TYPES.SYSTEM_ANNOUNCEMENT),
+        .data.some(
+          (n: { type: string }) =>
+            n.type === NOTIFICATION_TYPES.SYSTEM_ANNOUNCEMENT,
+        ),
     ).toBe(false);
   });
 
-  it.skipIf(!dbAvailable)("disabled type preference suppresses delivery", async () => {
+  it("disabled type preference suppresses delivery", async () => {
     await app.inject({
       method: "PATCH",
       url: "/api/v1/settings/notifications",
@@ -438,7 +430,9 @@ describe("Notifications API", () => {
         "content-type": "application/json",
       },
       payload: {
-        preferences: [{ type: NOTIFICATION_TYPES.CLUB_MENTION, enabled: false }],
+        preferences: [
+          { type: NOTIFICATION_TYPES.CLUB_MENTION, enabled: false },
+        ],
       },
     });
     const before = await unreadCount(memberBCookie);
@@ -461,7 +455,7 @@ describe("Notifications API", () => {
     expect(await unreadCount(memberBCookie)).toBe(before + 1);
   });
 
-  it.skipIf(!dbAvailable)("disabled users are excluded from delivery", async () => {
+  it("disabled users are excluded from delivery", async () => {
     const service = new NotificationService(serviceDb);
     await db
       .update(schema.users)
@@ -477,7 +471,7 @@ describe("Notifications API", () => {
     expect(delivered).toBe(1);
   });
 
-  it.skipIf(!dbAvailable)("mention source excludes former members", async () => {
+  it("mention source excludes former members", async () => {
     const mentionRes = await app.inject({
       method: "POST",
       url: `/api/v1/clubs/${clubId}/topics`,
@@ -521,8 +515,8 @@ describe("Notifications API", () => {
 
     const beforeGhost = (await service.listForUser(ghostId, { limit: 100 }))
       .items.length;
-    const beforeB = (await service.listForUser(memberBId, { limit: 100 }))
-      .items.length;
+    const beforeB = (await service.listForUser(memberBId, { limit: 100 })).items
+      .length;
 
     await events.publish(
       "club.mention.created",
@@ -538,53 +532,50 @@ describe("Notifications API", () => {
 
     const afterGhost = (await service.listForUser(ghostId, { limit: 100 }))
       .items.length;
-    const afterB = (await service.listForUser(memberBId, { limit: 100 }))
-      .items.length;
+    const afterB = (await service.listForUser(memberBId, { limit: 100 })).items
+      .length;
     expect(afterGhost).toBe(beforeGhost);
     expect(afterB).toBe(beforeB + 1);
   });
 
-  it.skipIf(!dbAvailable)(
-    "list exposes the actor avatar url when the actor has one",
-    async () => {
-      const locationId = generateId();
-      const fileId = generateId();
-      await db.insert(schema.storageLocations).values({
-        id: locationId,
-        name: "avatar-test",
-        kind: "managed",
-        rootPath: "/tmp/feylore-avatar-test",
-      });
-      await db.insert(schema.files).values({
-        id: fileId,
-        storageLocationId: locationId,
-        relativePath: `avatars/${fileId}.png`,
-        size: 1,
-        mediaType: "image/png",
-      });
-      await db
-        .update(schema.users)
-        .set({ avatarFileId: fileId })
-        .where(eq(schema.users.id, memberAId));
+  it("list exposes the actor avatar url when the actor has one", async () => {
+    const locationId = generateId();
+    const fileId = generateId();
+    await db.insert(schema.storageLocations).values({
+      id: locationId,
+      name: "avatar-test",
+      kind: "managed",
+      rootPath: "/tmp/feylore-avatar-test",
+    });
+    await db.insert(schema.files).values({
+      id: fileId,
+      storageLocationId: locationId,
+      relativePath: `avatars/${fileId}.png`,
+      size: 1,
+      mediaType: "image/png",
+    });
+    await db
+      .update(schema.users)
+      .set({ avatarFileId: fileId })
+      .where(eq(schema.users.id, memberAId));
 
-      const service = new NotificationService(serviceDb);
-      await service.deliverDraft({
-        recipient: { kind: "users", userIds: [memberBId] },
-        type: NOTIFICATION_TYPES.CLUB_MENTION,
-        title: "Avatar check",
-        actorUserId: memberAId,
-        dedupeKey: `avatar-test:${generateId()}`,
-      });
+    const service = new NotificationService(serviceDb);
+    await service.deliverDraft({
+      recipient: { kind: "users", userIds: [memberBId] },
+      type: NOTIFICATION_TYPES.CLUB_MENTION,
+      title: "Avatar check",
+      actorUserId: memberAId,
+      dedupeKey: `avatar-test:${generateId()}`,
+    });
 
-      const list = await service.listForUser(memberBId, { limit: 100 });
-      const item = list.items.find((n) => n.title === "Avatar check");
-      expect(item).toBeDefined();
-      expect(item!.actorDisplayName).toBe("notifmembera");
-      expect(item!.actorAvatarUrl).toBe(`/api/v1/files/${fileId}/content`);
-    },
-  );
+    const list = await service.listForUser(memberBId, { limit: 100 });
+    const item = list.items.find((n) => n.title === "Avatar check");
+    expect(item).toBeDefined();
+    expect(item!.actorDisplayName).toBe("notifmembera");
+    expect(item!.actorAvatarUrl).toBe(`/api/v1/files/${fileId}/content`);
+  });
 
-  it.skipIf(!dbAvailable)("list paginates with the createdAt cursor", async () => {
+  it("list paginates with the createdAt cursor", async () => {
     const first = await app.inject({
       method: "GET",
       url: "/api/v1/notifications?limit=1",
@@ -620,7 +611,7 @@ describe("Notifications API", () => {
     expect(third.json().data[0].id).not.toBe(secondBody.data[0].id);
   });
 
-  it.skipIf(!dbAvailable)("seen marks seen without clearing unread", async () => {
+  it("seen marks seen without clearing unread", async () => {
     const list = await app.inject({
       method: "GET",
       url: "/api/v1/notifications?limit=5",
@@ -647,7 +638,7 @@ describe("Notifications API", () => {
     expect(await unreadCount(memberBCookie)).toBe(before - 1);
   });
 
-  it.skipIf(!dbAvailable)("settings expose the catalog shape with pause off", async () => {
+  it("settings expose the catalog shape with pause off", async () => {
     const res = await app.inject({
       method: "GET",
       url: "/api/v1/settings/notifications",
@@ -656,9 +647,7 @@ describe("Notifications API", () => {
     expect(res.statusCode).toBe(200);
     const body = res.json().data;
     expect(body.paused).toBe(false);
-    expect(body.preferences).toHaveLength(
-      NOTIFICATION_TYPE_LIST.length,
-    );
+    expect(body.preferences).toHaveLength(NOTIFICATION_TYPE_LIST.length);
     const mention = body.preferences.find(
       (p: { type: string }) => p.type === NOTIFICATION_TYPES.CLUB_MENTION,
     );
@@ -667,7 +656,8 @@ describe("Notifications API", () => {
     expect(mention.enabled).toBe(true);
     expect(mention.emailEnabled).toBe(false);
     const system = body.preferences.find(
-      (p: { type: string }) => p.type === NOTIFICATION_TYPES.SYSTEM_ANNOUNCEMENT,
+      (p: { type: string }) =>
+        p.type === NOTIFICATION_TYPES.SYSTEM_ANNOUNCEMENT,
     );
     expect(system).toBeDefined();
     expect(system.category).toBe("system");
@@ -677,7 +667,7 @@ describe("Notifications API", () => {
     expect(body.emailAvailable).toBe(false);
   });
 
-  it.skipIf(!dbAvailable)("settings patch persists pause and per-type toggles", async () => {
+  it("settings patch persists pause and per-type toggles", async () => {
     const patchPaused = await app.inject({
       method: "PATCH",
       url: "/api/v1/settings/notifications",
@@ -700,7 +690,9 @@ describe("Notifications API", () => {
         "content-type": "application/json",
       },
       payload: {
-        preferences: [{ type: NOTIFICATION_TYPES.CLUB_MENTION, enabled: false }],
+        preferences: [
+          { type: NOTIFICATION_TYPES.CLUB_MENTION, enabled: false },
+        ],
         paused: false,
       },
     });
@@ -712,7 +704,8 @@ describe("Notifications API", () => {
     );
     expect(mention.enabled).toBe(false);
     const system = body.preferences.find(
-      (p: { type: string }) => p.type === NOTIFICATION_TYPES.SYSTEM_ANNOUNCEMENT,
+      (p: { type: string }) =>
+        p.type === NOTIFICATION_TYPES.SYSTEM_ANNOUNCEMENT,
     );
     // Unlisted types keep their previous/catalog value.
     expect(system.enabled).toBe(true);
@@ -733,7 +726,7 @@ describe("Notifications API", () => {
     expect(reEnabled.json().data.paused).toBe(false);
   });
 
-  it.skipIf(!dbAvailable)("settings patch rejects an empty body", async () => {
+  it("settings patch rejects an empty body", async () => {
     const res = await app.inject({
       method: "PATCH",
       url: "/api/v1/settings/notifications",
@@ -747,7 +740,7 @@ describe("Notifications API", () => {
     expect(res.statusCode).toBe(400);
   });
 
-  it.skipIf(!dbAvailable)("settings patch toggles email without touching in-app", async () => {
+  it("settings patch toggles email without touching in-app", async () => {
     const res = await app.inject({
       method: "PATCH",
       url: "/api/v1/settings/notifications",
@@ -763,9 +756,11 @@ describe("Notifications API", () => {
       },
     });
     expect(res.statusCode).toBe(200);
-    const mention = res.json().data.preferences.find(
-      (p: { type: string }) => p.type === NOTIFICATION_TYPES.CLUB_MENTION,
-    );
+    const mention = res
+      .json()
+      .data.preferences.find(
+        (p: { type: string }) => p.type === NOTIFICATION_TYPES.CLUB_MENTION,
+      );
     expect(mention.emailEnabled).toBe(true);
     expect(mention.enabled).toBe(true);
 
@@ -787,7 +782,7 @@ describe("Notifications API", () => {
     expect(restored.json().data.preferences[0].emailEnabled).toBe(false);
   });
 
-  it.skipIf(!dbAvailable)("settings patch rejects a type with no channel field", async () => {
+  it("settings patch rejects a type with no channel field", async () => {
     const res = await app.inject({
       method: "PATCH",
       url: "/api/v1/settings/notifications",
@@ -803,7 +798,7 @@ describe("Notifications API", () => {
     expect(res.statusCode).toBe(400);
   });
 
-  it.skipIf(!dbAvailable)("fresh inserts dispatch to configured channels", async () => {
+  it("fresh inserts dispatch to configured channels", async () => {
     const userId = generateId();
     const email = `notif-channel-${generateId().toLowerCase()}@test.local`;
     await db.insert(schema.users).values({
@@ -892,7 +887,11 @@ describe("Notifications API", () => {
       .where(eq(schema.userPreferences.userId, userId));
     await db
       .insert(schema.userNotificationPreferences)
-      .values({ userId, typeKey: NOTIFICATION_TYPES.CLUB_MENTION, enabled: false })
+      .values({
+        userId,
+        typeKey: NOTIFICATION_TYPES.CLUB_MENTION,
+        enabled: false,
+      })
       .onConflictDoUpdate({
         target: [
           schema.userNotificationPreferences.userId,
@@ -912,9 +911,11 @@ describe("Notifications API", () => {
     await db.delete(schema.users).where(eq(schema.users.email, email));
   });
 
-  it.skipIf(!dbAvailable)("paused users are suppressed on delivery", async () => {
+  it("paused users are suppressed on delivery", async () => {
     const userId = generateId();
-    await db.delete(schema.users).where(eq(schema.users.email, "notif-pause@test.local"));
+    await db
+      .delete(schema.users)
+      .where(eq(schema.users.email, "notif-pause@test.local"));
     await db.insert(schema.users).values({
       id: userId,
       email: "notif-pause@test.local",
@@ -968,6 +969,8 @@ describe("Notifications API", () => {
     });
     expect(resumed).toBe(1);
 
-    await db.delete(schema.users).where(eq(schema.users.email, "notif-pause@test.local"));
+    await db
+      .delete(schema.users)
+      .where(eq(schema.users.email, "notif-pause@test.local"));
   });
 });

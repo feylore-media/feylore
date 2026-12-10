@@ -9,9 +9,9 @@ import { seed } from "../src/server/db/seed.js";
 import { generateId } from "../src/server/security/crypto.js";
 import { createContext } from "../src/server/context.js";
 import { loadConfig } from "../src/server/config.js";
-import { INGEST_TEST_DATABASE_URL, ingestDbAvailable } from "./helpers/ingest-setup.js";
+import { INGEST_TEST_DATABASE_URL } from "./helpers/ingest-setup.js";
 
-describe.skipIf(!ingestDbAvailable)("Ingest default Books library", () => {
+describe("Ingest default Books library", () => {
   let pool: ReturnType<typeof createPool>;
   let ctx: ReturnType<typeof createContext>;
   let ingestStorageId = "";
@@ -24,7 +24,9 @@ describe.skipIf(!ingestDbAvailable)("Ingest default Books library", () => {
     process.env.SESSION_SECRET = "test-session-secret-min-16-chars";
 
     booksRoot = await fs.mkdtemp(path.join(os.tmpdir(), "feylore-books-auto-"));
-    const ingestRoot = await fs.mkdtemp(path.join(os.tmpdir(), "feylore-ingest-auto-"));
+    const ingestRoot = await fs.mkdtemp(
+      path.join(os.tmpdir(), "feylore-ingest-auto-"),
+    );
     process.env.LIBRARY_BOOKS_ROOT = booksRoot;
     process.env.INGEST_ROOT = ingestRoot;
 
@@ -53,9 +55,8 @@ describe.skipIf(!ingestDbAvailable)("Ingest default Books library", () => {
     await ctx.jobs.start();
 
     const pipeline = ctx.ingest.getPipeline();
-    const { registerJobHandlers } = await import(
-      "../src/server/modules/jobs/service.js"
-    );
+    const { registerJobHandlers } =
+      await import("../src/server/modules/jobs/service.js");
     await registerJobHandlers(
       ctx.jobs,
       ctx.files,
@@ -88,13 +89,14 @@ describe.skipIf(!ingestDbAvailable)("Ingest default Books library", () => {
   });
 
   it("requires an explicit owner and destination for filesystem intake", async () => {
-    await expect(ctx.ingest.reconcileFilesystemFile({
-      ingestRootId,
-      storageLocationId: ingestStorageId,
-      relativePath: "auto-lib.epub",
-      originalFilename: "auto-lib.epub",
-      size: 0,
-    })).rejects.toThrow("Explicit intake owner and destination required");
-
+    await expect(
+      ctx.ingest.reconcileFilesystemFile({
+        ingestRootId,
+        storageLocationId: ingestStorageId,
+        relativePath: "auto-lib.epub",
+        originalFilename: "auto-lib.epub",
+        size: 0,
+      }),
+    ).rejects.toThrow("Explicit intake owner and destination required");
   });
 });

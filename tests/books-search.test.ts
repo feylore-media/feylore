@@ -1,3 +1,4 @@
+import { testDatabaseUrl } from "./helpers/test-database.js";
 import { describe, it, expect, beforeAll, afterAll } from "vitest";
 import { hash } from "@node-rs/argon2";
 import { eq } from "drizzle-orm";
@@ -13,21 +14,7 @@ import { generateId } from "../src/server/security/crypto.js";
 import { ROLE_NAMES } from "../src/shared/permissions.js";
 import { createBookRepresentation } from "./helpers/book-representation.js";
 
-const DATABASE_URL =
-  process.env.DATABASE_URL ??
-  "postgresql://feylore:feylore@localhost:5432/feylore_test";
-
-const dbAvailable = await (async () => {
-  try {
-    const pool = createPool(DATABASE_URL);
-    const db = createDb(pool);
-    await migrate(db, { migrationsFolder: "./drizzle" });
-    await pool.end();
-    return true;
-  } catch {
-    return false;
-  }
-})();
+const DATABASE_URL = testDatabaseUrl();
 
 describe("Books search", () => {
   let app: Awaited<ReturnType<typeof buildApp>>["app"];
@@ -71,7 +58,9 @@ describe("Books search", () => {
         where: eq(schema.roles.name, ROLE_NAMES.ADMIN),
       });
       if (adminRole) {
-        await db.insert(schema.userRoles).values({ userId, roleId: adminRole.id });
+        await db
+          .insert(schema.userRoles)
+          .values({ userId, roleId: adminRole.id });
       }
       const login = await app.inject({
         method: "POST",
@@ -144,7 +133,10 @@ describe("Books search", () => {
       payload: { favorite: true },
     });
 
-    const progressRepresentationId = await createBookRepresentation(db, bookAlphaId);
+    const progressRepresentationId = await createBookRepresentation(
+      db,
+      bookAlphaId,
+    );
     const progressResponse = await app.inject({
       method: "PUT",
       url: `/api/v1/books/${bookAlphaSlug}/progress`,
@@ -165,7 +157,7 @@ describe("Books search", () => {
     if (pool) await pool.end();
   });
 
-  it.skipIf(!dbAvailable)("library-scoped search via GET /books?q=", async () => {
+  it("library-scoped search via GET /books?q=", async () => {
     const res = await app.inject({
       method: "GET",
       url: "/api/v1/books?q=Alpha",
@@ -177,7 +169,7 @@ describe("Books search", () => {
     expect(ids).not.toContain(bookBetaId);
   });
 
-  it.skipIf(!dbAvailable)("user B cannot see user A books in search", async () => {
+  it("user B cannot see user A books in search", async () => {
     const res = await app.inject({
       method: "GET",
       url: "/api/v1/books?q=Alpha",
@@ -187,7 +179,7 @@ describe("Books search", () => {
     expect(res.json().data).toHaveLength(0);
   });
 
-  it.skipIf(!dbAvailable)("global search finds indexed book", async () => {
+  it("global search finds indexed book", async () => {
     const res = await app.inject({
       method: "GET",
       url: "/api/v1/search?q=Alpha&types=book",
@@ -199,27 +191,27 @@ describe("Books search", () => {
     ).toBe(true);
   });
 
-  it.skipIf(!dbAvailable)("filters by author and genre", async () => {
+  it("filters by author and genre", async () => {
     const byAuthor = await app.inject({
       method: "GET",
       url: "/api/v1/books?author=Alice",
       headers: { cookie: cookieA },
     });
-    expect(byAuthor.json().data.some((b: { id: string }) => b.id === bookAlphaId)).toBe(
-      true,
-    );
+    expect(
+      byAuthor.json().data.some((b: { id: string }) => b.id === bookAlphaId),
+    ).toBe(true);
 
     const byGenre = await app.inject({
       method: "GET",
       url: "/api/v1/books?genre=Romance",
       headers: { cookie: cookieA },
     });
-    expect(byGenre.json().data.some((b: { id: string }) => b.id === bookBetaId)).toBe(
-      true,
-    );
+    expect(
+      byGenre.json().data.some((b: { id: string }) => b.id === bookBetaId),
+    ).toBe(true);
   });
 
-  it.skipIf(!dbAvailable)("filters by series and favorite", async () => {
+  it("filters by series and favorite", async () => {
     const bySeries = await app.inject({
       method: "GET",
       url: `/api/v1/books?series=${seriesId}`,
@@ -238,18 +230,18 @@ describe("Books search", () => {
     ).toBe(true);
   });
 
-  it.skipIf(!dbAvailable)("continue view returns in-progress books", async () => {
+  it("continue view returns in-progress books", async () => {
     const res = await app.inject({
       method: "GET",
       url: "/api/v1/books?view=continue",
       headers: { cookie: cookieA },
     });
-    expect(res.json().data.some((b: { id: string }) => b.id === bookAlphaId)).toBe(
-      true,
-    );
+    expect(
+      res.json().data.some((b: { id: string }) => b.id === bookAlphaId),
+    ).toBe(true);
   });
 
-  it.skipIf(!dbAvailable)("sort and pagination", async () => {
+  it("sort and pagination", async () => {
     const sorted = await app.inject({
       method: "GET",
       url: "/api/v1/books?sort=title&order=asc&limit=1",
@@ -268,7 +260,7 @@ describe("Books search", () => {
     expect(page2.json().data[0].id).not.toBe(sorted.json().data[0].id);
   });
 
-  it.skipIf(!dbAvailable)("delete removes book from search index", async () => {
+  it("delete removes book from search index", async () => {
     const temp = await app.inject({
       method: "POST",
       url: "/api/v1/books",

@@ -24,6 +24,7 @@ export const bulkBookMetadataFetchSchema = z.object({
 });
 
 export const bookImportSchema = z.object({
+  targetLibraryId: z.uuid().optional(),
   fileIds: z.array(z.string().uuid()).min(1).max(BOOK_IMPORT_FILE_LIMIT),
 });
 

@@ -94,7 +94,13 @@ export class IngestWatcher {
         where: eq(schema.storageLocations.id, root.storageLocationId),
       });
       if (!loc) continue;
-      const base = await fs.realpath(loc.rootPath);
+      const base = await fs
+        .realpath(loc.rootPath)
+        .catch((error: NodeJS.ErrnoException) => {
+          if (["ENOENT", "ENOTDIR"].includes(error.code ?? ""))
+            return path.resolve(loc.rootPath);
+          throw error;
+        });
       if (isPathContainedInRoot(base, full)) candidates.push({ root, base });
     }
     candidates.sort(

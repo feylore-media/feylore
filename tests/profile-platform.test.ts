@@ -1,3 +1,4 @@
+import { testDatabaseUrl } from "./helpers/test-database.js";
 import { describe, it, expect, beforeAll, afterAll } from "vitest";
 import { hash } from "@node-rs/argon2";
 import { eq } from "drizzle-orm";
@@ -28,27 +29,19 @@ import {
   type ProfileCosmetics,
 } from "../src/shared/profile-cosmetics.js";
 
-const DATABASE_URL =
-  process.env.DATABASE_URL ??
-  "postgresql://feylore:feylore@localhost:5432/feylore_test";
-
-const dbAvailable = await (async () => {
-  try {
-    const pool = createPool(DATABASE_URL);
-    const db = createDb(pool);
-    await migrate(db, { migrationsFolder: "./drizzle" });
-    await pool.end();
-    return true;
-  } catch {
-    return false;
-  }
-})();
+const DATABASE_URL = testDatabaseUrl();
 
 describe("profile platform", () => {
   it("recognizes known link providers and keeps unknown links valid", () => {
-    expect(recognizeProfileLinkProvider("https://hardcover.app/books/1").key).toBe("hardcover");
-    expect(recognizeProfileLinkProvider("https://bsky.app/profile/x").key).toBe("bluesky");
-    expect(recognizeProfileLinkProvider("https://example.com/me").key).toBe("generic");
+    expect(
+      recognizeProfileLinkProvider("https://hardcover.app/books/1").key,
+    ).toBe("hardcover");
+    expect(recognizeProfileLinkProvider("https://bsky.app/profile/x").key).toBe(
+      "bluesky",
+    );
+    expect(recognizeProfileLinkProvider("https://example.com/me").key).toBe(
+      "generic",
+    );
   });
 
   it("sanitizes profile CSS to the documented API", () => {
@@ -67,11 +60,19 @@ describe("profile platform", () => {
   });
 
   it("collapses redundant display identity and keeps legacy shelf aliases compatible", () => {
-    expect(formatProfileDisplayIdentity("moonlitlibrary", "moonlitlibrary", "she/her")).toEqual({
+    expect(
+      formatProfileDisplayIdentity(
+        "moonlitlibrary",
+        "moonlitlibrary",
+        "she/her",
+      ),
+    ).toEqual({
       primary: "@moonlitlibrary",
       secondary: "she/her",
     });
-    expect(formatProfileDisplayIdentity("Allie", "moonlitlibrary", "she/her")).toEqual({
+    expect(
+      formatProfileDisplayIdentity("Allie", "moonlitlibrary", "she/her"),
+    ).toEqual({
       primary: "Allie",
       secondary: "she/her",
       username: "@moonlitlibrary",
@@ -105,7 +106,9 @@ describe("profile platform", () => {
 
   it("normalizes cosmetics defensively without ever trusting stored values", () => {
     expect(normalizeProfileCosmetics(null)).toEqual(DEFAULT_PROFILE_COSMETICS);
-    expect(normalizeProfileCosmetics("junk")).toEqual(DEFAULT_PROFILE_COSMETICS);
+    expect(normalizeProfileCosmetics("junk")).toEqual(
+      DEFAULT_PROFILE_COSMETICS,
+    );
     expect(
       normalizeProfileCosmetics({
         usernameStyle: "shimmer",
@@ -120,8 +123,16 @@ describe("profile platform", () => {
     });
     // Accent is meaningless for styles that do not render one.
     expect(
-      normalizeProfileCosmetics({ usernameStyle: "bold", usernameAccentColor: "rose", usernameColor: "#abc" }),
-    ).toEqual({ usernameStyle: "bold", usernameColor: "#aabbcc", usernameAccentColor: null });
+      normalizeProfileCosmetics({
+        usernameStyle: "bold",
+        usernameAccentColor: "rose",
+        usernameColor: "#abc",
+      }),
+    ).toEqual({
+      usernameStyle: "bold",
+      usernameColor: "#aabbcc",
+      usernameAccentColor: null,
+    });
   });
 });
 
@@ -148,8 +159,12 @@ describe("profile platform API", () => {
 
     userAId = generateId();
     userBId = generateId();
-    await db.delete(schema.users).where(eq(schema.users.email, "plat-a@test.local"));
-    await db.delete(schema.users).where(eq(schema.users.email, "plat-b@test.local"));
+    await db
+      .delete(schema.users)
+      .where(eq(schema.users.email, "plat-a@test.local"));
+    await db
+      .delete(schema.users)
+      .where(eq(schema.users.email, "plat-b@test.local"));
 
     await db.insert(schema.users).values({
       id: userAId,
@@ -174,8 +189,14 @@ describe("profile platform API", () => {
       where: eq(schema.roles.name, "member"),
     });
     if (memberRole) {
-      await db.insert(schema.userRoles).values({ userId: userAId, roleId: memberRole.id }).onConflictDoNothing();
-      await db.insert(schema.userRoles).values({ userId: userBId, roleId: memberRole.id }).onConflictDoNothing();
+      await db
+        .insert(schema.userRoles)
+        .values({ userId: userAId, roleId: memberRole.id })
+        .onConflictDoNothing();
+      await db
+        .insert(schema.userRoles)
+        .values({ userId: userBId, roleId: memberRole.id })
+        .onConflictDoNothing();
     }
     await setupPool.end();
 
@@ -186,7 +207,10 @@ describe("profile platform API", () => {
     const loginA = await app.inject({
       method: "POST",
       url: "/api/v1/auth/login",
-      headers: { origin: "http://localhost:5173", "content-type": "application/json" },
+      headers: {
+        origin: "http://localhost:5173",
+        "content-type": "application/json",
+      },
       payload: { email: "plat-a@test.local", password: "password123" },
     });
     cookieA = loginA.headers["set-cookie"]?.toString() ?? "";
@@ -194,7 +218,10 @@ describe("profile platform API", () => {
     const loginB = await app.inject({
       method: "POST",
       url: "/api/v1/auth/login",
-      headers: { origin: "http://localhost:5173", "content-type": "application/json" },
+      headers: {
+        origin: "http://localhost:5173",
+        "content-type": "application/json",
+      },
       payload: { email: "plat-b@test.local", password: "password123" },
     });
     cookieB = loginB.headers["set-cookie"]?.toString() ?? "";
@@ -210,7 +237,7 @@ describe("profile platform API", () => {
     "content-type": "application/json",
   });
 
-  it.skipIf(!dbAvailable)("creates, reorders, and validates profile links", async () => {
+  it("creates, reorders, and validates profile links", async () => {
     const bad = await app.inject({
       method: "POST",
       url: "/api/v1/profiles/me/links",
@@ -255,8 +282,11 @@ describe("profile platform API", () => {
     expect(reorder.json().data[0].id).toBe(ids[1]);
   });
 
-  it.skipIf(!dbAvailable)("follow is idempotent and self-follow is rejected", async () => {
-    const noBodyHeaders = (cookie: string) => ({ cookie, origin: "http://localhost:5173" });
+  it("follow is idempotent and self-follow is rejected", async () => {
+    const noBodyHeaders = (cookie: string) => ({
+      cookie,
+      origin: "http://localhost:5173",
+    });
     const self = await app.inject({
       method: "POST",
       url: "/api/v1/profiles/plat_alice/follow",
@@ -297,7 +327,7 @@ describe("profile platform API", () => {
     });
   });
 
-  it.skipIf(!dbAvailable)("persists name cosmetics and keeps them when other fields update", async () => {
+  it("persists name cosmetics and keeps them when other fields update", async () => {
     const saved = await app.inject({
       method: "PATCH",
       url: "/api/v1/profiles/me",
@@ -317,7 +347,8 @@ describe("profile platform API", () => {
       url: "/api/v1/profiles/me/extended",
       headers: { cookie: cookieA },
     });
-    const cosmetics = extended.json().data.profile.cosmetics as ProfileCosmetics;
+    const cosmetics = extended.json().data.profile
+      .cosmetics as ProfileCosmetics;
     expect(cosmetics.usernameStyle).toBe("shimmer");
     expect(cosmetics.usernameColor).toBe("#777777");
     expect(cosmetics.usernameAccentColor).toBe("rose");
@@ -344,16 +375,23 @@ describe("profile platform API", () => {
       headers: { cookie: cookieB },
     });
     expect(full.statusCode).toBe(200);
-    expect((full.json().data.appearance as { cosmetics: ProfileCosmetics }).cosmetics.usernameStyle).toBe("shimmer");
+    expect(
+      (full.json().data.appearance as { cosmetics: ProfileCosmetics }).cosmetics
+        .usernameStyle,
+    ).toBe("shimmer");
   });
 
-  it.skipIf(!dbAvailable)("rejects low-contrast custom name colors without altering stored cosmetics", async () => {
+  it("rejects low-contrast custom name colors without altering stored cosmetics", async () => {
     const bad = await app.inject({
       method: "PATCH",
       url: "/api/v1/profiles/me",
       headers: jsonHeaders(cookieA),
       payload: {
-        cosmetics: { usernameStyle: "bold", usernameColor: "#ffffff", usernameAccentColor: null },
+        cosmetics: {
+          usernameStyle: "bold",
+          usernameColor: "#ffffff",
+          usernameAccentColor: null,
+        },
       },
     });
     expect([400, 422].includes(bad.statusCode)).toBe(true);
@@ -371,17 +409,23 @@ describe("profile platform API", () => {
       url: "/api/v1/profiles/me/extended",
       headers: { cookie: cookieA },
     });
-    expect(extended.json().data.profile.cosmetics.usernameColor).toBe("#777777");
+    expect(extended.json().data.profile.cosmetics.usernameColor).toBe(
+      "#777777",
+    );
     expect(extended.json().data.profile.pronouns).toBe("they/them");
   });
 
-  it.skipIf(!dbAvailable)("limits obsessions to three ordered entries", async () => {
+  it("limits obsessions to three ordered entries", async () => {
     for (let i = 0; i < 3; i++) {
       const res = await app.inject({
         method: "POST",
         url: "/api/v1/profiles/me/obsessions",
         headers: jsonHeaders(cookieA),
-        payload: { targetType: "work", targetId: `book:fake${i}`, note: `note ${i}` },
+        payload: {
+          targetType: "work",
+          targetId: `book:fake${i}`,
+          note: `note ${i}`,
+        },
       });
       expect(res.statusCode).toBe(201);
     }
@@ -404,12 +448,17 @@ describe("profile platform API", () => {
     expect(full.json().data.obsessions.length).toBe(3);
   });
 
-  it.skipIf(!dbAvailable)("artifact visibility is shown/hidden, not a privacy matrix", async () => {
+  it("artifact visibility is shown/hidden, not a privacy matrix", async () => {
     const created = await app.inject({
       method: "POST",
       url: "/api/v1/profiles/me/artifacts",
       headers: jsonHeaders(cookieB),
-      payload: { artifactType: "favorite-quote", size: "small", config: { quote: "Hi", source: "Me" }, isVisible: true },
+      payload: {
+        artifactType: "favorite-quote",
+        size: "small",
+        config: { quote: "Hi", source: "Me" },
+        isVisible: true,
+      },
     });
     expect(created.statusCode).toBe(201);
     const artifactId = created.json().data.id as string;
@@ -427,11 +476,13 @@ describe("profile platform API", () => {
       headers: { cookie: cookieA },
     });
     expect(full.statusCode).toBe(200);
-    const ids = (full.json().data.artifacts as Array<{ id: string }>).map((a) => a.id);
+    const ids = (full.json().data.artifacts as Array<{ id: string }>).map(
+      (a) => a.id,
+    );
     expect(ids.includes(artifactId)).toBe(false);
   });
 
-  it.skipIf(!dbAvailable)("guestbook post/edit/delete permissions hold", async () => {
+  it("guestbook post/edit/delete permissions hold", async () => {
     const posted = await app.inject({
       method: "POST",
       url: "/api/v1/profiles/plat_bob/guestbook",
@@ -459,7 +510,7 @@ describe("profile platform API", () => {
     expect(deleted.statusCode).toBe(204);
   });
 
-  it.skipIf(!dbAvailable)("private profiles stay hidden at the data boundary", async () => {
+  it("private profiles stay hidden at the data boundary", async () => {
     await app.inject({
       method: "PATCH",
       url: "/api/v1/settings/privacy",
@@ -481,7 +532,7 @@ describe("profile platform API", () => {
     });
   });
 
-  it.skipIf(!dbAvailable)("private shelves do not leak through shelf-preview", async () => {
+  it("private shelves do not leak through shelf-preview", async () => {
     const pool2 = createPool(DATABASE_URL);
     const db = createDb(pool2);
     const shelfId = generateId();
@@ -502,7 +553,12 @@ describe("profile platform API", () => {
       method: "POST",
       url: "/api/v1/profiles/me/artifacts",
       headers: jsonHeaders(cookieB),
-      payload: { artifactType: "shelf-preview", size: "medium", config: { shelfId }, isVisible: true },
+      payload: {
+        artifactType: "shelf-preview",
+        size: "medium",
+        config: { shelfId },
+        isVisible: true,
+      },
     });
     expect(artifact.statusCode).toBe(201);
 
@@ -511,8 +567,15 @@ describe("profile platform API", () => {
       url: "/api/v1/profiles/plat_bob/full",
       headers: { cookie: cookieA },
     });
-    const preview = (full.json().data.artifacts as Array<{ artifactType: string; data: { restricted?: boolean; items?: unknown[] } }>).find(
-      (a) => a.artifactType === "shelf-preview" && (a.data as { shelf?: { id?: string } })?.shelf?.id === shelfId,
+    const preview = (
+      full.json().data.artifacts as Array<{
+        artifactType: string;
+        data: { restricted?: boolean; items?: unknown[] };
+      }>
+    ).find(
+      (a) =>
+        a.artifactType === "shelf-preview" &&
+        (a.data as { shelf?: { id?: string } })?.shelf?.id === shelfId,
     );
     expect(preview?.data.restricted).toBe(true);
     expect(preview?.data.items ?? []).toEqual([]);

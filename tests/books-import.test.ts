@@ -1,3 +1,5 @@
+import { configureIndexedImport } from "./helpers/indexed-import.js";
+import { testDatabaseUrl } from "./helpers/test-database.js";
 import { describe, it, expect, beforeAll, afterAll } from "vitest";
 import { hash } from "@node-rs/argon2";
 import { eq } from "drizzle-orm";
@@ -15,21 +17,7 @@ import { runLibraryAssociate } from "../src/server/modules/jobs/service.js";
 import { buildMinimalEpub } from "./fixtures/epub/build-minimal-epub.js";
 import { BOOK_IMPORT_FILE_LIMIT } from "../src/shared/books.js";
 
-const DATABASE_URL =
-  process.env.DATABASE_URL ??
-  "postgresql://feylore:feylore@localhost:5432/feylore_test";
-
-const dbAvailable = await (async () => {
-  try {
-    const pool = createPool(DATABASE_URL);
-    const db = createDb(pool);
-    await migrate(db, { migrationsFolder: "./drizzle" });
-    await pool.end();
-    return true;
-  } catch {
-    return false;
-  }
-})();
+const DATABASE_URL = testDatabaseUrl();
 
 describe("Books import", () => {
   let app: Awaited<ReturnType<typeof buildApp>>["app"];
@@ -41,6 +29,8 @@ describe("Books import", () => {
   let storageId = "";
   let epubFileId = "";
   let txtFileId = "";
+  let intake: Awaited<ReturnType<typeof configureIndexedImport>>;
+  let setupPool: ReturnType<typeof createPool>;
 
   beforeAll(async () => {
     process.env.DATABASE_URL = DATABASE_URL;
@@ -50,6 +40,7 @@ describe("Books import", () => {
     process.env.STORAGE_ROOT = storageRoot;
 
     pool = createPool(DATABASE_URL);
+    setupPool = pool;
     const db = createDb(pool);
     await migrate(db, { migrationsFolder: "./drizzle" });
     await seed(db);
@@ -70,7 +61,9 @@ describe("Books import", () => {
     await ctx.jobs.start();
 
     userId = generateId();
-    await db.delete(schema.users).where(eq(schema.users.email, "import@test.local"));
+    await db
+      .delete(schema.users)
+      .where(eq(schema.users.email, "import@test.local"));
     await db.insert(schema.users).values({
       id: userId,
       email: "import@test.local",
@@ -83,9 +76,12 @@ describe("Books import", () => {
       where: eq(schema.roles.name, ROLE_NAMES.ADMIN),
     });
     if (adminRole) {
-      await db.insert(schema.userRoles).values({ userId, roleId: adminRole.id });
+      await db
+        .insert(schema.userRoles)
+        .values({ userId, roleId: adminRole.id });
     }
 
+    intake = await configureIndexedImport(ctx, userId, storageId, "books");
     const login = await app.inject({
       method: "POST",
       url: "/api/v1/auth/login",
@@ -122,12 +118,16 @@ describe("Books import", () => {
   }, 60000);
 
   afterAll(async () => {
-    if (ctx) await ctx.jobs.stop();
-    if (pool) await pool.end();
+    if (intake)
+      await pool.query("DELETE FROM ingest_roots WHERE id=$1", [intake.rootId]);
+    await app?.close();
+    await setupPool?.end();
+    if (intake)
+      await fs.rm(intake.destinationRoot, { recursive: true, force: true });
     await fs.rm(storageRoot, { recursive: true, force: true });
   });
 
-  it.skipIf(!dbAvailable)("lists unassociated files", async () => {
+  it("lists unassociated files", async () => {
     for (const fileId of [epubFileId, txtFileId]) {
       const linked = await ctx.db.query.representationFiles.findFirst({
         where: eq(schema.representationFiles.fileId, fileId),
@@ -143,7 +143,7 @@ describe("Books import", () => {
     }
   });
 
-  it.skipIf(!dbAvailable)("POST /books/import returns 202 with ingest items", async () => {
+  it("POST /books/import returns 202 with ingest items", async () => {
     const res = await app.inject({
       method: "POST",
       url: "/api/v1/books/import",
@@ -152,13 +152,13 @@ describe("Books import", () => {
         origin: "http://localhost:5173",
         "content-type": "application/json",
       },
-      payload: { fileIds: [epubFileId] },
+      payload: { fileIds: [epubFileId], targetLibraryId: intake.libraryId },
     });
     expect(res.statusCode).toBe(202);
     expect(res.json().data.ingestItemIds?.length).toBeGreaterThan(0);
   });
 
-  it.skipIf(!dbAvailable)("rejects empty fileIds", async () => {
+  it("rejects empty fileIds", async () => {
     const res = await app.inject({
       method: "POST",
       url: "/api/v1/books/import",
@@ -172,7 +172,7 @@ describe("Books import", () => {
     expect(res.statusCode).toBe(400);
   });
 
-  it.skipIf(!dbAvailable)("rejects more than import limit", async () => {
+  it("rejects more than import limit", async () => {
     const tooMany = Array.from({ length: BOOK_IMPORT_FILE_LIMIT + 1 }, () =>
       generateId(),
     );
@@ -189,23 +189,23 @@ describe("Books import", () => {
     expect(res.statusCode).toBe(400);
   });
 
-  it.skipIf(!dbAvailable)(
-    "library.associate creates book with membership and enqueues metadata",
-    async () => {
-      const freshEpub = await buildMinimalEpub({ title: "Associate Flow Book" });
-      const freshPath = "associate-flow.epub";
-      await fs.writeFile(path.join(storageRoot, freshPath), freshEpub);
-      const freshFileId = generateId();
-      await createDb(pool).insert(schema.files).values({
-        id: freshFileId,
-        storageLocationId: storageId,
-        relativePath: freshPath,
-        size: freshEpub.length,
-        mediaType: "application/epub+zip",
-      });
+  it("library.associate creates book with membership and enqueues metadata", async () => {
+    const freshEpub = await buildMinimalEpub({ title: "Associate Flow Book" });
+    const freshPath = "associate-flow.epub";
+    await fs.writeFile(path.join(storageRoot, freshPath), freshEpub);
+    const freshFileId = generateId();
+    await createDb(pool).insert(schema.files).values({
+      id: freshFileId,
+      storageLocationId: storageId,
+      relativePath: freshPath,
+      size: freshEpub.length,
+      mediaType: "application/epub+zip",
+    });
 
-      const jobId = generateId();
-      await createDb(pool).insert(schema.jobRuns).values({
+    const jobId = generateId();
+    await createDb(pool)
+      .insert(schema.jobRuns)
+      .values({
         id: jobId,
         type: "library.associate",
         taskKey: jobId,
@@ -213,84 +213,93 @@ describe("Books import", () => {
         payload: { fileIds: [freshFileId], userId },
       });
 
-      await runLibraryAssociate(
-        ctx.jobs,
-        ctx.books,
-        ctx.audiobooks,
-        ctx.movies,
-        ctx.music,
-        createDb(pool),
-        {
-          fileIds: [freshFileId],
-          userId,
-          feyloreJobId: jobId,
-        },
-      );
+    await runLibraryAssociate(
+      ctx.jobs,
+      ctx.books,
+      ctx.audiobooks,
+      ctx.movies,
+      ctx.music,
+      createDb(pool),
+      {
+        fileIds: [freshFileId],
+        userId,
+        feyloreJobId: jobId,
+      },
+    );
 
-      const job = await ctx.jobs.getJob(jobId);
-      expect(job?.status).toBe("completed");
+    const job = await ctx.jobs.getJob(jobId);
+    expect(job?.status).toBe("completed");
 
-      const reps = await ctx.representations.findByFileId(freshFileId);
-      expect(reps.length).toBe(1);
+    const reps = await ctx.representations.findByFileId(freshFileId);
+    expect(reps.length).toBe(1);
 
-      const manifestation = await createDb(pool).query.creativeWorkManifestations.findFirst({
-        where: eq(schema.creativeWorkManifestations.id, reps[0]!.manifestationId!),
-      });
-      const expression = manifestation
-        ? await createDb(pool).query.creativeWorkExpressions.findFirst({
-            where: eq(schema.creativeWorkExpressions.id, manifestation.expressionId),
-          })
-        : undefined;
-      const book = expression
-        ? await createDb(pool).query.books.findFirst({
-            where: eq(schema.books.id, expression.workId),
-          })
-        : undefined;
-      expect(book?.slugStatus).toBe("pending");
-      expect(book?.slug).toBe(book?.id);
-      expect(book?.id).toMatch(/^[a-z0-9]{6}$/);
+    const manifestation = await createDb(
+      pool,
+    ).query.creativeWorkManifestations.findFirst({
+      where: eq(
+        schema.creativeWorkManifestations.id,
+        reps[0]!.manifestationId!,
+      ),
+    });
+    const expression = manifestation
+      ? await createDb(pool).query.creativeWorkExpressions.findFirst({
+          where: eq(
+            schema.creativeWorkExpressions.id,
+            manifestation.expressionId,
+          ),
+        })
+      : undefined;
+    const book = expression
+      ? await createDb(pool).query.books.findFirst({
+          where: eq(schema.books.id, expression.workId),
+        })
+      : undefined;
+    expect(book?.slugStatus).toBe("pending");
+    expect(book?.slug).toBe(book?.id);
+    expect(book?.id).toMatch(/^[a-z0-9]{6}$/);
 
-      const membership = await createDb(pool)
-        .select()
-        .from(schema.libraryMemberships)
-        .where(eq(schema.libraryMemberships.userId, userId));
-      expect(membership.length).toBeGreaterThan(0);
+    const membership = await createDb(pool)
+      .select()
+      .from(schema.libraryMemberships)
+      .where(eq(schema.libraryMemberships.userId, userId));
+    expect(membership.length).toBeGreaterThan(0);
 
-      const metadataJobs = await createDb(pool)
-        .select()
-        .from(schema.jobRuns)
-        .where(eq(schema.jobRuns.type, "metadata.ingest"));
-      expect(metadataJobs.length).toBeGreaterThan(0);
-    },
-  );
+    const metadataJobs = await createDb(pool)
+      .select()
+      .from(schema.jobRuns)
+      .where(eq(schema.jobRuns.type, "metadata.ingest"));
+    expect(metadataJobs.length).toBeGreaterThan(0);
+  });
 
-  it.skipIf(!dbAvailable)(
-    "skips non-book format and already-associated file",
-    async () => {
-      const firstJobId = generateId();
-      await createDb(pool).insert(schema.jobRuns).values({
+  it("skips non-book format and already-associated file", async () => {
+    const firstJobId = generateId();
+    await createDb(pool)
+      .insert(schema.jobRuns)
+      .values({
         id: firstJobId,
         type: "library.associate",
         taskKey: firstJobId,
         status: "queued",
         payload: { fileIds: [epubFileId], userId },
       });
-      await runLibraryAssociate(
-        ctx.jobs,
-        ctx.books,
-        ctx.audiobooks,
-        ctx.movies,
-        ctx.music,
-        createDb(pool),
-        {
-          fileIds: [epubFileId],
-          userId,
-          feyloreJobId: firstJobId,
-        },
-      );
+    await runLibraryAssociate(
+      ctx.jobs,
+      ctx.books,
+      ctx.audiobooks,
+      ctx.movies,
+      ctx.music,
+      createDb(pool),
+      {
+        fileIds: [epubFileId],
+        userId,
+        feyloreJobId: firstJobId,
+      },
+    );
 
-      const skipJobId = generateId();
-      await createDb(pool).insert(schema.jobRuns).values({
+    const skipJobId = generateId();
+    await createDb(pool)
+      .insert(schema.jobRuns)
+      .values({
         id: skipJobId,
         type: "library.associate",
         taskKey: skipJobId,
@@ -298,23 +307,22 @@ describe("Books import", () => {
         payload: { fileIds: [txtFileId, epubFileId], userId },
       });
 
-      await runLibraryAssociate(
-        ctx.jobs,
-        ctx.books,
-        ctx.audiobooks,
-        ctx.movies,
-        ctx.music,
-        createDb(pool),
-        {
-          fileIds: [txtFileId, epubFileId],
-          userId,
-          feyloreJobId: skipJobId,
-        },
-      );
+    await runLibraryAssociate(
+      ctx.jobs,
+      ctx.books,
+      ctx.audiobooks,
+      ctx.movies,
+      ctx.music,
+      createDb(pool),
+      {
+        fileIds: [txtFileId, epubFileId],
+        userId,
+        feyloreJobId: skipJobId,
+      },
+    );
 
-      const job = await ctx.jobs.getJob(skipJobId);
-      expect(job?.status).toBe("completed");
-      expect(job?.logExcerpt).toMatch(/skipped 2/);
-    },
-  );
+    const job = await ctx.jobs.getJob(skipJobId);
+    expect(job?.status).toBe("completed");
+    expect(job?.logExcerpt).toMatch(/skipped 2/);
+  });
 });

@@ -236,25 +236,21 @@ describe("metadata providers", () => {
   });
 });
 
-describe.skipIf(!process.env.DATABASE_URL)(
-  "metadata provider enablement",
-  () => {
-    it("excludes disabled sources from module fetch list", async () => {
-      const { createPool, createDb } =
-        await import("../src/server/db/client.js");
-      const pool = createPool(process.env.DATABASE_URL!);
-      const db = createDb(pool);
-      const registry = new MetadataProviderRegistry();
-      bootstrapMetadataProviders(registry);
-      const metadata = new MetadataService(db, registry, SECRET);
-      await metadata.upsertProvider({
-        key: "open-library",
-        contractVersion: "feylore.metadata.provider.v1",
-        enabled: false,
-      });
-      const keys = await metadata.getEnabledProviderKeysForModule("books");
-      expect(keys).not.toContain("open-library");
-      await pool.end();
+describe("metadata provider enablement", () => {
+  it("excludes disabled sources from module fetch list", async () => {
+    const { createPool, createDb } = await import("../src/server/db/client.js");
+    const pool = createPool(process.env.DATABASE_URL!);
+    const db = createDb(pool);
+    const registry = new MetadataProviderRegistry();
+    bootstrapMetadataProviders(registry);
+    const metadata = new MetadataService(db, registry, SECRET);
+    await metadata.upsertProvider({
+      key: "open-library",
+      contractVersion: "feylore.metadata.provider.v1",
+      enabled: false,
     });
-  },
-);
+    const keys = await metadata.getEnabledProviderKeysForModule("books");
+    expect(keys).not.toContain("open-library");
+    await pool.end();
+  });
+});

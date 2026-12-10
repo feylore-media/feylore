@@ -1,3 +1,4 @@
+import { testDatabaseUrl } from "./helpers/test-database.js";
 import { describe, it, expect, beforeAll, afterAll } from "vitest";
 import { hash } from "@node-rs/argon2";
 import { eq } from "drizzle-orm";
@@ -12,21 +13,7 @@ import { seed } from "../src/server/db/seed.js";
 import { generateId } from "../src/server/security/crypto.js";
 import { ROLE_NAMES, type RoleName } from "../src/shared/permissions.js";
 
-const DATABASE_URL =
-  process.env.DATABASE_URL ??
-  "postgresql://feylore:feylore@localhost:5432/feylore_test";
-
-const dbAvailable = await (async () => {
-  try {
-    const pool = createPool(DATABASE_URL);
-    const db = createDb(pool);
-    await migrate(db, { migrationsFolder: "./drizzle" });
-    await pool.end();
-    return true;
-  } catch {
-    return false;
-  }
-})();
+const DATABASE_URL = testDatabaseUrl();
 
 function jsonHeaders(cookie: string): Record<string, string> {
   return {
@@ -36,7 +23,7 @@ function jsonHeaders(cookie: string): Record<string, string> {
   };
 }
 
-describe.runIf(dbAvailable)("Challenges 1.3 social API", () => {
+describe("Challenges 1.3 social API", () => {
   let app: Awaited<ReturnType<typeof buildApp>>["app"];
   let pool: Awaited<ReturnType<typeof buildApp>>["pool"];
   let db: ReturnType<typeof createDb>;

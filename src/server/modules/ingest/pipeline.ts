@@ -3702,10 +3702,15 @@ export class IngestPipelineService {
     if (
       !table ||
       !(
-        await client.query(`SELECT id FROM ${table} WHERE id=$1 FOR SHARE`, [
-          canonical.work_id,
-        ])
-      ).rowCount
+        // Protect identity/deletion without blocking concurrent metadata updates.
+        // Enrichment updates canonical metadata before its ingest-item projection.
+        (
+          await client.query(
+            `SELECT id FROM ${table} WHERE id=$1 FOR KEY SHARE`,
+            [canonical.work_id],
+          )
+        ).rowCount
+      )
     )
       throw new Error("Publication registration changed");
   }

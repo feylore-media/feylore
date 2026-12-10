@@ -5,10 +5,8 @@ import type { PlaybackLocator } from "./playback.js";
 export const AUDIOBOOK_IMPORT_FILE_LIMIT = 10;
 
 export const audiobookImportSchema = z.object({
-  fileIds: z
-    .array(z.string().uuid())
-    .min(1)
-    .max(AUDIOBOOK_IMPORT_FILE_LIMIT),
+  targetLibraryId: z.uuid().optional(),
+  fileIds: z.array(z.string().uuid()).min(1).max(AUDIOBOOK_IMPORT_FILE_LIMIT),
 });
 
 export const AUDIOBOOK_SORT_FIELDS = [

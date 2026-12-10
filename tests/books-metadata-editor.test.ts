@@ -1,3 +1,4 @@
+import { testDatabaseUrl } from "./helpers/test-database.js";
 import { describe, it, expect, beforeAll, afterAll } from "vitest";
 import { hash } from "@node-rs/argon2";
 import { eq, and } from "drizzle-orm";
@@ -13,21 +14,7 @@ import { generateId } from "../src/server/security/crypto.js";
 import { ROLE_NAMES } from "../src/shared/permissions.js";
 import { getBookEditorFieldOrder } from "../src/shared/book-metadata-field-kinds.js";
 
-const DATABASE_URL =
-  process.env.DATABASE_URL ??
-  "postgresql://feylore:feylore@localhost:5432/feylore_test";
-
-const dbAvailable = await (async () => {
-  try {
-    const pool = createPool(DATABASE_URL);
-    const db = createDb(pool);
-    await migrate(db, { migrationsFolder: "./drizzle" });
-    await pool.end();
-    return true;
-  } catch {
-    return false;
-  }
-})();
+const DATABASE_URL = testDatabaseUrl();
 
 describe("Books metadata editor API", () => {
   let app: Awaited<ReturnType<typeof buildApp>>["app"];
@@ -119,7 +106,7 @@ describe("Books metadata editor API", () => {
     if (pool) await pool.end();
   });
 
-  it.skipIf(!dbAvailable)("returns metadata editor matrix", async () => {
+  it("returns metadata editor matrix", async () => {
     const res = await app.inject({
       method: "GET",
       url: `/api/v1/books/${bookSlug}/metadata/editor`,
@@ -139,83 +126,77 @@ describe("Books metadata editor API", () => {
     expect(titleField?.feyloreValue).toBe("Metadata Editor Test");
   });
 
-  it.skipIf(!dbAvailable)(
-    "returns provider-specific field values from payloads",
-    async () => {
-      const db = createDb(pool);
-      await db.insert(schema.metadataRecords).values({
-        id: generateId(),
-        providerKey: "hardcover",
-        externalId: "123",
-        subjectType: "book",
-        subjectId: bookId,
-        payload: { "hardcover.rating": 4.5 },
-        fetchedAt: new Date(),
-      });
+  it("returns provider-specific field values from payloads", async () => {
+    const db = createDb(pool);
+    await db.insert(schema.metadataRecords).values({
+      id: generateId(),
+      providerKey: "hardcover",
+      externalId: "123",
+      subjectType: "book",
+      subjectId: bookId,
+      payload: { "hardcover.rating": 4.5 },
+      fetchedAt: new Date(),
+    });
 
-      const res = await app.inject({
-        method: "GET",
-        url: `/api/v1/books/${bookSlug}/metadata/editor`,
-        headers: { cookie },
-      });
-      expect(res.statusCode).toBe(200);
-      const ratingRow = res
-        .json()
-        .data.providerSpecificFields.find(
-          (f: { key: string }) => f.key === "hardcover.rating",
-        );
-      expect(ratingRow?.label).toBe("Hardcover rating");
-      expect(ratingRow?.providerKey).toBe("hardcover");
-      expect(ratingRow?.providerLabel).toBe("Hardcover");
-      const hardcoverCell = ratingRow?.sources.find(
-        (s: { key: string }) => s.key === "hardcover",
+    const res = await app.inject({
+      method: "GET",
+      url: `/api/v1/books/${bookSlug}/metadata/editor`,
+      headers: { cookie },
+    });
+    expect(res.statusCode).toBe(200);
+    const ratingRow = res
+      .json()
+      .data.providerSpecificFields.find(
+        (f: { key: string }) => f.key === "hardcover.rating",
       );
-      expect(hardcoverCell?.value).toBe("4.5");
-    },
-  );
+    expect(ratingRow?.label).toBe("Hardcover rating");
+    expect(ratingRow?.providerKey).toBe("hardcover");
+    expect(ratingRow?.providerLabel).toBe("Hardcover");
+    const hardcoverCell = ratingRow?.sources.find(
+      (s: { key: string }) => s.key === "hardcover",
+    );
+    expect(hardcoverCell?.value).toBe("4.5");
+  });
 
-  it.skipIf(!dbAvailable)(
-    "returns open-library provider field identity from payloads",
-    async () => {
-      const db = createDb(pool);
-      await db.insert(schema.metadataRecords).values({
-        id: generateId(),
-        providerKey: "open-library",
-        externalId: "works/OL1W",
-        subjectType: "book",
-        subjectId: bookId,
-        payload: { "open-library.series": '["Test Series", "1"]' },
-        fetchedAt: new Date(),
-      });
+  it("returns open-library provider field identity from payloads", async () => {
+    const db = createDb(pool);
+    await db.insert(schema.metadataRecords).values({
+      id: generateId(),
+      providerKey: "open-library",
+      externalId: "works/OL1W",
+      subjectType: "book",
+      subjectId: bookId,
+      payload: { "open-library.series": '["Test Series", "1"]' },
+      fetchedAt: new Date(),
+    });
 
-      const res = await app.inject({
-        method: "GET",
-        url: `/api/v1/books/${bookSlug}/metadata/editor`,
-        headers: { cookie },
-      });
-      expect(res.statusCode).toBe(200);
-      const seriesRow = res
-        .json()
-        .data.providerSpecificFields.find(
-          (f: { key: string }) => f.key === "open-library.series",
-        );
-      expect(seriesRow?.label).toBe("Series (raw)");
-      expect(seriesRow?.providerKey).toBe("open-library");
-      const providerFieldKeys = res
-        .json()
-        .data.providerSpecificFields.map((f: { key: string }) => f.key);
-      expect(providerFieldKeys).toContain("open-library.series");
-      expect(providerFieldKeys).not.toContain("open-library.physicalFormat");
-      expect(providerFieldKeys).not.toContain("open-library.universe");
-      expect(seriesRow?.providerLabel).toBe("Open Library");
-      const openLibraryCell = seriesRow?.sources.find(
-        (s: { key: string }) => s.key === "open-library",
+    const res = await app.inject({
+      method: "GET",
+      url: `/api/v1/books/${bookSlug}/metadata/editor`,
+      headers: { cookie },
+    });
+    expect(res.statusCode).toBe(200);
+    const seriesRow = res
+      .json()
+      .data.providerSpecificFields.find(
+        (f: { key: string }) => f.key === "open-library.series",
       );
-      expect(openLibraryCell?.value).toBe('["Test Series", "1"]');
-    },
-  );
+    expect(seriesRow?.label).toBe("Series (raw)");
+    expect(seriesRow?.providerKey).toBe("open-library");
+    const providerFieldKeys = res
+      .json()
+      .data.providerSpecificFields.map((f: { key: string }) => f.key);
+    expect(providerFieldKeys).toContain("open-library.series");
+    expect(providerFieldKeys).not.toContain("open-library.physicalFormat");
+    expect(providerFieldKeys).not.toContain("open-library.universe");
+    expect(seriesRow?.providerLabel).toBe("Open Library");
+    const openLibraryCell = seriesRow?.sources.find(
+      (s: { key: string }) => s.key === "open-library",
+    );
+    expect(openLibraryCell?.value).toBe('["Test Series", "1"]');
+  });
 
-  it.skipIf(!dbAvailable)("locks and unlocks a metadata field", async () => {
+  it("locks and unlocks a metadata field", async () => {
     const lock = await app.inject({
       method: "PATCH",
       url: `/api/v1/books/${bookSlug}/metadata`,
@@ -247,7 +228,7 @@ describe("Books metadata editor API", () => {
     expect(unlock.statusCode).toBe(200);
   });
 
-  it.skipIf(!dbAvailable)("bulk-edits canonical metadata fields", async () => {
+  it("bulk-edits canonical metadata fields", async () => {
     const res = await app.inject({
       method: "PATCH",
       url: `/api/v1/books/${bookSlug}/metadata/fields`,
@@ -276,133 +257,120 @@ describe("Books metadata editor API", () => {
     expect(publisherField?.value).toBe("Test Publisher");
   });
 
-  it.skipIf(!dbAvailable)(
-    "metadata fetch returns 404 without representation",
-    async () => {
-      const res = await app.inject({
-        method: "POST",
-        url: `/api/v1/books/${bookSlug}/metadata/fetch`,
-        headers: { cookie, origin: "http://localhost:5173" },
-      });
-      expect(res.statusCode).toBe(404);
-    },
-  );
+  it("metadata fetch returns 404 without representation", async () => {
+    const res = await app.inject({
+      method: "POST",
+      url: `/api/v1/books/${bookSlug}/metadata/fetch`,
+      headers: { cookie, origin: "http://localhost:5173" },
+    });
+    expect(res.statusCode).toBe(404);
+  });
 
-  it.skipIf(!dbAvailable)(
-    "bounds bulk metadata refresh and reports publications without a file",
-    async () => {
-      const request = {
-        method: "POST" as const,
-        url: "/api/v1/books/metadata/fetch",
-        headers: { cookie, origin: "http://localhost:5173" },
-      };
-      expect(
-        (await app.inject({ ...request, payload: { bookRefs: [] } }))
-          .statusCode,
-      ).toBe(400);
-      expect(
-        (
-          await app.inject({
-            ...request,
-            payload: { bookRefs: Array.from({ length: 101 }, () => bookSlug) },
-          })
-        ).statusCode,
-      ).toBe(400);
-      const response = await app.inject({
-        ...request,
-        payload: { bookRefs: [bookSlug, bookSlug] },
-      });
-      expect(response.statusCode).toBe(202);
-      expect(response.json().data.results).toEqual([
-        { bookId, outcome: "no-file" },
-      ]);
-      expect(
-        (
-          await app.inject({
-            method: "POST",
-            url: request.url,
-            payload: { bookRefs: [bookSlug] },
-          })
-        ).statusCode,
-      ).toBe(401);
-    },
-  );
+  it("bounds bulk metadata refresh and reports publications without a file", async () => {
+    const request = {
+      method: "POST" as const,
+      url: "/api/v1/books/metadata/fetch",
+      headers: { cookie, origin: "http://localhost:5173" },
+    };
+    expect(
+      (await app.inject({ ...request, payload: { bookRefs: [] } })).statusCode,
+    ).toBe(400);
+    expect(
+      (
+        await app.inject({
+          ...request,
+          payload: { bookRefs: Array.from({ length: 101 }, () => bookSlug) },
+        })
+      ).statusCode,
+    ).toBe(400);
+    const response = await app.inject({
+      ...request,
+      payload: { bookRefs: [bookSlug, bookSlug] },
+    });
+    expect(response.statusCode).toBe(202);
+    expect(response.json().data.results).toEqual([
+      { bookId, outcome: "no-file" },
+    ]);
+    expect(
+      (
+        await app.inject({
+          method: "POST",
+          url: request.url,
+          payload: { bookRefs: [bookSlug] },
+        })
+      ).statusCode,
+    ).toBe(401);
+  });
 
-  it.skipIf(!dbAvailable)(
-    "rejects local cover URLs without attempting an import",
-    async () => {
-      const res = await app.inject({
-        method: "PATCH",
-        url: `/api/v1/books/${bookSlug}/metadata`,
-        headers: {
-          cookie,
-          origin: "http://localhost:5173",
-          "content-type": "application/json",
-        },
-        payload: {
-          field: "cover",
-          value: "file:///C:/private/cover.jpg",
-          sourceKey: "open-library",
-        },
-      });
+  it("rejects local cover URLs without attempting an import", async () => {
+    const res = await app.inject({
+      method: "PATCH",
+      url: `/api/v1/books/${bookSlug}/metadata`,
+      headers: {
+        cookie,
+        origin: "http://localhost:5173",
+        "content-type": "application/json",
+      },
+      payload: {
+        field: "cover",
+        value: "file:///C:/private/cover.jpg",
+        sourceKey: "open-library",
+      },
+    });
 
-      expect(res.statusCode).toBe(400);
-      expect(res.json().error.message).toBe("Invalid request");
-    },
-  );
+    expect(res.statusCode).toBe(400);
+    expect(res.json().error.message).toBe("Invalid request");
+  });
 
-  it.skipIf(!dbAvailable)(
-    "exposes authorized shared provider policies and preserves omitted PATCH settings",
-    async () => {
-      const headers = { cookie, origin: "http://localhost:5173" };
-      expect(
-        (
-          await app.inject({
-            method: "PATCH",
-            url: "/api/v1/metadata/providers/open-library",
-            headers,
-            payload: { infrastructure: { positiveTtlMs: 12345 } },
-          })
-        ).statusCode,
-      ).toBe(200);
-      expect(
-        (
-          await app.inject({
-            method: "PATCH",
-            url: "/api/v1/metadata/providers/open-library",
-            headers,
-            payload: { infrastructure: { minIntervalMs: 1500 } },
-          })
-        ).statusCode,
-      ).toBe(200);
-      const response = await app.inject({
-        method: "GET",
-        url: "/api/v1/metadata/providers/open-library/infrastructure",
-        headers,
-      });
-      expect(response.statusCode).toBe(200);
-      expect(response.json().data.policy).toMatchObject({
-        positiveTtlMs: 12345,
-        minIntervalMs: 1500,
-      });
-      expect(
-        (
-          await app.inject({
-            method: "PATCH",
-            url: "/api/v1/metadata/providers/open-library",
-            headers,
-            payload: { infrastructure: { minIntervalMs: 0 } },
-          })
-        ).statusCode,
-      ).toBe(422);
-      expect(
-        (
-          await app.inject({
-            method: "GET",
-            url: "/api/v1/metadata/providers/open-library/infrastructure",
-          })
-        ).statusCode,
-      ).toBe(401);
-    },
-  );
+  it("exposes authorized shared provider policies and preserves omitted PATCH settings", async () => {
+    const headers = { cookie, origin: "http://localhost:5173" };
+    expect(
+      (
+        await app.inject({
+          method: "PATCH",
+          url: "/api/v1/metadata/providers/open-library",
+          headers,
+          payload: { infrastructure: { positiveTtlMs: 12345 } },
+        })
+      ).statusCode,
+    ).toBe(200);
+    expect(
+      (
+        await app.inject({
+          method: "PATCH",
+          url: "/api/v1/metadata/providers/open-library",
+          headers,
+          payload: { infrastructure: { minIntervalMs: 1500 } },
+        })
+      ).statusCode,
+    ).toBe(200);
+    const response = await app.inject({
+      method: "GET",
+      url: "/api/v1/metadata/providers/open-library/infrastructure",
+      headers,
+    });
+    expect(response.statusCode).toBe(200);
+    expect(response.json().data.policy).toMatchObject({
+      positiveTtlMs: 12345,
+      minIntervalMs: 1500,
+    });
+    expect(
+      (
+        await app.inject({
+          method: "PATCH",
+          url: "/api/v1/metadata/providers/open-library",
+          headers,
+          payload: { infrastructure: { minIntervalMs: 0 } },
+        })
+      ).statusCode,
+    ).toBe(422);
+    expect(
+      (
+        await app.inject({
+          method: "GET",
+          url: "/api/v1/metadata/providers/open-library/infrastructure",
+        })
+      ).statusCode,
+    ).toBe(401);
+  });
 });

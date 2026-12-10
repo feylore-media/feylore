@@ -10,11 +10,10 @@ import { buildMinimalEpub } from "./fixtures/epub/build-minimal-epub.js";
 import {
   createIngestTestContext,
   destroyIngestTestContext,
-  ingestDbAvailable,
   type IngestTestContext,
 } from "./helpers/ingest-setup.js";
 
-describe.skipIf(!ingestDbAvailable)("Ingest duplicate handling", () => {
+describe("Ingest duplicate handling", () => {
   let testCtx: IngestTestContext;
 
   beforeAll(async () => {

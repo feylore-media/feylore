@@ -1,3 +1,4 @@
+import { testDatabaseUrl } from "./helpers/test-database.js";
 import { describe, it, expect, beforeAll, afterAll } from "vitest";
 import { hash } from "@node-rs/argon2";
 import { eq } from "drizzle-orm";
@@ -12,21 +13,7 @@ import { seed } from "../src/server/db/seed.js";
 import { generateId } from "../src/server/security/crypto.js";
 import { ROLE_NAMES } from "../src/shared/permissions.js";
 
-const DATABASE_URL =
-  process.env.DATABASE_URL ??
-  "postgresql://feylore:feylore@localhost:5432/feylore_test";
-
-const dbAvailable = await (async () => {
-  try {
-    const pool = createPool(DATABASE_URL);
-    const db = createDb(pool);
-    await migrate(db, { migrationsFolder: "./drizzle" });
-    await pool.end();
-    return true;
-  } catch {
-    return false;
-  }
-})();
+const DATABASE_URL = testDatabaseUrl();
 
 describe("Music API", () => {
   let app: Awaited<ReturnType<typeof buildApp>>["app"];
@@ -68,7 +55,9 @@ describe("Music API", () => {
         where: eq(schema.roles.name, ROLE_NAMES.ADMIN),
       });
       if (adminRole) {
-        await db.insert(schema.userRoles).values({ userId, roleId: adminRole.id });
+        await db
+          .insert(schema.userRoles)
+          .values({ userId, roleId: adminRole.id });
       }
       const login = await app.inject({
         method: "POST",
@@ -90,7 +79,7 @@ describe("Music API", () => {
     if (pool) await pool.end();
   });
 
-  it.skipIf(!dbAvailable)("creates and lists albums", async () => {
+  it("creates and lists albums", async () => {
     const create = await app.inject({
       method: "POST",
       url: "/api/v1/music/albums",
@@ -118,12 +107,12 @@ describe("Music API", () => {
       headers: { cookie: cookieA },
     });
     expect(list.statusCode).toBe(200);
-    expect(
-      list.json().data.some((a: { id: string }) => a.id === albumId),
-    ).toBe(true);
+    expect(list.json().data.some((a: { id: string }) => a.id === albumId)).toBe(
+      true,
+    );
   });
 
-  it.skipIf(!dbAvailable)("updates album metadata", async () => {
+  it("updates album metadata", async () => {
     const res = await app.inject({
       method: "PATCH",
       url: `/api/v1/music/albums/${albumSlug}`,
@@ -144,7 +133,7 @@ describe("Music API", () => {
     expect(detail.json().data.title).toBe("Updated Music Album");
   });
 
-  it.skipIf(!dbAvailable)("manages user state separately from metadata", async () => {
+  it("manages user state separately from metadata", async () => {
     await app.inject({
       method: "PUT",
       url: `/api/v1/music/albums/${albumSlug}/favorite`,
@@ -164,31 +153,31 @@ describe("Music API", () => {
     expect(detail.json().data.userState.favorite).toBe(true);
   });
 
-  it.skipIf(!dbAvailable)("user B cannot see user A albums", async () => {
+  it("user B cannot see user A albums", async () => {
     const list = await app.inject({
       method: "GET",
       url: "/api/v1/music/albums",
       headers: { cookie: cookieB },
     });
     expect(list.statusCode).toBe(200);
-    expect(
-      list.json().data.some((a: { id: string }) => a.id === albumId),
-    ).toBe(false);
+    expect(list.json().data.some((a: { id: string }) => a.id === albumId)).toBe(
+      false,
+    );
   });
 
-  it.skipIf(!dbAvailable)("lists artists in library", async () => {
+  it("lists artists in library", async () => {
     const res = await app.inject({
       method: "GET",
       url: "/api/v1/music/artists",
       headers: { cookie: cookieA },
     });
     expect(res.statusCode).toBe(200);
-    expect(res.json().data.some((a: { name: string }) => a.name === "Test Artist")).toBe(
-      true,
-    );
+    expect(
+      res.json().data.some((a: { name: string }) => a.name === "Test Artist"),
+    ).toBe(true);
   });
 
-  it.skipIf(!dbAvailable)("creates tracks on album", async () => {
+  it("creates tracks on album", async () => {
     const res = await app.inject({
       method: "POST",
       url: `/api/v1/music/albums/${albumSlug}/tracks`,

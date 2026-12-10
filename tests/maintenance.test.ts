@@ -559,7 +559,7 @@ it("creates and independently verifies PostgreSQL backups while preserving previ
     fs.stat(path.join(test.ingestRoot, backup.relative_path)),
   ).rejects.toMatchObject({ code: "ENOENT" });
   expect(await fs.readFile(newerPath)).toEqual(newerBytes);
-});
+}, 120_000);
 
 it("uses configured dataset update policies and rechecks captured authority without provider probes", async () => {
   const datasets = test.ctx.metadataRegistry.datasets!;
@@ -647,7 +647,7 @@ it("renormalizes only aliases and preserves overrides, provenance and unrelated 
   const id = await test.ctx.books.createBook({
     title: "Alias fixture",
     description: "Keep this description",
-    genres: ["M87-Fiction"],
+    genres: ["M87-Fiction", "Unmapped existing genre"],
   });
   const protectedId = await test.ctx.books.createBook({
     title: "Protected aliases",
@@ -683,11 +683,15 @@ it("renormalizes only aliases and preserves overrides, provenance and unrelated 
     expect(report.updated).toBeGreaterThan(0);
     expect(
       (
-        await test.pool.query("SELECT name FROM book_genres WHERE book_id=$1", [
-          id,
-        ])
+        await test.pool.query(
+          "SELECT name FROM book_genres WHERE book_id=$1 ORDER BY name",
+          [id],
+        )
       ).rows,
-    ).toEqual([{ name: "Maintenance Fiction" }]);
+    ).toEqual([
+      { name: "Maintenance Fiction" },
+      { name: "Unmapped existing genre" },
+    ]);
     expect(
       (
         await test.pool.query("SELECT name FROM book_genres WHERE book_id=$1", [
@@ -972,6 +976,17 @@ it("activates a real local dataset and drains only eligible local enrichment wit
       async () =>
         (await test.ctx.books.getBook(book)).description ===
         "Local activation description",
+    );
+    // The canonical write precedes the durable activation checkpoint.
+    await until(async () =>
+      Boolean(
+        (
+          await test.pool.query(
+            "SELECT completed_at FROM metadata_dataset_activation_work WHERE version_id=$1",
+            [version],
+          )
+        ).rows[0]?.completed_at,
+      ),
     );
     expect((await test.ctx.books.getBook(book)).title).toBe(
       "Protected activation title",

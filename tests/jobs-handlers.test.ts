@@ -1,3 +1,4 @@
+import { testDatabaseUrl } from "./helpers/test-database.js";
 import { describe, it, expect, beforeAll, afterAll } from "vitest";
 import { eq } from "drizzle-orm";
 import fs from "node:fs/promises";
@@ -13,21 +14,7 @@ import { ROLE_NAMES } from "../src/shared/permissions.js";
 import { runMediaProcess } from "../src/server/modules/jobs/handlers/media-process.js";
 import { ensureTestUser } from "./helpers/test-user.js";
 
-const DATABASE_URL =
-  process.env.DATABASE_URL ??
-  "postgresql://feylore:feylore@localhost:5432/feylore_test";
-
-const dbAvailable = await (async () => {
-  try {
-    const pool = createPool(DATABASE_URL);
-    const db = createDb(pool);
-    await migrate(db, { migrationsFolder: "./drizzle" });
-    await pool.end();
-    return true;
-  } catch {
-    return false;
-  }
-})();
+const DATABASE_URL = testDatabaseUrl();
 
 async function waitForJob(
   app: Awaited<ReturnType<typeof buildApp>>["app"],
@@ -152,31 +139,28 @@ describe("Job handlers", () => {
     if (pool) await pool.end();
   });
 
-  it.skipIf(!dbAvailable)(
-    "media.process fails with explicit message when unregistered",
-    async () => {
-      const { clearMediaProcessors } =
-        await import("../src/server/modules/playback/processors/registry.js");
-      clearMediaProcessors();
-      const jobId = generateId();
-      await ctx.db.insert(schema.jobRuns).values({
-        id: jobId,
-        type: "media.process",
-        taskKey: jobId,
-        status: "queued",
-        payload: { domain: "audiobooks" },
-      });
-      await runMediaProcess(ctx.jobs, ctx.db, {
-        feyloreJobId: jobId,
-        domain: "audiobooks",
-      });
-      const job = await ctx.jobs.getJob(jobId);
-      expect(job?.status).toBe("failed");
-      expect(job?.error).toBe("No media processor for domain");
-    },
-  );
+  it("media.process fails with explicit message when unregistered", async () => {
+    const { clearMediaProcessors } =
+      await import("../src/server/modules/playback/processors/registry.js");
+    clearMediaProcessors();
+    const jobId = generateId();
+    await ctx.db.insert(schema.jobRuns).values({
+      id: jobId,
+      type: "media.process",
+      taskKey: jobId,
+      status: "queued",
+      payload: { domain: "audiobooks" },
+    });
+    await runMediaProcess(ctx.jobs, ctx.db, {
+      feyloreJobId: jobId,
+      domain: "audiobooks",
+    });
+    const job = await ctx.jobs.getJob(jobId);
+    expect(job?.status).toBe("failed");
+    expect(job?.error).toBe("No media processor for domain");
+  });
 
-  it.skipIf(!dbAvailable)("search.index reindexes books", async () => {
+  it("search.index reindexes books", async () => {
     const enqueue = await app.inject({
       method: "POST",
       url: "/api/v1/jobs",
@@ -204,29 +188,26 @@ describe("Job handlers", () => {
     expect(hit.href).toMatch(/^\/books\//);
   });
 
-  it.skipIf(!dbAvailable)(
-    "artwork.fetch fails safely for invalid URL",
-    async () => {
-      const enqueue = await app.inject({
-        method: "POST",
-        url: "/api/v1/jobs",
-        headers: {
-          cookie,
-          origin: "http://localhost:5173",
-          "content-type": "application/json",
-        },
+  it("artwork.fetch fails safely for invalid URL", async () => {
+    const enqueue = await app.inject({
+      method: "POST",
+      url: "/api/v1/jobs",
+      headers: {
+        cookie,
+        origin: "http://localhost:5173",
+        "content-type": "application/json",
+      },
+      payload: {
+        type: "artwork.fetch",
         payload: {
-          type: "artwork.fetch",
-          payload: {
-            bookId,
-            representationId: generateId(),
-            coverUrl: "https://invalid.example.test/cover.jpg",
-          },
+          bookId,
+          representationId: generateId(),
+          coverUrl: "https://invalid.example.test/cover.jpg",
         },
-      });
-      expect(enqueue.statusCode).toBe(202);
-      const job = await waitForJob(app, cookie, enqueue.json().data.id);
-      expect(job.status).toBe("failed");
-    },
-  );
+      },
+    });
+    expect(enqueue.statusCode).toBe(202);
+    const job = await waitForJob(app, cookie, enqueue.json().data.id);
+    expect(job.status).toBe("failed");
+  });
 });

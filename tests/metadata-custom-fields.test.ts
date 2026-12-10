@@ -7,9 +7,7 @@ import { bootstrapMetadataProviders } from "../src/server/modules/metadata/boots
 import * as schema from "../src/server/db/schema.js";
 import { generateId } from "../src/server/security/crypto.js";
 
-const dbAvailable = !!process.env.DATABASE_URL;
-
-describe.skipIf(!dbAvailable)("metadata custom fields", () => {
+describe("metadata custom fields", () => {
   const pool = createPool(process.env.DATABASE_URL!);
   const db = createDb(pool);
   const customFields = new CustomFieldService(db);

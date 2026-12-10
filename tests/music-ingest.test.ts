@@ -1,152 +1,176 @@
 import { describe, it, expect, beforeAll, afterAll } from "vitest";
-import { hash } from "@node-rs/argon2";
-import { eq } from "drizzle-orm";
+import { randomUUID } from "node:crypto";
 import fs from "node:fs/promises";
 import path from "node:path";
-import os from "node:os";
-import { buildApp } from "../src/server/http/app.js";
-import { createPool, createDb } from "../src/server/db/client.js";
-import { migrate } from "drizzle-orm/node-postgres/migrator";
+import { setTimeout as delay } from "node:timers/promises";
+import {
+  createIngestTestContext,
+  type IngestTestContext,
+} from "./helpers/ingest-setup.js";
+import { ensureTestUser } from "./helpers/test-user.js";
+import { buildTaggedMp3 } from "./fixtures/audio/build-mp3.js";
 import * as schema from "../src/server/db/schema.js";
-import { seed } from "../src/server/db/seed.js";
-import { generateId } from "../src/server/security/crypto.js";
-import { ROLE_NAMES } from "../src/shared/permissions.js";
-
-const DATABASE_URL =
-  process.env.DATABASE_URL ??
-  "postgresql://feylore:feylore@localhost:5432/feylore_test";
-
-const dbAvailable = await (async () => {
-  try {
-    const pool = createPool(DATABASE_URL);
-    const db = createDb(pool);
-    await migrate(db, { migrationsFolder: "./drizzle" });
-    await pool.end();
-    return true;
-  } catch {
-    return false;
-  }
-})();
+import { eq } from "drizzle-orm";
 
 describe("Music ingest", () => {
-  let app: Awaited<ReturnType<typeof buildApp>>["app"];
-  let pool: Awaited<ReturnType<typeof buildApp>>["pool"];
-  let ctx: Awaited<ReturnType<typeof buildApp>>["ctx"];
-  let cookie = "";
-  let userId = "";
-  let storageRoot = "";
-  let storageId = "";
-  let mp3FileId = "";
-
-  beforeAll(async () => {
-    process.env.DATABASE_URL = DATABASE_URL;
-    process.env.NODE_ENV = "test";
-    process.env.SESSION_SECRET = "test-session-secret-min-16-chars";
-    storageRoot = await fs.mkdtemp(path.join(os.tmpdir(), "feylore-music-ingest-"));
-    process.env.STORAGE_ROOT = storageRoot;
-
-    pool = createPool(DATABASE_URL);
-    const db = createDb(pool);
-    await migrate(db, { migrationsFolder: "./drizzle" });
-    await seed(db);
-
-    storageId = generateId();
-    await db.insert(schema.storageLocations).values({
-      id: storageId,
-      name: "Music Import Test",
-      kind: "managed",
-      rootPath: storageRoot,
+  let test: IngestTestContext, mp3FileId: string;
+  const title = "API Album " + randomUUID(),
+    associationAlbum = "Association " + randomUUID();
+  async function indexed(
+    relativePath: string,
+    bytes: Buffer,
+    storageId = test.ingestStorageId,
+    root = test.ingestRoot,
+  ) {
+    const id = randomUUID();
+    await fs.mkdir(path.dirname(path.join(root, relativePath)), {
+      recursive: true,
     });
-
-    const built = await buildApp();
-    app = built.app;
-    pool = built.pool;
-    ctx = built.ctx;
-    await ctx.files.loadStorageLocations();
-
-    userId = generateId();
-    await db.delete(schema.users).where(eq(schema.users.email, "music-import@test.local"));
-    await db.insert(schema.users).values({
-      id: userId,
-      email: "music-import@test.local",
-      username: "musicimport",
-      displayName: "Music Import User",
-      passwordHash: await hash("password123"),
-    });
-    await db.insert(schema.userPreferences).values({ userId });
-    const adminRole = await db.query.roles.findFirst({
-      where: eq(schema.roles.name, ROLE_NAMES.ADMIN),
-    });
-    if (adminRole) {
-      await db.insert(schema.userRoles).values({ userId, roleId: adminRole.id });
-    }
-
-    const login = await app.inject({
-      method: "POST",
-      url: "/api/v1/auth/login",
-      headers: {
-        origin: "http://localhost:5173",
-        "content-type": "application/json",
-      },
-      payload: { email: "music-import@test.local", password: "password123" },
-    });
-    cookie = login.headers["set-cookie"]?.toString() ?? "";
-
-    mp3FileId = generateId();
-    const nestedDir = path.join(storageRoot, "Ingest Artist", "Ingest Album");
-    await fs.mkdir(nestedDir, { recursive: true });
-    await fs.writeFile(path.join(nestedDir, "song.mp3"), "audio");
-    await db.insert(schema.files).values({
-      id: mp3FileId,
+    await fs.writeFile(path.join(root, relativePath), bytes);
+    await test.ctx.db.insert(schema.files).values({
+      id,
       storageLocationId: storageId,
-      relativePath: "Ingest Artist/Ingest Album/song.mp3",
-      size: 5,
+      relativePath,
+      size: bytes.length,
       mediaType: "audio/mpeg",
     });
-  }, 60000);
-
-  afterAll(async () => {
-    if (pool) await pool.end();
-  });
-
-  it.skipIf(!dbAvailable)("associates music file to album and track", async () => {
-    const result = await ctx.music.associateFile(mp3FileId, userId);
-    expect(result.skipped).toBe(false);
-    if (result.skipped) return;
-
-    const detail = await ctx.music.getAlbumDetail(result.albumId, userId);
-    expect(detail.title).toContain("Ingest Album");
-    expect(detail.tracks.length).toBeGreaterThan(0);
-  });
-
-  it.skipIf(!dbAvailable)("skips re-associating the same file", async () => {
-    const again = await ctx.music.associateFile(mp3FileId, userId);
-    expect(again.skipped).toBe(true);
-    expect(again.reason).toBe("already_associated");
-  });
-
-  it.skipIf(!dbAvailable)("enqueues album import via API", async () => {
-    const fileId = generateId();
-    await fs.writeFile(path.join(storageRoot, "api-import.mp3"), "audio");
-    await ctx.db.insert(schema.files).values({
-      id: fileId,
-      storageLocationId: storageId,
-      relativePath: "api-import.mp3",
-      size: 5,
-      mediaType: "audio/mpeg",
-    });
-
-    const res = await app.inject({
+    return id;
+  }
+  async function request(fileIds: string[], cookie = test.cookie) {
+    return test.app.inject({
       method: "POST",
       url: "/api/v1/music/albums/import",
-      headers: {
-        cookie,
-        origin: "http://localhost:5173",
-        "content-type": "application/json",
-      },
-      payload: { fileIds: [fileId] },
+      headers: { cookie, "content-type": "application/json" },
+      payload: { fileIds, targetLibraryId: test.libraryId },
     });
-    expect(res.statusCode).toBe(202);
-    expect(res.json().data.ingestItemIds).toHaveLength(1);
+  }
+  beforeAll(async () => {
+    test = await createIngestTestContext(
+      `music-import-${randomUUID()}@test.local`,
+      true,
+    );
+    await test.pool.query(
+      "UPDATE libraries SET content_type='music',organization_policy=$2 WHERE id=$1",
+      [
+        test.libraryId,
+        { mode: "managed", template: "{artist}/{album}/{title}" },
+      ],
+    );
+    await test.pool.query(
+      "UPDATE ingest_roots SET content_type_hint='music' WHERE id=$1",
+      [test.ingestRootId],
+    );
+    mp3FileId = await indexed(
+      "Ingest Artist/" + associationAlbum + "/song.mp3",
+      buildTaggedMp3("Song", {
+        album: associationAlbum,
+        artist: "Ingest Artist",
+      }),
+    );
+  });
+  afterAll(async () => {
+    if (!test) return;
+    await test.app.close();
+    await fs.rm(test.ingestRoot, { recursive: true, force: true });
+    await fs.rm(test.libraryRoot, { recursive: true, force: true });
+  });
+  it("associates music file to album and track", async () => {
+    const result = await test.ctx.music.associateFile(mp3FileId, test.userId);
+    expect(result.skipped).toBe(false);
+    if (result.skipped) throw Error("Expected association");
+    const detail = await test.ctx.music.getAlbumDetail(
+      result.albumId,
+      test.userId,
+    );
+    expect(detail.title).toBe(associationAlbum);
+    expect(detail.tracks).toHaveLength(1);
+  });
+  it("skips re-associating the same file", async () => {
+    expect(
+      await test.ctx.music.associateFile(mp3FileId, test.userId),
+    ).toMatchObject({ skipped: true, reason: "already_associated" });
+  });
+  it("imports an authorized indexed Music source through the API and registered worker, preserving its source", async () => {
+    const bytes = buildTaggedMp3("API Song", {
+        album: title,
+        artist: "API Artist",
+      }),
+      relativePath = "API Artist/" + title + "/song.mp3",
+      file = await indexed(relativePath, bytes);
+    const response = await request([file]);
+    expect(response.statusCode, response.body).toBe(202);
+    expect(response.json().data.ingestItemIds).toHaveLength(1);
+    const id = response.json().data.ingestItemIds[0];
+    let item = await test.ctx.ingest.items.getById(id);
+    for (
+      let n = 0;
+      n < 250 && item?.status !== "completed" && !item?.terminalState;
+      n++
+    ) {
+      await delay(100);
+      item = await test.ctx.ingest.items.getById(id);
+    }
+    expect(item?.status, item?.error ?? "Item missing").toBe("completed");
+    expect(item?.publicationState).toBe("published");
+    expect(item?.sourceIngestRootId).toBe(test.ingestRootId);
+    expect(item?.workType).toBe("album");
+    const album = await test.ctx.music.getAlbumDetail(
+      item!.workId!,
+      test.userId,
+    );
+    expect(album.title).toBe(title);
+    expect(album.tracks).toHaveLength(1);
+    expect(await fs.readFile(path.join(test.ingestRoot, relativePath))).toEqual(
+      bytes,
+    );
+    expect(
+      (
+        await test.pool.query(
+          "SELECT 1 FROM library_memberships WHERE user_id=$1 AND target_type='album' AND target_id=$2",
+          [test.userId, item!.workId],
+        )
+      ).rowCount,
+    ).toBe(1);
+  });
+  it("rejects unauthorized accounts before creating intake records", async () => {
+    const kid = await test.ctx.db.query.roles.findFirst({
+      where: eq(schema.roles.name, "kid"),
+    });
+    const email = `music-reader-${randomUUID()}@test.local`;
+    await ensureTestUser(test.ctx.db, email, { roleId: kid!.id });
+    const login = await test.app.inject({
+      method: "POST",
+      url: "/api/v1/auth/login",
+      payload: { email, password: "password123" },
+    });
+    expect(login.statusCode, login.body).toBe(200);
+    const cookie = String(login.headers["set-cookie"]).split(";")[0],
+      before = (await test.pool.query("SELECT count(*) FROM ingest_items"))
+        .rows[0].count;
+    expect((await request([mp3FileId], cookie)).statusCode).toBe(403);
+    expect((await request([mp3FileId], "")).statusCode).toBe(401);
+    expect(
+      (await test.pool.query("SELECT count(*) FROM ingest_items")).rows[0]
+        .count,
+    ).toBe(before);
+  });
+  it("validates every source binding before dispatching a batch", async () => {
+    const good = await indexed(
+        "unsubmitted.mp3",
+        buildTaggedMp3("Not submitted", { album: "Not submitted" }),
+      ),
+      outside = await indexed(
+        "outside.mp3",
+        buildTaggedMp3("Outside"),
+        test.libraryStorageId,
+        test.libraryRoot,
+      ),
+      before = (await test.pool.query("SELECT count(*) FROM ingest_items"))
+        .rows[0].count;
+    expect((await request([good, outside])).statusCode).toBe(422);
+    expect(
+      (await test.pool.query("SELECT count(*) FROM ingest_items")).rows[0]
+        .count,
+    ).toBe(before);
   });
 });

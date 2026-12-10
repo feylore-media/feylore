@@ -1,3 +1,4 @@
+import { testDatabaseUrl } from "./helpers/test-database.js";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { hash } from "@node-rs/argon2";
 import { eq, inArray } from "drizzle-orm";
@@ -9,7 +10,7 @@ import { generateId } from "../src/server/security/crypto.js";
 import { seed } from "../src/server/db/seed.js";
 
 describe("Library View settings API", () => {
-  const databaseUrl = process.env.TEST_DATABASE_URL ?? process.env.DATABASE_URL;
+  const databaseUrl = testDatabaseUrl();
   if (!databaseUrl) throw new Error("TEST_DATABASE_URL is required");
 
   let app!: Awaited<ReturnType<typeof buildApp>>["app"];

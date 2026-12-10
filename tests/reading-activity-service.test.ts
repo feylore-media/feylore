@@ -1,3 +1,4 @@
+import { testDatabaseUrl } from "./helpers/test-database.js";
 import { describe, it, expect, beforeAll, afterAll } from "vitest";
 import { hash } from "@node-rs/argon2";
 import { eq } from "drizzle-orm";
@@ -14,21 +15,7 @@ import { loadConfig } from "../src/server/config.js";
 import { validateActivityDuration } from "../src/server/modules/reading-activity/validate-duration.js";
 import { getReadingSessionPolicy } from "../src/server/modules/reading-sessions/policy.js";
 
-const DATABASE_URL =
-  process.env.DATABASE_URL ??
-  "postgresql://feylore:feylore@localhost:5432/feylore_test";
-
-const dbAvailable = await (async () => {
-  try {
-    const pool = createPool(DATABASE_URL);
-    const db = createDb(pool);
-    await migrate(db, { migrationsFolder: "./drizzle" });
-    await pool.end();
-    return true;
-  } catch {
-    return false;
-  }
-})();
+const DATABASE_URL = testDatabaseUrl();
 
 describe("Reading activity duration validation", () => {
   const policy = getReadingSessionPolicy(loadConfig());
@@ -109,7 +96,7 @@ describe("ReadingActivityService", () => {
     if (pool) await pool.end();
   });
 
-  it.skipIf(!dbAvailable)("records activity and groups into session", async () => {
+  it("records activity and groups into session", async () => {
     const locator = {
       type: "epub-cfi" as const,
       cfi: "epubcfi(/6/2)",
@@ -136,7 +123,7 @@ describe("ReadingActivityService", () => {
     expect(sessions.length).toBeGreaterThan(0);
   });
 
-  it.skipIf(!dbAvailable)("qualifies session after threshold", async () => {
+  it("qualifies session after threshold", async () => {
     const locator = {
       type: "epub-cfi" as const,
       cfi: "epubcfi(/6/4)",

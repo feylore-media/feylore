@@ -13,11 +13,10 @@ import {
 import {
   createIngestTestContext,
   destroyIngestTestContext,
-  ingestDbAvailable,
   type IngestTestContext,
 } from "./helpers/ingest-setup.js";
 
-describe.skipIf(!ingestDbAvailable)("Ingest pipeline", () => {
+describe("Ingest pipeline", () => {
   let testCtx: IngestTestContext;
 
   beforeAll(async () => {

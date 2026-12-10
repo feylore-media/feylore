@@ -1,3 +1,4 @@
+import { testDatabaseUrl } from "./helpers/test-database.js";
 import { describe, it, expect, beforeAll, afterAll } from "vitest";
 import { hash } from "@node-rs/argon2";
 import { eq } from "drizzle-orm";
@@ -13,21 +14,7 @@ import { createContext } from "../src/server/context.js";
 import { loadConfig } from "../src/server/config.js";
 import { resolveProgressConflict } from "../src/server/modules/reading-progress/conflict.js";
 
-const DATABASE_URL =
-  process.env.DATABASE_URL ??
-  "postgresql://feylore:feylore@localhost:5432/feylore_test";
-
-const dbAvailable = await (async () => {
-  try {
-    const pool = createPool(DATABASE_URL);
-    const db = createDb(pool);
-    await migrate(db, { migrationsFolder: "./drizzle" });
-    await pool.end();
-    return true;
-  } catch {
-    return false;
-  }
-})();
+const DATABASE_URL = testDatabaseUrl();
 
 describe("Reading progress conflict resolver", () => {
   it("rejects stale clientUpdatedAt", () => {
@@ -144,7 +131,7 @@ describe("ReadingProgressService", () => {
     if (pool) await pool.end();
   });
 
-  it.skipIf(!dbAvailable)("stores representation-scoped progress", async () => {
+  it("stores representation-scoped progress", async () => {
     const locator = {
       type: "epub-cfi" as const,
       cfi: "epubcfi(/6/4!/4/2/1:0)",
@@ -162,11 +149,14 @@ describe("ReadingProgressService", () => {
       expect(result.progress.locator.cfi).toBe(locator.cfi);
     }
 
-    const saved = await ctx.readingProgress.getProgress(userId, representationId);
+    const saved = await ctx.readingProgress.getProgress(
+      userId,
+      representationId,
+    );
     expect(saved?.locator.cfi).toBe(locator.cfi);
   });
 
-  it.skipIf(!dbAvailable)("derives primary work progress", async () => {
+  it("derives primary work progress", async () => {
     const primary = await ctx.readingProgress.getPrimaryProgressForWork(
       userId,
       "book",
@@ -176,7 +166,7 @@ describe("ReadingProgressService", () => {
     expect(primary?.progress.locator.cfi).toBeDefined();
   });
 
-  it.skipIf(!dbAvailable)("rejects stale updates", async () => {
+  it("rejects stale updates", async () => {
     await ctx.readingProgress.setProgress(userId, representationId, {
       locator: { type: "epub-cfi", cfi: "current", progression: 0.5 },
       clientUpdatedAt: "2026-06-01T12:00:00Z",

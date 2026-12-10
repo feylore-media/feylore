@@ -1,3 +1,4 @@
+import { testDatabaseUrl } from "./helpers/test-database.js";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { createHash, randomBytes } from "node:crypto";
 import { readMigrationFiles } from "drizzle-orm/migrator";
@@ -5,9 +6,9 @@ import pg from "pg";
 import { createPool } from "../src/server/db/client.js";
 import { applyStartupMigrations } from "../src/server/db/startup-migrations.js";
 
-const databaseUrl = process.env.TEST_DATABASE_URL ?? process.env.DATABASE_URL;
+const databaseUrl = testDatabaseUrl();
 
-describe.skipIf(!databaseUrl)("startup migrations", () => {
+describe("startup migrations", () => {
   const name = `feylore_migration_test_${randomBytes(6).toString("hex")}`;
   let admin: pg.Client;
   let pool: pg.Pool;

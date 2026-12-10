@@ -1,3 +1,4 @@
+import { testDatabaseUrl } from "./helpers/test-database.js";
 import { describe, it, expect, beforeAll, afterAll } from "vitest";
 import { hash } from "@node-rs/argon2";
 import { and, eq } from "drizzle-orm";
@@ -13,21 +14,7 @@ import { generateId } from "../src/server/security/crypto.js";
 import { ROLE_NAMES } from "../src/shared/permissions.js";
 import { runStatsBackfill } from "../src/server/modules/stats/backfill.js";
 
-const DATABASE_URL =
-  process.env.DATABASE_URL ??
-  "postgresql://feylore:feylore@localhost:5432/feylore_test";
-
-const dbAvailable = await (async () => {
-  try {
-    const pool = createPool(DATABASE_URL);
-    const db = createDb(pool);
-    await migrate(db, { migrationsFolder: "./drizzle" });
-    await pool.end();
-    return true;
-  } catch {
-    return false;
-  }
-})();
+const DATABASE_URL = testDatabaseUrl();
 
 const OWNER_EMAIL = "stats-owner@test.local";
 const VIEWER_EMAIL = "stats-viewer@test.local";
@@ -36,7 +23,7 @@ const VIEWER_USERNAME = "statsviewer";
 // Wide range so facts recorded "now" are always inside, whenever tests run.
 const RANGE_QUERY = "?from=2000-01-01&to=2100-12-31";
 
-describe.skipIf(!dbAvailable)("Stats API", () => {
+describe("Stats API", () => {
   let app: Awaited<ReturnType<typeof buildApp>>["app"];
   let ctx: Awaited<ReturnType<typeof buildApp>>["ctx"];
   let pool: Awaited<ReturnType<typeof buildApp>>["pool"];
@@ -160,7 +147,7 @@ describe.skipIf(!dbAvailable)("Stats API", () => {
     if (pool) await pool.end();
   });
 
-  it.skipIf(!dbAvailable)("requires authentication", async () => {
+  it("requires authentication", async () => {
     const res = await app.inject({
       method: "GET",
       url: `/api/v1/profiles/${OWNER_USERNAME}/stats${RANGE_QUERY}`,
@@ -168,7 +155,7 @@ describe.skipIf(!dbAvailable)("Stats API", () => {
     expect(res.statusCode).toBe(401);
   });
 
-  it.skipIf(!dbAvailable)("rejects unknown stats domains", async () => {
+  it("rejects unknown stats domains", async () => {
     const res = await app.inject({
       method: "GET",
       url: `/api/v1/profiles/${OWNER_USERNAME}/stats/nope${RANGE_QUERY.replace("?", "&")}`,
@@ -177,7 +164,7 @@ describe.skipIf(!dbAvailable)("Stats API", () => {
     expect(res.statusCode).toBe(422);
   });
 
-  it.skipIf(!dbAvailable)("records a book rating as a stats fact", async () => {
+  it("records a book rating as a stats fact", async () => {
     const res = await app.inject({
       method: "GET",
       url: `/api/v1/profiles/${OWNER_USERNAME}/stats${RANGE_QUERY}`,
@@ -194,7 +181,7 @@ describe.skipIf(!dbAvailable)("Stats API", () => {
     expect(data.headline.totalCompleted).toBe(0);
   });
 
-  it.skipIf(!dbAvailable)("filters facts by domain", async () => {
+  it("filters facts by domain", async () => {
     const books = await app.inject({
       method: "GET",
       url: `/api/v1/profiles/${OWNER_USERNAME}/stats/books${RANGE_QUERY}`,
@@ -213,7 +200,7 @@ describe.skipIf(!dbAvailable)("Stats API", () => {
     expect(movies.json().data.highlights).toEqual([]);
   });
 
-  it.skipIf(!dbAvailable)("hides private facts from other viewers", async () => {
+  it("hides private facts from other viewers", async () => {
     const res = await app.inject({
       method: "GET",
       url: `/api/v1/profiles/${OWNER_USERNAME}/stats${RANGE_QUERY}`,
@@ -226,7 +213,7 @@ describe.skipIf(!dbAvailable)("Stats API", () => {
     expect(data.highlights).toEqual([]);
   });
 
-  it.skipIf(!dbAvailable)("returns 404 for private profiles to other viewers", async () => {
+  it("returns 404 for private profiles to other viewers", async () => {
     await ctx.db
       .update(schema.users)
       .set({ profileVisibility: "private" })
@@ -255,7 +242,7 @@ describe.skipIf(!dbAvailable)("Stats API", () => {
     }
   });
 
-  it.skipIf(!dbAvailable)("backfill never duplicates facts", async () => {
+  it("backfill never duplicates facts", async () => {
     async function factCount(): Promise<number> {
       const rows = await ctx.db
         .select({ id: schema.userStatFacts.id })
@@ -283,7 +270,7 @@ describe.skipIf(!dbAvailable)("Stats API", () => {
     expect(await factCount()).toBe(1);
   });
 
-  it.skipIf(!dbAvailable)("clearing a rating removes its stats fact", async () => {
+  it("clearing a rating removes its stats fact", async () => {
     const clear = await app.inject({
       method: "PUT",
       url: `/api/v1/books/${bookSlug}/rating`,

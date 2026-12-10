@@ -1,3 +1,4 @@
+import { testDatabaseUrl } from "./helpers/test-database.js";
 import { describe, it, expect, beforeAll, afterAll } from "vitest";
 import { hash } from "@node-rs/argon2";
 import { eq } from "drizzle-orm";
@@ -12,21 +13,7 @@ import { seed } from "../src/server/db/seed.js";
 import { generateId } from "../src/server/security/crypto.js";
 import { ROLE_NAMES } from "../src/shared/permissions.js";
 
-const DATABASE_URL =
-  process.env.DATABASE_URL ??
-  "postgresql://feylore:feylore@localhost:5432/feylore_test";
-
-const dbAvailable = await (async () => {
-  try {
-    const pool = createPool(DATABASE_URL);
-    const db = createDb(pool);
-    await migrate(db, { migrationsFolder: "./drizzle" });
-    await pool.end();
-    return true;
-  } catch {
-    return false;
-  }
-})();
+const DATABASE_URL = testDatabaseUrl();
 
 describe("Audiobooks search", () => {
   let app: Awaited<ReturnType<typeof buildApp>>["app"];
@@ -69,7 +56,9 @@ describe("Audiobooks search", () => {
         where: eq(schema.roles.name, ROLE_NAMES.ADMIN),
       });
       if (adminRole) {
-        await db.insert(schema.userRoles).values({ userId, roleId: adminRole.id });
+        await db
+          .insert(schema.userRoles)
+          .values({ userId, roleId: adminRole.id });
       }
       const login = await app.inject({
         method: "POST",
@@ -156,7 +145,7 @@ describe("Audiobooks search", () => {
     if (pool) await pool.end();
   });
 
-  it.skipIf(!dbAvailable)("library-scoped search via GET /audiobooks?q=", async () => {
+  it("library-scoped search via GET /audiobooks?q=", async () => {
     const res = await app.inject({
       method: "GET",
       url: "/api/v1/audiobooks?q=Alpha",
@@ -168,7 +157,7 @@ describe("Audiobooks search", () => {
     expect(ids).not.toContain(audiobookBetaId);
   });
 
-  it.skipIf(!dbAvailable)("user B cannot see user A audiobooks in search", async () => {
+  it("user B cannot see user A audiobooks in search", async () => {
     const res = await app.inject({
       method: "GET",
       url: "/api/v1/audiobooks?q=Alpha",
@@ -178,26 +167,30 @@ describe("Audiobooks search", () => {
     expect(res.json().data).toHaveLength(0);
   });
 
-  it.skipIf(!dbAvailable)("global search finds indexed audiobook", async () => {
+  it("global search finds indexed audiobook", async () => {
     const res = await app.inject({
       method: "GET",
       url: "/api/v1/search?q=Alpha&types=audiobook",
       headers: { cookie: cookieA },
     });
     expect(res.statusCode).toBe(200);
-    const hit = res.json().data.find((r: { id: string }) => r.id === audiobookAlphaId);
+    const hit = res
+      .json()
+      .data.find((r: { id: string }) => r.id === audiobookAlphaId);
     expect(hit).toBeTruthy();
     expect(hit.href).toBe(`/audiobooks/${audiobookAlphaSlug}`);
   });
 
-  it.skipIf(!dbAvailable)("filters by author, narrator, and genre", async () => {
+  it("filters by author, narrator, and genre", async () => {
     const byAuthor = await app.inject({
       method: "GET",
       url: "/api/v1/audiobooks?author=Alice",
       headers: { cookie: cookieA },
     });
     expect(
-      byAuthor.json().data.some((b: { id: string }) => b.id === audiobookAlphaId),
+      byAuthor
+        .json()
+        .data.some((b: { id: string }) => b.id === audiobookAlphaId),
     ).toBe(true);
 
     const byNarrator = await app.inject({
@@ -206,7 +199,9 @@ describe("Audiobooks search", () => {
       headers: { cookie: cookieA },
     });
     expect(
-      byNarrator.json().data.some((b: { id: string }) => b.id === audiobookBetaId),
+      byNarrator
+        .json()
+        .data.some((b: { id: string }) => b.id === audiobookBetaId),
     ).toBe(true);
 
     const byGenre = await app.inject({
@@ -219,7 +214,7 @@ describe("Audiobooks search", () => {
     ).toBe(true);
   });
 
-  it.skipIf(!dbAvailable)("filters by favorite", async () => {
+  it("filters by favorite", async () => {
     const favorites = await app.inject({
       method: "GET",
       url: "/api/v1/audiobooks?favorite=true",
@@ -230,7 +225,7 @@ describe("Audiobooks search", () => {
     ).toBe(true);
   });
 
-  it.skipIf(!dbAvailable)("continue view returns in-progress audiobooks", async () => {
+  it("continue view returns in-progress audiobooks", async () => {
     const res = await app.inject({
       method: "GET",
       url: "/api/v1/audiobooks?view=continue",
@@ -241,7 +236,7 @@ describe("Audiobooks search", () => {
     ).toBe(true);
   });
 
-  it.skipIf(!dbAvailable)("delete removes audiobook from search index", async () => {
+  it("delete removes audiobook from search index", async () => {
     const temp = await app.inject({
       method: "POST",
       url: "/api/v1/audiobooks",

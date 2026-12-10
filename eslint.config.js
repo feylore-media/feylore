@@ -5,7 +5,9 @@ import reactRefresh from "eslint-plugin-react-refresh";
 import globals from "globals";
 
 export default tseslint.config(
-  { ignores: ["dist", "drizzle", "node_modules"] },
+  {
+    ignores: ["dist", "drizzle", "node_modules", ".acceptance/**", ".cache/**"],
+  },
   {
     extends: [js.configs.recommended, ...tseslint.configs.recommended],
     files: ["**/*.{ts,tsx}"],

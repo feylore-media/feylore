@@ -1,3 +1,4 @@
+import { testDatabaseUrl } from "./helpers/test-database.js";
 import { describe, it, expect, beforeAll, afterAll } from "vitest";
 import { eq } from "drizzle-orm";
 import fs from "node:fs/promises";
@@ -15,21 +16,7 @@ import { MetadataService } from "../src/server/modules/metadata/service.js";
 import { stubProvider } from "../src/providers/stub/provider.js";
 import { ensureTestUser } from "./helpers/test-user.js";
 
-const DATABASE_URL =
-  process.env.DATABASE_URL ??
-  "postgresql://feylore:feylore@localhost:5432/feylore_test";
-
-const dbAvailable = await (async () => {
-  try {
-    const pool = createPool(DATABASE_URL);
-    const db = createDb(pool);
-    await migrate(db, { migrationsFolder: "./drizzle" });
-    await pool.end();
-    return true;
-  } catch {
-    return false;
-  }
-})();
+const DATABASE_URL = testDatabaseUrl();
 
 describe("Feylore foundation integration", () => {
   let app: Awaited<ReturnType<typeof buildApp>>["app"];
@@ -142,13 +129,12 @@ describe("Feylore foundation integration", () => {
   }, 60000);
 
   afterAll(async () => {
-    if (!dbAvailable) return;
     if (ctx) await ctx.jobs.stop();
     await app?.close();
     await fs.rm(storageRoot, { recursive: true, force: true });
   });
 
-  it.skipIf(!dbAvailable)("rejects unauthorized file access", async () => {
+  it("rejects unauthorized file access", async () => {
     const res = await app.inject({
       method: "GET",
       url: `/api/v1/files/${fileA}`,
@@ -156,20 +142,17 @@ describe("Feylore foundation integration", () => {
     expect(res.statusCode).toBe(401);
   });
 
-  it.skipIf(!dbAvailable)(
-    "allows authorized file metadata without path leakage",
-    async () => {
-      const res = await app.inject({
-        method: "GET",
-        url: `/api/v1/files/${fileA}`,
-        headers: { cookie: memberCookie, origin: "http://localhost:5173" },
-      });
-      expect(res.statusCode).toBe(200);
-      expect(JSON.stringify(res.json())).not.toContain(storageRoot);
-    },
-  );
+  it("allows authorized file metadata without path leakage", async () => {
+    const res = await app.inject({
+      method: "GET",
+      url: `/api/v1/files/${fileA}`,
+      headers: { cookie: memberCookie, origin: "http://localhost:5173" },
+    });
+    expect(res.statusCode).toBe(200);
+    expect(JSON.stringify(res.json())).not.toContain(storageRoot);
+  });
 
-  it.skipIf(!dbAvailable)("member cannot publish public shelf", async () => {
+  it("member cannot publish public shelf", async () => {
     const res = await app.inject({
       method: "POST",
       url: "/api/v1/shelves",
@@ -187,58 +170,55 @@ describe("Feylore foundation integration", () => {
     expect(res.statusCode).toBe(403);
   });
 
-  it.skipIf(!dbAvailable)(
-    "metadata refresh skips overrides and preserves ratings",
-    async () => {
-      const registry = new MetadataProviderRegistry();
-      registry.register({
-        key: "stub",
-        contractVersion: stubProvider.contractVersion,
-        provider: stubProvider,
-      });
-      const db = createDb(pool);
-      const metadata = new MetadataService(
-        db,
-        registry,
-        "test-secret-key-16chars",
-      );
-      const subjectId = generateId();
+  it("metadata refresh skips overrides and preserves ratings", async () => {
+    const registry = new MetadataProviderRegistry();
+    registry.register({
+      key: "stub",
+      contractVersion: stubProvider.contractVersion,
+      provider: stubProvider,
+    });
+    const db = createDb(pool);
+    const metadata = new MetadataService(
+      db,
+      registry,
+      "test-secret-key-16chars",
+    );
+    const subjectId = generateId();
 
-      await metadata.upsertProvider({
-        key: "stub",
-        contractVersion: "feylore.metadata.provider.v1",
-        enabled: true,
-      });
-      await metadata.setOverride({
-        subjectType: "test",
-        subjectId,
-        field: "title",
-        value: "User title",
-        userId: (await db.query.users.findFirst())!.id,
-      });
-      await metadata.refreshMetadata("test", subjectId, {});
-      expect((await metadata.getOverrides("test", subjectId))[0]?.value).toBe(
-        "User title",
-      );
+    await metadata.upsertProvider({
+      key: "stub",
+      contractVersion: "feylore.metadata.provider.v1",
+      enabled: true,
+    });
+    await metadata.setOverride({
+      subjectType: "test",
+      subjectId,
+      field: "title",
+      value: "User title",
+      userId: (await db.query.users.findFirst())!.id,
+    });
+    await metadata.refreshMetadata("test", subjectId, {});
+    expect((await metadata.getOverrides("test", subjectId))[0]?.value).toBe(
+      "User title",
+    );
 
-      const memberUser = await db.query.users.findFirst({
-        where: eq(schema.users.email, "member@test.local"),
-      });
-      await db.insert(schema.userRatings).values({
-        userId: memberUser!.id,
-        subjectType: "test",
-        subjectId,
-        rating: 5,
-      });
-      await metadata.refreshMetadata("test", subjectId, {});
-      const rating = await db.query.userRatings.findFirst({
-        where: eq(schema.userRatings.subjectId, subjectId),
-      });
-      expect(rating?.rating).toBe(5);
-    },
-  );
+    const memberUser = await db.query.users.findFirst({
+      where: eq(schema.users.email, "member@test.local"),
+    });
+    await db.insert(schema.userRatings).values({
+      userId: memberUser!.id,
+      subjectType: "test",
+      subjectId,
+      rating: 5,
+    });
+    await metadata.refreshMetadata("test", subjectId, {});
+    const rating = await db.query.userRatings.findFirst({
+      where: eq(schema.userRatings.subjectId, subjectId),
+    });
+    expect(rating?.rating).toBe(5);
+  });
 
-  it.skipIf(!dbAvailable)("disabled providers are not invoked", async () => {
+  it("disabled providers are not invoked", async () => {
     const registry = new MetadataProviderRegistry();
     let called = false;
     registry.register({
@@ -247,6 +227,7 @@ describe("Feylore foundation integration", () => {
       provider: {
         ...stubProvider,
         key: "disabled-test",
+        descriptor: { ...stubProvider.descriptor, id: "disabled-test" },
         async fetch() {
           called = true;
           return { payload: {} };
@@ -268,7 +249,7 @@ describe("Feylore foundation integration", () => {
     expect(called).toBe(false);
   });
 
-  it.skipIf(!dbAvailable)("metadata APIs do not return secrets", async () => {
+  it("metadata APIs do not return secrets", async () => {
     await app.inject({
       method: "PATCH",
       url: "/api/v1/metadata/providers/secret-test",
@@ -287,35 +268,32 @@ describe("Feylore foundation integration", () => {
     expect(JSON.stringify(res.json())).not.toContain("super-secret");
   });
 
-  it.skipIf(!dbAvailable)(
-    "download removal does not delete source file",
-    async () => {
-      const createRes = await app.inject({
-        method: "POST",
-        url: "/api/v1/downloads",
-        headers: {
-          cookie: memberCookie,
-          origin: "http://localhost:5173",
-          "content-type": "application/json",
-        },
-        payload: { fileId: fileA },
-      });
-      const downloadId = createRes.json().data.id;
-      await app.inject({
-        method: "DELETE",
-        url: `/api/v1/downloads/${downloadId}`,
-        headers: { cookie: memberCookie, origin: "http://localhost:5173" },
-      });
-      const fileRes = await app.inject({
-        method: "GET",
-        url: `/api/v1/files/${fileA}`,
-        headers: { cookie: memberCookie, origin: "http://localhost:5173" },
-      });
-      expect(fileRes.statusCode).toBe(200);
-    },
-  );
+  it("download removal does not delete source file", async () => {
+    const createRes = await app.inject({
+      method: "POST",
+      url: "/api/v1/downloads",
+      headers: {
+        cookie: memberCookie,
+        origin: "http://localhost:5173",
+        "content-type": "application/json",
+      },
+      payload: { fileId: fileA },
+    });
+    const downloadId = createRes.json().data.id;
+    await app.inject({
+      method: "DELETE",
+      url: `/api/v1/downloads/${downloadId}`,
+      headers: { cookie: memberCookie, origin: "http://localhost:5173" },
+    });
+    const fileRes = await app.inject({
+      method: "GET",
+      url: `/api/v1/files/${fileA}`,
+      headers: { cookie: memberCookie, origin: "http://localhost:5173" },
+    });
+    expect(fileRes.statusCode).toBe(200);
+  });
 
-  it.skipIf(!dbAvailable)("job cancel is distinct from failed", async () => {
+  it("job cancel is distinct from failed", async () => {
     const db = createDb(pool);
     const jobId = generateId();
     await db.insert(schema.jobRuns).values({
@@ -336,53 +314,50 @@ describe("Feylore foundation integration", () => {
     expect(job?.status).toBe("cancelled");
   });
 
-  it.skipIf(!dbAvailable)(
-    "member can read own job status but not others",
-    async () => {
-      const db = createDb(pool);
-      const memberMe = await app.inject({
-        method: "GET",
-        url: "/api/v1/auth/me",
-        headers: { cookie: memberCookie, origin: "http://localhost:5173" },
-      });
-      const memberId = memberMe.json().data.user.id as string;
+  it("member can read own job status but not others", async () => {
+    const db = createDb(pool);
+    const memberMe = await app.inject({
+      method: "GET",
+      url: "/api/v1/auth/me",
+      headers: { cookie: memberCookie, origin: "http://localhost:5173" },
+    });
+    const memberId = memberMe.json().data.user.id as string;
 
-      const ownJobId = generateId();
-      await db.insert(schema.jobRuns).values({
-        id: ownJobId,
-        type: "library.associate",
-        taskKey: ownJobId,
-        status: "completed",
-        payload: { userId: memberId, fileIds: [] },
-      });
+    const ownJobId = generateId();
+    await db.insert(schema.jobRuns).values({
+      id: ownJobId,
+      type: "library.associate",
+      taskKey: ownJobId,
+      status: "completed",
+      payload: { userId: memberId, fileIds: [] },
+    });
 
-      const ownRes = await app.inject({
-        method: "GET",
-        url: `/api/v1/jobs/${ownJobId}`,
-        headers: { cookie: memberCookie, origin: "http://localhost:5173" },
-      });
-      expect(ownRes.statusCode).toBe(200);
-      expect(ownRes.json().data.status).toBe("completed");
+    const ownRes = await app.inject({
+      method: "GET",
+      url: `/api/v1/jobs/${ownJobId}`,
+      headers: { cookie: memberCookie, origin: "http://localhost:5173" },
+    });
+    expect(ownRes.statusCode).toBe(200);
+    expect(ownRes.json().data.status).toBe("completed");
 
-      const otherJobId = generateId();
-      await db.insert(schema.jobRuns).values({
-        id: otherJobId,
-        type: "library.associate",
-        taskKey: otherJobId,
-        status: "completed",
-        payload: { userId: generateId(), fileIds: [] },
-      });
+    const otherJobId = generateId();
+    await db.insert(schema.jobRuns).values({
+      id: otherJobId,
+      type: "library.associate",
+      taskKey: otherJobId,
+      status: "completed",
+      payload: { userId: generateId(), fileIds: [] },
+    });
 
-      const otherRes = await app.inject({
-        method: "GET",
-        url: `/api/v1/jobs/${otherJobId}`,
-        headers: { cookie: memberCookie, origin: "http://localhost:5173" },
-      });
-      expect(otherRes.statusCode).toBe(403);
-    },
-  );
+    const otherRes = await app.inject({
+      method: "GET",
+      url: `/api/v1/jobs/${otherJobId}`,
+      headers: { cookie: memberCookie, origin: "http://localhost:5173" },
+    });
+    expect(otherRes.statusCode).toBe(403);
+  });
 
-  it.skipIf(!dbAvailable)("rejects CSRF without origin", async () => {
+  it("rejects CSRF without origin", async () => {
     const previousEnv = process.env.NODE_ENV;
     process.env.NODE_ENV = "production";
     try {
@@ -398,49 +373,43 @@ describe("Feylore foundation integration", () => {
     }
   });
 
-  it.skipIf(!dbAvailable)(
-    "authorization uses permissions not role names",
-    async () => {
-      const adminMe = await app.inject({
-        method: "GET",
-        url: "/api/v1/auth/me",
-        headers: { cookie: adminCookie, origin: "http://localhost:5173" },
-      });
-      expect(adminMe.json().data.user.permissions).toContain(
-        PERMISSIONS.USERS_READ,
-      );
-      const memberMe = await app.inject({
-        method: "GET",
-        url: "/api/v1/auth/me",
-        headers: { cookie: memberCookie, origin: "http://localhost:5173" },
-      });
-      expect(memberMe.json().data.user.permissions).not.toContain(
-        PERMISSIONS.USERS_READ,
-      );
-    },
-  );
+  it("authorization uses permissions not role names", async () => {
+    const adminMe = await app.inject({
+      method: "GET",
+      url: "/api/v1/auth/me",
+      headers: { cookie: adminCookie, origin: "http://localhost:5173" },
+    });
+    expect(adminMe.json().data.user.permissions).toContain(
+      PERMISSIONS.USERS_READ,
+    );
+    const memberMe = await app.inject({
+      method: "GET",
+      url: "/api/v1/auth/me",
+      headers: { cookie: memberCookie, origin: "http://localhost:5173" },
+    });
+    expect(memberMe.json().data.user.permissions).not.toContain(
+      PERMISSIONS.USERS_READ,
+    );
+  });
 
-  it.skipIf(!dbAvailable)(
-    "file delete does not remove unrelated file",
-    async () => {
-      const { FileService, FileReferenceRegistry } =
-        await import("../src/server/modules/files/service.js");
-      const { StorageService } =
-        await import("../src/server/modules/storage/adapter.js");
-      const db = createDb(pool);
-      const storage = new StorageService();
-      storage.register({
-        id: storageId,
-        name: "t",
-        kind: "managed",
-        rootPath: storageRoot,
-      });
-      const files = new FileService(db, storage, new FileReferenceRegistry());
-      await files.deleteFile(fileA);
-      const remaining = await db.query.files.findFirst({
-        where: eq(schema.files.id, fileB),
-      });
-      expect(remaining).toBeTruthy();
-    },
-  );
+  it("file delete does not remove unrelated file", async () => {
+    const { FileService, FileReferenceRegistry } =
+      await import("../src/server/modules/files/service.js");
+    const { StorageService } =
+      await import("../src/server/modules/storage/adapter.js");
+    const db = createDb(pool);
+    const storage = new StorageService();
+    storage.register({
+      id: storageId,
+      name: "t",
+      kind: "managed",
+      rootPath: storageRoot,
+    });
+    const files = new FileService(db, storage, new FileReferenceRegistry());
+    await files.deleteFile(fileA);
+    const remaining = await db.query.files.findFirst({
+      where: eq(schema.files.id, fileB),
+    });
+    expect(remaining).toBeTruthy();
+  });
 });

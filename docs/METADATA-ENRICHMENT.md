@@ -116,12 +116,13 @@ with stale canonical writes rejected. No full production dataset or live upstrea
 traffic is used. Runtime/environment and observed final counts are recorded in
 [provider evidence](METADATA-PROVIDERS.md#automatic-and-deferred-enrichment-validation).
 
-Remaining limitations: no activation-triggered local-only drain, end-of-import
-special retry trigger, approval workflow, artist-level enrichment queue, artwork
+Remaining limitations: approval workflow, artist-level enrichment queue, artwork
 download expansion or new canonical edition writers. Explicit retry/normal cycles
 handle unresolved subjects. Large-library performance and Linux Docker/ARM64
 execution are separate validation requirements; native Windows tests do not prove
 those environments.
+
+The earlier absence of activation-triggered local draining and end-of-import eligibility is superseded by shared maintenance and the contract below. Credential-scoped administrative authentication suspension is persistent; local/cache lanes remain available and explicit connection tests retain existing budgets/cooldowns. Unknown provider genres remain in source evidence/review suggestions until explicitly mapped, rather than entering automatic canonical genre values.
 
 ## End-of-import eligibility
 

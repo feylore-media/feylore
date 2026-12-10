@@ -19,6 +19,7 @@ export interface WorkloadOptions {
   maxChapters: number;
   depth: number;
   fanout: number;
+  mix?: "mixed" | "unique";
 }
 export interface WorkloadEntry {
   index: number;
@@ -98,8 +99,8 @@ export async function* manifest(root: string): AsyncGenerator<WorkloadEntry> {
 }
 
 async function publication(options: WorkloadOptions, index: number) {
-  const slot = index % 10,
-    group = Math.floor(index / 10),
+  const slot = options.mix === "unique" ? 0 : index % 10,
+    group = options.mix === "unique" ? index : Math.floor(index / 10),
     family = [0, 2, 3, 8].includes(slot) ? 0 : slot === 5 ? 4 : slot;
   const edition = slot === 2 ? 2 : family;
   const randomValue = random(
@@ -225,7 +226,8 @@ export async function generate(input: WorkloadOptions) {
     options.depth < 0 ||
     options.depth > 6 ||
     options.fanout < 1 ||
-    options.fanout > 1000
+    options.fanout > 1000 ||
+    (options.mix !== undefined && !["mixed", "unique"].includes(options.mix))
   )
     throw new Error("Invalid workload limits");
   await fs.mkdir(options.root, { recursive: true });
@@ -252,8 +254,8 @@ export async function generate(input: WorkloadOptions) {
   let total = 0;
   try {
     for (let i = 0; i < options.count; i++) {
-      const slot = i % 10,
-        group = Math.floor(i / 10),
+      const slot = options.mix === "unique" ? 0 : i % 10,
+        group = options.mix === "unique" ? i : Math.floor(i / 10),
         base = group * 10;
       const directories = Array.from(
         { length: options.depth },
@@ -351,7 +353,10 @@ export async function cleanup(root: string) {
     const actual = await fs.realpath(full);
     if (!actual.startsWith((await fs.realpath(resolved)) + path.sep))
       throw new Error("Unsafe workload link");
-    if ((await fs.stat(full)).size!==entry.size||hash(await fs.readFile(full)) !== entry.sha256)
+    if (
+      (await fs.stat(full)).size !== entry.size ||
+      hash(await fs.readFile(full)) !== entry.sha256
+    )
       throw new Error("Workload file changed; refusing cleanup");
   }
   for await (const entry of manifest(resolved)) {
@@ -384,7 +389,8 @@ if (
       depth: { type: "string", default: "2" },
       fanout: { type: "string", default: "10" },
       cleanup: { type: "boolean" },
-      estimate:{type:'boolean'},
+      estimate: { type: "boolean" },
+      mix: { type: "string", default: "mixed" },
     },
   });
   const count = Number(values.preset);
@@ -393,8 +399,19 @@ if (
   const root =
     values.root ??
     path.join(os.tmpdir(), "feylore-workloads", `epub-${count}-${values.seed}`);
-  if(values.estimate){console.log(JSON.stringify(estimateBytes({count,maxBytes:Number(values['max-bytes']),maxChapters:Number(values.chapters)}),null,2));}
-  else if (values.cleanup) {
+  if (values.estimate) {
+    console.log(
+      JSON.stringify(
+        estimateBytes({
+          count,
+          maxBytes: Number(values["max-bytes"]),
+          maxChapters: Number(values.chapters),
+        }),
+        null,
+        2,
+      ),
+    );
+  } else if (values.cleanup) {
     await cleanup(root);
     console.log("Owned workload removed");
   } else
@@ -409,6 +426,7 @@ if (
           maxChapters: Number(values.chapters),
           depth: Number(values.depth),
           fanout: Number(values.fanout),
+          mix: values.mix as WorkloadOptions["mix"],
         }),
         null,
         2,

@@ -1,3 +1,4 @@
+import { testDatabaseUrl } from "./helpers/test-database.js";
 import { describe, it, expect, beforeAll, afterAll } from "vitest";
 import { hash } from "@node-rs/argon2";
 import { eq } from "drizzle-orm";
@@ -11,21 +12,7 @@ import { generateId } from "../src/server/security/crypto.js";
 import { createContext } from "../src/server/context.js";
 import { loadConfig } from "../src/server/config.js";
 
-const DATABASE_URL =
-  process.env.DATABASE_URL ??
-  "postgresql://feylore:feylore@localhost:5432/feylore_test";
-
-const dbAvailable = await (async () => {
-  try {
-    const pool = createPool(DATABASE_URL);
-    const db = createDb(pool);
-    await migrate(db, { migrationsFolder: "./drizzle" });
-    await pool.end();
-    return true;
-  } catch {
-    return false;
-  }
-})();
+const DATABASE_URL = testDatabaseUrl();
 
 describe("Reader bookmarks API", () => {
   let pool: ReturnType<typeof createPool>;
@@ -70,7 +57,7 @@ describe("Reader bookmarks API", () => {
     if (pool) await pool.end();
   });
 
-  it.skipIf(!dbAvailable)("creates, lists, and deletes bookmarks", async () => {
+  it("creates, lists, and deletes bookmarks", async () => {
     const locator = {
       type: "epub-cfi" as const,
       cfi: "epubcfi(/6/4!/4/2/1:0)",
@@ -131,7 +118,7 @@ describe("Reader settings API", () => {
     if (pool) await pool.end();
   });
 
-  it.skipIf(!dbAvailable)("reads and updates progressSyncEnabled", async () => {
+  it("reads and updates progressSyncEnabled", async () => {
     const initial = await ctx.settings.getReaderSettings(userId);
     expect(initial.progressSyncEnabled).toBe(true);
 

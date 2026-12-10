@@ -283,7 +283,7 @@ Final foundation acceptance passed 144 PostgreSQL/real-worker cases across nine 
 - [ ] **TASK-16.07** Test resource contention with ingestion and maintenance
 - [ ] **TASK-16.08** Test 100k+ queued work units without unbounded memory
 - [x] **TASK-16.09** Test logging retention and redaction — [Wave C evidence](ADMINISTRATION-WAVE-C.md) covers expiry/count bounds, safe exports and unresolved diagnostic preservation; external deployment stdout acceptance remains separate.
-- [ ] **TASK-16.10** Test backup restore and failed backup reporting
+- [x] **TASK-16.10** Test backup restore and failed backup reporting — supported Linux PostgreSQL 16 deployment; native Windows limitation remains separate below.
 - [ ] **TASK-16.11** Measure queue latency, throughput and UI responsiveness
 - [ ] **TASK-16.12** Use synthetic jobs and mocked providers for stress tests
 
@@ -305,6 +305,14 @@ Final foundation acceptance passed 144 PostgreSQL/real-worker cases across nine 
 - [ ] Record implementation evidence, migration results and test artifacts for every requirement.
 - [ ] Link this backlog from `todo.md` and reconcile `V1-SCOPE.md`; move deferred items to `todo_v2.md`.
 - [ ] Document unresolved release blockers explicitly.
+
+## Consolidated functional disposition — 2026-12-09
+
+The Linux isolated acceptance run passed all 72 intake/maintenance tests, including actual backup creation, independent archive verification, restore into another disposable database, marker preservation, retention safety, scope conflicts and cancellation. PostgreSQL tools came from the same `postgres:16-bookworm` source and libpq runtime used by the deployment Dockerfile; no application image was built. Native Windows still intentionally returns `postgres_backup_requires_linux`; the initial native run reproduced one backup-policy 422 and two execution failures. This is platform compatibility, not a replacement backup-engine requirement. No platform skip or weakened restore assertion was added.
+
+TASK-16.01–05/07 have representative existing shared-task, scheduling, DST, lease/fencing, pause/resume/cancel and resource-contention fixtures; unchecked broader matrices are acceptance rather than absent execution services. TASK-16.06 retains deployment/database restart acceptance. TASK-16.08/11/12 retain scale/low-resource acceptance. TASK-03.05/09 retain broader per-processor/mount declarations and long-I/O safety coverage; archive/conversion/alignment bounds and ordinary admission already operate. TASK-17.01–05 have registry/configuration/preset/documentation infrastructure from shared maintenance and Waves A–D; exhaustive release/setup consumption remains acceptance. TASK-17.06's wizard UI/executable installation deferral remains explicit.
+
+Dataset activation, alias maintenance and one eligible end-of-import retry pass already use registered tasks. A fixture now waits for the durable activation checkpoint after canonical publication, avoiding a timing-dependent assertion. Cleanup's canonical identity lock no longer blocks ordinary metadata updates while holding an intake-item lock. Existing worker lifecycle and source-preservation assertions remain intact. See [implementation/results](INGESTION-CROSS-MODULE.md#consolidated-functional-closure--2026-12-09) and the [owning ingestion classification](todo_ingestion.md#consolidated-functional-disposition--2026-12-09). No additional scheduler, maintenance category or worker framework was added.
 
 ### Administration Wave B ? metadata task integration (2026-12-07)
 

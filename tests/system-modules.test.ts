@@ -6,9 +6,7 @@ import { DEFAULT_ENABLED_FEATURE_MODULES } from "../src/shared/feature-modules.j
 import * as schema from "../src/server/db/schema.js";
 import { eq } from "drizzle-orm";
 
-const dbAvailable = !!process.env.DATABASE_URL;
-
-describe.skipIf(!dbAvailable)("system module settings", () => {
+describe("system module settings", () => {
   const pool = createPool(process.env.DATABASE_URL!);
   const db = createDb(pool);
   const systemSettings = new SystemSettingsService(db);

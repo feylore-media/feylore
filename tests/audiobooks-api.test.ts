@@ -1,3 +1,4 @@
+import { testDatabaseUrl } from "./helpers/test-database.js";
 import { describe, it, expect, beforeAll, afterAll } from "vitest";
 import { hash } from "@node-rs/argon2";
 import { eq } from "drizzle-orm";
@@ -12,21 +13,7 @@ import { seed } from "../src/server/db/seed.js";
 import { generateId } from "../src/server/security/crypto.js";
 import { ROLE_NAMES } from "../src/shared/permissions.js";
 
-const DATABASE_URL =
-  process.env.DATABASE_URL ??
-  "postgresql://feylore:feylore@localhost:5432/feylore_test";
-
-const dbAvailable = await (async () => {
-  try {
-    const pool = createPool(DATABASE_URL);
-    const db = createDb(pool);
-    await migrate(db, { migrationsFolder: "./drizzle" });
-    await pool.end();
-    return true;
-  } catch {
-    return false;
-  }
-})();
+const DATABASE_URL = testDatabaseUrl();
 
 describe("Audiobooks API", () => {
   let app: Awaited<ReturnType<typeof buildApp>>["app"];
@@ -68,7 +55,9 @@ describe("Audiobooks API", () => {
         where: eq(schema.roles.name, ROLE_NAMES.ADMIN),
       });
       if (adminRole) {
-        await db.insert(schema.userRoles).values({ userId, roleId: adminRole.id });
+        await db
+          .insert(schema.userRoles)
+          .values({ userId, roleId: adminRole.id });
       }
       const login = await app.inject({
         method: "POST",
@@ -90,7 +79,7 @@ describe("Audiobooks API", () => {
     if (pool) await pool.end();
   });
 
-  it.skipIf(!dbAvailable)("creates and lists audiobooks", async () => {
+  it("creates and lists audiobooks", async () => {
     const create = await app.inject({
       method: "POST",
       url: "/api/v1/audiobooks",
@@ -125,7 +114,7 @@ describe("Audiobooks API", () => {
     ).toBe(true);
   });
 
-  it.skipIf(!dbAvailable)("updates audiobook metadata", async () => {
+  it("updates audiobook metadata", async () => {
     const res = await app.inject({
       method: "PATCH",
       url: `/api/v1/audiobooks/${audiobookSlug}`,
@@ -146,7 +135,7 @@ describe("Audiobooks API", () => {
     expect(detail.json().data.title).toBe("Updated Audiobook Title");
   });
 
-  it.skipIf(!dbAvailable)("manages user state separately from metadata", async () => {
+  it("manages user state separately from metadata", async () => {
     await app.inject({
       method: "PUT",
       url: `/api/v1/audiobooks/${audiobookSlug}/favorite`,
@@ -179,7 +168,7 @@ describe("Audiobooks API", () => {
     expect(data.title).toBe("Updated Audiobook Title");
   });
 
-  it.skipIf(!dbAvailable)("user B cannot see user A audiobooks", async () => {
+  it("user B cannot see user A audiobooks", async () => {
     const list = await app.inject({
       method: "GET",
       url: "/api/v1/audiobooks",
@@ -198,14 +187,16 @@ describe("Audiobooks API", () => {
     expect(favorite.statusCode).toBe(403);
   });
 
-  it.skipIf(!dbAvailable)("indexes audiobooks for search", async () => {
+  it("indexes audiobooks for search", async () => {
     const search = await app.inject({
       method: "GET",
       url: "/api/v1/search?q=Updated+Audiobook&types=audiobook",
       headers: { cookie: cookieA },
     });
     expect(search.statusCode).toBe(200);
-    const hit = search.json().data.find((r: { id: string }) => r.id === audiobookId);
+    const hit = search
+      .json()
+      .data.find((r: { id: string }) => r.id === audiobookId);
     expect(hit).toBeTruthy();
     expect(hit.href).toBe(`/audiobooks/${audiobookSlug}`);
   });

@@ -1,3 +1,4 @@
+import { testDatabaseUrl } from "./helpers/test-database.js";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { randomBytes } from "node:crypto";
 import { count, eq } from "drizzle-orm";
@@ -7,9 +8,9 @@ import { applyStartupMigrations } from "../src/server/db/startup-migrations.js";
 import { initializeSystemRecords } from "../src/server/db/system-seed.js";
 import * as schema from "../src/server/db/schema.js";
 
-const databaseUrl = process.env.TEST_DATABASE_URL ?? process.env.DATABASE_URL;
+const databaseUrl = testDatabaseUrl();
 
-describe.skipIf(!databaseUrl)("required system initialization", () => {
+describe("required system initialization", () => {
   const databaseName = `feylore_system_test_${randomBytes(6).toString("hex")}`;
   let admin: pg.Client;
   let pool: pg.Pool;

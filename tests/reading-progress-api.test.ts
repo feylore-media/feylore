@@ -1,3 +1,4 @@
+import { testDatabaseUrl } from "./helpers/test-database.js";
 import { describe, it, expect, beforeAll, afterAll } from "vitest";
 import { hash } from "@node-rs/argon2";
 import { eq } from "drizzle-orm";
@@ -12,21 +13,7 @@ import { seed } from "../src/server/db/seed.js";
 import { generateId } from "../src/server/security/crypto.js";
 import { ROLE_NAMES } from "../src/shared/permissions.js";
 
-const DATABASE_URL =
-  process.env.DATABASE_URL ??
-  "postgresql://feylore:feylore@localhost:5432/feylore_test";
-
-const dbAvailable = await (async () => {
-  try {
-    const pool = createPool(DATABASE_URL);
-    const db = createDb(pool);
-    await migrate(db, { migrationsFolder: "./drizzle" });
-    await pool.end();
-    return true;
-  } catch {
-    return false;
-  }
-})();
+const DATABASE_URL = testDatabaseUrl();
 
 describe("Reading progress API", () => {
   let app: Awaited<ReturnType<typeof buildApp>>["app"];
@@ -69,7 +56,9 @@ describe("Reading progress API", () => {
       where: eq(schema.roles.name, ROLE_NAMES.MEMBER),
     });
     if (memberRole) {
-      await db.insert(schema.userRoles).values({ userId, roleId: memberRole.id });
+      await db
+        .insert(schema.userRoles)
+        .values({ userId, roleId: memberRole.id });
     }
 
     const login = await app.inject({
@@ -87,7 +76,11 @@ describe("Reading progress API", () => {
       title: "API Reading Book",
       authors: ["Author"],
     });
-    await built.ctx.libraryMembership.ensureWorkMembership(userId, "book", bookId);
+    await built.ctx.libraryMembership.ensureWorkMembership(
+      userId,
+      "book",
+      bookId,
+    );
 
     const expressionId = generateId();
     const manifestationId = generateId();
@@ -115,7 +108,7 @@ describe("Reading progress API", () => {
     if (pool) await pool.end();
   });
 
-  it.skipIf(!dbAvailable)("PUT and GET representation reading progress", async () => {
+  it("PUT and GET representation reading progress", async () => {
     const put = await app.inject({
       method: "PUT",
       url: `/api/v1/representations/${representationId}/reading-progress`,
@@ -144,7 +137,7 @@ describe("Reading progress API", () => {
     expect(get.json().data.locator.cfi).toBe("epubcfi(/6/8)");
   });
 
-  it.skipIf(!dbAvailable)("records reading activity", async () => {
+  it("records reading activity", async () => {
     const post = await app.inject({
       method: "POST",
       url: `/api/v1/representations/${representationId}/reading-activity`,

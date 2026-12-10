@@ -1,3 +1,4 @@
+import { testDatabaseUrl } from "./helpers/test-database.js";
 import { describe, it, expect, beforeAll, afterAll } from "vitest";
 import { hash, verify } from "@node-rs/argon2";
 import { eq } from "drizzle-orm";
@@ -21,23 +22,9 @@ import { AuthorizationService } from "../src/server/modules/authorization/servic
 import { DeviceService } from "../src/server/modules/downloads/service.js";
 import { MailService } from "../src/server/modules/mail/service.js";
 
-const DATABASE_URL =
-  process.env.DATABASE_URL ??
-  "postgresql://feylore:feylore@localhost:5432/feylore_test";
+const DATABASE_URL = testDatabaseUrl();
 
 const SESSION_SECRET = "test-session-secret-min-16-chars";
-
-const dbAvailable = await (async () => {
-  try {
-    const pool = createPool(DATABASE_URL);
-    const db = createDb(pool);
-    await migrate(db, { migrationsFolder: "./drizzle" });
-    await pool.end();
-    return true;
-  } catch {
-    return false;
-  }
-})();
 
 describe("AuthPolicyService password reset", () => {
   const policy = new AuthPolicyService({
@@ -157,7 +144,7 @@ describe("User lifecycle API", () => {
     if (pool) await pool.end();
   });
 
-  it.skipIf(!dbAvailable)("round-trips appearance settings", async () => {
+  it("round-trips appearance settings", async () => {
     const patch = await app.inject({
       method: "PATCH",
       url: "/api/v1/settings/appearance",
@@ -179,7 +166,7 @@ describe("User lifecycle API", () => {
     expect(get.json().data.theme).toBe("light");
   });
 
-  it.skipIf(!dbAvailable)("round-trips privacy settings", async () => {
+  it("round-trips privacy settings", async () => {
     const patch = await app.inject({
       method: "PATCH",
       url: "/api/v1/settings/privacy",
@@ -194,7 +181,7 @@ describe("User lifecycle API", () => {
     expect(patch.json().data.activityVisibility).toBe("public");
   });
 
-  it.skipIf(!dbAvailable)("links session to owned device on login", async () => {
+  it("links session to owned device on login", async () => {
     const db = createDb(pool);
     const sessions = await db.query.sessions.findMany({
       where: eq(schema.sessions.userId, userId),
@@ -203,7 +190,7 @@ describe("User lifecycle API", () => {
     expect(linked).toBeTruthy();
   });
 
-  it.skipIf(!dbAvailable)("ignores foreign device id on login", async () => {
+  it("ignores foreign device id on login", async () => {
     const login = await app.inject({
       method: "POST",
       url: "/api/v1/auth/login",
@@ -226,11 +213,13 @@ describe("User lifecycle API", () => {
     });
     const foreignSession = me
       .json()
-      .data.find((s: { deviceId: string | null }) => s.deviceId === otherDeviceId);
+      .data.find(
+        (s: { deviceId: string | null }) => s.deviceId === otherDeviceId,
+      );
     expect(foreignSession).toBeUndefined();
   });
 
-  it.skipIf(!dbAvailable)("lists and revokes sessions for current user only", async () => {
+  it("lists and revokes sessions for current user only", async () => {
     const list = await app.inject({
       method: "GET",
       url: "/api/v1/auth/sessions",
@@ -238,11 +227,13 @@ describe("User lifecycle API", () => {
     });
     expect(list.statusCode).toBe(200);
     expect(list.json().data.length).toBeGreaterThan(0);
-    expect(list.json().data.some((s: { isCurrent: boolean }) => s.isCurrent)).toBe(
-      true,
-    );
+    expect(
+      list.json().data.some((s: { isCurrent: boolean }) => s.isCurrent),
+    ).toBe(true);
 
-    const other = list.json().data.find((s: { isCurrent: boolean }) => !s.isCurrent);
+    const other = list
+      .json()
+      .data.find((s: { isCurrent: boolean }) => !s.isCurrent);
     if (!other) return;
 
     const revoke = await app.inject({
@@ -255,7 +246,7 @@ describe("User lifecycle API", () => {
 });
 
 describe("PasswordResetService", () => {
-  it.skipIf(!dbAvailable)("confirms reset, updates password, and revokes sessions", async () => {
+  it("confirms reset, updates password, and revokes sessions", async () => {
     const pool = createPool(DATABASE_URL);
     const db = createDb(pool);
     await migrate(db, { migrationsFolder: "./drizzle" });

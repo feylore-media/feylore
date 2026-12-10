@@ -1,5 +1,6 @@
 {
   "title": "Metadata",
+  "authenticationPaused": "Provider authentication failed. Remote requests for these credentials are paused until configuration changes or an administrator explicitly tests the connection. Cached and local metadata remain available; normal rate limits and backoff still apply.",
   "intro": "Configure how Feylore discovers and resolves metadata for each media type.",
   "fileMetadata": "File metadata",
   "fileMetadataHelp": "Choose where Feylore persists canonical metadata after it is updated.",

@@ -815,25 +815,16 @@ export async function registerRoutes(app: FastifyInstance, ctx: AppContext) {
     const user = requireAuth(request);
     ctx.authz.require(user, PERMISSIONS.BOOKS_WRITE);
     const body = bookImportSchema.parse(request.body);
-    const defaultLibrary = await ctx.libraries.getDefaultBookLibrary();
-    const ingestItemIds: string[] = [];
-    for (const fileId of body.fileIds) {
-      const file = await ctx.files.getFile(fileId);
-      const result = await ctx.ingest.items.reconcileDiscovered({
-        sourceKind: "filesystem",
-        sourceIdentity: `legacy:${fileId}`,
-        sourcePath: file.relativePath,
-        sourceStorageLocationId: file.storageLocationId,
-        originalFilename:
-          file.relativePath.split("/").pop() ?? file.relativePath,
-        sourceChecksum: file.checksum,
-        sourceSize: file.size,
-        submittedByUserId: user.id,
-        targetLibraryId: defaultLibrary?.id,
-      });
-      await ctx.ingest.enqueueProcess(result.item.id);
-      ingestItemIds.push(result.item.id);
-    }
+    const libraryId =
+      body.targetLibraryId ?? (await ctx.libraries.getDefaultBookLibrary())?.id;
+    if (!libraryId)
+      throw new ValidationError("Select an enabled books destination library");
+    const ingestItemIds = await ctx.ingest.importIndexedFiles(
+      user.id,
+      libraryId,
+      "books",
+      body.fileIds,
+    );
     reply.status(202);
     return { data: { ingestItemIds } };
   });
@@ -1799,25 +1790,19 @@ export async function registerRoutes(app: FastifyInstance, ctx: AppContext) {
     const user = requireAuth(request);
     ctx.authz.require(user, PERMISSIONS.AUDIOBOOKS_WRITE);
     const body = audiobookImportSchema.parse(request.body);
-    const defaultLibrary = await ctx.libraries.getDefaultAudiobookLibrary();
-    const ingestItemIds: string[] = [];
-    for (const fileId of body.fileIds) {
-      const file = await ctx.files.getFile(fileId);
-      const result = await ctx.ingest.items.reconcileDiscovered({
-        sourceKind: "filesystem",
-        sourceIdentity: `legacy:${fileId}`,
-        sourcePath: file.relativePath,
-        sourceStorageLocationId: file.storageLocationId,
-        originalFilename:
-          file.relativePath.split("/").pop() ?? file.relativePath,
-        sourceChecksum: file.checksum,
-        sourceSize: file.size,
-        submittedByUserId: user.id,
-        targetLibraryId: defaultLibrary?.id,
-      });
-      await ctx.ingest.enqueueProcess(result.item.id);
-      ingestItemIds.push(result.item.id);
-    }
+    const libraryId =
+      body.targetLibraryId ??
+      (await ctx.libraries.getDefaultAudiobookLibrary())?.id;
+    if (!libraryId)
+      throw new ValidationError(
+        "Select an enabled audiobooks destination library",
+      );
+    const ingestItemIds = await ctx.ingest.importIndexedFiles(
+      user.id,
+      libraryId,
+      "audiobooks",
+      body.fileIds,
+    );
     reply.status(202);
     return { data: { ingestItemIds } };
   });
@@ -2179,25 +2164,17 @@ export async function registerRoutes(app: FastifyInstance, ctx: AppContext) {
     const user = requireAuth(request);
     ctx.authz.require(user, PERMISSIONS.MUSIC_WRITE);
     const body = musicImportSchema.parse(request.body);
-    const defaultLibrary = await ctx.libraries.getDefaultMusicLibrary();
-    const ingestItemIds: string[] = [];
-    for (const fileId of body.fileIds) {
-      const file = await ctx.files.getFile(fileId);
-      const result = await ctx.ingest.items.reconcileDiscovered({
-        sourceKind: "filesystem",
-        sourceIdentity: `legacy:${fileId}`,
-        sourcePath: file.relativePath,
-        sourceStorageLocationId: file.storageLocationId,
-        originalFilename:
-          file.relativePath.split("/").pop() ?? file.relativePath,
-        sourceChecksum: file.checksum,
-        sourceSize: file.size,
-        submittedByUserId: user.id,
-        targetLibraryId: defaultLibrary?.id,
-      });
-      await ctx.ingest.enqueueProcess(result.item.id);
-      ingestItemIds.push(result.item.id);
-    }
+    const libraryId =
+      body.targetLibraryId ??
+      (await ctx.libraries.getDefaultMusicLibrary())?.id;
+    if (!libraryId)
+      throw new ValidationError("Select an enabled music destination library");
+    const ingestItemIds = await ctx.ingest.importIndexedFiles(
+      user.id,
+      libraryId,
+      "music",
+      body.fileIds,
+    );
     reply.status(202);
     return { data: { ingestItemIds } };
   });
@@ -2612,7 +2589,7 @@ export async function registerRoutes(app: FastifyInstance, ctx: AppContext) {
     const user = requireAuth(request);
     ctx.authz.require(user, PERMISSIONS.MOVIES_WRITE);
     const body = movieImportSchema.parse(request.body);
-    const ingestItemIds = await ctx.ingest.importIndexedVideo(
+    const ingestItemIds = await ctx.ingest.importIndexedFiles(
       user.id,
       body.targetLibraryId,
       "movies",
@@ -4001,7 +3978,12 @@ export async function registerRoutes(app: FastifyInstance, ctx: AppContext) {
       data: {
         policy: await infrastructure.policy(provider),
         state: await infrastructure.availability(provider),
-        usage: await infrastructure.cacheStatus(provider),
+        usage: await infrastructure.cacheStatus(
+          provider,
+          ctx.metadata.decryptProviderConfig(
+            (await ctx.metadata.getProviderRow(provider.key))?.configEncrypted,
+          ) ?? {},
+        ),
       },
     };
   });

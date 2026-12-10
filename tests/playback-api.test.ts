@@ -1,3 +1,4 @@
+import { testDatabaseUrl } from "./helpers/test-database.js";
 import { describe, it, expect, beforeAll, afterAll } from "vitest";
 import { hash } from "@node-rs/argon2";
 import { eq } from "drizzle-orm";
@@ -18,21 +19,7 @@ import {
 import type { MediaDomainProcessor } from "../src/server/modules/playback/domain-processor.js";
 import { runMediaProcess } from "../src/server/modules/jobs/handlers/media-process.js";
 
-const DATABASE_URL =
-  process.env.DATABASE_URL ??
-  "postgresql://feylore:feylore@localhost:5432/feylore_test";
-
-const dbAvailable = await (async () => {
-  try {
-    const pool = createPool(DATABASE_URL);
-    const db = createDb(pool);
-    await migrate(db, { migrationsFolder: "./drizzle" });
-    await pool.end();
-    return true;
-  } catch {
-    return false;
-  }
-})();
+const DATABASE_URL = testDatabaseUrl();
 
 describe("Playback API", () => {
   let app: Awaited<ReturnType<typeof buildApp>>["app"];
@@ -77,7 +64,9 @@ describe("Playback API", () => {
       where: eq(schema.roles.name, ROLE_NAMES.MEMBER),
     });
     if (memberRole) {
-      await db.insert(schema.userRoles).values({ userId, roleId: memberRole.id });
+      await db
+        .insert(schema.userRoles)
+        .values({ userId, roleId: memberRole.id });
     }
 
     const login = await app.inject({
@@ -143,7 +132,7 @@ describe("Playback API", () => {
     if (pool) await pool.end();
   });
 
-  it.skipIf(!dbAvailable)("returns authorized manifest with server URLs", async () => {
+  it("returns authorized manifest with server URLs", async () => {
     const res = await app.inject({
       method: "GET",
       url: `/api/v1/representations/${representationId}/playback`,
@@ -157,7 +146,7 @@ describe("Playback API", () => {
     expect(body.data.subject.type).toBe("audiobook");
   });
 
-  it.skipIf(!dbAvailable)("denies manifest without library membership", async () => {
+  it("denies manifest without library membership", async () => {
     const outsiderId = generateId();
     await ctx.db
       .delete(schema.users)
@@ -185,7 +174,10 @@ describe("Playback API", () => {
         origin: "http://localhost:5173",
         "content-type": "application/json",
       },
-      payload: { email: "playback-outsider@test.local", password: "password123" },
+      payload: {
+        email: "playback-outsider@test.local",
+        password: "password123",
+      },
     });
     const outsiderCookie = login.headers["set-cookie"]?.toString() ?? "";
 
@@ -197,7 +189,7 @@ describe("Playback API", () => {
     expect(res.statusCode).toBe(403);
   });
 
-  it.skipIf(!dbAvailable)("round-trips playback progress with last-write-wins", async () => {
+  it("round-trips playback progress with last-write-wins", async () => {
     const put = await app.inject({
       method: "PUT",
       url: "/api/v1/playback/progress",
@@ -255,7 +247,7 @@ describe("Playback API", () => {
     expect(latest.json().data.locator.positionSeconds).toBe(80);
   });
 
-  it.skipIf(!dbAvailable)("stores completion and history events", async () => {
+  it("stores completion and history events", async () => {
     await app.inject({
       method: "PUT",
       url: "/api/v1/playback/progress",
@@ -294,7 +286,7 @@ describe("Playback API", () => {
 });
 
 describe("media.process registry", () => {
-  it.skipIf(!dbAvailable)("fails explicitly when no processor is registered", async () => {
+  it("fails explicitly when no processor is registered", async () => {
     clearMediaProcessors();
     const pool = createPool(DATABASE_URL);
     const db = createDb(pool);
@@ -317,7 +309,7 @@ describe("media.process registry", () => {
     await pool.end();
   });
 
-  it.skipIf(!dbAvailable)("completes when a processor is registered", async () => {
+  it("completes when a processor is registered", async () => {
     clearMediaProcessors();
     const testProcessor: MediaDomainProcessor = {
       domain: "audiobooks",

@@ -244,7 +244,11 @@ export async function outboundFetchJson<T>(
 export async function outboundFetchStream<T>(
   url: string,
   options: OutboundFetchOptions,
-  consume: (chunks: AsyncIterable<Uint8Array>, headers: Headers) => Promise<T>,
+  consume: (
+    chunks: AsyncIterable<Uint8Array>,
+    headers: Headers,
+    status: number,
+  ) => Promise<T>,
 ): Promise<T> {
   const admitted = await outboundFetchResponse(url, options);
   const reader = admitted.response.body?.getReader();
@@ -270,7 +274,11 @@ export async function outboundFetchStream<T>(
       admitted.signal.throwIfAborted();
       await admitted.verify();
     }
-    return await consume(chunks(), admitted.response.headers);
+    return await consume(
+      chunks(),
+      admitted.response.headers,
+      admitted.response.status,
+    );
   } finally {
     await reader?.cancel().catch(() => {});
     reader?.releaseLock();

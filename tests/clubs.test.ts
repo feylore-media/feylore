@@ -1,3 +1,4 @@
+import { testDatabaseUrl } from "./helpers/test-database.js";
 import { describe, it, expect, beforeAll, afterAll } from "vitest";
 import { hash } from "@node-rs/argon2";
 import { eq } from "drizzle-orm";
@@ -12,21 +13,7 @@ import { seed } from "../src/server/db/seed.js";
 import { generateId } from "../src/server/security/crypto.js";
 import { ROLE_NAMES } from "../src/shared/permissions.js";
 
-const DATABASE_URL =
-  process.env.DATABASE_URL ??
-  "postgresql://feylore:feylore@localhost:5432/feylore_test";
-
-const dbAvailable = await (async () => {
-  try {
-    const pool = createPool(DATABASE_URL);
-    const db = createDb(pool);
-    await migrate(db, { migrationsFolder: "./drizzle" });
-    await pool.end();
-    return true;
-  } catch {
-    return false;
-  }
-})();
+const DATABASE_URL = testDatabaseUrl();
 
 describe("Clubs API", () => {
   let app: Awaited<ReturnType<typeof buildApp>>["app"];
@@ -152,7 +139,7 @@ describe("Clubs API", () => {
     if (pool) await pool.end();
   });
 
-  it.skipIf(!dbAvailable)("lists clubs for member", async () => {
+  it("lists clubs for member", async () => {
     const list = await app.inject({
       method: "GET",
       url: "/api/v1/clubs",
@@ -164,7 +151,7 @@ describe("Clubs API", () => {
     ).toBe(true);
   });
 
-  it.skipIf(!dbAvailable)("private club denied to non-member", async () => {
+  it("private club denied to non-member", async () => {
     const res = await app.inject({
       method: "GET",
       url: `/api/v1/clubs/${privateClubId}`,
@@ -173,7 +160,7 @@ describe("Clubs API", () => {
     expect(res.statusCode).toBe(403);
   });
 
-  it.skipIf(!dbAvailable)("public club visible to non-member", async () => {
+  it("public club visible to non-member", async () => {
     const res = await app.inject({
       method: "GET",
       url: `/api/v1/clubs/${publicClubId}`,
@@ -184,7 +171,7 @@ describe("Clubs API", () => {
     expect(res.json().data.canJoin).toBe(true);
   });
 
-  it.skipIf(!dbAvailable)("public join adds membership", async () => {
+  it("public join adds membership", async () => {
     const join = await app.inject({
       method: "POST",
       url: `/api/v1/clubs/${publicClubId}/join`,
@@ -203,7 +190,7 @@ describe("Clubs API", () => {
     expect(detail.json().data.isMember).toBe(true);
   });
 
-  it.skipIf(!dbAvailable)("private join rejected", async () => {
+  it("private join rejected", async () => {
     const res = await app.inject({
       method: "POST",
       url: `/api/v1/clubs/${privateClubId}/join`,
@@ -215,7 +202,7 @@ describe("Clubs API", () => {
     expect(res.statusCode).toBe(403);
   });
 
-  it.skipIf(!dbAvailable)("member cannot publish public club", async () => {
+  it("member cannot publish public club", async () => {
     const res = await app.inject({
       method: "POST",
       url: "/api/v1/clubs",
@@ -229,7 +216,7 @@ describe("Clubs API", () => {
     expect(res.statusCode).toBe(403);
   });
 
-  it.skipIf(!dbAvailable)("invite accept grants membership", async () => {
+  it("invite accept grants membership", async () => {
     await app.inject({
       method: "POST",
       url: `/api/v1/clubs/${privateClubId}/invites`,
@@ -265,7 +252,7 @@ describe("Clubs API", () => {
     expect(detail.json().data.isMember).toBe(true);
   });
 
-  it.skipIf(!dbAvailable)("owner can promote member to moderator", async () => {
+  it("owner can promote member to moderator", async () => {
     const promote = await app.inject({
       method: "PATCH",
       url: `/api/v1/clubs/${privateClubId}/members/${otherId}`,
@@ -283,13 +270,13 @@ describe("Clubs API", () => {
       url: `/api/v1/clubs/${privateClubId}/members`,
       headers: { cookie: ownerCookie },
     });
-    const otherMember = members.json().data.find(
-      (m: { userId: string }) => m.userId === otherId,
-    );
+    const otherMember = members
+      .json()
+      .data.find((m: { userId: string }) => m.userId === otherId);
     expect(otherMember.role).toBe("moderator");
   });
 
-  it.skipIf(!dbAvailable)("non-owner cannot change roles", async () => {
+  it("non-owner cannot change roles", async () => {
     const res = await app.inject({
       method: "PATCH",
       url: `/api/v1/clubs/${privateClubId}/members/${ownerId}`,
@@ -303,7 +290,7 @@ describe("Clubs API", () => {
     expect(res.statusCode).toBe(403);
   });
 
-  it.skipIf(!dbAvailable)("owner cannot leave club", async () => {
+  it("owner cannot leave club", async () => {
     const res = await app.inject({
       method: "POST",
       url: `/api/v1/clubs/${privateClubId}/leave`,
@@ -315,7 +302,7 @@ describe("Clubs API", () => {
     expect(res.statusCode).toBe(403);
   });
 
-  it.skipIf(!dbAvailable)("moderator can leave club", async () => {
+  it("moderator can leave club", async () => {
     const res = await app.inject({
       method: "POST",
       url: `/api/v1/clubs/${privateClubId}/leave`,
@@ -327,7 +314,7 @@ describe("Clubs API", () => {
     expect(res.statusCode).toBe(200);
   });
 
-  it.skipIf(!dbAvailable)("list exposes canJoin for joinable public clubs", async () => {
+  it("list exposes canJoin for joinable public clubs", async () => {
     const create = await app.inject({
       method: "POST",
       url: "/api/v1/clubs",
@@ -365,7 +352,7 @@ describe("Clubs API", () => {
     expect(memberView.isMember).toBe(true);
   });
 
-  it.skipIf(!dbAvailable)("list lastActivityAt is null for quiet new club", async () => {
+  it("list lastActivityAt is null for quiet new club", async () => {
     const create = await app.inject({
       method: "POST",
       url: "/api/v1/clubs",
@@ -394,7 +381,7 @@ describe("Clubs API", () => {
     expect(quiet.hasUnreadActivity).toBe(false);
   });
 
-  it.skipIf(!dbAvailable)("list lastActivityAt reflects topic activity", async () => {
+  it("list lastActivityAt reflects topic activity", async () => {
     const create = await app.inject({
       method: "POST",
       url: "/api/v1/clubs",
@@ -437,7 +424,7 @@ describe("Clubs API", () => {
     expect(active.lastActivityAt).toBeTruthy();
   });
 
-  it.skipIf(!dbAvailable)("list lastActivityAt reflects non-owner member join", async () => {
+  it("list lastActivityAt reflects non-owner member join", async () => {
     const create = await app.inject({
       method: "POST",
       url: "/api/v1/clubs",
@@ -472,7 +459,7 @@ describe("Clubs API", () => {
     expect(club.lastActivityAt).toBeTruthy();
   });
 
-  it.skipIf(!dbAvailable)("detail visit marks club read and clears unread", async () => {
+  it("detail visit marks club read and clears unread", async () => {
     const create = await app.inject({
       method: "POST",
       url: "/api/v1/clubs",

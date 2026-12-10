@@ -1,3 +1,4 @@
+import { testDatabaseUrl } from "./helpers/test-database.js";
 import { describe, it, expect, beforeAll, afterAll } from "vitest";
 import { hash } from "@node-rs/argon2";
 import { eq, and } from "drizzle-orm";
@@ -13,21 +14,7 @@ import { createContext } from "../src/server/context.js";
 import { loadConfig } from "../src/server/config.js";
 import { toStoredReadingLocator } from "../src/shared/progress-locator.js";
 
-const DATABASE_URL =
-  process.env.DATABASE_URL ??
-  "postgresql://feylore:feylore@localhost:5432/feylore_test";
-
-const dbAvailable = await (async () => {
-  try {
-    const pool = createPool(DATABASE_URL);
-    const db = createDb(pool);
-    await migrate(db, { migrationsFolder: "./drizzle" });
-    await pool.end();
-    return true;
-  } catch {
-    return false;
-  }
-})();
+const DATABASE_URL = testDatabaseUrl();
 
 describe("Reading progress migration", () => {
   let pool: ReturnType<typeof createPool>;
@@ -94,7 +81,7 @@ describe("Reading progress migration", () => {
     if (pool) await pool.end();
   });
 
-  it.skipIf(!dbAvailable)("reading_progress table accepts representation-scoped rows", async () => {
+  it("reading_progress table accepts representation-scoped rows", async () => {
     const locator = {
       type: "epub-cfi" as const,
       cfi: "epubcfi(/6/2)",
@@ -119,7 +106,7 @@ describe("Reading progress migration", () => {
     expect((row?.locatorJson as { cfi?: string }).cfi).toBe(locator.cfi);
   });
 
-  it.skipIf(!dbAvailable)("user_progress book reading rows use reading_progress after migration path", async () => {
+  it("user_progress book reading rows use reading_progress after migration path", async () => {
     const legacyLocator = toStoredReadingLocator({
       type: "epub-cfi",
       cfi: "epubcfi(/6/legacy)",

@@ -8,11 +8,10 @@ import { recoverIncompleteIngestItems } from "../src/server/modules/ingest/recov
 import {
   createIngestTestContext,
   destroyIngestTestContext,
-  ingestDbAvailable,
   type IngestTestContext,
 } from "./helpers/ingest-setup.js";
 
-describe.skipIf(!ingestDbAvailable)("Ingest worker recovery", () => {
+describe("Ingest worker recovery", () => {
   let testCtx: IngestTestContext;
 
   beforeAll(async () => {
@@ -43,7 +42,11 @@ describe.skipIf(!ingestDbAvailable)("Ingest worker recovery", () => {
 
     await testCtx.ctx.db
       .update(schema.ingestItems)
-      .set({ status: "analyzing", claimedAt: new Date(), claimedByWorker: "stale" })
+      .set({
+        status: "analyzing",
+        claimedAt: new Date(),
+        claimedByWorker: "stale",
+      })
       .where(eq(schema.ingestItems.id, result.item.id));
 
     const enqueue = vi.fn(async (_id: string) => {});

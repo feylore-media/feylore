@@ -1,3 +1,4 @@
+import { testDatabaseUrl } from "./helpers/test-database.js";
 import { describe, it, expect, beforeAll, afterAll } from "vitest";
 import { hash } from "@node-rs/argon2";
 import { eq } from "drizzle-orm";
@@ -21,21 +22,7 @@ import {
   normalizeApplicationConfig,
 } from "../src/shared/application-config.js";
 
-const DATABASE_URL =
-  process.env.DATABASE_URL ??
-  "postgresql://feylore:feylore@localhost:5432/feylore_test";
-
-const dbAvailable = await (async () => {
-  try {
-    const pool = createPool(DATABASE_URL);
-    const db = createDb(pool);
-    await migrate(db, { migrationsFolder: "./drizzle" });
-    await pool.end();
-    return true;
-  } catch {
-    return false;
-  }
-})();
+const DATABASE_URL = testDatabaseUrl();
 
 const PNG_1X1 = Buffer.from(
   "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==",
@@ -50,7 +37,6 @@ describe("ApplicationConfigService", () => {
   const service = new ApplicationConfigService(db, files);
 
   beforeAll(async () => {
-    if (!dbAvailable) return;
     await migrate(db, { migrationsFolder: "./drizzle" });
     await db
       .delete(schema.systemSettings)
@@ -61,7 +47,7 @@ describe("ApplicationConfigService", () => {
     await pool.end();
   });
 
-  it.skipIf(!dbAvailable)("returns defaults when unset", async () => {
+  it("returns defaults when unset", async () => {
     const config = await service.getConfig();
     expect(config).toEqual(DEFAULT_APPLICATION_CONFIG);
   });
@@ -78,27 +64,24 @@ describe("ApplicationConfigService", () => {
     });
   });
 
-  it.skipIf(!dbAvailable)(
-    "persists and partially updates general settings",
-    async () => {
-      await service.updateGeneral({
-        displayName: "My Library",
-        defaultLocale: "fr",
-      });
-      const config = await service.getConfig();
-      expect(config.general.displayName).toBe("My Library");
-      expect(config.general.defaultLocale).toBe("fr");
-      expect(config.general.defaultTheme).toBe(
-        DEFAULT_APPLICATION_GENERAL.defaultTheme,
-      );
+  it("persists and partially updates general settings", async () => {
+    await service.updateGeneral({
+      displayName: "My Library",
+      defaultLocale: "fr",
+    });
+    const config = await service.getConfig();
+    expect(config.general.displayName).toBe("My Library");
+    expect(config.general.defaultLocale).toBe("fr");
+    expect(config.general.defaultTheme).toBe(
+      DEFAULT_APPLICATION_GENERAL.defaultTheme,
+    );
 
-      await service.updateGeneral({ defaultTheme: "light" });
-      const updated = await service.getConfig();
-      expect(updated.general.defaultTheme).toBe("light");
-    },
-  );
+    await service.updateGeneral({ defaultTheme: "light" });
+    const updated = await service.getConfig();
+    expect(updated.general.defaultTheme).toBe("light");
+  });
 
-  it.skipIf(!dbAvailable)("public projection excludes file IDs", async () => {
+  it("public projection excludes file IDs", async () => {
     const pub = await service.getPublicConfig();
     expect(pub).toEqual({
       displayName: "My Library",
@@ -114,27 +97,24 @@ describe("ApplicationConfigService", () => {
     expect(pub).not.toHaveProperty("faviconFileId");
   });
 
-  it.skipIf(!dbAvailable)(
-    "profile policy defaults to closed and round-trips a toggle",
-    async () => {
-      expect(service.getProfiles(await service.getConfig())).toEqual({
-        customCssEnabled: false,
-      });
-      await service.updateProfiles({ customCssEnabled: true });
-      expect(service.getProfiles(await service.getConfig())).toEqual({
-        customCssEnabled: true,
-      });
-      await service.updateProfiles({ customCssEnabled: false });
-    },
-  );
+  it("profile policy defaults to closed and round-trips a toggle", async () => {
+    expect(service.getProfiles(await service.getConfig())).toEqual({
+      customCssEnabled: false,
+    });
+    await service.updateProfiles({ customCssEnabled: true });
+    expect(service.getProfiles(await service.getConfig())).toEqual({
+      customCssEnabled: true,
+    });
+    await service.updateProfiles({ customCssEnabled: false });
+  });
 
-  it.skipIf(!dbAvailable)("rejects invalid logo uploads", async () => {
+  it("rejects invalid logo uploads", async () => {
     await expect(
       service.uploadLogo(Buffer.from("not an image"), "image/png"),
     ).rejects.toThrow("Logo must be a JPEG, PNG, or WebP image");
   });
 
-  it.skipIf(!dbAvailable)("rejects oversized favicon uploads", async () => {
+  it("rejects oversized favicon uploads", async () => {
     const huge = Buffer.alloc(600 * 1024, 0x89);
     huge[1] = 0x50;
     huge[2] = 0x4e;
@@ -154,7 +134,6 @@ describe("Application config API", () => {
   let existingUserId = "";
 
   beforeAll(async () => {
-    if (!dbAvailable) return;
     process.env.DATABASE_URL = DATABASE_URL;
     process.env.NODE_ENV = "test";
     process.env.SESSION_SECRET = "test-session-secret-min-16-chars";
@@ -257,114 +236,99 @@ describe("Application config API", () => {
     if (pool) await pool.end();
   });
 
-  it.skipIf(!dbAvailable)(
-    "allows public instance read without auth",
-    async () => {
-      const res = await app.inject({
-        method: "GET",
-        url: "/api/v1/instance",
-      });
-      expect(res.statusCode).toBe(200);
-      const data = res.json().data;
-      expect(data.displayName).toBe("Feylore");
-      expect(data.animationsEnabled).toBe(true);
-      expect(data).not.toHaveProperty("logoFileId");
-      expect(data.profiles).toEqual({ customCssEnabled: false });
-    },
-  );
+  it("allows public instance read without auth", async () => {
+    const res = await app.inject({
+      method: "GET",
+      url: "/api/v1/instance",
+    });
+    expect(res.statusCode).toBe(200);
+    const data = res.json().data;
+    expect(data.displayName).toBe("Feylore");
+    expect(data.animationsEnabled).toBe(true);
+    expect(data).not.toHaveProperty("logoFileId");
+    expect(data.profiles).toEqual({ customCssEnabled: false });
+  });
 
-  it.skipIf(!dbAvailable)(
-    "requires auth for admin configuration read",
-    async () => {
-      const res = await app.inject({
-        method: "GET",
-        url: "/api/v1/admin/system/configuration",
-      });
-      expect(res.statusCode).toBe(401);
-    },
-  );
+  it("requires auth for admin configuration read", async () => {
+    const res = await app.inject({
+      method: "GET",
+      url: "/api/v1/admin/system/configuration",
+    });
+    expect(res.statusCode).toBe(401);
+  });
 
-  it.skipIf(!dbAvailable)(
-    "admin can disable animations in public appearance config",
-    async () => {
-      const update = await app.inject({
-        method: "PATCH",
-        url: "/api/v1/admin/system/appearance",
-        headers: {
-          cookie: adminCookie,
-          origin: "http://localhost:5173",
-          "content-type": "application/json",
-        },
-        payload: { animationsEnabled: false },
-      });
-      expect(update.statusCode).toBe(200);
-      expect(update.json().data.animationsEnabled).toBe(false);
+  it("admin can disable animations in public appearance config", async () => {
+    const update = await app.inject({
+      method: "PATCH",
+      url: "/api/v1/admin/system/appearance",
+      headers: {
+        cookie: adminCookie,
+        origin: "http://localhost:5173",
+        "content-type": "application/json",
+      },
+      payload: { animationsEnabled: false },
+    });
+    expect(update.statusCode).toBe(200);
+    expect(update.json().data.animationsEnabled).toBe(false);
 
-      const pub = await app.inject({ method: "GET", url: "/api/v1/instance" });
-      expect(pub.json().data.animationsEnabled).toBe(false);
+    const pub = await app.inject({ method: "GET", url: "/api/v1/instance" });
+    expect(pub.json().data.animationsEnabled).toBe(false);
 
-      await app.inject({
-        method: "PATCH",
-        url: "/api/v1/admin/system/appearance",
-        headers: {
-          cookie: adminCookie,
-          origin: "http://localhost:5173",
-          "content-type": "application/json",
-        },
-        payload: { animationsEnabled: true },
-      });
-    },
-  );
+    await app.inject({
+      method: "PATCH",
+      url: "/api/v1/admin/system/appearance",
+      headers: {
+        cookie: adminCookie,
+        origin: "http://localhost:5173",
+        "content-type": "application/json",
+      },
+      payload: { animationsEnabled: true },
+    });
+  });
 
-  it.skipIf(!dbAvailable)(
-    "forbids non-admin animation policy writes",
-    async () => {
-      const res = await app.inject({
-        method: "PATCH",
-        url: "/api/v1/admin/system/appearance",
-        headers: {
-          cookie: memberCookie,
-          origin: "http://localhost:5173",
-          "content-type": "application/json",
-        },
-        payload: { animationsEnabled: false },
-      });
-      expect(res.statusCode).toBe(403);
-    },
-  );
+  it("forbids non-admin animation policy writes", async () => {
+    const res = await app.inject({
+      method: "PATCH",
+      url: "/api/v1/admin/system/appearance",
+      headers: {
+        cookie: memberCookie,
+        origin: "http://localhost:5173",
+        "content-type": "application/json",
+      },
+      payload: { animationsEnabled: false },
+    });
+    expect(res.statusCode).toBe(403);
+  });
 
-  it.skipIf(!dbAvailable)(
-    "persists personal animation preference without replacing visual theme",
-    async () => {
-      const theme = await app.inject({
-        method: "PATCH",
-        url: "/api/v1/settings/appearance",
-        headers: {
-          cookie: memberCookie,
-          origin: "http://localhost:5173",
-          "content-type": "application/json",
-        },
-        payload: { themeId: "feylore:default" },
-      });
-      expect(theme.statusCode).toBe(200);
+  it("persists personal animation preference without replacing visual theme", async () => {
+    const theme = await app.inject({
+      method: "PATCH",
+      url: "/api/v1/settings/appearance",
+      headers: {
+        cookie: memberCookie,
+        origin: "http://localhost:5173",
+        "content-type": "application/json",
+      },
+      payload: { themeId: "feylore:default" },
+    });
+    expect(theme.statusCode).toBe(200);
 
-      const update = await app.inject({
-        method: "PATCH",
-        url: "/api/v1/settings/appearance",
-        headers: {
-          cookie: memberCookie,
-          origin: "http://localhost:5173",
-          "content-type": "application/json",
-        },
-        payload: { animationPreference: "reduced" },
-      });
-      expect(update.statusCode).toBe(200);
-      expect(update.json().data.animationPreference).toBe("reduced");
-      expect(update.json().data.themeId).toBe("feylore:default");
-    },
-  );
+    const update = await app.inject({
+      method: "PATCH",
+      url: "/api/v1/settings/appearance",
+      headers: {
+        cookie: memberCookie,
+        origin: "http://localhost:5173",
+        "content-type": "application/json",
+      },
+      payload: { animationPreference: "reduced" },
+    });
+    expect(update.statusCode).toBe(200);
+    expect(update.json().data.animationPreference).toBe("reduced");
+    expect(update.json().data.themeId).toBe("feylore:default");
+  });
 
-  it.skipIf(!dbAvailable)("forbids non-admin configuration write", async () => {
+  it("forbids non-admin configuration write", async () => {
     const res = await app.inject({
       method: "PATCH",
       url: "/api/v1/admin/system/configuration",
@@ -378,7 +342,7 @@ describe("Application config API", () => {
     expect(res.statusCode).toBe(403);
   });
 
-  it.skipIf(!dbAvailable)("allows admin configuration write", async () => {
+  it("allows admin configuration write", async () => {
     const res = await app.inject({
       method: "PATCH",
       url: "/api/v1/admin/system/configuration",
@@ -400,18 +364,15 @@ describe("Application config API", () => {
     expect(pub.json().data.displayName).toBe("Test Instance");
   });
 
-  it.skipIf(!dbAvailable)(
-    "does not change existing user locale when defaults change",
-    async () => {
-      const user = await db.query.users.findFirst({
-        where: eq(schema.users.id, existingUserId),
-      });
-      expect(user?.locale).toBe("en-GB");
-      expect(user?.theme).toBe("light");
-    },
-  );
+  it("does not change existing user locale when defaults change", async () => {
+    const user = await db.query.users.findFirst({
+      where: eq(schema.users.id, existingUserId),
+    });
+    expect(user?.locale).toBe("en-GB");
+    expect(user?.theme).toBe("light");
+  });
 
-  it.skipIf(!dbAvailable)("uploads logo and serves it publicly", async () => {
+  it("uploads logo and serves it publicly", async () => {
     const boundary = "----feylore-test-boundary";
     const prefix = Buffer.from(
       `--${boundary}\r\nContent-Disposition: form-data; name="file"; filename="logo.png"\r\nContent-Type: image/png\r\n\r\n`,
@@ -441,61 +402,55 @@ describe("Application config API", () => {
     expect(logo.headers["content-type"]).toContain("image/png");
   });
 
-  it.skipIf(!dbAvailable)(
-    "forbids non-admin profile policy write",
-    async () => {
-      const res = await app.inject({
-        method: "PATCH",
-        url: "/api/v1/admin/system/profiles",
-        headers: {
-          cookie: memberCookie,
-          origin: "http://localhost:5173",
-          "content-type": "application/json",
-        },
-        payload: { customCssEnabled: true },
-      });
-      expect(res.statusCode).toBe(403);
-    },
-  );
+  it("forbids non-admin profile policy write", async () => {
+    const res = await app.inject({
+      method: "PATCH",
+      url: "/api/v1/admin/system/profiles",
+      headers: {
+        cookie: memberCookie,
+        origin: "http://localhost:5173",
+        "content-type": "application/json",
+      },
+      payload: { customCssEnabled: true },
+    });
+    expect(res.statusCode).toBe(403);
+  });
 
-  it.skipIf(!dbAvailable)(
-    "admin reads and toggles the profile CSS policy",
-    async () => {
-      const read = await app.inject({
-        method: "GET",
-        url: "/api/v1/admin/system/profiles",
-        headers: { cookie: adminCookie },
-      });
-      expect(read.statusCode).toBe(200);
-      expect(read.json().data).toEqual({ customCssEnabled: false });
+  it("admin reads and toggles the profile CSS policy", async () => {
+    const read = await app.inject({
+      method: "GET",
+      url: "/api/v1/admin/system/profiles",
+      headers: { cookie: adminCookie },
+    });
+    expect(read.statusCode).toBe(200);
+    expect(read.json().data).toEqual({ customCssEnabled: false });
 
-      const patch = await app.inject({
-        method: "PATCH",
-        url: "/api/v1/admin/system/profiles",
-        headers: {
-          cookie: adminCookie,
-          origin: "http://localhost:5173",
-          "content-type": "application/json",
-        },
-        payload: { customCssEnabled: true },
-      });
-      expect(patch.statusCode).toBe(200);
-      expect(patch.json().data).toEqual({ customCssEnabled: true });
+    const patch = await app.inject({
+      method: "PATCH",
+      url: "/api/v1/admin/system/profiles",
+      headers: {
+        cookie: adminCookie,
+        origin: "http://localhost:5173",
+        "content-type": "application/json",
+      },
+      payload: { customCssEnabled: true },
+    });
+    expect(patch.statusCode).toBe(200);
+    expect(patch.json().data).toEqual({ customCssEnabled: true });
 
-      const pub = await app.inject({ method: "GET", url: "/api/v1/instance" });
-      expect(pub.json().data.profiles).toEqual({ customCssEnabled: true });
+    const pub = await app.inject({ method: "GET", url: "/api/v1/instance" });
+    expect(pub.json().data.profiles).toEqual({ customCssEnabled: true });
 
-      // Restore the default so a reused test DB starts clean on the next run.
-      await app.inject({
-        method: "PATCH",
-        url: "/api/v1/admin/system/profiles",
-        headers: {
-          cookie: adminCookie,
-          origin: "http://localhost:5173",
-          "content-type": "application/json",
-        },
-        payload: { customCssEnabled: false },
-      });
-    },
-  );
+    // Restore the default so a reused test DB starts clean on the next run.
+    await app.inject({
+      method: "PATCH",
+      url: "/api/v1/admin/system/profiles",
+      headers: {
+        cookie: adminCookie,
+        origin: "http://localhost:5173",
+        "content-type": "application/json",
+      },
+      payload: { customCssEnabled: false },
+    });
+  });
 });

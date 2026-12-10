@@ -409,7 +409,7 @@ export class MetadataProviderRegistry {
             error: {
               code: "unavailable",
               reason: error.reason,
-              retryable: error.reason !== "policy",
+              retryable: !["policy", "authentication"].includes(error.reason),
               retryAt: error.retryAt?.toISOString(),
             },
           });

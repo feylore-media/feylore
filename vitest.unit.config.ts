@@ -6,6 +6,8 @@ export default {
   test: {
     ...base.test,
     name: "unit",
+    globalSetup: [],
+    setupFiles: [],
     include: unitTestFiles,
   },
 };

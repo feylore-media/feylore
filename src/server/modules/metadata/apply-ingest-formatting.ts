@@ -14,7 +14,7 @@ export async function applyIngestFormatting(
   const { languageRepresentation } = await formatting.getSettings();
 
   if (merged.genres && !overriddenFields.has("genres")) {
-    merged.genres = await formatting.resolveGenres(
+    merged.genres = await formatting.resolveCanonicalGenres(
       merged.genres,
       context,
       preview,

@@ -1,3 +1,4 @@
+import { testDatabaseUrl } from "./helpers/test-database.js";
 import { describe, it, expect, beforeAll, afterAll } from "vitest";
 import { hash } from "@node-rs/argon2";
 import { eq } from "drizzle-orm";
@@ -12,21 +13,7 @@ import { seed } from "../src/server/db/seed.js";
 import { generateId } from "../src/server/security/crypto.js";
 import { ROLE_NAMES } from "../src/shared/permissions.js";
 
-const DATABASE_URL =
-  process.env.DATABASE_URL ??
-  "postgresql://feylore:feylore@localhost:5432/feylore_test";
-
-const dbAvailable = await (async () => {
-  try {
-    const pool = createPool(DATABASE_URL);
-    const db = createDb(pool);
-    await migrate(db, { migrationsFolder: "./drizzle" });
-    await pool.end();
-    return true;
-  } catch {
-    return false;
-  }
-})();
+const DATABASE_URL = testDatabaseUrl();
 
 async function createBook(
   app: Awaited<ReturnType<typeof buildApp>>["app"],
@@ -142,7 +129,7 @@ describe("Club works API", () => {
     if (pool) await pool.end();
   });
 
-  it.skipIf(!dbAvailable)("owner can add work and set current", async () => {
+  it("owner can add work and set current", async () => {
     const add = await app.inject({
       method: "POST",
       url: `/api/v1/clubs/${clubId}/works`,
@@ -167,7 +154,7 @@ describe("Club works API", () => {
     expect(detail.json().data.currentWork?.workSubjectId).toBe(bookId);
   });
 
-  it.skipIf(!dbAvailable)("only one current work allowed", async () => {
+  it("only one current work allowed", async () => {
     const add = await app.inject({
       method: "POST",
       url: `/api/v1/clubs/${clubId}/works`,
@@ -196,7 +183,7 @@ describe("Club works API", () => {
     expect(current[0].workSubjectId).toBe(book2Id);
   });
 
-  it.skipIf(!dbAvailable)("rejects wrong work type for club context", async () => {
+  it("rejects wrong work type for club context", async () => {
     const res = await app.inject({
       method: "POST",
       url: `/api/v1/clubs/${clubId}/works`,
@@ -214,7 +201,7 @@ describe("Club works API", () => {
     expect(res.statusCode).toBe(422);
   });
 
-  it.skipIf(!dbAvailable)("outsider cannot list works", async () => {
+  it("outsider cannot list works", async () => {
     const res = await app.inject({
       method: "GET",
       url: `/api/v1/clubs/${clubId}/works`,

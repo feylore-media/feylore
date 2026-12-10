@@ -62,7 +62,10 @@ export async function registerTvRoutes(app: FastifyInstance, ctx: AppContext) {
   app.get("/api/v1/tv/genres", async (request) => {
     const user = requireAuth(request);
     ctx.authz.require(user, PERMISSIONS.TV_READ);
-    const memberships = await ctx.libraryMembership.listForUser(user.id, "show");
+    const memberships = await ctx.libraryMembership.listForUser(
+      user.id,
+      "show",
+    );
     if (memberships.length === 0) return { data: [] };
     const showIds = memberships.map((m) => m.targetId);
     const rows = await ctx.db
@@ -80,7 +83,12 @@ export async function registerTvRoutes(app: FastifyInstance, ctx: AppContext) {
     const user = requireAuth(request);
     ctx.authz.require(user, PERMISSIONS.TV_WRITE);
     const body = tvImportSchema.parse(request.body);
-    const ingestItemIds = await ctx.ingest.importIndexedVideo(user.id, body.targetLibraryId, "tv", body.fileIds);
+    const ingestItemIds = await ctx.ingest.importIndexedFiles(
+      user.id,
+      body.targetLibraryId,
+      "tv",
+      body.fileIds,
+    );
     reply.status(202);
     return { data: { ingestItemIds } };
   });

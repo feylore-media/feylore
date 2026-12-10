@@ -1,3 +1,4 @@
+import { testDatabaseUrl } from "./helpers/test-database.js";
 import { describe, it, expect, beforeAll, afterAll } from "vitest";
 import { hash } from "@node-rs/argon2";
 import { eq } from "drizzle-orm";
@@ -12,21 +13,7 @@ import { seed } from "../src/server/db/seed.js";
 import { generateId } from "../src/server/security/crypto.js";
 import { ROLE_NAMES } from "../src/shared/permissions.js";
 
-const DATABASE_URL =
-  process.env.DATABASE_URL ??
-  "postgresql://feylore:feylore@localhost:5432/feylore_test";
-
-const dbAvailable = await (async () => {
-  try {
-    const pool = createPool(DATABASE_URL);
-    const db = createDb(pool);
-    await migrate(db, { migrationsFolder: "./drizzle" });
-    await pool.end();
-    return true;
-  } catch {
-    return false;
-  }
-})();
+const DATABASE_URL = testDatabaseUrl();
 
 describe("Books detail enrichment", () => {
   let app: Awaited<ReturnType<typeof buildApp>>["app"];
@@ -55,13 +42,15 @@ describe("Books detail enrichment", () => {
     await createDb(pool)
       .delete(schema.users)
       .where(eq(schema.users.email, "books-detail@test.local"));
-    await createDb(pool).insert(schema.users).values({
-      id: userId,
-      email: "books-detail@test.local",
-      username: "booksdetail",
-      displayName: "Books Detail User",
-      passwordHash: await hash("password123"),
-    });
+    await createDb(pool)
+      .insert(schema.users)
+      .values({
+        id: userId,
+        email: "books-detail@test.local",
+        username: "booksdetail",
+        displayName: "Books Detail User",
+        passwordHash: await hash("password123"),
+      });
     await createDb(pool).insert(schema.userPreferences).values({ userId });
 
     const adminRole = await createDb(pool).query.roles.findFirst({
@@ -105,7 +94,7 @@ describe("Books detail enrichment", () => {
     if (pool) await pool.end();
   });
 
-  it.skipIf(!dbAvailable)("returns enriched detail fields", async () => {
+  it("returns enriched detail fields", async () => {
     const res = await app.inject({
       method: "GET",
       url: `/api/v1/books/${bookSlug}`,

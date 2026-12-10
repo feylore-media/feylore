@@ -4,11 +4,10 @@ import { setTimeout as delay } from "node:timers/promises";
 import {
   createIngestTestContext,
   destroyIngestTestContext,
-  ingestDbAvailable,
   type IngestTestContext,
 } from "./helpers/ingest-setup.js";
 
-describe.skipIf(!ingestDbAvailable)("Ingest upload", () => {
+describe("Ingest upload", () => {
   let testCtx: IngestTestContext;
 
   beforeAll(async () => {

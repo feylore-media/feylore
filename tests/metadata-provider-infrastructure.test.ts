@@ -13,6 +13,8 @@ import { MetadataService } from "../src/server/modules/metadata/service.js";
 import { seed } from "../src/server/db/seed.js";
 import * as schema from "../src/server/db/schema.js";
 import { eq } from "drizzle-orm";
+import { z } from "zod";
+import type { MetadataProvider } from "../src/shared/metadata-contract/index.js";
 
 const url = process.env.TEST_DATABASE_URL;
 if (!url || !new URL(url).pathname.includes("test"))
@@ -37,8 +39,9 @@ afterAll(async () => {
     if (child.exitCode === null && !child.killed) child.kill();
   await pool.end();
 });
-function fixture() {
-  const provider = metadataProviderFixture(`fixture-${randomUUID()}`);
+function fixture(configuration?: MetadataProvider["configuration"]) {
+  const original = metadataProviderFixture(`fixture-${randomUUID()}`);
+  const provider = configuration ? { ...original, configuration } : original;
   const registry = new MetadataProviderRegistry(undefined, infrastructure);
   registry.register({
     key: provider.key,
@@ -92,6 +95,104 @@ it("records credential-free authentication failures separately from valid no-mat
   expect(
     (await infrastructure.availability(f.provider))?.failures,
   ).toBeGreaterThan(0);
+});
+
+it("pauses remote authentication failures across infrastructure restarts while preserving cached candidates and changed credentials", async () => {
+  const f = fixture(),
+    cached = mockHttp({ title: "Cached before failure" });
+  await f.lookup("Cached before failure");
+  expect(cached).toHaveBeenCalledTimes(1);
+  const rejected = mockHttp({}, 401);
+  await f.lookup("Bad authentication");
+  expect(rejected).toHaveBeenCalledTimes(1);
+  await pool.query(
+    "UPDATE metadata_provider_control SET retry_at=NULL,circuit_until=NULL WHERE upstream_id=$1",
+    [f.provider.plugin.upstreamId],
+  );
+  const restarted = new MetadataProviderInfrastructure(
+      db,
+      "fixture-secret-16-chars",
+    ),
+    registry = new MetadataProviderRegistry(undefined, restarted);
+  registry.register({
+    key: f.provider.key,
+    contractVersion: f.provider.contractVersion,
+    provider: f.provider,
+  });
+  const lookup = (title: string, config: Record<string, unknown> = {}) =>
+    registry.lookup(
+      [f.provider.key],
+      { mediaModule: "books", hints: { title } },
+      new Map([[f.provider.key, config]]),
+    );
+  expect(await lookup("Still blocked")).toMatchObject([
+    { outcome: "unavailable", error: { reason: "authentication" } },
+  ]);
+  expect(rejected).toHaveBeenCalledTimes(1);
+  expect(await lookup("Cached before failure")).toMatchObject([
+    {
+      outcome: "completed",
+      result: { payload: { title: "Cached before failure" } },
+    },
+  ]);
+  expect(rejected).toHaveBeenCalledTimes(1);
+  const status = await restarted.cacheStatus(f.provider);
+  expect(status.lastFailure).toMatchObject({ requiresConfiguration: true });
+  expect(JSON.stringify(status)).not.toContain("authenticationScope");
+  const recovered = mockHttp({ title: "Recovered" });
+  expect(
+    await lookup("Changed credentials", { apiKey: "replacement-credential" }),
+  ).toMatchObject([{ outcome: "completed" }]);
+  expect(recovered).toHaveBeenCalledTimes(1);
+  expect(
+    (
+      await restarted.cacheStatus(f.provider, {
+        apiKey: "replacement-credential",
+      })
+    ).lastFailure?.requiresConfiguration,
+  ).toBe(false);
+});
+
+it("explicit authentication retry does not reset provider request budgets", async () => {
+  const f = fixture();
+  await infrastructure.configure(f.provider, { dailyBudget: 1 });
+  const rejected = mockHttp({}, 403);
+  await f.lookup("Denied");
+  expect(rejected).toHaveBeenCalledTimes(1);
+  await pool.query(
+    "UPDATE metadata_provider_control SET retry_at=NULL,circuit_until=NULL WHERE upstream_id=$1",
+    [f.provider.plugin.upstreamId],
+  );
+  await infrastructure.retryAuthentication(f.provider, {});
+  expect(await f.lookup("Explicit retry")).toMatchObject([
+    { outcome: "unavailable", error: { reason: "budget" } },
+  ]);
+  expect(rejected).toHaveBeenCalledTimes(1);
+});
+
+it("normalizes stored credentials before status inspection and authorized authentication retry", async () => {
+  const f = fixture(
+    z.object({
+      apiKey: z.string().trim(),
+      region: z.string().default("fixture"),
+    }),
+  );
+  const config = { apiKey: " fixture-key " };
+  mockHttp({}, 401);
+  await f.registry.lookup(
+    [f.provider.key],
+    { mediaModule: "books", hints: { title: "Denied normalized" } },
+    new Map([[f.provider.key, config]]),
+  );
+  expect(
+    (await infrastructure.cacheStatus(f.provider, config)).lastFailure
+      ?.requiresConfiguration,
+  ).toBe(true);
+  await infrastructure.retryAuthentication(f.provider, config);
+  expect(
+    (await infrastructure.cacheStatus(f.provider, config)).lastFailure
+      ?.requiresConfiguration,
+  ).toBe(false);
 });
 
 it.each(["headers", "body"])(

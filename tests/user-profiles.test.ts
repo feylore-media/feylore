@@ -1,3 +1,4 @@
+import { testDatabaseUrl } from "./helpers/test-database.js";
 import { describe, it, expect, beforeAll, afterAll } from "vitest";
 import { hash } from "@node-rs/argon2";
 import { eq } from "drizzle-orm";
@@ -12,21 +13,7 @@ import { seed } from "../src/server/db/seed.js";
 import { generateId } from "../src/server/security/crypto.js";
 import { PROFILE_VISIBILITY } from "../src/shared/profile.js";
 
-const DATABASE_URL =
-  process.env.DATABASE_URL ??
-  "postgresql://feylore:feylore@localhost:5432/feylore_test";
-
-const dbAvailable = await (async () => {
-  try {
-    const pool = createPool(DATABASE_URL);
-    const db = createDb(pool);
-    await migrate(db, { migrationsFolder: "./drizzle" });
-    await pool.end();
-    return true;
-  } catch {
-    return false;
-  }
-})();
+const DATABASE_URL = testDatabaseUrl();
 
 describe("User profiles API", () => {
   let app: Awaited<ReturnType<typeof buildApp>>["app"];
@@ -51,8 +38,12 @@ describe("User profiles API", () => {
 
     userAId = generateId();
     userBId = generateId();
-    await db.delete(schema.users).where(eq(schema.users.email, "profilea@test.local"));
-    await db.delete(schema.users).where(eq(schema.users.email, "profileb@test.local"));
+    await db
+      .delete(schema.users)
+      .where(eq(schema.users.email, "profilea@test.local"));
+    await db
+      .delete(schema.users)
+      .where(eq(schema.users.email, "profileb@test.local"));
 
     await db.insert(schema.users).values({
       id: userAId,
@@ -120,7 +111,7 @@ describe("User profiles API", () => {
     if (pool) await pool.end();
   });
 
-  it.skipIf(!dbAvailable)("returns public profile to authenticated viewer", async () => {
+  it("returns public profile to authenticated viewer", async () => {
     const res = await app.inject({
       method: "GET",
       url: "/api/v1/profiles/profilealice",
@@ -131,7 +122,7 @@ describe("User profiles API", () => {
     expect(res.json().data.bio).toBe("Reader");
   });
 
-  it.skipIf(!dbAvailable)("hides private profile from other users", async () => {
+  it("hides private profile from other users", async () => {
     const res = await app.inject({
       method: "GET",
       url: "/api/v1/profiles/profilebob",
@@ -140,7 +131,7 @@ describe("User profiles API", () => {
     expect(res.statusCode).toBe(404);
   });
 
-  it.skipIf(!dbAvailable)("updates profile fields via PATCH /auth/me", async () => {
+  it("updates profile fields via PATCH /auth/me", async () => {
     const res = await app.inject({
       method: "PATCH",
       url: "/api/v1/auth/me",
@@ -156,10 +147,12 @@ describe("User profiles API", () => {
     });
     expect(res.statusCode).toBe(200);
     expect(res.json().data.profile.bio).toBe("Updated bio");
-    expect(res.json().data.profile.profileVisibility).toBe(PROFILE_VISIBILITY.MEMBERS);
+    expect(res.json().data.profile.profileVisibility).toBe(
+      PROFILE_VISIBILITY.MEMBERS,
+    );
   });
 
-  it.skipIf(!dbAvailable)("changes username via PATCH /auth/me/username", async () => {
+  it("changes username via PATCH /auth/me/username", async () => {
     const res = await app.inject({
       method: "PATCH",
       url: "/api/v1/auth/me/username",
@@ -174,7 +167,7 @@ describe("User profiles API", () => {
     expect(res.json().data.user.username).toBe("alice-profile");
   });
 
-  it.skipIf(!dbAvailable)("manages device settings separately from user preferences", async () => {
+  it("manages device settings separately from user preferences", async () => {
     const create = await app.inject({
       method: "POST",
       url: "/api/v1/devices",

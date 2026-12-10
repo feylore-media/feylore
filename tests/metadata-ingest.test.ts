@@ -1,3 +1,4 @@
+import { testDatabaseUrl } from "./helpers/test-database.js";
 import {
   describe,
   it,
@@ -29,21 +30,7 @@ import {
   type MetadataProvider,
 } from "../src/shared/metadata-contract/index.js";
 
-const DATABASE_URL =
-  process.env.DATABASE_URL ??
-  "postgresql://feylore:feylore@localhost:5432/feylore_test";
-
-const dbAvailable = await (async () => {
-  try {
-    const pool = createPool(DATABASE_URL);
-    const db = createDb(pool);
-    await migrate(db, { migrationsFolder: "./drizzle" });
-    await pool.end();
-    return true;
-  } catch {
-    return false;
-  }
-})();
+const DATABASE_URL = testDatabaseUrl();
 
 describe("metadata ingest", () => {
   let pool: ReturnType<typeof createPool>;
@@ -83,7 +70,6 @@ describe("metadata ingest", () => {
   }, 60000);
 
   afterAll(async () => {
-    if (!dbAvailable) return;
     await ctx?.jobs.stop();
     // These tests invoke resolution directly. Do not let their queued refreshes
     // escape into a later file's real workers after fixture files are removed.
@@ -259,200 +245,191 @@ describe("metadata ingest", () => {
     ).toBeNull();
   });
 
-  it.skipIf(!dbAvailable)(
-    "persists shared plugin consensus, aliases and intentional clears through refresh",
-    async () => {
-      const fileId = await registerEpub(
-        "plugin-consensus.epub",
-        await buildMinimalEpub({ title: "Original" }),
-      );
-      const associated = await ctx.books.associateFile(fileId);
-      expect(associated.skipped).toBe(false);
-      if (associated.skipped) throw new Error("Expected publication fixture");
-      const userId = generateId();
-      await ctx.db.insert(schema.users).values({
-        id: userId,
-        email: `${userId}@test.local`,
-        username: `plugin-${userId}`,
-        displayName: "Plugin fixture",
-        passwordHash: "hash",
+  it("persists shared plugin consensus, aliases and intentional clears through refresh", async () => {
+    const fileId = await registerEpub(
+      "plugin-consensus.epub",
+      await buildMinimalEpub({ title: "Original" }),
+    );
+    const associated = await ctx.books.associateFile(fileId);
+    expect(associated.skipped).toBe(false);
+    if (associated.skipped) throw new Error("Expected publication fixture");
+    const userId = generateId();
+    await ctx.db.insert(schema.users).values({
+      id: userId,
+      email: `${userId}@test.local`,
+      username: `plugin-${userId}`,
+      displayName: "Plugin fixture",
+      passwordHash: "hash",
+    });
+    await ctx.metadataCanonical.setCanonicalField({
+      subjectType: "book",
+      subjectId: associated.bookId,
+      field: "subtitle",
+      value: null,
+      userId,
+      provenance: {
+        sourceKey: "feylore",
+        sourceCategory: "canonical",
+        origin: "edit",
+      },
+      lock: true,
+    });
+    const term = await ctx.metadataFormatting.createTerm({
+      kind: "genre",
+      name: "Plugin Canonical Genre",
+    });
+    await ctx.metadataFormatting.setAliases(term, ["Plugin Alias"]);
+    const keys = [
+      "fixture-local",
+      "fixture-mirror",
+      "fixture-other",
+      "fixture-ref",
+    ];
+    for (const [index, key] of keys.entries()) {
+      const provider: MetadataProvider = {
+        key,
+        contractVersion: METADATA_PROVIDER_CONTRACT,
+        plugin: {
+          version: "1.2.3",
+          upstreamId: index < 2 ? "fixture-upstream" : key,
+          lookupMethods: ["search"],
+        },
+        descriptor: {
+          id: key,
+          name: key,
+          sourceType: "api",
+          mediaModules: ["books"],
+          fields: ["title", "subtitle", "genres"],
+        },
+        async fetch() {
+          return {
+            externalId: key,
+            payload: {
+              title: index < 2 ? "Other" : "Winner",
+              subtitle: "Must stay cleared",
+              genres: [index % 2 ? "Plugin Canonical Genre" : "Plugin Alias"],
+            },
+          };
+        },
+      };
+      ctx.metadataRegistry.register({
+        key,
+        contractVersion: METADATA_PROVIDER_CONTRACT,
+        provider,
       });
-      await ctx.metadataCanonical.setCanonicalField({
+      await ctx.metadata.upsertProvider({
+        key,
+        contractVersion: METADATA_PROVIDER_CONTRACT,
+        enabled: true,
+      });
+    }
+    await ctx.metadataPolicy.setFieldPriorities(
+      "books",
+      ["title", "subtitle", "genres"].map((fieldId) => ({
+        fieldId: fieldId as "title" | "subtitle" | "genres",
+        providerSourceOrder: keys,
+      })),
+    );
+    await ctx.metadataPolicy.setMatchingRules("books", {
+      strategy: "consensus",
+    });
+    const refresh = () =>
+      runBookMetadataResolution(
+        ctx.files,
+        ctx.metadata,
+        ctx.metadataPolicy,
+        ctx.metadataCanonical,
+        ctx.metadataRegistry,
+        ctx.books,
+        ctx.coverPipeline,
+        {
+          fileId,
+          bookId: associated.bookId,
+          representationId: associated.representationId,
+          manifestationId: associated.manifestationId!,
+          mode: "providers_only",
+        },
+      );
+    try {
+      await refresh();
+      const book = await ctx.books.getBook(associated.bookId);
+      expect(book.title).toBe("Winner");
+      expect(book.subtitle).toBeNull();
+      const languageResult = await ctx.metadata.reconcileFields({
+        fieldPolicies: new Map([
+          ["language", ["embedded.one", "embedded.two", "embedded.three"]],
+        ]),
+        sourcePayloads: new Map([
+          ["embedded.one", { language: "eng" }],
+          ["embedded.two", { language: "en" }],
+          ["embedded.three", { language: "English" }],
+        ]),
+        overriddenFields: new Set(),
+        matchingRules: {
+          preferIsbnMatching: true,
+          preferExactEditionMatch: true,
+          fillMissingFromLowerPriority: true,
+        },
+      });
+      expect(languageResult.evidence.language?.score).toBe(3);
+      await ctx.metadataCanonical.applyMergedFields({
         subjectType: "book",
         subjectId: associated.bookId,
-        field: "subtitle",
-        value: null,
-        userId,
-        provenance: {
-          sourceKey: "feylore",
-          sourceCategory: "canonical",
-          origin: "edit",
+        origin: "merge",
+        overriddenFields: new Set(),
+        fields: {
+          subtitle: {
+            value: "Stale protection snapshot",
+            sourceKey: "fixture-ref",
+            sourceCategory: "provider",
+          },
         },
-        lock: true,
       });
-      const term = await ctx.metadataFormatting.createTerm({
-        kind: "genre",
-        name: "Plugin Canonical Genre",
+      expect((await ctx.books.getBook(associated.bookId)).subtitle).toBeNull();
+      const records = await ctx.db
+        .select()
+        .from(schema.metadataRecords)
+        .where(eq(schema.metadataRecords.subjectId, associated.bookId));
+      expect(
+        records.find((record) => record.providerKey === "fixture-local")
+          ?.payload.$provider,
+      ).toMatchObject({ version: "1.2.3", upstreamId: "fixture-upstream" });
+      expect(
+        records.find((record) => record.providerKey === "fixture-local")
+          ?.payload.subtitle,
+      ).toBe("Must stay cleared");
+      const evidence = records.find(
+        (record) => record.providerKey === "feylore.reconciliation",
+      )?.payload;
+      expect(evidence).toMatchObject({
+        fields: {
+          title: { score: 2, sources: ["fixture-other", "fixture-ref"] },
+        },
+        values: { genres: ["Plugin Canonical Genre"] },
       });
-      await ctx.metadataFormatting.setAliases(term, ["Plugin Alias"]);
-      const keys = [
-        "fixture-local",
-        "fixture-mirror",
-        "fixture-other",
-        "fixture-ref",
-      ];
-      for (const [index, key] of keys.entries()) {
-        const provider: MetadataProvider = {
-          key,
-          contractVersion: METADATA_PROVIDER_CONTRACT,
-          plugin: {
-            version: "1.2.3",
-            upstreamId: index < 2 ? "fixture-upstream" : key,
-            lookupMethods: ["search"],
-          },
-          descriptor: {
-            id: key,
-            name: key,
-            sourceType: "api",
-            mediaModules: ["books"],
-            fields: ["title", "subtitle", "genres"],
-          },
-          async fetch() {
-            return {
-              externalId: key,
-              payload: {
-                title: index < 2 ? "Other" : "Winner",
-                subtitle: "Must stay cleared",
-                genres: [index % 2 ? "Plugin Canonical Genre" : "Plugin Alias"],
-              },
-            };
-          },
-        };
-        ctx.metadataRegistry.register({
-          key,
-          contractVersion: METADATA_PROVIDER_CONTRACT,
-          provider,
-        });
+      expect(
+        (evidence?.values as Record<string, unknown>).subtitle,
+      ).toBeUndefined();
+      await ctx.metadataPolicy.setMatchingRules("books", {
+        strategy: "weighted",
+        providerWeights: { "fixture-local": 5 },
+      });
+      await refresh();
+      expect((await ctx.books.getBook(associated.bookId)).title).toBe("Other");
+      expect((await ctx.books.getBook(associated.bookId)).subtitle).toBeNull();
+    } finally {
+      for (const key of keys)
         await ctx.metadata.upsertProvider({
           key,
           contractVersion: METADATA_PROVIDER_CONTRACT,
-          enabled: true,
+          enabled: false,
         });
-      }
-      await ctx.metadataPolicy.setFieldPriorities(
-        "books",
-        ["title", "subtitle", "genres"].map((fieldId) => ({
-          fieldId: fieldId as "title" | "subtitle" | "genres",
-          providerSourceOrder: keys,
-        })),
-      );
       await ctx.metadataPolicy.setMatchingRules("books", {
-        strategy: "consensus",
+        strategy: "priority",
+        providerWeights: {},
       });
-      const refresh = () =>
-        runBookMetadataResolution(
-          ctx.files,
-          ctx.metadata,
-          ctx.metadataPolicy,
-          ctx.metadataCanonical,
-          ctx.metadataRegistry,
-          ctx.books,
-          ctx.coverPipeline,
-          {
-            fileId,
-            bookId: associated.bookId,
-            representationId: associated.representationId,
-            manifestationId: associated.manifestationId!,
-            mode: "providers_only",
-          },
-        );
-      try {
-        await refresh();
-        const book = await ctx.books.getBook(associated.bookId);
-        expect(book.title).toBe("Winner");
-        expect(book.subtitle).toBeNull();
-        const languageResult = await ctx.metadata.reconcileFields({
-          fieldPolicies: new Map([
-            ["language", ["embedded.one", "embedded.two", "embedded.three"]],
-          ]),
-          sourcePayloads: new Map([
-            ["embedded.one", { language: "eng" }],
-            ["embedded.two", { language: "en" }],
-            ["embedded.three", { language: "English" }],
-          ]),
-          overriddenFields: new Set(),
-          matchingRules: {
-            preferIsbnMatching: true,
-            preferExactEditionMatch: true,
-            fillMissingFromLowerPriority: true,
-          },
-        });
-        expect(languageResult.evidence.language?.score).toBe(3);
-        await ctx.metadataCanonical.applyMergedFields({
-          subjectType: "book",
-          subjectId: associated.bookId,
-          origin: "merge",
-          overriddenFields: new Set(),
-          fields: {
-            subtitle: {
-              value: "Stale protection snapshot",
-              sourceKey: "fixture-ref",
-              sourceCategory: "provider",
-            },
-          },
-        });
-        expect(
-          (await ctx.books.getBook(associated.bookId)).subtitle,
-        ).toBeNull();
-        const records = await ctx.db
-          .select()
-          .from(schema.metadataRecords)
-          .where(eq(schema.metadataRecords.subjectId, associated.bookId));
-        expect(
-          records.find((record) => record.providerKey === "fixture-local")
-            ?.payload.$provider,
-        ).toMatchObject({ version: "1.2.3", upstreamId: "fixture-upstream" });
-        expect(
-          records.find((record) => record.providerKey === "fixture-local")
-            ?.payload.subtitle,
-        ).toBe("Must stay cleared");
-        const evidence = records.find(
-          (record) => record.providerKey === "feylore.reconciliation",
-        )?.payload;
-        expect(evidence).toMatchObject({
-          fields: {
-            title: { score: 2, sources: ["fixture-other", "fixture-ref"] },
-          },
-          values: { genres: ["Plugin Canonical Genre"] },
-        });
-        expect(
-          (evidence?.values as Record<string, unknown>).subtitle,
-        ).toBeUndefined();
-        await ctx.metadataPolicy.setMatchingRules("books", {
-          strategy: "weighted",
-          providerWeights: { "fixture-local": 5 },
-        });
-        await refresh();
-        expect((await ctx.books.getBook(associated.bookId)).title).toBe(
-          "Other",
-        );
-        expect(
-          (await ctx.books.getBook(associated.bookId)).subtitle,
-        ).toBeNull();
-      } finally {
-        for (const key of keys)
-          await ctx.metadata.upsertProvider({
-            key,
-            contractVersion: METADATA_PROVIDER_CONTRACT,
-            enabled: false,
-          });
-        await ctx.metadataPolicy.setMatchingRules("books", {
-          strategy: "priority",
-          providerWeights: {},
-        });
-      }
-    },
-  );
+    }
+  });
 
   async function registerEpub(
     relativePath: string,
@@ -470,275 +447,262 @@ describe("metadata ingest", () => {
     return fileId;
   }
 
-  it.skipIf(!dbAvailable)(
-    "ingests OPF metadata and cover after association",
-    async () => {
-      const buffer = await buildMinimalEpub({
-        title: "Ingested Title",
-        authors: ["Metadata Author"],
-        subjects: ["Science Fiction"],
-        isbn: "978-0-999999-99-9",
-        withCover: true,
+  it("ingests OPF metadata and cover after association", async () => {
+    const buffer = await buildMinimalEpub({
+      title: "Ingested Title",
+      authors: ["Metadata Author"],
+      subjects: ["Science Fiction"],
+      isbn: "978-0-999999-99-9",
+      withCover: true,
+    });
+    const fileId = await registerEpub("ingest-test.epub", buffer);
+
+    const result = await ctx.books.associateFile(fileId);
+    expect(result.skipped).toBe(false);
+    if (result.skipped) return;
+
+    const pendingBook = await ctx.db.query.books.findFirst({
+      where: eq(schema.books.id, result.bookId),
+    });
+    expect(pendingBook?.slugStatus).toBe("pending");
+    expect(pendingBook?.slug).toBe(pendingBook?.id);
+
+    const jobId = generateId();
+    await ctx.db.insert(schema.jobRuns).values({
+      id: jobId,
+      type: "metadata.ingest",
+      taskKey: result.representationId,
+      status: "queued",
+      payload: {
+        fileId,
+        bookId: result.bookId,
+        representationId: result.representationId,
+        manifestationId: result.manifestationId!,
+      },
+    });
+
+    await runMetadataIngest(
+      ctx.jobs,
+      ctx.db,
+      ctx.files,
+      ctx.metadata,
+      ctx.metadataPolicy,
+      ctx.metadataCanonical,
+      ctx.metadataRegistry,
+      ctx.books,
+      ctx.audiobooks,
+      ctx.music,
+      ctx.movies,
+      ctx.coverPipeline,
+      {
+        fileId,
+        bookId: result.bookId,
+        representationId: result.representationId,
+        manifestationId: result.manifestationId!,
+        feyloreJobId: jobId,
+      },
+    );
+
+    const book = await ctx.db.query.books.findFirst({
+      where: eq(schema.books.id, result.bookId),
+    });
+    expect(book?.title).toBe("Ingested Title");
+    expect(book?.slugStatus).toBe("canonical");
+    expect(book?.slug).toMatch(/^ingested-title(-\d+)?$/);
+    expect(book?.coverFileId).toBeTruthy();
+
+    const authors = await ctx.db
+      .select()
+      .from(schema.bookAuthors)
+      .where(eq(schema.bookAuthors.bookId, result.bookId));
+    expect(authors.map((a) => a.name)).toEqual(["Metadata Author"]);
+
+    const genres = await ctx.db
+      .select()
+      .from(schema.bookGenres)
+      .where(eq(schema.bookGenres.bookId, result.bookId));
+    expect(genres.map((g) => g.name)).toEqual(["Science Fiction"]);
+
+    const techMeta = await ctx.db
+      .select()
+      .from(schema.fileTechnicalMetadata)
+      .where(eq(schema.fileTechnicalMetadata.fileId, fileId));
+    expect(techMeta.some((m) => m.extractor === EXTRACTOR_EPUB_OPF)).toBe(true);
+    expect(techMeta.some((m) => m.extractor === EXTRACTOR_FILENAME)).toBe(true);
+
+    const records = await ctx.db
+      .select()
+      .from(schema.metadataRecords)
+      .where(eq(schema.metadataRecords.subjectId, result.bookId));
+    expect(records.length).toBeGreaterThanOrEqual(2);
+
+    const manifestation =
+      await ctx.db.query.creativeWorkManifestations.findFirst({
+        where: eq(
+          schema.creativeWorkManifestations.id,
+          result.manifestationId!,
+        ),
       });
-      const fileId = await registerEpub("ingest-test.epub", buffer);
+    expect(manifestation?.externalIdType).toBe("isbn13");
+    expect(manifestation?.externalId).toBe("9780999999999");
+  });
 
-      const result = await ctx.books.associateFile(fileId);
-      expect(result.skipped).toBe(false);
-      if (result.skipped) return;
+  it("preserves user title override during ingest", async () => {
+    const buffer = await buildMinimalEpub({
+      title: "OPF Title",
+      authors: ["Someone"],
+    });
+    const fileId = await registerEpub("override-test.epub", buffer);
+    const result = await ctx.books.associateFile(fileId);
+    expect(result.skipped).toBe(false);
+    if (result.skipped) return;
 
-      const pendingBook = await ctx.db.query.books.findFirst({
-        where: eq(schema.books.id, result.bookId),
-      });
-      expect(pendingBook?.slugStatus).toBe("pending");
-      expect(pendingBook?.slug).toBe(pendingBook?.id);
+    const userId = generateId();
+    const email = `override-${userId}@test.local`;
+    const username = `override-${userId}`;
+    await ctx.db.delete(schema.users).where(eq(schema.users.email, email));
+    await ctx.db.insert(schema.users).values({
+      id: userId,
+      email,
+      username,
+      passwordHash: "hash",
+      displayName: "Override User",
+    });
 
-      const jobId = generateId();
-      await ctx.db.insert(schema.jobRuns).values({
-        id: jobId,
-        type: "metadata.ingest",
-        taskKey: result.representationId,
-        status: "queued",
-        payload: {
-          fileId,
-          bookId: result.bookId,
-          representationId: result.representationId,
-          manifestationId: result.manifestationId!,
-        },
-      });
+    await ctx.metadata.setOverride({
+      subjectType: "book",
+      subjectId: result.bookId,
+      field: "title",
+      value: "User Title",
+      userId,
+    });
 
-      await runMetadataIngest(
-        ctx.jobs,
-        ctx.db,
-        ctx.files,
-        ctx.metadata,
-        ctx.metadataPolicy,
-        ctx.metadataCanonical,
-        ctx.metadataRegistry,
-        ctx.books,
-        ctx.audiobooks,
-        ctx.music,
-        ctx.movies,
-        ctx.coverPipeline,
-        {
-          fileId,
-          bookId: result.bookId,
-          representationId: result.representationId,
-          manifestationId: result.manifestationId!,
-          feyloreJobId: jobId,
-        },
-      );
+    const jobId = generateId();
+    await ctx.db.insert(schema.jobRuns).values({
+      id: jobId,
+      type: "metadata.ingest",
+      taskKey: jobId,
+      status: "queued",
+      payload: {},
+    });
 
-      const book = await ctx.db.query.books.findFirst({
-        where: eq(schema.books.id, result.bookId),
-      });
-      expect(book?.title).toBe("Ingested Title");
-      expect(book?.slugStatus).toBe("canonical");
-      expect(book?.slug).toMatch(/^ingested-title(-\d+)?$/);
-      expect(book?.coverFileId).toBeTruthy();
+    await runMetadataIngest(
+      ctx.jobs,
+      ctx.db,
+      ctx.files,
+      ctx.metadata,
+      ctx.metadataPolicy,
+      ctx.metadataCanonical,
+      ctx.metadataRegistry,
+      ctx.books,
+      ctx.audiobooks,
+      ctx.music,
+      ctx.movies,
+      ctx.coverPipeline,
+      {
+        fileId,
+        bookId: result.bookId,
+        representationId: result.representationId,
+        manifestationId: result.manifestationId!,
+        feyloreJobId: jobId,
+      },
+    );
 
-      const authors = await ctx.db
-        .select()
-        .from(schema.bookAuthors)
-        .where(eq(schema.bookAuthors.bookId, result.bookId));
-      expect(authors.map((a) => a.name)).toEqual(["Metadata Author"]);
+    const overrides = await ctx.metadata.getOverrides("book", result.bookId);
+    const titleOverride = overrides.find((o) => o.field === "title");
+    expect(titleOverride?.value).toBe("User Title");
 
-      const genres = await ctx.db
-        .select()
-        .from(schema.bookGenres)
-        .where(eq(schema.bookGenres.bookId, result.bookId));
-      expect(genres.map((g) => g.name)).toEqual(["Science Fiction"]);
+    const detail = await ctx.books.getBookDetail(result.bookId, userId);
+    expect(detail.title).toBe("User Title");
+  });
 
-      const techMeta = await ctx.db
-        .select()
-        .from(schema.fileTechnicalMetadata)
-        .where(eq(schema.fileTechnicalMetadata.fileId, fileId));
-      expect(techMeta.some((m) => m.extractor === EXTRACTOR_EPUB_OPF)).toBe(
-        true,
-      );
-      expect(techMeta.some((m) => m.extractor === EXTRACTOR_FILENAME)).toBe(
-        true,
-      );
+  it("provider refresh does not re-merge ingest extraction into canonical metadata", async () => {
+    // This test isolates extractor replay. External providers may legitimately
+    // replace canonical values, and their results vary with network state.
+    vi.spyOn(ctx.metadata, "refreshMetadata").mockResolvedValue([]);
+    const buffer = await buildMinimalEpub({
+      title: "Canonical Title",
+      authors: ["Author"],
+    });
+    const fileId = await registerEpub("provider-refresh.epub", buffer);
+    const result = await ctx.books.associateFile(fileId);
+    expect(result.skipped).toBe(false);
+    if (result.skipped) return;
 
-      const records = await ctx.db
-        .select()
-        .from(schema.metadataRecords)
-        .where(eq(schema.metadataRecords.subjectId, result.bookId));
-      expect(records.length).toBeGreaterThanOrEqual(2);
+    const jobId = generateId();
+    await ctx.db.insert(schema.jobRuns).values({
+      id: jobId,
+      type: "metadata.ingest",
+      taskKey: result.representationId,
+      status: "queued",
+      payload: {
+        fileId,
+        bookId: result.bookId,
+        representationId: result.representationId,
+        manifestationId: result.manifestationId!,
+      },
+    });
 
-      const manifestation =
-        await ctx.db.query.creativeWorkManifestations.findFirst({
-          where: eq(
-            schema.creativeWorkManifestations.id,
-            result.manifestationId!,
-          ),
-        });
-      expect(manifestation?.externalIdType).toBe("isbn13");
-      expect(manifestation?.externalId).toBe("9780999999999");
-    },
-  );
+    await runMetadataIngest(
+      ctx.jobs,
+      ctx.db,
+      ctx.files,
+      ctx.metadata,
+      ctx.metadataPolicy,
+      ctx.metadataCanonical,
+      ctx.metadataRegistry,
+      ctx.books,
+      ctx.audiobooks,
+      ctx.music,
+      ctx.movies,
+      ctx.coverPipeline,
+      {
+        fileId,
+        bookId: result.bookId,
+        representationId: result.representationId,
+        manifestationId: result.manifestationId!,
+        feyloreJobId: jobId,
+      },
+    );
 
-  it.skipIf(!dbAvailable)(
-    "preserves user title override during ingest",
-    async () => {
-      const buffer = await buildMinimalEpub({
-        title: "OPF Title",
-        authors: ["Someone"],
-      });
-      const fileId = await registerEpub("override-test.epub", buffer);
-      const result = await ctx.books.associateFile(fileId);
-      expect(result.skipped).toBe(false);
-      if (result.skipped) return;
+    const afterIngest = await ctx.db.query.books.findFirst({
+      where: eq(schema.books.id, result.bookId),
+    });
+    expect(afterIngest?.title).toBe("Canonical Title");
 
-      const userId = generateId();
-      const email = `override-${userId}@test.local`;
-      const username = `override-${userId}`;
-      await ctx.db.delete(schema.users).where(eq(schema.users.email, email));
-      await ctx.db.insert(schema.users).values({
-        id: userId,
-        email,
-        username,
-        passwordHash: "hash",
-        displayName: "Override User",
-      });
+    await ctx.metadata.storeExtractorRecord({
+      providerKey: EXTRACTOR_FILENAME,
+      subjectType: "book",
+      subjectId: result.bookId,
+      payload: { title: "Filename Should Not Win" },
+    });
+    await ctx.metadata.storeExtractorRecord({
+      providerKey: EXTRACTOR_EPUB_OPF,
+      subjectType: "book",
+      subjectId: result.bookId,
+      payload: { title: "OPF Should Not Win", authors: ["Other"] },
+    });
 
-      await ctx.metadata.setOverride({
-        subjectType: "book",
-        subjectId: result.bookId,
-        field: "title",
-        value: "User Title",
-        userId,
-      });
+    await runBookMetadataResolution(
+      ctx.files,
+      ctx.metadata,
+      ctx.metadataPolicy,
+      ctx.metadataCanonical,
+      ctx.metadataRegistry,
+      ctx.books,
+      ctx.coverPipeline,
+      {
+        fileId,
+        bookId: result.bookId,
+        representationId: result.representationId,
+        manifestationId: result.manifestationId!,
+        mode: "providers_only",
+      },
+    );
 
-      const jobId = generateId();
-      await ctx.db.insert(schema.jobRuns).values({
-        id: jobId,
-        type: "metadata.ingest",
-        taskKey: jobId,
-        status: "queued",
-        payload: {},
-      });
-
-      await runMetadataIngest(
-        ctx.jobs,
-        ctx.db,
-        ctx.files,
-        ctx.metadata,
-        ctx.metadataPolicy,
-        ctx.metadataCanonical,
-        ctx.metadataRegistry,
-        ctx.books,
-        ctx.audiobooks,
-        ctx.music,
-        ctx.movies,
-        ctx.coverPipeline,
-        {
-          fileId,
-          bookId: result.bookId,
-          representationId: result.representationId,
-          manifestationId: result.manifestationId!,
-          feyloreJobId: jobId,
-        },
-      );
-
-      const overrides = await ctx.metadata.getOverrides("book", result.bookId);
-      const titleOverride = overrides.find((o) => o.field === "title");
-      expect(titleOverride?.value).toBe("User Title");
-
-      const detail = await ctx.books.getBookDetail(result.bookId, userId);
-      expect(detail.title).toBe("User Title");
-    },
-  );
-
-  it.skipIf(!dbAvailable)(
-    "provider refresh does not re-merge ingest extraction into canonical metadata",
-    async () => {
-      // This test isolates extractor replay. External providers may legitimately
-      // replace canonical values, and their results vary with network state.
-      vi.spyOn(ctx.metadata, "refreshMetadata").mockResolvedValue([]);
-      const buffer = await buildMinimalEpub({
-        title: "Canonical Title",
-        authors: ["Author"],
-      });
-      const fileId = await registerEpub("provider-refresh.epub", buffer);
-      const result = await ctx.books.associateFile(fileId);
-      expect(result.skipped).toBe(false);
-      if (result.skipped) return;
-
-      const jobId = generateId();
-      await ctx.db.insert(schema.jobRuns).values({
-        id: jobId,
-        type: "metadata.ingest",
-        taskKey: result.representationId,
-        status: "queued",
-        payload: {
-          fileId,
-          bookId: result.bookId,
-          representationId: result.representationId,
-          manifestationId: result.manifestationId!,
-        },
-      });
-
-      await runMetadataIngest(
-        ctx.jobs,
-        ctx.db,
-        ctx.files,
-        ctx.metadata,
-        ctx.metadataPolicy,
-        ctx.metadataCanonical,
-        ctx.metadataRegistry,
-        ctx.books,
-        ctx.audiobooks,
-        ctx.music,
-        ctx.movies,
-        ctx.coverPipeline,
-        {
-          fileId,
-          bookId: result.bookId,
-          representationId: result.representationId,
-          manifestationId: result.manifestationId!,
-          feyloreJobId: jobId,
-        },
-      );
-
-      const afterIngest = await ctx.db.query.books.findFirst({
-        where: eq(schema.books.id, result.bookId),
-      });
-      expect(afterIngest?.title).toBe("Canonical Title");
-
-      await ctx.metadata.storeExtractorRecord({
-        providerKey: EXTRACTOR_FILENAME,
-        subjectType: "book",
-        subjectId: result.bookId,
-        payload: { title: "Filename Should Not Win" },
-      });
-      await ctx.metadata.storeExtractorRecord({
-        providerKey: EXTRACTOR_EPUB_OPF,
-        subjectType: "book",
-        subjectId: result.bookId,
-        payload: { title: "OPF Should Not Win", authors: ["Other"] },
-      });
-
-      await runBookMetadataResolution(
-        ctx.files,
-        ctx.metadata,
-        ctx.metadataPolicy,
-        ctx.metadataCanonical,
-        ctx.metadataRegistry,
-        ctx.books,
-        ctx.coverPipeline,
-        {
-          fileId,
-          bookId: result.bookId,
-          representationId: result.representationId,
-          manifestationId: result.manifestationId!,
-          mode: "providers_only",
-        },
-      );
-
-      const book = await ctx.db.query.books.findFirst({
-        where: eq(schema.books.id, result.bookId),
-      });
-      expect(book?.title).toBe("Canonical Title");
-    },
-  );
+    const book = await ctx.db.query.books.findFirst({
+      where: eq(schema.books.id, result.bookId),
+    });
+    expect(book?.title).toBe("Canonical Title");
+  });
 });

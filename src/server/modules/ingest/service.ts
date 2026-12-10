@@ -795,14 +795,18 @@ export class IngestService {
     return this.db.select().from(schema.ingestRoots);
   }
 
-  async importIndexedVideo(
+  async importIndexedFiles(
     ownerId: string,
     libraryId: string,
-    module: "movies" | "tv",
+    module: "books" | "audiobooks" | "music" | "movies" | "tv",
     fileIds: string[],
   ) {
     const library = await authorizeIntake(this.db, ownerId, libraryId);
-    if (libraryFormatModule(library) !== module)
+    const actualModule = libraryFormatModule(library);
+    if (
+      actualModule !== module &&
+      !(module === "books" && ["comics", "ttrpg"].includes(actualModule ?? ""))
+    )
       throw new ValidationError("Import destination module mismatch");
     const roots = await this.listRoots();
     const sources = [];
@@ -819,7 +823,7 @@ export class IngestService {
       );
       if (!root)
         throw new ValidationError(
-          "Indexed video requires an owned watched source for this destination; otherwise use browser upload",
+          "Indexed import requires an owned watched source for this destination; otherwise use browser upload",
         );
       sources.push({ file, root });
     }
@@ -873,7 +877,19 @@ export class IngestService {
           eq(schema.ingestRoots.storageLocationId, schema.storageLocations.id),
         );
       for (const other of others) {
-        const candidate = await fs.realpath(other.storage_locations.rootPath);
+        let candidate = path.resolve(other.storage_locations.rootPath);
+        // An offline unrelated mount must not prevent registering a valid source.
+        // Keep its configured scope reserved even while canonical lookup is unavailable.
+        try {
+          candidate = await fs.realpath(candidate);
+        } catch (error) {
+          if (
+            !["ENOENT", "ENOTDIR"].includes(
+              (error as NodeJS.ErrnoException).code ?? "",
+            )
+          )
+            throw error;
+        }
         if (
           isPathContainedInRoot(real, candidate) ||
           isPathContainedInRoot(candidate, real)

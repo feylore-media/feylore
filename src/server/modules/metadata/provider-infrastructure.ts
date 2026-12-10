@@ -25,6 +25,7 @@ export class ProviderUnavailableError extends Error {
       | "coalescing"
       | "ownership"
       | "capacity"
+      | "authentication"
       | "policy",
     readonly retryAt?: Date,
   ) {
@@ -209,9 +210,14 @@ export class MetadataProviderInfrastructure {
     context: MetadataFetchContext,
     invoke: () => Promise<T>,
     policy?: MetadataProviderPolicy,
+    configuration: Record<string, unknown> = {},
   ) {
     const effective = policy ?? (await this.policy(provider)),
       upstream = provider.plugin.upstreamId;
+    const authenticationScope = this.authenticationScope(
+      provider,
+      configuration,
+    );
     let attempted = false;
     let reportedFailure = false;
     let blocked: ProviderUnavailableError | undefined;
@@ -220,8 +226,12 @@ export class MetadataProviderInfrastructure {
       reportedFailure = true;
       await this.failure(upstream, effective, retryAt);
       await this.db.$client.query(
-        "INSERT INTO system_settings(key,value) VALUES($1,jsonb_build_object('reason',$2::text,'at',clock_timestamp())) ON CONFLICT(key) DO UPDATE SET value=excluded.value",
-        [`metadata.failure.${upstream}`, reason],
+        "INSERT INTO system_settings(key,value) VALUES($1,jsonb_build_object('reason',$2::text,'at',clock_timestamp())||CASE WHEN $3::text IS NULL THEN '{}'::jsonb ELSE jsonb_build_object('authenticationScope',$3::text) END) ON CONFLICT(key) DO UPDATE SET value=excluded.value||CASE WHEN excluded.value ? 'authenticationScope' THEN '{}'::jsonb ELSE jsonb_strip_nulls(jsonb_build_object('authenticationScope',system_settings.value->'authenticationScope')) END",
+        [
+          `metadata.failure.${upstream}`,
+          reason,
+          reason === "authentication" ? authenticationScope : null,
+        ],
       );
     };
     return providerRequestControls.run(
@@ -238,6 +248,7 @@ export class MetadataProviderInfrastructure {
                   ? "bulk"
                   : "interactive"),
               signal,
+              authenticationScope,
             );
             attempted = true;
             return admission;
@@ -264,6 +275,11 @@ export class MetadataProviderInfrastructure {
             result.ok === false
           )
             await reportFailure();
+          if (attempted && !reportedFailure)
+            await this.db.$client.query(
+              "UPDATE system_settings SET value=value-'authenticationScope' WHERE key=$1 AND value->>'authenticationScope'=$2",
+              [`metadata.failure.${upstream}`, authenticationScope],
+            );
           if (attempted && !reportedFailure)
             await this.db.$client.query(
               "UPDATE metadata_provider_control SET failures=0,retry_at=NULL,circuit_until=NULL WHERE upstream_id=$1 AND (retry_at IS NULL OR retry_at<=clock_timestamp()) AND (circuit_until IS NULL OR circuit_until<=clock_timestamp())",
@@ -293,7 +309,10 @@ export class MetadataProviderInfrastructure {
     );
   }
 
-  async cacheStatus(provider: MetadataProvider) {
+  async cacheStatus(
+    provider: MetadataProvider,
+    configuration: Record<string, unknown> = {},
+  ) {
     const upstream = provider.plugin.upstreamId;
     const cache = await this.db.$client.query(
       `SELECT state,count(*)::int entries,coalesce(sum(bytes),0)::text bytes,
@@ -317,8 +336,40 @@ export class MetadataProviderInfrastructure {
       cache: cache.rows,
       requests: requests.rows,
       hitRate: null,
-      lastFailure: failure,
+      lastFailure: failure
+        ? {
+            reason: failure.reason,
+            at: failure.at,
+            requiresConfiguration:
+              failure.authenticationScope ===
+              this.authenticationScope(provider, configuration),
+          }
+        : null,
     };
+  }
+
+  /** Explicit authorized connection tests may retry credentials; budgets/backoff remain intact. */
+  async retryAuthentication(
+    provider: MetadataProvider,
+    configuration: Record<string, unknown>,
+  ) {
+    const scope = this.authenticationScope(provider, configuration);
+    await this.db.$client.query(
+      "UPDATE system_settings SET value=value-'authenticationScope' WHERE key=$1 AND value->>'authenticationScope'=$2",
+      [`metadata.failure.${provider.plugin.upstreamId}`, scope],
+    );
+  }
+
+  private authenticationScope(
+    provider: MetadataProvider,
+    configuration: Record<string, unknown>,
+  ) {
+    // Status/connection tests receive stored configuration; lookup receives parsed
+    // configuration. Normalize defaults/trimming so the same credentials match.
+    const parsed = provider.configuration?.safeParse(configuration);
+    return createHmac("sha256", this.secret)
+      .update(stable(parsed?.success ? parsed.data : configuration))
+      .digest("hex");
   }
 
   async lookup(
@@ -436,6 +487,7 @@ export class MetadataProviderInfrastructure {
         { ...context, signal },
         () => invoke(signal),
         policy,
+        config,
       );
       signal.throwIfAborted();
       const encoded = JSON.stringify({
@@ -535,6 +587,7 @@ export class MetadataProviderInfrastructure {
     policy: MetadataProviderPolicy,
     priority: "interactive" | "bulk",
     signal: AbortSignal,
+    authenticationScope = this.authenticationScope(provider, {}),
   ): Promise<ProviderRequestAdmission> {
     const upstream = provider.plugin.upstreamId,
       id = randomUUID(),
@@ -568,6 +621,14 @@ export class MetadataProviderInfrastructure {
               [`metadata.provider.${upstream}`],
             )
           ).rows[0];
+          const authentication = (
+            await client.query(
+              "SELECT value FROM system_settings WHERE key=$1 FOR SHARE",
+              [`metadata.failure.${upstream}`],
+            )
+          ).rows[0]?.value;
+          if (authentication?.authenticationScope === authenticationScope)
+            throw new ProviderUnavailableError("authentication");
           const live = this.effective(
             provider,
             metadataProviderPolicySchema.parse({

@@ -1,3 +1,5 @@
+import { configureIndexedImport } from "./helpers/indexed-import.js";
+import { testDatabaseUrl } from "./helpers/test-database.js";
 import { describe, it, expect, beforeAll, afterAll } from "vitest";
 import { hash } from "@node-rs/argon2";
 import { eq } from "drizzle-orm";
@@ -18,21 +20,7 @@ import {
 } from "../src/shared/audio-ingest.js";
 import { AUDIOBOOK_IMPORT_FILE_LIMIT } from "../src/shared/audiobooks.js";
 
-const DATABASE_URL =
-  process.env.DATABASE_URL ??
-  "postgresql://feylore:feylore@localhost:5432/feylore_test";
-
-const dbAvailable = await (async () => {
-  try {
-    const pool = createPool(DATABASE_URL);
-    const db = createDb(pool);
-    await migrate(db, { migrationsFolder: "./drizzle" });
-    await pool.end();
-    return true;
-  } catch {
-    return false;
-  }
-})();
+const DATABASE_URL = testDatabaseUrl();
 
 describe("compareAudioFileSortKeys", () => {
   it("orders by disc, then track, then filename", () => {
@@ -62,6 +50,8 @@ describe("Audiobooks import", () => {
   let storageId = "";
   let mp3FileId = "";
   let txtFileId = "";
+  let intake: Awaited<ReturnType<typeof configureIndexedImport>>;
+  let setupPool: ReturnType<typeof createPool>;
 
   beforeAll(async () => {
     process.env.DATABASE_URL = DATABASE_URL;
@@ -73,6 +63,7 @@ describe("Audiobooks import", () => {
     process.env.STORAGE_ROOT = storageRoot;
 
     pool = createPool(DATABASE_URL);
+    setupPool = pool;
     const db = createDb(pool);
     await migrate(db, { migrationsFolder: "./drizzle" });
     await seed(db);
@@ -113,6 +104,7 @@ describe("Audiobooks import", () => {
         .values({ userId, roleId: adminRole.id });
     }
 
+    intake = await configureIndexedImport(ctx, userId, storageId, "audiobooks");
     const login = await app.inject({
       method: "POST",
       url: "/api/v1/auth/login",
@@ -149,12 +141,16 @@ describe("Audiobooks import", () => {
   }, 60000);
 
   afterAll(async () => {
-    if (ctx) await ctx.jobs.stop();
-    if (pool) await pool.end();
+    if (intake)
+      await pool.query("DELETE FROM ingest_roots WHERE id=$1", [intake.rootId]);
+    await app?.close();
+    await setupPool?.end();
+    if (intake)
+      await fs.rm(intake.destinationRoot, { recursive: true, force: true });
     await fs.rm(storageRoot, { recursive: true, force: true });
   });
 
-  it.skipIf(!dbAvailable)("POST /audiobooks/import returns 202", async () => {
+  it("POST /audiobooks/import returns 202", async () => {
     const res = await app.inject({
       method: "POST",
       url: "/api/v1/audiobooks/import",
@@ -163,13 +159,13 @@ describe("Audiobooks import", () => {
         origin: "http://localhost:5173",
         "content-type": "application/json",
       },
-      payload: { fileIds: [mp3FileId] },
+      payload: { fileIds: [mp3FileId], targetLibraryId: intake.libraryId },
     });
     expect(res.statusCode).toBe(202);
     expect(res.json().data.ingestItemIds?.length).toBeGreaterThan(0);
   });
 
-  it.skipIf(!dbAvailable)("rejects empty fileIds", async () => {
+  it("rejects empty fileIds", async () => {
     const res = await app.inject({
       method: "POST",
       url: "/api/v1/audiobooks/import",
@@ -183,7 +179,7 @@ describe("Audiobooks import", () => {
     expect(res.statusCode).toBe(400);
   });
 
-  it.skipIf(!dbAvailable)("rejects more than import limit", async () => {
+  it("rejects more than import limit", async () => {
     const tooMany = Array.from(
       { length: AUDIOBOOK_IMPORT_FILE_LIMIT + 1 },
       () => generateId(),
@@ -201,201 +197,192 @@ describe("Audiobooks import", () => {
     expect(res.statusCode).toBe(400);
   });
 
-  it.skipIf(!dbAvailable)(
-    "library.associate creates audiobook from mp3 without external metadata",
-    async () => {
-      const freshPath = "album/fresh-title.mp3";
-      await fs.writeFile(path.join(storageRoot, freshPath), "audio content");
-      const freshFileId = generateId();
-      await createDb(pool).insert(schema.files).values({
-        id: freshFileId,
-        storageLocationId: storageId,
-        relativePath: freshPath,
-        size: 13,
-        mediaType: "audio/mpeg",
+  it("library.associate creates audiobook from mp3 without external metadata", async () => {
+    const freshPath = "album/fresh-title.mp3";
+    await fs.writeFile(path.join(storageRoot, freshPath), "audio content");
+    const freshFileId = generateId();
+    await createDb(pool).insert(schema.files).values({
+      id: freshFileId,
+      storageLocationId: storageId,
+      relativePath: freshPath,
+      size: 13,
+      mediaType: "audio/mpeg",
+    });
+
+    const jobId = generateId();
+    await createDb(pool)
+      .insert(schema.jobRuns)
+      .values({
+        id: jobId,
+        type: "library.associate",
+        taskKey: jobId,
+        status: "queued",
+        payload: { fileIds: [freshFileId], userId },
       });
 
-      const jobId = generateId();
-      await createDb(pool)
-        .insert(schema.jobRuns)
-        .values({
-          id: jobId,
-          type: "library.associate",
-          taskKey: jobId,
-          status: "queued",
-          payload: { fileIds: [freshFileId], userId },
-        });
+    await runLibraryAssociate(
+      ctx.jobs,
+      ctx.books,
+      ctx.audiobooks,
+      ctx.movies,
+      ctx.music,
+      createDb(pool),
+      {
+        fileIds: [freshFileId],
+        userId,
+        feyloreJobId: jobId,
+      },
+    );
 
-      await runLibraryAssociate(
-        ctx.jobs,
-        ctx.books,
-        ctx.audiobooks,
-        ctx.movies,
-        ctx.music,
-        createDb(pool),
-        {
-          fileIds: [freshFileId],
-          userId,
-          feyloreJobId: jobId,
-        },
-      );
+    const job = await ctx.jobs.getJob(jobId);
+    expect(job?.status).toBe("completed");
 
-      const job = await ctx.jobs.getJob(jobId);
-      expect(job?.status).toBe("completed");
+    const reps = await ctx.representations.findByFileId(freshFileId);
+    expect(reps.length).toBe(1);
 
-      const reps = await ctx.representations.findByFileId(freshFileId);
-      expect(reps.length).toBe(1);
-
-      const manifestation = await createDb(
-        pool,
-      ).query.creativeWorkManifestations.findFirst({
-        where: eq(
-          schema.creativeWorkManifestations.id,
-          reps[0]!.manifestationId!,
-        ),
-      });
-      const expression = manifestation
-        ? await createDb(pool).query.creativeWorkExpressions.findFirst({
-            where: eq(
-              schema.creativeWorkExpressions.id,
-              manifestation.expressionId,
-            ),
-          })
-        : undefined;
-      const audiobook = expression
-        ? await createDb(pool).query.audiobooks.findFirst({
-            where: eq(schema.audiobooks.id, expression.workId),
-          })
-        : undefined;
-      expect(audiobook).toBeTruthy();
-      expect(expression?.workType).toBe("audiobook");
-
-      const membership = await createDb(pool)
-        .select()
-        .from(schema.libraryMemberships)
-        .where(eq(schema.libraryMemberships.userId, userId));
-      expect(membership.some((m) => m.targetType === "audiobook")).toBe(true);
-    },
-  );
-
-  it.skipIf(!dbAvailable)(
-    "rejects unfenced ingestion without claiming adjacent indexed audio files",
-    async () => {
-      const albumDir = "multi-disc-album";
-      const tracks = ["03-end.mp3", "01-start.mp3", "02-middle.mp3"];
-      const fileIds: string[] = [];
-
-      for (const name of tracks) {
-        const rel = `${albumDir}/${name}`;
-        await fs.mkdir(path.join(storageRoot, albumDir), { recursive: true });
-        await fs.writeFile(path.join(storageRoot, rel), `audio-${name}`);
-        const id = generateId();
-        fileIds.push(id);
-        await createDb(pool).insert(schema.files).values({
-          id,
-          storageLocationId: storageId,
-          relativePath: rel,
-          size: 20,
-          mediaType: "audio/mpeg",
-        });
-      }
-
-      const result = await ctx.ingest.items.reconcileDiscovered({
-        sourceKind: "filesystem",
-        sourceIdentity: `test:${fileIds[1]}`,
-        sourcePath: `${albumDir}/01-start.mp3`,
-        sourceStorageLocationId: storageId,
-        originalFilename: "01-start.mp3",
-        sourceSize: 20,
-        submittedByUserId: userId,
-        targetLibraryId: (await ctx.libraries.getDefaultAudiobookLibrary())?.id,
-      });
-
-      const before = (
-        await pool.query("SELECT count(*)::int total FROM audiobooks")
-      ).rows[0].total;
-      await expect(
-        ctx.ingest.getPipeline().process(result.item.id),
-      ).rejects.toThrow("Ingestion requires shared execution ownership");
-      const item = await ctx.ingest.items.getById(result.item.id);
-      expect(item?.status).toBe("queued");
-      expect(item?.publicationState).toBe("unpublished");
-      expect(item?.workId).toBeNull();
-      expect(item?.fileId).toBeNull();
-      expect(
-        (await pool.query("SELECT count(*)::int total FROM audiobooks")).rows[0]
-          .total,
-      ).toBe(before);
-      for (const [index, id] of fileIds.entries()) {
-        expect(await ctx.representations.findByFileId(id)).toHaveLength(0);
-        expect(
-          await fs.readFile(
-            path.join(storageRoot, albumDir, tracks[index]),
-            "utf8",
+    const manifestation = await createDb(
+      pool,
+    ).query.creativeWorkManifestations.findFirst({
+      where: eq(
+        schema.creativeWorkManifestations.id,
+        reps[0]!.manifestationId!,
+      ),
+    });
+    const expression = manifestation
+      ? await createDb(pool).query.creativeWorkExpressions.findFirst({
+          where: eq(
+            schema.creativeWorkExpressions.id,
+            manifestation.expressionId,
           ),
-        ).toBe("audio-" + tracks[index]);
-      }
-    },
-  );
+        })
+      : undefined;
+    const audiobook = expression
+      ? await createDb(pool).query.audiobooks.findFirst({
+          where: eq(schema.audiobooks.id, expression.workId),
+        })
+      : undefined;
+    expect(audiobook).toBeTruthy();
+    expect(expression?.workType).toBe("audiobook");
 
-  it.skipIf(!dbAvailable)(
-    "skips non-audio format and already-associated file",
-    async () => {
-      const associatePath = "solo-book.mp3";
-      await fs.writeFile(path.join(storageRoot, associatePath), "audio");
-      const soloId = generateId();
+    const membership = await createDb(pool)
+      .select()
+      .from(schema.libraryMemberships)
+      .where(eq(schema.libraryMemberships.userId, userId));
+    expect(membership.some((m) => m.targetType === "audiobook")).toBe(true);
+  });
+
+  it("rejects unfenced ingestion without claiming adjacent indexed audio files", async () => {
+    const albumDir = "multi-disc-album";
+    const tracks = ["03-end.mp3", "01-start.mp3", "02-middle.mp3"];
+    const fileIds: string[] = [];
+
+    for (const name of tracks) {
+      const rel = `${albumDir}/${name}`;
+      await fs.mkdir(path.join(storageRoot, albumDir), { recursive: true });
+      await fs.writeFile(path.join(storageRoot, rel), `audio-${name}`);
+      const id = generateId();
+      fileIds.push(id);
       await createDb(pool).insert(schema.files).values({
-        id: soloId,
+        id,
         storageLocationId: storageId,
-        relativePath: associatePath,
-        size: 5,
+        relativePath: rel,
+        size: 20,
         mediaType: "audio/mpeg",
       });
+    }
 
-      const firstJobId = generateId();
-      await createDb(pool)
-        .insert(schema.jobRuns)
-        .values({
-          id: firstJobId,
-          type: "library.associate",
-          taskKey: firstJobId,
-          status: "queued",
-          payload: { fileIds: [soloId], userId },
-        });
-      await runLibraryAssociate(
-        ctx.jobs,
-        ctx.books,
-        ctx.audiobooks,
-        ctx.movies,
-        ctx.music,
-        createDb(pool),
-        { fileIds: [soloId], userId, feyloreJobId: firstJobId },
-      );
+    const result = await ctx.ingest.items.reconcileDiscovered({
+      sourceKind: "filesystem",
+      sourceIdentity: `test:${fileIds[1]}`,
+      sourcePath: `${albumDir}/01-start.mp3`,
+      sourceStorageLocationId: storageId,
+      originalFilename: "01-start.mp3",
+      sourceSize: 20,
+      submittedByUserId: userId,
+      targetLibraryId: (await ctx.libraries.getDefaultAudiobookLibrary())?.id,
+    });
 
-      const skipJobId = generateId();
-      await createDb(pool)
-        .insert(schema.jobRuns)
-        .values({
-          id: skipJobId,
-          type: "library.associate",
-          taskKey: skipJobId,
-          status: "queued",
-          payload: { fileIds: [txtFileId, soloId], userId },
-        });
+    const before = (
+      await pool.query("SELECT count(*)::int total FROM audiobooks")
+    ).rows[0].total;
+    await expect(
+      ctx.ingest.getPipeline().process(result.item.id),
+    ).rejects.toThrow("Ingestion requires shared execution ownership");
+    const item = await ctx.ingest.items.getById(result.item.id);
+    expect(item?.status).toBe("queued");
+    expect(item?.publicationState).toBe("unpublished");
+    expect(item?.workId).toBeNull();
+    expect(item?.fileId).toBeNull();
+    expect(
+      (await pool.query("SELECT count(*)::int total FROM audiobooks")).rows[0]
+        .total,
+    ).toBe(before);
+    for (const [index, id] of fileIds.entries()) {
+      expect(await ctx.representations.findByFileId(id)).toHaveLength(0);
+      expect(
+        await fs.readFile(
+          path.join(storageRoot, albumDir, tracks[index]),
+          "utf8",
+        ),
+      ).toBe("audio-" + tracks[index]);
+    }
+  });
 
-      await runLibraryAssociate(
-        ctx.jobs,
-        ctx.books,
-        ctx.audiobooks,
-        ctx.movies,
-        ctx.music,
-        createDb(pool),
-        { fileIds: [txtFileId, soloId], userId, feyloreJobId: skipJobId },
-      );
+  it("skips non-audio format and already-associated file", async () => {
+    const associatePath = "solo-book.mp3";
+    await fs.writeFile(path.join(storageRoot, associatePath), "audio");
+    const soloId = generateId();
+    await createDb(pool).insert(schema.files).values({
+      id: soloId,
+      storageLocationId: storageId,
+      relativePath: associatePath,
+      size: 5,
+      mediaType: "audio/mpeg",
+    });
 
-      const job = await ctx.jobs.getJob(skipJobId);
-      expect(job?.status).toBe("completed");
-      expect(job?.logExcerpt).toMatch(/skipped 2/);
-    },
-  );
+    const firstJobId = generateId();
+    await createDb(pool)
+      .insert(schema.jobRuns)
+      .values({
+        id: firstJobId,
+        type: "library.associate",
+        taskKey: firstJobId,
+        status: "queued",
+        payload: { fileIds: [soloId], userId },
+      });
+    await runLibraryAssociate(
+      ctx.jobs,
+      ctx.books,
+      ctx.audiobooks,
+      ctx.movies,
+      ctx.music,
+      createDb(pool),
+      { fileIds: [soloId], userId, feyloreJobId: firstJobId },
+    );
+
+    const skipJobId = generateId();
+    await createDb(pool)
+      .insert(schema.jobRuns)
+      .values({
+        id: skipJobId,
+        type: "library.associate",
+        taskKey: skipJobId,
+        status: "queued",
+        payload: { fileIds: [txtFileId, soloId], userId },
+      });
+
+    await runLibraryAssociate(
+      ctx.jobs,
+      ctx.books,
+      ctx.audiobooks,
+      ctx.movies,
+      ctx.music,
+      createDb(pool),
+      { fileIds: [txtFileId, soloId], userId, feyloreJobId: skipJobId },
+    );
+
+    const job = await ctx.jobs.getJob(skipJobId);
+    expect(job?.status).toBe("completed");
+    expect(job?.logExcerpt).toMatch(/skipped 2/);
+  });
 });

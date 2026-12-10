@@ -1,3 +1,4 @@
+import { testDatabaseUrl } from "./helpers/test-database.js";
 import { describe, it, expect, beforeAll, afterAll } from "vitest";
 import { hash } from "@node-rs/argon2";
 import { eq } from "drizzle-orm";
@@ -12,21 +13,7 @@ import { seed } from "../src/server/db/seed.js";
 import { generateId } from "../src/server/security/crypto.js";
 import { ROLE_NAMES } from "../src/shared/permissions.js";
 
-const DATABASE_URL =
-  process.env.DATABASE_URL ??
-  "postgresql://feylore:feylore@localhost:5432/feylore_test";
-
-const dbAvailable = await (async () => {
-  try {
-    const pool = createPool(DATABASE_URL);
-    const db = createDb(pool);
-    await migrate(db, { migrationsFolder: "./drizzle" });
-    await pool.end();
-    return true;
-  } catch {
-    return false;
-  }
-})();
+const DATABASE_URL = testDatabaseUrl();
 
 describe("Music search", () => {
   let app: Awaited<ReturnType<typeof buildApp>>["app"];
@@ -70,7 +57,9 @@ describe("Music search", () => {
         where: eq(schema.roles.name, ROLE_NAMES.ADMIN),
       });
       if (adminRole) {
-        await db.insert(schema.userRoles).values({ userId, roleId: adminRole.id });
+        await db
+          .insert(schema.userRoles)
+          .values({ userId, roleId: adminRole.id });
       }
       const login = await app.inject({
         method: "POST",
@@ -109,9 +98,9 @@ describe("Music search", () => {
       url: "/api/v1/music/artists",
       headers: { cookie: cookieA },
     });
-    artistSlug = artistsRes.json().data.find(
-      (a: { name: string }) => a.name === "Searchable Artist",
-    )?.slug;
+    artistSlug = artistsRes
+      .json()
+      .data.find((a: { name: string }) => a.name === "Searchable Artist")?.slug;
 
     const createTrack = await app.inject({
       method: "POST",
@@ -145,7 +134,7 @@ describe("Music search", () => {
     if (pool) await pool.end();
   });
 
-  it.skipIf(!dbAvailable)("library-scoped search via GET /music/albums?q=", async () => {
+  it("library-scoped search via GET /music/albums?q=", async () => {
     const res = await app.inject({
       method: "GET",
       url: "/api/v1/music/albums?q=Alpha",
@@ -156,7 +145,7 @@ describe("Music search", () => {
     expect(ids).toContain(albumId);
   });
 
-  it.skipIf(!dbAvailable)("user B cannot see user A albums in search", async () => {
+  it("user B cannot see user A albums in search", async () => {
     const res = await app.inject({
       method: "GET",
       url: "/api/v1/music/albums?q=Alpha",
@@ -166,7 +155,7 @@ describe("Music search", () => {
     expect(res.json().data).toHaveLength(0);
   });
 
-  it.skipIf(!dbAvailable)("global search finds indexed album with href", async () => {
+  it("global search finds indexed album with href", async () => {
     const res = await app.inject({
       method: "GET",
       url: "/api/v1/search?q=Alpha&types=album",
@@ -178,7 +167,7 @@ describe("Music search", () => {
     expect(hit.href).toBe(`/music/albums/${albumSlug}`);
   });
 
-  it.skipIf(!dbAvailable)("global search finds indexed track with href", async () => {
+  it("global search finds indexed track with href", async () => {
     const res = await app.inject({
       method: "GET",
       url: "/api/v1/search?q=Alpha+Searchable+Track&types=track",
@@ -190,27 +179,31 @@ describe("Music search", () => {
     expect(hit.href).toBe(`/music/tracks/${trackId}`);
   });
 
-  it.skipIf(!dbAvailable)("global search finds indexed artist with href", async () => {
+  it("global search finds indexed artist with href", async () => {
     const res = await app.inject({
       method: "GET",
       url: "/api/v1/search?q=Searchable+Artist&types=artist",
       headers: { cookie: cookieA },
     });
     expect(res.statusCode).toBe(200);
-    const hit = res.json().data.find(
-      (r: { href?: string }) => r.href === `/music/artists/${artistSlug}`,
-    );
+    const hit = res
+      .json()
+      .data.find(
+        (r: { href?: string }) => r.href === `/music/artists/${artistSlug}`,
+      );
     expect(hit).toBeTruthy();
   });
 
-  it.skipIf(!dbAvailable)("filters by artist and genre", async () => {
+  it("filters by artist and genre", async () => {
     const byArtist = await app.inject({
       method: "GET",
       url: "/api/v1/music/albums?artist=Other",
       headers: { cookie: cookieA },
     });
     expect(
-      byArtist.json().data.some((a: { title: string }) => a.title.includes("Beta")),
+      byArtist
+        .json()
+        .data.some((a: { title: string }) => a.title.includes("Beta")),
     ).toBe(true);
 
     const byGenre = await app.inject({
@@ -223,7 +216,7 @@ describe("Music search", () => {
     ).toBe(true);
   });
 
-  it.skipIf(!dbAvailable)("delete removes album from search index", async () => {
+  it("delete removes album from search index", async () => {
     const temp = await app.inject({
       method: "POST",
       url: "/api/v1/music/albums",

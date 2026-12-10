@@ -1,3 +1,4 @@
+import { testDatabaseUrl } from "./helpers/test-database.js";
 import { describe, it, expect, beforeAll, afterAll } from "vitest";
 import { hash } from "@node-rs/argon2";
 import { eq } from "drizzle-orm";
@@ -13,21 +14,7 @@ import { seed } from "../src/server/db/seed.js";
 import { generateId } from "../src/server/security/crypto.js";
 import { ROLE_NAMES } from "../src/shared/permissions.js";
 
-const DATABASE_URL =
-  process.env.DATABASE_URL ??
-  "postgresql://feylore:feylore@localhost:5432/feylore_test";
-
-const dbAvailable = await (async () => {
-  try {
-    const pool = createPool(DATABASE_URL);
-    const db = createDb(pool);
-    await migrate(db, { migrationsFolder: "./drizzle" });
-    await pool.end();
-    return true;
-  } catch {
-    return false;
-  }
-})();
+const DATABASE_URL = testDatabaseUrl();
 
 function shortId(): string {
   return randomBytes(3).toString("hex").padStart(6, "0");
@@ -65,7 +52,9 @@ describe("Calendar API", () => {
         .delete(schema.fieldOverrides)
         .where(eq(schema.fieldOverrides.setByUserId, prior.id));
     }
-    await db.delete(schema.users).where(eq(schema.users.email, "calendar-api@test.local"));
+    await db
+      .delete(schema.users)
+      .where(eq(schema.users.email, "calendar-api@test.local"));
     await db.insert(schema.users).values({
       id: userId,
       email: "calendar-api@test.local",
@@ -86,7 +75,9 @@ describe("Calendar API", () => {
 
     const clubId = generateId();
     const clubReadId = generateId();
-    await db.delete(schema.clubs).where(eq(schema.clubs.name, "Calendar Test Club"));
+    await db
+      .delete(schema.clubs)
+      .where(eq(schema.clubs.name, "Calendar Test Club"));
     await db.insert(schema.clubs).values({
       id: clubId,
       ownerUserId: userId,
@@ -254,7 +245,7 @@ describe("Calendar API", () => {
     if (pool) await pool.end();
   });
 
-  it.skipIf(!dbAvailable)("requires authentication", async () => {
+  it("requires authentication", async () => {
     const res = await app.inject({
       method: "GET",
       url: "/api/v1/calendar?from=2027-01-01&to=2027-12-31",
@@ -263,7 +254,7 @@ describe("Calendar API", () => {
     expect(res.statusCode).toBe(401);
   });
 
-  it.skipIf(!dbAvailable)("lists library release events across media", async () => {
+  it("lists library release events across media", async () => {
     const res = await app.inject({
       method: "GET",
       url: "/api/v1/calendar?from=2027-01-01&to=2027-12-31",
@@ -282,8 +273,11 @@ describe("Calendar API", () => {
       title: string | null;
     }>;
 
-    const key = (e: { domain: string; releaseDate: string | null; kind: string }) =>
-      `${e.domain}:${e.kind}:${e.releaseDate}`;
+    const key = (e: {
+      domain: string;
+      releaseDate: string | null;
+      kind: string;
+    }) => `${e.domain}:${e.kind}:${e.releaseDate}`;
     const present = new Map(events.map((e) => [key(e), e]));
 
     expect(present.has("book:release:2027-06-15")).toBe(true);
@@ -303,7 +297,7 @@ describe("Calendar API", () => {
     expect(episode?.title).toBe("Calendar Episode");
   });
 
-  it.skipIf(!dbAvailable)("treats a user override as authoritative over provider payload", async () => {
+  it("treats a user override as authoritative over provider payload", async () => {
     const res = await app.inject({
       method: "GET",
       url: "/api/v1/calendar?from=2027-01-01&to=2027-12-31&media=book",
@@ -314,7 +308,7 @@ describe("Calendar API", () => {
     expect(events.some((e) => e.releaseDate === "2027-03-01")).toBe(false);
   });
 
-  it.skipIf(!dbAvailable)("never fabricates a day for partial dates", async () => {
+  it("never fabricates a day for partial dates", async () => {
     const res = await app.inject({
       method: "GET",
       url: "/api/v1/calendar?from=2027-01-01&to=2027-12-31&media=audiobook",
@@ -338,7 +332,7 @@ describe("Calendar API", () => {
     expect(event.releaseWindowLabel).toBeNull();
   });
 
-  it.skipIf(!dbAvailable)("filters by media domain", async () => {
+  it("filters by media domain", async () => {
     const res = await app.inject({
       method: "GET",
       url: "/api/v1/calendar?from=2027-01-01&to=2027-12-31&media=movie",
@@ -349,7 +343,7 @@ describe("Calendar API", () => {
     expect(events.every((e) => e.domain === "movie")).toBe(true);
   });
 
-  it.skipIf(!dbAvailable)("reveals club schedule events for the club source", async () => {
+  it("reveals club schedule events for the club source", async () => {
     const res = await app.inject({
       method: "GET",
       url: "/api/v1/calendar?from=2027-01-01&to=2027-12-31&media=&sources=club",
@@ -368,7 +362,7 @@ describe("Calendar API", () => {
     expect(events.some((e) => e.kind === "club_read_start")).toBe(true);
   });
 
-  it.skipIf(!dbAvailable)("omits library events when the source picker excludes them", async () => {
+  it("omits library events when the source picker excludes them", async () => {
     const res = await app.inject({
       method: "GET",
       url: "/api/v1/calendar?from=2027-01-01&to=2027-12-31&media=&sources=library",
@@ -380,7 +374,7 @@ describe("Calendar API", () => {
     expect(events.every((e) => e.domain !== "club")).toBe(true);
   });
 
-  it.skipIf(!dbAvailable)("round-trips per-user preferences", async () => {
+  it("round-trips per-user preferences", async () => {
     const payload = {
       view: "month",
       domains: ["book", "movie"],
@@ -407,7 +401,7 @@ describe("Calendar API", () => {
     expect(get.json().data).toEqual(payload);
   });
 
-  it.skipIf(!dbAvailable)("keeps /api/v1/upcoming working (Home compatibility)", async () => {
+  it("keeps /api/v1/upcoming working (Home compatibility)", async () => {
     const res = await app.inject({
       method: "GET",
       url: "/api/v1/upcoming",
@@ -417,7 +411,7 @@ describe("Calendar API", () => {
     expect(Array.isArray(res.json().data)).toBe(true);
   });
 
-  it.skipIf(!dbAvailable)("clamps oversized windows", async () => {
+  it("clamps oversized windows", async () => {
     const res = await app.inject({
       method: "GET",
       url: "/api/v1/calendar?from=2027-01-01&to=2035-01-01",

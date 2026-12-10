@@ -1,3 +1,4 @@
+import { testDatabaseUrl } from "./helpers/test-database.js";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { hash } from "@node-rs/argon2";
 import { and, eq, inArray } from "drizzle-orm";
@@ -10,22 +11,9 @@ import { generateId } from "../src/server/security/crypto.js";
 import { ROLE_NAMES } from "../src/shared/permissions.js";
 import { normalizeVocabularyKey } from "../src/shared/metadata-formatting.js";
 
-const databaseUrl =
-  process.env.TEST_DATABASE_URL ??
-  "postgresql://feylore:feylore@localhost:5432/feylore_test";
-const available = await (async () => {
-  const pool = createPool(databaseUrl);
-  try {
-    await pool.query("SELECT 1");
-    return true;
-  } catch {
-    return false;
-  } finally {
-    await pool.end();
-  }
-})();
+const databaseUrl = testDatabaseUrl();
 
-describe.skipIf(!available)("Club member presence and Stats API", () => {
+describe("Club member presence and Stats API", () => {
   let built: Awaited<ReturnType<typeof buildApp>>;
   let clubId = "";
   let historyReadId = "";
@@ -293,14 +281,12 @@ describe.skipIf(!available)("Club member presence and Stats API", () => {
         status: "open",
       },
     ]);
-    await built.ctx.db
-      .insert(s.clubOccurrenceCheckIns)
-      .values({
-        id: generateId(),
-        clubId,
-        occurrenceId: oldOccurrence,
-        userId: users[1]!,
-      });
+    await built.ctx.db.insert(s.clubOccurrenceCheckIns).values({
+      id: generateId(),
+      clubId,
+      occurrenceId: oldOccurrence,
+      userId: users[1]!,
+    });
     const oldCheckInView = (await get("/members/experience", cookies[1])).json()
       .data;
     expect(
@@ -308,14 +294,12 @@ describe.skipIf(!available)("Club member presence and Stats API", () => {
         (person: { userId: string }) => person.userId === users[1],
       ).checkIn,
     ).toBe("not_yet");
-    await built.ctx.db
-      .insert(s.clubOccurrenceCheckIns)
-      .values({
-        id: generateId(),
-        clubId,
-        occurrenceId: currentOccurrence,
-        userId: users[1]!,
-      });
+    await built.ctx.db.insert(s.clubOccurrenceCheckIns).values({
+      id: generateId(),
+      clubId,
+      occurrenceId: currentOccurrence,
+      userId: users[1]!,
+    });
     const currentCheckInView = (
       await get("/members/experience", cookies[1])
     ).json().data;

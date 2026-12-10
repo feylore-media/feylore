@@ -1,6 +1,6 @@
 # Feylore — V1 Development Backlog
 
-**Updated:** 2026-12-08
+**Updated:** 2026-12-09
 
 **Development version:** 0.1.2 (last reported)  
 **Product authority:** [V1-SCOPE.md](./V1-SCOPE.md) · **Design:** [DESIGN-SYSTEM.md](./DESIGN-SYSTEM.md)  
@@ -10,7 +10,7 @@ V1 is not yet a working end-to-end product. Reader implementation is outstanding
 
 ## Administration milestone and next functional handoff
 
-[Administration architecture](ADMINISTRATION.md), [stable administration backlog](todo_admin.md) and [Wave D evidence](ADMINISTRATION-WAVE-D.md) now reconcile ADMIN-00 through ADMIN-17 individually. Supported access, security audit and informational updates join Waves A–C. The [consolidated functional handoff](ADMINISTRATION-WAVE-D.md#remaining-functional-handoff) lists ingestion/metadata/task gaps separately from performance, compatibility, image/distribution and release acceptance. Music-import HTTP 403 and native Windows backup failures remain unresolved. Dashboard/Status remain intentional placeholders. This milestone stops before consolidated functional acceptance, large-library optimization and unrelated feature work.
+[Administration architecture](ADMINISTRATION.md), [stable administration backlog](todo_admin.md) and [Wave D evidence](ADMINISTRATION-WAVE-D.md) now reconcile ADMIN-00 through ADMIN-17 individually. Supported access, security audit and informational updates join Waves A–C. The [consolidated functional handoff](ADMINISTRATION-WAVE-D.md#remaining-functional-handoff) lists ingestion/metadata/task gaps separately from performance, compatibility, image/distribution and release acceptance. Music-import HTTP 403 is corrected through owned indexed intake; Linux backup/verification/restore passes, while native Windows backup remains a documented platform limitation. Dashboard/Status remain intentional placeholders. Consolidated functional verification now uses fresh per-file databases and the normal full test selection; actual results and limits are recorded in INGESTION-CROSS-MODULE.md. Large-library optimization and unrelated feature work remain outside this milestone.
 
 ## 1. Release priorities
 
@@ -131,6 +131,8 @@ Implementation milestones and the approved design reconciliation are recorded in
 
 ### 2.4 Themes and fonts 1.0
 
+- [ ] Reconcile the existing `tests/theme-persistence.test.ts` exact response expectations with the authoritative appearance contract, which now includes `animationPreference`. The frozen consolidated baseline fails at line 69 because expected `{ theme, themeId }` omits that field. This is unrelated appearance test-contract debt; no theme behavior or assertion was changed in the ingestion closure.
+
 Native capabilities first; design extension contracts that can later support plugins. This expands the original V1 theme boundary and requires corresponding scope documentation.
 
 - [ ] Define a declarative theme contract and registry using existing semantic tokens.
@@ -174,12 +176,12 @@ First pass: built-in widgets and bounded configuration, not a free-form dashboar
 
 ## 3. Known defects and validation debt
 
-The last reported 0.1.2 full-suite run was not green (884 passed, two failed, eight skipped following storage fixture setup failure). The reported failures were investigated on Windows with isolated PostgreSQL 16; the full suite was not rerun.
+Historical 0.1.2 suite results (884 passed, two failed, eight skipped) are superseded by the consolidated closure baseline and corrections in [current evidence](INGESTION-CROSS-MODULE.md#consolidated-functional-closure--2026-12-09). No database-unavailable skip or development database fallback remains in the normal test selection.
 
 - [x] Investigate the reported ingest pipeline file-lock failure. The focused tests had bypassed worker execution ownership; they now use the registered worker path. The reported OS-level lock was not reproduced.
 - [ ] Investigate the duplicate file-location constraint and verify retry/concurrency invariants. Worker-owned serial duplicate ingest passes, but the constraint failure was not reproduced and concurrent retry behavior remains unverified.
 - [x] Correct the targeted storage fixture isolation issue by retaining shared roots through suite teardown and selecting the test-owned storage location. Selected storage, metadata and ingest checks pass.
-- [ ] Audit full integration coverage and skipped tests; the full integration suite was not rerun.
+- [x] Audit normal integration coverage, explicit database selection and database-unavailable skips; full run results and any remaining failures are recorded with the current evidence.
 - [x] Reconcile the reported lint count: current `pnpm lint` reports the same 23 warnings and zero errors; no unrelated warning cleanup was needed.
 - [x] Verify the metadata-ingest canonical-title regression remains covered; the targeted test passes without exclusions.
 - [x] Recheck current typecheck, lint, production/Readium build and migration checks; all pass, with existing lint and large-chunk warnings. The referenced archived tracker was not found in the repository.
@@ -187,6 +189,8 @@ The last reported 0.1.2 full-suite run was not green (884 passed, two failed, ei
 - [ ] Finish production browser smoke after the login response fix: the deep-link/API boundary, login endpoint, PWA manifest and registration assets respond correctly, and the CSP-blocked inline theme/PWA scripts were externalized. A post-fix authenticated UI render, live service-worker registration and offline-cache behavior remain unverified because the browser client disconnected.
 
 Do not expand unrelated feature tasks into blanket defect remediation. Record new confirmed failures here and distinguish local environment failures from application regressions.
+
+**Consolidated closure, 2026-12-09:** the normal Linux integration selection completed with 972 passed, 33 failed and 0 skipped (1,005 tests). Twenty-five failed cases have subsequent whole-file correction evidence: 20 missing-reader environment cases, one backup test timeout, three legacy provider/intake fixture contracts and one first-administrator RBAC fixture assumption. This is not a rerun claiming a green full suite. Eight unrelated failures remain: `books-api` create/list (1), `books-search` (5), `home-api` continue reading (1), and `theme-persistence` (1). Books/Home fixtures create metadata-only Works or empty Representations while default digital availability/continue-reading paths require accessible content; reconcile those fixture expectations and product visibility rules in Books/Home work. Theme expects a response without the now-required `animationPreference`. These failures also occur in the frozen baseline except RBAC, which isolation exposed and the initialized fixture correction resolves. No unrelated assertion or product behavior was weakened. [Commands, corrections and evidence](INGESTION-CROSS-MODULE.md#consolidated-functional-closure--2026-12-09).
 
 ## 4. Product completion checklist
 
@@ -375,3 +379,13 @@ Security is a release concern throughout development, not a final cosmetic pass.
 - Do not mark a feature complete solely because a schema, endpoint or screen exists.
 - Do not silently change V1 scope or assign future release dates.
 - Preserve the historical tracker separately; it is not active implementation authority.
+
+
+## Consolidated remaining-work handoff — 2026-12-09
+
+1. **Functional blockers:** use the remaining functional-boundary row in [todo_ingestion.md](todo_ingestion.md#consolidated-functional-disposition--2026-12-09) and actual unresolved regression evidence. General approval/bulk identity correction/dependency workflows, managed no-hash transfer and configurable missing-content removal remain owning V1 work; no unsafe automatic behavior was invented. Supported manual review/refresh, reference-only storage and source/history preservation remain usable.
+2. **Performance/scalability:** ING-23, TASK-16 scale/low-resource tests, full catalog sizing, broader subject coalescing and ADMIN-17.10. Reproducible workloads are prepared; only ten-item correctness smoke executed.
+3. **Deployment/platform:** native Windows backup, physical/network filesystem and power-loss matrices, clean production image and supported architecture acceptance. Linux backup/restore now passes in disposable Docker tooling.
+4. **Security/release:** exhaustive authorization/SSRF/filesystem review, distribution licensing for optional processors, image scans/SBOM/provenance, clean/demo install and release CI remain separate. No release/tag/push/publication.
+5. **Explicit V2:** executable marketplace/plugins, wizard UI, automatic upgrades, federation and unsupported social integrations retain their approved deferrals. Dashboard and Status remain intentional placeholders.
+6. **Unrelated V1 product:** reader/Media Overlay playback/TTS, broader playback/offline/PWA, shelf/campaign/Club/product completion and accessibility remain in their owners. Successful ingestion is not reader/player completion.

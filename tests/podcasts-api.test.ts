@@ -1,3 +1,4 @@
+import { testDatabaseUrl } from "./helpers/test-database.js";
 import { describe, it, expect, beforeAll, afterAll, vi } from "vitest";
 import { hash } from "@node-rs/argon2";
 import { eq } from "drizzle-orm";
@@ -21,21 +22,7 @@ import * as enclosureValidation from "../src/server/modules/podcasts/enclosure-v
 import { PostgresSearchIndex } from "../src/server/modules/search/index.js";
 import { RepresentationService } from "../src/server/modules/representations/service.js";
 
-const DATABASE_URL =
-  process.env.FEYLORE_TEST_DATABASE_URL ??
-  "postgresql://feylore:feylore@localhost:5432/feylore_test";
-
-const dbAvailable = await (async () => {
-  try {
-    const pool = createPool(DATABASE_URL);
-    const db = createDb(pool);
-    await migrate(db, { migrationsFolder: "./drizzle" });
-    await pool.end();
-    return true;
-  } catch {
-    return false;
-  }
-})();
+const DATABASE_URL = testDatabaseUrl();
 
 const SAMPLE_FEED = `<?xml version="1.0"?>
 <rss version="2.0"><channel><title>API Test Show</title>
@@ -67,7 +54,9 @@ describe("Podcasts API", () => {
     pool = built.pool;
 
     const userId = generateId();
-    await db.delete(schema.users).where(eq(schema.users.email, "podcasts@test.local"));
+    await db
+      .delete(schema.users)
+      .where(eq(schema.users.email, "podcasts@test.local"));
     await db.insert(schema.users).values({
       id: userId,
       email: "podcasts@test.local",
@@ -80,7 +69,9 @@ describe("Podcasts API", () => {
       where: eq(schema.roles.name, ROLE_NAMES.ADMIN),
     });
     if (adminRole) {
-      await db.insert(schema.userRoles).values({ userId, roleId: adminRole.id });
+      await db
+        .insert(schema.userRoles)
+        .values({ userId, roleId: adminRole.id });
     }
     const login = await app.inject({
       method: "POST",
@@ -110,7 +101,7 @@ describe("Podcasts API", () => {
     if (pool) await pool.end();
   });
 
-  it.skipIf(!dbAvailable)("lists episode detail without subscription", async () => {
+  it("lists episode detail without subscription", async () => {
     const feedUrl = `https://example.com/feed-${generateId()}.xml`;
     vi.stubGlobal(
       "fetch",
@@ -153,7 +144,7 @@ describe("Podcasts API", () => {
 });
 
 describe("podcast prepare dedup", () => {
-  it.skipIf(!dbAvailable)("concurrent prepare shares one in-flight fetch", async () => {
+  it("concurrent prepare shares one in-flight fetch", async () => {
     const pool = createPool(DATABASE_URL);
     const db = createDb(pool);
     await migrate(db, { migrationsFolder: "./drizzle" });

@@ -1,7 +1,8 @@
+import { testDatabaseUrl } from "./helpers/test-database.js";
 import { describe, it, expect, beforeAll, afterAll } from "vitest";
 import { eq } from "drizzle-orm";
 import { createPool, createDb } from "../src/server/db/client.js";
-import { migrate } from "drizzle-orm/node-postgres/migrator";
+
 import * as schema from "../src/server/db/schema.js";
 import { seed } from "../src/server/db/seed.js";
 import { generateId } from "../src/server/security/crypto.js";
@@ -16,21 +17,7 @@ import { JOB_TYPES } from "../src/server/modules/jobs/types.js";
 import type { JobService } from "../src/server/modules/jobs/service.js";
 import type { MailService } from "../src/server/modules/mail/service.js";
 
-const DATABASE_URL =
-  process.env.DATABASE_URL ??
-  "postgresql://feylore:feylore@localhost:5432/feylore_test";
-
-const dbAvailable = await (async () => {
-  try {
-    const pool = createPool(DATABASE_URL);
-    const db = createDb(pool);
-    await migrate(db, { migrationsFolder: "./drizzle" });
-    await pool.end();
-    return true;
-  } catch {
-    return false;
-  }
-})();
+const DATABASE_URL = testDatabaseUrl();
 
 describe("Notification email renderer", () => {
   it("renders a subject, text and html with a resolved internal link", () => {
@@ -66,7 +53,7 @@ describe("Notification email renderer", () => {
   });
 });
 
-describe.skipIf(!dbAvailable)("PgBossEmailChannel", () => {
+describe("PgBossEmailChannel", () => {
   let pool: Awaited<ReturnType<typeof createPool>>;
   let db: ReturnType<typeof createDb>;
   let userId = "";
@@ -91,7 +78,8 @@ describe.skipIf(!dbAvailable)("PgBossEmailChannel", () => {
   });
 
   function makeJobs() {
-    const enqueued: Array<{ type: string; payload: Record<string, unknown> }> = [];
+    const enqueued: Array<{ type: string; payload: Record<string, unknown> }> =
+      [];
     const jobs: JobSink = {
       async enqueue(type, payload = {}) {
         enqueued.push({ type, payload });
@@ -101,7 +89,7 @@ describe.skipIf(!dbAvailable)("PgBossEmailChannel", () => {
     return { enqueued, jobs };
   }
 
-  it.skipIf(!dbAvailable)("enqueues an email job when opted in and available", async () => {
+  it("enqueues an email job when opted in and available", async () => {
     await db
       .insert(schema.userNotificationPreferences)
       .values({
@@ -128,7 +116,7 @@ describe.skipIf(!dbAvailable)("PgBossEmailChannel", () => {
     expect(enqueued[0]!.payload.notificationId).toBeTypeOf("string");
   });
 
-  it.skipIf(!dbAvailable)("does not enqueue when the user opted out of email", async () => {
+  it("does not enqueue when the user opted out of email", async () => {
     await db
       .insert(schema.userNotificationPreferences)
       .values({
@@ -153,7 +141,7 @@ describe.skipIf(!dbAvailable)("PgBossEmailChannel", () => {
     expect(enqueued).toHaveLength(0);
   });
 
-  it.skipIf(!dbAvailable)("does not enqueue when email is unavailable", async () => {
+  it("does not enqueue when email is unavailable", async () => {
     const { enqueued, jobs } = makeJobs();
     const channel = new PgBossEmailChannel(db, jobs, () => false);
     await channel.dispatch({
@@ -165,7 +153,7 @@ describe.skipIf(!dbAvailable)("PgBossEmailChannel", () => {
   });
 });
 
-describe.skipIf(!dbAvailable)("runNotificationEmail", () => {
+describe("runNotificationEmail", () => {
   let pool: Awaited<ReturnType<typeof createPool>>;
   let db: ReturnType<typeof createDb>;
   let userId = "";
@@ -195,7 +183,12 @@ describe.skipIf(!dbAvailable)("runNotificationEmail", () => {
     const sent: Array<{ to: string; subject: string }> = [];
     const mail = {
       isConfigured: () => true,
-      async send(input: { to: string; subject: string; text: string; html: string }) {
+      async send(input: {
+        to: string;
+        subject: string;
+        text: string;
+        html: string;
+      }) {
         sent.push({ to: input.to, subject: input.subject });
       },
     } as unknown as MailService;
@@ -212,7 +205,7 @@ describe.skipIf(!dbAvailable)("runNotificationEmail", () => {
     return { statuses, jobService };
   }
 
-  it.skipIf(!dbAvailable)("sends the rendered email and completes the job", async () => {
+  it("sends the rendered email and completes the job", async () => {
     const notificationId = generateId();
     await db.insert(schema.notifications).values({
       id: notificationId,
@@ -226,31 +219,40 @@ describe.skipIf(!dbAvailable)("runNotificationEmail", () => {
     });
     const { sent, mail } = makeMail();
     const { statuses, jobService } = makeJobService();
-    await runNotificationEmail(jobService, db, mail, "https://library.example", {
-      notificationId,
-      feyloreJobId: "job-1",
-    });
+    await runNotificationEmail(
+      jobService,
+      db,
+      mail,
+      "https://library.example",
+      {
+        notificationId,
+        feyloreJobId: "job-1",
+      },
+    );
     expect(sent).toHaveLength(1);
     expect(sent[0]!.to).toBe(email);
     expect(sent[0]!.subject).toBe("Feylore: Mentioned");
-    expect(statuses.map((s) => s.status)).toEqual([
-      "running",
-      "completed",
-    ]);
+    expect(statuses.map((s) => s.status)).toEqual(["running", "completed"]);
   });
 
-  it.skipIf(!dbAvailable)("skips cleanly when the notification is gone", async () => {
+  it("skips cleanly when the notification is gone", async () => {
     const { sent, mail } = makeMail();
     const { statuses, jobService } = makeJobService();
-    await runNotificationEmail(jobService, db, mail, "https://library.example", {
-      notificationId: generateId(),
-      feyloreJobId: "job-2",
-    });
+    await runNotificationEmail(
+      jobService,
+      db,
+      mail,
+      "https://library.example",
+      {
+        notificationId: generateId(),
+        feyloreJobId: "job-2",
+      },
+    );
     expect(sent).toHaveLength(0);
     expect(statuses.map((s) => s.status)).toEqual(["completed"]);
   });
 
-  it.skipIf(!dbAvailable)("does nothing without SMTP configured", async () => {
+  it("does nothing without SMTP configured", async () => {
     const notificationId = generateId();
     await db.insert(schema.notifications).values({
       id: notificationId,
@@ -269,10 +271,16 @@ describe.skipIf(!dbAvailable)("runNotificationEmail", () => {
       },
     } as unknown as JobService;
     const mail = { isConfigured: () => false } as unknown as MailService;
-    await runNotificationEmail(jobService, db, mail, "https://library.example", {
-      notificationId,
-      feyloreJobId: "job-3",
-    });
+    await runNotificationEmail(
+      jobService,
+      db,
+      mail,
+      "https://library.example",
+      {
+        notificationId,
+        feyloreJobId: "job-3",
+      },
+    );
     expect(statuses).toHaveLength(0);
   });
 });

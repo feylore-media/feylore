@@ -41,7 +41,10 @@ export class MetadataFormattingService {
     input: Partial<MetadataFormattingSettings>,
   ): Promise<MetadataFormattingSettings> {
     const current = await this.getSettings();
-    const next = metadataFormattingSettingsSchema.parse({ ...current, ...input });
+    const next = metadataFormattingSettingsSchema.parse({
+      ...current,
+      ...input,
+    });
     const existing = await this.db.query.systemSettings.findFirst({
       where: eq(schema.systemSettings.key, FORMATTING_SETTINGS_KEY),
     });
@@ -112,7 +115,8 @@ export class MetadataFormattingService {
       items.sort(
         (a, b) =>
           (a.sortOrder ?? Number.MAX_SAFE_INTEGER) -
-            (b.sortOrder ?? Number.MAX_SAFE_INTEGER) || a.name.localeCompare(b.name),
+            (b.sortOrder ?? Number.MAX_SAFE_INTEGER) ||
+          a.name.localeCompare(b.name),
       );
       for (const item of items) sortTree(item.children);
     };
@@ -121,7 +125,8 @@ export class MetadataFormattingService {
     const filterTree = (items: VocabularyTermDto[]): VocabularyTermDto[] =>
       items.flatMap((item) => {
         const children = filterTree(item.children);
-        const applies = item.mediaTypes.length === 0 || item.mediaTypes.includes(mediaType);
+        const applies =
+          item.mediaTypes.length === 0 || item.mediaTypes.includes(mediaType);
         return applies || children.length > 0 ? [{ ...item, children }] : [];
       });
     return filterTree(roots);
@@ -243,9 +248,14 @@ export class MetadataFormattingService {
     },
   ): Promise<void> {
     const existing = await this.getTermOrThrow(id);
-    const name = input.name !== undefined ? collapseWhitespace(input.name) : existing.name;
+    const name =
+      input.name !== undefined ? collapseWhitespace(input.name) : existing.name;
     if (input.name !== undefined) {
-      await this.assertCanonicalNameAvailable(existing.kind as VocabularyKind, name, id);
+      await this.assertCanonicalNameAvailable(
+        existing.kind as VocabularyKind,
+        name,
+        id,
+      );
     }
     const parentId =
       input.parentId !== undefined ? input.parentId : existing.parentId;
@@ -254,7 +264,11 @@ export class MetadataFormattingService {
       throw new ValidationError("A term cannot be its own parent");
     }
     if (parentId) {
-      await this.assertValidParent(existing.kind as VocabularyKind, parentId, id);
+      await this.assertValidParent(
+        existing.kind as VocabularyKind,
+        parentId,
+        id,
+      );
       await this.assertNoCycle(id, parentId);
       await this.assertDepthAllowed(parentId, 1, id);
     }
@@ -273,12 +287,16 @@ export class MetadataFormattingService {
               : [],
           enabled: input.enabled ?? existing.enabled,
           sortOrder:
-            input.sortOrder !== undefined ? input.sortOrder : existing.sortOrder,
+            input.sortOrder !== undefined
+              ? input.sortOrder
+              : existing.sortOrder,
           updatedAt: new Date(),
         })
         .where(eq(schema.metadataVocabularyTerms.id, id));
     } catch {
-      throw new ValidationError("A term with this name already exists at this level");
+      throw new ValidationError(
+        "A term with this name already exists at this level",
+      );
     }
   }
 
@@ -290,13 +308,18 @@ export class MetadataFormattingService {
       .where(eq(schema.metadataVocabularyTerms.parentId, id))
       .limit(1);
     if (children.length > 0) {
-      throw new ValidationError("Remove or reparent child terms before deleting");
+      throw new ValidationError(
+        "Remove or reparent child terms before deleting",
+      );
     }
-    const ratingReference = await this.db.query.bookRatingGenreDefinitions.findFirst({
-      where: eq(schema.bookRatingGenreDefinitions.genreTermId, id),
-    });
+    const ratingReference =
+      await this.db.query.bookRatingGenreDefinitions.findFirst({
+        where: eq(schema.bookRatingGenreDefinitions.genreTermId, id),
+      });
     if (ratingReference) {
-      throw new ValidationError("Remove rating configurations before deleting this genre");
+      throw new ValidationError(
+        "Remove rating configurations before deleting this genre",
+      );
     }
     await this.db
       .delete(schema.metadataVocabularyTerms)
@@ -422,7 +445,9 @@ export class MetadataFormattingService {
       ),
     });
     if (alias && alias.termId !== termId) {
-      throw new ValidationError("Canonical name conflicts with an existing alias");
+      throw new ValidationError(
+        "Canonical name conflicts with an existing alias",
+      );
     }
   }
 
@@ -459,7 +484,8 @@ export class MetadataFormattingService {
       status: row.suggestion.status as FormattingSuggestionDto["status"],
       suggestedTermId: row.suggestion.suggestedTermId,
       suggestedTermName: row.termName,
-      suggestionType: row.suggestion.suggestionType as FormattingSuggestionDto["suggestionType"],
+      suggestionType: row.suggestion
+        .suggestionType as FormattingSuggestionDto["suggestionType"],
       context: row.suggestion.context ?? null,
       createdAt: row.suggestion.createdAt.toISOString(),
     }));
@@ -491,9 +517,10 @@ export class MetadataFormattingService {
     action: "accept_alias" | "assign_existing_term" | "ignore",
     termId?: string,
   ): Promise<void> {
-    const suggestion = await this.db.query.metadataFormattingSuggestions.findFirst({
-      where: eq(schema.metadataFormattingSuggestions.id, id),
-    });
+    const suggestion =
+      await this.db.query.metadataFormattingSuggestions.findFirst({
+        where: eq(schema.metadataFormattingSuggestions.id, id),
+      });
     if (!suggestion) throw new NotFoundError("Suggestion not found");
     if (suggestion.status !== "open") {
       throw new ValidationError("Suggestion is not open");
@@ -544,6 +571,14 @@ export class MetadataFormattingService {
     return this.resolveVocabulary("tag", values, context, preview);
   }
 
+  async resolveCanonicalGenres(
+    values: string[],
+    context?: Record<string, unknown>,
+    preview = false,
+  ): Promise<string[]> {
+    return this.resolveVocabulary("genre", values, context, preview, true);
+  }
+
   resolveLanguageValue(
     raw: string | undefined,
     representation: LanguageRepresentation,
@@ -556,6 +591,7 @@ export class MetadataFormattingService {
     values: string[],
     context?: Record<string, unknown>,
     preview = false,
+    canonicalOnly = false,
   ): Promise<string[]> {
     const maps = await this.loadResolutionMaps(kind);
     const resolved: string[] = [];
@@ -569,7 +605,10 @@ export class MetadataFormattingService {
         if (!resolved.includes(canonical)) resolved.push(canonical);
         continue;
       }
-      if (!resolved.includes(trimmed)) resolved.push(trimmed);
+      // Raw provider values remain in source evidence and the review queue;
+      // an unknown genre must not become a canonical genre by ingestion alone.
+      if ((!canonicalOnly || kind !== "genre") && !resolved.includes(trimmed))
+        resolved.push(trimmed);
       if (!preview) await this.enqueueSuggestion(kind, trimmed, key, context);
     }
 
@@ -582,13 +621,17 @@ export class MetadataFormattingService {
     normalizedValue: string,
     context?: Record<string, unknown>,
   ): Promise<void> {
-    const existing = await this.db.query.metadataFormattingSuggestions.findFirst({
-      where: and(
-        eq(schema.metadataFormattingSuggestions.kind, kind),
-        eq(schema.metadataFormattingSuggestions.normalizedValue, normalizedValue),
-        eq(schema.metadataFormattingSuggestions.status, "open"),
-      ),
-    });
+    const existing =
+      await this.db.query.metadataFormattingSuggestions.findFirst({
+        where: and(
+          eq(schema.metadataFormattingSuggestions.kind, kind),
+          eq(
+            schema.metadataFormattingSuggestions.normalizedValue,
+            normalizedValue,
+          ),
+          eq(schema.metadataFormattingSuggestions.status, "open"),
+        ),
+      });
     if (existing) return;
 
     const similar = await this.findSimilarTerms(kind, rawValue, 1);
@@ -637,7 +680,9 @@ export class MetadataFormattingService {
     return { canonical, aliases: aliasMap };
   }
 
-  private async loadUsageCounts(kind: VocabularyKind): Promise<Map<string, number>> {
+  private async loadUsageCounts(
+    kind: VocabularyKind,
+  ): Promise<Map<string, number>> {
     const counts = new Map<string, number>();
     if (kind !== "genre") return counts;
 
@@ -704,9 +749,10 @@ export class MetadataFormattingService {
       if (currentId === termId) {
         throw new ValidationError("Parent assignment would create a cycle");
       }
-      const row: TermRow | undefined = await this.db.query.metadataVocabularyTerms.findFirst({
-        where: eq(schema.metadataVocabularyTerms.id, currentId),
-      });
+      const row: TermRow | undefined =
+        await this.db.query.metadataVocabularyTerms.findFirst({
+          where: eq(schema.metadataVocabularyTerms.id, currentId),
+        });
       currentId = row?.parentId ?? null;
     }
   }
@@ -721,8 +767,13 @@ export class MetadataFormattingService {
       excludeSubtreeRoot !== undefined
         ? await this.getSubtreeDepth(excludeSubtreeRoot)
         : 1;
-    if (parentDepth + additionalDepth + subtreeDepth - 1 > MAX_VOCABULARY_DEPTH) {
-      throw new ValidationError(`Hierarchy cannot exceed ${MAX_VOCABULARY_DEPTH} levels`);
+    if (
+      parentDepth + additionalDepth + subtreeDepth - 1 >
+      MAX_VOCABULARY_DEPTH
+    ) {
+      throw new ValidationError(
+        `Hierarchy cannot exceed ${MAX_VOCABULARY_DEPTH} levels`,
+      );
     }
   }
 
@@ -730,9 +781,10 @@ export class MetadataFormattingService {
     let depth = 1;
     let currentId: string | null = termId;
     while (currentId) {
-      const row: TermRow | undefined = await this.db.query.metadataVocabularyTerms.findFirst({
-        where: eq(schema.metadataVocabularyTerms.id, currentId),
-      });
+      const row: TermRow | undefined =
+        await this.db.query.metadataVocabularyTerms.findFirst({
+          where: eq(schema.metadataVocabularyTerms.id, currentId),
+        });
       if (!row?.parentId) return depth;
       depth += 1;
       currentId = row.parentId;

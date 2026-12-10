@@ -1,3 +1,4 @@
+import { testDatabaseUrl } from "./helpers/test-database.js";
 import { describe, it, expect, beforeAll, afterAll } from "vitest";
 import { eq } from "drizzle-orm";
 import fs from "node:fs/promises";
@@ -11,21 +12,7 @@ import { seed } from "../src/server/db/seed.js";
 import { ROLE_NAMES } from "../src/shared/permissions.js";
 import { ensureTestUser } from "./helpers/test-user.js";
 
-const DATABASE_URL =
-  process.env.DATABASE_URL ??
-  "postgresql://feylore:feylore@localhost:5432/feylore_test";
-
-const dbAvailable = await (async () => {
-  try {
-    const pool = createPool(DATABASE_URL);
-    const db = createDb(pool);
-    await migrate(db, { migrationsFolder: "./drizzle" });
-    await pool.end();
-    return true;
-  } catch {
-    return false;
-  }
-})();
+const DATABASE_URL = testDatabaseUrl();
 
 describe("Club discussion API", () => {
   let app: Awaited<ReturnType<typeof buildApp>>["app"];
@@ -140,7 +127,7 @@ describe("Club discussion API", () => {
     if (pool) await pool.end();
   });
 
-  it.skipIf(!dbAvailable)("moderator creates discussion topic", async () => {
+  it("moderator creates discussion topic", async () => {
     const res = await app.inject({
       method: "POST",
       url: `/api/v1/clubs/${clubId}/topics`,
@@ -159,7 +146,7 @@ describe("Club discussion API", () => {
     topicId = res.json().data.id;
   });
 
-  it.skipIf(!dbAvailable)("member can create general discussion", async () => {
+  it("member can create general discussion", async () => {
     const res = await app.inject({
       method: "POST",
       url: `/api/v1/clubs/${clubId}/topics`,
@@ -182,7 +169,7 @@ describe("Club discussion API", () => {
     expect(topic?.authorUserId).toBe(memberId);
   });
 
-  it.skipIf(!dbAvailable)("outsider cannot view topics", async () => {
+  it("outsider cannot view topics", async () => {
     const res = await app.inject({
       method: "GET",
       url: `/api/v1/clubs/${clubId}/topics`,
@@ -191,7 +178,7 @@ describe("Club discussion API", () => {
     expect(res.statusCode).toBe(403);
   });
 
-  it.skipIf(!dbAvailable)("member replies to topic", async () => {
+  it("member replies to topic", async () => {
     const res = await app.inject({
       method: "POST",
       url: `/api/v1/clubs/${clubId}/topics/${topicId}/posts`,
@@ -206,32 +193,29 @@ describe("Club discussion API", () => {
     postId = res.json().data.id;
   });
 
-  it.skipIf(!dbAvailable)(
-    "topic detail includes mentions and replies",
-    async () => {
-      const res = await app.inject({
-        method: "GET",
-        url: `/api/v1/clubs/${clubId}/topics/${topicId}`,
-        headers: { cookie: memberCookie },
-      });
-      expect(res.statusCode).toBe(200);
-      const data = res.json().data;
-      expect(
-        data.topic.mentions.some(
-          (m: { username: string }) => m.username === "discmember",
-        ),
-      ).toBe(true);
-      expect(data.posts).toHaveLength(1);
-      expect(
-        data.posts[0].mentions.some(
-          (m: { username: string }) => m.username === "discowner",
-        ),
-      ).toBe(true);
-      expect(data.canReply).toBe(true);
-    },
-  );
+  it("topic detail includes mentions and replies", async () => {
+    const res = await app.inject({
+      method: "GET",
+      url: `/api/v1/clubs/${clubId}/topics/${topicId}`,
+      headers: { cookie: memberCookie },
+    });
+    expect(res.statusCode).toBe(200);
+    const data = res.json().data;
+    expect(
+      data.topic.mentions.some(
+        (m: { username: string }) => m.username === "discmember",
+      ),
+    ).toBe(true);
+    expect(data.posts).toHaveLength(1);
+    expect(
+      data.posts[0].mentions.some(
+        (m: { username: string }) => m.username === "discowner",
+      ),
+    ).toBe(true);
+    expect(data.canReply).toBe(true);
+  });
 
-  it.skipIf(!dbAvailable)("invalid mention rejected", async () => {
+  it("invalid mention rejected", async () => {
     const res = await app.inject({
       method: "POST",
       url: `/api/v1/clubs/${clubId}/topics/${topicId}/posts`,
@@ -245,7 +229,7 @@ describe("Club discussion API", () => {
     expect(res.statusCode).toBe(422);
   });
 
-  it.skipIf(!dbAvailable)("owner creates announcement", async () => {
+  it("owner creates announcement", async () => {
     const res = await app.inject({
       method: "POST",
       url: `/api/v1/clubs/${clubId}/topics`,
@@ -263,7 +247,7 @@ describe("Club discussion API", () => {
     expect(res.statusCode).toBe(201);
   });
 
-  it.skipIf(!dbAvailable)("pinned topics sort first", async () => {
+  it("pinned topics sort first", async () => {
     await app.inject({
       method: "PATCH",
       url: `/api/v1/clubs/${clubId}/topics/${topicId}`,
@@ -284,7 +268,7 @@ describe("Club discussion API", () => {
     expect(res.json().data.topics[0].pinned).toBe(true);
   });
 
-  it.skipIf(!dbAvailable)("reaction toggle is idempotent", async () => {
+  it("reaction toggle is idempotent", async () => {
     const headers = {
       cookie: memberCookie,
       origin: "http://localhost:5173",
@@ -311,7 +295,7 @@ describe("Club discussion API", () => {
     expect(unlike.json().data.active).toBe(false);
   });
 
-  it.skipIf(!dbAvailable)("author can delete own post", async () => {
+  it("author can delete own post", async () => {
     const res = await app.inject({
       method: "DELETE",
       url: `/api/v1/clubs/${clubId}/topics/${topicId}/posts/${postId}`,
@@ -330,7 +314,7 @@ describe("Club discussion API", () => {
     expect(detail.json().data.posts[0].deleted).toBe(true);
   });
 
-  it.skipIf(!dbAvailable)("closed topic rejects replies", async () => {
+  it("closed topic rejects replies", async () => {
     await app.inject({
       method: "PATCH",
       url: `/api/v1/clubs/${clubId}/topics/${topicId}`,
@@ -355,7 +339,7 @@ describe("Club discussion API", () => {
     expect(res.statusCode).toBe(422);
   });
 
-  it.skipIf(!dbAvailable)("feed returns activity items", async () => {
+  it("feed returns activity items", async () => {
     const res = await app.inject({
       method: "GET",
       url: `/api/v1/clubs/${clubId}/feed`,

@@ -368,12 +368,30 @@ export class MetadataDatasetService {
       await this.space(config);
       let artifact = version.artifact as string | null;
       if (!version.verification || !artifact) {
-        artifact = `${id}/${token}.source`;
+        const checkpoint = version.source.downloadCheckpoint as
+          { artifact?: string; validator?: string } | undefined;
+        const expected = input.sha256 ?? version.source.release?.sha256;
+        let resume = 0;
+        if (
+          input.source.kind === "download" &&
+          checkpoint?.artifact === artifact &&
+          artifact?.startsWith(`${id}/`) &&
+          (checkpoint.validator || expected)
+        ) {
+          try {
+            const stat = await fs.stat(await owned.resolve(artifact));
+            if (stat.isFile() && stat.size < config.maxDownloadBytes)
+              resume = stat.size;
+          } catch (error) {
+            if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error;
+          }
+        }
+        if (!resume || !artifact) artifact = `${id}/${token}.source`;
         const target = await owned.resolve(artifact);
         await fs.mkdir(path.dirname(target), { recursive: true });
-        const output = await fs.open(target, "wx");
-        const hash = createHash("sha256");
-        let bytes = 0,
+        const output = await fs.open(target, resume ? "r+" : "wx");
+        let hash = createHash("sha256");
+        let bytes = resume,
           reported = 0;
         const copy = async (chunks: AsyncIterable<Uint8Array>) => {
           for await (const chunk of chunks) {
@@ -384,7 +402,14 @@ export class MetadataDatasetService {
             hash.update(chunk);
             let offset = 0;
             while (offset < chunk.byteLength)
-              offset += (await output.write(chunk, offset)).bytesWritten;
+              offset += (
+                await output.write(
+                  chunk,
+                  offset,
+                  chunk.byteLength - offset,
+                  bytes - chunk.byteLength + offset,
+                )
+              ).bytesWritten;
             if (bytes - reported >= 8 * 1024 ** 2) {
               await this.space(config);
               await this.update(id, token, "bytes=$3", [bytes]);
@@ -394,6 +419,9 @@ export class MetadataDatasetService {
         };
         let sourceName: string;
         try {
+          if (resume)
+            for await (const chunk of createReadStream(target, { signal }))
+              hash.update(chunk);
           if (input.source.kind === "local") {
             const location = (
               await this.db.$client.query(
@@ -447,8 +475,59 @@ export class MetadataDatasetService {
                 timeoutMs: 86_400_000,
                 maxBytes: config.maxDownloadBytes,
                 maxRedirects: 5,
+                headers: {
+                  "Accept-Encoding": "identity",
+                  ...(resume
+                    ? {
+                        Range: `bytes=${resume}-`,
+                        ...(checkpoint?.validator
+                          ? { "If-Range": checkpoint.validator }
+                          : {}),
+                      }
+                    : {}),
+                },
               },
-              async (chunks, headers) => {
+              async (chunks, headers, status) => {
+                let expectedTotal: number | undefined;
+                const etag = headers.get("etag");
+                const validator =
+                  etag && !etag.startsWith("W/")
+                    ? etag
+                    : headers.get("last-modified");
+                if (resume && status === 206) {
+                  const range = /^bytes (\d+)-(\d+)\/(\d+)$/.exec(
+                    headers.get("content-range") ?? "",
+                  );
+                  if (
+                    !range ||
+                    Number(range[1]) !== resume ||
+                    Number(range[2]) < resume ||
+                    Number(range[3]) > config.maxDownloadBytes ||
+                    Number(range[2]) !== Number(range[3]) - 1 ||
+                    (checkpoint?.validator &&
+                      validator !== checkpoint.validator)
+                  )
+                    throw new Error(
+                      "Dataset resume response changed; retry from a fresh import",
+                    );
+                  expectedTotal = Number(range[3]);
+                } else if (status === 200) {
+                  if (resume) {
+                    await output.truncate(0);
+                    bytes = 0;
+                    hash = createHash("sha256");
+                    resume = 0;
+                  }
+                } else
+                  throw new Error(
+                    "Dataset download returned an invalid range response",
+                  );
+                await this.update(
+                  id,
+                  token,
+                  "artifact=$3,source=jsonb_set(source,'{downloadCheckpoint}',$4::jsonb)",
+                  [artifact, JSON.stringify({ artifact, validator })],
+                );
                 if (
                   release.modifiedAt &&
                   !config.mirror &&
@@ -459,6 +538,10 @@ export class MetadataDatasetService {
                     "Dataset download changed since update check; check again",
                   );
                 await copy(chunks);
+                if (expectedTotal !== undefined && bytes !== expectedTotal)
+                  throw new Error(
+                    "Dataset resumed response ended before the declared total",
+                  );
               },
             );
             sourceName = new URL(release.url).pathname;

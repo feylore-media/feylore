@@ -1,13 +1,11 @@
+import { testDatabaseUrl } from "./helpers/test-database.js";
 import { readFile } from "node:fs/promises";
 import { expect, it } from "vitest";
 import { createPool } from "../src/server/db/client.js";
 import { generateId } from "../src/server/security/crypto.js";
 
 it("backfills legacy reads, scheduled topics, candidate snapshots and ballots without destroying legacy data", async () => {
-  const pool = createPool(
-    process.env.TEST_DATABASE_URL ??
-      "postgresql://feylore:feylore@localhost:5432/feylore_test",
-  );
+  const pool = createPool(testDatabaseUrl());
   const client = await pool.connect();
   try {
     await client.query("BEGIN");

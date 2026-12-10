@@ -1,3 +1,4 @@
+import { testDatabaseUrl } from "./helpers/test-database.js";
 import { describe, it, expect, beforeAll, afterAll } from "vitest";
 import { hash } from "@node-rs/argon2";
 import { eq } from "drizzle-orm";
@@ -12,21 +13,7 @@ import { generateId } from "../src/server/security/crypto.js";
 import { createContext } from "../src/server/context.js";
 import { loadConfig } from "../src/server/config.js";
 
-const DATABASE_URL =
-  process.env.DATABASE_URL ??
-  "postgresql://feylore:feylore@localhost:5432/feylore_test";
-
-const dbAvailable = await (async () => {
-  try {
-    const pool = createPool(DATABASE_URL);
-    const db = createDb(pool);
-    await migrate(db, { migrationsFolder: "./drizzle" });
-    await pool.end();
-    return true;
-  } catch {
-    return false;
-  }
-})();
+const DATABASE_URL = testDatabaseUrl();
 
 async function linkRepresentation(
   ctx: ReturnType<typeof createContext>,
@@ -108,7 +95,7 @@ describe("Books reader progress", () => {
     if (pool) await pool.end();
   });
 
-  it.skipIf(!dbAvailable)("round-trips CFI locator", async () => {
+  it("round-trips CFI locator", async () => {
     const repId = await linkRepresentation(ctx, ctx.db, bookId);
     const locator = {
       type: "epub-cfi" as const,
@@ -126,7 +113,7 @@ describe("Books reader progress", () => {
     expect(primary?.progress.locator.progression).toBe(0.5);
   });
 
-  it.skipIf(!dbAvailable)("progress survives representation file detach", async () => {
+  it("progress survives representation file detach", async () => {
     const storageId = generateId();
     await ctx.db.insert(schema.storageLocations).values({
       id: storageId,
@@ -152,7 +139,7 @@ describe("Books reader progress", () => {
     expect(progress?.locator.cfi).toBe("epubcfi(/6/2)");
   });
 
-  it.skipIf(!dbAvailable)("progress uses saved representation on resume", async () => {
+  it("progress uses saved representation on resume", async () => {
     const storageId = generateId();
     await ctx.db.insert(schema.storageLocations).values({
       id: storageId,

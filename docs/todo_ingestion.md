@@ -185,7 +185,7 @@ The final separate `pnpm vitest run tests/ingestion-transfer-recovery.test.ts` p
 - [x] **ING-04.11** Persist effective policy snapshot
 - [x] **ING-04.12** Support clone, versioned import/export and preview
 
-**Profile foundation evidence (2026-12-05):** `ingestion.profiles.v1` validates named profile versions, module/file type/mount eligibility and deterministic priority, and snapshots the selected version with effective processing and enrichment at intake. Uploads permit an authorized, validated batch override. Backend previews expose inheritance and mount warnings; tests in `administration-configuration.test.ts`, `processing-policy-api.test.ts` and `ingestion-profile-snapshot.test.ts` cover ordering, revision conflict, authorization and worker snapshot persistence. ING-04.05–09 remain open for stage hooks, profile-owned provider strategy/writeback, archive execution, and general failure/notification routing. Existing EPUB conversion failure and managed source retirement are exposed within their implemented limits.
+**Profile foundation evidence (2026-12-05):** `ingestion.profiles.v1` validates named profile versions, module/file type/mount eligibility and deterministic priority, and snapshots the selected version with effective processing and enrichment at intake. Uploads permit an authorized, validated batch override. Backend previews expose inheritance and mount warnings; tests in `administration-configuration.test.ts`, `processing-policy-api.test.ts` and `ingestion-profile-snapshot.test.ts` cover ordering, revision conflict, authorization and worker snapshot persistence. Wave A supersedes the absence of stage/hook/profile controls. Profile-owned effective overrides are implemented; acceptance remains scoped to supported processors and live authority. Existing EPUB conversion failure and managed source retirement are exposed within their implemented limits.
 
 **Acceptance:** EPUB, PDF and comics can have different policies without changing code.
 
@@ -287,7 +287,7 @@ EPUB matching uses [owner-scoped identity evidence](../src/server/modules/ingest
 - [x] **ING-10.10** Treat explicit user edits as authoritative source
 - [x] **ING-10.11** Protect individual fields and allow explicit unlock
 - [x] **ING-10.12** Persist selected and conflicting candidates with provenance
-- [ ] **ING-10.13** Aggregate canonical genres without inventing unknown genres
+- [x] **ING-10.13** Aggregate canonical genres without inventing unknown genres
 - [x] **ING-10.14** Allow blank optional fields
 - [x] **ING-10.15** Define module-specific identity completeness
 - [x] **ING-10.16** Separate database enrichment from physical file writeback
@@ -313,14 +313,14 @@ EPUB matching uses [owner-scoped identity evidence](../src/server/modules/ingest
 - [x] **ING-11.08** Reserve capacity for interactive requests where permitted
 - [x] **ING-11.09** Implement provider-wide circuit breaker and limited recovery probes
 - [x] **ING-11.10** Defer failed requests instead of immediate per-file retries
-- [ ] **ING-11.11** Treat authentication failure as administrative issue
+- [x] **ING-11.11** Treat authentication failure as administrative issue
 - [x] **ING-11.12** Configure per-module bulk thresholds across intake routes
 - [ ] **ING-11.13** Support local/cache/embedded-only, deferred remote and approval policies
 - [x] **ING-11.14** Prevent small repeated batches bypassing global budgets
 - [ ] **ING-11.15** Reuse work, album and artist lookups
 - [x] **ING-11.16** Expose cache and provider health metrics
 
-**Implementation evidence:** Migration 0079, [shared infrastructure](../src/server/modules/metadata/provider-infrastructure.ts), outbound admission and registered cache cleanup implement candidate caching, bounded claims/retention, live shared budgets, Retry-After and circuit probes. [Targeted PostgreSQL evidence](METADATA-PROVIDERS.md#shared-infrastructure-validation) includes separate processes, termination/recovery, stale-owner rejection, negative caching, TTL/quota changes, cancellation and HTTP/body timeouts. Positive cache evidence remains usable during outages. ING-11.08 now reserves concurrency and window/day units for interactive requests when provider capacity permits; single-slot calls cannot be preempted. ING-11.10 uses canonical-subject deferred jobs, bounded retry eligibility and cycle-wide failed-provider suppression. ING-11.11 reports nonretryable authentication errors but dedicated administrative suspension/notification remains open. ING-11.15 can reuse identical normalized lookups; broad module-level subject coalescing remains open. ING-11.16 has authorized policy/control inspection, not complete cache metrics or UI. The 50k outage workload below has not been executed.
+**Implementation evidence:** Migration 0079, [shared infrastructure](../src/server/modules/metadata/provider-infrastructure.ts), outbound admission and registered cache cleanup implement candidate caching, bounded claims/retention, live shared budgets, Retry-After and circuit probes. [Targeted PostgreSQL evidence](METADATA-PROVIDERS.md#shared-infrastructure-validation) includes separate processes, termination/recovery, stale-owner rejection, negative caching, TTL/quota changes, cancellation and HTTP/body timeouts. Positive cache evidence remains usable during outages. ING-11.08 now reserves concurrency and window/day units for interactive requests when provider capacity permits; single-slot calls cannot be preempted. ING-11.10 uses canonical-subject deferred jobs, bounded retry eligibility and cycle-wide failed-provider suppression. ING-11.11 now persists a credential-scoped authentication pause across restarts; provider status gives an actionable administrative message. Changed configuration or an authorized connection test permits retry without resetting shared budgets/backoff. ING-11.15 can reuse identical normalized lookups; broad module-level subject coalescing remains open. ING-11.16 has authorized policy/control inspection, not complete cache metrics or UI. The 50k outage workload below has not been executed.
 
 **Acceptance:** A provider outage during 50k imports does not generate 50k repeated failing requests.
 
@@ -333,7 +333,7 @@ EPUB matching uses [owner-scoped identity evidence](../src/server/modules/ingest
 - [x] **ING-12.05** Support local archive import and designated dataset storage
 - [x] **ING-12.06** Validate URLs, redirects and network access; protect against SSRF
 - [x] **ING-12.07** Check disk space and supported format
-- [ ] **ING-12.08** Support resumable downloads and published checksums where available
+- [x] **ING-12.08** Support resumable downloads and published checksums where available
 - [x] **ING-12.09** Extract safely and index through background jobs
 - [x] **ING-12.10** Isolate lookup datasets from canonical library tables
 - [ ] **ING-12.11** Benchmark storage/index approach before selecting implementation
@@ -346,7 +346,7 @@ EPUB matching uses [owner-scoped identity evidence](../src/server/modules/ingest
 
 **Implementation evidence (2026-12-05):** [Dataset setup and limits](METADATA-DATASETS.md), [shared lifecycle](../src/server/modules/metadata/datasets.ts), provider-owned [Open Library](../src/providers/open-library/dataset.ts) and [MusicBrainz](../src/providers/musicbrainz/dataset.ts) adapters, migrations 0080/0081 and `metadata.dataset.*` tasks. Isolated PostgreSQL fixtures exercise actual gzip/tar.xz reads, local candidate provenance persisted through refresh, offline/cache/API policies, failed-update preservation, replacement, cancellation/checkpoint replay, source retention, mirrors/checksums, quotas, authorization, cleanup and a killed/restarted pg-boss worker. Local misses abstain; dataset activation never enqueues a library refresh.
 
-**Remaining acceptance:** ING-12.03 now has a registered check/import UI, local archive import, version integrity evidence and eligible retry/cancel/inactive removal. ING-12.08 verifies published checksums and recovers indexing checkpoints, but interrupted downloads restart from byte zero; HTTP Range continuation remains open. ING-12.11 full-catalog sizing and import benchmarks were not run. ING-12.14 uses the existing registered metadata maintenance schedule for manual/notify/automatic policies; Wave B exposes those settings and resource quotas. Imports support only the documented current OL records and MB core release/recording JSON subset. Linux Docker/multi-architecture execution is not claimed by native Windows fixture validation.
+**Remaining acceptance:** ING-12.03 now has a registered check/import UI, local archive import, version integrity evidence and eligible retry/cancel/inactive removal. ING-12.08 verifies published checksums and recovers indexing checkpoints, and interrupted HTTP downloads now resume from owned partial artifacts using Range/If-Range, validator/range checks and full checksum verification where published. Servers ignoring Range restart safely. ING-12.11 full-catalog sizing and import benchmarks were not run. ING-12.14 uses the existing registered metadata maintenance schedule for manual/notify/automatic policies; Wave B exposes those settings and resource quotas. Imports support only the documented current OL records and MB core release/recording JSON subset. Linux Docker/multi-architecture execution is not claimed by native Windows fixture validation.
 
 **Final validation:** [Recorded selections and failure resolutions](METADATA-DATASETS.md#validation-evidence--2026-12-05) cover 47 integration cases and 51 unit cases across targeted runs, including actual worker termination/restart. The 0079 → 0081 upgrade preserves existing canonical data and offline policy. Full-catalog scale and production-platform coverage remain open as stated above.
 
@@ -365,7 +365,7 @@ EPUB matching uses [owner-scoped identity evidence](../src/server/modules/ingest
 - [x] **ING-13.09** Recheck embedded data, datasets and cache before remote calls
 - [x] **ING-13.10** Respect provider budgets and circuit breakers
 - [x] **ING-13.11** Allow enable, disable, pause and authorized manual request
-- [ ] **ING-13.12** Retry transient failures later, including end-of-import opportunity
+- [x] **ING-13.12** Retry transient failures later, including end-of-import opportunity
 - [x] **ING-13.13** Distinguish no new metadata from failed retrieval
 - [x] **ING-13.14** Mark sufficiently complete items complete; incomplete identity needs review
 - [x] **ING-13.15** Avoid infinite retries; retain unresolved reason and manual retry
@@ -533,8 +533,8 @@ External/read-only mounts now use the existing ten-stage pipeline in place, with
 - [ ] **ING-21.02** Compute dependency closure for targeted stage reruns
       Explicit metadata, conversion, enhancement and organization/storage paths reuse existing checkpoints and artifacts. Arbitrary dependency closure remains open.
 - [x] **ING-21.03** Reuse valid artifacts and invalidate stale downstream outputs
-- [ ] **ING-21.04** Allow metadata-only refresh and alias-only renormalization
-      Metadata-only refresh is implemented through the existing enrichment service. Alias-only renormalization remains unimplemented.
+- [x] **ING-21.04** Allow metadata-only refresh and alias-only renormalization
+      Existing enrichment performs metadata refresh; registered `maintenance.aliases` performs alias-only renormalization with no provider lookup. Formatting exposes the existing task. Earlier absence claims are superseded by maintenance/Wave B acceptance.
 - [x] **ING-21.05** Reconcile filesystem and database after interruption
       Grouped publication, ZIP-derived members and embedded-artwork children use the same fenced recovery and independent cleanup. Source/group request evidence survives interrupted intake; retry restores declared membership rather than silently importing standalone. See [group/recovery validation](INGESTION-CROSS-MODULE.md#grouped-audiobooks-and-music).
       Inferred plans are frozen before attachment, changed single-publication observations have distinct group identity, and coordinated reference publication preserves live source-observation matching. Automatic intake/publication termination and reference rename regression evidence are recorded with [automatic grouping](INGESTION-CROSS-MODULE.md#automatic-grouping).
@@ -620,13 +620,32 @@ The regression evidence is recorded in [cross-module implementation evidence](IN
 
 ### Administration Wave B reconciliation ? 2026-12-07
 
-[Functional evidence](ADMINISTRATION.md#wave-b-functional-implementation) closes the implemented metadata administration controls, reconciliation/update policy separation, stored-evidence previews, alias safety and measured provider/cache diagnostics. Stage 05 continues to reference these authoritative settings and existing profile overrides. Unknown genres remain reviewable raw values/suggestions rather than invented canonical taxonomy entries (ING-10.13 is not newly closed). ING-11.11 now has redacted authentication failure classification and ordinary shared backoff, but indefinite administrative suspension remains open. ING-11.13 still excludes an approval workflow; ING-11.15 artist/work coalescing, ING-12.08 HTTP Range continuation, ING-12.11 full-catalog benchmarks and ING-13.12 special end-of-import retries remain open. This is functional administration evidence, not large-library or release acceptance.
+[Functional evidence](ADMINISTRATION.md#wave-b-functional-implementation) closes the implemented metadata administration controls, reconciliation/update policy separation, stored-evidence previews, alias safety and measured provider/cache diagnostics. Stage 05 continues to reference these authoritative settings and existing profile overrides. Unknown genres remain reviewable raw values/suggestions rather than invented canonical taxonomy entries (ING-10.13 now excludes unknown raw genres from automatic canonical values while preserving suggestions/source evidence). ING-11.11 now has redacted persistent authentication suspension and explicit configuration/test recovery. ING-11.13 still excludes an approval workflow; ING-11.15 broader artist/work coalescing and ING-12.11 full-catalog benchmarks remain open. ING-12.08 continuation is now implemented; ING-13.12 end-of-import eligibility was already implemented in shared maintenance. This is functional administration evidence, not large-library or release acceptance.
 
-### Unresolved validation follow-up: music import authorization (2026-12-08)
+### Music import authorization follow-up (resolved 2026-12-09)
 
-- [ ] Reconcile `tests/music-ingest.test.ts:149` (“enqueues album import via API”): expected HTTP 202, observed HTTP 403. This remains unresolved. The Wave B validation reproduced the same result against an unchanged `cd903ac` archive in a separate fresh database (2 passed, 1 failed); see [recorded evidence](ADMINISTRATION.md#wave-b-validation--2026-12-07). The 2026-12-08 milestone review confirmed that the fixture and intake authorization route are unchanged between `cd903ac` and `ed3a812`. The failure occurs before metadata execution, so it is unrelated to Wave B metadata configuration and its UI follow-up. Do not treat the passing metadata suites as resolution of this import fixture failure.
+- [x] Reconcile `tests/music-ingest.test.ts:149` (“enqueues album import via API”): expected HTTP 202, observed HTTP 403. Resolved by the consolidated closure: indexed intake now validates all file access, owned watched-source authority and an explicit/module-default destination before dispatch, then uses normal workers. The Wave B validation reproduced the same result against an unchanged `cd903ac` archive in a separate fresh database (2 passed, 1 failed); see [recorded evidence](ADMINISTRATION.md#wave-b-validation--2026-12-07). The 2026-12-08 milestone review confirmed that the fixture and intake authorization route are unchanged between `cd903ac` and `ed3a812`. The failure occurs before metadata execution, so it is unrelated to Wave B metadata configuration and its UI follow-up. Do not treat the passing metadata suites as resolution of this import fixture failure.
 
 
 ## Wave D functional handoff — 2026-12-08
 
-[Consolidated ingestion, metadata, task and administration functional gaps](ADMINISTRATION-WAVE-D.md#remaining-functional-handoff) distinguish implemented administration controls from missing owning-domain behavior. ING-20 provider/cache/dataset visibility is supplied by authoritative Metadata/Operations pages from Waves B/C; generic bulk correction and broader targeted dependency closure are not blanket-complete. Existing live actor authority is preserved; account disablement additionally requests running actor/submission-owned cancellation without promising immediate long-I/O interruption. The music API-import HTTP 403 remains unresolved. Processor/mount resources, long-I/O ownership, network filesystem/platform acceptance, large-library workloads, optional processor licensing, application image validation and full-suite/release gates remain open. No unrelated media or reader behavior was implemented.
+[Consolidated ingestion, metadata, task and administration functional gaps](ADMINISTRATION-WAVE-D.md#remaining-functional-handoff) distinguish implemented administration controls from missing owning-domain behavior. ING-20 provider/cache/dataset visibility is supplied by authoritative Metadata/Operations pages from Waves B/C; generic bulk correction and broader targeted dependency closure are not blanket-complete. Existing live actor authority is preserved; account disablement additionally requests running actor/submission-owned cancellation without promising immediate long-I/O interruption. The Music API-import 403 is resolved by the shared indexed intake correction and actual API/worker fixtures. Processor/mount resources, long-I/O ownership, network filesystem/platform acceptance, large-library workloads, optional processor licensing, application image validation and full-suite/release gates remain open. No unrelated media or reader behavior was implemented.
+
+
+## Consolidated functional disposition — 2026-12-09
+
+This owning backlog supersedes stale absence claims in the historical milestone paragraphs. [Consolidated implementation and observed validation](INGESTION-CROSS-MODULE.md#consolidated-functional-closure--2026-12-09) is evidence, not a parallel requirements tracker. IDs are unchanged.
+
+| Classification | Stable requirements and actual remaining boundary |
+| --- | --- |
+| Confirmed functional defects corrected | Indexed Books/Audiobooks/Music intake bypassed owned source routing; unrelated offline roots blocked registration/discovery; cleanup's broad Work lock deadlocked against enrichment. All use existing services and keep source retention/authorization. |
+| Missing ordinary V1 functionality completed | ING-10.13 unknown canonical genres; ING-11.11 persistent authentication pause; ING-12.08 interrupted download continuation. No providers, formats or conversion pairs added. |
+| Existing implementation requiring verification | ING-04.05–10 profiles; ING-05.09 hook labels; ING-06–09 supported routing/extraction/identity; ING-07.07 deliberate skips; ING-13.12 end-of-import eligibility; ING-16.08 blocked destination/retry; ING-19.04 metadata without hashes; ING-20.08–10 existing Metadata/Tasks/review surfaces; ING-21.04 alias maintenance; ING-22 supported module adoption. Existing code and representative fixtures supersede blanket absence; broader field/decoder matrices remain acceptance. |
+| Remaining functional boundaries, not approved deferrals | ING-05.01/05.05 full stage payload/resource declarations; ING-11.13 a persistent approval queue beyond explicit manual refresh; ING-17.07 general managed transfer without persisted hashes; ING-19.08 configurable missing-content removal; ING-20.09 arbitrary bulk identity correction; ING-21.02 general dependency closure. Existing bounded safe paths work. These broader changes require owning-domain designs/acceptance and remain V1 backlog, not silently reassigned to V2. |
+| Performance/scalability | ING-11.15 broader subject/artist coalescing beyond identical cached lookups; ING-12.11 real catalog sizing; ING-23 scale, long workloads and low-resource measurements. Prepared fixtures do not certify capacity. |
+| Deployment/platform | ING-17.09 physical cross-device/network filesystems; ING-19.06 cross-device reassociation; native no-replace rename; OS/process/codec and power-loss matrices. Exclusive-copy recovery and ordinary same-device reassociation already work. |
+| Security/release | Cutover/retention/access acceptance (ING-01.10/11), broader live revocation/processor bounds (ING-04.10/05.05/21.07), production image, AMD64/ARM64 distribution and optional processor licensing. |
+| Explicitly deferred | Executable plugin loading/marketplace, advanced TOC reconstruction, broader unsupported processors/formats and V2 integration features retain their approved boundaries. No reader/playback completion follows from ingestion success. |
+| Superseded/stale | Entirely absent admin pages, alias-only maintenance and end-of-import retry; Waves A–D/shared maintenance already implement them. Dashboard and Status remain deliberate placeholders. |
+
+Supported field/provider coverage remains in [file_formats.md](file_formats.md), [provider guide](METADATA-PROVIDERS.md) and [dataset guide](METADATA-DATASETS.md). Video descriptor availability is not a working remote metadata provider. Physical persistence remains limited to existing approved file/sidecar writers; no new format writer is implied.

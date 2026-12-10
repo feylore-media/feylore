@@ -158,6 +158,33 @@ it("generates reproducible valid EPUBs, exact duplicates, editions and deliberat
   await expect(fs.stat(a)).rejects.toMatchObject({ code: "ENOENT" });
 });
 
+it("generates unique workloads without mixed-outcome duplicates or intentional failures", async () => {
+  const root = path.join(
+    os.tmpdir(),
+    "feylore-generator-unique-" + randomUUID(),
+  );
+  await generate({ ...defaults, root, mix: "unique" });
+  try {
+    const entries = [];
+    for await (const entry of manifest(root)) entries.push(entry);
+    expect(entries).toHaveLength(10);
+    expect(new Set(entries.map((entry) => entry.identity)).size).toBe(10);
+    expect(new Set(entries.map((entry) => entry.sha256)).size).toBe(10);
+    expect(
+      entries.every(
+        (entry) =>
+          entry.expected === "published" &&
+          entry.kind === "work" &&
+          entry.duplicateOf === undefined,
+      ),
+    ).toBe(true);
+    for (const entry of entries)
+      await inspectArchive(path.join(root, entry.path), loadConfig());
+  } finally {
+    await cleanup(root);
+  }
+});
+
 it("caps concurrent durable dispatch, pauses globally and per batch, and replenishes incrementally", async () => {
   await Promise.all(
     Array.from({ length: 8 }, () => jobs.execution.replenishIngestion()),

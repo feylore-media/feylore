@@ -1,3 +1,4 @@
+import { testDatabaseUrl } from "./helpers/test-database.js";
 import { describe, it, expect, beforeAll, afterAll } from "vitest";
 import { hash } from "@node-rs/argon2";
 import { eq } from "drizzle-orm";
@@ -12,21 +13,7 @@ import { seed } from "../src/server/db/seed.js";
 import { generateId } from "../src/server/security/crypto.js";
 import { ROLE_NAMES } from "../src/shared/permissions.js";
 
-const DATABASE_URL =
-  process.env.DATABASE_URL ??
-  "postgresql://feylore:feylore@localhost:5432/feylore_test";
-
-const dbAvailable = await (async () => {
-  try {
-    const pool = createPool(DATABASE_URL);
-    const db = createDb(pool);
-    await migrate(db, { migrationsFolder: "./drizzle" });
-    await pool.end();
-    return true;
-  } catch {
-    return false;
-  }
-})();
+const DATABASE_URL = testDatabaseUrl();
 
 describe("Books API", () => {
   let app: Awaited<ReturnType<typeof buildApp>>["app"];
@@ -60,13 +47,15 @@ describe("Books API", () => {
       await createDb(pool)
         .delete(schema.users)
         .where(eq(schema.users.email, "books-api@test.local"));
-      await createDb(pool).insert(schema.users).values({
-        id: userId,
-        email: "books-api@test.local",
-        username: "booksapi",
-        displayName: "Books API User",
-        passwordHash: await hash("password123"),
-      });
+      await createDb(pool)
+        .insert(schema.users)
+        .values({
+          id: userId,
+          email: "books-api@test.local",
+          username: "booksapi",
+          displayName: "Books API User",
+          passwordHash: await hash("password123"),
+        });
       await createDb(pool).insert(schema.userPreferences).values({ userId });
 
       const adminRole = await createDb(pool).query.roles.findFirst({
@@ -99,11 +88,15 @@ describe("Books API", () => {
     if (pool) await pool.end();
   });
 
-  it.skipIf(!dbAvailable)("creates and lists books", async () => {
+  it("creates and lists books", async () => {
     const create = await app.inject({
       method: "POST",
       url: "/api/v1/books",
-      headers: { cookie, origin: "http://localhost:5173", "content-type": "application/json" },
+      headers: {
+        cookie,
+        origin: "http://localhost:5173",
+        "content-type": "application/json",
+      },
       payload: {
         title: "Books API Test Book",
         authors: ["Jane Author"],
@@ -129,11 +122,15 @@ describe("Books API", () => {
     );
   });
 
-  it.skipIf(!dbAvailable)("updates book metadata", async () => {
+  it("updates book metadata", async () => {
     const res = await app.inject({
       method: "PATCH",
       url: `/api/v1/books/${bookSlug}`,
-      headers: { cookie, origin: "http://localhost:5173", "content-type": "application/json" },
+      headers: {
+        cookie,
+        origin: "http://localhost:5173",
+        "content-type": "application/json",
+      },
       payload: { title: "Updated Title", subtitle: "Part 1" },
     });
     expect(res.statusCode).toBe(200);
@@ -146,7 +143,7 @@ describe("Books API", () => {
     expect(detail.json().data.title).toBe("Updated Title");
   });
 
-  it.skipIf(!dbAvailable)("manages user state separately from metadata", async () => {
+  it("manages user state separately from metadata", async () => {
     const expressionId = generateId();
     const manifestationId = generateId();
     representationId = generateId();
@@ -171,19 +168,31 @@ describe("Books API", () => {
     await app.inject({
       method: "PUT",
       url: `/api/v1/books/${bookSlug}/favorite`,
-      headers: { cookie, origin: "http://localhost:5173", "content-type": "application/json" },
+      headers: {
+        cookie,
+        origin: "http://localhost:5173",
+        "content-type": "application/json",
+      },
       payload: { favorite: true },
     });
     await app.inject({
       method: "PUT",
       url: `/api/v1/books/${bookSlug}/rating`,
-      headers: { cookie, origin: "http://localhost:5173", "content-type": "application/json" },
+      headers: {
+        cookie,
+        origin: "http://localhost:5173",
+        "content-type": "application/json",
+      },
       payload: { rating: 5 },
     });
     await app.inject({
       method: "PUT",
       url: `/api/v1/books/${bookSlug}/progress`,
-      headers: { cookie, origin: "http://localhost:5173", "content-type": "application/json" },
+      headers: {
+        cookie,
+        origin: "http://localhost:5173",
+        "content-type": "application/json",
+      },
       payload: {
         locator: {
           type: "epub-cfi",
@@ -207,7 +216,7 @@ describe("Books API", () => {
     expect(data.title).toBe("Updated Title");
   });
 
-  it.skipIf(!dbAvailable)("indexes books for search", async () => {
+  it("indexes books for search", async () => {
     const search = await app.inject({
       method: "GET",
       url: "/api/v1/search?q=Updated&types=book",

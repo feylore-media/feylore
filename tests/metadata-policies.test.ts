@@ -5,9 +5,7 @@ import { MetadataPolicyService } from "../src/server/modules/metadata/policy.js"
 import { bootstrapMetadataProviders } from "../src/server/modules/metadata/bootstrap.js";
 import * as schema from "../src/server/db/schema.js";
 
-const dbAvailable = !!process.env.DATABASE_URL;
-
-describe.skipIf(!dbAvailable)("metadata policies", () => {
+describe("metadata policies", () => {
   const pool = createPool(process.env.DATABASE_URL!);
   const db = createDb(pool);
   const registry = new MetadataProviderRegistry();

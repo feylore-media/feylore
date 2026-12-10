@@ -1,5 +1,5 @@
 import { describe, it, expect, beforeAll, afterAll } from "vitest";
-import { eq } from "drizzle-orm";
+import { and, eq } from "drizzle-orm";
 import fs from "node:fs/promises";
 import path from "node:path";
 import * as schema from "../src/server/db/schema.js";
@@ -7,11 +7,10 @@ import { buildMinimalEpub } from "./fixtures/epub/build-minimal-epub.js";
 import {
   createIngestTestContext,
   destroyIngestTestContext,
-  ingestDbAvailable,
   type IngestTestContext,
 } from "./helpers/ingest-setup.js";
 
-describe.skipIf(!ingestDbAvailable)("Ingest watcher idempotency", () => {
+describe("Ingest watcher idempotency", () => {
   let testCtx: IngestTestContext;
 
   beforeAll(async () => {
@@ -53,13 +52,9 @@ describe.skipIf(!ingestDbAvailable)("Ingest watcher idempotency", () => {
       .select()
       .from(schema.ingestItems)
       .where(
-        eq(
-          schema.ingestItems.sourceIdentity,
-          testCtx.ctx.ingest.items.buildSourceIdentity({
-            sourceKind: "filesystem",
-            ingestRootId: testCtx.ingestRootId,
-            relativePath: "watcher-race.epub",
-          }),
+        and(
+          eq(schema.ingestItems.sourceIngestRootId, testCtx.ingestRootId),
+          eq(schema.ingestItems.sourcePath, "watcher-race.epub"),
         ),
       );
     expect(rows.length).toBe(1);

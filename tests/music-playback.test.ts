@@ -1,3 +1,4 @@
+import { testDatabaseUrl } from "./helpers/test-database.js";
 import { describe, it, expect, beforeAll, afterAll } from "vitest";
 import { hash } from "@node-rs/argon2";
 import { eq } from "drizzle-orm";
@@ -12,21 +13,7 @@ import { seed } from "../src/server/db/seed.js";
 import { generateId } from "../src/server/security/crypto.js";
 import { ROLE_NAMES } from "../src/shared/permissions.js";
 
-const DATABASE_URL =
-  process.env.DATABASE_URL ??
-  "postgresql://feylore:feylore@localhost:5432/feylore_test";
-
-const dbAvailable = await (async () => {
-  try {
-    const pool = createPool(DATABASE_URL);
-    const db = createDb(pool);
-    await migrate(db, { migrationsFolder: "./drizzle" });
-    await pool.end();
-    return true;
-  } catch {
-    return false;
-  }
-})();
+const DATABASE_URL = testDatabaseUrl();
 
 describe("Music playback progress", () => {
   let app: Awaited<ReturnType<typeof buildApp>>["app"];
@@ -69,7 +56,9 @@ describe("Music playback progress", () => {
       where: eq(schema.roles.name, ROLE_NAMES.ADMIN),
     });
     if (adminRole) {
-      await db.insert(schema.userRoles).values({ userId, roleId: adminRole.id });
+      await db
+        .insert(schema.userRoles)
+        .values({ userId, roleId: adminRole.id });
     }
 
     const login = await app.inject({
@@ -91,7 +80,10 @@ describe("Music playback progress", () => {
         origin: "http://localhost:5173",
         "content-type": "application/json",
       },
-      payload: { title: "Playback Test Album", artistNames: ["Playback Artist"] },
+      payload: {
+        title: "Playback Test Album",
+        artistNames: ["Playback Artist"],
+      },
     });
     albumSlug = createAlbum.json().data.slug;
 
@@ -150,7 +142,7 @@ describe("Music playback progress", () => {
     if (pool) await pool.end();
   });
 
-  it.skipIf(!dbAvailable)("persists track playback progress", async () => {
+  it("persists track playback progress", async () => {
     const put = await app.inject({
       method: "PUT",
       url: "/api/v1/playback/progress",
@@ -181,7 +173,7 @@ describe("Music playback progress", () => {
     expect(get.json().data.locator.positionSeconds).toBe(45);
   });
 
-  it.skipIf(!dbAvailable)("returns playback manifests for album", async () => {
+  it("returns playback manifests for album", async () => {
     const res = await app.inject({
       method: "GET",
       url: `/api/v1/music/albums/${albumSlug}/playback`,
@@ -189,13 +181,15 @@ describe("Music playback progress", () => {
     });
     expect(res.statusCode).toBe(200);
     expect(
-      res.json().data.some(
-        (m: { subject: { id: string } }) => m.subject.id === trackId,
-      ),
+      res
+        .json()
+        .data.some(
+          (m: { subject: { id: string } }) => m.subject.id === trackId,
+        ),
     ).toBe(true);
   });
 
-  it.skipIf(!dbAvailable)("surfaces recently played tracks on home", async () => {
+  it("surfaces recently played tracks on home", async () => {
     const home = await app.inject({
       method: "GET",
       url: "/api/v1/home",
@@ -203,9 +197,11 @@ describe("Music playback progress", () => {
     });
     expect(home.statusCode).toBe(200);
     expect(
-      home.json().data.sections.recentlyPlayedMusic.some(
-        (t: { id: string }) => t.id === trackId,
-      ),
+      home
+        .json()
+        .data.sections.recentlyPlayedMusic.some(
+          (t: { id: string }) => t.id === trackId,
+        ),
     ).toBe(true);
   });
 });

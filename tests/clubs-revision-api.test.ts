@@ -1,3 +1,4 @@
+import { testDatabaseUrl } from "./helpers/test-database.js";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { hash } from "@node-rs/argon2";
 import { and, eq, inArray } from "drizzle-orm";
@@ -37,9 +38,7 @@ describe("Clubs revision PostgreSQL API", () => {
     });
 
   beforeAll(async () => {
-    process.env.DATABASE_URL =
-      process.env.TEST_DATABASE_URL ??
-      "postgresql://feylore:feylore@localhost:5432/feylore_test";
+    process.env.DATABASE_URL = testDatabaseUrl();
     process.env.NODE_ENV = "test";
     process.env.SESSION_SECRET = "test-session-secret-min-16-chars";
     const pool = createPool(process.env.DATABASE_URL);

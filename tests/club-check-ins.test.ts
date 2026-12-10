@@ -1,3 +1,4 @@
+import { testDatabaseUrl } from "./helpers/test-database.js";
 import { describe, it, expect, beforeAll, afterAll } from "vitest";
 import { hash } from "@node-rs/argon2";
 import { eq } from "drizzle-orm";
@@ -12,21 +13,7 @@ import { seed } from "../src/server/db/seed.js";
 import { generateId } from "../src/server/security/crypto.js";
 import { ROLE_NAMES } from "../src/shared/permissions.js";
 
-const DATABASE_URL =
-  process.env.DATABASE_URL ??
-  "postgresql://feylore:feylore@localhost:5432/feylore_test";
-
-const dbAvailable = await (async () => {
-  try {
-    const pool = createPool(DATABASE_URL);
-    const db = createDb(pool);
-    await migrate(db, { migrationsFolder: "./drizzle" });
-    await pool.end();
-    return true;
-  } catch {
-    return false;
-  }
-})();
+const DATABASE_URL = testDatabaseUrl();
 
 async function createBook(
   app: Awaited<ReturnType<typeof buildApp>>["app"],
@@ -56,8 +43,6 @@ describe("Club check-ins API", () => {
   let occurrenceId = "";
 
   beforeAll(async () => {
-    if (!dbAvailable) return;
-
     process.env.DATABASE_URL = DATABASE_URL;
     process.env.NODE_ENV = "test";
     process.env.SESSION_SECRET = "test-session-secret-min-16-chars";
@@ -103,7 +88,10 @@ describe("Club check-ins API", () => {
       return login.headers["set-cookie"]?.toString() ?? "";
     }
 
-    ownerCookie = await setupUser("club-checkin-owner@test.local", "checkowner");
+    ownerCookie = await setupUser(
+      "club-checkin-owner@test.local",
+      "checkowner",
+    );
     memberCookie = await setupUser(
       "club-checkin-member@test.local",
       "checkmember",
@@ -200,7 +188,7 @@ describe("Club check-ins API", () => {
     if (pool) await pool.end();
   });
 
-  it.skipIf(!dbAvailable)("returns check-in summary with member counts", async () => {
+  it("returns check-in summary with member counts", async () => {
     const res = await app.inject({
       method: "GET",
       url: `/api/v1/clubs/${clubId}/check-in`,
@@ -214,7 +202,7 @@ describe("Club check-ins API", () => {
     expect(data.target?.consumptionLabel).toContain("Chapter 6");
   });
 
-  it.skipIf(!dbAvailable)("member can check in and undo on active occurrence", async () => {
+  it("member can check in and undo on active occurrence", async () => {
     const checkIn = await app.inject({
       method: "POST",
       url: `/api/v1/clubs/${clubId}/schedule/occurrences/${occurrenceId}/check-in`,
@@ -240,7 +228,7 @@ describe("Club check-ins API", () => {
     expect(undo.json().data.checkedInCount).toBe(0);
   });
 
-  it.skipIf(!dbAvailable)("returns current work detail with author subtitle", async () => {
+  it("returns current work detail with author subtitle", async () => {
     const res = await app.inject({
       method: "GET",
       url: `/api/v1/clubs/${clubId}/works/current`,

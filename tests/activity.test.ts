@@ -1,3 +1,4 @@
+import { testDatabaseUrl } from "./helpers/test-database.js";
 import { describe, it, expect, beforeAll, afterAll } from "vitest";
 import { hash } from "@node-rs/argon2";
 import { eq } from "drizzle-orm";
@@ -13,21 +14,7 @@ import { generateId } from "../src/server/security/crypto.js";
 import { ROLE_NAMES } from "../src/shared/permissions.js";
 import { ACTIVITY_TYPES } from "../src/shared/activity.js";
 
-const DATABASE_URL =
-  process.env.DATABASE_URL ??
-  "postgresql://feylore:feylore@localhost:5432/feylore_test";
-
-const dbAvailable = await (async () => {
-  try {
-    const pool = createPool(DATABASE_URL);
-    const db = createDb(pool);
-    await migrate(db, { migrationsFolder: "./drizzle" });
-    await pool.end();
-    return true;
-  } catch {
-    return false;
-  }
-})();
+const DATABASE_URL = testDatabaseUrl();
 
 describe("Activity API", () => {
   let app: Awaited<ReturnType<typeof buildApp>>["app"];
@@ -56,7 +43,9 @@ describe("Activity API", () => {
     pool = built.pool;
 
     const userId = generateId();
-    await db.delete(schema.users).where(eq(schema.users.email, "activity@test.local"));
+    await db
+      .delete(schema.users)
+      .where(eq(schema.users.email, "activity@test.local"));
     await db.insert(schema.users).values({
       id: userId,
       email: "activity@test.local",
@@ -67,7 +56,9 @@ describe("Activity API", () => {
     await db.insert(schema.userPreferences).values({ userId });
 
     const otherId = generateId();
-    await db.delete(schema.users).where(eq(schema.users.email, "other@test.local"));
+    await db
+      .delete(schema.users)
+      .where(eq(schema.users.email, "other@test.local"));
     await db.insert(schema.users).values({
       id: otherId,
       email: "other@test.local",
@@ -81,7 +72,9 @@ describe("Activity API", () => {
       where: eq(schema.roles.name, ROLE_NAMES.ADMIN),
     });
     if (adminRole) {
-      await db.insert(schema.userRoles).values({ userId, roleId: adminRole.id });
+      await db
+        .insert(schema.userRoles)
+        .values({ userId, roleId: adminRole.id });
     }
 
     const memberRole = await db.query.roles.findFirst({
@@ -154,7 +147,7 @@ describe("Activity API", () => {
     if (pool) await pool.end();
   });
 
-  it.skipIf(!dbAvailable)("records activity on favorite and lists own events", async () => {
+  it("records activity on favorite and lists own events", async () => {
     const fav = await app.inject({
       method: "PUT",
       url: `/api/v1/books/${bookSlug}/favorite`,
@@ -182,7 +175,7 @@ describe("Activity API", () => {
     expect(events[0].visibility).toBe("private");
   });
 
-  it.skipIf(!dbAvailable)("does not expose another user's activity", async () => {
+  it("does not expose another user's activity", async () => {
     const res = await app.inject({
       method: "GET",
       url: "/api/v1/activity",
@@ -192,7 +185,7 @@ describe("Activity API", () => {
     expect(res.json().data).toEqual([]);
   });
 
-  it.skipIf(!dbAvailable)("records rating and progress activity", async () => {
+  it("records rating and progress activity", async () => {
     await app.inject({
       method: "PUT",
       url: `/api/v1/books/${bookSlug}/rating`,

@@ -6,7 +6,7 @@ import { fork, type ChildProcess } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
 import { setTimeout as delay } from "node:timers/promises";
-import { manifest,assertRoot } from "./workload.js";
+import { manifest, assertRoot } from "./workload.js";
 import { createPool, createDb } from "../../src/server/db/client.js";
 import { loadConfig } from "../../src/server/config.js";
 import { createContext } from "../../src/server/context.js";
@@ -23,7 +23,7 @@ const { values } = parseArgs({
     timeout: { type: "string", default: "3600" },
     "allow-large": { type: "boolean" },
     prerequisite: { type: "string" },
-    'runtime-root':{type:'string'},
+    "runtime-root": { type: "string" },
   },
 });
 if (!values.root) throw new Error("--root required");
@@ -46,7 +46,14 @@ if (count > 1000) {
       "Large runs require --allow-large and a verified predecessor --prerequisite report",
     );
   const previous = JSON.parse(await fs.readFile(values.prerequisite, "utf8"));
-  if(![previous.itemsPerSecond,previous.maxTotalWorkerRss,previous.maxParentRss].every(n=>typeof n==='number'&&Number.isFinite(n)&&n>0))throw new Error('Predecessor report has invalid measurements');
+  if (
+    ![
+      previous.itemsPerSecond,
+      previous.maxTotalWorkerRss,
+      previous.maxParentRss,
+    ].every((n) => typeof n === "number" && Number.isFinite(n) && n > 0)
+  )
+    throw new Error("Predecessor report has invalid measurements");
   if (
     previous.verified !== (count === 10000 ? 1000 : 10000) ||
     previous.workload.count !== previous.verified
@@ -59,10 +66,22 @@ if (count > 1000) {
   if (os.freemem() < 2 * (previous.maxTotalWorkerRss + previous.maxParentRss))
     throw new Error("Insufficient available memory for large workload");
 }
-const runtimeBase=assertRoot(values['runtime-root']??os.tmpdir());await fs.mkdir(runtimeBase,{recursive:true});
-const runRoot=await fs.mkdtemp(path.join(runtimeBase,'feylore-ingestion-bench-'));
-const freeDisk=await fs.statfs(runRoot);if(freeDisk.bavail*freeDisk.bsize<marker.estimate.planningBudget)throw new Error('Insufficient free disk for conservative benchmark estimate');
-await fs.writeFile(path.join(runRoot,'.feylore-benchmark-owner.json'),JSON.stringify({kind:'feylore-synthetic-benchmark',root:runRoot,database:new URL(url).pathname.slice(1)}));
+const runtimeBase = assertRoot(values["runtime-root"] ?? os.tmpdir());
+await fs.mkdir(runtimeBase, { recursive: true });
+const runRoot = await fs.mkdtemp(
+  path.join(runtimeBase, "feylore-ingestion-bench-"),
+);
+const freeDisk = await fs.statfs(runRoot);
+if (freeDisk.bavail * freeDisk.bsize < marker.estimate.planningBudget)
+  throw new Error("Insufficient free disk for conservative benchmark estimate");
+await fs.writeFile(
+  path.join(runRoot, ".feylore-benchmark-owner.json"),
+  JSON.stringify({
+    kind: "feylore-synthetic-benchmark",
+    root: runRoot,
+    database: new URL(url).pathname.slice(1),
+  }),
+);
 process.env.NODE_ENV = "test";
 process.env.STORAGE_ROOT = path.join(runRoot, "application");
 process.env.LIBRARY_BOOKS_ROOT = path.join(runRoot, "managed");
@@ -193,7 +212,11 @@ try {
     const actual = path.resolve(root, entry.path);
     if (!actual.startsWith(root + path.sep))
       throw new Error("Unsafe manifest path");
-    if(!(await fs.realpath(actual)).startsWith(root+path.sep)||(await fs.stat(actual)).size>16*1024*1024)throw new Error('Unsafe or oversized synthetic input');
+    if (
+      !(await fs.realpath(actual)).startsWith(root + path.sep) ||
+      (await fs.stat(actual)).size > 16 * 1024 * 1024
+    )
+      throw new Error("Unsafe or oversized synthetic input");
     const bytes = await fs.readFile(actual);
     if (
       bytes.length !== entry.size ||
@@ -423,8 +446,16 @@ try {
       ambiguous.set(entry.identity, group);
     }
     if (item.work_id) {
-      const stages=Number((await pool.query("SELECT count(DISTINCT stage) n FROM ingestion_stage_attempts WHERE item_id=$1 AND outcome IN ('completed','skipped')",[item.id])).rows[0].n);
-      if(stages!==10)throw new Error('Published item lacks ten durable stage outcomes');
+      const stages = Number(
+        (
+          await pool.query(
+            "SELECT count(DISTINCT stage) n FROM ingestion_stage_attempts WHERE item_id=$1 AND outcome IN ('completed','skipped')",
+            [item.id],
+          )
+        ).rows[0].n,
+      );
+      if (stages !== 10)
+        throw new Error("Published item lacks ten durable stage outcomes");
       const prior = identities.get(entry.identity);
       if (prior && prior !== item.work_id)
         throw new Error("Duplicate canonical identity");
@@ -483,7 +514,16 @@ try {
       totalMemory: os.totalmem(),
       freeMemory: os.freemem(),
       workers: workersCount,
+      cpuModels: [...new Set(os.cpus().map((cpu) => cpu.model))],
+      deployment: process.env.FEYLORE_BENCH_DEPLOYMENT ?? "unspecified",
+      resourceLimits:
+        process.env.FEYLORE_BENCH_RESOURCE_LIMITS ??
+        "unspecified; record host/container limits separately",
+      initialDatabase: "fresh-empty; migrated by harness",
+      sourceFilesystem: await fs.statfs(root),
+      destinationFilesystem: await fs.statfs(runRoot),
     },
+    effectivePolicy: policy,
     registrationMs: started - runtimeStart,
     elapsedMs: elapsed,
     itemsPerSecond: count / (elapsed / 1000),
@@ -502,7 +542,11 @@ try {
     summary: summary.progress,
     canonical,
     membership,
-    cleanup:(await pool.query("SELECT (SELECT count(*) FROM job_runs WHERE type='ingest.cleanup' AND status='completed')::int completed,(SELECT count(*) FROM job_runs WHERE type='ingest.cleanup' AND status='failed')::int failed,(SELECT count(*) FROM ingestion_artifacts WHERE owner='temporary' AND lifecycle='retained')::int retained_artifacts")).rows[0],
+    cleanup: (
+      await pool.query(
+        "SELECT (SELECT count(*) FROM job_runs WHERE type='ingest.cleanup' AND status='completed')::int completed,(SELECT count(*) FROM job_runs WHERE type='ingest.cleanup' AND status='failed')::int failed,(SELECT count(*) FROM ingestion_artifacts WHERE owner='temporary' AND lifecycle='retained')::int retained_artifacts",
+      )
+    ).rows[0],
     verified,
     paused,
     resumed,

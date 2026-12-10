@@ -1,3 +1,4 @@
+import { testDatabaseUrl } from "./helpers/test-database.js";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { randomBytes } from "node:crypto";
 import fs from "node:fs/promises";
@@ -11,9 +12,9 @@ import { applyStartupMigrations } from "../src/server/db/startup-migrations.js";
 import * as schema from "../src/server/db/schema.js";
 import { bootstrapIngestStorage } from "../src/server/modules/ingest/service.js";
 
-const databaseUrl = process.env.TEST_DATABASE_URL ?? process.env.DATABASE_URL;
+const databaseUrl = testDatabaseUrl();
 
-describe.skipIf(!databaseUrl)("disabled module storage", () => {
+describe("disabled module storage", () => {
   const name = `feylore_storage_test_${randomBytes(6).toString("hex")}`;
   let admin: pg.Client;
   let pool: pg.Pool;

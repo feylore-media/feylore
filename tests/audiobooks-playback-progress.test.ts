@@ -1,3 +1,4 @@
+import { testDatabaseUrl } from "./helpers/test-database.js";
 import { describe, it, expect, beforeAll, afterAll } from "vitest";
 import { hash } from "@node-rs/argon2";
 import { eq } from "drizzle-orm";
@@ -12,21 +13,7 @@ import { seed } from "../src/server/db/seed.js";
 import { generateId } from "../src/server/security/crypto.js";
 import { ROLE_NAMES } from "../src/shared/permissions.js";
 
-const DATABASE_URL =
-  process.env.DATABASE_URL ??
-  "postgresql://feylore:feylore@localhost:5432/feylore_test";
-
-const dbAvailable = await (async () => {
-  try {
-    const pool = createPool(DATABASE_URL);
-    const db = createDb(pool);
-    await migrate(db, { migrationsFolder: "./drizzle" });
-    await pool.end();
-    return true;
-  } catch {
-    return false;
-  }
-})();
+const DATABASE_URL = testDatabaseUrl();
 
 describe("Audiobook playback progress", () => {
   let app: Awaited<ReturnType<typeof buildApp>>["app"];
@@ -69,7 +56,9 @@ describe("Audiobook playback progress", () => {
       where: eq(schema.roles.name, ROLE_NAMES.ADMIN),
     });
     if (adminRole) {
-      await db.insert(schema.userRoles).values({ userId, roleId: adminRole.id });
+      await db
+        .insert(schema.userRoles)
+        .values({ userId, roleId: adminRole.id });
     }
 
     const login = await app.inject({
@@ -146,7 +135,7 @@ describe("Audiobook playback progress", () => {
     if (pool) await pool.end();
   });
 
-  it.skipIf(!dbAvailable)("manifest is available for audiobook representation", async () => {
+  it("manifest is available for audiobook representation", async () => {
     const res = await app.inject({
       method: "GET",
       url: `/api/v1/representations/${representationId}/playback`,
@@ -157,7 +146,7 @@ describe("Audiobook playback progress", () => {
     expect(res.json().data.subject.id).toBe(audiobookId);
   });
 
-  it.skipIf(!dbAvailable)("round-trips playback progress and surfaces on detail", async () => {
+  it("round-trips playback progress and surfaces on detail", async () => {
     const put = await app.inject({
       method: "PUT",
       url: "/api/v1/playback/progress",
@@ -197,7 +186,7 @@ describe("Audiobook playback progress", () => {
     expect(history.statusCode).toBe(200);
   });
 
-  it.skipIf(!dbAvailable)("continue view includes audiobook with progress", async () => {
+  it("continue view includes audiobook with progress", async () => {
     const res = await app.inject({
       method: "GET",
       url: "/api/v1/audiobooks?view=continue",
