@@ -18,6 +18,8 @@ coverage/
 test-results/
 playwright-report/
 tests/visual-baseline/
+.vitest-*-results.json
+.vitest-*-junit.xml
 
 # Documentation
 **/*.md

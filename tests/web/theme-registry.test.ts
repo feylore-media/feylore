@@ -3,7 +3,7 @@ import {
   applyVisualTheme,
   DEFAULT_THEME_ID,
   resolveThemeIdentity,
-} from "../src/web/theme/registry";
+} from "../../src/web/theme/registry";
 
 afterEach(() => vi.unstubAllGlobals());
 

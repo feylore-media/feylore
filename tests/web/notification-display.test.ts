@@ -8,7 +8,7 @@ import {
   groupNotificationsByDay,
   notificationDayLabel,
   notificationTypeLabel,
-} from "../src/web/components/account/notification-display";
+} from "../../src/web/components/account/notification-display";
 
 function notification(
   overrides: Partial<NotificationPublic> = {},
@@ -62,8 +62,7 @@ describe("notificationTypeLabel", () => {
     ({
       "notifications:typeClubMention": "Mention",
       "notifications:typeSystem": "System",
-    })[key] ??
-    key) as unknown as TFunction<"notifications">;
+    })[key] ?? key) as unknown as TFunction<"notifications">;
 
   it("maps stable type keys to labels", () => {
     expect(notificationTypeLabel("club.mention", t)).toBe("Mention");

@@ -1,10 +1,10 @@
 import { describe, it, expect } from "vitest";
-import { isPlayerVisible } from "../src/web/playback/context/PlaybackContext.js";
+import { isPlayerVisible } from "../../src/web/playback/context/PlaybackContext.js";
 import {
   createInitialPlaybackState,
   manifestToItem,
-} from "../src/web/playback/context/playbackReducer.js";
-import type { PlaybackManifest } from "../src/shared/playback.js";
+} from "../../src/web/playback/context/playbackReducer.js";
+import type { PlaybackManifest } from "../../src/shared/playback.js";
 
 const manifest: PlaybackManifest = {
   subject: { type: "audiobook", id: "ab001" },

@@ -4,17 +4,36 @@ function git(...args) {
   return execFileSync("git", args, { encoding: "utf8" }).trim();
 }
 
+function runPrettierCheck(files) {
+  execFileSync(
+    process.execPath,
+    ["node_modules/prettier/bin/prettier.cjs", "--check", ...files],
+    { stdio: "inherit" },
+  );
+}
+
+const mode = process.env.FORMAT_CHECK_MODE ?? "changed";
+
+if (mode === "all") {
+  runPrettierCheck(["."]);
+  process.exit(0);
+}
+
 let base;
 
-if (process.env.GITHUB_BASE_REF)
+if (process.env.GITHUB_BASE_REF) {
   base = git("merge-base", "HEAD", `origin/${process.env.GITHUB_BASE_REF}`);
-else if (
+} else if (
   process.env.GITHUB_EVENT_BEFORE &&
   !/^0+$/.test(process.env.GITHUB_EVENT_BEFORE)
 ) {
   base = process.env.GITHUB_EVENT_BEFORE;
 } else if (process.env.GITHUB_ACTIONS) {
-  base = git("rev-parse", "HEAD^");
+  try {
+    base = git("rev-parse", "HEAD^");
+  } catch {
+    base = undefined;
+  }
 }
 
 const changed = new Set([
@@ -27,33 +46,25 @@ const changed = new Set([
 
 const files = [...changed].filter(
   (file) =>
+    file &&
     !file.startsWith(".github/") &&
-    /\.(?:[cm]?[allie]sx?|json|ya?ml|md|css|html|mjs)$/.test(file),
+    /\.(?:[cm]?[jt]sx?|json|ya?ml|md|css|html|mjs)$/.test(file),
 );
 
 if (!files.length) {
   console.log("No changed Prettier-supported files");
-} else {
-  try {
-    execFileSync(
-      process.execPath,
-      ["node_modules/prettier/bin/prettier.cjs", "--check", ...files],
-      {
-        stdio: "inherit",
-      },
-    );
-  } catch (error) {
-    if (error.status !== 1) {
-      throw error;
-    }
+  process.exit(0);
+}
 
-    const message =
-      "Formatting issues detected. Run pnpm format to correct them.";
-
-    console.warn(
-      process.env.GITHUB_ACTIONS === "true"
-        ? `::warning title=Prettier formatting::${message}`
-        : `Warning: ${message}`,
-    );
+try {
+  runPrettierCheck(files);
+} catch (error) {
+  const message =
+    "Formatting issues detected. Run pnpm format to correct them.";
+  if (process.env.GITHUB_ACTIONS === "true") {
+    console.error(`::error title=Prettier formatting::${message}`);
+  } else {
+    console.error(message);
   }
+  process.exit(typeof error.status === "number" ? error.status : 1);
 }

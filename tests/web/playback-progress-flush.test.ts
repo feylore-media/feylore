@@ -1,8 +1,8 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
-import { flushPlaybackProgress } from "../src/web/playback/persistence/usePlaybackProgress.js";
-import type { PlaybackState } from "../src/web/playback/context/playbackReducer.js";
-import { createInitialPlaybackState } from "../src/web/playback/context/playbackReducer.js";
-import type { PlaybackManifest } from "../src/shared/playback.js";
+import { flushPlaybackProgress } from "../../src/web/playback/persistence/usePlaybackProgress.js";
+import type { PlaybackState } from "../../src/web/playback/context/playbackReducer.js";
+import { createInitialPlaybackState } from "../../src/web/playback/context/playbackReducer.js";
+import type { PlaybackManifest } from "../../src/shared/playback.js";
 
 const manifest: PlaybackManifest = {
   subject: { type: "audiobook", id: "ab001" },
@@ -18,11 +18,11 @@ const manifest: PlaybackManifest = {
   ],
 };
 
-vi.mock("../src/web/app/api.js", () => ({
+vi.mock("../../src/web/app/api.js", () => ({
   api: vi.fn(),
 }));
 
-import { api } from "../src/web/app/api.js";
+import { api } from "../../src/web/app/api.js";
 
 describe("flushPlaybackProgress", () => {
   beforeEach(() => {

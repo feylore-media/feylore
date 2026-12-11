@@ -211,7 +211,7 @@ shared PostgreSQL admission service when upstream capacity permits it.
    provider and select its field priorities through existing Metadata settings.
    No pipeline or merge-engine branch is needed.
 4. Add mocked-HTTP provider tests under `tests/providers/` and list them in
-   `tests/unit-files.ts`. Exercise missing credentials, malformed responses,
+   `tests/partitions.ts`. Exercise missing credentials, malformed responses,
    no-match, lookup/search and normalized mapping. Shared contract tests cover
    registration, optional operations, upstream deduplication and cancellation.
 

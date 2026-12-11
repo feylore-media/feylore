@@ -2,8 +2,8 @@ import { describe, it, expect } from "vitest";
 import {
   createInitialPlaybackState,
   playbackReducer,
-} from "../src/web/playback/context/playbackReducer.js";
-import type { PlaybackManifest } from "../src/shared/playback.js";
+} from "../../src/web/playback/context/playbackReducer.js";
+import type { PlaybackManifest } from "../../src/shared/playback.js";
 
 const manifest: PlaybackManifest = {
   subject: { type: "audiobook", id: "ab001" },

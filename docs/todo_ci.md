@@ -1,0 +1,135 @@
+# CI infrastructure backlog
+
+Authoritative product scope remains in [V1-SCOPE.md](V1-SCOPE.md). This document tracks the CI checks restructure initiative.
+
+## Waves and acceptance
+
+| Wave | Scope | Acceptance |
+| ---- | ----- | ---------- |
+| A — Repair | Baseline green; Dependabot classified; PostgreSQL major ignore | Existing baseline green; Dependabot failures classified |
+| B — Split | Five CI jobs; validated test partitions | Independent CI jobs and permanent partition validation |
+| C — Improve | Shared setup, caching, reports, timeouts, format fix | Shared setup, reports and timeouts without masking failures |
+| D — Reconcile | Eight known integration failures | Failures resolved with evidence; no weakened assertions |
+| E — CodeQL | Advanced setup prepared | Workflow ready; default-to-advanced transition documented |
+| F — Enforce | Branch protection (manual, after GitHub proof) | Required after green source PR, green Dependabot PR, and deliberate-failure proof |
+| G — Performance | Manual benchmark workflow | Manual, nonblocking; no committed datasets; no thresholds |
+
+## Wave A — Repair (2026-12-11)
+
+### Local baseline
+
+| Check | Result |
+| ----- | ------ |
+| `pnpm typecheck` | Pass |
+| `pnpm lint` | Pass (0 errors, 23 known warnings) |
+| `pnpm test:unit` | Pass (79 files, 492 tests, 0 skipped) before partition split |
+| `pnpm db:check` | Pass (94 migration journal entries) |
+
+### Dependabot configuration
+
+- Docker `postgres` major updates are ignored (`version-update:semver-major` only).
+- PostgreSQL 16 minor and security updates remain eligible.
+- Tuesday schedule and independent major-version npm PRs are unchanged.
+
+### Open Dependabot PR disposition
+
+Compatible / rebase-eligible (CI previously passed on a later run, or only failed during the Dec 8–10 broken `develop` unit baseline):
+
+| PR | Package | Notes |
+| -- | ------- | ----- |
+| 23 | react group | Latest CI pass |
+| 31 | typescript/tsx group | Latest CI pass |
+| 41 | vitest 5.1.2 | Latest CI pass on the PR check surface; treat major as dedicated compatibility if Vitest 5 breaks scripts |
+| 59 | `@solar-icons/react` 2.8.0 | Latest CI pass |
+| 48–52 | GitHub Actions bumps | Failed on Dec 8 during broken `develop` baseline; rebase to verify |
+| 28 | pg group patch | Failed on Dec 8 baseline; rebase to verify |
+| 30 | i18n detector | Failed on Dec 8 baseline; rebase to verify |
+| 32 | eslint group | Failed on Dec 8 baseline; rebase to verify |
+| 44 | drizzle-kit | Failed on Dec 8 baseline; rebase to verify |
+| 53–55 | radix, jose, email | Failed on Dec 8 baseline; rebase to verify |
+| 58 | concurrently 10 | Failed on Dec 8 baseline; rebase to verify |
+| 24 | vite group | Failed on Dec 8 baseline; rebase to verify |
+| 26 | fastify group | Failed on Dec 8 baseline; rebase to verify |
+
+Dedicated compatibility PRs (real API/type breakages; do not land via Dependabot alone):
+
+| PR | Package | Failure evidence |
+| -- | ------- | ---------------- |
+| 60 | pg-boss 10 → 12 | No default export; callback parameter types |
+| 56 | cron-parser 4 → 5 | `parseExpression` removed |
+| 25 | Readium group | Navigator listener type mismatch in `EpubReadiumAdapter.ts` |
+| 57 | music-metadata 11 → 13 | Major; dedicated compatibility |
+| 39 | `@fastify/static` 10 → 11 | Major; dedicated compatibility (check currently green — still treat as major) |
+| 38 | i18next 26 → 27 | Major; dedicated compatibility |
+| 41 | Vitest 4 → 5 | Major; dedicated compatibility even if a check passed |
+
+Ignored until intentional database upgrade:
+
+| PR | Package | Notes |
+| -- | ------- | ----- |
+| 47 | postgres 16 → 19 | Stack is PostgreSQL 16; Dependabot ignore added |
+
+### Dependabot `security_update_not_possible` (run 48514935780)
+
+The Dependabot security job reported `security_update_not_possible` for transitive packages (esbuild, brace-expansion, fast-uri, glob, minimatch, serialize-javascript, shell-quote, terser, zod, tar, uuid). Several are pinned by `@storyteller/ghost-story@0.3.5` (zod via openai, tar, uuid via speech SDK). This is a Dependabot updater limitation for constrained transitive upgrades, not a Feylore CI secret or token failure. Recorded for follow-up; not addressed in this initiative.
+
+## Wave B — Split (2026-12-11)
+
+- Five parallel jobs in [.github/workflows/ci.yml](../.github/workflows/ci.yml): Quality, Frontend, Backend, API & Database, Docker.
+- [tests/partitions.ts](../tests/partitions.ts) is the single source of truth.
+- Frontend unit tests that import `src/web` live under `tests/web/` (directory-derived partition after review).
+- Permanent guard: [tests/test-partitions.test.ts](../tests/test-partitions.test.ts).
+- Nightly calls CI with `docker: false` so its own image job remains the Docker publisher.
+
+## Wave C — Improve (2026-12-11)
+
+- Shared setup: [.github/actions/setup/action.yml](../.github/actions/setup/action.yml) (pnpm from `packageManager`, Node 26, frozen install, optional archive reader).
+- Formatting: [scripts/check-format-changed.mjs](../scripts/check-format-changed.mjs) now matches `.ts`/`.tsx`/`.js`/`.jsx`, fails on issues, and honors `GITHUB_BASE_REF` / `GITHUB_EVENT_BEFORE`.
+- Full-tree Prettier currently fails on **919 files**. `FORMAT_CHECK_MODE=all` is supported but not enabled in CI until a dedicated format commit. Follow-up below.
+- Test reports: Vitest `github-actions` + JUnit + JSON; [scripts/write-test-summary.mjs](../scripts/write-test-summary.mjs) never exits non-zero; artifacts upload with `if: always()`.
+- Job timeouts and PR concurrency cancellation are set.
+
+## Wave D — Reconcile (2026-12-11)
+
+See [todo.md](todo.md) Wave D evidence. Fixture fixes only; production visibility unchanged.
+
+## Wave E — CodeQL transition
+
+Prepared locally:
+
+- [.github/workflows/codeql.yml](../.github/workflows/codeql.yml) — PR/push to `develop` and `main`, weekly schedule, manual dispatch; `security-extended`; `build-mode: none`; no workflow path filters.
+- [.github/codeql/codeql-config.yml](../.github/codeql/codeql-config.yml) — source `paths-ignore` only (`dist`, `node_modules`, `tests/visual-baseline`, minified JS).
+
+Manual steps (admin token required):
+
+1. Observe CodeQL default setup on the source-changing restructure PR (analyze vs skip). Record the result.
+2. Disable CodeQL default setup in repository settings.
+3. Re-run the PR so advanced `codeql.yml` runs.
+4. Confirm a real analysis upload, not merely a green check:
+
+```bash
+gh api "repos/feylore-media/feylore/code-scanning/analyses?ref=refs/pull/N/merge"
+```
+
+## Wave F — Enforce checklist (manual)
+
+1. Green run on the restructure PR (source-changing).
+2. Green run on one compatible Dependabot PR rebased onto the restructure branch.
+3. Throwaway branch: intentional failing test in each partition (web unit, server unit, backend integration, API integration); only the matching job fails; discard the branch.
+4. Require on `develop`: `CI / Quality`, `CI / Frontend`, `CI / Backend`, `CI / API & Database`, `CI / Docker`, `CodeQL / Analyze`.
+
+## Wave G — Performance (2026-12-11)
+
+- Manual-only [.github/workflows/performance.yml](../.github/workflows/performance.yml).
+- Sizes: 1000 (smoke), 10000 (default), 100000 (scalability; chains through 1k and 10k prerequisite reports required by the existing harness).
+- Records elapsed time, throughput, per-stage mean/p95 (already emitted by the benchmark), peak RSS, queue maxima, database growth, bundle analysis, commit SHA, dataset size and runner configuration.
+- Dataset lives under `$RUNNER_TEMP` and is discarded. No thresholds.
+
+## Follow-ups
+
+- One-time `pnpm format` commit for the 919 unformatted files, then enable `FORMAT_CHECK_MODE=all` for schedule/dispatch/workflow_call Quality runs.
+- Synthetic-record benchmarks for pagination, shelves and frontend rendering (not stubbed).
+- Weekly performance schedule once manual runtime and resource use are known.
+- OpenAPI generation and contract validation (out of this initiative).
+- Dedicated compatibility PRs listed above.
+- Close or rebase Dependabot PR 47 after the postgres major ignore is merged.

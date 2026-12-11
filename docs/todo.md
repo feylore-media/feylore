@@ -190,7 +190,15 @@ Historical 0.1.2 suite results (884 passed, two failed, eight skipped) are super
 
 Do not expand unrelated feature tasks into blanket defect remediation. Record new confirmed failures here and distinguish local environment failures from application regressions.
 
-**Consolidated closure, 2026-12-09:** the normal Linux integration selection completed with 972 passed, 33 failed and 0 skipped (1,005 tests). Twenty-five failed cases have subsequent whole-file correction evidence: 20 missing-reader environment cases, one backup test timeout, three legacy provider/intake fixture contracts and one first-administrator RBAC fixture assumption. This is not a rerun claiming a green full suite. Eight unrelated failures remain: `books-api` create/list (1), `books-search` (5), `home-api` continue reading (1), and `theme-persistence` (1). Books/Home fixtures create metadata-only Works or empty Representations while default digital availability/continue-reading paths require accessible content; reconcile those fixture expectations and product visibility rules in Books/Home work. Theme expects a response without the now-required `animationPreference`. These failures also occur in the frozen baseline except RBAC, which isolation exposed and the initialized fixture correction resolves. No unrelated assertion or product behavior was weakened. [Commands, corrections and evidence](INGESTION-CROSS-MODULE.md#consolidated-functional-closure--2026-12-09).
+**Consolidated closure, 2026-12-09:** the normal Linux integration selection completed with 972 passed, 33 failed and 0 skipped (1,005 tests). Twenty-five failed cases have subsequent whole-file correction evidence: 20 missing-reader environment cases, one backup test timeout, three legacy provider/intake fixture contracts and one first-administrator RBAC fixture assumption. This is not a rerun claiming a green full suite. Eight unrelated failures remained: `books-api` create/list (1), `books-search` (5), `home-api` continue reading (1), and `theme-persistence` (1). [Commands, corrections and evidence](INGESTION-CROSS-MODULE.md#consolidated-functional-closure--2026-12-09).
+
+**Wave D reconciliation, 2026-12-11 (CI restructure):** docs and production agree that default Books list/search and Home continue-reading use accessible digital (membership + usable Representation + `representation_files`). No product visibility rules were changed. Evidence:
+
+- `books-api` create/list: already asserted metadata-only create is hidden from the default list and visible with `?availability=all` ([tests/books-api.test.ts](../tests/books-api.test.ts)).
+- `books-search` (5) and `home-api` continue reading (1): fixtures now attach file-backed Representations via `createAccessibleBookRepresentation` ([tests/helpers/book-representation.ts](../tests/helpers/book-representation.ts)); empty Representations remain available for non-accessible cases.
+- `theme-persistence` (1): expectations include required `animationPreference: "follow-instance"`.
+
+CI partition and workflow work continues in [todo_ci.md](todo_ci.md).
 
 ## 4. Product completion checklist
 

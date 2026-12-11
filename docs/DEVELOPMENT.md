@@ -84,24 +84,58 @@ After schema-breaking changes (such as the media identity migration), drop and r
 
 ```bash
 pnpm test:unit
+pnpm test:unit:web
+pnpm test:unit:server
 
 docker compose -f compose.dev.yaml up -d
 docker compose -f compose.dev.yaml exec -T postgres createdb -U feylore feylore_test
 export TEST_DATABASE_URL=postgresql://feylore:feylore@localhost:5432/feylore_test
 DATABASE_URL=$TEST_DATABASE_URL pnpm db:migrate
 pnpm test:integration
+pnpm test:integration:backend
+pnpm test:integration:api
 pnpm test
 pnpm test:watch
 ```
+
+| Script | Scope |
+| ------ | ----- |
+| `pnpm test:unit` | All unit tests (`tests/web` ∪ server unit list) |
+| `pnpm test:unit:web` | Frontend unit tests under `tests/web/` |
+| `pnpm test:unit:server` | Server/shared unit tests |
+| `pnpm test:integration` | All normal integration tests |
+| `pnpm test:integration:backend` | Worker, jobs, ingestion and task-platform integration |
+| `pnpm test:integration:api` | Remaining integration tests (HTTP, permissions, upgrades); catch-all for new files |
+| `pnpm typecheck:web` | `tsconfig.json` |
+| `pnpm typecheck:server` | `tsconfig.server.json` |
+
+Partitions are defined in [tests/partitions.ts](../tests/partitions.ts). `tests/test-partitions.test.ts` permanently asserts that every discovered `*.test.ts` belongs to exactly one CI partition or an opt-in directory, listed files exist, and combined selections equal the unions. New root integration tests land in API & Database by default. Explicit acceptance suites under `tests/acceptance` remain opt-in.
 
 The unit suite runs without PostgreSQL. Integration requires an explicit `TEST_DATABASE_URL` whose database name contains the underscore-delimited word `test`; it never falls back to `DATABASE_URL`. The connection must belong to a disposable PostgreSQL instance and have database creation privileges. Global setup migrates a fresh run-owned template once, then each test file receives its own database clone and all child-worker URL aliases point to that clone. Global teardown closes fixture connections and removes only generated databases bearing that run's random prefix. The supplied database is an administration connection, not a shared fixture dataset. Configured development media roots are replaced with temporary test roots. Failed setup or unavailable PostgreSQL fails the run rather than silently skipping tests.
 
 The normal integration selection covers root test files, including PostgreSQL, pg-boss, workers, ingestion, storage, recovery and upgrade paths. Selected skips fail the normal script. Explicit acceptance suites under `tests/acceptance` retain their documented opt-in capability/environment gates and are separate from normal integration selection. Linux backup acceptance needs the PostgreSQL tools packaged by the supported deployment; native Windows intentionally reports `postgres_backup_requires_linux`. Run the normal full integration selection under Linux for backup acceptance.
 
+## CI checks
+
+Pull requests targeting `develop` run six required checks once branch protection is updated (see [todo_ci.md](todo_ci.md)):
+
+| Check | Responsibilities |
+| ----- | ---------------- |
+| `CI / Quality` | Frozen install, lint, changed-file formatting |
+| `CI / Frontend` | Web types, web unit tests, production web build |
+| `CI / Backend` | Server types, server unit tests, worker/ingestion integration |
+| `CI / API & Database` | Migrations, SQL checks, API/permissions/upgrade integration |
+| `CI / Docker` | Production image build and health smoke |
+| `CodeQL / Analyze` | JavaScript/TypeScript security analysis |
+
+`Performance` is a manual, non-blocking workflow that generates synthetic datasets (1k / 10k / 100k), runs the existing ingestion benchmark and bundle analysis, and uploads artifacts. No large media datasets are committed.
+
 ## Quality gates
 
 ```bash
 pnpm typecheck
+pnpm typecheck:web
+pnpm typecheck:server
 pnpm lint
 pnpm format:check
 pnpm format:check:all
@@ -109,6 +143,8 @@ pnpm db:check
 pnpm build
 pnpm test
 ```
+
+`pnpm format:check` compares changed Prettier-supported files (including `.ts`/`.tsx`/`.js`/`.jsx`) against the PR base or push before SHA and fails on issues. `FORMAT_CHECK_MODE=all` or `pnpm format:check:all` checks the whole tree. A repository-wide format pass is still outstanding (see [todo_ci.md](todo_ci.md)).
 
 ## Local architecture
 

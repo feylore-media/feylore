@@ -1,6 +1,6 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
-import { AudioEngine } from "../src/web/playback/engine/AudioEngine.js";
-import type { PlaybackEngine } from "../src/web/playback/engine/PlaybackEngine.js";
+import { AudioEngine } from "../../src/web/playback/engine/AudioEngine.js";
+import type { PlaybackEngine } from "../../src/web/playback/engine/PlaybackEngine.js";
 
 type MockAudio = {
   src: string;
@@ -30,7 +30,9 @@ function createMockAudio(): MockAudio {
       this.listeners[type].push(cb);
     },
     removeEventListener(type, cb) {
-      this.listeners[type] = (this.listeners[type] ?? []).filter((fn) => fn !== cb);
+      this.listeners[type] = (this.listeners[type] ?? []).filter(
+        (fn) => fn !== cb,
+      );
     },
     removeAttribute(name) {
       if (name === "src") this.src = "";
@@ -113,12 +115,15 @@ describe("AudioEngine", () => {
         return mockAudio;
       }),
     );
-    vi.stubGlobal("fetch", vi.fn(async () => {
-      return new Response(new Uint8Array([0xff, 0xfb, 0x90, 0x00]), {
-        status: 200,
-        headers: { "content-type": "audio/mpeg" },
-      });
-    }));
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => {
+        return new Response(new Uint8Array([0xff, 0xfb, 0x90, 0x00]), {
+          status: 200,
+          headers: { "content-type": "audio/mpeg" },
+        });
+      }),
+    );
     vi.spyOn(URL, "createObjectURL").mockReturnValue("blob:mock-audio");
     vi.spyOn(URL, "revokeObjectURL").mockImplementation(() => {});
   });
@@ -128,10 +133,14 @@ describe("AudioEngine", () => {
     vi.unstubAllGlobals();
   });
 
-  runPlaybackEngineContract(() => new AudioEngine(() => mockAudio as unknown as HTMLAudioElement));
+  runPlaybackEngineContract(
+    () => new AudioEngine(() => mockAudio as unknown as HTMLAudioElement),
+  );
 
   it("replaces source when loading new sources", async () => {
-    const engine = new AudioEngine(() => mockAudio as unknown as HTMLAudioElement);
+    const engine = new AudioEngine(
+      () => mockAudio as unknown as HTMLAudioElement,
+    );
     await engine.load([
       {
         fileId: "550e8400-e29b-41d4-a716-446655440001",
@@ -149,7 +158,9 @@ describe("AudioEngine", () => {
   });
 
   it("enters error state on media error", async () => {
-    const engine = new AudioEngine(() => mockAudio as unknown as HTMLAudioElement);
+    const engine = new AudioEngine(
+      () => mockAudio as unknown as HTMLAudioElement,
+    );
     const statuses: string[] = [];
     engine.onStateChange((state) => statuses.push(state.status));
     await engine.load([
@@ -164,7 +175,9 @@ describe("AudioEngine", () => {
   });
 
   it("syncs paused state from native pause event", async () => {
-    const engine = new AudioEngine(() => mockAudio as unknown as HTMLAudioElement);
+    const engine = new AudioEngine(
+      () => mockAudio as unknown as HTMLAudioElement,
+    );
     const statuses: string[] = [];
     engine.onStateChange((state) => statuses.push(state.status));
     await engine.load([
@@ -180,7 +193,9 @@ describe("AudioEngine", () => {
   });
 
   it("sets and reads volume", async () => {
-    const engine = new AudioEngine(() => mockAudio as unknown as HTMLAudioElement);
+    const engine = new AudioEngine(
+      () => mockAudio as unknown as HTMLAudioElement,
+    );
     engine.setVolume(0.5);
     await engine.load([
       {

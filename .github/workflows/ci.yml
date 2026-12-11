@@ -11,6 +11,10 @@ on:
       ref:
         type: string
         required: false
+      docker:
+        type: boolean
+        required: false
+        default: true
 
 concurrency:
   group: ci-${{ github.event.pull_request.number || github.run_id }}
@@ -19,43 +23,270 @@ concurrency:
 permissions:
   contents: read
 
-jobs:
-  validate:
-    runs-on: ubuntu-latest
+env:
+  NODE_ENV: test
+  SESSION_SECRET: ci-session-secret-at-least-32-characters
 
+jobs:
+  quality:
+    name: Quality
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@v7
         with:
           fetch-depth: 0
           ref: ${{ inputs.ref || github.sha }}
 
-      - uses: pnpm/action-setup@v6
-
-      - uses: actions/setup-node@v6
+      - uses: ./.github/actions/setup
         with:
-          node-version: 26
-          cache: pnpm
+          install-archive-reader: "false"
 
-      - run: pnpm install --frozen-lockfile
-      - name: Install pinned archive reader and license/source bundle
-        run: |
-          node scripts/install-archive-reader.mjs .cache/archive-reader
-          echo "ARCHIVE_READER_PATH=$GITHUB_WORKSPACE/.cache/archive-reader/7zz" >> "$GITHUB_ENV"
-      - run: pnpm typecheck
       - run: pnpm lint
-      - name: Check formatting (advisory)
-        continue-on-error: true
+
+      - name: Check formatting
+        env:
+          GITHUB_EVENT_BEFORE: ${{ github.event.before }}
         run: pnpm format:check
-      - run: pnpm test:unit
-      - name: Upload unit test diagnostics
+
+  frontend:
+    name: Frontend
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ inputs.ref || github.sha }}
+
+      - uses: ./.github/actions/setup
+        with:
+          install-archive-reader: "false"
+
+      - run: pnpm typecheck:web
+
+      - name: Frontend unit tests
+        run: >
+          pnpm exec vitest run --config vitest.unit.web.config.ts
+          --reporter=default --reporter=github-actions --reporter=json
+          --reporter=junit
+          --outputFile.json=.vitest-unit-web-results.json
+          --outputFile.junit=.vitest-unit-web-junit.xml
+          && node scripts/assert-no-skipped-tests.mjs .vitest-unit-web-results.json
+
+      - name: Write frontend unit summary
+        if: always()
+        run: node scripts/write-test-summary.mjs .vitest-unit-web-results.json "Frontend unit tests"
+
+      - name: Upload frontend unit artifacts
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: unit-test-results
-          path: .vitest-unit-results.json
+          name: frontend-unit-results
+          path: |
+            .vitest-unit-web-results.json
+            .vitest-unit-web-junit.xml
           if-no-files-found: warn
           retention-days: 7
+
+      - run: pnpm build:web
+
+  backend:
+    name: Backend
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_USER: feylore
+          POSTGRES_PASSWORD: feylore
+          POSTGRES_DB: feylore_test
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U feylore -d feylore_test"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 20
+    env:
+      DATABASE_URL: postgresql://feylore:feylore@localhost:5432/feylore_test
+      TEST_DATABASE_URL: postgresql://feylore:feylore@localhost:5432/feylore_test
+      FEYLORE_EXECUTION_TEST_URL: postgresql://feylore:feylore@localhost:5432/feylore_test
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ inputs.ref || github.sha }}
+
+      - uses: ./.github/actions/setup
+
+      - run: pnpm typecheck:server
+
+      - name: Backend unit tests
+        run: >
+          pnpm exec vitest run --config vitest.unit.server.config.ts
+          --reporter=default --reporter=github-actions --reporter=json
+          --reporter=junit
+          --outputFile.json=.vitest-unit-server-results.json
+          --outputFile.junit=.vitest-unit-server-junit.xml
+          && node scripts/assert-no-skipped-tests.mjs .vitest-unit-server-results.json
+
+      - name: Write backend unit summary
+        if: always()
+        run: node scripts/write-test-summary.mjs .vitest-unit-server-results.json "Backend unit tests"
+
+      - name: Backend integration tests
+        run: >
+          pnpm exec vitest run --config vitest.integration.backend.config.ts
+          --reporter=default --reporter=github-actions --reporter=json
+          --reporter=junit
+          --outputFile.json=.vitest-integration-backend-results.json
+          --outputFile.junit=.vitest-integration-backend-junit.xml
+          && node scripts/assert-no-skipped-tests.mjs .vitest-integration-backend-results.json
+
+      - name: Write backend integration summary
+        if: always()
+        run: node scripts/write-test-summary.mjs .vitest-integration-backend-results.json "Backend integration tests"
+
+      - name: Upload backend test artifacts
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: backend-test-results
+          path: |
+            .vitest-unit-server-results.json
+            .vitest-unit-server-junit.xml
+            .vitest-integration-backend-results.json
+            .vitest-integration-backend-junit.xml
+          if-no-files-found: warn
+          retention-days: 7
+
+  api-database:
+    name: API & Database
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_USER: feylore
+          POSTGRES_PASSWORD: feylore
+          POSTGRES_DB: feylore_test
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U feylore -d feylore_test"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 20
+    env:
+      DATABASE_URL: postgresql://feylore:feylore@localhost:5432/feylore_test
+      TEST_DATABASE_URL: postgresql://feylore:feylore@localhost:5432/feylore_test
+      FEYLORE_EXECUTION_TEST_URL: postgresql://feylore:feylore@localhost:5432/feylore_test
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+          ref: ${{ inputs.ref || github.sha }}
+
+      - uses: ./.github/actions/setup
+
       - run: pnpm db:check
+
       - name: Install PostgreSQL SQL parser
         run: python -m pip install pglast==7.25
+
       - run: python scripts/check-postgres-sql.py
+
+      - name: Validate fresh migrations
+        run: pnpm db:migrate
+
+      - name: API and database integration tests
+        run: >
+          pnpm exec vitest run --config vitest.integration.api.config.ts
+          --reporter=default --reporter=github-actions --reporter=json
+          --reporter=junit
+          --outputFile.json=.vitest-integration-api-results.json
+          --outputFile.junit=.vitest-integration-api-junit.xml
+          && node scripts/assert-no-skipped-tests.mjs .vitest-integration-api-results.json
+
+      - name: Write API integration summary
+        if: always()
+        run: node scripts/write-test-summary.mjs .vitest-integration-api-results.json "API and database integration tests"
+
+      - name: Upload API and database artifacts
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: api-database-test-results
+          path: |
+            .vitest-integration-api-results.json
+            .vitest-integration-api-junit.xml
+          if-no-files-found: warn
+          retention-days: 7
+
+  docker:
+    name: Docker
+    if: ${{ github.event_name != 'workflow_call' || inputs.docker }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_USER: feylore
+          POSTGRES_PASSWORD: feylore
+          POSTGRES_DB: feylore_test
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U feylore"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 20
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ inputs.ref || github.sha }}
+
+      - uses: docker/setup-buildx-action@v4
+
+      - name: Build date
+        id: date
+        run: echo "value=$(date -u +%Y-%m-%dT%H:%M:%SZ)" >> "$GITHUB_OUTPUT"
+
+      - name: Build production image
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          load: true
+          tags: feylore:ci
+          build-args: |
+            VERSION=ci
+            REVISION=${{ inputs.ref || github.sha }}
+            BUILD_DATE=${{ steps.date.outputs.value }}
+            CHANNEL=ci
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+
+      - name: Smoke test application image
+        shell: bash
+        run: |
+          set -euo pipefail
+          trap 'docker rm -f feylore-smoke >/dev/null 2>&1 || true' EXIT
+          docker run --rm --entrypoint node feylore:ci -e "require('@node-rs/argon2').hash('test').then(() => process.exit(0))"
+          docker run -d --name feylore-smoke --network host \
+            -e DATABASE_URL=postgresql://feylore:feylore@localhost:5432/feylore_test \
+            -e SESSION_SECRET=ci-session-secret-at-least-32-characters \
+            -e APP_URL=http://localhost:3000 feylore:ci
+          for port in 3000 3001; do
+            ready=false
+            for attempt in {1..60}; do
+              if curl --fail --silent "http://127.0.0.1:$port/health/ready" >/dev/null; then
+                ready=true
+                break
+              fi
+              sleep 2
+            done
+            if [ "$ready" != true ]; then
+              docker logs feylore-smoke
+              exit 1
+            fi
+          done
+          docker exec feylore-smoke node -e "const {Pool}=require('pg');const {entries}=require('./drizzle/meta/_journal.json');const p=new Pool({connectionString:process.env.DATABASE_URL});p.query('SELECT count(*)::int AS n FROM drizzle.__drizzle_migrations').then(r=>{if(r.rows[0].n!==entries.length)throw Error('Container migrations incomplete');console.log('Container migrations:',r.rows[0].n)}).finally(()=>p.end()).catch(e=>{console.error(e);process.exitCode=1})"

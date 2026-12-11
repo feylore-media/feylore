@@ -2,9 +2,9 @@ import { it, expect } from "vitest";
 import {
   compareReleaseVersions,
   selectPublishedRelease,
-} from "../src/shared/application-updates.js";
-import { safeAuditPayload } from "../src/server/modules/audit/service.js";
-import { groupPermissions } from "../src/web/app/pages/admin/permission-groups.js";
+} from "../../src/shared/application-updates.js";
+import { safeAuditPayload } from "../../src/server/modules/audit/service.js";
+import { groupPermissions } from "../../src/web/app/pages/admin/permission-groups.js";
 
 it("keeps system and unclassified permissions in one stable group without duplicate headings", () => {
   const groups = groupPermissions([

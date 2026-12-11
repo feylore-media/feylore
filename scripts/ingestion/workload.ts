@@ -9,7 +9,7 @@ import { parseArgs } from "node:util";
 import JSZip from "jszip";
 import { buildMinimalEpub } from "../../tests/fixtures/epub/build-minimal-epub.js";
 
-export const presets = [10, 100, 1000, 10000, 50000] as const;
+export const presets = [10, 100, 1000, 10000, 50000, 100000] as const;
 export interface WorkloadOptions {
   root: string;
   count: number;
@@ -217,7 +217,7 @@ export async function generate(input: WorkloadOptions) {
     options.seed > 0xffffffff ||
     !Number.isInteger(options.count) ||
     options.count < 1 ||
-    options.count > 50000 ||
+    options.count > 100000 ||
     options.minBytes < 1 ||
     options.maxBytes < options.minBytes ||
     options.maxBytes > 8 * 1024 * 1024 ||
@@ -395,7 +395,7 @@ if (
   });
   const count = Number(values.preset);
   if (!presets.includes(count as (typeof presets)[number]))
-    throw new Error("Use preset 10,100,1000,10000,50000");
+    throw new Error("Use preset 10,100,1000,10000,50000,100000");
   const root =
     values.root ??
     path.join(os.tmpdir(), "feylore-workloads", `epub-${count}-${values.seed}`);

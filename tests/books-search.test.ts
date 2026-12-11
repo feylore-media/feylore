@@ -12,7 +12,7 @@ import * as schema from "../src/server/db/schema.js";
 import { seed } from "../src/server/db/seed.js";
 import { generateId } from "../src/server/security/crypto.js";
 import { ROLE_NAMES } from "../src/shared/permissions.js";
-import { createBookRepresentation } from "./helpers/book-representation.js";
+import { createAccessibleBookRepresentation } from "./helpers/book-representation.js";
 
 const DATABASE_URL = testDatabaseUrl();
 
@@ -110,6 +110,26 @@ describe("Books search", () => {
     });
     bookBetaId = createBeta.json().data.id;
 
+    const storageId = generateId();
+    await db.insert(schema.storageLocations).values({
+      id: storageId,
+      name: "Books Search Storage",
+      kind: "managed",
+      rootPath: process.env.STORAGE_ROOT!,
+    });
+    const progressRepresentationId = await createAccessibleBookRepresentation(
+      db,
+      bookAlphaId,
+      storageId,
+      "alpha.epub",
+    );
+    await createAccessibleBookRepresentation(
+      db,
+      bookBetaId,
+      storageId,
+      "beta.epub",
+    );
+
     seriesId = generateId();
     await db.insert(schema.bookSeries).values({
       id: seriesId,
@@ -132,11 +152,6 @@ describe("Books search", () => {
       },
       payload: { favorite: true },
     });
-
-    const progressRepresentationId = await createBookRepresentation(
-      db,
-      bookAlphaId,
-    );
     const progressResponse = await app.inject({
       method: "PUT",
       url: `/api/v1/books/${bookAlphaSlug}/progress`,

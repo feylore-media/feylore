@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { metadataFieldsForOverview } from "../src/web/components/books/metadata/metadata-field-display.js";
-import type { BookMetadataField } from "../src/shared/books.js";
+import { metadataFieldsForOverview } from "../../src/web/components/books/metadata/metadata-field-display.js";
+import type { BookMetadataField } from "../../src/shared/books.js";
 
 function field(id: string, group = "identity"): BookMetadataField {
   return {

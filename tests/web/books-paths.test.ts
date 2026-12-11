@@ -6,7 +6,7 @@ import {
   bookDnaPath,
   bookHistoryPath,
   bookEditPath,
-} from "../src/web/routes/paths";
+} from "../../src/web/routes/paths";
 
 describe("book path helpers", () => {
   it("builds detail tab paths", () => {

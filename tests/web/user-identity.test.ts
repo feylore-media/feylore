@@ -2,12 +2,12 @@ import { describe, it, expect } from "vitest";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { MemoryRouter } from "react-router";
-import { NotFoundError } from "../src/shared/errors.js";
+import { NotFoundError } from "../../src/shared/errors.js";
 import {
   normalizeUsername,
   usernameSchema,
   validateUsername,
-} from "../src/shared/username.js";
+} from "../../src/shared/username.js";
 import {
   PROFILE_CARD_BIO_MAX,
   formatUserHandle,
@@ -18,9 +18,9 @@ import {
   stripHandlePrefix,
   truncateProfileCardBio,
   userProfilePath,
-} from "../src/shared/user-identity.js";
-import { buildProfileCardView } from "../src/server/modules/profiles/view.js";
-import { UserIdentity } from "../src/web/components/users/UserIdentity.js";
+} from "../../src/shared/user-identity.js";
+import { buildProfileCardView } from "../../src/server/modules/profiles/view.js";
+import { UserIdentity } from "../../src/web/components/users/UserIdentity.js";
 
 describe("global user identity presentation rules", () => {
   it("renders handles with @ and never doubles the prefix", () => {
@@ -235,7 +235,9 @@ describe("UserIdentity canonical rendering", () => {
       "compact",
     );
     expect(html).toContain("--profile-name-color:var(--color-accent-rose)");
-    expect(html).toContain("--profile-name-accent:var(--color-icon-identity-secondary)");
+    expect(html).toContain(
+      "--profile-name-accent:var(--color-icon-identity-secondary)",
+    );
   });
 
   it("applies cosmetics when the display name is only a casing variant of the handle", () => {
@@ -243,7 +245,11 @@ describe("UserIdentity canonical rendering", () => {
       {
         username: "sally",
         displayName: "Sally",
-        cosmetics: { usernameStyle: "bold", usernameColor: "#3366ff", usernameAccentColor: null },
+        cosmetics: {
+          usernameStyle: "bold",
+          usernameColor: "#3366ff",
+          usernameAccentColor: null,
+        },
       },
       "compact",
     );

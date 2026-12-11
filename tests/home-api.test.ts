@@ -14,7 +14,10 @@ import { generateId } from "../src/server/security/crypto.js";
 import { ROLE_NAMES } from "../src/shared/permissions.js";
 import { ACTIVITY_TYPES } from "../src/shared/activity.js";
 import { HOME_LIMITS } from "../src/shared/home.js";
-import { createBookRepresentation } from "./helpers/book-representation.js";
+import {
+  createAccessibleBookRepresentation,
+  createBookRepresentation,
+} from "./helpers/book-representation.js";
 
 const DATABASE_URL = testDatabaseUrl();
 
@@ -246,10 +249,27 @@ describe("Home API", () => {
       "password123",
     );
 
+    const storageId = generateId();
+    await db.insert(schema.storageLocations).values({
+      id: storageId,
+      name: "Home Continue Storage",
+      kind: "managed",
+      rootPath: process.env.STORAGE_ROOT!,
+    });
     const bookA = await createBook(app, user2Cookie, "Continue Alpha");
     const bookB = await createBook(app, user2Cookie, "Continue Beta");
-    const repA = await createBookRepresentation(db, bookA.id);
-    const repB = await createBookRepresentation(db, bookB.id);
+    const repA = await createAccessibleBookRepresentation(
+      db,
+      bookA.id,
+      storageId,
+      "continue-a.epub",
+    );
+    const repB = await createAccessibleBookRepresentation(
+      db,
+      bookB.id,
+      storageId,
+      "continue-b.epub",
+    );
 
     await app.inject({
       method: "PUT",

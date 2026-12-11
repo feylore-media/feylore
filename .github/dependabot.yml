@@ -195,6 +195,11 @@ updates:
 
     open-pull-requests-limit: 5
 
+    # Stack is PostgreSQL 16. Minor and security updates remain eligible.
+    ignore:
+      - dependency-name: "postgres"
+        update-types: ["version-update:semver-major"]
+
     groups:
       docker-images:
         patterns:

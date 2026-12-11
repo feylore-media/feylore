@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { formatSourceOrderSummary } from "../src/web/components/metadata/formatSourceOrderSummary.js";
+import { formatSourceOrderSummary } from "../../src/web/components/metadata/formatSourceOrderSummary.js";
 
 const name = (key: string) =>
   ({

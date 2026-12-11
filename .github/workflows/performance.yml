@@ -1,0 +1,180 @@
+name: Performance
+
+on:
+  workflow_dispatch:
+    inputs:
+      size:
+        description: Synthetic EPUB dataset size
+        type: choice
+        options:
+          - "1000"
+          - "10000"
+          - "100000"
+        default: "10000"
+
+concurrency:
+  group: performance-${{ github.ref }}
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  benchmark:
+    name: Benchmark
+    runs-on: ubuntu-latest
+    timeout-minutes: 360
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_USER: feylore
+          POSTGRES_PASSWORD: feylore
+          POSTGRES_DB: postgres
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U feylore"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 20
+    env:
+      SESSION_SECRET: ci-session-secret-at-least-32-characters
+      NODE_ENV: test
+      FEYLORE_BENCH_DEPLOYMENT: github-actions
+      FEYLORE_BENCH_RESOURCE_LIMITS: github-hosted-ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: ./.github/actions/setup
+
+      - name: Install PostgreSQL client
+        run: sudo apt-get update && sudo apt-get install -y postgresql-client
+
+      - name: Prepare workspace
+        run: |
+          mkdir -p "$RUNNER_TEMP/feylore-bench" "$RUNNER_TEMP/feylore-bench-out"
+          echo "BENCH_ROOT=$RUNNER_TEMP/feylore-bench" >> "$GITHUB_ENV"
+          echo "BENCH_OUT=$RUNNER_TEMP/feylore-bench-out" >> "$GITHUB_ENV"
+
+      - name: Run size chain
+        env:
+          TARGET_SIZE: ${{ inputs.size }}
+          PGPASSWORD: feylore
+        run: |
+          set -euo pipefail
+          run_one() {
+            local size="$1"
+            local prerequisite="${2:-}"
+            local root="$BENCH_ROOT/epub-${size}"
+            local report="$BENCH_OUT/benchmark-${size}.json"
+            local db="feylore_bench_${size}_$(openssl rand -hex 4)"
+            psql -h localhost -U feylore -d postgres -c "DROP DATABASE IF EXISTS ${db}"
+            psql -h localhost -U feylore -d postgres -c "CREATE DATABASE ${db}"
+            export DATABASE_URL="postgresql://feylore:feylore@localhost:5432/${db}"
+            rm -rf "$root"
+            mkdir -p "$root"
+            pnpm ingest:generate -- --preset "$size" --root "$root"
+            args=(--root "$root" --output "$report" --workers 2 --runtime-root "$BENCH_ROOT/runtime-${size}")
+            if [ "$size" -gt 1000 ]; then
+              args+=(--allow-large --prerequisite "$prerequisite")
+            fi
+            pnpm ingest:benchmark -- "${args[@]}"
+            psql -h localhost -U feylore -d postgres -c "DROP DATABASE IF EXISTS ${db}" || true
+          }
+
+          if [ "$TARGET_SIZE" = "1000" ]; then
+            run_one 1000
+          elif [ "$TARGET_SIZE" = "10000" ]; then
+            run_one 1000
+            run_one 10000 "$BENCH_OUT/benchmark-1000.json"
+          else
+            run_one 1000
+            run_one 10000 "$BENCH_OUT/benchmark-1000.json"
+            run_one 100000 "$BENCH_OUT/benchmark-10000.json"
+          fi
+
+      - name: Production web build with sourcemap
+        run: pnpm exec vite build --configLoader native --sourcemap
+
+      - name: Analyze web bundle
+        run: node scripts/analyze-web-bundle.mjs | tee "$BENCH_OUT/bundle-analysis.txt"
+
+      - name: Write performance summary
+        env:
+          TARGET_SIZE: ${{ inputs.size }}
+          GITHUB_SHA: ${{ github.sha }}
+        run: |
+          node <<'NODE'
+          const fs = require("fs");
+          const os = require("os");
+          const out = process.env.BENCH_OUT;
+          const size = process.env.TARGET_SIZE;
+          const reportPath = `${out}/benchmark-${size}.json`;
+          const summaryPath = process.env.GITHUB_STEP_SUMMARY;
+          let report = {};
+          try {
+            report = JSON.parse(fs.readFileSync(reportPath, "utf8"));
+          } catch (error) {
+            fs.appendFileSync(
+              summaryPath,
+              `### Performance\n\nCould not read ${reportPath}: ${error}\n\n`,
+            );
+            process.exit(0);
+          }
+          const bundle = fs.existsSync(`${out}/bundle-analysis.txt`)
+            ? fs.readFileSync(`${out}/bundle-analysis.txt`, "utf8").trim()
+            : "(missing)";
+          const stages = Array.isArray(report.stages)
+            ? report.stages
+                .map(
+                  (s) =>
+                    `| ${s.stage} | ${s.attempts} | ${s.mean_ms} | ${s.p95_ms} |`,
+                )
+                .join("\n")
+            : "| (none) | | | |";
+          const lines = [
+            `### Performance — ${size} items`,
+            "",
+            `| Field | Value |`,
+            `| ----- | ----- |`,
+            `| Commit | \`${process.env.GITHUB_SHA}\` |`,
+            `| Dataset size | ${size} |`,
+            `| Runner | ${os.type()} ${os.release()} / ${os.cpus().length} CPUs / ${(os.totalmem() / (1024 ** 3)).toFixed(1)} GiB |`,
+            `| Elapsed ms | ${report.elapsedMs ?? "n/a"} |`,
+            `| Items/sec | ${report.itemsPerSecond ?? "n/a"} |`,
+            `| Published/sec | ${report.publishedPerSecond ?? "n/a"} |`,
+            `| Max worker RSS | ${report.maxWorkerRss ?? "n/a"} |`,
+            `| Max total worker RSS | ${report.maxTotalWorkerRss ?? "n/a"} |`,
+            `| Max parent RSS | ${report.maxParentRss ?? "n/a"} |`,
+            `| Max active queue | ${report.maxActiveQueue ?? "n/a"} |`,
+            `| Max physical queue | ${report.maxPhysicalQueue ?? "n/a"} |`,
+            `| DB growth bytes | ${report.databaseGrowthBytes ?? "n/a"} |`,
+            "",
+            `#### Per-stage timings`,
+            "",
+            `| Stage | Attempts | Mean ms | p95 ms |`,
+            `| ----- | -------- | ------- | ------ |`,
+            stages,
+            "",
+            `#### Bundle analysis`,
+            "",
+            "```",
+            bundle,
+            "```",
+            "",
+          ];
+          fs.appendFileSync(summaryPath, lines.join("\n"));
+          NODE
+
+      - name: Upload performance artifacts
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: performance-${{ inputs.size }}
+          path: ${{ runner.temp }}/feylore-bench-out/
+          if-no-files-found: warn
+          retention-days: 30
+
+      - name: Discard synthetic dataset
+        if: always()
+        run: rm -rf "$BENCH_ROOT" || true

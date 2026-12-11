@@ -1,5 +1,5 @@
 import base from "./vitest.config.js";
-import { unitTestFiles } from "./tests/unit-files.js";
+import { unitTestFiles } from "./tests/partitions.js";
 
 export default {
   ...base,
@@ -8,6 +8,6 @@ export default {
     name: "unit",
     globalSetup: [],
     setupFiles: [],
-    include: unitTestFiles,
+    include: unitTestFiles(),
   },
 };

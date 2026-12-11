@@ -1,0 +1,7 @@
+name: Feylore CodeQL
+
+paths-ignore:
+  - dist/**
+  - node_modules/**
+  - tests/visual-baseline/**
+  - "**/*.min.js"

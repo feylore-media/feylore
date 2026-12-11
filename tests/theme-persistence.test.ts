@@ -69,6 +69,7 @@ describe("theme preference persistence", () => {
     expect(update.json().data).toEqual({
       theme: "light",
       themeId: "feylore:default",
+      animationPreference: "follow-instance",
     });
     const login = await built.app.inject({
       method: "POST",
@@ -85,6 +86,7 @@ describe("theme preference persistence", () => {
     expect(read.json().data).toEqual({
       theme: "light",
       themeId: "feylore:default",
+      animationPreference: "follow-instance",
     });
     const follow = await built.app.inject({
       method: "PATCH",
@@ -92,7 +94,11 @@ describe("theme preference persistence", () => {
       headers: { ...headers, cookie: nextCookie },
       payload: { themeId: null },
     });
-    expect(follow.json().data).toEqual({ theme: "light", themeId: null });
+    expect(follow.json().data).toEqual({
+      theme: "light",
+      themeId: null,
+      animationPreference: "follow-instance",
+    });
     const invalid = await built.app.inject({
       method: "PATCH",
       url: "/api/v1/settings/appearance",

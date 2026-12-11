@@ -4,13 +4,13 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { MemoryRouter } from "react-router";
 import { createInstance } from "i18next";
 import { I18nextProvider } from "react-i18next";
-import metadata from "../src/web/locales/en/metadata.json";
+import metadata from "../../src/web/locales/en/metadata.json";
 import {
   MEDIA_MODULE_IDS,
   MEDIA_MODULES,
-} from "../src/shared/media-modules.js";
-import { MetadataModuleTabs } from "../src/web/app/pages/admin/metadata/MetadataModuleTabs.js";
-import { FieldSourceOrderTable } from "../src/web/components/metadata/FieldSourceOrderTable.js";
+} from "../../src/shared/media-modules.js";
+import { MetadataModuleTabs } from "../../src/web/app/pages/admin/metadata/MetadataModuleTabs.js";
+import { FieldSourceOrderTable } from "../../src/web/components/metadata/FieldSourceOrderTable.js";
 
 it.each(["en", "en-GB", "fr", "de"])(
   "renders all module labels using English fallback for %s",

@@ -11,7 +11,7 @@ import {
   notificationCategoryLabel,
   notificationSettingsChanges,
   notificationTypeName,
-} from "../src/web/components/account/notification-display";
+} from "../../src/web/components/account/notification-display";
 
 const t = ((key: string) =>
   ({
