@@ -10,6 +10,7 @@ import {
   toStatsDate,
 } from "@shared/stats";
 import { Button } from "../../../components/primitives";
+import { DateField } from "../../../components/ui";
 import styles from "./stats.module.css";
 
 function monthBounds(year: number, month: number): [string, string] {
@@ -182,22 +183,16 @@ export function RangePicker({
         </Button>
 
         <div className={styles.pickerCustom}>
-          <label>
-            {t("customFrom")}{" "}
-            <input
-              type="date"
-              value={customFrom}
-              onChange={(event) => setCustomFrom(event.target.value)}
-            />
-          </label>
-          <label>
-            {t("customTo")}{" "}
-            <input
-              type="date"
-              value={customTo}
-              onChange={(event) => setCustomTo(event.target.value)}
-            />
-          </label>
+          <DateField
+            label={t("customFrom")}
+            value={customFrom || undefined}
+            onChange={(value) => setCustomFrom(value ?? "")}
+          />
+          <DateField
+            label={t("customTo")}
+            value={customTo || undefined}
+            onChange={(value) => setCustomTo(value ?? "")}
+          />
         </div>
         <div className={styles.pickerActions}>
           <Button

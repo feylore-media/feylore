@@ -10,6 +10,7 @@ import type {
 } from "@shared/person-metadata-editor";
 import { api } from "../../app/api";
 import { Button } from "../primitives";
+import { PropertyEditor } from "../ui";
 import { MetadataEditCollapsibleSection } from "../books/metadata-edit/MetadataEditCollapsibleSection";
 import styles from "./people.module.css";
 import { PERSON_LINK_KINDS } from "@shared/people";
@@ -255,35 +256,26 @@ export function PeopleEditIdentitySections({
                 ))}
               </select>
             </div>
-            <div className={styles.identityField}>
-              <label className={styles.identityFieldLabel} htmlFor="link-label">
-                {t("linkLabel")}
-              </label>
-              <input
-                id="link-label"
-                className={styles.identityFieldInput}
-                value={linkDraft.label}
-                onChange={(e) =>
-                  setLinkDraft((d) => ({ ...d, label: e.target.value }))
-                }
-                type="text"
-              />
-            </div>
-            <div className={styles.identityField}>
-              <label className={styles.identityFieldLabel} htmlFor="link-url">
-                {t("linkUrl")}
-              </label>
-              <input
-                id="link-url"
-                className={styles.identityFieldInput}
-                value={linkDraft.url}
-                onChange={(e) =>
-                  setLinkDraft((d) => ({ ...d, url: e.target.value }))
-                }
-                type="url"
-                required
-              />
-            </div>
+            <PropertyEditor
+              items={[
+                {
+                  id: "label",
+                  label: t("linkLabel"),
+                  value: linkDraft.label,
+                },
+                {
+                  id: "url",
+                  label: t("linkUrl"),
+                  value: linkDraft.url,
+                },
+              ]}
+              onChange={(id, value) =>
+                setLinkDraft((draft) => ({
+                  ...draft,
+                  [id === "label" ? "label" : "url"]: value,
+                }))
+              }
+            />
             <div className={styles.editorActionRow}>
               <Button
                 type="submit"

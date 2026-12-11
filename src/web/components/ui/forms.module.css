@@ -129,3 +129,29 @@
 .numberButton:hover {
   background: var(--color-accent-subtle);
 }
+
+.dateInput {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.1rem;
+  padding: var(--space-2) var(--space-3);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+  background: var(--color-surface);
+  color: var(--color-text);
+}
+
+.dateSegment {
+  font-variant-numeric: tabular-nums;
+  padding: 0 0.05rem;
+  outline: none;
+}
+
+.dateSegment[data-placeholder] {
+  color: var(--color-text-muted);
+}
+
+.dateSegment[data-focused] {
+  background: var(--color-accent-subtle);
+  border-radius: var(--radius-sm);
+}

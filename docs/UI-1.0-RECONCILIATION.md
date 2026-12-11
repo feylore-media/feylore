@@ -160,6 +160,10 @@ Migrated Feylore `Button` to React Aria Components with `onClick` bridge and pre
 
 Integrated `react-grid-layout` behind Feylore layout contract (`src/web/widgets/layout.ts`, localStorage `feylore.home.layout.v1`). Home uses `HomeWidgetBoard` with explicit edit mode, save/cancel/reset, drag handles, density control, and status indicator. Empty widgets hide outside edit mode. `/dev/ui` Widgets section uses the real `WidgetGrid`. Post-Wave-4 production bundle ~490.61 kB gzip for `index-*.js` (RGL on Home). Server-synced layout persistence remains a follow-up; shelf DnD and existing virtualization unchanged.
 
+### Wave 5 advanced and secondary checkpoint — 2026-12-11
+
+Added shared React Aria `DataTable` plus ComparisonView, StepList, SplitView, PropertyEditor, CollectionTree, Disclosure and DateField (`@internationalized/date` direct dependency). Migrated Custom Fields admin table to DataTable; metadata reconciliation preview uses ComparisonView/Disclosure; processing stage defaults show StepList; People link editor uses PropertyEditor; Stats reuses WidgetSurface/WidgetContainer chrome (feature widgets remain §2.5); Stats RangePicker uses DateField. `/dev/ui` Advanced section covers these production components. JobsTaskTable retained (expandable history rows). Post-Wave-5 `index-*.js` ~512.10 kB gzip; DataTable ships as a separate ~52.69 kB gzip chunk.
+
 ## Login screen redesign
 
 The `/login` page now follows the supplied Blossom reference with the local fairy-book emblem, replaceable floral crops, semantic theme tokens, responsive credential controls, conditional password recovery and the configured OIDC provider. The existing auth-method response exposes one OIDC label, so this presentation does not add provider-list support. Login, setup and password-reset entry pages use local/system font fallbacks and do not request Google Fonts.

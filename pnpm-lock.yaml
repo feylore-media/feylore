@@ -35,6 +35,9 @@ importers:
       '@fastify/static':
         specifier: ^10.1.2
         version: 10.1.12
+      '@internationalized/date':
+        specifier: ^3.12.4
+        version: 3.12.4
       '@node-rs/argon2':
         specifier: ^2.0.2
         version: 2.1.0

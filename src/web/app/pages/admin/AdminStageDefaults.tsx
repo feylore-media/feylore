@@ -13,6 +13,7 @@ import type {
 } from "@shared/processing-policy";
 import styles from "./admin-configuration.module.css";
 import { AdminCtcSettings } from "./AdminCtcSettings";
+import { StepList } from "../../../components/ui";
 
 type EditableStage =
   | "publication"
@@ -130,6 +131,18 @@ export function AdminStageDefaults({
         These settings apply when a matching import profile does not override
         them.
       </p>
+      <StepList
+        currentId={stage}
+        steps={[
+          { id: "discovery", label: "Discovery" },
+          { id: "extraction", label: "Extraction" },
+          { id: "identification", label: "Identification" },
+          { id: "organization", label: "Organization" },
+          { id: "storage", label: "Storage" },
+          { id: "publication", label: "Publication" },
+          { id: "enhancement", label: "Enhancement" },
+        ]}
+      />
       <div className={styles.grid}>
         {stage === "publication" && (
           <AdminReportingPolicyFields

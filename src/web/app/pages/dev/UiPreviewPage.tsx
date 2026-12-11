@@ -11,15 +11,23 @@ import { useThemeContext } from "../../../theme/ThemeProvider";
 import { MediaProgress } from "../../../components/ui/MediaProgress";
 import {
   Badge,
+  CollectionTree,
+  ComparisonView,
   Counter,
+  DataTable,
+  DateField,
+  Disclosure,
   FilterChip,
   FormField,
   FormSection,
   Menu,
   NumberField,
   Popover,
+  PropertyEditor,
   RepeatableField,
+  SplitView,
   StatusIndicator,
+  StepList,
   Tag,
   Tooltip,
 } from "../../../components/ui";
@@ -89,6 +97,14 @@ export function UiPreviewPage() {
   const [repeatItems, setRepeatItems] = useState(["Author", "Narrator"]);
   const [switchOn, setSwitchOn] = useState(true);
   const [numberValue, setNumberValue] = useState(3);
+  const [previewDate, setPreviewDate] = useState("2026-12-11");
+  const [treeSelection, setTreeSelection] = useState<Set<string>>(
+    () => new Set(["books"]),
+  );
+  const [propertyValues, setPropertyValues] = useState({
+    title: "Evening shelf",
+    language: "en",
+  });
 
   return (
     <main className={previewStyles.page}>
@@ -104,6 +120,7 @@ export function UiPreviewPage() {
           "Controls",
           "Forms",
           "Overlays",
+          "Advanced",
           "Motion",
           "Widgets",
         ].map((section) => (
@@ -331,6 +348,99 @@ export function UiPreviewPage() {
             ]}
           />
         </div>
+      </section>
+
+      <section id="advanced" className={previewStyles.panel}>
+        <h2>Advanced</h2>
+        <p className={previewStyles.meta}>
+          DataTable, comparison, steps, split, property editor, tree, disclosure
+          and date field using production components.
+        </p>
+        <DataTable
+          aria-label="Preview table"
+          columns={[
+            {
+              id: "name",
+              name: "Name",
+              isRowHeader: true,
+              render: (row) => row.name,
+            },
+            { id: "type", name: "Type", render: (row) => row.type },
+            { id: "status", name: "Status", render: (row) => row.status },
+          ]}
+          rows={[
+            { id: "1", name: "Custom note", type: "text", status: "Active" },
+            { id: "2", name: "Edition year", type: "number", status: "Draft" },
+          ]}
+        />
+        <ComparisonView
+          leftTitle="Existing"
+          rightTitle="Incoming"
+          left={<p>The Name of the Wind</p>}
+          right={<p>Name of the Wind, The</p>}
+          differences={[
+            {
+              label: "Title",
+              left: "The Name of the Wind",
+              right: "Name of the Wind, The",
+            },
+          ]}
+        />
+        <StepList
+          currentId="identify"
+          steps={[
+            { id: "discover", label: "Discover" },
+            { id: "extract", label: "Extract" },
+            { id: "identify", label: "Identify" },
+            { id: "publish", label: "Publish" },
+          ]}
+        />
+        <SplitView
+          primary={
+            <CollectionTree
+              aria-label="Library hierarchy"
+              items={[
+                {
+                  id: "books",
+                  label: "Books",
+                  children: [
+                    { id: "fiction", label: "Fiction" },
+                    { id: "history", label: "History" },
+                  ],
+                },
+                { id: "music", label: "Music" },
+              ]}
+              selectedKeys={treeSelection}
+              onSelectionChange={setTreeSelection}
+            />
+          }
+          secondary={
+            <PropertyEditor
+              items={[
+                {
+                  id: "title",
+                  label: "Title",
+                  value: propertyValues.title,
+                },
+                {
+                  id: "language",
+                  label: "Language",
+                  value: propertyValues.language,
+                },
+              ]}
+              onChange={(id, value) =>
+                setPropertyValues((current) => ({ ...current, [id]: value }))
+              }
+            />
+          }
+        />
+        <Disclosure title="Advanced options">
+          <DateField
+            label="Scheduled date"
+            value={previewDate}
+            onChange={(value) => setPreviewDate(value ?? "")}
+          />
+        </Disclosure>
       </section>
 
       <section id="motion" className={previewStyles.panel}>

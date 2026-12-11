@@ -5,6 +5,7 @@ import styles from "../admin-configuration.module.css";
 import { usePermission } from "../../../auth-context";
 import { PERMISSIONS } from "@shared/permissions";
 import type { MediaModuleId } from "@shared/media-modules";
+import { ComparisonView, Disclosure } from "../../../../components/ui";
 
 type Preview = {
   values: Record<string, unknown>;
@@ -137,15 +138,36 @@ export function MetadataReconciliationPreview({
           ].map((field) => {
             const protectedField = data.preview.protectedFields.includes(field);
             const evidence = data.evidence[field];
+            const existingValue = display(data.preview.existing?.[field]);
+            const selectedValue = display(data.selectedValues[field]);
+            const finalValue = display(
+              Object.hasOwn(data.values, field)
+                ? data.values[field]
+                : data.preview.existing?.[field],
+            );
             return (
-              <details key={field}>
-                <summary>
-                  {field}
-                  {protectedField ? ` · ${t("waveB.protected")}` : ""}
-                </summary>
+              <Disclosure
+                key={field}
+                title={`${field}${protectedField ? ` · ${t("waveB.protected")}` : ""}`}
+              >
+                <ComparisonView
+                  leftTitle={t("waveB.existing")}
+                  rightTitle={t("waveB.selectedValue")}
+                  left={<p>{existingValue}</p>}
+                  right={<p>{selectedValue}</p>}
+                  differences={
+                    existingValue === selectedValue
+                      ? undefined
+                      : [
+                          {
+                            label: field,
+                            left: existingValue,
+                            right: selectedValue,
+                          },
+                        ]
+                  }
+                />
                 <dl>
-                  <dt>{t("waveB.existing")}</dt>
-                  <dd>{display(data.preview.existing?.[field])}</dd>
                   <dt>{t("waveB.updatePolicy")}</dt>
                   <dd>
                     {data.matchingRules.fieldUpdatePolicies?.[field] ??
@@ -158,8 +180,6 @@ export function MetadataReconciliationPreview({
                       ? `${evidence.sources.join(", ")} · ${evidence.strategy} · ${evidence.score} · ${evidence.alternatives} alternatives`
                       : "—"}
                   </dd>
-                  <dt>{t("waveB.selectedValue")}</dt>
-                  <dd>{display(data.selectedValues[field])}</dd>
                   <dt>{t("waveB.tieResolution")}</dt>
                   <dd>{evidence?.tieResolution ?? "—"}</dd>
                   {(field === "cover" || field === "photo") && (
@@ -171,13 +191,7 @@ export function MetadataReconciliationPreview({
                     </>
                   )}
                   <dt>{t("waveB.final")}</dt>
-                  <dd>
-                    {display(
-                      Object.hasOwn(data.values, field)
-                        ? data.values[field]
-                        : data.preview.existing?.[field],
-                    )}
-                  </dd>
+                  <dd>{finalValue}</dd>
                 </dl>
                 <div className={styles.tableWrap}>
                   <table>
@@ -209,15 +223,14 @@ export function MetadataReconciliationPreview({
                     </tbody>
                   </table>
                 </div>
-              </details>
+              </Disclosure>
             );
           })}
-          <details>
-            <summary>{t("waveB.rawEvidence")}</summary>
+          <Disclosure title={t("waveB.rawEvidence")}>
             <pre className={styles.code}>
               {JSON.stringify(data.raw, null, 2)}
             </pre>
-          </details>
+          </Disclosure>
           {data.outcomes && (
             <pre className={styles.code}>
               {JSON.stringify(data.outcomes, null, 2)}

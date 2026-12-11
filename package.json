@@ -49,6 +49,7 @@
     "@fastify/multipart": "^10.1.1",
     "@fastify/rate-limit": "^10.2.2",
     "@fastify/static": "^10.1.2",
+    "@internationalized/date": "^3.12.4",
     "@node-rs/argon2": "^2.0.2",
     "@radix-ui/colors": "^3.0.0",
     "@readium/css": "^2.0.5",

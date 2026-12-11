@@ -106,7 +106,7 @@ Approved UI 1.0 foundations (Wave 0, 2026-12-11): React Aria Components (behavio
 - [x] Wave 2 visual foundations: map Radix palettes to semantic roles; status/indicator kit; motion registry and login particle generalization; theme-aware widget surface chrome; expand `/dev/ui` (including motion).
 - [x] Wave 3 interactive primitives: Aria-backed Button/SearchField/Checkbox/Switch; Dialog migrated off Radix; FormField/FormSection/RepeatableField/NumberField; Menu/Popover/Tooltip; widget edit toolbar/config; `/dev/ui` expanded.
 - [x] Wave 4 media collections and Home: Home RGL widget board with edit/save/cancel/reset, local persistence, density control, and representative native widgets; existing shelf DnD and virtualization retained.
-- [ ] Wave 5 advanced and secondary: accessible DataTable (core); comparison and complex form patterns; reuse widget foundation on Stats; admin/settings migration.
+- [x] Wave 5 advanced and secondary: accessible DataTable (core); comparison and complex form patterns; reuse widget foundation on Stats; admin/settings migration.
 - [ ] Wave 6 acceptance: stabilize theme/motion/layout contracts with explicit diagnostics; cross-theme a11y/perf; login personality after motion extraction; UI 1.0.9 closeout.
 - [ ] Confirm remaining inventory migration priorities and finish detailed theme/motion/layout contract decisions during Waves 1–2.
 - [ ] Complete theme persistence validation across devices and measure startup flashing; authenticated browser checks cover reload, new session, instance default, user override, system/light appearance and unavailable cached identity. Versioned token validation and third-party diagnostics remain incomplete.
@@ -130,7 +130,7 @@ Approved UI 1.0 foundations (Wave 0, 2026-12-11): React Aria Components (behavio
 - [ ] Consolidate buttons, icon buttons, inputs, selects, toggles and other form controls.
 - [ ] Consolidate menus, popovers, dialogs, tooltips and feedback states.
 - [x] Implement status/indicator kit (badge, status indicator, tag, filter chip, counter) with Soft/Solid/Outline/Dot variants; status selector, availability and presence remain for later waves.
-- [ ] Establish advanced DataTable, comparison, form-section/repeatable-field and related management patterns.
+- [x] Establish advanced DataTable, comparison, form-section/repeatable-field and related management patterns.
 - [x] Establish Motion Registry, decorative slots and transform layering relative to layout/virtualization (initial effects; schema refinement continues).
 - [x] Establish Widget Surface and Widget Registry contracts; persist Feylore-owned layouts (not React Grid Layout internals) — Home RGL mount remains Wave 4.
 - [ ] Reuse artwork containers, metadata rows, section headings and progress indicators.
