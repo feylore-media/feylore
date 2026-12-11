@@ -7,6 +7,7 @@ export { WidgetGrid, WidgetDragHandle } from "./WidgetGrid";
 export {
   HOME_LAYOUT_CONTRACT_VERSION,
   loadHomeLayout,
+  loadHomeLayoutWithDiagnostics,
   saveHomeLayout,
   cloneDefaultHomeLayout,
 } from "./layout";

@@ -6,8 +6,11 @@ import {
   Switch,
   TextField,
 } from "../../../components/primitives";
-import { themeRegistry } from "../../../theme/registry";
+import { themeRegistry, THEME_CONTRACT_VERSION } from "../../../theme/registry";
 import { useThemeContext } from "../../../theme/ThemeProvider";
+import { validateUiContracts, UI_CONTRACTS } from "../../../design-system/contracts";
+import { MOTION_CONTRACT_VERSION } from "../../../motion/registry";
+import { HOME_LAYOUT_CONTRACT_VERSION } from "../../../widgets";
 import { MediaProgress } from "../../../components/ui/MediaProgress";
 import {
   Badge,
@@ -115,6 +118,7 @@ export function UiPreviewPage() {
 
       <nav className={previewStyles.toc} aria-label="Gallery sections">
         {[
+          "Contracts",
           "Foundation",
           "Indicators",
           "Controls",
@@ -129,6 +133,26 @@ export function UiPreviewPage() {
           </a>
         ))}
       </nav>
+
+      <section id="contracts" className={previewStyles.panel}>
+        <h2>Contracts</h2>
+        <p className={previewStyles.meta}>
+          Theme v{UI_CONTRACTS.theme} · Motion v{UI_CONTRACTS.motion} · Widget
+          layout v{UI_CONTRACTS.widgetLayout}
+        </p>
+        <ul>
+          {validateUiContracts().contracts.map((contract) => (
+            <li key={contract.id}>
+              <strong>{contract.id}</strong> v{contract.version}:{" "}
+              {contract.ok ? "ok" : contract.diagnostics.join("; ")}
+            </li>
+          ))}
+        </ul>
+        <p className={previewStyles.meta}>
+          Module constants: theme {THEME_CONTRACT_VERSION}, motion{" "}
+          {MOTION_CONTRACT_VERSION}, layout {HOME_LAYOUT_CONTRACT_VERSION}
+        </p>
+      </section>
 
       <section className={previewStyles.panel}>
         <h2>Theme</h2>

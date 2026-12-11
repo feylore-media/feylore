@@ -107,7 +107,7 @@ Approved UI 1.0 foundations (Wave 0, 2026-12-11): React Aria Components (behavio
 - [x] Wave 3 interactive primitives: Aria-backed Button/SearchField/Checkbox/Switch; Dialog migrated off Radix; FormField/FormSection/RepeatableField/NumberField; Menu/Popover/Tooltip; widget edit toolbar/config; `/dev/ui` expanded.
 - [x] Wave 4 media collections and Home: Home RGL widget board with edit/save/cancel/reset, local persistence, density control, and representative native widgets; existing shelf DnD and virtualization retained.
 - [x] Wave 5 advanced and secondary: accessible DataTable (core); comparison and complex form patterns; reuse widget foundation on Stats; admin/settings migration.
-- [ ] Wave 6 acceptance: stabilize theme/motion/layout contracts with explicit diagnostics; cross-theme a11y/perf; login personality after motion extraction; UI 1.0.9 closeout.
+- [x] Wave 6 acceptance: stabilize theme/motion/layout contracts with explicit diagnostics; cross-theme a11y/perf; login personality after motion extraction; UI 1.0.9 closeout (checklist in UI-1.0-RECONCILIATION.md; remaining AT/visual deep audit and Themes 1.0 remain separate).
 - [ ] Confirm remaining inventory migration priorities and finish detailed theme/motion/layout contract decisions during Waves 1–2.
 - [ ] Complete theme persistence validation across devices and measure startup flashing; authenticated browser checks cover reload, new session, instance default, user override, system/light appearance and unavailable cached identity. Versioned token validation and third-party diagnostics remain incomplete.
 - [ ] Continue Home and shell refinement, shared media and form primitives, `/dev/ui` coverage, accessibility and cross-theme interaction testing; the initial slice is not complete.

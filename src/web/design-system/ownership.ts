@@ -26,6 +26,7 @@ export const DESIGN_SYSTEM_OWNERS = {
   motion: "src/web/motion",
   widgets: "src/web/widgets",
   theme: "src/web/theme",
+  contracts: "src/web/design-system/contracts.ts",
   gallery: "src/web/app/pages/dev/UiPreviewPage.tsx",
 } as const;
 

@@ -10,7 +10,7 @@ import {
 import { WidgetDragHandle, WidgetGrid } from "../../widgets/WidgetGrid";
 import {
   cloneDefaultHomeLayout,
-  loadHomeLayout,
+  loadHomeLayoutWithDiagnostics,
   saveHomeLayout,
   type FeyloreLayoutItem,
   type FeyloreSurfaceLayout,
@@ -74,8 +74,14 @@ export function HomeWidgetBoard({
   const [density, setDensity] = useState<"comfortable" | "compact">(
     "comfortable",
   );
-  const [draft, setDraft] = useState<FeyloreSurfaceLayout>(() => loadHomeLayout());
-  const [saved, setSaved] = useState<FeyloreSurfaceLayout>(() => loadHomeLayout());
+  const [boot] = useState(() => loadHomeLayoutWithDiagnostics());
+  const layoutDiagnostics = boot.diagnostics;
+  const [draft, setDraft] = useState<FeyloreSurfaceLayout>(() =>
+    structuredClone(boot.layout),
+  );
+  const [saved, setSaved] = useState<FeyloreSurfaceLayout>(() =>
+    structuredClone(boot.layout),
+  );
 
   const visibleItems = useMemo(
     () =>
@@ -193,6 +199,11 @@ export function HomeWidgetBoard({
         </div>
       }
     >
+      {layoutDiagnostics.length > 0 ? (
+        <p role="status" className={styles.layoutDiagnostics}>
+          {layoutDiagnostics.join(" ")}
+        </p>
+      ) : null}
       <div data-density={density} className={styles.homeWidgetBoard}>
         <WidgetGrid
           items={visibleItems}

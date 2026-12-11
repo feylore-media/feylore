@@ -36,7 +36,7 @@
   padding: 0;
   border: none;
   background: none;
-  color: var(--color-ink-muted);
+  color: var(--color-text-muted);
   cursor: pointer;
   font-size: 0.75rem;
   line-height: 1;
@@ -53,7 +53,7 @@
 }
 
 .treeCount {
-  color: var(--color-ink-muted);
+  color: var(--color-text-muted);
   font-size: 0.875rem;
 }
 
@@ -132,7 +132,7 @@
 
 .languageExample {
   font-size: 0.875rem;
-  color: var(--color-ink-muted);
+  color: var(--color-text-muted);
   margin: var(--space-1) 0 0;
 }
 
@@ -151,7 +151,7 @@
 }
 
 .emptyState {
-  color: var(--color-ink-muted);
+  color: var(--color-text-muted);
   font-family: var(--font-literata);
   font-size: 0.9375rem;
 }
@@ -186,7 +186,7 @@
   border: 1px solid var(--color-border);
   border-radius: var(--radius-sm);
   background: var(--color-surface);
-  color: var(--color-ink);
+  color: var(--color-text);
 }
 
 .optionsFieldset {

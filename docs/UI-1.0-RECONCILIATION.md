@@ -164,6 +164,28 @@ Integrated `react-grid-layout` behind Feylore layout contract (`src/web/widgets/
 
 Added shared React Aria `DataTable` plus ComparisonView, StepList, SplitView, PropertyEditor, CollectionTree, Disclosure and DateField (`@internationalized/date` direct dependency). Migrated Custom Fields admin table to DataTable; metadata reconciliation preview uses ComparisonView/Disclosure; processing stage defaults show StepList; People link editor uses PropertyEditor; Stats reuses WidgetSurface/WidgetContainer chrome (feature widgets remain §2.5); Stats RangePicker uses DateField. `/dev/ui` Advanced section covers these production components. JobsTaskTable retained (expandable history rows). Post-Wave-5 `index-*.js` ~512.10 kB gzip; DataTable ships as a separate ~52.69 kB gzip chunk.
 
+### Wave 6 acceptance checkpoint — 2026-12-11
+
+Stabilized versioned contracts via `src/web/design-system/contracts.ts` (`UI_CONTRACTS` theme/motion/widget-layout v1) with `validateUiContracts()` diagnostics. Home layout load reports recovery diagnostics when stored JSON is incompatible. `/dev/ui` adds a Contracts section. Production router gates UiPreview behind `import.meta.env.DEV` + `lazy()`. Targeted unit tests: `tests/web/ui-contracts.test.ts` (4) and existing theme registry tests. Post-Wave-6 production `index-*.js` ~512.19 kB gzip (stable vs Wave 5); DataTable remains a separate ~52.69 kB gzip chunk. Remaining open: deep assistive-technology pass, full visual re-audit, server-synced Home layouts, Themes 1.0 and §2.5 feature widgets.
+
+#### UI 1.0 acceptance checklist (Wave 6)
+
+| Area | Status | Notes |
+| --- | --- | --- |
+| Theme contract v1 + diagnostics | Pass | Registry allowlist, invalid token rejection, unavailable identity fallback |
+| Motion contract v1 + policy | Pass | Presets/effects registered; decorative motion respects instance/user/OS policy |
+| Widget layout contract v1 + persistence | Pass | Feylore localStorage schema; RGL is engine-only; recovery diagnostics |
+| Interactive primitives (Aria) | Pass | Button, SearchField, Checkbox, Switch, Dialog, forms, overlays |
+| Home widget edit/save/cancel/reset | Pass | Explicit edit mode; empty widgets hidden outside edit |
+| Advanced kit on real surfaces | Pass | DataTable, ComparisonView, StepList, PropertyEditor, DateField consumers |
+| Stats widget foundation reuse | Pass | WidgetSurface/Container; feature widgets remain §2.5 |
+| `/dev/ui` coverage | Pass | Foundation, indicators, controls, forms, overlays, advanced, motion, widgets, contracts |
+| Desktop/mobile shell | Partial | Existing responsive shell retained; not a full visual re-audit this wave |
+| Cross-theme a11y deep audit | Partial | Token/contrast paths exercised historically; full AT pass remains open |
+| Server-synced Home layouts | Deferred | Local persistence only |
+| Themes 1.0 (~10 themes/plugins) | Out of scope | Separate track |
+| Feature statistics widgets | Out of scope | todo.md §2.5 |
+
 ## Login screen redesign
 
 The `/login` page now follows the supplied Blossom reference with the local fairy-book emblem, replaceable floral crops, semantic theme tokens, responsive credential controls, conditional password recovery and the configured OIDC provider. The existing auth-method response exposes one OIDC label, so this presentation does not add provider-list support. Login, setup and password-reset entry pages use local/system font fallbacks and do not request Google Fonts.

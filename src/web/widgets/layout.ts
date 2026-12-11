@@ -182,12 +182,36 @@ export function parseHomeLayout(value: unknown): FeyloreSurfaceLayout | null {
 }
 
 export function loadHomeLayout(): FeyloreSurfaceLayout {
+  return loadHomeLayoutWithDiagnostics().layout;
+}
+
+/** Loads persisted Home layout and reports recovery when storage is invalid. */
+export function loadHomeLayoutWithDiagnostics(): {
+  layout: FeyloreSurfaceLayout;
+  diagnostics: string[];
+} {
   try {
     const raw = localStorage.getItem(HOME_LAYOUT_STORAGE_KEY);
-    if (!raw) return cloneDefaultHomeLayout();
-    return parseHomeLayout(JSON.parse(raw)) ?? cloneDefaultHomeLayout();
+    if (!raw) {
+      return { layout: cloneDefaultHomeLayout(), diagnostics: [] };
+    }
+    const parsed = parseHomeLayout(JSON.parse(raw));
+    if (!parsed) {
+      return {
+        layout: cloneDefaultHomeLayout(),
+        diagnostics: [
+          `Recovered default Home layout after incompatible stored contract (expected v${HOME_LAYOUT_CONTRACT_VERSION}).`,
+        ],
+      };
+    }
+    return { layout: parsed, diagnostics: [] };
   } catch {
-    return cloneDefaultHomeLayout();
+    return {
+      layout: cloneDefaultHomeLayout(),
+      diagnostics: [
+        "Recovered default Home layout after unreadable local storage.",
+      ],
+    };
   }
 }
 
