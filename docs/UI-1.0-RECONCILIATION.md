@@ -150,7 +150,11 @@ Ownership modules: `src/web/design-system/ownership.ts`, `src/web/motion/`, `src
 
 **Wave 2.** Remapped selected Radix scales in `styles/palettes/radix-scales.css` into Feylore semantic status/consumption tokens in `themes/feylore.css` (warm rose-plum retained; success ≠ completed). Extended theme registry allowlist; added DEV Blossom expressive fixture beside monochrome. Implemented Badge, StatusIndicator, Tag, FilterChip, Counter. Motion registry presets + `MotionSurface` effects (`lift`, `pop`, `press`, `glow`, `reveal`). WidgetSurface / WidgetContainer chrome with positioning → motion → content layering. Expanded `/dev/ui` with foundation swatches, indicators, motion samples and widget edit chrome.
 
-Deferred: Aria control migrations and Dialog internals (Wave 3); Home RGL mount/persistence (Wave 4); DataTable and feature widgets (Wave 5 / §2.5).
+Deferred: Home RGL mount/persistence (Wave 4); DataTable and feature widgets (Wave 5 / §2.5).
+
+### Wave 3 interactive primitives checkpoint — 2026-12-11
+
+Migrated Feylore `Button` to React Aria Components with `onClick` bridge and press motion. `SearchField`, `Checkbox`, and `Switch` use React Aria. `Dialog` public API (`open`/`onOpenChange`, `DialogTrigger asChild`, `DialogClose asChild`) now uses RAC `ModalOverlay`/`Modal`/`Dialog`; removed `@radix-ui/react-dialog`. Added FormField, FormSection, RepeatableField, NumberField, Tooltip, Popover, Menu; WidgetEditToolbar and WidgetConfigForm. Expanded `/dev/ui` with Forms and Overlays. `pnpm typecheck:web` and `pnpm build:web` passed (post-Wave-3 `index-*.js` ~461.38 kB gzip).
 
 ## Login screen redesign
 

@@ -1,0 +1,131 @@
+.field,
+.section,
+.repeatable,
+.numberField {
+  display: grid;
+  gap: var(--space-2);
+}
+
+.field {
+  margin-bottom: var(--space-4);
+}
+
+.label {
+  font-size: var(--text-sm);
+  color: var(--color-text-muted);
+}
+
+.required {
+  margin-inline-start: 0.2em;
+  color: var(--color-danger);
+}
+
+.hint {
+  margin: 0;
+  font-size: var(--text-sm);
+  color: var(--color-text-muted);
+}
+
+.error {
+  margin: 0;
+  font-size: var(--text-sm);
+  color: var(--color-danger);
+}
+
+.section {
+  padding: var(--space-4);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+  background: var(--color-surface);
+}
+
+.sectionHeader,
+.sectionSummary {
+  display: grid;
+  gap: var(--space-1);
+}
+
+.sectionSummary {
+  cursor: pointer;
+  list-style: none;
+}
+
+.sectionSummary::-webkit-details-marker {
+  display: none;
+}
+
+.sectionTitle {
+  margin: 0;
+  font-size: 1rem;
+  color: var(--color-text);
+}
+
+.sectionBody {
+  display: grid;
+  gap: var(--space-3);
+  margin-top: var(--space-3);
+}
+
+.repeatable {
+  margin: 0;
+  padding: var(--space-3);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+}
+
+.repeatableList {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: var(--space-3);
+}
+
+.repeatableItem {
+  display: grid;
+  gap: var(--space-2);
+  padding: var(--space-3);
+  border: 1px solid var(--color-divider);
+  border-radius: var(--radius-sm);
+  background: var(--color-surface-muted);
+}
+
+.repeatableContent {
+  min-width: 0;
+}
+
+.repeatableActions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+
+.numberGroup {
+  display: inline-flex;
+  align-items: stretch;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+  overflow: hidden;
+  background: var(--color-surface);
+}
+
+.numberInput {
+  width: 5rem;
+  border: 0;
+  text-align: center;
+  background: transparent;
+  color: var(--color-text);
+  font-variant-numeric: tabular-nums;
+}
+
+.numberButton {
+  width: 2rem;
+  border: 0;
+  background: var(--color-surface-muted);
+  color: var(--color-text);
+  cursor: pointer;
+}
+
+.numberButton:hover {
+  background: var(--color-accent-subtle);
+}

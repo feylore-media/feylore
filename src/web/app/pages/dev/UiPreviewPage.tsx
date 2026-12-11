@@ -1,7 +1,9 @@
 import {
   Button,
+  Checkbox,
   Input,
   Select,
+  Switch,
   TextField,
 } from "../../../components/primitives";
 import { themeRegistry } from "../../../theme/registry";
@@ -11,8 +13,15 @@ import {
   Badge,
   Counter,
   FilterChip,
+  FormField,
+  FormSection,
+  Menu,
+  NumberField,
+  Popover,
+  RepeatableField,
   StatusIndicator,
   Tag,
+  Tooltip,
 } from "../../../components/ui";
 import bookStyles from "../../../components/books/books.module.css";
 import { useState } from "react";
@@ -26,6 +35,7 @@ import { motionPresets, MOTION_EFFECTS } from "../../../motion/registry";
 import { useAnimationPolicy } from "../../../animation/useAnimationPolicy";
 import {
   WidgetContainer,
+  WidgetEditToolbar,
   WidgetSurface,
   widgetRegistry,
 } from "../../../widgets";
@@ -68,6 +78,10 @@ export function UiPreviewPage() {
   const [filter, setFilter] = useState("");
   const [chipVisible, setChipVisible] = useState(true);
   const [editingWidgets, setEditingWidgets] = useState(false);
+  const [widgetDirty, setWidgetDirty] = useState(false);
+  const [repeatItems, setRepeatItems] = useState(["Author", "Narrator"]);
+  const [switchOn, setSwitchOn] = useState(true);
+  const [numberValue, setNumberValue] = useState(3);
 
   return (
     <main className={previewStyles.page}>
@@ -81,6 +95,8 @@ export function UiPreviewPage() {
           "Foundation",
           "Indicators",
           "Controls",
+          "Forms",
+          "Overlays",
           "Motion",
           "Widgets",
         ].map((section) => (
@@ -198,6 +214,10 @@ export function UiPreviewPage() {
           <Button>Default</Button>
           <Button variant="primary">Primary</Button>
           <Button disabled>Disabled</Button>
+          <Checkbox defaultSelected>Include unfinished</Checkbox>
+          <Switch isSelected={switchOn} onChange={setSwitchOn}>
+            Ambient motion
+          </Switch>
         </div>
         <TextField id="preview-field" label="Label" placeholder="Type here" />
         <label>
@@ -236,6 +256,76 @@ export function UiPreviewPage() {
         </LibraryToolbar>
       </section>
 
+      <section id="forms" className={previewStyles.panel}>
+        <h2>Forms</h2>
+        <FormSection
+          title="Configuration"
+          description="Shared form section, fields and repeatable entries."
+          collapsible
+        >
+          <FormField label="Collection name" htmlFor="preview-collection">
+            <Input id="preview-collection" defaultValue="Evening shelf" />
+          </FormField>
+          <NumberField
+            label="Columns"
+            value={numberValue}
+            onChange={setNumberValue}
+            minValue={1}
+            maxValue={12}
+          />
+          <RepeatableField
+            label="Credits"
+            items={repeatItems}
+            addLabel="Add credit"
+            onAdd={() => setRepeatItems((items) => [...items, "Role"])}
+            onRemove={(index) =>
+              setRepeatItems((items) => items.filter((_, i) => i !== index))
+            }
+            onMove={(from, to) =>
+              setRepeatItems((items) => {
+                const next = [...items];
+                const [moved] = next.splice(from, 1);
+                next.splice(to, 0, moved);
+                return next;
+              })
+            }
+            renderItem={(item, index) => (
+              <Input
+                aria-label={`Credit ${index + 1}`}
+                value={item}
+                onChange={(event) =>
+                  setRepeatItems((items) =>
+                    items.map((entry, i) =>
+                      i === index ? event.target.value : entry,
+                    ),
+                  )
+                }
+              />
+            )}
+          />
+        </FormSection>
+      </section>
+
+      <section id="overlays" className={previewStyles.panel}>
+        <h2>Overlays</h2>
+        <div className={previewStyles.row}>
+          <Tooltip content="Supplemental label only">
+            <Button type="button">Tooltip target</Button>
+          </Tooltip>
+          <Popover label="Popover">
+            <p className={previewStyles.meta}>Anchored secondary content.</p>
+          </Popover>
+          <Menu
+            label="Actions"
+            items={[
+              { id: "edit", label: "Edit" },
+              { id: "duplicate", label: "Duplicate" },
+              { id: "delete", label: "Delete", isDisabled: true },
+            ]}
+          />
+        </div>
+      </section>
+
       <section id="motion" className={previewStyles.panel}>
         <h2>Motion</h2>
         <p className={previewStyles.meta}>
@@ -268,19 +358,24 @@ export function UiPreviewPage() {
         <WidgetSurface
           editing={editingWidgets}
           toolbar={
-            <>
-              <Button
-                type="button"
-                variant={editingWidgets ? "primary" : "default"}
-                onClick={() => setEditingWidgets((value) => !value)}
-              >
-                {editingWidgets ? "Done editing" : "Edit layout"}
-              </Button>
-              <span className={previewStyles.meta}>
-                {widgetRegistry.length} registered definitions · RGL mounts in
-                Wave 4
-              </span>
-            </>
+            <WidgetEditToolbar
+              editing={editingWidgets}
+              dirty={widgetDirty}
+              onEdit={() => {
+                setEditingWidgets(true);
+                setWidgetDirty(false);
+              }}
+              onCancel={() => {
+                setEditingWidgets(false);
+                setWidgetDirty(false);
+              }}
+              onSave={() => {
+                setEditingWidgets(false);
+                setWidgetDirty(false);
+              }}
+              onReset={() => setWidgetDirty(true)}
+              onAdd={() => setWidgetDirty(true)}
+            />
           }
         >
           <div className={previewStyles.widgetGrid}>
