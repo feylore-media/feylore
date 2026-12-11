@@ -199,8 +199,8 @@ importers:
         specifier: ^16.0.0
         version: 16.5.0
       jose:
-        specifier: ^6.2.19
-        version: 6.2.19
+        specifier: ^6.3.0
+        version: 6.3.0
       prettier:
         specifier: ^3.5.2
         version: 3.9.6
@@ -3445,8 +3445,8 @@ packages:
     engines: {node: '>=10'}
     hasBin: true
 
-  jose@6.2.19:
-    resolution: {integrity: sha512-NnThKzdK4dJTUQOBoMB0bF3Xmw4EtbFTo4xzeLaoBwcuOdBVDQcKB3/86DUTWjVMXkZOdaqZVo2OU6DllhS+9Q==}
+  jose@6.3.0:
+    resolution: {integrity: sha512-LlJZRLi7aBKfJWPFaikQ28HrxWWDU6a0j6zW0L/N+4rpZ5zdTWuf6QlBwGlsJufZuh/rajqt1Hx4JIZ6LaSqFg==}
 
   js-tokens@4.0.0:
     resolution: {integrity: sha512-RdJUflcE3cUzKiMqQgsCu06FPu9UdIJO0beYbPhHN4k6apgJtifcoCtT9bcxOpYBtpD2kCM6Sbzg4CausW/PKQ==}
@@ -7801,7 +7801,7 @@ snapshots:
       filelist: 1.0.6
       picocolors: 1.1.1
 
-  jose@6.2.19: {}
+  jose@6.3.0: {}
 
   js-tokens@4.0.0: {}
 
@@ -8032,7 +8032,7 @@ snapshots:
 
   openid-client@6.9.1:
     dependencies:
-      jose: 6.2.19
+      jose: 6.3.0
       oauth4webapi: 3.8.9
 
   optionator@0.9.4:
