@@ -1,6 +1,7 @@
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import "./i18n";
+import "./styles/fonts.css";
 import "./styles/tokens.css";
 import "./styles/themes/feylore.css";
 import { ThemeProvider } from "./theme/ThemeProvider";

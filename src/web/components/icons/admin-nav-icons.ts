@@ -11,6 +11,7 @@ import { ShieldMinimalisticIcon } from "@solar-icons/react/outline/shield-minima
 import { PlugCircleIcon } from "@solar-icons/react/outline/plug-circle";
 import { PaletteIcon } from "@solar-icons/react/outline/palette";
 import { DocumentTextIcon } from "@solar-icons/react/outline/document-text";
+import { TextBoldIcon } from "@solar-icons/react/outline/text-bold";
 import { ChartIcon } from "@solar-icons/react/outline/chart";
 import { PulseIcon } from "@solar-icons/react/outline/pulse";
 import { SettingsIcon } from "@solar-icons/react/outline/settings";
@@ -31,6 +32,7 @@ export const ADMIN_NAV_ICONS: Record<AdminNavIconName, SolarIconComponent> = {
   roles: ShieldMinimalisticIcon,
   integrations: PlugCircleIcon,
   appearance: PaletteIcon,
+  fonts: TextBoldIcon,
   configuration: SettingsIcon,
   ratings: StarIcon,
   audit: DocumentTextIcon,

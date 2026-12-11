@@ -21,6 +21,7 @@ import {
   RequireMetadataAccess,
 } from "./route-guards";
 import { ThemeSync } from "../theme/ThemeSync";
+import { FontSync } from "../fonts/FontSync";
 import { InstanceLocaleSync } from "./InstanceLocaleSync";
 import { AppShell } from "./shell";
 import { ShelfDnDProvider } from "../components/shelves/ShelfDnDProvider";
@@ -203,6 +204,10 @@ const AdminConfigurationPage = lazyPage(
 const AdminAppearancePage = lazyPage(
   () => import("./pages/admin/AdminAppearancePage"),
   "AdminAppearancePage",
+);
+const AdminFontsPage = lazyPage(
+  () => import("./pages/admin/AdminFontsPage"),
+  "AdminFontsPage",
 );
 const MetadataProvidersLayout = lazyPage(
   () => import("./pages/admin/metadata/MetadataProvidersLayout"),
@@ -797,6 +802,14 @@ function Bootstrap() {
             }
           />
           <Route
+            path="system/fonts"
+            element={
+              <AdminSectionRoute sectionId="fonts">
+                <AdminFontsPage />
+              </AdminSectionRoute>
+            }
+          />
+          <Route
             path="system/audit"
             element={
               <AdminSectionRoute sectionId="audit">
@@ -847,6 +860,7 @@ export function AppRouter() {
       <AuthProvider>
         <AnimationPolicyProvider>
           <ThemeSync />
+          <FontSync />
           <InstanceLocaleSync />
           <Bootstrap />
         </AnimationPolicyProvider>

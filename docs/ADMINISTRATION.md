@@ -27,7 +27,7 @@ The approved navigation order is below. There are 35 primary pages in eight grou
 
 | Group | Pages in order |
 |---|---|
-| Overview | Dashboard; Configuration; Appearance; Status |
+| Overview | Dashboard; Configuration; Appearance; Fonts; Status |
 | Library | Modules; Storage |
 | Ingestion | Pipeline overview; Import policies; 01 · Discovery & intake; 02 · Validation & classification; 03 · Extraction; 04 · Identification & matching; 05 · Metadata enrichment; 06 · Conversion; 07 · Enhancement; 08 · Organization; 09 · Storage & verification; 10 · Publication & reporting |
 | Metadata | General; Providers; Priority & aggregation; Formatting & vocabulary; Datasets & mirrors; Cache & API limits; Ratings |
@@ -55,6 +55,8 @@ Use validated forms with meaningful field errors, explicit save/cancel, unsaved-
 **Configuration:** instance identity, general defaults, locale, timezone and other truly instance-wide settings. Domain-specific settings remain with their owners. Timezone changes explain effects on schedules and display; do not silently change existing explicit schedule timezones. Show validation and configuration provenance where relevant.
 
 **Appearance:** instance default theme, available registered themes, branding and supported presentation settings. Reuse the existing theme system and preserve user-level preferences. Instance defaults must not overwrite explicit user theme choices. Theme previews should not require saving; theme availability and lifecycle link to Plugins. No arbitrary executable theme content in V1.
+
+**Fonts:** administrator-managed instance font collection at `/admin/system/fonts` (`fonts.manage`). Upload WOFF2/WOFF/TTF/OTF with licensing and shared-availability guidance. Configure user upload permission (disabled by default), quotas, and the instance default application font. Disable/remove shows preference impact counts; built-in fonts cannot be removed through normal administration. Uploaded fonts remain after contributor account deletion without retaining personal identifying names. See [FONTS.md](./FONTS.md).
 
 ## 5. Library
 

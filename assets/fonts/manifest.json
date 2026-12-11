@@ -1,0 +1,96 @@
+{
+  "v": 1,
+  "families": [
+    {
+      "slug": "libre-baskerville",
+      "internalName": "Libre Baskerville",
+      "displayLabel": "Libre Baskerville",
+      "category": "serif",
+      "cssFamily": "Libre Baskerville",
+      "faces": [
+        { "assetKey": "libre-baskerville/libre-baskerville-latin-400-normal.woff2", "format": "woff2", "weightMin": 400, "weightMax": 400, "style": "normal", "stretch": 100, "isVariable": false },
+        { "assetKey": "libre-baskerville/libre-baskerville-latin-ext-400-normal.woff2", "format": "woff2", "weightMin": 400, "weightMax": 400, "style": "normal", "stretch": 100, "isVariable": false },
+        { "assetKey": "libre-baskerville/libre-baskerville-latin-400-italic.woff2", "format": "woff2", "weightMin": 400, "weightMax": 400, "style": "italic", "stretch": 100, "isVariable": false },
+        { "assetKey": "libre-baskerville/libre-baskerville-latin-ext-400-italic.woff2", "format": "woff2", "weightMin": 400, "weightMax": 400, "style": "italic", "stretch": 100, "isVariable": false },
+        { "assetKey": "libre-baskerville/libre-baskerville-latin-700-normal.woff2", "format": "woff2", "weightMin": 700, "weightMax": 700, "style": "normal", "stretch": 100, "isVariable": false },
+        { "assetKey": "libre-baskerville/libre-baskerville-latin-ext-700-normal.woff2", "format": "woff2", "weightMin": 700, "weightMax": 700, "style": "normal", "stretch": 100, "isVariable": false }
+      ]
+    },
+    {
+      "slug": "source-sans-3",
+      "internalName": "Source Sans 3",
+      "displayLabel": "Source Sans 3",
+      "category": "sans-serif",
+      "cssFamily": "Source Sans 3",
+      "faces": [
+        { "assetKey": "source-sans-3/source-sans-3-latin-wght-normal.woff2", "format": "woff2", "weightMin": 200, "weightMax": 900, "style": "normal", "stretch": 100, "isVariable": true },
+        { "assetKey": "source-sans-3/source-sans-3-latin-ext-wght-normal.woff2", "format": "woff2", "weightMin": 200, "weightMax": 900, "style": "normal", "stretch": 100, "isVariable": true }
+      ]
+    },
+    {
+      "slug": "literata",
+      "internalName": "Literata",
+      "displayLabel": "Literata",
+      "category": "serif",
+      "cssFamily": "Literata",
+      "faces": [
+        { "assetKey": "literata/literata-latin-opsz-normal.woff2", "format": "woff2", "weightMin": 200, "weightMax": 900, "style": "normal", "stretch": 100, "isVariable": true },
+        { "assetKey": "literata/literata-latin-ext-opsz-normal.woff2", "format": "woff2", "weightMin": 200, "weightMax": 900, "style": "normal", "stretch": 100, "isVariable": true }
+      ]
+    },
+    {
+      "slug": "ibm-plex-mono",
+      "internalName": "IBM Plex Mono",
+      "displayLabel": "IBM Plex Mono",
+      "category": "monospace",
+      "cssFamily": "IBM Plex Mono",
+      "faces": [
+        { "assetKey": "ibm-plex-mono/ibm-plex-mono-latin-400-normal.woff2", "format": "woff2", "weightMin": 400, "weightMax": 400, "style": "normal", "stretch": 100, "isVariable": false },
+        { "assetKey": "ibm-plex-mono/ibm-plex-mono-latin-ext-400-normal.woff2", "format": "woff2", "weightMin": 400, "weightMax": 400, "style": "normal", "stretch": 100, "isVariable": false },
+        { "assetKey": "ibm-plex-mono/ibm-plex-mono-latin-500-normal.woff2", "format": "woff2", "weightMin": 500, "weightMax": 500, "style": "normal", "stretch": 100, "isVariable": false },
+        { "assetKey": "ibm-plex-mono/ibm-plex-mono-latin-ext-500-normal.woff2", "format": "woff2", "weightMin": 500, "weightMax": 500, "style": "normal", "stretch": 100, "isVariable": false }
+      ]
+    },
+    {
+      "slug": "inter",
+      "internalName": "Inter",
+      "displayLabel": "Inter",
+      "category": "sans-serif",
+      "cssFamily": "Inter",
+      "faces": [
+        { "assetKey": "inter/inter-latin-wght-normal.woff2", "format": "woff2", "weightMin": 100, "weightMax": 900, "style": "normal", "stretch": 100, "isVariable": true },
+        { "assetKey": "inter/inter-latin-ext-wght-normal.woff2", "format": "woff2", "weightMin": 100, "weightMax": 900, "style": "normal", "stretch": 100, "isVariable": true }
+      ]
+    },
+    {
+      "slug": "atkinson-hyperlegible",
+      "internalName": "Atkinson Hyperlegible",
+      "displayLabel": "Atkinson Hyperlegible",
+      "category": "sans-serif",
+      "cssFamily": "Atkinson Hyperlegible",
+      "faces": [
+        { "assetKey": "atkinson-hyperlegible/atkinson-hyperlegible-latin-400-normal.woff2", "format": "woff2", "weightMin": 400, "weightMax": 400, "style": "normal", "stretch": 100, "isVariable": false },
+        { "assetKey": "atkinson-hyperlegible/atkinson-hyperlegible-latin-ext-400-normal.woff2", "format": "woff2", "weightMin": 400, "weightMax": 400, "style": "normal", "stretch": 100, "isVariable": false },
+        { "assetKey": "atkinson-hyperlegible/atkinson-hyperlegible-latin-400-italic.woff2", "format": "woff2", "weightMin": 400, "weightMax": 400, "style": "italic", "stretch": 100, "isVariable": false },
+        { "assetKey": "atkinson-hyperlegible/atkinson-hyperlegible-latin-ext-400-italic.woff2", "format": "woff2", "weightMin": 400, "weightMax": 400, "style": "italic", "stretch": 100, "isVariable": false },
+        { "assetKey": "atkinson-hyperlegible/atkinson-hyperlegible-latin-700-normal.woff2", "format": "woff2", "weightMin": 700, "weightMax": 700, "style": "normal", "stretch": 100, "isVariable": false },
+        { "assetKey": "atkinson-hyperlegible/atkinson-hyperlegible-latin-ext-700-normal.woff2", "format": "woff2", "weightMin": 700, "weightMax": 700, "style": "normal", "stretch": 100, "isVariable": false },
+        { "assetKey": "atkinson-hyperlegible/atkinson-hyperlegible-latin-700-italic.woff2", "format": "woff2", "weightMin": 700, "weightMax": 700, "style": "italic", "stretch": 100, "isVariable": false },
+        { "assetKey": "atkinson-hyperlegible/atkinson-hyperlegible-latin-ext-700-italic.woff2", "format": "woff2", "weightMin": 700, "weightMax": 700, "style": "italic", "stretch": 100, "isVariable": false }
+      ]
+    },
+    {
+      "slug": "opendyslexic",
+      "internalName": "OpenDyslexic",
+      "displayLabel": "OpenDyslexic",
+      "category": "sans-serif",
+      "cssFamily": "OpenDyslexic",
+      "faces": [
+        { "assetKey": "opendyslexic/opendyslexic-latin-400-normal.woff2", "format": "woff2", "weightMin": 400, "weightMax": 400, "style": "normal", "stretch": 100, "isVariable": false },
+        { "assetKey": "opendyslexic/opendyslexic-latin-400-italic.woff2", "format": "woff2", "weightMin": 400, "weightMax": 400, "style": "italic", "stretch": 100, "isVariable": false },
+        { "assetKey": "opendyslexic/opendyslexic-latin-700-normal.woff2", "format": "woff2", "weightMin": 700, "weightMax": 700, "style": "normal", "stretch": 100, "isVariable": false },
+        { "assetKey": "opendyslexic/opendyslexic-latin-700-italic.woff2", "format": "woff2", "weightMin": 700, "weightMax": 700, "style": "italic", "stretch": 100, "isVariable": false }
+      ]
+    }
+  ]
+}

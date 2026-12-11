@@ -1,8 +1,23 @@
 # Feylore — Deferred Scopes
 
-**Last updated:** 2026-09-10
+**Last updated:** 2026-12-11
 
 Per-pass and per-feature items deferred during implementation. Product-level V2 deferrals are in [V1-SCOPE.md §27–28](./V1-SCOPE.md#27-explicitly-not-v1). Pass sequencing is in [todo.md](./todo.md).
+
+---
+
+## Fonts 1.0
+
+- Plugin-provided fonts and plugin distribution contracts
+- Remote font repositories and external font URL imports
+- Font federation and community distribution
+- Automatic extraction of publication-embedded fonts into the shared registry
+- Font conversion, subsetting and advanced optimization
+- Custom font stacks and arbitrary typography CSS
+- Independent heading and per-module application fonts
+- PDF and CBZ typography customization
+- Server-side OTS WASM sanitization
+- Cartisse and NV Legible Next bundling (pending verified redistribution / WOFF2 artifacts)
 
 ---
 

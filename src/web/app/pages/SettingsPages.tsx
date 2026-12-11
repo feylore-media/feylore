@@ -3,14 +3,17 @@ import { useTranslation } from "react-i18next";
 import { useThemeContext } from "../../theme/ThemeProvider";
 import { themeRegistry, resolveThemeIdentity } from "../../theme/registry";
 import { useInstance } from "../instance-context";
-import { useEffect, useState, useCallback } from "react";
+import { useEffect, useState, useCallback, useRef } from "react";
 import { api, fetchSelfProfile, type SelfUserProfile } from "../api";
 import { Link } from "react-router";
 import { userProfilePath } from "../../routes/paths";
 import { PROFILE_VISIBILITY } from "@shared/profile";
 import { Button } from "../../components/primitives";
+import { FontPicker } from "../../fonts/FontPicker";
+import type { FontSelection } from "../../fonts/types";
 import styles from "./pages.module.css";
-import { useAuth } from "../auth-context";
+import { useAuth, usePermission } from "../auth-context";
+import { PERMISSIONS } from "@shared/permissions";
 import { useAnimationPolicy } from "../../animation/useAnimationPolicy";
 import type { AnimationPreference } from "@shared/settings";
 import {
@@ -63,7 +66,7 @@ export function SettingsLayout() {
 }
 
 export function SettingsAppearancePage() {
-  const { t } = useTranslation("settings");
+  const { t } = useTranslation(["settings", "fonts"]);
   const { preference, setPreference, setThemeId } = useThemeContext();
   const { animationPreference, animationPreferenceLoaded, setUserPreference } =
     useAnimationPolicy();
@@ -73,15 +76,22 @@ export function SettingsAppearancePage() {
   const { refresh } = useAuth();
   const [saving, setSaving] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
+  const [fontFamilyId, setFontFamilyId] = useState<string | null>(null);
+  const [fontMessage, setFontMessage] = useState<string | null>(null);
 
   useEffect(() => {
     let active = true;
-    void api<{ data: { themeId: string | null } }>("/settings/appearance")
+    void api<{
+      data: { themeId: string | null; applicationFontFamilyId?: string | null };
+    }>("/settings/appearance")
       .then(({ data }) => {
-        if (active) setIdentity(data.themeId);
+        if (active) {
+          setIdentity(data.themeId);
+          setFontFamilyId(data.applicationFontFamilyId ?? null);
+        }
       })
       .catch(() => {
-        if (active) setMessage(t("appearanceSaveError"));
+        if (active) setMessage(t("settings:appearanceSaveError"));
       })
       .finally(() => {
         if (active) setIdentityLoading(false);
@@ -152,9 +162,28 @@ export function SettingsAppearancePage() {
     }
   }
 
+  async function onFontChange(selection: FontSelection) {
+    setFontFamilyId(selection.familyId);
+    setSaving(true);
+    setFontMessage(null);
+    try {
+      await api("/settings/appearance", {
+        method: "PATCH",
+        body: JSON.stringify({
+          applicationFontFamilyId: selection.familyId,
+        }),
+      });
+      setFontMessage(t("fonts:fontSaved"));
+    } catch {
+      setFontMessage(t("fonts:fontSaveError"));
+    } finally {
+      setSaving(false);
+    }
+  }
+
   return (
     <div>
-      <h2>{t("appearance")}</h2>
+      <h2>{t("settings:appearance")}</h2>
       <label htmlFor="visual-theme">
         {t("visualTheme")}:{" "}
         <select
@@ -205,13 +234,154 @@ export function SettingsAppearancePage() {
           <option value="reduced">{t("animationPreferenceReduced")}</option>
         </select>
       </label>
-      <p className={styles.lead}>{t("animationPreferenceHelp")}</p>
+      <p className={styles.lead}>{t("settings:animationPreferenceHelp")}</p>
       {message && (
         <p className={styles.settingsMessage} role="status">
           {message}
         </p>
       )}
+      <h3>{t("fonts:fontSection")}</h3>
+      <p className={styles.lead}>{t("fonts:fontSectionHelp")}</p>
+      <div className={styles.settingsField}>
+        <label htmlFor="app-font">{t("fonts:applicationFont")}</label>
+        <FontPicker
+          id="app-font"
+          value={fontFamilyId}
+          onChange={(sel) => void onFontChange(sel)}
+          disabled={saving || identityLoading}
+        />
+      </div>
+      <div className={styles.settingsField}>
+        <Button
+          type="button"
+          disabled={saving || fontFamilyId === null}
+          onClick={() =>
+            void onFontChange({
+              familyId: null,
+              cssFamily: null,
+              displayLabel: null,
+            })
+          }
+        >
+          {t("fonts:resetToDefault")}
+        </Button>
+      </div>
+      <PersonalFontUploads />
+      {fontMessage && (
+        <p className={styles.settingsMessage} role="status">
+          {fontMessage}
+        </p>
+      )}
     </div>
+  );
+}
+
+function PersonalFontUploads() {
+  const { t } = useTranslation("fonts");
+  const canUpload = usePermission(PERMISSIONS.FONTS_UPLOAD);
+  const canManage = usePermission(PERMISSIONS.FONTS_MANAGE);
+  const fileInputRef = useRef<HTMLInputElement>(null);
+  const [contributions, setContributions] = useState<
+    Array<{ id: string; faceId: string; createdAt: string }>
+  >([]);
+  const [message, setMessage] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+
+  const reload = useCallback(async () => {
+    try {
+      const { data } = await api<{
+        data: Array<{ id: string; faceId: string; createdAt: string }>;
+      }>("/fonts/my-contributions");
+      setContributions(data);
+    } catch {
+      setContributions([]);
+    }
+  }, []);
+
+  useEffect(() => {
+    if (canUpload || canManage) void reload();
+  }, [canUpload, canManage, reload]);
+
+  if (!canUpload && !canManage) return null;
+
+  async function onUpload(files: FileList) {
+    setBusy(true);
+    setMessage(null);
+    try {
+      const form = new FormData();
+      for (const file of files) form.append("files", file);
+      await api("/fonts/uploads", { method: "POST", body: form });
+      setMessage(t("uploadSuccess"));
+      await reload();
+    } catch {
+      setMessage(t("uploadError"));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function onRemove(id: string) {
+    if (!window.confirm(t("removeFontConfirm"))) return;
+    setBusy(true);
+    setMessage(null);
+    try {
+      await api(`/fonts/my-contributions/${id}`, { method: "DELETE" });
+      setMessage(t("fontRemoved"));
+      await reload();
+    } catch {
+      setMessage(t("uploadError"));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <section className={styles.settingsSection}>
+      <h3>{t("myUploads")}</h3>
+      <p className={styles.lead}>{t("uploadFontHelp")}</p>
+      <p className={styles.lead}>{t("licensingGuidance")}</p>
+      <input
+        ref={fileInputRef}
+        type="file"
+        accept=".woff2,.woff,.ttf,.otf"
+        multiple
+        hidden
+        onChange={(e) => {
+          if (e.target.files?.length) void onUpload(e.target.files);
+          e.target.value = "";
+        }}
+      />
+      <Button
+        type="button"
+        disabled={busy}
+        onClick={() => fileInputRef.current?.click()}
+      >
+        {t("uploadFont")}
+      </Button>
+      {contributions.length === 0 ? (
+        <p className={styles.lead}>{t("noUploads")}</p>
+      ) : (
+        <ul>
+          {contributions.map((item) => (
+            <li key={item.id}>
+              <span>{new Date(item.createdAt).toLocaleString()}</span>{" "}
+              <Button
+                type="button"
+                disabled={busy}
+                onClick={() => void onRemove(item.id)}
+              >
+                {t("removeFont")}
+              </Button>
+            </li>
+          ))}
+        </ul>
+      )}
+      {message && (
+        <p className={styles.settingsMessage} role="status">
+          {message}
+        </p>
+      )}
+    </section>
   );
 }
 

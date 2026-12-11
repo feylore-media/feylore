@@ -2,7 +2,9 @@ import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import type { ReaderSettings } from "@shared/settings";
 import { api } from "../api";
-import { Button, TextField } from "../../components/primitives";
+import { Button } from "../../components/primitives";
+import { FontPicker } from "../../fonts/FontPicker";
+import type { FontSelection } from "../../fonts/types";
 import styles from "./pages.module.css";
 import {
   loadTypographyPreferences,
@@ -45,14 +47,52 @@ export function SettingsReaderPage() {
       <h2>{t("reader")}</h2>
       <p>{t("readerTypographyDeviceLocal")}</p>
       <form className={styles.form}>
-        <TextField
-          label={t("fontFamily")}
-          id="readerFont"
-          value={typography.fontFamily ?? DEFAULT_TYPOGRAPHY.fontFamily}
-          onChange={(e) =>
-            setTypography((p) => ({ ...p, fontFamily: e.target.value }))
-          }
-        />
+        <div className={styles.settingsField}>
+          <label htmlFor="readerFontMode">{t("fontFamily")}</label>
+          <select
+            id="readerFontMode"
+            value={typography.fontMode ?? "default"}
+            onChange={(e) => {
+              const mode = e.target.value as TypographyPreferences["fontMode"];
+              if (mode === "publisher") {
+                setTypography((p) => ({
+                  ...p,
+                  fontMode: "publisher",
+                  fontFamily: undefined,
+                  fontFamilyId: null,
+                }));
+              } else if (mode === "default") {
+                setTypography((p) => ({
+                  ...p,
+                  fontMode: "default",
+                  fontFamily: DEFAULT_TYPOGRAPHY.fontFamily,
+                  fontFamilyId: null,
+                }));
+              } else {
+                setTypography((p) => ({ ...p, fontMode: "family" }));
+              }
+            }}
+          >
+            <option value="default">{t("readerDefault", { defaultValue: "Application default" })}</option>
+            <option value="publisher">{t("publisherDefault", { defaultValue: "Publisher default" })}</option>
+            <option value="family">{t("chooseFont", { defaultValue: "Choose font…" })}</option>
+          </select>
+          {typography.fontMode === "family" && (
+            <FontPicker
+              id="readerFont"
+              value={typography.fontFamilyId ?? null}
+              onChange={(sel: FontSelection) => {
+                setTypography((p) => ({
+                  ...p,
+                  fontFamilyId: sel.familyId,
+                  fontFamily: sel.cssFamily
+                    ? `"${sel.cssFamily}", Georgia, serif`
+                    : DEFAULT_TYPOGRAPHY.fontFamily,
+                }));
+              }}
+            />
+          )}
+        </div>
         <label htmlFor="readerFontSize">
           {t("fontSize")}: {typography.fontSize ?? DEFAULT_TYPOGRAPHY.fontSize}%
         </label>

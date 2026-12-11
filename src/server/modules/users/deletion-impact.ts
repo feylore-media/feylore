@@ -27,6 +27,8 @@ const personalTables = new Set([
   "notifications",
   "user_notification_settings",
   "club_members",
+  "user_reader_preferences",
+  "user_work_reader_preferences",
 ]);
 export async function accountDeletionImpact(db: Database, id: string) {
   const constraints = await db.execute(

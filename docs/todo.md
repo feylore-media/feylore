@@ -129,26 +129,112 @@ Implementation milestones and the approved design reconciliation are recorded in
 - [ ] Remove or migrate superseded CSS and components as each area moves to UI 1.0.
 - [ ] Consider a lightweight development-only component preview surface; avoid a new framework without demonstrated need.
 
-### 2.4 Themes and fonts 1.0
+### 2.4 Themes 1.0
 
-- [ ] Reconcile the existing `tests/theme-persistence.test.ts` exact response expectations with the authoritative appearance contract, which now includes `animationPreference`. The frozen consolidated baseline fails at line 69 because expected `{ theme, themeId }` omits that field. This is unrelated appearance test-contract debt; no theme behavior or assertion was changed in the ingestion closure.
+Native capabilities first; design extension contracts that can later support plugins. This expands the original V1 theme boundary and requires corresponding scope documentation. **Independent of Fonts 1.0.**
 
-Native capabilities first; design extension contracts that can later support plugins. This expands the original V1 theme boundary and requires corresponding scope documentation.
-
+- [x] Reconcile `tests/theme-persistence.test.ts` with the authoritative appearance contract, including `animationPreference` (and later `applicationFontFamilyId`).
 - [ ] Define a declarative theme contract and registry using existing semantic tokens.
 - [ ] Register the default Feylore theme with light and dark expressions.
 - [ ] Plan approximately ten built-in themes separately from UI 1.0 and define safe future plugin-theme distribution and compatibility.
 - [ ] Support instance default theme and personal selection.
 - [ ] Support administrator-managed theme installation, validation, preview and removal.
 - [ ] Provide reset and safe fallback behavior for missing or invalid themes.
-- [ ] Establish a shared instance font registry.
-- [ ] Allow administrator font uploads and optional user upload permission.
-- [ ] Make uploaded fonts available across the instance; personal selection remains independent.
-- [ ] Support application typography and independent reader font preferences.
-- [ ] Validate font formats, size and content; serve safely and handle missing fonts.
-- [ ] Decide supported formats, quotas, removal behavior and licensing guidance.
 
 First pass: declarative theme values, not arbitrary CSS/JavaScript execution, a marketplace or a full visual theme editor.
+
+### 2.4b Fonts 1.0
+
+Shared, self-hosted instance font registry. Independent of Themes 1.0 and the plugin engine. Owning doc: [FONTS.md](./FONTS.md).
+
+#### Wave A — Registry and storage
+
+- [x] Review existing appearance preferences, asset storage, typography tokens and Readium font integration.
+- [x] Reconcile `tests/theme-persistence.test.ts` with the authoritative appearance response contract, including `animationPreference`.
+- [x] Establish a shared instance font registry with stable family and face identities.
+- [x] Support built-in, administrator-uploaded and user-uploaded fonts.
+- [x] Support static and variable fonts, including weight, style and variation metadata.
+- [x] Support WOFF2, WOFF, TTF and OTF uploads.
+- [x] Support multi-file uploads and automatic grouping of compatible font faces (within a batch only; no merge into built-ins or by name alone).
+- [x] Reuse existing managed asset storage and content-hash deduplication (with contribution provenance).
+- [x] Validate and sanitize font content with bounded resource consumption (structural validation + fontkit metadata worker; OTS deferred).
+- [x] Serve fonts through controlled, cacheable asset endpoints (public built-ins; authenticated uploaded faces).
+- [x] Preserve upload provenance independently of account lifetime (contributor FK set null; no name snapshot).
+- [x] Bundle a small, licensed, self-hosted collection (7 OFL families; Cartisse and NV Legible Next skipped — see [assets/fonts/LICENSING.md](../assets/fonts/LICENSING.md)).
+- [x] Preserve system font and glyph fallbacks; remove runtime Google Fonts requests.
+
+#### Wave B — Administration and permissions
+
+- [x] Provide an administrator-managed instance font collection.
+- [x] Allow administrators to upload, preview, rename display labels, disable and remove fonts.
+- [x] Provide an administrator-controlled user font upload permission, disabled by default.
+- [x] Make validated uploaded fonts available to all instance users.
+- [x] Keep upload permission independent from font selection permission.
+- [x] Enforce configurable file size, upload count, per-user and instance storage limits (bundled fonts excluded from quotas).
+- [x] Display font storage consumption and upload provenance to administrators.
+- [x] Display affected preference counts before disabling or removing fonts.
+- [x] Provide safe removal and fallback behavior.
+- [x] Preserve shared fonts when an uploader's account is deleted.
+- [x] Protect built-in fonts from normal administrative removal.
+- [x] Provide licensing and shared-availability guidance during upload.
+
+#### Wave C — Personal appearance and application typography
+
+- [x] Add a personal Fonts section to appearance settings.
+- [x] Allow permitted users to upload fonts directly from personal settings.
+- [x] Prioritize personal uploads in font selectors.
+- [x] Group fonts into personal uploads, built-in fonts and other instance fonts.
+- [x] Provide searchable font selection and lazy-loaded typography previews.
+- [x] Support an administrator-defined instance application font default.
+- [x] Support independent personal application font preferences.
+- [x] Integrate application fonts with existing semantic typography tokens (`--font-ui` / `--font-display` only).
+- [x] Preserve appropriate monospace, icon and specialized control typography.
+- [x] Support reset to inherited defaults.
+- [x] Load only active font families and required faces.
+- [x] Preserve responsive layouts, accessibility and existing appearance preferences.
+
+#### Wave D — Readium and Books integration
+
+- [x] Expose the shared font registry to the existing Readium integration.
+- [x] Support personal reader font preferences independently of application typography.
+- [x] Preserve publisher typography as an explicit reader option.
+- [x] Support optional per-book font overrides (extensible preferences JSON).
+- [x] Support regular, bold, italic and variable font faces.
+- [x] Persist reader font preferences across sessions and devices (server-synced with safe local migration).
+- [x] Preserve reading locators during typography changes and repagination (relayout guard).
+- [x] Preserve bookmark, annotation, highlight and media overlay behavior (overlays not stopped on typography change).
+- [x] Provide safe fallback for unavailable fonts and missing glyphs.
+- [x] Preserve reader isolation and content security policies (same-origin font URLs).
+- [x] Keep publication-embedded fonts separate from the shared instance registry.
+
+#### Wave E — Acceptance and documentation
+
+- [x] Test administrator and ordinary user upload permissions (integration tests).
+- [x] Test malformed, oversized, unsupported and duplicate uploads (unit + registry tests).
+- [x] Test static, variable and multi-face font families (validation + builtins).
+- [x] Test concurrent uploads and quota enforcement (registry service + advisory locks).
+- [x] Test shared availability and independent personal selection.
+- [x] Test font removal, disabling, account deletion and fallback behavior.
+- [ ] Test application typography across desktop, mobile, light and dark appearances (browser).
+- [ ] Test Readium pagination, chapter navigation, locators and media overlays (browser).
+- [ ] Verify that inactive fonts are not downloaded unnecessarily (browser).
+- [ ] Verify that font previews do not eagerly load the entire collection (browser).
+- [ ] Verify managed asset backup and restoration.
+- [x] Update V1 scope, architecture documentation and administrator guidance.
+- [x] Complete type, lint, formatting, migration, integration and unit validation (browser checks outstanding).
+
+#### Explicitly deferred
+
+- Plugin-provided fonts and plugin distribution contracts.
+- Remote font repositories and external font URL imports.
+- Font federation and community distribution.
+- Automatic extraction of publication-embedded fonts into the shared registry.
+- Font conversion, subsetting and advanced optimization.
+- Custom font stacks and arbitrary typography CSS.
+- Independent heading and per-module application fonts.
+- PDF and CBZ typography customization.
+- Server-side OTS WASM sanitization.
+- Cartisse and NV Legible Next bundling pending verified redistribution/WOFF2 artifacts.
 
 ### 2.5 Statistics widgets 1.0
 

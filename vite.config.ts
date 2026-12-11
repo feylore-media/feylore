@@ -46,7 +46,41 @@ export default defineConfig({
         globPatterns: ["**/*.{js,css,html,ico,svg,woff2}"],
         runtimeCaching: [
           {
-            urlPattern: /^\/api\/v1\/(?!files\/).*/i,
+            urlPattern: /^\/fonts\/.+\.woff2$/i,
+            handler: "CacheFirst",
+            options: {
+              cacheName: "feylore-builtin-fonts",
+              expiration: {
+                maxEntries: 100,
+                maxAgeSeconds: 365 * 24 * 60 * 60,
+              },
+            },
+          },
+          {
+            urlPattern: /^\/api\/v1\/fonts\/builtin\/.*/i,
+            handler: "CacheFirst",
+            options: {
+              cacheName: "feylore-builtin-fonts-api",
+              expiration: {
+                maxEntries: 100,
+                maxAgeSeconds: 365 * 24 * 60 * 60,
+              },
+            },
+          },
+          {
+            urlPattern: /^\/api\/v1\/fonts\/faces\/.*/i,
+            handler: "NetworkFirst",
+            options: {
+              cacheName: "feylore-uploaded-fonts",
+              networkTimeoutSeconds: 10,
+              expiration: {
+                maxEntries: 200,
+                maxAgeSeconds: 30 * 24 * 60 * 60,
+              },
+            },
+          },
+          {
+            urlPattern: /^\/api\/v1\/(?!files\/|fonts\/).*/i,
             handler: "NetworkFirst",
             options: {
               cacheName: "feylore-api-cache",

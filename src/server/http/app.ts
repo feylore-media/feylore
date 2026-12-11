@@ -76,6 +76,11 @@ export async function buildApp() {
   app.setErrorHandler(errorHandler);
   await registerRoutes(app, ctx);
 
+  // Register built-in fonts (safe to fail when assets are absent).
+  await ctx.fonts.ensureBuiltins().catch((err) => {
+    app.log.warn({ err }, "Failed to register built-in fonts");
+  });
+
   app.get("/health/live", async () => ({ status: "ok" }));
   app.get("/health/ready", async (_request, reply) => {
     try {

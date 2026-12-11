@@ -150,6 +150,109 @@ export class StorageMaintenance {
       }
     }
   }
+  async fonts(signal: AbortSignal) {
+    const db = this.ctx.db.$client;
+    let cp = await this.report.checkpoint(),
+      cursor = String(cp.fonts ?? "");
+    const quoted = (value: string) => '"' + value.replaceAll('"', '""') + '"';
+    for (;;) {
+      const rows = await db.query(
+        "SELECT * FROM files WHERE id::text>$1 AND relative_path LIKE 'fonts/%' AND updated_at<now()-interval '1 day' ORDER BY id::text LIMIT 128",
+        [cursor],
+      );
+      if (!rows.rowCount) break;
+      for (const file of rows.rows) {
+        signal.throwIfAborted();
+        let updated = 0,
+          skipped = 0;
+        if (file.source_evidence?.generated !== true) {
+          await this.report.finding(
+            file.id,
+            "derivative_ownership_review",
+            "file",
+            file.id,
+          );
+          skipped++;
+        } else {
+          const client = await db.connect();
+          try {
+            await client.query("BEGIN");
+            await client.query("SELECT id FROM files WHERE id=$1 FOR UPDATE", [
+              file.id,
+            ]);
+            // Check if any font_files row references this file.
+            const fontRef = await client.query(
+              "SELECT 1 FROM font_files WHERE file_id=$1 LIMIT 1",
+              [file.id],
+            );
+            if (fontRef.rowCount) skipped++;
+            else {
+              // Check active jobs referencing this file.
+              if (
+                (
+                  await client.query(
+                    "SELECT 1 FROM job_runs WHERE status IN ('queued','running') AND (id::text=$1 OR payload->>'fileId'=$2) LIMIT 1",
+                    [file.source_evidence.producerRunId ?? null, file.id],
+                  )
+                ).rowCount
+              )
+                skipped++;
+              else {
+                const loc = (
+                  await client.query(
+                    "SELECT * FROM storage_locations WHERE id=$1",
+                    [file.storage_location_id],
+                  )
+                ).rows[0];
+                if (
+                  !loc ||
+                  loc.kind !== "managed" ||
+                  !loc.operations.write ||
+                  !loc.operations.delete
+                )
+                  skipped++;
+                else {
+                  const adapter = new StorageAdapter({
+                    id: loc.id,
+                    name: loc.name,
+                    rootPath: loc.root_path,
+                    kind: loc.kind,
+                    operations: loc.operations,
+                  });
+                  const full = await adapter.resolve(file.relative_path);
+                  signal.throwIfAborted();
+                  try {
+                    await fs.unlink(full);
+                  } catch (e) {
+                    if ((e as NodeJS.ErrnoException).code !== "ENOENT") throw e;
+                  }
+                  await client.query("DELETE FROM files WHERE id=$1", [
+                    file.id,
+                  ]);
+                  updated++;
+                }
+              }
+            }
+            await client.query("COMMIT");
+          } catch {
+            await client.query("ROLLBACK");
+            signal.throwIfAborted();
+            await this.report.finding(
+              file.id,
+              "derivative_cleanup_review",
+              "file",
+              file.id,
+            );
+          } finally {
+            client.release();
+          }
+        }
+        cursor = file.id;
+        cp = { fonts: cursor };
+        await this.report.save(cp, { examined: 1, updated, skipped });
+      }
+    }
+  }
   async reconcile(
     scope: MaintenanceScope,
     signal: AbortSignal,

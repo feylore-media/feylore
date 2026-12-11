@@ -74,8 +74,11 @@ EPUB implementations preserve CFI and integrate with Readium's locator model at 
 | Scope | Fields | Persistence | Cross-client? |
 |-------|--------|-------------|---------------|
 | **Account** | `progressSyncEnabled` | `user_preferences.progress_sync_enabled` via API | Yes |
-| **Device/client-local** | font, size, line height, theme, margins | `localStorage` (`feylore.reader.preferences`) | **No** — typography does not sync across devices |
+| **Account** | Reader typography (`fontMode`, `fontFamilyId`, size, line height, theme, margins) | `user_reader_preferences` via `GET/PUT /settings/reader/typography`; `localStorage` offline cache with safe migration | **Yes** |
+| **Account / work** | Per-book reader preference overrides | `user_work_reader_preferences` via `/books/:slug/reader-preferences` (extensible JSON) | **Yes** |
 | **Publication/session** | `currentLocator`, overlay playback, reading activity heartbeats | Session memory; locator and activity persisted when sync enabled | N/A |
+
+Typography changes use a relayout guard so temporary locator drift does not write progress, emit reading activity, loop restores, or stop media overlays. Registry fonts load through same-origin `/api/v1/fonts/...` URLs. Publication-embedded fonts remain separate from the instance registry. See [FONTS.md](./FONTS.md).
 
 When progress sync is enabled, the web reader reports progress (debounced PUT) and visibility-aware activity heartbeats (30s) to the reading progress APIs. Sessions are grouped server-side; qualification requires five minutes of active reading.
 

@@ -42,6 +42,7 @@ Platform
 ├── Authentication, Users, Roles & Permissions
 ├── Configuration, Libraries (admin containers)
 ├── Storage, Files
+├── Fonts (instance registry, uploads, serving; independent of themes/plugins)
 ├── Metadata contracts + registry + provenance
 ├── Jobs, Search, Downloads, Activity, Audit
 ├── Integrations (outbound HTTP, adapter slots)

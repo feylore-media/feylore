@@ -15,6 +15,7 @@ export type AdminNavIconName =
   | "roles"
   | "integrations"
   | "appearance"
+  | "fonts"
   | "configuration"
   | "ratings"
   | "audit";
@@ -67,6 +68,7 @@ export const ADMIN_NAV_GROUPS: AdminNavGroup[] = [
         setting,
       ),
       item("appearance", "/admin/system/appearance", "appearance", setting),
+      item("fonts", "/admin/system/fonts", "fonts", PERMISSIONS.FONTS_MANAGE),
       item("status", "/admin/status", "status", null),
     ],
   },

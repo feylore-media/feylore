@@ -70,6 +70,7 @@ describe("theme preference persistence", () => {
       theme: "light",
       themeId: "feylore:default",
       animationPreference: "follow-instance",
+      applicationFontFamilyId: null,
     });
     const login = await built.app.inject({
       method: "POST",
@@ -87,6 +88,7 @@ describe("theme preference persistence", () => {
       theme: "light",
       themeId: "feylore:default",
       animationPreference: "follow-instance",
+      applicationFontFamilyId: null,
     });
     const follow = await built.app.inject({
       method: "PATCH",
@@ -98,6 +100,7 @@ describe("theme preference persistence", () => {
       theme: "light",
       themeId: null,
       animationPreference: "follow-instance",
+      applicationFontFamilyId: null,
     });
     const invalid = await built.app.inject({
       method: "PATCH",

@@ -5772,3 +5772,237 @@ export const operationalLogs = pgTable(
     ),
   ],
 );
+
+// ---------------------------------------------------------------------------
+// Fonts
+// ---------------------------------------------------------------------------
+
+export const fontFamilySourceEnum = pgEnum("font_family_source", [
+  "built_in",
+  "uploaded",
+]);
+
+export const fontFamilyStatusEnum = pgEnum("font_family_status", [
+  "active",
+  "disabled",
+]);
+
+/**
+ * A named font family (e.g. "Source Sans 3").  Built-in families ship with
+ * the application; uploaded families are contributed by users.
+ */
+export const fontFamilies = pgTable(
+  "font_families",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    /** URL-safe slug, unique across all families. */
+    slug: text("slug").notNull().unique(),
+    /** Internal identifier used in code (never changes after creation). */
+    internalName: text("internal_name").notNull(),
+    /** Human-readable label shown in the UI. */
+    displayLabel: text("display_label").notNull(),
+    /** Broad typographic category. */
+    category: text("category").notNull(),
+    source: fontFamilySourceEnum("source").notNull(),
+    status: fontFamilyStatusEnum("status").notNull().default("active"),
+    /** CSS font-family value used in @font-face declarations. */
+    cssFamily: text("css_family").notNull().unique(),
+    createdAt: timestamp("created_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+    updatedAt: timestamp("updated_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+  },
+  (t) => [
+    index("font_families_source_status").on(t.source, t.status),
+    check(
+      "font_families_category_check",
+      sql`${t.category} IN ('serif','sans-serif','monospace','display','handwriting','other')`,
+    ),
+  ],
+);
+
+export type FontFamily = typeof fontFamilies.$inferSelect;
+export type NewFontFamily = typeof fontFamilies.$inferInsert;
+
+/**
+ * A single font binary.  Deduplicated by checksum.  Built-in font files use
+ * `builtinAssetKey` instead of `fileId`; exactly one of these must be set.
+ */
+export const fontFiles = pgTable(
+  "font_files",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    /** SHA-256 hex checksum of the original file bytes. */
+    checksum: text("checksum").notNull().unique(),
+    /**
+     * Reference to the application file record for uploaded fonts.
+     * Null for built-in fonts (use builtinAssetKey instead).
+     * onDelete: restrict — do not allow deleting a file that backs a font.
+     */
+    fileId: uuid("file_id").references(() => files.id, {
+      onDelete: "restrict",
+    }),
+    /**
+     * Asset key (relative path under assets/fonts/) for built-in fonts.
+     * Null for uploaded fonts.
+     */
+    builtinAssetKey: text("builtin_asset_key").unique(),
+    format: text("format").notNull(),
+    byteSize: bigint("byte_size", { mode: "number" }).notNull(),
+    /** JSONB blob from fontkit metadata extraction. Null until extraction completes. */
+    metadata: jsonb("metadata").$type<Record<string, unknown>>(),
+    createdAt: timestamp("created_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+  },
+  (t) => [
+    check(
+      "font_files_format_check",
+      sql`${t.format} IN ('woff2','woff','ttf','otf')`,
+    ),
+    check(
+      "font_files_source_check",
+      sql`(${t.fileId} IS NOT NULL AND ${t.builtinAssetKey} IS NULL) OR (${t.fileId} IS NULL AND ${t.builtinAssetKey} IS NOT NULL)`,
+    ),
+  ],
+);
+
+export type FontFile = typeof fontFiles.$inferSelect;
+export type NewFontFile = typeof fontFiles.$inferInsert;
+
+/**
+ * One face within a font family (e.g. weight 400 normal of Source Sans 3).
+ * Variable fonts may have weightMin !== weightMax.
+ */
+export const fontFaces = pgTable(
+  "font_faces",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    familyId: uuid("family_id")
+      .notNull()
+      .references(() => fontFamilies.id, { onDelete: "cascade" }),
+    fontFileId: uuid("font_file_id")
+      .notNull()
+      .references(() => fontFiles.id, { onDelete: "restrict" }),
+    weightMin: integer("weight_min").notNull(),
+    weightMax: integer("weight_max").notNull(),
+    style: text("style").notNull().default("normal"),
+    /** stretch percentage; 100 = normal. */
+    stretch: integer("stretch").notNull().default(100),
+    isVariable: boolean("is_variable").notNull().default(false),
+    /** Variable font axis descriptors as JSONB. */
+    axes: jsonb("axes").$type<Record<string, unknown>>(),
+    postscriptName: text("postscript_name"),
+    createdAt: timestamp("created_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+  },
+  (t) => [
+    unique("font_faces_family_weight_style_key").on(
+      t.familyId,
+      t.weightMin,
+      t.weightMax,
+      t.style,
+    ),
+    index("font_faces_family_idx").on(t.familyId),
+    check(
+      "font_faces_style_check",
+      sql`${t.style} IN ('normal','italic','oblique')`,
+    ),
+    check(
+      "font_faces_weight_check",
+      sql`${t.weightMin} >= 1 AND ${t.weightMax} <= 1000 AND ${t.weightMin} <= ${t.weightMax}`,
+    ),
+  ],
+);
+
+export type FontFace = typeof fontFaces.$inferSelect;
+export type NewFontFace = typeof fontFaces.$inferInsert;
+
+/**
+ * Records who contributed a font face (administrator import or user upload).
+ * contributorUserId is nullable so rows survive user deletion.
+ */
+export const fontContributions = pgTable(
+  "font_contributions",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    faceId: uuid("face_id")
+      .notNull()
+      .references(() => fontFaces.id, { onDelete: "cascade" }),
+    contributorUserId: uuid("contributor_user_id").references(() => users.id, {
+      onDelete: "set null",
+    }),
+    kind: text("kind").notNull(),
+    batchId: uuid("batch_id").notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+  },
+  (t) => [
+    index("font_contributions_face_idx").on(t.faceId),
+    index("font_contributions_batch_idx").on(t.batchId),
+    check(
+      "font_contributions_kind_check",
+      sql`${t.kind} IN ('administrator','user')`,
+    ),
+  ],
+);
+
+export type FontContribution = typeof fontContributions.$inferSelect;
+export type NewFontContribution = typeof fontContributions.$inferInsert;
+
+/**
+ * Per-user global reader typography preferences.
+ * The `typography` JSONB blob is versioned (v field); see shared/fonts.ts.
+ */
+export const userReaderPreferences = pgTable("user_reader_preferences", {
+  userId: uuid("user_id")
+    .primaryKey()
+    .references(() => users.id, { onDelete: "cascade" }),
+  typography: jsonb("typography").$type<Record<string, unknown>>(),
+  revision: integer("revision").notNull().default(1),
+  updatedAt: timestamp("updated_at", { withTimezone: true })
+    .notNull()
+    .defaultNow(),
+});
+
+export type UserReaderPreferences = typeof userReaderPreferences.$inferSelect;
+export type NewUserReaderPreferences =
+  typeof userReaderPreferences.$inferInsert;
+
+/**
+ * Per-user, per-work reader preference overrides.
+ * workType + workId identify the domain entity (e.g. "book" + book.id).
+ * The preferences JSONB blob is versioned; see shared/fonts.ts.
+ */
+export const userWorkReaderPreferences = pgTable(
+  "user_work_reader_preferences",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    userId: uuid("user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    workType: text("work_type").notNull(),
+    workId: text("work_id").notNull(),
+    preferences: jsonb("preferences")
+      .notNull()
+      .$type<Record<string, unknown>>()
+      .default({}),
+    revision: integer("revision").notNull().default(1),
+    updatedAt: timestamp("updated_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+  },
+  (t) => [
+    unique("user_work_reader_prefs_unique").on(t.userId, t.workType, t.workId),
+    index("user_work_reader_prefs_user_idx").on(t.userId),
+  ],
+);
+
+export type UserWorkReaderPreferences =
+  typeof userWorkReaderPreferences.$inferSelect;
+export type NewUserWorkReaderPreferences =
+  typeof userWorkReaderPreferences.$inferInsert;

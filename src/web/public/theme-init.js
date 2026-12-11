@@ -6,26 +6,32 @@
       !window.matchMedia("(prefers-color-scheme: dark)").matches);
   if (light) document.documentElement.dataset.theme = "light";
 
+  /* Apply cached font descriptor for instant font rendering on page load.
+     Skip on login/setup/reset-password paths to avoid flash on public pages. */
+  var path = window.location.pathname;
   if (
-    !/^\/(?:login|setup|auth\/reset-password)\/?$/.test(
-      window.location.pathname,
-    )
+    path === "/login" ||
+    path === "/setup" ||
+    path.indexOf("/auth/reset-password") === 0
   ) {
-    var preconnect = document.createElement("link");
-    preconnect.rel = "preconnect";
-    preconnect.href = "https://fonts.googleapis.com";
-    document.head.appendChild(preconnect);
+    return;
+  }
 
-    var fontOrigin = document.createElement("link");
-    fontOrigin.rel = "preconnect";
-    fontOrigin.href = "https://fonts.gstatic.com";
-    fontOrigin.crossOrigin = "anonymous";
-    document.head.appendChild(fontOrigin);
-
-    var stylesheet = document.createElement("link");
-    stylesheet.rel = "stylesheet";
-    stylesheet.href =
-      "https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=Libre+Baskerville:ital,wght@0,400;0,700;1,400&family=Literata:opsz,wght@7..72,400;7..72,600&family=Source+Sans+3:wght@400;500;600&display=swap";
-    document.head.appendChild(stylesheet);
+  try {
+    var raw = localStorage.getItem("feylore-app-font");
+    if (!raw) return;
+    var desc = JSON.parse(raw);
+    if (!desc || !desc.cssFamily || !desc.userId) return;
+    var fallback =
+      desc.category === "serif"
+        ? "Georgia, serif"
+        : desc.category === "monospace"
+          ? "ui-monospace, monospace"
+          : "system-ui, sans-serif";
+    var stack = '"' + desc.cssFamily + '", ' + fallback;
+    document.documentElement.style.setProperty("--font-ui", stack);
+    document.documentElement.style.setProperty("--font-display", stack);
+  } catch (_) {
+    /* ignore parse errors */
   }
 })();

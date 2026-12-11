@@ -4,6 +4,8 @@ import type { ReadingLocator } from "@shared/books";
 import type { TocEntry } from "../adapter/types";
 import type { BookmarkItem, AnnotationItem } from "../session/types";
 import { Button } from "../../components/primitives";
+import { FontPicker } from "../../fonts/FontPicker";
+import type { FontSelection } from "../../fonts/types";
 import { Icon } from "../../components/icons/Icon";
 import { UiBackIcon } from "../../components/icons/ui-icons";
 import { CloseIconButton } from "../../components/icons/UiIconButtons";
@@ -32,6 +34,8 @@ interface ReaderChromeProps {
     lineHeight?: number;
     theme?: string;
     margins?: number;
+    fontMode?: string;
+    fontFamilyId?: string | null;
   };
   selectionVisible: boolean;
   selectionClubActions?: ReactNode;
@@ -349,14 +353,48 @@ export function ReaderChrome(props: ReaderChromeProps) {
               ))}
             {props.activePanel === "typography" && (
               <div className={styles.typographyPanel}>
-                <label htmlFor="readerFontFamily">{t("fontFamily")}</label>
-                <input
-                  id="readerFontFamily"
-                  value={props.typography.fontFamily ?? "Georgia, serif"}
-                  onChange={(e) =>
-                    props.onTypographyChange({ fontFamily: e.target.value })
-                  }
-                />
+                <label htmlFor="readerFontMode">{t("fontFamily")}</label>
+                <select
+                  id="readerFontMode"
+                  value={props.typography.fontMode ?? "default"}
+                  onChange={(e) => {
+                    const mode = e.target.value;
+                    if (mode === "publisher") {
+                      props.onTypographyChange({
+                        fontMode: "publisher",
+                        fontFamily: undefined,
+                        fontFamilyId: null,
+                      });
+                    } else if (mode === "default") {
+                      props.onTypographyChange({
+                        fontMode: "default",
+                        fontFamily: "Georgia, serif",
+                        fontFamilyId: null,
+                      });
+                    } else {
+                      props.onTypographyChange({ fontMode: "family" });
+                    }
+                  }}
+                >
+                  <option value="default">{t("readerSettings")}</option>
+                  <option value="publisher">{t("toc")}</option>
+                  <option value="family">{t("fontFamily")}</option>
+                </select>
+                {props.typography.fontMode === "family" && (
+                  <FontPicker
+                    id="readerFontFamily"
+                    value={props.typography.fontFamilyId ?? null}
+                    showPublisherOption={false}
+                    onChange={(sel: FontSelection) => {
+                      props.onTypographyChange({
+                        fontFamilyId: sel.familyId,
+                        fontFamily: sel.cssFamily
+                          ? `"${sel.cssFamily}", Georgia, serif`
+                          : "Georgia, serif",
+                      });
+                    }}
+                  />
+                )}
                 <label htmlFor="readerFontSize">
                   {t("fontSize")}: {props.typography.fontSize ?? 100}%
                 </label>

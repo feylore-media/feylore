@@ -31,6 +31,7 @@ import enGoals from "../locales/en/goals.json";
 import enAchievements from "../locales/en/achievements.json";
 import enChallenges from "../locales/en/challenges.json";
 import enStats from "../locales/en/stats.json";
+import enFonts from "../locales/en/fonts.json";
 
 void i18n
   .use(LanguageDetector)
@@ -68,6 +69,7 @@ void i18n
       "achievements",
       "challenges",
       "stats",
+      "fonts",
     ],
     defaultNS: "common",
     resources: {
@@ -102,6 +104,7 @@ void i18n
         achievements: enAchievements,
         challenges: enChallenges,
         stats: enStats,
+        fonts: enFonts,
       },
       "en-GB": {
         common: en,
@@ -134,6 +137,7 @@ void i18n
         achievements: enAchievements,
         challenges: enChallenges,
         stats: enStats,
+        fonts: enFonts,
       },
       fr: {},
       de: {},

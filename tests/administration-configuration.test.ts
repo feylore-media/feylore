@@ -37,7 +37,7 @@ describe("administration configuration contracts", () => {
       "access",
       "system",
     ]);
-    expect(ADMIN_NAV_GROUPS.flatMap((group) => group.items)).toHaveLength(35);
+    expect(ADMIN_NAV_GROUPS.flatMap((group) => group.items)).toHaveLength(36);
   });
 
   it("selects a matching profile by priority and stable ID, then respects mount eligibility", () => {

@@ -58,6 +58,8 @@ export const PERMISSIONS = {
   MEDIA_REFERENCE_CREATE: "media.reference.create",
   MEDIA_PHYSICAL_MANAGE: "media.physical.manage",
   MEDIA_IMPORT_COLLECTION: "media.import.collection",
+  FONTS_MANAGE: "fonts.manage",
+  FONTS_UPLOAD: "fonts.upload",
 } as const;
 
 export type Permission = (typeof PERMISSIONS)[keyof typeof PERMISSIONS];
@@ -138,6 +140,7 @@ export const ROLE_PERMISSIONS: Record<RoleName, Permission[]> = {
     PERMISSIONS.MEDIA_REFERENCE_CREATE,
     PERMISSIONS.MEDIA_PHYSICAL_MANAGE,
     PERMISSIONS.MEDIA_IMPORT_COLLECTION,
+    PERMISSIONS.FONTS_UPLOAD,
   ],
   [ROLE_NAMES.MEMBER]: [
     PERMISSIONS.FILES_READ,
@@ -167,6 +170,7 @@ export const ROLE_PERMISSIONS: Record<RoleName, Permission[]> = {
     PERMISSIONS.INGEST_READ,
     PERMISSIONS.INGEST_WRITE,
     PERMISSIONS.MEDIA_PHYSICAL_MANAGE,
+    PERMISSIONS.FONTS_UPLOAD,
   ],
   [ROLE_NAMES.KID]: [
     PERMISSIONS.FILES_READ,

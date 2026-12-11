@@ -19,6 +19,7 @@ import {
 import { ValidationError, ConflictError } from "../../../shared/errors.js";
 import type { FileService } from "../files/service.js";
 import { generateId } from "../../security/crypto.js";
+import { readFontPolicy } from "../fonts/policy.js";
 
 const APPLICATION_KEY = "application";
 
@@ -109,11 +110,14 @@ export class ApplicationConfigService {
 
   async getPublicConfig(): Promise<PublicInstance> {
     const config = await this.getConfig();
+    const fontPolicy = await readFontPolicy(this.db);
     return {
       displayName: config.general.displayName,
       defaultLocale: config.general.defaultLocale,
       defaultTheme: config.general.defaultTheme,
       defaultThemeId: config.general.defaultThemeId,
+      defaultApplicationFontFamilyId:
+        fontPolicy.defaultApplicationFontFamilyId,
       animationsEnabled: config.appearance.animationsEnabled,
       logoUrl: config.appearance.logoFileId ? "/api/v1/instance/logo" : null,
       faviconUrl: config.appearance.faviconFileId

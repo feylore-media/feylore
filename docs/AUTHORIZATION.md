@@ -66,6 +66,15 @@ Permissions are string keys. Roles grant permissions; features check permissions
 | `files.read`   | View file metadata  |
 | `files.stream` | Stream file content |
 
+### Fonts
+
+| Permission       | Description                                                                 |
+| ---------------- | --------------------------------------------------------------------------- |
+| `fonts.manage`   | Administer instance fonts, policy, disable/remove (admin)                   |
+| `fonts.upload`   | Upload fonts when instance policy `userUploadsEnabled` is true (member/curator) |
+
+Selecting fonts for personal application or reader preferences requires authentication only. Upload permission is independent of selection.
+
 ### Jobs
 
 | Permission     | Description  |

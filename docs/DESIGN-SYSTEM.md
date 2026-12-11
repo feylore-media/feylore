@@ -1032,15 +1032,15 @@ Typography should establish hierarchy before borders, cards or color. Use a rest
 
 Distinguish application typography from publication typography. Reader preferences must not unexpectedly change the application shell. Preserve publisher styling where appropriate and respect reader overrides.
 
-### Font management direction
+### Font management (Fonts 1.0)
+
+Fonts are a native instance resource, independent of Themes 1.0 and the plugin engine. See [FONTS.md](./FONTS.md).
 
 Support instance-managed font uploads and allow user uploads when enabled by the instance. Uploaded fonts may be available to other users of the instance; do not impose private-only font libraries by default.
 
-Font selection remains a personal preference unless an instance default applies. Provide fallbacks when a font is unavailable or removed. Keep application and reader font choices independently configurable.
+Font selection remains a personal preference unless an instance default applies. Provide fallbacks when a font is unavailable or removed. Keep application and reader font choices independently configurable. Application fonts override `--font-ui` and `--font-display` only; monospace and icons remain separate.
 
-Treat fonts as untrusted uploads. Validate supported formats and size, use managed storage and safe identifiers, and serve through the appropriate access boundary. Provide reasonable quotas and duplicate handling. Do not distribute uploaded fonts outside the instance automatically.
-
-This section describes intended capabilities, not a claim that font management already exists. Exact formats, quotas and permissions require implementation decisions.
+Treat fonts as untrusted uploads. Validate supported formats and size, use managed storage and safe identifiers, and serve through the appropriate access boundary. Provide reasonable quotas and duplicate handling. Do not distribute uploaded fonts outside the instance automatically. Built-in families are self-hosted; runtime Google Fonts requests are forbidden.
 
 # 35. UI Implementation and Review
 

@@ -102,6 +102,8 @@ export const publicInstanceSchema = z.object({
   defaultLocale: applicationLocaleSchema,
   defaultTheme: themePreferenceSchema,
   defaultThemeId: themeIdentitySchema,
+  /** Instance default application font family, or null for built-in token stack. */
+  defaultApplicationFontFamilyId: z.string().uuid().nullable().default(null),
   animationsEnabled: z.boolean().default(true),
   logoUrl: z.string().nullable(),
   faviconUrl: z.string().nullable(),
@@ -117,6 +119,7 @@ export const DEFAULT_PUBLIC_INSTANCE: PublicInstance = {
   defaultLocale: DEFAULT_APPLICATION_GENERAL.defaultLocale,
   defaultTheme: DEFAULT_APPLICATION_GENERAL.defaultTheme,
   defaultThemeId: DEFAULT_APPLICATION_GENERAL.defaultThemeId,
+  defaultApplicationFontFamilyId: null,
   animationsEnabled: DEFAULT_APPLICATION_APPEARANCE.animationsEnabled,
   logoUrl: null,
   faviconUrl: null,

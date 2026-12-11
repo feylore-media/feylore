@@ -197,12 +197,14 @@ import { registerPresenceRoutes } from "./presence-routes.js";
 import { registerNotificationsRoutes } from "./notifications-routes.js";
 import { registerAchievementsRoutes } from "./achievements-routes.js";
 import { registerChallengesRoutes } from "./challenges-routes.js";
+import { registerFontRoutes } from "./font-routes.js";
 import { ensureProgressSyncEnabled } from "../modules/reading-progress/sync-preference.js";
 
 export async function registerRoutes(app: FastifyInstance, ctx: AppContext) {
   await registerGoodreadsImportRoutes(app, ctx);
   registerPhysicalRegistrationRoutes(app, ctx);
   registerAdministrationRoutes(app, ctx);
+  registerFontRoutes(app, ctx);
   await registerMetadataDatasetRoutes(app, ctx);
   await registerMetadataEnrichmentRoutes(app, ctx);
   app.get("/api/v1/ttrpg/publications", async (request) => {

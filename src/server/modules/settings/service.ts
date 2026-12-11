@@ -79,11 +79,14 @@ export class SettingsService {
     const storedAnimationPreference = prefs?.settingsJson?.animationPreference;
     const animationPreference =
       storedAnimationPreference === "reduced" ? "reduced" : "follow-instance";
+    const storedAppFontId = prefs?.settingsJson?.applicationFontFamilyId;
+    const applicationFontFamilyId =
+      typeof storedAppFontId === "string" ? storedAppFontId : null;
     const theme = row?.theme ?? "system";
     if (theme === "light" || theme === "dark" || theme === "system") {
-      return { theme, themeId, animationPreference };
+      return { theme, themeId, animationPreference, applicationFontFamilyId };
     }
-    return { theme: "system", themeId, animationPreference };
+    return { theme: "system", themeId, animationPreference, applicationFontFamilyId };
   }
 
   async updateAppearanceSettings(
@@ -128,6 +131,22 @@ export class SettingsService {
           target: schema.userPreferences.userId,
           set: {
             settingsJson: sql`jsonb_set(coalesce(${schema.userPreferences.settingsJson}, '{}'::jsonb), '{animationPreference}', ${JSON.stringify(update.animationPreference)}::jsonb, true)`,
+          },
+        });
+    }
+    if (update.applicationFontFamilyId !== undefined) {
+      await this.db
+        .insert(schema.userPreferences)
+        .values({
+          userId,
+          settingsJson: {
+            applicationFontFamilyId: update.applicationFontFamilyId,
+          },
+        })
+        .onConflictDoUpdate({
+          target: schema.userPreferences.userId,
+          set: {
+            settingsJson: sql`jsonb_set(coalesce(${schema.userPreferences.settingsJson}, '{}'::jsonb), '{applicationFontFamilyId}', ${JSON.stringify(update.applicationFontFamilyId)}::jsonb, true)`,
           },
         });
     }

@@ -219,7 +219,18 @@ Identity shown in lists and social surfaces is conveyed as user summary objects 
 | GET/PATCH | `/integrations` | Integration config (no secrets on GET) |
 | GET/PATCH | `/settings/reader` | User reading preferences (progress sync) |
 | GET/PATCH | `/settings/playback` | User playback preferences (progress sync) |
-| GET/PATCH | `/settings/appearance` | User theme and decorative-motion preferences |
+| GET/PATCH | `/settings/appearance` | User theme, decorative-motion and application font preferences |
+| GET/PUT | `/settings/reader/typography` | Server-synced reader typography (revisioned) |
+| GET | `/fonts` | Active instance font registry (grouped personal / built-in / instance) |
+| POST | `/fonts/uploads` | Multipart font upload (admin, or user when policy allows) |
+| GET | `/fonts/builtin/:checksum` | Public immutable built-in font face |
+| GET | `/fonts/faces/:faceId` | Authenticated uploaded font face (ETag / private cache) |
+| GET/DELETE | `/fonts/my-contributions` | Personal upload provenance management |
+| GET/PATCH | `/admin/fonts/policy` | Font upload quotas and instance default application font |
+| GET | `/admin/fonts` | Administrator font inventory with provenance |
+| PATCH/DELETE | `/admin/fonts/families/:id` | Rename, disable, remove (built-ins protected from removal) |
+| GET | `/admin/fonts/families/:id/impact` | Preference counts before disable/remove |
+| GET/PUT/DELETE | `/books/:slug/reader-preferences` | Extensible per-book reader preference overrides |
 | GET/PATCH | `/settings/privacy` | User privacy preferences (activity visibility) |
 | GET | `/representations/:id/playback` | Authorized playback manifest (stream URLs) |
 | GET/PUT | `/playback/progress` | Listening/watching progress (temporal locator) |

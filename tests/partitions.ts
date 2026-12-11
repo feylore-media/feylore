@@ -89,7 +89,9 @@ export const serverUnitTestFiles = [
   "tests/tv-import-heuristics.test.ts",
   "tests/unit.test.ts",
   "tests/zod-v4-patch-schemas.test.ts",
+  "tests/no-google-fonts.test.ts",
   "tests/username.test.ts",
+  "tests/fonts-validation.test.ts",
 ] as const;
 
 /** Combined unit selection (matches historical `pnpm test:unit`). */

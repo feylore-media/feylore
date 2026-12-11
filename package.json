@@ -68,6 +68,7 @@
     "drizzle-orm": "^0.45.2",
     "epubcheck-standalone": "5.3.0-build3",
     "fastify": "^5.12.6",
+    "fontkit": "3.0.0",
     "hls.js": "^1.7.1",
     "i18next": "^26.3.4",
     "i18next-browser-languagedetector": "^8.0.4",

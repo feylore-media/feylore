@@ -23,6 +23,8 @@ export const appearanceSettingsSchema = z.object({
   theme: themePreferenceSchema,
   themeId: themeIdentitySchema.nullable(),
   animationPreference: animationPreferenceSchema,
+  /** UUID of the user's chosen application font family, or null for the default. */
+  applicationFontFamilyId: z.string().uuid().nullable(),
 });
 
 export type AppearanceSettings = z.infer<typeof appearanceSettingsSchema>;
@@ -31,6 +33,7 @@ export const appearanceSettingsUpdateSchema = z.object({
   theme: themePreferenceSchema.optional(),
   themeId: themeIdentitySchema.nullable().optional(),
   animationPreference: animationPreferenceSchema.optional(),
+  applicationFontFamilyId: z.string().uuid().nullable().optional(),
 });
 
 export type AppearanceSettingsUpdate = z.infer<

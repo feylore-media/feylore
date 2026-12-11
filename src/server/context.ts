@@ -124,6 +124,8 @@ import {
   createGoalAchievementGuard,
   createSystemAchievementGuard,
 } from "./modules/achievements/source-guards.js";
+import { FontRegistryService } from "./modules/fonts/service.js";
+import { ReaderTypographyService } from "./modules/fonts/reader-typography.js";
 
 export interface AppContext {
   updates: ApplicationUpdates;
@@ -215,6 +217,8 @@ export interface AppContext {
   notifications: NotificationService;
   stats: StatsService;
   statsRecorder: StatsFactRecorder;
+  fonts: FontRegistryService;
+  readerTypography: ReaderTypographyService;
 }
 
 export function createContext(config: AppConfig, db: Database): AppContext {
@@ -641,6 +645,18 @@ export function createContext(config: AppConfig, db: Database): AppContext {
   );
   registerExternalPostingAdapter(hardcoverExternalPostingAdapter);
 
+  // In dev (tsx): src/server/ → ../../assets
+  // In prod (tsc): dist/server/server/ → ../../../assets
+  // Use process.cwd() as a reliable project root.
+  const assetsRoot = path.resolve(process.cwd(), "assets");
+  const fonts = new FontRegistryService({
+    db,
+    files,
+    assetsRoot,
+    audit,
+  });
+  const readerTypography = new ReaderTypographyService(db);
+
   return {
     updates: new ApplicationUpdates(db, jobs, notifications),
     config,
@@ -731,5 +747,7 @@ export function createContext(config: AppConfig, db: Database): AppContext {
     notifications,
     stats,
     statsRecorder,
+    fonts,
+    readerTypography,
   };
 }

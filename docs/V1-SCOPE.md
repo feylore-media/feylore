@@ -993,6 +993,8 @@ Support appropriate controls for:
 - account
 - appearance
 - personal decorative-motion preference (follow the instance or reduce motion)
+- personal application font preference (inherits instance default / built-in token stack)
+- personal reader typography (server-synced; independent of application typography)
 - playback
 - reading
 - downloads
@@ -1007,6 +1009,17 @@ Support appropriate controls for:
 Administrative and global settings must remain distinct from personal settings.
 The instance animation policy and system reduced-motion preference cannot be
 overridden by a personal preference.
+
+### Fonts 1.0
+
+V1 includes a shared, self-hosted instance font registry independent of Themes 1.0 and the plugin engine. See [FONTS.md](./FONTS.md).
+
+- Built-in, administrator-uploaded and optional user-uploaded fonts (WOFF2/WOFF/TTF/OTF)
+- Content-hash deduplication with face-level contribution provenance
+- Administrator policy, quotas, disable/remove with preference impact, licensing guidance
+- Personal application typography (`--font-ui` / `--font-display`) and independent reader fonts, including publisher mode and extensible per-book overrides
+- Controlled serving with separate public built-in and authenticated uploaded caching
+- No runtime Google Fonts requests; publication-embedded fonts stay outside the registry
 
 ---
 

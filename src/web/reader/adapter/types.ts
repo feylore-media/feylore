@@ -1,11 +1,29 @@
 import type { LocatorText, ReadingLocator } from "@shared/books";
 
+export type ReaderFontMode = "default" | "publisher" | "family";
+
+export interface ReaderFontFaceDescriptor {
+  url: string;
+  format: string;
+  weightMin: number;
+  weightMax: number;
+  style: string;
+}
+
 export interface TypographyPreferences {
   fontFamily?: string;
   fontSize?: number;
   lineHeight?: number;
   theme?: "light" | "dark" | "sepia";
   margins?: number;
+  /** Font mode: default, publisher, or family (font picker selection). */
+  fontMode?: ReaderFontMode;
+  /** UUID of a font family from the registry when fontMode is "family". */
+  fontFamilyId?: string | null;
+  /** Resolved CSS family name for the selected font (cached for offline). */
+  resolvedCssFamily?: string | null;
+  /** Registry faces to inject for the selected family. */
+  faces?: ReaderFontFaceDescriptor[];
 }
 
 export interface PublicationCapabilities {

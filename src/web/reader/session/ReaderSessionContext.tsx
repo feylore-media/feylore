@@ -21,6 +21,8 @@ import type { ReaderAdapter } from "../adapter/types";
 import {
   loadTypographyPreferences,
   saveTypographyPreferences,
+  syncTypographyFromServer,
+  persistTypographyToServer,
 } from "../preferences/readerPreferences";
 import {
   createInitialReaderState,
@@ -91,6 +93,10 @@ export function ReaderSessionProvider({
   const clientIdRef = useRef(`feylore-web-${crypto.randomUUID()}`);
   const sessionIdRef = useRef<string | null>(null);
   const lastActivityAtRef = useRef<number>(Date.now());
+  const relayoutActiveRef = useRef(false);
+  const relayoutGenerationRef = useRef(0);
+  const relayoutLocatorRef = useRef<ReadingLocator | null>(null);
+  const relayoutRestoredGenerationRef = useRef(0);
 
   const [state, dispatch] = useReducer(
     readerSessionReducer,
@@ -181,6 +187,7 @@ export function ReaderSessionProvider({
 
   const saveProgress = useCallback(
     (locator: ReadingLocator) => {
+      if (relayoutActiveRef.current) return;
       const raw = (locator as unknown as Record<string, unknown>).totalProgression ??
         (locator as unknown as Record<string, unknown>).progression;
       const progressPercent =
@@ -191,6 +198,7 @@ export function ReaderSessionProvider({
       if (!state.progressSyncEnabled) return;
       if (progressTimer.current) clearTimeout(progressTimer.current);
       progressTimer.current = setTimeout(() => {
+        if (relayoutActiveRef.current) return;
         void api(`/books/${bookSlug}/progress`, {
           method: "PUT",
           body: JSON.stringify({
@@ -233,6 +241,7 @@ export function ReaderSessionProvider({
 
   const flushActivity = useCallback(
     (locator: ReadingLocator | null, finalize = false) => {
+      if (relayoutActiveRef.current && !finalize) return;
       if (!locator || !state.progressSyncEnabled) return;
       const now = Date.now();
       const elapsed = Math.max(
@@ -280,8 +289,49 @@ export function ReaderSessionProvider({
     adapterRef.current = adapter;
     openedRepRef.current = representationId;
 
-    adapter.setTypography(loadTypographyPreferences());
+    void syncTypographyFromServer().then((prefs) => {
+      dispatch({ type: "SET_TYPOGRAPHY", typography: prefs });
+      adapter.setTypography(prefs);
+    });
     adapter.onLocatorChange((loc) => {
+      if (relayoutActiveRef.current) {
+        const generation = relayoutGenerationRef.current;
+        const target = relayoutLocatorRef.current;
+        dispatch({ type: "SET_LOCATOR", locator: loc });
+        if (
+          target &&
+          relayoutRestoredGenerationRef.current !== generation
+        ) {
+          const targetProg =
+            typeof (target as { progression?: number }).progression === "number"
+              ? (target as { progression?: number }).progression!
+              : null;
+          const currentProg =
+            typeof (loc as { progression?: number }).progression === "number"
+              ? (loc as { progression?: number }).progression!
+              : null;
+          const hrefChanged = target.href !== loc.href;
+          const drifted =
+            targetProg != null &&
+            currentProg != null &&
+            Math.abs(targetProg - currentProg) > 0.02;
+          if (hrefChanged || drifted) {
+            relayoutRestoredGenerationRef.current = generation;
+            void adapter.goTo(target).finally(() => {
+              if (relayoutGenerationRef.current === generation) {
+                relayoutActiveRef.current = false;
+                relayoutLocatorRef.current = null;
+              }
+            });
+            return;
+          }
+        }
+        if (relayoutGenerationRef.current === generation) {
+          relayoutActiveRef.current = false;
+          relayoutLocatorRef.current = null;
+        }
+        return;
+      }
       dispatch({ type: "SET_LOCATOR", locator: loc });
       saveProgress(loc);
     });
@@ -385,10 +435,28 @@ export function ReaderSessionProvider({
 
   const setTypography = useCallback(
     (update: Partial<ReaderSessionState["typography"]>) => {
+      const currentLocator = adapterRef.current?.getLocator() ?? null;
+      if (currentLocator) {
+        relayoutLocatorRef.current = currentLocator;
+        relayoutGenerationRef.current += 1;
+        relayoutActiveRef.current = true;
+      }
       const next = { ...state.typography, ...update };
       dispatch({ type: "SET_TYPOGRAPHY", typography: next });
       saveTypographyPreferences(next);
+      persistTypographyToServer(next);
+      // Do not stop media overlays during typography relayout.
       adapterRef.current?.setTypography(next);
+      const generation = relayoutGenerationRef.current;
+      window.setTimeout(() => {
+        if (
+          relayoutActiveRef.current &&
+          relayoutGenerationRef.current === generation
+        ) {
+          relayoutActiveRef.current = false;
+          relayoutLocatorRef.current = null;
+        }
+      }, 800);
     },
     [state.typography],
   );

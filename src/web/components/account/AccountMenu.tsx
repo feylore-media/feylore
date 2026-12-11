@@ -94,6 +94,12 @@ export function AccountMenu() {
     } catch {
       // Session may already be invalid; still clear local state.
     }
+    try {
+      const { clearAllFontCaches } = await import("../../fonts/fontCache");
+      await clearAllFontCaches();
+    } catch {
+      // Cache clear is best-effort
+    }
     setUser(null);
     navigate("/login");
   }

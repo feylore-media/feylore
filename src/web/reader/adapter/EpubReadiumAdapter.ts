@@ -257,8 +257,25 @@ export class EpubReadiumAdapter implements ReaderAdapter {
 
   setTypography(prefs: TypographyPreferences) {
     if (!this.navigator) return;
+
+    // Ensure registry faces are available to same-origin iframes via parent FontFace API.
+    if (prefs.fontMode === "family" && prefs.resolvedCssFamily && prefs.faces?.length) {
+      void import("../../fonts/loadFontFamily.js").then(({ loadFontFamily }) =>
+        loadFontFamily(prefs.resolvedCssFamily!, prefs.faces!, {
+          credentials: true,
+        }),
+      );
+    }
+
+    const resolvedFontFamily =
+      prefs.fontMode === "publisher"
+        ? undefined
+        : prefs.resolvedCssFamily
+          ? `"${prefs.resolvedCssFamily}", ${prefs.fontFamily ?? "Georgia, serif"}`
+          : prefs.fontFamily;
+
     const epubPrefs = new EpubPreferences({
-      fontFamily: prefs.fontFamily,
+      fontFamily: resolvedFontFamily,
       fontSize: prefs.fontSize,
       lineHeight: prefs.lineHeight,
       pageGutter: prefs.margins,
