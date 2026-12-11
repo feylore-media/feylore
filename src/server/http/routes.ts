@@ -17,6 +17,7 @@ import { z } from "zod";
 import { eq, inArray, and, asc } from "drizzle-orm";
 import type { AppContext } from "../context.js";
 import { requireAuth } from "./auth-hooks.js";
+import { feyloreSurfaceLayoutSchema } from "../../shared/home-layout.js";
 import { registerAuthRoutes } from "./auth-routes.js";
 import { registerProfileRoutes } from "./profile-routes.js";
 import { registerProfilePlatformRoutes } from "./profile-platform-routes.js";
@@ -3898,6 +3899,28 @@ export async function registerRoutes(app: FastifyInstance, ctx: AppContext) {
     const user = requireAuth(request);
     const data = await ctx.home.getHome(user);
     return { data };
+  });
+
+  app.get("/api/v1/home/layout", async (request) => {
+    const user = requireAuth(request);
+    return { data: await ctx.home.getHomeLayout(user.id) };
+  });
+
+  app.put("/api/v1/home/layout", async (request) => {
+    const user = requireAuth(request);
+    const body = z
+      .object({
+        layout: feyloreSurfaceLayoutSchema,
+      })
+      .parse(request.body);
+    const layout = await ctx.home.saveHomeLayout(user.id, body.layout);
+    return { data: { layout, source: "server" as const } };
+  });
+
+  app.delete("/api/v1/home/layout", async (request) => {
+    const user = requireAuth(request);
+    const layout = await ctx.home.resetHomeLayout(user.id);
+    return { data: { layout, source: "default" as const } };
   });
 
   app.get("/api/v1/activity", async (request) => {

@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import type { UpcomingEvent } from "@shared/upcoming";
 import type { HomeResponse } from "@shared/home";
 import { useTranslation } from "react-i18next";
@@ -10,11 +10,13 @@ import {
 import { WidgetDragHandle, WidgetGrid } from "../../widgets/WidgetGrid";
 import {
   cloneDefaultHomeLayout,
-  loadHomeLayoutWithDiagnostics,
-  saveHomeLayout,
   type FeyloreLayoutItem,
   type FeyloreSurfaceLayout,
 } from "../../widgets/layout";
+import {
+  persistHomeLayout,
+  resolveHomeLayout,
+} from "../../widgets/homeLayoutSync";
 import { CollectionDensityControl } from "../ui/CollectionDensity";
 import { StatusIndicator } from "../ui";
 import {
@@ -71,17 +73,32 @@ export function HomeWidgetBoard({
   const { t } = useTranslation("home");
   const [editing, setEditing] = useState(false);
   const [dirty, setDirty] = useState(false);
+  const [saving, setSaving] = useState(false);
+  const [ready, setReady] = useState(false);
   const [density, setDensity] = useState<"comfortable" | "compact">(
     "comfortable",
   );
-  const [boot] = useState(() => loadHomeLayoutWithDiagnostics());
-  const layoutDiagnostics = boot.diagnostics;
+  const [layoutDiagnostics, setLayoutDiagnostics] = useState<string[]>([]);
   const [draft, setDraft] = useState<FeyloreSurfaceLayout>(() =>
-    structuredClone(boot.layout),
+    cloneDefaultHomeLayout(),
   );
   const [saved, setSaved] = useState<FeyloreSurfaceLayout>(() =>
-    structuredClone(boot.layout),
+    cloneDefaultHomeLayout(),
   );
+
+  useEffect(() => {
+    let active = true;
+    void resolveHomeLayout().then((resolved) => {
+      if (!active) return;
+      setDraft(structuredClone(resolved.layout));
+      setSaved(structuredClone(resolved.layout));
+      setLayoutDiagnostics(resolved.diagnostics);
+      setReady(true);
+    });
+    return () => {
+      active = false;
+    };
+  }, []);
 
   const visibleItems = useMemo(
     () =>
@@ -171,6 +188,7 @@ export function HomeWidgetBoard({
             editing={editing}
             dirty={dirty}
             onEdit={() => {
+              if (!ready || saving) return;
               setDraft(structuredClone(saved));
               setEditing(true);
               setDirty(false);
@@ -181,10 +199,28 @@ export function HomeWidgetBoard({
               setDirty(false);
             }}
             onSave={() => {
-              saveHomeLayout(draft);
-              setSaved(structuredClone(draft));
-              setEditing(false);
-              setDirty(false);
+              if (!ready || saving) return;
+              setSaving(true);
+              void persistHomeLayout(draft)
+                .then((layout) => {
+                  setSaved(structuredClone(layout));
+                  setDraft(structuredClone(layout));
+                  setEditing(false);
+                  setDirty(false);
+                  setLayoutDiagnostics((current) =>
+                    current.filter(
+                      (entry) => !entry.startsWith("Could not save"),
+                    ),
+                  );
+                })
+                .catch((error: unknown) => {
+                  setLayoutDiagnostics([
+                    error instanceof Error
+                      ? `Could not save Home layout: ${error.message}`
+                      : "Could not save Home layout.",
+                  ]);
+                })
+                .finally(() => setSaving(false));
             }}
             onReset={() => {
               const next = cloneDefaultHomeLayout();
@@ -194,7 +230,11 @@ export function HomeWidgetBoard({
           />
           <CollectionDensityControl value={density} onChange={setDensity} />
           {editing ? (
-            <StatusIndicator label="Editing layout" role="active" variant="dot" />
+            <StatusIndicator
+              label={saving ? "Saving layout" : "Editing layout"}
+              role="active"
+              variant="dot"
+            />
           ) : null}
         </div>
       }
@@ -207,7 +247,7 @@ export function HomeWidgetBoard({
       <div data-density={density} className={styles.homeWidgetBoard}>
         <WidgetGrid
           items={visibleItems}
-          editing={editing}
+          editing={editing && ready && !saving}
           onItemsChange={(items) => {
             setDraft((current) => ({ ...current, items }));
             setDirty(true);
@@ -215,7 +255,7 @@ export function HomeWidgetBoard({
         >
           {visibleItems.map((item) => (
             <div key={item.id} className={styles.homeWidgetItem}>
-              <WidgetDragHandle visible={editing} />
+              <WidgetDragHandle visible={editing && ready && !saving} />
               <WidgetContainer editing={editing}>
                 {renderWidget(item)}
               </WidgetContainer>

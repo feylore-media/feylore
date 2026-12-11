@@ -1,16 +1,26 @@
-export { widgetRegistry, getWidgetDefinition, WIDGET_GRID_COLUMNS } from "./registry";
+export {
+  widgetRegistry,
+  getWidgetDefinition,
+  WIDGET_GRID_COLUMNS,
+} from "./registry";
 export { WidgetSurface } from "./WidgetSurface";
 export { WidgetContainer } from "./WidgetContainer";
 export { WidgetEditToolbar } from "./WidgetEditToolbar";
 export { WidgetConfigForm } from "./WidgetConfigForm";
-export { WidgetGrid, WidgetDragHandle } from "./WidgetGrid";
 export {
   HOME_LAYOUT_CONTRACT_VERSION,
   loadHomeLayout,
   loadHomeLayoutWithDiagnostics,
+  loadLocalHomeLayout,
   saveHomeLayout,
+  clearLocalHomeLayout,
   cloneDefaultHomeLayout,
 } from "./layout";
+export {
+  resolveHomeLayout,
+  persistHomeLayout,
+  resetHomeLayoutRemote,
+} from "./homeLayoutSync";
 export type {
   WidgetDefinition,
   WidgetInstance,

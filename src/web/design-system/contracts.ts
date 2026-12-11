@@ -4,8 +4,8 @@ import {
   DEFAULT_THEME_ID,
 } from "../theme/registry";
 import { MOTION_CONTRACT_VERSION, MOTION_EFFECTS } from "../motion/registry";
+import { HOME_LAYOUT_CONTRACT_VERSION } from "@shared/home-layout";
 import {
-  HOME_LAYOUT_CONTRACT_VERSION,
   parseHomeLayout,
   cloneDefaultHomeLayout,
   type FeyloreSurfaceLayout,

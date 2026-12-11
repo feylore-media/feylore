@@ -166,23 +166,37 @@ Added shared React Aria `DataTable` plus ComparisonView, StepList, SplitView, Pr
 
 ### Wave 6 acceptance checkpoint — 2026-12-11
 
-Stabilized versioned contracts via `src/web/design-system/contracts.ts` (`UI_CONTRACTS` theme/motion/widget-layout v1) with `validateUiContracts()` diagnostics. Home layout load reports recovery diagnostics when stored JSON is incompatible. `/dev/ui` adds a Contracts section. Production router gates UiPreview behind `import.meta.env.DEV` + `lazy()`. Targeted unit tests: `tests/web/ui-contracts.test.ts` (4) and existing theme registry tests. Post-Wave-6 production `index-*.js` ~512.19 kB gzip (stable vs Wave 5); DataTable remains a separate ~52.69 kB gzip chunk. Remaining open: deep assistive-technology pass, full visual re-audit, server-synced Home layouts, Themes 1.0 and §2.5 feature widgets.
+Stabilized versioned contracts via `src/web/design-system/contracts.ts` (`UI_CONTRACTS` theme/motion/widget-layout v1) with `validateUiContracts()` diagnostics. Home layout load reports recovery diagnostics when stored JSON is incompatible. `/dev/ui` adds a Contracts section. Production router gates UiPreview behind `import.meta.env.DEV` + `lazy()`. Targeted unit tests: `tests/web/ui-contracts.test.ts` (4) and existing theme registry tests.
 
-#### UI 1.0 acceptance checklist (Wave 6)
+### UI 1.0 final closeout — 2026-12-11
+
+**Server-backed Home layouts.** Per-user layouts persist in `user_preferences.settings_json.homeLayout` through `GET/PUT/DELETE /api/v1/home/layout`. Shared Zod contract lives in `src/shared/home-layout.ts`. Client `resolveHomeLayout()` prefers the server layout, migrates a valid local `feylore.home.layout.v1` once when the server has none, caches locally, and recovers to defaults on invalid/unreadable storage. Save uses authenticated PUT; reset restores the application default on next save of the default draft and DELETE clears server storage.
+
+**Lazy loading.** `/dev/ui` remains DEV-gated lazy. `HomeWidgetBoard` (including React Grid Layout) is a production async chunk. DataTable remains a separate chunk. WidgetGrid was removed from the widgets barrel so RGL does not enter the main graph through Stats/chrome imports.
+
+**Bundle.** Wave 1 baseline `index-*.js` **461.91 kB gzip**. Closeout production `index-*.js` **485.38 kB gzip** (+23.5 kB; React Aria primitives on the critical path). Home RGL chunk ~28.87 kB gzip; DataTable chunk ~52.69 kB gzip.
+
+**Automated evidence.** `pnpm test:unit:web` — 93 passed (includes home-layout-sync, ui-contracts, theme-registry). `tests/home-layout-contract.test.ts` — 2 passed. `pnpm typecheck:web` / `pnpm typecheck:server` passed. Opt-in browser script: `scripts/verify-ui10-acceptance.mjs` (requires isolated local app + credentials). Integration API test `tests/home-layout-api.test.ts` is present but was not executed here because PostgreSQL/Docker were unavailable on the closeout host.
+
+**Obsolete migration residue.** No `@radix-ui/react-dialog` (or other unused Radix packages) remain; `@radix-ui/colors` retained. Superseded Custom Fields table CSS removed earlier. Ink aliases still exist as theme compatibility shims for unmigrated admin CSS and are not UI 1.0 blockers.
+
+#### UI 1.0 acceptance checklist (closeout)
 
 | Area | Status | Notes |
 | --- | --- | --- |
 | Theme contract v1 + diagnostics | Pass | Registry allowlist, invalid token rejection, unavailable identity fallback |
 | Motion contract v1 + policy | Pass | Presets/effects registered; decorative motion respects instance/user/OS policy |
-| Widget layout contract v1 + persistence | Pass | Feylore localStorage schema; RGL is engine-only; recovery diagnostics |
+| Widget layout contract v1 + persistence | Pass | Server + local cache; migration; validation; reset/recovery |
 | Interactive primitives (Aria) | Pass | Button, SearchField, Checkbox, Switch, Dialog, forms, overlays |
-| Home widget edit/save/cancel/reset | Pass | Explicit edit mode; empty widgets hidden outside edit |
+| Home widget edit/save/cancel/reset | Pass | Explicit edit mode; authenticated persistence |
 | Advanced kit on real surfaces | Pass | DataTable, ComparisonView, StepList, PropertyEditor, DateField consumers |
 | Stats widget foundation reuse | Pass | WidgetSurface/Container; feature widgets remain §2.5 |
-| `/dev/ui` coverage | Pass | Foundation, indicators, controls, forms, overlays, advanced, motion, widgets, contracts |
-| Desktop/mobile shell | Partial | Existing responsive shell retained; not a full visual re-audit this wave |
-| Cross-theme a11y deep audit | Partial | Token/contrast paths exercised historically; full AT pass remains open |
-| Server-synced Home layouts | Deferred | Local persistence only |
+| `/dev/ui` coverage | Pass | Foundation through contracts; DEV-only lazy |
+| Production lazy loading | Pass | HomeWidgetBoard/RGL and DataTable code-split; UiPreview DEV-only |
+| Bundle vs Wave 1 baseline | Pass | 485.38 vs 461.91 kB gzip main index; expensive engines deferred |
+| Desktop/mobile browser acceptance | Partial | Script ready; live host DB/app unavailable during closeout |
+| Cross-theme visual/a11y deep audit | Partial | Token paths + historical login theme evidence; full AT pass remains open |
+| Large-library / widget-heavy perf | Partial | Virtualization/shelf DnD retained; no fresh large-fixture browser run here |
 | Themes 1.0 (~10 themes/plugins) | Out of scope | Separate track |
 | Feature statistics widgets | Out of scope | todo.md §2.5 |
 

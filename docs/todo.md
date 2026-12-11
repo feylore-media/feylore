@@ -108,6 +108,7 @@ Approved UI 1.0 foundations (Wave 0, 2026-12-11): React Aria Components (behavio
 - [x] Wave 4 media collections and Home: Home RGL widget board with edit/save/cancel/reset, local persistence, density control, and representative native widgets; existing shelf DnD and virtualization retained.
 - [x] Wave 5 advanced and secondary: accessible DataTable (core); comparison and complex form patterns; reuse widget foundation on Stats; admin/settings migration.
 - [x] Wave 6 acceptance: stabilize theme/motion/layout contracts with explicit diagnostics; cross-theme a11y/perf; login personality after motion extraction; UI 1.0.9 closeout (checklist in UI-1.0-RECONCILIATION.md; remaining AT/visual deep audit and Themes 1.0 remain separate).
+- [x] UI 1.0 final closeout: server-backed per-user Home layout with local migration/validation/reset; lazy HomeWidgetBoard/DataTable/UiPreview; bundle re-measure (485.38 kB gzip main vs 461.91 baseline); docs reconciled. Live authenticated browser/AT/large-library runs remain opt-in via `scripts/verify-ui10-acceptance.mjs` when an isolated instance is available.
 - [ ] Confirm remaining inventory migration priorities and finish detailed theme/motion/layout contract decisions during Waves 1–2.
 - [ ] Complete theme persistence validation across devices and measure startup flashing; authenticated browser checks cover reload, new session, instance default, user override, system/light appearance and unavailable cached identity. Versioned token validation and third-party diagnostics remain incomplete.
 - [ ] Continue Home and shell refinement, shared media and form primitives, `/dev/ui` coverage, accessibility and cross-theme interaction testing; the initial slice is not complete.
@@ -150,7 +151,7 @@ Native capabilities first; design extension contracts that can later support plu
 - [x] Define an initial declarative theme contract and registry using existing semantic tokens (`src/web/theme/registry.ts`, `THEME_CONTRACT_VERSION`, allowlisted overrides, diagnostics).
 - [x] Register the default Feylore theme with light and dark expressions (`themes/feylore.css`) plus a DEV-only monochrome alternate.
 - [x] Support instance default theme identity and personal selection through existing preference/config JSON (browser multi-device validation still open under UI 1.0).
-- [ ] Expand the contract for full semantic/status/motion/layout roles, inheritance of optional roles and explicit fallback diagnostics (UI 1.0 Waves 2–6).
+- [x] Expand the contract for full semantic/status/motion/layout roles, inheritance of optional roles and explicit fallback diagnostics (UI 1.0 Waves 2–6; Themes 1.0 still expands built-in theme count).
 - [ ] Plan approximately ten built-in themes separately from UI 1.0 and define safe future plugin-theme distribution and compatibility.
 - [ ] Support administrator-managed theme installation, validation, preview and removal.
 - [ ] Provide reset and safe fallback behavior for missing or invalid third-party themes.

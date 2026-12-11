@@ -1,6 +1,7 @@
 import { eq, and, desc, inArray } from "drizzle-orm";
 import type { Database } from "../../db/client.js";
 import * as schema from "../../db/schema.js";
+import { ValidationError } from "../../../shared/errors.js";
 import type { BooksService } from "../books/service.js";
 import type { AudiobooksService } from "../audiobooks/service.js";
 import type { MusicService } from "../music/service.js";
@@ -21,6 +22,12 @@ import {
   type HomeShelfPreview,
   type HomeShortcut,
 } from "../../../shared/home.js";
+import {
+  HOME_LAYOUT_PREFERENCES_KEY,
+  cloneDefaultHomeLayoutDto,
+  parseHomeLayoutDto,
+  type FeyloreSurfaceLayoutDto,
+} from "../../../shared/home-layout.js";
 import type { BookListItem } from "../../../shared/books.js";
 import type { AudiobookListItem } from "../../../shared/audiobooks.js";
 import type { AlbumListItem, TrackListItem } from "../../../shared/music.js";
@@ -113,6 +120,67 @@ export class HomeService {
       shelves.filter((s) => s.shelf.ownerUserId === user.id).length === 0;
 
     return { sections, isEmpty };
+  }
+
+  /**
+   * Returns the user's stored Home layout, or the application default when none
+   * is stored. `source` distinguishes empty storage from an explicit save.
+   */
+  async getHomeLayout(userId: string): Promise<{
+    layout: FeyloreSurfaceLayoutDto;
+    source: "server" | "default";
+  }> {
+    const row = await this.db.query.userPreferences.findFirst({
+      where: eq(schema.userPreferences.userId, userId),
+    });
+    const parsed = parseHomeLayoutDto(
+      row?.settingsJson?.[HOME_LAYOUT_PREFERENCES_KEY],
+    );
+    if (!parsed) {
+      return { layout: cloneDefaultHomeLayoutDto(), source: "default" };
+    }
+    return { layout: parsed, source: "server" };
+  }
+
+  async saveHomeLayout(
+    userId: string,
+    layout: FeyloreSurfaceLayoutDto,
+  ): Promise<FeyloreSurfaceLayoutDto> {
+    const validated = parseHomeLayoutDto(layout);
+    if (!validated) {
+      throw new ValidationError("Invalid home layout");
+    }
+    const row = await this.db.query.userPreferences.findFirst({
+      where: eq(schema.userPreferences.userId, userId),
+    });
+    const settings = { ...(row?.settingsJson ?? {}) };
+    settings[HOME_LAYOUT_PREFERENCES_KEY] = validated;
+    if (row) {
+      await this.db
+        .update(schema.userPreferences)
+        .set({ settingsJson: settings })
+        .where(eq(schema.userPreferences.userId, userId));
+    } else {
+      await this.db
+        .insert(schema.userPreferences)
+        .values({ userId, settingsJson: settings });
+    }
+    return validated;
+  }
+
+  async resetHomeLayout(userId: string): Promise<FeyloreSurfaceLayoutDto> {
+    const row = await this.db.query.userPreferences.findFirst({
+      where: eq(schema.userPreferences.userId, userId),
+    });
+    if (row?.settingsJson && HOME_LAYOUT_PREFERENCES_KEY in row.settingsJson) {
+      const settings = { ...row.settingsJson };
+      delete settings[HOME_LAYOUT_PREFERENCES_KEY];
+      await this.db
+        .update(schema.userPreferences)
+        .set({ settingsJson: settings })
+        .where(eq(schema.userPreferences.userId, userId));
+    }
+    return cloneDefaultHomeLayoutDto();
   }
 
   private async loadContinueReading(userId: string): Promise<BookListItem[]> {
@@ -277,9 +345,7 @@ export class HomeService {
   private async loadRecentlyAdded(userId: string): Promise<HomeLibraryItem[]> {
     const memberships = await this.libraryMembership.listForUser(userId);
     const relevant = memberships
-      .filter(
-        (m) => m.targetType === "book" || m.targetType === "audiobook",
-      )
+      .filter((m) => m.targetType === "book" || m.targetType === "audiobook")
       .sort((a, b) => b.addedAt.getTime() - a.addedAt.getTime())
       .slice(0, HOME_LIMITS.recentlyAdded);
 
@@ -440,7 +506,8 @@ export class HomeService {
 
     const shortcuts: HomeShortcut[] = [{ key: "search", href: "/search" }];
     if (hasBooks) shortcuts.push({ key: "books", href: "/books" });
-    if (hasAudiobooks) shortcuts.push({ key: "audiobooks", href: "/audiobooks" });
+    if (hasAudiobooks)
+      shortcuts.push({ key: "audiobooks", href: "/audiobooks" });
     if (hasMusic) shortcuts.push({ key: "music", href: "/music" });
     if (hasMovies) shortcuts.push({ key: "movies", href: "/movies" });
     if (hasShows) shortcuts.push({ key: "tv", href: "/tv" });

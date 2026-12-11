@@ -1039,7 +1039,7 @@ Processing presets, metadata management and duplicate resolution retain their ow
 
 ### Widget surfaces
 
-Separate the layout engine, widget registry and widgets. Home, Statistics and future dashboards consume a shared **Widget Surface** (editing mode, responsive layouts, persistence, visibility, reset). React Grid Layout is the preferred positioning engine, subject to a focused compatibility and performance check. The application owns the persisted layout format — do not expose React Grid Layout internals as the permanent Feylore contract.
+Separate the layout engine, widget registry and widgets. Home, Statistics and future dashboards consume a shared **Widget Surface** (editing mode, responsive layouts, persistence, visibility, reset). React Grid Layout is the preferred positioning engine after the Wave 1 compatibility gate. The application owns the persisted layout format (`FeyloreSurfaceLayout` / `homeLayout` in user preferences, with local cache and one-time local→server migration) — do not expose React Grid Layout internals as the permanent Feylore contract.
 
 Each widget definition declares capabilities (supported surfaces, sizes, resizable/movable, module requirements, configuration schema). Instances store configuration and layout independently so multiple differently configured widgets of the same type are allowed. Disabling a module makes a widget unavailable without destroying saved configuration.
 

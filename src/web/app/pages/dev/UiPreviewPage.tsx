@@ -8,7 +8,10 @@ import {
 } from "../../../components/primitives";
 import { themeRegistry, THEME_CONTRACT_VERSION } from "../../../theme/registry";
 import { useThemeContext } from "../../../theme/ThemeProvider";
-import { validateUiContracts, UI_CONTRACTS } from "../../../design-system/contracts";
+import {
+  validateUiContracts,
+  UI_CONTRACTS,
+} from "../../../design-system/contracts";
 import { MOTION_CONTRACT_VERSION } from "../../../motion/registry";
 import { HOME_LAYOUT_CONTRACT_VERSION } from "../../../widgets";
 import { MediaProgress } from "../../../components/ui/MediaProgress";
@@ -46,13 +49,12 @@ import { motionPresets, MOTION_EFFECTS } from "../../../motion/registry";
 import { useAnimationPolicy } from "../../../animation/useAnimationPolicy";
 import {
   WidgetContainer,
-  WidgetDragHandle,
   WidgetEditToolbar,
-  WidgetGrid,
   WidgetSurface,
   cloneDefaultHomeLayout,
   widgetRegistry,
 } from "../../../widgets";
+import { WidgetDragHandle, WidgetGrid } from "../../../widgets/WidgetGrid";
 import type { FeyloreLayoutItem } from "../../../widgets";
 import previewStyles from "./ui-preview.module.css";
 
@@ -94,8 +96,8 @@ export function UiPreviewPage() {
   const [chipVisible, setChipVisible] = useState(true);
   const [editingWidgets, setEditingWidgets] = useState(false);
   const [widgetDirty, setWidgetDirty] = useState(false);
-  const [previewLayout, setPreviewLayout] = useState<FeyloreLayoutItem[]>(
-    () => cloneDefaultHomeLayout().items.slice(0, 3),
+  const [previewLayout, setPreviewLayout] = useState<FeyloreLayoutItem[]>(() =>
+    cloneDefaultHomeLayout().items.slice(0, 3),
   );
   const [repeatItems, setRepeatItems] = useState(["Author", "Narrator"]);
   const [switchOn, setSwitchOn] = useState(true);
@@ -113,7 +115,9 @@ export function UiPreviewPage() {
     <main className={previewStyles.page}>
       <header>
         <h1>Feylore Design System</h1>
-        <p>Development gallery for foundation, components, motion and widgets</p>
+        <p>
+          Development gallery for foundation, components, motion and widgets
+        </p>
       </header>
 
       <nav className={previewStyles.toc} aria-label="Gallery sections">
@@ -191,8 +195,8 @@ export function UiPreviewPage() {
         )}
         <p className={previewStyles.meta}>
           Decorative motion:{" "}
-          {animation.decorativeMotionEnabled ? "enabled" : "disabled"} · Ambient:{" "}
-          {animation.ambientEffectsEnabled ? "enabled" : "disabled"}
+          {animation.decorativeMotionEnabled ? "enabled" : "disabled"} ·
+          Ambient: {animation.ambientEffectsEnabled ? "enabled" : "disabled"}
         </p>
       </section>
 
@@ -229,7 +233,12 @@ export function UiPreviewPage() {
         <h3>Soft</h3>
         <div className={previewStyles.row}>
           {STATUS_ROLES.map((role) => (
-            <StatusIndicator key={role} label={role} role={role} variant="soft" />
+            <StatusIndicator
+              key={role}
+              label={role}
+              role={role}
+              variant="soft"
+            />
           ))}
           <Badge role="danger">Failed</Badge>
           <Badge role="success">Complete</Badge>
@@ -482,7 +491,11 @@ export function UiPreviewPage() {
               ["glow", "Glow"],
             ] as const
           ).map(([effect, label]) => (
-            <MotionSurface key={effect} effect={effect} className={previewStyles.motionCard}>
+            <MotionSurface
+              key={effect}
+              effect={effect}
+              className={previewStyles.motionCard}
+            >
               <strong>{label}</strong>
               <span>mediaCard / control sample</span>
             </MotionSurface>

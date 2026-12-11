@@ -92,6 +92,7 @@ export const serverUnitTestFiles = [
   "tests/no-google-fonts.test.ts",
   "tests/username.test.ts",
   "tests/fonts-validation.test.ts",
+  "tests/home-layout-contract.test.ts",
 ] as const;
 
 /** Combined unit selection (matches historical `pnpm test:unit`). */

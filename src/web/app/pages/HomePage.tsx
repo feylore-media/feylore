@@ -1,13 +1,18 @@
 import { useTranslation } from "react-i18next";
-import { useEffect, useState } from "react";
+import { lazy, Suspense, useEffect, useState } from "react";
 import type { UpcomingEvent } from "@shared/upcoming";
 import { api } from "../api";
 import { useHomeQuery } from "../../hooks/home/useHomeQuery";
 import { BookGridSkeleton } from "../../components/books/BookGrid";
 import { HomeWelcome } from "../../components/home/HomeWelcome";
 import { HomeRecommendationsSlot } from "../../components/home/HomeRecommendationsSlot";
-import { HomeWidgetBoard } from "../../components/home/HomeWidgetBoard";
 import styles from "../../components/home/home.module.css";
+
+const HomeWidgetBoard = lazy(() =>
+  import("../../components/home/HomeWidgetBoard").then((module) => ({
+    default: module.HomeWidgetBoard,
+  })),
+);
 
 export function HomePage() {
   const { t } = useTranslation("home");
@@ -48,7 +53,15 @@ export function HomePage() {
           <p>{t("homeIntroduction")}</p>
         </header>
       )}
-      <HomeWidgetBoard data={data} upcoming={upcoming} />
+      <Suspense
+        fallback={
+          <div className={styles.loadingSkeleton}>
+            <BookGridSkeleton count={6} />
+          </div>
+        }
+      >
+        <HomeWidgetBoard data={data} upcoming={upcoming} />
+      </Suspense>
       <HomeRecommendationsSlot recommendations={sections.recommendations} />
       {isEmpty ? <HomeWelcome /> : null}
     </div>
