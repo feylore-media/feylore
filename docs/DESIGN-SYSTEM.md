@@ -34,19 +34,32 @@ Feylore should feel:
 - Discoverable
 - Capable of handling large collections
 - Respectful of the user's organization
+- Capable of whimsical, atmospheric and expressive themes where appropriate
 
 It should not feel:
 
 - Corporate
-- Enterprise
-- Like an analytics dashboard
+- Like a generic SaaS or enterprise dashboard as the default product personality
 - Like a generic CRUD application
 - Like a Plex/Jellyfin clone
 - Like a storefront
 - Like a social-media feed
 - Like an AI-generated dashboard
 
-The personality should primarily come from typography, spacing, artwork, composition, motion, and carefully chosen details rather than excessive decorative theming.
+Avoiding a generic enterprise aesthetic does **not** prohibit sophisticated, information-dense operational interfaces. Tables, complex forms, comparative views, advanced collection interactions and customizable widget surfaces are appropriate where they improve usability. The design system must support both expressive library experiences and dense management interfaces without maintaining separate UI architectures.
+
+The personality should primarily come from typography, spacing, artwork, composition, motion, decorative assets where appropriate, and carefully chosen details rather than excessive chrome or unconstrained theming.
+
+**Visual references**
+
+| Reference | Purpose |
+| --- | --- |
+| Approved Home mockup | Composition, hierarchy and library experience |
+| Implemented Blossom login | Visual personality, atmosphere, decorative assets and motion |
+| Existing functional screens | Behavior, data contracts and regression baselines |
+| `/dev/ui` (development only) | Authoritative component, theme, motion and widget examples |
+
+The Blossom login page is an implemented reference for atmospheric personality, including replaceable floral assets and falling leaves. Other themes may express different personalities through the same component, asset and motion contracts. Not every surface requires decorative foliage.
 
 **Reference inspirations** (learn from, do not copy branding): [Are.na](https://www.are.na/), [StoryGraph](https://app.thestorygraph.com/), and [Letterboxd](https://letterboxd.com/). Study their restraint, adaptive controls, content-first layouts, and willingness to use different UI patterns for different tasks.
 
@@ -80,6 +93,33 @@ Before designing a new screen or component, answer:
 6. Can the content itself provide the visual richness?
 
 Only then choose UI components. Do not default to a generic "modern UI" pattern.
+
+## 1.3 Frontend design stack
+
+UI 1.0 completes one Feylore-owned design system. Approved foundations:
+
+| Responsibility | Technology | Direction |
+| --- | --- | --- |
+| Interactive primitives | React Aria Components | Preferred interaction behavior foundation |
+| Specialized interactions | React Aria Hooks | Use where appropriate |
+| Color palettes | Radix Colors | Palette foundation for building theme values |
+| Semantic color roles | Feylore tokens | Extend; themes never expose Radix step numbers |
+| Icons | Solar | Retain |
+| Component styling | Native CSS and CSS Modules | Retain |
+| Component recipes | Feylore UI Kit | Complete |
+| Typography | Fonts 1.0 | Retain |
+| Motion | Feylore Motion Registry | Application-owned, declarative, native CSS preferred |
+| Widget layout | React Grid Layout | Preferred engine, gated on Wave 1 compatibility check |
+| Widget definitions | Feylore Widget Registry | Application-owned contract and persistence |
+| Data fetching | TanStack Query | Retain |
+| Virtualization | TanStack Virtual / React Aria | Benchmark before changing |
+| Theme registry | Existing Feylore registry | Complete |
+| Component gallery | `/dev/ui` | Expand; do not introduce Storybook |
+| Existing Radix Primitives | Transitional | Retain Dialog behind Feylore API until parity-proven migration |
+
+Do **not** introduce Tailwind, Radix Themes, React Spectrum, Storybook, a second styled component library, or a new animation library without demonstrated need. Do not wrap every React Aria component merely for abstraction; own stable shared interfaces where they provide meaningful consistency.
+
+React Aria owns interaction behavior, not Feylore's public design contract. Radix Colors supplies palettes, not semantic vocabulary. React Grid Layout handles positioning and resizing; Feylore owns the persisted layout format so the engine can be replaced without invalidating user configurations. Theme authors must not need to understand React Aria, Radix scale steps or React Grid Layout internals.
 
 # 2. Information Architecture
 
@@ -705,6 +745,8 @@ Focused experiences must retain accessible navigation and an obvious exit mechan
 
 # 25. Motion
 
+Motion is a first-class design system capability alongside color, typography, iconography and interaction. Feylore supports functional, interactive, transitional, celebratory and decorative motion through an application-owned, declarative **Motion Registry**.
+
 Motion should communicate:
 
 - State changes
@@ -712,21 +754,45 @@ Motion should communicate:
 - Continuity
 - Hierarchy
 - Spatial relationships
+- Atmosphere and personality where appropriate
+- Layout continuity for widget surfaces (move, resize, add, remove, edit-mode affordances)
 
-Motion should not exist merely for decoration.
+Intentional decorative and celebratory motion is permitted when it is optional, bounded, theme-selectable through registered effects, and respectful of accessibility policy. Motion must not exist as unconstrained decoration, obstruct controls, delay essential interaction, or leave exiting content inaccessible.
 
-Respect reduced-motion preferences.
+## Motion registry ownership
 
-Reader and player transitions should be subtle enough not to interfere with the content experience.
+The application owns registered effects, triggers, decorative slots, keyframes, rendering and resource limits. Themes may select registered effects and supply validated, bounded parameters. Themes may **not** supply executable animation code, arbitrary CSS, unrestricted keyframes, DOM manipulation, plugin-defined arbitrary triggers, or event handlers.
 
-Decorative motion follows the instance policy, a personal preference that can
-only reduce motion, and the operating system's reduced-motion preference. The
-most restrictive setting wins. Use the shared `.decorative-motion` class for
-decorative animations and the `--motion-duration-fast` or
-`--motion-duration-normal` tokens for decorative transitions. Do not apply
-this policy to functional loading or progress indicators; provide static or
-otherwise accessible alternatives for loading motion when reduced motion is
-requested.
+Initial registered effects (exact schema finalized during implementation): lift, pop, press, tilt, glow, float, reveal, sway, sparkle, particles / falling-particles, fade-scale and related transitional effects. Supported parameters are deliberately limited (effect id, trigger, duration, delay, easing id, distance, scale, rotation, intensity, particle count, local asset reference, repeat, decorative placement).
+
+Prefer native CSS (`transform` and `opacity`). Do not introduce an animation library without demonstrated need. The Blossom login falling-leaves implementation is the first consumer to generalize into the registry while preserving visual quality.
+
+## Transform layering
+
+Layout engines (including React Grid Layout) and virtualized collections may use transforms for positioning. Apply Feylore motion on an inner surface:
+
+```text
+Positioning container   ← layout / virtualization owns
+└── Motion surface      ← Feylore motion owns
+    └── Content         ← domain or widget owns
+```
+
+Do not apply hover, tilt or scale transforms on the same element that the layout engine positions.
+
+## Accessibility, security and performance
+
+Decorative motion follows the instance policy, a personal preference that can only reduce motion, and the operating system's reduced-motion preference. The most restrictive setting wins. Use the shared `.decorative-motion` class and `--motion-duration-fast` / `--motion-duration-normal` tokens for decorative transitions. Do not apply this policy to functional loading or progress indicators; provide static or otherwise accessible alternatives when reduced motion is requested.
+
+Additional boundaries:
+
+- Prefer transform and opacity; bound simultaneous effects; do not animate offscreen items.
+- Pause ambient effects in hidden tabs; do not mount disabled decorative effects.
+- Avoid blanket `will-change`.
+- Validate local decorative assets and decoded dimensions; do not treat `.svg` as safe by extension alone.
+- No automatic external asset requests for theme decoration.
+- Decorative layers must not intercept input.
+- Invalid or incompatible motion definitions require explicit diagnostics and deterministic fallback — do not silently discard incompatible definitions.
+- Reader and player transitions remain subtle enough not to interfere with content.
 
 # 26. Visual Language
 
@@ -823,13 +889,35 @@ Separate **semantic tokens** (role names) from **theme-specific values** (hex/rg
 | `--color-icon-identity-secondary` | Duotone secondary identity color    |
 | `--color-danger`                  | Destructive/error                   |
 
+### Semantic color families (UI 1.0 extension)
+
+Extend the contract with role families. Exact CSS custom property names are finalized during implementation; themes map values to roles, not to Radix step numbers.
+
+| Family | Roles |
+| --- | --- |
+| Neutral | Backgrounds, borders, muted text |
+| Accent | Primary actions, navigation, focus |
+| Information | Informational messages |
+| Success | Successful operations |
+| Warning | Attention, recoverable issues |
+| Danger | Errors, destructive actions |
+| Planned | Intended consumption |
+| Active | Current consumption |
+| Paused | Suspended consumption |
+| Completed | Finished consumption |
+| Abandoned | Discontinued consumption |
+
+Keep operational success and media completion logically separate, even when both default to green. A theme may make completed books gold without changing successful administrative operations.
+
+Radix Colors provides twelve-step palette foundations for building and extending theme values. Do not replace the approved warm rose-plum Feylore aesthetic with a raw Radix Plum paste. Themes retain control over actual colors. Theme authors need not supply every Radix shade; they inherit a compatible base and override roles. Radix Colors is a palette foundation — not a required custom build-time generation system and not a public theme-author API.
+
 Implementation: `src/web/styles/tokens.css` (contract, non-color defaults) and `src/web/styles/themes/feylore.css` (default theme values). Components consume semantic tokens only — never hard-coded colors in module CSS.
 
 `--color-ink` and `--color-ink-muted` are deprecated aliases for `--color-text` and `--color-text-muted`.
 
 ## Token discipline
 
-Use a small semantic vocabulary. Add tokens for demonstrated reusable roles, not isolated shades or individual components. Existing tokens are a starting point, not a complete contract. UI 1.0.2 must assess coverage for backgrounds and surfaces; primary, secondary and muted text; primary and secondary accents; borders and dividers; hover, active, selected, disabled and focus; success, warning, error and information; font families, weights and supported scale adjustments; radii, shadows and elevation; artwork and fallbacks; progress; overlays, dialogs and menus; and reader/player surfaces where appropriate. Existing tokens or documented compositions may satisfy a role; each need not require a new token. Validate focus and state distinction as well as contrast.
+Use a small semantic vocabulary. Add tokens for demonstrated reusable roles, not isolated shades or individual components. Existing tokens are a starting point, not a complete contract. UI 1.0.2 must assess coverage for backgrounds and surfaces; primary, secondary and muted text; primary and secondary accents; borders and dividers; hover, active, selected, disabled and focus; success, warning, error and information; consumption status roles above; font families, weights and supported scale adjustments; radii, shadows and elevation; artwork and fallbacks; progress; overlays, dialogs and menus; motion durations/easing; and reader/player surfaces where appropriate. Existing tokens or documented compositions may satisfy a role; each need not require a new token. Validate focus and state distinction as well as contrast.
 
 ## Default Feylore palette
 
@@ -865,7 +953,11 @@ Built-in and future plugin-provided themes should use the same declarative, vers
 
 Resolve theme selection in order: personal choice, instance default, application default. Persist personal choices server-side and cache locally for startup; appearance preference remains separate from theme identity. Per-appearance persistence details and recovery UX require implementation design. Require accessibility and contrast validation for built-in themes and report diagnostics for third-party themes, including focus and disabled states; retain non-color state cues. Validate and bound untrusted third-party definitions before use: allowlisted declarative values and supported assets only, with no arbitrary JavaScript, unrestricted CSS, automatic external font requests or injection as an ordinary theme mechanism. Plugin execution, distribution, trust and permissions are separate decisions.
 
-Today `tokens.css` supplies non-color defaults, `themes/feylore.css` defines one dark/light palette, and `ThemeProvider`/`useTheme` apply an appearance preference. User settings and the instance default store light/dark/system; there is no theme registry, identity, contract version, plugin loader or resolved-token validation. Reader preferences remain separate from application theme choices. These are architectural directions, not claims of current functionality.
+### Current implementation status
+
+`tokens.css` supplies non-color defaults; `themes/feylore.css` defines the reference dark/light palette. `src/web/theme/registry.ts` implements a versioned theme registry (`THEME_CONTRACT_VERSION`), allowlisted declarative token overrides, identity resolution (personal → instance → application default), invalid-value stripping with diagnostics, and a development-only monochrome alternate. Appearance preference (light/dark/system) remains separate from theme identity and is applied through `ThemeProvider` / `useTheme` / `ThemeSync`. User and instance selections persist through existing preference and application configuration JSON. Reader preferences remain separate from application theme choices.
+
+Still incomplete relative to the full contract: expanded semantic/status/motion token allowlist coverage, inheritance of optional roles from a compatible base with deterministic fallback diagnostics, contrast validation tooling, approximately ten built-in themes, administrator theme installation, and plugin packaging. Themes may customize colors, supported typography, radius, elevation, branding assets, registered motion presets and explicitly supported component appearance options. Themes must not override application behavior, permissions, navigation logic, accessibility requirements, widget data access, layout engine internals or arbitrary React components. Invalid or incompatible definitions require explicit diagnostics and deterministic fallback — do not silently treat incompatible definitions as compatible.
 
 # 29. Component Philosophy and Shared UI Kit
 
@@ -904,11 +996,56 @@ Build a small internal kit incrementally from demonstrated reuse. Inspect existi
 | Tabs                          | Related views with consistent navigation and keyboard behavior      |
 | Tooltip                       | Supplemental labels, never the sole source of essential information |
 | Badge                         | Compact status or classification when meaningful                    |
+| Status indicator              | Icon, dot or short state label                                      |
+| Status selector               | Editable user consumption or operational state                      |
+| Tag                           | Genre, metadata or classification                                   |
+| Filter chip                   | Active, removable filter                                            |
+| Counter                       | Numeric quantity                                                    |
 | Progress                      | Determinate or indeterminate progress with accessible labels        |
+| Availability indicator        | Physical, digital, offline or unavailable                           |
+| Presence indicator            | User or service availability                                        |
 | Empty / Error / Loading state | Consistent recovery and feedback                                    |
 | Media artwork                 | Aspect ratio, fallback, loading and image behavior                  |
 | Media grid / list             | Reusable collection presentation and density controls               |
 | Page header / Section header  | Title, context and action hierarchy                                 |
+
+Indicator variants include Soft, Solid, Outline and Dot. Domain-owned mappings choose labels, icons and semantic roles; not every state needs a colored pill. Prefer inexpensive HTML and CSS for passive badges and indicators.
+
+### Advanced collection and form responsibilities
+
+Establish advanced patterns so features do not independently invent tables, editors and management interfaces. These are responsibilities, not a mandate for one new React component per row. Prefer satisfying them with existing pieces.
+
+| Family | Shared capabilities |
+| --- | --- |
+| DataTable | Sorting, resizing, column visibility, selection, sticky headers |
+| CollectionGrid | Artwork, selection, density, virtualization |
+| CollectionList | Dense browsing, keyboard navigation, contextual actions |
+| CollectionTree | Hierarchy, expansion, selection, reordering |
+| FormField | Labels, validation, descriptions, errors |
+| FormSection | Grouping, conditional fields, progressive disclosure |
+| RepeatableField | Editable lists, adding/removing/reordering entries |
+| ComparisonView | Side-by-side values, differences, source selection |
+| PropertyEditor | Structured metadata and configuration editing |
+| BulkActionBar | Selection-aware actions and operation feedback |
+| StepList | Ordered processing stages and configuration |
+| SplitView | Collection browsing alongside contextual detail |
+| Disclosure | Expandable rows, sections and advanced options |
+| MotionSurface | Registered interaction effects |
+| DecorativeSlot | Bounded theme-controlled decorative presentation |
+| WidgetSurface | Editing mode, responsive layouts, persistence, visibility, reset |
+| WidgetContainer | Theme-aware chrome around a registered widget instance |
+
+Processing presets, metadata management and duplicate resolution retain their own business logic. The UI kit provides building blocks, not a universal workflow engine. Accessible data tables are a core advanced UI requirement for administration, metadata and similar surfaces.
+
+### Widget surfaces
+
+Separate the layout engine, widget registry and widgets. Home, Statistics and future dashboards consume a shared **Widget Surface** (editing mode, responsive layouts, persistence, visibility, reset). React Grid Layout is the preferred positioning engine, subject to a focused compatibility and performance check. The application owns the persisted layout format — do not expose React Grid Layout internals as the permanent Feylore contract.
+
+Each widget definition declares capabilities (supported surfaces, sizes, resizable/movable, module requirements, configuration schema). Instances store configuration and layout independently so multiple differently configured widgets of the same type are allowed. Disabling a module makes a widget unavailable without destroying saved configuration.
+
+Editing is an explicit mode. Normal interactions must not accidentally reposition widgets. Starting responsive column counts (wide/standard desktop 12, tablet 6, mobile 2, narrow 1) are provisional. Prefer container queries so widgets respond to their own width. No arbitrary overlapping widgets or absolute positioning for V1.
+
+UI 1.0 owns the shared foundation (layout engine integration, registry contract, container, editing/persistence, configuration primitives, theme/motion integration, accessibility and resource limits, representative native widgets). Individual statistics, social, calendar, goals and wishlist widgets remain feature-owned. Theme authors may influence appearance and registered motion, not permissions, data access or arbitrary layout behavior. Third-party executable widgets are out of scope for ordinary themes (V2 / separate contract).
 
 These names describe responsibilities, not mandated new component names or a requirement to implement all primitives immediately.
 
@@ -1009,7 +1146,7 @@ Do not make the user understand Feylore's internal data model in order to use th
 
 # 33. CSS Implementation
 
-Prefer native CSS, semantic HTML and React components. Do not introduce a comprehensive UI framework without approval.
+Prefer native CSS, semantic HTML and React components. Do not introduce Tailwind, Radix Themes, React Spectrum or another comprehensive styled framework without approval. React Aria supplies behavior; Feylore CSS Modules supply appearance.
 
 Reuse the semantic color vocabulary in §28. Additional status, spacing, typography, radius and motion tokens should be introduced only for demonstrated reusable roles; do not create a parallel palette or token system.
 
@@ -1048,7 +1185,7 @@ Before editing, inspect the relevant page, existing shared components, styleshee
 
 When a mockup is provided, preserve its hierarchy, density, layout and visual intent while using actual supported behavior. Do not invent backend functionality to fill visual gaps.
 
-Validate changed screens at relevant desktop and mobile sizes, with keyboard navigation and representative loading, empty and error states. For UI 1.0 compare the reference Feylore theme to the approved mockup; check a light appearance and a visually distinct alternate theme configuration against the shared contract and their own aesthetic. The alternate may be a development-only fixture. Browser verification accompanies every visually significant slice; preserve consistent baseline data and viewports as specified in [UI-1.0-RECONCILIATION.md](./UI-1.0-RECONCILIATION.md).
+Validate changed screens at relevant desktop and mobile sizes, with keyboard navigation and representative loading, empty and error states. For UI 1.0 compare the reference Feylore theme to the approved mockup; check a light appearance and a visually distinct alternate theme configuration against the shared contract and their own aesthetic. Retain the development monochrome alternate and add an expressive development fixture for motion and decorative customization. Use the Blossom login as the implemented personality reference when extracting motion. Expand `/dev/ui` rather than introducing Storybook. Browser verification accompanies every visually significant slice; preserve consistent baseline data and viewports as specified in [UI-1.0-RECONCILIATION.md](./UI-1.0-RECONCILIATION.md).
 
 Use targeted tests for changed behavior. Do not run release builds or unrelated full-suite verification merely because a UI component changed. Report browser checks that could not be performed.
 

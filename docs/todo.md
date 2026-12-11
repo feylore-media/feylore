@@ -96,11 +96,21 @@ Follow DESIGN-SYSTEM.md. Improve existing interfaces incrementally rather than r
 
 Implementation milestones and the approved design reconciliation are recorded in [UI-1.0-RECONCILIATION.md](./UI-1.0-RECONCILIATION.md). These are internal milestones, not releases. Capture browsing, detail, settings and administration references immediately before their respective migrations. UI 1.0.2 through 1.0.5 may overlap.
 
+Approved UI 1.0 foundations (Wave 0, 2026-12-11): React Aria Components (behavior), Radix Colors (palette foundation), Feylore semantic tokens and theme registry, Solar, Fonts 1.0, CSS Modules, Feylore Motion Registry, React Grid Layout for widget surfaces (Wave 1 compatibility gate), Feylore Widget Registry with application-owned layout persistence, TanStack Query, `/dev/ui` gallery expansion. Do not introduce Tailwind, Radix Themes, React Spectrum, Storybook or a competing animation library. Themes 1.0 (~10 themes, admin install, plugins) and individual feature widgets (§2.5) remain separately tracked.
+
 - [x] Document the initial cross-frontend component and CSS inventory, reconciliation alternatives, and UI 1.0.1–1.0.9 roadmap.
 - [x] Approve design direction and reconcile DESIGN-SYSTEM.md, including the multi-theme architectural direction.
-- [ ] Confirm inventory migration priorities and resolve the detailed theme contract decisions for implementation.
+- [x] Approve React Aria, Radix Colors, Motion Registry and React Grid Layout direction; formalize stack, semantic color families, advanced kit responsibilities, widget ownership split and Product Character amendments in DESIGN-SYSTEM.md, UI-1.0-RECONCILIATION.md and this backlog (Wave 0).
+- [x] Establish `/dev/ui` as the development gallery surface; expand it rather than introducing Storybook.
+- [ ] Wave 1 foundation: dependency audit, bundle baseline, add React Aria Components and Radix Colors, evaluate React Grid Layout go/no-go, define kit/motion/widget ownership boundaries; remove unused Radix packages after confirmation.
+- [ ] Wave 2 visual foundations: map Radix palettes to semantic roles; status/indicator kit; motion registry and login particle generalization; theme-aware widget surface chrome; expand `/dev/ui` (including motion).
+- [ ] Wave 3 interactive primitives: high-priority Aria controls/forms; accessible widget editing controls; Dialog internals migration only with parity and demonstrated benefit.
+- [ ] Wave 4 media collections and Home: collection density/selection evaluation; Home widget surface with edit mode, persistence and representative native widgets; virtualization and DnD evaluation.
+- [ ] Wave 5 advanced and secondary: accessible DataTable (core); comparison and complex form patterns; reuse widget foundation on Stats; admin/settings migration.
+- [ ] Wave 6 acceptance: stabilize theme/motion/layout contracts with explicit diagnostics; cross-theme a11y/perf; login personality after motion extraction; UI 1.0.9 closeout.
+- [ ] Confirm remaining inventory migration priorities and finish detailed theme/motion/layout contract decisions during Waves 1–2.
 - [ ] Complete theme persistence validation across devices and measure startup flashing; authenticated browser checks cover reload, new session, instance default, user override, system/light appearance and unavailable cached identity. Versioned token validation and third-party diagnostics remain incomplete.
-- [ ] Continue Home and shell refinement, shared media and form primitives, preview coverage, accessibility and cross-theme interaction testing; the initial slice is not complete.
+- [ ] Continue Home and shell refinement, shared media and form primitives, `/dev/ui` coverage, accessibility and cross-theme interaction testing; the initial slice is not complete.
 - [ ] Complete safe local asset slots and theme-aware branding; verify all theme selection and fallback paths in the application.
 - [x] Capture isolated Books browsing references before the initial toolbar migration.
 - [x] Capture Book detail before the initial shared identity composition change; capture desktop and mobile after in three appearances.
@@ -116,32 +126,36 @@ Implementation milestones and the approved design reconciliation are recorded in
 - [x] Capture a minimum viable isolated shell and Home reference with populated and empty states at desktop and mobile sizes.
 - [ ] Capture browsing, details, settings, administration and interaction states as those interfaces are migrated.
 
-- [ ] Inventory shared components and duplicated interaction patterns.
+- [ ] Inventory shared components and duplicated interaction patterns (Wave 1 audit).
 - [ ] Consolidate buttons, icon buttons, inputs, selects, toggles and other form controls.
 - [ ] Consolidate menus, popovers, dialogs, tooltips and feedback states.
+- [ ] Implement status/indicator kit (badge, status indicator/selector, tag, filter chip, counter, availability/presence) with Soft/Solid/Outline/Dot variants.
+- [ ] Establish advanced DataTable, comparison, form-section/repeatable-field and related management patterns.
+- [ ] Establish Motion Registry, decorative slots and transform layering relative to layout/virtualization.
+- [ ] Establish Widget Surface and Widget Registry contracts; persist Feylore-owned layouts (not React Grid Layout internals).
 - [ ] Reuse artwork containers, metadata rows, section headings and progress indicators.
 - [ ] Standardize filter bars, selection toolbars and contextual actions.
 - [ ] Review CSS ownership, semantic tokens and Solar Icons usage.
 - [ ] Refine application shell, sidebar and Home against approved design direction.
 - [ ] Improve library browsing and detail-page composition while preserving domain-specific layouts.
-- [ ] Review mobile, keyboard, touch, light/dark and accessible interaction states.
-- [ ] Define visual reference states for Shell, Home, Library and a representative Detail page against the approved mockup.
+- [ ] Review mobile, keyboard, touch, light/dark, reduced-motion and accessible interaction states.
+- [ ] Define visual reference states for Shell, Home, Library and a representative Detail page against the approved mockup; retain Blossom login as personality reference.
 - [ ] Remove or migrate superseded CSS and components as each area moves to UI 1.0.
-- [ ] Consider a lightweight development-only component preview surface; avoid a new framework without demonstrated need.
 
 ### 2.4 Themes 1.0
 
-Native capabilities first; design extension contracts that can later support plugins. This expands the original V1 theme boundary and requires corresponding scope documentation. **Independent of Fonts 1.0.**
+Native capabilities first; design extension contracts that can later support plugins. This expands the original V1 theme boundary and requires corresponding scope documentation. **Independent of Fonts 1.0.** UI 1.0 completes the shared contract and reference theme foundation; approximately ten built-in themes and plugin distribution remain Themes 1.0 work.
 
 - [x] Reconcile `tests/theme-persistence.test.ts` with the authoritative appearance contract, including `animationPreference` (and later `applicationFontFamilyId`).
-- [ ] Define a declarative theme contract and registry using existing semantic tokens.
-- [ ] Register the default Feylore theme with light and dark expressions.
+- [x] Define an initial declarative theme contract and registry using existing semantic tokens (`src/web/theme/registry.ts`, `THEME_CONTRACT_VERSION`, allowlisted overrides, diagnostics).
+- [x] Register the default Feylore theme with light and dark expressions (`themes/feylore.css`) plus a DEV-only monochrome alternate.
+- [x] Support instance default theme identity and personal selection through existing preference/config JSON (browser multi-device validation still open under UI 1.0).
+- [ ] Expand the contract for full semantic/status/motion/layout roles, inheritance of optional roles and explicit fallback diagnostics (UI 1.0 Waves 2–6).
 - [ ] Plan approximately ten built-in themes separately from UI 1.0 and define safe future plugin-theme distribution and compatibility.
-- [ ] Support instance default theme and personal selection.
 - [ ] Support administrator-managed theme installation, validation, preview and removal.
-- [ ] Provide reset and safe fallback behavior for missing or invalid themes.
+- [ ] Provide reset and safe fallback behavior for missing or invalid third-party themes.
 
-First pass: declarative theme values, not arbitrary CSS/JavaScript execution, a marketplace or a full visual theme editor.
+First pass: declarative theme values, not arbitrary CSS/JavaScript execution, a marketplace or a full visual theme editor. Themes may select registered motion effects and bounded parameters; they must not supply executable animation code or override widget permissions/data access.
 
 ### 2.4b Fonts 1.0
 
@@ -240,11 +254,13 @@ Shared, self-hosted instance font registry. Independent of Themes 1.0 and the pl
 
 Reuse the existing statistics fact store, aggregation services and visibility rules. Do not build a parallel analytics system.
 
-- [ ] Define a shared widget registry, configuration schema and supported surfaces/sizes.
+**Ownership split:** UI 1.0 (§2.3) owns the shared widget foundation — responsive layout engine integration (React Grid Layout preferred), widget registry contract, shared container, layout editing/persistence, configuration primitives, theme/motion integration, accessibility/resource limits and representative native widgets. This section owns statistics calculations and individual statistics widgets. Social, calendar, club, goals and wishlist widgets remain with their feature owners.
+
+- [ ] Consume the UI 1.0 shared widget registry, configuration schema and supported surfaces/sizes (do not define a parallel registry).
 - [ ] Reuse statistics query contracts with date-range and media-domain filters.
 - [ ] Extract existing statistics visualizations into reusable widgets where appropriate.
 - [ ] Provide initial widgets for completions, consumption time, activity over time, genres and media distribution where authoritative data exists.
-- [ ] Support per-user widget selection, ordering, visibility and configuration.
+- [ ] Support per-user widget selection, ordering, visibility and configuration through the shared foundation.
 - [ ] Integrate widgets into Stats first; expose selected widgets on Home and profiles where appropriate.
 - [ ] Enforce viewer-aware privacy and source visibility before aggregation.
 - [ ] Provide accessible charts, loading, empty and unavailable states.
