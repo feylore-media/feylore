@@ -1,0 +1,106 @@
+/*
+ * Radix Colors scales remapped onto Feylore roots.
+ * Used as a systematic palette foundation and for /dev/ui inspection.
+ * Semantic product colors remain in themes/feylore.css — do not consume
+ * --plum-N / --mauve-N from feature CSS; use Feylore semantic roles.
+ */
+
+:root {
+  /* Plum dark (warm rose-plum affinity) */
+  --plum-1: #181118;
+  --plum-2: #201320;
+  --plum-3: #351a35;
+  --plum-4: #451d47;
+  --plum-5: #512454;
+  --plum-6: #5e3061;
+  --plum-7: #734079;
+  --plum-8: #92549c;
+  --plum-9: #ab4aba;
+  --plum-10: #b658c4;
+  --plum-11: #e796f3;
+  --plum-12: #f4d4f4;
+
+  /* Mauve dark (neutral) */
+  --mauve-1: #121113;
+  --mauve-2: #1a191b;
+  --mauve-3: #232225;
+  --mauve-4: #2b292d;
+  --mauve-5: #323035;
+  --mauve-6: #3c393f;
+  --mauve-7: #49474e;
+  --mauve-8: #625f69;
+  --mauve-9: #6f6d78;
+  --mauve-10: #7c7a85;
+  --mauve-11: #b5b2bc;
+  --mauve-12: #eeeef0;
+
+  /* Blue / Green / Amber / Red dark */
+  --blue-3: #111927;
+  --blue-5: #182449;
+  --blue-9: #3e63dd;
+  --blue-11: #97b1ff;
+  --green-3: #0f1e13;
+  --green-5: #173a22;
+  --green-9: #30a46c;
+  --green-11: #3dd68c;
+  --amber-3: #271700;
+  --amber-5: #3f2200;
+  --amber-9: #ffb224;
+  --amber-11: #f1a10d;
+  --red-3: #291415;
+  --red-5: #4a1517;
+  --red-9: #e5484d;
+  --red-11: #ff9592;
+
+  /* Gold for completed-consumption distinct from operational success */
+  --gold-9: #978365;
+  --gold-11: #e0c97c;
+}
+
+[data-theme="light"] {
+  --plum-1: #fefcff;
+  --plum-2: #fdf7fd;
+  --plum-3: #fbebfb;
+  --plum-4: #f7def8;
+  --plum-5: #f2d1f3;
+  --plum-6: #e9c2ec;
+  --plum-7: #deade3;
+  --plum-8: #cf91d8;
+  --plum-9: #ab4aba;
+  --plum-10: #a144af;
+  --plum-11: #953ea0;
+  --plum-12: #53195a;
+
+  --mauve-1: #fdfcfd;
+  --mauve-2: #f9f8f9;
+  --mauve-3: #f1f0f2;
+  --mauve-4: #e9e8ea;
+  --mauve-5: #e2e1e3;
+  --mauve-6: #dbd9dd;
+  --mauve-7: #cfcdd2;
+  --mauve-8: #b9b6be;
+  --mauve-9: #908e96;
+  --mauve-10: #86848d;
+  --mauve-11: #6f6d76;
+  --mauve-12: #211f26;
+
+  --blue-3: #edf2fe;
+  --blue-5: #d5deff;
+  --blue-9: #3e63dd;
+  --blue-11: #3a5bc7;
+  --green-3: #e5f6eb;
+  --green-5: #c4e8d1;
+  --green-9: #30a46c;
+  --green-11: #218358;
+  --amber-3: #fef7ec;
+  --amber-5: #ffecbc;
+  --amber-9: #ffb224;
+  --amber-11: #ad5700;
+  --red-3: #feebec;
+  --red-5: #f9c6c6;
+  --red-9: #e5484d;
+  --red-11: #c62a2f;
+
+  --gold-9: #978365;
+  --gold-11: #71624b;
+}

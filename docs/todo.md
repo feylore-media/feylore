@@ -102,8 +102,8 @@ Approved UI 1.0 foundations (Wave 0, 2026-12-11): React Aria Components (behavio
 - [x] Approve design direction and reconcile DESIGN-SYSTEM.md, including the multi-theme architectural direction.
 - [x] Approve React Aria, Radix Colors, Motion Registry and React Grid Layout direction; formalize stack, semantic color families, advanced kit responsibilities, widget ownership split and Product Character amendments in DESIGN-SYSTEM.md, UI-1.0-RECONCILIATION.md and this backlog (Wave 0).
 - [x] Establish `/dev/ui` as the development gallery surface; expand it rather than introducing Storybook.
-- [ ] Wave 1 foundation: dependency audit, bundle baseline, add React Aria Components and Radix Colors, evaluate React Grid Layout go/no-go, define kit/motion/widget ownership boundaries; remove unused Radix packages after confirmation.
-- [ ] Wave 2 visual foundations: map Radix palettes to semantic roles; status/indicator kit; motion registry and login particle generalization; theme-aware widget surface chrome; expand `/dev/ui` (including motion).
+- [x] Wave 1 foundation: dependency audit, bundle baseline, add React Aria Components and Radix Colors, evaluate React Grid Layout go/no-go (**GO**, `react-grid-layout@2.4.0`), define kit/motion/widget ownership boundaries; remove unused Radix packages after confirmation.
+- [x] Wave 2 visual foundations: map Radix palettes to semantic roles; status/indicator kit; motion registry and login particle generalization; theme-aware widget surface chrome; expand `/dev/ui` (including motion).
 - [ ] Wave 3 interactive primitives: high-priority Aria controls/forms; accessible widget editing controls; Dialog internals migration only with parity and demonstrated benefit.
 - [ ] Wave 4 media collections and Home: collection density/selection evaluation; Home widget surface with edit mode, persistence and representative native widgets; virtualization and DnD evaluation.
 - [ ] Wave 5 advanced and secondary: accessible DataTable (core); comparison and complex form patterns; reuse widget foundation on Stats; admin/settings migration.
@@ -126,13 +126,13 @@ Approved UI 1.0 foundations (Wave 0, 2026-12-11): React Aria Components (behavio
 - [x] Capture a minimum viable isolated shell and Home reference with populated and empty states at desktop and mobile sizes.
 - [ ] Capture browsing, details, settings, administration and interaction states as those interfaces are migrated.
 
-- [ ] Inventory shared components and duplicated interaction patterns (Wave 1 audit).
+- [x] Inventory shared components and duplicated interaction patterns (Wave 1 audit).
 - [ ] Consolidate buttons, icon buttons, inputs, selects, toggles and other form controls.
 - [ ] Consolidate menus, popovers, dialogs, tooltips and feedback states.
-- [ ] Implement status/indicator kit (badge, status indicator/selector, tag, filter chip, counter, availability/presence) with Soft/Solid/Outline/Dot variants.
+- [x] Implement status/indicator kit (badge, status indicator, tag, filter chip, counter) with Soft/Solid/Outline/Dot variants; status selector, availability and presence remain for later waves.
 - [ ] Establish advanced DataTable, comparison, form-section/repeatable-field and related management patterns.
-- [ ] Establish Motion Registry, decorative slots and transform layering relative to layout/virtualization.
-- [ ] Establish Widget Surface and Widget Registry contracts; persist Feylore-owned layouts (not React Grid Layout internals).
+- [x] Establish Motion Registry, decorative slots and transform layering relative to layout/virtualization (initial effects; schema refinement continues).
+- [x] Establish Widget Surface and Widget Registry contracts; persist Feylore-owned layouts (not React Grid Layout internals) — Home RGL mount remains Wave 4.
 - [ ] Reuse artwork containers, metadata rows, section headings and progress indicators.
 - [ ] Standardize filter bars, selection toolbars and contextual actions.
 - [ ] Review CSS ownership, semantic tokens and Solar Icons usage.

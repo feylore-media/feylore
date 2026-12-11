@@ -1,0 +1,53 @@
+/* Application-owned motion effect implementations. Themes select; they do not define keyframes. */
+
+.motionSurface {
+  display: block;
+  transform-origin: center center;
+  transition:
+    transform var(--motion-duration-fast) var(--motion-ease-standard),
+    box-shadow var(--motion-duration-fast) var(--motion-ease-standard),
+    filter var(--motion-duration-fast) var(--motion-ease-standard);
+}
+
+.motionSurface[data-effect="lift"]:hover,
+.motionSurface[data-effect="lift"][data-active="true"] {
+  transform: translate3d(0, calc(-4px * var(--motion-intensity-balanced, 1)), 0);
+}
+
+.motionSurface[data-effect="pop"]:hover,
+.motionSurface[data-effect="pop"][data-active="true"] {
+  transform: scale(calc(1.03 * var(--motion-intensity-balanced, 1)));
+}
+
+.motionSurface[data-effect="press"]:active {
+  transform: scale(0.97);
+}
+
+.motionSurface[data-effect="glow"]:hover,
+.motionSurface[data-effect="glow"][data-active="true"] {
+  filter: drop-shadow(0 0 0.55rem color-mix(in srgb, var(--color-accent) 55%, transparent));
+}
+
+.motionSurface[data-effect="reveal"] {
+  animation: feylore-reveal var(--motion-duration-emphasis) var(--motion-ease-standard) both;
+}
+
+@keyframes feylore-reveal {
+  from {
+    opacity: 0;
+    transform: translate3d(0, 6px, 0);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
+  }
+}
+
+html[data-decorative-motion="disabled"] .motionSurface,
+html[data-decorative-motion="disabled"] .motionSurface:hover,
+html[data-decorative-motion="disabled"] .motionSurface:active {
+  transform: none !important;
+  filter: none !important;
+  animation: none !important;
+  transition: none !important;
+}

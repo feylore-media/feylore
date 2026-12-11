@@ -9,7 +9,7 @@ import { Icon } from "../../components/icons/Icon";
 import { Logo } from "../../components/brand/Logo";
 import { EyeIcon } from "@solar-icons/react/outline/eye";
 import { EyeClosedIcon } from "@solar-icons/react/outline/eye-closed";
-import { FallingLeaves } from "../../animation/FallingLeaves";
+import { DecorativeParticles } from "../../motion/DecorativeParticles";
 import { useAnimationPolicy } from "../../animation/useAnimationPolicy";
 import styles from "./pages.module.css";
 import loginStyles from "./login.module.css";
@@ -377,7 +377,12 @@ export function LoginPage() {
 
   return (
     <div className={loginStyles.screen}>
-      {ambientEffectsEnabled && <FallingLeaves paused={!documentVisible} />}
+      {ambientEffectsEnabled && (
+        <DecorativeParticles
+          slot="login.background"
+          paused={!documentVisible}
+        />
+      )}
       <main className={loginStyles.main}>
         <header className={loginStyles.brand}>
           <img

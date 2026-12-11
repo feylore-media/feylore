@@ -138,6 +138,20 @@ Initial token ownership audit: `tokens.css` owns structural dimensions, spacing 
 
 Formalized React Aria, Radix Colors, Feylore Motion Registry and React Grid Layout (preferred, Wave 1–gated) as UI 1.0 foundations in [DESIGN-SYSTEM.md](./DESIGN-SYSTEM.md). Corrected stale “no theme registry” / “consider a preview” claims against the implemented registry and `/dev/ui`. Amended milestones 1.0.1–1.0.9 remaining work and documented ownership split versus Statistics Widgets 1.0. No dependency installs or runtime code changes in this pass.
 
+### Waves 1–2 foundation checkpoint — 2026-12-11
+
+**Wave 1.** Removed unused `@radix-ui/react-dropdown-menu`, `react-slot`, and `react-toast`. Retained `@radix-ui/react-dialog` behind the Feylore Dialog API. Added `react-aria-components@1.23.0`, `@radix-ui/colors@3.0.0`, and `react-grid-layout@2.4.0`.
+
+React Grid Layout decision: **GO** — React 18+/19 peer compatibility, TypeScript-native v2 API, Vite-friendly, serializable layouts, CSS-transform positioning (requires Feylore motion on an inner surface). Keyboard layout alternatives remain application-owned. Engine is installed but not mounted on production Home yet.
+
+Pre-install compressed baseline (`pnpm build:web`): `index-*.js` 1650.87 kB / **461.91 kB gzip**; `index-*.css` 234.56 kB / 36.70 kB gzip; PWA precache ~5035.69 KiB. Post–Wave 2: `index-*.js` 1654.17 kB / **462.83 kB gzip**; `index-*.css` 243.17 kB / **38.74 kB gzip**; precache ~5047.32 KiB. `react-aria-components` and `react-grid-layout` are installed but not yet imported on production routes (adoption in Waves 3–4), so JS growth is dominated by shared kit/motion/widget modules rather than those libraries.
+
+Ownership modules: `src/web/design-system/ownership.ts`, `src/web/motion/`, `src/web/widgets/`. Login ambient leaves inventory → `DecorativeParticles` (`login.background`); `FallingLeaves` kept as a thin alias.
+
+**Wave 2.** Remapped selected Radix scales in `styles/palettes/radix-scales.css` into Feylore semantic status/consumption tokens in `themes/feylore.css` (warm rose-plum retained; success ≠ completed). Extended theme registry allowlist; added DEV Blossom expressive fixture beside monochrome. Implemented Badge, StatusIndicator, Tag, FilterChip, Counter. Motion registry presets + `MotionSurface` effects (`lift`, `pop`, `press`, `glow`, `reveal`). WidgetSurface / WidgetContainer chrome with positioning → motion → content layering. Expanded `/dev/ui` with foundation swatches, indicators, motion samples and widget edit chrome.
+
+Deferred: Aria control migrations and Dialog internals (Wave 3); Home RGL mount/persistence (Wave 4); DataTable and feature widgets (Wave 5 / §2.5).
+
 ## Login screen redesign
 
 The `/login` page now follows the supplied Blossom reference with the local fairy-book emblem, replaceable floral crops, semantic theme tokens, responsive credential controls, conditional password recovery and the configured OIDC provider. The existing auth-method response exposes one OIDC label, so this presentation does not add provider-list support. Login, setup and password-reset entry pages use local/system font fallbacks and do not request Google Fonts.

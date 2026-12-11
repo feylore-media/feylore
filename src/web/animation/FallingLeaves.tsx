@@ -1,13 +1,6 @@
-import styles from "./falling-leaves.module.css";
+import { DecorativeParticles } from "../motion/DecorativeParticles";
 
-const LEAF_COUNT = 8;
-
+/** @deprecated Prefer DecorativeParticles; retained as a thin login-compatible alias. */
 export function FallingLeaves({ paused }: { paused: boolean }) {
-  return (
-    <div className={styles.layer} aria-hidden="true" data-paused={paused}>
-      {Array.from({ length: LEAF_COUNT }, (_, index) => (
-        <span className={styles.leaf} key={index} />
-      ))}
-    </div>
-  );
+  return <DecorativeParticles slot="login.background" paused={paused} />;
 }

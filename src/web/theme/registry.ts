@@ -14,13 +14,28 @@ const tokenProperties = {
   "--color-accent": "color",
   "--color-accent-muted": "color",
   "--color-accent-subtle": "color",
-  "--color-danger": "color",
+  "--color-icon": "color",
   "--color-icon-identity": "color",
   "--color-icon-identity-secondary": "color",
+  "--color-info": "color",
+  "--color-info-subtle": "color",
+  "--color-success": "color",
+  "--color-success-subtle": "color",
+  "--color-warning": "color",
+  "--color-warning-subtle": "color",
+  "--color-danger": "color",
+  "--color-danger-subtle": "color",
+  "--color-status-planned": "color",
+  "--color-status-active": "color",
+  "--color-status-paused": "color",
+  "--color-status-completed": "color",
+  "--color-status-abandoned": "color",
   "--font-display": "font-family",
   "--font-ui": "font-family",
   "--radius-sm": "border-radius",
   "--radius-md": "border-radius",
+  "--motion-duration-fast": "time",
+  "--motion-duration-normal": "time",
 } as const;
 
 type ThemeToken = keyof typeof tokenProperties;
@@ -53,7 +68,20 @@ const monochrome: ThemeDefinition = {
     "--color-accent": "#202020",
     "--color-accent-muted": "#444",
     "--color-accent-subtle": "#ccc",
+    "--color-icon": "#505050",
     "--color-danger": "#9b2c2c",
+    "--color-danger-subtle": "#f3d6d6",
+    "--color-info": "#334155",
+    "--color-info-subtle": "#e2e8f0",
+    "--color-success": "#166534",
+    "--color-success-subtle": "#dcfce7",
+    "--color-warning": "#854d0e",
+    "--color-warning-subtle": "#fef3c7",
+    "--color-status-planned": "#64748b",
+    "--color-status-active": "#334155",
+    "--color-status-paused": "#854d0e",
+    "--color-status-completed": "#57534e",
+    "--color-status-abandoned": "#78716c",
     "--color-icon-identity": "#333",
     "--color-icon-identity-secondary": "#555",
     "--font-display": "system-ui, sans-serif",
@@ -63,8 +91,34 @@ const monochrome: ThemeDefinition = {
   },
 };
 
+/** Expressive DEV fixture for motion and decorative customization. */
+const blossomDev: ThemeDefinition = {
+  id: "feylore-dev:blossom",
+  name: "Blossom (development)",
+  version: 1,
+  tokens: {
+    "--color-paper": "#140e16",
+    "--color-surface": "#221528",
+    "--color-surface-muted": "#3a2038",
+    "--color-surface-raised": "#4a2846",
+    "--color-text": "#ffe8f2",
+    "--color-text-muted": "#d4a8bc",
+    "--color-border": "#8a4f6e",
+    "--color-divider": "rgb(255 232 242 / 14%)",
+    "--color-accent": "#ffb3d1",
+    "--color-accent-muted": "#e089ad",
+    "--color-accent-subtle": "rgb(255 179 209 / 16%)",
+    "--color-icon": "#d4a8bc",
+    "--color-icon-identity": "#ffb3d1",
+    "--color-icon-identity-secondary": "#e0c97c",
+    "--color-status-completed": "#e0c97c",
+    "--radius-sm": "6px",
+    "--radius-md": "10px",
+  },
+};
+
 export const themeRegistry: readonly ThemeDefinition[] = import.meta.env.DEV
-  ? [reference, monochrome]
+  ? [reference, monochrome, blossomDev]
   : [reference];
 
 /** An unavailable choice falls through to the next configured identity. */
@@ -119,3 +173,6 @@ export function applyVisualTheme(id: string): {
   root.dataset.visualTheme = theme.id;
   return { id: theme.id, diagnostics };
 }
+
+export type { ThemeDefinition, ThemeToken };
+export { tokenProperties };
