@@ -1,0 +1,217 @@
+import { useMemo, useState } from "react";
+import type { UpcomingEvent } from "@shared/upcoming";
+import type { HomeResponse } from "@shared/home";
+import { useTranslation } from "react-i18next";
+import {
+  WidgetContainer,
+  WidgetEditToolbar,
+  WidgetSurface,
+} from "../../widgets";
+import { WidgetDragHandle, WidgetGrid } from "../../widgets/WidgetGrid";
+import {
+  cloneDefaultHomeLayout,
+  loadHomeLayout,
+  saveHomeLayout,
+  type FeyloreLayoutItem,
+  type FeyloreSurfaceLayout,
+} from "../../widgets/layout";
+import { CollectionDensityControl } from "../ui/CollectionDensity";
+import { StatusIndicator } from "../ui";
+import {
+  HomeContinueListening,
+  HomeContinueReading,
+  HomeContinueWatching,
+  HomeLibraryRail,
+} from "./HomeSections";
+import { HomeActivityPreview } from "./HomeActivityPreview";
+import { HomeShortcuts } from "./HomeShortcuts";
+import { HomeShelfPreviews } from "./HomeShelfPreviews";
+import { HomeUpcoming } from "./HomeUpcoming";
+import styles from "./home.module.css";
+
+function hasContent(
+  definitionId: string,
+  data: HomeResponse,
+  upcoming: UpcomingEvent[],
+): boolean {
+  const sections = data.sections;
+  switch (definitionId) {
+    case "feylore.continue-reading":
+      return sections.continueReading.length > 0;
+    case "feylore.continue-listening":
+      return sections.continueListening.length > 0;
+    case "feylore.continue-watching":
+      return sections.continueWatching.length > 0;
+    case "feylore.recently-added":
+      return sections.recentlyAdded.length > 0;
+    case "feylore.recently-finished":
+      return sections.recentlyFinished.length > 0;
+    case "feylore.favorites":
+      return sections.favorites.length > 0;
+    case "feylore.shelves":
+      return sections.shelves.length > 0;
+    case "feylore.shortcuts":
+      return sections.shortcuts.length > 0;
+    case "feylore.activity":
+      return sections.recentActivity.length > 0;
+    case "feylore.upcoming":
+      return upcoming.length > 0;
+    default:
+      return true;
+  }
+}
+
+export function HomeWidgetBoard({
+  data,
+  upcoming,
+}: {
+  data: HomeResponse;
+  upcoming: UpcomingEvent[];
+}) {
+  const { t } = useTranslation("home");
+  const [editing, setEditing] = useState(false);
+  const [dirty, setDirty] = useState(false);
+  const [density, setDensity] = useState<"comfortable" | "compact">(
+    "comfortable",
+  );
+  const [draft, setDraft] = useState<FeyloreSurfaceLayout>(() => loadHomeLayout());
+  const [saved, setSaved] = useState<FeyloreSurfaceLayout>(() => loadHomeLayout());
+
+  const visibleItems = useMemo(
+    () =>
+      (editing ? draft : saved).items.filter((item) =>
+        editing ? true : hasContent(item.definitionId, data, upcoming),
+      ),
+    [editing, draft, saved, data, upcoming],
+  );
+
+  function renderWidget(item: FeyloreLayoutItem) {
+    const sections = data.sections;
+    switch (item.definitionId) {
+      case "feylore.continue-reading":
+        return (
+          <HomeContinueReading
+            items={sections.continueReading}
+            title={t("continueReading")}
+            seeAllHref="/books/continue"
+            seeAllLabel={t("seeAll")}
+          />
+        );
+      case "feylore.continue-listening":
+        return (
+          <HomeContinueListening
+            items={sections.continueListening}
+            title={t("continueListening")}
+            seeAllHref="/audiobooks/continue"
+            seeAllLabel={t("seeAll")}
+          />
+        );
+      case "feylore.continue-watching":
+        return (
+          <HomeContinueWatching
+            items={sections.continueWatching}
+            title={t("continueWatching")}
+            seeAllHref="/movies/continue"
+            seeAllLabel={t("seeAll")}
+          />
+        );
+      case "feylore.recently-added":
+        return (
+          <HomeLibraryRail
+            items={sections.recentlyAdded}
+            title={t("recentlyAdded")}
+            seeAllHref="/search"
+            seeAllLabel={t("seeAll")}
+          />
+        );
+      case "feylore.recently-finished":
+        return (
+          <HomeLibraryRail
+            items={sections.recentlyFinished}
+            title={t("recentlyFinished")}
+            seeAllHref="/activity"
+            seeAllLabel={t("seeAll")}
+          />
+        );
+      case "feylore.favorites":
+        return (
+          <HomeLibraryRail
+            items={sections.favorites}
+            title={t("favorites")}
+            seeAllHref="/books/favorites"
+            seeAllLabel={t("seeAll")}
+          />
+        );
+      case "feylore.shelves":
+        return <HomeShelfPreviews shelves={sections.shelves} />;
+      case "feylore.shortcuts":
+        return <HomeShortcuts shortcuts={sections.shortcuts} />;
+      case "feylore.activity":
+        return <HomeActivityPreview events={sections.recentActivity} />;
+      case "feylore.upcoming":
+        return <HomeUpcoming events={upcoming} />;
+      default:
+        return null;
+    }
+  }
+
+  return (
+    <WidgetSurface
+      editing={editing}
+      aria-label={t("homeHeading")}
+      toolbar={
+        <div className={styles.homeToolbar}>
+          <WidgetEditToolbar
+            editing={editing}
+            dirty={dirty}
+            onEdit={() => {
+              setDraft(structuredClone(saved));
+              setEditing(true);
+              setDirty(false);
+            }}
+            onCancel={() => {
+              setDraft(structuredClone(saved));
+              setEditing(false);
+              setDirty(false);
+            }}
+            onSave={() => {
+              saveHomeLayout(draft);
+              setSaved(structuredClone(draft));
+              setEditing(false);
+              setDirty(false);
+            }}
+            onReset={() => {
+              const next = cloneDefaultHomeLayout();
+              setDraft(next);
+              setDirty(true);
+            }}
+          />
+          <CollectionDensityControl value={density} onChange={setDensity} />
+          {editing ? (
+            <StatusIndicator label="Editing layout" role="active" variant="dot" />
+          ) : null}
+        </div>
+      }
+    >
+      <div data-density={density} className={styles.homeWidgetBoard}>
+        <WidgetGrid
+          items={visibleItems}
+          editing={editing}
+          onItemsChange={(items) => {
+            setDraft((current) => ({ ...current, items }));
+            setDirty(true);
+          }}
+        >
+          {visibleItems.map((item) => (
+            <div key={item.id} className={styles.homeWidgetItem}>
+              <WidgetDragHandle visible={editing} />
+              <WidgetContainer editing={editing}>
+                {renderWidget(item)}
+              </WidgetContainer>
+            </div>
+          ))}
+        </WidgetGrid>
+      </div>
+    </WidgetSurface>
+  );
+}

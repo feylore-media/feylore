@@ -105,7 +105,7 @@ Approved UI 1.0 foundations (Wave 0, 2026-12-11): React Aria Components (behavio
 - [x] Wave 1 foundation: dependency audit, bundle baseline, add React Aria Components and Radix Colors, evaluate React Grid Layout go/no-go (**GO**, `react-grid-layout@2.4.0`), define kit/motion/widget ownership boundaries; remove unused Radix packages after confirmation.
 - [x] Wave 2 visual foundations: map Radix palettes to semantic roles; status/indicator kit; motion registry and login particle generalization; theme-aware widget surface chrome; expand `/dev/ui` (including motion).
 - [x] Wave 3 interactive primitives: Aria-backed Button/SearchField/Checkbox/Switch; Dialog migrated off Radix; FormField/FormSection/RepeatableField/NumberField; Menu/Popover/Tooltip; widget edit toolbar/config; `/dev/ui` expanded.
-- [ ] Wave 4 media collections and Home: collection density/selection evaluation; Home widget surface with edit mode, persistence and representative native widgets; virtualization and DnD evaluation.
+- [x] Wave 4 media collections and Home: Home RGL widget board with edit/save/cancel/reset, local persistence, density control, and representative native widgets; existing shelf DnD and virtualization retained.
 - [ ] Wave 5 advanced and secondary: accessible DataTable (core); comparison and complex form patterns; reuse widget foundation on Stats; admin/settings migration.
 - [ ] Wave 6 acceptance: stabilize theme/motion/layout contracts with explicit diagnostics; cross-theme a11y/perf; login personality after motion extraction; UI 1.0.9 closeout.
 - [ ] Confirm remaining inventory migration priorities and finish detailed theme/motion/layout contract decisions during Waves 1–2.

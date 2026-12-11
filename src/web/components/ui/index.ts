@@ -28,3 +28,7 @@ export {
   DialogBody,
   DialogFooter,
 } from "./Dialog";
+export {
+  CollectionDensityControl,
+  type CollectionDensity,
+} from "./CollectionDensity";

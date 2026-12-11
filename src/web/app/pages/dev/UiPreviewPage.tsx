@@ -35,10 +35,14 @@ import { motionPresets, MOTION_EFFECTS } from "../../../motion/registry";
 import { useAnimationPolicy } from "../../../animation/useAnimationPolicy";
 import {
   WidgetContainer,
+  WidgetDragHandle,
   WidgetEditToolbar,
+  WidgetGrid,
   WidgetSurface,
+  cloneDefaultHomeLayout,
   widgetRegistry,
 } from "../../../widgets";
+import type { FeyloreLayoutItem } from "../../../widgets";
 import previewStyles from "./ui-preview.module.css";
 
 const COLOR_ROLES = [
@@ -79,6 +83,9 @@ export function UiPreviewPage() {
   const [chipVisible, setChipVisible] = useState(true);
   const [editingWidgets, setEditingWidgets] = useState(false);
   const [widgetDirty, setWidgetDirty] = useState(false);
+  const [previewLayout, setPreviewLayout] = useState<FeyloreLayoutItem[]>(
+    () => cloneDefaultHomeLayout().items.slice(0, 3),
+  );
   const [repeatItems, setRepeatItems] = useState(["Author", "Narrator"]);
   const [switchOn, setSwitchOn] = useState(true);
   const [numberValue, setNumberValue] = useState(3);
@@ -373,25 +380,46 @@ export function UiPreviewPage() {
                 setEditingWidgets(false);
                 setWidgetDirty(false);
               }}
-              onReset={() => setWidgetDirty(true)}
+              onReset={() => {
+                setPreviewLayout(cloneDefaultHomeLayout().items.slice(0, 3));
+                setWidgetDirty(true);
+              }}
               onAdd={() => setWidgetDirty(true)}
             />
           }
         >
-          <div className={previewStyles.widgetGrid}>
-            {widgetRegistry.map((widget) => (
-              <WidgetContainer
-                key={widget.id}
-                title={widget.name}
-                editing={editingWidgets}
-              >
-                <p className={previewStyles.meta}>
-                  {widget.id} · {widget.defaultSize.w}×{widget.defaultSize.h} ·{" "}
-                  {widget.supportedSurfaces.join(", ")}
-                </p>
-              </WidgetContainer>
-            ))}
-          </div>
+          <p className={previewStyles.meta}>
+            Real React Grid Layout surface · {widgetRegistry.length} registered
+            definitions
+          </p>
+          <WidgetGrid
+            items={previewLayout}
+            editing={editingWidgets}
+            onItemsChange={(items) => {
+              setPreviewLayout(items);
+              setWidgetDirty(true);
+            }}
+            rowHeight={40}
+          >
+            {previewLayout.map((item) => {
+              const definition = widgetRegistry.find(
+                (entry) => entry.id === item.definitionId,
+              );
+              return (
+                <div key={item.id} className={previewStyles.widgetGridItem}>
+                  <WidgetDragHandle visible={editingWidgets} />
+                  <WidgetContainer
+                    title={definition?.name ?? item.definitionId}
+                    editing={editingWidgets}
+                  >
+                    <p className={previewStyles.meta}>
+                      {item.definitionId} · {item.w}×{item.h}
+                    </p>
+                  </WidgetContainer>
+                </div>
+              );
+            })}
+          </WidgetGrid>
         </WidgetSurface>
       </section>
     </main>

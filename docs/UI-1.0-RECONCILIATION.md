@@ -156,6 +156,10 @@ Deferred: Home RGL mount/persistence (Wave 4); DataTable and feature widgets (Wa
 
 Migrated Feylore `Button` to React Aria Components with `onClick` bridge and press motion. `SearchField`, `Checkbox`, and `Switch` use React Aria. `Dialog` public API (`open`/`onOpenChange`, `DialogTrigger asChild`, `DialogClose asChild`) now uses RAC `ModalOverlay`/`Modal`/`Dialog`; removed `@radix-ui/react-dialog`. Added FormField, FormSection, RepeatableField, NumberField, Tooltip, Popover, Menu; WidgetEditToolbar and WidgetConfigForm. Expanded `/dev/ui` with Forms and Overlays. `pnpm typecheck:web` and `pnpm build:web` passed (post-Wave-3 `index-*.js` ~461.38 kB gzip).
 
+### Wave 4 Home widgets checkpoint — 2026-12-11
+
+Integrated `react-grid-layout` behind Feylore layout contract (`src/web/widgets/layout.ts`, localStorage `feylore.home.layout.v1`). Home uses `HomeWidgetBoard` with explicit edit mode, save/cancel/reset, drag handles, density control, and status indicator. Empty widgets hide outside edit mode. `/dev/ui` Widgets section uses the real `WidgetGrid`. Post-Wave-4 production bundle ~490.61 kB gzip for `index-*.js` (RGL on Home). Server-synced layout persistence remains a follow-up; shelf DnD and existing virtualization unchanged.
+
 ## Login screen redesign
 
 The `/login` page now follows the supplied Blossom reference with the local fairy-book emblem, replaceable floral crops, semantic theme tokens, responsive credential controls, conditional password recovery and the configured OIDC provider. The existing auth-method response exposes one OIDC label, so this presentation does not add provider-list support. Login, setup and password-reset entry pages use local/system font fallbacks and do not request Google Fonts.

@@ -5,6 +5,33 @@
   max-width: 100%;
 }
 
+.homeToolbar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-3);
+  align-items: center;
+  justify-content: space-between;
+  width: 100%;
+}
+
+.homeWidgetBoard {
+  min-width: 0;
+}
+
+.homeWidgetBoard[data-density="compact"] :global(.shelfRow) {
+  gap: var(--space-2);
+}
+
+.homeWidgetItem {
+  position: relative;
+  height: 100%;
+  min-width: 0;
+}
+
+.homeWidgetItem > :global([class*="container"]) {
+  height: 100%;
+}
+
 .hero {
   padding: clamp(1.25rem, 2.5vw, 2rem);
   border: 1px solid var(--color-border);
