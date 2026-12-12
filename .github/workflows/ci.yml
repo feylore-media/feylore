@@ -28,8 +28,78 @@ env:
   SESSION_SECRET: ci-session-secret-at-least-32-characters
 
 jobs:
+  select:
+    name: Select checks
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      jobs: ${{ steps.choose.outputs.jobs }}
+      selection: ${{ steps.choose.outputs.selection }}
+      quality: ${{ steps.choose.outputs.quality }}
+      frontend: ${{ steps.choose.outputs.frontend }}
+      backend: ${{ steps.choose.outputs.backend }}
+      api: ${{ steps.choose.outputs.api }}
+      docker: ${{ steps.choose.outputs.docker }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+          ref: ${{ inputs.ref || github.sha }}
+
+      - uses: ./.github/actions/setup
+        with:
+          install-archive-reader: "false"
+
+      - name: Resolve changed files
+        id: files
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [ "${{ github.event_name }}" = "pull_request" ]; then
+            BASE="${{ github.event.pull_request.base.sha }}"
+            HEAD="${{ github.event.pull_request.head.sha }}"
+            git diff --name-only "$BASE...$HEAD" > "$RUNNER_TEMP/changed.txt"
+          elif [ "${{ github.event_name }}" = "push" ] && [ -n "${{ github.event.before }}" ] && [ "${{ github.event.before }}" != "0000000000000000000000000000000000000000" ]; then
+            git diff --name-only "${{ github.event.before }}...${{ github.sha }}" > "$RUNNER_TEMP/changed.txt" || true
+          else
+            # workflow_dispatch / workflow_call / first push: broader coverage
+            : > "$RUNNER_TEMP/changed.txt"
+          fi
+          if [ ! -s "$RUNNER_TEMP/changed.txt" ] && [ "${{ github.event_name }}" != "pull_request" ]; then
+            echo "(empty → conservative full suite)" 
+          fi
+          echo "path=$RUNNER_TEMP/changed.txt" >> "$GITHUB_OUTPUT"
+          wc -l "$RUNNER_TEMP/changed.txt"
+
+      - name: Select routine jobs
+        id: choose
+        shell: bash
+        run: |
+          set -euo pipefail
+          SELECTION=$(pnpm exec tsx scripts/ci/select-checks.ts --stdin < "${{ steps.files.outputs.path }}")
+          echo "$SELECTION"
+          {
+            echo "selection<<EOF"
+            echo "$SELECTION"
+            echo "EOF"
+          } >> "$GITHUB_OUTPUT"
+          echo "jobs=$(echo "$SELECTION" | node -e "let s='';process.stdin.on('data',d=>s+=d);process.stdin.on('end',()=>process.stdout.write(JSON.stringify(JSON.parse(s).jobs)))")" >> "$GITHUB_OUTPUT"
+          for job in quality frontend backend api docker; do
+            if echo "$SELECTION" | node -e "let s='';process.stdin.on('data',d=>s+=d);process.stdin.on('end',()=>{const j=JSON.parse(s).jobs;process.exit(j.includes(process.argv[1])?0:1)})" "$job"; then
+              echo "$job=true" >> "$GITHUB_OUTPUT"
+            else
+              echo "$job=false" >> "$GITHUB_OUTPUT"
+            fi
+          done
+          # workflow_call may disable docker explicitly
+          if [ "${{ github.event_name }}" = "workflow_call" ] && [ "${{ inputs.docker }}" != "true" ]; then
+            echo "docker=false" >> "$GITHUB_OUTPUT"
+          fi
+
   quality:
     name: Quality
+    needs: select
+    if: needs.select.outputs.quality == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
@@ -51,6 +121,8 @@ jobs:
 
   frontend:
     name: Frontend
+    needs: select
+    if: needs.select.outputs.frontend == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
@@ -92,6 +164,8 @@ jobs:
 
   backend:
     name: Backend
+    needs: select
+    if: needs.select.outputs.backend == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 60
     services:
@@ -172,6 +246,8 @@ jobs:
 
   api-database:
     name: API & Database
+    needs: select
+    if: needs.select.outputs.api == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 60
     services:
@@ -246,7 +322,8 @@ jobs:
 
   docker:
     name: Docker
-    if: ${{ github.event_name != 'workflow_call' || inputs.docker }}
+    needs: select
+    if: needs.select.outputs.docker == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 45
     services:
@@ -312,3 +389,26 @@ jobs:
             fi
           done
           docker exec feylore-smoke node -e "const {Pool}=require('pg');const {entries}=require('./drizzle/meta/_journal.json');const p=new Pool({connectionString:process.env.DATABASE_URL});p.query('SELECT count(*)::int AS n FROM drizzle.__drizzle_migrations').then(r=>{if(r.rows[0].n!==entries.length)throw Error('Container migrations incomplete');console.log('Container migrations:',r.rows[0].n)}).finally(()=>p.end()).catch(e=>{console.error(e);process.exitCode=1})"
+
+  # Stable required check for branch protection. Always runs.
+  ci-required:
+    name: CI required
+    needs: [select, quality, frontend, backend, api-database, docker]
+    if: always()
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ inputs.ref || github.sha }}
+
+      - name: Aggregate applicable routine outcomes
+        env:
+          SELECTION_JSON: ${{ needs.select.outputs.selection }}
+          RESULT_SELECT: ${{ needs.select.result }}
+          RESULT_QUALITY: ${{ needs.quality.result }}
+          RESULT_FRONTEND: ${{ needs.frontend.result }}
+          RESULT_BACKEND: ${{ needs.backend.result }}
+          RESULT_API: ${{ needs.api-database.result }}
+          RESULT_DOCKER: ${{ needs.docker.result }}
+        run: node scripts/ci/aggregate-required.mjs

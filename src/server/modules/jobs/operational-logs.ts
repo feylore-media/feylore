@@ -20,9 +20,11 @@ export function operationalContext(input: Record<string, unknown>) {
     )
       output[key] = value;
     if (
-      /^(stage|processor|provider|task|outcome|reason|resource)$/.test(key) &&
+      /^(stage|processor|provider|task|outcome|reason|resource|pgErrorCode|failureClass)$/.test(
+        key,
+      ) &&
       typeof value === "string" &&
-      /^[a-z0-9_.-]{1,120}$/i.test(value)
+      /^[a-z0-9_.:-]{1,120}$/i.test(value)
     )
       output[key] = value;
     if (

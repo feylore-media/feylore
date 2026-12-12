@@ -117,18 +117,20 @@ The normal integration selection covers root test files, including PostgreSQL, p
 
 ## CI checks
 
-Pull requests targeting `develop` run six required checks once branch protection is updated (see [todo_ci.md](todo_ci.md)):
+Pull requests targeting `develop` use **change-aware** routine jobs plus a stable aggregate required check (see [CI-EFFICIENCY.md](CI-EFFICIENCY.md) and [todo_ci.md](todo_ci.md)):
 
 | Check | Responsibilities |
 | ----- | ---------------- |
-| `CI / Quality` | Frozen install, lint, changed-file formatting |
-| `CI / Frontend` | Web types, web unit tests, production web build |
-| `CI / Backend` | Server types, server unit tests, worker/ingestion integration |
-| `CI / API & Database` | Migrations, SQL checks, API/permissions/upgrade integration |
-| `CI / Docker` | Production image build and health smoke |
+| `CI / Select checks` | Full PR diff → applicable routine jobs (conservative fallback) |
+| `CI / Quality` | Lint, changed-file formatting (when selected) |
+| `CI / Frontend` | Web types, web unit tests, production web build (when selected) |
+| `CI / Backend` | Server types, server unit tests, worker/ingestion integration (when selected) |
+| `CI / API & Database` | Migrations, SQL checks, API/permissions/upgrade integration (when selected) |
+| `CI / Docker` | Production image build and health smoke (when selected) |
+| `CI / CI required` | **Branch protection aggregate** — always runs; validates applicable job outcomes |
 | `CodeQL / Analyze` | JavaScript/TypeScript security analysis |
 
-`Performance` is a manual, non-blocking workflow that generates synthetic datasets (1k / 10k / 100k), runs the existing ingestion benchmark and bundle analysis, and uploads artifacts. No large media datasets are committed.
+`Performance` is a manual `workflow_dispatch` workflow (one-shot; not on every commit; not required). It generates synthetic datasets, runs the ingestion benchmark and bundle analysis, and uploads artifacts. No large media datasets are committed. Do not schedule it by default. Full integration, resilience, and browser acceptance remain independently requestable; benchmarks and stress stay manual and unscheduled. Local Waves A–B acceptance measurements and limitations are in [ci-baseline-notes.md](ci-baseline-notes.md). Branch protection must require the aggregate name **`CI / CI required`** (administrator action).
 
 ## Quality gates
 

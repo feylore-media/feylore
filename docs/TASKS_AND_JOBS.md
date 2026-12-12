@@ -113,7 +113,7 @@ Resource classes should distinguish lightweight database work, filesystem I/O, C
 
 Provider budgets and circuit breakers are owned by METADATA.md and shared by every trigger and worker. Waiting for cooldown or a future resource window must release execution slots rather than sleep in a worker for hours. Separate permanent errors from temporary unavailability. Apply live safety limits to new admissions and active work at safe checkpoints. Zero concurrency for an optional class pauses it; essential recovery must retain a safe execution path.
 
-Offer low-resource, balanced and performance presets. Exact concurrency, batch sizes and memory estimates require benchmarking; do not promise strict memory enforcement unless the runtime actually provides it. Host/container limits complement application admission. Administrators can tune meaningful limits, but internal heartbeat, lease, polling and transaction sizes are not ordinary settings.
+Offer low-resource, balanced and performance presets. Exact concurrency, batch sizes and memory estimates require benchmarking; do not promise strict memory enforcement unless the runtime actually provides it. Host/container limits complement application admission. Administrators can tune meaningful limits, but internal heartbeat, lease, polling and transaction sizes are not ordinary settings. Test harnesses may inject a faster timing profile (`timing-profile.ts`) when `NODE_ENV=test`; that is not an administration surface. Use `FEYLORE_JOB_TIMING=production` for recovery tests that must exercise production lease semantics.
 
 ## 9. Worker health, retries and recovery
 

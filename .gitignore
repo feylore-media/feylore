@@ -42,3 +42,6 @@ benchmark-results/
 
 # Local browser acceptance artifacts
 .acceptance/
+.acceptance-db.env
+.vitest-ci-efficiency-unit.json
+.vitest-integration-api-results.json

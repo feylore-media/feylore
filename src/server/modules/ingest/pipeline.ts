@@ -92,6 +92,10 @@ import {
   conversionPolicySchema,
 } from "../../../shared/publication-conversion.js";
 import { ForbiddenError } from "../../../shared/errors.js";
+import {
+  classifyIngestionFailure,
+  retryPolicyFor,
+} from "../../../shared/ingestion-failure.js";
 import { registerEmbeddedArtwork } from "./embedded-artwork.js";
 import type { EmbeddedArtwork } from "./processors/audio-artwork.js";
 import { matchMusicIdentity, publishMusicTrack } from "../music/ingestion.js";
@@ -460,14 +464,33 @@ export class IngestPipelineService {
     try {
       await this.run(id, locks);
     } catch (error) {
+      const failureClass = classifyIngestionFailure(error);
+      const policy = retryPolicyFor(failureClass);
+      if (policy === "defer") {
+        // Offline mount / disk floor: wait and resume without rediscovery.
+        await this.db.$client.query(
+          `UPDATE ingest_items SET execution_state='waiting',
+           status='queued',terminal_state=NULL,error=$2,retry_eligible_at=now()+interval '2 minutes',
+           updated_at=now() WHERE id=$1`,
+          [id, error instanceof Error ? error.message : "resource_unavailable"],
+        );
+        return;
+      }
       const permissionDenied =
+        failureClass === "authorization_blocked" ||
         error instanceof ForbiddenError ||
         ["EACCES", "EPERM"].includes(
           (error as NodeJS.ErrnoException)?.code ?? "",
         );
-      if (!permissionDenied && !(error instanceof IdentityReviewError))
+      if (
+        !permissionDenied &&
+        !(error instanceof IdentityReviewError) &&
+        failureClass !== "user_action_required"
+      )
         throw error;
+      // status=completed means execution finished; terminal_state carries outcome.
       await this.items.update(id, {
+        status: "completed",
         terminalState: "needs_attention",
         error: permissionDenied
           ? "Intake authorization requires review"
@@ -3384,7 +3407,9 @@ export class IngestPipelineService {
             )
           ).rows[0];
           if (!row)
-            throw new Error("Archive destination authorization revoked");
+            throw new ForbiddenError(
+              "Archive destination authorization revoked",
+            );
           const archive = new StorageAdapter({
             id: row.id,
             name: row.name,
