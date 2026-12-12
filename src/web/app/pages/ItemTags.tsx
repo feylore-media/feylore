@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { Link } from "react-router";
 import { useTranslation } from "react-i18next";
-import { api } from "../api";
+import { useAccountApi } from "../useAccountApi";
 import { Button } from "../../components/primitives";
 import styles from "./pages.module.css";
 
@@ -17,6 +17,7 @@ interface Suggestion {
   count: number;
 }
 function useTags(filter: string | null, revision = 0) {
+  const api = useAccountApi();
   const [options, setOptions] = useState<Suggestion[]>([]);
   useEffect(() => {
     if (filter === null) return;
@@ -37,7 +38,7 @@ function useTags(filter: string | null, revision = 0) {
       clearTimeout(timer);
       controller.abort();
     };
-  }, [filter, revision]);
+  }, [filter, revision, api]);
   return options;
 }
 
@@ -111,6 +112,7 @@ export function TagBrowser({
 }
 
 export function ItemTags({ type, id, title }: TagRow) {
+  const api = useAccountApi();
   const [item, setItem] = useState<TagRow | null>(null);
   useEffect(() => {
     const controller = new AbortController();
@@ -126,7 +128,7 @@ export function ItemTags({ type, id, title }: TagRow) {
         if (!controller.signal.aborted) setItem(null);
       });
     return () => controller.abort();
-  }, [type, id, title]);
+  }, [type, id, title, api]);
   if (!item || item.id !== id || item.type !== type) return null;
   return (
     <ResultTags
@@ -147,6 +149,7 @@ export function ResultTags({
   const { t } = useTranslation("search");
   const [editing, setEditing] = useState(false);
   const [draft, setDraft] = useState("");
+  const api = useAccountApi();
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState(false);
   const last = draft.split(",").at(-1)?.trim() ?? "";
@@ -272,6 +275,7 @@ export function ManageTags({
   clear: () => void;
 }) {
   const { t } = useTranslation("search");
+  const api = useAccountApi();
   const [action, setAction] = useState("add");
   const [name, setName] = useState("");
   const [replacement, setReplacement] = useState("");

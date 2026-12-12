@@ -8,17 +8,13 @@ export async function api<T>(
 ): Promise<T> {
   const isFormData = options.body instanceof FormData;
   const hasBody = options.body != null && options.body !== "";
-  const headers: Record<string, string> = isFormData
-    ? { ...(options.headers as Record<string, string> | undefined) }
-    : {
-        ...(hasBody ? { "Content-Type": "application/json" } : {}),
-        ...(options.headers as Record<string, string> | undefined),
-      };
-
+  const headers = new Headers(options.headers);
+  if (hasBody && !isFormData && !headers.has("content-type"))
+    headers.set("content-type", "application/json");
   const res = await fetch(`${API_BASE}${path}`, {
     credentials: "include",
-    headers,
     ...options,
+    headers,
   });
 
   const contentType = res.headers.get("content-type") ?? "";

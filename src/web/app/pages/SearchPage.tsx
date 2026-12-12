@@ -2,7 +2,7 @@ import { ManageTags, ResultTags, TagBrowser } from "./ItemTags";
 import { useRef, useCallback, useEffect, useState } from "react";
 import { Link, useSearchParams } from "react-router";
 import { useTranslation } from "react-i18next";
-import { api } from "../api";
+import { useAccountApi } from "../useAccountApi";
 import { Button } from "../../components/primitives";
 import styles from "./pages.module.css";
 
@@ -19,6 +19,7 @@ interface SearchResultRow {
 
 export function SearchPage() {
   const { t } = useTranslation("search");
+  const api = useAccountApi();
   const [params, setParams] = useSearchParams();
   const q = params.get("q") ?? "";
   const [query, setQuery] = useState(q);
@@ -64,7 +65,7 @@ export function SearchPage() {
         if (current.current === request) setLoading(false);
       }
     },
-    [],
+    [api],
   );
 
   useEffect(() => {

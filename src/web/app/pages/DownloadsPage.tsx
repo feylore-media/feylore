@@ -16,6 +16,7 @@ import { VideoPlayer } from "../../playback/components/VideoPlayer";
 import { useEffect, useState } from "react";
 import { usePlayback } from "../../playback/context/PlaybackContext";
 import {
+  incompleteDownloads,
   downloadedManifest,
   playbackDownloadUrl,
 } from "../../downloads/playback";
@@ -43,12 +44,39 @@ function progressPercent(
   return Math.min(100, Math.round((downloaded / d.bytesTotal) * 100));
 }
 
+function useIncompleteDownloads(items?: DownloadPublic[]) {
+  const [ids, setIds] = useState(new Set<string>());
+  useEffect(() => {
+    if (!items?.length) return;
+    let current = 0;
+    const check = () => {
+      const request = ++current;
+      void incompleteDownloads(items)
+        .then((result) => {
+          if (current === request) setIds(result);
+        })
+        .catch(() => {
+          /* Recheck individual files on play. */
+        });
+    };
+    check();
+    window.addEventListener("focus", check);
+    return () => {
+      current++;
+      window.removeEventListener("focus", check);
+    };
+  }, [items]);
+  return ids;
+}
+
 function DownloadRow({
+  incomplete,
   download,
   activeProgress,
   onRemove,
   onRetry,
 }: {
+  incomplete?: boolean;
   download: DownloadPublic;
   activeProgress: Record<string, number>;
   onRemove?: (id: string) => void;
@@ -79,7 +107,8 @@ function DownloadRow({
 
   let statusLabel = t("statusQueued");
   if (download.status === "in_progress") statusLabel = t("statusDownloading");
-  if (download.status === "available") statusLabel = t("statusAvailable");
+  if (download.status === "available")
+    statusLabel = t(incomplete || missing ? "needsRepair" : "statusAvailable");
   if (download.status === "failed") statusLabel = t("statusFailed");
 
   return (
@@ -102,16 +131,17 @@ function DownloadRow({
       <div
         style={{
           display: "flex",
+          flexWrap: "wrap",
           gap: "var(--space-2)",
           marginTop: "var(--space-2)",
         }}
       >
-        {playbackDownloadUrl(download) && (
+        {!incomplete && playbackDownloadUrl(download) && (
           <Button type="button" disabled={starting} onClick={() => void play()}>
             {t("playLocal")}
           </Button>
         )}
-        {missing && <p role="alert">{t("missingMedia")}</p>}
+        {(incomplete || missing) && <p role="alert">{t("missingMedia")}</p>}
         {repairFailed && <p role="alert">{t("repairFailed")}</p>}
         {onRetry &&
           (download.status === "failed" ||
@@ -172,6 +202,7 @@ function DownloadSection({
   onRemove: (id: string) => void;
   onRetry: (d: DownloadPublic) => void;
 }) {
+  const incomplete = useIncompleteDownloads(items);
   if (items.length === 0) return null;
   return (
     <section style={{ marginBottom: "var(--space-6)" }}>
@@ -180,6 +211,7 @@ function DownloadSection({
         {items.map((d) => (
           <DownloadRow
             key={d.id}
+            incomplete={incomplete.has(d.id)}
             download={d}
             activeProgress={activeProgress}
             onRemove={onRemove}
@@ -283,7 +315,7 @@ export function DownloadsPage() {
         onRetry={handleRetry}
       />
       <DownloadSection
-        title={t("sectionAvailable")}
+        title={t("sectionSaved")}
         items={grouped.available}
         activeProgress={activeProgress}
         onRemove={removeDownload}
@@ -303,6 +335,7 @@ export function DownloadsPage() {
 export function OfflineDownloads() {
   const { t } = useTranslation("downloads");
   const [rows, setRows] = useState<DownloadPublic[]>();
+  const incomplete = useIncompleteDownloads(rows);
   useEffect(() => {
     let active = true;
     const invalidate = (e: StorageEvent) => {
@@ -339,7 +372,7 @@ export function OfflineDownloads() {
   }, []);
   return (
     <main className={styles.page}>
-      <h1>{t("sectionAvailable")}</h1>
+      <h1>{t("sectionSaved")}</h1>
       <p>{t("offlineHint")}</p>
       <Button onClick={() => window.location.reload()}>{t("reconnect")}</Button>
       {!rows ? (
@@ -352,6 +385,7 @@ export function OfflineDownloads() {
             {rows.map((download) => (
               <DownloadRow
                 key={download.id}
+                incomplete={incomplete.has(download.id)}
                 download={download}
                 activeProgress={{}}
               />

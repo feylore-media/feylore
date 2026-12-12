@@ -23,7 +23,7 @@ import {
 } from "../../downloads/position";
 import { cachedSourceResolver } from "../../downloads/playback";
 import { toAbsoluteApiUrl } from "../../lib/urls";
-import { api } from "../../app/api";
+import { useAccountApi } from "../../app/useAccountApi";
 import { createAudioEngine } from "../engine/AudioEngine";
 import { createVideoEngine, VideoEngine } from "../engine/VideoEngine";
 import type { PlaybackEngine } from "../engine/PlaybackEngine";
@@ -76,6 +76,7 @@ export function PlaybackProvider({
   children: React.ReactNode;
   offlineOnly?: boolean;
 }) {
+  const api = useAccountApi();
   const [state, dispatch] = useReducer(
     playbackReducer,
     undefined,
@@ -507,6 +508,7 @@ export function PlaybackProvider({
     isCurrentSession,
     syncEngineState,
     retryCount,
+    api,
   ]);
 
   useEffect(() => {

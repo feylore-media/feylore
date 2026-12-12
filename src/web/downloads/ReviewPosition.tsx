@@ -2,7 +2,7 @@ import { useState, useSyncExternalStore } from "react";
 import { useTranslation } from "react-i18next";
 import type { DownloadPublic } from "@shared/downloads";
 import type { PlaybackLocator, PlaybackManifest } from "@shared/playback";
-import { api } from "../app/api";
+import { useAccountApi } from "../app/useAccountApi";
 import { Button } from "../components/primitives";
 import { formatPlaybackTime } from "../playback/components/playbackUtils";
 import { usePlayback } from "../playback/context/PlaybackContext";
@@ -26,6 +26,7 @@ interface Review {
 
 export function ReviewPosition({ download }: { download: DownloadPublic }) {
   const { t } = useTranslation("downloads");
+  const api = useAccountApi();
   const { state } = usePlayback();
   const id = download.id;
   const snapshot = useSyncExternalStore(watchDownloadPositions, () =>

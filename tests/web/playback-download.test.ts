@@ -237,3 +237,43 @@ it("repairs an evicted media part, reuses intact parts and refreshes the manifes
     expect.objectContaining({ urls: urls.map((url) => origin + url) }),
   );
 });
+
+it("detects missing files before play and allows missing optional subtitles", async () => {
+  vi.stubGlobal("window", { location: { origin } });
+  const { incompleteDownloads } =
+    await import("../../src/web/downloads/playback.js");
+  const cached = new Set(urls.map((u) => origin + u));
+  const records = vi
+    .spyOn(downloadManager, "listDownloads")
+    .mockResolvedValue([
+      { id: "a", fileId: "one", urls: [...cached], createdAt: "" },
+    ]);
+  vi.spyOn(downloadManager, "cachedUrls").mockResolvedValue(cached);
+  vi.spyOn(downloadManager, "getCachedResponse").mockImplementation(async () =>
+    Response.json({
+      data: {
+        sources,
+        representationId,
+        title: "Book",
+        subject: { type: "audiobook", id: "a" },
+        mediaKind: "audio",
+      },
+    }),
+  );
+  vi.spyOn(downloadManager, "hasCachedUrl").mockImplementation(async (u) =>
+    cached.has(origin + u),
+  );
+  const row = {
+    ...download,
+    preparePayload: {
+      representationId,
+      urls: [...urls, "/api/v1/files/optional/content"],
+    },
+  };
+  expect(await incompleteDownloads([row])).toEqual(new Set());
+  cached.delete(origin + urls[2]!);
+  expect(await incompleteDownloads([row])).toEqual(new Set(["a"]));
+  cached.add(origin + urls[2]!);
+  records.mockResolvedValue([]);
+  expect(await incompleteDownloads([row])).toEqual(new Set(["a"]));
+});

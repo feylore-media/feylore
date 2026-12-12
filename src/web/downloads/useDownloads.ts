@@ -3,7 +3,8 @@ import { rememberDownloads, downloadAccount } from "./offlineSession";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { DownloadPublic } from "@shared/downloads";
 import { isJobActive, type JobStatus } from "@shared/api";
-import { api } from "../app/api";
+import { useAccountApi } from "../app/useAccountApi";
+import { api as plainApi } from "../app/api";
 import { downloadManager } from "./manager";
 
 // A route change can unmount the hook while caching continues.
@@ -18,7 +19,10 @@ function singleTransfer(id: string, run: () => Promise<DownloadPublic>) {
 
 const POLL_INTERVAL_MS = 2000;
 
-async function pollJobUntilComplete(jobId: string): Promise<JobStatus> {
+async function pollJobUntilComplete(
+  jobId: string,
+  api: typeof plainApi,
+): Promise<JobStatus> {
   for (;;) {
     const res = await api<{ data: { status: JobStatus; error?: string } }>(
       `/jobs/${jobId}`,
@@ -37,8 +41,9 @@ export async function executeDownloadCaching(
   downloadId: string,
   jobId: string | null,
   onProgress?: (bytesDownloaded: number) => void,
+  api = plainApi,
 ): Promise<DownloadPublic> {
-  if (jobId) await pollJobUntilComplete(jobId);
+  if (jobId) await pollJobUntilComplete(jobId, api);
 
   const detail = await api<{ data: DownloadPublic }>(
     `/downloads/${downloadId}`,
@@ -79,6 +84,7 @@ export async function executeDownloadCaching(
 
 export function useDownloads(enabled = true) {
   const { user } = useAuth();
+  const api = useAccountApi();
   const [downloads, setDownloads] = useState<DownloadPublic[]>([]);
   const [loading, setLoading] = useState(true);
   const [activeProgress, setActiveProgress] = useState<Record<string, number>>(
@@ -96,7 +102,7 @@ export function useDownloads(enabled = true) {
     } finally {
       setLoading(false);
     }
-  }, [user?.id]);
+  }, [user?.id, api]);
 
   useEffect(() => {
     if (enabled) void refresh().catch(() => setLoading(false));
@@ -118,9 +124,14 @@ export function useDownloads(enabled = true) {
       runningRef.current.add(id);
 
       const complete = singleTransfer(id, () =>
-        executeDownloadCaching(id, jobId, (bytes) => {
-          setActiveProgress((prev) => ({ ...prev, [id]: bytes }));
-        }),
+        executeDownloadCaching(
+          id,
+          jobId,
+          (bytes) => {
+            setActiveProgress((prev) => ({ ...prev, [id]: bytes }));
+          },
+          api,
+        ),
       )
         .then(() => refresh())
         .catch(async (error) => {
@@ -140,15 +151,17 @@ export function useDownloads(enabled = true) {
       else void complete.catch(() => {});
       return id;
     },
-    [refresh],
+    [refresh, api],
   );
 
   const repairDownload = useCallback(
     async (id: string) => {
-      await singleTransfer(id, () => executeDownloadCaching(id, null));
+      await singleTransfer(id, () =>
+        executeDownloadCaching(id, null, undefined, api),
+      );
       await refresh();
     },
-    [refresh],
+    [refresh, api],
   );
 
   const removeDownload = useCallback(
@@ -157,7 +170,7 @@ export function useDownloads(enabled = true) {
       await downloadManager.removeDownload(id);
       await refresh();
     },
-    [refresh],
+    [refresh, api],
   );
 
   const getDownloadForFile = useCallback(

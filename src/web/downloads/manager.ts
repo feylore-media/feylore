@@ -89,6 +89,11 @@ export class DownloadManager {
     return records;
   }
 
+  async cachedUrls() {
+    const cache = await caches.open(DOWNLOADS_CACHE);
+    return new Set((await cache.keys()).map((request) => request.url));
+  }
+
   async hasCachedUrl(url: string): Promise<boolean> {
     const absolute = toAbsoluteUrl(url);
     const cache = await caches.open(DOWNLOADS_CACHE);

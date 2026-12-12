@@ -7,7 +7,7 @@ import type {
 import { PERMISSIONS } from "@shared/permissions";
 import { playbackManifestSchema } from "@shared/playback";
 import type { DownloadPublic } from "@shared/downloads";
-import { api } from "../app/api";
+import { useAccountApi } from "../app/useAccountApi";
 import { useAuth } from "../app/auth-context";
 import { usePlayback } from "../playback/context/PlaybackContext";
 import { useDownloads } from "./useDownloads";
@@ -24,6 +24,7 @@ import { downloadCheckpoint, pendingPosition } from "./position";
 
 import { eventName } from "./podcastPolicy";
 export function PodcastSync() {
+  const api = useAccountApi();
   const { user } = useAuth();
   const { state } = usePlayback();
   const active = useRef(state.currentItem?.downloadId);
@@ -259,6 +260,6 @@ export function PodcastSync() {
       window.removeEventListener("online", scan);
       window.removeEventListener(eventName, request);
     };
-  }, [user, startDownload, removeDownload, repairDownload]);
+  }, [user, startDownload, removeDownload, repairDownload, api]);
   return null;
 }

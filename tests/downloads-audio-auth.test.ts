@@ -305,6 +305,41 @@ describe("download audio auth", () => {
     );
   });
 
+  it("refuses downloads and progress from a tab signed into another account", async () => {
+    const headers = {
+      cookie: userCookie,
+      "x-feylore-expected-user-id": generateId(),
+      origin: "http://localhost:5173",
+    };
+    const res = await app.inject({
+      method: "POST",
+      url: "/api/v1/downloads",
+      headers,
+      payload: { fileId: audiobookFileId, representationId: audiobookRepId },
+    });
+    expect(res.statusCode).toBe(409);
+    for (const path of [
+      "downloads",
+      "playback/progress?subjectType=audiobook&subjectId=book",
+      "settings/playback",
+      "representations/" + audiobookRepId + "/playback",
+    ]) {
+      expect(
+        (await app.inject({ method: "GET", url: "/api/v1/" + path, headers }))
+          .statusCode,
+      ).toBe(409);
+    }
+    expect(
+      (
+        await app.inject({
+          method: "PUT",
+          url: "/api/v1/playback/progress",
+          headers,
+          payload: {},
+        })
+      ).statusCode,
+    ).toBe(409);
+  });
   it("authorizes protected file GET, HEAD, and byte-range requests", async () => {
     const url = `/api/v1/files/${audiobookFileId}/content`;
     const get = await app.inject({

@@ -6,6 +6,11 @@ import {
 import { useEffect, useRef } from "react";
 import { progressLocator } from "../timeline";
 import { api } from "../../app/api";
+import { useAccountApi } from "../../app/useAccountApi";
+const requests = new WeakMap<
+  NonNullable<PlaybackState["currentItem"]>,
+  typeof api
+>();
 import type { PlaybackState } from "../context/playbackReducer";
 
 const CHECKPOINT_MS = 15000;
@@ -24,9 +29,9 @@ function isProgressSyncEnabled(
 ): Promise<boolean> {
   const cached = settings.get(item);
   if (cached) return cached;
-  const pending = api<{ data: { progressSyncEnabled: boolean } }>(
-    "/settings/playback",
-  )
+  const pending = (requests.get(item) ?? api)<{
+    data: { progressSyncEnabled: boolean };
+  }>("/settings/playback")
     .then((res) => res.data.progressSyncEnabled)
     .catch(() => {
       settings.delete(item);
@@ -78,7 +83,7 @@ export async function flushPlaybackProgress(
   if (lastCheckpoint.get(item) === fingerprint) return;
   lastCheckpoint.set(item, fingerprint);
   try {
-    await api("/playback/progress", {
+    await (requests.get(item) ?? api)("/playback/progress", {
       method: "PUT",
       ...(keepalive ? { keepalive: true } : {}),
       body: JSON.stringify({
@@ -97,6 +102,7 @@ export async function flushPlaybackProgress(
 }
 
 export function usePlaybackProgressSync(state: PlaybackState) {
+  const request = useAccountApi();
   const latest = useRef(state);
   latest.current = state;
   const { currentItem, status, positionSeconds, trackIndex } = state;
@@ -104,6 +110,7 @@ export function usePlaybackProgressSync(state: PlaybackState) {
   // A debounce on timeupdate never fires during continuous playback.
   useEffect(() => {
     if (!currentItem || !shouldSyncProgress({ currentItem })) return;
+    if (!requests.has(currentItem)) requests.set(currentItem, request);
     if (
       !currentItem.offlineOnly &&
       (!currentItem.downloadId || navigator.onLine)
@@ -122,7 +129,7 @@ export function usePlaybackProgressSync(state: PlaybackState) {
       document.removeEventListener("visibilitychange", onVisibility);
       window.removeEventListener("pagehide", checkpoint);
     };
-  }, [currentItem]);
+  }, [currentItem, request]);
 
   useEffect(() => {
     if (

@@ -377,6 +377,24 @@ describe("Books search", () => {
         payload,
       });
     const book = { type: "book", id: bookAlphaId };
+    const staleHeaders = {
+      cookie: cookieA,
+      "x-feylore-expected-user-id": generateId(),
+    };
+    for (const url of ["/api/v1/search?q=road", "/api/v1/search/tags?q=road"]) {
+      expect(
+        (await app.inject({ method: "GET", url, headers: staleHeaders }))
+          .statusCode,
+      ).toBe(409);
+    }
+    const stale = await app.inject({
+      method: "PATCH",
+      url: "/api/v1/search/tags",
+      headers: staleHeaders,
+      payload: { action: "delete", name: "road trip" },
+    });
+    expect(stale.statusCode).toBe(409);
+    expect(await search(cookieA, "#road")).toHaveLength(1);
     expect(
       (
         await patch(cookieA, {

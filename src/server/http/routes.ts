@@ -658,12 +658,14 @@ export async function registerRoutes(app: FastifyInstance, ctx: AppContext) {
 
   app.get("/api/v1/settings/playback", async (request) => {
     const user = requireAuth(request);
+    requireExpectedAccountMatch(request, user.id);
     const settings = await ctx.settings.getPlaybackSettings(user.id);
     return { data: settings };
   });
 
   app.patch("/api/v1/settings/playback", async (request) => {
     const user = requireAuth(request);
+    requireExpectedAccountMatch(request, user.id);
     const body = playbackSettingsUpdateSchema.parse(request.body);
     const settings = await ctx.settings.updatePlaybackSettings(user.id, body);
     return { data: settings };
@@ -2962,6 +2964,7 @@ export async function registerRoutes(app: FastifyInstance, ctx: AppContext) {
     "/api/v1/podcasts/:slug/episodes/:episodeSlug/prepare",
     async (request) => {
       const user = requireAuth(request);
+      requireExpectedAccountMatch(request, user.id);
       ctx.authz.require(user, PERMISSIONS.PODCASTS_READ);
       const { slug, episodeSlug } = request.params as {
         slug: string;
@@ -2979,6 +2982,7 @@ export async function registerRoutes(app: FastifyInstance, ctx: AppContext) {
 
   app.get("/api/v1/representations/:id/playback", async (request) => {
     const user = requireAuth(request);
+    requireExpectedAccountMatch(request, user.id);
     ctx.authz.require(user, PERMISSIONS.FILES_STREAM);
     const { id } = request.params as { id: string };
     const manifest = await ctx.playback.getPlaybackManifest(user.id, id);
@@ -2987,6 +2991,7 @@ export async function registerRoutes(app: FastifyInstance, ctx: AppContext) {
 
   app.get("/api/v1/playback/progress", async (request) => {
     const user = requireAuth(request);
+    requireExpectedAccountMatch(request, user.id);
     ctx.authz.require(user, PERMISSIONS.FILES_STREAM);
     const query = playbackProgressQuerySchema.parse(request.query);
     const progress = await ctx.playback.getPlaybackProgress(
@@ -2999,6 +3004,7 @@ export async function registerRoutes(app: FastifyInstance, ctx: AppContext) {
 
   app.put("/api/v1/playback/progress", async (request) => {
     const user = requireAuth(request);
+    requireExpectedAccountMatch(request, user.id);
     ctx.authz.require(user, PERMISSIONS.FILES_STREAM);
     const body = playbackProgressUpdateSchema.parse(request.body);
     if (body.reconcile) {
@@ -3641,6 +3647,7 @@ export async function registerRoutes(app: FastifyInstance, ctx: AppContext) {
 
   app.get("/api/v1/downloads", async (request) => {
     const user = requireAuth(request);
+    requireExpectedAccountMatch(request, user.id);
     ctx.authz.require(user, PERMISSIONS.DOWNLOADS_MANAGE);
     const rows = await ctx.downloads.listForUser(user.id);
     const data = await Promise.all(
@@ -3654,6 +3661,7 @@ export async function registerRoutes(app: FastifyInstance, ctx: AppContext) {
 
   app.get("/api/v1/downloads/:id", async (request) => {
     const user = requireAuth(request);
+    requireExpectedAccountMatch(request, user.id);
     ctx.authz.require(user, PERMISSIONS.DOWNLOADS_MANAGE);
     const { id } = request.params as { id: string };
     const download = await ctx.downloads.getById(id, user.id);
@@ -3663,6 +3671,7 @@ export async function registerRoutes(app: FastifyInstance, ctx: AppContext) {
 
   app.post("/api/v1/downloads", async (request, reply) => {
     const user = requireAuth(request);
+    requireExpectedAccountMatch(request, user.id);
     ctx.authz.require(user, PERMISSIONS.DOWNLOADS_MANAGE);
     const body = z
       .object({
@@ -3718,6 +3727,7 @@ export async function registerRoutes(app: FastifyInstance, ctx: AppContext) {
 
   app.patch("/api/v1/downloads/:id", async (request) => {
     const user = requireAuth(request);
+    requireExpectedAccountMatch(request, user.id);
     ctx.authz.require(user, PERMISSIONS.DOWNLOADS_MANAGE);
     const { id } = request.params as { id: string };
     const body = z
@@ -3733,6 +3743,7 @@ export async function registerRoutes(app: FastifyInstance, ctx: AppContext) {
 
   app.delete("/api/v1/downloads/:id", async (request) => {
     const user = requireAuth(request);
+    requireExpectedAccountMatch(request, user.id);
     ctx.authz.require(user, PERMISSIONS.DOWNLOADS_MANAGE);
     const { id } = request.params as { id: string };
     await ctx.downloads.remove(id, user.id);
@@ -3806,6 +3817,7 @@ export async function registerRoutes(app: FastifyInstance, ctx: AppContext) {
 
   app.get("/api/v1/search/tags", async (request) => {
     const user = requireAuth(request);
+    requireExpectedAccountMatch(request, user.id);
     ctx.authz.require(user, PERMISSIONS.FILES_READ);
     const query = z
       .union([
@@ -3837,6 +3849,7 @@ export async function registerRoutes(app: FastifyInstance, ctx: AppContext) {
     .regex(/^[^,\p{Cc}]+$/u);
   app.patch("/api/v1/search/tags", async (request) => {
     const user = requireAuth(request);
+    requireExpectedAccountMatch(request, user.id);
     ctx.authz.require(user, PERMISSIONS.FILES_READ);
     const body = z
       .union([
@@ -3870,6 +3883,7 @@ export async function registerRoutes(app: FastifyInstance, ctx: AppContext) {
 
   app.put("/api/v1/search/tags", async (request) => {
     const user = requireAuth(request);
+    requireExpectedAccountMatch(request, user.id);
     ctx.authz.require(user, PERMISSIONS.FILES_READ);
     const body = z
       .object({
@@ -3889,6 +3903,7 @@ export async function registerRoutes(app: FastifyInstance, ctx: AppContext) {
 
   app.get("/api/v1/search", async (request) => {
     const user = requireAuth(request);
+    requireExpectedAccountMatch(request, user.id);
     ctx.authz.require(user, PERMISSIONS.FILES_READ);
     const query = z
       .object({

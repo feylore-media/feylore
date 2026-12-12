@@ -9,12 +9,53 @@ export function playbackDownloadUrl(download: DownloadPublic) {
   return payload.urls.includes(path) ? path : undefined;
 }
 
+// Check the registry and cache keys once per list. Only parse a cached
+// manifest when a missing URL might be an optional subtitle.
+export async function incompleteDownloads(rows: DownloadPublic[]) {
+  const missing = new Set<string>();
+  const playable = rows.filter(playbackDownloadUrl);
+  if (!playable.length) return missing;
+  const [records, urls] = await Promise.all([
+    downloadManager.listDownloads(),
+    downloadManager.cachedUrls(),
+  ]);
+  const byId = new Map(records.map((r) => [r.id, r]));
+  for (const row of playable) {
+    const record = byId.get(row.id);
+    const registered = new Set(record?.urls);
+    const has = (url: string) => {
+      const absolute = new URL(url, window.location.origin).href;
+      return registered.has(absolute) && urls.has(absolute);
+    };
+    if (
+      !record ||
+      record.fileId !== row.fileId ||
+      !has(playbackDownloadUrl(row)!) ||
+      !has("/api/v1/files/" + row.fileId + "/content")
+    ) {
+      missing.add(row.id);
+      continue;
+    }
+    if (row.preparePayload?.urls.some((url) => !has(url))) {
+      try {
+        await downloadedManifest(row, record);
+      } catch {
+        missing.add(row.id);
+      }
+    }
+  }
+  return missing;
+}
+
 // Require the signed-in user's download row and this device's matching
 // registry entry. Never substitute an unrelated cached file or stream.
-export async function downloadedManifest(download: DownloadPublic) {
+export async function downloadedManifest(
+  download: DownloadPublic,
+  known?: import("./manager").DownloadRecord,
+) {
   const path = playbackDownloadUrl(download);
   if (!path) throw new Error("Download has no playback manifest");
-  const records = await downloadManager.listDownloads();
+  const records = known ? [known] : await downloadManager.listDownloads();
   const record = records.find(
     (r) => r.id === download.id && r.fileId === download.fileId,
   );
