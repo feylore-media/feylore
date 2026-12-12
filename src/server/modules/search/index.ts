@@ -1,4 +1,4 @@
-import { NotFoundError } from "../../../shared/errors.js";
+import { NotFoundError, ValidationError } from "../../../shared/errors.js";
 import { eq, and, sql, inArray, or, ilike } from "drizzle-orm";
 import type { Database } from "../../db/client.js";
 import * as schema from "../../db/schema.js";
@@ -105,7 +105,7 @@ export class PostgresSearchIndex implements SearchIndex {
       SELECT min(label) AS name,count(DISTINCT (kind,subject))::int AS count
       FROM labels JOIN search_documents ON entity_type=kind AND entity_id=subject
       WHERE strpos(lower(label),lower(${q}))>0 AND ${canTag(userId)}
-      GROUP BY lower(label) ORDER BY count DESC, lower(label) LIMIT 60`);
+      GROUP BY lower(label) ORDER BY (strpos(lower(label),lower(${q}))=1) DESC, count DESC, lower(label) LIMIT 60`);
     return result.rows;
   }
 
@@ -115,37 +115,175 @@ export class PostgresSearchIndex implements SearchIndex {
     id: string,
     tags: string[],
   ) {
-    const [visible] = await this.db
-      .select({ id: doc.id })
-      .from(doc)
-      .where(
-        and(eq(doc.entityType, type), eq(doc.entityId, id), canTag(userId)),
+    return this.db.transaction(async (tx) => {
+      // Also serialize inserts for subjects which have no tag row yet.
+      await tx.execute(
+        sql`SELECT pg_advisory_xact_lock(hashtextextended(${"personal-tags:" + userId},0))`,
       );
-    if (!visible) throw new NotFoundError("Library item not found");
+      const [visible] = await tx
+        .select({ id: doc.id })
+        .from(doc)
+        .where(
+          and(eq(doc.entityType, type), eq(doc.entityId, id), canTag(userId)),
+        );
+      if (!visible) throw new NotFoundError("Library item not found");
+      const table = schema.personalTags;
+      const unique = [
+        ...new Map(tags.map((tag) => [tag.toLowerCase(), tag])).values(),
+      ];
+      if (unique.length) {
+        await tx
+          .insert(table)
+          .values({ userId, subjectType: type, subjectId: id, tags: unique })
+          .onConflictDoUpdate({
+            target: [table.userId, table.subjectType, table.subjectId],
+            set: { tags: unique },
+          });
+      } else {
+        await tx
+          .delete(table)
+          .where(
+            and(
+              eq(table.userId, userId),
+              eq(table.subjectType, type),
+              eq(table.subjectId, id),
+            ),
+          );
+      }
+      return unique;
+    });
+  }
+
+  async changePersonalTags(
+    userId: string,
+    change:
+      | { action: "rename" | "delete"; name: string; replacement?: string }
+      | {
+          action: "add" | "remove";
+          name: string;
+          items: { type: string; id: string }[];
+        },
+  ) {
     const table = schema.personalTags;
-    const unique = [
-      ...new Map(tags.map((tag) => [tag.toLowerCase(), tag])).values(),
-    ];
-    if (unique.length) {
-      await this.db
-        .insert(table)
-        .values({ userId, subjectType: type, subjectId: id, tags: unique })
-        .onConflictDoUpdate({
-          target: [table.userId, table.subjectType, table.subjectId],
-          set: { tags: unique },
-        });
-    } else {
-      await this.db
-        .delete(table)
+    return this.db.transaction(async (tx) => {
+      // Also serialize inserts for subjects which have no tag row yet.
+      await tx.execute(
+        sql`SELECT pg_advisory_xact_lock(hashtextextended(${"personal-tags:" + userId},0))`,
+      );
+      if (!("items" in change)) {
+        // A library-wide edit should take one round trip even for thousands of matches.
+        const replacement =
+          change.action === "rename" ? change.replacement : null;
+        const result = await tx.execute(sql`
+          WITH candidates AS (
+            SELECT pt.subject_type,pt.subject_id,pt.tags,
+              ARRAY(
+                SELECT (array_agg(label ORDER BY pos DESC))[1]
+                FROM (
+                  SELECT CASE WHEN lower(original)=lower(${change.name}) THEN ${replacement}::text ELSE original END AS label,pos
+                  FROM unnest(pt.tags) WITH ORDINALITY AS t(original,pos)
+                ) AS renamed
+                WHERE label IS NOT NULL
+                GROUP BY lower(label) ORDER BY min(pos)
+              ) AS updated
+            FROM personal_tags pt
+            WHERE pt.user_id=${userId}
+              AND EXISTS (SELECT 1 FROM unnest(pt.tags) label WHERE lower(label)=lower(${change.name}))
+              AND EXISTS (SELECT 1 FROM search_documents WHERE entity_type=pt.subject_type AND entity_id=pt.subject_id AND ${canTag(userId)})
+          ), removed AS (
+            DELETE FROM personal_tags pt USING candidates c
+            WHERE pt.user_id=${userId} AND (pt.subject_type,pt.subject_id)=(c.subject_type,c.subject_id)
+              AND cardinality(c.updated)=0 RETURNING 1
+          ), edited AS (
+            UPDATE personal_tags pt SET tags=c.updated FROM candidates c
+            WHERE pt.user_id=${userId} AND (pt.subject_type,pt.subject_id)=(c.subject_type,c.subject_id)
+              AND cardinality(c.updated)>0 AND c.updated<>c.tags RETURNING 1
+          )
+          SELECT ((SELECT count(*) FROM removed)+(SELECT count(*) FROM edited))::int AS changed`);
+        return { changed: Number(result.rows[0]?.changed) };
+      }
+      const selected = new Map(
+        change.items.map((item) => [
+          JSON.stringify([item.type, item.id]),
+          item,
+        ]),
+      );
+      {
+        const visible = await tx
+          .select({ id: doc.entityId })
+          .from(doc)
+          .where(
+            and(
+              canTag(userId),
+              or(
+                ...Array.from(selected.values(), (item) =>
+                  and(eq(doc.entityType, item.type), eq(doc.entityId, item.id)),
+                ),
+              ),
+            ),
+          )
+          .for("share");
+        if (visible.length !== selected.size)
+          throw new NotFoundError("Library item not found");
+      }
+      const rows = await tx
+        .select()
+        .from(table)
         .where(
           and(
             eq(table.userId, userId),
-            eq(table.subjectType, type),
-            eq(table.subjectId, id),
+            or(
+              ...Array.from(selected.values(), (item) =>
+                and(
+                  eq(table.subjectType, item.type),
+                  eq(table.subjectId, item.id),
+                ),
+              ),
+            ),
           ),
+        )
+        .orderBy(table.subjectType, table.subjectId)
+        .for("update");
+      const existing = new Map(
+        rows.map((row) => [
+          JSON.stringify([row.subjectType, row.subjectId]),
+          row.tags,
+        ]),
+      );
+      const targets = selected;
+      let changed = 0;
+      for (const [key, item] of targets) {
+        const current = existing.get(key) ?? [];
+        const tags = new Map<string, string>();
+        for (const old of current) {
+          const matches = old.toLowerCase() === change.name.toLowerCase();
+          const name = matches && change.action === "remove" ? null : old;
+          if (name) tags.set(name.toLowerCase(), name);
+        }
+        if (change.action === "add" && !tags.has(change.name.toLowerCase()))
+          tags.set(change.name.toLowerCase(), change.name);
+        if (tags.size > 32) throw new ValidationError("Tag limit exceeded");
+        const next = [...tags.values()];
+        if (JSON.stringify(next) === JSON.stringify(current)) continue;
+        const where = and(
+          eq(table.userId, userId),
+          eq(table.subjectType, item.type),
+          eq(table.subjectId, item.id),
         );
-    }
-    return unique;
+        if (!next.length) await tx.delete(table).where(where);
+        else if (current.length)
+          await tx.update(table).set({ tags: next }).where(where);
+        else
+          await tx.insert(table).values({
+            userId,
+            subjectType: item.type,
+            subjectId: item.id,
+            tags: next,
+          });
+        changed++;
+      }
+      return { changed };
+    });
   }
 
   async query(

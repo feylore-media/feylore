@@ -259,3 +259,145 @@ export function ResultTags({
     </>
   );
 }
+
+export function ManageTags({
+  items,
+  revision,
+  done,
+  clear,
+}: {
+  items: { id: string; type: string }[];
+  revision: number;
+  done: () => void;
+  clear: () => void;
+}) {
+  const { t } = useTranslation("search");
+  const [action, setAction] = useState("add");
+  const [name, setName] = useState("");
+  const [replacement, setReplacement] = useState("");
+  const [pending, setPending] = useState(false);
+  const [message, setMessage] = useState("");
+  const [open, setOpen] = useState(false);
+  const options = useTags(open ? name : null, revision);
+  const bulk = action === "add" || action === "remove";
+  async function apply(event: React.FormEvent) {
+    event.preventDefault();
+    if (pending || !name.trim() || (bulk && !items.length)) return;
+    if (
+      !bulk &&
+      !window.confirm(
+        t(action === "rename" ? "confirmRename" : "confirmDelete", {
+          name,
+          replacement,
+        }),
+      )
+    )
+      return;
+    setPending(true);
+    try {
+      const { data } = await api<{ data: { changed: number } }>(
+        "/search/tags",
+        {
+          method: "PATCH",
+          body: JSON.stringify({
+            action,
+            name,
+            ...(bulk ? { items } : action === "rename" ? { replacement } : {}),
+          }),
+        },
+      );
+      setMessage(t("changed", { total: data.changed }));
+      setName("");
+      setReplacement("");
+      done();
+    } catch {
+      setMessage(t("saveError"));
+    } finally {
+      setPending(false);
+    }
+  }
+  return (
+    <details
+      className={styles.tagBrowser}
+      onToggle={(e) => setOpen(e.currentTarget.open)}
+    >
+      <summary>{t("manageTags")}</summary>
+      <p>{t("privateOnly")}</p>
+      <form onSubmit={apply} className={styles.tagEditor}>
+        <label>
+          {t("operation")}
+          <select
+            value={action}
+            disabled={pending}
+            onChange={(e) => {
+              setAction(e.target.value);
+              setMessage("");
+            }}
+          >
+            {["add", "remove", "rename", "delete"].map((key) => (
+              <option key={key} value={key}>
+                {t("actions." + key)}
+              </option>
+            ))}
+          </select>
+        </label>
+        <label>
+          {t("name")}
+          <input
+            required
+            maxLength={64}
+            pattern="[^,]+"
+            disabled={pending}
+            className={styles.searchInputWide}
+            value={name}
+            list="tag-choices"
+            onChange={(e) => setName(e.target.value)}
+          />
+        </label>
+        <datalist id="tag-choices">
+          {options.map((tag) => (
+            <option key={tag.name} value={tag.name} />
+          ))}
+        </datalist>
+        {action === "rename" && (
+          <label>
+            {t("newName")}
+            <input
+              disabled={pending}
+              required
+              maxLength={64}
+              pattern="[^,]+"
+              className={styles.searchInputWide}
+              value={replacement}
+              onChange={(e) => setReplacement(e.target.value)}
+            />
+          </label>
+        )}
+        {bulk && <p>{t("selection", { total: items.length })}</p>}
+        <div className={styles.resultTags}>
+          <Button
+            type="submit"
+            disabled={
+              pending ||
+              !name.trim() ||
+              (bulk && !items.length) ||
+              (action === "rename" && !replacement.trim())
+            }
+          >
+            {t("apply")}
+          </Button>
+          {bulk && (
+            <Button
+              type="button"
+              disabled={pending || !items.length}
+              onPress={clear}
+            >
+              {t("clearSelection")}
+            </Button>
+          )}
+        </div>
+        <p role="status">{message}</p>
+      </form>
+    </details>
+  );
+}

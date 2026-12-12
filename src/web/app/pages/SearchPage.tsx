@@ -1,4 +1,4 @@
-import { ResultTags, TagBrowser } from "./ItemTags";
+import { ManageTags, ResultTags, TagBrowser } from "./ItemTags";
 import { useRef, useCallback, useEffect, useState } from "react";
 import { Link, useSearchParams } from "react-router";
 import { useTranslation } from "react-i18next";
@@ -24,6 +24,9 @@ export function SearchPage() {
   const [query, setQuery] = useState(q);
   const [results, setResults] = useState<SearchResultRow[]>([]);
   const [nextCursor, setNextCursor] = useState<string | null>(null);
+  const [selection, setSelection] = useState<{ type: string; id: string }[]>(
+    [],
+  );
   const [revision, setRevision] = useState(0);
   const [failed, setFailed] = useState(false);
   const [loading, setLoading] = useState(false);
@@ -65,6 +68,7 @@ export function SearchPage() {
   );
 
   useEffect(() => {
+    setSelection([]);
     setQuery(q);
     void runSearch(q);
   }, [q, runSearch]);
@@ -95,6 +99,16 @@ export function SearchPage() {
         </Button>
       </form>
 
+      <ManageTags
+        items={selection}
+        revision={revision}
+        clear={() => setSelection([])}
+        done={() => {
+          setSelection([]);
+          setRevision((n) => n + 1);
+          void runSearch(q);
+        }}
+      />
       <TagBrowser
         query={q}
         revision={revision}
@@ -111,6 +125,31 @@ export function SearchPage() {
         <ul className={styles.list}>
           {results.map((row) => (
             <li key={`${row.type}-${row.id}`} className={styles.listItem}>
+              {row.personalTags && (
+                <input
+                  type="checkbox"
+                  aria-label={t("selectItem", { title: row.title })}
+                  checked={selection.some(
+                    (s) => s.id === row.id && s.type === row.type,
+                  )}
+                  disabled={
+                    loading ||
+                    (selection.length >= 100 &&
+                      !selection.some(
+                        (s) => s.id === row.id && s.type === row.type,
+                      ))
+                  }
+                  onChange={(e) =>
+                    setSelection(
+                      e.target.checked
+                        ? [...selection, { id: row.id, type: row.type }]
+                        : selection.filter(
+                            (s) => s.id !== row.id || s.type !== row.type,
+                          ),
+                    )
+                  }
+                />
+              )}
               <span className={styles.searchType}>
                 {t(`type_${row.type}`, { defaultValue: row.type })}
               </span>

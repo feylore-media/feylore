@@ -369,6 +369,81 @@ describe("Books search", () => {
     expect(await search(cookieA, "#Road", "books")).toMatchObject([
       { id: bookAlphaId },
     ]);
+    const patch = (cookie: string, payload: Record<string, unknown>) =>
+      app.inject({
+        method: "PATCH",
+        url: "/api/v1/search/tags",
+        headers: { cookie },
+        payload,
+      });
+    const book = { type: "book", id: bookAlphaId };
+    expect(
+      (
+        await patch(cookieA, {
+          action: "add",
+          name: "Holiday",
+          items: [book, { ...book, id: "absent" }],
+        })
+      ).statusCode,
+    ).toBe(404);
+    expect(await search(cookieA, "#Holiday")).toEqual([]);
+    expect(
+      (
+        await patch(cookieA, {
+          action: "add",
+          name: "Holiday",
+          items: [book, book],
+        })
+      ).json().data,
+    ).toEqual({ changed: 1 });
+    expect(
+      (await patch(cookieB, { action: "delete", name: "Holiday" })).json().data,
+    ).toEqual({ changed: 0 });
+    expect(
+      (
+        await patch(cookieB, {
+          action: "remove",
+          name: "Holiday",
+          items: [book],
+        })
+      ).statusCode,
+    ).toBe(404);
+    expect(
+      (
+        await patch(cookieA, {
+          action: "rename",
+          name: "HOLIDAY",
+          replacement: "road trip",
+        })
+      ).json().data,
+    ).toEqual({ changed: 1 });
+    expect(await search(cookieA, "#Holiday")).toEqual([]);
+    expect((await search(cookieA, "#road"))[0].personalTags).toEqual([
+      "road trip",
+      "100%_ready",
+    ]);
+    expect(
+      (await patch(cookieA, { action: "delete", name: "road trip" })).json()
+        .data,
+    ).toEqual({ changed: 1 });
+    expect(
+      (
+        await patch(cookieA, {
+          action: "remove",
+          name: "100%_ready",
+          items: [book],
+        })
+      ).json().data,
+    ).toEqual({ changed: 1 });
+    expect(
+      (
+        await patch(cookieA, {
+          action: "rename",
+          name: "Cozy Mystery",
+          replacement: "No",
+        })
+      ).json().data,
+    ).toEqual({ changed: 0 });
     expect((await save(cookieA, [" "])).statusCode).toBeGreaterThanOrEqual(400);
     expect((await save(cookieA, [])).statusCode).toBe(200);
     expect(await search(cookieA, "#road")).toEqual([]);

@@ -1,17 +1,10 @@
-import { z } from "zod";
+import { savedQueueSchema, type SavedQueue } from "@shared/music-queue";
+export type { SavedQueue } from "@shared/music-queue";
 import {
   playbackManifestSchema,
   type PlaybackManifest,
 } from "@shared/playback";
 import type { PlaybackState } from "./context/playbackReducer";
-
-const savedQueueSchema = z
-  .object({
-    ids: z.array(z.string().uuid()).min(1).max(500),
-    index: z.number().int().nonnegative(),
-  })
-  .refine((value) => value.index < value.ids.length);
-export type SavedQueue = z.infer<typeof savedQueueSchema>;
 
 export function queueSnapshot(
   state: Pick<PlaybackState, "queue" | "queueIndex">,

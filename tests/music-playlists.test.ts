@@ -97,6 +97,39 @@ describe("Music playlists", () => {
     trackId = track.json().data.id;
   }, 60000);
 
+  it("saves ordered account queues and rejects stale sessions and invalid positions", async () => {
+    const url = "/api/v1/music/queue";
+    const put = (queue: unknown) =>
+      app.inject({
+        method: "PUT",
+        url,
+        headers: { cookie },
+        payload: { queue },
+      });
+    const get = async () =>
+      (await app.inject({ method: "GET", url, headers: { cookie } })).json()
+        .data;
+    const queue = { ids: [generateId(), generateId()], index: 1 };
+    expect((await put(queue)).statusCode).toBe(200);
+    expect(await get()).toEqual(queue);
+    expect(
+      (await put({ ...queue, index: 2 })).statusCode,
+    ).toBeGreaterThanOrEqual(400);
+    expect(
+      (
+        await app.inject({
+          method: "PUT",
+          url,
+          headers: { cookie, "x-feylore-expected-user-id": generateId() },
+          payload: { queue: null },
+        })
+      ).statusCode,
+    ).toBeGreaterThanOrEqual(400);
+    expect(await get()).toEqual(queue);
+    expect((await put(null)).statusCode).toBe(200);
+    expect(await get()).toBeNull();
+  });
+
   afterAll(async () => {
     if (pool) await pool.end();
   });

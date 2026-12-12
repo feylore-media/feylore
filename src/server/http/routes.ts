@@ -1,3 +1,4 @@
+import { savedQueueSchema } from "../../shared/music-queue.js";
 import { playbackRecentQuery } from "../../shared/playback.js";
 import { recentPlayback } from "../modules/playback/recent.js";
 import { registerAdministrationRoutes } from "./administration-routes.js";
@@ -2190,6 +2191,37 @@ export async function registerRoutes(app: FastifyInstance, ctx: AppContext) {
     return { data: { ingestItemIds } };
   });
 
+  // Save opaque IDs only. Restoring still requests an authorized manifest for every track.
+  app.get("/api/v1/music/queue", async (request) => {
+    const user = requireAuth(request);
+    requireExpectedAccountMatch(request, user.id);
+    ctx.authz.require(user, PERMISSIONS.MUSIC_READ);
+    const prefs = await ctx.db.query.userPreferences.findFirst({
+      where: eq(schema.userPreferences.userId, user.id),
+      columns: { settingsJson: true },
+    });
+    return {
+      data:
+        savedQueueSchema.safeParse(prefs?.settingsJson?.musicQueue).data ??
+        null,
+    };
+  });
+  app.put("/api/v1/music/queue", async (request) => {
+    const user = requireAuth(request);
+    requireExpectedAccountMatch(request, user.id);
+    ctx.authz.require(user, PERMISSIONS.MUSIC_READ);
+    const { queue } = z
+      .object({ queue: savedQueueSchema.nullable() })
+      .strict()
+      .parse(request.body);
+    await ctx.db.$client.query(
+      `INSERT INTO user_preferences(user_id,settings_json) VALUES ($1,$2::jsonb)
+      ON CONFLICT (user_id) DO UPDATE SET settings_json=(coalesce(user_preferences.settings_json,'{}'::jsonb)-'musicQueue')||excluded.settings_json`,
+      [user.id, JSON.stringify(queue ? { musicQueue: queue } : {})],
+    );
+    return { data: queue };
+  });
+
   app.get("/api/v1/music/playlists", async (request) => {
     const user = requireAuth(request);
     ctx.authz.require(user, PERMISSIONS.MUSIC_READ);
@@ -3015,13 +3047,16 @@ export async function registerRoutes(app: FastifyInstance, ctx: AppContext) {
     const user = requireAuth(request);
     ctx.authz.require(user, PERMISSIONS.FILES_STREAM);
     const { domain, offset } = playbackRecentQuery.parse(request.query);
-    ctx.authz.require(user, {
-      audiobooks: PERMISSIONS.AUDIOBOOKS_READ,
-      podcasts: PERMISSIONS.PODCASTS_READ,
-      music: PERMISSIONS.MUSIC_READ,
-      movies: PERMISSIONS.MOVIES_READ,
-      tv: PERMISSIONS.TV_READ,
-    }[domain]);
+    ctx.authz.require(
+      user,
+      {
+        audiobooks: PERMISSIONS.AUDIOBOOKS_READ,
+        podcasts: PERMISSIONS.PODCASTS_READ,
+        music: PERMISSIONS.MUSIC_READ,
+        movies: PERMISSIONS.MOVIES_READ,
+        tv: PERMISSIONS.TV_READ,
+      }[domain],
+    );
     return { data: await recentPlayback(ctx.db, user.id, domain, offset) };
   });
 
@@ -3793,6 +3828,46 @@ export async function registerRoutes(app: FastifyInstance, ctx: AppContext) {
     };
   });
 
+  const personalTag = z
+    .string()
+    .normalize()
+    .trim()
+    .min(1)
+    .max(64)
+    .regex(/^[^,\p{Cc}]+$/u);
+  app.patch("/api/v1/search/tags", async (request) => {
+    const user = requireAuth(request);
+    ctx.authz.require(user, PERMISSIONS.FILES_READ);
+    const body = z
+      .union([
+        z
+          .object({
+            action: z.literal("rename"),
+            name: personalTag,
+            replacement: personalTag,
+          })
+          .strict(),
+        z.object({ action: z.literal("delete"), name: personalTag }).strict(),
+        z
+          .object({
+            action: z.enum(["add", "remove"]),
+            name: personalTag,
+            items: z
+              .array(
+                z.object({
+                  type: z.string().min(1).max(40),
+                  id: z.string().min(1).max(100),
+                }),
+              )
+              .min(1)
+              .max(100),
+          })
+          .strict(),
+      ])
+      .parse(request.body);
+    return { data: await ctx.search.changePersonalTags(user.id, body) };
+  });
+
   app.put("/api/v1/search/tags", async (request) => {
     const user = requireAuth(request);
     ctx.authz.require(user, PERMISSIONS.FILES_READ);
@@ -3800,17 +3875,7 @@ export async function registerRoutes(app: FastifyInstance, ctx: AppContext) {
       .object({
         type: z.string().min(1).max(40),
         id: z.string().min(1).max(100),
-        tags: z
-          .array(
-            z
-              .string()
-              .normalize()
-              .trim()
-              .min(1)
-              .max(64)
-              .regex(/^[^,\p{Cc}]+$/u),
-          )
-          .max(32),
+        tags: z.array(personalTag).max(32),
       })
       .parse(request.body);
     const tags = await ctx.search.setPersonalTags(
