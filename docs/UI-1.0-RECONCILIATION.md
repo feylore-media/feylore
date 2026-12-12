@@ -172,6 +172,24 @@ Stabilized versioned contracts via `src/web/design-system/contracts.ts` (`UI_CON
 
 **Server-backed Home layouts.** Per-user layouts persist in `user_preferences.settings_json.homeLayout` through `GET/PUT/DELETE /api/v1/home/layout`. Shared Zod contract lives in `src/shared/home-layout.ts`. Preference keys are written with atomic PostgreSQL JSONB operators (`src/server/modules/settings/user-preference-json.ts`) so Home, Presence, Calendar, appearance, and metadata writers cannot clobber unrelated keys. GET reports `storage: absent | valid | incompatible`. Migration uses `PUT` with `mode: "create-only"` and never overwrites an existing (including incompatible) value. Client caches and migration markers are account-scoped (`feylore.home.layout.v1.user.<userId>`); unowned legacy origin keys are ignored. Cached application defaults are marked and are not migration candidates. Browser storage failures are reported separately from successful server reads/writes. Logout clears the in-memory account binding so in-flight responses cannot apply to the next account.
 
+### Preference ownership (account / instance / device)
+
+| Layer | Owns | Browser cache |
+| --- | --- | --- |
+| **Account** | Home layout, light/dark/system preference (`users.theme`), visual theme id, animation preference, fonts | Account-scoped keys (`*.user.<userId>`); never auto-assign unowned legacy origin keys |
+| **Instance** | Public defaults (`defaultTheme`, `defaultThemeId`, `animationsEnabled`) for unauthenticated presentation | No personal cache; ThemeSync applies instance defaults after logout |
+| **Device** | OS `prefers-color-scheme` and `prefers-reduced-motion` | Not stored as Feylore preference keys; used when preference is `system` / decorative-motion policy |
+
+Startup uses device OS appearance (`system`) until auth/instance resolve, then account cache (if any) and server values. Best-effort `localStorage` failures never override acknowledged server appearance.
+
+### Validation evidence — preference isolation (2026-12-11)
+
+Disposable Postgres 16 (`localhost:5433/feylore_test` via Docker):
+
+- `tests/user-preference-json-atomicity.test.ts` + `tests/home-layout-api.test.ts` — **12 passed** (concurrent Home/Presence writes both orders, Home delete + unrelated keys, dual create-only, create-only vs replace race, incompatible preservation, create-only API refusal, storage classification).
+- `tests/web/home-layout-sync.test.ts` + `tests/web/appearance-cache.test.ts` — **16 passed** (account isolation, legacy ignore, cached-default non-migration, storage failure resilience, logout/session clear).
+- `pnpm typecheck:web` / `pnpm typecheck:server`, `pnpm lint` (existing warnings only), `pnpm format:check`, `pnpm build:web` — recorded at preference-isolation closeout commit.
+
 **Lazy loading.** `/dev/ui` remains DEV-gated lazy. `HomeWidgetBoard` (including React Grid Layout) is a production async chunk. DataTable remains a separate chunk. WidgetGrid was removed from the widgets barrel so RGL does not enter the main graph through Stats/chrome imports.
 
 **Bundle.** Wave 1 baseline `index-*.js` **461.91 kB gzip**. Closeout production `index-*.js` **485.38 kB gzip** (+23.5 kB; React Aria primitives on the critical path). Home RGL chunk ~28.87 kB gzip; DataTable chunk ~52.69 kB gzip.

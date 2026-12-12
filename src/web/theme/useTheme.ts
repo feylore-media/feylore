@@ -1,9 +1,18 @@
 import { useCallback, useEffect, useState } from "react";
+import {
+  cacheActiveThemePreference,
+  getActiveCachedThemePreference,
+} from "./appearanceCache";
 
 export type ThemePreference = "light" | "dark" | "system";
 export type ResolvedTheme = "light" | "dark";
 
-const STORAGE_KEY = "feylore-theme";
+/**
+ * Startup / unauthenticated preference before instance settings load.
+ * Resolves through the device OS appearance signal when set to "system".
+ * Never reads origin-scoped legacy personal caches.
+ */
+export const STARTUP_THEME_PREFERENCE: ThemePreference = "system";
 
 function getSystemTheme(): ResolvedTheme {
   if (typeof window === "undefined") return "dark";
@@ -27,31 +36,31 @@ export function applyTheme(preference: ThemePreference): ResolvedTheme {
   return resolved;
 }
 
-export function getStoredThemePreference(): ThemePreference {
-  if (typeof window === "undefined") return "dark";
-  const stored = localStorage.getItem(STORAGE_KEY);
-  if (stored === "light" || stored === "dark" || stored === "system") {
-    return stored;
-  }
-  return "dark";
+/**
+ * Initial paint preference: account cache when a session is already bound,
+ * otherwise startup/system. Does not consume unowned legacy keys.
+ */
+export function getInitialThemePreference(): ThemePreference {
+  if (typeof window === "undefined") return STARTUP_THEME_PREFERENCE;
+  return getActiveCachedThemePreference() ?? STARTUP_THEME_PREFERENCE;
 }
 
 export function useTheme() {
   const [preference, setPreferenceState] = useState<ThemePreference>(() =>
-    getStoredThemePreference(),
+    getInitialThemePreference(),
   );
   const [resolved, setResolved] = useState<ResolvedTheme>(() =>
-    resolveTheme(getStoredThemePreference()),
+    resolveTheme(getInitialThemePreference()),
   );
 
   const setPreference = useCallback((next: ThemePreference) => {
-    localStorage.setItem(STORAGE_KEY, next);
+    cacheActiveThemePreference(next);
     setPreferenceState(next);
     setResolved(applyTheme(next));
   }, []);
 
   const syncFromServer = useCallback((next: ThemePreference) => {
-    localStorage.setItem(STORAGE_KEY, next);
+    cacheActiveThemePreference(next);
     setPreferenceState(next);
     setResolved(applyTheme(next));
   }, []);

@@ -23,6 +23,7 @@ import {
 } from "../ui";
 import { AccountNotificationPreview } from "./AccountNotificationPreview";
 import { clearHomeLayoutSession } from "../../widgets/homeLayoutSync";
+import { clearAppearanceSession } from "../../theme/appearanceCache";
 import styles from "./AccountMenu.module.css";
 
 export function AccountMenu() {
@@ -102,6 +103,7 @@ export function AccountMenu() {
       // Cache clear is best-effort
     }
     clearHomeLayoutSession();
+    clearAppearanceSession();
     setUser(null);
     navigate("/login");
   }
