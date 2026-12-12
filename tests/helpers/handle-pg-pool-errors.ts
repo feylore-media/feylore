@@ -21,11 +21,8 @@ function attachIdleErrorHandler(pool: pg.Pool): void {
 }
 
 class HandledPool extends OriginalPool {
-  constructor(
-    options?: ConstructorParameters<typeof OriginalPool>[0],
-    Client?: ConstructorParameters<typeof OriginalPool>[1],
-  ) {
-    super(options as never, Client as never);
+  constructor(config?: ConstructorParameters<typeof OriginalPool>[0]) {
+    super(config);
     attachIdleErrorHandler(this);
   }
 }
