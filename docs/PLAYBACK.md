@@ -196,7 +196,16 @@ Concrete domain processors (e.g. audiobook duration probing) register in later d
 
 ## Validation
 
-With an isolated PostgreSQL test database configured, run `pnpm exec vitest run --config vitest.integration.config.ts ingestion-indexed-domains` to check scan completion, indexed imports, canonical registration and source preservation. Set `FEYLORE_TEST_FFMPEG=1` to generate two-second samples for all eligible audio and video combinations. This optional run needs FFmpeg with libx264, libvpx, libopus, libvorbis and MP3 encoding. The regular test run uses small fixtures without external encoders.
+Use an isolated PostgreSQL test database with `TEST_DATABASE_URL` and set `ARCHIVE_READER_PATH` to the project's 7-Zip executable. Run these tests from the repository root.
+
+```sh
+FEYLORE_TEST_FFMPEG=1 pnpm exec vitest run --config vitest.integration.backend.config.ts \
+  ingestion-indexed-domains ingestion-watched-media
+```
+
+The indexed cases scan read-only storage and submit selected file IDs through the API. The watcher cases call `IngestWatcher.discover` on a loose file or a single-member ZIP, RAR5 or 7z archive. They check the published work type, one representation for the content file and byte-for-byte preservation of the original input. The archive cases also check that one child was extracted. Separate watcher tests cover filesystem events.
+
+The default cases use small fixtures, including EPUB and a minimal PDF header fixture for TTRPG. The optional FFmpeg run adds two-second samples for all 28 eligible audio and video format and destination combinations. It needs FFmpeg with libx264, libvpx, libopus, libvorbis and MP3 encoding. Importing a container successfully does not guarantee that every client can decode it.
 
 Admin/dev route: `/dev/playback`
 

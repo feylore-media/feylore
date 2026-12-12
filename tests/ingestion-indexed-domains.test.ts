@@ -1,15 +1,11 @@
 import { ensureTestUser } from "./helpers/test-user.js";
 import { createDb } from "../src/server/db/client.js";
-import { execFile } from "node:child_process";
-import { promisify } from "node:util";
-import { MEDIA_FORMATS, eligibleFormat } from "../src/shared/media-formats.js";
+import { mediaCases, writeMediaSample } from "./helpers/media-samples.js";
 import { randomUUID } from "node:crypto";
 import fs from "node:fs/promises";
 import path from "node:path";
 import { afterAll, beforeAll, expect, it, vi } from "vitest";
 import { buildTaggedMp3 } from "./fixtures/audio/build-mp3.js";
-import { buildMinimalEpub } from "./fixtures/epub/build-minimal-epub.js";
-import { buildAvi } from "./fixtures/video/build-video.js";
 import {
   createIngestTestContext,
   destroyIngestTestContext,
@@ -39,73 +35,7 @@ afterAll(async () => {
   if (ctx) await destroyIngestTestContext(ctx);
 });
 
-const domains = [
-  ["audiobook", "audiobook", "audiobooks", "audiobook"],
-  ["audiobook", "podcasts", "podcasts", "podcast_episode"],
-  ["music", "music", "music/albums", "album"],
-  ["movies", "movies", "movies", "movie"],
-  ["tv", "tv", "tv", "tv_episode"],
-  ["book", "ttrpg", "books", "book"],
-] as const;
-
-// The default fixtures run in CI without codecs. The opt-in matrix also
-// exercises real container headers, tags and muxer output for every AV format.
-const cases = domains.flatMap(([content, domain, route, workType]) => {
-  const extensions = ["fixture"];
-  if (process.env.FEYLORE_TEST_FFMPEG === "1" && domain !== "ttrpg") {
-    const module = domain === "audiobook" ? "audiobooks" : domain;
-    for (const { id } of MEDIA_FORMATS)
-      if (eligibleFormat("sample." + id, module)) extensions.push(id);
-  }
-  return extensions.map((ext) => ({ content, domain, route, workType, ext }));
-});
-
-async function encodeSample(
-  full: string,
-  title: string,
-  video: boolean,
-  ext: string,
-) {
-  const options: Record<string, string[]> = {
-    avi: ["-c:v", "mpeg4"],
-    webm: ["-c:v", "libvpx"],
-    m4v: ["-c:v", "libx264", "-f", "mp4"],
-    m4b: ["-c:a", "aac", "-f", "ipod"],
-    aac: ["-write_id3v2", "1"],
-    opus: ["-c:a", "libopus"],
-    ogg: ["-c:a", "libvorbis"],
-  };
-  await promisify(execFile)(
-    "ffmpeg",
-    [
-      "-nostdin",
-      "-loglevel",
-      "error",
-      "-f",
-      "lavfi",
-      "-i",
-      video
-        ? "color=c=blue:s=160x90:r=10:d=2"
-        : "sine=frequency=510:duration=2",
-      "-threads",
-      "1",
-      "-metadata",
-      "title=" + title,
-      "-metadata",
-      "album=" + title,
-      "-metadata",
-      "track=1",
-      "-metadata",
-      "artist=Fixture",
-      ...(options[ext] ?? (video ? ["-c:v", "libx264"] : [])),
-      full,
-    ],
-    { timeout: 10000 },
-  );
-  return fs.readFile(full);
-}
-
-it.each(cases)(
+it.each(mediaCases)(
   "scans and imports $domain in place through the API ($ext)",
   async ({ content, domain, route, workType, ext }) => {
     await ctx.pool.query(
@@ -113,31 +43,12 @@ it.each(cases)(
       [ctx.libraryId, content, domain],
     );
     const title = "Indexed " + randomUUID();
-    const video = domain === "tv" || domain === "movies";
-    const suffix =
-      domain === "tv" ? ".S01E02" : domain === "movies" ? " (2026)" : "";
-    const extension =
-      ext !== "fixture"
-        ? ext
-        : video
-          ? "avi"
-          : domain === "ttrpg"
-            ? "epub"
-            : "mp3";
-    const name = title + "/" + title + suffix + "." + extension;
-    const full = path.join(ctx.ingestRoot, name);
-    await fs.mkdir(path.dirname(full));
-    let bytes: Buffer;
-    if (ext === "fixture") {
-      bytes = video
-        ? buildAvi(domain === "tv" ? 42 : 17)
-        : domain === "ttrpg"
-          ? await buildMinimalEpub({ title })
-          : buildTaggedMp3(title, { album: title, track: 1, disc: 1 });
-      await fs.writeFile(full, bytes);
-    } else {
-      bytes = await encodeSample(full, title, video, ext);
-    }
+    const { name, full, bytes } = await writeMediaSample(
+      ctx.ingestRoot,
+      title,
+      domain,
+      ext,
+    );
     const headers = { cookie: ctx.cookie };
     const scan = await ctx.app.inject({
       method: "POST",

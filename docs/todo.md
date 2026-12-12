@@ -367,7 +367,7 @@ CI partition and workflow work continues in [todo_ci.md](todo_ci.md).
 
 ### 4.6 Media domains and playback
 
-See [playback and import notes](PLAYBACK.md) for supported formats, import steps, offline limits and user controls. The domain checklists below remain open until the full workflows are verified.
+See [playback and import notes](PLAYBACK.md) for supported formats, import steps, offline limits and user controls. The [review guide](MEDIA-REVIEW.md) lists validation steps and device checks. The domain checklists below remain open until the full workflows are verified.
 
 - [x] Select and submit indexed files in Add Media with source, destination and format checks.
 - [x] Load downloaded audio and video one part at a time and release superseded object URLs.
@@ -382,7 +382,9 @@ See [playback and import notes](PLAYBACK.md) for supported formats, import steps
 - [x] Refresh visible channel guides and bound automatic stream recovery.
 - [ ] Verify physical mobile background playback, lock screen controls, interruptions and browser storage eviction.
 - [ ] Verify alternate audio and subtitle compatibility across clients, offline companion handling and live stream recovery.
-- [ ] Exercise large libraries and automated watcher and transport paths against the complete format matrix.
+- [x] Verify indexed imports, watcher discovery and single-member ZIP, RAR5 and 7z imports for all listed audio/video combinations and TTRPG EPUB and PDF fixtures.
+- [x] Check offline reload, missing media, recovery and account invalidation in Chromium.
+- [ ] Exercise large mixed media libraries, actual filesystem notifications and multi-file archives on deployment storage.
 
 - [ ] Verify shared audio/video playback: play/pause, seek, queue, current item, history, progress/resume and mobile/background behavior.
 - [ ] Complete Audiobooks: narrators, series, metadata, artwork, search, ratings/favorites, listening history and offline playback; preserve independent identity and temporal position.

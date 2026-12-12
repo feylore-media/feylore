@@ -121,4 +121,29 @@ Two local runs used the mixed EPUB generator with seed 42, two workers, `--termi
 | 10 | 7 | 3 | 5 | 23.79 s | 1.39 s | 15.70 s | 0.80 s |
 | 100 | 70 | 30 | 50 | 70.23 s | 1.34 s | 15.14 s | 18.55 s |
 
-The interactive metric measures enqueue to observed completion of a background search-index job. Repeat on an idle host with and without worker termination to investigate the longer delay at 100 items. These runs cover pre-staged EPUB processing. Directory discovery, network storage and sustained capacity require separate measurements.
+The interactive metric measures enqueue to observed completion of a background search-index job. These runs cover pre-staged EPUB processing. Directory discovery, network storage and sustained capacity require separate measurements.
+
+### Scale and recovery follow-up
+
+Two four-worker runs used the same mixed generator, seed 42 and a fresh database per run. Both included pause and resume and a forced worker exit. Other tests shared the host, so these are recovery checks, not capacity targets.
+
+| Inputs verified | Published including duplicates | Needs review | Unsupported | Canonical works | Elapsed | First publication | Recovery |
+| ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| 1,000 | 700 | 100 | 200 | 500 | 324.87 s | 1.05 s | 15.06 s |
+| 10,000 | 7,000 | 1,000 | 2,000 | 5,000 | 4,203.45 s | 1.08 s | 15.23 s |
+
+The manifest verifier checked every input against its expected outcome. The 10,000-item run included 1,000 exact duplicates in the published count. All 7,000 cleanup jobs completed with no retained temporary artifacts. Four ingestion jobs recorded an expired lease, including the deliberately interrupted job. All four completed. The cause of the other three expiries is unconfirmed.
+
+### Interactive indexing during ingestion
+
+The benchmark now separates the initial queue wait, elapsed time from the first attempt to completion (including retries), and when polling observed completion. For the interrupted 1,000 and 10,000 runs, the database columns below were reconstructed from the stored job and execution timestamps. All times are milliseconds from a single indexing request per run.
+
+| Inputs | Workers | Worker terminated | Queue wait | First attempt to completion | Total in database | Observed |
+| ---: | ---: | --- | ---: | ---: | ---: | ---: |
+| 100 | 2 | No | 580 | 49 | 629 | 781 |
+| 100 | 2 | Yes | 89 | 26 | 115 | 263 |
+| 1,000 | 4 | No | 669 | 178 | 847 | 1,133 |
+| 1,000 | 4 | Yes | 251 | 17,395 | 17,646 | 17,905 |
+| 10,000 | 4 | Yes | 147 | 25 | 172 | 270 |
+
+In the slower 1,000-item run, the terminated worker held both an ingestion job and the indexing job. Its indexing lease expired after about 15 seconds. Another worker finished the retry in 52 ms. This explains the 17.9-second observation. The earlier 18.55-second observation lacks equivalent attempt evidence. Repeat on idle deployment hardware before changing queue priorities or lease settings.
