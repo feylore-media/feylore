@@ -1,12 +1,7 @@
 export type WidgetSurfaceId = "home" | "stats" | "profile";
 
 export type MediaModule =
-  | "books"
-  | "audiobooks"
-  | "music"
-  | "movies"
-  | "tv"
-  | "ttrpg";
+  "books" | "audiobooks" | "music" | "movies" | "tv" | "ttrpg";
 
 export interface GridSize {
   w: number;

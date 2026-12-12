@@ -14,11 +14,7 @@ export const MOTION_EFFECTS = [
 export type MotionEffectId = (typeof MOTION_EFFECTS)[number];
 
 export type MotionTrigger =
-  | "hover"
-  | "press"
-  | "enter"
-  | "ambient"
-  | "celebration";
+  "hover" | "press" | "enter" | "ambient" | "celebration";
 
 export interface MotionPreset {
   effect: MotionEffectId;

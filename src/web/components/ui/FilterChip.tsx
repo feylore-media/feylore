@@ -1,8 +1,5 @@
 import styles from "./indicators.module.css";
-import {
-  indicatorClass,
-  type IndicatorRole,
-} from "./indicator-roles";
+import { indicatorClass, type IndicatorRole } from "./indicator-roles";
 
 export function FilterChip({
   children,

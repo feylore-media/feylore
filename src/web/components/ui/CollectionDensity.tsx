@@ -15,11 +15,7 @@ export function CollectionDensityControl({
   compactLabel?: string;
 }) {
   return (
-    <div
-      className={styles.group}
-      role="group"
-      aria-label="Collection density"
-    >
+    <div className={styles.group} role="group" aria-label="Collection density">
       <Button
         type="button"
         aria-pressed={value === "comfortable"}

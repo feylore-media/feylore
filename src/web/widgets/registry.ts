@@ -135,9 +135,7 @@ export const widgetRegistry: readonly WidgetDefinition[] = [
   },
 ] as const;
 
-export function getWidgetDefinition(
-  id: string,
-): WidgetDefinition | undefined {
+export function getWidgetDefinition(id: string): WidgetDefinition | undefined {
   return widgetRegistry.find((widget) => widget.id === id);
 }
 

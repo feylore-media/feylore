@@ -49,7 +49,9 @@ export function Dialog({
   children: ReactNode;
 }) {
   const isControlled = open !== undefined;
-  const [uncontrolledOpen, setUncontrolledOpen] = useState(defaultOpen ?? false);
+  const [uncontrolledOpen, setUncontrolledOpen] = useState(
+    defaultOpen ?? false,
+  );
   const isOpen = isControlled ? Boolean(open) : uncontrolledOpen;
 
   const setOpen = useCallback(
@@ -158,9 +160,7 @@ export function DialogContent({
       isDismissable={isDismissable}
       className={styles.overlay}
     >
-      <Modal
-        className={size === "wide" ? styles.contentWide : styles.content}
-      >
+      <Modal className={size === "wide" ? styles.contentWide : styles.content}>
         <AriaDialog className={styles.dialog} aria-label={ariaLabel}>
           {children}
         </AriaDialog>

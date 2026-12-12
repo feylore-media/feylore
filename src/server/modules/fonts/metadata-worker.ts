@@ -3,13 +3,21 @@
  *
  * Spawns worker_threads with tight resourceLimits and a wall-clock timeout.
  * Global semaphore limits concurrency to 2 simultaneous extractions.
+ *
+ * Production (`tsc` emit) uses the compiled worker script. Vitest/tsx source
+ * runs fall back to in-process extraction when `metadata-extract.js` is absent.
  */
 
+import { existsSync } from "node:fs";
 import { Worker } from "node:worker_threads";
 import { fileURLToPath } from "node:url";
 import path from "node:path";
+import type { FontMetadataResult } from "./metadata-types.js";
+
+export type { FontMetadataResult } from "./metadata-types.js";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
+const COMPILED_WORKER_PATH = path.join(__dirname, "metadata-extract.js");
 
 /** Concurrency semaphore — at most MAX_CONCURRENT extractions in flight. */
 const MAX_CONCURRENT = 2;
@@ -38,18 +46,6 @@ function release(): void {
 /** Wall-clock timeout for a single extraction (ms). */
 const EXTRACTION_TIMEOUT_MS = 5000;
 
-export interface FontMetadataResult {
-  familyName: string;
-  fullName: string;
-  postscriptName: string | null;
-  weightMin: number;
-  weightMax: number;
-  style: "normal" | "italic" | "oblique";
-  stretch: number;
-  isVariable: boolean;
-  axes: Record<string, unknown> | null;
-}
-
 /**
  * Extract font metadata by running fontkit in a sandboxed worker thread.
  *
@@ -60,7 +56,18 @@ export async function extractFontMetadata(
 ): Promise<FontMetadataResult> {
   await acquire();
   try {
-    return await runWorker(data);
+    if (existsSync(COMPILED_WORKER_PATH)) {
+      return await runWorker(data);
+    }
+    // Source/test runs: compiled worker is not beside the .ts modules.
+    // Dynamic path keeps metadata-extract out of the web/test type graph.
+    const extractModulePath = "./metadata-extract.js";
+    const extractModule = (await import(extractModulePath)) as {
+      extractFontMetadataFromBuffer: (
+        buffer: Buffer,
+      ) => Promise<FontMetadataResult>;
+    };
+    return await extractModule.extractFontMetadataFromBuffer(data);
   } finally {
     release();
   }
@@ -68,9 +75,7 @@ export async function extractFontMetadata(
 
 function runWorker(data: Buffer): Promise<FontMetadataResult> {
   return new Promise<FontMetadataResult>((resolve, reject) => {
-    const workerPath = path.join(__dirname, "metadata-extract.js");
-
-    const worker = new Worker(workerPath, {
+    const worker = new Worker(COMPILED_WORKER_PATH, {
       workerData: { buffer: data },
       resourceLimits: {
         maxOldGenerationSizeMb: 64,
@@ -84,17 +89,20 @@ function runWorker(data: Buffer): Promise<FontMetadataResult> {
       reject(new Error("Font metadata extraction timed out"));
     }, EXTRACTION_TIMEOUT_MS);
 
-    worker.on("message", (msg: { result?: FontMetadataResult; error?: string }) => {
-      clearTimeout(timer);
-      if (msg.error) {
-        reject(new Error(`Font metadata extraction failed: ${msg.error}`));
-      } else if (msg.result) {
-        resolve(msg.result);
-      } else {
-        reject(new Error("Font metadata extraction returned empty result"));
-      }
-      worker.terminate().catch(() => {});
-    });
+    worker.on(
+      "message",
+      (msg: { result?: FontMetadataResult; error?: string }) => {
+        clearTimeout(timer);
+        if (msg.error) {
+          reject(new Error(`Font metadata extraction failed: ${msg.error}`));
+        } else if (msg.result) {
+          resolve(msg.result);
+        } else {
+          reject(new Error("Font metadata extraction returned empty result"));
+        }
+        worker.terminate().catch(() => {});
+      },
+    );
 
     worker.on("error", (err: Error) => {
       clearTimeout(timer);

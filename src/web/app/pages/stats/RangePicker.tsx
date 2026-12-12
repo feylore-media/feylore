@@ -71,17 +71,25 @@ export function RangePicker({
     toStatsDate(startOfYear(now)),
     toStatsDate(endOfYear(now)),
   ];
-  const prevMonthDate = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() - 1, 1));
-  const lastMonth = monthBounds(prevMonthDate.getUTCFullYear(), prevMonthDate.getUTCMonth());
+  const prevMonthDate = new Date(
+    Date.UTC(now.getUTCFullYear(), now.getUTCMonth() - 1, 1),
+  );
+  const lastMonth = monthBounds(
+    prevMonthDate.getUTCFullYear(),
+    prevMonthDate.getUTCMonth(),
+  );
   const lastYear: [string, string] = [
     `${now.getUTCFullYear() - 1}-01-01`,
     `${now.getUTCFullYear() - 1}-12-31`,
   ];
 
-  const cursorLabel = new Date(Date.UTC(cursorYear, cursorMonth, 1)).toLocaleDateString(
-    undefined,
-    { month: "long", year: "numeric", timeZone: "UTC" },
-  );
+  const cursorLabel = new Date(
+    Date.UTC(cursorYear, cursorMonth, 1),
+  ).toLocaleDateString(undefined, {
+    month: "long",
+    year: "numeric",
+    timeZone: "UTC",
+  });
 
   const stepMonth = (delta: number) => {
     const d = new Date(Date.UTC(cursorYear, cursorMonth + delta, 1));

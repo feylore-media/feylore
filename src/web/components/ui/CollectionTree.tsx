@@ -30,11 +30,7 @@ export function CollectionTree({
 }) {
   function renderItem(item: CollectionTreeNode) {
     return (
-      <TreeItem
-        id={item.id}
-        textValue={item.label}
-        className={styles.treeItem}
-      >
+      <TreeItem id={item.id} textValue={item.label} className={styles.treeItem}>
         <TreeItemContent>
           {({ hasChildItems, isExpanded }) => (
             <div className={styles.treeRow}>

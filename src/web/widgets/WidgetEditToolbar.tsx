@@ -51,7 +51,12 @@ export function WidgetEditToolbar({
       <Button type="button" onClick={onCancel}>
         {cancelLabel}
       </Button>
-      <Button type="button" variant="primary" onClick={onSave} isDisabled={!dirty}>
+      <Button
+        type="button"
+        variant="primary"
+        onClick={onSave}
+        isDisabled={!dirty}
+      >
         {saveLabel}
       </Button>
     </div>

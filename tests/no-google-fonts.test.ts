@@ -14,10 +14,7 @@ import { describe, expect, it } from "vitest";
 
 const ROOT = resolve(import.meta.dirname, "..");
 
-const GOOGLE_FONTS_PATTERNS = [
-  "fonts.googleapis.com",
-  "fonts.gstatic.com",
-];
+const GOOGLE_FONTS_PATTERNS = ["fonts.googleapis.com", "fonts.gstatic.com"];
 
 /** Files and directories to scan. */
 const SCAN_GLOBS = [

@@ -34,7 +34,9 @@ export function FormSection({
     >
       <summary className={styles.sectionSummary}>
         <span className={styles.sectionTitle}>{title}</span>
-        {description ? <span className={styles.hint}>{description}</span> : null}
+        {description ? (
+          <span className={styles.hint}>{description}</span>
+        ) : null}
       </summary>
       <div className={styles.sectionBody}>{children}</div>
     </details>

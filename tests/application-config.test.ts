@@ -88,6 +88,7 @@ describe("ApplicationConfigService", () => {
       defaultLocale: "fr",
       defaultTheme: "light",
       defaultThemeId: "feylore:default",
+      defaultApplicationFontFamilyId: null,
       animationsEnabled: true,
       logoUrl: null,
       faviconUrl: null,

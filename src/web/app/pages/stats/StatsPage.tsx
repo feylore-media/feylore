@@ -19,10 +19,7 @@ import {
 import { api } from "../../api";
 import { useAuth } from "../../auth-context";
 import { ErrorState, LoadingState } from "../../../components/states";
-import {
-  WidgetContainer,
-  WidgetSurface,
-} from "../../../widgets";
+import { WidgetContainer, WidgetSurface } from "../../../widgets";
 import { Heatmap, MonthBars } from "./StatsCharts";
 import { RangePicker } from "./RangePicker";
 import styles from "./stats.module.css";
@@ -120,7 +117,10 @@ export function StatsPage() {
   if (error || !data) {
     return (
       <div className={styles.page}>
-        <ErrorState message={error ?? t("loadFailed")} onRetry={() => void load()} />
+        <ErrorState
+          message={error ?? t("loadFailed")}
+          onRetry={() => void load()}
+        />
       </div>
     );
   }
@@ -140,7 +140,10 @@ export function StatsPage() {
 
   const empty = isEmpty(data);
   const heatTotal = data.heatmap.reduce((sum, d) => sum + d.count, 0);
-  const playsTotal = data.timeSeries.buckets.reduce((sum, b) => sum + b.plays, 0);
+  const playsTotal = data.timeSeries.buckets.reduce(
+    (sum, b) => sum + b.plays,
+    0,
+  );
   const hasActivity = data.timeSeries.buckets.some(
     (b) => b.completed > 0 || b.sessions > 0 || b.plays > 0,
   );
@@ -226,7 +229,9 @@ export function StatsPage() {
                 {t("daysActive", { count: data.headline.activeDays })}
                 {data.headline.readingSeconds > 0
                   ? ` · ${t("readingTime", {
-                      duration: formatStatsDuration(data.headline.readingSeconds),
+                      duration: formatStatsDuration(
+                        data.headline.readingSeconds,
+                      ),
                     })}`
                   : null}
               </p>
@@ -239,7 +244,9 @@ export function StatsPage() {
                     : null}
                   {data.duration.totalSeconds != null
                     ? t("runtimeTotal", {
-                        duration: formatStatsDuration(data.duration.totalSeconds),
+                        duration: formatStatsDuration(
+                          data.duration.totalSeconds,
+                        ),
                         domain: meta.singular.toLowerCase(),
                       })
                     : null}
@@ -260,12 +267,16 @@ export function StatsPage() {
                   })}
                 />
                 <p className={styles.legend}>
-                  <span className={styles.legendFinished}>{t("legendFinished")}</span>
+                  <span className={styles.legendFinished}>
+                    {t("legendFinished")}
+                  </span>
                   {" · "}
                   <span className={styles.legendPlays}>{t("legendPlays")}</span>
                   {data.headline.readingSeconds > 0
                     ? ` · ${t("readingObserved", {
-                        duration: formatStatsDuration(data.headline.readingSeconds),
+                        duration: formatStatsDuration(
+                          data.headline.readingSeconds,
+                        ),
                       })}`
                     : null}
                 </p>
@@ -277,7 +288,9 @@ export function StatsPage() {
             <WidgetContainer title={t("sectionRatings")}>
               <section aria-label={t("sectionRatings")}>
                 <p className={styles.num}>
-                  {t("ratingsAverage", { avg: (data.rating.avg ?? 0).toFixed(1) })}
+                  {t("ratingsAverage", {
+                    avg: (data.rating.avg ?? 0).toFixed(1),
+                  })}
                   {" · "}
                   {t("ratingsCount", { count: data.rating.count })}
                 </p>
@@ -309,7 +322,9 @@ export function StatsPage() {
                 <ul className={styles.bars}>
                   {data.genres.map((g) => (
                     <li key={g.name}>
-                      <span>{t("genreRow", { name: g.name, count: g.count })}</span>
+                      <span>
+                        {t("genreRow", { name: g.name, count: g.count })}
+                      </span>
                       <meter
                         min={0}
                         max={100}
@@ -354,7 +369,10 @@ export function StatsPage() {
                         min={0}
                         max={Math.max(...data.releaseYears.map((r) => r.count))}
                         value={y.count}
-                        aria-label={t("yearRow", { year: y.year, count: y.count })}
+                        aria-label={t("yearRow", {
+                          year: y.year,
+                          count: y.count,
+                        })}
                       />
                     </li>
                   ))}

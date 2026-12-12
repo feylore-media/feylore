@@ -44,10 +44,7 @@ export function DataTable<T extends { id: string }>({
   className?: string;
 }) {
   return (
-    <div
-      className={`${styles.wrap} ${className}`}
-      data-density={density}
-    >
+    <div className={`${styles.wrap} ${className}`} data-density={density}>
       <Table
         aria-label={ariaLabel}
         className={styles.table}
@@ -66,9 +63,7 @@ export function DataTable<T extends { id: string }>({
             <Column
               id={column.id}
               isRowHeader={column.isRowHeader}
-              allowsSorting={
-                column.allowsSorting ?? Boolean(onSortChange)
-              }
+              allowsSorting={column.allowsSorting ?? Boolean(onSortChange)}
               className={styles.column}
             >
               {column.name}

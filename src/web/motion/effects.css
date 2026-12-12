@@ -11,7 +11,11 @@
 
 .motionSurface[data-effect="lift"]:hover,
 .motionSurface[data-effect="lift"][data-active="true"] {
-  transform: translate3d(0, calc(-4px * var(--motion-intensity-balanced, 1)), 0);
+  transform: translate3d(
+    0,
+    calc(-4px * var(--motion-intensity-balanced, 1)),
+    0
+  );
 }
 
 .motionSurface[data-effect="pop"]:hover,
@@ -25,11 +29,14 @@
 
 .motionSurface[data-effect="glow"]:hover,
 .motionSurface[data-effect="glow"][data-active="true"] {
-  filter: drop-shadow(0 0 0.55rem color-mix(in srgb, var(--color-accent) 55%, transparent));
+  filter: drop-shadow(
+    0 0 0.55rem color-mix(in srgb, var(--color-accent) 55%, transparent)
+  );
 }
 
 .motionSurface[data-effect="reveal"] {
-  animation: feylore-reveal var(--motion-duration-emphasis) var(--motion-ease-standard) both;
+  animation: feylore-reveal var(--motion-duration-emphasis)
+    var(--motion-ease-standard) both;
 }
 
 @keyframes feylore-reveal {

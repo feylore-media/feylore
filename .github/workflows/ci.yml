@@ -93,7 +93,7 @@ jobs:
   backend:
     name: Backend
     runs-on: ubuntu-latest
-    timeout-minutes: 45
+    timeout-minutes: 60
     services:
       postgres:
         image: postgres:16-alpine
@@ -117,6 +117,11 @@ jobs:
           ref: ${{ inputs.ref || github.sha }}
 
       - uses: ./.github/actions/setup
+
+      - name: Install PostgreSQL 16 client tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y postgresql-client-16
 
       - run: pnpm typecheck:server
 
@@ -187,6 +192,11 @@ jobs:
           ref: ${{ inputs.ref || github.sha }}
 
       - uses: ./.github/actions/setup
+
+      - name: Install PostgreSQL 16 client tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y postgresql-client-16
 
       - run: pnpm db:check
 
