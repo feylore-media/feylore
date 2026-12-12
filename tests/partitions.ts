@@ -125,7 +125,6 @@ export const backendIntegrationTestFiles = [
   "tests/ingestion-transfer-recovery.test.ts",
   "tests/ingestion-transport.test.ts",
   "tests/ingestion-video.test.ts",
-  "tests/ingestion-workload.test.ts",
   "tests/ingest-library-scan.test.ts",
   "tests/ingest-offline-source.test.ts",
   "tests/ingest-pipeline.test.ts",
@@ -149,6 +148,12 @@ export const optInTestDirectories = [
       "Opt-in acceptance suites with capability/environment gates; separate from normal integration selection.",
   },
 ] as const;
+
+/**
+ * Individual opt-in files excluded from normal CI partitions.
+ * Heavy or environment-gated workloads that should not block Backend CI.
+ */
+export const optInTestFiles = ["tests/ingestion-workload.test.ts"] as const;
 
 /** Recursively discover `*.test.ts` files under `tests/`. */
 export function discoverTestFiles(root = "tests"): string[] {
@@ -179,10 +184,12 @@ function listTestFiles(dir: string): string[] {
 export function apiIntegrationTestFiles(): string[] {
   const unit = new Set(unitTestFiles());
   const backend = new Set<string>(backendIntegrationTestFiles);
+  const optInFiles = new Set<string>(optInTestFiles);
   const optInPrefixes = optInTestDirectories.map((d) => `${d.directory}/`);
   return discoverTestFiles().filter((file) => {
     if (unit.has(file)) return false;
     if (backend.has(file)) return false;
+    if (optInFiles.has(file)) return false;
     if (optInPrefixes.some((prefix) => file.startsWith(prefix))) return false;
     return true;
   });

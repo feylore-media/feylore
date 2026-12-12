@@ -189,6 +189,10 @@ Shared Work detail composition continues without a new UI foundation wave:
 - `WorkDetailTabNav` owns the Book detail tab strip (no clubs CSS dependency).
 - Book / Audiobook / Movie detail heroes reuse `MediaProgress`, `StatusIndicator`/`Tag`, and shared `Button`/`ButtonLink` / empty states while preserving domain actions.
 
+### Cross-tab session account guard (2026-12-12)
+
+Home layout sync and ThemeSync require the tab’s expected account to match `GET /auth/me` before API mutate/apply/cache. Clients send `X-Feylore-Expected-User-Id`; the server rejects mismatches with 409 while still selecting rows only by the cookie session. Unverified appearance responses are not written under a stale tab’s account key.
+
 ### PR #62 CodeRabbit follow-up (2026-12-11)
 
 Addressed open Majors without reopening preference architecture:

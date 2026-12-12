@@ -1,4 +1,8 @@
 import { api } from "../app/api";
+import {
+  expectedAccountHeaders,
+  sessionMatchesExpectedAccount,
+} from "../app/session-account";
 import type {
   HomeLayoutSource,
   HomeLayoutStorageState,
@@ -68,6 +72,52 @@ function assertAccount(userId: string): void {
   }
 }
 
+function stillBound(userId: string, generation: number): boolean {
+  return generation === resolveGeneration && activeUserId === userId;
+}
+
+function ignoredAccountChange(
+  diagnostics: string[],
+  detail: string,
+): ResolvedHomeLayout {
+  return {
+    layout: cloneDefaultHomeLayout(),
+    source: "default",
+    diagnostics: [...diagnostics, detail],
+  };
+}
+
+/**
+ * Confirms the cookie session still matches the tab's expected account before
+ * mutating or caching. Does not use the expected id to select a server row.
+ */
+async function ensureSessionAccount(
+  userId: string,
+  generation: number,
+): Promise<"ok" | "switched" | "mismatch"> {
+  if (!stillBound(userId, generation)) return "switched";
+  const matches = await sessionMatchesExpectedAccount(userId);
+  if (!stillBound(userId, generation)) return "switched";
+  return matches ? "ok" : "mismatch";
+}
+
+function sessionGuardFailure(
+  diagnostics: string[],
+  status: "switched" | "mismatch",
+  switchedMessage: string,
+): ResolvedHomeLayout {
+  return ignoredAccountChange(
+    diagnostics,
+    status === "mismatch"
+      ? "Ignored Home layout action because the signed-in account no longer matches this tab."
+      : switchedMessage,
+  );
+}
+
+function layoutHeaders(userId: string): Record<string, string> {
+  return expectedAccountHeaders(userId);
+}
+
 /**
  * Resolves the authenticated user's Home layout:
  * 1. Prefer a valid server-stored layout.
@@ -75,7 +125,7 @@ function assertAccount(userId: string): void {
  *    via create-only PUT.
  * 3. Otherwise use the application default (without treating it as migratable).
  *
- * Stale responses for a previous account are ignored.
+ * Stale responses for a previous account or a mismatched cookie session are ignored.
  */
 export async function resolveHomeLayout(
   userId: string,
@@ -88,16 +138,29 @@ export async function resolveHomeLayout(
   diagnostics.push(...local.diagnostics);
 
   try {
-    const remote = await api<{ data: HomeLayoutApiPayload }>("/home/layout");
-    if (generation !== resolveGeneration || activeUserId !== userId) {
-      return {
-        layout: cloneDefaultHomeLayout(),
-        source: "default",
-        diagnostics: [
-          ...diagnostics,
+    {
+      const guard = await ensureSessionAccount(userId, generation);
+      if (guard !== "ok") {
+        return sessionGuardFailure(
+          diagnostics,
+          guard,
+          "Ignored Home layout sync after signed-in account change.",
+        );
+      }
+    }
+
+    const remote = await api<{ data: HomeLayoutApiPayload }>("/home/layout", {
+      headers: layoutHeaders(userId),
+    });
+    {
+      const guard = await ensureSessionAccount(userId, generation);
+      if (guard !== "ok") {
+        return sessionGuardFailure(
+          diagnostics,
+          guard,
           "Ignored Home layout response after account change.",
-        ],
-      };
+        );
+      }
     }
 
     if (remote.data.storage === "valid" || remote.data.source === "server") {
@@ -138,22 +201,33 @@ export async function resolveHomeLayout(
 
     // Absent server layout — migrate only a genuine account-owned candidate.
     if (isAccountOwnedMigrationCandidate(userId) && local.layout) {
+      {
+        const guard = await ensureSessionAccount(userId, generation);
+        if (guard !== "ok") {
+          return sessionGuardFailure(
+            diagnostics,
+            guard,
+            "Ignored Home layout migration after account change.",
+          );
+        }
+      }
       const migrated = await api<{ data: HomeLayoutApiPayload }>(
         "/home/layout",
         {
           method: "PUT",
+          headers: layoutHeaders(userId),
           body: JSON.stringify({ layout: local.layout, mode: "create-only" }),
         },
       );
-      if (generation !== resolveGeneration || activeUserId !== userId) {
-        return {
-          layout: cloneDefaultHomeLayout(),
-          source: "default",
-          diagnostics: [
-            ...diagnostics,
+      {
+        const guard = await ensureSessionAccount(userId, generation);
+        if (guard !== "ok") {
+          return sessionGuardFailure(
+            diagnostics,
+            guard,
             "Ignored Home layout migration response after account change.",
-          ],
-        };
+          );
+        }
       }
 
       if (migrated.data.created) {
@@ -206,15 +280,11 @@ export async function resolveHomeLayout(
       cacheFailure,
     };
   } catch (error) {
-    if (generation !== resolveGeneration || activeUserId !== userId) {
-      return {
-        layout: cloneDefaultHomeLayout(),
-        source: "default",
-        diagnostics: [
-          ...diagnostics,
-          "Ignored Home layout sync failure after account change.",
-        ],
-      };
+    if (!stillBound(userId, generation)) {
+      return ignoredAccountChange(
+        diagnostics,
+        "Ignored Home layout sync failure after account change.",
+      );
     }
     diagnostics.push(
       error instanceof Error
@@ -243,11 +313,23 @@ export async function persistHomeLayout(
 ): Promise<PersistHomeLayoutResult> {
   assertAccount(userId);
   bindHomeLayoutAccount(userId);
+  const generation = resolveGeneration;
   const diagnostics: string[] = [];
+  if ((await ensureSessionAccount(userId, generation)) !== "ok") {
+    throw new Error(
+      "Home layout save aborted: signed-in account no longer matches this tab.",
+    );
+  }
   const result = await api<{ data: HomeLayoutApiPayload }>("/home/layout", {
     method: "PUT",
+    headers: layoutHeaders(userId),
     body: JSON.stringify({ layout, mode: "replace" }),
   });
+  if ((await ensureSessionAccount(userId, generation)) !== "ok") {
+    throw new Error(
+      "Home layout save completed for another session; local cache was not updated for this tab.",
+    );
+  }
   const cache = saveHomeLayoutCache(userId, result.data.layout);
   const marker = markLocalHomeLayoutMigrated(userId);
   const cacheFailure =
@@ -265,10 +347,22 @@ export async function resetHomeLayoutRemote(
 ): Promise<PersistHomeLayoutResult> {
   assertAccount(userId);
   bindHomeLayoutAccount(userId);
+  const generation = resolveGeneration;
   const diagnostics: string[] = [];
+  if ((await ensureSessionAccount(userId, generation)) !== "ok") {
+    throw new Error(
+      "Home layout reset aborted: signed-in account no longer matches this tab.",
+    );
+  }
   const result = await api<{ data: HomeLayoutApiPayload }>("/home/layout", {
     method: "DELETE",
+    headers: layoutHeaders(userId),
   });
+  if ((await ensureSessionAccount(userId, generation)) !== "ok") {
+    throw new Error(
+      "Home layout reset completed for another session; local cache was not updated for this tab.",
+    );
+  }
   // Clear account migration/cache so stale local data cannot resurrect.
   const cleared = clearLocalHomeLayout(userId);
   const cache = saveHomeLayoutCache(userId, result.data.layout, {

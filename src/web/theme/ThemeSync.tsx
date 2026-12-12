@@ -3,6 +3,10 @@ import { useAuth } from "../app/auth-context";
 import { useInstance } from "../app/instance-context";
 import { useThemeContext } from "./ThemeProvider";
 import { api } from "../app/api";
+import {
+  expectedAccountHeaders,
+  sessionMatchesExpectedAccount,
+} from "../app/session-account";
 import { resolveThemeIdentity } from "./registry";
 import type { ThemePreference } from "./useTheme";
 import type { AnimationPreference } from "@shared/settings";
@@ -11,8 +15,11 @@ import {
   bindAppearanceAccount,
   clearAppearanceSession,
   getAppearanceAccount,
+  getAppearanceGeneration,
   getCachedThemePreference,
   getCachedVisualThemeId,
+  setCachedThemePreference,
+  setCachedVisualThemeId,
 } from "./appearanceCache";
 
 function isThemePreference(
@@ -44,6 +51,7 @@ export function ThemeSync() {
 
     const userId = user.id;
     bindAppearanceAccount(userId);
+    const generation = getAppearanceGeneration();
 
     // Apply account-scoped cache immediately to reduce flash before the API returns.
     const cachedPref = getCachedThemePreference(userId);
@@ -57,23 +65,72 @@ export function ThemeSync() {
       setThemeId(resolveThemeIdentity(cachedVisual, defaultThemeId).id);
     }
 
-    void api<{
-      data: {
-        theme: ThemePreference;
-        themeId: string | null;
-        animationPreference: AnimationPreference;
-      };
-    }>("/settings/appearance")
-      .then(({ data }) => {
-        if (!active || getAppearanceAccount() !== userId) return;
+    void (async () => {
+      try {
+        if (
+          !active ||
+          getAppearanceAccount() !== userId ||
+          getAppearanceGeneration() !== generation
+        ) {
+          return;
+        }
+        if (!(await sessionMatchesExpectedAccount(userId))) {
+          return;
+        }
+        if (
+          !active ||
+          getAppearanceAccount() !== userId ||
+          getAppearanceGeneration() !== generation
+        ) {
+          return;
+        }
+
+        const { data } = await api<{
+          data: {
+            theme: ThemePreference;
+            themeId: string | null;
+            animationPreference: AnimationPreference;
+          };
+        }>("/settings/appearance", {
+          headers: expectedAccountHeaders(userId),
+        });
+
+        if (
+          !active ||
+          getAppearanceAccount() !== userId ||
+          getAppearanceGeneration() !== generation
+        ) {
+          return;
+        }
+        // Re-check cookie session before attributing the response to this tab.
+        if (!(await sessionMatchesExpectedAccount(userId))) {
+          return;
+        }
+        if (
+          !active ||
+          getAppearanceAccount() !== userId ||
+          getAppearanceGeneration() !== generation
+        ) {
+          return;
+        }
+
+        if (data.themeId) {
+          setCachedVisualThemeId(userId, data.themeId);
+        }
         setThemeId(resolveThemeIdentity(data.themeId, defaultThemeId).id);
         setUserPreference(data.animationPreference);
         if (isThemePreference(data.theme)) {
+          setCachedThemePreference(userId, data.theme);
           syncFromServer(data.theme);
         }
-      })
-      .catch((error: unknown) => {
-        if (!active || getAppearanceAccount() !== userId) return;
+      } catch (error: unknown) {
+        if (
+          !active ||
+          getAppearanceAccount() !== userId ||
+          getAppearanceGeneration() !== generation
+        ) {
+          return;
+        }
         if (!getCachedVisualThemeId(userId)) {
           setThemeId(resolveThemeIdentity(null, defaultThemeId).id);
         }
@@ -82,7 +139,8 @@ export function ThemeSync() {
           "Could not load personal animation preference; decorative motion remains disabled.",
           error,
         );
-      });
+      }
+    })();
 
     return () => {
       active = false;

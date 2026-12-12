@@ -8,6 +8,7 @@ import {
 } from "../../src/web/widgets/layout";
 
 const apiMock = vi.fn();
+const fetchMeMock = vi.fn();
 const store = new Map<string, string>();
 let storageThrowsOnWrite = false;
 let storageThrowsOnRead = false;
@@ -15,10 +16,26 @@ let storageThrowsOnRemove = false;
 
 vi.mock("../../src/web/app/api", () => ({
   api: (...args: unknown[]) => apiMock(...args),
+  fetchMe: (...args: unknown[]) => fetchMeMock(...args),
 }));
 
 const USER_A = "11111111-1111-4111-8111-111111111111";
 const USER_B = "22222222-2222-4222-8222-222222222222";
+
+function mockSessionAs(userId: string) {
+  fetchMeMock.mockResolvedValue({
+    data: {
+      user: {
+        id: userId,
+        email: "u@test",
+        username: "u",
+        displayName: "U",
+        permissions: [],
+        roleNames: [],
+      },
+    },
+  });
+}
 
 function installLocalStorage() {
   store.clear();
@@ -45,6 +62,8 @@ function installLocalStorage() {
 describe("home layout sync", () => {
   beforeEach(() => {
     apiMock.mockReset();
+    fetchMeMock.mockReset();
+    mockSessionAs(USER_A);
     installLocalStorage();
     vi.resetModules();
   });
@@ -199,16 +218,22 @@ describe("home layout sync", () => {
     layoutA.items[0] = { ...layoutA.items[0]!, y: 70 };
 
     let resolveRemote!: (value: unknown) => void;
+    let layoutRequestStarted!: () => void;
+    const layoutStarted = new Promise<void>((resolve) => {
+      layoutRequestStarted = resolve;
+    });
     apiMock.mockImplementationOnce(
       () =>
         new Promise((resolve) => {
           resolveRemote = resolve;
+          layoutRequestStarted();
         }),
     );
 
     const { resolveHomeLayout, bindHomeLayoutAccount } =
       await import("../../src/web/widgets/homeLayoutSync");
     const pending = resolveHomeLayout(USER_A);
+    await layoutStarted;
     bindHomeLayoutAccount(USER_B);
     resolveRemote({
       data: { layout: layoutA, source: "server", storage: "valid" },
@@ -310,5 +335,42 @@ describe("home layout sync", () => {
     expect(
       resolved.diagnostics.some((entry) => entry.includes("incompatible")),
     ).toBe(true);
+  });
+
+  it("does not cache a server layout when the cookie session belongs to another account", async () => {
+    const { cloneDefaultHomeLayout: clone } =
+      await import("../../src/web/widgets/layout");
+    const layoutB = clone();
+    layoutB.items[0] = { ...layoutB.items[0]!, y: 91 };
+    mockSessionAs(USER_B);
+    apiMock.mockResolvedValueOnce({
+      data: { layout: layoutB, source: "server", storage: "valid" },
+    });
+
+    const { resolveHomeLayout } =
+      await import("../../src/web/widgets/homeLayoutSync");
+    const resolved = await resolveHomeLayout(USER_A);
+    expect(resolved.source).toBe("default");
+    expect(
+      resolved.diagnostics.some((entry) =>
+        entry.includes("signed-in account no longer matches"),
+      ),
+    ).toBe(true);
+    expect(apiMock).not.toHaveBeenCalled();
+    expect(store.has(homeLayoutCacheKey(USER_A))).toBe(false);
+  });
+
+  it("aborts persist when the cookie session belongs to another account", async () => {
+    const { cloneDefaultHomeLayout: clone } =
+      await import("../../src/web/widgets/layout");
+    const layout = clone();
+    mockSessionAs(USER_B);
+
+    const { persistHomeLayout } =
+      await import("../../src/web/widgets/homeLayoutSync");
+    await expect(persistHomeLayout(USER_A, layout)).rejects.toThrow(
+      /signed-in account no longer matches/i,
+    );
+    expect(apiMock).not.toHaveBeenCalled();
   });
 });

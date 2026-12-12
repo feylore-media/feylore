@@ -16,7 +16,7 @@ import { listTtrpgPublications } from "../modules/ingest/ttrpg-service.js";
 import { z } from "zod";
 import { eq, inArray, and, asc } from "drizzle-orm";
 import type { AppContext } from "../context.js";
-import { requireAuth } from "./auth-hooks.js";
+import { requireAuth, requireExpectedAccountMatch } from "./auth-hooks.js";
 import { feyloreSurfaceLayoutSchema } from "../../shared/home-layout.js";
 import { registerAuthRoutes } from "./auth-routes.js";
 import { registerProfileRoutes } from "./profile-routes.js";
@@ -667,12 +667,14 @@ export async function registerRoutes(app: FastifyInstance, ctx: AppContext) {
 
   app.get("/api/v1/settings/appearance", async (request) => {
     const user = requireAuth(request);
+    requireExpectedAccountMatch(request, user.id);
     const settings = await ctx.settings.getAppearanceSettings(user.id);
     return { data: settings };
   });
 
   app.patch("/api/v1/settings/appearance", async (request) => {
     const user = requireAuth(request);
+    requireExpectedAccountMatch(request, user.id);
     const body = appearanceSettingsUpdateSchema.parse(request.body);
     const settings = await ctx.settings.updateAppearanceSettings(user.id, body);
     return { data: settings };
@@ -3903,11 +3905,13 @@ export async function registerRoutes(app: FastifyInstance, ctx: AppContext) {
 
   app.get("/api/v1/home/layout", async (request) => {
     const user = requireAuth(request);
+    requireExpectedAccountMatch(request, user.id);
     return { data: await ctx.home.getHomeLayout(user.id) };
   });
 
   app.put("/api/v1/home/layout", async (request) => {
     const user = requireAuth(request);
+    requireExpectedAccountMatch(request, user.id);
     const body = z
       .object({
         layout: feyloreSurfaceLayoutSchema,
@@ -3941,6 +3945,7 @@ export async function registerRoutes(app: FastifyInstance, ctx: AppContext) {
 
   app.delete("/api/v1/home/layout", async (request) => {
     const user = requireAuth(request);
+    requireExpectedAccountMatch(request, user.id);
     const layout = await ctx.home.resetHomeLayout(user.id);
     return {
       data: {
