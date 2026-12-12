@@ -1,3 +1,5 @@
+import { playbackRecentQuery } from "../../shared/playback.js";
+import { recentPlayback } from "../modules/playback/recent.js";
 import { registerAdministrationRoutes } from "./administration-routes.js";
 import { registerPhysicalRegistrationRoutes } from "./physical-registration-routes.js";
 import { physicalLoanSchema } from "../../shared/physical-registration.js";
@@ -104,6 +106,7 @@ import {
   movieImportSchema,
 } from "../../shared/movies.js";
 import {
+  podcastImportSchema,
   subscribePodcastSchema,
   podcastListQuerySchema,
   podcastEpisodeListQuerySchema,
@@ -2857,6 +2860,20 @@ export async function registerRoutes(app: FastifyInstance, ctx: AppContext) {
     return { data: result.items };
   });
 
+  app.post("/api/v1/podcasts/import", async (request, reply) => {
+    const user = requireAuth(request);
+    ctx.authz.require(user, PERMISSIONS.PODCASTS_WRITE);
+    const body = podcastImportSchema.parse(request.body);
+    const ingestItemIds = await ctx.ingest.importIndexedFiles(
+      user.id,
+      body.targetLibraryId,
+      "podcasts",
+      body.fileIds,
+    );
+    reply.status(202);
+    return { data: { ingestItemIds } };
+  });
+
   app.post("/api/v1/podcasts/subscribe", async (request, reply) => {
     const user = requireAuth(request);
     ctx.authz.require(user, PERMISSIONS.PODCASTS_WRITE);
@@ -2952,14 +2969,60 @@ export async function registerRoutes(app: FastifyInstance, ctx: AppContext) {
     const user = requireAuth(request);
     ctx.authz.require(user, PERMISSIONS.FILES_STREAM);
     const body = playbackProgressUpdateSchema.parse(request.body);
+    if (body.reconcile) {
+      ctx.authz.require(user, PERMISSIONS.DOWNLOADS_MANAGE);
+      const download = await ctx.downloads.getById(
+        body.reconcile.downloadId,
+        user.id,
+      );
+      if (
+        !body.representationId ||
+        download.status !== "available" ||
+        download.preparePayload?.representationId !== body.representationId
+      ) {
+        throw new ValidationError(
+          "Download does not match this representation",
+        );
+      }
+      if (
+        !(await ctx.settings.getPlaybackSettings(user.id)).progressSyncEnabled
+      )
+        throw new ForbiddenError("Progress sync is disabled");
+      const manifest = await ctx.playback.getPlaybackManifest(
+        user.id,
+        body.representationId,
+      );
+      if (
+        manifest.subject.type !== body.subjectType ||
+        manifest.subject.id !== body.subjectId ||
+        !manifest.sources.some((source) => source.fileId === download.fileId) ||
+        (body.locator.trackIndex ?? 0) >= manifest.sources.length
+      )
+        throw new ValidationError("Position does not match this download");
+    }
     const result = await ctx.playback.setPlaybackProgress(
       user.id,
       body.subjectType,
       body.subjectId,
       body.locator,
       body.representationId,
+      body.reconcile?.expectedRevision,
     );
     return { data: result };
+  });
+
+  app.get("/api/v1/playback/recent", async (request) => {
+    const user = requireAuth(request);
+    ctx.authz.require(user, PERMISSIONS.FILES_STREAM);
+    const { domain, offset } = playbackRecentQuery.parse(request.query);
+    ctx.authz.require(user, {
+      audiobooks: PERMISSIONS.AUDIOBOOKS_READ,
+      podcasts: PERMISSIONS.PODCASTS_READ,
+      music: PERMISSIONS.MUSIC_READ,
+      movies: PERMISSIONS.MOVIES_READ,
+      tv: PERMISSIONS.TV_READ,
+    }[domain]);
+    return { data: await recentPlayback(ctx.db, user.id, domain, offset) };
   });
 
   app.get("/api/v1/playback/history", async (request) => {
@@ -3704,6 +3767,59 @@ export async function registerRoutes(app: FastifyInstance, ctx: AppContext) {
     const { id } = request.params as { id: string };
     await ctx.devices.revoke(id, user.id);
     return { data: { ok: true } };
+  });
+
+  app.get("/api/v1/search/tags", async (request) => {
+    const user = requireAuth(request);
+    ctx.authz.require(user, PERMISSIONS.FILES_READ);
+    const query = z
+      .union([
+        z
+          .object({
+            type: z.string().min(1).max(40),
+            id: z.string().min(1).max(100),
+          })
+          .strict(),
+        z
+          .object({ q: z.string().normalize().trim().max(64).default("") })
+          .strict(),
+      ])
+      .parse(request.query);
+    return {
+      data:
+        "type" in query
+          ? await ctx.search.itemTags(user.id, query.type, query.id)
+          : await ctx.search.listTags(user.id, query.q),
+    };
+  });
+
+  app.put("/api/v1/search/tags", async (request) => {
+    const user = requireAuth(request);
+    ctx.authz.require(user, PERMISSIONS.FILES_READ);
+    const body = z
+      .object({
+        type: z.string().min(1).max(40),
+        id: z.string().min(1).max(100),
+        tags: z
+          .array(
+            z
+              .string()
+              .normalize()
+              .trim()
+              .min(1)
+              .max(64)
+              .regex(/^[^,\p{Cc}]+$/u),
+          )
+          .max(32),
+      })
+      .parse(request.body);
+    const tags = await ctx.search.setPersonalTags(
+      user.id,
+      body.type,
+      body.id,
+      body.tags,
+    );
+    return { data: { tags } };
   });
 
   app.get("/api/v1/search", async (request) => {

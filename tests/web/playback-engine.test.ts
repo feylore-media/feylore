@@ -1,3 +1,4 @@
+import { VideoEngine } from "../../src/web/playback/engine/VideoEngine.js";
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { AudioEngine } from "../../src/web/playback/engine/AudioEngine.js";
 import type { PlaybackEngine } from "../../src/web/playback/engine/PlaybackEngine.js";
@@ -153,7 +154,10 @@ describe("AudioEngine", () => {
         url: "/api/v1/files/550e8400-e29b-41d4-a716-446655440002/content",
       },
     ]);
-    expect(mockAudio.src).toContain("blob:mock-audio");
+    expect(mockAudio.src).toContain(
+      "/api/v1/files/550e8400-e29b-41d4-a716-446655440002/content",
+    );
+    expect(fetch).not.toHaveBeenCalled();
     engine.destroy();
   });
 
@@ -208,3 +212,71 @@ describe("AudioEngine", () => {
     engine.destroy();
   });
 });
+
+it("moves between tracks without reporting the first track as a finished work", async () => {
+  const audio = createMockAudio();
+  const engine = new AudioEngine(() => audio as unknown as HTMLAudioElement);
+  const tracks = [
+    { fileId: "a", url: "/api/v1/a" },
+    { fileId: "b", url: "/api/v1/b" },
+  ];
+  const changes: string[] = [];
+  engine.onStateChange((s) => changes.push(s.trackIndex + ":" + s.status));
+  engine.setPlaybackRate(1.75);
+  await engine.load(tracks, 1);
+  expect(audio).toMatchObject({
+    defaultPlaybackRate: 1.75,
+    playbackRate: 1.75,
+  });
+  expect(audio.src).toContain("/api/v1/b");
+  engine.seek(11, 0);
+  expect(audio.currentTime).toBe(11);
+  expect(audio.paused).toBe(true);
+  await engine.play();
+  audio.listeners.ended.forEach((fn) => fn());
+  expect(changes).not.toContain("0:ended");
+  expect(changes.at(-1)).toBe("1:playing");
+  expect(audio).toMatchObject({ playbackRate: 1.75 });
+  engine.setPlaybackRate(1.25);
+  engine.setPlaybackRate(NaN);
+  expect(audio).toMatchObject({ playbackRate: 1.25 });
+  audio.listeners.ended.forEach((fn) => fn());
+  expect(changes.at(-1)).toBe("1:ended");
+  engine.destroy();
+});
+
+it.each(["audio", "video"])(
+  "loads only the selected offline %s part and honors seeks while waiting",
+  async (kind) => {
+    const element = Object.assign(createMockAudio(), { remove: vi.fn() });
+    const engine =
+      kind === "audio"
+        ? new AudioEngine(() => element as unknown as HTMLAudioElement)
+        : new VideoEngine(() => element as unknown as HTMLVideoElement);
+    const parts = ["one", "two", "three"].map((fileId) => ({
+      fileId,
+      url: "/unused/" + fileId,
+      durationSeconds: 120,
+    }));
+    let finish!: (url: string) => void;
+    const resolve = vi.fn(async (part: { fileId: string }) =>
+      part.fileId === "three"
+        ? new Promise<string>((done) => {
+            finish = done;
+          })
+        : "blob:" + part.fileId,
+    );
+    await engine.load(parts, 1, resolve);
+    expect(resolve).toHaveBeenCalledTimes(1);
+    expect(element.src).toBe("blob:two");
+    await engine.play();
+    engine.seek(27, 2);
+    engine.seek(30, 2);
+    engine.pause();
+    finish("blob:three");
+    await vi.waitFor(() => expect(element.src).toBe("blob:three"));
+    expect(element.currentTime).toBe(30);
+    expect(element.paused).toBe(true);
+    engine.destroy();
+  },
+);

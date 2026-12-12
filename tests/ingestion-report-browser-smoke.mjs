@@ -131,7 +131,7 @@ try {
     const count = `document.querySelectorAll('section[aria-label="Batch reports"] ul[class*="activityList"] > li').length`;
     assert.equal(await evaluate(count), 50, "first report page is bounded");
     await evaluate(
-      `document.querySelector('button[title="Show exceptions with this reason"]').click()`,
+      `document.querySelector('section[aria-label="Batch reports"] button[aria-label="Show exceptions with this reason: converter_unavailable (1)"]').click()`,
     );
     await waitFor(`${count}===1`);
     await evaluate(

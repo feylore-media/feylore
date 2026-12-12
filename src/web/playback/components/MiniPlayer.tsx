@@ -1,19 +1,13 @@
 import { useCallback } from "react";
 import { useTranslation } from "react-i18next";
-import {
-  isPlayerVisible,
-  usePlayback,
-} from "../context/PlaybackContext";
+import { isPlayerVisible, usePlayback } from "../context/PlaybackContext";
 import { VolumeControl } from "./VolumeControl";
 import {
   isPlayToggleActive,
   togglePlaybackAction,
   usePlayerKeyboard,
 } from "./usePlayerKeyboard";
-import {
-  formatPlaybackTime,
-  playbackStatusLabel,
-} from "./playbackUtils";
+import { formatPlaybackTime, playbackStatusLabel } from "./playbackUtils";
 import styles from "../playback.module.css";
 
 export function MiniPlayer() {
@@ -39,7 +33,12 @@ export function MiniPlayer() {
     onTogglePlayPause: handleToggle,
   });
 
-  if (!isPlayerVisible(state) || !state.currentItem) return null;
+  if (
+    !isPlayerVisible(state) ||
+    !state.currentItem ||
+    state.currentItem.mediaKind === "video"
+  )
+    return null;
 
   const duration = state.durationSeconds ?? 0;
   const playing = isPlayToggleActive(state.status);
@@ -75,13 +74,13 @@ export function MiniPlayer() {
           aria-label={playing ? t("pause") : t("play")}
           aria-pressed={playing}
         >
-          {playing ? t("pause") : state.status === "ended" ? t("replay") : t("play")}
+          {playing
+            ? t("pause")
+            : state.status === "ended"
+              ? t("replay")
+              : t("play")}
         </button>
-        <VolumeControl
-          volume={volume}
-          onVolumeChange={setVolume}
-          compact
-        />
+        <VolumeControl volume={volume} onVolumeChange={setVolume} compact />
         <button
           type="button"
           className={styles.playerButton}
@@ -93,7 +92,9 @@ export function MiniPlayer() {
       </div>
 
       <div className={styles.scrubber}>
-        <span className={styles.time}>{formatPlaybackTime(state.positionSeconds)}</span>
+        <span className={styles.time}>
+          {formatPlaybackTime(state.positionSeconds)}
+        </span>
         <input
           type="range"
           min={0}

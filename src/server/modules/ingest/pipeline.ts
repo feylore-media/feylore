@@ -3671,20 +3671,16 @@ export class IngestPipelineService {
     id: string,
     transfer: TransferRecord,
   ) {
-    const result = await client.query(
-      `SELECT f.id,e.work_type,e.work_id FROM ingest_items i
-      JOIN files f ON f.id=i.file_id JOIN representation_files rf ON rf.file_id=f.id
-      JOIN representations r ON r.id=rf.representation_id
-      JOIN creative_work_manifestations m ON m.id=r.manifestation_id
-      JOIN creative_work_expressions e ON e.id=m.expression_id
-      JOIN ingestion_publication_intents p ON p.item_id=i.id AND p.work_id=e.work_id AND p.work_type=e.work_type
-      WHERE i.id=$1 AND f.storage_location_id=$2 AND f.relative_path=$3 AND e.work_type=i.work_type
-        AND p.state='indexed'
-        FOR SHARE OF i,f,rf,r,m,e,p`,
-      [id, transfer.destination_storage_id, transfer.destination_path],
-    );
-    if (!result.rowCount) throw new Error("Publication registration changed");
-    const canonical = result.rows[0];
+    // Enrichment can update a unique key (e.g. a slug) before updating
+    // ingest_items. Lock the work first, then revalidate the entire indexed
+    // registration under lock. The initial lookup alone never authorizes cleanup.
+    const canonical = (
+      await client.query(
+        "SELECT work_type, work_id FROM ingestion_publication_intents WHERE item_id=$1 AND state='indexed'",
+        [id],
+      )
+    ).rows[0];
+    if (!canonical) throw new Error("Publication registration changed");
     const table =
       canonical.work_type === "book"
         ? "books"
@@ -3699,20 +3695,31 @@ export class IngestPipelineService {
                 : canonical.work_type === "podcast_episode"
                   ? "podcast_episodes"
                   : null;
-    if (
-      !table ||
-      !(
-        // Protect identity/deletion without blocking concurrent metadata updates.
-        // Enrichment updates canonical metadata before its ingest-item projection.
-        (
-          await client.query(
-            `SELECT id FROM ${table} WHERE id=$1 FOR KEY SHARE`,
-            [canonical.work_id],
-          )
-        ).rowCount
-      )
-    )
-      throw new Error("Publication registration changed");
+    if (!table) throw new Error("Publication registration changed");
+    const work = await client.query(
+      `SELECT id FROM ${table} WHERE id=$1 FOR KEY SHARE`,
+      [canonical.work_id],
+    );
+    if (!work.rowCount) throw new Error("Publication registration changed");
+    const result = await client.query(
+      `SELECT f.id FROM ingest_items i
+      JOIN files f ON f.id=i.file_id JOIN representation_files rf ON rf.file_id=f.id
+      JOIN representations r ON r.id=rf.representation_id
+      JOIN creative_work_manifestations m ON m.id=r.manifestation_id
+      JOIN creative_work_expressions e ON e.id=m.expression_id
+      JOIN ingestion_publication_intents p ON p.item_id=i.id AND p.work_id=e.work_id AND p.work_type=e.work_type
+      WHERE i.id=$1 AND f.storage_location_id=$2 AND f.relative_path=$3 AND e.work_type=i.work_type
+        AND p.state='indexed' AND p.work_type=$4 AND p.work_id=$5
+        FOR SHARE OF i,f,rf,r,m,e,p`,
+      [
+        id,
+        transfer.destination_storage_id,
+        transfer.destination_path,
+        canonical.work_type,
+        canonical.work_id,
+      ],
+    );
+    if (!result.rowCount) throw new Error("Publication registration changed");
   }
 
   private async ensurePublishedDestination(

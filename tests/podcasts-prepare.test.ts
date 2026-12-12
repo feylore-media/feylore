@@ -19,6 +19,16 @@ import * as enclosureValidation from "../src/server/modules/podcasts/enclosure-v
 import { PostgresSearchIndex } from "../src/server/modules/search/index.js";
 import { RepresentationService } from "../src/server/modules/representations/service.js";
 
+// Network responses are fixtures. Resolve their public hostnames locally too.
+vi.mock("node:dns/promises", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("node:dns/promises")>()),
+  lookup: async (hostname: string) => {
+    if (!["example.com", "www.soundhelix.com"].includes(hostname))
+      throw new Error("Unexpected podcast fixture host");
+    return [{ address: "192.0.2.1", family: 4 }];
+  },
+}));
+
 const DATABASE_URL = testDatabaseUrl();
 
 const SAMPLE_FEED = `<?xml version="1.0"?>

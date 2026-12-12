@@ -179,6 +179,28 @@ describe("Music search", () => {
     expect(hit.href).toBe(`/music/tracks/${trackId}`);
   });
 
+  it("finds an album through a private track tag", async () => {
+    const result = await app.inject({
+      method: "PUT",
+      url: "/api/v1/search/tags",
+      headers: { cookie: cookieA },
+      payload: { type: "track", id: trackId, tags: ["Drive home"] },
+    });
+    expect(result.statusCode, result.body).toBe(200);
+    const albums = await app.inject({
+      method: "GET",
+      url: "/api/v1/music/albums?q=%23drive",
+      headers: { cookie: cookieA },
+    });
+    expect(albums.json().data).toMatchObject([{ id: albumId }]);
+    const other = await app.inject({
+      method: "GET",
+      url: "/api/v1/search?q=%23drive",
+      headers: { cookie: cookieB },
+    });
+    expect(other.json().data).toEqual([]);
+  });
+
   it("global search finds indexed artist with href", async () => {
     const res = await app.inject({
       method: "GET",

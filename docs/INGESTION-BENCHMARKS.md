@@ -14,7 +14,7 @@ pnpm ingest:generate --preset 1000 --root $Workload --seed 42
 pnpm ingest:generate --preset 50000 --estimate
 ```
 
-Presets are **10, 100, 1000, 10000 and 50000**. Options include `--min-bytes`, `--max-bytes` (total chapter text, defaults 4096–65536), `--chapters` (maximum, default 8), `--depth` (default 2) and `--fanout` (default 10). XML metadata, deterministic identifiers, language, publisher, chapter counts, content lengths, navigation and SVG covers vary. ZIP timestamps are fixed. Identical configuration and dependency versions produce identical media and manifest bytes; database-generated canonical IDs deliberately remain opaque.
+Presets are **10, 100, 1000, 10000, 50000 and 100000**. Options include `--min-bytes`, `--max-bytes` (total chapter text, defaults 4096–65536), `--chapters` (maximum, default 8), `--depth` (default 2) and `--fanout` (default 10). XML metadata, deterministic identifiers, language, publisher, chapter counts, content lengths, navigation and SVG covers vary. ZIP timestamps are fixed. Identical configuration and dependency versions produce identical media and manifest bytes; database-generated canonical IDs deliberately remain opaque.
 
 Each ten-item block includes distinct works, a separate edition, an exact duplicate, an additional representation, two ambiguous metadata candidates, one malformed publication and one unsafe archive. `manifest.jsonl` records relative paths, expected identity keys, edition/duplicate/representation relationships, ambiguous groups, intended outcomes, hashes and sizes. Exactly one member of an ambiguous pair should publish; the other must enter review. This expectation allows concurrent execution without assuming which worker wins.
 
@@ -111,3 +111,14 @@ Grouped Music, mixed-module and external-reference definitions use existing sour
 The bundled enhancement fixture tests existing overlay preservation; it does not measure speech alignment. Heavy alignment needs an explicitly authorized paired narration fixture through the existing Storyteller acceptance contract and its model/resource prerequisites. No generated speech, new enhancement capability or large alignment run is implied.
 
 The existing benchmark runner now records CPU models, filesystem capacity/type, fresh database state and effective policy, plus FEYLORE_BENCH_DEPLOYMENT and FEYLORE_BENCH_RESOURCE_LIMITS labels. Record exact Docker/host limits externally when unspecified; sampled RSS does not include PostgreSQL. The ten-item Linux smoke passed manifest verification (seven published including the exact duplicate, three intentional attention outcomes, five canonical Works and memberships, ten inputs verified), pause/resume and normal registered workers. This run overlapped regression activity and is correctness evidence only. No 100/1,000 import, larger benchmark, concurrency sweep or optimization was performed in this wave. Existing larger-run predecessor/resource gates are unchanged.
+
+## Section 4.6 recovery checks
+
+Two local runs used the mixed EPUB generator with seed 42, two workers, `--terminate`, a fresh PostgreSQL 16.10 database per run, Node 26.15 on Linux x64 and temporary memory-backed storage. Other test suites were active on the same host. The harness verified every item, including expected review cases. Both runs paused and resumed, recovered a terminated worker, preserved originals and finished cleanup with zero failures.
+
+| Items | Published | Review | Canonical works | Wall time | First publication | Worker recovery | Interactive indexing job |
+| ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| 10 | 7 | 3 | 5 | 23.79 s | 1.39 s | 15.70 s | 0.80 s |
+| 100 | 70 | 30 | 50 | 70.23 s | 1.34 s | 15.14 s | 18.55 s |
+
+The interactive metric measures enqueue to observed completion of a background search-index job. Repeat on an idle host with and without worker termination to investigate the longer delay at 100 items. These runs cover pre-staged EPUB processing. Directory discovery, network storage and sustained capacity require separate measurements.

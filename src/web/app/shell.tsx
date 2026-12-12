@@ -13,8 +13,8 @@ import { Icon } from "../components/icons/Icon";
 import { UiSearchIcon } from "../components/icons/ui-icons";
 import { UiSettingsIcon } from "../components/icons/ui-icons";
 import { useInstanceDisplayName } from "./instance-context";
+import { PlaybackProvider } from "../playback/context/PlaybackProvider";
 import {
-  PlaybackProvider,
   isPlayerVisible,
   usePlayback,
 } from "../playback/context/PlaybackContext";

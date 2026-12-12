@@ -1,3 +1,7 @@
+import {
+  eligibleFormat,
+  libraryFormatModule,
+} from "../../../shared/media-formats.js";
 import { executionScope } from "../../db/execution-fence.js";
 import {
   definitionSnapshot,
@@ -512,6 +516,17 @@ export async function runLibraryAssociate(
       ids = rows.map((r) => r.id);
     }
 
+    const handlers = {
+      books: booksService,
+      comics: booksService,
+      audiobooks: audiobooksService,
+      movies: moviesService,
+      music: musicService,
+      // These require context supplied by indexed import.
+      podcasts: undefined,
+      tv: undefined,
+      ttrpg: undefined,
+    };
     let associated = 0;
     let skipped = 0;
 
@@ -520,24 +535,68 @@ export async function runLibraryAssociate(
         await jobService.updateStatus(feyloreJobId, "cancelled");
         return;
       }
-      const bookResult = await booksService.associateFile(fileId, userId);
-      if (!bookResult.skipped) {
-        associated++;
+      // A generic scan has no episode, feed or campaign context. Never
+      // reinterpret a configured library's files as a different domain.
+      const destinations = await db
+        .select({
+          path: schema.files.relativePath,
+          contentType: schema.libraries.contentType,
+          intendedDomain: schema.libraries.intendedDomain,
+          enabled: schema.libraries.enabled,
+          libraryId: schema.libraries.id,
+          rootId: schema.ingestRoots.id,
+          rootEnabled: schema.ingestRoots.enabled,
+          ownerId: schema.ingestRoots.ownerUserId,
+        })
+        .from(schema.files)
+        .leftJoin(
+          schema.ingestRoots,
+          eq(
+            schema.ingestRoots.storageLocationId,
+            schema.files.storageLocationId,
+          ),
+        )
+        .leftJoin(
+          schema.libraries,
+          or(
+            eq(
+              schema.libraries.storageLocationId,
+              schema.files.storageLocationId,
+            ),
+            eq(schema.libraries.id, schema.ingestRoots.defaultLibraryId),
+          ),
+        )
+        .where(eq(schema.files.id, fileId));
+      const file = destinations[0];
+      if (
+        !file ||
+        destinations.some(
+          (row) =>
+            row.rootId &&
+            (!row.rootEnabled || !row.ownerId || row.ownerId !== userId),
+        )
+      ) {
+        skipped++;
         continue;
       }
-      const audioResult = await audiobooksService.associateFile(fileId, userId);
-      if (!audioResult.skipped) {
-        associated++;
-        continue;
-      }
-      const movieResult = await moviesService.associateFile(fileId, userId);
-      if (!movieResult.skipped) {
-        associated++;
-        continue;
-      }
-      const musicResult = await musicService.associateFile(fileId, userId);
-      if (!musicResult.skipped) associated++;
-      else skipped++;
+      // Preserve the historical priority only on unbound storage.
+      const configured = !!(file.libraryId || file.rootId);
+      const candidates = configured
+        ? destinations.filter((row) => row.enabled).map(libraryFormatModule)
+        : (["books", "audiobooks", "movies", "music"] as const);
+      const matches = new Set(
+        candidates.filter(
+          (module) => module && eligibleFormat(file.path, module),
+        ),
+      );
+      const [module] = matches;
+      const service =
+        module && (!configured || matches.size === 1)
+          ? handlers[module]
+          : undefined;
+      if (!service || (await service.associateFile(fileId, userId)).skipped)
+        skipped++;
+      else associated++;
     }
 
     await jobService.updateStatus(feyloreJobId, "completed", {

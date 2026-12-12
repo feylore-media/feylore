@@ -1,3 +1,4 @@
+import { ItemTags } from "../ItemTags";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { Link, useParams } from "react-router";
 import { useTranslation } from "react-i18next";
@@ -153,6 +154,8 @@ export function PodcastEpisodePage() {
       </nav>
       <header className={styles.detailHero}>
         <h1>{episode.title}</h1>
+        <ItemTags type="podcast_episode" id={episode.id} title={episode.title} />
+
         {episode.description ? (
           <PodcastDescription text={episode.description} />
         ) : null}

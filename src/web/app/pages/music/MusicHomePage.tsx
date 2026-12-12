@@ -1,3 +1,5 @@
+import { useAuth } from "../../auth-context";
+import { SavedMusicQueue } from "./SavedMusicQueue";
 import { useEffect, useState } from "react";
 import { Link } from "react-router";
 import { useTranslation } from "react-i18next";
@@ -10,6 +12,7 @@ import { Button } from "../../../components/primitives";
 import styles from "../../../components/music/music.module.css";
 
 export function MusicHomePage() {
+  const { user } = useAuth();
   const { t } = useTranslation("music");
   const [recentAlbums, setRecentAlbums] = useState<AlbumListItem[]>([]);
   const [recentLoading, setRecentLoading] = useState(true);
@@ -24,6 +27,7 @@ export function MusicHomePage() {
 
   return (
     <div className={styles.homePage}>
+      {user && <SavedMusicQueue key={user.id} userId={user.id} />}
       {recentLoading ? (
         <AlbumGridSkeleton count={6} />
       ) : !recentError && recentAlbums.length > 0 ? (

@@ -1,4 +1,16 @@
-import { and, asc, count, eq, inArray, or } from "drizzle-orm";
+import type { CampaignResourceChange } from "../../../shared/ttrpg.js";
+import {
+  sql,
+  desc,
+  lt,
+  gt,
+  and,
+  asc,
+  count,
+  eq,
+  inArray,
+  or,
+} from "drizzle-orm";
 import type { Database } from "../../db/client.js";
 import * as schema from "../../db/schema.js";
 import { generateId } from "../../security/crypto.js";
@@ -15,6 +27,141 @@ type EntityRef = { type: RelationshipEntityType; id: string };
 
 export class RelationshipService {
   constructor(private readonly db: Database) {}
+
+  // A Club owns the order and section. The viewer must still own the Book.
+  async campaignResources(
+    userId: string,
+    clubId: string,
+    offset: number,
+    query = "",
+  ) {
+    const r = schema.campaignResources,
+      m = schema.libraryMemberships;
+    const rows = await this.db
+      .select({
+        bookId: r.bookId,
+        section: r.section,
+        title: schema.books.title,
+        slug: schema.books.slug,
+      })
+      .from(r)
+      .innerJoin(
+        m,
+        and(
+          eq(m.userId, userId),
+          eq(m.targetType, "book"),
+          eq(m.targetId, r.bookId),
+        ),
+      )
+      .innerJoin(schema.books, eq(schema.books.id, r.bookId))
+      .where(
+        and(
+          eq(r.clubId, clubId),
+          query
+            ? or(
+                sql`strpos(lower(${schema.books.title}), lower(${query})) > 0`,
+                sql`strpos(lower(${r.section}), lower(${query})) > 0`,
+              )
+            : undefined,
+        ),
+      )
+      .orderBy(asc(r.section), asc(r.sortOrder), asc(r.bookId))
+      .limit(51)
+      .offset(offset);
+    return {
+      items: rows.slice(0, 50),
+      next: rows.length > 50 ? offset + 50 : null,
+    };
+  }
+
+  async changeCampaignResource(
+    userId: string,
+    clubId: string,
+    bookId: string,
+    change: CampaignResourceChange,
+  ) {
+    const r = schema.campaignResources,
+      m = schema.libraryMemberships;
+    await this.db.transaction(async (tx) => {
+      const [club] = await tx
+        .select({ id: schema.clubs.id })
+        .from(schema.clubs)
+        .where(
+          and(eq(schema.clubs.id, clubId), eq(schema.clubs.context, "ttrpg")),
+        )
+        .for("update");
+      if (!club) throw new NotFoundError("Campaign not found");
+      const [member] = await tx
+        .select({ id: m.targetId })
+        .from(m)
+        .where(
+          and(
+            eq(m.userId, userId),
+            eq(m.targetType, "book"),
+            eq(m.targetId, bookId),
+          ),
+        )
+        .for("share");
+      if (!member) throw new NotFoundError("Publication not found");
+      const key = and(eq(r.clubId, clubId), eq(r.bookId, bookId));
+      if (change.action === "assign") {
+        const [last] = await tx
+          .select({ position: r.sortOrder })
+          .from(r)
+          .where(eq(r.clubId, clubId))
+          .orderBy(desc(r.sortOrder))
+          .limit(1);
+        await tx
+          .insert(r)
+          .values({
+            bookId,
+            clubId,
+            section: change.section,
+            sortOrder: (last?.position ?? -1) + 1,
+          })
+          .onConflictDoUpdate({
+            target: [r.clubId, r.bookId],
+            set: { section: change.section },
+          });
+        return;
+      }
+      if (change.action === "remove") {
+        await tx.delete(r).where(key);
+        return;
+      }
+      const [resource] = await tx.select().from(r).where(key);
+      if (!resource) throw new NotFoundError("Campaign resource not found");
+      const up = change.direction === "up";
+      const [neighbor] = await tx
+        .select({ bookId: r.bookId, position: r.sortOrder })
+        .from(r)
+        .innerJoin(
+          m,
+          and(
+            eq(m.userId, userId),
+            eq(m.targetType, "book"),
+            eq(m.targetId, r.bookId),
+          ),
+        )
+        .where(
+          and(
+            eq(r.clubId, clubId),
+            eq(r.section, resource.section),
+            up
+              ? lt(r.sortOrder, resource.sortOrder)
+              : gt(r.sortOrder, resource.sortOrder),
+          ),
+        )
+        .orderBy(up ? desc(r.sortOrder) : asc(r.sortOrder))
+        .limit(1);
+      if (!neighbor) return;
+      await tx.update(r).set({ sortOrder: neighbor.position }).where(key);
+      await tx
+        .update(r)
+        .set({ sortOrder: resource.sortOrder })
+        .where(and(eq(r.clubId, clubId), eq(r.bookId, neighbor.bookId)));
+    });
+  }
 
   async listForSource(sourceType: string, sourceId: string) {
     return this.db

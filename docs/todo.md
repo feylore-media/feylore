@@ -367,6 +367,17 @@ CI partition and workflow work continues in [todo_ci.md](todo_ci.md).
 
 ### 4.6 Media domains and playback
 
+See [playback and import notes](PLAYBACK.md) for supported formats, import steps, offline limits and user controls. The domain checklists below remain open until the full workflows are verified.
+
+- [x] Select and submit indexed files in Add Media with source, destination and format checks.
+- [x] Load downloaded audio and video one part at a time and release superseded object URLs.
+- [x] Add, edit, browse and combine personal tag filters with account-scoped results.
+- [x] Add spoken sleep timers, music shuffle, repeat and explicit device queue saving.
+- [x] Support personal Live TV favorites and campaign title and section filters.
+- [ ] Verify physical mobile background playback, lock screen controls, interruptions and browser storage eviction.
+- [ ] Verify alternate audio and subtitle compatibility across clients, offline companion handling and live stream recovery.
+- [ ] Exercise large libraries and automated watcher and transport paths against the complete format matrix.
+
 - [ ] Verify shared audio/video playback: play/pause, seek, queue, current item, history, progress/resume and mobile/background behavior.
 - [ ] Complete Audiobooks: narrators, series, metadata, artwork, search, ratings/favorites, listening history and offline playback; preserve independent identity and temporal position.
 - [ ] Complete Podcasts within audio: feeds, shows, episodes, subscriptions, metadata, artwork, playback, progress/history, downloads and offline use; verify feed safety.

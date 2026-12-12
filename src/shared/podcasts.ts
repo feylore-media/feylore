@@ -10,6 +10,11 @@ export const PODCAST_PREPARE_STATUSES = [
 
 export type PodcastPrepareStatus = (typeof PODCAST_PREPARE_STATUSES)[number];
 
+export const podcastImportSchema = z.object({
+  targetLibraryId: z.uuid(),
+  fileIds: z.array(z.uuid()).min(1).max(10),
+});
+
 export const subscribePodcastSchema = z.object({
   feedUrl: z.string().url(),
 });

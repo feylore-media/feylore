@@ -1,4 +1,5 @@
-import { eq, and, desc, inArray } from "drizzle-orm";
+import { ConflictError } from "../../../shared/errors.js";
+import { sql, eq, and, desc, inArray } from "drizzle-orm";
 import type { Database } from "../../db/client.js";
 import * as schema from "../../db/schema.js";
 import { generateId } from "../../security/crypto.js";
@@ -12,11 +13,26 @@ import {
 } from "../../../shared/progress-locator.js";
 import type { StatsFactRecorder } from "../stats/facts.js";
 
+// The row identity changes on recreation and xmin changes on every committed
+// update, including two seeks made within one millisecond.
+const progressRevision = sql<string>`md5(user_progress.id::text || ':' || user_progress.xmin::text)`;
+
 export class UserStateService {
   constructor(
     private readonly db: Database,
     private readonly statsRecorder?: StatsFactRecorder,
   ) {}
+
+  async favoriteIds(userId: string, subjectType: string) {
+    const rows = await this.db.query.userFavorites.findMany({
+      columns: { subjectId: true },
+      where: and(
+        eq(schema.userFavorites.userId, userId),
+        eq(schema.userFavorites.subjectType, subjectType),
+      ),
+    });
+    return new Set(rows.map((row) => row.subjectId));
+  }
 
   async getFavorite(userId: string, subjectType: string, subjectId: string) {
     const row = await this.db.query.userFavorites.findFirst({
@@ -109,13 +125,23 @@ export class UserStateService {
   }
 
   async getProgress(userId: string, subjectType: string, subjectId: string) {
-    const row = await this.db.query.userProgress.findFirst({
-      where: and(
-        eq(schema.userProgress.userId, userId),
-        eq(schema.userProgress.subjectType, subjectType),
-        eq(schema.userProgress.subjectId, subjectId),
-      ),
-    });
+    const p = schema.userProgress;
+    const [row] = await this.db
+      .select({
+        locatorJson: p.locatorJson,
+        representationId: p.representationId,
+        updatedAt: p.updatedAt,
+        revision: progressRevision,
+      })
+      .from(p)
+      .where(
+        and(
+          eq(p.userId, userId),
+          eq(p.subjectType, subjectType),
+          eq(p.subjectId, subjectId),
+        ),
+      )
+      .limit(1);
     if (!row) return null;
     return {
       locator: normalizeProgressLocator(
@@ -123,6 +149,7 @@ export class UserStateService {
       ),
       representationId: row.representationId,
       updatedAt: row.updatedAt.toISOString(),
+      revision: row.revision,
     };
   }
 
@@ -149,7 +176,48 @@ export class UserStateService {
     subjectId: string,
     locator: ProgressLocator,
     representationId?: string,
+    expectedRevision?: string | null,
   ) {
+    // The condition belongs in the write so simultaneous decisions cannot
+    // overwrite each other or recreate a row deleted while the dialog was open.
+    if (expectedRevision !== undefined) {
+      const p = schema.userProgress;
+      const changed =
+        expectedRevision === null
+          ? await this.db
+              .insert(p)
+              .values({
+                id: generateId(),
+                userId,
+                subjectType,
+                subjectId,
+                locatorJson: locator,
+                representationId,
+              })
+              .onConflictDoNothing()
+              .returning({ id: p.id })
+          : await this.db
+              .update(p)
+              .set({
+                locatorJson: locator,
+                representationId,
+                updatedAt: new Date(),
+              })
+              .where(
+                and(
+                  eq(p.userId, userId),
+                  eq(p.subjectType, subjectType),
+                  eq(p.subjectId, subjectId),
+                  eq(progressRevision, expectedRevision),
+                ),
+              )
+              .returning({ id: p.id });
+      if (!changed.length)
+        throw new ConflictError(
+          "Playback position changed. Review the latest position.",
+        );
+      return;
+    }
     await this.db
       .insert(schema.userProgress)
       .values({

@@ -247,7 +247,7 @@
 
 .trackRow {
   display: grid;
-  grid-template-columns: 2rem 1fr auto auto;
+  grid-template-columns: 2rem minmax(0, 1fr) auto minmax(0, 45%);
   gap: var(--space-3);
   align-items: center;
   padding: var(--space-2) var(--space-3);
@@ -383,4 +383,28 @@
   margin: 0;
   font-size: 0.8125rem;
   color: var(--color-ink-muted);
+}
+
+.trackActions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+@media (max-width: 48rem) {
+  .trackRow {
+    grid-template-columns: 2rem minmax(0, 1fr) auto;
+  }
+  .trackActions {
+    grid-column: 2/-1;
+  }
+  .trackTitle {
+    overflow-wrap: anywhere;
+  }
+}
+
+.trackActions > select {
+  max-width: 100%;
+}
+.trackTitle {
+  overflow-wrap: anywhere;
 }

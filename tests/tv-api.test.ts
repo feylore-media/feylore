@@ -1,5 +1,7 @@
 import { testDatabaseUrl } from "./helpers/test-database.js";
-import { describe, it, expect, beforeAll, afterAll } from "vitest";
+import * as outbound from "../src/server/modules/metadata/outbound-fetch.js";
+import { parseGuide } from "../src/server/modules/tv/live-tv/xmltv.js";
+import { describe, vi, it, expect, beforeAll, afterAll } from "vitest";
 import { hash } from "@node-rs/argon2";
 import { eq } from "drizzle-orm";
 import { buildApp } from "../src/server/http/app.js";
@@ -128,5 +130,99 @@ describe("TV API", () => {
       payload: { rating: 5 },
     });
     expect(rating.statusCode).toBe(200);
+  });
+
+  it("reads XMLTV offsets and ignores invalid program intervals", () => {
+    const rows = parseGuide(`<tv>
+      <programme channel="1" start="20261212080000 -0800" stop="20261212093000 -0800"><title>Morning</title></programme>
+      <programme channel="1" start="20261212080000" stop="20261212073000"><title>Invalid</title></programme>
+    </tv>`);
+    expect(rows).toHaveLength(1);
+    expect(rows[0].startsAt.toISOString()).toBe("2026-12-12T16:00:00.000Z");
+    expect(() =>
+      parseGuide('<!DOCTYPE tv [<!ENTITY test "value">]><tv/>'),
+    ).toThrow();
+  });
+
+  it("publishes current and upcoming programs and retains channels after failed sync", async () => {
+    const headers = { cookie, origin: "http://localhost:5173" };
+    const created = await app.inject({
+      method: "POST",
+      url: "/api/v1/tv/live/playlists",
+      headers,
+      payload: {
+        name: "Test",
+        sourceKind: "m3u",
+        sourceUrl: "https://example.com/live.m3u",
+        epgUrl: "https://example.com/guide.xml",
+      },
+    });
+    expect(created.statusCode).toBe(201);
+    const base = "/api/v1/tv/live/playlists/" + created.json().data.id;
+    const at = (minutes: number) =>
+      new Date(Date.now() + minutes * 60000)
+        .toISOString()
+        .slice(0, 19)
+        .replace(/\D/g, "") + " +0000";
+    let guide = `<tv><programme channel="test" start="${at(-60)}" stop="${at(60)}"><title>News</title></programme>
+      <programme channel="test" start="${at(60)}" stop="${at(120)}"><title>Weather</title></programme></tv>`;
+    const fetch = vi
+      .spyOn(outbound, "outboundFetch")
+      .mockImplementation(async (url) => ({
+        status: 200,
+        headers: new Headers(),
+        body: url.endsWith(".xml")
+          ? guide
+          : '#EXTM3U\n#EXTINF:-1 tvg-id="test",Local\nhttps://example.com/live.m3u8',
+      }));
+    try {
+      const sync = () =>
+        app.inject({ method: "POST", url: base + "/sync", headers });
+      expect((await sync()).statusCode).toBe(202);
+      const channels = await app.inject({
+        method: "GET",
+        url: base + "/channels",
+        headers,
+      });
+      const [channel] = channels.json().data;
+      expect(channel.currentProgram.title).toBe("News");
+      expect(channel.streamUrl).toBeUndefined();
+      const url = "/api/v1/tv/live/channels/" + channel.id;
+      const detail = () => app.inject({ method: "GET", url, headers });
+      expect((await detail()).json().data.upcomingPrograms[0].title).toBe(
+        "Weather",
+      );
+      expect(channel.favorite).toBe(false);
+      for (const favorite of [true, true, false]) {
+        const saved = await app.inject({
+          method: "PUT",
+          url: url + "/favorite",
+          headers,
+          payload: { favorite },
+        });
+        expect(saved.statusCode).toBe(200);
+        expect((await detail()).json().data.favorite).toBe(favorite);
+        const listed = await app.inject({
+          method: "GET",
+          url: base + "/channels",
+          headers,
+        });
+        expect(listed.json().data[0].favorite).toBe(favorite);
+      }
+      const disabled = await app.inject({
+        method: "PATCH",
+        url,
+        headers,
+        payload: { enabled: false },
+      });
+      expect(disabled.statusCode).toBe(200);
+      expect((await sync()).statusCode).toBe(202);
+      expect((await detail()).json().data.enabled).toBe(false);
+      guide = "<html/>";
+      expect((await sync()).statusCode).toBeGreaterThanOrEqual(400);
+      expect((await detail()).json().data.currentProgram.title).toBe("News");
+    } finally {
+      fetch.mockRestore();
+    }
   });
 });

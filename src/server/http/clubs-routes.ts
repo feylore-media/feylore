@@ -1,5 +1,7 @@
+import { campaignResourceChange } from "../../shared/ttrpg.js";
+import { ForbiddenError } from "../../shared/errors.js";
 import { z } from "zod";
-import type { FastifyInstance } from "fastify";
+import type { FastifyInstance, FastifyRequest } from "fastify";
 import type { AppContext } from "../context.js";
 import { requireAuth } from "./auth-hooks.js";
 import { PERMISSIONS } from "../../shared/permissions.js";
@@ -26,6 +28,52 @@ export async function registerClubsRoutes(
   app: FastifyInstance,
   ctx: AppContext,
 ) {
+  const campaignParams = z.object({ id: z.string().uuid() });
+  async function campaignAccess(request: FastifyRequest, write = false) {
+    const user = requireAuth(request);
+    ctx.authz.require(user, PERMISSIONS.BOOKS_READ);
+    ctx.authz.require(user, PERMISSIONS.CLUBS_READ);
+    const { id } = campaignParams.parse(request.params);
+    const club = await ctx.clubs.requireView(user, id);
+    if (
+      club.context !== "ttrpg" ||
+      !(await ctx.clubs.getMembership(id, user.id))
+    )
+      throw new ForbiddenError();
+    const editable =
+      user.permissions.has(PERMISSIONS.CLUBS_WRITE) &&
+      (await ctx.clubs.canModerate(user, club));
+    if (write && !editable) throw new ForbiddenError();
+    return { user, id, editable };
+  }
+  app.get("/api/v1/clubs/:id/resources", async (request) => {
+    const { user, id, editable } = await campaignAccess(request);
+    const { offset, q } = z
+      .object({
+        q: z.string().trim().max(200).default(""),
+        offset: z.coerce.number().int().min(0).max(1000000).default(0),
+      })
+      .parse(request.query);
+    return {
+      data: {
+        ...(await ctx.relationships.campaignResources(user.id, id, offset, q)),
+        editable,
+      },
+    };
+  });
+  app.put("/api/v1/clubs/:id/resources/:bookId", async (request) => {
+    const { user, id } = await campaignAccess(request, true);
+    const { bookId } = campaignParams
+      .extend({ bookId: z.string().regex(/^[a-z0-9]{6}$/) })
+      .parse(request.params);
+    await ctx.relationships.changeCampaignResource(
+      user.id,
+      id,
+      bookId,
+      campaignResourceChange.parse(request.body),
+    );
+    return { data: { ok: true } };
+  });
   app.get("/api/v1/upcoming", async (request) => {
     const user = requireAuth(request);
     return { data: await ctx.calendar.home(user) };

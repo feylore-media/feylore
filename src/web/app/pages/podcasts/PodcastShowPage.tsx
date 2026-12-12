@@ -1,3 +1,7 @@
+import { useAuth } from "../../auth-context";
+import { PERMISSIONS } from "@shared/permissions";
+import { PodcastDownloads } from "./PodcastDownloads";
+import { ItemTags } from "../ItemTags";
 import { useEffect, useState } from "react";
 import { Link } from "react-router";
 import { useTranslation } from "react-i18next";
@@ -52,21 +56,34 @@ export function PodcastDiscoverPage() {
 
 export function PodcastShowPage({ slug }: { slug: string }) {
   const { t } = useTranslation("podcasts");
+  const { user } = useAuth();
   const [show, setShow] = useState<PodcastShowDetail | null>(null);
   const [episodes, setEpisodes] = useState<PodcastEpisodeListItem[]>([]);
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
     setLoading(true);
+    const controller = new AbortController();
+    const { signal } = controller;
+    setShow(null);
     void Promise.all([
-      api<{ data: PodcastShowDetail }>(`/podcasts/${slug}`),
-      api<{ data: PodcastEpisodeListItem[] }>(`/podcasts/${slug}/episodes`),
+      api<{ data: PodcastShowDetail }>(`/podcasts/${slug}`, { signal }),
+      api<{ data: PodcastEpisodeListItem[] }>(`/podcasts/${slug}/episodes`, {
+        signal,
+      }),
     ])
       .then(([detail, eps]) => {
+        if (signal.aborted) return;
         setShow(detail.data);
         setEpisodes(eps.data);
       })
-      .finally(() => setLoading(false));
+      .catch(() => {
+        if (!signal.aborted) setShow(null);
+      })
+      .finally(() => {
+        if (!signal.aborted) setLoading(false);
+      });
+    return () => controller.abort();
   }, [slug]);
 
   async function handleUnsubscribe() {
@@ -75,12 +92,15 @@ export function PodcastShowPage({ slug }: { slug: string }) {
     setShow(detail.data);
   }
 
-  if (loading || !show) return <p>…</p>;
+  if (loading) return <p>…</p>;
+  if (!show) return <p role="alert">{t("showError")}</p>;
 
   return (
     <div className={styles.detailPage}>
       <header className={styles.detailHero}>
         <h1>{show.title}</h1>
+        <ItemTags type="podcast" id={show.id} title={show.title} />
+
         {show.author ? <p>{t("byAuthor", { author: show.author })}</p> : null}
         {show.description ? (
           <PodcastDescription text={show.description} />
@@ -95,6 +115,18 @@ export function PodcastShowPage({ slug }: { slug: string }) {
           <p>{t("discover")}</p>
         )}
       </header>
+      {show.subscribed &&
+        !show.local &&
+        user?.permissions.includes(PERMISSIONS.DOWNLOADS_MANAGE) &&
+        user.permissions.includes(PERMISSIONS.FILES_STREAM) && (
+          <PodcastDownloads
+            key={user.id + ":" + show.id}
+            userId={user.id}
+            showId={show.id}
+            slug={show.slug}
+            episodes={episodes}
+          />
+        )}
 
       <section>
         <h2>{t("episodes")}</h2>

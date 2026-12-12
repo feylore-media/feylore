@@ -11,6 +11,8 @@ export interface SearchResult {
   id: string;
   title: string;
   snippet?: string;
+  personalTags?: string[];
+  catalogTags?: string[];
   slug?: string;
   href?: string;
 }

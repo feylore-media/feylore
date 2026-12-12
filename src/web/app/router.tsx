@@ -1,3 +1,4 @@
+import { PlaybackHistoryPage } from "./pages/PlaybackHistoryPage";
 import { AdminAuditPage } from "./pages/admin/AdminAuditPage";
 import { AdminUpdatePage } from "./pages/admin/AdminUpdatePage";
 import { AdminTaskPlatformPage } from "./pages/admin/AdminTaskPlatformPage";
@@ -12,7 +13,9 @@ import {
   Routes,
   useParams,
 } from "react-router";
-import { AuthProvider } from "./auth-context";
+import { OfflineDownloads } from "./pages/DownloadsPage";
+import { AuthProvider } from "./AuthProvider";
+import { useAuth } from "./auth-context";
 import { AnimationPolicyProvider } from "../animation/AnimationPolicy";
 import {
   AdminSectionRoute,
@@ -255,6 +258,7 @@ function LegacyUserProfileRedirect() {
 }
 
 function Bootstrap() {
+  const { offline } = useAuth();
   const [setupRequired, setSetupRequired] = useState<boolean | null>(null);
 
   useEffect(() => {
@@ -263,6 +267,7 @@ function Bootstrap() {
       .catch(() => setSetupRequired(false));
   }, []);
 
+  if (offline) return <OfflineDownloads />;
   if (setupRequired === null) return <LoadingState />;
   if (setupRequired) return <SetupPage />;
   return (
@@ -328,6 +333,16 @@ function Bootstrap() {
         />
         <Route path="audiobooks" element={<AudiobooksLayout />}>
           <Route index element={<AudiobooksHomePage />} />
+          <Route
+            path="history"
+            element={
+              <PlaybackHistoryPage key="audiobooks" domain="audiobooks" />
+            }
+          />
+          <Route
+            path="podcast-history"
+            element={<PlaybackHistoryPage key="podcasts" domain="podcasts" />}
+          />
           <Route path="library" element={<AudiobooksBrowsePage />} />
           <Route path="authors" element={<AudiobooksAuthorsPage />} />
           <Route path="narrators" element={<AudiobooksNarratorsPage />} />
@@ -361,6 +376,10 @@ function Bootstrap() {
         </Route>
         <Route path="music" element={<MusicLayout />}>
           <Route index element={<MusicHomePage />} />
+          <Route
+            path="history"
+            element={<PlaybackHistoryPage key="music" domain="music" />}
+          />
           <Route path="albums" element={<MusicBrowsePage />} />
           <Route path="artists" element={<MusicArtistsPage />} />
           <Route path="genres" element={<MusicGenresPage />} />
@@ -380,6 +399,10 @@ function Bootstrap() {
         </Route>
         <Route path="movies" element={<MoviesLayout />}>
           <Route index element={<MoviesHomePage />} />
+          <Route
+            path="history"
+            element={<PlaybackHistoryPage key="movies" domain="movies" />}
+          />
           <Route path="browse" element={<MoviesBrowsePage />} />
           <Route path="genres" element={<MoviesGenresPage />} />
           <Route path="collections" element={<MovieCollectionsPage />} />
@@ -413,6 +436,10 @@ function Bootstrap() {
         </Route>
         <Route path="tv" element={<TvLayout />}>
           <Route index element={<TvHomePage />} />
+          <Route
+            path="history"
+            element={<PlaybackHistoryPage key="tv" domain="tv" />}
+          />
           <Route path="browse" element={<TvBrowsePage />} />
           <Route path="live" element={<TvLivePage />} />
           <Route path="live/:channelId" element={<TvLiveChannelPage />} />

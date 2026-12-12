@@ -17,7 +17,7 @@ import styles from "../../../components/music/music.module.css";
 export function PlaylistDetailPage() {
   const { t } = useTranslation("music");
   const { slug } = useParams<{ slug: string }>();
-  const { playlist, loading, error } = usePlaylistDetail(slug);
+  const { playlist, loading, error, reload } = usePlaylistDetail(slug);
   const { playManifest, state: playbackState } = usePlayback();
   const [startingPlayback, setStartingPlayback] = useState(false);
   const [playError, setPlayError] = useState<string | null>(null);
@@ -105,6 +105,7 @@ export function PlaylistDetailPage() {
       )}
       <TrackList
         tracks={playlist.tracks}
+        playlist={{ slug: playlist.slug, reload }}
         onPlayTrack={(track) => void handlePlayTrack(track)}
         activeTrackId={activeTrackId}
       />

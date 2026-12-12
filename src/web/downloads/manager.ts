@@ -1,3 +1,4 @@
+import { saveDownloadPosition } from "./position";
 const DOWNLOADS_CACHE = "feylore-downloads";
 
 export interface DownloadRecord {
@@ -23,9 +24,10 @@ export class DownloadManager {
       if (!response.ok) {
         throw new Error(`Failed to fetch ${url}: ${response.status}`);
       }
-      await cache.put(absolute, response.clone());
+      await cache.put(absolute, response);
       const contentLength = Number(response.headers.get("content-length") ?? 0);
-      bytesDownloaded += contentLength > 0 ? contentLength : 0;
+      if (!url.endsWith("/playback"))
+        bytesDownloaded += contentLength > 0 ? contentLength : 0;
       await onProgress?.(bytesDownloaded);
     }
 
@@ -47,18 +49,26 @@ export class DownloadManager {
 
   async removeDownload(id: string): Promise<void> {
     const db = await openRegistry();
-    const tx = db.transaction("downloads", "readwrite");
-    const store = tx.objectStore("downloads");
-    const record = await idbRequest<DownloadRecord | undefined>(store.get(id));
-    if (record) {
+    // Awaiting Cache Storage inside an IndexedDB transaction lets the
+    // transaction auto-commit before the registry delete.
+    try {
+      const tx = db.transaction("downloads", "readwrite");
+      const store = tx.objectStore("downloads");
+      const records = await idbRequest<DownloadRecord[]>(store.getAll());
+      store.delete(id);
+      await txComplete(tx);
+      saveDownloadPosition(id);
+      const record = records.find((r) => r.id === id);
+      if (!record) return;
+      const shared = new Set(
+        records.filter((r) => r.id !== id).flatMap((r) => r.urls),
+      );
       const cache = await caches.open(DOWNLOADS_CACHE);
-      for (const url of record.urls) {
-        await cache.delete(url);
-      }
+      for (const url of record.urls)
+        if (!shared.has(url)) await cache.delete(url);
+    } finally {
+      db.close();
     }
-    store.delete(id);
-    await txComplete(tx);
-    db.close();
   }
 
   async listDownloads(): Promise<DownloadRecord[]> {

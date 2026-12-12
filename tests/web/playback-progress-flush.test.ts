@@ -73,3 +73,38 @@ describe("flushPlaybackProgress", () => {
     expect(api).not.toHaveBeenCalled();
   });
 });
+
+it("keeps unsynced download checkpoints local across reconnect and completion", async () => {
+  const storage = new Map<string, string>();
+  vi.stubGlobal("localStorage", {
+    getItem: (key: string) => storage.get(key) ?? null,
+    setItem: (key: string, value: string) => storage.set(key, value),
+    removeItem: (key: string) => storage.delete(key),
+  });
+  vi.stubGlobal("window", new EventTarget());
+  vi.stubGlobal("navigator", { onLine: false });
+  vi.mocked(api).mockClear();
+  try {
+    const state: PlaybackState = {
+      ...createInitialPlaybackState(),
+      currentItem: { ...manifest, id: "q", downloadId: "saved" },
+      status: "paused",
+      positionSeconds: 23,
+      durationSeconds: 120,
+    };
+    const { pendingPosition, downloadCheckpoint, saveDownloadPosition } =
+      await import("../../src/web/downloads/position.js");
+    await flushPlaybackProgress(state);
+    expect(pendingPosition(downloadCheckpoint("saved"))?.positionSeconds).toBe(
+      23,
+    );
+    vi.stubGlobal("navigator", { onLine: true });
+    await flushPlaybackProgress({ ...state, status: "ended" });
+    expect(pendingPosition(downloadCheckpoint("saved"))?.completed).toBe(true);
+    expect(api).not.toHaveBeenCalled();
+    saveDownloadPosition("saved");
+    expect(downloadCheckpoint("saved")).toBeNull();
+  } finally {
+    vi.unstubAllGlobals();
+  }
+});

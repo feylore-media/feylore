@@ -12,6 +12,8 @@ const SUBNAV = [
   { to: "/audiobooks/authors", key: "authors" },
   { to: "/audiobooks/narrators", key: "narrators" },
   { to: "/audiobooks/series", key: "series" },
+  { to: "/audiobooks/history", key: "playbackHistory" },
+  { to: "/audiobooks/podcast-history", key: "podcastHistory" },
 ] as const;
 
 export function AudiobooksLayout() {

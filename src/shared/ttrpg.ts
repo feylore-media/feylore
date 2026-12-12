@@ -1,7 +1,9 @@
 import { z } from "zod";
 export const ttrpgPublicationsQuery = z.object({
   libraryId: z.string().uuid().optional(),
-  system: z.string().max(200).optional(),
+  system: z.string().trim().max(200).optional(),
+  publisher: z.string().trim().max(200).optional(),
+  edition: z.string().trim().max(200).optional(),
   resourceType: z
     .enum([
       "core-rulebook",
@@ -36,4 +38,20 @@ export interface TtrpgPublication {
   };
   coverFileId: string | null;
   href: string;
+}
+
+export const campaignResourceChange = z.discriminatedUnion("action", [
+  z.object({
+    action: z.literal("assign"),
+    section: z.string().trim().max(100),
+  }),
+  z.object({ action: z.literal("remove") }),
+  z.object({ action: z.literal("move"), direction: z.enum(["up", "down"]) }),
+]);
+export type CampaignResourceChange = z.infer<typeof campaignResourceChange>;
+export interface CampaignResource {
+  bookId: string;
+  title: string;
+  slug: string;
+  section: string;
 }

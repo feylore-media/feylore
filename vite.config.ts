@@ -82,7 +82,7 @@ export default defineConfig({
             },
           },
           {
-            urlPattern: /^\/api\/v1\/(?!files\/|fonts\/).*/i,
+            urlPattern: /^\/api\/v1\/(?!auth\/|downloads|playback\/|representations\/|files\/|fonts\/).*/i,
             handler: "NetworkFirst",
             options: {
               cacheName: "feylore-api-cache",

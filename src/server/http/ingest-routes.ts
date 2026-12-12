@@ -1,3 +1,4 @@
+import { registerIndexedImport } from "./indexed-import.js";
 import type { FastifyInstance } from "fastify";
 import { registerIngestionReportRoutes } from "./ingestion-report-routes.js";
 import { IngestionReportingService } from "../modules/ingest/reporting.js";
@@ -32,6 +33,7 @@ export async function registerIngestRoutes(
   ctx: AppContext,
 ) {
   registerIngestionReportRoutes(app, ctx);
+  registerIndexedImport(app, ctx);
   app.post("/api/v1/ingest/items/:id/reprocess", async (request, reply) => {
     const user = requireAuth(request);
     ctx.authz.require(user, PERMISSIONS.INGEST_RETRY);

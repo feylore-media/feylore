@@ -41,13 +41,16 @@ export function TvLiveChannelPage() {
     if (!channel) return false;
     const item = playbackState.currentItem;
     if (!item) return false;
-    return item.subject.id === channel.id;
+    return (
+      item.subject.type === "live_tv_channel" && item.subject.id === channel.id
+    );
   }, [channel, playbackState.currentItem]);
 
   const isPlaying = useMemo(
     () =>
       isThisChannelActive &&
-      (playbackState.status === "playing" || playbackState.status === "loading"),
+      (playbackState.status === "playing" ||
+        playbackState.status === "loading"),
     [isThisChannelActive, playbackState.status],
   );
 
@@ -156,6 +159,24 @@ export function TvLiveChannelPage() {
           </div>
         </div>
       </div>
+      {channel.upcomingPrograms?.length ? (
+        <section className={styles.detailSection}>
+          <h2>{t("upcoming")}</h2>
+          {channel.upcomingPrograms.map((program) => (
+            <p key={program.id}>
+              <time dateTime={program.startsAt}>
+                {new Date(program.startsAt).toLocaleString(undefined, {
+                  weekday: "short",
+                  hour: "numeric",
+                  minute: "2-digit",
+                })}
+              </time>
+              {" · "}
+              {program.title}
+            </p>
+          ))}
+        </section>
+      ) : null}
     </div>
   );
 }

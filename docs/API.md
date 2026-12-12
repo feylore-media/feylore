@@ -129,6 +129,7 @@ Identity shown in lists and social surfaces is conveyed as user summary objects 
 | POST | `/ingest/items/:id/retry` | Retry failed/needs_attention item (same row) |
 | POST | `/ingest/upload` | Streaming multipart intake; optional `?targetLibraryId=<uuid>` selects an authorized managed module destination; omitted destination uses the default Books library. External/read-only media uses owned watched intake in place. |
 | GET | `/ingest/upload-limits` | Browser upload limits |
+| GET | `/ingest/indexed` | List eligible owned source and library pairs. With `rootId`, list up to 50 unassociated files. Use `q` for a literal path substring and pass `next` as `after` for another page. |
 | GET/POST/PATCH/DELETE | `/ingest/roots` | Ingest source configuration (`DELETE` removes watch config, not files) |
 | GET/HEAD | `/files/:id` | File metadata / stream |
 | GET | `/files/:id/content` | File stream with Range support |
@@ -183,7 +184,10 @@ Identity shown in lists and social surfaces is conveyed as user summary objects 
 | GET/PATCH/DELETE | `/devices` | Device list, register, revoke |
 | GET/PATCH | `/devices/:id` | Device detail; rename / `settingsJson` |
 | PUT | `/devices/:id/state` | Upsert device-specific `stateJson` |
-| GET | `/search` | Entity search |
+| GET | `/search` | Entity and tag search. Prefix the query with `#` (URL-encoded as `%23`) or `tag:` to search tags alone. |
+| GET | `/search/tags` | Supply `type` and `id` for an accessible item’s labels or use optional `q` for up to 60 visible labels and distinct item counts. Combine up to eight comma-separated tag terms in a tag-only search. |
+| GET | `/clubs/:id/resources` | Accessible campaign publications in section order. Optional `q` matches a title or section before pagination by `offset`. |
+| PUT | `/search/tags` | Replace your private tags on a library result. Send `type`, `id` and `tags`. An empty array clears the labels. |
 | GET | `/home` | Personalized home feed (aggregated) |
 | GET/PUT/DELETE | `/home/layout` | Per-user Home widget layout (`settings_json.homeLayout`) |
 | GET | `/activity` | User activity (own) |
@@ -496,6 +500,7 @@ UI routes: `/movies`, `/movies/browse`, `/movies/:slug`, `/movies/collections/:s
 | GET              | `/tv/episodes/:id/playback`                        | `tv.read`              | Playback manifest for episode representation                                 |
 | GET/POST         | `/tv/live/playlists`                               | `tv.read` / `tv.write` | List or create Live TV playlists                                             |
 | POST             | `/tv/live/playlists/:id/sync`                      | `tv.write`             | Sync M3U playlist (`202`)                                                    |
+| PUT | `/tv/live/channels/:id/favorite` | `tv.read` | Set your personal channel favorite using a boolean `favorite` field. List and detail return the current value. |
 | GET              | `/tv/live/playlists/:id/channels`                  | `tv.read`              | Channels in playlist                                                         |
 | GET              | `/tv/live/channels/:id`                            | `tv.read`              | Channel detail                                                               |
 | GET              | `/tv/live/channels/:id/playback`                   | `tv.read`              | Live stream manifest (`sessionMode: persistent`)                             |

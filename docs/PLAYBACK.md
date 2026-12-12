@@ -1,6 +1,42 @@
 # Playback
 
-Pass 4 establishes shared playback infrastructure for audio. **Pass 9** adds `VideoEngine` for movies (and future TV). Domain UIs integrate in their respective passes.
+Audiobooks, podcasts, music, movies and TV use the shared playback queue. Recorded audio and video support progress checkpoints. Live streams skip progress and resume.
+
+## Import indexed media
+
+From **Add Media → Import from storage**, select the source and destination pair. Choose **Scan folder** to refresh the inventory if needed. Search by path, select eligible files across pages, then choose **Import selected**. The count confirms submission. Check Activity for publication or review. Changing the source clears the selection. This picker requires ingest read and write, storage read and the destination module’s write permission. Scanning additionally requires storage scan permission.
+
+Scan a library with `POST /api/v1/libraries/{id}/scan` and wait for the scan job to complete. Scanning updates the file inventory. To publish a selection, submit the indexed file IDs and the destination library to the matching import endpoint. Each source must belong to an enabled watched root owned by the caller and configured for that destination. Read-only libraries can use in-place organization with a separate writable location for derivatives.
+
+| Destination | POST endpoint | Eligible media |
+| --- | --- | --- |
+| Audiobooks | `/api/v1/audiobooks/import` | MP3, M4A, M4B, Opus |
+| Local podcasts | `/api/v1/podcasts/import` | MP3, M4A, Opus, Ogg, AAC |
+| Music | `/api/v1/music/albums/import` | MP3, M4A, Opus, Ogg, AAC, FLAC, WAV |
+| Movies | `/api/v1/movies/import` | MP4, M4V, MKV, MOV, AVI, WebM |
+| TV episodes | `/api/v1/tv/import` | MP4, M4V, MKV, MOV, AVI, WebM |
+| TTRPG library | `/api/v1/books/import` | EPUB, PDF |
+
+For local podcasts, supply `targetLibraryId` and one to ten entries in `fileIds`. The caller needs podcast write and ingestion write access. A successful request returns HTTP 202 with `data.ingestItemIds`. Check the ingestion report for publication or review. Use a show title, episode title and at least one episode identifier (GUID, episode number or publication date). For tagged audio, album and track number can provide show and episode identity. Local episodes do not require a remote feed.
+
+Generic storage association skips ambiguous configured destinations and leaves TV, podcasts and TTRPG for explicit import. A video label alone cannot turn an unrelated file into a movie or episode. Live TV uses playlist sync. Container acceptance does not guarantee codec support on a particular playback device.
+
+## Playback controls
+
+- In the expanded audiobook or podcast player, choose a sleep timer from 5 to 90 minutes. If the browser suspends timers, playback can continue until the page wakes.
+- In Music, shuffle upcoming tracks or repeat one track. Repeat all requires a music-only queue. On the Music home page, save up to 500 streaming tracks for this account on this browser. Only ordered representation IDs and the queue index are stored. **Play saved queue** checks all manifests again and leaves the current queue intact if any track is unavailable. Use **Delete saved queue** to clear the snapshot.
+- Subscribed podcast shows offer an optional download setting on this device. Opening the show checks the latest one, three or five available episodes. This can use mobile data. It defaults to off. Use Downloads to review progress or remove older episodes manually.
+- The video player offers retry after an error. Audio and caption choices depend on the native tracks the browser exposes. During streaming, selecting a linked subtitle loads UTF-8 WebVTT or basic SRT up to 2 MiB. External subtitle files are unavailable offline.
+- Use **Favorites only** on Live TV to narrow channel search to your favorites. The guide and channel lineup are shared. Favorites are personal.
+- Campaign libraries support title and section filtering across pages. Clear the filter before reordering resources.
+
+## Personal tags
+
+In Search, choose **Add tags** on a library result and enter comma-separated labels. Select a tag to find other items with that label. Ordinary searches include partial tag matches. Type `#road trip` or `tag:road trip` to search only tags, ignoring case. Choose **Edit tags** and clear the field to remove all your labels.
+
+On a detail page with a tag editor, changes use the same labels as Search. **Browse tags** lists up to 60 matching labels with counts. Combine up to eight tags, for example `#road trip, #family`. Results must match each term as a case-insensitive substring. Remove an active filter with its × button.
+
+Personal labels are private to your account. Existing catalog tags on books remain shared metadata. You can tag books, audiobooks, albums, tracks, movies, TV shows and episodes, subscribed or local podcast shows and their episodes. A track match also finds the album in Music.
 
 ## Session modes
 
@@ -13,7 +49,7 @@ V1 audiobook playback uses an **ephemeral session** model: the player appears wh
 
 **Pause** keeps the ephemeral player open so the user can resume. **Close/Stop** is explicit and distinct from navigation or collapsing the full player.
 
-Future domain integrations may set `sessionMode` on playback items. V1 only implements ephemeral behavior.
+The queue applies the selected item’s `sessionMode` on every transition. Removing the last remaining item closes playback.
 
 ## Async session guard
 
@@ -54,11 +90,49 @@ Reading progress uses `{ "kind": "reading", ... }` and remains independent (V1-S
 
 ### Rules
 
-- **Conflict resolution:** last-write-wins per `(user, subject_type, subject_id)`.
+- Online checkpoints use last-write-wins per `(user, subject_type, subject_id)`. Reviewed offline updates require the server revision that the user saw.
 - **Completion:** items at ≥97% duration (or `completed: true`) resume at position 0.
 - **Visibility:** backgrounding/tab hiding does **not** auto-pause playback.
 
 Progress sync respects `progressSyncEnabled` from `/api/v1/settings/playback` (shared with reader settings).
+
+### Chapters, progress and downloads
+
+The expanded audio player lists embedded chapters and the start of each file. Times on the scrubber are local to the current file. With known source lengths, saved positions use seconds from the start of the work. Otherwise the locator carries a zero-based `trackIndex` and seconds within that file. Crossing a file boundary does not complete a work. A different representation starts from the beginning.
+
+The player checkpoints active playback every 15 seconds and on pause, tab hiding, page exit and item changes. It records completion before queue advancement. Live channels skip resume and progress writes. Browser media controls can seek in recorded media where supported.
+
+New media downloads include the authorized playback manifest and each content file. To play an existing local copy, open Downloads and choose **Play download**. The app checks the active account's download record, device registry and cached files. Older single-file downloads need to be downloaded again. Cached playback uses temporary object URLs, released when switching items or stopping. Only the active part is loaded as a blob. Switching parts releases its URL. A large single file can still require significant memory.
+
+### Offline access and progress
+
+Open Downloads online once the production service worker controls the page. By default the same tab can reload offline. For a new tab, enable **Allow offline playback after closing this tab** before disconnecting. This stores a download list for the browser profile. Anyone using that profile can open the cached titles offline. Use this option only on a private device. The application does not encrypt cached files. Signing out, switching accounts or losing streaming or download permission on a successful session refresh clears the remembered list. A disconnected device cannot detect remote account changes until it reconnects.
+
+Offline startup exposes only registered downloads with matching cached files. The isolated player sends no presence or progress updates. It stays isolated until you select **Reconnect**. The device keeps unfinished and completed checkpoints by download ID. Removing the download clears its position.
+
+To reconcile a position, stop playback, reconnect and open **Downloads → Review offline progress**. Compare the saved times and versions. Choose **Sync device position to server**, **Discard offline progress** or **Decide later**. While a decision is pending, the downloaded copy continues from its device position. Ordinary streaming uses server progress. Progress sync must be enabled to review and publish an offline change.
+
+The progress GET response includes an opaque revision. A reviewed PUT adds `reconcile` with the authorized `downloadId` and `expectedRevision`. A null revision requires an absent checkpoint. A changed or removed checkpoint returns HTTP 409 before any history or statistics are recorded. The player keeps the device position for another review.
+
+### Speed and artwork
+
+Use the expanded audio player to choose a spoken playback speed from 0.5× through 3×. This browser preference follows audiobook and podcast file changes. Music and video stay at normal speed. Online playback uses local covers for the expanded player and for browser media controls where supported. Download playback avoids network artwork requests.
+
+## Recent playback and music
+
+Playback history shows each accessible item's latest checkpoint, including completions. Use `GET /api/v1/playback/recent?domain=music&offset=0` with audiobooks, podcasts, music, movies or tv. Each page has up to 30 items. Follow the returned next offset until it is null. The event history endpoint is unchanged.
+
+Create playlists in Music → Playlists. Choose a playlist from an album track, then open the playlist to move or remove tracks. Reordering validates the complete list and updates positions in one transaction. Track playback uses the track ID for progress and the album for library access.
+
+## TTRPG campaign libraries
+
+Apply migration 0095 before using campaign libraries. Open the Library tab of a TTRPG Club to view its campaign. Owners and moderators with write permission can search their books, assign a section, reorder within that section or remove an assignment. Each member sees only books already in their own library. The same book can be assigned to different campaigns without duplicating its files. Removing an assignment preserves the original book.
+
+## Live TV guide
+
+An M3U playlist with an HTTPS guide URL imports uncompressed XMLTV on playlist sync. Match `tvg-id` to the programme's channel attribute. Entries need a title, start and stop. Numeric UTC offsets are supported, with UTC assumed when omitted. The guide is limited to 8 MiB and 50,000 programmes. Channel and schedule changes are committed together. A failed fetch or invalid XML leaves the previous lineup available.
+
+The channel grid searches names, groups and current titles. Channel detail shows up to ten upcoming programmes in the viewer's local time. Reload the view to refresh the listings.
 
 ## Client architecture
 
@@ -68,21 +142,21 @@ PlaybackProvider (local state only)
   │     ├── AudioEngine (Pass 4)
   │     └── VideoEngine (Pass 9 — shared, not movie-specific)
   ├── engine-neutral PlaybackState
-  ├── debounced progress sync
+  ├── periodic and event-driven progress sync
   └── Media Session API bindings
 ```
 
 ### `PlaybackEngine` contract
 
-- `load(sources)` — sources from manifest only
-- `play()` / `pause()` / `seek(positionSeconds)`
+- `load(sources, trackIndex?)` — sources from manifest only
+- `play()` / `pause()` / `seek(positionSeconds, trackIndex?)`
 - `getPosition()` / `getDuration()`
 - `setVolume()` / `getVolume()`
 - `onStateChange()` / `destroy()`
 
 ### Engine-neutral `PlaybackState`
 
-- `status`, `currentItem`, `positionSeconds`, `durationSeconds`, `queue`, `queueIndex`, `error`
+- `status`, `currentItem`, `trackIndex`, `positionSeconds`, `durationSeconds`, `queue`, `queueIndex`, `error`
 - No audio/video-specific fields in provider state
 
 ### VideoEngine (Pass 9–10)
@@ -105,6 +179,8 @@ PlaybackProvider (local state only)
 Concrete domain processors (e.g. audiobook duration probing) register in later domain passes.
 
 ## Validation
+
+With an isolated PostgreSQL test database configured, run `pnpm exec vitest run --config vitest.integration.config.ts ingestion-indexed-domains` to check scan completion, indexed imports, canonical registration and source preservation. Set `FEYLORE_TEST_FFMPEG=1` to generate two-second samples for all eligible audio and video combinations. This optional run needs FFmpeg with libx264, libvpx, libopus, libvorbis and MP3 encoding. The regular test run uses small fixtures without external encoders.
 
 Admin/dev route: `/dev/playback`
 

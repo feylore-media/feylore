@@ -133,7 +133,7 @@ it("generates reproducible valid EPUBs, exact duplicates, editions and deliberat
     expect(left[3]!.sha256).toBe(left[0]!.sha256);
     expect(left[8]!.sha256).not.toBe(left[0]!.sha256);
     expect(left[2]!.editionOf).toBe(0);
-    expect(presets).toEqual([10, 100, 1000, 10000, 50000]);
+    expect(presets).toEqual([10, 100, 1000, 10000, 50000, 100000]);
     for (const entry of left) {
       if (entry.expected === "unsupported")
         await expect(

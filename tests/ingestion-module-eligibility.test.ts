@@ -1,3 +1,6 @@
+import fs from "node:fs/promises";
+import path from "node:path";
+import { inspectAudio } from "../src/server/modules/ingest/processors/audio-input.js";
 import { randomUUID } from "node:crypto";
 import { beforeAll, afterAll, expect, it } from "vitest";
 import {
@@ -76,4 +79,88 @@ it("rejects disallowed module formats even when callers supply the generic audio
       )
     ).rows[0].count,
   ).toBe(before);
+});
+
+it("registers every approved video extension for movies and TV without a format override", async () => {
+  const show = await ctx.ctx.tv.createShow({ title: "Video inventory" });
+  const season = await ctx.ctx.tv.createSeason(show, { seasonNumber: 1 });
+  for (const [index, extension] of [
+    "MP4",
+    "m4v",
+    "mkv",
+    "mov",
+    "webm",
+    "avi",
+  ].entries()) {
+    const movie = randomUUID(),
+      episode = randomUUID();
+    await ctx.ctx.db.insert(schema.files).values(
+      [movie, episode].map((id) => ({
+        id,
+        storageLocationId: ctx.libraryStorageId,
+        relativePath: id + "." + extension,
+        size: 0,
+      })),
+    );
+    const episodeId = await ctx.ctx.tv.createEpisode(show, season, {
+      title: extension,
+      episodeNumber: index + 1,
+    });
+    const film = await ctx.ctx.movies.associateFile(movie, ctx.userId);
+    expect(film.skipped, extension).toBe(false);
+    const tv = await ctx.ctx.tv.createEpisodeRepresentation({
+      episodeId,
+      fileId: episode,
+      userId: ctx.userId,
+    });
+    expect(tv.representationId).toBeTruthy();
+  }
+});
+
+it("does not let explicit video labels publish unrelated files", async () => {
+  const show = await ctx.ctx.tv.createShow({ title: "Invalid video" });
+  const season = await ctx.ctx.tv.createSeason(show, { seasonNumber: 1 });
+  const episodeId = await ctx.ctx.tv.createEpisode(show, season, {
+    title: "Invalid",
+    episodeNumber: 1,
+  });
+  const fileId = randomUUID();
+  await ctx.ctx.db.insert(schema.files).values({
+    id: fileId,
+    storageLocationId: ctx.libraryStorageId,
+    relativePath: "unrelated.pdf",
+    size: 0,
+  });
+  for (const format of ["video", "mp4"]) {
+    await expect(
+      ctx.ctx.movies.createMovieRepresentation({
+        fileId,
+        title: "Invalid",
+        format,
+      }),
+    ).rejects.toThrow("not_a_movie_format");
+    await expect(
+      ctx.ctx.tv.createEpisodeRepresentation({ fileId, episodeId, format }),
+    ).rejects.toThrow("not_a_tv_format");
+  }
+  expect(await ctx.ctx.representations.findByFileId(fileId)).toEqual([]);
+});
+
+it("checks the ADTS signature after bounded AAC tags", async () => {
+  const file = path.join(ctx.ingestRoot, "tagged.aac");
+  const tag = Buffer.from([73, 68, 51, 4, 0, 0, 0, 0, 0, 3, 0, 0, 0]);
+  const adts = Buffer.from([255, 241, 80, 128, 1, 31, 252, 0]);
+  await fs.writeFile(file, Buffer.concat([tag, adts]));
+  await expect(
+    inspectAudio(file, "tagged.aac", "podcasts"),
+  ).resolves.toMatchObject({ mediaType: "audio/aac" });
+  for (const payload of [
+    tag,
+    Buffer.concat([tag, Buffer.from([255, 251, 144, 100, 0, 0, 0])]),
+  ]) {
+    await fs.writeFile(file, payload);
+    await expect(inspectAudio(file, "tagged.aac", "music")).rejects.toThrow(
+      "Invalid audio signature",
+    );
+  }
 });

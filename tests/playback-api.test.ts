@@ -27,6 +27,7 @@ describe("Playback API", () => {
   let pool: Awaited<ReturnType<typeof buildApp>>["pool"];
   let cookie = "";
   let representationId = "";
+  const downloadId = generateId();
   let workId = generateId();
 
   beforeAll(async () => {
@@ -121,6 +122,15 @@ describe("Playback API", () => {
       fileId,
       role: "content",
     });
+    await db
+      .insert(schema.downloads)
+      .values({
+        id: downloadId,
+        userId,
+        fileId,
+        status: "available",
+        preparePayload: { representationId, urls: [] },
+      });
     await db.insert(schema.libraryMemberships).values({
       userId,
       targetType: "audiobook",
@@ -187,6 +197,51 @@ describe("Playback API", () => {
       headers: { cookie: outsiderCookie, origin: "http://localhost:5173" },
     });
     expect(res.statusCode).toBe(403);
+  });
+
+  it("allows only one concurrent decision for a reviewed download position", async () => {
+    const headers = {
+      cookie,
+      origin: "http://localhost:5173",
+      "content-type": "application/json",
+    };
+    const read = async () =>
+      (
+        await app.inject({
+          method: "GET",
+          url: `/api/v1/playback/progress?subjectType=audiobook&subjectId=${workId}`,
+          headers,
+        })
+      ).json().data;
+    const write = (
+      expectedRevision: string | null,
+      positionSeconds: number,
+      subjectId = workId,
+    ) =>
+      app.inject({
+        method: "PUT",
+        url: "/api/v1/playback/progress",
+        headers,
+        payload: {
+          subjectType: "audiobook",
+          subjectId,
+          representationId,
+          locator: { kind: "playback", positionSeconds },
+          reconcile: { downloadId, expectedRevision },
+        },
+      });
+    expect((await write(null, 1, generateId())).statusCode).toBe(422);
+    const first = await write(null, 1);
+    expect(first.statusCode, first.body).toBe(200);
+    expect((await write(null, 2)).statusCode).toBe(409);
+    const { revision } = await read();
+    expect(revision).toMatch(/^[0-9a-f]{32}$/);
+    const races = await Promise.all([write(revision, 10), write(revision, 20)]);
+    expect(races.map((r) => r.statusCode).sort()).toEqual([200, 409]);
+    expect((await read()).locator.positionSeconds).toBe(
+      races[0]!.statusCode === 200 ? 10 : 20,
+    );
+    expect((await write(revision, 30)).statusCode).toBe(409);
   });
 
   it("round-trips playback progress with last-write-wins", async () => {

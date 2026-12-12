@@ -1,3 +1,5 @@
+import { useAuth } from "../app/auth-context";
+import { rememberDownloads, downloadAccount } from "./offlineSession";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { DownloadPublic } from "@shared/downloads";
 import { isJobActive, type JobStatus } from "@shared/api";
@@ -28,7 +30,9 @@ export async function executeDownloadCaching(
 ): Promise<DownloadPublic> {
   await pollJobUntilComplete(jobId);
 
-  const detail = await api<{ data: DownloadPublic }>(`/downloads/${downloadId}`);
+  const detail = await api<{ data: DownloadPublic }>(
+    `/downloads/${downloadId}`,
+  );
   const urls = detail.data.preparePayload?.urls;
   if (!urls?.length) {
     throw new Error("Download has no prepared URLs");
@@ -57,29 +61,30 @@ export async function executeDownloadCaching(
   return completed.data;
 }
 
-export function useDownloads() {
+export function useDownloads(enabled = true) {
+  const { user } = useAuth();
   const [downloads, setDownloads] = useState<DownloadPublic[]>([]);
   const [loading, setLoading] = useState(true);
-  const [activeProgress, setActiveProgress] = useState<
-    Record<string, number>
-  >({});
+  const [activeProgress, setActiveProgress] = useState<Record<string, number>>(
+    {},
+  );
   const runningRef = useRef(new Set<string>());
 
   const refresh = useCallback(async () => {
     setLoading(true);
     try {
+      const marker = downloadAccount(user?.id);
       const res = await api<{ data: DownloadPublic[] }>("/downloads");
-      setDownloads(
-        res.data.filter((d) => d.status !== "removed"),
-      );
+      rememberDownloads(marker, res.data);
+      setDownloads(res.data.filter((d) => d.status !== "removed"));
     } finally {
       setLoading(false);
     }
-  }, []);
+  }, [user?.id]);
 
   useEffect(() => {
-    void refresh();
-  }, [refresh]);
+    if (enabled) void refresh().catch(() => setLoading(false));
+  }, [refresh, enabled]);
 
   const startDownload = useCallback(
     async (fileId: string, representationId?: string) => {
@@ -131,10 +136,7 @@ export function useDownloads() {
           d.fileId === fileId &&
           d.status !== "removed" &&
           d.status !== "failed",
-      ) ??
-      downloads.find(
-        (d) => d.fileId === fileId && d.status === "failed",
-      ),
+      ) ?? downloads.find((d) => d.fileId === fileId && d.status === "failed"),
     [downloads],
   );
 

@@ -1,13 +1,11 @@
 import type { PlaybackSource } from "@shared/playback";
 import { readStoredVolume } from "../volume";
-import {
-  isAuthenticatedFileContentUrl,
-  toAbsoluteApiUrl,
-} from "../../lib/urls";
+import { toAbsoluteApiUrl } from "../../lib/urls";
 import {
   createInitialEngineState,
   type EngineState,
   type PlaybackEngine,
+  type SourceResolver,
 } from "./PlaybackEngine";
 
 type AudioFactory = () => HTMLAudioElement;
@@ -18,8 +16,12 @@ export class AudioEngine implements PlaybackEngine {
   private audio: HTMLAudioElement | null = null;
   private sources: PlaybackSource[] = [];
   private sourceIndex = 0;
-  private objectUrl: string | null = null;
+  private resolve?: SourceResolver;
+  private generation = 0;
+  private pending: { seconds: number; autoplay: boolean } | null = null;
+
   private state: EngineState = createInitialEngineState();
+  private rate = 1;
   private volume = readStoredVolume();
   private listeners = new Set<(state: EngineState) => void>();
   private boundHandlers: {
@@ -32,10 +34,12 @@ export class AudioEngine implements PlaybackEngine {
     pause: () => void;
   } | null = null;
 
-  constructor(private readonly createAudio: AudioFactory = defaultAudioFactory) {}
+  constructor(
+    private readonly createAudio: AudioFactory = defaultAudioFactory,
+  ) {}
 
   private emit(partial: Partial<EngineState>) {
-    this.state = { ...this.state, ...partial };
+    this.state = { ...this.state, ...partial, trackIndex: this.sourceIndex };
     for (const listener of this.listeners) {
       listener(this.state);
     }
@@ -47,13 +51,6 @@ export class AudioEngine implements PlaybackEngine {
     return () => {
       this.listeners.delete(cb);
     };
-  }
-
-  private revokeObjectUrl() {
-    if (this.objectUrl) {
-      URL.revokeObjectURL(this.objectUrl);
-      this.objectUrl = null;
-    }
   }
 
   private detachAudio() {
@@ -69,7 +66,7 @@ export class AudioEngine implements PlaybackEngine {
     this.audio.removeEventListener("play", this.boundHandlers.play);
     this.audio.removeEventListener("pause", this.boundHandlers.pause);
     this.audio.pause();
-    this.revokeObjectUrl();
+
     this.audio.removeAttribute("src");
     this.audio.load();
     this.audio = null;
@@ -80,6 +77,7 @@ export class AudioEngine implements PlaybackEngine {
     this.detachAudio();
     this.audio = this.createAudio();
     this.audio.volume = this.volume;
+    this.setPlaybackRate(this.rate);
     this.boundHandlers = {
       timeupdate: () => {
         if (!this.audio) return;
@@ -145,23 +143,9 @@ export class AudioEngine implements PlaybackEngine {
     return this.sources[this.sourceIndex] ?? null;
   }
 
-  private async resolveSourceUrl(source: PlaybackSource): Promise<string> {
-    const absolute = toAbsoluteApiUrl(source.url);
-    if (!isAuthenticatedFileContentUrl(source.url)) {
-      return absolute;
-    }
-
-    const response = await fetch(absolute, { credentials: "include" });
-    if (!response.ok) {
-      throw new Error(`Playback failed (${response.status})`);
-    }
-    const blob = await response.blob();
-    this.revokeObjectUrl();
-    this.objectUrl = URL.createObjectURL(blob);
-    return this.objectUrl;
-  }
-
-  private async loadCurrentSource(autoplay = false) {
+  private async loadCurrentSource(autoplay = false, seconds = 0) {
+    const generation = ++this.generation;
+    this.pending = null;
     const source = this.currentSource();
     if (!source) {
       this.emit({
@@ -176,13 +160,34 @@ export class AudioEngine implements PlaybackEngine {
     }
     if (!this.audio) return;
 
-    this.emit({ status: "loading", error: null });
+    this.emit({
+      status: "loading",
+      positionSeconds: 0,
+      durationSeconds: source.durationSeconds ?? null,
+      error: null,
+    });
 
     try {
-      const mediaUrl = await this.resolveSourceUrl(source);
+      if (this.resolve) {
+        this.pending = { autoplay, seconds };
+        this.audio.pause();
+      }
+      const mediaUrl = this.resolve
+        ? await this.resolve(source)
+        : toAbsoluteApiUrl(source.url);
+      if (generation !== this.generation || !this.audio) return;
       this.audio.src = mediaUrl;
       this.audio.load();
+      if (generation !== this.generation) return;
+      if (this.pending) {
+        const intent = this.pending;
+        this.pending = null;
+        autoplay = intent.autoplay;
+        if (intent.seconds > 0) this.seek(intent.seconds);
+      }
     } catch (err) {
+      if (generation !== this.generation) return;
+      this.pending = null;
       this.emit({
         status: "error",
         error: err instanceof Error ? err.message : "Playback failed",
@@ -190,18 +195,19 @@ export class AudioEngine implements PlaybackEngine {
       return;
     }
 
-    if (source.durationSeconds) {
-      this.emit({ durationSeconds: source.durationSeconds });
-    }
-
     if (autoplay) {
       await this.play();
     }
   }
 
-  async load(sources: PlaybackSource[]): Promise<void> {
+  async load(
+    sources: PlaybackSource[],
+    trackIndex = 0,
+    resolve?: SourceResolver,
+  ): Promise<void> {
+    this.resolve = resolve;
     this.sources = sources;
-    this.sourceIndex = 0;
+    this.sourceIndex = sources[trackIndex] ? trackIndex : 0;
     this.emit({
       ...createInitialEngineState(),
       status: "loading",
@@ -210,14 +216,32 @@ export class AudioEngine implements PlaybackEngine {
   }
 
   async play(): Promise<void> {
+    if (this.pending) {
+      this.pending.autoplay = true;
+      return;
+    }
     if (!this.audio && this.sources.length > 0) {
       await this.loadCurrentSource(false);
     }
     if (!this.audio) return;
+    const element = this.audio;
+    const index = this.sourceIndex;
     try {
-      await this.audio.play();
+      await element.play();
+      if (
+        element !== this.audio ||
+        index !== this.sourceIndex ||
+        element.paused
+      )
+        return;
       this.emit({ status: "playing", error: null });
-    } catch {
+    } catch (err) {
+      if (
+        element !== this.audio ||
+        index !== this.sourceIndex ||
+        (err instanceof Error && err.name === "AbortError")
+      )
+        return;
       this.emit({
         status: "error",
         error: "Playback was blocked",
@@ -226,12 +250,25 @@ export class AudioEngine implements PlaybackEngine {
   }
 
   pause(): void {
+    if (this.pending) this.pending.autoplay = false;
     if (!this.audio) return;
     this.audio.pause();
     this.emit({ status: "paused" });
   }
 
-  seek(positionSeconds: number): void {
+  seek(positionSeconds: number, trackIndex = this.sourceIndex): void {
+    if (!this.sources[trackIndex] || !Number.isFinite(positionSeconds)) return;
+    if (trackIndex !== this.sourceIndex) {
+      const autoplay =
+        this.pending?.autoplay ?? this.state.status === "playing";
+      this.sourceIndex = trackIndex;
+      void this.loadCurrentSource(autoplay, positionSeconds);
+      if (this.resolve) return;
+    }
+    if (this.pending) {
+      this.pending.seconds = positionSeconds;
+      return;
+    }
     if (!this.audio) return;
     const duration = this.getDuration();
     const clamped =
@@ -254,6 +291,15 @@ export class AudioEngine implements PlaybackEngine {
     return this.state.durationSeconds ?? 0;
   }
 
+  setPlaybackRate(rate: number) {
+    if (!Number.isFinite(rate) || rate < 0.5 || rate > 3) return;
+    this.rate = rate;
+    if (this.audio) {
+      this.audio.defaultPlaybackRate = rate;
+      this.audio.playbackRate = rate;
+    }
+  }
+
   setVolume(volume: number): void {
     this.volume = Math.min(1, Math.max(0, volume));
     if (this.audio) {
@@ -266,8 +312,11 @@ export class AudioEngine implements PlaybackEngine {
   }
 
   destroy(): void {
+    this.generation++;
+    this.pending = null;
+    this.resolve = undefined;
     this.detachAudio();
-    this.revokeObjectUrl();
+
     this.sources = [];
     this.sourceIndex = 0;
     this.listeners.clear();

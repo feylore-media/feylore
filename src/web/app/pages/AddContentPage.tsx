@@ -1,3 +1,4 @@
+import { IndexedImport } from "../../components/ingest/IndexedImport";
 import { Link } from "react-router";
 import { useTranslation } from "react-i18next";
 import { useEffect, useState } from "react";
@@ -23,6 +24,7 @@ export function AddContentPage() {
   const { t } = useTranslation("ingest");
   const canConfigureIngest = usePermission(PERMISSIONS.INGEST_READ);
   const canUpload = usePermission(PERMISSIONS.INGEST_WRITE);
+  const canBrowse = usePermission(PERMISSIONS.STORAGE_READ);
   const canPhysical = usePermission(PERMISSIONS.MEDIA_PHYSICAL_MANAGE);
   const canReadBooks = usePermission(PERMISSIONS.BOOKS_READ);
   const [physicalEnabled, setPhysicalEnabled] = useState(false);
@@ -102,6 +104,8 @@ export function AddContentPage() {
           )}
         </section>
       )}
+
+      {canUpload && canBrowse && canConfigureIngest && <IndexedImport />}
 
       {canUpload && (
         <section className={styles.addSection}>

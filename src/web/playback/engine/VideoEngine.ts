@@ -6,6 +6,7 @@ import {
   createInitialEngineState,
   type EngineState,
   type PlaybackEngine,
+  type SourceResolver,
 } from "./PlaybackEngine";
 
 type VideoFactory = () => HTMLVideoElement;
@@ -17,6 +18,9 @@ export class VideoEngine implements PlaybackEngine {
   private hls: Hls | null = null;
   private sources: PlaybackSource[] = [];
   private sourceIndex = 0;
+  private resolve?: SourceResolver;
+  private generation = 0;
+  private pending: { seconds: number; autoplay: boolean } | null = null;
   private state: EngineState = createInitialEngineState();
   private volume = readStoredVolume();
   private muted = false;
@@ -50,7 +54,7 @@ export class VideoEngine implements PlaybackEngine {
   }
 
   private emit(partial: Partial<EngineState>) {
-    this.state = { ...this.state, ...partial };
+    this.state = { ...this.state, ...partial, trackIndex: this.sourceIndex };
     for (const listener of this.listeners) {
       listener(this.state);
     }
@@ -208,7 +212,9 @@ export class VideoEngine implements PlaybackEngine {
     this.hls.attachMedia(video);
   }
 
-  private async loadCurrentSource(autoplay = false) {
+  private async loadCurrentSource(autoplay = false, seconds = 0) {
+    const generation = ++this.generation;
+    this.pending = null;
     const source = this.currentSource();
     if (!source) {
       this.emit({
@@ -223,12 +229,33 @@ export class VideoEngine implements PlaybackEngine {
     }
     if (!this.video) return;
 
-    this.emit({ status: "loading", error: null });
+    this.emit({
+      status: "loading",
+      positionSeconds: 0,
+      durationSeconds: source.durationSeconds ?? null,
+      error: null,
+    });
 
     try {
-      const mediaUrl = this.resolveSourceUrl(source);
+      if (this.resolve) {
+        this.pending = { autoplay, seconds };
+        this.video.pause();
+      }
+      const mediaUrl = this.resolve
+        ? await this.resolve(source)
+        : this.resolveSourceUrl(source);
+      if (generation !== this.generation || !this.video) return;
       await this.attachMediaSource(mediaUrl, source);
+      if (generation !== this.generation) return;
+      if (this.pending) {
+        const intent = this.pending;
+        this.pending = null;
+        autoplay = intent.autoplay;
+        if (intent.seconds > 0) this.seek(intent.seconds);
+      }
     } catch (err) {
+      if (generation !== this.generation) return;
+      this.pending = null;
       this.emit({
         status: "error",
         error: err instanceof Error ? err.message : "Playback failed",
@@ -236,18 +263,19 @@ export class VideoEngine implements PlaybackEngine {
       return;
     }
 
-    if (source.durationSeconds) {
-      this.emit({ durationSeconds: source.durationSeconds });
-    }
-
     if (autoplay) {
       await this.play();
     }
   }
 
-  async load(sources: PlaybackSource[]): Promise<void> {
+  async load(
+    sources: PlaybackSource[],
+    trackIndex = 0,
+    resolve?: SourceResolver,
+  ): Promise<void> {
+    this.resolve = resolve;
     this.sources = sources;
-    this.sourceIndex = 0;
+    this.sourceIndex = sources[trackIndex] ? trackIndex : 0;
     this.emit({
       ...createInitialEngineState(),
       status: "loading",
@@ -256,14 +284,32 @@ export class VideoEngine implements PlaybackEngine {
   }
 
   async play(): Promise<void> {
+    if (this.pending) {
+      this.pending.autoplay = true;
+      return;
+    }
     if (!this.video && this.sources.length > 0) {
       await this.loadCurrentSource(false);
     }
     if (!this.video) return;
+    const element = this.video;
+    const index = this.sourceIndex;
     try {
-      await this.video.play();
+      await element.play();
+      if (
+        element !== this.video ||
+        index !== this.sourceIndex ||
+        element.paused
+      )
+        return;
       this.emit({ status: "playing", error: null });
-    } catch {
+    } catch (err) {
+      if (
+        element !== this.video ||
+        index !== this.sourceIndex ||
+        (err instanceof Error && err.name === "AbortError")
+      )
+        return;
       this.emit({
         status: "error",
         error: "Playback was blocked",
@@ -272,12 +318,25 @@ export class VideoEngine implements PlaybackEngine {
   }
 
   pause(): void {
+    if (this.pending) this.pending.autoplay = false;
     if (!this.video) return;
     this.video.pause();
     this.emit({ status: "paused" });
   }
 
-  seek(positionSeconds: number): void {
+  seek(positionSeconds: number, trackIndex = this.sourceIndex): void {
+    if (!this.sources[trackIndex] || !Number.isFinite(positionSeconds)) return;
+    if (trackIndex !== this.sourceIndex) {
+      const autoplay =
+        this.pending?.autoplay ?? this.state.status === "playing";
+      this.sourceIndex = trackIndex;
+      void this.loadCurrentSource(autoplay, positionSeconds);
+      if (this.resolve) return;
+    }
+    if (this.pending) {
+      this.pending.seconds = positionSeconds;
+      return;
+    }
     if (!this.video) return;
     const duration = this.getDuration();
     const clamped =
@@ -327,6 +386,9 @@ export class VideoEngine implements PlaybackEngine {
   }
 
   destroy(): void {
+    this.generation++;
+    this.pending = null;
+    this.resolve = undefined;
     this.destroyHls();
     this.detachVideo();
     this.sources = [];

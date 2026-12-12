@@ -8,6 +8,7 @@ const SUBNAV = [
   { to: "/music/artists", key: "artists" },
   { to: "/music/genres", key: "genres" },
   { to: "/music/playlists", key: "playlists" },
+  { to: "/music/history", key: "playbackHistory" },
 ] as const;
 
 export function MusicLayout() {

@@ -1,4 +1,8 @@
-import { useCallback, useEffect } from "react";
+import { isSpoken, spokenSpeeds } from "../speed";
+import { playerArtwork } from "../artwork";
+import { useArtworkFailure } from "../../components/ui/useArtworkFailure";
+import { chapterStops } from "../timeline";
+import { useCallback, useEffect, useMemo } from "react";
 import { Icon } from "../../components/icons/Icon";
 import { UiMusicPlaceholderIcon } from "../../components/icons/ui-icons";
 import { useTranslation } from "react-i18next";
@@ -9,10 +13,7 @@ import {
   togglePlaybackAction,
   usePlayerKeyboard,
 } from "./usePlayerKeyboard";
-import {
-  formatPlaybackTime,
-  playbackStatusLabel,
-} from "./playbackUtils";
+import { formatPlaybackTime, playbackStatusLabel } from "./playbackUtils";
 import styles from "../playback.module.css";
 
 export function FullPlayer() {
@@ -24,14 +25,24 @@ export function FullPlayer() {
     seek,
     next,
     previous,
+    playQueueIndex,
     removeFromQueue,
     setExpanded,
     stopPlayback,
     replay,
     setVolume,
+    playbackRate,
+    sleepUntil,
+    setSleepMinutes,
+    repeat,
+    setRepeat,
+    shuffle,
+    setSpokenSpeed,
     volume,
   } = usePlayback();
 
+  const artwork = playerArtwork(state.currentItem);
+  const { failed, onError } = useArtworkFailure(artwork);
   const handleToggle = useCallback(() => {
     togglePlaybackAction(state.status, pause, resume, replay);
   }, [state.status, pause, resume, replay]);
@@ -57,7 +68,26 @@ export function FullPlayer() {
     return () => document.removeEventListener("keydown", onDocumentKeyDown);
   }, [state.expanded, setExpanded]);
 
-  if (!state.expanded || !state.currentItem) return null;
+  const stops = useMemo(
+    () =>
+      state.expanded && state.currentItem
+        ? chapterStops(state.currentItem.sources)
+        : [],
+    [state.expanded, state.currentItem],
+  );
+  if (
+    !state.expanded ||
+    !state.currentItem ||
+    state.currentItem.mediaKind === "video"
+  )
+    return null;
+  const active = stops.reduce(
+    (selected, stop, i) =>
+      stop.index === state.trackIndex && stop.seconds <= state.positionSeconds
+        ? i
+        : selected,
+    -1,
+  );
 
   const duration = state.durationSeconds ?? 0;
   const playing = isPlayToggleActive(state.status);
@@ -91,12 +121,18 @@ export function FullPlayer() {
       </div>
 
       <div className={styles.fullPlayerArtwork} aria-hidden>
-        <Icon icon={UiMusicPlaceholderIcon} size="lg" />
+        {artwork && !failed ? (
+          <img src={artwork} alt="" onError={onError} />
+        ) : (
+          <Icon icon={UiMusicPlaceholderIcon} size="lg" />
+        )}
       </div>
 
       <div className={styles.fullPlayerMeta}>
         <h2>{state.currentItem.title}</h2>
-        {state.currentItem.subtitle ? <p>{state.currentItem.subtitle}</p> : null}
+        {state.currentItem.subtitle ? (
+          <p>{state.currentItem.subtitle}</p>
+        ) : null}
         {statusText ? (
           <p className={styles.statusLabel} aria-live="polite">
             {statusText}
@@ -104,8 +140,33 @@ export function FullPlayer() {
         ) : null}
       </div>
 
+      {stops.length > 0 && (
+        <label className={styles.chapters}>
+          {t("chapters")}
+          <select
+            value={active}
+            disabled={state.status === "loading" || state.status === "ended"}
+            onChange={(event) => {
+              const stop = stops[Number(event.target.value)];
+              if (stop) seek(stop.seconds, stop.index);
+            }}
+          >
+            {stops.map((stop, i) => (
+              <option key={i} value={i}>
+                {state.currentItem!.sources.length > 1
+                  ? t("part", { number: stop.index + 1 }) + " · "
+                  : ""}
+                {stop.title || t("chapter", { number: i + 1 })} ·{" "}
+                {formatPlaybackTime(stop.seconds)}
+              </option>
+            ))}
+          </select>
+        </label>
+      )}
       <div className={styles.scrubber}>
-        <span className={styles.time}>{formatPlaybackTime(state.positionSeconds)}</span>
+        <span className={styles.time}>
+          {formatPlaybackTime(state.positionSeconds)}
+        </span>
         <input
           type="range"
           min={0}
@@ -135,23 +196,100 @@ export function FullPlayer() {
           aria-label={playing ? t("pause") : t("play")}
           aria-pressed={playing}
         >
-          {playing ? t("pause") : state.status === "ended" ? t("replay") : t("play")}
+          {playing
+            ? t("pause")
+            : state.status === "ended"
+              ? t("replay")
+              : t("play")}
         </button>
         <button
           type="button"
           className={styles.playerButton}
           onClick={() => next()}
+          disabled={state.queueIndex >= state.queue.length - 1}
           aria-label={t("next")}
         >
           {t("next")}
         </button>
       </div>
 
+      {isSpoken(state.currentItem) && (
+        <label className={styles.chapters}>
+          {t("speed")}
+          <select
+            value={playbackRate}
+            onChange={(e) => setSpokenSpeed(Number(e.target.value))}
+          >
+            {spokenSpeeds.map((rate) => (
+              <option value={rate} key={rate}>
+                {rate}×
+              </option>
+            ))}
+          </select>
+        </label>
+      )}
+      {isSpoken(state.currentItem) && (
+        <label className={styles.chapters}>
+          {t("sleep")}
+          <select
+            value={sleepUntil ? "active" : "0"}
+            onChange={(event) => setSleepMinutes(Number(event.target.value))}
+          >
+            {sleepUntil && (
+              <option disabled value="active">
+                {t("sleepAt", {
+                  time: new Date(sleepUntil).toLocaleTimeString([], {
+                    hour: "numeric",
+                    minute: "2-digit",
+                  }),
+                })}
+              </option>
+            )}
+            <option value="0">{t("off")}</option>
+            {[5, 10, 15, 30, 45, 60, 90].map((n) => (
+              <option key={n} value={n}>
+                {t("sleepMinutes", { n })}
+              </option>
+            ))}
+          </select>
+        </label>
+      )}
+      {state.currentItem.subject.type === "track" && (
+        <div className={styles.chapters}>
+          <button
+            className={styles.playerButton}
+            type="button"
+            onClick={shuffle}
+            disabled={state.queue.length - state.queueIndex < 3}
+          >
+            {t("shuffleUpcoming")}
+          </button>
+          <label>
+            {t("repeat")}{" "}
+            <select
+              value={repeat}
+              onChange={(event) =>
+                setRepeat(event.target.value as typeof repeat)
+              }
+            >
+              <option value="off">{t("off")}</option>
+              <option value="one">{t("repeatOne")}</option>
+              {state.queue.every((item) => item.subject.type === "track") && (
+                <option value="all">{t("repeatAll")}</option>
+              )}
+            </select>
+          </label>
+        </div>
+      )}
       <VolumeControl volume={volume} onVolumeChange={setVolume} />
 
       {state.status === "ended" ? (
         <div className={styles.finishedActions}>
-          <button type="button" className={styles.playerButton} onClick={replay}>
+          <button
+            type="button"
+            className={styles.playerButton}
+            onClick={replay}
+          >
             {t("replay")}
           </button>
           <button
@@ -171,15 +309,20 @@ export function FullPlayer() {
             key={item.id}
             className={`${styles.queueItem} ${index === state.queueIndex ? styles.queueItemActive : ""}`}
           >
-            <span>
+            <button
+              type="button"
+              className={styles.playerButton}
+              aria-current={index === state.queueIndex ? "true" : undefined}
+              onClick={() => playQueueIndex(index)}
+            >
               {item.title}
               {item.subtitle ? ` — ${item.subtitle}` : ""}
-            </span>
+            </button>
             <button
               type="button"
               className={styles.playerButton}
               onClick={() => removeFromQueue(index)}
-              aria-label={t("removeFromQueue")}
+              aria-label={t("removeTitle", { title: item.title })}
             >
               {t("remove")}
             </button>

@@ -551,6 +551,7 @@ export class BooksService {
 
     if (query.q) {
       const searchResults = await this.search.query({
+        userId,
         q: query.q,
         types: ["book"],
         limit: 200,

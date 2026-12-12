@@ -227,6 +227,7 @@ export class AudiobooksService {
 
     if (query.q) {
       const searchResults = await this.search.query({
+        userId,
         q: query.q,
         types: ["audiobook"],
         limit: 200,

@@ -29,6 +29,7 @@ export interface ResolvedWork {
   workId: string;
   title: string;
   subtitle?: string;
+  coverFileId?: string | null;
 }
 
 const VIDEO_FORMATS = new Set([
@@ -61,6 +62,30 @@ export class PlaybackService {
     representationId: string,
   ): Promise<ResolvedWork | null> {
     const rep = await this.representations.get(representationId);
+    if (rep.domainModule === "music") {
+      const track = await this.db.query.musicTracks.findFirst({
+        where: eq(schema.musicTracks.representationId, representationId),
+      });
+      if (track) {
+        if (rep.manifestationId) {
+          const link = await this.db.$client.query(
+            "SELECT 1 FROM creative_work_manifestations m JOIN creative_work_expressions e ON e.id=m.expression_id WHERE m.id=$1 AND ((e.work_type='album' AND e.work_id=$2) OR (e.work_type='track' AND e.work_id=$3))",
+            [rep.manifestationId, track.albumId, track.id],
+          );
+          if (!link.rowCount) return null;
+        }
+        const album = await this.db.query.albums.findFirst({
+          where: eq(schema.albums.id, track.albumId),
+        });
+        return {
+          workType: "track",
+          workId: track.id,
+          title: track.title,
+          coverFileId: album?.coverFileId,
+          subtitle: album?.title,
+        };
+      }
+    }
     if (!rep.manifestationId) return null;
 
     const manifestation =
@@ -91,7 +116,7 @@ export class PlaybackService {
     workType: string,
     workId: string,
     fallback: string,
-  ): Promise<{ title: string; subtitle?: string }> {
+  ): Promise<Pick<ResolvedWork, "title" | "subtitle" | "coverFileId">> {
     if (workType === "book") {
       const book = await this.db.query.books.findFirst({
         where: eq(schema.books.id, workId),
@@ -110,6 +135,7 @@ export class PlaybackService {
       if (audiobook) {
         return {
           title: audiobook.title,
+          coverFileId: audiobook.coverFileId,
           subtitle: audiobook.subtitle ?? undefined,
         };
       }
@@ -124,6 +150,7 @@ export class PlaybackService {
         });
         return {
           title: episode.title,
+          coverFileId: episode.coverFileId ?? show?.coverFileId,
           subtitle: show?.title,
         };
       }
@@ -135,6 +162,7 @@ export class PlaybackService {
       if (album) {
         return {
           title: album.title,
+          coverFileId: album.coverFileId,
           subtitle: album.subtitle ?? undefined,
         };
       }
@@ -146,6 +174,7 @@ export class PlaybackService {
       if (movie) {
         return {
           title: movie.title,
+          coverFileId: movie.coverFileId,
           subtitle: movie.subtitle ?? undefined,
         };
       }
@@ -165,6 +194,7 @@ export class PlaybackService {
         const episodeCode = `S${String(seasonNumber).padStart(2, "0")}E${String(episode.episodeNumber).padStart(2, "0")}`;
         return {
           title: episode.title,
+          coverFileId: episode.coverFileId ?? show?.coverFileId,
           subtitle: show ? `${show.title} · ${episodeCode}` : episodeCode,
         };
       }
@@ -179,6 +209,7 @@ export class PlaybackService {
         });
         return {
           title: track.title,
+          coverFileId: album?.coverFileId,
           subtitle: album?.title,
         };
       }
@@ -207,6 +238,17 @@ export class PlaybackService {
       });
       if (show?.localOwnerId && show.localOwnerId !== userId)
         throw new ForbiddenError("Local podcast is not in your library");
+    } else if (work.workType === "track") {
+      const track = await this.db.query.musicTracks.findFirst({
+        where: eq(schema.musicTracks.id, work.workId),
+      });
+      if (
+        !track ||
+        !(await this.libraryMembership.listForUser(userId, "album")).some(
+          (row) => row.targetId === track.albumId,
+        )
+      )
+        throw new ForbiddenError("Album not in your library");
     } else if (work.workType === "tv_episode") {
       const episode = await this.db.query.tvEpisodes.findFirst({
         where: eq(schema.tvEpisodes.id, work.workId),
@@ -297,6 +339,9 @@ export class PlaybackService {
       representationId,
       title: work.title,
       subtitle: work.subtitle,
+      artworkUrl: work.coverFileId
+        ? `/api/v1/files/${work.coverFileId}/content`
+        : undefined,
       mediaKind: mediaKindForFormat(rep.format),
       sources,
       ...(companions.length
@@ -314,7 +359,9 @@ export class PlaybackService {
             ),
           }
         : {}),
-      sessionMode: "ephemeral",
+      sessionMode: ["track", "movie", "tv_episode"].includes(work.workType)
+        ? "persistent"
+        : "ephemeral",
     };
   }
 
@@ -335,6 +382,7 @@ export class PlaybackService {
       locator: progress.locator,
       representationId: progress.representationId,
       updatedAt: progress.updatedAt,
+      revision: progress.revision,
     };
   }
 
@@ -344,6 +392,7 @@ export class PlaybackService {
     subjectId: string,
     locator: PlaybackLocator,
     representationId?: string,
+    expectedRevision?: string | null,
   ) {
     const completed =
       locator.completed ??
@@ -368,6 +417,7 @@ export class PlaybackService {
       subjectId,
       storedLocator,
       representationId,
+      expectedRevision,
     );
 
     await this.userState.addHistory(

@@ -1,4 +1,8 @@
 {
+  "offlineHint": "Offline playback saves progress on this device. Reconnect and open Downloads to review it.",
+  "reconnect": "Reconnect",
+  "playLocal": "Play download",
+  "missingMedia": "This download is incomplete on this device. Download it again to play offline.",
   "title": "Downloads",
   "emptyTitle": "No downloads yet",
   "emptyDetail": "Download a book from its detail page to read offline on this device.",
@@ -17,5 +21,21 @@
   "download": "Download",
   "viewDownloads": "View downloads",
   "unknownTitle": "Downloaded file",
-  "progress": "{{percent}}% complete"
+  "progress": "{{percent}}% complete",
+  "devicePosition": "On this device · {{position}}",
+  "serverPosition": "On the server · {{position}}",
+  "review": "Review offline progress",
+  "useDevice": "Sync device position to server",
+  "useServer": "Discard offline progress",
+  "later": "Decide later",
+  "disabledSync": "Turn on progress sync in settings to compare positions.",
+  "syncFailed": "Could not sync. Check your connection and review the latest positions again.",
+  "finishedPosition": "Finished",
+  "partPosition": "Part {{part}} · {{time}}",
+  "noPosition": "No saved position",
+  "otherEdition": "The server position belongs to a different version. Syncing this device will replace it.",
+  "stopToSync": "Stop playback to review offline progress.",
+  "trustDevice": "Allow offline playback after closing this tab",
+  "trustWarning": "Anyone using this browser profile can open saved downloads offline. Use only on a private device. Signing out disables this access.",
+  "trustFailed": "Could not save this preference. Check browser storage and reload Downloads."
 }

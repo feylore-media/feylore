@@ -1,0 +1,155 @@
+import {
+  downloadAccount,
+  offlineDownloads,
+  deviceEnabled,
+  setDeviceAccess,
+  rememberDownloads,
+  setDownloadAccount,
+} from "../../src/web/downloads/offlineSession.js";
+import { afterEach, expect, it, vi } from "vitest";
+import {
+  cachedSourceResolver,
+  downloadedManifest,
+  playbackDownloadUrl,
+} from "../../src/web/downloads/playback.js";
+import { downloadManager } from "../../src/web/downloads/manager.js";
+import type { DownloadPublic } from "../../src/shared/downloads.js";
+
+const representationId = "550e8400-e29b-41d4-a716-446655440000";
+const path = `/api/v1/representations/${representationId}/playback`;
+const origin = "https://example.test";
+const sources = ["one", "two"].map((fileId) => ({
+  fileId,
+  url: `/api/v1/files/${fileId}/content`,
+}));
+const urls = [path, ...sources.map((s) => s.url)];
+const download: DownloadPublic = {
+  id: "a",
+  fileId: "one",
+  status: "available",
+  deviceId: null,
+  createdAt: "",
+  bytesDownloaded: 10,
+  bytesTotal: 10,
+  preparePayload: { representationId, urls },
+};
+afterEach(() => {
+  vi.restoreAllMocks();
+  vi.unstubAllGlobals();
+});
+
+it("requires the same device download and all source files", async () => {
+  vi.stubGlobal("window", { location: { origin } });
+  expect(
+    playbackDownloadUrl({ ...download, status: "failed" }),
+  ).toBeUndefined();
+  const list = vi.spyOn(downloadManager, "listDownloads").mockResolvedValue([]);
+  await expect(downloadedManifest(download)).rejects.toThrow("Missing local");
+  list.mockResolvedValue([
+    {
+      id: "a",
+      fileId: "one",
+      createdAt: "",
+      urls: urls.map((url) => origin + url),
+    },
+  ]);
+  vi.spyOn(downloadManager, "getCachedResponse").mockImplementation(async () =>
+    Response.json({
+      data: {
+        sources,
+        representationId,
+        title: "Book",
+        subject: { type: "audiobook", id: "a" },
+        mediaKind: "audio",
+      },
+    }),
+  );
+  const has = vi
+    .spyOn(downloadManager, "hasCachedUrl")
+    .mockResolvedValueOnce(true)
+    .mockResolvedValueOnce(false);
+  await expect(downloadedManifest(download)).rejects.toThrow("Missing media");
+  has.mockResolvedValue(true);
+  expect((await downloadedManifest(download)).sources).toEqual(sources);
+});
+
+it("loads one cached part at a time and releases it on switch, failure and abort", async () => {
+  const get = vi
+    .spyOn(downloadManager, "getCachedResponse")
+    .mockImplementation(async () => new Response("audio"));
+  const revoke = vi.spyOn(URL, "revokeObjectURL");
+  const abort = new AbortController();
+  const resolve = cachedSourceResolver(abort.signal);
+  expect(get).not.toHaveBeenCalled();
+  const first = await resolve(sources[0]!);
+  expect(first).toMatch(/^blob:/);
+  expect(get).toHaveBeenCalledTimes(1);
+  get.mockResolvedValueOnce(undefined);
+  await expect(resolve(sources[1]!)).rejects.toThrow("Missing media");
+  expect(revoke).toHaveBeenCalledWith(first);
+  const last = await resolve(sources[1]!);
+  abort.abort();
+  expect(revoke).toHaveBeenCalledWith(last);
+  await expect(resolve(sources[0]!)).rejects.toMatchObject({
+    name: "AbortError",
+  });
+});
+
+it("ignores a superseded local cache read", async () => {
+  const get = vi
+    .spyOn(downloadManager, "getCachedResponse")
+    .mockImplementation(async () => new Response("media"));
+  const create = vi.spyOn(URL, "createObjectURL");
+  const abort = new AbortController();
+  const resolve = cachedSourceResolver(abort.signal);
+  const first = resolve(sources[0]!);
+  const last = resolve(sources[1]!);
+  await expect(first).rejects.toMatchObject({ name: "AbortError" });
+  await expect(last).resolves.toMatch(/^blob:/);
+  expect(get).toHaveBeenCalledTimes(2);
+  expect(create).toHaveBeenCalledTimes(1);
+  abort.abort();
+});
+
+it("limits offline reload to the same signed-in tab and discards stale responses", () => {
+  function storage() {
+    const items = new Map<string, string>();
+    return {
+      getItem: (key: string) => items.get(key) ?? null,
+      setItem: (key: string, value: string) => items.set(key, value),
+      removeItem: (key: string) => items.delete(key),
+    };
+  }
+  vi.stubGlobal("localStorage", storage());
+  vi.stubGlobal("sessionStorage", storage());
+  setDownloadAccount("alice");
+  const marker = downloadAccount("alice");
+  rememberDownloads(marker, [
+    download,
+    { ...download, id: "queued", status: "queued" },
+  ]);
+  expect(offlineDownloads().map((d) => d.id)).toEqual(["a"]);
+  const tab = sessionStorage;
+  vi.stubGlobal("sessionStorage", storage());
+  expect(offlineDownloads()).toEqual([]);
+  vi.stubGlobal("sessionStorage", tab);
+  expect(setDeviceAccess(marker, true)).toBe(true);
+  vi.stubGlobal("sessionStorage", storage());
+  expect(deviceEnabled(marker)).toBe(true);
+  expect(offlineDownloads().map((d) => d.id)).toEqual(["a"]);
+  expect(setDeviceAccess(marker, false)).toBe(true);
+  expect(offlineDownloads()).toEqual([]);
+  vi.stubGlobal("sessionStorage", tab);
+  setDeviceAccess(marker, true);
+  setDownloadAccount("bob");
+  expect(deviceEnabled(marker)).toBe(false);
+  expect(setDeviceAccess(marker, true)).toBe(false);
+  rememberDownloads(marker, [download]);
+  expect(offlineDownloads()).toEqual([]);
+  rememberDownloads(downloadAccount("bob"), [download]);
+  setDownloadAccount(null);
+  expect(offlineDownloads()).toEqual([]);
+  setDownloadAccount("alice");
+  rememberDownloads(marker, [download]);
+  expect(offlineDownloads()).toEqual([]);
+});

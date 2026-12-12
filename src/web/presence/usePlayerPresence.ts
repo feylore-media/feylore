@@ -31,7 +31,7 @@ export function usePlayerPresence(state: PlaybackState) {
   const sessionRef = useRef<{ sessionId: string; key: string } | null>(null);
   const heartbeatRef = useRef<ReturnType<typeof setInterval> | null>(null);
 
-  const item = state.currentItem;
+  const item = state.currentItem?.offlineOnly ? null : state.currentItem;
   const status = state.status;
 
   async function startSession() {

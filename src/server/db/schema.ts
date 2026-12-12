@@ -3639,6 +3639,25 @@ export const creativeWorkRelationships = pgTable(
 
 // --- User state ---
 
+export const personalTags = pgTable(
+  "personal_tags",
+  {
+    userId: uuid("user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    subjectType: text("subject_type").notNull(),
+    subjectId: text("subject_id").notNull(),
+    tags: text("tags").array().notNull(),
+  },
+  (t) => [
+    primaryKey({ columns: [t.userId, t.subjectType, t.subjectId] }),
+    check(
+      "personal_tags_tags_check",
+      sql`cardinality(${t.tags}) BETWEEN 1 AND 32`,
+    ),
+  ],
+);
+
 export const userFavorites = pgTable(
   "user_favorites",
   {
@@ -6006,3 +6025,23 @@ export type UserWorkReaderPreferences =
   typeof userWorkReaderPreferences.$inferSelect;
 export type NewUserWorkReaderPreferences =
   typeof userWorkReaderPreferences.$inferInsert;
+
+export const campaignResources = pgTable(
+  "campaign_resources",
+  {
+    clubId: uuid("club_id")
+      .notNull()
+      .references(() => clubs.id, { onDelete: "cascade" }),
+    bookId: varchar("book_id", { length: 6 })
+      .notNull()
+      .references(() => books.id, { onDelete: "cascade" }),
+    section: text("section").notNull().default(""),
+    sortOrder: integer("sort_order").notNull(),
+  },
+  (t) => [
+    primaryKey({ columns: [t.clubId, t.bookId] }),
+    index("campaign_resources_order").on(t.clubId, t.sortOrder),
+    index("campaign_resources_book").on(t.bookId),
+    check("campaign_section_length", sql`char_length(${t.section}) <= 100`),
+  ],
+);

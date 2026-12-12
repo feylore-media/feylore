@@ -511,6 +511,24 @@ it("admits only actual bounded video containers and rejects unsupported or malfo
   ).rejects.toThrow();
 });
 
+it.each(["mkv", "webm"])(
+  "preserves %s track details beyond the first 127 metadata bytes",
+  async (ext) => {
+    const title = "Long embedded title ".repeat(12).trim();
+    const name = randomUUID() + "." + ext;
+    const full = path.join(ctx.ingestRoot, name);
+    await fs.writeFile(full, buildMatroska(ext === "webm", title));
+    await expect(
+      inspectVideo(full, name, "tv", new AbortController().signal),
+    ).resolves.toMatchObject({
+      embeddedTitle: title,
+      durationSeconds: 2,
+      width: 1,
+      height: 1,
+    });
+  },
+);
+
 it.each(["mp4", "m4v", "mov", "mkv", "webm"])(
   "runs %s through the same ten stages without transcoding",
   async (ext) => {

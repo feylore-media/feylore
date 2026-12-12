@@ -74,5 +74,6 @@
   "showLess": "Show less",
   "asDirector": "Directed",
   "asActor": "Acting",
-  "role": "{{role}}"
+  "role": "{{role}}",
+  "playbackHistory": "Playback history"
 }

@@ -1,3 +1,5 @@
+import { ItemTags } from "../ItemTags";
+import { downloadedManifest } from "../../../downloads/playback";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { useParams } from "react-router";
 import { NavBackLink } from "../../../components/icons/NavLinks";
@@ -101,6 +103,19 @@ export function AudiobookDetailPage() {
       setPlayError(null);
       setStartingPlayback(true);
       try {
+        if (
+          !navigator.onLine &&
+          audioDownload?.preparePayload?.representationId === representationId
+        ) {
+          try {
+            await playManifest(await downloadedManifest(audioDownload), {
+              downloadId: audioDownload.id,
+            });
+          } catch {
+            setPlayError(td("missingMedia"));
+          }
+          return;
+        }
         const manifestRes = await api<{ data: PlaybackManifest }>(
           `/representations/${representationId}/playback`,
         );
@@ -113,6 +128,8 @@ export function AudiobookDetailPage() {
     },
     [
       isThisAudiobookActive,
+      audioDownload,
+      td,
       pause,
       playManifest,
       playbackState.currentItem?.representationId,
@@ -201,6 +218,7 @@ export function AudiobookDetailPage() {
         downloadDisabled={downloadDisabled}
       />
 
+      <ItemTags type="audiobook" id={audiobook.id} title={audiobook.title} />
       <AudiobookDetailSections
         audiobook={audiobook}
         rating={rating}

@@ -1,3 +1,4 @@
+import { ItemTags } from "../ItemTags";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { Link, useParams } from "react-router";
 import { NavBackLink } from "../../../components/icons/NavLinks";
@@ -243,6 +244,8 @@ export function MovieDetailPage() {
         }
       >
         <h1 className={styles.detailTitle}>{movie.title}</h1>
+        <ItemTags type="movie" id={movie.id} title={movie.title} />
+
         {movie.subtitle && (
           <p className={styles.detailSubtitle}>{movie.subtitle}</p>
         )}

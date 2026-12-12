@@ -7,6 +7,7 @@ const SUBNAV = [
   { to: "/movies/browse", key: "browse" },
   { to: "/movies/genres", key: "genres" },
   { to: "/movies/collections", key: "collections" },
+  { to: "/movies/history", key: "playbackHistory" },
 ] as const;
 
 export function MoviesLayout() {

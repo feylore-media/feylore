@@ -22,6 +22,16 @@ import * as enclosureValidation from "../src/server/modules/podcasts/enclosure-v
 import { PostgresSearchIndex } from "../src/server/modules/search/index.js";
 import { RepresentationService } from "../src/server/modules/representations/service.js";
 
+// Network responses are fixtures. Resolve their public hostnames locally too.
+vi.mock("node:dns/promises", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("node:dns/promises")>()),
+  lookup: async (hostname: string) => {
+    if (!["example.com", "www.soundhelix.com"].includes(hostname))
+      throw new Error("Unexpected podcast fixture host");
+    return [{ address: "192.0.2.1", family: 4 }];
+  },
+}));
+
 const DATABASE_URL = testDatabaseUrl();
 
 const SAMPLE_FEED = `<?xml version="1.0"?>
@@ -106,6 +116,7 @@ describe("Podcasts API", () => {
     vi.stubGlobal(
       "fetch",
       vi.fn(async () => {
+        await new Promise((resolve) => setTimeout(resolve, 50));
         return new Response(SAMPLE_FEED, {
           status: 200,
           headers: { "content-type": "application/rss+xml" },
@@ -121,7 +132,11 @@ describe("Podcasts API", () => {
       parsed.title,
       search,
     );
-    await runPodcastFeedSync(db, feedId, search);
+    await Promise.all([
+      runPodcastFeedSync(db, feedId, search),
+      runPodcastFeedSync(db, feedId, search),
+    ]);
+    expect(fetch).toHaveBeenCalledTimes(1);
 
     const show = await db.query.podcastShows.findFirst({
       where: eq(schema.podcastShows.id, showId),

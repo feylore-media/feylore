@@ -1,55 +1,16 @@
-import {
-  createContext,
-  useContext,
-  useEffect,
-  useState,
-  type ReactNode,
-} from "react";
-import { fetchMe, type SelfUserProfile, type User } from "./api";
+import { createContext, useContext } from "react";
+import type { SelfUserProfile, User } from "./api";
 
 interface AuthState {
   user: User | null;
   profile: SelfUserProfile | null;
   loading: boolean;
+  offline: boolean;
   refresh: () => Promise<void>;
   setUser: (user: User | null) => void;
 }
 
-const AuthContext = createContext<AuthState | null>(null);
-
-export function AuthProvider({ children }: { children: ReactNode }) {
-  const [user, setUserState] = useState<User | null>(null);
-  const [profile, setProfile] = useState<SelfUserProfile | null>(null);
-  const [loading, setLoading] = useState(true);
-
-  const setUser = (next: User | null) => {
-    setUserState(next);
-    if (!next) setProfile(null);
-  };
-
-  const refresh = async () => {
-    try {
-      const res = await fetchMe();
-      setUserState(res.data.user);
-      setProfile(res.data.profile ?? null);
-    } catch {
-      setUserState(null);
-      setProfile(null);
-    } finally {
-      setLoading(false);
-    }
-  };
-
-  useEffect(() => {
-    void refresh();
-  }, []);
-
-  return (
-    <AuthContext.Provider value={{ user, profile, loading, refresh, setUser }}>
-      {children}
-    </AuthContext.Provider>
-  );
-}
+export const AuthContext = createContext<AuthState | null>(null);
 
 export function useAuth() {
   const ctx = useContext(AuthContext);

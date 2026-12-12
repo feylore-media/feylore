@@ -148,8 +148,16 @@ export async function registerTvRoutes(app: FastifyInstance, ctx: AppContext) {
     const user = requireAuth(request);
     ctx.authz.require(user, PERMISSIONS.TV_READ);
     const { id } = z.object({ id: z.string().uuid() }).parse(request.params);
-    const channels = await liveTv.listChannels(id);
-    return { data: channels };
+    const [channels, favorites] = await Promise.all([
+      liveTv.listChannels(id),
+      ctx.userState.favoriteIds(user.id, "live_tv_channel"),
+    ]);
+    return {
+      data: channels.map((channel) => ({
+        ...channel,
+        favorite: favorites.has(channel.id),
+      })),
+    };
   });
 
   app.post("/api/v1/tv/live/playlists/:id/channels", async (request, reply) => {
@@ -168,7 +176,22 @@ export async function registerTvRoutes(app: FastifyInstance, ctx: AppContext) {
     ctx.authz.require(user, PERMISSIONS.TV_READ);
     const { id } = z.object({ id: z.string().uuid() }).parse(request.params);
     const channel = await liveTv.getChannel(id);
-    return { data: channel };
+    const favorite = await ctx.userState.getFavorite(
+      user.id,
+      "live_tv_channel",
+      id,
+    );
+    return { data: { ...channel, favorite } };
+  });
+
+  app.put("/api/v1/tv/live/channels/:id/favorite", async (request) => {
+    const user = requireAuth(request);
+    ctx.authz.require(user, PERMISSIONS.TV_READ);
+    const { id } = z.object({ id: z.string().uuid() }).parse(request.params);
+    const { favorite } = favoriteUpdateSchema.parse(request.body);
+    await liveTv.getChannel(id);
+    await ctx.userState.setFavorite(user.id, "live_tv_channel", id, favorite);
+    return { data: { favorite } };
   });
 
   app.patch("/api/v1/tv/live/channels/:id", async (request) => {

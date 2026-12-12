@@ -167,7 +167,7 @@ export function IngestionReports() {
                 {report.exceptions.map((e) => (
                   <li key={e.reason}>
                     <Button
-                      title={t("reportReasonFilter")}
+                      aria-label={`${t("reportReasonFilter")}: ${e.reason} (${e.count})`}
                       onClick={() => {
                         reset();
                         setExceptions(true);

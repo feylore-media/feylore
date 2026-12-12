@@ -1,3 +1,4 @@
+import { ItemTags } from "../ItemTags";
 import { useCallback, useMemo, useState } from "react";
 import { Link, useParams } from "react-router";
 import { useTranslation } from "react-i18next";
@@ -246,6 +247,8 @@ export function TvEpisodePage() {
             {t("episodeLabel", { number: episode.episodeNumber })}:{" "}
             {episode.title}
           </h1>
+         <ItemTags type="tv_episode" id={episode.id} title={episode.title} />
+
           {episode.airDate && (
             <p className={styles.detailMeta}>{episode.airDate}</p>
           )}

@@ -78,6 +78,18 @@ export function eligibleFormat(filename: string, module: FormatModule) {
     : undefined;
 }
 
+/** A representation label cannot override the library's file eligibility. */
+export function videoRepresentationFormat(
+  filename: string,
+  module: "movies" | "tv",
+  requested = "video",
+) {
+  const candidate = eligibleFormat(filename, module);
+  return candidate && (requested === "video" || requested === candidate.id)
+    ? requested
+    : undefined;
+}
+
 export function libraryFormatModule(library: {
   contentType: string | null;
   intendedDomain?: string | null;

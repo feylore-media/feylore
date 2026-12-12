@@ -1,9 +1,10 @@
+import { videoRepresentationFormat } from "../../../shared/media-formats.js";
 import { eq, and, inArray, ilike, asc, or, sql } from "drizzle-orm";
 import type { Database } from "../../db/client.js";
 import * as schema from "../../db/schema.js";
 import { generateId } from "../../security/crypto.js";
 import { NotFoundError, ForbiddenError } from "../../../shared/errors.js";
-import { inferFormatFromPath, titleFromPath } from "../../../shared/subject.js";
+import { titleFromPath } from "../../../shared/subject.js";
 import type { RepresentationService } from "../representations/service.js";
 import type { LibraryMembershipService } from "../library-membership/service.js";
 import type { FileService } from "../files/service.js";
@@ -36,16 +37,6 @@ import {
   promoteMoviePersonSlugIfPending,
   promoteMovieSlugIfPending,
 } from "./identity.js";
-
-const VIDEO_EXTENSIONS = new Set([
-  "mp4",
-  "mkv",
-  "webm",
-  "video",
-  "mov",
-  "avi",
-  "m4v",
-]);
 
 export class MoviesService {
   private jobs: JobService | undefined;
@@ -238,6 +229,7 @@ export class MoviesService {
 
     if (query.q) {
       const searchResults = await this.search.query({
+        userId,
         q: query.q,
         types: ["movie"],
         limit: 200,
@@ -972,9 +964,13 @@ export class MoviesService {
     sortOrder?: number;
   }) {
     const file = await this.files.getFile(params.fileId);
-    const format = params.format ?? inferFormatFromPath(file.relativePath);
+    const format = videoRepresentationFormat(
+      file.relativePath,
+      "movies",
+      params.format,
+    );
 
-    if (!VIDEO_EXTENSIONS.has(format)) {
+    if (!format) {
       throw new Error("not_a_movie_format");
     }
 
@@ -1063,9 +1059,9 @@ export class MoviesService {
 
   async associateFile(fileId: string, userId?: string) {
     const file = await this.files.getFile(fileId);
-    const format = inferFormatFromPath(file.relativePath);
+    const format = videoRepresentationFormat(file.relativePath, "movies");
 
-    if (!VIDEO_EXTENSIONS.has(format)) {
+    if (!format) {
       return { skipped: true as const, reason: "not_a_movie_format" };
     }
 

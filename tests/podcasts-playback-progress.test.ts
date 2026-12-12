@@ -182,6 +182,16 @@ describe("podcast playback progress", () => {
       },
     });
     expect(put.statusCode).toBe(200);
+    const recent = await app.inject({
+      method: "GET",
+      url: "/api/v1/playback/recent?domain=podcasts",
+      headers: { cookie },
+    });
+    expect(recent.statusCode, recent.body).toBe(200);
+    expect(recent.json().data.items[0]).toMatchObject({
+      representationId,
+      locator: { positionSeconds: 42 },
+    });
 
     const get = await app.inject({
       method: "GET",

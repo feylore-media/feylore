@@ -2,7 +2,7 @@ import { useCallback, useEffect, useState } from "react";
 import type { PlaylistDetail, PlaylistPublic } from "@shared/music";
 import { api } from "../../app/api";
 
-export function usePlaylists() {
+export function usePlaylists(enabled=true) {
   const [playlists, setPlaylists] = useState<PlaylistPublic[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -20,8 +20,8 @@ export function usePlaylists() {
   }, []);
 
   useEffect(() => {
-    load();
-  }, [load]);
+    if(enabled)load();
+  }, [load,enabled]);
 
   return { playlists, loading, error, reload: load };
 }

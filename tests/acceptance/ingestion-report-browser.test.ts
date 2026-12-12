@@ -44,8 +44,8 @@ it.runIf(process.env.FEYLORE_REPORT_BROWSER === "true")(
     await test.app.listen({ host: "0.0.0.0", port: 3000 });
     const vite = await preview({
       configFile: false,
-      root: "/app",
-      build: { outDir: "/app/dist/web" },
+      root: process.cwd(),
+      build: { outDir: "dist/web" },
       preview: {
         host: "0.0.0.0",
         port: 5173,

@@ -210,6 +210,18 @@ describe("Music playlists", () => {
     });
     expect(reorder.statusCode).toBe(200);
 
+    const invalid = await app.inject({
+      method: "PUT",
+      url: `/api/v1/music/playlists/${playlistSlug}/reorder`,
+      headers: {
+        cookie,
+        origin: "http://localhost:5173",
+        "content-type": "application/json",
+      },
+      payload: { trackIds: [trackId, trackId] },
+    });
+    expect(invalid.statusCode).toBe(422);
+
     const detail = await app.inject({
       method: "GET",
       url: `/api/v1/music/playlists/${playlistSlug}`,
