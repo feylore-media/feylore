@@ -188,6 +188,7 @@ Identity shown in lists and social surfaces is conveyed as user summary objects 
 | GET | `/search/tags` | Supply `type` and `id` for an accessible item’s labels or use optional `q` for up to 60 visible labels and distinct item counts. Combine up to eight comma-separated tag terms in a tag-only search. |
 | GET | `/clubs/:id/resources` | Accessible campaign publications in section order. Optional `q` matches a title or section before pagination by `offset`. |
 | PUT | `/search/tags` | Replace your private tags on a library result. Send `type`, `id` and `tags`. An empty array clears the labels. |
+| PATCH | `/search/tags` | Change private labels. Send `name` and `action`. Add or remove with `add` or `remove` and 1–100 `items` containing `type` and `id`. Use `rename` with `replacement` to rename or merge, or `delete` to remove the label across accessible items. Returns `data.changed`. |
 | GET | `/home` | Personalized home feed (aggregated) |
 | GET/PUT/DELETE | `/home/layout` | Per-user Home widget layout (`settings_json.homeLayout`) |
 | GET | `/activity` | User activity (own) |
@@ -387,6 +388,7 @@ UI routes: `/audiobooks/podcasts`, `/audiobooks/podcasts/:slug`, `/audiobooks/po
 | GET     | `/music/genres`                          | `music.read`                 | Genres in user's library                                                                |
 | POST    | `/music/albums/import`                   | `music.write`                | Enqueue ingest for audio file IDs (`202`)                                               |
 | GET     | `/music/playlists`                       | `music.read`                 | User playlists                                                                          |
+| GET, PUT | `/music/queue` | `music.read` | Read or replace the signed-in account’s queue. Send `X-Feylore-Expected-User-Id`. PUT accepts `{queue:{ids,index}}` with up to 500 ordered representation UUIDs and a zero-based index. Send `{queue:null}` to clear. |
 | POST    | `/music/playlists`                       | `music.write`                | Create playlist                                                                         |
 | GET     | `/music/playlists/:slug`                 | `music.read`                 | Playlist detail with tracks                                                             |
 | PATCH   | `/music/playlists/:slug`                 | `music.write`                | Update playlist metadata                                                                |
@@ -498,6 +500,7 @@ UI routes: `/movies`, `/movies/browse`, `/movies/:slug`, `/movies/collections/:s
 | GET              | `/tv/shows/:slug/s/:seasonNumber`                  | `tv.read`              | Season detail with episodes and progress                                     |
 | GET              | `/tv/shows/:slug/s/:seasonNumber/e/:episodeNumber` | `tv.read`              | Episode detail (`sortOrder` query optional)                                  |
 | GET              | `/tv/episodes/:id/playback`                        | `tv.read`              | Playback manifest for episode representation                                 |
+| GET | `/tv/episodes/:id/next` | `tv.read` | Returns the next authorized episode manifest or null when no playable successor exists. |
 | GET/POST         | `/tv/live/playlists`                               | `tv.read` / `tv.write` | List or create Live TV playlists                                             |
 | POST             | `/tv/live/playlists/:id/sync`                      | `tv.write`             | Sync M3U playlist (`202`)                                                    |
 | PUT | `/tv/live/channels/:id/favorite` | `tv.read` | Set your personal channel favorite using a boolean `favorite` field. List and detail return the current value. |

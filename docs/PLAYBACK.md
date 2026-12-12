@@ -23,11 +23,13 @@ Generic storage association skips ambiguous configured destinations and leaves T
 
 ## Playback controls
 
-- In the expanded audiobook or podcast player, choose a sleep timer from 5 to 90 minutes. If the browser suspends timers, playback can continue until the page wakes.
-- In Music, shuffle upcoming tracks or repeat one track. Repeat all requires a music-only queue. On the Music home page, save up to 500 streaming tracks for this account on this browser. Only ordered representation IDs and the queue index are stored. **Play saved queue** checks all manifests again and leaves the current queue intact if any track is unavailable. Use **Delete saved queue** to clear the snapshot.
-- Subscribed podcast shows offer an optional download setting on this device. Opening the show checks the latest one, three or five available episodes. This can use mobile data. It defaults to off. Use Downloads to review progress or remove older episodes manually.
-- The video player offers retry after an error. Audio and caption choices depend on the native tracks the browser exposes. During streaming, selecting a linked subtitle loads UTF-8 WebVTT or basic SRT up to 2 MiB. External subtitle files are unavailable offline.
-- Use **Favorites only** on Live TV to narrow channel search to your favorites. The guide and channel lineup are shared. Favorites are personal.
+- In the expanded audiobook player, use **Edit chapters on this device** to add a boundary at the current time, rename or remove the active chapter or restore the original list for that file. Edits stay local to this account on this device and leave the source file unchanged. In the audiobook or podcast player, jump to the previous or next chapter, or set sleep for the end of the current chapter or for 5 to 90 minutes. When the browser suspends timers, playback can continue until the page wakes.
+- In Music, shuffle upcoming tracks or repeat one track. Repeat all requires a music-only queue. On Music home, save up to 500 streaming tracks on this device or to your account. A saved queue stores ordered representation IDs and the queue index. Saving again replaces that snapshot. Restoring checks all manifests again and leaves the current queue intact if a track is unavailable.
+- The regular player can preload the next song. With **Gapless playback** enabled, the player buffers and schedules consecutive eligible tracks on the same Web Audio clock. This can use extra memory and mobile data. It applies to single-file streamed songs up to five minutes and 8 MiB with a known size and at most two channels. Unsupported tracks use regular playback. A slow connection, encoder padding or a browser interruption can still cause a gap.
+- For subscribed podcasts, choose the latest one, three or five available episodes per show. Opening a show checks its downloads. Optional background checks run on startup, reconnect and every 30 minutes while the app is running. Browsers can suspend these checks. Downloads can use mobile data. Optional cleanup removes played episodes or older episodes outside the window. Cleanup applies only to automatic saves on this device and skips current playback and unsynced positions. The older-episode rule waits for the latest downloads. All options default to off.
+- The video player offers retry after an error. Audio and caption choices depend on the native tracks the browser exposes. Linked UTF-8 WebVTT and basic SRT files up to 2 MiB are available while streaming and with eligible new downloads. Older downloads need to be replaced to include captions.
+- When the last queued TV episode ends online, a ten-second countdown offers **Play now** and **Cancel autoplay** if the next episode is playable. Explicit queue order takes priority.
+- Use **Favorites only** on Live TV to narrow search to your channels. Visible guide pages refresh every minute and on reconnect. The player tries bounded recovery for HLS failures and up to three reconnects for a failed or ended live stream. Stable playback resets the retry count.
 - Campaign libraries support title and section filtering across pages. Clear the filter before reordering resources.
 
 ## Personal tags
@@ -37,6 +39,8 @@ In Search, choose **Add tags** on a library result and enter comma-separated lab
 On a detail page with a tag editor, changes use the same labels as Search. **Browse tags** lists up to 60 matching labels with counts. Combine up to eight tags, for example `#road trip, #family`. Results must match each term as a case-insensitive substring. Remove an active filter with its × button.
 
 Personal labels are private to your account. Existing catalog tags on books remain shared metadata. You can tag books, audiobooks, albums, tracks, movies, TV shows and episodes, subscribed or local podcast shows and their episodes. A track match also finds the album in Music.
+
+In Search, select up to 100 results, open **Manage personal tags** and add or remove a label. Rename and delete apply to every accessible item with that personal label. Renaming to an existing label merges the two. Confirm library-wide changes before applying them.
 
 ## Session modes
 
@@ -103,6 +107,8 @@ The expanded audio player lists embedded chapters and the start of each file. Ti
 The player checkpoints active playback every 15 seconds and on pause, tab hiding, page exit and item changes. It records completion before queue advancement. Live channels skip resume and progress writes. Browser media controls can seek in recorded media where supported.
 
 New media downloads include the authorized playback manifest and each content file. To play an existing local copy, open Downloads and choose **Play download**. The app checks the active account's download record, device registry and cached files. Older single-file downloads need to be downloaded again. Cached playback uses temporary object URLs, released when switching items or stopping. Only the active part is loaded as a blob. Switching parts releases its URL. A large single file can still require significant memory.
+
+After an interruption, reconnect and resume from Downloads. Repair fetches a fresh manifest and reuses complete media parts still cached on this device. Missing parts download again in full. Browser eviction can remove local progress and media. Keep the server copy until you have verified playback.
 
 ### Offline access and progress
 

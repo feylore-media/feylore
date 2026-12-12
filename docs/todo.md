@@ -374,6 +374,12 @@ See [playback and import notes](PLAYBACK.md) for supported formats, import steps
 - [x] Add, edit, browse and combine personal tag filters with account-scoped results.
 - [x] Add spoken sleep timers, music shuffle, repeat and explicit device queue saving.
 - [x] Support personal Live TV favorites and campaign title and section filters.
+- [x] Bulk edit private tags and rename, merge or delete across accessible items.
+- [x] Resume interrupted downloads, repair missing files and load authorized offline captions.
+- [x] Add per-show podcast retention controls and automatic checks while the app is running.
+- [x] Add chapter navigation, end-of-chapter sleep and account music queue snapshots.
+- [x] Schedule eligible songs on the Web Audio clock and offer cancellable TV autoplay.
+- [x] Refresh visible channel guides and bound automatic stream recovery.
 - [ ] Verify physical mobile background playback, lock screen controls, interruptions and browser storage eviction.
 - [ ] Verify alternate audio and subtitle compatibility across clients, offline companion handling and live stream recovery.
 - [ ] Exercise large libraries and automated watcher and transport paths against the complete format matrix.

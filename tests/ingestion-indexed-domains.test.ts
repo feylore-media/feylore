@@ -1,3 +1,5 @@
+import { ensureTestUser } from "./helpers/test-user.js";
+import { createDb } from "../src/server/db/client.js";
 import { execFile } from "node:child_process";
 import { promisify } from "node:util";
 import { MEDIA_FORMATS, eligibleFormat } from "../src/shared/media-formats.js";
@@ -215,6 +217,45 @@ it.each(cases)(
     });
     expect(await ctx.ctx.representations.findByFileId(fileId)).toHaveLength(1);
     expect(await fs.readFile(full)).toEqual(bytes);
+    if (domain === "audiobook" && ext === "fixture") {
+      const email = "listener-" + randomUUID() + "@test.local";
+      await ensureTestUser(createDb(ctx.pool), email);
+      const login = await ctx.app.inject({
+        method: "POST",
+        url: "/api/v1/auth/login",
+        headers: { origin: "http://localhost:5173" },
+        payload: { email, password: "password123" },
+      });
+      expect(login.statusCode).toBe(200);
+      const other = login.headers["set-cookie"]!.toString().split(";")[0]!;
+      const stream = (cookie: string) =>
+        ctx.app.inject({
+          method: "GET",
+          url: "/api/v1/files/" + fileId + "/content",
+          headers: { cookie, range: "bytes=0-7" },
+        });
+      const submit = (cookie: string) =>
+        ctx.app.inject({
+          method: "POST",
+          url: "/api/v1/" + route + "/import",
+          headers: { cookie },
+          payload,
+        });
+      const [allowed, denied, unprivileged, repeat] = await Promise.all([
+        stream(ctx.cookie),
+        stream(other),
+        submit(other),
+        submit(ctx.cookie),
+      ]);
+      expect(allowed.statusCode).toBe(206);
+      expect(allowed.rawPayload).toEqual(bytes.subarray(0, 8));
+      expect(denied.statusCode).toBe(403);
+      expect(unprivileged.statusCode).toBe(403);
+      expect(repeat.statusCode, repeat.body).toBe(202);
+      expect(await ctx.ctx.representations.findByFileId(fileId)).toHaveLength(
+        1,
+      );
+    }
   },
   50000,
 );
