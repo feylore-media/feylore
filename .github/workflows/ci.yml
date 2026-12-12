@@ -79,7 +79,7 @@ jobs:
 
       - name: Upload frontend unit artifacts
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: frontend-unit-results
           path: |
@@ -159,7 +159,7 @@ jobs:
 
       - name: Upload backend test artifacts
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: backend-test-results
           path: |
@@ -235,7 +235,7 @@ jobs:
 
       - name: Upload API and database artifacts
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: api-database-test-results
           path: |
