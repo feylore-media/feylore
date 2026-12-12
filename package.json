@@ -68,7 +68,7 @@
     "fastify": "^5.12.6",
     "fontkit": "3.0.0",
     "hls.js": "^1.7.1",
-    "i18next": "^26.3.4",
+    "i18next": "^27.2.11",
     "i18next-browser-languagedetector": "^8.0.4",
     "jszip": "^3.10.2",
     "linkedom": "0.18.15",
