@@ -12,14 +12,18 @@ export {
   loadHomeLayout,
   loadHomeLayoutWithDiagnostics,
   loadLocalHomeLayout,
-  saveHomeLayout,
+  saveHomeLayoutCache,
   clearLocalHomeLayout,
   cloneDefaultHomeLayout,
+  homeLayoutCacheKey,
+  homeLayoutMigratedKey,
 } from "./layout";
 export {
   resolveHomeLayout,
   persistHomeLayout,
   resetHomeLayoutRemote,
+  bindHomeLayoutAccount,
+  clearHomeLayoutSession,
 } from "./homeLayoutSync";
 export type {
   WidgetDefinition,

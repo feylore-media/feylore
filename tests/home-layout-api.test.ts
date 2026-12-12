@@ -74,6 +74,7 @@ describe("home layout persistence", () => {
     });
     expect(res.statusCode).toBe(200);
     expect(res.json().data.source).toBe("default");
+    expect(res.json().data.storage).toBe("absent");
     expect(res.json().data.layout.contractVersion).toBe(
       HOME_LAYOUT_CONTRACT_VERSION,
     );
@@ -98,6 +99,7 @@ describe("home layout persistence", () => {
     });
     expect(put.statusCode).toBe(200);
     expect(put.json().data.source).toBe("server");
+    expect(put.json().data.storage).toBe("valid");
     expect(
       put
         .json()
@@ -122,6 +124,7 @@ describe("home layout persistence", () => {
     });
     expect(get.statusCode).toBe(200);
     expect(get.json().data.source).toBe("server");
+    expect(get.json().data.storage).toBe("valid");
     expect(
       get
         .json()
@@ -129,6 +132,48 @@ describe("home layout persistence", () => {
           (item: { id: string }) => item.id === "activity",
         ),
     ).toMatchObject({ x: 0, y: 40, w: 12, h: 5 });
+  });
+
+  it("create-only migration refuses to overwrite an existing layout", async () => {
+    const existing = cloneDefaultHomeLayoutDto();
+    existing.items = existing.items.map((item) =>
+      item.id === "shelves" ? { ...item, y: 60 } : item,
+    );
+    await built.app.inject({
+      method: "PUT",
+      url: "/api/v1/home/layout",
+      headers: {
+        ...headers,
+        cookie,
+        "content-type": "application/json",
+      },
+      payload: { layout: existing },
+    });
+
+    const challenger = cloneDefaultHomeLayoutDto();
+    challenger.items = challenger.items.map((item) =>
+      item.id === "shelves" ? { ...item, y: 1 } : item,
+    );
+    const createOnly = await built.app.inject({
+      method: "PUT",
+      url: "/api/v1/home/layout",
+      headers: {
+        ...headers,
+        cookie,
+        "content-type": "application/json",
+      },
+      payload: { layout: challenger, mode: "create-only" },
+    });
+    expect(createOnly.statusCode).toBe(200);
+    expect(createOnly.json().data.created).toBe(false);
+    expect(createOnly.json().data.storage).toBe("valid");
+    expect(
+      createOnly
+        .json()
+        .data.layout.items.find(
+          (item: { id: string }) => item.id === "shelves",
+        ),
+    ).toMatchObject({ y: 60 });
   });
 
   it("rejects unknown widget definitions", async () => {
@@ -164,6 +209,7 @@ describe("home layout persistence", () => {
     });
     expect(reset.statusCode).toBe(200);
     expect(reset.json().data.source).toBe("default");
+    expect(reset.json().data.storage).toBe("absent");
 
     const get = await built.app.inject({
       method: "GET",
@@ -172,5 +218,6 @@ describe("home layout persistence", () => {
     });
     expect(get.statusCode).toBe(200);
     expect(get.json().data.source).toBe("default");
+    expect(get.json().data.storage).toBe("absent");
   });
 });

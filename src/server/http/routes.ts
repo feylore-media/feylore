@@ -3911,16 +3911,44 @@ export async function registerRoutes(app: FastifyInstance, ctx: AppContext) {
     const body = z
       .object({
         layout: feyloreSurfaceLayoutSchema,
+        mode: z.enum(["replace", "create-only"]).optional(),
       })
       .parse(request.body);
+    if (body.mode === "create-only") {
+      const result = await ctx.home.createHomeLayoutIfAbsent(
+        user.id,
+        body.layout,
+      );
+      return {
+        data: {
+          layout: result.layout,
+          source: result.source,
+          storage: result.storage,
+          created: result.created,
+        },
+      };
+    }
     const layout = await ctx.home.saveHomeLayout(user.id, body.layout);
-    return { data: { layout, source: "server" as const } };
+    return {
+      data: {
+        layout,
+        source: "server" as const,
+        storage: "valid" as const,
+        created: true as const,
+      },
+    };
   });
 
   app.delete("/api/v1/home/layout", async (request) => {
     const user = requireAuth(request);
     const layout = await ctx.home.resetHomeLayout(user.id);
-    return { data: { layout, source: "default" as const } };
+    return {
+      data: {
+        layout,
+        source: "default" as const,
+        storage: "absent" as const,
+      },
+    };
   });
 
   app.get("/api/v1/activity", async (request) => {

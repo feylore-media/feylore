@@ -5,6 +5,15 @@ export const HOME_LAYOUT_PREFERENCES_KEY = "homeLayout";
 
 export const HOME_LAYOUT_CONTRACT_VERSION = 1;
 
+/**
+ * Server-side storage classification for the Home layout preference key.
+ * `absent` — key missing; `valid` — parses; `incompatible` — key present but invalid.
+ */
+export type HomeLayoutStorageState = "absent" | "valid" | "incompatible";
+
+/** Display/source signal returned by Home layout endpoints. */
+export type HomeLayoutSource = "server" | "default" | "incompatible";
+
 /** Registered Home widget definition ids accepted by the layout contract. */
 export const HOME_WIDGET_DEFINITION_IDS = [
   "feylore.continue-reading",

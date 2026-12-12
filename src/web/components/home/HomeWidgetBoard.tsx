@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from "react";
 import type { UpcomingEvent } from "@shared/upcoming";
 import type { HomeResponse } from "@shared/home";
 import { useTranslation } from "react-i18next";
+import { useAuth } from "../../app/auth-context";
 import {
   WidgetContainer,
   WidgetEditToolbar,
@@ -14,6 +15,8 @@ import {
   type FeyloreSurfaceLayout,
 } from "../../widgets/layout";
 import {
+  bindHomeLayoutAccount,
+  clearHomeLayoutSession,
   persistHomeLayout,
   resolveHomeLayout,
 } from "../../widgets/homeLayoutSync";
@@ -71,6 +74,8 @@ export function HomeWidgetBoard({
   upcoming: UpcomingEvent[];
 }) {
   const { t } = useTranslation("home");
+  const { user } = useAuth();
+  const userId = user?.id ?? null;
   const [editing, setEditing] = useState(false);
   const [dirty, setDirty] = useState(false);
   const [saving, setSaving] = useState(false);
@@ -87,18 +92,28 @@ export function HomeWidgetBoard({
   );
 
   useEffect(() => {
+    if (!userId) {
+      clearHomeLayoutSession();
+      setReady(false);
+      return;
+    }
     let active = true;
-    void resolveHomeLayout().then((resolved) => {
+    bindHomeLayoutAccount(userId);
+    setReady(false);
+    void resolveHomeLayout(userId).then((resolved) => {
       if (!active) return;
       setDraft(structuredClone(resolved.layout));
       setSaved(structuredClone(resolved.layout));
-      setLayoutDiagnostics(resolved.diagnostics);
+      setLayoutDiagnostics([
+        ...resolved.diagnostics,
+        ...(resolved.cacheFailure ? [resolved.cacheFailure] : []),
+      ]);
       setReady(true);
     });
     return () => {
       active = false;
     };
-  }, []);
+  }, [userId]);
 
   const visibleItems = useMemo(
     () =>
@@ -199,16 +214,16 @@ export function HomeWidgetBoard({
               setDirty(false);
             }}
             onSave={() => {
-              if (!ready || saving) return;
+              if (!ready || saving || !userId) return;
               setSaving(true);
-              void persistHomeLayout(draft)
-                .then((layout) => {
-                  setSaved(structuredClone(layout));
-                  setDraft(structuredClone(layout));
+              void persistHomeLayout(userId, draft)
+                .then((result) => {
+                  setSaved(structuredClone(result.layout));
+                  setDraft(structuredClone(result.layout));
                   setEditing(false);
                   setDirty(false);
-                  setLayoutDiagnostics((current) =>
-                    current.filter(
+                  setLayoutDiagnostics(
+                    result.diagnostics.filter(
                       (entry) => !entry.startsWith("Could not save"),
                     ),
                   );

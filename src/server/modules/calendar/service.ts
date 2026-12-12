@@ -26,6 +26,10 @@ import {
   type EventStatus,
   type UpcomingEvent,
 } from "../../../shared/upcoming.js";
+import {
+  readUserPreferenceJsonKey,
+  setUserPreferenceJsonKey,
+} from "../settings/user-preference-json.js";
 
 const dayStr = (date: Date) => date.toISOString().slice(0, 10);
 
@@ -53,7 +57,9 @@ function releaseInWindow(
     return bucket >= from.slice(0, 7) && bucket <= to.slice(0, 7);
   }
   if (release.precision === "year" && release.bucket) {
-    return release.bucket >= from.slice(0, 4) && release.bucket <= to.slice(0, 4);
+    return (
+      release.bucket >= from.slice(0, 4) && release.bucket <= to.slice(0, 4)
+    );
   }
   return false;
 }
@@ -100,7 +106,9 @@ function releaseEvent(input: ReleaseEventInput): UpcomingEvent {
   const precision: DatePrecision =
     release.precision === "day" ? "day" : release.precision;
   const status: EventStatus =
-    release.precision === "day" ? ("confirmed" as const) : ("tentative" as const);
+    release.precision === "day"
+      ? ("confirmed" as const)
+      : ("tentative" as const);
   const seed = [source, kind, workId, release.bucket ?? release.day ?? "u"]
     .join(":")
     .replace(/\s+/g, "-");
@@ -226,7 +234,8 @@ export class CalendarService {
 
     events.sort(
       (a, b) =>
-        eventSortKey(a).localeCompare(eventSortKey(b)) || a.id.localeCompare(b.id),
+        eventSortKey(a).localeCompare(eventSortKey(b)) ||
+        a.id.localeCompare(b.id),
     );
     if (limit && events.length > limit) return events.slice(0, limit);
     return events;
@@ -248,12 +257,11 @@ export class CalendarService {
   // --- Per-user calendar preferences -------------------------------------------
 
   async getPreferences(userId: string): Promise<CalendarPreferences> {
-    const row = await this.db.query.userPreferences.findFirst({
-      where: and(eq(schema.userPreferences.userId, userId)),
-    });
-    const stored = row?.settingsJson?.[CALENDAR_PREFERENCES_KEY] as
-      | Partial<CalendarPreferences>
-      | undefined;
+    const stored = (await readUserPreferenceJsonKey(
+      this.db,
+      userId,
+      CALENDAR_PREFERENCES_KEY,
+    )) as Partial<CalendarPreferences> | undefined;
     return {
       view: stored?.view === "month" ? "month" : "agenda",
       domains: this.sanitizeDomains(stored?.domains),
@@ -265,25 +273,11 @@ export class CalendarService {
     userId: string,
     prefs: CalendarPreferences,
   ): Promise<void> {
-    const row = await this.db.query.userPreferences.findFirst({
-      where: and(eq(schema.userPreferences.userId, userId)),
-    });
-    const settings = { ...(row?.settingsJson ?? {}) };
-    settings[CALENDAR_PREFERENCES_KEY] = {
+    await setUserPreferenceJsonKey(this.db, userId, CALENDAR_PREFERENCES_KEY, {
       view: prefs.view === "month" ? "month" : "agenda",
       domains: this.sanitizeDomains(prefs.domains),
       sources: this.sanitizeSources(prefs.sources),
-    };
-    if (row) {
-      await this.db
-        .update(schema.userPreferences)
-        .set({ settingsJson: settings })
-        .where(eq(schema.userPreferences.userId, userId));
-    } else {
-      await this.db
-        .insert(schema.userPreferences)
-        .values({ userId, settingsJson: settings });
-    }
+    });
   }
 
   private sanitizeDomains(values: unknown): CalendarDomain[] {
@@ -334,7 +328,10 @@ export class CalendarService {
 
     const [bookRows, audiobookRows] = await Promise.all([
       bookIds.length
-        ? this.db.select().from(schema.books).where(inArray(schema.books.id, bookIds))
+        ? this.db
+            .select()
+            .from(schema.books)
+            .where(inArray(schema.books.id, bookIds))
         : Promise.resolve([] as (typeof schema.books.$inferSelect)[]),
       audiobookIds.length
         ? this.db
@@ -485,7 +482,9 @@ export class CalendarService {
             ? override
             : undefined
           : chosenPayload.get(id)?.[
-              typeById.get(id) === "audiobook" ? "releaseDate" : "publicationDate"
+              typeById.get(id) === "audiobook"
+                ? "releaseDate"
+                : "publicationDate"
             ];
       const parsed = parseReleaseDate(raw);
       if (parsed.precision === "unknown") continue;
@@ -571,7 +570,9 @@ export class CalendarService {
           schema.audiobookSeriesMembers,
           eq(schema.audiobookSeriesMembers.seriesId, schema.audiobookSeries.id),
         )
-        .where(inArray(schema.audiobookSeriesMembers.audiobookId, audiobookIds));
+        .where(
+          inArray(schema.audiobookSeriesMembers.audiobookId, audiobookIds),
+        );
       for (const row of rows) {
         const list = out.get(row.targetId) ?? [];
         list.push({ name: row.name, position: row.position });
@@ -623,18 +624,22 @@ export class CalendarService {
     if (!memberships.length) return [];
     const ids = memberships.map((m) => m.targetId);
     const [albumRows, artistRows, expressions, addedAt] = await Promise.all([
-      this.db.select().from(schema.albums).where(inArray(schema.albums.id, ids)),
+      this.db
+        .select()
+        .from(schema.albums)
+        .where(inArray(schema.albums.id, ids)),
       this.albumArtistNames(ids),
       this.expressionMap(["album"], ids),
-      Promise.resolve(
-        new Map(memberships.map((m) => [m.targetId, m.addedAt])),
-      ),
+      Promise.resolve(new Map(memberships.map((m) => [m.targetId, m.addedAt]))),
     ]);
     const events: UpcomingEvent[] = [];
     const now = new Date();
     for (const album of albumRows) {
       const release = parseReleaseDate(album.releaseDate);
-      if (release.precision === "unknown" || !releaseInWindow(release, from, to)) {
+      if (
+        release.precision === "unknown" ||
+        !releaseInWindow(release, from, to)
+      ) {
         continue;
       }
       events.push(
@@ -703,18 +708,22 @@ export class CalendarService {
     if (!memberships.length) return [];
     const ids = memberships.map((m) => m.targetId);
     const [rows, people, expressions, addedAt] = await Promise.all([
-      this.db.select().from(schema.movies).where(inArray(schema.movies.id, ids)),
+      this.db
+        .select()
+        .from(schema.movies)
+        .where(inArray(schema.movies.id, ids)),
       this.moviePeople(ids),
       this.expressionMap(["movie"], ids),
-      Promise.resolve(
-        new Map(memberships.map((m) => [m.targetId, m.addedAt])),
-      ),
+      Promise.resolve(new Map(memberships.map((m) => [m.targetId, m.addedAt]))),
     ]);
     const events: UpcomingEvent[] = [];
     const now = new Date();
     for (const movie of rows) {
       const release = parseReleaseDate(movie.releaseDate);
-      if (release.precision === "unknown" || !releaseInWindow(release, from, to)) {
+      if (
+        release.precision === "unknown" ||
+        !releaseInWindow(release, from, to)
+      ) {
         continue;
       }
       events.push(
@@ -785,7 +794,10 @@ export class CalendarService {
     const ids = memberships.map((m) => m.targetId);
     const addedAt = new Map(memberships.map((m) => [m.targetId, m.addedAt]));
     const [shows, expressions] = await Promise.all([
-      this.db.select().from(schema.tvShows).where(inArray(schema.tvShows.id, ids)),
+      this.db
+        .select()
+        .from(schema.tvShows)
+        .where(inArray(schema.tvShows.id, ids)),
       this.expressionMap(["tv"], ids),
     ]);
     const showByMap = new Map(shows.map((s) => [s.id, s]));
@@ -794,7 +806,10 @@ export class CalendarService {
 
     for (const show of shows) {
       const release = parseReleaseDate(show.premiereDate);
-      if (release.precision === "unknown" || !releaseInWindow(release, from, to)) {
+      if (
+        release.precision === "unknown" ||
+        !releaseInWindow(release, from, to)
+      ) {
         continue;
       }
       events.push(
@@ -840,14 +855,15 @@ export class CalendarService {
           .from(schema.tvSeasons)
           .where(inArray(schema.tvSeasons.id, seasonIds))
       : [];
-    const seasonNumber = new Map(
-      seasonRows.map((s) => [s.id, s.seasonNumber]),
-    );
+    const seasonNumber = new Map(seasonRows.map((s) => [s.id, s.seasonNumber]));
     for (const episode of episodes) {
       const show = showByMap.get(episode.showId);
       if (!show) continue;
       const release = parseReleaseDate(episode.airDate);
-      if (release.precision === "unknown" || !releaseInWindow(release, from, to)) {
+      if (
+        release.precision === "unknown" ||
+        !releaseInWindow(release, from, to)
+      ) {
         continue;
       }
       const season = seasonNumber.get(episode.seasonId) ?? "";
@@ -936,8 +952,7 @@ export class CalendarService {
           artworkFileId: show.coverFileId,
           workId: show.id,
           expressionId: null,
-          discoveredAt:
-            subscribedAt.get(show.id)?.toISOString() ?? dayStr(now),
+          discoveredAt: subscribedAt.get(show.id)?.toISOString() ?? dayStr(now),
           updatedAt: episode.updatedAt.toISOString(),
           people: show.author ? [{ name: show.author }] : [],
           reasons: ["library"],

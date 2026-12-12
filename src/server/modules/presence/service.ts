@@ -15,6 +15,10 @@ import {
 import { generateId } from "../../security/crypto.js";
 import { ForbiddenError, NotFoundError } from "../../../shared/errors.js";
 import type { ProfileService } from "../users/profile-service.js";
+import {
+  readUserPreferenceJsonKey,
+  setUserPreferenceJsonKey,
+} from "../settings/user-preference-json.js";
 
 const POLICY_KEY = "presence.policy";
 
@@ -53,7 +57,8 @@ export class PresenceService {
     return {
       enabled: typeof v.enabled === "boolean" ? v.enabled : true,
       readingRecencyHours:
-        typeof v.readingRecencyHours === "number" && Number.isFinite(v.readingRecencyHours)
+        typeof v.readingRecencyHours === "number" &&
+        Number.isFinite(v.readingRecencyHours)
           ? v.readingRecencyHours
           : DEFAULT_PRESENCE_POLICY.readingRecencyHours,
       playbackDisconnectMinutes:
@@ -73,7 +78,8 @@ export class PresenceService {
     const current = await this.getPolicy();
     const next: PresencePolicy = {
       enabled: patch.enabled ?? current.enabled,
-      readingRecencyHours: patch.readingRecencyHours ?? current.readingRecencyHours,
+      readingRecencyHours:
+        patch.readingRecencyHours ?? current.readingRecencyHours,
       playbackDisconnectMinutes:
         patch.playbackDisconnectMinutes ?? current.playbackDisconnectMinutes,
       pausedPlaybackGraceMinutes:
@@ -85,7 +91,10 @@ export class PresenceService {
     if (existing) {
       await this.db
         .update(schema.systemSettings)
-        .set({ value: next as unknown as Record<string, unknown>, updatedAt: new Date() })
+        .set({
+          value: next as unknown as Record<string, unknown>,
+          updatedAt: new Date(),
+        })
         .where(eq(schema.systemSettings.key, POLICY_KEY));
     } else {
       await this.db.insert(schema.systemSettings).values({
@@ -98,28 +107,27 @@ export class PresenceService {
 
   // ---- Preferences (user) ----
 
-  private prefsFromRow(row: { settingsJson?: unknown } | undefined): PresencePreferences {
-    const raw =
-      typeof row?.settingsJson === "object" && row?.settingsJson !== null
-        ? (row.settingsJson as Record<string, unknown>).presence
-        : undefined;
+  private prefsFromValue(raw: unknown): PresencePreferences {
     if (typeof raw !== "object" || raw === null) {
       return { ...DEFAULT_PRESENCE_PREFERENCES };
     }
     const p = raw as Partial<PresencePreferences>;
     return {
       enabled: typeof p.enabled === "boolean" ? p.enabled : true,
-      visibility: p.visibility === "friends" || p.visibility === "public" ? p.visibility : "private",
-      readerEnabled: typeof p.readerEnabled === "boolean" ? p.readerEnabled : true,
-      playerEnabled: typeof p.playerEnabled === "boolean" ? p.playerEnabled : true,
+      visibility:
+        p.visibility === "friends" || p.visibility === "public"
+          ? p.visibility
+          : "private",
+      readerEnabled:
+        typeof p.readerEnabled === "boolean" ? p.readerEnabled : true,
+      playerEnabled:
+        typeof p.playerEnabled === "boolean" ? p.playerEnabled : true,
     };
   }
 
   async getPreferences(userId: string): Promise<PresencePreferences> {
-    const row = await this.db.query.userPreferences.findFirst({
-      where: eq(schema.userPreferences.userId, userId),
-    });
-    return this.prefsFromRow(row ?? undefined);
+    const raw = await readUserPreferenceJsonKey(this.db, userId, "presence");
+    return this.prefsFromValue(raw);
   }
 
   async updatePreferences(
@@ -133,42 +141,36 @@ export class PresenceService {
       readerEnabled: patch.readerEnabled ?? current.readerEnabled,
       playerEnabled: patch.playerEnabled ?? current.playerEnabled,
     };
-    const existing = await this.db.query.userPreferences.findFirst({
-      where: eq(schema.userPreferences.userId, userId),
-    });
-    if (!existing) {
-      await this.db.insert(schema.userPreferences).values({
-        userId,
-        settingsJson: { presence: next },
-      });
-    } else {
-      const settings =
-        typeof existing.settingsJson === "object" && existing.settingsJson !== null
-          ? { ...(existing.settingsJson as Record<string, unknown>) }
-          : {};
-      settings.presence = next;
-      await this.db
-        .update(schema.userPreferences)
-        .set({ settingsJson: settings })
-        .where(eq(schema.userPreferences.userId, userId));
-    }
+    await setUserPreferenceJsonKey(this.db, userId, "presence", next);
     return next;
   }
 
   // ---- Session lifecycle ----
 
-  private async assertWorkExists(workType: string, workId: string): Promise<void> {
+  private async assertWorkExists(
+    workType: string,
+    workId: string,
+  ): Promise<void> {
     const resolved = await this.resolveWorkDisplay(workType, workId);
     if (!resolved) throw new NotFoundError("Work not found");
   }
 
-  async startPresence(userId: string, input: PresenceStartInput): Promise<PresenceRow> {
+  async startPresence(
+    userId: string,
+    input: PresenceStartInput,
+  ): Promise<PresenceRow> {
     // Canonical Work reference is mandatory for Feylore-owned sources.
-    if (input.source === "feylore-reader" || input.source === "feylore-player") {
+    if (
+      input.source === "feylore-reader" ||
+      input.source === "feylore-player"
+    ) {
       await this.assertWorkExists(input.workType, input.workId);
     } else if (input.workType && input.workId) {
       // Integration sources: unresolved works are not published as presence.
-      const resolved = await this.resolveWorkDisplay(input.workType, input.workId);
+      const resolved = await this.resolveWorkDisplay(
+        input.workType,
+        input.workId,
+      );
       if (!resolved) throw new NotFoundError("Work not found");
     }
 
@@ -280,11 +282,15 @@ export class PresenceService {
     }))!;
   }
 
-  private async ownSession(userId: string, sessionId: string): Promise<PresenceRow> {
+  private async ownSession(
+    userId: string,
+    sessionId: string,
+  ): Promise<PresenceRow> {
     const row = await this.db.query.presenceSessions.findFirst({
       where: eq(schema.presenceSessions.id, sessionId),
     });
-    if (!row || row.userId !== userId) throw new NotFoundError("Presence session not found");
+    if (!row || row.userId !== userId)
+      throw new NotFoundError("Presence session not found");
     return row;
   }
 
@@ -322,7 +328,11 @@ export class PresenceService {
     const prefs = await this.getPreferences(ownerId);
     if (!prefs.enabled) return null;
 
-    const canSee = await this.canViewerSeePresence(ownerId, viewerId, prefs.visibility);
+    const canSee = await this.canViewerSeePresence(
+      ownerId,
+      viewerId,
+      prefs.visibility,
+    );
     if (!canSee) return null;
 
     const sessions = await this.listUserSessions(ownerId, 50);
@@ -359,7 +369,11 @@ export class PresenceService {
     if (!policy.enabled) return [];
     const prefs = await this.getPreferences(ownerId);
     if (!prefs.enabled) return [];
-    const canSee = await this.canViewerSeePresence(ownerId, viewerId, prefs.visibility);
+    const canSee = await this.canViewerSeePresence(
+      ownerId,
+      viewerId,
+      prefs.visibility,
+    );
     if (!canSee) return [];
 
     const sessions = await this.listUserSessions(ownerId, 50);
@@ -387,7 +401,10 @@ export class PresenceService {
     return out;
   }
 
-  private filterBySource(sessions: PresenceRow[], prefs: PresencePreferences): PresenceRow[] {
+  private filterBySource(
+    sessions: PresenceRow[],
+    prefs: PresencePreferences,
+  ): PresenceRow[] {
     return sessions.filter((s) => {
       if (s.source === "feylore-reader" && !prefs.readerEnabled) return false;
       if (s.source === "feylore-player" && !prefs.playerEnabled) return false;
@@ -417,24 +434,31 @@ export class PresenceService {
       if (s.kind !== "listening" && s.kind !== "watching") return false;
       if (s.endedAt) return false;
       const engaged = toDate(s.lastEngagedAt).getTime();
-      const heartbeat = s.lastHeartbeatAt ? toDate(s.lastHeartbeatAt).getTime() : 0;
+      const heartbeat = s.lastHeartbeatAt
+        ? toDate(s.lastHeartbeatAt).getTime()
+        : 0;
       const disconnectMs = policy.playbackDisconnectMinutes * 60_000;
       const graceMs = policy.pausedPlaybackGraceMinutes * 60_000;
       if (now.getTime() - heartbeat <= disconnectMs) return true;
       // Paused grace: no heartbeat, but an explicit paused touch within grace.
-      if (isPausedMetadata(s.metadata) && now.getTime() - engaged <= graceMs) return true;
+      if (isPausedMetadata(s.metadata) && now.getTime() - engaged <= graceMs)
+        return true;
       return false;
     });
     candidates.sort(
-      (a, b) => toDate(b.lastEngagedAt).getTime() - toDate(a.lastEngagedAt).getTime(),
+      (a, b) =>
+        toDate(b.lastEngagedAt).getTime() - toDate(a.lastEngagedAt).getTime(),
     );
     return candidates[0] ?? null;
   }
 
   newestLiveReading(sessions: PresenceRow[]): PresenceRow | null {
-    const candidates = sessions.filter((s) => s.kind === "reading" && !s.endedAt);
+    const candidates = sessions.filter(
+      (s) => s.kind === "reading" && !s.endedAt,
+    );
     candidates.sort(
-      (a, b) => toDate(b.lastEngagedAt).getTime() - toDate(a.lastEngagedAt).getTime(),
+      (a, b) =>
+        toDate(b.lastEngagedAt).getTime() - toDate(a.lastEngagedAt).getTime(),
     );
     return candidates[0] ?? null;
   }
@@ -446,10 +470,12 @@ export class PresenceService {
   ): PresenceRow | null {
     const cutoff = now.getTime() - policy.readingRecencyHours * 3_600_000;
     const candidates = sessions.filter(
-      (s) => s.kind === "reading" && toDate(s.lastEngagedAt).getTime() >= cutoff,
+      (s) =>
+        s.kind === "reading" && toDate(s.lastEngagedAt).getTime() >= cutoff,
     );
     candidates.sort(
-      (a, b) => toDate(b.lastEngagedAt).getTime() - toDate(a.lastEngagedAt).getTime(),
+      (a, b) =>
+        toDate(b.lastEngagedAt).getTime() - toDate(a.lastEngagedAt).getTime(),
     );
     return candidates[0] ?? null;
   }
@@ -460,7 +486,10 @@ export class PresenceService {
     session: PresenceRow,
     liveness: "live" | "recent",
   ): Promise<PresenceView | null> {
-    const display = await this.resolveWorkDisplay(session.workType, session.workId);
+    const display = await this.resolveWorkDisplay(
+      session.workType,
+      session.workId,
+    );
     if (!display) return null; // deleted/restricted works drop out of presence
     const metadata = await this.enrichMetadata(session);
     return {
@@ -478,7 +507,9 @@ export class PresenceService {
     };
   }
 
-  private async enrichMetadata(session: PresenceRow): Promise<PresenceMetadata> {
+  private async enrichMetadata(
+    session: PresenceRow,
+  ): Promise<PresenceMetadata> {
     const base =
       typeof session.metadata === "object" && session.metadata !== null
         ? { ...(session.metadata as Record<string, unknown>) }
@@ -486,13 +517,19 @@ export class PresenceService {
     try {
       if (session.kind === "reading" && session.representationId) {
         const progress = await this.db.query.readingProgress.findFirst({
-          where: eq(schema.readingProgress.representationId, session.representationId),
+          where: eq(
+            schema.readingProgress.representationId,
+            session.representationId,
+          ),
         });
         if (progress && base.progressPercent === undefined) {
           const pct = readingProgressPercent(progress.locatorJson);
           if (pct !== null) base.progressPercent = pct;
         }
-      } else if ((session.kind === "listening" || session.kind === "watching") && base.progressPercent === undefined) {
+      } else if (
+        (session.kind === "listening" || session.kind === "watching") &&
+        base.progressPercent === undefined
+      ) {
         const progress = await this.db.query.userProgress.findFirst({
           where: eq(schema.userProgress.userId, session.userId),
         });
@@ -507,8 +544,7 @@ export class PresenceService {
           ),
         });
         const locator = row?.locatorJson as
-          | { positionSeconds?: number; durationSeconds?: number }
-          | undefined;
+          { positionSeconds?: number; durationSeconds?: number } | undefined;
         if (
           locator &&
           typeof locator.positionSeconds === "number" &&
@@ -533,14 +569,23 @@ export class PresenceService {
   async resolveWorkDisplay(
     workType: string,
     workId: string,
-  ): Promise<{ title: string; subtitle?: string; href?: string; coverUrl?: string } | null> {
+  ): Promise<{
+    title: string;
+    subtitle?: string;
+    href?: string;
+    coverUrl?: string;
+  } | null> {
     const coverUrl = (fileId: string | null | undefined) =>
       fileId ? `/api/v1/files/${fileId}/content` : undefined;
     try {
       if (workType === "book") {
         const book =
-          (await this.db.query.books.findFirst({ where: eq(schema.books.id, workId) })) ??
-          (await this.db.query.books.findFirst({ where: eq(schema.books.slug, workId) }));
+          (await this.db.query.books.findFirst({
+            where: eq(schema.books.id, workId),
+          })) ??
+          (await this.db.query.books.findFirst({
+            where: eq(schema.books.slug, workId),
+          }));
         if (!book) return null;
         const authors = await this.db
           .select({ name: schema.bookAuthors.name })
@@ -555,8 +600,12 @@ export class PresenceService {
       }
       if (workType === "audiobook") {
         const ab =
-          (await this.db.query.audiobooks.findFirst({ where: eq(schema.audiobooks.id, workId) })) ??
-          (await this.db.query.audiobooks.findFirst({ where: eq(schema.audiobooks.slug, workId) }));
+          (await this.db.query.audiobooks.findFirst({
+            where: eq(schema.audiobooks.id, workId),
+          })) ??
+          (await this.db.query.audiobooks.findFirst({
+            where: eq(schema.audiobooks.slug, workId),
+          }));
         if (!ab) return null;
         const narrators = await this.db
           .select({ name: schema.audiobookNarrators.name })
@@ -571,8 +620,12 @@ export class PresenceService {
       }
       if (workType === "movie") {
         const movie =
-          (await this.db.query.movies.findFirst({ where: eq(schema.movies.id, workId) })) ??
-          (await this.db.query.movies.findFirst({ where: eq(schema.movies.slug, workId) }));
+          (await this.db.query.movies.findFirst({
+            where: eq(schema.movies.id, workId),
+          })) ??
+          (await this.db.query.movies.findFirst({
+            where: eq(schema.movies.slug, workId),
+          }));
         if (!movie) return null;
         return {
           title: movie.title,
@@ -583,8 +636,12 @@ export class PresenceService {
       }
       if (workType === "album") {
         const album =
-          (await this.db.query.albums.findFirst({ where: eq(schema.albums.id, workId) })) ??
-          (await this.db.query.albums.findFirst({ where: eq(schema.albums.slug, workId) }));
+          (await this.db.query.albums.findFirst({
+            where: eq(schema.albums.id, workId),
+          })) ??
+          (await this.db.query.albums.findFirst({
+            where: eq(schema.albums.slug, workId),
+          }));
         if (!album) return null;
         return {
           title: album.title,
@@ -609,8 +666,12 @@ export class PresenceService {
       }
       if (workType === "show") {
         const show =
-          (await this.db.query.tvShows.findFirst({ where: eq(schema.tvShows.id, workId) })) ??
-          (await this.db.query.tvShows.findFirst({ where: eq(schema.tvShows.slug, workId) }));
+          (await this.db.query.tvShows.findFirst({
+            where: eq(schema.tvShows.id, workId),
+          })) ??
+          (await this.db.query.tvShows.findFirst({
+            where: eq(schema.tvShows.slug, workId),
+          }));
         if (!show) return null;
         return {
           title: show.title,

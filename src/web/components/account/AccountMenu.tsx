@@ -22,6 +22,7 @@ import {
   CompactMenuPanel,
 } from "../ui";
 import { AccountNotificationPreview } from "./AccountNotificationPreview";
+import { clearHomeLayoutSession } from "../../widgets/homeLayoutSync";
 import styles from "./AccountMenu.module.css";
 
 export function AccountMenu() {
@@ -100,6 +101,7 @@ export function AccountMenu() {
     } catch {
       // Cache clear is best-effort
     }
+    clearHomeLayoutSession();
     setUser(null);
     navigate("/login");
   }
