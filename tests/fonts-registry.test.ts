@@ -67,15 +67,17 @@ describe("Fonts registry", () => {
       headers: { origin: "http://localhost:3000" },
       payload: { email: "fontreg@test.local", password: "password123" },
     });
-    adminCookie =
-      (login.headers["set-cookie"] as string)?.split(";")[0] ?? "";
+    adminCookie = (login.headers["set-cookie"] as string)?.split(";")[0] ?? "";
   });
 
   afterAll(async () => {
+    // buildApp registers onClose → pool.end(); do not end the pool twice.
     if (app) await app.close();
-    if (pool) await pool.end();
+    else if (pool) await pool.end();
     if (storageRoot)
-      await fs.rm(storageRoot, { recursive: true, force: true }).catch(() => {});
+      await fs
+        .rm(storageRoot, { recursive: true, force: true })
+        .catch(() => {});
   });
 
   it("built-in fonts are registered after startup", async () => {
@@ -103,7 +105,9 @@ describe("Fonts registry", () => {
       headers: { cookie: adminCookie },
     });
     const families = res.json().data;
-    const builtin = families.find((f: { source: string }) => f.source === "built_in");
+    const builtin = families.find(
+      (f: { source: string }) => f.source === "built_in",
+    );
     if (!builtin) return;
 
     const delRes = await app.inject({
@@ -122,7 +126,9 @@ describe("Fonts registry", () => {
       headers: { cookie: adminCookie },
     });
     const families = res.json().data;
-    const builtin = families.find((f: { source: string }) => f.source === "built_in");
+    const builtin = families.find(
+      (f: { source: string }) => f.source === "built_in",
+    );
     if (!builtin) return;
 
     const patchRes = await app.inject({
@@ -187,7 +193,10 @@ describe("Fonts registry", () => {
       const result = res.json().data;
       expect(result.batchId).toBeTruthy();
       expect(result.results).toHaveLength(1);
-      expect(result.results[0].code).toBe("added");
+      expect(
+        result.results[0].code,
+        result.results[0].rejectionReason ?? undefined,
+      ).toBe("added");
       expect(result.results[0].familyId).toBeTruthy();
       expect(result.results[0].faceId).toBeTruthy();
 

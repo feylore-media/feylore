@@ -8,17 +8,13 @@
  * any source file under src/web or in theme-init.js, ensuring regressions are
  * caught at CI time.
  */
-import { readFileSync } from "node:fs";
+import { globSync, readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { describe, expect, it } from "vitest";
-import { globSync } from "glob";
 
 const ROOT = resolve(import.meta.dirname, "..");
 
-const GOOGLE_FONTS_PATTERNS = [
-  "fonts.googleapis.com",
-  "fonts.gstatic.com",
-];
+const GOOGLE_FONTS_PATTERNS = ["fonts.googleapis.com", "fonts.gstatic.com"];
 
 /** Files and directories to scan. */
 const SCAN_GLOBS = [
@@ -35,7 +31,7 @@ function scanForGoogleFonts(): { file: string; line: number; text: string }[] {
   const findings: { file: string; line: number; text: string }[] = [];
 
   const files = SCAN_GLOBS.flatMap((pattern) =>
-    globSync(pattern, { cwd: ROOT, absolute: true }),
+    globSync(pattern, { cwd: ROOT }).map((file) => resolve(ROOT, file)),
   );
 
   for (const file of files) {

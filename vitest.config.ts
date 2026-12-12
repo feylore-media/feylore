@@ -24,7 +24,10 @@ export default defineConfig({
   plugins: [react()],
   test: {
     globalSetup: ["./tests/helpers/require-test-database.ts"],
-    setupFiles: ["./tests/helpers/isolate-test-database.ts"],
+    setupFiles: [
+      "./tests/helpers/handle-pg-pool-errors.ts",
+      "./tests/helpers/isolate-test-database.ts",
+    ],
     environment: "node",
     include: ["tests/**/*.test.ts"],
     testTimeout: 30000,

@@ -1,7 +1,8 @@
 /*
- * Default Feylore theme — neutral-to-plum surfaces, violet/plum/mauve accents.
+ * Default Feylore theme — warm rose-plum surfaces with systematic status roles.
  * Dark is primary (:root). Light is [data-theme="light"].
- * Future themes remap these semantic tokens without changing components.
+ * Radix Colors inform scale structure via palettes/radix-scales.css; semantic
+ * roles below are the public contract. Components consume these roles only.
  */
 
 :root {
@@ -27,7 +28,21 @@
   --color-icon-identity: var(--color-accent-rose);
   --color-icon-identity-secondary: #b8a070;
 
+  --color-info: var(--blue-11);
+  --color-info-subtle: rgb(151 177 255 / 14%);
+  --color-success: var(--green-11);
+  --color-success-subtle: rgb(61 214 140 / 14%);
+  --color-warning: var(--amber-11);
+  --color-warning-subtle: rgb(241 161 13 / 14%);
   --color-danger: #c46a7a;
+  --color-danger-subtle: rgb(196 106 122 / 16%);
+
+  /* Consumption status — logically separate from operational success */
+  --color-status-planned: var(--mauve-11);
+  --color-status-active: var(--blue-11);
+  --color-status-paused: var(--amber-11);
+  --color-status-completed: var(--gold-11);
+  --color-status-abandoned: #c49aa3;
 
   --color-overlay: rgb(0 0 0 / 55%);
   --cover-shadow: none;
@@ -60,7 +75,20 @@
   --color-icon-identity: #a67a8e;
   --color-icon-identity-secondary: #9a8558;
 
+  --color-info: var(--blue-11);
+  --color-info-subtle: rgb(58 91 199 / 10%);
+  --color-success: var(--green-11);
+  --color-success-subtle: rgb(33 131 88 / 10%);
+  --color-warning: var(--amber-11);
+  --color-warning-subtle: rgb(173 87 0 / 10%);
   --color-danger: #9b2c2c;
+  --color-danger-subtle: rgb(155 44 44 / 10%);
+
+  --color-status-planned: var(--mauve-11);
+  --color-status-active: var(--blue-11);
+  --color-status-paused: var(--amber-11);
+  --color-status-completed: var(--gold-11);
+  --color-status-abandoned: #8a6a72;
 
   --color-overlay: rgb(26 24 32 / 40%);
   --cover-shadow: 0 2px 12px rgb(26 24 32 / 10%);

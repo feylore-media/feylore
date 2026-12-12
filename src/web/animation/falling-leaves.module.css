@@ -14,8 +14,11 @@
   aspect-ratio: 2 / 3;
   opacity: var(--leaf-opacity);
   background-color: var(--color-accent-muted);
-  -webkit-mask-image: url("/brand/login/leaf.svg");
-  mask-image: url("/brand/login/leaf.svg");
+  -webkit-mask-image: var(
+    --decorative-particle-asset,
+    url("/brand/login/leaf.svg")
+  );
+  mask-image: var(--decorative-particle-asset, url("/brand/login/leaf.svg"));
   -webkit-mask-position: center;
   mask-position: center;
   -webkit-mask-repeat: no-repeat;

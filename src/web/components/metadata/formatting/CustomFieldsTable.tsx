@@ -1,6 +1,7 @@
 import { useTranslation } from "react-i18next";
 import type { CustomFieldDefinitionDto } from "@shared/custom-metadata-fields";
 import { Button } from "../../primitives";
+import { DataTable, type DataTableColumn } from "../../ui/DataTable";
 import fmtStyles from "./formatting.module.css";
 
 export function CustomFieldsTable({
@@ -32,61 +33,76 @@ export function CustomFieldsTable({
     onReorder(next.map((f) => f.id));
   }
 
+  const columns: DataTableColumn<CustomFieldDefinitionDto>[] = [
+    {
+      id: "field",
+      name: t("customFieldsColField"),
+      isRowHeader: true,
+      render: (field) => field.displayName,
+    },
+    {
+      id: "key",
+      name: t("customFieldsColKey"),
+      render: (field) => <code>{field.key}</code>,
+    },
+    {
+      id: "type",
+      name: t("customFieldsColType"),
+      render: (field) => field.type,
+    },
+    {
+      id: "order",
+      name: t("customFieldsColOrder"),
+      render: (field) => field.sortOrder + 1,
+    },
+  ];
+
+  if (canWrite) {
+    columns.push({
+      id: "actions",
+      name: t("customFieldsColActions"),
+      allowsSorting: false,
+      render: (field) => {
+        const index = fields.findIndex((entry) => entry.id === field.id);
+        return (
+          <div className={fmtStyles.customFieldsActions}>
+            <button
+              type="button"
+              className={fmtStyles.actionButton}
+              disabled={index <= 0}
+              onClick={() => move(index, -1)}
+              aria-label={t("customFieldsMoveUp")}
+            >
+              ↑
+            </button>
+            <button
+              type="button"
+              className={fmtStyles.actionButton}
+              disabled={index < 0 || index >= fields.length - 1}
+              onClick={() => move(index, 1)}
+              aria-label={t("customFieldsMoveDown")}
+            >
+              ↓
+            </button>
+            <Button type="button" onClick={() => onEdit(field)}>
+              {t("formattingEdit")}
+            </Button>
+            <Button type="button" onClick={() => onDelete(field)}>
+              {t("formattingDelete")}
+            </Button>
+          </div>
+        );
+      },
+    });
+  }
+
   return (
-    <div className={fmtStyles.customFieldsTableWrap}>
-      <table className={fmtStyles.customFieldsTable}>
-        <thead>
-          <tr>
-            <th scope="col">{t("customFieldsColField")}</th>
-            <th scope="col">{t("customFieldsColKey")}</th>
-            <th scope="col">{t("customFieldsColType")}</th>
-            <th scope="col">{t("customFieldsColOrder")}</th>
-            {canWrite && <th scope="col">{t("customFieldsColActions")}</th>}
-          </tr>
-        </thead>
-        <tbody>
-          {fields.map((field, index) => (
-            <tr key={field.id}>
-              <td>{field.displayName}</td>
-              <td>
-                <code>{field.key}</code>
-              </td>
-              <td>{field.type}</td>
-              <td>{field.sortOrder + 1}</td>
-              {canWrite && (
-                <td>
-                  <div className={fmtStyles.customFieldsActions}>
-                    <button
-                      type="button"
-                      className={fmtStyles.actionButton}
-                      disabled={index === 0}
-                      onClick={() => move(index, -1)}
-                      aria-label={t("customFieldsMoveUp")}
-                    >
-                      ↑
-                    </button>
-                    <button
-                      type="button"
-                      className={fmtStyles.actionButton}
-                      disabled={index === fields.length - 1}
-                      onClick={() => move(index, 1)}
-                      aria-label={t("customFieldsMoveDown")}
-                    >
-                      ↓
-                    </button>
-                    <Button type="button" onClick={() => onEdit(field)}>
-                      {t("formattingEdit")}
-                    </Button>
-                    <Button type="button" onClick={() => onDelete(field)}>
-                      {t("formattingDelete")}
-                    </Button>
-                  </div>
-                </td>
-              )}
-            </tr>
-          ))}
-        </tbody>
-      </table>
-    </div>
+    <DataTable
+      aria-label={t("customFieldsColField")}
+      columns={columns}
+      rows={fields}
+      emptyLabel={t("customFieldsEmpty")}
+      className={fmtStyles.customFieldsTableWrap}
+    />
   );
 }

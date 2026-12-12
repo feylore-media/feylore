@@ -10,6 +10,7 @@ import type {
 } from "@shared/person-metadata-editor";
 import { api } from "../../app/api";
 import { Button } from "../primitives";
+import { PropertyEditor } from "../ui";
 import { MetadataEditCollapsibleSection } from "../books/metadata-edit/MetadataEditCollapsibleSection";
 import styles from "./people.module.css";
 import { PERSON_LINK_KINDS } from "@shared/people";
@@ -83,7 +84,9 @@ export function PeopleEditIdentitySections({
       });
       onChanged();
     } catch (err) {
-      setIdentifiersError(err instanceof Error ? err.message : t("identifierSaveError"));
+      setIdentifiersError(
+        err instanceof Error ? err.message : t("identifierSaveError"),
+      );
     }
   }
 
@@ -167,9 +170,12 @@ export function PeopleEditIdentitySections({
   async function deleteIdentifier(providerKey: string) {
     setIdentifiersError(null);
     try {
-      await api(`/people/${slug}/identifiers/${encodeURIComponent(providerKey)}`, {
-        method: "DELETE",
-      });
+      await api(
+        `/people/${slug}/identifiers/${encodeURIComponent(providerKey)}`,
+        {
+          method: "DELETE",
+        },
+      );
       onChanged();
     } catch (err) {
       setIdentifiersError(
@@ -181,25 +187,44 @@ export function PeopleEditIdentitySections({
   return (
     <>
       <MetadataEditCollapsibleSection title={t("linksTitle")}>
-        {linkCandidates.filter((candidate) => !links.some((link) =>
-          link.kind === candidate.kind && link.url === candidate.url)).map((candidate) => (
-          <div className={styles.identityRow} key={`${candidate.sourceKey}:${candidate.kind}:${candidate.url}`}>
-            <span className={styles.kindBadge}>{t(`linkKind_${candidate.kind}`)}</span>
-            <a href={candidate.url} target="_blank" rel="noopener noreferrer">
-              {candidate.label}
-            </a>
-            <span className={styles.sourceBadge}>{candidate.sourceKey}</span>
-            <Button type="button" onClick={() => void adoptLink(candidate)}
-              aria-label={`${t("adoptLink")} ${candidate.label}`}>←</Button>
-          </div>
-        ))}
+        {linkCandidates
+          .filter(
+            (candidate) =>
+              !links.some(
+                (link) =>
+                  link.kind === candidate.kind && link.url === candidate.url,
+              ),
+          )
+          .map((candidate) => (
+            <div
+              className={styles.identityRow}
+              key={`${candidate.sourceKey}:${candidate.kind}:${candidate.url}`}
+            >
+              <span className={styles.kindBadge}>
+                {t(`linkKind_${candidate.kind}`)}
+              </span>
+              <a href={candidate.url} target="_blank" rel="noopener noreferrer">
+                {candidate.label}
+              </a>
+              <span className={styles.sourceBadge}>{candidate.sourceKey}</span>
+              <Button
+                type="button"
+                onClick={() => void adoptLink(candidate)}
+                aria-label={`${t("adoptLink")} ${candidate.label}`}
+              >
+                ←
+              </Button>
+            </div>
+          ))}
         {links.length === 0 && !editingLink ? (
           <p className={styles.empty}>{t("linksEmpty")}</p>
         ) : (
           <ul className={styles.identityList}>
             {links.map((link) => (
               <li key={link.id} className={styles.identityRow}>
-                <span className={styles.kindBadge}>{t(`linkKind_${link.kind}`)}</span>
+                <span className={styles.kindBadge}>
+                  {t(`linkKind_${link.kind}`)}
+                </span>
                 <span className={styles.identityRowMain}>
                   <span className={styles.identityRowTitle}>
                     {link.label || link.url}
@@ -215,14 +240,19 @@ export function PeopleEditIdentitySections({
                     </a>
                   )}
                   {link.sourceLabel && (
-                    <span className={styles.sourceBadge}>{link.sourceLabel}</span>
+                    <span className={styles.sourceBadge}>
+                      {link.sourceLabel}
+                    </span>
                   )}
                 </span>
                 <span className={styles.identityActions}>
                   <Button type="button" onClick={() => startEditLink(link)}>
                     {t("editLink")}
                   </Button>
-                  <Button type="button" onClick={() => void deleteLink(link.id)}>
+                  <Button
+                    type="button"
+                    onClick={() => void deleteLink(link.id)}
+                  >
                     {t("deleteLink")}
                   </Button>
                 </span>
@@ -232,7 +262,10 @@ export function PeopleEditIdentitySections({
         )}
 
         {editingLink ? (
-          <form className={styles.identityForm} onSubmit={(e) => void saveLink(e)}>
+          <form
+            className={styles.identityForm}
+            onSubmit={(e) => void saveLink(e)}
+          >
             <div className={styles.identityField}>
               <label className={styles.identityFieldLabel} htmlFor="link-kind">
                 {t("linkKind")}
@@ -255,42 +288,37 @@ export function PeopleEditIdentitySections({
                 ))}
               </select>
             </div>
-            <div className={styles.identityField}>
-              <label className={styles.identityFieldLabel} htmlFor="link-label">
-                {t("linkLabel")}
-              </label>
-              <input
-                id="link-label"
-                className={styles.identityFieldInput}
-                value={linkDraft.label}
-                onChange={(e) =>
-                  setLinkDraft((d) => ({ ...d, label: e.target.value }))
-                }
-                type="text"
-              />
-            </div>
-            <div className={styles.identityField}>
-              <label className={styles.identityFieldLabel} htmlFor="link-url">
-                {t("linkUrl")}
-              </label>
-              <input
-                id="link-url"
-                className={styles.identityFieldInput}
-                value={linkDraft.url}
-                onChange={(e) =>
-                  setLinkDraft((d) => ({ ...d, url: e.target.value }))
-                }
-                type="url"
-                required
-              />
-            </div>
+            <PropertyEditor
+              items={[
+                {
+                  id: "label",
+                  label: t("linkLabel"),
+                  value: linkDraft.label,
+                },
+                {
+                  id: "url",
+                  label: t("linkUrl"),
+                  value: linkDraft.url,
+                  type: "url",
+                  required: true,
+                },
+              ]}
+              onChange={(id, value) =>
+                setLinkDraft((draft) => ({
+                  ...draft,
+                  [id === "label" ? "label" : "url"]: value,
+                }))
+              }
+            />
             <div className={styles.editorActionRow}>
               <Button
                 type="submit"
                 variant="primary"
                 disabled={linksSubmitting}
               >
-                {editingLink.mode === "new" ? t("addLinkSubmit") : t("updateLink")}
+                {editingLink.mode === "new"
+                  ? t("addLinkSubmit")
+                  : t("updateLink")}
               </Button>
               <Button
                 type="button"
@@ -317,16 +345,32 @@ export function PeopleEditIdentitySections({
 
       <details>
         <summary>{t("identifiersTitle")}</summary>
-        {identifierCandidates.filter((candidate) => !identifiers.some((item) =>
-          item.provider === candidate.provider && item.identifier === candidate.identifier)).map((candidate) => (
-          <div className={styles.identityRow} key={`${candidate.sourceKey}:${candidate.provider}:${candidate.identifier}`}>
-            <span className={styles.kindBadge}>{candidate.provider}</span>
-            <span>{candidate.identifier}</span>
-            <span className={styles.sourceBadge}>{candidate.sourceKey}</span>
-            <Button type="button" onClick={() => void adoptIdentifier(candidate)}
-              aria-label={`${t("adoptIdentifier")} ${candidate.provider}`}>←</Button>
-          </div>
-        ))}
+        {identifierCandidates
+          .filter(
+            (candidate) =>
+              !identifiers.some(
+                (item) =>
+                  item.provider === candidate.provider &&
+                  item.identifier === candidate.identifier,
+              ),
+          )
+          .map((candidate) => (
+            <div
+              className={styles.identityRow}
+              key={`${candidate.sourceKey}:${candidate.provider}:${candidate.identifier}`}
+            >
+              <span className={styles.kindBadge}>{candidate.provider}</span>
+              <span>{candidate.identifier}</span>
+              <span className={styles.sourceBadge}>{candidate.sourceKey}</span>
+              <Button
+                type="button"
+                onClick={() => void adoptIdentifier(candidate)}
+                aria-label={`${t("adoptIdentifier")} ${candidate.provider}`}
+              >
+                ←
+              </Button>
+            </div>
+          ))}
         {identifiers.length === 0 ? (
           <p className={styles.empty}>{t("identifiersEmpty")}</p>
         ) : (
@@ -337,9 +381,13 @@ export function PeopleEditIdentitySections({
                   {idn.providerLabel ?? idn.provider}
                 </span>
                 <span className={styles.identityRowMain}>
-                  <span className={styles.identityRowTitle}>{idn.identifier}</span>
+                  <span className={styles.identityRowTitle}>
+                    {idn.identifier}
+                  </span>
                   {idn.sourceLabel && (
-                    <span className={styles.sourceBadge}>{idn.sourceLabel}</span>
+                    <span className={styles.sourceBadge}>
+                      {idn.sourceLabel}
+                    </span>
                   )}
                 </span>
                 <span className={styles.identityActions}>
@@ -355,7 +403,10 @@ export function PeopleEditIdentitySections({
           </ul>
         )}
 
-        <form className={styles.identityForm} onSubmit={(e) => void addIdentifier(e)}>
+        <form
+          className={styles.identityForm}
+          onSubmit={(e) => void addIdentifier(e)}
+        >
           <div className={styles.identityFormGrid}>
             <div className={styles.identityField}>
               <label
@@ -402,7 +453,11 @@ export function PeopleEditIdentitySections({
             <Button
               type="submit"
               variant="primary"
-              disabled={identifiersSubmitting || !identifierProvider.trim() || !identifierValue.trim()}
+              disabled={
+                identifiersSubmitting ||
+                !identifierProvider.trim() ||
+                !identifierValue.trim()
+              }
             >
               {t("addIdentifierSubmit")}
             </Button>

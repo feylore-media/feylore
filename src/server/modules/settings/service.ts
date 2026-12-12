@@ -1,6 +1,6 @@
 import type { Database } from "../../db/client.js";
 import * as schema from "../../db/schema.js";
-import { eq, sql } from "drizzle-orm";
+import { eq } from "drizzle-orm";
 import { ValidationError } from "../../../shared/errors.js";
 import type {
   AppearanceSettings,
@@ -22,6 +22,7 @@ import {
   readMetadataSettings,
   writeMetadataSettings,
 } from "../metadata/edition-preference.js";
+import { setUserPreferenceJsonKey } from "./user-preference-json.js";
 
 export class SettingsService {
   constructor(private readonly db: Database) {}
@@ -86,7 +87,12 @@ export class SettingsService {
     if (theme === "light" || theme === "dark" || theme === "system") {
       return { theme, themeId, animationPreference, applicationFontFamilyId };
     }
-    return { theme: "system", themeId, animationPreference, applicationFontFamilyId };
+    return {
+      theme: "system",
+      themeId,
+      animationPreference,
+      applicationFontFamilyId,
+    };
   }
 
   async updateAppearanceSettings(
@@ -104,15 +110,12 @@ export class SettingsService {
       ) {
         throw new ValidationError("Unknown theme");
       }
-      await this.db
-        .insert(schema.userPreferences)
-        .values({ userId, settingsJson: { visualThemeId: update.themeId } })
-        .onConflictDoUpdate({
-          target: schema.userPreferences.userId,
-          set: {
-            settingsJson: sql`jsonb_set(coalesce(${schema.userPreferences.settingsJson}, '{}'::jsonb), '{visualThemeId}', ${JSON.stringify(update.themeId)}::jsonb, true)`,
-          },
-        });
+      await setUserPreferenceJsonKey(
+        this.db,
+        userId,
+        "visualThemeId",
+        update.themeId,
+      );
     }
     if (update.theme !== undefined) {
       await this.db
@@ -121,34 +124,20 @@ export class SettingsService {
         .where(eq(schema.users.id, userId));
     }
     if (update.animationPreference !== undefined) {
-      await this.db
-        .insert(schema.userPreferences)
-        .values({
-          userId,
-          settingsJson: { animationPreference: update.animationPreference },
-        })
-        .onConflictDoUpdate({
-          target: schema.userPreferences.userId,
-          set: {
-            settingsJson: sql`jsonb_set(coalesce(${schema.userPreferences.settingsJson}, '{}'::jsonb), '{animationPreference}', ${JSON.stringify(update.animationPreference)}::jsonb, true)`,
-          },
-        });
+      await setUserPreferenceJsonKey(
+        this.db,
+        userId,
+        "animationPreference",
+        update.animationPreference,
+      );
     }
     if (update.applicationFontFamilyId !== undefined) {
-      await this.db
-        .insert(schema.userPreferences)
-        .values({
-          userId,
-          settingsJson: {
-            applicationFontFamilyId: update.applicationFontFamilyId,
-          },
-        })
-        .onConflictDoUpdate({
-          target: schema.userPreferences.userId,
-          set: {
-            settingsJson: sql`jsonb_set(coalesce(${schema.userPreferences.settingsJson}, '{}'::jsonb), '{applicationFontFamilyId}', ${JSON.stringify(update.applicationFontFamilyId)}::jsonb, true)`,
-          },
-        });
+      await setUserPreferenceJsonKey(
+        this.db,
+        userId,
+        "applicationFontFamilyId",
+        update.applicationFontFamilyId,
+      );
     }
     return this.getAppearanceSettings(userId);
   }
@@ -269,37 +258,20 @@ export class SettingsService {
         });
     }
     if (update.physicalMediaManagementEnabled !== undefined) {
-      await this.db
-        .insert(schema.userPreferences)
-        .values({
-          userId,
-          settingsJson: {
-            physicalMediaManagementEnabled:
-              update.physicalMediaManagementEnabled,
-          },
-        })
-        .onConflictDoUpdate({
-          target: schema.userPreferences.userId,
-          set: {
-            settingsJson: sql`jsonb_set(coalesce(${schema.userPreferences.settingsJson}, '{}'::jsonb), '{physicalMediaManagementEnabled}', ${JSON.stringify(update.physicalMediaManagementEnabled)}::jsonb, true)`,
-          },
-        });
+      await setUserPreferenceJsonKey(
+        this.db,
+        userId,
+        "physicalMediaManagementEnabled",
+        update.physicalMediaManagementEnabled,
+      );
     }
     if (update.defaultMediaAvailability !== undefined) {
-      await this.db
-        .insert(schema.userPreferences)
-        .values({
-          userId,
-          settingsJson: {
-            defaultMediaAvailability: update.defaultMediaAvailability,
-          },
-        })
-        .onConflictDoUpdate({
-          target: schema.userPreferences.userId,
-          set: {
-            settingsJson: sql`jsonb_set(coalesce(${schema.userPreferences.settingsJson}, '{}'::jsonb), '{defaultMediaAvailability}', ${JSON.stringify(update.defaultMediaAvailability)}::jsonb, true)`,
-          },
-        });
+      await setUserPreferenceJsonKey(
+        this.db,
+        userId,
+        "defaultMediaAvailability",
+        update.defaultMediaAvailability,
+      );
     }
     return this.getLibrarySettings(userId);
   }

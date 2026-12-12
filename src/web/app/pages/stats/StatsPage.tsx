@@ -19,6 +19,7 @@ import {
 import { api } from "../../api";
 import { useAuth } from "../../auth-context";
 import { ErrorState, LoadingState } from "../../../components/states";
+import { WidgetContainer, WidgetSurface } from "../../../widgets";
 import { Heatmap, MonthBars } from "./StatsCharts";
 import { RangePicker } from "./RangePicker";
 import styles from "./stats.module.css";
@@ -116,7 +117,10 @@ export function StatsPage() {
   if (error || !data) {
     return (
       <div className={styles.page}>
-        <ErrorState message={error ?? t("loadFailed")} onRetry={() => void load()} />
+        <ErrorState
+          message={error ?? t("loadFailed")}
+          onRetry={() => void load()}
+        />
       </div>
     );
   }
@@ -136,7 +140,10 @@ export function StatsPage() {
 
   const empty = isEmpty(data);
   const heatTotal = data.heatmap.reduce((sum, d) => sum + d.count, 0);
-  const playsTotal = data.timeSeries.buckets.reduce((sum, b) => sum + b.plays, 0);
+  const playsTotal = data.timeSeries.buckets.reduce(
+    (sum, b) => sum + b.plays,
+    0,
+  );
   const hasActivity = data.timeSeries.buckets.some(
     (b) => b.completed > 0 || b.sessions > 0 || b.plays > 0,
   );
@@ -193,215 +200,239 @@ export function StatsPage() {
           </p>
         </div>
       ) : (
-        <>
-          <section aria-label={t("title")} className={styles.headline}>
-            {mediaType && meta ? (
-              <p className={styles.num}>
-                {t("unitCount", {
-                  count: data.headline.totalCompleted,
-                  unit: meta.unit,
-                })}
-              </p>
-            ) : (
-              <p className={styles.num}>
-                {[
-                  t("totalFinished", {
+        <WidgetSurface aria-label={t("title")} className={styles.widgetSurface}>
+          <WidgetContainer title={t("title")}>
+            <section aria-label={t("title")} className={styles.headline}>
+              {mediaType && meta ? (
+                <p className={styles.num}>
+                  {t("unitCount", {
                     count: data.headline.totalCompleted,
-                  }),
-                  ...data.headline.domainCounts.map((d) =>
-                    t("domainFinished", {
-                      count: d.count,
-                      domain: STATS_DOMAIN_META[d.mediaType].plural,
+                    unit: meta.unit,
+                  })}
+                </p>
+              ) : (
+                <p className={styles.num}>
+                  {[
+                    t("totalFinished", {
+                      count: data.headline.totalCompleted,
                     }),
-                  ),
-                ].join(" · ")}
-              </p>
-            )}
-            <p className={styles.headlineMeta}>
-              {t("daysActive", { count: data.headline.activeDays })}
-              {data.headline.readingSeconds > 0
-                ? ` · ${t("readingTime", {
-                    duration: formatStatsDuration(data.headline.readingSeconds),
-                  })}`
-                : null}
-            </p>
-            {mediaType && meta?.hasDuration && data.duration ? (
+                    ...data.headline.domainCounts.map((d) =>
+                      t("domainFinished", {
+                        count: d.count,
+                        domain: STATS_DOMAIN_META[d.mediaType].plural,
+                      }),
+                    ),
+                  ].join(" · ")}
+                </p>
+              )}
               <p className={styles.headlineMeta}>
-                {data.duration.avgSeconds != null
-                  ? `${t("runtimeAverage", {
-                      duration: formatAvgRuntime(data.duration.avgSeconds),
-                    })} · `
-                  : null}
-                {data.duration.totalSeconds != null
-                  ? t("runtimeTotal", {
-                      duration: formatStatsDuration(data.duration.totalSeconds),
-                      domain: meta.singular.toLowerCase(),
-                    })
-                  : null}
-              </p>
-            ) : null}
-          </section>
-
-          {hasActivity ? (
-            <section aria-label={t("sectionActivity")}>
-              <h2>{t("sectionActivity")}</h2>
-              <MonthBars
-                buckets={data.timeSeries.buckets}
-                ticks={data.timeSeries.ticks}
-                summary={t("activitySummary", {
-                  finished: data.headline.totalCompleted,
-                  plays: playsTotal,
-                })}
-              />
-              <p className={styles.legend}>
-                <span className={styles.legendFinished}>{t("legendFinished")}</span>
-                {" · "}
-                <span className={styles.legendPlays}>{t("legendPlays")}</span>
+                {t("daysActive", { count: data.headline.activeDays })}
                 {data.headline.readingSeconds > 0
-                  ? ` · ${t("readingObserved", {
-                      duration: formatStatsDuration(data.headline.readingSeconds),
+                  ? ` · ${t("readingTime", {
+                      duration: formatStatsDuration(
+                        data.headline.readingSeconds,
+                      ),
                     })}`
                   : null}
               </p>
+              {mediaType && meta?.hasDuration && data.duration ? (
+                <p className={styles.headlineMeta}>
+                  {data.duration.avgSeconds != null
+                    ? `${t("runtimeAverage", {
+                        duration: formatAvgRuntime(data.duration.avgSeconds),
+                      })} · `
+                    : null}
+                  {data.duration.totalSeconds != null
+                    ? t("runtimeTotal", {
+                        duration: formatStatsDuration(
+                          data.duration.totalSeconds,
+                        ),
+                        domain: meta.singular.toLowerCase(),
+                      })
+                    : null}
+                </p>
+              ) : null}
             </section>
+          </WidgetContainer>
+
+          {hasActivity ? (
+            <WidgetContainer title={t("sectionActivity")}>
+              <section aria-label={t("sectionActivity")}>
+                <MonthBars
+                  buckets={data.timeSeries.buckets}
+                  ticks={data.timeSeries.ticks}
+                  summary={t("activitySummary", {
+                    finished: data.headline.totalCompleted,
+                    plays: playsTotal,
+                  })}
+                />
+                <p className={styles.legend}>
+                  <span className={styles.legendFinished}>
+                    {t("legendFinished")}
+                  </span>
+                  {" · "}
+                  <span className={styles.legendPlays}>{t("legendPlays")}</span>
+                  {data.headline.readingSeconds > 0
+                    ? ` · ${t("readingObserved", {
+                        duration: formatStatsDuration(
+                          data.headline.readingSeconds,
+                        ),
+                      })}`
+                    : null}
+                </p>
+              </section>
+            </WidgetContainer>
           ) : null}
 
           {data.rating.count > 0 ? (
-            <section aria-label={t("sectionRatings")}>
-              <h2>{t("sectionRatings")}</h2>
-              <p className={styles.num}>
-                {t("ratingsAverage", { avg: (data.rating.avg ?? 0).toFixed(1) })}
-                {" · "}
-                {t("ratingsCount", { count: data.rating.count })}
-              </p>
-              <ul className={styles.bars}>
-                {data.rating.distribution.map((d) => (
-                  <li key={d.value}>
-                    <span className={styles.num}>
-                      {t("ratingBucket", { count: d.count, value: d.value })}
-                    </span>
-                    <meter
-                      min={0}
-                      max={data.rating.count}
-                      value={d.count}
-                      aria-label={t("ratingBucket", {
-                        count: d.count,
-                        value: d.value,
-                      })}
-                    />
-                  </li>
-                ))}
-              </ul>
-            </section>
+            <WidgetContainer title={t("sectionRatings")}>
+              <section aria-label={t("sectionRatings")}>
+                <p className={styles.num}>
+                  {t("ratingsAverage", {
+                    avg: (data.rating.avg ?? 0).toFixed(1),
+                  })}
+                  {" · "}
+                  {t("ratingsCount", { count: data.rating.count })}
+                </p>
+                <ul className={styles.bars}>
+                  {data.rating.distribution.map((d) => (
+                    <li key={d.value}>
+                      <span className={styles.num}>
+                        {t("ratingBucket", { count: d.count, value: d.value })}
+                      </span>
+                      <meter
+                        min={0}
+                        max={data.rating.count}
+                        value={d.count}
+                        aria-label={t("ratingBucket", {
+                          count: d.count,
+                          value: d.value,
+                        })}
+                      />
+                    </li>
+                  ))}
+                </ul>
+              </section>
+            </WidgetContainer>
           ) : null}
 
           {data.genres.length > 0 ? (
-            <section aria-label={t("sectionGenres")}>
-              <h2>{t("sectionGenres")}</h2>
-              <ul className={styles.bars}>
-                {data.genres.map((g) => (
-                  <li key={g.name}>
-                    <span>{t("genreRow", { name: g.name, count: g.count })}</span>
-                    <meter
-                      min={0}
-                      max={100}
-                      value={g.share}
-                      aria-label={`${g.name}: ${g.share}%`}
-                    />
-                    <span className={styles.num}>{g.share}%</span>
-                  </li>
-                ))}
-              </ul>
-            </section>
+            <WidgetContainer title={t("sectionGenres")}>
+              <section aria-label={t("sectionGenres")}>
+                <ul className={styles.bars}>
+                  {data.genres.map((g) => (
+                    <li key={g.name}>
+                      <span>
+                        {t("genreRow", { name: g.name, count: g.count })}
+                      </span>
+                      <meter
+                        min={0}
+                        max={100}
+                        value={g.share}
+                        aria-label={`${g.name}: ${g.share}%`}
+                      />
+                      <span className={styles.num}>{g.share}%</span>
+                    </li>
+                  ))}
+                </ul>
+              </section>
+            </WidgetContainer>
           ) : null}
 
           {data.creators.length > 0 ? (
-            <section aria-label={t("sectionCreators")}>
-              <h2>{t("sectionCreators")}</h2>
-              <ul className={styles.list}>
-                {data.creators.map((c) => (
-                  <li key={`${c.role}:${c.name}`}>
-                    <span>{c.name}</span>{" "}
-                    <span className={styles.muted}>
-                      {t("creatorRow", { role: c.role, count: c.count })}
-                    </span>
-                  </li>
-                ))}
-              </ul>
-            </section>
+            <WidgetContainer title={t("sectionCreators")}>
+              <section aria-label={t("sectionCreators")}>
+                <ul className={styles.list}>
+                  {data.creators.map((c) => (
+                    <li key={`${c.role}:${c.name}`}>
+                      <span>{c.name}</span>{" "}
+                      <span className={styles.muted}>
+                        {t("creatorRow", { role: c.role, count: c.count })}
+                      </span>
+                    </li>
+                  ))}
+                </ul>
+              </section>
+            </WidgetContainer>
           ) : null}
 
           {data.releaseYears.length > 0 ? (
-            <section aria-label={t("sectionReleaseYears")}>
-              <h2>{t("sectionReleaseYears")}</h2>
-              <ul className={styles.bars}>
-                {data.releaseYears.map((y) => (
-                  <li key={y.year}>
-                    <span className={styles.num}>
-                      {t("yearRow", { year: y.year, count: y.count })}
-                    </span>
-                    <meter
-                      min={0}
-                      max={Math.max(...data.releaseYears.map((r) => r.count))}
-                      value={y.count}
-                      aria-label={t("yearRow", { year: y.year, count: y.count })}
-                    />
-                  </li>
-                ))}
-              </ul>
-            </section>
+            <WidgetContainer title={t("sectionReleaseYears")}>
+              <section aria-label={t("sectionReleaseYears")}>
+                <ul className={styles.bars}>
+                  {data.releaseYears.map((y) => (
+                    <li key={y.year}>
+                      <span className={styles.num}>
+                        {t("yearRow", { year: y.year, count: y.count })}
+                      </span>
+                      <meter
+                        min={0}
+                        max={Math.max(...data.releaseYears.map((r) => r.count))}
+                        value={y.count}
+                        aria-label={t("yearRow", {
+                          year: y.year,
+                          count: y.count,
+                        })}
+                      />
+                    </li>
+                  ))}
+                </ul>
+              </section>
+            </WidgetContainer>
           ) : null}
 
           {data.highlights.length > 0 ? (
-            <section aria-label={t("sectionHighlights")}>
-              <h2>{t("sectionHighlights")}</h2>
-              <ul className={styles.list}>
-                {data.highlights.map((h) => {
-                  const art = coverUrl(h.coverFileId);
-                  const body = (
-                    <>
-                      {art ? (
-                        <img
-                          src={art}
-                          alt=""
-                          aria-hidden="true"
-                          className={styles.highlightCover}
-                        />
-                      ) : null}
-                      <span>{h.title}</span>{" "}
-                      <span className={styles.muted + " " + styles.num}>
-                        {t("highlightRating", {
-                          rating: h.rating,
-                          scale: h.ratingScale,
-                        })}
-                      </span>
-                    </>
-                  );
-                  return (
-                    <li key={`${h.subjectType}:${h.subjectId}`}>
-                      {h.href ? <Link to={h.href}>{body}</Link> : body}
-                    </li>
-                  );
-                })}
-              </ul>
-            </section>
+            <WidgetContainer title={t("sectionHighlights")}>
+              <section aria-label={t("sectionHighlights")}>
+                <ul className={styles.list}>
+                  {data.highlights.map((h) => {
+                    const art = coverUrl(h.coverFileId);
+                    const body = (
+                      <>
+                        {art ? (
+                          <img
+                            src={art}
+                            alt=""
+                            aria-hidden="true"
+                            className={styles.highlightCover}
+                          />
+                        ) : null}
+                        <span>{h.title}</span>{" "}
+                        <span className={styles.muted + " " + styles.num}>
+                          {t("highlightRating", {
+                            rating: h.rating,
+                            scale: h.ratingScale,
+                          })}
+                        </span>
+                      </>
+                    );
+                    return (
+                      <li key={`${h.subjectType}:${h.subjectId}`}>
+                        {h.href ? <Link to={h.href}>{body}</Link> : body}
+                      </li>
+                    );
+                  })}
+                </ul>
+              </section>
+            </WidgetContainer>
           ) : null}
 
           {heatTotal > 0 ? (
-            <section aria-label={t("sectionHeatmap")}>
-              <h2>{t("sectionHeatmap")}</h2>
-              <Heatmap
-                days={data.heatmap}
-                dayLabel={(date, count) => t("heatmapDay", { date, count })}
-                summary={t("heatmapSummary", {
-                  count: heatTotal,
-                  from: data.heatmap[0]?.day ?? "",
-                  to: data.heatmap[data.heatmap.length - 1]?.day ?? "",
-                })}
-              />
-            </section>
+            <WidgetContainer title={t("sectionHeatmap")}>
+              <section aria-label={t("sectionHeatmap")}>
+                <Heatmap
+                  days={data.heatmap}
+                  dayLabel={(date, count) => t("heatmapDay", { date, count })}
+                  summary={t("heatmapSummary", {
+                    count: heatTotal,
+                    from: data.heatmap[0]?.day ?? "",
+                    to: data.heatmap[data.heatmap.length - 1]?.day ?? "",
+                  })}
+                />
+              </section>
+            </WidgetContainer>
           ) : null}
-        </>
+        </WidgetSurface>
       )}
     </div>
   );

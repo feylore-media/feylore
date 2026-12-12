@@ -1,12 +1,42 @@
 import {
   Button,
+  Checkbox,
   Input,
   Select,
+  Switch,
   TextField,
 } from "../../../components/primitives";
-import { themeRegistry } from "../../../theme/registry";
+import { themeRegistry, THEME_CONTRACT_VERSION } from "../../../theme/registry";
 import { useThemeContext } from "../../../theme/ThemeProvider";
+import {
+  validateUiContracts,
+  UI_CONTRACTS,
+} from "../../../design-system/contracts";
+import { MOTION_CONTRACT_VERSION } from "../../../motion/registry";
+import { HOME_LAYOUT_CONTRACT_VERSION } from "../../../widgets";
 import { MediaProgress } from "../../../components/ui/MediaProgress";
+import {
+  Badge,
+  CollectionTree,
+  ComparisonView,
+  Counter,
+  DataTable,
+  DateField,
+  Disclosure,
+  FilterChip,
+  FormField,
+  FormSection,
+  Menu,
+  NumberField,
+  Popover,
+  PropertyEditor,
+  RepeatableField,
+  SplitView,
+  StatusIndicator,
+  StepList,
+  Tag,
+  Tooltip,
+} from "../../../components/ui";
 import bookStyles from "../../../components/books/books.module.css";
 import { useState } from "react";
 import {
@@ -14,74 +44,182 @@ import {
   LibraryFilters,
   LibraryToolbar,
 } from "../../../components/ui/LibraryToolbar";
+import { MotionSurface } from "../../../motion/MotionSurface";
+import { motionPresets, MOTION_EFFECTS } from "../../../motion/registry";
+import { useAnimationPolicy } from "../../../animation/useAnimationPolicy";
+import {
+  WidgetContainer,
+  WidgetEditToolbar,
+  WidgetSurface,
+  cloneDefaultHomeLayout,
+  widgetRegistry,
+} from "../../../widgets";
+import { WidgetDragHandle, WidgetGrid } from "../../../widgets/WidgetGrid";
+import type { FeyloreLayoutItem } from "../../../widgets";
+import previewStyles from "./ui-preview.module.css";
+
+const COLOR_ROLES = [
+  "paper",
+  "surface",
+  "surface-muted",
+  "surface-raised",
+  "accent",
+  "text",
+  "text-muted",
+  "border",
+  "info",
+  "success",
+  "warning",
+  "danger",
+  "status-planned",
+  "status-active",
+  "status-paused",
+  "status-completed",
+  "status-abandoned",
+] as const;
+
+const STATUS_ROLES = [
+  "planned",
+  "active",
+  "paused",
+  "completed",
+  "abandoned",
+] as const;
 
 /** Development-only surface for inspecting real shared controls. */
 export function UiPreviewPage() {
   const theme = useThemeContext();
+  const animation = useAnimationPolicy();
   const [layout, setLayout] = useState<"grid" | "list">("grid");
   const [filtersOpen, setFiltersOpen] = useState(false);
   const [filter, setFilter] = useState("");
+  const [chipVisible, setChipVisible] = useState(true);
+  const [editingWidgets, setEditingWidgets] = useState(false);
+  const [widgetDirty, setWidgetDirty] = useState(false);
+  const [previewLayout, setPreviewLayout] = useState<FeyloreLayoutItem[]>(() =>
+    cloneDefaultHomeLayout().items.slice(0, 3),
+  );
+  const [repeatItems, setRepeatItems] = useState(["Author", "Narrator"]);
+  const [switchOn, setSwitchOn] = useState(true);
+  const [numberValue, setNumberValue] = useState(3);
+  const [previewDate, setPreviewDate] = useState("2026-12-11");
+  const [treeSelection, setTreeSelection] = useState<Set<string>>(
+    () => new Set(["books"]),
+  );
+  const [propertyValues, setPropertyValues] = useState({
+    title: "Evening shelf",
+    language: "en",
+  });
+
   return (
-    <main style={{ display: "grid", gap: "var(--space-6)", maxWidth: "50rem" }}>
+    <main className={previewStyles.page}>
       <header>
-        <h1>Interface preview</h1>
-        <p>Shared components and theme roles</p>
+        <h1>Feylore Design System</h1>
+        <p>
+          Development gallery for foundation, components, motion and widgets
+        </p>
       </header>
-      <label>
-        Theme{" "}
-        <select
-          value={theme.themeId}
-          onChange={(event) => theme.setThemeId(event.target.value)}
-        >
-          {themeRegistry.map((entry) => (
-            <option key={entry.id} value={entry.id}>
-              {entry.name}
-            </option>
-          ))}
-        </select>
-      </label>
-      <label>
-        Appearance{" "}
-        <select
-          value={theme.preference}
-          onChange={(event) =>
-            theme.setPreference(
-              event.target.value as "light" | "dark" | "system",
-            )
-          }
-        >
-          <option value="dark">Dark</option>
-          <option value="light">Light</option>
-          <option value="system">System</option>
-        </select>
-      </label>
-      {theme.diagnostics.length > 0 && (
-        <p role="alert">{theme.diagnostics.join("; ")}</p>
-      )}
-      <div style={{ display: "flex", gap: "var(--space-2)", flexWrap: "wrap" }}>
+
+      <nav className={previewStyles.toc} aria-label="Gallery sections">
         {[
-          "paper",
-          "surface",
-          "surface-muted",
-          "surface-raised",
-          "accent",
-          "text",
-        ].map((role) => (
-          <div
-            key={role}
-            style={{
-              background: `var(--color-${role})`,
-              border: "1px solid var(--color-border)",
-              width: "6rem",
-              height: "4rem",
-            }}
-            title={role}
-          />
+          "Contracts",
+          "Foundation",
+          "Indicators",
+          "Controls",
+          "Forms",
+          "Overlays",
+          "Advanced",
+          "Motion",
+          "Widgets",
+        ].map((section) => (
+          <a key={section} href={`#${section.toLowerCase()}`}>
+            {section}
+          </a>
         ))}
-      </div>
-      <section>
-        <h2>Typography</h2>
-        <p>Library titles and supporting information.</p>
+      </nav>
+
+      <section id="contracts" className={previewStyles.panel}>
+        <h2>Contracts</h2>
+        <p className={previewStyles.meta}>
+          Theme v{UI_CONTRACTS.theme} · Motion v{UI_CONTRACTS.motion} · Widget
+          layout v{UI_CONTRACTS.widgetLayout}
+        </p>
+        <ul>
+          {validateUiContracts().contracts.map((contract) => (
+            <li key={contract.id}>
+              <strong>{contract.id}</strong> v{contract.version}:{" "}
+              {contract.ok ? "ok" : contract.diagnostics.join("; ")}
+            </li>
+          ))}
+        </ul>
+        <p className={previewStyles.meta}>
+          Module constants: theme {THEME_CONTRACT_VERSION}, motion{" "}
+          {MOTION_CONTRACT_VERSION}, layout {HOME_LAYOUT_CONTRACT_VERSION}
+        </p>
+      </section>
+
+      <section className={previewStyles.panel}>
+        <h2>Theme</h2>
+        <div className={previewStyles.row}>
+          <label>
+            Theme{" "}
+            <select
+              value={theme.themeId}
+              onChange={(event) => theme.setThemeId(event.target.value)}
+            >
+              {themeRegistry.map((entry) => (
+                <option key={entry.id} value={entry.id}>
+                  {entry.name}
+                </option>
+              ))}
+            </select>
+          </label>
+          <label>
+            Appearance{" "}
+            <select
+              value={theme.preference}
+              onChange={(event) =>
+                theme.setPreference(
+                  event.target.value as "light" | "dark" | "system",
+                )
+              }
+            >
+              <option value="dark">Dark</option>
+              <option value="light">Light</option>
+              <option value="system">System</option>
+            </select>
+          </label>
+        </div>
+        {theme.diagnostics.length > 0 && (
+          <p role="alert">{theme.diagnostics.join("; ")}</p>
+        )}
+        <p className={previewStyles.meta}>
+          Decorative motion:{" "}
+          {animation.decorativeMotionEnabled ? "enabled" : "disabled"} ·
+          Ambient: {animation.ambientEffectsEnabled ? "enabled" : "disabled"}
+        </p>
+      </section>
+
+      <section id="foundation" className={previewStyles.panel}>
+        <h2>Foundation</h2>
+        <h3>Colors</h3>
+        <div className={previewStyles.swatches}>
+          {COLOR_ROLES.map((role) => (
+            <div key={role} className={previewStyles.swatch}>
+              <div
+                className={previewStyles.swatchColor}
+                style={{ background: `var(--color-${role})` }}
+                title={`--color-${role}`}
+              />
+              <code>--color-{role}</code>
+            </div>
+          ))}
+        </div>
+        <h3>Typography</h3>
+        <p style={{ fontFamily: "var(--font-display)", fontSize: "1.5rem" }}>
+          Display — library character
+        </p>
+        <p>UI — supporting information and controls.</p>
         <MediaProgress
           fraction={0.42}
           label="Reading progress"
@@ -89,12 +227,54 @@ export function UiPreviewPage() {
           fillClassName={bookStyles.progressFill}
         />
       </section>
-      <section>
+
+      <section id="indicators" className={previewStyles.panel}>
+        <h2>Indicators</h2>
+        <h3>Soft</h3>
+        <div className={previewStyles.row}>
+          {STATUS_ROLES.map((role) => (
+            <StatusIndicator
+              key={role}
+              label={role}
+              role={role}
+              variant="soft"
+            />
+          ))}
+          <Badge role="danger">Failed</Badge>
+          <Badge role="success">Complete</Badge>
+        </div>
+        <h3>Solid / Outline / Dot</h3>
+        <div className={previewStyles.row}>
+          <StatusIndicator label="Reading" role="active" variant="solid" />
+          <StatusIndicator label="Paused" role="paused" variant="outline" />
+          <StatusIndicator label="Finished" role="completed" variant="dot" />
+          <Tag>Fantasy</Tag>
+          <Tag role="accent" variant="soft">
+            Series
+          </Tag>
+          {chipVisible ? (
+            <FilterChip onRemove={() => setChipVisible(false)}>
+              Author filter
+            </FilterChip>
+          ) : (
+            <Button type="button" onClick={() => setChipVisible(true)}>
+              Restore chip
+            </Button>
+          )}
+          <Counter value={128} role="accent" aria-label="128 items" />
+        </div>
+      </section>
+
+      <section id="controls" className={previewStyles.panel}>
         <h2>Controls</h2>
-        <div style={{ display: "flex", gap: "var(--space-2)" }}>
+        <div className={previewStyles.row}>
           <Button>Default</Button>
           <Button variant="primary">Primary</Button>
           <Button disabled>Disabled</Button>
+          <Checkbox defaultSelected>Include unfinished</Checkbox>
+          <Switch isSelected={switchOn} onChange={setSwitchOn}>
+            Ambient motion
+          </Switch>
         </div>
         <TextField id="preview-field" label="Label" placeholder="Type here" />
         <label>
@@ -131,6 +311,272 @@ export function UiPreviewPage() {
             />
           </LibraryFilters>
         </LibraryToolbar>
+      </section>
+
+      <section id="forms" className={previewStyles.panel}>
+        <h2>Forms</h2>
+        <FormSection
+          title="Configuration"
+          description="Shared form section, fields and repeatable entries."
+          collapsible
+        >
+          <FormField label="Collection name" htmlFor="preview-collection">
+            <Input id="preview-collection" defaultValue="Evening shelf" />
+          </FormField>
+          <NumberField
+            label="Columns"
+            value={numberValue}
+            onChange={setNumberValue}
+            minValue={1}
+            maxValue={12}
+          />
+          <RepeatableField
+            label="Credits"
+            items={repeatItems}
+            addLabel="Add credit"
+            onAdd={() => setRepeatItems((items) => [...items, "Role"])}
+            onRemove={(index) =>
+              setRepeatItems((items) => items.filter((_, i) => i !== index))
+            }
+            onMove={(from, to) =>
+              setRepeatItems((items) => {
+                const next = [...items];
+                const [moved] = next.splice(from, 1);
+                next.splice(to, 0, moved);
+                return next;
+              })
+            }
+            renderItem={(item, index) => (
+              <Input
+                aria-label={`Credit ${index + 1}`}
+                value={item}
+                onChange={(event) =>
+                  setRepeatItems((items) =>
+                    items.map((entry, i) =>
+                      i === index ? event.target.value : entry,
+                    ),
+                  )
+                }
+              />
+            )}
+          />
+        </FormSection>
+      </section>
+
+      <section id="overlays" className={previewStyles.panel}>
+        <h2>Overlays</h2>
+        <div className={previewStyles.row}>
+          <Tooltip content="Supplemental label only">
+            <Button type="button">Tooltip target</Button>
+          </Tooltip>
+          <Popover label="Popover">
+            <p className={previewStyles.meta}>Anchored secondary content.</p>
+          </Popover>
+          <Menu
+            label="Actions"
+            items={[
+              { id: "edit", label: "Edit" },
+              { id: "duplicate", label: "Duplicate" },
+              { id: "delete", label: "Delete", isDisabled: true },
+            ]}
+          />
+        </div>
+      </section>
+
+      <section id="advanced" className={previewStyles.panel}>
+        <h2>Advanced</h2>
+        <p className={previewStyles.meta}>
+          DataTable, comparison, steps, split, property editor, tree, disclosure
+          and date field using production components.
+        </p>
+        <DataTable
+          aria-label="Preview table"
+          columns={[
+            {
+              id: "name",
+              name: "Name",
+              isRowHeader: true,
+              render: (row) => row.name,
+            },
+            { id: "type", name: "Type", render: (row) => row.type },
+            { id: "status", name: "Status", render: (row) => row.status },
+          ]}
+          rows={[
+            { id: "1", name: "Custom note", type: "text", status: "Active" },
+            { id: "2", name: "Edition year", type: "number", status: "Draft" },
+          ]}
+        />
+        <ComparisonView
+          leftTitle="Existing"
+          rightTitle="Incoming"
+          left={<p>The Name of the Wind</p>}
+          right={<p>Name of the Wind, The</p>}
+          differences={[
+            {
+              label: "Title",
+              left: "The Name of the Wind",
+              right: "Name of the Wind, The",
+            },
+          ]}
+        />
+        <StepList
+          currentId="identify"
+          steps={[
+            { id: "discover", label: "Discover" },
+            { id: "extract", label: "Extract" },
+            { id: "identify", label: "Identify" },
+            { id: "publish", label: "Publish" },
+          ]}
+        />
+        <SplitView
+          primary={
+            <CollectionTree
+              aria-label="Library hierarchy"
+              items={[
+                {
+                  id: "books",
+                  label: "Books",
+                  children: [
+                    { id: "fiction", label: "Fiction" },
+                    { id: "history", label: "History" },
+                  ],
+                },
+                { id: "music", label: "Music" },
+              ]}
+              selectedKeys={treeSelection}
+              onSelectionChange={setTreeSelection}
+            />
+          }
+          secondary={
+            <PropertyEditor
+              items={[
+                {
+                  id: "title",
+                  label: "Title",
+                  value: propertyValues.title,
+                },
+                {
+                  id: "language",
+                  label: "Language",
+                  value: propertyValues.language,
+                },
+              ]}
+              onChange={(id, value) =>
+                setPropertyValues((current) => ({ ...current, [id]: value }))
+              }
+            />
+          }
+        />
+        <Disclosure title="Advanced options">
+          <DateField
+            label="Scheduled date"
+            value={previewDate}
+            onChange={(value) => setPreviewDate(value ?? "")}
+          />
+        </Disclosure>
+      </section>
+
+      <section id="motion" className={previewStyles.panel}>
+        <h2>Motion</h2>
+        <p className={previewStyles.meta}>
+          Registered effects: {MOTION_EFFECTS.join(", ")}. Hover or press the
+          samples. Policy respects instance, user and OS reduced motion.
+        </p>
+        <div className={previewStyles.motionGrid}>
+          {(
+            [
+              ["lift", "Lift"],
+              ["pop", "Pop"],
+              ["press", "Press"],
+              ["glow", "Glow"],
+            ] as const
+          ).map(([effect, label]) => (
+            <MotionSurface
+              key={effect}
+              effect={effect}
+              className={previewStyles.motionCard}
+              role="button"
+              tabIndex={0}
+              aria-label={`${label} motion sample`}
+            >
+              <strong>{label}</strong>
+              <span>mediaCard / control sample</span>
+            </MotionSurface>
+          ))}
+          <MotionSurface
+            effect="reveal"
+            className={previewStyles.motionCard}
+            role="button"
+            tabIndex={0}
+            aria-label="Reveal motion sample"
+          >
+            <strong>Reveal</strong>
+            <span>{motionPresets["dialog.enter"].durationMs}ms enter</span>
+          </MotionSurface>
+        </div>
+      </section>
+
+      <section id="widgets" className={previewStyles.panel}>
+        <h2>Widgets</h2>
+        <WidgetSurface
+          editing={editingWidgets}
+          toolbar={
+            <WidgetEditToolbar
+              editing={editingWidgets}
+              dirty={widgetDirty}
+              onEdit={() => {
+                setEditingWidgets(true);
+                setWidgetDirty(false);
+              }}
+              onCancel={() => {
+                setEditingWidgets(false);
+                setWidgetDirty(false);
+              }}
+              onSave={() => {
+                setEditingWidgets(false);
+                setWidgetDirty(false);
+              }}
+              onReset={() => {
+                setPreviewLayout(cloneDefaultHomeLayout().items.slice(0, 3));
+                setWidgetDirty(true);
+              }}
+              onAdd={() => setWidgetDirty(true)}
+            />
+          }
+        >
+          <p className={previewStyles.meta}>
+            Real React Grid Layout surface · {widgetRegistry.length} registered
+            definitions
+          </p>
+          <WidgetGrid
+            items={previewLayout}
+            editing={editingWidgets}
+            onItemsChange={(items) => {
+              setPreviewLayout(items);
+              setWidgetDirty(true);
+            }}
+            rowHeight={40}
+          >
+            {previewLayout.map((item) => {
+              const definition = widgetRegistry.find(
+                (entry) => entry.id === item.definitionId,
+              );
+              return (
+                <div key={item.id} className={previewStyles.widgetGridItem}>
+                  <WidgetDragHandle visible={editingWidgets} />
+                  <WidgetContainer
+                    title={definition?.name ?? item.definitionId}
+                    editing={editingWidgets}
+                  >
+                    <p className={previewStyles.meta}>
+                      {item.definitionId} · {item.w}×{item.h}
+                    </p>
+                  </WidgetContainer>
+                </div>
+              );
+            })}
+          </WidgetGrid>
+        </WidgetSurface>
       </section>
     </main>
   );

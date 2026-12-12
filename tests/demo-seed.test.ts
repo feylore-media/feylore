@@ -26,7 +26,9 @@ describe("demo initialization", () => {
   }, 60000);
 
   afterAll(async () => {
-    if (pool) await pool.end();
+    if (pool) {
+      await pool.end().catch(() => {});
+    }
     if (admin) {
       await admin.query(`DROP DATABASE IF EXISTS "${name}" WITH (FORCE)`);
       await admin.end();

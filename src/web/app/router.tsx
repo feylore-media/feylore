@@ -28,7 +28,6 @@ import { ShelfDnDProvider } from "../components/shelves/ShelfDnDProvider";
 import { LoadingState, PlaceholderPage } from "../components/states";
 import { HomePage } from "./pages/HomePage";
 import { TtrpgPublicationsPage } from "./pages/TtrpgPublicationsPage";
-import { UiPreviewPage } from "./pages/dev/UiPreviewPage";
 import { DownloadsPage } from "./pages/DownloadsPage";
 import { LoginPage, ResetPasswordPage, SetupPage } from "./pages/AuthPages";
 import { ShelvesPage } from "./pages/ShelvesPage";
@@ -135,6 +134,15 @@ const BookReaderPage = lazy(() =>
     default: module.BookReaderPage,
   })),
 );
+
+/** DEV gallery only — keep out of the production entry graph when possible. */
+const UiPreviewPage = import.meta.env.DEV
+  ? lazy(() =>
+      import("./pages/dev/UiPreviewPage").then((module) => ({
+        default: module.UiPreviewPage,
+      })),
+    )
+  : null;
 
 function lazyPage<T extends Record<string, unknown>>(
   loader: () => Promise<T>,
@@ -513,16 +521,18 @@ function Bootstrap() {
             </RequireAdminAccess>
           }
         />
-        {import.meta.env.DEV && (
+        {import.meta.env.DEV && UiPreviewPage ? (
           <Route
             path="dev/ui"
             element={
               <RequireAdminAccess>
-                <UiPreviewPage />
+                <Suspense fallback={<LoadingState />}>
+                  <UiPreviewPage />
+                </Suspense>
               </RequireAdminAccess>
             }
           />
-        )}
+        ) : null}
         <Route path="settings" element={<SettingsLayout />}>
           <Route index element={<Navigate to="/settings/account" replace />} />
           <Route path="account" element={<SettingsAccountPage />} />

@@ -10,6 +10,8 @@ import { MovieCover } from "../../../components/movies/MovieCover";
 import { Button } from "../../../components/primitives";
 import { ErrorState, LoadingState } from "../../../components/states";
 import { WorkIdentity } from "../../../components/work-detail/WorkIdentity";
+import { MediaProgress } from "../../../components/ui/MediaProgress";
+import { StatusIndicator } from "../../../components/ui";
 import {
   isActivePlaybackSubject,
   usePlayback,
@@ -279,16 +281,17 @@ export function MovieDetailPage() {
         )}
         {progressPct != null && (
           <div className={styles.detailMeta}>
-            <span>{t("progressPercent", { percent: progressPct })}</span>
-            <div
+            <StatusIndicator
+              label={t("progressPercent", { percent: progressPct })}
+              role="active"
+              variant="dot"
+            />
+            <MediaProgress
+              fraction={progressPct / 100}
+              label={t("progressPercent", { percent: progressPct })}
               className={styles.progressBar}
-              style={{ marginTop: "var(--space-2)", position: "static" }}
-            >
-              <div
-                className={styles.progressFill}
-                style={{ width: `${progressPct}%` }}
-              />
-            </div>
+              fillClassName={styles.progressFill}
+            />
           </div>
         )}
         <div className={styles.detailActions}>

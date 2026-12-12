@@ -185,6 +185,7 @@ Identity shown in lists and social surfaces is conveyed as user summary objects 
 | PUT | `/devices/:id/state` | Upsert device-specific `stateJson` |
 | GET | `/search` | Entity search |
 | GET | `/home` | Personalized home feed (aggregated) |
+| GET/PUT/DELETE | `/home/layout` | Per-user Home widget layout (`settings_json.homeLayout`) |
 | GET | `/activity` | User activity (own) |
 | GET | `/audit` | Audit log (admin) |
 | GET/PATCH | `/metadata/providers` | Provider registry with descriptors (no secrets on GET) |
@@ -556,6 +557,16 @@ Cancel: `POST /jobs/:id/cancel` (queued or cooperative running cancel).
 ## Home
 
 `GET /home` returns a single aggregated feed for the authenticated user. Section limits are enforced server-side (continue rails: 12 each; recently added/finished/favorites: 12; activity: 8; shelves: 6). Empty sections return `[]`.
+
+### Home layout
+
+Per-user widget layout is stored under `user_preferences.settings_json.homeLayout` using atomic key-scoped JSONB writes (unrelated preference keys are preserved).
+
+| Method | Behavior |
+| --- | --- |
+| `GET /home/layout` | Returns a usable layout plus `source` (`server` \| `default` \| `incompatible`) and `storage` (`absent` \| `valid` \| `incompatible`). Absent and incompatible keys yield the application default for display; incompatible values are preserved until replace or reset. |
+| `PUT /home/layout` | Body `{ layout, mode?: "replace" \| "create-only" }`. Default `replace` upserts the key. `create-only` sets the key only when absent and returns `{ created, storage, source, layout }` (on conflict, returns the existing layout without overwriting). |
+| `DELETE /home/layout` | Removes the preference key and returns the application default with `storage: "absent"`. |
 
 Response shape (`HomeResponse`):
 

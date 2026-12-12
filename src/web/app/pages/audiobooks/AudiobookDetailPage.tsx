@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { Link, useParams } from "react-router";
+import { useParams } from "react-router";
 import { NavBackLink } from "../../../components/icons/NavLinks";
 import { useTranslation } from "react-i18next";
 import type { PlaybackManifest } from "@shared/playback";
@@ -7,7 +7,8 @@ import { api } from "../../api";
 import { useAudiobookDetail } from "../../../hooks/audiobooks/useAudiobookDetail";
 import { AudiobookDetailHero } from "../../../components/audiobooks/AudiobookDetailHero";
 import { AudiobookDetailSections } from "../../../components/audiobooks/AudiobookDetailSections";
-import { LoadingState } from "../../../components/states";
+import { EmptyState, LoadingState } from "../../../components/states";
+import { ButtonLink } from "../../../components/primitives";
 import {
   isActivePlaybackSubject,
   isPlayerVisible,
@@ -34,7 +35,8 @@ export function AudiobookDetailPage() {
   const { t } = useTranslation("audiobooks");
   const { t: td } = useTranslation("downloads");
   const { slug } = useParams<{ slug: string }>();
-  const { audiobook, loading, error, updateUserState } = useAudiobookDetail(slug);
+  const { audiobook, loading, error, updateUserState } =
+    useAudiobookDetail(slug);
   const { playManifest, state: playbackState, pause, resume } = usePlayback();
   const { getDownloadForFile, startDownload, activeProgress } = useDownloads();
   const [rating, setRating] = useState<number | null>(null);
@@ -71,7 +73,8 @@ export function AudiobookDetailPage() {
   const isThisAudiobookPlaying = useMemo(
     () =>
       isThisAudiobookActive &&
-      (playbackState.status === "playing" || playbackState.status === "loading"),
+      (playbackState.status === "playing" ||
+        playbackState.status === "loading"),
     [isThisAudiobookActive, playbackState.status],
   );
 
@@ -103,9 +106,7 @@ export function AudiobookDetailPage() {
         );
         await playManifest(manifestRes.data);
       } catch (err) {
-        setPlayError(
-          err instanceof Error ? err.message : t("playError"),
-        );
+        setPlayError(err instanceof Error ? err.message : t("playError"));
       } finally {
         setStartingPlayback(false);
       }
@@ -124,11 +125,9 @@ export function AudiobookDetailPage() {
   if (loading) return <LoadingState />;
   if (error || !audiobook || !slug) {
     return (
-      <div className={styles.emptyInline}>
-        <h2 className={styles.emptyInlineTitle}>{t("audiobookNotFound")}</h2>
-        <Link to="/audiobooks/library" className={styles.backLink}>
-          {t("backToLibrary")}
-        </Link>
+      <div className={styles.detailPage}>
+        <EmptyState ns="audiobooks" titleKey="audiobookNotFound" />
+        <ButtonLink to="/audiobooks/library">{t("backToLibrary")}</ButtonLink>
       </div>
     );
   }
@@ -193,9 +192,7 @@ export function AudiobookDetailPage() {
         primaryRepresentationId={primaryRepresentationId}
         sessionActive={isThisAudiobookActive && isPlayerVisible(playbackState)}
         isPlaying={isThisAudiobookPlaying}
-        isPaused={
-          isThisAudiobookActive && playbackState.status === "paused"
-        }
+        isPaused={isThisAudiobookActive && playbackState.status === "paused"}
         startingPlayback={startingPlayback}
         onPlay={handlePlay}
         onFavoriteToggle={toggleFavorite}

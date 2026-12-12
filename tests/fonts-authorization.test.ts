@@ -25,7 +25,9 @@ describe("Fonts authorization", () => {
     process.env.DATABASE_URL = DATABASE_URL;
     process.env.NODE_ENV = "test";
     process.env.SESSION_SECRET = "test-session-secret-min-16-chars";
-    storageRoot = await fs.mkdtemp(path.join(os.tmpdir(), "feylore-fonts-auth-"));
+    storageRoot = await fs.mkdtemp(
+      path.join(os.tmpdir(), "feylore-fonts-auth-"),
+    );
     process.env.STORAGE_ROOT = storageRoot;
 
     try {
@@ -68,7 +70,8 @@ describe("Fonts authorization", () => {
       headers: { origin: "http://localhost:3000" },
       payload: { email: "fontadmin@test.local", password: "password123" },
     });
-    adminCookie = (adminLogin.headers["set-cookie"] as string)?.split(";")[0] ?? "";
+    adminCookie =
+      (adminLogin.headers["set-cookie"] as string)?.split(";")[0] ?? "";
 
     const memberLogin = await app.inject({
       method: "POST",
@@ -76,13 +79,18 @@ describe("Fonts authorization", () => {
       headers: { origin: "http://localhost:3000" },
       payload: { email: "fontmember@test.local", password: "password123" },
     });
-    memberCookie = (memberLogin.headers["set-cookie"] as string)?.split(";")[0] ?? "";
+    memberCookie =
+      (memberLogin.headers["set-cookie"] as string)?.split(";")[0] ?? "";
   });
 
   afterAll(async () => {
+    // buildApp registers onClose → pool.end(); do not end the pool twice.
     if (app) await app.close();
-    if (pool) await pool.end();
-    if (storageRoot) await fs.rm(storageRoot, { recursive: true, force: true }).catch(() => {});
+    else if (pool) await pool.end();
+    if (storageRoot)
+      await fs
+        .rm(storageRoot, { recursive: true, force: true })
+        .catch(() => {});
   });
 
   it("requires auth for GET /api/v1/fonts", async () => {

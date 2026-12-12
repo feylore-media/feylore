@@ -6,6 +6,7 @@ import {
   discoverTestFiles,
   integrationTestFiles,
   optInTestDirectories,
+  optInTestFiles,
   serverUnitTestFiles,
   unitTestFiles,
   webUnitTestFiles,
@@ -20,9 +21,13 @@ describe("test partitions", () => {
   const api = apiIntegrationTestFiles();
   const integration = integrationTestFiles();
   const optInPrefixes = optInTestDirectories.map((d) => `${d.directory}/`);
+  const optInFiles = new Set<string>(optInTestFiles);
 
   function isOptIn(file: string): boolean {
-    return optInPrefixes.some((prefix) => file.startsWith(prefix));
+    return (
+      optInFiles.has(file) ||
+      optInPrefixes.some((prefix) => file.startsWith(prefix))
+    );
   }
 
   it("lists only existing files in explicit partitions", () => {
@@ -102,5 +107,12 @@ describe("test partitions", () => {
       expect(unit.includes(file)).toBe(false);
       expect(integration.includes(file)).toBe(false);
     }
+  });
+
+  it("keeps ingestion-workload opt-in and out of Backend CI", () => {
+    expect(optInTestFiles).toContain("tests/ingestion-workload.test.ts");
+    expect(backend).not.toContain("tests/ingestion-workload.test.ts");
+    expect(api).not.toContain("tests/ingestion-workload.test.ts");
+    expect(integration).not.toContain("tests/ingestion-workload.test.ts");
   });
 });

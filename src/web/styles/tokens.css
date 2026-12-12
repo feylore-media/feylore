@@ -17,6 +17,14 @@
   --shadow-md: 0 2px 8px rgb(20 19 24 / 12%);
   --motion-duration-fast: 150ms;
   --motion-duration-normal: 160ms;
+  --motion-duration-emphasis: 220ms;
+  --motion-duration-ambient: 900ms;
+  --motion-ease-standard: cubic-bezier(0.2, 0, 0, 1);
+  --motion-ease-emphasized: cubic-bezier(0.2, 0, 0, 1);
+  --motion-ease-exit: cubic-bezier(0.3, 0, 1, 1);
+  --motion-intensity-subtle: 1;
+  --motion-intensity-balanced: 1;
+  --motion-intensity-expressive: 1.15;
 
   --sidebar-size: clamp(12rem, 15vw, 14rem);
   --header-height: 56px;

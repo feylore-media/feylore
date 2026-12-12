@@ -1,9 +1,10 @@
-import { Pool } from "pg";
 import fs from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { randomUUID } from "node:crypto";
+import "./handle-pg-pool-errors.js";
 import { testDatabaseUrl } from "./test-database.js";
+import { createPool } from "../../src/server/db/client.js";
 import { applyStartupMigrations } from "../../src/server/db/startup-migrations.js";
 
 export default async function requireTestDatabase() {
@@ -11,10 +12,7 @@ export default async function requireTestDatabase() {
     prefix =
       "feylore_test_" + randomUUID().replaceAll("-", "").slice(0, 12) + "_",
     templateName = prefix + "template";
-  const admin = new Pool({
-    connectionString: raw,
-    connectionTimeoutMillis: 3000,
-  });
+  const admin = createPool(raw);
   try {
     await admin.query(`CREATE DATABASE "${templateName}"`);
   } finally {
@@ -22,12 +20,12 @@ export default async function requireTestDatabase() {
   }
   const templateUrl = new URL(raw);
   templateUrl.pathname = "/" + templateName;
-  const template = new Pool({ connectionString: templateUrl.toString() });
+  const template = createPool(templateUrl.toString());
   try {
     await applyStartupMigrations(template);
   } catch (error) {
     await template.end();
-    const failed = new Pool({ connectionString: raw });
+    const failed = createPool(raw);
     try {
       await failed.query(`DROP DATABASE "${templateName}" WITH (FORCE)`);
     } finally {
@@ -43,7 +41,7 @@ export default async function requireTestDatabase() {
   // Workers have exited before global teardown. Only this run's generated databases
   // and explicitly named temporary fixture roots can be removed.
   return async () => {
-    const cleanup = new Pool({ connectionString: raw });
+    const cleanup = createPool(raw);
     try {
       const databases = (
         await cleanup.query(
@@ -56,7 +54,7 @@ export default async function requireTestDatabase() {
           throw new Error("Unexpected test database identity");
         const connection = new URL(raw);
         connection.pathname = "/" + datname;
-        const fixture = new Pool({ connectionString: connection.toString() });
+        const fixture = createPool(connection.toString());
         try {
           const exists = (
             await fixture.query(
@@ -87,12 +85,19 @@ export default async function requireTestDatabase() {
             }
           }
         } finally {
-          await fixture.end();
+          await fixture.end().catch(() => {});
         }
+        // Kick remaining backends (e.g. late pg-boss clients in workers) before drop.
+        await cleanup.query(
+          `SELECT pg_terminate_backend(pid)
+           FROM pg_stat_activity
+           WHERE datname = $1 AND pid <> pg_backend_pid()`,
+          [datname],
+        );
         await cleanup.query(`DROP DATABASE "${datname}" WITH (FORCE)`);
       }
     } finally {
-      await cleanup.end();
+      await cleanup.end().catch(() => {});
     }
   };
 }

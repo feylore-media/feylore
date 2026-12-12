@@ -17,7 +17,7 @@ interface FontFaceDescriptor {
 export async function loadFontFamily(
   cssFamily: string,
   faces: FontFaceDescriptor[],
-  options?: { credentials?: boolean },
+  _options?: { credentials?: boolean },
 ): Promise<void> {
   const loads: Promise<FontFace>[] = [];
 

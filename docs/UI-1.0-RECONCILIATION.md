@@ -138,6 +138,108 @@ Initial token ownership audit: `tokens.css` owns structural dimensions, spacing 
 
 Formalized React Aria, Radix Colors, Feylore Motion Registry and React Grid Layout (preferred, Wave 1–gated) as UI 1.0 foundations in [DESIGN-SYSTEM.md](./DESIGN-SYSTEM.md). Corrected stale “no theme registry” / “consider a preview” claims against the implemented registry and `/dev/ui`. Amended milestones 1.0.1–1.0.9 remaining work and documented ownership split versus Statistics Widgets 1.0. No dependency installs or runtime code changes in this pass.
 
+### Waves 1–2 foundation checkpoint — 2026-12-11
+
+**Wave 1.** Removed unused `@radix-ui/react-dropdown-menu`, `react-slot`, and `react-toast`. Retained `@radix-ui/react-dialog` behind the Feylore Dialog API. Added `react-aria-components@1.23.0`, `@radix-ui/colors@3.0.0`, and `react-grid-layout@2.4.0`.
+
+React Grid Layout decision: **GO** — React 18+/19 peer compatibility, TypeScript-native v2 API, Vite-friendly, serializable layouts, CSS-transform positioning (requires Feylore motion on an inner surface). Keyboard layout alternatives remain application-owned. Engine is installed but not mounted on production Home yet.
+
+Pre-install compressed baseline (`pnpm build:web`): `index-*.js` 1650.87 kB / **461.91 kB gzip**; `index-*.css` 234.56 kB / 36.70 kB gzip; PWA precache ~5035.69 KiB. Post–Wave 2: `index-*.js` 1654.17 kB / **462.83 kB gzip**; `index-*.css` 243.17 kB / **38.74 kB gzip**; precache ~5047.32 KiB. `react-aria-components` and `react-grid-layout` are installed but not yet imported on production routes (adoption in Waves 3–4), so JS growth is dominated by shared kit/motion/widget modules rather than those libraries.
+
+Ownership modules: `src/web/design-system/ownership.ts`, `src/web/motion/`, `src/web/widgets/`. Login ambient leaves inventory → `DecorativeParticles` (`login.background`); `FallingLeaves` kept as a thin alias.
+
+**Wave 2.** Remapped selected Radix scales in `styles/palettes/radix-scales.css` into Feylore semantic status/consumption tokens in `themes/feylore.css` (warm rose-plum retained; success ≠ completed). Extended theme registry allowlist; added DEV Blossom expressive fixture beside monochrome. Implemented Badge, StatusIndicator, Tag, FilterChip, Counter. Motion registry presets + `MotionSurface` effects (`lift`, `pop`, `press`, `glow`, `reveal`). WidgetSurface / WidgetContainer chrome with positioning → motion → content layering. Expanded `/dev/ui` with foundation swatches, indicators, motion samples and widget edit chrome.
+
+Deferred: Home RGL mount/persistence (Wave 4); DataTable and feature widgets (Wave 5 / §2.5).
+
+### Wave 3 interactive primitives checkpoint — 2026-12-11
+
+Migrated Feylore `Button` to React Aria Components with `onClick` bridge and press motion. `SearchField`, `Checkbox`, and `Switch` use React Aria. `Dialog` public API (`open`/`onOpenChange`, `DialogTrigger asChild`, `DialogClose asChild`) now uses RAC `ModalOverlay`/`Modal`/`Dialog`; removed `@radix-ui/react-dialog`. Added FormField, FormSection, RepeatableField, NumberField, Tooltip, Popover, Menu; WidgetEditToolbar and WidgetConfigForm. Expanded `/dev/ui` with Forms and Overlays. `pnpm typecheck:web` and `pnpm build:web` passed (post-Wave-3 `index-*.js` ~461.38 kB gzip).
+
+### Wave 4 Home widgets checkpoint — 2026-12-11
+
+Integrated `react-grid-layout` behind Feylore layout contract (`src/web/widgets/layout.ts`, localStorage `feylore.home.layout.v1`). Home uses `HomeWidgetBoard` with explicit edit mode, save/cancel/reset, drag handles, density control, and status indicator. Empty widgets hide outside edit mode. `/dev/ui` Widgets section uses the real `WidgetGrid`. Post-Wave-4 production bundle ~490.61 kB gzip for `index-*.js` (RGL on Home). Server-synced layout persistence remains a follow-up; shelf DnD and existing virtualization unchanged.
+
+### Wave 5 advanced and secondary checkpoint — 2026-12-11
+
+Added shared React Aria `DataTable` plus ComparisonView, StepList, SplitView, PropertyEditor, CollectionTree, Disclosure and DateField (`@internationalized/date` direct dependency). Migrated Custom Fields admin table to DataTable; metadata reconciliation preview uses ComparisonView/Disclosure; processing stage defaults show StepList; People link editor uses PropertyEditor; Stats reuses WidgetSurface/WidgetContainer chrome (feature widgets remain §2.5); Stats RangePicker uses DateField. `/dev/ui` Advanced section covers these production components. JobsTaskTable retained (expandable history rows). Post-Wave-5 `index-*.js` ~512.10 kB gzip; DataTable ships as a separate ~52.69 kB gzip chunk.
+
+### Wave 6 acceptance checkpoint — 2026-12-11
+
+Stabilized versioned contracts via `src/web/design-system/contracts.ts` (`UI_CONTRACTS` theme/motion/widget-layout v1) with `validateUiContracts()` diagnostics. Home layout load reports recovery diagnostics when stored JSON is incompatible. `/dev/ui` adds a Contracts section. Production router gates UiPreview behind `import.meta.env.DEV` + `lazy()`. Targeted unit tests: `tests/web/ui-contracts.test.ts` (4) and existing theme registry tests.
+
+### UI 1.0 final closeout — 2026-12-11
+
+**Server-backed Home layouts.** Per-user layouts persist in `user_preferences.settings_json.homeLayout` through `GET/PUT/DELETE /api/v1/home/layout`. Shared Zod contract lives in `src/shared/home-layout.ts`. Preference keys are written with atomic PostgreSQL JSONB operators (`src/server/modules/settings/user-preference-json.ts`) so Home, Presence, Calendar, appearance, and metadata writers cannot clobber unrelated keys. GET reports `storage: absent | valid | incompatible`. Migration uses `PUT` with `mode: "create-only"` and never overwrites an existing (including incompatible) value. Client caches and migration markers are account-scoped (`feylore.home.layout.v1.user.<userId>`); unowned legacy origin keys are ignored. Cached application defaults are marked and are not migration candidates. Browser storage failures are reported separately from successful server reads/writes. Logout clears the in-memory account binding so in-flight responses cannot apply to the next account.
+
+### Preference ownership (account / instance / device)
+
+| Layer | Owns | Browser cache |
+| --- | --- | --- |
+| **Account** | Home layout, light/dark/system preference (`users.theme`), visual theme id, animation preference, fonts | Account-scoped keys (`*.user.<userId>`); never auto-assign unowned legacy origin keys |
+| **Instance** | Public defaults (`defaultTheme`, `defaultThemeId`, `animationsEnabled`) for unauthenticated presentation | No personal cache; ThemeSync applies instance defaults after logout |
+| **Device** | OS `prefers-color-scheme` and `prefers-reduced-motion` | Not stored as Feylore preference keys; used when preference is `system` / decorative-motion policy |
+
+Startup uses device OS appearance (`system`) until auth/instance resolve, then account cache (if any) and server values. Best-effort `localStorage` failures never override acknowledged server appearance.
+
+### Domain / Work page integration (post-preference isolation)
+
+Shared Work detail composition continues without a new UI foundation wave:
+
+- `WorkDetailTabNav` owns the Book detail tab strip (no clubs CSS dependency).
+- Book / Audiobook / Movie detail heroes reuse `MediaProgress`, `StatusIndicator`/`Tag`, and shared `Button`/`ButtonLink` / empty states while preserving domain actions.
+
+### Cross-tab session account guard (2026-12-12)
+
+Home layout sync and ThemeSync require the tab’s expected account to match `GET /auth/me` before API mutate/apply/cache. Clients send `X-Feylore-Expected-User-Id`; the server rejects mismatches with 409 while still selecting rows only by the cookie session. Unverified appearance responses are not written under a stale tab’s account key.
+
+### PR #62 CodeRabbit follow-up (2026-12-11)
+
+Addressed open Majors without reopening preference architecture:
+
+- Widget drag handle excluded from RGL `button` cancel; layout commits only on drag/resize stop (viewport clamp no longer overwrites canonical `items`).
+- Button `onClick` uses a native click listener (RAC strips DOM `onClick`); Dialog asChild injects `onPress` only.
+- Widget containers scroll vertically under fixed grid heights; acceptance script waits on authenticated pathname and applies monochrome tokens before capture.
+- High-value Minors: compact density selector, save/reset race gate, unique layout ids, focus-visible/FormField/NumberField/StepList a11y, URL field type, soft-indicator light contrast, keyboardable `/dev/ui` motion samples.
+
+Deferred intentionally: full per-breakpoint Home edit UX; DEV Blossom is gallery-only (server rejects persistence).
+
+### Validation evidence — preference isolation (2026-12-11)
+
+Disposable Postgres 16 (`localhost:5433/feylore_test` via Docker):
+
+- `tests/user-preference-json-atomicity.test.ts` + `tests/home-layout-api.test.ts` — **12 passed** (concurrent Home/Presence writes both orders, Home delete + unrelated keys, dual create-only, create-only vs replace race, incompatible preservation, create-only API refusal, storage classification).
+- `tests/web/home-layout-sync.test.ts` + `tests/web/appearance-cache.test.ts` — **16 passed** (account isolation, legacy ignore, cached-default non-migration, storage failure resilience, logout/session clear).
+- `pnpm typecheck:web` / `pnpm typecheck:server`, `pnpm lint` (existing warnings only), `pnpm format:check`, `pnpm build:web` — recorded at preference-isolation closeout commit.
+
+**Lazy loading.** `/dev/ui` remains DEV-gated lazy. `HomeWidgetBoard` (including React Grid Layout) is a production async chunk. DataTable remains a separate chunk. WidgetGrid was removed from the widgets barrel so RGL does not enter the main graph through Stats/chrome imports.
+
+**Bundle.** Wave 1 baseline `index-*.js` **461.91 kB gzip**. Closeout production `index-*.js` **485.38 kB gzip** (+23.5 kB; React Aria primitives on the critical path). Home RGL chunk ~28.87 kB gzip; DataTable chunk ~52.69 kB gzip.
+
+**Automated evidence.** `pnpm test:unit:web` — 93 passed (includes home-layout-sync, ui-contracts, theme-registry). `tests/home-layout-contract.test.ts` — 2 passed. `pnpm typecheck:web` / `pnpm typecheck:server` passed. Opt-in browser script: `scripts/verify-ui10-acceptance.mjs` (requires isolated local app + credentials). Integration API test `tests/home-layout-api.test.ts` is present but was not executed here because PostgreSQL/Docker were unavailable on the closeout host.
+
+**Obsolete migration residue.** No `@radix-ui/react-dialog` (or other unused Radix packages) remain; `@radix-ui/colors` retained. Superseded Custom Fields table CSS removed earlier. Ink aliases still exist as theme compatibility shims for unmigrated admin CSS and are not UI 1.0 blockers.
+
+#### UI 1.0 acceptance checklist (closeout)
+
+| Area | Status | Notes |
+| --- | --- | --- |
+| Theme contract v1 + diagnostics | Pass | Registry allowlist, invalid token rejection, unavailable identity fallback |
+| Motion contract v1 + policy | Pass | Presets/effects registered; decorative motion respects instance/user/OS policy |
+| Widget layout contract v1 + persistence | Pass | Server + local cache; migration; validation; reset/recovery |
+| Interactive primitives (Aria) | Pass | Button, SearchField, Checkbox, Switch, Dialog, forms, overlays |
+| Home widget edit/save/cancel/reset | Pass | Explicit edit mode; authenticated persistence |
+| Advanced kit on real surfaces | Pass | DataTable, ComparisonView, StepList, PropertyEditor, DateField consumers |
+| Stats widget foundation reuse | Pass | WidgetSurface/Container; feature widgets remain §2.5 |
+| `/dev/ui` coverage | Pass | Foundation through contracts; DEV-only lazy |
+| Production lazy loading | Pass | HomeWidgetBoard/RGL and DataTable code-split; UiPreview DEV-only |
+| Bundle vs Wave 1 baseline | Pass | 485.38 vs 461.91 kB gzip main index; expensive engines deferred |
+| Desktop/mobile browser acceptance | Partial | Script ready; live host DB/app unavailable during closeout |
+| Cross-theme visual/a11y deep audit | Partial | Token paths + historical login theme evidence; full AT pass remains open |
+| Large-library / widget-heavy perf | Partial | Virtualization/shelf DnD retained; no fresh large-fixture browser run here |
+| Themes 1.0 (~10 themes/plugins) | Out of scope | Separate track |
+| Feature statistics widgets | Out of scope | todo.md §2.5 |
+
 ## Login screen redesign
 
 The `/login` page now follows the supplied Blossom reference with the local fairy-book emblem, replaceable floral crops, semantic theme tokens, responsive credential controls, conditional password recovery and the configured OIDC provider. The existing auth-method response exposes one OIDC label, so this presentation does not add provider-list support. Login, setup and password-reset entry pages use local/system font fallbacks and do not request Google Fonts.

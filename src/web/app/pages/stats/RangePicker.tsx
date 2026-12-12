@@ -10,6 +10,7 @@ import {
   toStatsDate,
 } from "@shared/stats";
 import { Button } from "../../../components/primitives";
+import { DateField } from "../../../components/ui";
 import styles from "./stats.module.css";
 
 function monthBounds(year: number, month: number): [string, string] {
@@ -70,17 +71,25 @@ export function RangePicker({
     toStatsDate(startOfYear(now)),
     toStatsDate(endOfYear(now)),
   ];
-  const prevMonthDate = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() - 1, 1));
-  const lastMonth = monthBounds(prevMonthDate.getUTCFullYear(), prevMonthDate.getUTCMonth());
+  const prevMonthDate = new Date(
+    Date.UTC(now.getUTCFullYear(), now.getUTCMonth() - 1, 1),
+  );
+  const lastMonth = monthBounds(
+    prevMonthDate.getUTCFullYear(),
+    prevMonthDate.getUTCMonth(),
+  );
   const lastYear: [string, string] = [
     `${now.getUTCFullYear() - 1}-01-01`,
     `${now.getUTCFullYear() - 1}-12-31`,
   ];
 
-  const cursorLabel = new Date(Date.UTC(cursorYear, cursorMonth, 1)).toLocaleDateString(
-    undefined,
-    { month: "long", year: "numeric", timeZone: "UTC" },
-  );
+  const cursorLabel = new Date(
+    Date.UTC(cursorYear, cursorMonth, 1),
+  ).toLocaleDateString(undefined, {
+    month: "long",
+    year: "numeric",
+    timeZone: "UTC",
+  });
 
   const stepMonth = (delta: number) => {
     const d = new Date(Date.UTC(cursorYear, cursorMonth + delta, 1));
@@ -182,22 +191,16 @@ export function RangePicker({
         </Button>
 
         <div className={styles.pickerCustom}>
-          <label>
-            {t("customFrom")}{" "}
-            <input
-              type="date"
-              value={customFrom}
-              onChange={(event) => setCustomFrom(event.target.value)}
-            />
-          </label>
-          <label>
-            {t("customTo")}{" "}
-            <input
-              type="date"
-              value={customTo}
-              onChange={(event) => setCustomTo(event.target.value)}
-            />
-          </label>
+          <DateField
+            label={t("customFrom")}
+            value={customFrom || undefined}
+            onChange={(value) => setCustomFrom(value ?? "")}
+          />
+          <DateField
+            label={t("customTo")}
+            value={customTo || undefined}
+            onChange={(value) => setCustomTo(value ?? "")}
+          />
         </div>
         <div className={styles.pickerActions}>
           <Button

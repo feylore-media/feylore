@@ -102,19 +102,26 @@ Approved UI 1.0 foundations (Wave 0, 2026-12-11): React Aria Components (behavio
 - [x] Approve design direction and reconcile DESIGN-SYSTEM.md, including the multi-theme architectural direction.
 - [x] Approve React Aria, Radix Colors, Motion Registry and React Grid Layout direction; formalize stack, semantic color families, advanced kit responsibilities, widget ownership split and Product Character amendments in DESIGN-SYSTEM.md, UI-1.0-RECONCILIATION.md and this backlog (Wave 0).
 - [x] Establish `/dev/ui` as the development gallery surface; expand it rather than introducing Storybook.
-- [ ] Wave 1 foundation: dependency audit, bundle baseline, add React Aria Components and Radix Colors, evaluate React Grid Layout go/no-go, define kit/motion/widget ownership boundaries; remove unused Radix packages after confirmation.
-- [ ] Wave 2 visual foundations: map Radix palettes to semantic roles; status/indicator kit; motion registry and login particle generalization; theme-aware widget surface chrome; expand `/dev/ui` (including motion).
-- [ ] Wave 3 interactive primitives: high-priority Aria controls/forms; accessible widget editing controls; Dialog internals migration only with parity and demonstrated benefit.
-- [ ] Wave 4 media collections and Home: collection density/selection evaluation; Home widget surface with edit mode, persistence and representative native widgets; virtualization and DnD evaluation.
-- [ ] Wave 5 advanced and secondary: accessible DataTable (core); comparison and complex form patterns; reuse widget foundation on Stats; admin/settings migration.
-- [ ] Wave 6 acceptance: stabilize theme/motion/layout contracts with explicit diagnostics; cross-theme a11y/perf; login personality after motion extraction; UI 1.0.9 closeout.
+- [x] Wave 1 foundation: dependency audit, bundle baseline, add React Aria Components and Radix Colors, evaluate React Grid Layout go/no-go (**GO**, `react-grid-layout@2.4.0`), define kit/motion/widget ownership boundaries; remove unused Radix packages after confirmation.
+- [x] Wave 2 visual foundations: map Radix palettes to semantic roles; status/indicator kit; motion registry and login particle generalization; theme-aware widget surface chrome; expand `/dev/ui` (including motion).
+- [x] Wave 3 interactive primitives: Aria-backed Button/SearchField/Checkbox/Switch; Dialog migrated off Radix; FormField/FormSection/RepeatableField/NumberField; Menu/Popover/Tooltip; widget edit toolbar/config; `/dev/ui` expanded.
+- [x] Wave 4 media collections and Home: Home RGL widget board with edit/save/cancel/reset, local persistence, density control, and representative native widgets; existing shelf DnD and virtualization retained.
+- [x] Wave 5 advanced and secondary: accessible DataTable (core); comparison and complex form patterns; reuse widget foundation on Stats; admin/settings migration.
+- [x] Wave 6 acceptance: stabilize theme/motion/layout contracts with explicit diagnostics; cross-theme a11y/perf; login personality after motion extraction; UI 1.0.9 closeout (checklist in UI-1.0-RECONCILIATION.md; remaining AT/visual deep audit and Themes 1.0 remain separate).
+- [x] UI 1.0 final closeout: server-backed per-user Home layout with local migration/validation/reset; lazy HomeWidgetBoard/DataTable/UiPreview; bundle re-measure (485.38 kB gzip main vs 461.91 baseline); docs reconciled. Live authenticated browser/AT/large-library runs remain opt-in via `scripts/verify-ui10-acceptance.mjs` when an isolated instance is available.
+- [x] UI 1.0 PR architecture corrections: atomic `settings_json` key writers; account-scoped Home layout cache/migration; create-only migration + incompatible preservation; browser-cache failures separated from server success.
+- [x] Preference cache consistency: account-scoped `feylore-theme` / visual theme caches; instance defaults when logged out; device OS/reduced-motion preserved; Postgres atomicity + home-layout API validation on disposable PG16 (12 passed); appearance-cache unit tests.
+- [x] PR #62 CodeRabbit follow-up: WidgetGrid drag handle + commit-on-drag/resize-stop; Button native onClick path; Dialog asChild single-fire; widget vertical overflow; acceptance auth/theme waits; density/a11y/form quick wins.
+- [ ] Home widget per-breakpoint edit/persist (DTO `breakpoints` unused by WidgetGrid; responsive clamps no longer overwrite canonical `items`, but full breakpoint editing remains deferred).
+- [ ] DEV-only Blossom theme identity remains gallery/local-only; server allowlists correctly reject persistence (intentional — not a production theme).
 - [ ] Confirm remaining inventory migration priorities and finish detailed theme/motion/layout contract decisions during Waves 1–2.
 - [ ] Complete theme persistence validation across devices and measure startup flashing; authenticated browser checks cover reload, new session, instance default, user override, system/light appearance and unavailable cached identity. Versioned token validation and third-party diagnostics remain incomplete.
 - [ ] Continue Home and shell refinement, shared media and form primitives, `/dev/ui` coverage, accessibility and cross-theme interaction testing; the initial slice is not complete.
 - [ ] Complete safe local asset slots and theme-aware branding; verify all theme selection and fallback paths in the application.
 - [x] Capture isolated Books browsing references before the initial toolbar migration.
 - [x] Capture Book detail before the initial shared identity composition change; capture desktop and mobile after in three appearances.
-- [ ] Continue Book detail migration and validate tabs, reader actions, journal and metadata interactions; the initial composition is not a complete detail migration.
+- [x] Continue Book detail migration onto shared Work tab nav, StatusIndicator/Tag, MediaProgress and Button/ButtonLink actions (overview hero + not-found); journal/metadata/history tab depth remains open.
+- [ ] Validate Book detail reader actions, journal and metadata interactions beyond the shared hero/tab composition.
 - [ ] Continue Audiobooks browsing migration beyond the initial shared toolbar, with domain-specific states and accessibility checks.
 - [x] Share responsive search and filter dialogs across Books, Audiobooks, Movies and TV, retaining domain query contracts and shelf drag handles.
 - [x] Apply shared identity composition to audiobook, movie and TV show detail; share accessible card progress presentation across the four libraries.
@@ -126,13 +133,13 @@ Approved UI 1.0 foundations (Wave 0, 2026-12-11): React Aria Components (behavio
 - [x] Capture a minimum viable isolated shell and Home reference with populated and empty states at desktop and mobile sizes.
 - [ ] Capture browsing, details, settings, administration and interaction states as those interfaces are migrated.
 
-- [ ] Inventory shared components and duplicated interaction patterns (Wave 1 audit).
+- [x] Inventory shared components and duplicated interaction patterns (Wave 1 audit).
 - [ ] Consolidate buttons, icon buttons, inputs, selects, toggles and other form controls.
 - [ ] Consolidate menus, popovers, dialogs, tooltips and feedback states.
-- [ ] Implement status/indicator kit (badge, status indicator/selector, tag, filter chip, counter, availability/presence) with Soft/Solid/Outline/Dot variants.
-- [ ] Establish advanced DataTable, comparison, form-section/repeatable-field and related management patterns.
-- [ ] Establish Motion Registry, decorative slots and transform layering relative to layout/virtualization.
-- [ ] Establish Widget Surface and Widget Registry contracts; persist Feylore-owned layouts (not React Grid Layout internals).
+- [x] Implement status/indicator kit (badge, status indicator, tag, filter chip, counter) with Soft/Solid/Outline/Dot variants; status selector, availability and presence remain for later waves.
+- [x] Establish advanced DataTable, comparison, form-section/repeatable-field and related management patterns.
+- [x] Establish Motion Registry, decorative slots and transform layering relative to layout/virtualization (initial effects; schema refinement continues).
+- [x] Establish Widget Surface and Widget Registry contracts; persist Feylore-owned layouts (not React Grid Layout internals) — Home RGL mount remains Wave 4.
 - [ ] Reuse artwork containers, metadata rows, section headings and progress indicators.
 - [ ] Standardize filter bars, selection toolbars and contextual actions.
 - [ ] Review CSS ownership, semantic tokens and Solar Icons usage.
@@ -150,7 +157,7 @@ Native capabilities first; design extension contracts that can later support plu
 - [x] Define an initial declarative theme contract and registry using existing semantic tokens (`src/web/theme/registry.ts`, `THEME_CONTRACT_VERSION`, allowlisted overrides, diagnostics).
 - [x] Register the default Feylore theme with light and dark expressions (`themes/feylore.css`) plus a DEV-only monochrome alternate.
 - [x] Support instance default theme identity and personal selection through existing preference/config JSON (browser multi-device validation still open under UI 1.0).
-- [ ] Expand the contract for full semantic/status/motion/layout roles, inheritance of optional roles and explicit fallback diagnostics (UI 1.0 Waves 2–6).
+- [x] Expand the contract for full semantic/status/motion/layout roles, inheritance of optional roles and explicit fallback diagnostics (UI 1.0 Waves 2–6; Themes 1.0 still expands built-in theme count).
 - [ ] Plan approximately ten built-in themes separately from UI 1.0 and define safe future plugin-theme distribution and compatibility.
 - [ ] Support administrator-managed theme installation, validation, preview and removal.
 - [ ] Provide reset and safe fallback behavior for missing or invalid third-party themes.

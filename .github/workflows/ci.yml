@@ -93,7 +93,7 @@ jobs:
   backend:
     name: Backend
     runs-on: ubuntu-latest
-    timeout-minutes: 45
+    timeout-minutes: 60
     services:
       postgres:
         image: postgres:16-alpine
@@ -117,6 +117,17 @@ jobs:
           ref: ${{ inputs.ref || github.sha }}
 
       - uses: ./.github/actions/setup
+
+      - name: Install PostgreSQL 16 client tools
+        run: |
+          # ubuntu-latest (26.04) ships client 18 only; backup eligibility requires 16.x.
+          sudo apt-get update
+          sudo apt-get install -y postgresql-common
+          sudo /usr/share/postgresql-common/pgdg/apt.postgresql.org.sh -y
+          sudo apt-get install -y postgresql-client-16
+          echo "/usr/lib/postgresql/16/bin" >> "$GITHUB_PATH"
+          pg_dump --version
+          pg_restore --version
 
       - run: pnpm typecheck:server
 
@@ -187,6 +198,17 @@ jobs:
           ref: ${{ inputs.ref || github.sha }}
 
       - uses: ./.github/actions/setup
+
+      - name: Install PostgreSQL 16 client tools
+        run: |
+          # ubuntu-latest (26.04) ships client 18 only; backup eligibility requires 16.x.
+          sudo apt-get update
+          sudo apt-get install -y postgresql-common
+          sudo /usr/share/postgresql-common/pgdg/apt.postgresql.org.sh -y
+          sudo apt-get install -y postgresql-client-16
+          echo "/usr/lib/postgresql/16/bin" >> "$GITHUB_PATH"
+          pg_dump --version
+          pg_restore --version
 
       - run: pnpm db:check
 

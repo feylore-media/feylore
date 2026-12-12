@@ -5,6 +5,9 @@ import { AudiobookCover } from "./AudiobookCover";
 import { AudiobookActions } from "./AudiobookActions";
 import { audiobookEditPath } from "../../routes/paths";
 import { WorkIdentity } from "../work-detail/WorkIdentity";
+import { ButtonLink } from "../primitives";
+import { MediaProgress } from "../ui/MediaProgress";
+import { StatusIndicator } from "../ui";
 import styles from "./audiobooks.module.css";
 
 interface AudiobookDetailHeroProps {
@@ -105,16 +108,17 @@ export function AudiobookDetailHero({
       )}
       {progressPct != null && (
         <div className={styles.detailProgress}>
-          <span>{t("progressPercent", { percent: progressPct })}</span>
-          <div
+          <StatusIndicator
+            label={t("progressPercent", { percent: progressPct })}
+            role="active"
+            variant="dot"
+          />
+          <MediaProgress
+            fraction={progressPct / 100}
+            label={t("progressPercent", { percent: progressPct })}
             className={styles.progressBar}
-            style={{ marginTop: "var(--space-2)" }}
-          >
-            <div
-              className={styles.progressFill}
-              style={{ width: `${progressPct}%` }}
-            />
-          </div>
+            fillClassName={styles.progressFill}
+          />
         </div>
       )}
       <AudiobookActions
@@ -131,12 +135,9 @@ export function AudiobookDetailHero({
         downloadLabel={downloadLabel}
         downloadDisabled={downloadDisabled}
       />
-      <Link
-        to={audiobookEditPath(audiobook.slug)}
-        className={styles.detailEditLink}
-      >
+      <ButtonLink to={audiobookEditPath(audiobook.slug)}>
         {t("editMetadata")}
-      </Link>
+      </ButtonLink>
     </WorkIdentity>
   );
 }

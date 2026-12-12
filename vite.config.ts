@@ -43,6 +43,8 @@ export default defineConfig({
         ],
       },
       workbox: {
+        // UI 1.0 main chunk exceeds Workbox's 2 MiB default; keep offline precache.
+        maximumFileSizeToCacheInBytes: 3 * 1024 * 1024,
         globPatterns: ["**/*.{js,css,html,ico,svg,woff2}"],
         runtimeCaching: [
           {

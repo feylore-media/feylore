@@ -9,6 +9,8 @@
 !src/**
 !drizzle
 !drizzle/**
+!assets
+!assets/**
 !scripts
 !scripts/install-archive-reader.mjs
 !scripts/check-archive-reader.mjs

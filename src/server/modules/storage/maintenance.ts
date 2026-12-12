@@ -154,7 +154,6 @@ export class StorageMaintenance {
     const db = this.ctx.db.$client;
     let cp = await this.report.checkpoint(),
       cursor = String(cp.fonts ?? "");
-    const quoted = (value: string) => '"' + value.replaceAll('"', '""') + '"';
     for (;;) {
       const rows = await db.query(
         "SELECT * FROM files WHERE id::text>$1 AND relative_path LIKE 'fonts/%' AND updated_at<now()-interval '1 day' ORDER BY id::text LIMIT 128",

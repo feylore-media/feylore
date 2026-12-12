@@ -6,6 +6,10 @@ import {
   useLayoutEffect,
   useState,
 } from "react";
+import {
+  cacheActiveVisualThemeId,
+  getActiveCachedVisualThemeId,
+} from "./appearanceCache";
 import { applyVisualTheme, DEFAULT_THEME_ID } from "./registry";
 import { type ResolvedTheme, type ThemePreference, useTheme } from "./useTheme";
 
@@ -21,20 +25,24 @@ interface ThemeContextValue {
 
 const ThemeContext = createContext<ThemeContextValue | null>(null);
 
+function initialVisualThemeId(): string {
+  if (typeof window === "undefined") return DEFAULT_THEME_ID;
+  return getActiveCachedVisualThemeId() ?? DEFAULT_THEME_ID;
+}
+
 export function ThemeProvider({ children }: { children: ReactNode }) {
   const value = useTheme();
-  const [themeId, updateThemeId] = useState(DEFAULT_THEME_ID);
+  const [themeId, updateThemeId] = useState(initialVisualThemeId);
   const [diagnostics, setDiagnostics] = useState<string[]>([]);
   const setThemeId = useCallback((id: string) => {
     const result = applyVisualTheme(id);
     updateThemeId(result.id);
     setDiagnostics(result.diagnostics);
-    localStorage.setItem("feylore-visual-theme", result.id);
+    cacheActiveVisualThemeId(result.id);
   }, []);
   useLayoutEffect(() => {
-    setThemeId(
-      localStorage.getItem("feylore-visual-theme") ?? DEFAULT_THEME_ID,
-    );
+    // Re-apply on mount using active account cache or instance default identity.
+    setThemeId(getActiveCachedVisualThemeId() ?? DEFAULT_THEME_ID);
   }, [setThemeId]);
   return (
     <ThemeContext.Provider
