@@ -163,18 +163,7 @@ export function FullPlayer() {
       </div>
 
       {stops.length > 0 && (
-        <div className={styles.chapters}>
-          <button
-            type="button"
-            className={styles.playerButton}
-            disabled={active <= 0}
-            onClick={() => {
-              const stop = stops[active - 1];
-              if (stop) seek(stop.seconds, stop.index);
-            }}
-          >
-            {t("previousChapter")}
-          </button>
+        <div className={styles.chapters + " " + styles.chapterNavigation}>
           <label>
             {t("chapters")}
             <select
@@ -196,6 +185,17 @@ export function FullPlayer() {
               ))}
             </select>
           </label>
+          <button
+            type="button"
+            className={styles.playerButton}
+            disabled={active <= 0}
+            onClick={() => {
+              const stop = stops[active - 1];
+              if (stop) seek(stop.seconds, stop.index);
+            }}
+          >
+            {t("previousChapter")}
+          </button>
           <button
             type="button"
             className={styles.playerButton}
