@@ -2,6 +2,7 @@ import fs from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { randomUUID } from "node:crypto";
+import "./handle-pg-pool-errors.js";
 import { testDatabaseUrl } from "./test-database.js";
 import { createPool } from "../../src/server/db/client.js";
 import { applyStartupMigrations } from "../../src/server/db/startup-migrations.js";
@@ -86,6 +87,13 @@ export default async function requireTestDatabase() {
         } finally {
           await fixture.end().catch(() => {});
         }
+        // Kick remaining backends (e.g. late pg-boss clients in workers) before drop.
+        await cleanup.query(
+          `SELECT pg_terminate_backend(pid)
+           FROM pg_stat_activity
+           WHERE datname = $1 AND pid <> pg_backend_pid()`,
+          [datname],
+        );
         await cleanup.query(`DROP DATABASE "${datname}" WITH (FORCE)`);
       }
     } finally {

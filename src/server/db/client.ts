@@ -12,6 +12,8 @@ export function createPool(databaseUrl: string) {
     connectionString: databaseUrl,
     connectionTimeoutMillis: 5000,
   });
+  // Always handle idle errors (pg requires a listener). Vitest also patches
+  // Pool for pg-boss; duplicate listeners remain harmless.
   pool.on("error", (error) => {
     if (process.env.VITEST || process.env.NODE_ENV === "test") return;
     console.error("Unexpected idle PostgreSQL client error", error);
