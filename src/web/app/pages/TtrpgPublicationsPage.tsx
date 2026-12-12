@@ -1,4 +1,4 @@
-import {CampaignLinks} from "../components/clubs/CampaignLibrary";
+import { CampaignLinks } from "../components/clubs/CampaignLibrary";
 import { useEffect, useState } from "react";
 import { Link } from "react-router";
 import { useTranslation } from "react-i18next";
@@ -50,7 +50,7 @@ export function TtrpgPublicationsPage() {
   return (
     <section>
       <h1 className={styles.pageTitle}>{t("title")}</h1>
-      <CampaignLinks/>
+      <CampaignLinks />
       <form
         onSubmit={(event) => {
           event.preventDefault();

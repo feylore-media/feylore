@@ -743,18 +743,58 @@ it.each(["movies", "tv"] as const)(
   "rolls back coordinated %s multipart publication on worker termination and recovers every member",
   async (module) => {
     const child = await worker("during-publication");
-    const f = await groupFixture(module, false), ids = f.files.map(file => file.id);
-    await until(async () => !!(await ctx.pool.query("SELECT id FROM job_runs WHERE correlation_id=ANY($1::uuid[]) AND id=ANY($2::uuid[])", [ids, [...reached]])).rowCount);
-    expect((await ctx.pool.query("SELECT id FROM ingest_items WHERE id=ANY($1::uuid[]) AND publication_state='published'", [ids])).rowCount).toBe(0);
-    expect((await ctx.pool.query(`SELECT id FROM ${module === "movies" ? "movies" : "tv_shows"} WHERE title=$1`, [module === "movies" ? f.title : f.definition.video!.showTitle])).rowCount).toBe(0);
+    const f = await groupFixture(module, false),
+      ids = f.files.map((file) => file.id);
+    await until(
+      async () =>
+        !!(
+          await ctx.pool.query(
+            "SELECT id FROM job_runs WHERE correlation_id=ANY($1::uuid[]) AND id=ANY($2::uuid[])",
+            [ids, [...reached]],
+          )
+        ).rowCount,
+    );
+    expect(
+      (
+        await ctx.pool.query(
+          "SELECT id FROM ingest_items WHERE id=ANY($1::uuid[]) AND publication_state='published'",
+          [ids],
+        )
+      ).rowCount,
+    ).toBe(0);
+    expect(
+      (
+        await ctx.pool.query(
+          `SELECT id FROM ${module === "movies" ? "movies" : "tv_shows"} WHERE title=$1`,
+          [module === "movies" ? f.title : f.definition.video!.showTitle],
+        )
+      ).rowCount,
+    ).toBe(0);
     await stop(child, true);
-    await ctx.pool.query("UPDATE job_runs SET lease_until=now()-interval '1 second' WHERE correlation_id=ANY($1::uuid[]) AND status='running'", [ids]);
+    await ctx.pool.query(
+      "UPDATE job_runs SET lease_until=now()-interval '1 second' WHERE correlation_id=ANY($1::uuid[]) AND status='running'",
+      [ids],
+    );
     await worker();
     const items = await Promise.all(ids.map(settled));
-    expect(new Set(items.map(item => item.workId)).size).toBe(1);
-    const manifest = await ctx.ctx.playback.getPlaybackManifest(ctx.userId, await representation(items[0].workId!));
-    expect(manifest.sources.map(source => source.fileId)).toEqual([items[1].fileId, items[0].fileId]);
-    for (const file of f.files) expect(await fs.readFile(file.full)).toEqual(file.bytes);
-    expect((await ctx.pool.query(`SELECT id FROM ${module === "movies" ? "movies" : "tv_shows"} WHERE title=$1`, [module === "movies" ? f.title : f.definition.video!.showTitle])).rowCount).toBe(1);
+    expect(new Set(items.map((item) => item.workId)).size).toBe(1);
+    const manifest = await ctx.ctx.playback.getPlaybackManifest(
+      ctx.userId,
+      await representation(items[0].workId!),
+    );
+    expect(manifest.sources.map((source) => source.fileId)).toEqual([
+      items[1].fileId,
+      items[0].fileId,
+    ]);
+    for (const file of f.files)
+      expect(await fs.readFile(file.full)).toEqual(file.bytes);
+    expect(
+      (
+        await ctx.pool.query(
+          `SELECT id FROM ${module === "movies" ? "movies" : "tv_shows"} WHERE title=$1`,
+          [module === "movies" ? f.title : f.definition.video!.showTitle],
+        )
+      ).rowCount,
+    ).toBe(1);
   },
 );

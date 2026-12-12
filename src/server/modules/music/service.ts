@@ -3,7 +3,11 @@ import { eq, and, inArray, ilike, asc, desc, sql } from "drizzle-orm";
 import type { Database } from "../../db/client.js";
 import * as schema from "../../db/schema.js";
 import { generateId } from "../../security/crypto.js";
-import { NotFoundError, ForbiddenError, ValidationError } from "../../../shared/errors.js";
+import {
+  NotFoundError,
+  ForbiddenError,
+  ValidationError,
+} from "../../../shared/errors.js";
 import { inferFormatFromPath, titleFromPath } from "../../../shared/subject.js";
 import { slugifyTitle } from "../../../shared/media-identity.js";
 import type { RepresentationService } from "../representations/service.js";
@@ -1567,7 +1571,9 @@ export class MusicService {
       manifests.push({
         subject: { type: "track", id: track.id },
         representationId: track.representationId,
-        artworkUrl: album.coverFileId ? `/api/v1/files/${album.coverFileId}/content` : undefined,
+        artworkUrl: album.coverFileId
+          ? `/api/v1/files/${album.coverFileId}/content`
+          : undefined,
         title: track.title,
         subtitle: `${album.title}${subtitle ? ` — ${subtitle}` : ""}`,
         mediaKind: "audio",

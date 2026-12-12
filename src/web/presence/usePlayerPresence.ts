@@ -85,7 +85,10 @@ export function usePlayerPresence(state: PlaybackState) {
     try {
       await api("/presence/touch", {
         method: "POST",
-        body: JSON.stringify({ sessionId: prev.sessionId, metadata: { paused: true } }),
+        body: JSON.stringify({
+          sessionId: prev.sessionId,
+          metadata: { paused: true },
+        }),
       });
     } catch {
       // best-effort
@@ -98,7 +101,9 @@ export function usePlayerPresence(state: PlaybackState) {
     const duration = state.durationSeconds ?? undefined;
     const position = state.positionSeconds;
     const progressPercent =
-      duration && duration > 0 ? Math.round((position / duration) * 100) : undefined;
+      duration && duration > 0
+        ? Math.round((position / duration) * 100)
+        : undefined;
     try {
       await api("/presence/heartbeat", {
         method: "POST",
@@ -107,7 +112,12 @@ export function usePlayerPresence(state: PlaybackState) {
           metadata: {
             ...(progressPercent !== undefined ? { progressPercent } : {}),
             ...(duration && duration > 0
-              ? { remainingSeconds: Math.max(0, Math.round(duration - position)) }
+              ? {
+                  remainingSeconds: Math.max(
+                    0,
+                    Math.round(duration - position),
+                  ),
+                }
               : {}),
           },
         }),

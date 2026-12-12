@@ -1,7 +1,7 @@
 {
-  "background":"Also check every 30 minutes while Feylore is open",
-  "removePlayed":"Remove automatically downloaded episodes after playback syncs as finished",
-  "trim":"Remove older automatic copies once the latest episodes are available",
+  "background": "Also check every 30 minutes while Feylore is open",
+  "removePlayed": "Remove automatically downloaded episodes after playback syncs as finished",
+  "trim": "Remove older automatic copies once the latest episodes are available",
   "autoDownload": "Download on opening this show",
   "latestEpisodes": "Latest {{total}}",
   "downloadOff": "Off",

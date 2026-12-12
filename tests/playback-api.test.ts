@@ -122,15 +122,13 @@ describe("Playback API", () => {
       fileId,
       role: "content",
     });
-    await db
-      .insert(schema.downloads)
-      .values({
-        id: downloadId,
-        userId,
-        fileId,
-        status: "available",
-        preparePayload: { representationId, urls: [] },
-      });
+    await db.insert(schema.downloads).values({
+      id: downloadId,
+      userId,
+      fileId,
+      status: "available",
+      preparePayload: { representationId, urls: [] },
+    });
     await db.insert(schema.libraryMemberships).values({
       userId,
       targetType: "audiobook",
