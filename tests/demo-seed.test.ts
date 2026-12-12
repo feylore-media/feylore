@@ -22,8 +22,6 @@ describe("demo initialization", () => {
     await admin.query(`CREATE DATABASE "${name}"`);
     url.pathname = `/${name}`;
     pool = createPool(url.toString());
-    // DROP DATABASE … WITH (FORCE) can emit 57P01 on idle clients during teardown.
-    pool.on("error", () => {});
     await applyStartupMigrations(pool);
   }, 60000);
 
@@ -80,7 +78,6 @@ describe("demo initialization", () => {
     const url = new URL(databaseUrl!);
     url.pathname = `/${allName}`;
     const allPool = createPool(url.toString());
-    allPool.on("error", () => {});
     try {
       await applyStartupMigrations(allPool);
       const db = createDb(allPool);

@@ -1,5 +1,5 @@
-import { Pool } from "pg";
 import { randomUUID } from "node:crypto";
+import { createPool } from "../../src/server/db/client.js";
 import { validateTestDatabaseUrl } from "./test-database.js";
 
 const raw = validateTestDatabaseUrl(process.env.FEYLORE_TEST_ADMIN_URL),
@@ -14,7 +14,7 @@ if (
 )
   throw new Error("Run-owned test database template required");
 const name = prefix + randomUUID().replaceAll("-", "").slice(0, 16),
-  admin = new Pool({ connectionString: raw });
+  admin = createPool(raw);
 try {
   await admin.query(`CREATE DATABASE "${name}" TEMPLATE "${prefix}template"`);
 } finally {
