@@ -8,6 +8,8 @@ export interface PropertyEditorItem {
   value: string;
   description?: string;
   readOnly?: boolean;
+  type?: React.HTMLInputTypeAttribute;
+  required?: boolean;
 }
 
 export function PropertyEditor({
@@ -27,10 +29,13 @@ export function PropertyEditor({
           label={item.label}
           htmlFor={`property-${item.id}`}
           description={item.description}
+          required={item.required}
         >
           <Input
             id={`property-${item.id}`}
+            type={item.type}
             value={item.value}
+            required={item.required}
             readOnly={item.readOnly || !onChange}
             onChange={(event) => onChange?.(item.id, event.target.value)}
           />

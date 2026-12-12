@@ -48,20 +48,40 @@ const layoutItemSchema = z.object({
 
 const breakpointItemsSchema = z.array(layoutItemSchema).max(24);
 
-export const feyloreSurfaceLayoutSchema = z.object({
-  contractVersion: z.literal(HOME_LAYOUT_CONTRACT_VERSION),
-  surface: z.literal("home"),
-  items: z.array(layoutItemSchema).max(24),
-  breakpoints: z
-    .object({
-      lg: breakpointItemsSchema.optional(),
-      md: breakpointItemsSchema.optional(),
-      sm: breakpointItemsSchema.optional(),
-      xs: breakpointItemsSchema.optional(),
-      xxs: breakpointItemsSchema.optional(),
-    })
-    .optional(),
-});
+function uniqueItemIds(items: { id: string }[]): boolean {
+  return new Set(items.map((item) => item.id)).size === items.length;
+}
+
+export const feyloreSurfaceLayoutSchema = z
+  .object({
+    contractVersion: z.literal(HOME_LAYOUT_CONTRACT_VERSION),
+    surface: z.literal("home"),
+    items: z.array(layoutItemSchema).max(24),
+    breakpoints: z
+      .object({
+        lg: breakpointItemsSchema.optional(),
+        md: breakpointItemsSchema.optional(),
+        sm: breakpointItemsSchema.optional(),
+        xs: breakpointItemsSchema.optional(),
+        xxs: breakpointItemsSchema.optional(),
+      })
+      .optional(),
+  })
+  .refine((layout) => uniqueItemIds(layout.items), {
+    message: "Home layout item ids must be unique",
+    path: ["items"],
+  })
+  .refine(
+    (layout) =>
+      !layout.breakpoints ||
+      Object.values(layout.breakpoints).every(
+        (items) => !items || uniqueItemIds(items),
+      ),
+    {
+      message: "Home layout breakpoint item ids must be unique",
+      path: ["breakpoints"],
+    },
+  );
 
 export type FeyloreSurfaceLayoutDto = z.infer<
   typeof feyloreSurfaceLayoutSchema

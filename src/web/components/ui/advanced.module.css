@@ -43,6 +43,7 @@
 .step[data-current="true"] {
   border-color: var(--color-accent);
   background: var(--color-accent-subtle);
+  box-shadow: inset 3px 0 0 var(--color-accent);
 }
 
 .stepIndex {
@@ -55,6 +56,12 @@
   background: var(--color-surface-muted);
   color: var(--color-text);
   font-variant-numeric: tabular-nums;
+}
+
+.step[data-current="true"] .stepIndex {
+  background: var(--color-accent);
+  color: var(--color-paper);
+  font-weight: 700;
 }
 
 .stepLabel {

@@ -87,6 +87,21 @@
   background: var(--color-surface-muted);
 }
 
+/* Light theme: soft chips need stronger text than status-11 on muted fills. */
+:global([data-theme="light"]) .softPlanned,
+:global([data-theme="light"]) .softAbandoned {
+  color: var(--color-text);
+}
+:global([data-theme="light"]) .softActive {
+  color: #1e3a8a;
+}
+:global([data-theme="light"]) .softPaused {
+  color: #7c2d12;
+}
+:global([data-theme="light"]) .softCompleted {
+  color: #14532d;
+}
+
 /* Solid */
 .solidNeutral {
   color: var(--color-paper);

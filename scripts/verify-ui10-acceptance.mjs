@@ -150,7 +150,7 @@ try {
   await waitFor(
     () =>
       evaluate(
-        `location.pathname === '/' || location.pathname.startsWith('/home') || document.querySelector('[aria-label]') ? location.pathname : ''`,
+        `location.pathname === '/' || location.pathname.startsWith('/home') ? location.pathname : ''`,
       ),
     "authenticated shell",
   );
@@ -170,10 +170,7 @@ try {
 
   await send("Page.navigate", { url: `${base}/` });
   await waitFor(
-    () =>
-      evaluate(
-        `document.querySelector('[data-density], [aria-label]') ? true : false`,
-      ),
+    () => evaluate(`document.querySelector('[data-density]') ? true : false`),
     "home widgets",
   );
   await screenshot("home-desktop-dark");
@@ -213,15 +210,42 @@ try {
     await screenshot(`home-desktop-${theme}`);
   }
 
-  await evaluate(
-    `document.documentElement.dataset.visualTheme = 'feylore-dev:monochrome'`,
-  );
-  evidence.push("monochrome visual theme attribute set");
+  await evaluate(`
+    (() => {
+      const root = document.documentElement;
+      const tokens = {
+        '--color-paper': '#e5e5e5',
+        '--color-surface': '#fafafa',
+        '--color-surface-muted': '#d5d5d5',
+        '--color-surface-raised': '#fff',
+        '--color-text': '#171717',
+        '--color-text-muted': '#505050',
+        '--color-border': '#777',
+        '--color-divider': '#aaa',
+        '--color-accent': '#202020',
+        '--color-accent-muted': '#444',
+        '--color-accent-subtle': '#ccc',
+        '--color-icon': '#505050',
+        '--font-display': 'system-ui, sans-serif',
+        '--font-ui': 'Georgia, serif',
+        '--radius-sm': '0px',
+        '--radius-md': '0px',
+      };
+      for (const [name, value] of Object.entries(tokens)) {
+        root.style.setProperty(name, value);
+      }
+      root.dataset.visualTheme = 'feylore-dev:monochrome';
+    })()
+  `);
+  evidence.push("monochrome visual theme tokens applied");
   await screenshot("home-desktop-monochrome");
 
   await setViewport(390, 844);
   await send("Page.navigate", { url: `${base}/` });
-  await waitFor(() => evaluate(`document.body ? true : false`), "mobile home");
+  await waitFor(
+    () => evaluate(`document.querySelector('[data-density]') ? true : false`),
+    "mobile home",
+  );
   const overflow = await evaluate(`
     document.documentElement.scrollWidth <= document.documentElement.clientWidth + 1
   `);

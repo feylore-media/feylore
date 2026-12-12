@@ -7,23 +7,13 @@ import {
   Label,
   type PressEvent,
 } from "react-aria-components";
+import { useEffect, useRef } from "react";
 import { Link, type LinkProps } from "react-router";
 import { Icon } from "./icons/Icon";
 import { UiCloseIcon, UiSearchIcon } from "./icons/ui-icons";
 import styles from "./primitives.module.css";
 
 type NativeClick = React.MouseEventHandler<HTMLButtonElement>;
-
-function bridgePress(
-  onPress: ((event: PressEvent) => void) | undefined,
-  onClick: NativeClick | undefined,
-) {
-  if (!onPress && !onClick) return undefined;
-  return (event: PressEvent) => {
-    onPress?.(event);
-    onClick?.(event as unknown as React.MouseEvent<HTMLButtonElement>);
-  };
-}
 
 export interface ButtonProps {
   variant?: "default" | "primary";
@@ -60,7 +50,11 @@ export interface ButtonProps {
   "data-testid"?: string;
 }
 
-/** Shared action control — React Aria behavior, Feylore CSS, onClick retained. */
+/**
+ * Shared action control — React Aria behavior, Feylore CSS.
+ * `onPress` uses RAC. `onClick` binds a native click listener so handlers
+ * receive a real MouseEvent (RAC strips `onClick` from DOM props).
+ */
 export function Button({
   variant = "default",
   className = "",
@@ -73,14 +67,31 @@ export function Button({
   ...props
 }: ButtonProps) {
   const cls = variant === "primary" ? styles.buttonPrimary : styles.button;
+  const buttonRef = useRef<HTMLButtonElement | null>(null);
+  const onClickRef = useRef(onClick);
+  onClickRef.current = onClick;
+
+  useEffect(() => {
+    const node = buttonRef.current;
+    if (!node || !onClick) return;
+    const handleClick = (event: MouseEvent) => {
+      onClickRef.current?.(
+        event as unknown as React.MouseEvent<HTMLButtonElement>,
+      );
+    };
+    node.addEventListener("click", handleClick);
+    return () => node.removeEventListener("click", handleClick);
+  }, [onClick]);
+
   return (
     <AriaButton
       {...props}
+      ref={buttonRef}
       type={type}
       isDisabled={isDisabled ?? disabled}
       className={`motionSurface ${cls} ${className}`}
       data-effect="press"
-      onPress={bridgePress(onPress, onClick)}
+      onPress={onPress}
     >
       {children}
     </AriaButton>

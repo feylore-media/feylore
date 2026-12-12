@@ -137,10 +137,10 @@ export function AdminStageDefaults({
           { id: "discovery", label: "Discovery" },
           { id: "extraction", label: "Extraction" },
           { id: "identification", label: "Identification" },
+          { id: "enhancement", label: "Enhancement" },
           { id: "organization", label: "Organization" },
           { id: "storage", label: "Storage" },
           { id: "publication", label: "Publication" },
-          { id: "enhancement", label: "Enhancement" },
         ]}
       />
       <div className={styles.grid}>

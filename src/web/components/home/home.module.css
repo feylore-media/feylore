@@ -24,7 +24,7 @@
   min-width: 0;
 }
 
-.homeWidgetBoard[data-density="compact"] :global(.shelfRow) {
+.homeWidgetBoard[data-density="compact"] .shelfRow {
   gap: var(--space-2);
 }
 

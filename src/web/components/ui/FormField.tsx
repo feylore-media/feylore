@@ -1,3 +1,4 @@
+import { Children, cloneElement, isValidElement } from "react";
 import styles from "./forms.module.css";
 
 export function FormField({
@@ -17,6 +18,24 @@ export function FormField({
   children: React.ReactNode;
   className?: string;
 }) {
+  const descriptionId = htmlFor ? `${htmlFor}-description` : undefined;
+  const errorId = htmlFor ? `${htmlFor}-error` : undefined;
+  const describedBy =
+    [description && descriptionId, error && errorId]
+      .filter(Boolean)
+      .join(" ") || undefined;
+
+  const control = (() => {
+    if (!describedBy || !isValidElement(children)) return children;
+    const child = Children.only(children) as React.ReactElement<{
+      "aria-describedby"?: string;
+    }>;
+    const existing = child.props["aria-describedby"];
+    return cloneElement(child, {
+      "aria-describedby": existing ? `${existing} ${describedBy}` : describedBy,
+    });
+  })();
+
   return (
     <div className={`${styles.field} ${className}`}>
       <label className={styles.label} htmlFor={htmlFor}>
@@ -27,10 +46,14 @@ export function FormField({
           </span>
         ) : null}
       </label>
-      {description ? <p className={styles.hint}>{description}</p> : null}
-      {children}
+      {description ? (
+        <p id={descriptionId} className={styles.hint}>
+          {description}
+        </p>
+      ) : null}
+      {control}
       {error ? (
-        <p className={styles.error} role="alert">
+        <p id={errorId} className={styles.error} role="alert">
           {error}
         </p>
       ) : null}

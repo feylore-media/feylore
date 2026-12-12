@@ -202,6 +202,7 @@ export function HomeWidgetBoard({
           <WidgetEditToolbar
             editing={editing}
             dirty={dirty}
+            saving={saving}
             onEdit={() => {
               if (!ready || saving) return;
               setDraft(structuredClone(saved));
@@ -209,6 +210,7 @@ export function HomeWidgetBoard({
               setDirty(false);
             }}
             onCancel={() => {
+              if (saving) return;
               setDraft(structuredClone(saved));
               setEditing(false);
               setDirty(false);
@@ -238,6 +240,7 @@ export function HomeWidgetBoard({
                 .finally(() => setSaving(false));
             }}
             onReset={() => {
+              if (saving) return;
               const next = cloneDefaultHomeLayout();
               setDraft(next);
               setDirty(true);

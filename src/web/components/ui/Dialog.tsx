@@ -80,14 +80,11 @@ export function DialogTrigger({
 
   if (asChild && isValidElement(children)) {
     const child = children as ReactElement<{
-      onClick?: (event: React.MouseEvent) => void;
       onPress?: (event: unknown) => void;
     }>;
+    // Only inject onPress. Feylore Button also supports native onClick; setting
+    // both would open the dialog twice when both handlers fire.
     return cloneElement(child, {
-      onClick: (event: React.MouseEvent) => {
-        child.props.onClick?.(event);
-        setOpen(true);
-      },
       onPress: (event: unknown) => {
         child.props.onPress?.(event);
         setOpen(true);
@@ -113,14 +110,9 @@ export function DialogClose({
 
   if (asChild && isValidElement(children)) {
     const child = Children.only(children) as ReactElement<{
-      onClick?: (event: React.MouseEvent) => void;
       onPress?: (event: unknown) => void;
     }>;
     return cloneElement(child, {
-      onClick: (event: React.MouseEvent) => {
-        child.props.onClick?.(event);
-        setOpen(false);
-      },
       onPress: (event: unknown) => {
         child.props.onPress?.(event);
         setOpen(false);

@@ -299,6 +299,8 @@ export function PeopleEditIdentitySections({
                   id: "url",
                   label: t("linkUrl"),
                   value: linkDraft.url,
+                  type: "url",
+                  required: true,
                 },
               ]}
               onChange={(id, value) =>

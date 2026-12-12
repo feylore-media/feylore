@@ -495,12 +495,21 @@ export function UiPreviewPage() {
               key={effect}
               effect={effect}
               className={previewStyles.motionCard}
+              role="button"
+              tabIndex={0}
+              aria-label={`${label} motion sample`}
             >
               <strong>{label}</strong>
               <span>mediaCard / control sample</span>
             </MotionSurface>
           ))}
-          <MotionSurface effect="reveal" className={previewStyles.motionCard}>
+          <MotionSurface
+            effect="reveal"
+            className={previewStyles.motionCard}
+            role="button"
+            tabIndex={0}
+            aria-label="Reveal motion sample"
+          >
             <strong>Reveal</strong>
             <span>{motionPresets["dialog.enter"].durationMs}ms enter</span>
           </MotionSurface>

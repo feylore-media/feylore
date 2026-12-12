@@ -64,7 +64,19 @@ export function CollectionTree({
       selectionMode={selectionMode}
       selectedKeys={selectedKeys}
       onSelectionChange={(keys) => {
-        if (!onSelectionChange || keys === "all") return;
+        if (!onSelectionChange) return;
+        if (keys === "all") {
+          const all = new Set<string>();
+          const walk = (nodes: CollectionTreeNode[]) => {
+            for (const node of nodes) {
+              all.add(node.id);
+              if (node.children?.length) walk(node.children);
+            }
+          };
+          walk(items);
+          onSelectionChange(all);
+          return;
+        }
         onSelectionChange(new Set([...keys].map(String)));
       }}
     >

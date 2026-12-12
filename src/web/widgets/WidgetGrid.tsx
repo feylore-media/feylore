@@ -13,6 +13,8 @@ import {
 } from "./layout";
 import styles from "./widget-grid.module.css";
 
+const DRAG_HANDLE_ATTR = "data-widget-drag-handle";
+
 export function WidgetGrid({
   items,
   editing,
@@ -39,6 +41,11 @@ export function WidgetGrid({
             ? HOME_COLS.xs
             : HOME_COLS.xxs;
 
+  const commitLayout = (next: Layout) => {
+    if (!editing || !onItemsChange) return;
+    onItemsChange(fromRglLayout(next, items));
+  };
+
   return (
     <div ref={containerRef} className={styles.gridRoot}>
       {mounted ? (
@@ -54,14 +61,13 @@ export function WidgetGrid({
           dragConfig={{
             enabled: editing,
             handle: `.${styles.dragHandle}`,
-            cancel: "a,button,input,textarea,select,[data-no-drag]",
+            // Exclude the drag handle itself from button cancellation.
+            cancel: `a,button:not([${DRAG_HANDLE_ATTR}]),input,textarea,select,[data-no-drag]`,
           }}
           resizeConfig={{ enabled: editing }}
           compactor={verticalCompactor}
-          onLayoutChange={(next: Layout) => {
-            if (!editing || !onItemsChange) return;
-            onItemsChange(fromRglLayout(next, items));
-          }}
+          onDragStop={(next) => commitLayout(next)}
+          onResizeStop={(next) => commitLayout(next)}
         >
           {children}
         </GridLayout>
@@ -77,6 +83,7 @@ export function WidgetDragHandle({ visible }: { visible: boolean }) {
       type="button"
       className={styles.dragHandle}
       aria-label="Move widget"
+      data-widget-drag-handle=""
     >
       ⋮⋮
     </button>

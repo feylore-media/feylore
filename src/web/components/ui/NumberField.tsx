@@ -1,6 +1,7 @@
 import {
   Button as AriaButton,
   Input,
+  Label,
   NumberField as AriaNumberField,
   Group,
 } from "react-aria-components";
@@ -35,7 +36,7 @@ export function NumberField({
       isDisabled={isDisabled}
       className={`${styles.numberField} ${className}`}
     >
-      <span className={styles.label}>{label}</span>
+      <Label className={styles.label}>{label}</Label>
       <Group className={styles.numberGroup}>
         <AriaButton slot="decrement" className={styles.numberButton}>
           −

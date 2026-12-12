@@ -189,6 +189,17 @@ Shared Work detail composition continues without a new UI foundation wave:
 - `WorkDetailTabNav` owns the Book detail tab strip (no clubs CSS dependency).
 - Book / Audiobook / Movie detail heroes reuse `MediaProgress`, `StatusIndicator`/`Tag`, and shared `Button`/`ButtonLink` / empty states while preserving domain actions.
 
+### PR #62 CodeRabbit follow-up (2026-12-11)
+
+Addressed open Majors without reopening preference architecture:
+
+- Widget drag handle excluded from RGL `button` cancel; layout commits only on drag/resize stop (viewport clamp no longer overwrites canonical `items`).
+- Button `onClick` uses a native click listener (RAC strips DOM `onClick`); Dialog asChild injects `onPress` only.
+- Widget containers scroll vertically under fixed grid heights; acceptance script waits on authenticated pathname and applies monochrome tokens before capture.
+- High-value Minors: compact density selector, save/reset race gate, unique layout ids, focus-visible/FormField/NumberField/StepList a11y, URL field type, soft-indicator light contrast, keyboardable `/dev/ui` motion samples.
+
+Deferred intentionally: full per-breakpoint Home edit UX; DEV Blossom is gallery-only (server rejects persistence).
+
 ### Validation evidence — preference isolation (2026-12-11)
 
 Disposable Postgres 16 (`localhost:5433/feylore_test` via Docker):
