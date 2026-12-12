@@ -1,3 +1,4 @@
+import { UpNext } from "./UpNext";
 import { sidecars, subtitleBlob } from "../subtitles";
 import { useState } from "react";
 import { useEffect, useRef, useReducer } from "react";
@@ -76,6 +77,16 @@ export function VideoPlayer() {
           {t("close")}
         </button>
       </div>
+      {state.currentItem.subject.type === "tv_episode" &&
+        !state.currentItem.downloadId &&
+        !state.currentItem.offlineOnly &&
+        state.status === "ended" &&
+        state.queueIndex === state.queue.length - 1 && (
+          <UpNext
+            key={state.currentItem.id}
+            episodeId={state.currentItem.subject.id}
+          />
+        )}
       <div ref={containerRef} className={styles.videoPlayerSurface} />
       <div className={styles.videoPlayerControls}>
         {state.currentItem.subject.type !== "live_tv_channel" && (
@@ -115,6 +126,7 @@ export function VideoPlayer() {
           </span>
           <VideoTracks
             key={state.currentItem.id}
+            cached={!!state.currentItem.downloadId}
             files={sidecars(state.currentItem)}
             video={videoEngine?.getMediaElement() ?? null}
           />
@@ -133,10 +145,12 @@ type NativeAudioTracks = EventTarget &
   }>;
 
 function VideoTracks({
+  cached,
   video,
   files,
 }: {
   video: HTMLVideoElement | null;
+  cached: boolean;
   files: ReturnType<typeof sidecars>;
 }) {
   const { t } = useTranslation("playback");
@@ -158,7 +172,7 @@ function VideoTracks({
     };
     track.onerror = fail;
     let src: string | undefined;
-    void subtitleBlob(file, controller.signal)
+    void subtitleBlob(file, controller.signal, cached)
       .then((blob) => {
         if (controller.signal.aborted) return;
         src = URL.createObjectURL(blob);
@@ -174,7 +188,7 @@ function VideoTracks({
       track.remove();
       if (src) URL.revokeObjectURL(src);
     };
-  }, [video, file, t]);
+  }, [video, file, t, cached]);
   const text = video?.textTracks;
   const audio = (
     video as (HTMLVideoElement & { audioTracks?: NativeAudioTracks }) | null

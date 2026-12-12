@@ -57,6 +57,7 @@ function DownloadRow({
   const { t } = useTranslation("downloads");
   const { playManifest } = usePlayback();
   const [starting, setStarting] = useState(false);
+  const [repairFailed, setRepairFailed] = useState(false);
   const [missing, setMissing] = useState(false);
   async function play() {
     setStarting(true);
@@ -111,12 +112,39 @@ function DownloadRow({
           </Button>
         )}
         {missing && <p role="alert">{t("missingMedia")}</p>}
-        {onRetry && download.status === "failed" && (
-          <Button type="button" onClick={() => onRetry(download)}>
-            {t("retry")}
-          </Button>
-        )}
+        {repairFailed && <p role="alert">{t("repairFailed")}</p>}
+        {onRetry &&
+          (download.status === "failed" ||
+            (download.preparePayload &&
+              (download.status === "in_progress" ||
+                download.status === "available"))) && (
+            <Button
+              type="button"
+              disabled={starting}
+              onClick={async () => {
+                setStarting(true);
+                setRepairFailed(false);
+                try {
+                  await onRetry(download);
+                  setMissing(false);
+                } catch {
+                  setRepairFailed(true);
+                } finally {
+                  setStarting(false);
+                }
+              }}
+            >
+              {t(
+                download.status === "available"
+                  ? "repair"
+                  : download.status === "in_progress"
+                    ? "resumeDownload"
+                    : "retry",
+              )}
+            </Button>
+          )}
         {onRemove &&
+          !starting &&
           download.status !== "in_progress" &&
           download.status !== "queued" && (
             <Button type="button" onClick={() => onRemove(download.id)}>
@@ -194,8 +222,14 @@ function DeviceAccess() {
 
 export function DownloadsPage() {
   const { t } = useTranslation("downloads");
-  const { grouped, loading, activeProgress, removeDownload, startDownload } =
-    useDownloads();
+  const {
+    grouped,
+    loading,
+    activeProgress,
+    removeDownload,
+    startDownload,
+    repairDownload,
+  } = useDownloads();
 
   if (loading) return <LoadingState />;
 
@@ -221,11 +255,13 @@ export function DownloadsPage() {
   }
 
   async function handleRetry(d: DownloadPublic) {
-    await removeDownload(d.id);
+    if (d.status !== "failed") return repairDownload(d.id);
     await startDownload(
       d.fileId,
-      d.representationId ?? d.preparePayload?.representationId ?? undefined,
+      d.preparePayload?.representationId ?? d.representationId ?? undefined,
+      true,
     );
+    await removeDownload(d.id);
   }
 
   return (

@@ -17,6 +17,7 @@ const DATABASE_URL = testDatabaseUrl();
 describe("TV API", () => {
   let app: Awaited<ReturnType<typeof buildApp>>["app"];
   let pool: Awaited<ReturnType<typeof buildApp>>["pool"];
+  let tv: Awaited<ReturnType<typeof buildApp>>["ctx"]["tv"];
   let cookie = "";
   let showSlug = "";
 
@@ -33,6 +34,7 @@ describe("TV API", () => {
 
     const built = await buildApp();
     app = built.app;
+    tv = built.ctx.tv;
     pool = built.pool;
 
     const userId = generateId();
@@ -96,6 +98,27 @@ describe("TV API", () => {
       payload: { seasonNumber: 1, title: "Season 1" },
     });
     expect(season.statusCode).toBe(201);
+    const { showId, id } = season.json().data;
+    const episode = await tv.createEpisode(showId, id, {
+      episodeNumber: 1,
+      title: "Pilot",
+    });
+    const url = "/api/v1/tv/episodes/" + episode + "/next";
+    expect((await app.inject({ method: "GET", url })).statusCode).toBe(401);
+    const end = await app.inject({ method: "GET", url, headers: { cookie } });
+    expect(end.statusCode, end.body).toBe(200);
+    expect(end.json().data).toBeNull();
+    await tv.createEpisode(showId, id, {
+      episodeNumber: 2,
+      title: "Unpublished",
+    });
+    const missing = await app.inject({
+      method: "GET",
+      url,
+      headers: { cookie },
+    });
+    expect(missing.statusCode, missing.body).toBe(200);
+    expect(missing.json().data).toBeNull();
 
     const detail = await app.inject({
       method: "GET",

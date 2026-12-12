@@ -17,13 +17,13 @@ export function usePlayerKeyboard({
       if (!enabled) return;
 
       const target = event.target as HTMLElement;
-      if (target.tagName === "SELECT") return;
       if (
-        target.tagName === "INPUT" &&
-        (target as HTMLInputElement).type === "range"
-      ) {
+        target.tagName === "SELECT" ||
+        target.tagName === "SUMMARY" ||
+        target.tagName === "TEXTAREA" ||
+        target.tagName === "INPUT"
+      )
         return;
-      }
 
       if (event.key === " " || event.key === "Enter") {
         if (target.tagName === "BUTTON") return;

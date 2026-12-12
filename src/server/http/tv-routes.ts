@@ -219,6 +219,25 @@ export async function registerTvRoutes(app: FastifyInstance, ctx: AppContext) {
     return { data: manifest };
   });
 
+  app.get("/api/v1/tv/episodes/:id/next", async (request) => {
+    const user = requireAuth(request);
+    ctx.authz.require(user, PERMISSIONS.TV_READ);
+    const { id } = z
+      .object({ id: z.string().regex(/^[a-z0-9]{6}$/) })
+      .parse(request.params);
+    const episode = await ctx.tv.getEpisodeById(id);
+    await ctx.tv.ensureUserAccess(user.id, episode.showId);
+    const detail = await ctx.tv.getEpisodeDetail(episode.showId, id, user.id);
+    const next = detail.nextEpisode;
+    if (!next) return { data: null };
+    const rep = await ctx.tv.getPrimaryRepresentationId(
+      next.episodeId,
+      user.id,
+    );
+    if (!rep) return { data: null };
+    return { data: await ctx.playback.getPlaybackManifest(user.id, rep) };
+  });
+
   app.get("/api/v1/tv/episodes/:id/playback", async (request) => {
     const user = requireAuth(request);
     ctx.authz.require(user, PERMISSIONS.TV_READ);

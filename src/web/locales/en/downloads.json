@@ -1,4 +1,7 @@
 {
+  "repair": "Repair download",
+  "resumeDownload": "Resume download",
+  "repairFailed": "Could not restore the download. Check your connection and free space, then try again.",
   "offlineHint": "Offline playback saves progress on this device. Reconnect and open Downloads to review it.",
   "reconnect": "Reconnect",
   "playLocal": "Play download",

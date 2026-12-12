@@ -73,6 +73,45 @@ it("requires the same device download and all source files", async () => {
   expect((await downloadedManifest(download)).sources).toEqual(sources);
 });
 
+it("requires sidecars to belong to both the authorized payload and this local registration", async () => {
+  vi.stubGlobal("window", { location: { origin } });
+  const subtitle = {
+    role: "subtitle",
+    fileId: "550e8400-e29b-41d4-a716-446655440099",
+    url: "/api/v1/files/550e8400-e29b-41d4-a716-446655440099/content",
+  };
+  const signed = {
+    ...download,
+    preparePayload: { representationId, urls: [...urls, subtitle.url] },
+  };
+  const record = {
+    id: "a",
+    fileId: "one",
+    createdAt: "",
+    urls: urls.map((u) => origin + u),
+  };
+  vi.spyOn(downloadManager, "listDownloads").mockResolvedValue([record]);
+  vi.spyOn(downloadManager, "hasCachedUrl").mockResolvedValue(true);
+  vi.spyOn(downloadManager, "getCachedResponse").mockImplementation(async () =>
+    Response.json({
+      data: {
+        sources,
+        representationId,
+        title: "Movie",
+        subject: { type: "movie", id: "a" },
+        mediaKind: "video",
+        companions: [subtitle],
+      },
+    }),
+  );
+  expect((await downloadedManifest(signed)).companions).toEqual([]);
+  record.urls.push(origin + subtitle.url);
+  expect((await downloadedManifest(download)).companions).toEqual([]);
+  expect((await downloadedManifest(signed)).companions).toMatchObject([
+    subtitle,
+  ]);
+});
+
 it("loads one cached part at a time and releases it on switch, failure and abort", async () => {
   const get = vi
     .spyOn(downloadManager, "getCachedResponse")
@@ -152,4 +191,49 @@ it("limits offline reload to the same signed-in tab and discards stale responses
   setDownloadAccount("alice");
   rememberDownloads(marker, [download]);
   expect(offlineDownloads()).toEqual([]);
+});
+
+it("repairs an interrupted download by checking the manifest again and filling missing parts", async () => {
+  vi.stubGlobal("window", { location: { origin } });
+  const put = vi.fn();
+  const match = vi.fn(async (url: string) =>
+    url.endsWith("/one/content") ? new Response("one") : undefined,
+  );
+  vi.stubGlobal("caches", { open: async () => ({ match, put }) });
+  const fetch = vi.fn(async () => new Response("two"));
+  vi.stubGlobal("fetch", fetch);
+  const register = vi
+    .spyOn(downloadManager, "registerDownload")
+    .mockResolvedValue();
+  await downloadManager.fetchAndCache("a", "one", urls, undefined, true);
+  expect(fetch.mock.calls.map((call) => Array.from(call)[0])).toEqual([
+    origin + path,
+    origin + sources[1]!.url,
+  ]);
+  expect(register).toHaveBeenCalledWith(
+    expect.objectContaining({ id: "a", urls: urls.map((u) => origin + u) }),
+  );
+});
+
+it("repairs an evicted media part, reuses intact parts and refreshes the manifest", async () => {
+  vi.stubGlobal("window", { location: { origin } });
+  const put = vi.fn();
+  const match = vi.fn(async (url: string) =>
+    url === origin + sources[0]!.url ? new Response("saved") : undefined,
+  );
+  vi.stubGlobal("caches", { open: async () => ({ put, match }) });
+  const fetch = vi.fn(async () => new Response("new"));
+  vi.stubGlobal("fetch", fetch);
+  const register = vi
+    .spyOn(downloadManager, "registerDownload")
+    .mockResolvedValue();
+  await downloadManager.fetchAndCache("a", "one", urls, undefined, true);
+  expect(fetch.mock.calls.map((c) => (c as unknown[])[0])).toEqual([
+    origin + path,
+    origin + sources[1]!.url,
+  ]);
+  expect(put).toHaveBeenCalledTimes(2);
+  expect(register).toHaveBeenCalledWith(
+    expect.objectContaining({ urls: urls.map((url) => origin + url) }),
+  );
 });

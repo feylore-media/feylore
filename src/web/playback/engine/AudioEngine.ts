@@ -21,6 +21,34 @@ export class AudioEngine implements PlaybackEngine {
   private pending: { seconds: number; autoplay: boolean } | null = null;
 
   private state: EngineState = createInitialEngineState();
+  private chapterStop: {
+    seconds: number;
+    done: (final: boolean) => void;
+  } | null = null;
+  setChapterStop(
+    done: ((final: boolean) => void) | null,
+    chapters?: PlaybackSource["chapters"],
+  ) {
+    this.chapterStop = null;
+    if (!done) return;
+    const now = this.getPosition();
+    const source = this.currentSource();
+    const times = (chapters ?? source?.chapters ?? [])
+      .flatMap((c) => [c.startSeconds, c.endSeconds])
+      .filter(
+        (n): n is number =>
+          n !== undefined &&
+          n > now &&
+          (!source?.durationSeconds || n < source.durationSeconds),
+      );
+    this.chapterStop = { seconds: Math.min(...times), done };
+  }
+  private finishChapter(final = false) {
+    const stop = this.chapterStop;
+    this.chapterStop = null;
+    stop?.done(final);
+    return stop !== null;
+  }
   private rate = 1;
   private volume = readStoredVolume();
   private listeners = new Set<(state: EngineState) => void>();
@@ -81,6 +109,15 @@ export class AudioEngine implements PlaybackEngine {
     this.boundHandlers = {
       timeupdate: () => {
         if (!this.audio) return;
+        if (
+          this.chapterStop &&
+          this.audio.currentTime >= this.chapterStop.seconds
+        ) {
+          const seconds = this.chapterStop.seconds;
+          this.finishChapter();
+          this.pause();
+          this.audio.currentTime = seconds;
+        }
         this.emit({
           positionSeconds: this.audio.currentTime,
           durationSeconds: Number.isFinite(this.audio.duration)
@@ -89,9 +126,12 @@ export class AudioEngine implements PlaybackEngine {
         });
       },
       ended: () => {
+        const stop = this.finishChapter(
+          this.sourceIndex === this.sources.length - 1,
+        );
         if (this.sourceIndex < this.sources.length - 1) {
           this.sourceIndex += 1;
-          void this.loadCurrentSource(true);
+          void this.loadCurrentSource(!stop);
           return;
         }
         this.emit({ status: "ended" });
@@ -176,8 +216,18 @@ export class AudioEngine implements PlaybackEngine {
         ? await this.resolve(source)
         : toAbsoluteApiUrl(source.url);
       if (generation !== this.generation || !this.audio) return;
-      this.audio.src = mediaUrl;
-      this.audio.load();
+      if (
+        this.audio.getAttribute?.("src") === mediaUrl &&
+        this.audio.readyState > 0 &&
+        !this.audio.error &&
+        this.audio.currentTime === 0
+      ) {
+        this.boundHandlers?.loadedmetadata();
+        if (this.audio.readyState >= 3) this.boundHandlers?.canplay();
+      } else {
+        this.audio.src = mediaUrl;
+        this.audio.load();
+      }
       if (generation !== this.generation) return;
       if (this.pending) {
         const intent = this.pending;
@@ -205,6 +255,7 @@ export class AudioEngine implements PlaybackEngine {
     trackIndex = 0,
     resolve?: SourceResolver,
   ): Promise<void> {
+    this.chapterStop = null;
     this.resolve = resolve;
     this.sources = sources;
     this.sourceIndex = sources[trackIndex] ? trackIndex : 0;
@@ -258,6 +309,12 @@ export class AudioEngine implements PlaybackEngine {
 
   seek(positionSeconds: number, trackIndex = this.sourceIndex): void {
     if (!this.sources[trackIndex] || !Number.isFinite(positionSeconds)) return;
+    if (
+      this.chapterStop &&
+      (trackIndex !== this.sourceIndex ||
+        positionSeconds >= this.chapterStop.seconds)
+    )
+      this.finishChapter();
     if (trackIndex !== this.sourceIndex) {
       const autoplay =
         this.pending?.autoplay ?? this.state.status === "playing";
@@ -312,6 +369,7 @@ export class AudioEngine implements PlaybackEngine {
   }
 
   destroy(): void {
+    this.chapterStop = null;
     this.generation++;
     this.pending = null;
     this.resolve = undefined;

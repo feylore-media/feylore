@@ -9,7 +9,7 @@ it("converts SRT timings without altering caption punctuation", () => {
   expect(asWebVtt(text)).toBe(text);
   expect(() => asWebVtt("<html>error</html>")).toThrow();
 });
-it("only offers authorized subtitle paths for streaming media", () => {
+it("only offers canonical subtitle paths for playing media", () => {
   const file = {
     fileId: "a",
     role: "subtitle",
@@ -23,5 +23,6 @@ it("only offers authorized subtitle paths for streaming media", () => {
     ],
   } as PlaybackManifest;
   expect(sidecars(item)).toEqual([file]);
-  expect(sidecars({ ...item, downloadId: "cached" })).toEqual([]);
+  expect(sidecars({ ...item, downloadId: "cached" })).toEqual([file]);
+  expect(sidecars({ ...item, offlineOnly: true })).toEqual([]);
 });

@@ -24,6 +24,10 @@ export interface PlaybackEngine {
   seek(positionSeconds: number, trackIndex?: number): void;
   getPosition(): number;
   getDuration(): number;
+  setChapterStop?(
+    done: ((final: boolean) => void) | null,
+    chapters?: PlaybackSource["chapters"],
+  ): void;
   setPlaybackRate?(rate: number): void;
   setVolume(volume: number): void;
   getVolume(): number;

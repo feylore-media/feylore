@@ -14,17 +14,24 @@ export class DownloadManager {
     fileId: string,
     urls: string[],
     onProgress?: (bytesDownloaded: number) => void | Promise<void>,
+    repair = false,
   ): Promise<void> {
     const cache = await caches.open(DOWNLOADS_CACHE);
     let bytesDownloaded = 0;
 
     for (const url of urls) {
       const absolute = toAbsoluteUrl(url);
-      const response = await fetch(absolute, { credentials: "include" });
+      const prior =
+        repair && /^\/api\/v1\/files\/[^/]+\/content$/.test(url)
+          ? await cache.match(absolute)
+          : undefined;
+      const response =
+        prior ??
+        (await fetch(absolute, { credentials: "include", cache: "no-store" }));
       if (!response.ok) {
         throw new Error(`Failed to fetch ${url}: ${response.status}`);
       }
-      await cache.put(absolute, response);
+      if (!prior) await cache.put(absolute, response);
       const contentLength = Number(response.headers.get("content-length") ?? 0);
       if (!url.endsWith("/playback"))
         bytesDownloaded += contentLength > 0 ? contentLength : 0;

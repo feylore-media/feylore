@@ -70,8 +70,9 @@ export class VideoEngine implements PlaybackEngine {
 
   private destroyHls() {
     if (!this.hls) return;
-    this.hls.destroy();
+    const old = this.hls;
     this.hls = null;
+    old.destroy();
   }
 
   private detachVideo() {
@@ -180,7 +181,11 @@ export class VideoEngine implements PlaybackEngine {
     return mediaUrl.includes(".m3u8");
   }
 
-  private async attachMediaSource(mediaUrl: string, source: PlaybackSource) {
+  private async attachMediaSource(
+    mediaUrl: string,
+    source: PlaybackSource,
+    generation: number,
+  ) {
     const video = this.video;
     if (!video) return;
 
@@ -199,7 +204,7 @@ export class VideoEngine implements PlaybackEngine {
     }
 
     const { default: HlsPlayer } = await import("hls.js");
-    if (this.video !== video) return;
+    if (this.video !== video || this.generation !== generation) return;
     if (!HlsPlayer.isSupported()) {
       throw new Error("HLS playback is not supported in this browser");
     }
@@ -207,9 +212,33 @@ export class VideoEngine implements PlaybackEngine {
     this.destroyHls();
     video.removeAttribute("src");
     video.load();
-    this.hls = new HlsPlayer();
-    this.hls.loadSource(mediaUrl);
-    this.hls.attachMedia(video);
+    const hls = new HlsPlayer();
+    this.hls = hls;
+    let networkRetries = 0;
+    let recoveredMedia = false;
+    hls.on(HlsPlayer.Events.ERROR, (_, event) => {
+      if (this.hls !== hls || !event.fatal) return;
+      if (
+        event.type === HlsPlayer.ErrorTypes.NETWORK_ERROR &&
+        networkRetries < 2
+      ) {
+        const delay = 1000 * 2 ** networkRetries++;
+        setTimeout(() => {
+          if (this.hls === hls) hls.startLoad();
+        }, delay);
+      } else if (
+        event.type === HlsPlayer.ErrorTypes.MEDIA_ERROR &&
+        !recoveredMedia
+      ) {
+        recoveredMedia = true;
+        hls.recoverMediaError();
+      } else {
+        this.destroyHls();
+        this.emit({ status: "error", error: "Playback failed" });
+      }
+    });
+    hls.loadSource(mediaUrl);
+    hls.attachMedia(video);
   }
 
   private async loadCurrentSource(autoplay = false, seconds = 0) {
@@ -245,7 +274,7 @@ export class VideoEngine implements PlaybackEngine {
         ? await this.resolve(source)
         : this.resolveSourceUrl(source);
       if (generation !== this.generation || !this.video) return;
-      await this.attachMediaSource(mediaUrl, source);
+      await this.attachMediaSource(mediaUrl, source, generation);
       if (generation !== this.generation) return;
       if (this.pending) {
         const intent = this.pending;

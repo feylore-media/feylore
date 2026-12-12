@@ -6,6 +6,16 @@ import { isJobActive, type JobStatus } from "@shared/api";
 import { api } from "../app/api";
 import { downloadManager } from "./manager";
 
+// A route change can unmount the hook while caching continues.
+const transfers = new Map<string, Promise<DownloadPublic>>();
+function singleTransfer(id: string, run: () => Promise<DownloadPublic>) {
+  const existing = transfers.get(id);
+  if (existing) return existing;
+  const task = run().finally(() => transfers.delete(id));
+  transfers.set(id, task);
+  return task;
+}
+
 const POLL_INTERVAL_MS = 2000;
 
 async function pollJobUntilComplete(jobId: string): Promise<JobStatus> {
@@ -25,14 +35,17 @@ async function pollJobUntilComplete(jobId: string): Promise<JobStatus> {
 
 export async function executeDownloadCaching(
   downloadId: string,
-  jobId: string,
+  jobId: string | null,
   onProgress?: (bytesDownloaded: number) => void,
 ): Promise<DownloadPublic> {
-  await pollJobUntilComplete(jobId);
+  if (jobId) await pollJobUntilComplete(jobId);
 
   const detail = await api<{ data: DownloadPublic }>(
     `/downloads/${downloadId}`,
   );
+  const complete = detail.data.status === "available";
+  if (!complete && detail.data.status !== "in_progress")
+    throw Error("Download unavailable");
   const urls = detail.data.preparePayload?.urls;
   if (!urls?.length) {
     throw new Error("Download has no prepared URLs");
@@ -44,12 +57,15 @@ export async function executeDownloadCaching(
     urls,
     async (bytesDownloaded) => {
       onProgress?.(bytesDownloaded);
+      if (complete) return;
       await api(`/downloads/${downloadId}`, {
         method: "PATCH",
         body: JSON.stringify({ bytesDownloaded }),
       });
     },
+    jobId === null,
   );
+  if (complete) return detail.data;
 
   const completed = await api<{ data: DownloadPublic }>(
     `/downloads/${downloadId}`,
@@ -87,7 +103,7 @@ export function useDownloads(enabled = true) {
   }, [refresh, enabled]);
 
   const startDownload = useCallback(
-    async (fileId: string, representationId?: string) => {
+    async (fileId: string, representationId?: string, wait = false) => {
       const res = await api<{ data: { id: string; jobId: string } }>(
         "/downloads",
         {
@@ -101,11 +117,16 @@ export function useDownloads(enabled = true) {
       if (runningRef.current.has(id)) return id;
       runningRef.current.add(id);
 
-      void executeDownloadCaching(id, jobId, (bytes) => {
-        setActiveProgress((prev) => ({ ...prev, [id]: bytes }));
-      })
+      const complete = singleTransfer(id, () =>
+        executeDownloadCaching(id, jobId, (bytes) => {
+          setActiveProgress((prev) => ({ ...prev, [id]: bytes }));
+        }),
+      )
         .then(() => refresh())
-        .catch(() => refresh())
+        .catch(async (error) => {
+          await refresh();
+          if (wait) throw error;
+        })
         .finally(() => {
           runningRef.current.delete(id);
           setActiveProgress((prev) => {
@@ -115,7 +136,17 @@ export function useDownloads(enabled = true) {
           });
         });
 
+      if (wait) await complete;
+      else void complete.catch(() => {});
       return id;
+    },
+    [refresh],
+  );
+
+  const repairDownload = useCallback(
+    async (id: string) => {
+      await singleTransfer(id, () => executeDownloadCaching(id, null));
+      await refresh();
     },
     [refresh],
   );
@@ -173,6 +204,7 @@ export function useDownloads(enabled = true) {
     activeProgress,
     refresh,
     startDownload,
+    repairDownload,
     removeDownload,
     getDownloadForFile,
   };

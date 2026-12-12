@@ -131,11 +131,24 @@ export async function runDownloadPrepare(
           throw new Error("Media part is missing from storage");
         bytesTotal += part.size;
       }
+      const subtitles: string[] = [];
+      for (const companion of manifest.companions ?? []) {
+        if (
+          companion.role !== "subtitle" ||
+          companion.url !== `/api/v1/files/${companion.fileId}/content`
+        )
+          continue;
+        const caption = await files.getFile(companion.fileId);
+        if (caption.missingAt || caption.size > 2 * 1024 * 1024) continue;
+        subtitles.push(companion.url);
+        bytesTotal += caption.size;
+      }
       preparePayload = {
         representationId: rep.id,
         urls: dedupeUrls([
           `/api/v1/representations/${rep.id}/playback`,
           ...manifest.sources.map((source) => source.url),
+          ...subtitles,
         ]),
       };
     } else {

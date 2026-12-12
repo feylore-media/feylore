@@ -124,7 +124,6 @@ export function PodcastShowPage({ slug }: { slug: string }) {
             userId={user.id}
             showId={show.id}
             slug={show.slug}
-            episodes={episodes}
           />
         )}
 

@@ -13,3 +13,69 @@ export function latestEpisodes(
     .sort((a, b) => timestamp(b) - timestamp(a))
     .slice(0, limit);
 }
+
+export const podcastOptions = (user: string, id = "") =>
+  "feylore.podcasts.auto." + user + "." + id;
+export type PodcastOptions = {
+  slug: string;
+  limit: number;
+  background: boolean;
+  trim: boolean;
+  removePlayed: boolean;
+};
+export function readPodcastOptions(key: string): PodcastOptions {
+  const empty = {
+    slug: "",
+    limit: 0,
+    background: false,
+    trim: false,
+    removePlayed: false,
+  };
+  try {
+    const raw = JSON.parse(localStorage.getItem(key) ?? "null");
+    if (typeof raw === "number")
+      return { ...empty, limit: podcastLimits.includes(raw) ? raw : 0 };
+    if (
+      !raw ||
+      !podcastLimits.includes(raw.limit) ||
+      typeof raw.slug !== "string"
+    )
+      return empty;
+    return {
+      slug: raw.slug,
+      limit: raw.limit,
+      background: raw.background === true,
+      trim: raw.trim === true,
+      removePlayed: raw.removePlayed === true,
+    };
+  } catch {
+    return empty;
+  }
+}
+export function shouldRetire(
+  options: PodcastOptions,
+  state: {
+    automatic: boolean;
+    active: boolean;
+    pending: boolean;
+    played: boolean;
+    outdated: boolean;
+    ready: boolean;
+  },
+) {
+  return (
+    options.limit > 0 &&
+    state.automatic &&
+    !state.active &&
+    !state.pending &&
+    ((options.removePlayed && state.played) ||
+      (options.trim && state.ready && state.outdated))
+  );
+}
+
+export const eventName = "feylore-podcast-check";
+export function requestPodcastSync(key: string) {
+  queueMicrotask(() =>
+    window.dispatchEvent(new CustomEvent(eventName, { detail: key })),
+  );
+}

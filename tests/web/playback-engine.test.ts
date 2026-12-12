@@ -280,3 +280,40 @@ it.each(["audio", "video"])(
     engine.destroy();
   },
 );
+
+it("pauses on the selected chapter boundary once and opens the next part paused", async () => {
+  const audio = createMockAudio();
+  const engine = new AudioEngine(() => audio as unknown as HTMLAudioElement);
+  const part = {
+    fileId: "one",
+    url: "https://example.test/file.mp3",
+    durationSeconds: 120,
+    chapters: [
+      { title: "First", startSeconds: 0 },
+      { title: "Second", startSeconds: 30 },
+    ],
+  };
+  await engine.load([part, { ...part, fileId: "two" }]);
+  await engine.play();
+  const stop = vi.fn();
+  engine.setChapterStop(stop);
+  audio.currentTime = 30.3;
+  audio.listeners.timeupdate?.forEach((fn) => fn());
+  expect(audio.currentTime).toBe(30);
+  expect(audio.paused).toBe(true);
+  expect(stop).toHaveBeenCalledWith(false);
+  await engine.play();
+  audio.currentTime = 60;
+  audio.listeners.timeupdate?.forEach((fn) => fn());
+  expect(stop).toHaveBeenCalledTimes(1);
+  engine.setChapterStop(stop);
+  audio.paused = true;
+  audio.listeners.ended?.forEach((fn) => fn());
+  await Promise.resolve();
+  expect(audio.paused).toBe(true);
+  expect(stop).toHaveBeenCalledTimes(2);
+  engine.setChapterStop(stop);
+  audio.listeners.ended?.forEach((fn) => fn());
+  expect(stop).toHaveBeenLastCalledWith(true);
+  engine.destroy();
+});

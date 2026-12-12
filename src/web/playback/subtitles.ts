@@ -1,9 +1,10 @@
+import { downloadManager } from "../downloads/manager";
 import type { PlaybackManifest } from "@shared/playback";
 
 export function sidecars(
   item: PlaybackManifest & { downloadId?: string; offlineOnly?: boolean },
 ) {
-  if (item.downloadId || item.offlineOnly) return [];
+  if (item.offlineOnly && !item.downloadId) return [];
   return (
     item.companions?.filter(
       (c) =>
@@ -24,12 +25,20 @@ export function asWebVtt(raw: string) {
   return "WEBVTT\n\n" + text.replace(time, "$1.$2 --> $3.$4");
 }
 
-export async function subtitleBlob(url: string, signal: AbortSignal) {
-  const response = await fetch(url, {
-    signal,
-    redirect: "error",
-    mode: "same-origin",
-  });
+export async function subtitleBlob(
+  url: string,
+  signal: AbortSignal,
+  cached = false,
+) {
+  signal.throwIfAborted();
+  const response = cached
+    ? await downloadManager.getCachedResponse(url)
+    : await fetch(url, {
+        signal,
+        redirect: "error",
+        mode: "same-origin",
+      });
+  if (!response) throw Error("Missing local subtitles");
   const reader = response.body?.getReader();
   if (!reader || !response.ok) throw Error("Missing subtitles");
   const decoder = new TextDecoder("utf-8", { fatal: true });
@@ -37,6 +46,7 @@ export async function subtitleBlob(url: string, signal: AbortSignal) {
     text = "";
   try {
     while (true) {
+      signal.throwIfAborted();
       const { done, value } = await reader.read();
       if (done) break;
       bytes += value.length;

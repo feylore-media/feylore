@@ -1,3 +1,7 @@
+import { AuthContext } from "../../app/auth-context";
+import { useState, useContext } from "react";
+import { ChapterEditor } from "./ChapterEditor";
+import { personalSource, chapterKey } from "../personalChapters";
 import { isSpoken, spokenSpeeds } from "../speed";
 import { playerArtwork } from "../artwork";
 import { useArtworkFailure } from "../../components/ui/useArtworkFailure";
@@ -32,8 +36,11 @@ export function FullPlayer() {
     replay,
     setVolume,
     playbackRate,
+    chapterSleep,
     sleepUntil,
     setSleepMinutes,
+    gapless,
+    toggleGapless,
     repeat,
     setRepeat,
     shuffle,
@@ -68,12 +75,27 @@ export function FullPlayer() {
     return () => document.removeEventListener("keydown", onDocumentKeyDown);
   }, [state.expanded, setExpanded]);
 
+  const owner = useContext(AuthContext)?.user?.id;
+  const [lastEdit, setLastEdit] = useState<{
+    key: string;
+    source: ReturnType<typeof personalSource>;
+  }>();
+  useEffect(() => {
+    if (!state.expanded) setLastEdit(undefined);
+  }, [state.expanded]);
+  const sources = useMemo(() => {
+    if (!state.expanded || !state.currentItem) return [];
+    return state.currentItem.sources.map((source, index) => {
+      const key = chapterKey(state.currentItem, index, owner);
+      return lastEdit && lastEdit.key === key
+        ? lastEdit.source
+        : personalSource(source, key);
+    });
+  }, [state.expanded, state.currentItem, owner, lastEdit]);
+  const storageKey = chapterKey(state.currentItem, state.trackIndex, owner);
   const stops = useMemo(
-    () =>
-      state.expanded && state.currentItem
-        ? chapterStops(state.currentItem.sources)
-        : [],
-    [state.expanded, state.currentItem],
+    () => (state.expanded && state.currentItem ? chapterStops(sources) : []),
+    [state.expanded, state.currentItem, sources],
   );
   if (
     !state.expanded ||
@@ -141,27 +163,69 @@ export function FullPlayer() {
       </div>
 
       {stops.length > 0 && (
-        <label className={styles.chapters}>
-          {t("chapters")}
-          <select
-            value={active}
-            disabled={state.status === "loading" || state.status === "ended"}
-            onChange={(event) => {
-              const stop = stops[Number(event.target.value)];
+        <div className={styles.chapters}>
+          <button
+            type="button"
+            className={styles.playerButton}
+            disabled={active <= 0}
+            onClick={() => {
+              const stop = stops[active - 1];
               if (stop) seek(stop.seconds, stop.index);
             }}
           >
-            {stops.map((stop, i) => (
-              <option key={i} value={i}>
-                {state.currentItem!.sources.length > 1
-                  ? t("part", { number: stop.index + 1 }) + " · "
-                  : ""}
-                {stop.title || t("chapter", { number: i + 1 })} ·{" "}
-                {formatPlaybackTime(stop.seconds)}
-              </option>
-            ))}
-          </select>
-        </label>
+            {t("previousChapter")}
+          </button>
+          <label>
+            {t("chapters")}
+            <select
+              value={active}
+              disabled={state.status === "loading" || state.status === "ended"}
+              onChange={(event) => {
+                const stop = stops[Number(event.target.value)];
+                if (stop) seek(stop.seconds, stop.index);
+              }}
+            >
+              {stops.map((stop, i) => (
+                <option key={i} value={i}>
+                  {state.currentItem!.sources.length > 1
+                    ? t("part", { number: stop.index + 1 }) + " · "
+                    : ""}
+                  {stop.title || t("chapter", { number: i + 1 })} ·{" "}
+                  {formatPlaybackTime(stop.seconds)}
+                </option>
+              ))}
+            </select>
+          </label>
+          <button
+            type="button"
+            className={styles.playerButton}
+            disabled={active >= stops.length - 1}
+            onClick={() => {
+              const stop = stops[active + 1];
+              if (stop) seek(stop.seconds, stop.index);
+            }}
+          >
+            {t("nextChapter")}
+          </button>
+        </div>
+      )}
+      {storageKey && sources[state.trackIndex] && (
+        <ChapterEditor
+          key={storageKey}
+          source={sources[state.trackIndex]!}
+          storageKey={storageKey}
+          active={stops[active]?.seconds}
+          seconds={Math.floor(state.positionSeconds * 1000) / 1000}
+          changed={() => {
+            const original = state.currentItem?.sources[state.trackIndex];
+            if (original)
+              setLastEdit({
+                key: storageKey,
+                source: personalSource(original, storageKey),
+              });
+            if (chapterSleep) setSleepMinutes(0);
+          }}
+        />
       )}
       <div className={styles.scrubber}>
         <span className={styles.time}>
@@ -232,8 +296,14 @@ export function FullPlayer() {
         <label className={styles.chapters}>
           {t("sleep")}
           <select
-            value={sleepUntil ? "active" : "0"}
-            onChange={(event) => setSleepMinutes(Number(event.target.value))}
+            disabled={state.status === "loading" || state.status === "ended"}
+            value={chapterSleep ? "-1" : sleepUntil ? "active" : "0"}
+            onChange={(event) =>
+              setSleepMinutes(
+                Number(event.target.value),
+                sources[state.trackIndex]?.chapters,
+              )
+            }
           >
             {sleepUntil && (
               <option disabled value="active">
@@ -246,6 +316,7 @@ export function FullPlayer() {
               </option>
             )}
             <option value="0">{t("off")}</option>
+            <option value="-1">{t("chapterSleep")}</option>
             {[5, 10, 15, 30, 45, 60, 90].map((n) => (
               <option key={n} value={n}>
                 {t("sleepMinutes", { n })}
@@ -279,6 +350,21 @@ export function FullPlayer() {
               )}
             </select>
           </label>
+          {typeof AudioContext !== "undefined" &&
+            !state.currentItem.downloadId &&
+            !state.currentItem.offlineOnly && (
+              <label>
+                <input
+                  type="checkbox"
+                  checked={gapless}
+                  disabled={
+                    state.status !== "playing" && state.status !== "paused"
+                  }
+                  onChange={toggleGapless}
+                />
+                {t("gapless")}
+              </label>
+            )}
         </div>
       )}
       <VolumeControl volume={volume} onVolumeChange={setVolume} />

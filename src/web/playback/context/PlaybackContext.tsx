@@ -30,8 +30,14 @@ export interface PlaybackContextValue {
   setVolume: (volume: number) => void;
   volume: number;
   playbackRate: number;
+  chapterSleep: boolean;
   sleepUntil: number | null;
-  setSleepMinutes: (minutes: number) => void;
+  setSleepMinutes: (
+    minutes: number,
+    chapters?: PlaybackManifest["sources"][number]["chapters"],
+  ) => void;
+  gapless: boolean;
+  toggleGapless: () => void;
   repeat: RepeatMode;
   setRepeat: (mode: RepeatMode) => void;
   shuffle: () => void;

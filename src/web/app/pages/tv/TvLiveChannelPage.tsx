@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useRef, useCallback, useEffect, useMemo, useState } from "react";
 import { useParams } from "react-router";
 import { NavBackLink } from "../../../components/icons/NavLinks";
 import { useTranslation } from "react-i18next";
@@ -20,22 +20,61 @@ export function TvLiveChannelPage() {
   const [playError, setPlayError] = useState<string | null>(null);
   const { playManifest, state: playbackState, pause, resume } = usePlayback();
 
+  const version = useRef(0);
+  const invalidate = useCallback(() => {
+    version.current++;
+  }, []);
   const load = useCallback(() => {
     if (!channelId) return;
+    const token = ++version.current;
     setLoading(true);
     setError(null);
     void api<{ data: LiveTvChannelPublic }>(`/tv/live/channels/${channelId}`)
-      .then((r) => setChannel(r.data))
+      .then((data) => {
+        if (token === version.current) setChannel(data.data);
+      })
       .catch((e: Error) => {
+        if (token !== version.current) return;
         setError(e.message);
         setChannel(null);
       })
-      .finally(() => setLoading(false));
+      .finally(() => {
+        if (token === version.current) setLoading(false);
+      });
   }, [channelId]);
 
   useEffect(() => {
     load();
-  }, [load]);
+    return () => {
+      invalidate();
+    };
+  }, [load, invalidate]);
+  useEffect(() => {
+    if (loading || !channelId) return;
+    const refresh = () => {
+      if (document.hidden || !navigator.onLine) return;
+      const token = ++version.current;
+      void api<{ data: LiveTvChannelPublic }>(`/tv/live/channels/${channelId}`)
+        .then((data) => {
+          if (token === version.current) {
+            setChannel(data.data);
+            setError(null);
+          }
+        })
+        .catch(() => {
+          /* Keep the previous guide available */
+        });
+    };
+    const timer = setInterval(refresh, 60000);
+    document.addEventListener("visibilitychange", refresh);
+    window.addEventListener("online", refresh);
+    return () => {
+      invalidate();
+      clearInterval(timer);
+      document.removeEventListener("visibilitychange", refresh);
+      window.removeEventListener("online", refresh);
+    };
+  }, [loading, channelId, invalidate]);
 
   const isThisChannelActive = useMemo(() => {
     if (!channel) return false;

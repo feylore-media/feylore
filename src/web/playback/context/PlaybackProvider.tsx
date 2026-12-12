@@ -1,3 +1,8 @@
+import {
+  decodeSong,
+  canSchedule,
+  ScheduledSong,
+} from "../engine/ScheduledSong";
 import { afterTrack, shuffleUpcoming, type RepeatMode } from "../queue";
 import {
   useCallback,
@@ -17,6 +22,7 @@ import {
   readDownloadPosition,
 } from "../../downloads/position";
 import { cachedSourceResolver } from "../../downloads/playback";
+import { toAbsoluteApiUrl } from "../../lib/urls";
 import { api } from "../../app/api";
 import { createAudioEngine } from "../engine/AudioEngine";
 import { createVideoEngine, VideoEngine } from "../engine/VideoEngine";
@@ -47,10 +53,11 @@ const FINISHED_AUTO_DISMISS_MS = 8000;
 
 function createEngineForItem(
   item: PlaybackState["currentItem"],
+  prepared?: HTMLAudioElement,
 ): PlaybackEngine | null {
   if (!item) return null;
   if (item.mediaKind === "audio") {
-    const engine = createAudioEngine();
+    const engine = createAudioEngine(prepared ? () => prepared : undefined);
     engine.setVolume(readStoredVolume());
     return engine;
   }
@@ -87,13 +94,31 @@ export function PlaybackProvider({
     null,
   );
   const [volume, setVolumeState] = useStateVolume();
+  const [chapterSleep, setChapterSleep] = useState(false);
+  const chapterRef = useRef(false);
+
   const [sleepUntil, setSleepUntil] = useState<number | null>(null);
   const [repeat, setRepeat] = useState<RepeatMode>("off");
   const repeatRef = useRef(repeat);
   repeatRef.current = repeat;
   const setSleepMinutes = useCallback(
-    (minutes: number) =>
-      setSleepUntil(minutes > 0 ? Date.now() + minutes * 60000 : null),
+    (
+      minutes: number,
+      chapters?: PlaybackManifest["sources"][number]["chapters"],
+    ) => {
+      setChapterSleep(minutes === -1);
+      chapterRef.current = false;
+      engineRef.current?.setChapterStop?.(
+        minutes === -1
+          ? (final) => {
+              chapterRef.current = final;
+              setChapterSleep(false);
+            }
+          : null,
+        chapters,
+      );
+      setSleepUntil(minutes > 0 ? Date.now() + minutes * 60000 : null);
+    },
     [],
   );
   const shuffle = useCallback(
@@ -140,7 +165,7 @@ export function PlaybackProvider({
   }, []);
 
   const stopPlayback = useCallback(() => {
-    setSleepUntil(null);
+    setSleepMinutes(0);
     setRepeat("off");
     pendingAutoplayRef.current = false;
     clearFinishedDismissTimer();
@@ -149,7 +174,7 @@ export function PlaybackProvider({
     beginSession();
     destroyEngine();
     dispatch({ type: "STOP_PLAYBACK" });
-  }, [beginSession, clearFinishedDismissTimer, destroyEngine]);
+  }, [beginSession, clearFinishedDismissTimer, destroyEngine, setSleepMinutes]);
 
   const scheduleFinishedDismiss = useCallback(() => {
     clearFinishedDismissTimer();
@@ -159,6 +184,49 @@ export function PlaybackProvider({
       stopPlayback();
     }, FINISHED_AUTO_DISMISS_MS);
   }, [clearFinishedDismissTimer, isCurrentSession, stopPlayback]);
+
+  const [scheduled, setScheduled] = useState<ScheduledSong | null>(null);
+  const [gapless, setGapless] = useState(false);
+  const context = useRef<AudioContext | null>(null);
+  const handoff = useRef<ScheduledSong | undefined>(undefined);
+  const restart = useRef<{
+    item: PlaybackState["currentItem"];
+    seconds: number;
+    play: boolean;
+  } | null>(null);
+  const endGapless = useCallback(() => {
+    handoff.current?.destroy();
+    handoff.current = undefined;
+    void context.current?.close().catch(() => {});
+    context.current = null;
+  }, []);
+  useEffect(() => endGapless, [endGapless]);
+  useEffect(() => {
+    if (state.currentItem?.subject.type !== "track" && gapless) {
+      endGapless();
+      setGapless(false);
+    }
+  }, [state.currentItem, gapless, endGapless]);
+  const toggleGapless = useCallback(() => {
+    const current = stateRef.current;
+    if (!current.currentItem || !engineRef.current) return;
+    if (context.current) endGapless();
+    else {
+      try {
+        context.current = new AudioContext();
+        void context.current.resume().catch(() => {});
+      } catch {
+        return;
+      }
+    }
+    restart.current = {
+      item: current.currentItem,
+      seconds: engineRef.current.getPosition(),
+      play: current.status === "playing",
+    };
+    setGapless(!!context.current);
+    setRetryCount((n) => n + 1);
+  }, [endGapless]);
 
   const syncEngineState = useCallback(
     (
@@ -191,13 +259,18 @@ export function PlaybackProvider({
           positionSeconds: engineState.positionSeconds,
           durationSeconds: engineState.durationSeconds,
         });
-        const target = afterTrack(current, repeatRef.current);
+        const target = chapterRef.current
+          ? -1
+          : afterTrack(current, repeatRef.current);
+        chapterRef.current = false;
         if (target >= 0 && target === current.queueIndex) {
           engineRef.current?.seek(0, 0);
           void engineRef.current?.play();
           return;
         }
         if (target >= 0) {
+          if (engineRef.current instanceof ScheduledSong)
+            handoff.current = engineRef.current.takeNext(current.queue[target]);
           dispatch({ type: "PLAY_QUEUE_INDEX", index: target });
           return;
         }
@@ -210,21 +283,137 @@ export function PlaybackProvider({
     [isCurrentSession, scheduleFinishedDismiss],
   );
 
+  const reconnects = useRef(0);
+  useEffect(() => {
+    reconnects.current = 0;
+  }, [state.currentItem]);
+  useEffect(() => {
+    if (state.currentItem?.subject.type !== "live_tv_channel") return;
+    if (state.status === "playing") {
+      const stable = setTimeout(() => {
+        reconnects.current = 0;
+      }, 30000);
+      return () => clearTimeout(stable);
+    }
+    if (
+      (state.status !== "error" && state.status !== "ended") ||
+      reconnects.current >= 3
+    )
+      return;
+    const timer = setTimeout(
+      () => {
+        reconnects.current++;
+        setRetryCount((n) => n + 1);
+      },
+      1000 * 2 ** reconnects.current,
+    );
+    return () => clearTimeout(timer);
+  }, [state.currentItem, state.status, retryCount]);
+
+  const warm = useRef<{
+    item: PlaybackState["currentItem"];
+    audio: HTMLAudioElement;
+  } | null>(null);
+  const releaseWarm = useCallback(() => {
+    const entry = warm.current;
+    warm.current = null;
+    if (entry) {
+      entry.audio.removeAttribute("src");
+      entry.audio.load();
+    }
+  }, []);
+  useEffect(() => releaseWarm, [releaseWarm]);
+  // Warm just one upcoming song. The active engine takes ownership on handoff.
+  const upcoming = state.queue[afterTrack(state, repeatRef.current)];
+  useEffect(() => {
+    if (gapless) {
+      releaseWarm();
+      const engine = scheduled;
+      const audio = context.current;
+      if (
+        !(engine instanceof ScheduledSong) ||
+        engine.item !== state.currentItem ||
+        !audio
+      )
+        return;
+      engine.replaceNext();
+      if (
+        !upcoming ||
+        upcoming === state.currentItem ||
+        !canSchedule(upcoming) ||
+        state.status !== "playing"
+      )
+        return;
+      const controller = new AbortController();
+      void decodeSong(audio, upcoming, controller.signal)
+        .then((song) => {
+          if (controller.signal.aborted || engine !== engineRef.current)
+            song?.destroy();
+          else engine.replaceNext(song);
+        })
+        .catch(() => {
+          /* Fall back at the next boundary. */
+        });
+      return () => controller.abort();
+    }
+    if (warm.current?.item === state.currentItem) return;
+    if (warm.current && warm.current.item !== upcoming) releaseWarm();
+    if (
+      warm.current ||
+      state.status !== "playing" ||
+      state.currentItem?.subject.type !== "track" ||
+      !upcoming ||
+      upcoming === state.currentItem ||
+      upcoming.subject.type !== "track" ||
+      upcoming.downloadId ||
+      upcoming.offlineOnly ||
+      !upcoming.sources[0] ||
+      !navigator.onLine ||
+      (navigator as Navigator & { connection?: { saveData?: boolean } })
+        .connection?.saveData
+    )
+      return;
+    const audio = new Audio();
+    audio.preload = "auto";
+    audio.src = toAbsoluteApiUrl(upcoming.sources[0].url);
+    warm.current = { item: upcoming, audio };
+  }, [
+    state.status,
+    state.currentItem,
+    upcoming,
+    releaseWarm,
+    gapless,
+    scheduled,
+  ]);
+
   // A track change also emits "loading". Only a new queue item should
   // fetch saved progress and replace the engine.
   useEffect(() => {
     const item = state.currentItem;
+    chapterRef.current = false;
+    setChapterSleep(false);
+    if (handoff.current && handoff.current.item !== item) {
+      handoff.current.destroy();
+      handoff.current = undefined;
+    }
     if (!item) return;
+    const inherited = handoff.current;
+    handoff.current = undefined;
+    const resumeAt = restart.current?.item === item ? restart.current : null;
+    restart.current = null;
     const token = sessionTokenRef.current;
     const controller = new AbortController();
     let cancelled = false;
-    pendingAutoplayRef.current = true;
+    pendingAutoplayRef.current = resumeAt?.play ?? true;
 
     void (async () => {
       let locator: PlaybackLocator | undefined = item.downloadId
         ? readDownloadPosition(item.downloadId)
         : undefined;
       if (
+        !resumeAt &&
+        !inherited &&
+        !(context.current && canSchedule(item)) &&
         item.subject.type !== "live_tv_channel" &&
         !item.offlineOnly &&
         !(
@@ -257,8 +446,27 @@ export function PlaybackProvider({
       const resolve = item.downloadId
         ? cachedSourceResolver(controller.signal)
         : undefined;
-      const point = resumePoint(sources, locator);
-      const engine = createEngineForItem(item);
+      const point = resumeAt
+        ? { index: 0, seconds: resumeAt.seconds }
+        : resumePoint(sources, locator);
+      const song =
+        inherited ??
+        (context.current
+          ? await decodeSong(context.current, item, controller.signal).catch(
+              () => undefined,
+            )
+          : undefined);
+      if (cancelled || !isCurrentSession(token)) {
+        song?.destroy();
+        return;
+      }
+      const prepared =
+        warm.current?.item === item ? warm.current.audio : undefined;
+      if (prepared) warm.current = null;
+      setScheduled(song ?? null);
+      const engine: PlaybackEngine | null =
+        song ?? createEngineForItem(item, prepared);
+      if (song) song.setVolume(readStoredVolume());
       if (!engine) {
         dispatch({ type: "SET_ERROR", error: "Unsupported media kind" });
         return;
@@ -290,6 +498,7 @@ export function PlaybackProvider({
     return () => {
       cancelled = true;
       destroyEngine();
+      setScheduled(null);
       controller.abort();
     };
   }, [
@@ -498,8 +707,11 @@ export function PlaybackProvider({
       setVolume,
       volume,
       playbackRate,
+      chapterSleep,
       sleepUntil,
       setSleepMinutes,
+      gapless,
+      toggleGapless,
       repeat,
       setRepeat,
       shuffle,
@@ -522,8 +734,11 @@ export function PlaybackProvider({
       setVolume,
       volume,
       playbackRate,
+      chapterSleep,
       sleepUntil,
       setSleepMinutes,
+      gapless,
+      toggleGapless,
       repeat,
       setRepeat,
       shuffle,

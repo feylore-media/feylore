@@ -31,10 +31,27 @@ export async function downloadedManifest(download: DownloadPublic) {
   for (const source of manifest.sources) {
     if (
       source.url !== `/api/v1/files/${source.fileId}/content` ||
+      !download.preparePayload.urls.includes(source.url) ||
       !registered.has(new URL(source.url, window.location.origin).href) ||
       !(await downloadManager.hasCachedUrl(source.url))
     )
       throw new Error("Missing media part");
+  }
+  // Offline subtitles must be part of this download, even if another
+  // account previously cached the same file in the browser.
+  if (manifest.companions) {
+    const allowed = [];
+    for (const c of manifest.companions) {
+      if (
+        c.role !== "subtitle" ||
+        (c.url === `/api/v1/files/${c.fileId}/content` &&
+          download.preparePayload?.urls.includes(c.url) &&
+          registered.has(new URL(c.url, window.location.origin).href) &&
+          (await downloadManager.hasCachedUrl(c.url)))
+      )
+        allowed.push(c);
+    }
+    manifest.companions = allowed;
   }
   return manifest;
 }

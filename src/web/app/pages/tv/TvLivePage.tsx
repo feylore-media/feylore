@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { useRef, useCallback, useEffect, useState } from "react";
 import { Link } from "react-router";
 import { useTranslation } from "react-i18next";
 import type { LiveTvChannelPublic, LiveTvPlaylistPublic } from "@shared/tv";
@@ -31,21 +31,60 @@ export function TvLivePage() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
+  const version = useRef(0);
+  const invalidate = useCallback(() => {
+    version.current++;
+  }, []);
   const load = useCallback(() => {
+    const token = ++version.current;
     setLoading(true);
     setError(null);
     void fetchAllChannels()
-      .then(setChannels)
+      .then((data) => {
+        if (token === version.current) setChannels(data);
+      })
       .catch((e: Error) => {
+        if (token !== version.current) return;
         setError(e.message);
         setChannels([]);
       })
-      .finally(() => setLoading(false));
+      .finally(() => {
+        if (token === version.current) setLoading(false);
+      });
   }, []);
 
   useEffect(() => {
     load();
-  }, [load]);
+    return () => {
+      invalidate();
+    };
+  }, [load, invalidate]);
+  useEffect(() => {
+    if (loading || pending) return;
+    const refresh = () => {
+      if (document.hidden || !navigator.onLine) return;
+      const token = ++version.current;
+      void fetchAllChannels()
+        .then((data) => {
+          if (token === version.current) {
+            setChannels(data);
+            setError(null);
+          }
+        })
+        .catch(() => {
+          /* Keep the previous guide available */
+        });
+    };
+    const timer = setInterval(refresh, 60000);
+    document.addEventListener("visibilitychange", refresh);
+    window.addEventListener("online", refresh);
+    return () => {
+      invalidate();
+      clearInterval(timer);
+      document.removeEventListener("visibilitychange", refresh);
+      window.removeEventListener("online", refresh);
+    };
+  }, [loading, pending, invalidate]);
 
   async function toggle(channel: LiveTvChannelPublic) {
     setPending(channel.id);
