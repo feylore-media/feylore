@@ -1,4 +1,4 @@
-import { NavLink, useParams } from "react-router";
+import { useParams } from "react-router";
 import { useTranslation } from "react-i18next";
 import {
   bookPath,
@@ -8,7 +8,7 @@ import {
   bookHistoryPath,
   bookReviewPath,
 } from "../../../../routes/paths";
-import clubStyles from "../../../components/clubs/clubs.module.css";
+import { WorkDetailTabNav } from "../../../../components/work-detail/WorkDetailTabNav";
 
 export function BookDetailNavigation() {
   const { t } = useTranslation("books");
@@ -21,29 +21,14 @@ export function BookDetailNavigation() {
     { to: bookJournalPath(slug), label: t("tabJournal"), end: false },
     { to: bookDnaPath(slug), label: t("tabDna"), end: false },
     { to: bookHistoryPath(slug), label: t("tabHistory"), end: false },
-    { to: bookReviewPath(slug), label: t("tabReview"), end: false },
+    {
+      to: bookReviewPath(slug),
+      label: t("tabReview"),
+      end: false,
+      id: "book-review-opener",
+      "aria-haspopup": "dialog" as const,
+    },
   ];
 
-  return (
-    <nav className={clubStyles.clubTabNav} aria-label={t("bookDetailTabs")}>
-      {tabs.map((tab) => (
-        <NavLink
-          id={
-            tab.to === bookReviewPath(slug) ? "book-review-opener" : undefined
-          }
-          aria-haspopup={tab.to === bookReviewPath(slug) ? "dialog" : undefined}
-          key={tab.to}
-          to={tab.to}
-          end={tab.end}
-          className={({ isActive }) =>
-            isActive
-              ? `${clubStyles.clubTabButton} ${clubStyles.clubTabButtonActive}`
-              : clubStyles.clubTabButton
-          }
-        >
-          {tab.label}
-        </NavLink>
-      ))}
-    </nav>
-  );
+  return <WorkDetailTabNav tabs={tabs} aria-label={t("bookDetailTabs")} />;
 }

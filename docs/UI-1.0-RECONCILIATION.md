@@ -182,6 +182,13 @@ Stabilized versioned contracts via `src/web/design-system/contracts.ts` (`UI_CON
 
 Startup uses device OS appearance (`system`) until auth/instance resolve, then account cache (if any) and server values. Best-effort `localStorage` failures never override acknowledged server appearance.
 
+### Domain / Work page integration (post-preference isolation)
+
+Shared Work detail composition continues without a new UI foundation wave:
+
+- `WorkDetailTabNav` owns the Book detail tab strip (no clubs CSS dependency).
+- Book / Audiobook / Movie detail heroes reuse `MediaProgress`, `StatusIndicator`/`Tag`, and shared `Button`/`ButtonLink` / empty states while preserving domain actions.
+
 ### Validation evidence — preference isolation (2026-12-11)
 
 Disposable Postgres 16 (`localhost:5433/feylore_test` via Docker):

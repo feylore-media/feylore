@@ -5,7 +5,7 @@ import { useTranslation } from "react-i18next";
 import type { BookDetail, BookReadingStateDetail } from "@shared/books";
 import { BookCover } from "../BookCover";
 import { AddToShelfMenu } from "../AddToShelfMenu";
-import { Button } from "../../primitives";
+import { Button, ButtonLink } from "../../primitives";
 import { PhysicalRegistrationDialog } from "../PhysicalRegistrationDialog";
 import { api } from "../../../app/api";
 import { bookEditPath, bookReaderPath } from "../../../routes/paths";
@@ -13,6 +13,8 @@ import { usePermission } from "../../../app/auth-context";
 import { PERMISSIONS } from "@shared/permissions";
 import styles from "../../work-detail/work-detail.module.css";
 import { WorkIdentity } from "../../work-detail/WorkIdentity";
+import { MediaProgress } from "../../ui/MediaProgress";
+import { StatusIndicator, Tag } from "../../ui";
 
 type ReadingPhase = "unread" | "in_progress" | "finished";
 
@@ -158,6 +160,13 @@ export function BookDetailHero({
 
       {phase === "in_progress" && (
         <div className={styles.readingState}>
+          <div className={styles.readingStateHeader}>
+            <StatusIndicator
+              label={t("readingInProgress")}
+              role="active"
+              variant="dot"
+            />
+          </div>
           <p className={styles.readingStateMain}>
             {pct != null
               ? t("continueReadingProgress", { percent: pct })
@@ -175,18 +184,20 @@ export function BookDetailHero({
             </p>
           )}
           {pct != null && (
-            <div className={styles.progressBar} aria-hidden>
-              <div
-                className={styles.progressFill}
-                style={{ width: `${pct}%` }}
-              />
-            </div>
+            <MediaProgress
+              fraction={pct / 100}
+              label={t("continueReadingProgress", { percent: pct })}
+              className={styles.progressBar}
+              fillClassName={styles.progressFill}
+            />
           )}
         </div>
       )}
 
       {phase === "finished" && (
-        <p className={styles.readingStateMeta}>{t("readingFinished")}</p>
+        <Tag role="success" variant="soft">
+          {t("readingFinished")}
+        </Tag>
       )}
 
       <div className={styles.starRating} role="group" aria-label={t("rate")}>
@@ -203,13 +214,13 @@ export function BookDetailHero({
           </Button>
         ))}
         {rating != null && (
-          <button
+          <Button
             type="button"
             className={styles.starClear}
             onClick={clearRating}
           >
             {t("clearRating")}
-          </button>
+          </Button>
         )}
       </div>
 
@@ -232,9 +243,9 @@ export function BookDetailHero({
           />
         )}
         {canEdit && (
-          <Link to={bookEditPath(book.slug)} className={styles.journalLink}>
+          <ButtonLink to={bookEditPath(book.slug)}>
             {t("editMetadata")}
-          </Link>
+          </ButtonLink>
         )}
       </div>
       {physicalSettingsError && <p role="alert">{physicalSettingsError}</p>}

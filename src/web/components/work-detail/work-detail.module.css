@@ -287,6 +287,40 @@
   text-decoration: underline;
 }
 
+/* Domain Work detail tabs (shared across book/media detail shells) */
+
+.tabNav {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-4);
+  border-bottom: 1px solid var(--color-border);
+}
+
+.tabButton {
+  background: none;
+  border: none;
+  border-bottom: 2px solid transparent;
+  padding: var(--space-2) 0;
+  margin-bottom: -1px;
+  cursor: pointer;
+  font-family: var(--font-ui);
+  font-size: 0.9375rem;
+  color: var(--color-ink-muted);
+  text-decoration: none;
+}
+
+.tabButton:hover,
+.tabButton:focus-visible {
+  color: var(--color-ink);
+  outline: none;
+}
+
+.tabButtonActive {
+  color: var(--color-ink);
+  font-weight: 600;
+  border-bottom-color: var(--color-accent);
+}
+
 .linkButton {
   font: inherit;
   font-size: var(--text-sm);

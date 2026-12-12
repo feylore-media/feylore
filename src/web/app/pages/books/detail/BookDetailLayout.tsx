@@ -1,12 +1,12 @@
-import { Link, Outlet } from "react-router";
+import { Outlet } from "react-router";
 import { NavBackLink } from "../../../../components/icons/NavLinks";
 import { useTranslation } from "react-i18next";
-import { LoadingState } from "../../../../components/states";
+import { EmptyState, LoadingState } from "../../../../components/states";
+import { ButtonLink } from "../../../../components/primitives";
 import { BookDetailHero } from "../../../../components/books/detail/BookDetailHero";
 import { BookDetailProvider, useBookDetailContext } from "./BookDetailContext";
 import { BookDetailNavigation } from "./BookDetailNavigation";
 import styles from "../../../../components/work-detail/work-detail.module.css";
-import bookStyles from "../../../../components/books/books.module.css";
 
 function BookDetailLayoutContent() {
   const { t } = useTranslation("books");
@@ -24,11 +24,9 @@ function BookDetailLayoutContent() {
   if (loading) return <LoadingState />;
   if (error || !book) {
     return (
-      <div className={bookStyles.emptyInline}>
-        <h2 className={bookStyles.emptyInlineTitle}>{t("bookNotFound")}</h2>
-        <Link to="/books/library" className={styles.backLink}>
-          {t("backToLibrary")}
-        </Link>
+      <div className={styles.detailWorkspace}>
+        <EmptyState ns="books" titleKey="bookNotFound" />
+        <ButtonLink to="/books/library">{t("backToLibrary")}</ButtonLink>
       </div>
     );
   }

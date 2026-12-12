@@ -117,7 +117,8 @@ Approved UI 1.0 foundations (Wave 0, 2026-12-11): React Aria Components (behavio
 - [ ] Complete safe local asset slots and theme-aware branding; verify all theme selection and fallback paths in the application.
 - [x] Capture isolated Books browsing references before the initial toolbar migration.
 - [x] Capture Book detail before the initial shared identity composition change; capture desktop and mobile after in three appearances.
-- [ ] Continue Book detail migration and validate tabs, reader actions, journal and metadata interactions; the initial composition is not a complete detail migration.
+- [x] Continue Book detail migration onto shared Work tab nav, StatusIndicator/Tag, MediaProgress and Button/ButtonLink actions (overview hero + not-found); journal/metadata/history tab depth remains open.
+- [ ] Validate Book detail reader actions, journal and metadata interactions beyond the shared hero/tab composition.
 - [ ] Continue Audiobooks browsing migration beyond the initial shared toolbar, with domain-specific states and accessibility checks.
 - [x] Share responsive search and filter dialogs across Books, Audiobooks, Movies and TV, retaining domain query contracts and shelf drag handles.
 - [x] Apply shared identity composition to audiobook, movie and TV show detail; share accessible card progress presentation across the four libraries.
