@@ -108,7 +108,17 @@ The player checkpoints active playback every 15 seconds and on pause, tab hiding
 
 New media downloads include the authorized playback manifest and each content file. To play an existing local copy, open Downloads and choose **Play download**. The app checks the active account's download record, device registry and cached files. Older single-file downloads need to be downloaded again. Cached playback uses temporary object URLs, released when switching items or stopping. Only the active part is loaded as a blob. Switching parts releases its URL. A large single file can still require significant memory.
 
-After an interruption, reconnect and resume from Downloads. Repair fetches a fresh manifest and reuses complete media parts still cached on this device. Missing parts download again in full. Browser eviction can remove local progress and media. Keep the server copy until you have verified playback.
+When a cached file disappears, Downloads shows **Incomplete on this device** and hides **Play download**. Bring the tab back into focus to refresh the check. After an interruption, reconnect and resume from Downloads. Repair fetches a fresh manifest and reuses complete media parts still cached on this device. Missing parts download again in full. Browser eviction can remove local progress and media. Keep the server copy until you have verified playback.
+
+### Browser check for downloaded audio
+
+After `pnpm build:web`, run the following from the repository root with Node and a Chromium executable.
+
+```sh
+CHROMIUM_PATH=/path/to/chromium node tests/offline-browser-smoke.mjs
+```
+
+The script launches a temporary browser profile and a loopback preview of the production build. It seeds a synthetic download with six seconds of silent WAV audio. At 320 CSS pixels, it disconnects the page, reloads it through the service worker and verifies that the playback clock advances. It removes the cached audio, checks the incomplete state, restores the audio and checks that invalidating the account from a separate frame stops playback. It requires no server credentials. Run the import and account tests separately to check server behavior.
 
 ### Offline access and progress
 
