@@ -35,9 +35,7 @@ const INGESTION = [
   /^src\/shared\/media-formats/,
   /^tests\/ingest/,
   /^tests\/ingestion/,
-  /^tests\/music-ingest/,
   /^tests\/movies-ingest/,
-  /^tests\/metadata-ingest/,
   /^scripts\/ingestion\//,
   /^drizzle\/00(58|59|60|61|62|63|64|65|68|85)_/,
 ];
@@ -56,6 +54,9 @@ const BACKEND_DOMAIN = [
   /^processors\//,
   /^tests\//,
 ];
+
+/** Shared modules imported by web (and server); changes need Frontend too. */
+const SHARED_MODULES = [/^src\/shared\//];
 
 const API_HINTS = [
   /^src\/server\/http\//,
@@ -180,6 +181,12 @@ export function selectRoutineChecks(files: string[]): Selection {
     };
   }
 
+  const sharedModules = normalized.filter((f) => matches(f, SHARED_MODULES));
+  if (sharedModules.length) {
+    jobs.add("frontend");
+    jobs.add("backend");
+    reasons.push(`shared modules: ${sharedModules.slice(0, 5).join(", ")}`);
+  }
   if (ingestion.length) {
     jobs.add("backend");
     reasons.push("includes ingestion paths");

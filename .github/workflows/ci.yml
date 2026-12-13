@@ -58,9 +58,10 @@ jobs:
           if [ "${{ github.event_name }}" = "pull_request" ]; then
             BASE="${{ github.event.pull_request.base.sha }}"
             HEAD="${{ github.event.pull_request.head.sha }}"
-            git diff --name-only "$BASE...$HEAD" > "$RUNNER_TEMP/changed.txt"
+            # --no-renames: report moves as delete+add so both path classes select.
+            git diff --name-only --no-renames "$BASE...$HEAD" > "$RUNNER_TEMP/changed.txt"
           elif [ "${{ github.event_name }}" = "push" ] && [ -n "${{ github.event.before }}" ] && [ "${{ github.event.before }}" != "0000000000000000000000000000000000000000" ]; then
-            git diff --name-only "${{ github.event.before }}...${{ github.sha }}" > "$RUNNER_TEMP/changed.txt" || true
+            git diff --name-only --no-renames "${{ github.event.before }}...${{ github.sha }}" > "$RUNNER_TEMP/changed.txt" || true
           else
             # workflow_dispatch / workflow_call / first push: broader coverage
             : > "$RUNNER_TEMP/changed.txt"
@@ -226,6 +227,16 @@ jobs:
           --outputFile.json=.vitest-integration-backend-results.json
           --outputFile.junit=.vitest-integration-backend-junit.xml
           && node scripts/assert-no-skipped-tests.mjs .vitest-integration-backend-results.json
+
+      - name: Fence and recovery (production job timing)
+        env:
+          FEYLORE_JOB_TIMING: production
+        run: >
+          pnpm exec vitest run --config vitest.integration.backend.config.ts
+          tests/job-execution.test.ts tests/ingest-recovery.test.ts
+          --reporter=default --reporter=github-actions --reporter=json
+          --outputFile.json=.vitest-integration-recovery-results.json
+          && node scripts/assert-no-skipped-tests.mjs .vitest-integration-recovery-results.json
 
       - name: Write backend integration summary
         if: always()

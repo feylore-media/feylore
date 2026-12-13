@@ -269,9 +269,7 @@ export class IngestItemService {
     // status=completed means execution finished, not successful publication.
     // Terminal outcomes (failed, needs_attention, unsupported, duplicate, …)
     // always settle the pipeline status so replenish cannot recreate work.
-    const settlesExecution =
-      patch.status === "completed" ||
-      (patch.terminalState !== undefined && patch.terminalState !== null);
+    const settlesExecution = settlesIngestExecution(patch);
     const nextStatus = settlesExecution
       ? (patch.status ?? "completed")
       : (patch.status ?? existing.status);
@@ -428,4 +426,15 @@ export function toIngestItemDetail(
     ...toIngestItemSummary(row),
     retryCount: row.retryCount,
   };
+}
+
+/** Terminal patches settle status so replenish cannot recreate work. */
+export function settlesIngestExecution(patch: {
+  status?: IngestPipelineStatus;
+  terminalState?: IngestTerminalState | null;
+}): boolean {
+  return (
+    patch.status === "completed" ||
+    (patch.terminalState !== undefined && patch.terminalState !== null)
+  );
 }

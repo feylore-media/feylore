@@ -569,6 +569,15 @@ export class JobExecution {
               : "permanent";
           if (outcome === "transient" && definition.maxAttempts <= 1)
             outcome = "permanent";
+        } else if (policy === "defer") {
+          // Handler already returned success after scheduling waiting recovery
+          // (e.g. group wait) does not throw. Thrown resource deferrals need a
+          // delayed executor retry without settling as terminal blocked.
+          outcome =
+            definition.maxAttempts > 1 &&
+            row.attempt_count < definition.maxAttempts
+              ? "transient"
+              : "blocked";
         } else if (policy === "cancel") outcome = "cancelled";
         else if (policy === "settle_permanent") outcome = "permanent";
         else outcome = "blocked";

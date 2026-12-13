@@ -1,11 +1,13 @@
 import { describe, expect, it } from "vitest";
 import { ForbiddenError, ValidationError } from "../src/shared/errors.js";
+import { IdentityReviewError } from "../src/server/modules/ingest/identity.js";
 import {
   PG_DEADLOCK,
   classifyIngestionFailure,
   isDeadlockError,
   jobOutcomeFor,
   postgresErrorCode,
+  resourceUnavailableItemReason,
   retryPolicyFor,
 } from "../src/shared/ingestion-failure.js";
 
@@ -13,6 +15,9 @@ describe("ingestion failure classification", () => {
   it("classifies authorization revocation as non-retrying blocked", () => {
     const err = new ForbiddenError("Intake authorization revoked");
     expect(classifyIngestionFailure(err)).toBe("authorization_blocked");
+    expect(classifyIngestionFailure(new ForbiddenError("Nope"))).toBe(
+      "authorization_blocked",
+    );
     expect(retryPolicyFor("authorization_blocked")).toBe("settle_blocked");
     expect(jobOutcomeFor("authorization_blocked")).toBe("blocked");
   });
@@ -47,10 +52,22 @@ describe("ingestion failure classification", () => {
     expect(
       classifyIngestionFailure(new Error("Identity requires review")),
     ).toBe("user_action_required");
+    expect(
+      classifyIngestionFailure(new IdentityReviewError("unmatched title")),
+    ).toBe("user_action_required");
     expect(classifyIngestionFailure(new Error("Unsafe archive rejected"))).toBe(
       "invalid_input",
     );
     expect(jobOutcomeFor("invalid_input")).toBe("permanent");
+  });
+
+  it("sanitizes deferred resource reasons for item storage", () => {
+    const disk = Object.assign(new Error("ENOSPC at /data/library/book.epub"), {
+      code: "ENOSPC",
+    });
+    expect(resourceUnavailableItemReason(disk)).toBe(
+      "storage_capacity_unavailable",
+    );
   });
 
   it("maps watched ValidationError revocation to authorization blocked", () => {

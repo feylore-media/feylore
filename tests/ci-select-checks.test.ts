@@ -51,6 +51,21 @@ describe("CI change-aware selection", () => {
     expect(result.jobs).not.toContain("docker");
   });
 
+  it("selects frontend for shared modules used by web", () => {
+    const result = selectRoutineChecks(["src/shared/ratings.ts"]);
+    expect(result.jobs).toContain("quality");
+    expect(result.jobs).toContain("frontend");
+    expect(result.jobs).toContain("backend");
+  });
+
+  it("selects api for music/metadata ingest API partition tests", () => {
+    const music = selectRoutineChecks(["tests/music-ingest.test.ts"]);
+    expect(music.jobs).toContain("api");
+    expect(music.jobs).toContain("backend");
+    const metadata = selectRoutineChecks(["tests/metadata-ingest.test.ts"]);
+    expect(metadata.jobs).toContain("api");
+  });
+
   it("broadens for shared infrastructure", () => {
     const result = selectRoutineChecks([
       "src/server/modules/jobs/execution.ts",

@@ -1,3 +1,5 @@
+import { AppError, ForbiddenError } from "./errors.js";
+
 /**
  * Granular ingestion/job failure classification.
  * Maps to job outcomes and item settlement without conflating
@@ -74,6 +76,38 @@ export function isDeadlockError(error: unknown): boolean {
   return postgresErrorCode(error) === PG_DEADLOCK;
 }
 
+function isForbiddenFailure(error: unknown): boolean {
+  return (
+    error instanceof ForbiddenError ||
+    (error instanceof AppError && error.code === "FORBIDDEN")
+  );
+}
+
+/** IdentityReviewError lives in the ingest module; match by constructor/name. */
+function isIdentityReviewFailure(error: unknown): boolean {
+  if (!error || typeof error !== "object") return false;
+  const ctor = (error as { constructor?: { name?: string } }).constructor?.name;
+  const name = error instanceof Error ? error.name : "";
+  return ctor === "IdentityReviewError" || name === "IdentityReviewError";
+}
+
+/**
+ * Stable item-facing reason for deferred resource failures.
+ * Never echo raw errno messages (they may include storage paths).
+ */
+export function resourceUnavailableItemReason(error: unknown): string {
+  const errno =
+    error && typeof error === "object"
+      ? (error as NodeJS.ErrnoException).code
+      : undefined;
+  if (errno === "ENOSPC" || errno === "EDQUOT")
+    return "storage_capacity_unavailable";
+  if (errno === "EIO" || errno === "EHOSTUNREACH" || errno === "ENETUNREACH")
+    return "storage_resource_unavailable";
+  if (errno === "ETIMEDOUT") return "storage_timeout";
+  return "resource_unavailable";
+}
+
 export function classifyIngestionFailure(
   error: unknown,
 ): IngestionFailureClass {
@@ -101,7 +135,7 @@ export function classifyIngestionFailure(
   if (code === PG_DEADLOCK || code === "40001") return "transient";
 
   if (
-    name === "ForbiddenError" ||
+    isForbiddenFailure(error) ||
     AUTH_REVOKED.test(message) ||
     errno === "EACCES" ||
     errno === "EPERM"
@@ -113,7 +147,7 @@ export function classifyIngestionFailure(
 
   if (RESOURCE_UNAVAILABLE_MESSAGE.test(message)) return "resource_unavailable";
 
-  if (name === "IdentityReviewError" || USER_ACTION.test(message))
+  if (isIdentityReviewFailure(error) || USER_ACTION.test(message))
     return "user_action_required";
 
   if (INVALID_INPUT.test(message)) return "invalid_input";
