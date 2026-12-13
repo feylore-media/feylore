@@ -21,12 +21,15 @@ export type StageTimingBreakdown = {
 export type TimingBucket =
   "database" | "lockWait" | "filesystem" | "externalProcess";
 
+export type TimingClock = { now(): number };
+
 const DETAILED =
   process.env.FEYLORE_INGEST_TIMING_DETAIL === "1" ||
   process.env.FEYLORE_INGEST_TIMING_DETAIL === "true";
 
 export class StageTimingAccumulator {
-  private started = Date.now();
+  private readonly clock: TimingClock;
+  private started: number;
   private databaseMs = 0;
   private lockWaitMs = 0;
   private filesystemMs = 0;
@@ -38,14 +41,19 @@ export class StageTimingAccumulator {
   retryCount?: number;
   dispatchCount?: number;
 
+  constructor(clock: TimingClock = { now: () => Date.now() }) {
+    this.clock = clock;
+    this.started = clock.now();
+  }
+
   async measure<T>(bucket: TimingBucket, work: () => Promise<T>): Promise<T> {
     if (bucket === "database" && !DETAILED) return work();
     if (bucket === "lockWait" && !DETAILED) return work();
-    const t0 = Date.now();
+    const t0 = this.clock.now();
     try {
       return await work();
     } finally {
-      const elapsed = Date.now() - t0;
+      const elapsed = this.clock.now() - t0;
       if (bucket === "database") this.databaseMs += elapsed;
       else if (bucket === "lockWait") this.lockWaitMs += elapsed;
       else if (bucket === "filesystem") this.filesystemMs += elapsed;
@@ -56,11 +64,11 @@ export class StageTimingAccumulator {
   measureSync<T>(bucket: TimingBucket, work: () => T): T {
     if (bucket === "database" && !DETAILED) return work();
     if (bucket === "lockWait" && !DETAILED) return work();
-    const t0 = Date.now();
+    const t0 = this.clock.now();
     try {
       return work();
     } finally {
-      const elapsed = Date.now() - t0;
+      const elapsed = this.clock.now() - t0;
       if (bucket === "database") this.databaseMs += elapsed;
       else if (bucket === "lockWait") this.lockWaitMs += elapsed;
       else if (bucket === "filesystem") this.filesystemMs += elapsed;
@@ -71,7 +79,7 @@ export class StageTimingAccumulator {
   snapshot(): StageTimingBreakdown {
     return {
       queueWaitMs: this.queueWaitMs,
-      executionMs: Date.now() - this.started,
+      executionMs: this.clock.now() - this.started,
       databaseMs: this.databaseMs,
       lockWaitMs: this.lockWaitMs,
       filesystemMs: this.filesystemMs,

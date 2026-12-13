@@ -31,6 +31,7 @@ import {
   isDeadlockError,
   jobOutcomeFor,
   postgresErrorCode,
+  RESOURCE_DEFER_SECONDS,
   retryPolicyFor,
   type IngestionFailureClass,
 } from "../../../shared/ingestion-failure.js";
@@ -588,6 +589,10 @@ export class JobExecution {
     } finally {
       clearInterval(heartbeat);
     }
+    const deferRetry =
+      failureClass === "resource_unavailable" &&
+      outcome === "transient" &&
+      row.attempt_count < definition.maxAttempts;
     const client = await this.pool.connect();
     try {
       await client.query("BEGIN");
@@ -608,6 +613,7 @@ export class JobExecution {
           outcome,
           reason,
           outcome === "transient" && row.attempt_count < definition.maxAttempts,
+          deferRetry ? RESOURCE_DEFER_SECONDS : undefined,
         );
       }
       await client.query("COMMIT");
@@ -659,6 +665,7 @@ export class JobExecution {
     outcome: Outcome,
     reason: string,
     retry: boolean,
+    retryDelaySeconds?: number,
   ) {
     const status = retry
       ? "queued"
@@ -680,10 +687,15 @@ export class JobExecution {
       [attempt, outcome, reason],
     );
     const timing = getJobTimingProfile();
+    // Explicit deferral (resource unavailable) overrides progressive backoff so
+    // the job owner and item retry_eligible_at stay aligned.
     await client.query(
       `UPDATE job_runs SET status=$2,outcome=$3,execution_id=NULL,lease_until=NULL,
       boss_job_id=CASE WHEN $4 THEN NULL ELSE boss_job_id END,
-      eligible_at=CASE WHEN $4 THEN now()+make_interval(secs=>least($7::double precision,attempt_count*$8::double precision)) ELSE eligible_at END,
+      eligible_at=CASE WHEN $4 THEN now()+make_interval(secs=>
+        CASE WHEN $9::double precision IS NOT NULL THEN $9::double precision
+        ELSE least($7::double precision,attempt_count*$8::double precision) END)
+      ELSE eligible_at END,
       updated_at=now(),completed_at=CASE WHEN $4 THEN NULL ELSE now() END,
       error=CASE WHEN $3='success' THEN NULL ELSE $5 END WHERE id=$1 AND execution_id=$6`,
       [
@@ -695,6 +707,7 @@ export class JobExecution {
         attempt,
         timing.retryBackoffMaxSeconds,
         timing.retryBackoffBaseSeconds,
+        retryDelaySeconds ?? null,
       ],
     );
     if (!retry)

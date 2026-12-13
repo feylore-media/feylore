@@ -478,6 +478,14 @@ describe("Clubs revision PostgreSQL API", () => {
     await request("PATCH", `/reads/${result.clubReadId}`, {
       status: "cancelled",
     });
+    await built.ctx.db
+      .delete(schema.clubWorks)
+      .where(
+        and(
+          eq(schema.clubWorks.clubId, clubId),
+          eq(schema.clubWorks.workSubjectId, bookId),
+        ),
+      );
     await built.ctx.db.delete(schema.books).where(eq(schema.books.id, bookId));
   });
 
@@ -528,8 +536,10 @@ describe("Clubs revision PostgreSQL API", () => {
       (await request("PATCH", `/reads/${second.id}`, { status: "completed" }))
         .statusCode,
     ).toBe(200);
+    const worksResponse = await request("GET", "/works");
+    expect(worksResponse.statusCode, worksResponse.body).toBe(200);
     expect(
-      (await request("GET", "/works"))
+      worksResponse
         .json()
         .data.find((item: { id: string }) => item.id === workId).status,
     ).toBe("completed");

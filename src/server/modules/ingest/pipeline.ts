@@ -94,6 +94,7 @@ import {
 import { ForbiddenError } from "../../../shared/errors.js";
 import {
   classifyIngestionFailure,
+  RESOURCE_DEFER_SECONDS,
   resourceUnavailableItemReason,
   retryPolicyFor,
 } from "../../../shared/ingestion-failure.js";
@@ -488,7 +489,8 @@ export class IngestPipelineService {
         const ownership = executionScope.getStore();
         await this.db.$client.query(
           `UPDATE ingest_items SET execution_state='waiting',
-           status='queued',terminal_state=NULL,error=$2,retry_eligible_at=now()+interval '2 minutes',
+           status='queued',terminal_state=NULL,error=$2,
+           retry_eligible_at=now()+make_interval(secs=>$5::double precision),
            updated_at=now()
            WHERE id=$1
            AND EXISTS (
@@ -501,6 +503,7 @@ export class IngestPipelineService {
             resourceUnavailableItemReason(error),
             ownership?.runId ?? null,
             ownership?.attemptId ?? null,
+            RESOURCE_DEFER_SECONDS,
           ],
         );
         throw error;
@@ -1063,7 +1066,11 @@ export class IngestPipelineService {
               "UPDATE ingestion_groups SET state='needs-review',updated_at=now() WHERE id=$1",
               [group.id],
             );
+          // Cleanup before status=completed so lease reconciliation cannot
+          // finalize the dispatch while archive cleanup is still unfinished.
+          await new IngestArchiveService(this.db, this.config).cleanup(id);
           await this.items.update(id, {
+            status: "completed",
             terminalState: review ? "needs_attention" : "unsupported",
             error: disabled
               ? "Selected capability disabled; re-enable and retry"
@@ -1073,7 +1080,6 @@ export class IngestPipelineService {
                   : "Identity requires review"
                 : "Unsafe or unsupported archive",
           });
-          await new IngestArchiveService(this.db, this.config).cleanup(id);
           await this.db.$client.query(
             "UPDATE ingest_items SET execution_state='settled' WHERE id=$1",
             [id],

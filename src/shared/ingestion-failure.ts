@@ -66,6 +66,9 @@ const USER_ACTION =
 /** PostgreSQL SQLSTATE for deadlock detected. */
 export const PG_DEADLOCK = "40P01";
 
+/** Job and item deferral for resource_unavailable; keep both owners aligned. */
+export const RESOURCE_DEFER_SECONDS = 120;
+
 export function postgresErrorCode(error: unknown): string | undefined {
   if (!error || typeof error !== "object") return undefined;
   const code = (error as { code?: unknown }).code;
@@ -127,23 +130,25 @@ export function classifyIngestionFailure(
       ? (error as NodeJS.ErrnoException).code
       : undefined;
 
-  if (name === "AbortError" || /aborted|ownership lost|cancel/i.test(message))
-    return message.toLowerCase().includes("cancel")
-      ? "cancelled"
-      : "interrupted";
+  // Errno / typed resource failures before free-form message matching so EIO
+  // and capacity errors defer even when the message mentions cancel/abort.
+  if (errno && RESOURCE_UNAVAILABLE_ERRNO.test(errno))
+    return "resource_unavailable";
 
   if (code === PG_DEADLOCK || code === "40001") return "transient";
 
   if (
     isForbiddenFailure(error) ||
-    AUTH_REVOKED.test(message) ||
     errno === "EACCES" ||
-    errno === "EPERM"
+    errno === "EPERM" ||
+    AUTH_REVOKED.test(message)
   )
     return "authorization_blocked";
 
-  if (errno && RESOURCE_UNAVAILABLE_ERRNO.test(errno))
-    return "resource_unavailable";
+  // Cancellation from explicit abort signal names only — not message substrings.
+  if (name === "AbortError" || name === "CanceledError") return "cancelled";
+
+  if (/ownership lost/i.test(message)) return "interrupted";
 
   if (RESOURCE_UNAVAILABLE_MESSAGE.test(message)) return "resource_unavailable";
 

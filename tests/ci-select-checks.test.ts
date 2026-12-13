@@ -58,6 +58,17 @@ describe("CI change-aware selection", () => {
     expect(result.jobs).toContain("backend");
   });
 
+  it("selects frontend on ingestion-focused shared module changes", () => {
+    const result = selectRoutineChecks([
+      "src/shared/media-formats.ts",
+      "docs/INGESTION.md",
+    ]);
+    expect(result.changeClass).toBe("ingestion");
+    expect(result.jobs).toContain("backend");
+    expect(result.jobs).toContain("frontend");
+    expect(result.jobs).not.toContain("docker");
+  });
+
   it("selects api for music/metadata ingest API partition tests", () => {
     const music = selectRoutineChecks(["tests/music-ingest.test.ts"]);
     expect(music.jobs).toContain("api");

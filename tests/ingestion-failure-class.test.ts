@@ -38,6 +38,25 @@ describe("ingestion failure classification", () => {
     expect(retryPolicyFor("resource_unavailable")).toBe("defer");
   });
 
+  it("classifies EIO by errno before free-form cancel text in the message", () => {
+    const io = Object.assign(new Error("read cancel during I/O"), {
+      code: "EIO",
+    });
+    expect(classifyIngestionFailure(io)).toBe("resource_unavailable");
+  });
+
+  it("cancels only on explicit abort signal names", () => {
+    const abort = new Error("aborted");
+    abort.name = "AbortError";
+    expect(classifyIngestionFailure(abort)).toBe("cancelled");
+    expect(
+      classifyIngestionFailure(new Error("Execution ownership lost")),
+    ).toBe("interrupted");
+    expect(
+      classifyIngestionFailure(new Error("user cancelled the batch")),
+    ).not.toBe("cancelled");
+  });
+
   it("records PostgreSQL deadlock codes separately from messages", () => {
     const deadlock = Object.assign(new Error("deadlock detected"), {
       code: PG_DEADLOCK,

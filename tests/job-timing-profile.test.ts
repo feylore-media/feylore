@@ -22,18 +22,18 @@ describe("job timing profile", () => {
 });
 
 describe("stage timing accumulator", () => {
-  it("always records execution and aggregated filesystem time", async () => {
-    const timing = new StageTimingAccumulator();
+  it("accumulates filesystem time from a controlled clock", async () => {
+    let now = 1_000;
+    const clock = { now: () => now };
+    const timing = new StageTimingAccumulator(clock);
     await timing.measure("filesystem", async () => {
-      // Controlled increments: measure uses Date.now deltas; assert relationships
-      // rather than wall-clock lower bounds that flake under load.
-      await Promise.resolve();
+      now += 25;
     });
     const snap = timing.snapshot();
-    expect(snap.filesystemMs).toBeGreaterThanOrEqual(0);
+    expect(snap.filesystemMs).toBe(25);
     expect(snap.executionMs).toBeGreaterThanOrEqual(snap.filesystemMs);
     expect(timing.intoCheckpoint({ ok: true }).timing).toMatchObject({
-      filesystemMs: snap.filesystemMs,
+      filesystemMs: 25,
     });
   });
 });

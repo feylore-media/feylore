@@ -153,19 +153,31 @@ export class ClubWorksService {
   private async toWorkSummary(
     row: typeof schema.clubWorks.$inferSelect,
   ): Promise<ClubWorkSummary> {
-    const resolved = await this.resolveWorkSummary(
-      row.workSubjectType as WorkSubjectType,
-      row.workSubjectId,
-    );
+    const workSubjectType = row.workSubjectType as WorkSubjectType;
+    let title = "Unavailable work";
+    let coverFileId: string | null = null;
+    let href = this.workHref(workSubjectType, row.workSubjectId);
+    try {
+      const resolved = await this.resolveWorkSummary(
+        workSubjectType,
+        row.workSubjectId,
+      );
+      title = resolved.title;
+      coverFileId = resolved.coverFileId;
+      href = resolved.href;
+    } catch (error) {
+      // Keep listing resilient when a subject was removed from the library.
+      if (!(error instanceof NotFoundError)) throw error;
+    }
     return {
       id: row.id,
-      workSubjectType: row.workSubjectType as WorkSubjectType,
+      workSubjectType,
       workSubjectId: row.workSubjectId,
       status: row.status,
       sortOrder: row.sortOrder,
-      title: resolved.title,
-      coverFileId: resolved.coverFileId,
-      href: resolved.href,
+      title,
+      coverFileId,
+      href,
       addedAt: row.createdAt.toISOString(),
     };
   }

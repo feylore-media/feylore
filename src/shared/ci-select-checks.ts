@@ -163,6 +163,8 @@ export function selectRoutineChecks(files: string[]): Selection {
     };
   }
 
+  const sharedModules = normalized.filter((f) => matches(f, SHARED_MODULES));
+
   if (
     ingestion.length &&
     normalized.every(
@@ -171,8 +173,11 @@ export function selectRoutineChecks(files: string[]): Selection {
     )
   ) {
     jobs.add("backend");
-    if (frontend.length) jobs.add("frontend");
+    // Shared ingestion/format modules have web consumers (admin UI).
+    if (frontend.length || sharedModules.length) jobs.add("frontend");
     reasons.push("ingestion-focused");
+    if (sharedModules.length)
+      reasons.push(`shared modules: ${sharedModules.slice(0, 5).join(", ")}`);
     return {
       jobs: sortJobs(jobs),
       changeClass: "ingestion",
@@ -181,7 +186,6 @@ export function selectRoutineChecks(files: string[]): Selection {
     };
   }
 
-  const sharedModules = normalized.filter((f) => matches(f, SHARED_MODULES));
   if (sharedModules.length) {
     jobs.add("frontend");
     jobs.add("backend");
