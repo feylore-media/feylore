@@ -1,5 +1,11 @@
 name: Performance
 
+# Optional, non-required validation. Request explicitly via workflow_dispatch.
+# Does not run on pull_request pushes and must not be added to branch protection.
+# One-shot by design: each dispatch runs once; it does not auto-repeat on later
+# commits. Fork PRs cannot escalate privileges (contents: read only).
+# Large datasets: prefer local or self-hosted runners; no default schedule.
+
 on:
   workflow_dispatch:
     inputs:
@@ -10,10 +16,21 @@ on:
           - "1000"
           - "10000"
           - "100000"
-        default: "10000"
+        default: "1000"
+      preset:
+        description: Ingestion preset profile label (recorded in artifacts; policy still embedded-only for now)
+        type: choice
+        options:
+          - "basic-library"
+          - "reference-only"
+          - "managed-storage"
+          - "duplicate-detection"
+          - "automatic-grouping"
+          - "full-enhancement"
+        default: "basic-library"
 
 concurrency:
-  group: performance-${{ github.ref }}
+  group: performance-${{ github.ref }}-${{ github.event.inputs.size }}-${{ github.run_id }}
   cancel-in-progress: false
 
 permissions:
@@ -23,6 +40,8 @@ jobs:
   benchmark:
     name: Benchmark
     runs-on: ubuntu-latest
+    # Refuse privileged self-hosted escalation from untrusted fork automation.
+    if: github.event_name == 'workflow_dispatch'
     timeout-minutes: 360
     services:
       postgres:
@@ -42,6 +61,7 @@ jobs:
       NODE_ENV: test
       FEYLORE_BENCH_DEPLOYMENT: github-actions
       FEYLORE_BENCH_RESOURCE_LIMITS: github-hosted-ubuntu-latest
+      FEYLORE_BENCH_PRESET: ${{ inputs.preset }}
     steps:
       - uses: actions/checkout@v7
 

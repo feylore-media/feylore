@@ -116,20 +116,32 @@ gh api "repos/feylore-media/feylore/code-scanning/analyses?ref=refs/pull/N/merge
 1. Green run on the restructure PR (source-changing).
 2. Green run on one compatible Dependabot PR rebased onto the restructure branch.
 3. Throwaway branch: intentional failing test in each partition (web unit, server unit, backend integration, API integration); only the matching job fails; discard the branch.
-4. Require on `develop`: `CI / Quality`, `CI / Frontend`, `CI / Backend`, `CI / API & Database`, `CI / Docker`, `CodeQL / Analyze`.
+4. Require on `develop`: **`CI / CI required`** (stable aggregate) and `CodeQL / Analyze`. Do **not** require individual optional jobs or Performance. See [CI-EFFICIENCY.md](CI-EFFICIENCY.md).
 
 ## Wave G — Performance (2026-12-11)
 
-- Manual-only [.github/workflows/performance.yml](../.github/workflows/performance.yml).
-- Sizes: 1000 (smoke), 10000 (default), 100000 (scalability; chains through 1k and 10k prerequisite reports required by the existing harness).
+- Manual-only [.github/workflows/performance.yml](../.github/workflows/performance.yml) (`workflow_dispatch`, one-shot per dispatch; no PR auto-repeat; no default schedule).
+- Default size smoke **1000**; larger sizes remain requestable. Preset label input is recorded for workload context.
 - Records elapsed time, throughput, per-stage mean/p95 (already emitted by the benchmark), peak RSS, queue maxima, database growth, bundle analysis, commit SHA, dataset size and runner configuration.
-- Dataset lives under `$RUNNER_TEMP` and is discarded. No thresholds.
+- Dataset lives under `$RUNNER_TEMP` and is discarded. No thresholds. Outside branch protection.
+
+## Wave H — Change-aware CI efficiency (2026-12-12)
+
+- Centralized selection: [`scripts/ci/select-checks.mjs`](../scripts/ci/select-checks.mjs) + shared rules in [`src/shared/ci-select-checks.ts`](../src/shared/ci-select-checks.ts); unit coverage in [`tests/ci-select-checks.test.ts`](../tests/ci-select-checks.test.ts).
+- Aggregate required check: `CI / CI required` via [`scripts/ci/aggregate-required.mjs`](../scripts/ci/aggregate-required.mjs).
+- Workflow independence sanity: [`scripts/ci/verify-workflows.mjs`](../scripts/ci/verify-workflows.mjs).
+- Policy and measurement notes: [CI-EFFICIENCY.md](CI-EFFICIENCY.md), [ci-baseline-notes.md](ci-baseline-notes.md).
+- **Acceptance (local, 2026-12-12):** disposable Postgres; full integration 1000 pass / 9 fail (Windows backup + pre-existing timeouts); API integration 718 pass / 3 fail (Windows backup-only); production-timing targeted recovery 32/32; selection/aggregate/quality gates green. Comparable Actions wall-clock/runner-minute deltas still pending first PR.
+- Production ingestion performance remains a separate measurement-gated stream; not a prerequisite for closing CI efficiency.
+- **Admin action still required:** set branch protection on `develop` to require `CI / CI required` (and CodeQL); do not require Performance or other optional jobs.
 
 ## Follow-ups
 
+- Fill Actions before/after wall-clock and runner-minutes in [ci-baseline-notes.md](ci-baseline-notes.md) from comparable PR runs.
 - One-time `pnpm format` commit for the 919 unformatted files, then enable `FORMAT_CHECK_MODE=all` for schedule/dispatch/workflow_call Quality runs.
 - Synthetic-record benchmarks for pagination, shelves and frontend rendering (not stubbed).
-- Weekly performance schedule once manual runtime and resource use are known.
+- Do **not** add a weekly performance schedule by default; keep requestable only.
 - OpenAPI generation and contract validation (out of this initiative).
 - Dedicated compatibility PRs listed above.
 - Close or rebase Dependabot PR 47 after the postgres major ignore is merged.
+- Wave D harness: reduce fixture/worker/teardown overhead and overlapping full-pipeline cases without cutting coverage prematurely.

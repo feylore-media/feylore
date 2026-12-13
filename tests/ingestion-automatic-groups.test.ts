@@ -3,13 +3,13 @@ import { randomUUID } from "node:crypto";
 import fs from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { setTimeout as delay } from "node:timers/promises";
 import { beforeAll, afterAll, afterEach, expect, it } from "vitest";
 import {
   createIngestTestContext,
   destroyIngestTestContext,
   type IngestTestContext,
 } from "./helpers/ingest-setup.js";
+import { waitFor } from "./helpers/wait-for.js";
 import { IngestWatcher } from "../src/server/modules/ingest/watcher.js";
 import { buildTaggedMp3 } from "./fixtures/audio/build-mp3.js";
 import { buildMinimalEpub } from "./fixtures/epub/build-minimal-epub.js";
@@ -29,11 +29,11 @@ let ctx: IngestTestContext, watcher: IngestWatcher;
 const workers: ChildProcess[] = [],
   reached = new Set<string>();
 async function until(check: () => boolean | Promise<boolean>) {
-  for (let i = 0; i < 280; i++) {
-    if (await check()) return;
-    await delay(100);
-  }
-  throw new Error("Automatic grouping acceptance timeout");
+  await waitFor(check, {
+    timeoutMs: 28_000,
+    intervalMs: 50,
+    message: "Automatic grouping acceptance timeout",
+  });
 }
 async function worker(boundary = "", recoverIntake = false) {
   const child = fork(

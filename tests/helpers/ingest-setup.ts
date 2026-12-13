@@ -35,6 +35,9 @@ export async function createIngestTestContext(
   email = "ingest@test.local",
   runIngestWorker = false,
 ): Promise<IngestTestContext> {
+  const { applyDefaultTestTimingProfile } =
+    await import("../../src/server/modules/jobs/timing-profile.js");
+  applyDefaultTestTimingProfile();
   let result!: IngestTestContext;
   ingestSetupChain = ingestSetupChain.then(async () => {
     result = await createIngestTestContextInner(email, runIngestWorker);

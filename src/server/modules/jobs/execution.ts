@@ -26,15 +26,32 @@ import {
   RESOURCE_POLICY_KEY,
   resourcePolicySchema,
 } from "../../../shared/resource-policy.js";
+import {
+  classifyIngestionFailure,
+  isDeadlockError,
+  jobOutcomeFor,
+  postgresErrorCode,
+  RESOURCE_DEFER_SECONDS,
+  retryPolicyFor,
+  type IngestionFailureClass,
+} from "../../../shared/ingestion-failure.js";
+import {
+  applyDefaultTestTimingProfile,
+  getJobTimingProfile,
+} from "./timing-profile.js";
 
 type Handler = (
   payload: Record<string, unknown>,
   signal: AbortSignal,
 ) => Promise<void>;
-const leaseSeconds = 15;
+
+applyDefaultTestTimingProfile();
 
 export class TaskFailure extends Error {
-  constructor(readonly outcome: Exclude<Outcome, "success">) {
+  constructor(
+    readonly outcome: Exclude<Outcome, "success">,
+    readonly failureClass?: IngestionFailureClass,
+  ) {
     super(outcome);
   }
 }
@@ -106,9 +123,10 @@ export class JobExecution {
       registration.release();
     }
     this.handlers.set(key, handler);
+    const timing = getJobTimingProfile();
     await this.boss.work<{ runId: string }>(
       definition.queue,
-      { pollingIntervalSeconds: 0.5 },
+      { pollingIntervalSeconds: timing.pollingIntervalSeconds },
       async (jobs) => {
         for (const delivery of jobs)
           await this.deliver(key, delivery.id, delivery.data.runId);
@@ -119,7 +137,7 @@ export class JobExecution {
         void this.reconcile().catch(
           () => void this.logs.record("error", "jobs", "job.reconcile.failed"),
         );
-      }, 1000);
+      }, timing.reconcileIntervalMs);
   }
 
   async stop() {
@@ -456,7 +474,14 @@ export class JobExecution {
       , attempt AS (INSERT INTO job_execution_attempts(id,run_id,worker_id)
         SELECT execution_id,id,$6 FROM claimed)
       SELECT * FROM claimed`,
-      [runId, delivery, attemptId, leaseSeconds, key, this.workerId],
+      [
+        runId,
+        delivery,
+        attemptId,
+        getJobTimingProfile().leaseSeconds,
+        key,
+        this.workerId,
+      ],
     );
     const row = claim.rows[0];
     if (!row) {
@@ -474,6 +499,7 @@ export class JobExecution {
       controller: new AbortController(),
     };
     let renewing = false;
+    const timing = getJobTimingProfile();
     const heartbeat = setInterval(() => {
       if (renewing) return;
       renewing = true;
@@ -482,7 +508,7 @@ export class JobExecution {
           `UPDATE job_runs SET lease_until=now()+make_interval(secs=>$3)
         WHERE id=$1 AND execution_id=$2 AND status='running' AND lease_until>clock_timestamp()
         RETURNING cancel_requested_at`,
-          [runId, attemptId, leaseSeconds],
+          [runId, attemptId, timing.leaseSeconds],
         )
         .then((result) => {
           if (!result.rowCount || result.rows[0].cancel_requested_at)
@@ -492,10 +518,11 @@ export class JobExecution {
         .finally(() => {
           renewing = false;
         });
-    }, 1000);
+    }, timing.heartbeatIntervalMs);
     const started = Date.now();
     let outcome: Outcome = "success";
     let reason = "handler_completed";
+    let failureClass: IngestionFailureClass | undefined;
     try {
       if (row.definition_version !== definition.version)
         throw new TaskFailure("blocked");
@@ -517,16 +544,55 @@ export class JobExecution {
         : (execution.outcome ?? "success");
       if (outcome !== "success") reason = "handler_reported_failure";
     } catch (err) {
-      outcome =
-        err instanceof TaskFailure
-          ? err.outcome
-          : definition.maxAttempts > 1
-            ? "transient"
-            : "permanent";
-      reason = "handler_failed";
+      failureClass =
+        err instanceof TaskFailure && err.failureClass
+          ? err.failureClass
+          : classifyIngestionFailure(err);
+      const pgCode = postgresErrorCode(err);
+      if (isDeadlockError(err) || pgCode) {
+        void this.logs.record("warn", "jobs", "job.postgres.error", {
+          runId,
+          attemptId,
+          task: key,
+          pgErrorCode: pgCode ?? "unknown",
+          failureClass: failureClass ?? "internal_failure",
+          durationMs: Date.now() - started,
+        });
+      }
+      if (err instanceof TaskFailure) {
+        outcome = err.outcome;
+      } else {
+        const policy = retryPolicyFor(failureClass);
+        if (policy === "retry" || policy === "recover") {
+          outcome =
+            definition.maxAttempts > 1
+              ? jobOutcomeFor(failureClass)
+              : "permanent";
+          if (outcome === "transient" && definition.maxAttempts <= 1)
+            outcome = "permanent";
+        } else if (policy === "defer") {
+          // Handler already returned success after scheduling waiting recovery
+          // (e.g. group wait) does not throw. Thrown resource deferrals need a
+          // delayed executor retry without settling as terminal blocked.
+          outcome =
+            definition.maxAttempts > 1 &&
+            row.attempt_count < definition.maxAttempts
+              ? "transient"
+              : "blocked";
+        } else if (policy === "cancel") outcome = "cancelled";
+        else if (policy === "settle_permanent") outcome = "permanent";
+        else outcome = "blocked";
+      }
+      reason = failureClass
+        ? `handler_failed:${failureClass}${pgCode ? `:pg:${pgCode}` : ""}`
+        : "handler_failed";
     } finally {
       clearInterval(heartbeat);
     }
+    const deferRetry =
+      failureClass === "resource_unavailable" &&
+      outcome === "transient" &&
+      row.attempt_count < definition.maxAttempts;
     const client = await this.pool.connect();
     try {
       await client.query("BEGIN");
@@ -547,6 +613,7 @@ export class JobExecution {
           outcome,
           reason,
           outcome === "transient" && row.attempt_count < definition.maxAttempts,
+          deferRetry ? RESOURCE_DEFER_SECONDS : undefined,
         );
       }
       await client.query("COMMIT");
@@ -598,6 +665,7 @@ export class JobExecution {
     outcome: Outcome,
     reason: string,
     retry: boolean,
+    retryDelaySeconds?: number,
   ) {
     const status = retry
       ? "queued"
@@ -618,13 +686,29 @@ export class JobExecution {
       `UPDATE job_execution_attempts SET finished_at=now(),outcome=$2,reason=$3 WHERE id=$1`,
       [attempt, outcome, reason],
     );
+    const timing = getJobTimingProfile();
+    // Explicit deferral (resource unavailable) overrides progressive backoff so
+    // the job owner and item retry_eligible_at stay aligned.
     await client.query(
       `UPDATE job_runs SET status=$2,outcome=$3,execution_id=NULL,lease_until=NULL,
       boss_job_id=CASE WHEN $4 THEN NULL ELSE boss_job_id END,
-      eligible_at=CASE WHEN $4 THEN now()+make_interval(secs=>least(60,attempt_count*2)) ELSE eligible_at END,
+      eligible_at=CASE WHEN $4 THEN now()+make_interval(secs=>
+        CASE WHEN $9::double precision IS NOT NULL THEN $9::double precision
+        ELSE least($7::double precision,attempt_count*$8::double precision) END)
+      ELSE eligible_at END,
       updated_at=now(),completed_at=CASE WHEN $4 THEN NULL ELSE now() END,
       error=CASE WHEN $3='success' THEN NULL ELSE $5 END WHERE id=$1 AND execution_id=$6`,
-      [id, status, outcome, retry, reason, attempt],
+      [
+        id,
+        status,
+        outcome,
+        retry,
+        reason,
+        attempt,
+        timing.retryBackoffMaxSeconds,
+        timing.retryBackoffBaseSeconds,
+        retryDelaySeconds ?? null,
+      ],
     );
     if (!retry)
       await client.query(
