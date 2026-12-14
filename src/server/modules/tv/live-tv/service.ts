@@ -210,18 +210,37 @@ export class LiveTvService {
       enabled: boolean;
     }>,
   ) {
-    await this.getChannel(id);
-    await this.db
-      .update(schema.liveTvChannels)
-      .set({ ...input, updatedAt: new Date() })
-      .where(eq(schema.liveTvChannels.id, id));
+    const { playlistId } = await this.getChannel(id);
+    await this.db.transaction(async (tx) => {
+      // Coordinate with snapshot publication before reading or changing flags.
+      await tx
+        .select({ id: schema.liveTvPlaylists.id })
+        .from(schema.liveTvPlaylists)
+        .where(eq(schema.liveTvPlaylists.id, playlistId))
+        .for("update");
+      const [changed] = await tx
+        .update(schema.liveTvChannels)
+        .set({ ...input, updatedAt: new Date() })
+        .where(eq(schema.liveTvChannels.id, id))
+        .returning({ id: schema.liveTvChannels.id });
+      if (!changed) throw new NotFoundError("Live TV channel not found");
+    });
   }
 
   async deleteChannel(id: string) {
-    await this.getChannel(id);
-    await this.db
-      .delete(schema.liveTvChannels)
-      .where(eq(schema.liveTvChannels.id, id));
+    const { playlistId } = await this.getChannel(id);
+    await this.db.transaction(async (tx) => {
+      await tx
+        .select({ id: schema.liveTvPlaylists.id })
+        .from(schema.liveTvPlaylists)
+        .where(eq(schema.liveTvPlaylists.id, playlistId))
+        .for("update");
+      const [removed] = await tx
+        .delete(schema.liveTvChannels)
+        .where(eq(schema.liveTvChannels.id, id))
+        .returning({ id: schema.liveTvChannels.id });
+      if (!removed) throw new NotFoundError("Live TV channel not found");
+    });
   }
 
   async getPlaybackManifest(channelId: string): Promise<PlaybackManifest> {
@@ -307,12 +326,17 @@ export class LiveTvService {
       // Publish channels and their guide together. Keep stable channel URLs
       // and user-disabled flags across refreshes of the same stream.
       await this.db.transaction(async (tx) => {
+        await tx
+          .select({ id: schema.liveTvPlaylists.id })
+          .from(schema.liveTvPlaylists)
+          .where(eq(schema.liveTvPlaylists.id, playlistId))
+          .for("update");
         const existing = await tx
           .select()
           .from(schema.liveTvChannels)
           .where(eq(schema.liveTvChannels.playlistId, playlistId));
         // A stream can be shared by several listings. Match exact identities
-        // first, then use a unique remaining match for renamed/moved channels.
+        // first. A moved stream needs both a matching guide ID and station name.
         type Channel = (typeof existing)[number];
         const remaining = new Set(existing);
         const matched = new Map<number, Channel>();
@@ -325,10 +349,8 @@ export class LiveTvService {
           ) => JSON.stringify([ch.streamUrl, ch.tvgId ?? null, ch.name, order]),
           (ch: { streamUrl: string; name: string; tvgId?: string | null }) =>
             JSON.stringify([ch.streamUrl, ch.tvgId ?? null, ch.name]),
-          (ch: { tvgId?: string | null }) => ch.tvgId,
-          (ch: { streamUrl: string; name: string }) =>
-            JSON.stringify([ch.streamUrl, ch.name]),
-          (ch: { streamUrl: string }) => ch.streamUrl,
+          (ch: { tvgId?: string | null; name: string }) =>
+            ch.tvgId ? JSON.stringify([ch.tvgId, ch.name]) : null,
         ]) {
           const byKey = new Map<string, Channel | null>();
           for (const ch of remaining) {

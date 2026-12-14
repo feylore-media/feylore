@@ -189,14 +189,14 @@ describe("TV API", () => {
         .replace(/\D/g, "") + " +0000";
     let guide = `<tv><programme channel="test" start="${at(-60)}" stop="${at(60)}"><title>News</title></programme>
       <programme channel="test" start="${at(60)}" stop="${at(120)}"><title>Weather</title></programme></tv>`;
+    let playlist =
+      '#EXTM3U\n#EXTINF:-1 tvg-id="test",Local\nhttps://example.com/live.m3u8\n#EXTINF:-1 tvg-id="two",Second\nhttps://example.com/live.m3u8';
     const fetch = vi
       .spyOn(outbound, "outboundFetch")
       .mockImplementation(async (url) => ({
         status: 200,
         headers: new Headers(),
-        body: url.endsWith(".xml")
-          ? guide
-          : '#EXTM3U\n#EXTINF:-1 tvg-id="test",Local\nhttps://example.com/live.m3u8\n#EXTINF:-1 tvg-id="two",Second\nhttps://example.com/live.m3u8',
+        body: url.endsWith(".xml") ? guide : playlist,
       }));
     try {
       const sync = () =>
@@ -256,9 +256,49 @@ describe("TV API", () => {
         (await app.inject({ method: "GET", url: secondUrl, headers })).json()
           .data,
       ).toMatchObject({ name: "Second", favorite: true });
+      const [refreshed, enabled] = await Promise.all([
+        sync(),
+        app.inject({
+          method: "PATCH",
+          url,
+          headers,
+          payload: { enabled: true },
+        }),
+      ]);
+      expect(refreshed.statusCode).toBe(202);
+      expect(enabled.statusCode).toBe(200);
+      expect((await detail()).json().data.enabled).toBe(true);
+      expect(
+        (
+          await app.inject({
+            method: "PATCH",
+            url,
+            headers,
+            payload: { enabled: false },
+          })
+        ).statusCode,
+      ).toBe(200);
+      // Reusing a guide ID or a URL for a different station must not
+      // transfer the previous station's ID, favorite or disabled flag.
+      playlist = playlist
+        .replace('",Second', '",Successor')
+        .replace("test", "new-id")
+        .replace("Local", "Other");
+      expect((await sync()).statusCode).toBe(202);
+      expect((await detail()).statusCode).toBe(404);
+      const updated = (
+        await app.inject({ method: "GET", url: base + "/channels", headers })
+      ).json().data;
+      expect(updated[0]).toMatchObject({ name: "Other", enabled: true });
+      expect(updated[1]).toMatchObject({ name: "Successor", favorite: false });
+      expect(updated[1].id).not.toBe(second.id);
       guide = "<html/>";
       expect((await sync()).statusCode).toBeGreaterThanOrEqual(400);
-      expect((await detail()).json().data.currentProgram.title).toBe("News");
+      expect(
+        (
+          await app.inject({ method: "GET", url: base + "/channels", headers })
+        ).json().data,
+      ).toEqual(updated);
     } finally {
       fetch.mockRestore();
     }
