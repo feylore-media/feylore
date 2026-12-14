@@ -582,14 +582,21 @@ it("recovers simulated final-copy disk exhaustion using its owned destination", 
     async () =>
       !!(
         await ctx.pool.query(
-          "SELECT id FROM ingestion_stage_attempts WHERE item_id=$1 AND outcome='failed'",
+          `SELECT 1 FROM ingest_items i JOIN job_runs j ON j.operation_key=i.dispatch_key::text
+     WHERE i.id=$1 AND i.execution_state='waiting' AND i.error='storage_capacity_unavailable'
+     AND i.retry_eligible_at>now() AND j.status='queued' AND j.outcome='transient'
+     AND j.type='ingest.process' AND j.eligible_at>now()`,
           [f.id],
         )
       ).rowCount,
   );
-  await stop(child, true);
+  await stop(child);
   await ctx.pool.query(
-    "UPDATE job_runs SET lease_until=now()-interval '1 second' WHERE correlation_id=$1 AND status='running'",
+    "UPDATE ingest_items SET retry_eligible_at=now() WHERE id=$1",
+    [f.id],
+  );
+  await ctx.pool.query(
+    "UPDATE job_runs SET eligible_at=now() WHERE operation_key=(SELECT dispatch_key::text FROM ingest_items WHERE id=$1) AND type='ingest.process'",
     [f.id],
   );
   await worker("", true);

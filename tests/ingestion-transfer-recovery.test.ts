@@ -399,7 +399,20 @@ it("recovers a partial destination after disk exhaustion", async () => {
   const f = await fixture();
   const id = await jobs.enqueue(task, { mode: "pipeline", itemId: f.itemId });
   const first = await worker("disk-full");
-  await settled(id, "failed");
+  // Capacity failures defer the same run. Verify both clocks before
+  // advancing them in the isolated database to simulate restored capacity.
+  await until(
+    async () =>
+      !!(
+        await pool.query(
+          `SELECT 1 FROM job_runs j JOIN ingest_items i ON i.id=$2
+     WHERE j.id=$1 AND j.status='queued' AND j.outcome='transient'
+     AND j.eligible_at>now() AND i.execution_state='waiting'
+     AND i.error='storage_capacity_unavailable' AND i.retry_eligible_at>now()`,
+          [id, f.itemId],
+        )
+      ).rowCount,
+  );
   await stop(first);
   const t = await transfer(f.itemId);
   expect(await fs.readFile(f.sourcePath)).toEqual(f.bytes);
@@ -407,12 +420,13 @@ it("recovers a partial destination after disk exhaustion", async () => {
     (await pool.query("SELECT id FROM books WHERE title=$1", [f.title]))
       .rowCount,
   ).toBe(0);
-  const retry = await jobs.enqueue(task, {
-    mode: "pipeline",
-    itemId: f.itemId,
-  });
+  await pool.query(
+    "UPDATE ingest_items SET retry_eligible_at=now() WHERE id=$1",
+    [f.itemId],
+  );
+  await pool.query("UPDATE job_runs SET eligible_at=now() WHERE id=$1", [id]);
   const replacement = await worker();
-  await settled(retry);
+  await settled(id);
   const completed = await published(f);
   expect(completed.temporary_path).toBe(t.temporary_path);
   await stop(replacement);

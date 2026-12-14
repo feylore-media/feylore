@@ -199,6 +199,15 @@ it.each(["headers", "body"])(
   "counts %s timeouts without negative caching and opens the circuit",
   async (phase) => {
     const f = fixture();
+    // Start the simulated timeout only after database admission. Otherwise
+    // a busy runner can spend the whole HTTP budget waiting for its slot.
+    let timer: AbortController;
+    const timeout = AbortSignal.timeout.bind(AbortSignal);
+    vi.spyOn(AbortSignal, "timeout").mockImplementation((ms) => {
+      if (ms !== 40) return timeout(ms);
+      timer = new AbortController();
+      return timer.signal;
+    });
     f.provider.fetch = async () => {
       await outboundFetchJson("https://203.0.113.10/timeout", {
         timeoutMs: 40,
@@ -209,7 +218,10 @@ it.each(["headers", "body"])(
     vi.stubGlobal(
       "fetch",
       vi.fn(async (_url, options: RequestInit) => {
-        if (phase === "headers")
+        const expire = () =>
+          timer.abort(new DOMException("Timed out", "TimeoutError"));
+        if (phase === "headers") {
+          queueMicrotask(expire);
           return new Promise((_resolve, reject) =>
             options.signal!.addEventListener(
               "abort",
@@ -217,8 +229,12 @@ it.each(["headers", "body"])(
               { once: true },
             ),
           );
+        }
         return new Response(
           new ReadableStream({
+            pull() {
+              expire();
+            },
             start(controller) {
               options.signal!.addEventListener(
                 "abort",
