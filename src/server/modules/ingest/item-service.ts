@@ -266,14 +266,18 @@ export class IngestItemService {
       ? appendStageLog(existing.stageLog ?? [], patch.stageLogEntry)
       : existing.stageLog;
 
-    const completed =
-      patch.status === "completed" ||
-      (patch.terminalState && patch.terminalState !== null);
+    // status=completed means execution finished, not successful publication.
+    // Terminal outcomes (failed, needs_attention, unsupported, duplicate, …)
+    // always settle the pipeline status so replenish cannot recreate work.
+    const settlesExecution = settlesIngestExecution(patch);
+    const nextStatus = settlesExecution
+      ? (patch.status ?? "completed")
+      : (patch.status ?? existing.status);
 
     await this.db
       .update(schema.ingestItems)
       .set({
-        status: patch.status ?? existing.status,
+        status: nextStatus,
         terminalState:
           patch.terminalState !== undefined
             ? patch.terminalState
@@ -312,7 +316,7 @@ export class IngestItemService {
             : existing.duplicateOfWorkId,
         warnings: patch.warnings ?? existing.warnings ?? [],
         updatedAt: new Date(),
-        completedAt: completed ? new Date() : existing.completedAt,
+        completedAt: settlesExecution ? new Date() : existing.completedAt,
       })
       .where(eq(schema.ingestItems.id, id));
   }
@@ -422,4 +426,15 @@ export function toIngestItemDetail(
     ...toIngestItemSummary(row),
     retryCount: row.retryCount,
   };
+}
+
+/** Terminal patches settle status so replenish cannot recreate work. */
+export function settlesIngestExecution(patch: {
+  status?: IngestPipelineStatus;
+  terminalState?: IngestTerminalState | null;
+}): boolean {
+  return (
+    patch.status === "completed" ||
+    (patch.terminalState !== undefined && patch.terminalState !== null)
+  );
 }

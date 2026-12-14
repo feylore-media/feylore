@@ -540,6 +540,8 @@ try {
       destinationFilesystem: await fs.statfs(runRoot),
     },
     effectivePolicy: policy,
+    // Selected profile label from CI/dispatch; policy remains embedded-only.
+    presetLabel: process.env.FEYLORE_BENCH_PRESET || null,
     registrationMs: started - runtimeStart,
     elapsedMs: elapsed,
     itemsPerSecond: count / (elapsed / 1000),

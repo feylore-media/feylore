@@ -92,6 +92,13 @@ import {
   conversionPolicySchema,
 } from "../../../shared/publication-conversion.js";
 import { ForbiddenError } from "../../../shared/errors.js";
+import {
+  classifyIngestionFailure,
+  RESOURCE_DEFER_SECONDS,
+  resourceUnavailableItemReason,
+  retryPolicyFor,
+} from "../../../shared/ingestion-failure.js";
+import { StageTimingAccumulator, type TimingBucket } from "./stage-timing.js";
 import { registerEmbeddedArtwork } from "./embedded-artwork.js";
 import type { EmbeddedArtwork } from "./processors/audio-artwork.js";
 import { matchMusicIdentity, publishMusicTrack } from "../music/ingestion.js";
@@ -151,6 +158,20 @@ function checkpointKey(value: unknown): string {
   return createHash("sha256")
     .update(JSON.stringify(canonical(value)))
     .digest("hex");
+}
+
+function stageTimingBucket(stage: string): TimingBucket {
+  if (stage === "conversion" || stage === "enhancement")
+    return "externalProcess";
+  if (
+    stage === "validation" ||
+    stage === "extraction" ||
+    stage === "organization" ||
+    stage === "storage" ||
+    stage === "cleanup"
+  )
+    return "filesystem";
+  return "database";
 }
 interface TransferRecord {
   state: string;
@@ -460,14 +481,48 @@ export class IngestPipelineService {
     try {
       await this.run(id, locks);
     } catch (error) {
+      const failureClass = classifyIngestionFailure(error);
+      const policy = retryPolicyFor(failureClass);
+      if (policy === "defer") {
+        // Offline mount / disk floor: keep queued + eligible, then rethrow so
+        // JobExecution owns the delayed retry of this dispatch (maxAttempts).
+        const ownership = executionScope.getStore();
+        await this.db.$client.query(
+          `UPDATE ingest_items SET execution_state='waiting',
+           status='queued',terminal_state=NULL,error=$2,
+           retry_eligible_at=now()+make_interval(secs=>$5::double precision),
+           updated_at=now()
+           WHERE id=$1
+           AND EXISTS (
+             SELECT 1 FROM job_runs
+             WHERE id=$3 AND execution_id=$4 AND status='running'
+               AND lease_until > clock_timestamp()
+           )`,
+          [
+            id,
+            resourceUnavailableItemReason(error),
+            ownership?.runId ?? null,
+            ownership?.attemptId ?? null,
+            RESOURCE_DEFER_SECONDS,
+          ],
+        );
+        throw error;
+      }
       const permissionDenied =
+        failureClass === "authorization_blocked" ||
         error instanceof ForbiddenError ||
         ["EACCES", "EPERM"].includes(
           (error as NodeJS.ErrnoException)?.code ?? "",
         );
-      if (!permissionDenied && !(error instanceof IdentityReviewError))
+      if (
+        !permissionDenied &&
+        !(error instanceof IdentityReviewError) &&
+        failureClass !== "user_action_required"
+      )
         throw error;
+      // status=completed means execution finished; terminal_state carries outcome.
       await this.items.update(id, {
+        status: "completed",
         terminalState: "needs_attention",
         error: permissionDenied
           ? "Intake authorization requires review"
@@ -492,6 +547,7 @@ export class IngestPipelineService {
     const execution = executionScope.getStore();
     if (!execution)
       throw new Error("Ingestion requires shared execution ownership");
+    const stageTiming = new StageTimingAccumulator();
     const state = new IngestionStateService(this.db);
     const item = await this.items.getById(id);
     if (!item || item.status === "completed") return;
@@ -903,13 +959,20 @@ export class IngestPipelineService {
         },
       );
       try {
-        const result = await this.capabilities.withSelections(
-          (policy?.processing as ModuleProcessingPolicy | undefined)
-            ?.operationSelections,
-          () => this.executeStage(stage, id, values, observed),
+        const timingBucket = stageTimingBucket(stage);
+        const result = await stageTiming.measure(timingBucket, () =>
+          this.capabilities.withSelections(
+            (policy?.processing as ModuleProcessingPolicy | undefined)
+              ?.operationSelections,
+            () => this.executeStage(stage, id, values, observed),
+          ),
         );
         execution.controller.signal.throwIfAborted();
-        const checkpoint = { fingerprint, inputHash, result };
+        const checkpoint = stageTiming.intoCheckpoint({
+          fingerprint,
+          inputHash,
+          result,
+        });
         if (
           (stage === "publication" || stage === "conversion") &&
           result.waiting === true
@@ -966,17 +1029,20 @@ export class IngestPipelineService {
         const review = error instanceof IdentityReviewError || disabled;
         const unavailable =
           error instanceof PublicationCapabilityUnavailableError || disabled;
+        stageTiming.failureClass = classifyIngestionFailure(error);
         await state.checkpoint(
           attempt,
           unavailable ? "blocked" : review ? "needs-review" : "failed",
-          review
-            ? {
-                reviewReason: (error as Error).message,
-                ...("validation" in error
-                  ? { validation: error.validation }
-                  : {}),
-              }
-            : {},
+          stageTiming.intoCheckpoint(
+            review
+              ? {
+                  reviewReason: (error as Error).message,
+                  ...("validation" in error
+                    ? { validation: error.validation }
+                    : {}),
+                }
+              : {},
+          ),
           disabled
             ? "capability_disabled"
             : unavailable
@@ -1000,7 +1066,11 @@ export class IngestPipelineService {
               "UPDATE ingestion_groups SET state='needs-review',updated_at=now() WHERE id=$1",
               [group.id],
             );
+          // Cleanup before status=completed so lease reconciliation cannot
+          // finalize the dispatch while archive cleanup is still unfinished.
+          await new IngestArchiveService(this.db, this.config).cleanup(id);
           await this.items.update(id, {
+            status: "completed",
             terminalState: review ? "needs_attention" : "unsupported",
             error: disabled
               ? "Selected capability disabled; re-enable and retry"
@@ -1010,7 +1080,6 @@ export class IngestPipelineService {
                   : "Identity requires review"
                 : "Unsafe or unsupported archive",
           });
-          await new IngestArchiveService(this.db, this.config).cleanup(id);
           await this.db.$client.query(
             "UPDATE ingest_items SET execution_state='settled' WHERE id=$1",
             [id],
@@ -3384,7 +3453,9 @@ export class IngestPipelineService {
             )
           ).rows[0];
           if (!row)
-            throw new Error("Archive destination authorization revoked");
+            throw new ForbiddenError(
+              "Archive destination authorization revoked",
+            );
           const archive = new StorageAdapter({
             id: row.id,
             name: row.name,

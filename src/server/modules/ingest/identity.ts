@@ -10,7 +10,12 @@ export interface IdentityEvidence {
   album?: string;
   musicbrainzReleaseId?: string;
 }
-export class IdentityReviewError extends Error {}
+export class IdentityReviewError extends Error {
+  constructor(message?: string, options?: ErrorOptions) {
+    super(message, options);
+    this.name = "IdentityReviewError";
+  }
+}
 export function isbnKey(evidence: IdentityEvidence): string | undefined {
   for (const id of evidence.identifiers ?? []) {
     const declared =
