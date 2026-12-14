@@ -57,7 +57,9 @@ export function TtrpgPublicationsPage() {
           setCursor(undefined);
           setQuery(
             new URLSearchParams(
-              Object.entries(filters).filter(([, v]) => v),
+              Object.entries(filters)
+                .map(([k, v]) => [k, v.trim()])
+                .filter(([, v]) => v),
             ).toString(),
           );
         }}

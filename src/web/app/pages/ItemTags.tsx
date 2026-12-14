@@ -1,3 +1,4 @@
+import { tagLabels, tagQuery } from "@shared/tag-query";
 import { useEffect, useState } from "react";
 import { Link } from "react-router";
 import { useTranslation } from "react-i18next";
@@ -53,17 +54,10 @@ export function TagBrowser({
 }) {
   const { t } = useTranslation("search");
   const [filter, setFilter] = useState("");
-  const selected = /^(#|tag:)/i.test(query)
-    ? query
-        .replace(/^(#|tag:)/i, "")
-        .split(",")
-        .map((v) => v.trim().replace(/^#/, ""))
-        .filter(Boolean)
-    : [];
+  const selected = tagLabels(query);
   const options = useTags(filter, revision);
   const active = selected.map((name) => name.toLowerCase());
-  const change = (values: string[]) =>
-    choose(values.length ? "#" + values.join(", #") : "");
+  const change = (values: string[]) => choose(tagQuery(values));
   return (
     <details
       className={styles.tagBrowser}
@@ -188,7 +182,7 @@ export function ResultTags({
               className={styles.resultTag}
               to={{
                 pathname: "/search",
-                search: new URLSearchParams({ q: "#" + tag }).toString(),
+                search: new URLSearchParams({ q: tagQuery([tag]) }).toString(),
               }}
             >
               #{tag}

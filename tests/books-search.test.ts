@@ -466,5 +466,23 @@ describe("Books search", () => {
     expect((await save(cookieA, [])).statusCode).toBe(200);
     expect(await search(cookieA, "#road")).toEqual([]);
     expect(await search(cookieA, "#Cozy")).toHaveLength(1);
+    expect((await save(cookieA, ["#", "fferent"])).statusCode).toBe(200);
+    expect(await search(cookieA, "##, #fferent")).toMatchObject([
+      { id: bookAlphaId },
+    ]);
+    expect(
+      (await search(cookieA, "fferent", "books"))
+        .map((row: { id: string }) => row.id)
+        .sort(),
+    ).toEqual([bookAlphaId, bookBetaId].sort());
+    await pool.query(
+      "INSERT INTO physical_holdings(id,user_id,work_id) SELECT $1,id,$2 FROM users WHERE email='search-b@test.local'",
+      [generateId(), bookAlphaId],
+    );
+    expect((await save(cookieB, ["My print copy"])).statusCode).toBe(200);
+    expect(await search(cookieB, "#print")).toMatchObject([
+      { id: bookAlphaId },
+    ]);
+    expect(await search(cookieA, "#print")).toEqual([]);
   });
 });

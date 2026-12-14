@@ -196,7 +196,7 @@ describe("TV API", () => {
         headers: new Headers(),
         body: url.endsWith(".xml")
           ? guide
-          : '#EXTM3U\n#EXTINF:-1 tvg-id="test",Local\nhttps://example.com/live.m3u8',
+          : '#EXTM3U\n#EXTINF:-1 tvg-id="test",Local\nhttps://example.com/live.m3u8\n#EXTINF:-1 tvg-id="two",Second\nhttps://example.com/live.m3u8',
       }));
     try {
       const sync = () =>
@@ -207,7 +207,18 @@ describe("TV API", () => {
         url: base + "/channels",
         headers,
       });
-      const [channel] = channels.json().data;
+      const [channel, second] = channels.json().data;
+      const secondUrl = "/api/v1/tv/live/channels/" + second.id;
+      expect(
+        (
+          await app.inject({
+            method: "PUT",
+            url: secondUrl + "/favorite",
+            headers,
+            payload: { favorite: true },
+          })
+        ).statusCode,
+      ).toBe(200);
       expect(channel.currentProgram.title).toBe("News");
       expect(channel.streamUrl).toBeUndefined();
       const url = "/api/v1/tv/live/channels/" + channel.id;
@@ -241,6 +252,10 @@ describe("TV API", () => {
       expect(disabled.statusCode).toBe(200);
       expect((await sync()).statusCode).toBe(202);
       expect((await detail()).json().data.enabled).toBe(false);
+      expect(
+        (await app.inject({ method: "GET", url: secondUrl, headers })).json()
+          .data,
+      ).toMatchObject({ name: "Second", favorite: true });
       guide = "<html/>";
       expect((await sync()).statusCode).toBeGreaterThanOrEqual(400);
       expect((await detail()).json().data.currentProgram.title).toBe("News");

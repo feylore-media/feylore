@@ -108,7 +108,8 @@ export function CampaignLibrary({ clubId }: { clubId: string }) {
     setError(false);
     try {
       const res = await api<{ data: BookChoice[] }>(
-        "/books?limit=25&q=" + encodeURIComponent(query.trim()),
+        "/books?availability=accessible-digital&limit=25&q=" +
+          encodeURIComponent(query.trim()),
       );
       setOptions(res.data);
     } catch {

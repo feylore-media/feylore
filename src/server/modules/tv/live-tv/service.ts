@@ -311,10 +311,46 @@ export class LiveTvService {
           .select()
           .from(schema.liveTvChannels)
           .where(eq(schema.liveTvChannels.playlistId, playlistId));
-        const previous = new Map(existing.map((ch) => [ch.streamUrl, ch]));
+        // A stream can be shared by several listings. Match exact identities
+        // first, then use a unique remaining match for renamed/moved channels.
+        type Channel = (typeof existing)[number];
+        const remaining = new Set(existing);
+        const matched = new Map<number, Channel>();
+        for (const key of [
+          // Preserve duplicate listings in their previous order when even
+          // their names, stream URLs and guide identifiers coincide.
+          (
+            ch: { streamUrl: string; name: string; tvgId?: string | null },
+            order: number,
+          ) => JSON.stringify([ch.streamUrl, ch.tvgId ?? null, ch.name, order]),
+          (ch: { streamUrl: string; name: string; tvgId?: string | null }) =>
+            JSON.stringify([ch.streamUrl, ch.tvgId ?? null, ch.name]),
+          (ch: { tvgId?: string | null }) => ch.tvgId,
+          (ch: { streamUrl: string; name: string }) =>
+            JSON.stringify([ch.streamUrl, ch.name]),
+          (ch: { streamUrl: string }) => ch.streamUrl,
+        ]) {
+          const byKey = new Map<string, Channel | null>();
+          for (const ch of remaining) {
+            const id = key(ch, ch.sortOrder);
+            if (id) byKey.set(id, byKey.has(id) ? null : ch);
+          }
+          const pending = new Map<string, number | null>();
+          entries.forEach((entry, index) => {
+            if (matched.has(index)) return;
+            const id = key(entry, index);
+            if (id) pending.set(id, pending.has(id) ? null : index);
+          });
+          for (const [id, index] of pending) {
+            const ch = byKey.get(id);
+            if (ch && index != null) {
+              matched.set(index, ch);
+              remaining.delete(ch);
+            }
+          }
+        }
         const channels = entries.map((entry, sortOrder) => {
-          const old = previous.get(entry.streamUrl);
-          previous.delete(entry.streamUrl);
+          const old = matched.get(sortOrder);
           return {
             ...entry,
             id: old?.id ?? generateId(),

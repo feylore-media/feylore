@@ -71,8 +71,10 @@ export function SearchPage() {
   useEffect(() => {
     setSelection([]);
     setQuery(q);
+  }, [q]);
+  useEffect(() => {
     void runSearch(q);
-  }, [q, runSearch]);
+  }, [q, revision, runSearch]);
 
   function submit(e: React.FormEvent) {
     e.preventDefault();
@@ -105,9 +107,8 @@ export function SearchPage() {
         revision={revision}
         clear={() => setSelection([])}
         done={() => {
-          setSelection([]);
+          setSelection((current) => (current === selection ? [] : current));
           setRevision((n) => n + 1);
-          void runSearch(q);
         }}
       />
       <TagBrowser
@@ -161,17 +162,7 @@ export function SearchPage() {
               )}
               <ResultTags
                 row={row}
-                onSave={(personalTags) => {
-                  setRevision((value) => value + 1);
-                  setResults((prev) =>
-                    prev.map((item) =>
-                      item.type === row.type && item.id === row.id
-                        ? { ...item, personalTags }
-                        : item,
-                    ),
-                  );
-                  if (/^(#|tag:)/i.test(q)) void runSearch(q);
-                }}
+                onSave={() => setRevision((value) => value + 1)}
               />
             </li>
           ))}

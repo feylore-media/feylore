@@ -61,12 +61,14 @@ export function TvLivePage() {
   }, [load, invalidate]);
   useEffect(() => {
     if (loading || pending) return;
+    let refreshVersion = 0;
     const refresh = () => {
       if (document.hidden || !navigator.onLine) return;
-      const token = ++version.current;
+      const token = ++refreshVersion;
+      const loadVersion = version.current;
       void fetchAllChannels()
         .then((data) => {
-          if (token === version.current) {
+          if (token === refreshVersion && loadVersion === version.current) {
             setChannels(data);
             setError(null);
           }
@@ -79,12 +81,12 @@ export function TvLivePage() {
     document.addEventListener("visibilitychange", refresh);
     window.addEventListener("online", refresh);
     return () => {
-      invalidate();
+      refreshVersion++;
       clearInterval(timer);
       document.removeEventListener("visibilitychange", refresh);
       window.removeEventListener("online", refresh);
     };
-  }, [loading, pending, invalidate]);
+  }, [loading, pending]);
 
   async function toggle(channel: LiveTvChannelPublic) {
     setPending(channel.id);

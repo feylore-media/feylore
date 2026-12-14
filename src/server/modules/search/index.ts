@@ -5,8 +5,9 @@ import * as schema from "../../db/schema.js";
 import { generateId } from "../../security/crypto.js";
 import type { SearchIndex, SearchQuery, SearchResult } from "./types.js";
 
+import { tagPrefix, tagLabels } from "../../../shared/tag-query.js";
+
 const doc = schema.searchDocuments;
-const tagPrefix = /^(#|tag:)/i;
 
 // Tags belong to the user and the stable subject, not to a rebuildable search row.
 function canTag(userId: string) {
@@ -18,6 +19,8 @@ function canTag(userId: string) {
         WHEN 'tv_episode' THEN (SELECT show_id::text FROM tv_episodes WHERE id::text=${doc.entityId})
         ELSE ${doc.entityId} END
       AND ${doc.entityType} IN ('book','audiobook','album','track','movie','show','tv_episode'))
+    OR (${doc.entityType}='book' AND EXISTS (SELECT 1 FROM physical_holdings ph
+      WHERE ph.user_id=${userId} AND ph.work_type='book' AND ph.work_id=${doc.entityId}))
     OR (${doc.entityType} IN ('podcast','podcast_episode') AND EXISTS (
       SELECT 1 FROM podcast_shows ps
       WHERE ps.id=CASE WHEN ${doc.entityType}='podcast' THEN ${doc.entityId}
@@ -313,19 +316,16 @@ export class PostgresSearchIndex implements SearchIndex {
         WHERE pt.user_id=${query.userId ?? null} AND EXISTS (SELECT 1 FROM unnest(pt.tags) tag WHERE strpos(lower(tag),lower(${label}))>0))
        OR (${doc.entityType}='book' AND ${doc.entityId} IN (SELECT book_id FROM book_tags WHERE strpos(lower(name),lower(${label}))>0))
       ))`;
-    const labels = tagsOnly
-      ? needle
-          .split(",")
-          .map((label) => label.trim().replace(/^#/, "").trim())
-          .filter(Boolean)
-      : [needle];
+    const labels = tagsOnly ? tagLabels(term) : [needle];
     if (!labels.length || labels.length > 8) return { results: [] };
     const tagged = sql`(${access} AND ${sql.join(labels.map(matchTag), sql` AND `)})`;
     const vector = sql`to_tsvector('english', coalesce(${doc.title}, '') || ' ' || coalesce(${doc.body}, ''))`;
     const textQuery = sql`plainto_tsquery('english', ${term})`;
     const conditions = [
       sql`NOT EXISTS(SELECT 1 FROM podcast_shows ps WHERE ps.local_owner_id IS NOT NULL AND ps.local_owner_id IS DISTINCT FROM ${query.userId ?? null}::uuid AND ((${schema.searchDocuments.entityType}='podcast' AND ps.id=${schema.searchDocuments.entityId}) OR (${schema.searchDocuments.entityType}='podcast_episode' AND EXISTS(SELECT 1 FROM podcast_episodes pe WHERE pe.show_id=ps.id AND pe.id::text=${schema.searchDocuments.entityId}))))`,
-      tagsOnly ? tagged : sql`(${vector} @@ ${textQuery} OR ${tagged})`,
+      tagsOnly
+        ? tagged
+        : sql`(${vector} @@ ${textQuery} OR strpos(lower(${doc.title}),lower(${term}))>0 OR ${tagged})`,
     ];
 
     if (query.types && query.types.length > 0) {
