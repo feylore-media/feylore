@@ -40,12 +40,15 @@ export function saveDownloadPosition(
   id: string,
   locator?: PlaybackLocator,
   pending = false,
+  writeId?: string,
 ) {
   try {
     if (locator)
       localStorage.setItem(
         key(id),
-        JSON.stringify(pending ? { ...locator, pending: true } : locator),
+        JSON.stringify(
+          pending ? { ...locator, pending: true, writeId } : locator,
+        ),
       );
     else localStorage.removeItem(key(id));
     window.dispatchEvent(new Event(eventName));

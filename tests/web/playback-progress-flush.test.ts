@@ -148,3 +148,54 @@ it("keeps unsynced download checkpoints local across reconnect and completion", 
     vi.unstubAllGlobals();
   }
 });
+
+it("keeps the pagehide position pending until its own ordered write succeeds", async () => {
+  const storage = new Map<string, string>();
+  vi.stubGlobal("localStorage", {
+    getItem: (k: string) => storage.get(k) ?? null,
+    setItem: (k: string, v: string) => storage.set(k, v),
+  });
+  vi.stubGlobal("window", new EventTarget());
+  vi.stubGlobal("navigator", { onLine: true });
+  const { downloadCheckpoint, pendingPosition, readDownloadPosition } =
+    await import("../../src/web/downloads/position.js");
+  const item = { ...manifest, id: "dispose", downloadId: "local" };
+  const state: PlaybackState = {
+    ...createInitialPlaybackState(),
+    currentItem: item,
+    status: "playing",
+    positionSeconds: 15,
+    durationSeconds: 120,
+  };
+  const releases: (() => void)[] = [];
+  const sent: number[] = [];
+  vi.mocked(api).mockImplementation(async (path, opts) => {
+    if (path === "/settings/playback")
+      return { data: { progressSyncEnabled: true } };
+    sent.push(JSON.parse(String(opts?.body)).locator.positionSeconds);
+    await new Promise<void>((resolve) => releases.push(resolve));
+    return {};
+  });
+  const pending = () =>
+    pendingPosition(downloadCheckpoint("local"))?.positionSeconds;
+  try {
+    const periodic = flushPlaybackProgress(state);
+    await vi.waitFor(() => expect(sent).toEqual([15]));
+    const hidden = flushPlaybackProgress(
+      { ...state, positionSeconds: 30 },
+      true,
+    );
+    expect(pending()).toBe(30);
+    expect(sent).toEqual([15]);
+    releases[0]!();
+    await periodic;
+    await vi.waitFor(() => expect(sent).toEqual([15, 30]));
+    expect(pending()).toBe(30);
+    releases[1]!();
+    await hidden;
+    expect(pending()).toBeUndefined();
+    expect(readDownloadPosition("local")?.positionSeconds).toBe(30);
+  } finally {
+    vi.unstubAllGlobals();
+  }
+});

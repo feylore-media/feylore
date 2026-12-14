@@ -21,6 +21,9 @@ const lastCheckpoint = new WeakMap<
 >();
 // Serialize by subject even when the user reopens it in a new queue item.
 const writes = new Map<string, Promise<void>>();
+// Only this tab can continue a write it still owns. A reload or another tab
+// sees an unacknowledged snapshot as pending review.
+const inFlight = new Map<string, string>();
 const settings = new WeakMap<
   NonNullable<PlaybackState["currentItem"]>,
   Promise<boolean | null>
@@ -69,30 +72,38 @@ export async function flushPlaybackProgress(
     state.status === "ended",
   );
 
-  if (item.downloadId) {
-    // Once a session has diverged, reconnecting alone must not resume writes.
-    const pending =
-      !!item.offlineOnly ||
+  const id = item.downloadId;
+  if (id) {
+    const saved = downloadCheckpoint(id);
+    if (
+      item.offlineOnly ||
       !navigator.onLine ||
-      !!pendingPosition(downloadCheckpoint(item.downloadId));
-    saveDownloadPosition(item.downloadId, locator, pending);
-    if (pending) return;
+      (pendingPosition(saved) && inFlight.get(id) !== saved)
+    ) {
+      saveDownloadPosition(id, locator, true);
+      return;
+    }
+    // Persist before even the settings lookup. pagehide can terminate the
+    // promise chain while a previous PUT is still outstanding.
+    saveDownloadPosition(id, locator, true, crypto.randomUUID());
   }
-  const before = item.downloadId ? downloadCheckpoint(item.downloadId) : null;
+  const before = id ? downloadCheckpoint(id) : null;
+  if (id && before) inFlight.set(id, before);
+  const acknowledge = () => {
+    if (id && before && before === downloadCheckpoint(id))
+      saveDownloadPosition(id, locator);
+  };
   const key = JSON.stringify([item.subject.type, item.subject.id]);
   const write = async () => {
     const enabled = await isProgressSyncEnabled(item);
-    if (
-      enabled === null &&
-      item.downloadId &&
-      before === downloadCheckpoint(item.downloadId)
-    )
-      saveDownloadPosition(item.downloadId, locator, true);
-    if (!enabled) return;
-    if (item.downloadId && before !== downloadCheckpoint(item.downloadId))
-      return;
+    if (enabled === null) return;
+    if (id && before !== downloadCheckpoint(id)) return;
     const fingerprint = JSON.stringify(locator);
-    if (lastCheckpoint.get(item) === fingerprint) return;
+    // When sync is explicitly disabled the position stays device-only.
+    if (!enabled || lastCheckpoint.get(item) === fingerprint) {
+      acknowledge();
+      return;
+    }
     lastCheckpoint.set(item, fingerprint);
     try {
       await (requests.get(item) ?? api)("/playback/progress", {
@@ -105,10 +116,9 @@ export async function flushPlaybackProgress(
           locator,
         }),
       });
+      acknowledge();
     } catch {
       if (lastCheckpoint.get(item) === fingerprint) lastCheckpoint.delete(item);
-      if (item.downloadId && before === downloadCheckpoint(item.downloadId))
-        saveDownloadPosition(item.downloadId, locator, true);
       // Progress sync failures must not interrupt playback
     }
   };
@@ -118,6 +128,7 @@ export async function flushPlaybackProgress(
   try {
     await task;
   } finally {
+    if (id && inFlight.get(id) === before) inFlight.delete(id);
     if (writes.get(key) === task) writes.delete(key);
   }
 }
