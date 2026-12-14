@@ -1,0 +1,45 @@
+{
+  "version": 1,
+  "entries": [
+    {
+      "id": "login-dark-desktop",
+      "group": "appearance",
+      "path": "/login",
+      "theme": "dark",
+      "viewport": { "width": 1366, "height": 768 },
+      "auth": false
+    },
+    {
+      "id": "login-light-desktop",
+      "group": "appearance",
+      "path": "/login",
+      "theme": "light",
+      "viewport": { "width": 1366, "height": 768 },
+      "auth": false
+    },
+    {
+      "id": "login-dark-mobile",
+      "group": "appearance",
+      "path": "/login",
+      "theme": "dark",
+      "viewport": { "width": 390, "height": 844 },
+      "auth": false
+    },
+    {
+      "id": "home-dark-desktop",
+      "group": "home",
+      "path": "/",
+      "theme": "dark",
+      "viewport": { "width": 1366, "height": 768 },
+      "auth": true
+    },
+    {
+      "id": "home-light-mobile",
+      "group": "home",
+      "path": "/",
+      "theme": "light",
+      "viewport": { "width": 390, "height": 844 },
+      "auth": true
+    }
+  ]
+}
