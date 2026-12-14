@@ -1,4 +1,3 @@
-import { downloadCheckpoint, saveDownloadPosition } from "./position";
 const DOWNLOADS_CACHE = "feylore-downloads";
 
 export interface DownloadRecord {
@@ -54,30 +53,33 @@ export class DownloadManager {
     db.close();
   }
 
-  async removeDownload(
-    id: string,
-    checkpoint = downloadCheckpoint(id),
-  ): Promise<void> {
-    const db = await openRegistry();
-    // Awaiting Cache Storage inside an IndexedDB transaction lets the
-    // transaction auto-commit before the registry delete.
-    try {
-      const tx = db.transaction("downloads", "readwrite");
-      const store = tx.objectStore("downloads");
-      const records = await idbRequest<DownloadRecord[]>(store.getAll());
-      store.delete(id);
-      await txComplete(tx);
-      if (downloadCheckpoint(id) === checkpoint) saveDownloadPosition(id);
-      const record = records.find((r) => r.id === id);
-      if (!record) return;
+  async removeDownload(id: string): Promise<void> {
+    // Keep the registry intact if Cache Storage fails. The
+    // read transaction completes before the first cache operation.
+    const records = await this.listDownloads();
+    const record = records.find((r) => r.id === id);
+    if (record) {
       const shared = new Set(
         records.filter((r) => r.id !== id).flatMap((r) => r.urls),
       );
       const cache = await caches.open(DOWNLOADS_CACHE);
       for (const url of record.urls)
         if (!shared.has(url)) await cache.delete(url);
-    } finally {
-      db.close();
+
+      const db = await openRegistry();
+      try {
+        const tx = db.transaction("downloads", "readwrite");
+        const store = tx.objectStore("downloads");
+        const latest = await idbRequest<DownloadRecord | undefined>(
+          store.get(id),
+        );
+        const replaced = latest && latest.createdAt !== record.createdAt;
+        if (!replaced) store.delete(id);
+        await txComplete(tx);
+        if (replaced) throw Error("Download changed during cleanup");
+      } finally {
+        db.close();
+      }
     }
   }
 

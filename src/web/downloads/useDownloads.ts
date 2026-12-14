@@ -1,4 +1,4 @@
-import { downloadCheckpoint } from "./position";
+import { downloadCheckpoint, saveDownloadPosition } from "./position";
 import { useAuth } from "../app/auth-context";
 import { rememberDownloads, downloadAccount } from "./offlineSession";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
@@ -188,8 +188,10 @@ export function useDownloads(enabled = true) {
   const removeDownload = useCallback(
     async (id: string) => {
       const checkpoint = downloadCheckpoint(id);
+      // Leave the row visible for retry if local storage is unavailable.
+      await downloadManager.removeDownload(id);
       await api(`/downloads/${id}`, { method: "DELETE" });
-      await downloadManager.removeDownload(id, checkpoint);
+      if (downloadCheckpoint(id) === checkpoint) saveDownloadPosition(id);
       await refresh();
     },
     [refresh, api],

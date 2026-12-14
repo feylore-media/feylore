@@ -34,30 +34,35 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     if (!next) setProfile(null);
   }, []);
 
-  const refresh = useCallback(async () => {
-    const token = ++generation.current;
-    const marker = currentDownloadMarker();
-    const current = () =>
-      token === generation.current && marker === currentDownloadMarker();
-    try {
-      const res = await fetchMe();
-      if (!current()) return;
-      setUser(res.data.user);
-      setProfile(res.data.profile ?? null);
-    } catch (error) {
-      if (!current()) return;
-      const status =
-        error instanceof Error && "status" in error ? error.status : undefined;
-      if (status === 401 || status === 403) setUser(null);
-      else {
-        setOffline(offlineDownloads().length > 0);
-        setUserState(null);
+  const refresh = useCallback(
+    async function refresh(): Promise<void> {
+      const token = ++generation.current;
+      const marker = currentDownloadMarker();
+      try {
+        const res = await fetchMe();
+        if (token !== generation.current) return;
+        if (marker !== currentDownloadMarker()) return refresh();
+        setUser(res.data.user);
+        setProfile(res.data.profile ?? null);
+      } catch (error) {
+        if (token !== generation.current) return;
+        if (marker !== currentDownloadMarker()) return refresh();
+        const status =
+          error instanceof Error && "status" in error
+            ? error.status
+            : undefined;
+        if (status === 401 || status === 403) setUser(null);
+        else {
+          setOffline(offlineDownloads().length > 0);
+          setUserState(null);
+        }
+        setProfile(null);
+      } finally {
+        if (token === generation.current) setLoading(false);
       }
-      setProfile(null);
-    } finally {
-      if (token === generation.current) setLoading(false);
-    }
-  }, [setUser]);
+    },
+    [setUser],
+  );
 
   useEffect(() => {
     // Retire API entries written before private responses were excluded.

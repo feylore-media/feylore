@@ -37,7 +37,7 @@ export function TrackList({
 
   const { state, pause, resume, playManifest } = usePlayback();
   const canDownload = usePermission(PERMISSIONS.DOWNLOADS_MANAGE);
-  const { downloads, startDownload, repairDownload } =
+  const { downloads, startDownload, repairDownload, removeDownload } =
     useDownloads(canDownload);
   const incomplete = useIncompleteDownloads(downloads);
   const [busy, setBusy] = useState(false);
@@ -47,7 +47,17 @@ export function TrackList({
     setError(false);
     try {
       if (repairId) {
-        await repairDownload(repairId);
+        const row = downloads.find((d) => d.id === repairId);
+        if (!row) return;
+        const manifest = `/api/v1/representations/${id}/playback`;
+        if (row.preparePayload?.urls.includes(manifest)) {
+          await repairDownload(repairId);
+        } else {
+          // File-only downloads predate playback manifests. A cache refill
+          // cannot add URLs. Prepare a replacement before retiring the old copy.
+          const next = await startDownload(row.fileId, id, true);
+          if (next !== repairId) await removeDownload(repairId);
+        }
         return;
       }
       const { data } = await api<{ data: PlaybackManifest }>(
@@ -119,7 +129,7 @@ export function TrackList({
           const existing = downloads.find(
             (d) =>
               d.status !== "failed" &&
-              (d.representationId ?? d.preparePayload?.representationId) === id,
+              (d.preparePayload?.representationId ?? d.representationId) === id,
           );
           const repair =
             existing &&

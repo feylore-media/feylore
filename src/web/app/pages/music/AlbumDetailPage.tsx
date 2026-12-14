@@ -85,7 +85,7 @@ export function AlbumDetailPage() {
 
   const [saving, setSaving] = useState(false);
   async function toggleFavorite() {
-    if (!album || !slug) return;
+    if (!album || !slug || album.slug !== slug) return;
     const favorite = !album.userState.favorite;
     setSaving(true);
     setPlayError(null);
