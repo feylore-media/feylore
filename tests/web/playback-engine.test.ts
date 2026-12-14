@@ -270,9 +270,12 @@ it.each(["audio", "video"])(
     expect(resolve).toHaveBeenCalledTimes(1);
     expect(element.src).toBe("blob:two");
     await engine.play();
+    const states: string[] = [];
+    engine.onStateChange((event) => states.push(event.status));
     engine.seek(27, 2);
     engine.seek(30, 2);
     engine.pause();
+    expect(states.at(-1)).toBe("loading");
     finish("blob:three");
     await vi.waitFor(() => expect(element.src).toBe("blob:three"));
     expect(element.currentTime).toBe(30);
@@ -316,4 +319,58 @@ it("pauses on the selected chapter boundary once and opens the next part paused"
   audio.listeners.ended?.forEach((fn) => fn());
   expect(stop).toHaveBeenLastCalledWith(true);
   engine.destroy();
+});
+
+it("re-requests a failed HLS manifest and stops after two retries", async () => {
+  const loadSource = vi.fn();
+  const startLoad = vi.fn();
+  let fail!: () => void;
+  vi.doMock("hls.js", () => ({
+    default: class {
+      static isSupported = () => true;
+      static Events = { ERROR: "error" };
+      static ErrorTypes = { NETWORK_ERROR: "network" };
+      static ErrorDetails = {
+        MANIFEST_LOAD_ERROR: "manifest",
+        MANIFEST_LOAD_TIMEOUT: "timeout",
+      };
+      loadSource = loadSource;
+      startLoad = startLoad;
+      destroy = vi.fn();
+      attachMedia = vi.fn();
+      on(_event: string, handler: (event: string, value: unknown) => void) {
+        fail = () =>
+          handler("error", {
+            type: "network",
+            fatal: true,
+            details: "manifest",
+          });
+      }
+    },
+  }));
+  const video = Object.assign(createMockAudio(), {
+    remove: vi.fn(),
+    canPlayType: () => "",
+  });
+  const engine = new VideoEngine(() => video as unknown as HTMLVideoElement);
+  const states: string[] = [];
+  engine.onStateChange((s) => states.push(s.status));
+  try {
+    const url = "https://example.test/stream.m3u8";
+    await engine.load([{ fileId: "channel", url }]);
+    vi.useFakeTimers();
+    fail();
+    await vi.advanceTimersByTimeAsync(1000);
+    fail();
+    await vi.advanceTimersByTimeAsync(2000);
+    expect(loadSource).toHaveBeenCalledTimes(3);
+    expect(loadSource).toHaveBeenLastCalledWith(url);
+    expect(startLoad).not.toHaveBeenCalled();
+    fail();
+    expect(states.at(-1)).toBe("error");
+  } finally {
+    engine.destroy();
+    vi.useRealTimers();
+    vi.doUnmock("hls.js");
+  }
 });

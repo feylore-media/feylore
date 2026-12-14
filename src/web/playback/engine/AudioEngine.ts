@@ -108,6 +108,7 @@ export class AudioEngine implements PlaybackEngine {
     this.setPlaybackRate(this.rate);
     this.boundHandlers = {
       timeupdate: () => {
+        if (this.pending) return;
         if (!this.audio) return;
         if (
           this.chapterStop &&
@@ -151,11 +152,12 @@ export class AudioEngine implements PlaybackEngine {
         });
       },
       canplay: () => {
-        if (this.state.status === "loading") {
+        if (!this.pending && this.state.status === "loading") {
           this.emit({ status: "paused" });
         }
       },
       play: () => {
+        if (this.pending) return;
         if (this.state.status !== "playing") {
           this.emit({ status: "playing", error: null });
         }
@@ -234,6 +236,7 @@ export class AudioEngine implements PlaybackEngine {
         this.pending = null;
         autoplay = intent.autoplay;
         if (intent.seconds > 0) this.seek(intent.seconds);
+        if (!autoplay) this.emit({ status: "paused" });
       }
     } catch (err) {
       if (generation !== this.generation) return;
@@ -301,7 +304,10 @@ export class AudioEngine implements PlaybackEngine {
   }
 
   pause(): void {
-    if (this.pending) this.pending.autoplay = false;
+    if (this.pending) {
+      this.pending.autoplay = false;
+      return;
+    }
     if (!this.audio) return;
     this.audio.pause();
     this.emit({ status: "paused" });

@@ -5,6 +5,7 @@ import {
 } from "../engine/ScheduledSong";
 import { afterTrack, shuffleUpcoming, type RepeatMode } from "../queue";
 import {
+  useContext,
   useCallback,
   useEffect,
   useMemo,
@@ -21,7 +22,18 @@ import {
   pendingPosition,
   readDownloadPosition,
 } from "../../downloads/position";
-import { cachedSourceResolver } from "../../downloads/playback";
+import { AuthContext } from "../../app/auth-context";
+import type { DownloadPublic } from "@shared/downloads";
+import {
+  currentDownloadMarker,
+  downloadAccount,
+  offlineMarker,
+} from "../../downloads/offlineSession";
+import { holdPlayback } from "../../downloads/playbackLocks";
+import {
+  downloadedManifest,
+  cachedSourceResolver,
+} from "../../downloads/playback";
 import { toAbsoluteApiUrl } from "../../lib/urls";
 import { useAccountApi } from "../../app/useAccountApi";
 import { createAudioEngine } from "../engine/AudioEngine";
@@ -88,6 +100,15 @@ export function PlaybackProvider({
   const stateRef = useRef(state);
   stateRef.current = state;
 
+  const userId = useContext(AuthContext)?.user?.id;
+  const [offlineAccount] = useState(() =>
+    offlineOnly ? currentDownloadMarker() : null,
+  );
+  const marker = offlineOnly ? offlineAccount : downloadAccount(userId);
+  const downloadRequest = useRef(0);
+  const startup = useRef<{ seek?: { seconds: number; index?: number } } | null>(
+    null,
+  );
   const sessionTokenRef = useRef(0);
   const engineSessionTokenRef = useRef(0);
   const pendingAutoplayRef = useRef(false);
@@ -143,6 +164,8 @@ export function PlaybackProvider({
   }, []);
 
   const beginSession = useCallback(() => {
+    downloadRequest.current++;
+    startup.current = null;
     sessionTokenRef.current += 1;
     return sessionTokenRef.current;
   }, []);
@@ -176,6 +199,23 @@ export function PlaybackProvider({
     destroyEngine();
     dispatch({ type: "STOP_PLAYBACK" });
   }, [beginSession, clearFinishedDismissTimer, destroyEngine, setSleepMinutes]);
+
+  useEffect(() => {
+    const invalidate = () => {
+      downloadRequest.current++;
+    };
+    const check = (event: StorageEvent) => {
+      if (event.key && event.key !== offlineMarker) return;
+      invalidate();
+      if (stateRef.current.queue.some((item) => item.downloadId))
+        stopPlayback();
+    };
+    window.addEventListener("storage", check);
+    return () => {
+      invalidate();
+      window.removeEventListener("storage", check);
+    };
+  }, [stopPlayback]);
 
   const scheduleFinishedDismiss = useCallback(() => {
     clearFinishedDismissTimer();
@@ -405,16 +445,30 @@ export function PlaybackProvider({
     const token = sessionTokenRef.current;
     const controller = new AbortController();
     let cancelled = false;
+    const intent: { seek?: { index?: number; seconds: number } } = {};
+    startup.current = intent;
     pendingAutoplayRef.current = resumeAt?.play ?? true;
 
     void (async () => {
+      if (item.downloadId) {
+        try {
+          await holdPlayback(item.downloadId, controller.signal);
+          if (cancelled || !isCurrentSession(token)) return;
+          if (!marker || currentDownloadMarker() !== marker) {
+            stopPlayback();
+            return;
+          }
+        } catch {
+          if (!cancelled && isCurrentSession(token)) stopPlayback();
+          return;
+        }
+      }
       let locator: PlaybackLocator | undefined = item.downloadId
         ? readDownloadPosition(item.downloadId)
         : undefined;
       if (
         !resumeAt &&
         !inherited &&
-        !(context.current && canSchedule(item)) &&
         item.subject.type !== "live_tv_channel" &&
         !item.offlineOnly &&
         !(
@@ -437,15 +491,25 @@ export function PlaybackProvider({
             !data?.representationId ||
             data.representationId === item.representationId
           )
-            locator = data?.locator;
+            locator = data?.locator ?? locator;
         } catch {
           // Keep the device checkpoint when the server cannot be reached.
         }
       }
       if (cancelled || !isCurrentSession(token)) return;
       const sources = item.sources;
-      const resolve = item.downloadId
+      const cached = item.downloadId
         ? cachedSourceResolver(controller.signal)
+        : undefined;
+      const resolve = cached
+        ? async (source: (typeof sources)[number]) => {
+            const url = await cached(source);
+            if (!marker || currentDownloadMarker() !== marker) {
+              if (!cancelled && isCurrentSession(token)) stopPlayback();
+              throw new Error("Download account changed");
+            }
+            return url;
+          }
         : undefined;
       const point = resumeAt
         ? { index: 0, seconds: resumeAt.seconds }
@@ -489,7 +553,10 @@ export function PlaybackProvider({
       });
       await engine.load(sources, point.index, resolve);
       if (cancelled || !isCurrentSession(token) || failed) return;
-      if (point.seconds > 0) engine.seek(point.seconds);
+      startup.current = null;
+      if (intent.seek)
+        engine.seek(intent.seek.seconds, intent.seek.index ?? point.index);
+      else if (point.seconds > 0) engine.seek(point.seconds);
       if (pendingAutoplayRef.current) {
         pendingAutoplayRef.current = false;
         await engine.play();
@@ -498,6 +565,7 @@ export function PlaybackProvider({
 
     return () => {
       cancelled = true;
+      if (startup.current === intent) startup.current = null;
       destroyEngine();
       setScheduled(null);
       controller.abort();
@@ -509,6 +577,8 @@ export function PlaybackProvider({
     syncEngineState,
     retryCount,
     api,
+    marker,
+    stopPlayback,
   ]);
 
   useEffect(() => {
@@ -571,10 +641,7 @@ export function PlaybackProvider({
   );
 
   const playManifest = useCallback(
-    async (
-      manifest: PlaybackManifest,
-      options?: { append?: boolean; downloadId?: string },
-    ) => {
+    async (manifest: PlaybackManifest, options?: { append?: boolean }) => {
       const shouldBeginSession =
         !options?.append || stateRef.current.queue.length === 0;
       if (shouldBeginSession) {
@@ -584,17 +651,36 @@ export function PlaybackProvider({
         type: "PLAY_MANIFEST",
         manifest,
         append: options?.append,
-        downloadId: options?.downloadId,
         offlineOnly,
       });
     },
     [changeItem, offlineOnly],
   );
 
+  const playDownload = useCallback(
+    async (download: DownloadPublic) => {
+      const request = ++downloadRequest.current;
+      if (!marker || currentDownloadMarker() !== marker)
+        throw new Error("Download account changed");
+      const manifest = await downloadedManifest(download);
+      if (request !== downloadRequest.current) return;
+      if (currentDownloadMarker() !== marker)
+        throw new Error("Download account changed");
+      changeItem();
+      dispatch({
+        type: "PLAY_MANIFEST",
+        manifest,
+        downloadId: download.id,
+        offlineOnly,
+      });
+    },
+    [changeItem, marker, offlineOnly],
+  );
+
   const pause = useCallback(() => {
     pendingAutoplayRef.current = false;
     dispatch({ type: "PAUSE" });
-    engineRef.current?.pause();
+    if (!startup.current) engineRef.current?.pause();
   }, []);
 
   const spoken = isSpoken(state.currentItem);
@@ -619,13 +705,15 @@ export function PlaybackProvider({
   }, [sleepUntil, spoken, pause]);
 
   const resume = useCallback(() => {
-    if (!engineRef.current) pendingAutoplayRef.current = true;
+    pendingAutoplayRef.current = true;
     dispatch({ type: "RESUME" });
-    void engineRef.current?.play();
+    if (!startup.current) void engineRef.current?.play();
   }, []);
 
   const seek = useCallback((positionSeconds: number, trackIndex?: number) => {
-    engineRef.current?.seek(positionSeconds, trackIndex);
+    if (startup.current)
+      startup.current.seek = { seconds: positionSeconds, index: trackIndex };
+    else engineRef.current?.seek(positionSeconds, trackIndex);
   }, []);
 
   const replay = useCallback(() => {
@@ -694,6 +782,7 @@ export function PlaybackProvider({
       state,
       restoreMusic,
       playManifest,
+      playDownload,
       pause,
       resume,
       seek,
@@ -728,6 +817,7 @@ export function PlaybackProvider({
       previous,
       removeFromQueue,
       playManifest,
+      playDownload,
       pause,
       resume,
       seek,

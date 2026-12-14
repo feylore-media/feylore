@@ -106,6 +106,7 @@ export class VideoEngine implements PlaybackEngine {
 
     this.boundHandlers = {
       timeupdate: () => {
+        if (this.pending) return;
         if (!this.video) return;
         this.emit({
           positionSeconds: this.video.currentTime,
@@ -137,11 +138,12 @@ export class VideoEngine implements PlaybackEngine {
         });
       },
       canplay: () => {
-        if (this.state.status === "loading") {
+        if (!this.pending && this.state.status === "loading") {
           this.emit({ status: "paused" });
         }
       },
       play: () => {
+        if (this.pending) return;
         if (this.state.status !== "playing") {
           this.emit({ status: "playing", error: null });
         }
@@ -224,7 +226,13 @@ export class VideoEngine implements PlaybackEngine {
       ) {
         const delay = 1000 * 2 ** networkRetries++;
         setTimeout(() => {
-          if (this.hls === hls) hls.startLoad();
+          if (this.hls !== hls) return;
+          if (
+            event.details === HlsPlayer.ErrorDetails.MANIFEST_LOAD_ERROR ||
+            event.details === HlsPlayer.ErrorDetails.MANIFEST_LOAD_TIMEOUT
+          )
+            hls.loadSource(mediaUrl);
+          else hls.startLoad();
         }, delay);
       } else if (
         event.type === HlsPlayer.ErrorTypes.MEDIA_ERROR &&
@@ -281,6 +289,7 @@ export class VideoEngine implements PlaybackEngine {
         this.pending = null;
         autoplay = intent.autoplay;
         if (intent.seconds > 0) this.seek(intent.seconds);
+        if (!autoplay) this.emit({ status: "paused" });
       }
     } catch (err) {
       if (generation !== this.generation) return;
@@ -347,7 +356,10 @@ export class VideoEngine implements PlaybackEngine {
   }
 
   pause(): void {
-    if (this.pending) this.pending.autoplay = false;
+    if (this.pending) {
+      this.pending.autoplay = false;
+      return;
+    }
     if (!this.video) return;
     this.video.pause();
     this.emit({ status: "paused" });

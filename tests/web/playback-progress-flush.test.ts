@@ -68,6 +68,38 @@ describe("flushPlaybackProgress", () => {
     });
   });
 
+  it("sends completion after an outstanding periodic checkpoint", async () => {
+    const state: PlaybackState = {
+      ...createInitialPlaybackState(),
+      currentItem: { ...manifest, id: "ordered" },
+      status: "playing",
+      positionSeconds: 15,
+    };
+    let finish!: () => void;
+    const first = new Promise<void>((done) => {
+      finish = done;
+    });
+    const completed: boolean[] = [];
+    vi.mocked(api).mockImplementation(async (path, opts) => {
+      if (path === "/settings/playback")
+        return { data: { progressSyncEnabled: true } };
+      const locator = JSON.parse(String(opts?.body)).locator;
+      if (!locator.completed) await first;
+      completed.push(locator.completed);
+      return {};
+    });
+    const tick = flushPlaybackProgress(state);
+    const end = flushPlaybackProgress({
+      ...state,
+      status: "ended",
+      positionSeconds: 30,
+    });
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(completed).toEqual([]);
+    finish();
+    await Promise.all([tick, end]);
+    expect(completed).toEqual([false, true]);
+  });
   it("skips when there is no current item", async () => {
     await flushPlaybackProgress(createInitialPlaybackState());
     expect(api).not.toHaveBeenCalled();
@@ -104,6 +136,14 @@ it("keeps unsynced download checkpoints local across reconnect and completion", 
     expect(api).not.toHaveBeenCalled();
     saveDownloadPosition("saved");
     expect(downloadCheckpoint("saved")).toBeNull();
+    await flushPlaybackProgress({ ...state, positionPending: true });
+    expect(downloadCheckpoint("saved")).toBeNull();
+    vi.mocked(api).mockRejectedValueOnce(new Error("settings unreachable"));
+    await flushPlaybackProgress(state);
+    expect(pendingPosition(downloadCheckpoint("saved"))?.positionSeconds).toBe(
+      23,
+    );
+    expect(api).toHaveBeenCalledTimes(1);
   } finally {
     vi.unstubAllGlobals();
   }

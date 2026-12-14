@@ -19,14 +19,16 @@ const lastCheckpoint = new WeakMap<
   NonNullable<PlaybackState["currentItem"]>,
   string
 >();
+// Serialize by subject even when the user reopens it in a new queue item.
+const writes = new Map<string, Promise<void>>();
 const settings = new WeakMap<
   NonNullable<PlaybackState["currentItem"]>,
-  Promise<boolean>
+  Promise<boolean | null>
 >();
 
 function isProgressSyncEnabled(
   item: NonNullable<PlaybackState["currentItem"]>,
-): Promise<boolean> {
+): Promise<boolean | null> {
   const cached = settings.get(item);
   if (cached) return cached;
   const pending = (requests.get(item) ?? api)<{
@@ -35,7 +37,7 @@ function isProgressSyncEnabled(
     .then((res) => res.data.progressSyncEnabled)
     .catch(() => {
       settings.delete(item);
-      return false;
+      return null;
     });
   settings.set(item, pending);
   return pending;
@@ -56,7 +58,7 @@ export async function flushPlaybackProgress(
 ): Promise<void> {
   const item = state.currentItem;
   if (!item) return;
-  if (!shouldSyncProgress(state)) return;
+  if (state.positionPending || !shouldSyncProgress(state)) return;
   if (!["playing", "paused", "ended"].includes(state.status)) return;
 
   const locator = progressLocator(
@@ -77,27 +79,46 @@ export async function flushPlaybackProgress(
     if (pending) return;
   }
   const before = item.downloadId ? downloadCheckpoint(item.downloadId) : null;
-  if (!(await isProgressSyncEnabled(item))) return;
-  if (item.downloadId && before !== downloadCheckpoint(item.downloadId)) return;
-  const fingerprint = JSON.stringify(locator);
-  if (lastCheckpoint.get(item) === fingerprint) return;
-  lastCheckpoint.set(item, fingerprint);
-  try {
-    await (requests.get(item) ?? api)("/playback/progress", {
-      method: "PUT",
-      ...(keepalive ? { keepalive: true } : {}),
-      body: JSON.stringify({
-        subjectType: item.subject.type,
-        subjectId: item.subject.id,
-        representationId: item.representationId,
-        locator,
-      }),
-    });
-  } catch {
-    if (lastCheckpoint.get(item) === fingerprint) lastCheckpoint.delete(item);
-    if (item.downloadId && before === downloadCheckpoint(item.downloadId))
+  const key = JSON.stringify([item.subject.type, item.subject.id]);
+  const write = async () => {
+    const enabled = await isProgressSyncEnabled(item);
+    if (
+      enabled === null &&
+      item.downloadId &&
+      before === downloadCheckpoint(item.downloadId)
+    )
       saveDownloadPosition(item.downloadId, locator, true);
-    // Progress sync failures must not interrupt playback
+    if (!enabled) return;
+    if (item.downloadId && before !== downloadCheckpoint(item.downloadId))
+      return;
+    const fingerprint = JSON.stringify(locator);
+    if (lastCheckpoint.get(item) === fingerprint) return;
+    lastCheckpoint.set(item, fingerprint);
+    try {
+      await (requests.get(item) ?? api)("/playback/progress", {
+        method: "PUT",
+        ...(keepalive ? { keepalive: true } : {}),
+        body: JSON.stringify({
+          subjectType: item.subject.type,
+          subjectId: item.subject.id,
+          representationId: item.representationId,
+          locator,
+        }),
+      });
+    } catch {
+      if (lastCheckpoint.get(item) === fingerprint) lastCheckpoint.delete(item);
+      if (item.downloadId && before === downloadCheckpoint(item.downloadId))
+        saveDownloadPosition(item.downloadId, locator, true);
+      // Progress sync failures must not interrupt playback
+    }
+  };
+  const previous = writes.get(key);
+  const task = previous ? previous.then(write, write) : write();
+  writes.set(key, task);
+  try {
+    await task;
+  } finally {
+    if (writes.get(key) === task) writes.delete(key);
   }
 }
 

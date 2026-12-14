@@ -1,4 +1,4 @@
-import { saveDownloadPosition } from "./position";
+import { downloadCheckpoint, saveDownloadPosition } from "./position";
 const DOWNLOADS_CACHE = "feylore-downloads";
 
 export interface DownloadRecord {
@@ -54,7 +54,10 @@ export class DownloadManager {
     db.close();
   }
 
-  async removeDownload(id: string): Promise<void> {
+  async removeDownload(
+    id: string,
+    checkpoint = downloadCheckpoint(id),
+  ): Promise<void> {
     const db = await openRegistry();
     // Awaiting Cache Storage inside an IndexedDB transaction lets the
     // transaction auto-commit before the registry delete.
@@ -64,7 +67,7 @@ export class DownloadManager {
       const records = await idbRequest<DownloadRecord[]>(store.getAll());
       store.delete(id);
       await txComplete(tx);
-      saveDownloadPosition(id);
+      if (downloadCheckpoint(id) === checkpoint) saveDownloadPosition(id);
       const record = records.find((r) => r.id === id);
       if (!record) return;
       const shared = new Set(

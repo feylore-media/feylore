@@ -1,3 +1,4 @@
+import type { DownloadPublic } from "@shared/downloads";
 import { createContext, useContext } from "react";
 import type { PlaybackManifest } from "@shared/playback";
 import type { RepeatMode } from "../queue";
@@ -11,9 +12,10 @@ export interface PlaybackContextValue {
     index: number,
     expected: PlaybackState["queue"],
   ) => void;
+  playDownload: (download: DownloadPublic) => Promise<void>;
   playManifest: (
     manifest: PlaybackManifest,
-    options?: { append?: boolean; downloadId?: string },
+    options?: { append?: boolean },
   ) => Promise<void>;
   pause: () => void;
   resume: () => void;

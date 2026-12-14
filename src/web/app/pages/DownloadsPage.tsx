@@ -1,3 +1,4 @@
+import { useIncompleteDownloads } from "../../downloads/useIncompleteDownloads";
 import { useAuth } from "../auth-context";
 import { ReviewPosition } from "../../downloads/ReviewPosition";
 import {
@@ -15,11 +16,7 @@ import { FullPlayer } from "../../playback/components/FullPlayer";
 import { VideoPlayer } from "../../playback/components/VideoPlayer";
 import { useEffect, useState } from "react";
 import { usePlayback } from "../../playback/context/PlaybackContext";
-import {
-  incompleteDownloads,
-  downloadedManifest,
-  playbackDownloadUrl,
-} from "../../downloads/playback";
+import { playbackDownloadUrl } from "../../downloads/playback";
 import { useTranslation } from "react-i18next";
 import type { DownloadPublic } from "@shared/downloads";
 import { Button, Checkbox } from "../../components/primitives";
@@ -44,31 +41,6 @@ function progressPercent(
   return Math.min(100, Math.round((downloaded / d.bytesTotal) * 100));
 }
 
-function useIncompleteDownloads(items?: DownloadPublic[]) {
-  const [ids, setIds] = useState(new Set<string>());
-  useEffect(() => {
-    if (!items?.length) return;
-    let current = 0;
-    const check = () => {
-      const request = ++current;
-      void incompleteDownloads(items)
-        .then((result) => {
-          if (current === request) setIds(result);
-        })
-        .catch(() => {
-          /* Recheck individual files on play. */
-        });
-    };
-    check();
-    window.addEventListener("focus", check);
-    return () => {
-      current++;
-      window.removeEventListener("focus", check);
-    };
-  }, [items]);
-  return ids;
-}
-
 function DownloadRow({
   incomplete,
   download,
@@ -83,7 +55,7 @@ function DownloadRow({
   onRetry?: (d: DownloadPublic) => void;
 }) {
   const { t } = useTranslation("downloads");
-  const { playManifest } = usePlayback();
+  const { playDownload } = usePlayback();
   const [starting, setStarting] = useState(false);
   const [repairFailed, setRepairFailed] = useState(false);
   const [missing, setMissing] = useState(false);
@@ -91,9 +63,7 @@ function DownloadRow({
     setStarting(true);
     setMissing(false);
     try {
-      await playManifest(await downloadedManifest(download), {
-        downloadId: download.id,
-      });
+      await playDownload(download);
     } catch {
       setMissing(true);
     } finally {

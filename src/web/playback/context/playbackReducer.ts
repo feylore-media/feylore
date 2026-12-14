@@ -8,6 +8,7 @@ import { generateId } from "../utils/id";
 
 type QueueItem = PlaybackItem & { downloadId?: string; offlineOnly?: boolean };
 export interface PlaybackState {
+  positionPending?: boolean;
   trackIndex: number;
   status: PlaybackStatus;
   currentItem: QueueItem | null;
@@ -92,6 +93,7 @@ export function playbackReducer(
             queueIndex: 0,
             currentItem: item,
             status: "loading",
+            positionPending: true,
             trackIndex: 0,
             positionSeconds: 0,
             durationSeconds: null,
@@ -107,6 +109,7 @@ export function playbackReducer(
         queueIndex: 0,
         currentItem: item,
         status: "loading",
+        positionPending: true,
         trackIndex: 0,
         positionSeconds: 0,
         durationSeconds: null,
@@ -137,6 +140,7 @@ export function playbackReducer(
         currentItem: item,
         sessionMode: item?.sessionMode ?? "ephemeral",
         status: "loading",
+        positionPending: true,
         trackIndex: 0,
         positionSeconds: 0,
         durationSeconds: null,
@@ -178,6 +182,7 @@ export function playbackReducer(
         currentItem: state.queue[nextIndex] ?? null,
         sessionMode: state.queue[nextIndex]?.sessionMode ?? "ephemeral",
         status: "loading",
+        positionPending: true,
         trackIndex: 0,
         positionSeconds: 0,
         durationSeconds: null,
@@ -195,6 +200,7 @@ export function playbackReducer(
         currentItem: state.queue[prevIndex] ?? null,
         sessionMode: state.queue[prevIndex]?.sessionMode ?? "ephemeral",
         status: "loading",
+        positionPending: true,
         trackIndex: 0,
         positionSeconds: 0,
         durationSeconds: null,
@@ -218,6 +224,7 @@ export function playbackReducer(
           sessionMode: currentItem.sessionMode,
           error: null,
           status: "loading",
+          positionPending: true,
           trackIndex: 0,
           positionSeconds: 0,
           durationSeconds: null,
@@ -241,6 +248,7 @@ export function playbackReducer(
       return {
         ...state,
         status: action.status,
+        positionPending: action.status === "loading",
         trackIndex: action.trackIndex ?? state.trackIndex,
         positionSeconds: action.positionSeconds,
         durationSeconds: action.durationSeconds,

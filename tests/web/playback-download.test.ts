@@ -277,3 +277,29 @@ it("detects missing files before play and allows missing optional subtitles", as
   records.mockResolvedValue([]);
   expect(await incompleteDownloads([row])).toEqual(new Set(["a"]));
 });
+
+it("skips automatic cleanup when exclusive access is unavailable", async () => {
+  const { retireIfIdle } =
+    await import("../../src/web/downloads/playbackLocks.js");
+  const remove = vi.fn(async () => {});
+  vi.stubGlobal("navigator", {});
+  await retireIfIdle("item", remove);
+  const request = vi.fn(
+    async (
+      _key: string,
+      _opts: unknown,
+      run: (lock: Lock | null) => Promise<void>,
+    ) => run(null),
+  );
+  vi.stubGlobal("navigator", { locks: { request } });
+  await retireIfIdle("item", remove);
+  expect(request).toHaveBeenCalledWith(
+    "feylore:playback:item",
+    { ifAvailable: true },
+    expect.any(Function),
+  );
+  expect(remove).not.toHaveBeenCalled();
+  request.mockImplementationOnce(async (_key, _opts, run) => run({} as Lock));
+  await retireIfIdle("item", remove);
+  expect(remove).toHaveBeenCalledTimes(1);
+});

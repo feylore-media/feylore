@@ -56,10 +56,12 @@ export function ReviewPosition({ download }: { download: DownloadPublic }) {
         subjectType: manifest.subject.type,
         subjectId: manifest.subject.id,
       });
-      const { data: server } = await api<{ data: Review["server"] }>(
-        "/playback/progress?" + query,
-      );
-      if (server && !server.revision) throw new Error();
+      const { data: server, supportsReconciliation } = await api<{
+        data: Review["server"];
+        supportsReconciliation?: boolean;
+      }>("/playback/progress?" + query);
+      if (supportsReconciliation !== true || (server && !server.revision))
+        throw new Error();
       setReview({ snapshot, manifest, server });
     } catch {
       setMessage(t("syncFailed"));
@@ -73,20 +75,25 @@ export function ReviewPosition({ download }: { download: DownloadPublic }) {
     setMessage("");
     const { server, manifest } = current;
     try {
-      if (choice === "device")
-        await api("/playback/progress", {
-          method: "PUT",
-          body: JSON.stringify({
-            subjectType: manifest.subject.type,
-            subjectId: manifest.subject.id,
-            representationId: manifest.representationId,
-            locator: local,
-            reconcile: {
-              downloadId: id,
-              expectedRevision: server?.revision ?? null,
-            },
-          }),
-        });
+      if (choice === "device") {
+        const result = await api<{ reconciled?: boolean }>(
+          "/playback/progress/reconcile",
+          {
+            method: "PUT",
+            body: JSON.stringify({
+              subjectType: manifest.subject.type,
+              subjectId: manifest.subject.id,
+              representationId: manifest.representationId,
+              locator: local,
+              reconcile: {
+                downloadId: id,
+                expectedRevision: server?.revision ?? null,
+              },
+            }),
+          },
+        );
+        if (result.reconciled !== true) throw new Error();
+      }
       if (downloadCheckpoint(id) === snapshot) {
         const compatible =
           !server?.representationId ||

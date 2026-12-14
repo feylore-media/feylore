@@ -79,3 +79,28 @@ export function requestPodcastSync(key: string) {
     window.dispatchEvent(new CustomEvent(eventName, { detail: key })),
   );
 }
+
+// Only walk older pages when a managed copy still needs to be identified.
+export async function managedEpisodes(
+  first: {
+    data: PodcastEpisodeListItem[];
+    page: { nextCursor: string | null };
+  },
+  tags: string[],
+  fetchPage: (cursor: string) => Promise<typeof first>,
+) {
+  const missing = new Set(tags);
+  const found = new Map<string, PodcastEpisodeListItem>();
+  const cursors = new Set<string>();
+  let result = first;
+  for (;;) {
+    for (const episode of result.data) {
+      const tag = episode.id + "/" + episode.representationId;
+      if (missing.delete(tag)) found.set(tag, episode);
+    }
+    const next = result.page.nextCursor;
+    if (!missing.size || !next || cursors.has(next)) return found;
+    cursors.add(next);
+    result = await fetchPage(next);
+  }
+}

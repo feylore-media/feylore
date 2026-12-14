@@ -1,3 +1,4 @@
+import { retireIfIdle } from "./playbackLocks";
 import { useEffect, useRef } from "react";
 import type {
   PodcastEpisodeListItem,
@@ -10,9 +11,11 @@ import type { DownloadPublic } from "@shared/downloads";
 import { useAccountApi } from "../app/useAccountApi";
 import { useAuth } from "../app/auth-context";
 import { usePlayback } from "../playback/context/PlaybackContext";
-import { useDownloads } from "./useDownloads";
+import { DownloadInProgress, useDownloads } from "./useDownloads";
 import {
+  eventName,
   latestEpisodes,
+  managedEpisodes,
   podcastOptions,
   readPodcastOptions,
   shouldRetire,
@@ -22,7 +25,6 @@ import { downloadedManifest } from "./playback";
 import { downloadManager } from "./manager";
 import { downloadCheckpoint, pendingPosition } from "./position";
 
-import { eventName } from "./podcastPolicy";
 export function PodcastSync() {
   const api = useAccountApi();
   const { user } = useAuth();
@@ -81,11 +83,20 @@ export function PodcastSync() {
         key !== podcastOptions(uid, show.id)
       )
         return;
-      const { data: episodes } = await api<{ data: PodcastEpisodeListItem[] }>(
-        path + "/episodes",
-        { signal },
-      );
-      const latest = latestEpisodes(episodes, options.limit);
+      const fetchPage = (cursor?: string) => {
+        check();
+        return api<{
+          data: PodcastEpisodeListItem[];
+          page: { nextCursor: string | null };
+        }>(
+          path +
+            "/episodes" +
+            (cursor ? "?cursor=" + encodeURIComponent(cursor) : ""),
+          { signal },
+        );
+      };
+      const first = await fetchPage();
+      const latest = latestEpisodes(first.data, options.limit);
       if (!latest.length) {
         status("downloadsChecked");
         return;
@@ -143,13 +154,15 @@ export function PodcastSync() {
             }
             continue;
           }
-          if (
-            rows.some(
-              (r) =>
-                rep(r) === id &&
-                (r.status === "queued" || r.status === "in_progress"),
-            )
-          ) {
+          const interrupted = rows.find(
+            (row) => rep(row) === id && row.status === "in_progress",
+          );
+          if (interrupted) {
+            check();
+            await repairDownload(interrupted.id);
+            continue;
+          }
+          if (rows.some((row) => rep(row) === id && row.status === "queued")) {
             ready = false;
             continue;
           }
@@ -168,50 +181,68 @@ export function PodcastSync() {
           )
             throw Error("Episode mismatch");
           check();
-          const created = await startDownload(
+          // Mark newly-created rows before caching. A changed preference
+          // must not turn a completed or interrupted sync into a manual copy.
+          const tag = episode.id + "/" + id;
+          await startDownload(
             manifest.sources[0]!.fileId,
             id,
             true,
+            (created) => {
+              if (
+                downloadAccount(uid) === marker &&
+                !rows.some((row) => row.id === created)
+              )
+                localStorage.setItem(auto(created), tag);
+            },
           );
           check();
-          if (!rows.some((row) => row.id === created))
-            localStorage.setItem(auto(created), episode.id + "/" + id);
-        } catch {
-          failed = true;
+        } catch (error) {
+          // A different tab is still filling this cache. Do not retry it or
+          // prune older episodes before the latest copy becomes available.
+          if (!(error instanceof DownloadInProgress)) failed = true;
           ready = false;
         }
       }
-      for (const row of rows) {
-        check();
+      const candidates = rows.flatMap((row) => {
         if (
+          !navigator.locks ||
+          (!options.trim && !options.removePlayed) ||
           row.status !== "available" ||
-          !local.has(row.id) ||
-          (!options.trim && !options.removePlayed)
+          !local.has(row.id)
         )
-          continue;
+          return [];
         const tag = localStorage.getItem(auto(row.id));
-        if (!tag) continue;
-        const episode = episodes.find(
-          (e) =>
-            e.id + "/" + e.representationId === tag &&
-            e.representationId === rep(row),
-        );
-        if (!episode) continue;
+        return tag && tag.endsWith("/" + rep(row)) ? [{ row, tag }] : [];
+      });
+      const managed = await managedEpisodes(
+        first,
+        candidates.map((c) => c.tag),
+        fetchPage,
+      );
+      for (const { row, tag } of candidates) {
+        check();
+        const episode = managed.get(tag);
+        if (!episode || episode.representationId !== rep(row)) continue;
         const completed = await played(episode.id);
         check();
-        if (
-          shouldRetire(options, {
-            automatic: true,
-            active: active.current === row.id,
-            pending: !!pendingPosition(downloadCheckpoint(row.id)),
-            played: completed,
-            outdated: !latest.includes(episode),
-            ready,
-          })
-        ) {
-          await removeDownload(row.id);
-          localStorage.removeItem(auto(row.id));
-        }
+        await retireIfIdle(row.id, async () => {
+          check();
+          if (
+            localStorage.getItem(auto(row.id)) === tag &&
+            shouldRetire(options, {
+              automatic: true,
+              active: active.current === row.id,
+              pending: !!pendingPosition(downloadCheckpoint(row.id)),
+              played: completed,
+              outdated: !latest.includes(episode),
+              ready,
+            })
+          ) {
+            await removeDownload(row.id);
+            localStorage.removeItem(auto(row.id));
+          }
+        });
       }
       check();
       status(failed ? "downloadProblem" : "downloadsChecked");

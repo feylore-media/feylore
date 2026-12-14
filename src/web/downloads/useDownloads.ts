@@ -1,3 +1,4 @@
+import { downloadCheckpoint } from "./position";
 import { useAuth } from "../app/auth-context";
 import { rememberDownloads, downloadAccount } from "./offlineSession";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
@@ -7,12 +8,26 @@ import { useAccountApi } from "../app/useAccountApi";
 import { api as plainApi } from "../app/api";
 import { downloadManager } from "./manager";
 
+export class DownloadInProgress extends Error {}
+
 // A route change can unmount the hook while caching continues.
 const transfers = new Map<string, Promise<DownloadPublic>>();
 function singleTransfer(id: string, run: () => Promise<DownloadPublic>) {
   const existing = transfers.get(id);
   if (existing) return existing;
-  const task = run().finally(() => transfers.delete(id));
+  const transfer = async () =>
+    navigator.locks
+      ? navigator.locks.request(
+          "feylore:transfer:" + id,
+          { ifAvailable: true },
+          async (lock) => {
+            if (!lock)
+              throw new DownloadInProgress("Download already in progress");
+            return run();
+          },
+        )
+      : run();
+  const task = transfer().finally(() => transfers.delete(id));
   transfers.set(id, task);
   return task;
 }
@@ -109,7 +124,12 @@ export function useDownloads(enabled = true) {
   }, [refresh, enabled]);
 
   const startDownload = useCallback(
-    async (fileId: string, representationId?: string, wait = false) => {
+    async (
+      fileId: string,
+      representationId?: string,
+      wait = false,
+      onCreated?: (id: string) => void,
+    ) => {
       const res = await api<{ data: { id: string; jobId: string } }>(
         "/downloads",
         {
@@ -118,6 +138,7 @@ export function useDownloads(enabled = true) {
         },
       );
       const { id, jobId } = res.data;
+      onCreated?.(id);
       await refresh();
 
       if (runningRef.current.has(id)) return id;
@@ -166,8 +187,9 @@ export function useDownloads(enabled = true) {
 
   const removeDownload = useCallback(
     async (id: string) => {
+      const checkpoint = downloadCheckpoint(id);
       await api(`/downloads/${id}`, { method: "DELETE" });
-      await downloadManager.removeDownload(id);
+      await downloadManager.removeDownload(id, checkpoint);
       await refresh();
     },
     [refresh, api],

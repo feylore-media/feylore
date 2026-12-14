@@ -1,5 +1,8 @@
 import { it, expect } from "vitest";
-import { latestEpisodes } from "../../src/web/downloads/podcastPolicy";
+import {
+  latestEpisodes,
+  managedEpisodes,
+} from "../../src/web/downloads/podcastPolicy";
 const episodes = ["2026-01-01", "2026-01-03", "2026-01-02", undefined].map(
   (publishedAt, i) => ({
     id: String(i),
@@ -57,4 +60,16 @@ it("keeps cleanup scoped to the account and protects playback, pending sync and 
     ),
   ).toBe(true);
   expect(shouldRetire({ ...options, limit: 0 }, state)).toBe(false);
+});
+
+it("finds managed episodes beyond the first page and stops when all tags match", async () => {
+  const episode = { ...episodes[0]!, representationId: "rep" };
+  const first = { data: [], page: { nextCursor: "50" } };
+  const calls: string[] = [];
+  const result = await managedEpisodes(first, ["0/rep"], async (cursor) => {
+    calls.push(cursor);
+    return { data: [episode], page: { nextCursor: "100" } };
+  });
+  expect(calls).toEqual(["50"]);
+  expect(result.get("0/rep")).toEqual(episode);
 });
