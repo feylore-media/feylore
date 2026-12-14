@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { PERMISSIONS } from "@shared/permissions";
 import { usePermission } from "../../auth-context";
-import { api } from "../../api";
+import { useAccountApi } from "../../useAccountApi";
 import { Button, TextField } from "../../../components/primitives";
 import { Link } from "react-router";
 import { useTranslation } from "react-i18next";
@@ -10,6 +10,7 @@ import { playlistPath } from "../../../routes/paths";
 import styles from "../../../components/music/music.module.css";
 
 export function PlaylistsPage() {
+  const api = useAccountApi();
   const { t } = useTranslation("music");
   const { playlists, loading, error, reload } = usePlaylists();
   const canEdit = usePermission(PERMISSIONS.MUSIC_WRITE);

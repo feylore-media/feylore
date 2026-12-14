@@ -8,10 +8,11 @@ import {
   queueSnapshot,
   type SavedQueue,
 } from "../../../playback/savedQueue";
-import { api } from "../../api";
+import { useAccountApi } from "../../useAccountApi";
 import styles from "../../../components/music/music.module.css";
 
 export function SavedMusicQueue({ userId }: { userId: string }) {
+  const api = useAccountApi();
   const { t } = useTranslation("music");
   const { state, restoreMusic } = usePlayback();
   const key = "feylore.music.queue.v1." + userId;
@@ -21,7 +22,6 @@ export function SavedMusicQueue({ userId }: { userId: string }) {
   useEffect(() => {
     const controller = new AbortController();
     void api<{ data: SavedQueue | null }>("/music/queue", {
-      headers: { "x-feylore-expected-user-id": userId },
       signal: controller.signal,
     })
       .then((r) => {
@@ -34,17 +34,13 @@ export function SavedMusicQueue({ userId }: { userId: string }) {
         if (!controller.signal.aborted) setSyncing(false);
       });
     return () => controller.abort();
-  }, [userId, t]);
+  }, [api, t]);
   async function sync(value: SavedQueue | null) {
     if (syncing) return;
     setSyncing(true);
     try {
       const { data } = await api<{ data: SavedQueue | null }>("/music/queue", {
         method: "PUT",
-        headers: {
-          "content-type": "application/json",
-          "x-feylore-expected-user-id": userId,
-        },
         body: JSON.stringify({ queue: value }),
       });
       setAccount(data);

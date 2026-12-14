@@ -13,6 +13,7 @@ export async function api<T>(
     headers.set("content-type", "application/json");
   const res = await fetch(`${API_BASE}${path}`, {
     credentials: "include",
+    cache: "no-store",
     ...options,
     headers,
   });
@@ -23,7 +24,9 @@ export async function api<T>(
     : { error: { message: await res.text() } };
 
   if (!res.ok) {
-    throw new Error(json.error?.message ?? "Request failed");
+    throw Object.assign(new Error(json.error?.message ?? "Request failed"), {
+      status: res.status,
+    });
   }
   return json as T;
 }

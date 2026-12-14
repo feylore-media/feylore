@@ -134,6 +134,37 @@ describe("Music playlists", () => {
     if (pool) await pool.end();
   });
 
+  it("rejects playlist and history requests from a stale account", async () => {
+    const headers = { cookie, "x-feylore-expected-user-id": generateId() };
+    for (const url of [
+      "/api/v1/music/playlists",
+      "/api/v1/playback/history",
+      "/api/v1/playback/recent?domain=music",
+    ]) {
+      expect(
+        (await app.inject({ method: "GET", url, headers })).statusCode,
+      ).toBe(409);
+    }
+    expect(
+      (
+        await app.inject({
+          method: "POST",
+          url: "/api/v1/music/playlists",
+          headers,
+          payload: { name: "Wrong user" },
+        })
+      ).statusCode,
+    ).toBe(409);
+    expect(
+      (
+        await app.inject({
+          method: "DELETE",
+          url: "/api/v1/music/playlists/wrong/tracks/" + generateId(),
+          headers,
+        })
+      ).statusCode,
+    ).toBe(409);
+  });
   it("creates and lists playlists", async () => {
     const create = await app.inject({
       method: "POST",

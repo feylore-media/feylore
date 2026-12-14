@@ -24,6 +24,13 @@ export function setDownloadAccount(id: string | null) {
     /* Storage can be disabled. */
   }
 }
+export function currentDownloadMarker() {
+  try {
+    return localStorage.getItem(offlineMarker);
+  } catch {
+    return null;
+  }
+}
 export function downloadAccount(id: string | undefined) {
   try {
     const marker = localStorage.getItem(offlineMarker);

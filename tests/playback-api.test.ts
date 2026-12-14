@@ -218,7 +218,7 @@ describe("Playback API", () => {
     ) =>
       app.inject({
         method: "PUT",
-        url: "/api/v1/playback/progress",
+        url: "/api/v1/playback/progress/reconcile",
         headers,
         payload: {
           subjectType: "audiobook",
@@ -228,9 +228,31 @@ describe("Playback API", () => {
           reconcile: { downloadId, expectedRevision },
         },
       });
+    const absent = await app.inject({
+      method: "GET",
+      url: `/api/v1/playback/progress?subjectType=audiobook&subjectId=${workId}`,
+      headers,
+    });
+    expect(absent.json()).toMatchObject({
+      data: null,
+      supportsReconciliation: true,
+    });
+    const unguarded = await app.inject({
+      method: "PUT",
+      url: "/api/v1/playback/progress/reconcile",
+      headers,
+      payload: {
+        subjectType: "audiobook",
+        subjectId: workId,
+        representationId,
+        locator: { kind: "playback", positionSeconds: 1 },
+      },
+    });
+    expect(unguarded.statusCode).toBe(422);
     expect((await write(null, 1, generateId())).statusCode).toBe(422);
     const first = await write(null, 1);
     expect(first.statusCode, first.body).toBe(200);
+    expect(first.json().reconciled).toBe(true);
     expect((await write(null, 2)).statusCode).toBe(409);
     const { revision } = await read();
     expect(revision).toMatch(/^[0-9a-f]{32}$/);

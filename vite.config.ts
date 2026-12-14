@@ -81,15 +81,7 @@ export default defineConfig({
               },
             },
           },
-          {
-            urlPattern:
-              /^\/api\/v1\/(?!auth\/|downloads|playback\/|representations\/|files\/|fonts\/).*/i,
-            handler: "NetworkFirst",
-            options: {
-              cacheName: "feylore-api-cache",
-              networkTimeoutSeconds: 10,
-            },
-          },
+          // Account-scoped API responses must never fall back to a shared cache.
         ],
       },
     }),

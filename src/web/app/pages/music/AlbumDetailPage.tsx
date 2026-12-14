@@ -6,7 +6,7 @@ import { Link, useParams } from "react-router";
 import { useTranslation } from "react-i18next";
 import type { PlaybackManifest } from "@shared/playback";
 import type { TrackListItem } from "@shared/music";
-import { api } from "../../api";
+import { useAccountApi } from "../../useAccountApi";
 import { useAlbumDetail } from "../../../hooks/music/useAlbumDetail";
 import { AlbumCover } from "../../../components/music/AlbumCover";
 import { TrackList } from "../../../components/music/TrackList";
@@ -20,6 +20,7 @@ import { artistPath } from "../../../routes/paths";
 import styles from "../../../components/music/music.module.css";
 
 async function playAlbumManifests(
+  api: ReturnType<typeof useAccountApi>,
   slug: string,
   playManifest: (
     manifest: PlaybackManifest,
@@ -38,6 +39,7 @@ async function playAlbumManifests(
 }
 
 export function AlbumDetailPage() {
+  const api = useAccountApi();
   const { t } = useTranslation("music");
   const { slug } = useParams<{ slug: string }>();
   const canEdit = usePermission(PERMISSIONS.MUSIC_WRITE);
@@ -51,13 +53,13 @@ export function AlbumDetailPage() {
     setPlayError(null);
     setStartingPlayback(true);
     try {
-      await playAlbumManifests(slug, playManifest);
+      await playAlbumManifests(api, slug, playManifest);
     } catch (err) {
       setPlayError(err instanceof Error ? err.message : t("playError"));
     } finally {
       setStartingPlayback(false);
     }
-  }, [playManifest, slug, t]);
+  }, [playManifest, slug, t, api]);
 
   const handlePlayTrack = useCallback(
     async (track: TrackListItem) => {
@@ -78,7 +80,7 @@ export function AlbumDetailPage() {
         setStartingPlayback(false);
       }
     },
-    [playManifest, t],
+    [playManifest, t, api],
   );
 
   const [saving, setSaving] = useState(false);
@@ -92,7 +94,7 @@ export function AlbumDetailPage() {
         method: "PUT",
         body: JSON.stringify({ favorite }),
       });
-      updateUserState({ favorite });
+      updateUserState(album.id, { favorite });
     } catch (e) {
       setPlayError(e instanceof Error ? e.message : t("loadError"));
     } finally {

@@ -69,6 +69,8 @@
   "playbackHistory": "Playback history",
   "queueTrack": "Queue",
   "downloadTrack": "Download",
+  "repairTrack": "Repair download",
+  "retryMove": "Could not move that track. The playlist has been refreshed. Try the move again.",
   "savedTrack": "Saved",
   "savingTrack": "Saving",
   "trackError": "Could not queue or download this track.",

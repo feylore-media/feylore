@@ -5,7 +5,7 @@ import type {
   RecentPlayback,
   PlaybackManifest,
 } from "@shared/playback";
-import { api } from "../api";
+import { useAccountApi } from "../useAccountApi";
 import { Button } from "../../components/primitives";
 import { LoadingState } from "../../components/states";
 import { usePlayback } from "../../playback/context/PlaybackContext";
@@ -17,6 +17,7 @@ interface Page {
   next: number | null;
 }
 export function PlaybackHistoryPage({ domain }: { domain: PlaybackDomain }) {
+  const api = useAccountApi();
   const { t } = useTranslation("playback");
   const { playManifest } = usePlayback();
   const [offset, setOffset] = useState(0);
@@ -38,7 +39,7 @@ export function PlaybackHistoryPage({ domain }: { domain: PlaybackDomain }) {
         if (!controller.signal.aborted) setError(t("historyError"));
       });
     return () => controller.abort();
-  }, [domain, offset, t]);
+  }, [domain, offset, t, api]);
   async function play(id: string, append: boolean) {
     setBusy(true);
     setError("");

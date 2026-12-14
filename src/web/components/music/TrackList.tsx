@@ -1,8 +1,10 @@
+import { useIncompleteDownloads } from "../../downloads/useIncompleteDownloads";
+import { playbackDownloadUrl } from "../../downloads/playback";
 import { usePlaylists } from "../../hooks/music/usePlaylists";
 import { useState } from "react";
 import type { PlaybackManifest } from "@shared/playback";
 import { PERMISSIONS } from "@shared/permissions";
-import { api } from "../../app/api";
+import { useAccountApi } from "../../app/useAccountApi";
 import { usePermission } from "../../app/auth-context";
 import { usePlayback } from "../../playback/context/PlaybackContext";
 import { useDownloads } from "../../downloads/useDownloads";
@@ -19,7 +21,7 @@ function formatDuration(seconds: number | null): string {
 
 export interface TrackListProps {
   tracks: TrackListItem[];
-  playlist?: { slug: string; reload: () => void };
+  playlist?: { slug: string; reload: () => void; retry: () => void };
   onPlayTrack?: (track: TrackListItem) => void;
   activeTrackId?: string | null;
 }
@@ -30,17 +32,24 @@ export function TrackList({
   activeTrackId,
   playlist,
 }: TrackListProps) {
+  const api = useAccountApi();
   const { t } = useTranslation("music");
 
   const { state, pause, resume, playManifest } = usePlayback();
   const canDownload = usePermission(PERMISSIONS.DOWNLOADS_MANAGE);
-  const { downloads, startDownload } = useDownloads(canDownload);
+  const { downloads, startDownload, repairDownload } =
+    useDownloads(canDownload);
+  const incomplete = useIncompleteDownloads(downloads);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState(false);
-  async function handle(id: string, download: boolean) {
+  async function handle(id: string, download: boolean, repairId?: string) {
     setBusy(true);
     setError(false);
     try {
+      if (repairId) {
+        await repairDownload(repairId);
+        return;
+      }
       const { data } = await api<{ data: PlaybackManifest }>(
         `/representations/${id}/playback`,
       );
@@ -90,7 +99,8 @@ export function TrackList({
       }
       playlist?.reload();
     } catch {
-      setMessage(t("playlistError"));
+      if (action === "up" || action === "down") playlist?.retry();
+      else setMessage(t("playlistError"));
     } finally {
       setBusy(false);
     }
@@ -111,6 +121,14 @@ export function TrackList({
               d.status !== "failed" &&
               (d.representationId ?? d.preparePayload?.representationId) === id,
           );
+          const repair =
+            existing &&
+            (existing.status === "in_progress" ||
+              (existing.status === "available" &&
+                (!playbackDownloadUrl(existing) ||
+                  incomplete.has(existing.id))))
+              ? existing.id
+              : undefined;
           return (
             <li key={track.id} className={styles.trackRow}>
               <span className={styles.trackNumber}>
@@ -155,15 +173,17 @@ export function TrackList({
                       <button
                         type="button"
                         className={styles.playButton}
-                        disabled={busy || !!existing}
-                        onClick={() => void handle(id, true)}
+                        disabled={busy || (!!existing && !repair)}
+                        onClick={() => void handle(id, true, repair)}
                       >
                         {t(
-                          existing?.status === "available"
-                            ? "savedTrack"
-                            : existing
-                              ? "savingTrack"
-                              : "downloadTrack",
+                          repair
+                            ? "repairTrack"
+                            : existing?.status === "available"
+                              ? "savedTrack"
+                              : existing
+                                ? "savingTrack"
+                                : "downloadTrack",
                         )}
                       </button>
                     )}

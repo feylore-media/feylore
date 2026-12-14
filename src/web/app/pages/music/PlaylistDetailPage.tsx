@@ -3,7 +3,7 @@ import { useParams } from "react-router";
 import { useTranslation } from "react-i18next";
 import type { PlaybackManifest } from "@shared/playback";
 import type { TrackListItem } from "@shared/music";
-import { api } from "../../api";
+import { useAccountApi } from "../../useAccountApi";
 import { usePlaylistDetail } from "../../../hooks/music/usePlaylists";
 import { TrackList } from "../../../components/music/TrackList";
 import { LoadingState } from "../../../components/states";
@@ -15,6 +15,7 @@ import {
 import styles from "../../../components/music/music.module.css";
 
 export function PlaylistDetailPage() {
+  const api = useAccountApi();
   const { t } = useTranslation("music");
   const { slug } = useParams<{ slug: string }>();
   const { playlist, loading, error, reload } = usePlaylistDetail(slug);
@@ -43,7 +44,7 @@ export function PlaylistDetailPage() {
     } finally {
       setStartingPlayback(false);
     }
-  }, [playlist, playManifest, t]);
+  }, [playlist, playManifest, t, api]);
 
   const handlePlayTrack = useCallback(
     async (track: TrackListItem) => {
@@ -64,7 +65,7 @@ export function PlaylistDetailPage() {
         setStartingPlayback(false);
       }
     },
-    [playManifest, t],
+    [playManifest, t, api],
   );
 
   if (loading) return <LoadingState />;
@@ -105,7 +106,14 @@ export function PlaylistDetailPage() {
       )}
       <TrackList
         tracks={playlist.tracks}
-        playlist={{ slug: playlist.slug, reload }}
+        playlist={{
+          slug: playlist.slug,
+          reload,
+          retry: () => {
+            setPlayError(t("retryMove"));
+            reload();
+          },
+        }}
         onPlayTrack={(track) => void handlePlayTrack(track)}
         activeTrackId={activeTrackId}
       />

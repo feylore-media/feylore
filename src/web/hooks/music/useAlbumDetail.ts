@@ -1,8 +1,9 @@
 import { useCallback, useEffect, useState } from "react";
 import type { AlbumDetail } from "@shared/music";
-import { api } from "../../app/api";
+import { useAccountApi } from "../../app/useAccountApi";
 
 export function useAlbumDetail(slug: string | undefined) {
+  const api = useAccountApi();
   const [album, setAlbum] = useState<AlbumDetail | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -18,16 +19,16 @@ export function useAlbumDetail(slug: string | undefined) {
         setAlbum(null);
       })
       .finally(() => setLoading(false));
-  }, [slug]);
+  }, [slug, api]);
 
   useEffect(() => {
     load();
   }, [load]);
 
   const updateUserState = useCallback(
-    (patch: Partial<AlbumDetail["userState"]>) => {
+    (id: string, patch: Partial<AlbumDetail["userState"]>) => {
       setAlbum((a) =>
-        a ? { ...a, userState: { ...a.userState, ...patch } } : a,
+        a?.id === id ? { ...a, userState: { ...a.userState, ...patch } } : a,
       );
     },
     [],
