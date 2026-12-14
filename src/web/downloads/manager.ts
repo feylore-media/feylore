@@ -7,6 +7,9 @@ export interface DownloadRecord {
   createdAt: string;
 }
 
+// In browsers without Web Locks, prevent overlapping removals in this tab.
+let removal = Promise.resolve();
+
 export class DownloadManager {
   async fetchAndCache(
     downloadId: string,
@@ -54,6 +57,17 @@ export class DownloadManager {
   }
 
   async removeDownload(id: string): Promise<void> {
+    // Different IDs can own the same URL. Serialize the full read/delete
+    // sequence across the cache, including the registry transaction.
+    const run = () => this.removeCachedDownload(id);
+    if (globalThis.navigator?.locks)
+      return navigator.locks.request("feylore:downloads:remove", run);
+    const task = removal.then(run, run);
+    removal = task;
+    return task;
+  }
+
+  private async removeCachedDownload(id: string) {
     // Keep the registry intact if Cache Storage fails. The
     // read transaction completes before the first cache operation.
     const records = await this.listDownloads();

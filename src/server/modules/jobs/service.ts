@@ -17,7 +17,7 @@ import { ValidationError } from "../../../shared/errors.js";
 import { builtInTasks, type TaskRegistry } from "./registry.js";
 import { JobExecution, TaskFailure } from "./execution.js";
 import PgBoss from "pg-boss";
-import { and, desc, eq, isNull, lt, or } from "drizzle-orm";
+import { and, desc, eq, isNull, lt, or, sql } from "drizzle-orm";
 import type { Database } from "../../db/client.js";
 import * as schema from "../../db/schema.js";
 import { generateId } from "../../security/crypto.js";
@@ -230,12 +230,42 @@ export class JobService {
       correlationId:
         options.correlationId ?? executionScope.getStore()?.correlationId ?? id,
     };
-    for (;;) {
-      const inserted = await this.db
+    const insert = (db: Pick<Database, "insert">) =>
+      db
         .insert(schema.jobRuns)
         .values(values)
         .onConflictDoNothing()
         .returning({ id: schema.jobRuns.id });
+    for (;;) {
+      // The cancel operation stops the root before sweeping descendants.
+      // Lock the same ancestors through commit so a late batch either joins
+      // that sweep or observes the stop and never enters the queue.
+      const inserted =
+        parent && type === JOB_TYPES.LIBRARY_ASSOCIATE
+          ? await this.db.transaction(async (tx) => {
+              const { rows } = await tx.execute<{
+                control_state: string;
+                cancel_requested_at: Date | null;
+              }>(sql`
+            WITH RECURSIVE ancestors AS (
+              SELECT id,parent_run_id FROM job_runs WHERE id=${parent}
+              UNION ALL SELECT j.id,j.parent_run_id FROM job_runs j JOIN ancestors a ON j.id=a.parent_run_id
+            )
+            SELECT j.control_state,j.cancel_requested_at FROM job_runs j JOIN ancestors a ON a.id=j.id
+            ORDER BY j.id FOR SHARE OF j`);
+              if (
+                rows.some(
+                  (row) =>
+                    row.control_state === "stopped" || row.cancel_requested_at,
+                )
+              ) {
+                const scope = executionScope.getStore();
+                if (scope?.runId === parent) scope.controller.abort();
+                throw new ValidationError("Association cancelled");
+              }
+              return insert(tx);
+            })
+          : await insert(this.db);
       if (inserted.length) return id;
       const existing = await this.db.query.jobRuns.findFirst({
         where: and(
@@ -509,12 +539,18 @@ export async function runLibraryAssociate(
 
     let ids = fileIds ?? [];
     if (ids.length === 0 && storageLocationId) {
-      const rows = await db
-        .select({ id: schema.files.id })
-        .from(schema.files)
-        .where(eq(schema.files.storageLocationId, storageLocationId))
-        .orderBy(schema.files.id);
-      ids = rows.map((r) => r.id);
+      // Freeze the ordered inventory before dispatch. A retry must associate
+      // exactly the same file IDs with every previously issued offset key.
+      const { rows } = await db.$client.query<{ ids: string[] }>(
+        `UPDATE job_runs SET payload=jsonb_set(coalesce(payload,'{}'),'{fileIds}',
+          CASE WHEN jsonb_array_length(coalesce(payload->'fileIds','[]'))>0
+            THEN payload->'fileIds'
+            ELSE coalesce((SELECT jsonb_agg(id ORDER BY id) FROM files WHERE storage_location_id=$2),'[]') END)
+          WHERE id=$1 RETURNING payload->'fileIds' AS ids`,
+        [feyloreJobId, storageLocationId],
+      );
+      if (!rows.length) throw new Error("Missing association run");
+      ids = rows[0].ids;
     }
 
     // Each new movie schedules metadata and media processing. Keep both

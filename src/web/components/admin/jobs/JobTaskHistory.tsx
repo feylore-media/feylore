@@ -25,28 +25,47 @@ export function JobTaskHistory({
   const [runs, setRuns] = useState<JobRunDetail[] | null>(null);
 
   const [revision, setRevision] = useState(0);
+  const [offline, setOffline] = useState(false);
   useEffect(() => {
     const controller = new AbortController();
     let timeout: number | undefined;
+    let failures = 0;
     async function load() {
-      const res = await api<{ data: JobRunDetail[] }>(
-        `/jobs?type=${encodeURIComponent(type)}&taskKey=${encodeURIComponent(taskKey)}&limit=50`,
-        { signal: controller.signal },
-      );
-      if (controller.signal.aborted) return;
-      setRuns(res.data);
-      if (res.data.some((r) => r.batchesPending || isJobActive(r.status)))
-        timeout = window.setTimeout(() => void load().catch(() => {}), 3000);
+      try {
+        const res = await api<{ data: JobRunDetail[] }>(
+          `/jobs?type=${encodeURIComponent(type)}&taskKey=${encodeURIComponent(taskKey)}&limit=50`,
+          { signal: controller.signal },
+        );
+        if (controller.signal.aborted) return;
+        failures = 0;
+        setOffline(false);
+        setRuns(res.data);
+        if (res.data.some((r) => r.batchesPending || isJobActive(r.status)))
+          timeout = window.setTimeout(load, 3000);
+      } catch {
+        if (controller.signal.aborted) return;
+        if (failures < 3)
+          timeout = window.setTimeout(load, 3000 * 2 ** failures++);
+        else setOffline(true);
+      }
     }
-    void load().catch(() => {
-      if (!controller.signal.aborted) setRuns([]);
-    });
+    setOffline(false);
+    void load();
     return () => {
       controller.abort();
       window.clearTimeout(timeout);
     };
   }, [type, taskKey, latestId, revision]);
 
+  if (offline)
+    return (
+      <div className={styles.historyPanel} role="alert">
+        {t("jobsHistoryUnavailable")}{" "}
+        <Button type="button" onClick={() => setRevision((n) => n + 1)}>
+          {t("jobsRetry")}
+        </Button>
+      </div>
+    );
   if (runs === null) {
     return (
       <div className={styles.historyPanel}>
@@ -72,18 +91,20 @@ export function JobTaskHistory({
             {run.error && (
               <span className={styles.historyError}>{run.error}</span>
             )}
-            {run.id === latestId && run.status === "failed" && (
-              <Button
-                type="button"
-                onClick={() =>
-                  void api(`/jobs/${run.id}/retry`, { method: "POST" }).then(
-                    () => onAction(),
-                  )
-                }
-              >
-                {t("jobsRetry")}
-              </Button>
-            )}
+            {run.id === latestId &&
+              run.status === "failed" &&
+              !run.dispatchStatus && (
+                <Button
+                  type="button"
+                  onClick={() =>
+                    void api(`/jobs/${run.id}/retry`, { method: "POST" }).then(
+                      () => onAction(),
+                    )
+                  }
+                >
+                  {t("jobsRetry")}
+                </Button>
+              )}
             {(run.batchesPending ||
               (run.id === latestId && isJobActive(run.status))) && (
               <Button

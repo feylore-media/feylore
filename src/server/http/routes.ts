@@ -3301,20 +3301,50 @@ export async function registerRoutes(app: FastifyInstance, ctx: AppContext) {
       )
       .map((j) => j.id);
     if (!ids.length) return jobs.map(toJobState);
-    const { rows } = await ctx.db.$client.query<{ root: string }>(
+    const { rows } = await ctx.db.$client.query<{
+      root: string;
+      pending: boolean;
+      failed: boolean;
+      cancelled: boolean;
+    }>(
       `WITH RECURSIVE batches AS (
        SELECT parent_run_id AS root,id,status FROM job_runs
        WHERE parent_run_id=ANY($1::uuid[]) AND type=$2
        UNION ALL SELECT b.root,c.id,c.status FROM batches b
        JOIN job_runs c ON c.parent_run_id=b.id WHERE c.type=$2
-      ) SELECT DISTINCT root FROM batches WHERE status IN ('queued','running')`,
+      ) SELECT root,bool_or(status IN ('queued','running')) AS pending,
+          bool_or(status='failed') AS failed,bool_or(status='cancelled') AS cancelled
+          FROM batches GROUP BY root`,
       [ids, JOB_TYPES.LIBRARY_ASSOCIATE],
     );
-    const active = new Set(rows.map((r) => r.root));
-    return jobs.map((j) => ({
-      ...toJobState(j),
-      ...(active.has(j.id) ? { batchesPending: true } : {}),
-    }));
+    const batches = new Map(rows.map((r) => [r.root, r]));
+    return jobs.map((job) => {
+      const state = toJobState(job);
+      const batch = batches.get(job.id);
+      if (!batch) return state;
+      const status = batch.pending
+        ? "running"
+        : batch.failed
+          ? "failed"
+          : batch.cancelled
+            ? "cancelled"
+            : "completed";
+      return {
+        ...state,
+        dispatchStatus: job.status,
+        status,
+        outcome: batch.pending
+          ? null
+          : batch.failed
+            ? "permanent"
+            : batch.cancelled
+              ? "cancelled"
+              : state.outcome,
+        completedAt: batch.pending ? null : state.completedAt,
+        ...(batch.pending ? { batchesPending: true } : {}),
+        ...(batch.failed ? { error: "association_batch_failed" } : {}),
+      };
+    });
   }
 
   app.get("/api/v1/jobs", async (request) => {

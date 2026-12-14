@@ -256,6 +256,18 @@ describe("TV API", () => {
         (await app.inject({ method: "GET", url: secondUrl, headers })).json()
           .data,
       ).toMatchObject({ name: "Second", favorite: true });
+      // Guide IDs can be added or removed without replacing the channel.
+      playlist = playlist.replace(' tvg-id="two"', "");
+      expect((await sync()).statusCode).toBe(202);
+      playlist = playlist.replace(
+        "EXTINF:-1,Second",
+        'EXTINF:-1 tvg-id="two",Second',
+      );
+      expect((await sync()).statusCode).toBe(202);
+      expect(
+        (await app.inject({ method: "GET", url: secondUrl, headers })).json()
+          .data,
+      ).toMatchObject({ favorite: true });
       const [refreshed, enabled] = await Promise.all([
         sync(),
         app.inject({
@@ -278,6 +290,22 @@ describe("TV API", () => {
           })
         ).statusCode,
       ).toBe(200);
+      // Reusing both the name and guide ID must not redirect a favorite
+      // or a saved channel link to new content.
+      playlist = playlist.replace(
+        "Second\nhttps://example.com/live.m3u8",
+        "Second\nhttps://example.com/new.m3u8",
+      );
+      expect((await sync()).statusCode).toBe(202);
+      expect(
+        (await app.inject({ method: "GET", url: secondUrl, headers }))
+          .statusCode,
+      ).toBe(404);
+      const moved = (
+        await app.inject({ method: "GET", url: base + "/channels", headers })
+      ).json().data[1];
+      expect(moved).toMatchObject({ name: "Second", favorite: false });
+      expect(moved.id).not.toBe(second.id);
       // Reusing a guide ID or a URL for a different station must not
       // transfer the previous station's ID, favorite or disabled flag.
       playlist = playlist
@@ -291,7 +319,23 @@ describe("TV API", () => {
       ).json().data;
       expect(updated[0]).toMatchObject({ name: "Other", enabled: true });
       expect(updated[1]).toMatchObject({ name: "Successor", favorite: false });
-      expect(updated[1].id).not.toBe(second.id);
+      expect(updated[1].id).not.toBe(moved.id);
+      // Change the configured guide while the old channel fetch is in flight.
+      fetch.mockImplementationOnce(async () => {
+        const edited = await app.inject({
+          method: "PATCH",
+          url: base,
+          headers,
+          payload: { epgUrl: "https://example.com/next.xml" },
+        });
+        expect(edited.statusCode).toBe(200);
+        return {
+          status: 200,
+          headers: new Headers(),
+          body: playlist.replace("Successor", "Stale"),
+        };
+      });
+      expect((await sync()).statusCode).toBe(409);
       guide = "<html/>";
       expect((await sync()).statusCode).toBeGreaterThanOrEqual(400);
       expect(

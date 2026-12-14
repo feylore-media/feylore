@@ -285,6 +285,90 @@ describe("Books import", () => {
       .where(eq(schema.jobRuns.parentRunId, id));
     expect(children.map((c) => c.status)).toEqual(["cancelled", "cancelled"]);
     expect((await ctx.jobs.getJob(id))?.controlState).toBe("stopped");
+    expect((await read()).status).toBe("cancelled");
+    await expect(
+      ctx.jobs.enqueue(
+        "library.associate",
+        { fileIds: [fileIds[0]], userId },
+        { parentRunId: id, operationKey: "late-" + id },
+      ),
+    ).rejects.toThrow("Association cancelled");
+  });
+
+  it("keeps storage batch membership stable on retry and reports a failed child", async () => {
+    const db = createDb(pool);
+    const id = generateId();
+    const payload = { storageLocationId: storageId, userId };
+    await db.insert(schema.jobRuns).values({
+      id,
+      type: "library.associate",
+      taskKey: id,
+      status: "queued",
+      payload,
+    });
+    const files = Array.from({ length: 60 }, (_, i) => ({
+      id: generateId(),
+      storageLocationId: storageId,
+      relativePath: `snapshot-${id}-${i}.mp4`,
+    }));
+    await db.insert(schema.files).values(files);
+    const associate = () =>
+      runLibraryAssociate(
+        ctx.jobs,
+        ctx.books,
+        ctx.audiobooks,
+        ctx.movies,
+        ctx.music,
+        db,
+        { ...payload, feyloreJobId: id },
+      );
+    await associate();
+    const original = (await ctx.jobs.getJob(id))?.payload?.fileIds as string[];
+    expect(original.length).toBeGreaterThanOrEqual(60);
+    expect(original).toEqual(
+      expect.arrayContaining(files.map((file) => file.id)),
+    );
+    const children = await db
+      .select()
+      .from(schema.jobRuns)
+      .where(eq(schema.jobRuns.parentRunId, id));
+    expect(children).toHaveLength(2);
+    // Keep only the first batch to simulate interruption between commits.
+    const last = children.find((c) => c.operationKey?.endsWith(":48"))!;
+    await db.delete(schema.jobRuns).where(eq(schema.jobRuns.id, last.id));
+    await db.delete(schema.files).where(
+      eq(
+        schema.files.id,
+        original.find((i) => files.some((f) => f.id === i))!,
+      ),
+    );
+    await associate();
+    const retried = await db
+      .select()
+      .from(schema.jobRuns)
+      .where(eq(schema.jobRuns.parentRunId, id));
+    expect(
+      retried.flatMap((c) => c.payload?.fileIds as string[]).sort(),
+    ).toEqual(original);
+    for (const [i, child] of retried.entries())
+      await db
+        .update(schema.jobRuns)
+        .set({ status: i === 0 ? "failed" : "completed" })
+        .where(eq(schema.jobRuns.id, child.id));
+    const res = await app.inject({
+      method: "GET",
+      url: "/api/v1/jobs/" + id,
+      headers: { cookie },
+    });
+    expect(res.json().data).toMatchObject({
+      status: "failed",
+      dispatchStatus: "completed",
+      error: "association_batch_failed",
+    });
+    await pool.query(
+      "DELETE FROM files WHERE storage_location_id=$1 AND starts_with(relative_path,$2)",
+      [storageId, "snapshot-" + id],
+    );
   });
 
   it("library.associate creates book with membership and enqueues metadata", async () => {

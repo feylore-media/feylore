@@ -148,6 +148,8 @@ Apply migration 0095 before using campaign libraries. Open the Library tab of a 
 
 An M3U playlist with an HTTPS guide URL imports uncompressed XMLTV on playlist sync. Match `tvg-id` to the programme's channel attribute. Entries need a title, start and stop. Numeric UTC offsets are supported, with UTC assumed when omitted. The guide is limited to 8 MiB and 50,000 programmes. Channel and schedule changes are committed together. A failed fetch or invalid XML leaves the previous lineup available.
 
+A refresh can preserve a station’s favorites and disabled setting when the stream URL and name stay the same, including when a provider adds a guide ID. A changed stream URL creates a new channel even if the name and guide ID match. Review the new channel before saving it again.
+
 The channel grid searches names, groups and current titles. Channel detail shows up to ten upcoming programmes in the viewer's local time. Reload the view to refresh the listings.
 
 ## Client architecture

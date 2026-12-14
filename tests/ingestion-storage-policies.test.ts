@@ -426,6 +426,8 @@ it("converts a published source without replaying its unrelated stages", async (
     ).rows[0].n,
   ).toBe(before);
 });
+// This case waits for multiple worker jobs. Allow the 50s polling window
+// and the cleanup that restores the mount for subsequent tests.
 it("preserves hash-disabled external identities, metadata and history across reassociation and missing observations", async () => {
   await test.pool.query(
     "UPDATE storage_locations SET kind='external',hash_enabled=false WHERE id=$1",
@@ -569,7 +571,7 @@ it("preserves hash-disabled external identities, metadata and history across rea
       [test.libraryId, test.libraryStorageId],
     );
   }
-});
+}, 60_000);
 it("uses the shared presets through versioned named profiles and rejects unsafe combinations", async () => {
   const prior = await test.ctx.processing.getProfiles();
   try {

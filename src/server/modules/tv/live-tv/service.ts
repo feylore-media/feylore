@@ -326,17 +326,28 @@ export class LiveTvService {
       // Publish channels and their guide together. Keep stable channel URLs
       // and user-disabled flags across refreshes of the same stream.
       await this.db.transaction(async (tx) => {
-        await tx
-          .select({ id: schema.liveTvPlaylists.id })
+        const [current] = await tx
+          .select()
           .from(schema.liveTvPlaylists)
           .where(eq(schema.liveTvPlaylists.id, playlistId))
           .for("update");
+        if (
+          !current ||
+          current.sourceKind !== playlist.sourceKind ||
+          current.sourceUrl !== playlist.sourceUrl ||
+          current.epgUrl !== playlist.epgUrl
+        )
+          throw new AppError(
+            "LIVE_TV_SOURCE_CHANGED",
+            "Playlist source changed during refresh. Retry the sync.",
+            409,
+          );
         const existing = await tx
           .select()
           .from(schema.liveTvChannels)
           .where(eq(schema.liveTvChannels.playlistId, playlistId));
         // A stream can be shared by several listings. Match exact identities
-        // first. A moved stream needs both a matching guide ID and station name.
+        // first. Never move saved links to a different stream on feed labels alone.
         type Channel = (typeof existing)[number];
         const remaining = new Set(existing);
         const matched = new Map<number, Channel>();
@@ -349,8 +360,9 @@ export class LiveTvService {
           ) => JSON.stringify([ch.streamUrl, ch.tvgId ?? null, ch.name, order]),
           (ch: { streamUrl: string; name: string; tvgId?: string | null }) =>
             JSON.stringify([ch.streamUrl, ch.tvgId ?? null, ch.name]),
-          (ch: { tvgId?: string | null; name: string }) =>
-            ch.tvgId ? JSON.stringify([ch.tvgId, ch.name]) : null,
+          // A provider may add a guide ID without changing the station.
+          (ch: { streamUrl: string; name: string }) =>
+            JSON.stringify([ch.streamUrl, ch.name]),
         ]) {
           const byKey = new Map<string, Channel | null>();
           for (const ch of remaining) {
