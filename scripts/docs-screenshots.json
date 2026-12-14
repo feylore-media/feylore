@@ -40,6 +40,22 @@
       "theme": "light",
       "viewport": { "width": 390, "height": 844 },
       "auth": true
+    },
+    {
+      "id": "books-dark-desktop",
+      "group": "library",
+      "path": "/books",
+      "theme": "dark",
+      "viewport": { "width": 1366, "height": 768 },
+      "auth": true
+    },
+    {
+      "id": "clubs-light-desktop",
+      "group": "social",
+      "path": "/clubs",
+      "theme": "light",
+      "viewport": { "width": 1366, "height": 768 },
+      "auth": true
     }
   ]
 }
