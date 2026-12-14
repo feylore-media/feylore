@@ -512,8 +512,43 @@ export async function runLibraryAssociate(
       const rows = await db
         .select({ id: schema.files.id })
         .from(schema.files)
-        .where(eq(schema.files.storageLocationId, storageLocationId));
+        .where(eq(schema.files.storageLocationId, storageLocationId))
+        .orderBy(schema.files.id);
       ids = rows.map((r) => r.id);
+    }
+
+    // Each new movie schedules metadata and media processing. Keep both
+    // processing jobs and dispatch jobs below the per-parent limit of 128.
+    // Larger inputs form a bounded tree, with stable keys for retries.
+    const batchSize = 48;
+    if (ids.length > batchSize) {
+      const width = Math.max(batchSize, Math.ceil(ids.length / 96));
+      const parent = await jobService.getJob(feyloreJobId);
+      let batches = 0;
+      for (let offset = 0; offset < ids.length; offset += width) {
+        if (jobService.isCancelled(signal)) {
+          await jobService.updateStatus(feyloreJobId, "cancelled");
+          return;
+        }
+        await jobService.enqueue(
+          JOB_TYPES.LIBRARY_ASSOCIATE,
+          {
+            fileIds: ids.slice(offset, offset + width),
+            storageLocationId,
+            userId,
+          },
+          {
+            parentRunId: feyloreJobId,
+            actorUserId: parent?.actorUserId ?? undefined,
+            operationKey: `associate:${feyloreJobId}:${offset}`,
+          },
+        );
+        batches++;
+      }
+      await jobService.updateStatus(feyloreJobId, "completed", {
+        logExcerpt: `Queued ${batches} association batches for ${ids.length} files`,
+      });
+      return;
     }
 
     const handlers = {

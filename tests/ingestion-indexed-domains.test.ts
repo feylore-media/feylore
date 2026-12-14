@@ -202,6 +202,16 @@ it("pages only eligible indexed files and treats search punctuation literally", 
     expect(
       new Set([...first.data, ...second.data].map((row) => row.id)).size,
     ).toBe(51);
+    await ctx.pool.query(
+      `INSERT INTO ingest_items(id,source_identity,source_storage_location_id,source_kind,source_path,original_filename,source_size,terminal_state)
+      SELECT gen_random_uuid(),relative_path,storage_location_id,'filesystem',relative_path,relative_path,size,'failed' FROM files WHERE id=$1`,
+      [first.data[0].id],
+    );
+    expect((await read(url)).json().next).toBeNull();
+    await ctx.pool.query("UPDATE files SET size=size+1 WHERE id=$1", [
+      first.data[0].id,
+    ]);
+    expect((await read(url)).json().next).toBeTruthy();
     expect((await read(base + randomUUID())).statusCode).toBe(404);
     await ctx.pool.query("UPDATE ingest_roots SET enabled=false WHERE id=$1", [
       ctx.ingestRootId,
@@ -274,3 +284,63 @@ it.each([
     );
   },
 );
+
+// Exercise the full fan-out with the optional real-codec matrix. The normal
+// suite independently checks that dispatching the same parent is idempotent.
+if (process.env.FEYLORE_TEST_FFMPEG === "1") {
+  it("links all 66 movies and completes both follow-up jobs per file", async () => {
+    await ctx.pool.query("UPDATE ingest_roots SET enabled=true WHERE id=$1", [
+      ctx.ingestRootId,
+    ]);
+    await ctx.pool.query(
+      "UPDATE libraries SET content_type='movies',intended_domain='movies',storage_location_id=$2 WHERE id=$1",
+      [ctx.libraryId, ctx.ingestStorageId],
+    );
+    const files: string[] = [];
+    const { bytes } = await writeMediaSample(
+      ctx.ingestRoot,
+      "Batch " + randomUUID(),
+      "movies",
+      "mp4",
+    );
+    for (let i = 0; i < 66; i++) {
+      const name = "Movie " + randomUUID() + " (2026).mp4";
+      const id = randomUUID();
+      await fs.writeFile(path.join(ctx.ingestRoot, name), bytes);
+      await ctx.pool.query(
+        "INSERT INTO files(id,storage_location_id,relative_path,size,media_type) VALUES($1,$2,$3,$4,'video/mp4')",
+        [id, ctx.ingestStorageId, name, bytes.length],
+      );
+      files.push(id);
+    }
+    const result = await ctx.app.inject({
+      method: "POST",
+      url: "/api/v1/storage/associations",
+      headers: { cookie: ctx.cookie },
+      payload: { fileIds: files },
+    });
+    expect(result.statusCode, result.body).toBe(202);
+    const { jobId } = result.json().data;
+    await vi.waitFor(
+      async () => {
+        const jobs = await ctx.pool.query(
+          `SELECT type,count(*)::int AS total FROM job_runs WHERE correlation_id=$1 AND status='completed' GROUP BY type`,
+          [jobId],
+        );
+        expect(
+          Object.fromEntries(jobs.rows.map((row) => [row.type, row.total])),
+        ).toMatchObject({
+          "library.associate": 3,
+          "media.process": 66,
+          "metadata.ingest": 66,
+        });
+      },
+      { timeout: 135000, interval: 500 },
+    );
+    const reps = await ctx.pool.query(
+      "SELECT count(DISTINCT file_id)::int AS total FROM representation_files WHERE file_id=ANY($1::uuid[])",
+      [files],
+    );
+    expect(reps.rows[0].total).toBe(66);
+  }, 150000);
+}

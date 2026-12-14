@@ -1,6 +1,6 @@
 import { configureIndexedImport } from "./helpers/indexed-import.js";
 import { testDatabaseUrl } from "./helpers/test-database.js";
-import { describe, it, expect, beforeAll, afterAll } from "vitest";
+import { describe, it, expect, beforeAll, afterAll, vi } from "vitest";
 import { hash } from "@node-rs/argon2";
 import { eq } from "drizzle-orm";
 import fs from "node:fs/promises";
@@ -187,6 +187,86 @@ describe("Books import", () => {
       payload: { fileIds: tooMany },
     });
     expect(res.statusCode).toBe(400);
+  });
+
+  it("rolls back a movie link when the second follow-up job fails", async () => {
+    const fileId = generateId();
+    await createDb(pool).insert(schema.files).values({
+      id: fileId,
+      storageLocationId: storageId,
+      relativePath: "Interrupted.mp4",
+      mediaType: "video/mp4",
+    });
+    const original = ctx.jobs.enqueue.bind(ctx.jobs);
+    const enqueue = vi
+      .spyOn(ctx.jobs, "enqueue")
+      .mockImplementation((type, ...args) => {
+        if (type === "media.process") throw new Error("interrupted");
+        return original(type, ...args);
+      });
+    try {
+      await expect(ctx.movies.associateFile(fileId, userId)).rejects.toThrow(
+        "interrupted",
+      );
+    } finally {
+      enqueue.mockRestore();
+    }
+    expect(await ctx.representations.findByFileId(fileId)).toHaveLength(0);
+    const followups = async () =>
+      (
+        await pool.query(
+          "SELECT type FROM job_runs WHERE payload->>'fileId'=$1 ORDER BY type",
+          [fileId],
+        )
+      ).rows;
+    expect(await followups()).toEqual([]);
+    expect((await ctx.movies.associateFile(fileId, userId)).skipped).toBe(
+      false,
+    );
+    expect((await ctx.movies.associateFile(fileId, userId)).skipped).toBe(true);
+    expect(await followups()).toEqual([
+      { type: "media.process" },
+      { type: "metadata.ingest" },
+    ]);
+  });
+
+  it("partitions 66 movie files into retry-safe jobs before association", async () => {
+    const db = createDb(pool);
+    const fileIds = Array.from({ length: 66 }, () => generateId());
+    const id = generateId();
+    await db.insert(schema.jobRuns).values({
+      id,
+      type: "library.associate",
+      taskKey: id,
+      status: "queued",
+      payload: { fileIds, userId },
+    });
+    for (let attempt = 0; attempt < 2; attempt++) {
+      await runLibraryAssociate(
+        ctx.jobs,
+        ctx.books,
+        ctx.audiobooks,
+        ctx.movies,
+        ctx.music,
+        db,
+        { fileIds, userId, feyloreJobId: id },
+      );
+      expect((await ctx.jobs.getJob(id))?.status).toBe("completed");
+      const jobs = await db
+        .select()
+        .from(schema.jobRuns)
+        .where(eq(schema.jobRuns.parentRunId, id));
+      expect(jobs).toHaveLength(2);
+      const batches = jobs.map(
+        (j) => j.payload as { fileIds: string[]; userId: string },
+      );
+      expect(
+        batches.every((b) => b.fileIds.length <= 64 && b.userId === userId),
+      ).toBe(true);
+      expect(batches.flatMap((b) => b.fileIds).sort()).toEqual(
+        [...fileIds].sort(),
+      );
+    }
   });
 
   it("library.associate creates book with membership and enqueues metadata", async () => {

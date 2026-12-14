@@ -1,4 +1,5 @@
-import { parseBuffer } from "music-metadata";
+import { addAbortSignal } from "node:stream";
+import { parseStream } from "music-metadata";
 import type {
   MediaDomainProcessor,
   MediaProcessContext,
@@ -7,18 +8,6 @@ import type {
 import * as schema from "../../../db/schema.js";
 import { eq } from "drizzle-orm";
 import type { FileService } from "../../files/service.js";
-
-async function readFileBuffer(
-  files: FileService,
-  fileId: string,
-): Promise<Buffer> {
-  const { stream } = await files.getStream(fileId);
-  const chunks: Buffer[] = [];
-  for await (const chunk of stream) {
-    chunks.push(Buffer.from(chunk));
-  }
-  return Buffer.concat(chunks);
-}
 
 export class MoviesMediaProcessor implements MediaDomainProcessor {
   readonly domain = "movie";
@@ -30,8 +19,7 @@ export class MoviesMediaProcessor implements MediaDomainProcessor {
     representationDomainModule?: string;
   }): boolean {
     return (
-      input.domain === "movie" ||
-      input.representationDomainModule === "movies"
+      input.domain === "movie" || input.representationDomainModule === "movies"
     );
   }
 
@@ -40,11 +28,17 @@ export class MoviesMediaProcessor implements MediaDomainProcessor {
       return { logExcerpt: "No file for movie media process" };
     }
 
-    const file = await this.files.getFile(ctx.fileId);
-    const buffer = await readFileBuffer(this.files, ctx.fileId);
-    const metadata = await parseBuffer(buffer, {
-      mimeType: file.mediaType ?? undefined,
-    });
+    const { file, stream } = await this.files.getStream(ctx.fileId);
+    let metadata;
+    try {
+      metadata = await parseStream(
+        addAbortSignal(ctx.signal, stream),
+        { mimeType: file.mediaType ?? undefined, size: file.size },
+        { skipCovers: true },
+      );
+    } finally {
+      stream.destroy();
+    }
 
     const durationSeconds =
       metadata.format.duration && metadata.format.duration > 0

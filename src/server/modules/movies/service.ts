@@ -1058,6 +1058,14 @@ export class MoviesService {
   }
 
   async associateFile(fileId: string, userId?: string) {
+    // The file link and both follow-up jobs must commit together. Otherwise a
+    // retry sees the link and skips a movie whose processing was interrupted.
+    return this.metadata.withSubjectWrite("movie-file", fileId, () =>
+      this.associateMovieFile(fileId, userId),
+    );
+  }
+
+  private async associateMovieFile(fileId: string, userId?: string) {
     const file = await this.files.getFile(fileId);
     const format = videoRepresentationFormat(file.relativePath, "movies");
 
