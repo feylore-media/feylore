@@ -499,6 +499,14 @@ Security is a release concern throughout development, not a final cosmetic pass.
 - Do not silently change V1 scope or assign future release dates.
 - Preserve the historical tracker separately; it is not active implementation authority.
 
+## 8. Public documentation coverage
+
+- [ ] Migrate verified V1 workflows into the public Starlight documentation repository, covering media modules, ingestion, metadata, shelves, Universes, Orders, physical ownership, reading history, journals, playback, Clubs, goals, administration, deployment, and user preferences.
+- [ ] Replace feature-page placeholders only after checking the owning routes, services, tests, and acceptance evidence; mark experimental, in-development, and planned behavior explicitly.
+- [ ] Capture non-sensitive desktop and mobile screenshots for Home, library browsing, reader, playback, administration, and interaction states from isolated fixtures.
+- [ ] Reconcile public documentation pages when implementation or V1 scope changes; keep the public coverage report current.
+- [ ] Complete application-side OpenAPI route-contract migration as a separate V1 workstream before publishing generated endpoint reference pages. Do not hand-author or infer endpoint schemas in the docs repository.
+
 
 ## Consolidated remaining-work handoff — 2026-12-09
 
