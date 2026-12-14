@@ -203,12 +203,17 @@ it("pages only eligible indexed files and treats search punctuation literally", 
       new Set([...first.data, ...second.data].map((row) => row.id)).size,
     ).toBe(51);
     await ctx.pool.query(
-      `INSERT INTO ingest_items(id,source_identity,source_storage_location_id,source_kind,source_path,original_filename,source_size,terminal_state)
-      SELECT gen_random_uuid(),relative_path,storage_location_id,'filesystem',relative_path,relative_path,size,'failed' FROM files WHERE id=$1`,
+      `INSERT INTO ingest_items(id,source_identity,source_storage_location_id,source_kind,source_path,original_filename,source_size,source_checksum,terminal_state)
+      SELECT gen_random_uuid(),relative_path,storage_location_id,'filesystem',relative_path,relative_path,size,'original','failed' FROM files WHERE id=$1`,
       [first.data[0].id],
     );
+    // An unverified replacement with the same size and mtime remains eligible.
+    expect((await read(url)).json().next).toBeTruthy();
+    await ctx.pool.query("UPDATE files SET checksum='original' WHERE id=$1", [
+      first.data[0].id,
+    ]);
     expect((await read(url)).json().next).toBeNull();
-    await ctx.pool.query("UPDATE files SET size=size+1 WHERE id=$1", [
+    await ctx.pool.query("UPDATE files SET checksum='repaired' WHERE id=$1", [
       first.data[0].id,
     ]);
     expect((await read(url)).json().next).toBeTruthy();

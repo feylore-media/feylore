@@ -81,8 +81,9 @@ export function registerIndexedImport(app: FastifyInstance, ctx: AppContext) {
  AND ($5 OR strpos(f.relative_path,'/')=0)
  AND NOT EXISTS (SELECT FROM ingest_items i WHERE i.source_storage_location_id=f.storage_location_id
  AND i.source_path=f.relative_path AND i.terminal_state IN ('failed','needs_attention','unsupported')
- AND CASE WHEN i.source_checksum IS NOT NULL AND f.checksum IS NOT NULL THEN i.source_checksum=f.checksum
- ELSE i.source_size=f.size AND i.source_mtime IS NOT DISTINCT FROM f.mtime END)
+ -- Inventory scans do not retain inode and ctime. Size and mtime alone
+ -- cannot prove this is the file that failed. Leave unverified files selectable.
+ AND i.source_checksum=f.checksum AND i.source_size=f.size)
  AND NOT EXISTS (SELECT FROM representation_files rf WHERE rf.file_id=f.id)
  AND NOT EXISTS (SELECT FROM ingestion_transfer_intents t LEFT JOIN ingestion_publication_intents p ON p.item_id=t.item_id
  WHERE t.destination_storage_id=f.storage_location_id AND t.destination_path=f.relative_path AND p.state IS DISTINCT FROM 'indexed')

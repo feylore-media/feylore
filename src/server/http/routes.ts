@@ -185,7 +185,7 @@ import { registerIngestRoutes } from "./ingest-routes.js";
 import { registerProcessingRoutes } from "./processing-routes.js";
 import { registerGoodreadsImportRoutes } from "./goodreads-import-routes.js";
 import { registerTaskPlatformRoutes } from "./task-platform-routes.js";
-import { safeReason } from "../modules/jobs/operations.js";
+import { safeReason, TaskOperations } from "../modules/jobs/operations.js";
 import { registerFormattingRoutes } from "./formatting-routes.js";
 import { registerTvRoutes } from "./tv-routes.js";
 import { registerClubsRoutes } from "./clubs-routes.js";
@@ -3291,6 +3291,32 @@ export async function registerRoutes(app: FastifyInstance, ctx: AppContext) {
     };
   }
 
+  // A completed dispatcher may still have queued or running association batches.
+  // Report those separately from the recorded execution outcome.
+  async function jobStates(jobs: Parameters<typeof toJobState>[0][]) {
+    const ids = jobs
+      .filter(
+        (j) =>
+          j.type === JOB_TYPES.LIBRARY_ASSOCIATE && j.status === "completed",
+      )
+      .map((j) => j.id);
+    if (!ids.length) return jobs.map(toJobState);
+    const { rows } = await ctx.db.$client.query<{ root: string }>(
+      `WITH RECURSIVE batches AS (
+       SELECT parent_run_id AS root,id,status FROM job_runs
+       WHERE parent_run_id=ANY($1::uuid[]) AND type=$2
+       UNION ALL SELECT b.root,c.id,c.status FROM batches b
+       JOIN job_runs c ON c.parent_run_id=b.id WHERE c.type=$2
+      ) SELECT DISTINCT root FROM batches WHERE status IN ('queued','running')`,
+      [ids, JOB_TYPES.LIBRARY_ASSOCIATE],
+    );
+    const active = new Set(rows.map((r) => r.root));
+    return jobs.map((j) => ({
+      ...toJobState(j),
+      ...(active.has(j.id) ? { batchesPending: true } : {}),
+    }));
+  }
+
   app.get("/api/v1/jobs", async (request) => {
     const user = requireAuth(request);
     ctx.authz.require(user, PERMISSIONS.JOBS_READ);
@@ -3308,7 +3334,7 @@ export async function registerRoutes(app: FastifyInstance, ctx: AppContext) {
     }
     const result = await ctx.jobs.list(query);
     return {
-      data: result.data.map(toJobState),
+      data: await jobStates(result.data),
       page: { nextCursor: result.nextCursor },
     };
   });
@@ -3371,7 +3397,7 @@ export async function registerRoutes(app: FastifyInstance, ctx: AppContext) {
       throw new ForbiddenError();
     }
 
-    return { data: toJobState(job) };
+    return { data: (await jobStates([job]))[0] };
   });
 
   app.get("/api/v1/jobs/:id/attempts", async (request) => {
@@ -3385,9 +3411,15 @@ export async function registerRoutes(app: FastifyInstance, ctx: AppContext) {
     const user = requireAuth(request);
     ctx.authz.require(user, PERMISSIONS.JOBS_CANCEL);
     const { id } = request.params as { id: string };
-    const cancelled = await ctx.jobs.cancel(id);
-    const run = await ctx.jobs.getJob(id),
-      definition = run ? ctx.jobs.execution.registry.find(run.type) : undefined;
+    const run = await ctx.jobs.getJob(id);
+    const cancelled =
+      run?.type === JOB_TYPES.LIBRARY_ASSOCIATE
+        ? (await new TaskOperations(ctx.db, ctx.jobs).control(id, "cancel"))
+            .accepted
+        : await ctx.jobs.cancel(id);
+    const definition = run
+      ? ctx.jobs.execution.registry.find(run.type)
+      : undefined;
     return {
       data: {
         cancelled,

@@ -267,6 +267,24 @@ describe("Books import", () => {
         [...fileIds].sort(),
       );
     }
+    const url = "/api/v1/jobs/" + id;
+    const headers = { cookie, origin: "http://localhost:5173" };
+    const read = async () =>
+      (await app.inject({ method: "GET", url, headers })).json().data;
+    expect((await read()).batchesPending).toBe(true);
+    const cancel = await app.inject({
+      method: "POST",
+      url: url + "/cancel",
+      headers,
+    });
+    expect(cancel.json().data.cancelled).toBe(true);
+    expect((await read()).batchesPending).toBeUndefined();
+    const children = await db
+      .select()
+      .from(schema.jobRuns)
+      .where(eq(schema.jobRuns.parentRunId, id));
+    expect(children.map((c) => c.status)).toEqual(["cancelled", "cancelled"]);
+    expect((await ctx.jobs.getJob(id))?.controlState).toBe("stopped");
   });
 
   it("library.associate creates book with membership and enqueues metadata", async () => {

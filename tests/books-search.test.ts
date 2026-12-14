@@ -484,5 +484,23 @@ describe("Books search", () => {
       { id: bookAlphaId },
     ]);
     expect(await search(cookieA, "#print")).toEqual([]);
+    const { tagQuery, tagLabels } = await import("../src/shared/tag-query.js");
+    const literal = ["Mystery, Crime", "#literal", "path\\,comma"];
+    expect(tagLabels(tagQuery(literal))).toEqual(literal);
+    await pool.query(
+      "INSERT INTO book_tags(id,book_id,name) VALUES ($1,$2,$3),($4,$5,'Mystery'),($6,$5,'Crime')",
+      [
+        generateId(),
+        bookAlphaId,
+        literal[0],
+        generateId(),
+        bookBetaId,
+        generateId(),
+      ],
+    );
+    expect(await search(cookieA, tagQuery(["Mystery, Crime"]))).toMatchObject([
+      { id: bookAlphaId },
+    ]);
+    expect(await search(cookieA, "#Mystery, #Crime")).toHaveLength(2);
   });
 });
