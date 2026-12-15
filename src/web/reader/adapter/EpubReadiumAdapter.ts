@@ -1,7 +1,4 @@
-import {
-  EpubNavigator,
-  EpubPreferences,
-} from "@readium/navigator";
+import { EpubNavigator, EpubPreferences } from "@readium/navigator";
 import {
   HttpFetcher,
   Manifest,
@@ -11,7 +8,10 @@ import {
   LocatorText,
   Link,
 } from "@readium/shared";
-import type { ReadingLocator, LocatorText as FeyLocatorText } from "@shared/books";
+import type {
+  ReadingLocator,
+  LocatorText as FeyLocatorText,
+} from "@shared/books";
 import type {
   ReaderAdapter,
   TypographyPreferences,
@@ -96,7 +96,10 @@ function linksHasRel(links: Link[] | undefined, rel: string): boolean {
 }
 
 function deriveCapabilities(publication: Publication): PublicationCapabilities {
-  const meta = publication.metadata as { layout?: string; mediaOverlay?: unknown };
+  const meta = publication.metadata as {
+    layout?: string;
+    mediaOverlay?: unknown;
+  };
   const hasToc = (publication.toc?.items.length ?? 0) > 0;
   const isReflowable = meta.layout !== "fixed";
   const hasMediaOverlays =
@@ -154,8 +157,7 @@ export class EpubReadiumAdapter implements ReaderAdapter {
     if (!manifest) throw new Error("Invalid publication manifest");
 
     const fetcher = new HttpFetcher(
-      (input, init) =>
-        cachedFetch(input, { ...init, credentials: "include" }),
+      (input, init) => cachedFetch(input, { ...init, credentials: "include" }),
       window.location.origin,
     );
     this.publication = new Publication({ manifest, fetcher });
@@ -168,7 +170,22 @@ export class EpubReadiumAdapter implements ReaderAdapter {
       this.overlayResourceBase = `/api/v1/representations/${match[1]}/publication/resource`;
     }
 
-    const positions: Locator[] = [];
+    // Feylore's publication endpoint does not supply a Readium position list.
+    // The navigator requires at least a start locator for each spine resource.
+    const positions = this.publication.readingOrder.items.map(
+      (link, index) =>
+        new Locator({
+          href: link.href,
+          type: link.type ?? "application/xhtml+xml",
+          title: link.title,
+          locations: new LocatorLocations({
+            progression: 0,
+            position: index + 1,
+            totalProgression:
+              index / this.publication!.readingOrder.items.length,
+          }),
+        }),
+    );
     const initial = initialLocator
       ? locatorToReadium(initialLocator)
       : undefined;
@@ -259,7 +276,11 @@ export class EpubReadiumAdapter implements ReaderAdapter {
     if (!this.navigator) return;
 
     // Ensure registry faces are available to same-origin iframes via parent FontFace API.
-    if (prefs.fontMode === "family" && prefs.resolvedCssFamily && prefs.faces?.length) {
+    if (
+      prefs.fontMode === "family" &&
+      prefs.resolvedCssFamily &&
+      prefs.faces?.length
+    ) {
       void import("../../fonts/loadFontFamily.js").then(({ loadFontFamily }) =>
         loadFontFamily(prefs.resolvedCssFamily!, prefs.faces!, {
           credentials: true,
@@ -312,7 +333,9 @@ export class EpubReadiumAdapter implements ReaderAdapter {
     const bareHref = this.currentLocator.href.split("#")[0]!;
     const link = this.publication.readingOrder.items.find((item) => {
       const path = stripResourceQuery(item.href);
-      return path === bareHref || item.href.includes(encodeURIComponent(bareHref));
+      return (
+        path === bareHref || item.href.includes(encodeURIComponent(bareHref))
+      );
     });
     const alt = link?.alternates?.items.find((a) =>
       linkHasRel(a, "media-overlay"),

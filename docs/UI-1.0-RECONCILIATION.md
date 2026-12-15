@@ -16,6 +16,8 @@ The baseline reviewed for this closeout was clean branch `feat/ui_wave` at `9217
 
 ## Current capabilities and adoption guidance
 
+Books/Audiobooks visual review (2026-12-15) explicitly withholds functional and visual acceptance. Authenticated production diagnosis confirmed missing navigator positions and a presence-driven reader remount loop; these are corrected, with three successful publication requests observed. Production CSP still blocks Readium blob frames, so readable content remains unverified. Recovery controls now surface that failure. A security-preserving reader isolation/injection policy is the next owning Reader task; do not relax production CSP to obtain screenshots. The distinct ordinary library, audiobook functional completion and targeted browse/detail/player refinements remain pending. See the reviewed findings in `UI-1.0-ACCEPTANCE.md`.
+
 Use these implemented foundations when migrating application interfaces. Do not reopen or rebuild the numbered foundation waves as part of a domain pass.
 
 | Capability | Current implementation evidence | Adoption disposition |

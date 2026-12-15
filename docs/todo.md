@@ -750,6 +750,8 @@ CI partition and workflow work continues in [todo_ci.md](todo_ci.md).
 
 - [ ] Inspect READER.md and existing code; identify reusable infrastructure, then implement actual EPUB reading rather than treating reader as verification-only.
 
+- [ ] Reader production isolation/CSP blocker (authenticated Edge, 2026-12-15): default Helmet CSP rejects Readium blob frames, producing browser error documents and cross-origin frame access errors. Missing spine-start locators and an unstable presence callback/remount loop are corrected; manifest and both chapter requests return 200 in a bounded three-request open. Review publication isolation and trusted Readium script/style injection policies without allowing arbitrary publication scripts or weakening production CSP. Recovery UI now reports the failure and offers retry/return. Readable content, navigator, progress/resume and bookmarks/annotations are still unaccepted. Keep this prerequisite ahead of further Books/Audiobooks visual work; expand the ordinary review library to distinct Works separately from repeated threshold fixtures.
+
 - [ ] Implement authorized file opening, reader navigation/TOC, pagination or scrolling, responsive controls and independent typography/preferences.
 
 - [ ] Implement representation-independent locators, Readium locator integration and EPUB CFI preservation where available; persist, restore and recover positions.

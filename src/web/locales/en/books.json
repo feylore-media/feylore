@@ -197,6 +197,8 @@
   "readerUnavailable": "This book is not available to read.",
   "readerUnsupportedFormat": "In-app reading is not available for this format yet.",
   "readerMalformedEpub": "This EPUB could not be opened.",
+  "readerRetry": "Try again",
+  "readerRecoveryHint": "Return to the book to check its available editions, or retry opening it. Technical failure details are available in the browser console.",
   "readerResourceFailure": "Part of this book failed to load.",
   "readerPreferencesFailure": "Reader settings could not be loaded.",
   "readerBookmarksFailure": "Bookmarks could not be loaded.",

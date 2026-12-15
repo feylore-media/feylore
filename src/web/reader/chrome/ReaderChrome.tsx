@@ -475,6 +475,10 @@ export function ReaderErrorState({
   return (
     <div className={styles.readerError}>
       <p role="alert">{message ?? labels[code] ?? t("readerUnavailable")}</p>
+      <p>{t("readerRecoveryHint")}</p>
+      <Button type="button" onClick={() => window.location.reload()}>
+        {t("readerRetry")}
+      </Button>
       <Button type="button" onClick={onBack}>
         {t("cancel")}
       </Button>

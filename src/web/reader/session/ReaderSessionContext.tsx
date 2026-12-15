@@ -108,15 +108,20 @@ export function ReaderSessionProvider({
     ),
   );
 
-  const representationId =
-    state.representationId ?? initialRepresentationId;
+  const representationId = state.representationId ?? initialRepresentationId;
 
   const presenceProgressPercent = (() => {
-    const loc = state.currentLocator as unknown as
-      | { totalProgression?: unknown; progression?: unknown }
-      | null;
+    const loc = state.currentLocator as unknown as {
+      totalProgression?: unknown;
+      progression?: unknown;
+    } | null;
     const raw = loc?.totalProgression ?? loc?.progression;
-    if (typeof raw !== "number" || !Number.isFinite(raw) || raw < 0 || raw > 1) {
+    if (
+      typeof raw !== "number" ||
+      !Number.isFinite(raw) ||
+      raw < 0 ||
+      raw > 1
+    ) {
       return null;
     }
     return Math.round(raw * 100);
@@ -133,7 +138,9 @@ export function ReaderSessionProvider({
     if (initialRepresentationId) return initialRepresentationId;
     if (book?.userState.progressRepresentationId) {
       const saved = book.userState.progressRepresentationId;
-      if (book.representations.some((r) => r.id === saved && r.format === "epub")) {
+      if (
+        book.representations.some((r) => r.id === saved && r.format === "epub")
+      ) {
         return saved;
       }
     }
@@ -152,7 +159,10 @@ export function ReaderSessionProvider({
   useEffect(() => {
     void api<{ data: ReaderSettings }>("/settings/reader")
       .then((r) =>
-        dispatch({ type: "SET_PROGRESS_SYNC", enabled: r.data.progressSyncEnabled }),
+        dispatch({
+          type: "SET_PROGRESS_SYNC",
+          enabled: r.data.progressSyncEnabled,
+        }),
       )
       .catch(() =>
         dispatch({ type: "SET_ERROR", error: "preferences_failure" }),
@@ -161,7 +171,9 @@ export function ReaderSessionProvider({
 
   const refreshBookmarks = useCallback(async () => {
     try {
-      const r = await api<{ data: BookmarkItem[] }>(`/books/${bookSlug}/bookmarks`);
+      const r = await api<{ data: BookmarkItem[] }>(
+        `/books/${bookSlug}/bookmarks`,
+      );
       dispatch({ type: "SET_BOOKMARKS", bookmarks: r.data });
     } catch {
       dispatch({ type: "SET_ERROR", error: "bookmarks_failure" });
@@ -188,7 +200,8 @@ export function ReaderSessionProvider({
   const saveProgress = useCallback(
     (locator: ReadingLocator) => {
       if (relayoutActiveRef.current) return;
-      const raw = (locator as unknown as Record<string, unknown>).totalProgression ??
+      const raw =
+        (locator as unknown as Record<string, unknown>).totalProgression ??
         (locator as unknown as Record<string, unknown>).progression;
       const progressPercent =
         typeof raw === "number" && Number.isFinite(raw) && raw >= 0 && raw <= 1
@@ -298,10 +311,7 @@ export function ReaderSessionProvider({
         const generation = relayoutGenerationRef.current;
         const target = relayoutLocatorRef.current;
         dispatch({ type: "SET_LOCATOR", locator: loc });
-        if (
-          target &&
-          relayoutRestoredGenerationRef.current !== generation
-        ) {
+        if (target && relayoutRestoredGenerationRef.current !== generation) {
           const targetProg =
             typeof (target as { progression?: number }).progression === "number"
               ? (target as { progression?: number }).progression!
@@ -346,6 +356,21 @@ export function ReaderSessionProvider({
     });
 
     const manifestUrl = `/api/v1/representations/${representationId}/publication/manifest`;
+    const onPolicyViolation = (event: SecurityPolicyViolationEvent) => {
+      if (
+        event.blockedURI.startsWith("blob") &&
+        ["frame-src", "child-src"].includes(event.effectiveDirective)
+      ) {
+        console.error(
+          "[reader] Publication frame blocked by Content Security Policy",
+          {
+            directive: event.effectiveDirective,
+          },
+        );
+        dispatch({ type: "SET_ERROR", error: "resource_failure" });
+      }
+    };
+    document.addEventListener("securitypolicyviolation", onPolicyViolation);
     const initial =
       book.userState.progressRepresentationId === representationId
         ? (book.userState.progress ?? undefined)
@@ -369,6 +394,7 @@ export function ReaderSessionProvider({
           toc: adapter.getToc(),
         });
       } catch (err) {
+        console.error("[reader] Publication initialization failed", err);
         if (err instanceof OfflineUnavailableError) {
           dispatch({ type: "SET_ERROR", error: "offline_unavailable" });
         } else {
@@ -396,6 +422,10 @@ export function ReaderSessionProvider({
     window.addEventListener("pagehide", onPageHide);
 
     return () => {
+      document.removeEventListener(
+        "securitypolicyviolation",
+        onPolicyViolation,
+      );
       const locator = adapter.getLocator() ?? null;
       flushActivity(locator, true);
       if (activityTimer.current) clearInterval(activityTimer.current);
@@ -405,13 +435,23 @@ export function ReaderSessionProvider({
       adapterRef.current = null;
       openedRepRef.current = null;
     };
-  }, [representationId, book, bookSlug, containerRef, saveProgress, flushActivity]);
+  }, [
+    representationId,
+    book,
+    bookSlug,
+    containerRef,
+    saveProgress,
+    flushActivity,
+  ]);
 
-  const goTo = useCallback(async (locator: ReadingLocator) => {
-    adapterRef.current?.stopOverlay();
-    await adapterRef.current?.goTo(locator);
-    void touchPresence();
-  }, [touchPresence]);
+  const goTo = useCallback(
+    async (locator: ReadingLocator) => {
+      adapterRef.current?.stopOverlay();
+      await adapterRef.current?.goTo(locator);
+      void touchPresence();
+    },
+    [touchPresence],
+  );
 
   const goNext = useCallback(async () => {
     adapterRef.current?.stopOverlay();
@@ -483,7 +523,11 @@ export function ReaderSessionProvider({
   );
 
   const createAnnotation = useCallback(
-    async (input: { note?: string; color?: string; highlightOnly?: boolean }) => {
+    async (input: {
+      note?: string;
+      color?: string;
+      highlightOnly?: boolean;
+    }) => {
       const sel = state.selection;
       if (!sel || !representationId) return;
       await api(`/books/${bookSlug}/annotations`, {
@@ -500,7 +544,13 @@ export function ReaderSessionProvider({
       void touchPresence();
       await refreshAnnotations();
     },
-    [bookSlug, representationId, state.selection, refreshAnnotations, touchPresence],
+    [
+      bookSlug,
+      representationId,
+      state.selection,
+      refreshAnnotations,
+      touchPresence,
+    ],
   );
 
   const deleteAnnotation = useCallback(
