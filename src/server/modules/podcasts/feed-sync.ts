@@ -28,12 +28,17 @@ export async function runPodcastFeedSync(
   });
   if (!feed) throw new Error("Feed not found");
 
-  if (feed.syncInProgress) return;
-
-  await db
+  const [claimed] = await db
     .update(schema.podcastFeeds)
     .set({ syncInProgress: true, updatedAt: new Date() })
-    .where(eq(schema.podcastFeeds.id, feedId));
+    .where(
+      and(
+        eq(schema.podcastFeeds.id, feedId),
+        eq(schema.podcastFeeds.syncInProgress, false),
+      ),
+    )
+    .returning({ id: schema.podcastFeeds.id });
+  if (!claimed) return;
 
   try {
     const headers: Record<string, string> = {};

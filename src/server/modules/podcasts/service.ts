@@ -219,9 +219,7 @@ export class PodcastsService {
         userId,
       });
       const searched = new Set(searchResults.results.map((r) => r.id));
-      if (searched.size > 0) {
-        showIds = showIds.filter((id) => searched.has(id));
-      }
+      showIds = showIds.filter((id) => searched.has(id));
     }
 
     const shows = await this.db

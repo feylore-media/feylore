@@ -261,7 +261,7 @@ try {
     pauseAt = 0,
     pausedPublished = 0,
     interactive: string | undefined,
-    interactiveMs: number | undefined;
+    interactiveObservedMs: number | undefined;
   let maxQueue = 0,
     maxPhysicalQueue = 0,
     maxTemporaryFiles = 0,
@@ -349,10 +349,10 @@ try {
         }
       }
     }
-    if (interactive && !interactiveMs) {
+    if (interactive && interactiveObservedMs === undefined) {
       const job = await ctx.jobs.getJob(interactive);
       if (job?.status === "completed")
-        interactiveMs = Date.now() - new Date(job.createdAt).getTime();
+        interactiveObservedMs = Date.now() - new Date(job.createdAt).getTime();
     }
     if (
       values.terminate &&
@@ -500,6 +500,22 @@ try {
     await pool.query(`SELECT stage,count(*)::int attempts,round(avg(extract(epoch FROM finished_at-started_at)*1000)::numeric,2) mean_ms,
  round(percentile_cont(0.95) WITHIN GROUP(ORDER BY extract(epoch FROM finished_at-started_at)*1000)::numeric,2) p95_ms FROM ingestion_stage_attempts WHERE finished_at IS NOT NULL GROUP BY stage`)
   ).rows;
+  // The observer can be busy restarting a worker. Measure persisted timestamps
+  // separately so startup time isn't mistaken for queue or indexing time.
+  const timing = interactive
+    ? (
+        await pool.query(
+          `SELECT round(extract(epoch FROM (j.completed_at-j.created_at))*1000)::int total,
+      round(extract(epoch FROM (min(a.started_at)-j.created_at))*1000)::int waiting,
+      round(extract(epoch FROM (j.completed_at-min(a.started_at)))*1000)::int execution
+    FROM job_runs j LEFT JOIN job_execution_attempts a ON a.run_id=j.id
+    WHERE j.id=$1 AND j.status='completed' GROUP BY j.id`,
+          [interactive],
+        )
+      ).rows[0]
+    : undefined;
+  if (interactive && timing?.total == null)
+    throw Error("Interactive indexing did not complete");
   const elapsed = Date.now() - started;
   const report = {
     version: 1,
@@ -552,7 +568,10 @@ try {
     verified,
     paused,
     resumed,
-    interactiveMs,
+    interactiveMs: timing?.total,
+    interactiveWaitMs: timing?.waiting,
+    interactiveExecutionMs: timing?.execution,
+    interactiveObservedMs,
     terminationRequested: !!values.terminate,
     workerKilled: killed,
     recoveryMs: killAt && recoveredAt ? recoveredAt - killAt : null,

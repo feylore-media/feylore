@@ -93,5 +93,7 @@
   "noSeries": "No series in your library yet.",
   "showMore": "Show more",
   "showLess": "Show less",
-  "playError": "Could not start playback. Please try again."
+  "playError": "Could not start playback. Please try again.",
+  "playbackHistory": "Playback history",
+  "podcastHistory": "Podcast history"
 }

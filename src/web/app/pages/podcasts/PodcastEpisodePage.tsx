@@ -1,7 +1,11 @@
+import { ItemTags } from "../ItemTags";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { Link, useParams } from "react-router";
 import { useTranslation } from "react-i18next";
-import type { PodcastEpisodeDetail, PodcastPrepareResult } from "@shared/podcasts";
+import type {
+  PodcastEpisodeDetail,
+  PodcastPrepareResult,
+} from "@shared/podcasts";
 import type { PlaybackManifest } from "@shared/playback";
 import { api } from "../../api";
 import { Button } from "../../../components/primitives";
@@ -38,17 +42,20 @@ export function PodcastEpisodePage() {
   const { playManifest, state: playbackState, pause, resume } = usePlayback();
   const { startDownload } = useDownloads();
 
-  const load = useCallback((options?: { silent?: boolean }) => {
-    if (!showSlug || !episodeSlug) return;
-    if (!options?.silent) setLoading(true);
-    void api<{ data: PodcastEpisodeDetail }>(
-      `/podcasts/${showSlug}/episodes/${episodeSlug}`,
-    )
-      .then((r) => setEpisode(r.data))
-      .finally(() => {
-        if (!options?.silent) setLoading(false);
-      });
-  }, [showSlug, episodeSlug]);
+  const load = useCallback(
+    (options?: { silent?: boolean }) => {
+      if (!showSlug || !episodeSlug) return;
+      if (!options?.silent) setLoading(true);
+      void api<{ data: PodcastEpisodeDetail }>(
+        `/podcasts/${showSlug}/episodes/${episodeSlug}`,
+      )
+        .then((r) => setEpisode(r.data))
+        .finally(() => {
+          if (!options?.silent) setLoading(false);
+        });
+    },
+    [showSlug, episodeSlug],
+  );
 
   useEffect(() => {
     load();
@@ -57,11 +64,7 @@ export function PodcastEpisodePage() {
   const isThisEpisodeActive = useMemo(
     () =>
       episode
-        ? isActivePlaybackSubject(
-            playbackState,
-            "podcast_episode",
-            episode.id,
-          )
+        ? isActivePlaybackSubject(playbackState, "podcast_episode", episode.id)
         : false,
     [episode, playbackState],
   );
@@ -153,6 +156,12 @@ export function PodcastEpisodePage() {
       </nav>
       <header className={styles.detailHero}>
         <h1>{episode.title}</h1>
+        <ItemTags
+          type="podcast_episode"
+          id={episode.id}
+          title={episode.title}
+        />
+
         {episode.description ? (
           <PodcastDescription text={episode.description} />
         ) : null}
@@ -188,7 +197,9 @@ export function PodcastEpisodePage() {
       </div>
 
       {playError ? <p className={styles.errorText}>{playError}</p> : null}
-      {!playError && episode.prepareError && episode.prepareStatus === "failed" ? (
+      {!playError &&
+      episode.prepareError &&
+      episode.prepareStatus === "failed" ? (
         <p className={styles.errorText}>{episode.prepareError}</p>
       ) : null}
       {preparing ? <p>{t("preparing")}</p> : null}

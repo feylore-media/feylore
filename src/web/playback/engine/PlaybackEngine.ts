@@ -1,27 +1,34 @@
 import type { PlaybackSource } from "@shared/playback";
 
 export type EngineStatus =
-  | "idle"
-  | "loading"
-  | "playing"
-  | "paused"
-  | "ended"
-  | "error";
+  "idle" | "loading" | "playing" | "paused" | "ended" | "error";
 
 export interface EngineState {
+  trackIndex: number;
   status: EngineStatus;
   positionSeconds: number;
   durationSeconds: number | null;
   error: string | null;
 }
 
+export type SourceResolver = (source: PlaybackSource) => Promise<string>;
+
 export interface PlaybackEngine {
-  load(sources: PlaybackSource[]): Promise<void>;
+  load(
+    sources: PlaybackSource[],
+    trackIndex?: number,
+    resolve?: SourceResolver,
+  ): Promise<void>;
   play(): Promise<void>;
   pause(): void;
-  seek(positionSeconds: number): void;
+  seek(positionSeconds: number, trackIndex?: number): void;
   getPosition(): number;
   getDuration(): number;
+  setChapterStop?(
+    done: ((final: boolean) => void) | null,
+    chapters?: PlaybackSource["chapters"],
+  ): void;
+  setPlaybackRate?(rate: number): void;
   setVolume(volume: number): void;
   getVolume(): number;
   destroy(): void;
@@ -30,6 +37,7 @@ export interface PlaybackEngine {
 
 export function createInitialEngineState(): EngineState {
   return {
+    trackIndex: 0,
     status: "idle",
     positionSeconds: 0,
     durationSeconds: null,

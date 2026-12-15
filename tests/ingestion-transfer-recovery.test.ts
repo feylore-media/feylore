@@ -399,7 +399,20 @@ it("recovers a partial destination after disk exhaustion", async () => {
   const f = await fixture();
   const id = await jobs.enqueue(task, { mode: "pipeline", itemId: f.itemId });
   const first = await worker("disk-full");
-  await settled(id, "failed");
+  // Capacity failures defer the same run. Verify both clocks before
+  // advancing them in the isolated database to simulate restored capacity.
+  await until(
+    async () =>
+      !!(
+        await pool.query(
+          `SELECT 1 FROM job_runs j JOIN ingest_items i ON i.id=$2
+     WHERE j.id=$1 AND j.status='queued' AND j.outcome='transient'
+     AND j.eligible_at>now() AND i.execution_state='waiting'
+     AND i.error='storage_capacity_unavailable' AND i.retry_eligible_at>now()`,
+          [id, f.itemId],
+        )
+      ).rowCount,
+  );
   await stop(first);
   const t = await transfer(f.itemId);
   expect(await fs.readFile(f.sourcePath)).toEqual(f.bytes);
@@ -407,12 +420,13 @@ it("recovers a partial destination after disk exhaustion", async () => {
     (await pool.query("SELECT id FROM books WHERE title=$1", [f.title]))
       .rowCount,
   ).toBe(0);
-  const retry = await jobs.enqueue(task, {
-    mode: "pipeline",
-    itemId: f.itemId,
-  });
+  await pool.query(
+    "UPDATE ingest_items SET retry_eligible_at=now() WHERE id=$1",
+    [f.itemId],
+  );
+  await pool.query("UPDATE job_runs SET eligible_at=now() WHERE id=$1", [id]);
   const replacement = await worker();
-  await settled(retry);
+  await settled(id);
   const completed = await published(f);
   expect(completed.temporary_path).toBe(t.temporary_path);
   await stop(replacement);
@@ -445,6 +459,51 @@ it("tracks and retains a file created before its inode checkpoint", async () => 
   );
   expect(await fs.readFile(f.sourcePath)).toEqual(f.bytes);
   await stop(replacement);
+});
+
+it("lets enrichment update the ingest item while cleanup waits for the work", async () => {
+  const f = await fixture(true);
+  const child = await worker();
+  const enrichment = await pool.connect();
+  try {
+    await settled(
+      await jobs.enqueue(task, { mode: "pipeline", itemId: f.itemId }),
+    );
+    let cleanup: string;
+    await enrichment.query("BEGIN");
+    try {
+      const locked = await enrichment.query(
+        "SELECT pg_backend_pid() AS pid FROM books WHERE title=$1 FOR UPDATE",
+        [f.title],
+      );
+      cleanup = await jobs.enqueue(task, { mode: "cleanup", itemId: f.itemId });
+      await until(
+        async () =>
+          !!(
+            await pool.query(
+              "SELECT 1 FROM pg_stat_activity WHERE datname=current_database() AND $1=ANY(pg_blocking_pids(pid))",
+              [locked.rows[0].pid],
+            )
+          ).rowCount,
+      );
+      // This is the second lock acquired by metadata enrichment. NOWAIT
+      // makes the reversed order fail deterministically without a deadlock.
+      await enrichment.query(
+        "SELECT id FROM ingest_items WHERE id=$1 FOR NO KEY UPDATE NOWAIT",
+        [f.itemId],
+      );
+      await enrichment.query("COMMIT");
+    } catch (error) {
+      await enrichment.query("ROLLBACK");
+      throw error;
+    }
+    await settled(cleanup);
+    expect((await transfer(f.itemId)).retirement_state).toBe("retired");
+    await published(f);
+  } finally {
+    enrichment.release();
+    await stop(child);
+  }
 });
 
 it("requires live canonical registration before source retirement", async () => {

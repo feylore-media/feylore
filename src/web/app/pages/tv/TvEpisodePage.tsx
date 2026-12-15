@@ -1,3 +1,4 @@
+import { ItemTags } from "../ItemTags";
 import { useCallback, useMemo, useState } from "react";
 import { Link, useParams } from "react-router";
 import { useTranslation } from "react-i18next";
@@ -37,7 +38,7 @@ function selectPrimaryRepresentationId(
   return episode.representations[0]?.id ?? null;
 }
 
-async function playEpisodeWithQueue(
+async function playEpisode(
   episode: TvEpisodeDetail,
   playManifest: (
     manifest: PlaybackManifest,
@@ -51,17 +52,6 @@ async function playEpisodeWithQueue(
     ...currentRes.data,
     sessionMode: "persistent",
   });
-
-  const next = episode.nextEpisode;
-  if (!next) return;
-
-  const nextRes = await api<{ data: PlaybackManifest }>(
-    `/tv/episodes/${next.episodeId}/playback`,
-  );
-  await playManifest(
-    { ...nextRes.data, sessionMode: "persistent" },
-    { append: true },
-  );
 }
 
 export function TvEpisodePage() {
@@ -142,7 +132,7 @@ export function TvEpisodePage() {
     setStartingPlayback(true);
     try {
       if (primaryRepresentationId) {
-        await playEpisodeWithQueue(episode, playManifest);
+        await playEpisode(episode, playManifest);
       } else {
         throw new Error(t("playError"));
       }
@@ -246,6 +236,8 @@ export function TvEpisodePage() {
             {t("episodeLabel", { number: episode.episodeNumber })}:{" "}
             {episode.title}
           </h1>
+          <ItemTags type="tv_episode" id={episode.id} title={episode.title} />
+
           {episode.airDate && (
             <p className={styles.detailMeta}>{episode.airDate}</p>
           )}

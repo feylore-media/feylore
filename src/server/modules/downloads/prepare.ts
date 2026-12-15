@@ -97,7 +97,7 @@ export async function runDownloadPrepare(
     }
 
     let preparePayload: DownloadPreparePayload;
-    const bytesTotal = file.size;
+    let bytesTotal = file.size;
 
     if (rep?.format === "epub") {
       const manifestUrl = `/api/v1/representations/${rep.id}/publication/manifest`;
@@ -113,6 +113,43 @@ export async function runDownloadPrepare(
       preparePayload = {
         representationId: rep.id,
         urls: dedupeUrls([manifestUrl, ...resourceUrls]),
+      };
+    } else if (
+      rep &&
+      ["audiobooks", "podcasts", "music", "movies", "tv"].includes(
+        rep.domainModule ?? "",
+      )
+    ) {
+      const manifest = await playback.getPlaybackManifest(userId, rep.id);
+      if (!manifest.sources.some((source) => source.fileId === fileId))
+        throw new Error("Requested file is not playable content");
+      bytesTotal = 0;
+      for (const source of manifest.sources) {
+        const part =
+          source.fileId === fileId ? file : await files.getFile(source.fileId);
+        if (part.missingAt)
+          throw new Error("Media part is missing from storage");
+        bytesTotal += part.size;
+      }
+      const subtitles: string[] = [];
+      for (const companion of manifest.companions ?? []) {
+        if (
+          companion.role !== "subtitle" ||
+          companion.url !== `/api/v1/files/${companion.fileId}/content`
+        )
+          continue;
+        const caption = await files.getFile(companion.fileId);
+        if (caption.missingAt || caption.size > 2 * 1024 * 1024) continue;
+        subtitles.push(companion.url);
+        bytesTotal += caption.size;
+      }
+      preparePayload = {
+        representationId: rep.id,
+        urls: dedupeUrls([
+          `/api/v1/representations/${rep.id}/playback`,
+          ...manifest.sources.map((source) => source.url),
+          ...subtitles,
+        ]),
       };
     } else {
       preparePayload = {

@@ -3,7 +3,7 @@ import { BrowserRouter, Link, Route, Routes } from "react-router";
 import i18n from "i18next";
 import { initReactI18next } from "react-i18next";
 import books from "../../src/web/locales/en/books.json";
-import { AuthProvider } from "../../src/web/app/auth-context";
+import { AuthProvider } from "../../src/web/app/AuthProvider";
 import { BookReviewPage } from "../../src/web/app/pages/books/review/BookReviewPage";
 import {
   ratingSystemSettingsSchema,

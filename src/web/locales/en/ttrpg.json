@@ -1,6 +1,10 @@
 {
+  "filterCampaign": "Filter resources by title or section",
+  "noMatches": "No matching campaign resources.",
   "title": "TTRPG",
   "search": "Search publications",
+  "publisher": "Publisher",
+  "edition": "Edition",
   "system": "Game system",
   "resourceType": "Resource type",
   "all": "All resources",
@@ -18,5 +22,22 @@
     "map": "Map",
     "handout": "Handout",
     "publication": "Publication"
-  }
+  },
+  "campaigns": "Campaigns",
+  "manageCampaigns": "Manage Clubs",
+  "campaignLibrary": "Campaign library",
+  "campaignVisibility": "Only books in your own library appear here. Assigning a book to a campaign does not share its files.",
+  "campaignError": "Could not update the campaign library.",
+  "retry": "Retry",
+  "searchBooks": "Search your books",
+  "section": "Section (optional)",
+  "find": "Search",
+  "assign": "Add or move to section",
+  "emptyCampaign": "No campaign resources are visible in your library.",
+  "unsectioned": "General",
+  "up": "Move up",
+  "down": "Move down",
+  "remove": "Remove from campaign",
+  "previous": "Previous",
+  "next": "Next"
 }

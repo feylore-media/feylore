@@ -367,6 +367,25 @@ CI partition and workflow work continues in [todo_ci.md](todo_ci.md).
 
 ### 4.6 Media domains and playback
 
+See [playback and import notes](PLAYBACK.md) for supported formats, import steps, offline limits and user controls. The [review guide](MEDIA-REVIEW.md) lists validation steps and device checks. The domain checklists below remain open until the full workflows are verified.
+
+- [x] Select and submit indexed files in Add Media with source, destination and format checks.
+- [x] Load downloaded audio and video one part at a time and release superseded object URLs.
+- [x] Add, edit, browse and combine personal tag filters with account-scoped results.
+- [x] Add spoken sleep timers, music shuffle, repeat and explicit device queue saving.
+- [x] Support personal Live TV favorites and campaign title and section filters.
+- [x] Bulk edit private tags and rename, merge or delete across accessible items.
+- [x] Resume interrupted downloads, repair missing files and load authorized offline captions.
+- [x] Add per-show podcast retention controls and automatic checks while the app is running.
+- [x] Add chapter navigation, end-of-chapter sleep and account music queue snapshots.
+- [x] Schedule eligible songs on the Web Audio clock and offer cancellable TV autoplay.
+- [x] Refresh visible channel guides and bound automatic stream recovery.
+- [ ] Verify physical mobile background playback, lock screen controls, interruptions and browser storage eviction.
+- [ ] Verify alternate audio and subtitle compatibility across clients, offline companion handling and live stream recovery.
+- [x] Verify indexed imports, watcher discovery and single-member ZIP, RAR5 and 7z imports for all listed audio/video combinations and TTRPG EPUB and PDF fixtures.
+- [x] Check offline reload, missing media, recovery and account invalidation in Chromium.
+- [ ] Exercise large mixed media libraries, actual filesystem notifications and multi-file archives on deployment storage.
+
 - [ ] Verify shared audio/video playback: play/pause, seek, queue, current item, history, progress/resume and mobile/background behavior.
 - [ ] Complete Audiobooks: narrators, series, metadata, artwork, search, ratings/favorites, listening history and offline playback; preserve independent identity and temporal position.
 - [ ] Complete Podcasts within audio: feeds, shows, episodes, subscriptions, metadata, artwork, playback, progress/history, downloads and offline use; verify feed safety.

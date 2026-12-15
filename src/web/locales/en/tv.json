@@ -74,6 +74,10 @@
   "noChannels": "No live channels",
   "noChannelsDetail": "Add a live TV playlist in settings to watch channels here.",
   "channelNotFound": "Channel not found",
+  "upcoming": "Coming up",
+  "searchChannels": "Search channels, groups and current programs",
+  "noChannelMatches": "No matching channels",
   "nowPlaying": "Now playing",
-  "liveBadge": "Live"
+  "liveBadge": "Live",
+  "playbackHistory": "Playback history"
 }

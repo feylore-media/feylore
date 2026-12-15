@@ -6,6 +6,7 @@ const SUBNAV = [
   { to: "/tv", end: true, key: "home" },
   { to: "/tv/browse", key: "browse" },
   { to: "/tv/live", key: "live" },
+  { to: "/tv/history", key: "playbackHistory" },
 ] as const;
 
 export function TvLayout() {

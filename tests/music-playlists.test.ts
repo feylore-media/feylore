@@ -97,10 +97,74 @@ describe("Music playlists", () => {
     trackId = track.json().data.id;
   }, 60000);
 
+  it("saves ordered account queues and rejects stale sessions and invalid positions", async () => {
+    const url = "/api/v1/music/queue";
+    const put = (queue: unknown) =>
+      app.inject({
+        method: "PUT",
+        url,
+        headers: { cookie },
+        payload: { queue },
+      });
+    const get = async () =>
+      (await app.inject({ method: "GET", url, headers: { cookie } })).json()
+        .data;
+    const queue = { ids: [generateId(), generateId()], index: 1 };
+    expect((await put(queue)).statusCode).toBe(200);
+    expect(await get()).toEqual(queue);
+    expect(
+      (await put({ ...queue, index: 2 })).statusCode,
+    ).toBeGreaterThanOrEqual(400);
+    expect(
+      (
+        await app.inject({
+          method: "PUT",
+          url,
+          headers: { cookie, "x-feylore-expected-user-id": generateId() },
+          payload: { queue: null },
+        })
+      ).statusCode,
+    ).toBeGreaterThanOrEqual(400);
+    expect(await get()).toEqual(queue);
+    expect((await put(null)).statusCode).toBe(200);
+    expect(await get()).toBeNull();
+  });
+
   afterAll(async () => {
     if (pool) await pool.end();
   });
 
+  it("rejects playlist and history requests from a stale account", async () => {
+    const headers = { cookie, "x-feylore-expected-user-id": generateId() };
+    for (const url of [
+      "/api/v1/music/playlists",
+      "/api/v1/playback/history",
+      "/api/v1/playback/recent?domain=music",
+    ]) {
+      expect(
+        (await app.inject({ method: "GET", url, headers })).statusCode,
+      ).toBe(409);
+    }
+    expect(
+      (
+        await app.inject({
+          method: "POST",
+          url: "/api/v1/music/playlists",
+          headers,
+          payload: { name: "Wrong user" },
+        })
+      ).statusCode,
+    ).toBe(409);
+    expect(
+      (
+        await app.inject({
+          method: "DELETE",
+          url: "/api/v1/music/playlists/wrong/tracks/" + generateId(),
+          headers,
+        })
+      ).statusCode,
+    ).toBe(409);
+  });
   it("creates and lists playlists", async () => {
     const create = await app.inject({
       method: "POST",
@@ -209,6 +273,18 @@ describe("Music playlists", () => {
       payload: { trackIds: [track2Id, trackId] },
     });
     expect(reorder.statusCode).toBe(200);
+
+    const invalid = await app.inject({
+      method: "PUT",
+      url: `/api/v1/music/playlists/${playlistSlug}/reorder`,
+      headers: {
+        cookie,
+        origin: "http://localhost:5173",
+        "content-type": "application/json",
+      },
+      payload: { trackIds: [trackId, trackId] },
+    });
+    expect(invalid.statusCode).toBe(422);
 
     const detail = await app.inject({
       method: "GET",

@@ -1,3 +1,4 @@
+import { CampaignLibrary } from "../components/clubs/CampaignLibrary";
 import { ClubNominations } from "../components/clubs/ClubNominations";
 import { ClubReadingRoom } from "../components/clubs/ClubReadingRoom";
 import {
@@ -260,6 +261,9 @@ export function ClubDetailPage({
       )}
       {(tab === "current-read" || tab === "read") && (
         <ClubReadPage clubId={id} readId={readId} isMember={isMember} />
+      )}
+      {tab === "library" && club.context === "ttrpg" && isMember && (
+        <CampaignLibrary key={id} clubId={id} />
       )}
       {tab === "library" && <ClubLibrary clubId={id} />}
       {(tab === "selection" || tab === "nominations") && (

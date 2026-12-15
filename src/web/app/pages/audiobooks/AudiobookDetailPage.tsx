@@ -1,9 +1,10 @@
+import { ItemTags } from "../ItemTags";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { useParams } from "react-router";
 import { NavBackLink } from "../../../components/icons/NavLinks";
 import { useTranslation } from "react-i18next";
 import type { PlaybackManifest } from "@shared/playback";
-import { api } from "../../api";
+import { useAccountApi } from "../../useAccountApi";
 import { useAudiobookDetail } from "../../../hooks/audiobooks/useAudiobookDetail";
 import { AudiobookDetailHero } from "../../../components/audiobooks/AudiobookDetailHero";
 import { AudiobookDetailSections } from "../../../components/audiobooks/AudiobookDetailSections";
@@ -32,12 +33,19 @@ function selectPrimaryRepresentationId(
 }
 
 export function AudiobookDetailPage() {
+  const api = useAccountApi();
   const { t } = useTranslation("audiobooks");
   const { t: td } = useTranslation("downloads");
   const { slug } = useParams<{ slug: string }>();
   const { audiobook, loading, error, updateUserState } =
     useAudiobookDetail(slug);
-  const { playManifest, state: playbackState, pause, resume } = usePlayback();
+  const {
+    playManifest,
+    playDownload,
+    state: playbackState,
+    pause,
+    resume,
+  } = usePlayback();
   const { getDownloadForFile, startDownload, activeProgress } = useDownloads();
   const [rating, setRating] = useState<number | null>(null);
   const [startingPlayback, setStartingPlayback] = useState(false);
@@ -101,6 +109,17 @@ export function AudiobookDetailPage() {
       setPlayError(null);
       setStartingPlayback(true);
       try {
+        if (
+          !navigator.onLine &&
+          audioDownload?.preparePayload?.representationId === representationId
+        ) {
+          try {
+            await playDownload(audioDownload);
+          } catch {
+            setPlayError(td("missingMedia"));
+          }
+          return;
+        }
         const manifestRes = await api<{ data: PlaybackManifest }>(
           `/representations/${representationId}/playback`,
         );
@@ -112,9 +131,13 @@ export function AudiobookDetailPage() {
       }
     },
     [
+      api,
       isThisAudiobookActive,
+      audioDownload,
+      td,
       pause,
       playManifest,
+      playDownload,
       playbackState.currentItem?.representationId,
       playbackState.status,
       resume,
@@ -201,6 +224,7 @@ export function AudiobookDetailPage() {
         downloadDisabled={downloadDisabled}
       />
 
+      <ItemTags type="audiobook" id={audiobook.id} title={audiobook.title} />
       <AudiobookDetailSections
         audiobook={audiobook}
         rating={rating}

@@ -7,25 +7,36 @@ export interface DownloadRecord {
   createdAt: string;
 }
 
+// In browsers without Web Locks, prevent overlapping removals in this tab.
+let removal = Promise.resolve();
+
 export class DownloadManager {
   async fetchAndCache(
     downloadId: string,
     fileId: string,
     urls: string[],
     onProgress?: (bytesDownloaded: number) => void | Promise<void>,
+    repair = false,
   ): Promise<void> {
     const cache = await caches.open(DOWNLOADS_CACHE);
     let bytesDownloaded = 0;
 
     for (const url of urls) {
       const absolute = toAbsoluteUrl(url);
-      const response = await fetch(absolute, { credentials: "include" });
+      const prior =
+        repair && /^\/api\/v1\/files\/[^/]+\/content$/.test(url)
+          ? await cache.match(absolute)
+          : undefined;
+      const response =
+        prior ??
+        (await fetch(absolute, { credentials: "include", cache: "no-store" }));
       if (!response.ok) {
         throw new Error(`Failed to fetch ${url}: ${response.status}`);
       }
-      await cache.put(absolute, response.clone());
+      if (!prior) await cache.put(absolute, response);
       const contentLength = Number(response.headers.get("content-length") ?? 0);
-      bytesDownloaded += contentLength > 0 ? contentLength : 0;
+      if (!url.endsWith("/playback"))
+        bytesDownloaded += contentLength > 0 ? contentLength : 0;
       await onProgress?.(bytesDownloaded);
     }
 
@@ -46,19 +57,44 @@ export class DownloadManager {
   }
 
   async removeDownload(id: string): Promise<void> {
-    const db = await openRegistry();
-    const tx = db.transaction("downloads", "readwrite");
-    const store = tx.objectStore("downloads");
-    const record = await idbRequest<DownloadRecord | undefined>(store.get(id));
+    // Different IDs can own the same URL. Serialize the full read/delete
+    // sequence across the cache, including the registry transaction.
+    const run = () => this.removeCachedDownload(id);
+    if (globalThis.navigator?.locks)
+      return navigator.locks.request("feylore:downloads:remove", run);
+    const task = removal.then(run, run);
+    removal = task;
+    return task;
+  }
+
+  private async removeCachedDownload(id: string) {
+    // Keep the registry intact if Cache Storage fails. The
+    // read transaction completes before the first cache operation.
+    const records = await this.listDownloads();
+    const record = records.find((r) => r.id === id);
     if (record) {
+      const shared = new Set(
+        records.filter((r) => r.id !== id).flatMap((r) => r.urls),
+      );
       const cache = await caches.open(DOWNLOADS_CACHE);
-      for (const url of record.urls) {
-        await cache.delete(url);
+      for (const url of record.urls)
+        if (!shared.has(url)) await cache.delete(url);
+
+      const db = await openRegistry();
+      try {
+        const tx = db.transaction("downloads", "readwrite");
+        const store = tx.objectStore("downloads");
+        const latest = await idbRequest<DownloadRecord | undefined>(
+          store.get(id),
+        );
+        const replaced = latest && latest.createdAt !== record.createdAt;
+        if (!replaced) store.delete(id);
+        await txComplete(tx);
+        if (replaced) throw Error("Download changed during cleanup");
+      } finally {
+        db.close();
       }
     }
-    store.delete(id);
-    await txComplete(tx);
-    db.close();
   }
 
   async listDownloads(): Promise<DownloadRecord[]> {
@@ -70,6 +106,11 @@ export class DownloadManager {
     await txComplete(tx);
     db.close();
     return records;
+  }
+
+  async cachedUrls() {
+    const cache = await caches.open(DOWNLOADS_CACHE);
+    return new Set((await cache.keys()).map((request) => request.url));
   }
 
   async hasCachedUrl(url: string): Promise<boolean> {

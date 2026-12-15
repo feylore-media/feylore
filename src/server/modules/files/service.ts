@@ -102,6 +102,10 @@ export class FileService {
         JOIN creative_work_expressions e ON e.id=m.expression_id
         LEFT JOIN tv_episodes episode ON e.work_type='tv_episode' AND episode.id=e.work_id
         WHERE rf.file_id=$1 AND (e.work_type<>'podcast_episode' OR NOT EXISTS(SELECT 1 FROM podcast_episodes ep JOIN podcast_shows sh ON sh.id=ep.show_id WHERE ep.id::text=e.work_id AND sh.local_owner_id IS NULL))
+        UNION ALL
+        SELECT 'album',t.album_id FROM representation_files rf
+        JOIN representations r ON r.id=rf.representation_id AND r.domain_module='music' AND r.manifestation_id IS NULL
+        JOIN music_tracks t ON t.representation_id=r.id WHERE rf.file_id=$1
       ) SELECT EXISTS(SELECT 1 FROM holdings) protected,
         EXISTS(SELECT 1 FROM holdings h JOIN library_memberships lm
           ON lm.target_type=h.target_type AND lm.target_id=h.target_id WHERE lm.user_id=$2) allowed`,

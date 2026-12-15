@@ -140,4 +140,82 @@ describe("Club overview API", () => {
     expect(res.statusCode).toBe(200);
     expect(res.json().data.quotes).toEqual([]);
   });
+  it("scopes campaign sections, assignments, movement and visibility to Club and library", async () => {
+    const headers = { cookie: ownerCookie, origin: "http://localhost:5173" };
+    const db = createDb(pool);
+    const owner = await db.query.users.findFirst({
+      where: eq(schema.users.email, "overview-owner@test.local"),
+    });
+    const userId = owner!.id;
+    const ids = ["gm0001", "gm0002", "gm0003"];
+    await db
+      .insert(schema.books)
+      .values(
+        ids.map((id) => ({ id, title: id, slug: id, slugStatus: "canonical" })),
+      );
+    await db
+      .insert(schema.libraryMemberships)
+      .values(
+        ids
+          .slice(0, 2)
+          .map((targetId) => ({ userId, targetId, targetType: "book" })),
+      );
+    async function create(name: string) {
+      const r = await app.inject({
+        method: "POST",
+        url: "/api/v1/clubs",
+        headers,
+        payload: { name, context: "ttrpg", visibility: "private" },
+      });
+      expect(r.statusCode, r.body).toBe(201);
+      return "/api/v1/clubs/" + r.json().data.id + "/resources";
+    }
+    const first = await create("Forest"),
+      second = await create("Castle");
+    const put = (
+      url: string,
+      book: string,
+      action = "assign",
+      more: Record<string, string> = { section: "Maps" },
+    ) =>
+      app.inject({
+        method: "PUT",
+        url: url + "/" + book,
+        headers,
+        payload: { action, ...more },
+      });
+    async function list(url: string) {
+      const response = await app.inject({ method: "GET", url, headers });
+      expect(response.statusCode, response.body).toBe(200);
+      return response
+        .json()
+        .data.items.map((i: { bookId: string }) => i.bookId);
+    }
+    expect((await put(first, ids[2])).statusCode).toBe(404);
+    expect(
+      (await put("/api/v1/clubs/" + bookClubId + "/resources", ids[0]))
+        .statusCode,
+    ).toBe(403);
+    for (const id of ids.slice(0, 2))
+      expect((await put(first, id)).statusCode).toBe(200);
+    await put(second, ids[0]);
+    expect(await list(first)).toEqual(ids.slice(0, 2));
+    await put(first, ids[1], "move", { direction: "up" });
+    expect(await list(first)).toEqual([ids[1], ids[0]]);
+    await put(first, ids[0], "assign", { section: "Adventure" });
+    expect(await list(first)).toEqual(ids.slice(0, 2));
+    expect(await list(first + "?q=AdVen")).toEqual([ids[0]]);
+    expect(await list(first + "?q=GM0002")).toEqual([ids[1]]);
+    expect(await list(first + "?q=%25")).toEqual([]);
+    await put(first, ids[0], "remove", {});
+    expect(await list(first)).toEqual([ids[1]]);
+    expect(await list(second)).toEqual([ids[0]]);
+    await db
+      .delete(schema.libraryMemberships)
+      .where(eq(schema.libraryMemberships.targetId, ids[1]));
+    expect(await list(first)).toEqual([]);
+    expect((await app.inject({ method: "GET", url: first })).statusCode).toBe(
+      401,
+    );
+  });
 });

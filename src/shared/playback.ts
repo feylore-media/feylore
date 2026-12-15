@@ -75,12 +75,17 @@ export type PlaybackSource = z.infer<typeof playbackSourceSchema>;
 export const PLAYBACK_SESSION_MODES = ["ephemeral", "persistent"] as const;
 export type PlaybackSessionMode = (typeof PLAYBACK_SESSION_MODES)[number];
 
+export const playbackArtworkPath =
+  /^\/api\/v1\/files\/[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}\/content$/i;
+
 export const playbackManifestSchema = z.object({
   subject: subjectRefSchema,
   representationId: z.string().uuid(),
   title: z.string(),
   subtitle: z.string().optional(),
-  artworkUrl: z.string().url().optional(),
+  artworkUrl: z
+    .union([z.string().url(), z.string().regex(playbackArtworkPath)])
+    .optional(),
   mediaKind: z.enum(PLAYBACK_MEDIA_KINDS),
   sources: z.array(playbackSourceSchema).min(1),
   companions: z
@@ -112,6 +117,15 @@ export const playbackProgressQuerySchema = z.object({
 });
 
 export const playbackProgressUpdateSchema = z.object({
+  reconcile: z
+    .object({
+      downloadId: z.string().uuid(),
+      expectedRevision: z
+        .string()
+        .regex(/^[a-f0-9]{32}$/)
+        .nullable(),
+    })
+    .optional(),
   subjectType: z.string().min(1),
   subjectId: z.string().min(1),
   locator: playbackLocatorSchema,
@@ -135,3 +149,16 @@ export const PLAYBACK_HISTORY_EVENT_TYPES = {
 
 export type PlaybackHistoryEventType =
   (typeof PLAYBACK_HISTORY_EVENT_TYPES)[keyof typeof PLAYBACK_HISTORY_EVENT_TYPES];
+
+export const playbackRecentQuery = z.object({
+  domain: z.enum(["audiobooks", "podcasts", "music", "movies", "tv"]),
+  offset: z.coerce.number().int().min(0).max(1000000).default(0),
+});
+export type PlaybackDomain = z.infer<typeof playbackRecentQuery>["domain"];
+export interface RecentPlayback {
+  title: string;
+  subtitle: string | null;
+  representationId: string;
+  updatedAt: string;
+  locator: PlaybackLocator;
+}

@@ -141,7 +141,16 @@ describe("download audio auth", () => {
       path.join(process.env.STORAGE_ROOT!, "podcast.mp3"),
       Buffer.alloc(2048, 0xff),
     );
+    const second = generateId();
+    await fs.writeFile(path.join(storageRoot, "part2.mp3"), "other");
     await db.insert(schema.files).values([
+      {
+        id: second,
+        storageLocationId: storageId,
+        relativePath: "part2.mp3",
+        size: 5,
+        mediaType: "audio/mpeg",
+      },
       {
         id: audiobookFileId,
         storageLocationId: storageId,
@@ -199,6 +208,12 @@ describe("download audio auth", () => {
       },
     ]);
     await db.insert(schema.representationFiles).values([
+      {
+        representationId: audiobookRepId,
+        fileId: second,
+        role: "content",
+        sortOrder: 1,
+      },
       {
         representationId: audiobookRepId,
         fileId: audiobookFileId,
@@ -268,20 +283,63 @@ describe("download audio auth", () => {
       ctx.playback,
       { downloadId, fileId, userId, representationId, feyloreJobId },
     );
+    return ctx.downloads.getById(downloadId, userId);
   }
 
   it("allows audiobook download prepare with library membership", async () => {
-    await expect(
-      runPrepare(audiobookRepId, audiobookFileId),
-    ).resolves.toBeUndefined();
+    const d = await runPrepare(audiobookRepId, audiobookFileId);
+    expect(d.status).toBe("in_progress");
+    expect(d.bytesTotal).toBe(10);
+    expect(d.preparePayload?.urls).toEqual([
+      `/api/v1/representations/${audiobookRepId}/playback`,
+      `/api/v1/files/${audiobookFileId}/content`,
+      expect.stringMatching(/^\/api\/v1\/files\/[^/]+\/content$/),
+    ]);
   });
 
   it("allows podcast download prepare without library membership", async () => {
-    await expect(
-      runPrepare(podcastRepId, podcastFileId),
-    ).resolves.toBeUndefined();
+    const d = await runPrepare(podcastRepId, podcastFileId);
+    expect(d.status).toBe("in_progress");
+    expect(d.preparePayload?.urls).toContain(
+      `/api/v1/files/${podcastFileId}/content`,
+    );
   });
 
+  it("refuses downloads and progress from a tab signed into another account", async () => {
+    const headers = {
+      cookie: userCookie,
+      "x-feylore-expected-user-id": generateId(),
+      origin: "http://localhost:5173",
+    };
+    const res = await app.inject({
+      method: "POST",
+      url: "/api/v1/downloads",
+      headers,
+      payload: { fileId: audiobookFileId, representationId: audiobookRepId },
+    });
+    expect(res.statusCode).toBe(409);
+    for (const path of [
+      "downloads",
+      "playback/progress?subjectType=audiobook&subjectId=book",
+      "settings/playback",
+      "representations/" + audiobookRepId + "/playback",
+    ]) {
+      expect(
+        (await app.inject({ method: "GET", url: "/api/v1/" + path, headers }))
+          .statusCode,
+      ).toBe(409);
+    }
+    expect(
+      (
+        await app.inject({
+          method: "PUT",
+          url: "/api/v1/playback/progress",
+          headers,
+          payload: {},
+        })
+      ).statusCode,
+    ).toBe(409);
+  });
   it("authorizes protected file GET, HEAD, and byte-range requests", async () => {
     const url = `/api/v1/files/${audiobookFileId}/content`;
     const get = await app.inject({

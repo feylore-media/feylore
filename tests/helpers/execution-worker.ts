@@ -322,11 +322,24 @@ async function worker() {
   }
   await jobs.execution.register(task, async (data, signal) => {
     const execution = executionScope.getStore()!;
+    // The parent can expire the lease as soon as it receives "started".
+    // Finish the fenced read and install the gate before notifying it.
+    const staleGate =
+      data.mode === "stale" &&
+      (await jobs.getJob(execution.runId))?.attemptCount === 1
+        ? new Promise<void>((resolve) => {
+            release = resolve;
+          })
+        : undefined;
     process.send?.({
       event: "started",
       id: execution.runId,
       attempt: execution.attemptId,
     });
+    if (staleGate) {
+      await staleGate;
+      release = undefined;
+    }
     if (data.mode === "intake") {
       const ctx = createContext(loadConfig(), db);
       await ctx.ingest.reconcileUpload(
@@ -395,15 +408,6 @@ async function worker() {
         });
       }
       process.send?.({ event: "checkpoint", id: execution.runId });
-    }
-    if (
-      data.mode === "stale" &&
-      (await jobs.getJob(execution.runId))?.attemptCount === 1
-    ) {
-      await new Promise<void>((resolve) => {
-        release = resolve;
-      });
-      release = undefined;
     }
     if (data.mode === "hold") {
       while (!signal.aborted && !release) {

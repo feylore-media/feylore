@@ -1,9 +1,9 @@
+import { videoRepresentationFormat } from "../../../shared/media-formats.js";
 import { eq, and, inArray, ilike, asc } from "drizzle-orm";
 import type { Database } from "../../db/client.js";
 import * as schema from "../../db/schema.js";
 import { generateId } from "../../security/crypto.js";
 import { NotFoundError, ForbiddenError } from "../../../shared/errors.js";
-import { inferFormatFromPath } from "../../../shared/subject.js";
 import type { RepresentationService } from "../representations/service.js";
 import type { LibraryMembershipService } from "../library-membership/service.js";
 import type { FileService } from "../files/service.js";
@@ -42,16 +42,6 @@ import {
   type EpisodeOrderFields,
   type EpisodeProgressEntry,
 } from "./episode-order.js";
-
-export const VIDEO_EXTENSIONS = new Set([
-  "mp4",
-  "mkv",
-  "webm",
-  "video",
-  "mov",
-  "avi",
-  "m4v",
-]);
 
 type ShowRow = typeof schema.tvShows.$inferSelect;
 type SeasonRow = typeof schema.tvSeasons.$inferSelect;
@@ -177,6 +167,7 @@ export class TvService {
 
     if (query.q) {
       const searchResults = await this.search.query({
+        userId,
         q: query.q,
         types: ["show"],
         limit: 200,
@@ -803,9 +794,13 @@ export class TvService {
     if (!episode) throw new NotFoundError("TV episode not found");
 
     const file = await this.files.getFile(params.fileId);
-    const format = params.format ?? inferFormatFromPath(file.relativePath);
+    const format = videoRepresentationFormat(
+      file.relativePath,
+      "tv",
+      params.format,
+    );
 
-    if (!VIDEO_EXTENSIONS.has(format)) {
+    if (!format) {
       throw new Error("not_a_tv_format");
     }
 

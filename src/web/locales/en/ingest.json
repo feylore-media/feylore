@@ -111,5 +111,19 @@
   "reportDestinationHelp": "Selecting a destination publishes an additional copy and preserves the source.",
   "reportRetryGroup": "Retry declared match group",
   "reportReasonFilter": "Show exceptions with this reason",
-  "reportClearReason": "All exception reasons"
+  "reportClearReason": "All exception reasons",
+  "indexedTitle": "Import from storage",
+  "indexedHelp": "Choose a watched folder and its destination library. Scan to find files already on the server, then select the ones to import.",
+  "indexedFolder": "Source folder and destination",
+  "indexedScan": "Scan folder",
+  "indexedScanning": "Scanning…",
+  "indexedRefresh": "Refresh",
+  "indexedFilter": "Filter by filename or path",
+  "indexedBack": "Previous",
+  "indexedNext": "Next",
+  "indexedClear": "Clear selection",
+  "indexedSubmit": "Import selected ({{selected}}/{{limit}})",
+  "indexedQueued": "Submitted for processing ({{count}}).",
+  "indexedError": "Could not complete the request. Check the source and try again.",
+  "indexedEmpty": "No matching unassociated files. Try scanning the folder or changing the filter."
 }

@@ -798,7 +798,7 @@ export class IngestService {
   async importIndexedFiles(
     ownerId: string,
     libraryId: string,
-    module: "books" | "audiobooks" | "music" | "movies" | "tv",
+    module: "books" | "audiobooks" | "music" | "movies" | "tv" | "podcasts",
     fileIds: string[],
   ) {
     const library = await authorizeIntake(this.db, ownerId, libraryId);

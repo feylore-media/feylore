@@ -189,10 +189,8 @@ export async function inspectVideo(
         segment = await element(ebml.body + ebml.length);
       if (segment.id !== 0x18538067 || segment.body + segment.length > size)
         throw new ArchiveSafetyError("Invalid Matroska segment");
-      const chunks = [
-        await read(0, ebml.body + ebml.length),
-        Buffer.from([0x18, 0x53, 0x80, 0x67, 0xff]),
-      ];
+      const header = await read(0, ebml.body + ebml.length);
+      const chunks: Buffer[] = [];
       const validateMetadata = async (
         start: number,
         end: number,
@@ -213,7 +211,7 @@ export async function inspectVideo(
         const e = await element(at);
         if (
           !Number.isSafeInteger(e.length) ||
-          e.body + e.length > size ||
+          e.body + e.length > segment.body + segment.length ||
           e.length < 0
         )
           throw new ArchiveSafetyError("Invalid Matroska element");
@@ -226,8 +224,15 @@ export async function inspectVideo(
           throw new ArchiveSafetyError("Unbounded Matroska metadata");
         at = e.body + e.length;
       }
+      // The parser treats the unknown-length marker 0xff as 127 bytes.
+      // Encode the exact size of the reconstructed Info and Tracks segment.
+      // A four-byte EBML size holds the entire bounded metadata budget.
+      const segmentHeader = Buffer.alloc(8);
+      segmentHeader.writeUInt32BE(0x18538067);
+      const length = chunks.reduce((sum, chunk) => sum + chunk.length, 0);
+      segmentHeader.writeUInt32BE(0x10000000 + length, 4);
       const metadata = await parseBuffer(
-        Buffer.concat(chunks),
+        Buffer.concat([header, segmentHeader, ...chunks]),
         { mimeType: "video/x-matroska" },
         { skipCovers: true },
       );

@@ -304,4 +304,203 @@ describe("Books search", () => {
       search.json().data.some((r: { id: string }) => r.id === tempId),
     ).toBe(false);
   });
+
+  it("searches catalog and personal tags without leaking other users' labels", async () => {
+    const save = (cookie: string, tags: string[]) =>
+      app.inject({
+        method: "PUT",
+        url: "/api/v1/search/tags",
+        headers: { cookie },
+        payload: { type: "book", id: bookAlphaId, tags },
+      });
+    const search = async (cookie: string, q: string, route = "search") => {
+      const result = await app.inject({
+        method: "GET",
+        url: "/api/v1/" + route + "?q=" + encodeURIComponent(q),
+        headers: { cookie },
+      });
+      expect(result.statusCode, result.body).toBe(200);
+      return result.json().data;
+    };
+    await pool.query(
+      "INSERT INTO book_tags(id,book_id,name) VALUES($1,$2,$3)",
+      [generateId(), bookAlphaId, "Cozy Mystery"],
+    );
+    expect((await save(cookieB, ["Hidden"])).statusCode).toBe(404);
+    const saved = await save(cookieA, [
+      " Road Trip ",
+      "road trip",
+      "100%_ready",
+    ]);
+    expect(saved.statusCode, saved.body).toBe(200);
+    expect(saved.json().data.tags).toEqual(["road trip", "100%_ready"]);
+    for (const q of [
+      "#ROAD tr",
+      "tag:road trip",
+      "Road Trip",
+      "#%_",
+      "#Cozy Mys",
+    ]) {
+      expect(await search(cookieA, q)).toMatchObject([
+        {
+          id: bookAlphaId,
+          personalTags: ["road trip", "100%_ready"],
+          catalogTags: ["Cozy Mystery"],
+        },
+      ]);
+      expect(await search(cookieB, q)).toEqual([]);
+    }
+    expect(await search(cookieA, "#road, #cozy")).toHaveLength(1);
+    expect(await search(cookieA, "#road, #missing")).toEqual([]);
+    expect(await search(cookieA, "road", "search/tags")).toEqual([
+      { name: "road trip", count: 1 },
+    ]);
+    expect(await search(cookieB, "road", "search/tags")).toEqual([]);
+    const detail = await app.inject({
+      method: "GET",
+      url: "/api/v1/search/tags?type=book&id=" + bookAlphaId,
+      headers: { cookie: cookieA },
+    });
+    expect(detail.json().data.personalTags).toEqual([
+      "road trip",
+      "100%_ready",
+    ]);
+    expect(await search(cookieA, "#Alpha")).toHaveLength(0);
+    expect(await search(cookieA, "#Road", "books")).toMatchObject([
+      { id: bookAlphaId },
+    ]);
+    const patch = (cookie: string, payload: Record<string, unknown>) =>
+      app.inject({
+        method: "PATCH",
+        url: "/api/v1/search/tags",
+        headers: { cookie },
+        payload,
+      });
+    const book = { type: "book", id: bookAlphaId };
+    const staleHeaders = {
+      cookie: cookieA,
+      "x-feylore-expected-user-id": generateId(),
+    };
+    for (const url of ["/api/v1/search?q=road", "/api/v1/search/tags?q=road"]) {
+      expect(
+        (await app.inject({ method: "GET", url, headers: staleHeaders }))
+          .statusCode,
+      ).toBe(409);
+    }
+    const stale = await app.inject({
+      method: "PATCH",
+      url: "/api/v1/search/tags",
+      headers: staleHeaders,
+      payload: { action: "delete", name: "road trip" },
+    });
+    expect(stale.statusCode).toBe(409);
+    expect(await search(cookieA, "#road")).toHaveLength(1);
+    expect(
+      (
+        await patch(cookieA, {
+          action: "add",
+          name: "Holiday",
+          items: [book, { ...book, id: "absent" }],
+        })
+      ).statusCode,
+    ).toBe(404);
+    expect(await search(cookieA, "#Holiday")).toEqual([]);
+    expect(
+      (
+        await patch(cookieA, {
+          action: "add",
+          name: "Holiday",
+          items: [book, book],
+        })
+      ).json().data,
+    ).toEqual({ changed: 1 });
+    expect(
+      (await patch(cookieB, { action: "delete", name: "Holiday" })).json().data,
+    ).toEqual({ changed: 0 });
+    expect(
+      (
+        await patch(cookieB, {
+          action: "remove",
+          name: "Holiday",
+          items: [book],
+        })
+      ).statusCode,
+    ).toBe(404);
+    expect(
+      (
+        await patch(cookieA, {
+          action: "rename",
+          name: "HOLIDAY",
+          replacement: "road trip",
+        })
+      ).json().data,
+    ).toEqual({ changed: 1 });
+    expect(await search(cookieA, "#Holiday")).toEqual([]);
+    expect((await search(cookieA, "#road"))[0].personalTags).toEqual([
+      "road trip",
+      "100%_ready",
+    ]);
+    expect(
+      (await patch(cookieA, { action: "delete", name: "road trip" })).json()
+        .data,
+    ).toEqual({ changed: 1 });
+    expect(
+      (
+        await patch(cookieA, {
+          action: "remove",
+          name: "100%_ready",
+          items: [book],
+        })
+      ).json().data,
+    ).toEqual({ changed: 1 });
+    expect(
+      (
+        await patch(cookieA, {
+          action: "rename",
+          name: "Cozy Mystery",
+          replacement: "No",
+        })
+      ).json().data,
+    ).toEqual({ changed: 0 });
+    expect((await save(cookieA, [" "])).statusCode).toBeGreaterThanOrEqual(400);
+    expect((await save(cookieA, [])).statusCode).toBe(200);
+    expect(await search(cookieA, "#road")).toEqual([]);
+    expect(await search(cookieA, "#Cozy")).toHaveLength(1);
+    expect((await save(cookieA, ["#", "fferent"])).statusCode).toBe(200);
+    expect(await search(cookieA, "##, #fferent")).toMatchObject([
+      { id: bookAlphaId },
+    ]);
+    expect(
+      (await search(cookieA, "fferent", "books"))
+        .map((row: { id: string }) => row.id)
+        .sort(),
+    ).toEqual([bookAlphaId, bookBetaId].sort());
+    await pool.query(
+      "INSERT INTO physical_holdings(id,user_id,work_id) SELECT $1,id,$2 FROM users WHERE email='search-b@test.local'",
+      [generateId(), bookAlphaId],
+    );
+    expect((await save(cookieB, ["My print copy"])).statusCode).toBe(200);
+    expect(await search(cookieB, "#print")).toMatchObject([
+      { id: bookAlphaId },
+    ]);
+    expect(await search(cookieA, "#print")).toEqual([]);
+    const { tagQuery, tagLabels } = await import("../src/shared/tag-query.js");
+    const literal = ["Mystery, Crime", "#literal", "path\\,comma"];
+    expect(tagLabels(tagQuery(literal))).toEqual(literal);
+    await pool.query(
+      "INSERT INTO book_tags(id,book_id,name) VALUES ($1,$2,$3),($4,$5,'Mystery'),($6,$5,'Crime')",
+      [
+        generateId(),
+        bookAlphaId,
+        literal[0],
+        generateId(),
+        bookBetaId,
+        generateId(),
+      ],
+    );
+    expect(await search(cookieA, tagQuery(["Mystery, Crime"]))).toMatchObject([
+      { id: bookAlphaId },
+    ]);
+    expect(await search(cookieA, "#Mystery, #Crime")).toHaveLength(2);
+  });
 });

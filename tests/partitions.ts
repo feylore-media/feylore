@@ -120,6 +120,8 @@ export const backendIntegrationTestFiles = [
   "tests/ingestion-automatic-groups.test.ts",
   "tests/ingestion-conversion.test.ts",
   "tests/ingestion-groups.test.ts",
+  "tests/ingestion-indexed-domains.test.ts",
+  "tests/ingestion-watched-media.test.ts",
   "tests/ingestion-intake-safety.test.ts",
   "tests/ingestion-local-domains.test.ts",
   "tests/ingestion-module-eligibility.test.ts",

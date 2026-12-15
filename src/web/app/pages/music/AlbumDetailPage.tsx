@@ -1,9 +1,12 @@
+import { ItemTags } from "../ItemTags";
+import { PERMISSIONS } from "@shared/permissions";
+import { usePermission } from "../../auth-context";
 import { useCallback, useState } from "react";
 import { Link, useParams } from "react-router";
 import { useTranslation } from "react-i18next";
 import type { PlaybackManifest } from "@shared/playback";
 import type { TrackListItem } from "@shared/music";
-import { api } from "../../api";
+import { useAccountApi } from "../../useAccountApi";
 import { useAlbumDetail } from "../../../hooks/music/useAlbumDetail";
 import { AlbumCover } from "../../../components/music/AlbumCover";
 import { TrackList } from "../../../components/music/TrackList";
@@ -17,6 +20,7 @@ import { artistPath } from "../../../routes/paths";
 import styles from "../../../components/music/music.module.css";
 
 async function playAlbumManifests(
+  api: ReturnType<typeof useAccountApi>,
   slug: string,
   playManifest: (
     manifest: PlaybackManifest,
@@ -35,9 +39,11 @@ async function playAlbumManifests(
 }
 
 export function AlbumDetailPage() {
+  const api = useAccountApi();
   const { t } = useTranslation("music");
   const { slug } = useParams<{ slug: string }>();
-  const { album, loading, error } = useAlbumDetail(slug);
+  const canEdit = usePermission(PERMISSIONS.MUSIC_WRITE);
+  const { album, loading, error, updateUserState } = useAlbumDetail(slug);
   const { playManifest, state: playbackState } = usePlayback();
   const [startingPlayback, setStartingPlayback] = useState(false);
   const [playError, setPlayError] = useState<string | null>(null);
@@ -47,13 +53,13 @@ export function AlbumDetailPage() {
     setPlayError(null);
     setStartingPlayback(true);
     try {
-      await playAlbumManifests(slug, playManifest);
+      await playAlbumManifests(api, slug, playManifest);
     } catch (err) {
       setPlayError(err instanceof Error ? err.message : t("playError"));
     } finally {
       setStartingPlayback(false);
     }
-  }, [playManifest, slug, t]);
+  }, [playManifest, slug, t, api]);
 
   const handlePlayTrack = useCallback(
     async (track: TrackListItem) => {
@@ -74,9 +80,27 @@ export function AlbumDetailPage() {
         setStartingPlayback(false);
       }
     },
-    [playManifest, t],
+    [playManifest, t, api],
   );
 
+  const [saving, setSaving] = useState(false);
+  async function toggleFavorite() {
+    if (!album || !slug || album.slug !== slug) return;
+    const favorite = !album.userState.favorite;
+    setSaving(true);
+    setPlayError(null);
+    try {
+      await api(`/music/albums/${slug}/favorite`, {
+        method: "PUT",
+        body: JSON.stringify({ favorite }),
+      });
+      updateUserState(album.id, { favorite });
+    } catch (e) {
+      setPlayError(e instanceof Error ? e.message : t("loadError"));
+    } finally {
+      setSaving(false);
+    }
+  }
   if (loading) return <LoadingState />;
   if (error || !album) {
     return <p className={styles.cardMeta}>{error ?? t("loadError")}</p>;
@@ -98,6 +122,8 @@ export function AlbumDetailPage() {
         <AlbumCover coverFileId={album.coverFileId} title={album.title} />
         <div className={styles.detailInfo}>
           <h1 className={styles.detailTitle}>{album.title}</h1>
+          <ItemTags type="album" id={album.id} title={album.title} />
+
           {album.artists.length > 0 && (
             <p className={styles.detailMeta}>
               {album.artists.map((artist, i) => (
@@ -125,6 +151,11 @@ export function AlbumDetailPage() {
             >
               {startingPlayback ? t("loading") : t("playAlbum")}
             </Button>
+            {canEdit && (
+              <Button disabled={saving} onClick={() => void toggleFavorite()}>
+                {t(album.userState.favorite ? "unfavorite" : "favorite")}
+              </Button>
+            )}
           </div>
           {playError && (
             <p className={styles.cardMeta} role="alert">

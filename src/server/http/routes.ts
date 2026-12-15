@@ -1,3 +1,6 @@
+import { savedQueueSchema } from "../../shared/music-queue.js";
+import { playbackRecentQuery } from "../../shared/playback.js";
+import { recentPlayback } from "../modules/playback/recent.js";
 import { registerAdministrationRoutes } from "./administration-routes.js";
 import { registerPhysicalRegistrationRoutes } from "./physical-registration-routes.js";
 import { physicalLoanSchema } from "../../shared/physical-registration.js";
@@ -7,7 +10,7 @@ import { redactMetadataDiagnostic } from "../modules/metadata/diagnostics.js";
 import { reconciliationPreviewSchema } from "../../shared/metadata-settings.js";
 import { opfToPayload } from "../modules/metadata/merge.js";
 import { mountOperationsSchema } from "../../shared/storage-policy.js";
-import type { FastifyInstance } from "fastify";
+import type { FastifyInstance, FastifyRequest } from "fastify";
 import { registerMetadataDatasetRoutes } from "./metadata-dataset-routes.js";
 import { registerMetadataEnrichmentRoutes } from "./metadata-enrichment-routes.js";
 import { queueBookMetadataRefresh } from "../modules/metadata/refresh.js";
@@ -104,6 +107,7 @@ import {
   movieImportSchema,
 } from "../../shared/movies.js";
 import {
+  podcastImportSchema,
   subscribePodcastSchema,
   podcastListQuerySchema,
   podcastEpisodeListQuerySchema,
@@ -181,7 +185,7 @@ import { registerIngestRoutes } from "./ingest-routes.js";
 import { registerProcessingRoutes } from "./processing-routes.js";
 import { registerGoodreadsImportRoutes } from "./goodreads-import-routes.js";
 import { registerTaskPlatformRoutes } from "./task-platform-routes.js";
-import { safeReason } from "../modules/jobs/operations.js";
+import { safeReason, TaskOperations } from "../modules/jobs/operations.js";
 import { registerFormattingRoutes } from "./formatting-routes.js";
 import { registerTvRoutes } from "./tv-routes.js";
 import { registerClubsRoutes } from "./clubs-routes.js";
@@ -654,12 +658,14 @@ export async function registerRoutes(app: FastifyInstance, ctx: AppContext) {
 
   app.get("/api/v1/settings/playback", async (request) => {
     const user = requireAuth(request);
+    requireExpectedAccountMatch(request, user.id);
     const settings = await ctx.settings.getPlaybackSettings(user.id);
     return { data: settings };
   });
 
   app.patch("/api/v1/settings/playback", async (request) => {
     const user = requireAuth(request);
+    requireExpectedAccountMatch(request, user.id);
     const body = playbackSettingsUpdateSchema.parse(request.body);
     const settings = await ctx.settings.updatePlaybackSettings(user.id, body);
     return { data: settings };
@@ -2045,6 +2051,7 @@ export async function registerRoutes(app: FastifyInstance, ctx: AppContext) {
 
   app.put("/api/v1/audiobooks/:slug/favorite", async (request) => {
     const user = requireAuth(request);
+    requireExpectedAccountMatch(request, user.id);
     ctx.authz.require(user, PERMISSIONS.AUDIOBOOKS_WRITE);
     const { slug } = request.params as { slug: string };
     const audiobook = await audiobookFromSlug(user.id, slug);
@@ -2187,8 +2194,40 @@ export async function registerRoutes(app: FastifyInstance, ctx: AppContext) {
     return { data: { ingestItemIds } };
   });
 
+  // Save opaque IDs only. Restoring still requests an authorized manifest for every track.
+  app.get("/api/v1/music/queue", async (request) => {
+    const user = requireAuth(request);
+    requireExpectedAccountMatch(request, user.id);
+    ctx.authz.require(user, PERMISSIONS.MUSIC_READ);
+    const prefs = await ctx.db.query.userPreferences.findFirst({
+      where: eq(schema.userPreferences.userId, user.id),
+      columns: { settingsJson: true },
+    });
+    return {
+      data:
+        savedQueueSchema.safeParse(prefs?.settingsJson?.musicQueue).data ??
+        null,
+    };
+  });
+  app.put("/api/v1/music/queue", async (request) => {
+    const user = requireAuth(request);
+    requireExpectedAccountMatch(request, user.id);
+    ctx.authz.require(user, PERMISSIONS.MUSIC_READ);
+    const { queue } = z
+      .object({ queue: savedQueueSchema.nullable() })
+      .strict()
+      .parse(request.body);
+    await ctx.db.$client.query(
+      `INSERT INTO user_preferences(user_id,settings_json) VALUES ($1,$2::jsonb)
+      ON CONFLICT (user_id) DO UPDATE SET settings_json=(coalesce(user_preferences.settings_json,'{}'::jsonb)-'musicQueue')||excluded.settings_json`,
+      [user.id, JSON.stringify(queue ? { musicQueue: queue } : {})],
+    );
+    return { data: queue };
+  });
+
   app.get("/api/v1/music/playlists", async (request) => {
     const user = requireAuth(request);
+    requireExpectedAccountMatch(request, user.id);
     ctx.authz.require(user, PERMISSIONS.MUSIC_READ);
     const playlists = await ctx.music.listPlaylistsForUser(user.id);
     return { data: playlists };
@@ -2196,6 +2235,7 @@ export async function registerRoutes(app: FastifyInstance, ctx: AppContext) {
 
   app.post("/api/v1/music/playlists", async (request, reply) => {
     const user = requireAuth(request);
+    requireExpectedAccountMatch(request, user.id);
     ctx.authz.require(user, PERMISSIONS.MUSIC_WRITE);
     const body = createPlaylistSchema.parse(request.body);
     const id = await ctx.music.createPlaylist(user.id, body);
@@ -2207,6 +2247,7 @@ export async function registerRoutes(app: FastifyInstance, ctx: AppContext) {
 
   app.get("/api/v1/music/playlists/:slug", async (request) => {
     const user = requireAuth(request);
+    requireExpectedAccountMatch(request, user.id);
     ctx.authz.require(user, PERMISSIONS.MUSIC_READ);
     const { slug } = request.params as { slug: string };
     const detail = await ctx.music.getPlaylistDetail(user.id, slug);
@@ -2215,6 +2256,7 @@ export async function registerRoutes(app: FastifyInstance, ctx: AppContext) {
 
   app.patch("/api/v1/music/playlists/:slug", async (request) => {
     const user = requireAuth(request);
+    requireExpectedAccountMatch(request, user.id);
     ctx.authz.require(user, PERMISSIONS.MUSIC_WRITE);
     const { slug } = request.params as { slug: string };
     const body = updatePlaylistSchema.parse(request.body);
@@ -2224,6 +2266,7 @@ export async function registerRoutes(app: FastifyInstance, ctx: AppContext) {
 
   app.delete("/api/v1/music/playlists/:slug", async (request) => {
     const user = requireAuth(request);
+    requireExpectedAccountMatch(request, user.id);
     ctx.authz.require(user, PERMISSIONS.MUSIC_WRITE);
     const { slug } = request.params as { slug: string };
     await ctx.music.deletePlaylist(user.id, slug);
@@ -2232,6 +2275,7 @@ export async function registerRoutes(app: FastifyInstance, ctx: AppContext) {
 
   app.post("/api/v1/music/playlists/:slug/tracks", async (request, reply) => {
     const user = requireAuth(request);
+    requireExpectedAccountMatch(request, user.id);
     ctx.authz.require(user, PERMISSIONS.MUSIC_WRITE);
     const { slug } = request.params as { slug: string };
     const body = playlistTrackMutationSchema.parse(request.body);
@@ -2244,6 +2288,7 @@ export async function registerRoutes(app: FastifyInstance, ctx: AppContext) {
     "/api/v1/music/playlists/:slug/tracks/:trackId",
     async (request) => {
       const user = requireAuth(request);
+      requireExpectedAccountMatch(request, user.id);
       ctx.authz.require(user, PERMISSIONS.MUSIC_WRITE);
       const { slug, trackId } = request.params as {
         slug: string;
@@ -2256,6 +2301,7 @@ export async function registerRoutes(app: FastifyInstance, ctx: AppContext) {
 
   app.put("/api/v1/music/playlists/:slug/reorder", async (request) => {
     const user = requireAuth(request);
+    requireExpectedAccountMatch(request, user.id);
     ctx.authz.require(user, PERMISSIONS.MUSIC_WRITE);
     const { slug } = request.params as { slug: string };
     const body = playlistReorderSchema.parse(request.body);
@@ -2282,6 +2328,7 @@ export async function registerRoutes(app: FastifyInstance, ctx: AppContext) {
 
   app.get("/api/v1/music/albums/:slug", async (request) => {
     const user = requireAuth(request);
+    requireExpectedAccountMatch(request, user.id);
     ctx.authz.require(user, PERMISSIONS.MUSIC_READ);
     const { slug } = request.params as { slug: string };
     const album = await albumFromSlug(user.id, slug);
@@ -2383,6 +2430,7 @@ export async function registerRoutes(app: FastifyInstance, ctx: AppContext) {
 
   app.put("/api/v1/music/albums/:slug/favorite", async (request) => {
     const user = requireAuth(request);
+    requireExpectedAccountMatch(request, user.id);
     ctx.authz.require(user, PERMISSIONS.MUSIC_WRITE);
     const { slug } = request.params as { slug: string };
     const album = await albumFromSlug(user.id, slug);
@@ -2409,6 +2457,7 @@ export async function registerRoutes(app: FastifyInstance, ctx: AppContext) {
 
   app.get("/api/v1/music/albums/:slug/playback", async (request) => {
     const user = requireAuth(request);
+    requireExpectedAccountMatch(request, user.id);
     ctx.authz.require(user, PERMISSIONS.MUSIC_READ);
     const { slug } = request.params as { slug: string };
     const album = await albumFromSlug(user.id, slug);
@@ -2857,6 +2906,20 @@ export async function registerRoutes(app: FastifyInstance, ctx: AppContext) {
     return { data: result.items };
   });
 
+  app.post("/api/v1/podcasts/import", async (request, reply) => {
+    const user = requireAuth(request);
+    ctx.authz.require(user, PERMISSIONS.PODCASTS_WRITE);
+    const body = podcastImportSchema.parse(request.body);
+    const ingestItemIds = await ctx.ingest.importIndexedFiles(
+      user.id,
+      body.targetLibraryId,
+      "podcasts",
+      body.fileIds,
+    );
+    reply.status(202);
+    return { data: { ingestItemIds } };
+  });
+
   app.post("/api/v1/podcasts/subscribe", async (request, reply) => {
     const user = requireAuth(request);
     ctx.authz.require(user, PERMISSIONS.PODCASTS_WRITE);
@@ -2876,6 +2939,7 @@ export async function registerRoutes(app: FastifyInstance, ctx: AppContext) {
 
   app.get("/api/v1/podcasts/:slug", async (request) => {
     const user = requireAuth(request);
+    requireExpectedAccountMatch(request, user.id);
     ctx.authz.require(user, PERMISSIONS.PODCASTS_READ);
     const { slug } = request.params as { slug: string };
     const detail = await ctx.podcasts.getShowDetail(user.id, slug);
@@ -2884,6 +2948,7 @@ export async function registerRoutes(app: FastifyInstance, ctx: AppContext) {
 
   app.get("/api/v1/podcasts/:slug/episodes", async (request) => {
     const user = requireAuth(request);
+    requireExpectedAccountMatch(request, user.id);
     ctx.authz.require(user, PERMISSIONS.PODCASTS_READ);
     const { slug } = request.params as { slug: string };
     const query = podcastEpisodeListQuerySchema.parse(request.query);
@@ -2913,6 +2978,7 @@ export async function registerRoutes(app: FastifyInstance, ctx: AppContext) {
     "/api/v1/podcasts/:slug/episodes/:episodeSlug/prepare",
     async (request) => {
       const user = requireAuth(request);
+      requireExpectedAccountMatch(request, user.id);
       ctx.authz.require(user, PERMISSIONS.PODCASTS_READ);
       const { slug, episodeSlug } = request.params as {
         slug: string;
@@ -2930,6 +2996,7 @@ export async function registerRoutes(app: FastifyInstance, ctx: AppContext) {
 
   app.get("/api/v1/representations/:id/playback", async (request) => {
     const user = requireAuth(request);
+    requireExpectedAccountMatch(request, user.id);
     ctx.authz.require(user, PERMISSIONS.FILES_STREAM);
     const { id } = request.params as { id: string };
     const manifest = await ctx.playback.getPlaybackManifest(user.id, id);
@@ -2938,6 +3005,7 @@ export async function registerRoutes(app: FastifyInstance, ctx: AppContext) {
 
   app.get("/api/v1/playback/progress", async (request) => {
     const user = requireAuth(request);
+    requireExpectedAccountMatch(request, user.id);
     ctx.authz.require(user, PERMISSIONS.FILES_STREAM);
     const query = playbackProgressQuerySchema.parse(request.query);
     const progress = await ctx.playback.getPlaybackProgress(
@@ -2945,25 +3013,92 @@ export async function registerRoutes(app: FastifyInstance, ctx: AppContext) {
       query.subjectType,
       query.subjectId,
     );
-    return { data: progress };
+    return { data: progress, supportsReconciliation: true };
   });
 
-  app.put("/api/v1/playback/progress", async (request) => {
+  // A dedicated route fails closed on an older API, even when a newer
+  // instance answered the initial GET. Preserve the original PUT for clients.
+  app.put("/api/v1/playback/progress", async (request) =>
+    writeProgress(request, false),
+  );
+  app.put("/api/v1/playback/progress/reconcile", async (request) =>
+    writeProgress(request, true),
+  );
+  async function writeProgress(
+    request: FastifyRequest,
+    requireRevision: boolean,
+  ) {
     const user = requireAuth(request);
+    requireExpectedAccountMatch(request, user.id);
     ctx.authz.require(user, PERMISSIONS.FILES_STREAM);
     const body = playbackProgressUpdateSchema.parse(request.body);
+    if (requireRevision && !body.reconcile)
+      throw new ValidationError("A reviewed download position is required");
+    if (body.reconcile) {
+      ctx.authz.require(user, PERMISSIONS.DOWNLOADS_MANAGE);
+      const download = await ctx.downloads.getById(
+        body.reconcile.downloadId,
+        user.id,
+      );
+      if (
+        !body.representationId ||
+        download.status !== "available" ||
+        download.preparePayload?.representationId !== body.representationId
+      ) {
+        throw new ValidationError(
+          "Download does not match this representation",
+        );
+      }
+      if (
+        !(await ctx.settings.getPlaybackSettings(user.id)).progressSyncEnabled
+      )
+        throw new ForbiddenError("Progress sync is disabled");
+      const manifest = await ctx.playback.getPlaybackManifest(
+        user.id,
+        body.representationId,
+      );
+      if (
+        manifest.subject.type !== body.subjectType ||
+        manifest.subject.id !== body.subjectId ||
+        !manifest.sources.some((source) => source.fileId === download.fileId) ||
+        (body.locator.trackIndex ?? 0) >= manifest.sources.length
+      )
+        throw new ValidationError("Position does not match this download");
+    }
     const result = await ctx.playback.setPlaybackProgress(
       user.id,
       body.subjectType,
       body.subjectId,
       body.locator,
       body.representationId,
+      body.reconcile?.expectedRevision,
     );
-    return { data: result };
+    return requireRevision
+      ? { data: result, reconciled: true }
+      : { data: result };
+  }
+
+  app.get("/api/v1/playback/recent", async (request) => {
+    const user = requireAuth(request);
+    requireExpectedAccountMatch(request, user.id);
+    ctx.authz.require(user, PERMISSIONS.FILES_STREAM);
+    const { domain, offset } = playbackRecentQuery.parse(request.query);
+    ctx.authz.require(
+      user,
+      {
+        audiobooks: PERMISSIONS.AUDIOBOOKS_READ,
+        podcasts: PERMISSIONS.PODCASTS_READ,
+        music: PERMISSIONS.MUSIC_READ,
+        movies: PERMISSIONS.MOVIES_READ,
+        tv: PERMISSIONS.TV_READ,
+      }[domain],
+    );
+    return { data: await recentPlayback(ctx.db, user.id, domain, offset) };
   });
 
   app.get("/api/v1/playback/history", async (request) => {
     const user = requireAuth(request);
+    requireExpectedAccountMatch(request, user.id);
     ctx.authz.require(user, PERMISSIONS.FILES_STREAM);
     const query = playbackHistoryQuerySchema.parse(request.query);
     const history = await ctx.playback.listPlaybackHistory(
@@ -3156,6 +3291,62 @@ export async function registerRoutes(app: FastifyInstance, ctx: AppContext) {
     };
   }
 
+  // A completed dispatcher may still have queued or running association batches.
+  // Report those separately from the recorded execution outcome.
+  async function jobStates(jobs: Parameters<typeof toJobState>[0][]) {
+    const ids = jobs
+      .filter(
+        (j) =>
+          j.type === JOB_TYPES.LIBRARY_ASSOCIATE && j.status === "completed",
+      )
+      .map((j) => j.id);
+    if (!ids.length) return jobs.map(toJobState);
+    const { rows } = await ctx.db.$client.query<{
+      root: string;
+      pending: boolean;
+      failed: boolean;
+      cancelled: boolean;
+    }>(
+      `WITH RECURSIVE batches AS (
+       SELECT parent_run_id AS root,id,status FROM job_runs
+       WHERE parent_run_id=ANY($1::uuid[]) AND type=$2
+       UNION ALL SELECT b.root,c.id,c.status FROM batches b
+       JOIN job_runs c ON c.parent_run_id=b.id WHERE c.type=$2
+      ) SELECT root,bool_or(status IN ('queued','running')) AS pending,
+          bool_or(status='failed') AS failed,bool_or(status='cancelled') AS cancelled
+          FROM batches GROUP BY root`,
+      [ids, JOB_TYPES.LIBRARY_ASSOCIATE],
+    );
+    const batches = new Map(rows.map((r) => [r.root, r]));
+    return jobs.map((job) => {
+      const state = toJobState(job);
+      const batch = batches.get(job.id);
+      if (!batch) return state;
+      const status = batch.pending
+        ? "running"
+        : batch.failed
+          ? "failed"
+          : batch.cancelled
+            ? "cancelled"
+            : "completed";
+      return {
+        ...state,
+        dispatchStatus: job.status,
+        status,
+        outcome: batch.pending
+          ? null
+          : batch.failed
+            ? "permanent"
+            : batch.cancelled
+              ? "cancelled"
+              : state.outcome,
+        completedAt: batch.pending ? null : state.completedAt,
+        ...(batch.pending ? { batchesPending: true } : {}),
+        ...(batch.failed ? { error: "association_batch_failed" } : {}),
+      };
+    });
+  }
+
   app.get("/api/v1/jobs", async (request) => {
     const user = requireAuth(request);
     ctx.authz.require(user, PERMISSIONS.JOBS_READ);
@@ -3173,7 +3364,7 @@ export async function registerRoutes(app: FastifyInstance, ctx: AppContext) {
     }
     const result = await ctx.jobs.list(query);
     return {
-      data: result.data.map(toJobState),
+      data: await jobStates(result.data),
       page: { nextCursor: result.nextCursor },
     };
   });
@@ -3236,7 +3427,7 @@ export async function registerRoutes(app: FastifyInstance, ctx: AppContext) {
       throw new ForbiddenError();
     }
 
-    return { data: toJobState(job) };
+    return { data: (await jobStates([job]))[0] };
   });
 
   app.get("/api/v1/jobs/:id/attempts", async (request) => {
@@ -3250,9 +3441,15 @@ export async function registerRoutes(app: FastifyInstance, ctx: AppContext) {
     const user = requireAuth(request);
     ctx.authz.require(user, PERMISSIONS.JOBS_CANCEL);
     const { id } = request.params as { id: string };
-    const cancelled = await ctx.jobs.cancel(id);
-    const run = await ctx.jobs.getJob(id),
-      definition = run ? ctx.jobs.execution.registry.find(run.type) : undefined;
+    const run = await ctx.jobs.getJob(id);
+    const cancelled =
+      run?.type === JOB_TYPES.LIBRARY_ASSOCIATE
+        ? (await new TaskOperations(ctx.db, ctx.jobs).control(id, "cancel"))
+            .accepted
+        : await ctx.jobs.cancel(id);
+    const definition = run
+      ? ctx.jobs.execution.registry.find(run.type)
+      : undefined;
     return {
       data: {
         cancelled,
@@ -3543,6 +3740,7 @@ export async function registerRoutes(app: FastifyInstance, ctx: AppContext) {
 
   app.get("/api/v1/downloads", async (request) => {
     const user = requireAuth(request);
+    requireExpectedAccountMatch(request, user.id);
     ctx.authz.require(user, PERMISSIONS.DOWNLOADS_MANAGE);
     const rows = await ctx.downloads.listForUser(user.id);
     const data = await Promise.all(
@@ -3556,6 +3754,7 @@ export async function registerRoutes(app: FastifyInstance, ctx: AppContext) {
 
   app.get("/api/v1/downloads/:id", async (request) => {
     const user = requireAuth(request);
+    requireExpectedAccountMatch(request, user.id);
     ctx.authz.require(user, PERMISSIONS.DOWNLOADS_MANAGE);
     const { id } = request.params as { id: string };
     const download = await ctx.downloads.getById(id, user.id);
@@ -3565,6 +3764,7 @@ export async function registerRoutes(app: FastifyInstance, ctx: AppContext) {
 
   app.post("/api/v1/downloads", async (request, reply) => {
     const user = requireAuth(request);
+    requireExpectedAccountMatch(request, user.id);
     ctx.authz.require(user, PERMISSIONS.DOWNLOADS_MANAGE);
     const body = z
       .object({
@@ -3620,6 +3820,7 @@ export async function registerRoutes(app: FastifyInstance, ctx: AppContext) {
 
   app.patch("/api/v1/downloads/:id", async (request) => {
     const user = requireAuth(request);
+    requireExpectedAccountMatch(request, user.id);
     ctx.authz.require(user, PERMISSIONS.DOWNLOADS_MANAGE);
     const { id } = request.params as { id: string };
     const body = z
@@ -3635,6 +3836,7 @@ export async function registerRoutes(app: FastifyInstance, ctx: AppContext) {
 
   app.delete("/api/v1/downloads/:id", async (request) => {
     const user = requireAuth(request);
+    requireExpectedAccountMatch(request, user.id);
     ctx.authz.require(user, PERMISSIONS.DOWNLOADS_MANAGE);
     const { id } = request.params as { id: string };
     await ctx.downloads.remove(id, user.id);
@@ -3706,8 +3908,95 @@ export async function registerRoutes(app: FastifyInstance, ctx: AppContext) {
     return { data: { ok: true } };
   });
 
+  app.get("/api/v1/search/tags", async (request) => {
+    const user = requireAuth(request);
+    requireExpectedAccountMatch(request, user.id);
+    ctx.authz.require(user, PERMISSIONS.FILES_READ);
+    const query = z
+      .union([
+        z
+          .object({
+            type: z.string().min(1).max(40),
+            id: z.string().min(1).max(100),
+          })
+          .strict(),
+        z
+          .object({ q: z.string().normalize().trim().max(64).default("") })
+          .strict(),
+      ])
+      .parse(request.query);
+    return {
+      data:
+        "type" in query
+          ? await ctx.search.itemTags(user.id, query.type, query.id)
+          : await ctx.search.listTags(user.id, query.q),
+    };
+  });
+
+  const personalTag = z
+    .string()
+    .normalize()
+    .trim()
+    .min(1)
+    .max(64)
+    .regex(/^[^,\p{Cc}]+$/u);
+  app.patch("/api/v1/search/tags", async (request) => {
+    const user = requireAuth(request);
+    requireExpectedAccountMatch(request, user.id);
+    ctx.authz.require(user, PERMISSIONS.FILES_READ);
+    const body = z
+      .union([
+        z
+          .object({
+            action: z.literal("rename"),
+            name: personalTag,
+            replacement: personalTag,
+          })
+          .strict(),
+        z.object({ action: z.literal("delete"), name: personalTag }).strict(),
+        z
+          .object({
+            action: z.enum(["add", "remove"]),
+            name: personalTag,
+            items: z
+              .array(
+                z.object({
+                  type: z.string().min(1).max(40),
+                  id: z.string().min(1).max(100),
+                }),
+              )
+              .min(1)
+              .max(100),
+          })
+          .strict(),
+      ])
+      .parse(request.body);
+    return { data: await ctx.search.changePersonalTags(user.id, body) };
+  });
+
+  app.put("/api/v1/search/tags", async (request) => {
+    const user = requireAuth(request);
+    requireExpectedAccountMatch(request, user.id);
+    ctx.authz.require(user, PERMISSIONS.FILES_READ);
+    const body = z
+      .object({
+        type: z.string().min(1).max(40),
+        id: z.string().min(1).max(100),
+        tags: z.array(personalTag).max(32),
+      })
+      .parse(request.body);
+    const tags = await ctx.search.setPersonalTags(
+      user.id,
+      body.type,
+      body.id,
+      body.tags,
+    );
+    return { data: { tags } };
+  });
+
   app.get("/api/v1/search", async (request) => {
     const user = requireAuth(request);
+    requireExpectedAccountMatch(request, user.id);
     ctx.authz.require(user, PERMISSIONS.FILES_READ);
     const query = z
       .object({

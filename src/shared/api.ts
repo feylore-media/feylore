@@ -28,6 +28,8 @@ export interface JobRun {
 }
 
 export interface JobRunDetail {
+  batchesPending?: boolean;
+  dispatchStatus?: JobStatus;
   id: string;
   type: string;
   taskKey: string;

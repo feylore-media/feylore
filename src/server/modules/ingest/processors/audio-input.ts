@@ -21,6 +21,26 @@ export async function inspectAudio(
     const header = Buffer.alloc(16);
     const { bytesRead } = await handle.read(header, 0, header.length, 0);
     const id = header.toString("ascii");
+    if (bytesRead < 12) throw new ArchiveSafetyError("Invalid audio signature");
+    if (id.startsWith("ID3")) {
+      if (header.subarray(6, 10).some((b) => b > 127))
+        throw new ArchiveSafetyError("Invalid audio tag size");
+      const length =
+        header[6]! * 2097152 +
+        header[7]! * 16384 +
+        header[8]! * 128 +
+        header[9]!;
+      if (length > 16 * 1024 * 1024 || length + 10 > (await handle.stat()).size)
+        throw new ArchiveSafetyError("Audio metadata size limit");
+      // ADTS streams can carry an ID3 prefix. Check the frame itself
+      // without reading the tag body or accepting a tagged MP3 as AAC.
+      if (extension === "aac") {
+        const footer = header[3] === 4 && header[5]! & 0x10 ? 10 : 0;
+        const frame = await handle.read(header, 0, 7, 10 + length + footer);
+        if (frame.bytesRead !== 7)
+          throw new ArchiveSafetyError("Invalid audio signature");
+      }
+    }
     const valid =
       extension === "wav"
         ? id.startsWith("RIFF") && id.slice(8, 12) === "WAVE"
@@ -34,19 +54,7 @@ export async function inspectAudio(
                 ? id.slice(4, 8) === "ftyp"
                 : id.startsWith("ID3") ||
                   (header[0] === 255 && (header[1]! & 0xe0) === 0xe0);
-    if (bytesRead < 12 || !valid)
-      throw new ArchiveSafetyError("Invalid audio signature");
-    if (id.startsWith("ID3")) {
-      if (header.subarray(6, 10).some((b) => b > 127))
-        throw new ArchiveSafetyError("Invalid audio tag size");
-      const length =
-        header[6]! * 2097152 +
-        header[7]! * 16384 +
-        header[8]! * 128 +
-        header[9]!;
-      if (length > 16 * 1024 * 1024 || length + 10 > (await handle.stat()).size)
-        throw new ArchiveSafetyError("Audio metadata size limit");
-    }
+    if (!valid) throw new ArchiveSafetyError("Invalid audio signature");
     return {
       format: "audio",
       extension,
@@ -97,6 +105,7 @@ export async function extractLocalAudio(
   if (!parsed.format.codec) throw new ArchiveSafetyError("Unknown audio codec");
   const extension = path.extname(filename).slice(1).toLowerCase();
   if (
+    (extension === "aac" && !/^AAC$/i.test(parsed.format.codec)) ||
     (extension === "opus" && !/^opus$/i.test(parsed.format.codec)) ||
     (extension === "mp3" &&
       !/^MPEG (?:1|2|2\.5) Layer 3$/.test(parsed.format.codec)) ||

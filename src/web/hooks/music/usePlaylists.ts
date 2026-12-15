@@ -1,8 +1,9 @@
 import { useCallback, useEffect, useState } from "react";
 import type { PlaylistDetail, PlaylistPublic } from "@shared/music";
-import { api } from "../../app/api";
+import { useAccountApi } from "../../app/useAccountApi";
 
-export function usePlaylists() {
+export function usePlaylists(enabled = true) {
+  const api = useAccountApi();
   const [playlists, setPlaylists] = useState<PlaylistPublic[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -17,16 +18,17 @@ export function usePlaylists() {
         setPlaylists([]);
       })
       .finally(() => setLoading(false));
-  }, []);
+  }, [api]);
 
   useEffect(() => {
-    load();
-  }, [load]);
+    if (enabled) load();
+  }, [load, enabled]);
 
   return { playlists, loading, error, reload: load };
 }
 
 export function usePlaylistDetail(slug: string | undefined) {
+  const api = useAccountApi();
   const [playlist, setPlaylist] = useState<PlaylistDetail | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -42,7 +44,7 @@ export function usePlaylistDetail(slug: string | undefined) {
         setPlaylist(null);
       })
       .finally(() => setLoading(false));
-  }, [slug]);
+  }, [slug, api]);
 
   useEffect(() => {
     load();

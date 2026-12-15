@@ -3,7 +3,11 @@ import { eq, and, inArray, ilike, asc, desc, sql } from "drizzle-orm";
 import type { Database } from "../../db/client.js";
 import * as schema from "../../db/schema.js";
 import { generateId } from "../../security/crypto.js";
-import { NotFoundError, ForbiddenError } from "../../../shared/errors.js";
+import {
+  NotFoundError,
+  ForbiddenError,
+  ValidationError,
+} from "../../../shared/errors.js";
 import { inferFormatFromPath, titleFromPath } from "../../../shared/subject.js";
 import { slugifyTitle } from "../../../shared/media-identity.js";
 import type { RepresentationService } from "../representations/service.js";
@@ -918,6 +922,7 @@ export class MusicService {
 
     if (query.q) {
       const searchResults = await this.search.query({
+        userId,
         q: query.q,
         types: ["album", "track", "artist"],
         limit: 200,
@@ -1483,21 +1488,36 @@ export class MusicService {
     trackIds: string[],
   ) {
     const playlist = await this.getPlaylistByRef(userId, playlistSlug);
-    for (let i = 0; i < trackIds.length; i++) {
-      await this.db
-        .update(schema.musicPlaylistTracks)
-        .set({ position: i })
-        .where(
-          and(
-            eq(schema.musicPlaylistTracks.playlistId, playlist.id),
-            eq(schema.musicPlaylistTracks.trackId, trackIds[i]!),
-          ),
+    await this.db.transaction(async (tx) => {
+      const current = await tx
+        .select({ id: schema.musicPlaylistTracks.trackId })
+        .from(schema.musicPlaylistTracks)
+        .where(eq(schema.musicPlaylistTracks.playlistId, playlist.id))
+        .orderBy(asc(schema.musicPlaylistTracks.trackId))
+        .for("update");
+      const requested = new Set(trackIds);
+      if (
+        current.length !== trackIds.length ||
+        requested.size !== current.length ||
+        current.some(({ id }) => !requested.has(id))
+      ) {
+        throw new ValidationError(
+          "Reorder must contain every playlist track exactly once",
         );
-    }
-    await this.db
-      .update(schema.musicPlaylists)
-      .set({ updatedAt: new Date() })
-      .where(eq(schema.musicPlaylists.id, playlist.id));
+      }
+      await tx.execute(sql`
+        UPDATE music_playlist_tracks AS pt SET position = requested.n - 1
+        FROM unnest(ARRAY[${sql.join(
+          trackIds.map((id) => sql`${id}::uuid`),
+          sql`,`,
+        )}]) WITH ORDINALITY AS requested(id,n)
+        WHERE pt.playlist_id = ${playlist.id} AND pt.track_id = requested.id
+      `);
+      await tx
+        .update(schema.musicPlaylists)
+        .set({ updatedAt: new Date() })
+        .where(eq(schema.musicPlaylists.id, playlist.id));
+    });
   }
 
   async getPlaybackManifestsForAlbum(
@@ -1551,6 +1571,9 @@ export class MusicService {
       manifests.push({
         subject: { type: "track", id: track.id },
         representationId: track.representationId,
+        artworkUrl: album.coverFileId
+          ? `/api/v1/files/${album.coverFileId}/content`
+          : undefined,
         title: track.title,
         subtitle: `${album.title}${subtitle ? ` — ${subtitle}` : ""}`,
         mediaKind: "audio",

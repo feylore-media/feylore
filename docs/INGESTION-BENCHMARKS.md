@@ -14,7 +14,7 @@ pnpm ingest:generate --preset 1000 --root $Workload --seed 42
 pnpm ingest:generate --preset 50000 --estimate
 ```
 
-Presets are **10, 100, 1000, 10000 and 50000**. Options include `--min-bytes`, `--max-bytes` (total chapter text, defaults 4096–65536), `--chapters` (maximum, default 8), `--depth` (default 2) and `--fanout` (default 10). XML metadata, deterministic identifiers, language, publisher, chapter counts, content lengths, navigation and SVG covers vary. ZIP timestamps are fixed. Identical configuration and dependency versions produce identical media and manifest bytes; database-generated canonical IDs deliberately remain opaque.
+Presets are **10, 100, 1000, 10000, 50000 and 100000**. Options include `--min-bytes`, `--max-bytes` (total chapter text, defaults 4096–65536), `--chapters` (maximum, default 8), `--depth` (default 2) and `--fanout` (default 10). XML metadata, deterministic identifiers, language, publisher, chapter counts, content lengths, navigation and SVG covers vary. ZIP timestamps are fixed. Identical configuration and dependency versions produce identical media and manifest bytes; database-generated canonical IDs deliberately remain opaque.
 
 Each ten-item block includes distinct works, a separate edition, an exact duplicate, an additional representation, two ambiguous metadata candidates, one malformed publication and one unsafe archive. `manifest.jsonl` records relative paths, expected identity keys, edition/duplicate/representation relationships, ambiguous groups, intended outcomes, hashes and sizes. Exactly one member of an ambiguous pair should publish; the other must enter review. This expectation allows concurrent execution without assuming which worker wins.
 
@@ -117,3 +117,39 @@ Grouped Music, mixed-module and external-reference definitions use existing sour
 The bundled enhancement fixture tests existing overlay preservation; it does not measure speech alignment. Heavy alignment needs an explicitly authorized paired narration fixture through the existing Storyteller acceptance contract and its model/resource prerequisites. No generated speech, new enhancement capability or large alignment run is implied.
 
 The existing benchmark runner now records CPU models, filesystem capacity/type, fresh database state and effective policy, plus FEYLORE_BENCH_DEPLOYMENT and FEYLORE_BENCH_RESOURCE_LIMITS labels. Record exact Docker/host limits externally when unspecified; sampled RSS does not include PostgreSQL. The ten-item Linux smoke passed manifest verification (seven published including the exact duplicate, three intentional attention outcomes, five canonical Works and memberships, ten inputs verified), pause/resume and normal registered workers. This run overlapped regression activity and is correctness evidence only. No 100/1,000 import, larger benchmark, concurrency sweep or optimization was performed in this wave. Existing larger-run predecessor/resource gates are unchanged.
+
+## Section 4.6 recovery checks
+
+Two local runs used the mixed EPUB generator with seed 42, two workers, `--terminate`, a fresh PostgreSQL 16.10 database per run, Node 26.15 on Linux x64 and temporary memory-backed storage. Other test suites were active on the same host. The harness verified every item, including expected review cases. Both runs paused and resumed, recovered a terminated worker, preserved originals and finished cleanup with zero failures.
+
+| Items | Published | Review | Canonical works | Wall time | First publication | Worker recovery | Interactive indexing job |
+| ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| 10 | 7 | 3 | 5 | 23.79 s | 1.39 s | 15.70 s | 0.80 s |
+| 100 | 70 | 30 | 50 | 70.23 s | 1.34 s | 15.14 s | 18.55 s |
+
+The interactive metric measures enqueue to observed completion of a background search-index job. These runs cover pre-staged EPUB processing. Directory discovery, network storage and sustained capacity require separate measurements.
+
+### Scale and recovery follow-up
+
+Two four-worker runs used the same mixed generator, seed 42 and a fresh database per run. Both included pause and resume and a forced worker exit. Other tests shared the host, so these are recovery checks, not capacity targets.
+
+| Inputs verified | Published including duplicates | Needs review | Unsupported | Canonical works | Elapsed | First publication | Recovery |
+| ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| 1,000 | 700 | 100 | 200 | 500 | 324.87 s | 1.05 s | 15.06 s |
+| 10,000 | 7,000 | 1,000 | 2,000 | 5,000 | 4,203.45 s | 1.08 s | 15.23 s |
+
+The manifest verifier checked every input against its expected outcome. The 10,000-item run included 1,000 exact duplicates in the published count. All 7,000 cleanup jobs completed with no retained temporary artifacts. Four ingestion jobs recorded an expired lease, including the deliberately interrupted job. All four completed. The cause of the other three expiries is unconfirmed.
+
+### Interactive indexing during ingestion
+
+The benchmark now separates the initial queue wait, elapsed time from the first attempt to completion (including retries), and when polling observed completion. For the interrupted 1,000 and 10,000 runs, the database columns below were reconstructed from the stored job and execution timestamps. All times are milliseconds from a single indexing request per run.
+
+| Inputs | Workers | Worker terminated | Queue wait | First attempt to completion | Total in database | Observed |
+| ---: | ---: | --- | ---: | ---: | ---: | ---: |
+| 100 | 2 | No | 580 | 49 | 629 | 781 |
+| 100 | 2 | Yes | 89 | 26 | 115 | 263 |
+| 1,000 | 4 | No | 669 | 178 | 847 | 1,133 |
+| 1,000 | 4 | Yes | 251 | 17,395 | 17,646 | 17,905 |
+| 10,000 | 4 | Yes | 147 | 25 | 172 | 270 |
+
+In the slower 1,000-item run, the terminated worker held both an ingestion job and the indexing job. Its indexing lease expired after about 15 seconds. Another worker finished the retry in 52 ms. This explains the 17.9-second observation. The earlier 18.55-second observation lacks equivalent attempt evidence. Repeat on idle deployment hardware before changing queue priorities or lease settings.

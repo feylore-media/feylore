@@ -386,6 +386,7 @@
   "jobsRunCount": "{{count}} run",
   "jobsRunCount_other": "{{count}} runs",
   "jobsKeepsFailing": "Keeps failing · {{count}}",
+  "jobsHistoryUnavailable": "Could not refresh job history.",
   "jobsRetry": "Retry",
   "jobsCancel": "Cancel",
   "jobsEmpty": "No background tasks match the current filter.",

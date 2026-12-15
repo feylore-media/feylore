@@ -287,6 +287,7 @@ export interface LiveTvPlaylistPublic {
 }
 
 export interface LiveTvChannelPublic {
+  favorite?: boolean;
   id: string;
   playlistId: string;
   name: string;
@@ -296,6 +297,7 @@ export interface LiveTvChannelPublic {
   sortOrder: number;
   enabled: boolean;
   currentProgram?: LiveTvProgramPublic | null;
+  upcomingPrograms?: LiveTvProgramPublic[];
 }
 
 export interface LiveTvProgramPublic {

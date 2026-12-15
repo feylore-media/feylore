@@ -1,3 +1,4 @@
+import { ItemTags } from "../ItemTags";
 import { useEffect, useState } from "react";
 import { Link, useParams } from "react-router";
 import { NavBackLink } from "../../../components/icons/NavLinks";
@@ -68,6 +69,8 @@ export function TvShowPage() {
         artwork={<TvCover coverFileId={show.coverFileId} title={show.title} />}
       >
         <h1 className={styles.detailTitle}>{show.title}</h1>
+        <ItemTags type="show" id={show.id} title={show.title} />
+
         {show.subtitle && (
           <p className={styles.detailSubtitle}>{show.subtitle}</p>
         )}

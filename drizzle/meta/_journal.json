@@ -666,6 +666,20 @@
       "when": 1797000000000,
       "tag": "0094_fonts_foundation",
       "breakpoints": true
+    },
+    {
+      "idx": 95,
+      "version": "7",
+      "when": 1797090000000,
+      "tag": "0095_campaign_resources",
+      "breakpoints": true
+    },
+    {
+      "idx": 96,
+      "version": "7",
+      "when": 1797180000000,
+      "tag": "0096_personal_tags",
+      "breakpoints": true
     }
   ]
 }

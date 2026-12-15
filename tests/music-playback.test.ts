@@ -20,6 +20,7 @@ describe("Music playback progress", () => {
   let pool: Awaited<ReturnType<typeof buildApp>>["pool"];
   let cookie = "";
   let trackId = "";
+  const coverFileId = generateId();
   let albumSlug = "";
   let representationId = "";
 
@@ -108,6 +109,17 @@ describe("Music playback progress", () => {
       size: 5,
       mediaType: "audio/mpeg",
     });
+    await db.insert(schema.files).values({
+      id: coverFileId,
+      storageLocationId: storageId,
+      relativePath: "cover.jpg",
+      size: 4,
+      mediaType: "image/jpeg",
+    });
+    await db
+      .update(schema.albums)
+      .set({ coverFileId })
+      .where(eq(schema.albums.slug, albumSlug));
     await db.insert(schema.representations).values({
       id: representationId,
       format: "mp3",
@@ -171,6 +183,31 @@ describe("Music playback progress", () => {
     });
     expect(get.statusCode).toBe(200);
     expect(get.json().data.locator.positionSeconds).toBe(45);
+
+    const manifest = await app.inject({
+      method: "GET",
+      url: `/api/v1/representations/${representationId}/playback`,
+      headers: { cookie },
+    });
+    expect(manifest.statusCode, manifest.body).toBe(200);
+    expect(manifest.json().data.artworkUrl).toBe(
+      `/api/v1/files/${coverFileId}/content`,
+    );
+    expect(manifest.json().data.subject).toEqual({
+      type: "track",
+      id: trackId,
+    });
+    const history = await app.inject({
+      method: "GET",
+      url: "/api/v1/playback/recent?domain=music",
+      headers: { cookie },
+    });
+    expect(history.statusCode, history.body).toBe(200);
+    expect(history.json().data.items[0]).toMatchObject({
+      title: "Playback Track",
+      representationId,
+      locator: { positionSeconds: 45 },
+    });
   });
 
   it("returns playback manifests for album", async () => {
@@ -180,6 +217,9 @@ describe("Music playback progress", () => {
       headers: { cookie },
     });
     expect(res.statusCode).toBe(200);
+    expect(res.json().data[0].artworkUrl).toBe(
+      `/api/v1/files/${coverFileId}/content`,
+    );
     expect(
       res
         .json()

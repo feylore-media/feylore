@@ -1,47 +1,49 @@
+import {
+  downloadCheckpoint,
+  pendingPosition,
+  saveDownloadPosition,
+} from "../../downloads/position";
 import { useEffect, useRef } from "react";
-import type { PlaybackLocator } from "@shared/playback";
-import { isPlaybackComplete } from "@shared/playback";
+import { progressLocator } from "../timeline";
 import { api } from "../../app/api";
+import { useAccountApi } from "../../app/useAccountApi";
+const requests = new WeakMap<
+  NonNullable<PlaybackState["currentItem"]>,
+  typeof api
+>();
 import type { PlaybackState } from "../context/playbackReducer";
 
-const SYNC_DEBOUNCE_MS = 1500;
+const CHECKPOINT_MS = 15000;
 
-let syncEnabledCache: boolean | null = null;
+const lastCheckpoint = new WeakMap<
+  NonNullable<PlaybackState["currentItem"]>,
+  string
+>();
+// Serialize by subject even when the user reopens it in a new queue item.
+const writes = new Map<string, Promise<void>>();
+// Only this tab can continue a write it still owns. A reload or another tab
+// sees an unacknowledged snapshot as pending review.
+const inFlight = new Map<string, string>();
+const settings = new WeakMap<
+  NonNullable<PlaybackState["currentItem"]>,
+  Promise<boolean | null>
+>();
 
-async function isProgressSyncEnabled(): Promise<boolean> {
-  if (syncEnabledCache !== null) return syncEnabledCache;
-  try {
-    const res = await api<{ data: { progressSyncEnabled: boolean } }>(
-      "/settings/playback",
-    );
-    syncEnabledCache = res.data.progressSyncEnabled;
-    return syncEnabledCache;
-  } catch {
-    syncEnabledCache = true;
-    return true;
-  }
-}
-
-type ProgressSnapshot = Pick<
-  PlaybackState,
-  "currentItem" | "positionSeconds" | "durationSeconds"
->;
-
-function buildLocator(state: ProgressSnapshot): PlaybackLocator | null {
-  const item = state.currentItem;
-  if (!item) return null;
-
-  const durationSeconds = state.durationSeconds ?? undefined;
-  const completed = durationSeconds
-    ? isPlaybackComplete(state.positionSeconds, durationSeconds)
-    : false;
-
-  return {
-    kind: "playback",
-    positionSeconds: completed ? 0 : state.positionSeconds,
-    durationSeconds,
-    completed,
-  };
+function isProgressSyncEnabled(
+  item: NonNullable<PlaybackState["currentItem"]>,
+): Promise<boolean | null> {
+  const cached = settings.get(item);
+  if (cached) return cached;
+  const pending = (requests.get(item) ?? api)<{
+    data: { progressSyncEnabled: boolean };
+  }>("/settings/playback")
+    .then((res) => res.data.progressSyncEnabled)
+    .catch(() => {
+      settings.delete(item);
+      return null;
+    });
+  settings.set(item, pending);
+  return pending;
 }
 
 function shouldSyncProgress(
@@ -55,88 +57,132 @@ function shouldSyncProgress(
 
 export async function flushPlaybackProgress(
   state: PlaybackState,
+  keepalive = false,
 ): Promise<void> {
   const item = state.currentItem;
   if (!item) return;
-  if (!shouldSyncProgress(state)) return;
+  if (state.positionPending || !shouldSyncProgress(state)) return;
   if (!["playing", "paused", "ended"].includes(state.status)) return;
 
-  const enabled = await isProgressSyncEnabled();
-  if (!enabled) return;
+  const locator = progressLocator(
+    item.sources,
+    state.trackIndex,
+    state.positionSeconds,
+    state.durationSeconds,
+    state.status === "ended",
+  );
 
-  const locator = buildLocator(state);
-  if (!locator) return;
-
+  const id = item.downloadId;
+  if (id) {
+    const saved = downloadCheckpoint(id);
+    if (
+      item.offlineOnly ||
+      !navigator.onLine ||
+      (pendingPosition(saved) && inFlight.get(id) !== saved)
+    ) {
+      saveDownloadPosition(id, locator, true);
+      return;
+    }
+    // Persist before even the settings lookup. pagehide can terminate the
+    // promise chain while a previous PUT is still outstanding.
+    saveDownloadPosition(id, locator, true, crypto.randomUUID());
+  }
+  const before = id ? downloadCheckpoint(id) : null;
+  if (id && before) inFlight.set(id, before);
+  const acknowledge = () => {
+    if (id && before && before === downloadCheckpoint(id))
+      saveDownloadPosition(id, locator);
+  };
+  const key = JSON.stringify([item.subject.type, item.subject.id]);
+  const write = async () => {
+    const enabled = await isProgressSyncEnabled(item);
+    if (enabled === null) return;
+    if (id && before !== downloadCheckpoint(id)) return;
+    const fingerprint = JSON.stringify(locator);
+    // When sync is explicitly disabled the position stays device-only.
+    if (!enabled || lastCheckpoint.get(item) === fingerprint) {
+      acknowledge();
+      return;
+    }
+    lastCheckpoint.set(item, fingerprint);
+    try {
+      await (requests.get(item) ?? api)("/playback/progress", {
+        method: "PUT",
+        ...(keepalive ? { keepalive: true } : {}),
+        body: JSON.stringify({
+          subjectType: item.subject.type,
+          subjectId: item.subject.id,
+          representationId: item.representationId,
+          locator,
+        }),
+      });
+      acknowledge();
+    } catch {
+      if (lastCheckpoint.get(item) === fingerprint) lastCheckpoint.delete(item);
+      // Progress sync failures must not interrupt playback
+    }
+  };
+  const previous = writes.get(key);
+  const task = previous ? previous.then(write, write) : write();
+  writes.set(key, task);
   try {
-    await api("/playback/progress", {
-      method: "PUT",
-      body: JSON.stringify({
-        subjectType: item.subject.type,
-        subjectId: item.subject.id,
-        representationId: item.representationId,
-        locator,
-      }),
-    });
-  } catch {
-    // Progress sync failures must not interrupt playback
+    await task;
+  } finally {
+    if (id && inFlight.get(id) === before) inFlight.delete(id);
+    if (writes.get(key) === task) writes.delete(key);
   }
 }
 
 export function usePlaybackProgressSync(state: PlaybackState) {
-  const timerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const lastSentRef = useRef<string>("");
-  const { currentItem, positionSeconds, durationSeconds, status } = state;
+  const request = useAccountApi();
+  const latest = useRef(state);
+  latest.current = state;
+  const { currentItem, status, positionSeconds, trackIndex } = state;
 
+  // A debounce on timeupdate never fires during continuous playback.
   useEffect(() => {
-    void isProgressSyncEnabled();
-  }, []);
-
-  useEffect(() => {
-    const item = currentItem;
-    if (!item) return;
-    if (!shouldSyncProgress({ currentItem })) return;
-    if (!["playing", "paused"].includes(status)) return;
-
-    if (timerRef.current) clearTimeout(timerRef.current);
-
-    timerRef.current = setTimeout(() => {
-      void (async () => {
-        const enabled = await isProgressSyncEnabled();
-        if (!enabled) return;
-
-        const locator = buildLocator({
-          currentItem,
-          positionSeconds,
-          durationSeconds,
-        });
-        if (!locator) return;
-
-        const fingerprint = JSON.stringify({
-          subject: item.subject,
-          representationId: item.representationId,
-          locator,
-        });
-        if (fingerprint === lastSentRef.current) return;
-        lastSentRef.current = fingerprint;
-
-        try {
-          await api("/playback/progress", {
-            method: "PUT",
-            body: JSON.stringify({
-              subjectType: item.subject.type,
-              subjectId: item.subject.id,
-              representationId: item.representationId,
-              locator,
-            }),
-          });
-        } catch {
-          // Progress sync failures must not interrupt playback
-        }
-      })();
-    }, SYNC_DEBOUNCE_MS);
-
-    return () => {
-      if (timerRef.current) clearTimeout(timerRef.current);
+    if (!currentItem || !shouldSyncProgress({ currentItem })) return;
+    if (!requests.has(currentItem)) requests.set(currentItem, request);
+    if (
+      !currentItem.offlineOnly &&
+      (!currentItem.downloadId || navigator.onLine)
+    )
+      void isProgressSyncEnabled(currentItem);
+    const checkpoint = () => {
+      if (latest.current.status !== "ended")
+        void flushPlaybackProgress(latest.current, true);
     };
-  }, [currentItem, positionSeconds, durationSeconds, status]);
+    const onVisibility = () => {
+      if (document.visibilityState === "hidden") checkpoint();
+    };
+    document.addEventListener("visibilitychange", onVisibility);
+    window.addEventListener("pagehide", checkpoint);
+    return () => {
+      document.removeEventListener("visibilitychange", onVisibility);
+      window.removeEventListener("pagehide", checkpoint);
+    };
+  }, [currentItem, request]);
+
+  useEffect(() => {
+    if (
+      !currentItem ||
+      status !== "playing" ||
+      !shouldSyncProgress({ currentItem })
+    )
+      return;
+    const timer = setInterval(
+      () => void flushPlaybackProgress(latest.current),
+      CHECKPOINT_MS,
+    );
+    return () => clearInterval(timer);
+  }, [currentItem, status]);
+
+  useEffect(() => {
+    if (status !== "paused") return;
+    const timer = setTimeout(
+      () => void flushPlaybackProgress(latest.current),
+      500,
+    );
+    return () => clearTimeout(timer);
+  }, [currentItem, status, positionSeconds, trackIndex]);
 }

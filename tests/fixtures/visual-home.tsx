@@ -14,7 +14,7 @@ import { TvEpisodePage } from "../../src/web/app/pages/tv/TvEpisodePage";
 import { MovieDetailPage } from "../../src/web/app/pages/movies/MovieDetailPage";
 import { AudiobookDetailPage } from "../../src/web/app/pages/audiobooks/AudiobookDetailPage";
 import { AppShell } from "../../src/web/app/shell";
-import { AuthProvider } from "../../src/web/app/auth-context";
+import { AuthProvider } from "../../src/web/app/AuthProvider";
 import { ShelfDnDProvider } from "../../src/web/components/shelves/ShelfDnDProvider";
 import "../../src/web/i18n";
 import "../../src/web/styles/tokens.css";

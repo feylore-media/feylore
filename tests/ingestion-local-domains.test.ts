@@ -445,7 +445,7 @@ it.each(["podcasts", "ttrpg"] as const)(
     } else {
       const result = await ctx.app.inject({
         method: "GET",
-        url: "/api/v1/ttrpg/publications?system=Fixture%20System&resourceType=adventure",
+        url: "/api/v1/ttrpg/publications?system=fixture%20system&resourceType=adventure&edition=second&publisher=Fixture%20Publisher",
         headers: { cookie: ctx.cookie },
       });
       expect(result.statusCode, result.body).toBe(200);
@@ -460,6 +460,14 @@ it.each(["podcasts", "ttrpg"] as const)(
         edition: "Second",
         tags: ["fixture"],
       });
+      const otherEdition = await ctx.app.inject({
+        method: "GET",
+        url: "/api/v1/ttrpg/publications?edition=First",
+        headers: { cookie: ctx.cookie },
+      });
+      expect(otherEdition.json().data.items).not.toContainEqual(
+        expect.objectContaining({ bookId: publication.bookId }),
+      );
       expect(publication.href).toMatch(/^\/books\//);
       expect(items[0].workType).toBe("book");
       const files = (

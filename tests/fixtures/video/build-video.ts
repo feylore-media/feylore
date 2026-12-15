@@ -149,7 +149,7 @@ export function buildMov(color = 1) {
     ),
   ]);
 }
-export function buildMatroska(webm = false) {
+export function buildMatroska(webm = false, title = "") {
   const element = (id: string, payload: Buffer) => {
     let n = 1;
     while (payload.length >= 2 ** (7 * n) - 1) n++;
@@ -182,6 +182,7 @@ export function buildMatroska(webm = false) {
     Buffer.concat([
       element("2ad7b1", Buffer.from([15, 66, 64])),
       element("4489", duration),
+      ...(title ? [element("7ba9", Buffer.from(title))] : []),
       element("4d80", Buffer.from("Feylore fixture")),
       element("5741", Buffer.from("Feylore fixture")),
     ]),

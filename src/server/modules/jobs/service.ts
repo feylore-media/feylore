@@ -1,3 +1,7 @@
+import {
+  eligibleFormat,
+  libraryFormatModule,
+} from "../../../shared/media-formats.js";
 import { executionScope } from "../../db/execution-fence.js";
 import {
   definitionSnapshot,
@@ -13,7 +17,7 @@ import { ValidationError } from "../../../shared/errors.js";
 import { builtInTasks, type TaskRegistry } from "./registry.js";
 import { JobExecution, TaskFailure } from "./execution.js";
 import PgBoss from "pg-boss";
-import { and, desc, eq, isNull, lt, or } from "drizzle-orm";
+import { and, desc, eq, isNull, lt, or, sql } from "drizzle-orm";
 import type { Database } from "../../db/client.js";
 import * as schema from "../../db/schema.js";
 import { generateId } from "../../security/crypto.js";
@@ -226,12 +230,42 @@ export class JobService {
       correlationId:
         options.correlationId ?? executionScope.getStore()?.correlationId ?? id,
     };
-    for (;;) {
-      const inserted = await this.db
+    const insert = (db: Pick<Database, "insert">) =>
+      db
         .insert(schema.jobRuns)
         .values(values)
         .onConflictDoNothing()
         .returning({ id: schema.jobRuns.id });
+    for (;;) {
+      // The cancel operation stops the root before sweeping descendants.
+      // Lock the same ancestors through commit so a late batch either joins
+      // that sweep or observes the stop and never enters the queue.
+      const inserted =
+        parent && type === JOB_TYPES.LIBRARY_ASSOCIATE
+          ? await this.db.transaction(async (tx) => {
+              const { rows } = await tx.execute<{
+                control_state: string;
+                cancel_requested_at: Date | null;
+              }>(sql`
+            WITH RECURSIVE ancestors AS (
+              SELECT id,parent_run_id FROM job_runs WHERE id=${parent}
+              UNION ALL SELECT j.id,j.parent_run_id FROM job_runs j JOIN ancestors a ON j.id=a.parent_run_id
+            )
+            SELECT j.control_state,j.cancel_requested_at FROM job_runs j JOIN ancestors a ON a.id=j.id
+            ORDER BY j.id FOR SHARE OF j`);
+              if (
+                rows.some(
+                  (row) =>
+                    row.control_state === "stopped" || row.cancel_requested_at,
+                )
+              ) {
+                const scope = executionScope.getStore();
+                if (scope?.runId === parent) scope.controller.abort();
+                throw new ValidationError("Association cancelled");
+              }
+              return insert(tx);
+            })
+          : await insert(this.db);
       if (inserted.length) return id;
       const existing = await this.db.query.jobRuns.findFirst({
         where: and(
@@ -505,13 +539,65 @@ export async function runLibraryAssociate(
 
     let ids = fileIds ?? [];
     if (ids.length === 0 && storageLocationId) {
-      const rows = await db
-        .select({ id: schema.files.id })
-        .from(schema.files)
-        .where(eq(schema.files.storageLocationId, storageLocationId));
-      ids = rows.map((r) => r.id);
+      // Freeze the ordered inventory before dispatch. A retry must associate
+      // exactly the same file IDs with every previously issued offset key.
+      const { rows } = await db.$client.query<{ ids: string[] }>(
+        `UPDATE job_runs SET payload=jsonb_set(coalesce(payload,'{}'),'{fileIds}',
+          CASE WHEN jsonb_array_length(coalesce(payload->'fileIds','[]'))>0
+            THEN payload->'fileIds'
+            ELSE coalesce((SELECT jsonb_agg(id ORDER BY id) FROM files WHERE storage_location_id=$2),'[]') END)
+          WHERE id=$1 RETURNING payload->'fileIds' AS ids`,
+        [feyloreJobId, storageLocationId],
+      );
+      if (!rows.length) throw new Error("Missing association run");
+      ids = rows[0].ids;
     }
 
+    // Each new movie schedules metadata and media processing. Keep both
+    // processing jobs and dispatch jobs below the per-parent limit of 128.
+    // Larger inputs form a bounded tree, with stable keys for retries.
+    const batchSize = 48;
+    if (ids.length > batchSize) {
+      const width = Math.max(batchSize, Math.ceil(ids.length / 96));
+      const parent = await jobService.getJob(feyloreJobId);
+      let batches = 0;
+      for (let offset = 0; offset < ids.length; offset += width) {
+        if (jobService.isCancelled(signal)) {
+          await jobService.updateStatus(feyloreJobId, "cancelled");
+          return;
+        }
+        await jobService.enqueue(
+          JOB_TYPES.LIBRARY_ASSOCIATE,
+          {
+            fileIds: ids.slice(offset, offset + width),
+            storageLocationId,
+            userId,
+          },
+          {
+            parentRunId: feyloreJobId,
+            actorUserId: parent?.actorUserId ?? undefined,
+            operationKey: `associate:${feyloreJobId}:${offset}`,
+          },
+        );
+        batches++;
+      }
+      await jobService.updateStatus(feyloreJobId, "completed", {
+        logExcerpt: `Queued ${batches} association batches for ${ids.length} files`,
+      });
+      return;
+    }
+
+    const handlers = {
+      books: booksService,
+      comics: booksService,
+      audiobooks: audiobooksService,
+      movies: moviesService,
+      music: musicService,
+      // These require context supplied by indexed import.
+      podcasts: undefined,
+      tv: undefined,
+      ttrpg: undefined,
+    };
     let associated = 0;
     let skipped = 0;
 
@@ -520,24 +606,68 @@ export async function runLibraryAssociate(
         await jobService.updateStatus(feyloreJobId, "cancelled");
         return;
       }
-      const bookResult = await booksService.associateFile(fileId, userId);
-      if (!bookResult.skipped) {
-        associated++;
+      // A generic scan has no episode, feed or campaign context. Never
+      // reinterpret a configured library's files as a different domain.
+      const destinations = await db
+        .select({
+          path: schema.files.relativePath,
+          contentType: schema.libraries.contentType,
+          intendedDomain: schema.libraries.intendedDomain,
+          enabled: schema.libraries.enabled,
+          libraryId: schema.libraries.id,
+          rootId: schema.ingestRoots.id,
+          rootEnabled: schema.ingestRoots.enabled,
+          ownerId: schema.ingestRoots.ownerUserId,
+        })
+        .from(schema.files)
+        .leftJoin(
+          schema.ingestRoots,
+          eq(
+            schema.ingestRoots.storageLocationId,
+            schema.files.storageLocationId,
+          ),
+        )
+        .leftJoin(
+          schema.libraries,
+          or(
+            eq(
+              schema.libraries.storageLocationId,
+              schema.files.storageLocationId,
+            ),
+            eq(schema.libraries.id, schema.ingestRoots.defaultLibraryId),
+          ),
+        )
+        .where(eq(schema.files.id, fileId));
+      const file = destinations[0];
+      if (
+        !file ||
+        destinations.some(
+          (row) =>
+            row.rootId &&
+            (!row.rootEnabled || !row.ownerId || row.ownerId !== userId),
+        )
+      ) {
+        skipped++;
         continue;
       }
-      const audioResult = await audiobooksService.associateFile(fileId, userId);
-      if (!audioResult.skipped) {
-        associated++;
-        continue;
-      }
-      const movieResult = await moviesService.associateFile(fileId, userId);
-      if (!movieResult.skipped) {
-        associated++;
-        continue;
-      }
-      const musicResult = await musicService.associateFile(fileId, userId);
-      if (!musicResult.skipped) associated++;
-      else skipped++;
+      // Preserve the historical priority only on unbound storage.
+      const configured = !!(file.libraryId || file.rootId);
+      const candidates = configured
+        ? destinations.filter((row) => row.enabled).map(libraryFormatModule)
+        : (["books", "audiobooks", "movies", "music"] as const);
+      const matches = new Set(
+        candidates.filter(
+          (module) => module && eligibleFormat(file.path, module),
+        ),
+      );
+      const [module] = matches;
+      const service =
+        module && (!configured || matches.size === 1)
+          ? handlers[module]
+          : undefined;
+      if (!service || (await service.associateFile(fileId, userId)).skipped)
+        skipped++;
+      else associated++;
     }
 
     await jobService.updateStatus(feyloreJobId, "completed", {

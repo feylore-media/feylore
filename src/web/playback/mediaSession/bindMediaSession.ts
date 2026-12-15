@@ -1,10 +1,9 @@
+import { playerArtwork } from "../artwork";
 import type { PlaybackState } from "../context/playbackReducer";
 
 interface MediaSessionBinding {
-  state: Pick<
-    PlaybackState,
-    "currentItem" | "status" | "positionSeconds" | "durationSeconds"
-  >;
+  state: Pick<PlaybackState, "currentItem" | "status">;
+  position: () => Pick<PlaybackState, "positionSeconds" | "durationSeconds">;
   onPlay: () => void;
   onPause: () => void;
   onSeek: (positionSeconds: number) => void;
@@ -12,59 +11,86 @@ interface MediaSessionBinding {
   onNext: () => void;
 }
 
-export function bindMediaSession(binding: MediaSessionBinding): () => void {
-  if (!("mediaSession" in navigator)) {
-    return () => {};
+export function updateMediaPosition(
+  position: number,
+  duration: number | null,
+  playbackRate = 1,
+) {
+  const session = navigator.mediaSession;
+  if (!session?.setPositionState) return;
+  if (!duration || !Number.isFinite(duration) || duration <= 0) {
+    session.setPositionState();
+    return;
   }
+  session.setPositionState({
+    duration,
+    position: Math.max(0, Math.min(position, duration)),
+    playbackRate,
+  });
+}
 
-  const { state, onPlay, onPause, onSeek, onPrevious, onNext } = binding;
-  const mediaSession = navigator.mediaSession;
-
-  const updateMetadata = () => {
-    const item = state.currentItem;
-    if (!item) {
-      mediaSession.metadata = null;
-      return;
+export function bindMediaSession(binding: MediaSessionBinding): () => void {
+  const { state, onPlay, onPause, onSeek, onPrevious, onNext, position } =
+    binding;
+  const session = navigator.mediaSession;
+  const item = state.currentItem;
+  if (!session || !item) return () => {};
+  const registered: MediaSessionAction[] = [];
+  const register = (
+    action: MediaSessionAction,
+    handler: MediaSessionActionHandler,
+  ) => {
+    // Some mobile browsers only implement a subset of the actions.
+    try {
+      session.setActionHandler(action, handler);
+      registered.push(action);
+    } catch {
+      /* Unsupported action */
     }
-    mediaSession.metadata = new MediaMetadata({
+  };
+  register("play", onPlay);
+  register("pause", onPause);
+  if (item.subject.type !== "live_tv_channel") {
+    register("seekbackward", ({ seekOffset }) =>
+      onSeek(Math.max(0, position().positionSeconds - (seekOffset ?? 15))),
+    );
+    register("seekforward", ({ seekOffset }) => {
+      const { positionSeconds, durationSeconds } = position();
+      onSeek(
+        Math.min(
+          durationSeconds ?? Infinity,
+          positionSeconds + (seekOffset ?? 15),
+        ),
+      );
+    });
+    register("seekto", ({ seekTime }) => {
+      if (seekTime !== undefined && Number.isFinite(seekTime)) onSeek(seekTime);
+    });
+  }
+  register("previoustrack", onPrevious);
+  register("nexttrack", onNext);
+  if (typeof MediaMetadata !== "undefined") {
+    const artwork = playerArtwork(item);
+    const metadata = {
       title: item.title,
       artist: item.subtitle ?? "Feylore",
-    });
-  };
-
-  const updatePlaybackState = () => {
-    if (state.status === "playing") {
-      mediaSession.playbackState = "playing";
-    } else if (state.status === "paused") {
-      mediaSession.playbackState = "paused";
-    } else {
-      mediaSession.playbackState = "none";
+    };
+    try {
+      session.metadata = new MediaMetadata(
+        artwork ? { ...metadata, artwork: [{ src: artwork }] } : metadata,
+      );
+    } catch {
+      // Some platforms reject relative MediaImage URLs.
+      session.metadata = new MediaMetadata(metadata);
     }
-  };
-
-  mediaSession.setActionHandler("play", () => onPlay());
-  mediaSession.setActionHandler("pause", () => onPause());
-  mediaSession.setActionHandler("seekbackward", () => {
-    onSeek(Math.max(0, state.positionSeconds - 15));
-  });
-  mediaSession.setActionHandler("seekforward", () => {
-    const duration = state.durationSeconds ?? state.positionSeconds + 15;
-    onSeek(Math.min(duration, state.positionSeconds + 15));
-  });
-  mediaSession.setActionHandler("previoustrack", () => onPrevious());
-  mediaSession.setActionHandler("nexttrack", () => onNext());
-
-  updateMetadata();
-  updatePlaybackState();
-
+  }
+  session.playbackState =
+    state.status === "playing" || state.status === "paused"
+      ? state.status
+      : "none";
   return () => {
-    mediaSession.setActionHandler("play", null);
-    mediaSession.setActionHandler("pause", null);
-    mediaSession.setActionHandler("seekbackward", null);
-    mediaSession.setActionHandler("seekforward", null);
-    mediaSession.setActionHandler("previoustrack", null);
-    mediaSession.setActionHandler("nexttrack", null);
-    mediaSession.metadata = null;
-    mediaSession.playbackState = "none";
+    for (const action of registered) session.setActionHandler(action, null);
+    session.metadata = null;
+    session.playbackState = "none";
   };
 }
