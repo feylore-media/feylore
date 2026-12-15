@@ -71,6 +71,21 @@ export interface IngestItemDetail extends IngestItemSummary {
   retryCount: number;
 }
 
+export interface IngestIdentityCandidate {
+  workId: string;
+  workType: "book" | "audiobook";
+  title: string;
+  authors: string[];
+  ownedAs: "library" | "physical";
+}
+
+export const resolveIngestIdentitySchema = z
+  .object({
+    workType: z.enum(["book", "audiobook"]),
+    workId: z.string().min(1).max(64),
+  })
+  .strict();
+
 export const ingestItemListQuerySchema = z.object({
   status: z.enum(INGEST_PIPELINE_STATUSES).optional(),
   terminalState: z.enum(INGEST_TERMINAL_STATES).optional(),

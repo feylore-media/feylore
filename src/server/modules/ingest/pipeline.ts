@@ -1606,6 +1606,26 @@ export class IngestPipelineService {
         };
       }
       case "identification": {
+        if (item.identityResolution) {
+          const workType =
+            values.validation!.workType === "audiobook" ||
+            values.validation!.module === "audiobooks"
+              ? "audiobook"
+              : "book";
+          if (workType !== item.identityResolution.workType)
+            throw new IdentityReviewError(
+              "Confirmed identity no longer matches the source domain",
+            );
+          // The reviewer confirms only the Work relationship. Publication still
+          // creates the source's own Expression, Manifestation and Representation.
+          return {
+            decision: "edition",
+            workType: item.identityResolution.workType,
+            workId: item.identityResolution.workId,
+            confirmedByUserId: item.identityResolution.confirmedByUserId,
+            confirmedAt: item.identityResolution.confirmedAt,
+          };
+        }
         if (
           item.policySnapshot?.convertedFrom ||
           item.policySnapshot?.enhancedFrom
@@ -2716,7 +2736,8 @@ export class IngestPipelineService {
         if (
           !group.work_id &&
           row.role === "content" &&
-          !values.identification?.reference
+          !values.identification?.reference &&
+          !values.identification?.workId
         ) {
           const evidence = {
             ...values.metadata,

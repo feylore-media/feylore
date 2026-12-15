@@ -22,7 +22,6 @@ import {
   persistHomeLayout,
   resolveHomeLayout,
 } from "../../widgets/homeLayoutSync";
-import { CollectionDensityControl } from "../ui/CollectionDensity";
 import { StatusIndicator } from "../ui";
 import {
   HomeContinueListening,
@@ -127,9 +126,6 @@ export function HomeWidgetBoard({
   const [dirty, setDirty] = useState(false);
   const [saving, setSaving] = useState(false);
   const [ready, setReady] = useState(false);
-  const [density, setDensity] = useState<"comfortable" | "compact">(
-    "comfortable",
-  );
   const [layoutDiagnostics, setLayoutDiagnostics] = useState<string[]>([]);
   const [draft, setDraft] = useState<FeyloreSurfaceLayout>(() =>
     cloneDefaultHomeLayout(),
@@ -368,10 +364,6 @@ export function HomeWidgetBoard({
               setDirty(true);
             }}
           />
-          <details className={styles.densityOptions}>
-            <summary>{t("density")}</summary>
-            <CollectionDensityControl value={density} onChange={setDensity} />
-          </details>
           {editing ? (
             <StatusIndicator
               label={saving ? "Saving layout" : "Editing layout"}
@@ -387,7 +379,7 @@ export function HomeWidgetBoard({
           {layoutDiagnostics.join(" ")}
         </p>
       ) : null}
-      <div data-density={density} className={styles.homeWidgetBoard}>
+      <div className={styles.homeWidgetBoard}>
         <WidgetGrid
           items={{ ...(editing ? draft : saved), items: visibleItems }}
           editing={editing && ready && !saving}

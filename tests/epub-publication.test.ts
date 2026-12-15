@@ -79,6 +79,23 @@ describe("EpubPublicationService", () => {
     expect(manifest.metadata.title).toBe("TOC Book");
     expect(manifest.toc).toBeDefined();
     expect((manifest.toc as unknown[]).length).toBeGreaterThan(0);
+
+    const { Manifest } = await import("@readium/shared");
+    const publication = Manifest.deserialize(manifest);
+    expect(publication).not.toBeNull();
+    expect(publication?.readingOrder.items).toHaveLength(1);
+  });
+
+  it("serves an extracted XHTML resource with its publication media type", async () => {
+    const fileId = await registerFile(
+      "resource-test.epub",
+      await buildMinimalEpub({ title: "Resource Test" }),
+    );
+
+    const resource = await epub.readResource(fileId, "chapter.xhtml");
+
+    expect(resource.mediaType).toBe("application/xhtml+xml");
+    expect(resource.data.toString("utf8")).toContain("Hello world");
   });
 
   it("includes media overlay metadata when present", async () => {

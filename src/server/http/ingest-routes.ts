@@ -11,6 +11,7 @@ import {
   updateIngestRootSchema,
   updateLibrarySchema,
   ingestItemListQuerySchema,
+  resolveIngestIdentitySchema,
 } from "../../shared/ingest.js";
 import {
   toIngestItemDetail,
@@ -20,6 +21,7 @@ import { generateId } from "../security/crypto.js";
 import { NotFoundError, AppError } from "../../shared/errors.js";
 import { IngestionStateService } from "../modules/ingest/state-service.js";
 import { IngestionGroupService } from "../modules/ingest/group-service.js";
+import { IngestIdentityResolutionService } from "../modules/ingest/identity-resolution.js";
 import { ingestionGroupDefinition } from "../../shared/ingestion-groups.js";
 import { authorizedBatchOverrideSchema } from "../../shared/ingestion-profiles.js";
 import { ctcPolicySchema } from "../../shared/storyteller-ctc.js";
@@ -293,6 +295,58 @@ export async function registerIngestRoutes(
     reply.status(202);
     return { data: { id: item.id } };
   });
+
+  app.get("/api/v1/ingest/items/:id/identity-candidates", async (request) => {
+    const user = requireAuth(request);
+    ctx.authz.require(user, PERMISSIONS.INGEST_READ);
+    const { id } = z.object({ id: z.string().uuid() }).parse(request.params);
+    return {
+      data: await new IngestIdentityResolutionService(ctx.db).candidates(
+        id,
+        user.id,
+      ),
+    };
+  });
+
+  app.post(
+    "/api/v1/ingest/items/:id/identity-resolution",
+    async (request, reply) => {
+      const user = requireAuth(request);
+      ctx.authz.require(user, PERMISSIONS.INGEST_READ);
+      ctx.authz.require(user, PERMISSIONS.INGEST_RETRY);
+      ctx.authz.require(user, PERMISSIONS.INGEST_WRITE);
+      const { id } = z.object({ id: z.string().uuid() }).parse(request.params);
+      const body = resolveIngestIdentitySchema.parse(request.body);
+      const item = await new IngestIdentityResolutionService(ctx.db).resolve(
+        id,
+        user.id,
+        body.workType,
+        body.workId,
+      );
+      const retryRecordedDecision =
+        item.status === "completed" &&
+        item.terminal_state === "needs_attention" &&
+        item.identity_resolution !== null;
+      if (
+        (item.status === "queued" && !item.terminal_state) ||
+        retryRecordedDecision
+      ) {
+        if (item.group_id) {
+          const group = await new IngestionGroupService(ctx.db).retry(
+            item.group_id,
+            user.id,
+          );
+          if (["ready", "publishing"].includes(group.state))
+            await ctx.jobs.execution.replenishIngestion();
+        } else {
+          if (retryRecordedDecision) await ctx.ingest.items.retry(id);
+          await ctx.ingest.enqueueProcess(id);
+        }
+        reply.status(202);
+      }
+      return { data: { id, status: item.status } };
+    },
+  );
 
   app.post("/api/v1/ingest/upload", async (request, reply) => {
     const user = requireAuth(request);
