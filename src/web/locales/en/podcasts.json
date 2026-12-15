@@ -29,6 +29,7 @@
   "prepareTimeout": "Episode preparation did not finish",
   "noShows": "No subscribed podcasts yet",
   "noEpisodes": "No episodes yet",
+  "loadMoreEpisodes": "Load more episodes",
   "discover": "Discover podcasts",
   "seeAll": "See all",
   "byAuthor": "by {{author}}",

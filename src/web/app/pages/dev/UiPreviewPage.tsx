@@ -57,6 +57,9 @@ import {
 import { WidgetDragHandle, WidgetGrid } from "../../../widgets/WidgetGrid";
 import type { FeyloreLayoutItem } from "../../../widgets";
 import previewStyles from "./ui-preview.module.css";
+import { AudioItemRow } from "../../../components/ui/AudioItemRow";
+import { PeopleEntityCollection } from "../../../components/people/PeopleEntityCollection";
+import type { PeopleEntityCard } from "@shared/people";
 
 const COLOR_ROLES = [
   "paper",
@@ -85,6 +88,39 @@ const STATUS_ROLES = [
   "completed",
   "abandoned",
 ] as const;
+
+const CREATOR_SAMPLES: PeopleEntityCard[] = [
+  {
+    id: "creator-artist",
+    slug: "mira-vale",
+    name: "Mira Vale",
+    entityType: "person",
+    photoFileId: null,
+    roleLabels: ["Artist"],
+    creditCounts: { album: 4, track: 37 },
+    nextWork: null,
+  },
+  {
+    id: "creator-author",
+    slug: "alex-reader",
+    name: "Alex Reader",
+    entityType: "person",
+    photoFileId: null,
+    roleLabels: ["Author"],
+    creditCounts: { book: 12, audiobook: 5 },
+    nextWork: null,
+  },
+  {
+    id: "creator-narrator",
+    slug: "taylor-narrator",
+    name: "Taylor Narrator",
+    entityType: "person",
+    photoFileId: null,
+    roleLabels: ["Narrator"],
+    creditCounts: { audiobook: 8 },
+    nextWork: null,
+  },
+];
 
 /** Development-only surface for inspecting real shared controls. */
 export function UiPreviewPage() {
@@ -311,6 +347,44 @@ export function UiPreviewPage() {
             />
           </LibraryFilters>
         </LibraryToolbar>
+      </section>
+
+      <section id="creators" className={previewStyles.panel}>
+        <h2>Creator collections</h2>
+        <p className={previewStyles.meta}>
+          Shared artist, author and narrator cards with paged credit metadata,
+          artwork fallback and compact list mode.
+        </p>
+        <PeopleEntityCollection items={CREATOR_SAMPLES} layout={layout} />
+      </section>
+
+      <section id="audio" className={previewStyles.panel}>
+        <h2>Audio rows</h2>
+        <p className={previewStyles.meta}>
+          Shared track and episode structure with domain-owned playback and
+          queue behavior.
+        </p>
+        <ul style={{ margin: 0, padding: 0 }}>
+          <AudioItemRow
+            marker="01"
+            title="A Quiet Constellation"
+            subtitle="Mira Vale · Evening Signals"
+            duration="4:32"
+            playbackState={{ state: "playing", label: "Playing" }}
+            actions={
+              <Button aria-label="Play A Quiet Constellation">Play</Button>
+            }
+          />
+          <AudioItemRow
+            title="The Long Way Home"
+            subtitle="Northbound Radio · Published 12 Dec 2026"
+            duration="38:14"
+            progress={0.42}
+            actions={
+              <Button aria-label="Queue The Long Way Home">Queue</Button>
+            }
+          />
+        </ul>
       </section>
 
       <section id="forms" className={previewStyles.panel}>

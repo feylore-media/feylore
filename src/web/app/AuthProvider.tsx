@@ -9,19 +9,24 @@ import {
   useRef,
   useCallback,
   useEffect,
+  useMemo,
   useState,
   type ReactNode,
 } from "react";
 import { PERMISSIONS } from "@shared/permissions";
+import { useQueryClient } from "@tanstack/react-query";
 import { fetchMe, type SelfUserProfile, type User } from "./api";
+import { accountQueryScope } from "../query/query-keys";
 
 export function AuthProvider({ children }: { children: ReactNode }) {
+  const queryClient = useQueryClient();
   const [user, setUserState] = useState<User | null>(null);
   const [profile, setProfile] = useState<SelfUserProfile | null>(null);
   const [offline, setOffline] = useState(false);
   const [loading, setLoading] = useState(true);
 
   const generation = useRef(0);
+  const previousQueryScope = useRef<readonly unknown[] | null>(null);
   const setUser = useCallback((next: User | null) => {
     generation.current++;
     setLoading(false);
@@ -33,6 +38,21 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     setUserState(next);
     if (!next) setProfile(null);
   }, []);
+
+  const queryScope = useMemo(
+    () => (user ? accountQueryScope(user) : null),
+    [user],
+  );
+  const queryScopeId = queryScope ? JSON.stringify(queryScope) : null;
+  useEffect(() => {
+    const previous = previousQueryScope.current;
+    if (previous && JSON.stringify(previous) !== queryScopeId) {
+      void queryClient
+        .cancelQueries({ queryKey: previous })
+        .finally(() => queryClient.removeQueries({ queryKey: previous }));
+    }
+    previousQueryScope.current = queryScope;
+  }, [queryClient, queryScope, queryScopeId]);
 
   const refresh = useCallback(
     async function refresh(): Promise<void> {

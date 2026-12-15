@@ -131,6 +131,8 @@ import { SettingsProfilePage } from "./pages/SettingsProfilePage";
 import { fetchSetupRequired } from "./api";
 import { lazy, Suspense, useEffect, useState, type ComponentType } from "react";
 import { PlaybackLabPage } from "./pages/dev/PlaybackLabPage";
+import { QueryClientProvider } from "@tanstack/react-query";
+import { createFeyloreQueryClient } from "../query/query-client";
 
 const BookReaderPage = lazy(() =>
   import("./pages/books/BookReaderPage").then((module) => ({
@@ -892,16 +894,19 @@ function Bootstrap() {
 }
 
 export function AppRouter() {
+  const [queryClient] = useState(createFeyloreQueryClient);
   return (
-    <BrowserRouter>
-      <AuthProvider>
-        <AnimationPolicyProvider>
-          <ThemeSync />
-          <FontSync />
-          <InstanceLocaleSync />
-          <Bootstrap />
-        </AnimationPolicyProvider>
-      </AuthProvider>
-    </BrowserRouter>
+    <QueryClientProvider client={queryClient}>
+      <BrowserRouter>
+        <AuthProvider>
+          <AnimationPolicyProvider>
+            <ThemeSync />
+            <FontSync />
+            <InstanceLocaleSync />
+            <Bootstrap />
+          </AnimationPolicyProvider>
+        </AuthProvider>
+      </BrowserRouter>
+    </QueryClientProvider>
   );
 }

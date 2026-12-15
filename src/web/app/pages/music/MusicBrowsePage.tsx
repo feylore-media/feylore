@@ -1,7 +1,11 @@
+import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useAlbumsQuery } from "../../../hooks/music/useAlbumsQuery";
 import { AlbumCard } from "../../../components/music/AlbumCard";
-import { AlbumGrid, AlbumGridSkeleton } from "../../../components/music/AlbumGrid";
+import { AlbumGridSkeleton } from "../../../components/music/AlbumGrid";
+import { AlbumListRow } from "../../../components/music/AlbumListRow";
+import { VirtualizedList } from "../../../components/ui/VirtualizedList";
+import { VirtualizedGrid } from "../../../components/ui/VirtualizedGrid";
 import { MusicFilterBar } from "../../../components/music/MusicFilterBar";
 import { Button } from "../../../components/primitives";
 import styles from "../../../components/music/music.module.css";
@@ -18,6 +22,7 @@ export function MusicBrowsePage({
   titleKey,
 }: MusicBrowsePageProps) {
   const { t } = useTranslation("music");
+  const [layout, setLayout] = useState<"grid" | "list">("grid");
 
   const {
     albums,
@@ -65,6 +70,8 @@ export function MusicBrowsePage({
         onFilterChange={setFilter}
         onClearFilters={clearFilters}
         hasActiveFilters={hasActiveFilters}
+        layout={layout}
+        onLayoutChange={setLayout}
       />
 
       {error && (
@@ -94,12 +101,25 @@ export function MusicBrowsePage({
             </div>
           )}
         </div>
+      ) : layout === "grid" ? (
+        <VirtualizedGrid
+          items={albums}
+          label={t(pageTitleKey)}
+          resetKey={`${filters.q ?? ""}:${filters.sort}:${filters.order}:${filters.artist ?? ""}:${filters.genre ?? ""}`}
+          renderItem={(album) => <AlbumCard album={album} />}
+        />
       ) : (
-        <AlbumGrid>
-          {albums.map((album) => (
-            <AlbumCard key={album.id} album={album} />
-          ))}
-        </AlbumGrid>
+        <VirtualizedList
+          items={albums}
+          label={t(pageTitleKey)}
+          className={styles.albumList}
+          ordered={false}
+          resetKey={`${filters.q ?? ""}:${filters.sort}:${filters.order}:${filters.artist ?? ""}:${filters.genre ?? ""}`}
+          estimateSize={76}
+          renderItem={(album, _index, itemLayout) => (
+            <AlbumListRow key={album.id} album={album} layout={itemLayout} />
+          )}
+        />
       )}
 
       {nextCursor !== null && (

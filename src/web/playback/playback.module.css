@@ -24,7 +24,7 @@
 
 .trackSubtitle {
   font-size: 0.8125rem;
-  color: var(--color-ink-muted);
+  color: var(--color-text-muted);
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -32,7 +32,7 @@
 
 .statusLabel {
   font-size: 0.75rem;
-  color: var(--color-ink-muted);
+  color: var(--color-text-muted);
   margin-top: var(--space-1);
 }
 
@@ -46,14 +46,14 @@
 .playerButton {
   border: none;
   background: transparent;
-  color: var(--color-ink);
+  color: var(--color-text);
   cursor: pointer;
   padding: var(--space-2);
   border-radius: var(--radius-sm);
 }
 
 .playerButton:hover {
-  background: var(--color-paper);
+  background: var(--color-surface);
 }
 
 .playerButton:focus-visible {
@@ -80,7 +80,7 @@
 
 .time {
   font-size: 0.75rem;
-  color: var(--color-ink-muted);
+  color: var(--color-text-muted);
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
 }
@@ -88,7 +88,7 @@
 .expandButton {
   border: none;
   background: transparent;
-  color: var(--color-ink-muted);
+  color: var(--color-text-muted);
   cursor: pointer;
   padding: var(--space-2);
 }
@@ -113,7 +113,7 @@
   position: fixed;
   inset: 0;
   z-index: 50;
-  background: var(--color-paper);
+  background: var(--color-surface);
   display: flex;
   flex-direction: column;
   padding: var(--space-6);
@@ -141,7 +141,7 @@
   display: flex;
   align-items: center;
   justify-content: center;
-  color: var(--color-ink-muted);
+  color: var(--color-text-muted);
   font-size: 3rem;
 }
 
@@ -157,7 +157,7 @@
 
 .fullPlayerMeta p {
   margin: 0;
-  color: var(--color-ink-muted);
+  color: var(--color-text-muted);
 }
 
 .fullPlayerControls {
@@ -189,7 +189,7 @@
   font-size: 0.875rem;
   text-transform: uppercase;
   letter-spacing: 0.04em;
-  color: var(--color-ink-muted);
+  color: var(--color-text-muted);
 }
 
 .queueItem {
@@ -211,7 +211,7 @@
   display: flex;
   flex-direction: column;
   background: #000;
-  color: var(--color-paper);
+  color: #fff;
 }
 
 .videoPlayerHeader {
@@ -229,7 +229,7 @@
 
 .videoPlayerSubtitle {
   font-size: 0.875rem;
-  color: var(--color-ink-muted);
+  color: var(--color-text-muted);
   margin-top: var(--space-1);
 }
 
@@ -273,11 +273,11 @@
   .miniPlayer {
     position: fixed;
     left: 0;
-    bottom: 0;
+    bottom: calc(4.5rem + env(safe-area-inset-bottom, 0));
     z-index: 40;
     grid-template-columns: minmax(0, 1fr) auto;
     grid-template-rows: auto auto;
-    padding-bottom: calc(var(--space-3) + env(safe-area-inset-bottom, 0));
+    padding-bottom: var(--space-3);
   }
 
   .scrubber {
@@ -300,8 +300,8 @@
   width: 100%;
   min-width: 0;
   min-height: 44px;
-  color: var(--color-ink);
-  background: var(--color-paper);
+  color: var(--color-text);
+  background: var(--color-surface);
   border: 1px solid var(--color-border);
   border-radius: var(--radius-sm);
   font: inherit;
@@ -367,7 +367,7 @@ details.chapters summary {
   padding-block: var(--space-1);
 }
 details.chapters p {
-  color: var(--color-ink-muted);
+  color: var(--color-text-muted);
   font-size: 0.875rem;
   margin-block: var(--space-2);
 }

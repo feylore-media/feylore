@@ -14,6 +14,9 @@ import { InfoCircleIcon } from "@solar-icons/react/outline/info-circle";
 import { WidgetIcon } from "@solar-icons/react/outline/widget";
 import { ListIcon } from "@solar-icons/react/outline/list";
 import { CheckCircleIcon } from "@solar-icons/react/outline/check-circle";
+import { PlayIcon } from "@solar-icons/react/outline/play";
+import { PauseIcon } from "@solar-icons/react/outline/pause";
+import { PlaylistMinimalisticIcon } from "@solar-icons/react/outline/playlist-minimalistic";
 
 export const UiAddIcon = AddIcon;
 export const UiBackIcon = AltArrowLeftIcon;
@@ -32,3 +35,6 @@ export const UiInfoIcon = InfoCircleIcon;
 export const UiGridViewIcon = WidgetIcon;
 export const UiListViewIcon = ListIcon;
 export const UiSelectedIcon = CheckCircleIcon;
+export const UiPlayIcon = PlayIcon;
+export const UiPauseIcon = PauseIcon;
+export const UiQueueIcon = PlaylistMinimalisticIcon;

@@ -27,9 +27,7 @@ import type {
   PersonLink,
   PersonLinkKind,
 } from "../../../shared/people.js";
-import type {
-  PersonLinkEditorRow,
-} from "../../../shared/person-metadata-editor.js";
+import type { PersonLinkEditorRow } from "../../../shared/person-metadata-editor.js";
 import type { CanonicalFieldId } from "../../../shared/metadata-fields.js";
 import type { MetadataProvenanceOrigin } from "../../../shared/metadata-provenance.js";
 import { NotFoundError, ValidationError } from "../../../shared/errors.js";
@@ -62,9 +60,7 @@ function deriveRoleLabels(
   const labels: string[] = [];
   if ((byType.get("book") ?? 0) > 0) labels.push("Author");
   if ((byType.get("audiobook") ?? 0) > 0) labels.push("Narrator");
-  if (
-    ((byType.get("movie") ?? 0) + (byType.get("tvShow") ?? 0)) > 0
-  )
+  if ((byType.get("movie") ?? 0) + (byType.get("tvShow") ?? 0) > 0)
     labels.push("Actor");
   if ((byType.get("album") ?? 0) > 0) labels.push("Artist");
   if ((byType.get("podcast") ?? 0) > 0) labels.push("Podcast");
@@ -75,9 +71,7 @@ function deriveRoleLabels(
 export class PeopleService {
   constructor(private readonly db: Database) {}
 
-  async listPeople(
-    query: PeopleListQuery,
-  ): Promise<PeoplePaginatedResponse> {
+  async listPeople(query: PeopleListQuery): Promise<PeoplePaginatedResponse> {
     const { page, size, sort, letter, entityType } = query;
 
     const where = and(
@@ -105,6 +99,7 @@ export class PeopleService {
         sort === "az"
           ? asc(schema.people.sortName)
           : sql`${schema.people.sortName} DESC`,
+        asc(schema.people.id),
       )
       .limit(size)
       .offset((page - 1) * size);
@@ -126,7 +121,10 @@ export class PeopleService {
         })
         .from(schema.personCredits)
         .where(inArray(schema.personCredits.peopleId, peopleIds))
-        .groupBy(schema.personCredits.peopleId, schema.personCredits.targetType);
+        .groupBy(
+          schema.personCredits.peopleId,
+          schema.personCredits.targetType,
+        );
 
       creditCounts = new Map();
       for (const row of creditRows) {
@@ -238,7 +236,8 @@ export class PeopleService {
 
     const creditCounts: Record<string, number> = {};
     for (const credit of credits) {
-      creditCounts[credit.targetType] = (creditCounts[credit.targetType] ?? 0) + 1;
+      creditCounts[credit.targetType] =
+        (creditCounts[credit.targetType] ?? 0) + 1;
     }
 
     const relationships: PeopleRelationshipItem[] = relationshipRows.map(
@@ -284,7 +283,9 @@ export class PeopleService {
     };
   }
 
-  private async buildCreditItems(personId: string): Promise<PeopleCreditItem[]> {
+  private async buildCreditItems(
+    personId: string,
+  ): Promise<PeopleCreditItem[]> {
     const creditRows = await this.db
       .select({
         id: schema.personCredits.id,
@@ -362,7 +363,11 @@ export class PeopleService {
       if (!libraryTitle) return [];
 
       const librarySlug =
-        row.bookSlug ?? row.audiobookSlug ?? row.movieSlug ?? row.albumSlug ?? null;
+        row.bookSlug ??
+        row.audiobookSlug ??
+        row.movieSlug ??
+        row.albumSlug ??
+        null;
       const libraryCover =
         row.bookCoverFileId ??
         row.audiobookCoverFileId ??
@@ -435,7 +440,10 @@ export class PeopleService {
               ),
             )
             .where(
-              inArray(schema.audiobookSeriesMembers.audiobookId, audiobookTargetIds),
+              inArray(
+                schema.audiobookSeriesMembers.audiobookId,
+                audiobookTargetIds,
+              ),
             )
         : Promise.resolve([]),
     ]);
@@ -487,7 +495,10 @@ export class PeopleService {
 
     const bestPriority = new Map<string, number>();
     for (const row of rows) {
-      const priority = releaseDatePriority(row.subjectType ?? "", row.providerKey);
+      const priority = releaseDatePriority(
+        row.subjectType ?? "",
+        row.providerKey,
+      );
       if (priority < 0) continue;
       const id = row.subjectId ?? "";
       const prev = bestPriority.get(id);
@@ -496,7 +507,10 @@ export class PeopleService {
 
     const chosenPayload = new Map<string, Record<string, unknown>>();
     for (const row of rows) {
-      if (releaseDatePriority(row.subjectType ?? "", row.providerKey) !== bestPriority.get(row.subjectId ?? "")) {
+      if (
+        releaseDatePriority(row.subjectType ?? "", row.providerKey) !==
+        bestPriority.get(row.subjectId ?? "")
+      ) {
         continue;
       }
       if (!chosenPayload.has(row.subjectId ?? "")) {
@@ -508,7 +522,9 @@ export class PeopleService {
     for (const [id, payload] of chosenPayload) {
       const targetType = typeById.get(id) ?? "";
       const raw =
-        targetType === "audiobook" ? payload["releaseDate"] : payload["publicationDate"];
+        targetType === "audiobook"
+          ? payload["releaseDate"]
+          : payload["publicationDate"];
       const normalized = normalizeReleaseDate(raw);
       if (normalized) result.set(id, normalized);
     }
@@ -520,11 +536,9 @@ export class PeopleService {
     query: PeopleListQuery,
     role?: string,
   ): Promise<PeoplePaginatedResponse> {
-    const roles = role
-      ? [role]
-      : (TARGET_TYPE_ROLES[mediaType] ?? []);
+    const roles = role ? [role] : (TARGET_TYPE_ROLES[mediaType] ?? []);
 
-    const creditedPeopleIds = await this.db
+    const creditedPeopleIds = this.db
       .selectDistinct({ peopleId: schema.personCredits.peopleId })
       .from(schema.personCredits)
       .where(
@@ -536,23 +550,10 @@ export class PeopleService {
           : eq(schema.personCredits.targetType, mediaType),
       );
 
-    const ids = creditedPeopleIds.map((r) => r.peopleId);
-    if (ids.length === 0) {
-      return {
-        items: [],
-        pagination: {
-          page: query.page,
-          size: query.size,
-          total: 0,
-          totalPages: 0,
-        },
-        availableLetters: [],
-      };
-    }
-
     const { page, size, sort, letter, entityType } = query;
     const where = and(
-      inArray(schema.people.id, ids),
+      inArray(schema.people.id, creditedPeopleIds),
+      query.q ? ilike(schema.people.name, `%${query.q}%`) : undefined,
       entityType ? eq(schema.people.entityType, entityType) : undefined,
       letter ? ilike(schema.people.sortName, `${letter}%`) : undefined,
     );
@@ -593,7 +594,10 @@ export class PeopleService {
         })
         .from(schema.personCredits)
         .where(inArray(schema.personCredits.peopleId, peopleIds))
-        .groupBy(schema.personCredits.peopleId, schema.personCredits.targetType);
+        .groupBy(
+          schema.personCredits.peopleId,
+          schema.personCredits.targetType,
+        );
 
       creditCounts = new Map();
       for (const row of creditRows) {
@@ -611,7 +615,7 @@ export class PeopleService {
         letter: sql<string>`upper(left(${schema.people.sortName}, 1))`,
       })
       .from(schema.people)
-      .where(inArray(schema.people.id, ids))
+      .where(inArray(schema.people.id, creditedPeopleIds))
       .groupBy(sql`upper(left(${schema.people.sortName}, 1))`)
       .orderBy(sql`upper(left(${schema.people.sortName}, 1))`);
 
@@ -622,6 +626,7 @@ export class PeopleService {
       entityType: p.entityType as PeopleEntityType,
       photoFileId: p.photoFileId,
       roleLabels: deriveRoleLabels(creditCounts, p.id),
+      creditCounts: Object.fromEntries(creditCounts.get(p.id) ?? []),
       nextWork: null,
     }));
 
@@ -891,10 +896,12 @@ export class PeopleService {
 
     const albumCredits = [];
     for (const row of albumRows) {
-      let peopleId = (await this.db.query.musicArtists.findFirst({
-        where: eq(schema.musicArtists.id, row.artistId),
-        columns: { peopleId: true },
-      }))?.peopleId;
+      let peopleId = (
+        await this.db.query.musicArtists.findFirst({
+          where: eq(schema.musicArtists.id, row.artistId),
+          columns: { peopleId: true },
+        })
+      )?.peopleId;
       if (!peopleId) {
         peopleId = await this.findOrCreateByName(row.name);
         await this.db
@@ -1162,7 +1169,10 @@ export class PeopleService {
         eq(schema.personProviderIdentifiers.provider, input.provider),
       ),
     });
-    const provenance = input.provenance ?? { sourceKey: "feylore", origin: "edit" };
+    const provenance = input.provenance ?? {
+      sourceKey: "feylore",
+      origin: "edit",
+    };
     if (existing) {
       await this.db
         .update(schema.personProviderIdentifiers)
@@ -1325,7 +1335,10 @@ export class PeopleService {
       const existing = await this.db.query.personProviderIdentifiers.findFirst({
         where: and(
           eq(schema.personProviderIdentifiers.provider, identifier.provider),
-          eq(schema.personProviderIdentifiers.identifier, identifier.identifier),
+          eq(
+            schema.personProviderIdentifiers.identifier,
+            identifier.identifier,
+          ),
         ),
       });
       if (existing) continue;
@@ -1377,13 +1390,15 @@ export class PeopleService {
         ),
       );
     for (const row of provenanceRows) {
-      const targetField = await this.db.query.metadataFieldProvenance.findFirst({
-        where: and(
-          eq(schema.metadataFieldProvenance.subjectType, "person"),
-          eq(schema.metadataFieldProvenance.subjectId, targetPersonId),
-          eq(schema.metadataFieldProvenance.field, row.field),
-        ),
-      });
+      const targetField = await this.db.query.metadataFieldProvenance.findFirst(
+        {
+          where: and(
+            eq(schema.metadataFieldProvenance.subjectType, "person"),
+            eq(schema.metadataFieldProvenance.subjectId, targetPersonId),
+            eq(schema.metadataFieldProvenance.field, row.field),
+          ),
+        },
+      );
       if (targetField) continue;
       await this.db
         .update(schema.metadataFieldProvenance)
@@ -1449,7 +1464,9 @@ export class PeopleService {
           eq(schema.fieldOverrides.subjectId, sourcePersonId),
         ),
       );
-    await this.db.delete(schema.people).where(eq(schema.people.id, sourcePersonId));
+    await this.db
+      .delete(schema.people)
+      .where(eq(schema.people.id, sourcePersonId));
 
     return { movedCredits };
   }
@@ -1471,7 +1488,9 @@ export class PeopleService {
 
   async listPersonProviderIdentifiers(
     personId: string,
-  ): Promise<Array<{ provider: string; identifier: string; sourceLabel: string | null }>> {
+  ): Promise<
+    Array<{ provider: string; identifier: string; sourceLabel: string | null }>
+  > {
     const rows = await this.db
       .select()
       .from(schema.personProviderIdentifiers)

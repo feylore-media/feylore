@@ -60,6 +60,8 @@
     "@solar-icons/react": "^2.8.0",
     "@storyteller-platform/uri-fragment": "0.1.0",
     "@storyteller/epub": "1.1.1",
+    "@tanstack/react-query": "^5.108.7",
+    "@tanstack/react-virtual": "^3.14.34",
     "@xmldom/xmldom": "^0.9.12",
     "@zxing/browser": "^0.2.1",
     "chokidar": "^5.0.0",

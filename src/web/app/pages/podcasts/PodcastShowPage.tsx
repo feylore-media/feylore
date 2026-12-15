@@ -5,17 +5,13 @@ import { ItemTags } from "../ItemTags";
 import { useEffect, useState } from "react";
 import { Link } from "react-router";
 import { useTranslation } from "react-i18next";
-import type {
-  PodcastEpisodeListItem,
-  PodcastShowDetail,
-} from "@shared/podcasts";
-import { api } from "../../api";
-import {
-  fetchDiscoverPodcasts,
-  unsubscribeFromShow,
-} from "../../../hooks/podcasts/usePodcasts";
+import { fetchDiscoverPodcasts } from "../../../hooks/podcasts/usePodcasts";
+import { usePodcastShowQuery } from "../../../hooks/podcasts/usePodcastShowQuery";
 import { Button } from "../../../components/primitives";
 import { PodcastDescription } from "../../../components/podcasts/PodcastDescription";
+import { AudioItemRow } from "../../../components/ui/AudioItemRow";
+import { AudioArtwork } from "../../../components/ui/AudioArtwork";
+import { VirtualizedList } from "../../../components/ui/VirtualizedList";
 import styles from "../../../components/audiobooks/audiobooks.module.css";
 
 export function PodcastDiscoverPage() {
@@ -57,43 +53,11 @@ export function PodcastDiscoverPage() {
 export function PodcastShowPage({ slug }: { slug: string }) {
   const { t } = useTranslation("podcasts");
   const { user } = useAuth();
-  const [show, setShow] = useState<PodcastShowDetail | null>(null);
-  const [episodes, setEpisodes] = useState<PodcastEpisodeListItem[]>([]);
-  const [loading, setLoading] = useState(true);
+  const { show, showQuery, episodes, episodesQuery, unsubscribe } =
+    usePodcastShowQuery(slug);
 
-  useEffect(() => {
-    setLoading(true);
-    const controller = new AbortController();
-    const { signal } = controller;
-    setShow(null);
-    void Promise.all([
-      api<{ data: PodcastShowDetail }>(`/podcasts/${slug}`, { signal }),
-      api<{ data: PodcastEpisodeListItem[] }>(`/podcasts/${slug}/episodes`, {
-        signal,
-      }),
-    ])
-      .then(([detail, eps]) => {
-        if (signal.aborted) return;
-        setShow(detail.data);
-        setEpisodes(eps.data);
-      })
-      .catch(() => {
-        if (!signal.aborted) setShow(null);
-      })
-      .finally(() => {
-        if (!signal.aborted) setLoading(false);
-      });
-    return () => controller.abort();
-  }, [slug]);
-
-  async function handleUnsubscribe() {
-    await unsubscribeFromShow(slug);
-    const detail = await api<{ data: PodcastShowDetail }>(`/podcasts/${slug}`);
-    setShow(detail.data);
-  }
-
-  if (loading) return <p>…</p>;
-  if (!show) return <p role="alert">{t("showError")}</p>;
+  if (showQuery.isPending) return <p>{t("loading")}</p>;
+  if (showQuery.isError || !show) return <p role="alert">{t("showError")}</p>;
 
   return (
     <div className={styles.detailPage}>
@@ -108,7 +72,11 @@ export function PodcastShowPage({ slug }: { slug: string }) {
         {show.local ? (
           <p>{t("localLibrary")}</p>
         ) : show.subscribed ? (
-          <Button type="button" onClick={() => void handleUnsubscribe()}>
+          <Button
+            type="button"
+            disabled={unsubscribe.isPending}
+            onClick={() => unsubscribe.mutate()}
+          >
             {t("unsubscribe")}
           </Button>
         ) : (
@@ -129,26 +97,68 @@ export function PodcastShowPage({ slug }: { slug: string }) {
 
       <section>
         <h2>{t("episodes")}</h2>
+        {episodesQuery.isError && <p role="alert">{t("showError")}</p>}
         {episodes.length === 0 ? (
-          <p>{t("noEpisodes")}</p>
+          episodesQuery.isPending ? (
+            <p>{t("loading")}</p>
+          ) : (
+            <p>{t("noEpisodes")}</p>
+          )
         ) : (
-          <ul className={styles.listRows}>
-            {episodes.map((episode) => (
-              <li key={episode.id}>
-                <Link
-                  to={`/audiobooks/podcasts/${slug}/${episode.slug}`}
-                  className={styles.listRow}
-                >
-                  <span className={styles.cardTitle}>{episode.title}</span>
-                  {episode.publishedAt ? (
-                    <span className={styles.cardMeta}>
-                      {new Date(episode.publishedAt).toLocaleDateString()}
-                    </span>
-                  ) : null}
-                </Link>
-              </li>
-            ))}
-          </ul>
+          <VirtualizedList
+            items={episodes}
+            label={t("episodes")}
+            className={styles.listRows}
+            resetKey={slug}
+            estimateSize={88}
+            renderItem={(episode, _index, layout) => (
+              <AudioItemRow
+                key={episode.id}
+                layout={layout}
+                artwork={
+                  <AudioArtwork
+                    src={
+                      episode.coverFileId || show.coverFileId
+                        ? `/api/v1/files/${episode.coverFileId ?? show.coverFileId}/content`
+                        : null
+                    }
+                  />
+                }
+                title={
+                  <Link to={`/audiobooks/podcasts/${slug}/${episode.slug}`}>
+                    {episode.title}
+                  </Link>
+                }
+                subtitle={
+                  [
+                    episode.publishedAt
+                      ? new Date(episode.publishedAt).toLocaleDateString()
+                      : undefined,
+                    episode.durationSeconds
+                      ? t("duration", {
+                          minutes: Math.round(episode.durationSeconds / 60),
+                        })
+                      : undefined,
+                  ]
+                    .filter(Boolean)
+                    .join(" · ") || undefined
+                }
+              />
+            )}
+          />
+        )}
+        {episodesQuery.hasNextPage && (
+          <div className={styles.loadMore}>
+            <Button
+              type="button"
+              disabled={episodesQuery.isFetchingNextPage}
+              onClick={() => void episodesQuery.fetchNextPage()}
+            >
+              {episodesQuery.isFetchingNextPage
+                ? t("loading")
+                : t("loadMoreEpisodes")}
+            </Button>
+          </div>
         )}
       </section>
     </div>

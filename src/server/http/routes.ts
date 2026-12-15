@@ -81,6 +81,7 @@ import {
 } from "../../shared/relationships.js";
 import {
   albumListQuerySchema,
+  artistListQuerySchema,
   createAlbumSchema,
   updateAlbumSchema,
   setAlbumArtistsSchema,
@@ -2164,8 +2165,12 @@ export async function registerRoutes(app: FastifyInstance, ctx: AppContext) {
   app.get("/api/v1/music/artists", async (request) => {
     const user = requireAuth(request);
     ctx.authz.require(user, PERMISSIONS.MUSIC_READ);
-    const artists = await ctx.music.listArtistsForUser(user.id);
-    return { data: artists };
+    const query = artistListQuerySchema.parse(request.query);
+    const result = await ctx.music.listArtistsForUser(user.id, query);
+    return {
+      data: result.items,
+      page: { nextCursor: result.nextCursor ?? null },
+    };
   });
 
   app.get("/api/v1/music/genres", async (request) => {
@@ -5060,6 +5065,7 @@ export async function registerRoutes(app: FastifyInstance, ctx: AppContext) {
         size: z.coerce.number().min(1).max(100).default(42),
         sort: z.enum(["az", "za"]).default("az"),
         letter: z.string().length(1).optional(),
+        q: z.string().trim().max(200).optional(),
         entityType: z.enum(["person", "group", "organization"]).optional(),
       })
       .parse(request.query);

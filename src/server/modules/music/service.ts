@@ -21,6 +21,7 @@ import type { JobService } from "../jobs/service.js";
 import { JOB_TYPES } from "../jobs/types.js";
 import type {
   AlbumListQuery,
+  ArtistListQuery,
   AlbumListItem,
   AlbumDetail,
   ArtistDetail,
@@ -284,16 +285,19 @@ export class MusicService {
     return getArtistBySlug(this.db, ref);
   }
 
-  async listArtistsForUser(userId: string) {
-    const memberships = await this.libraryMembership.listForUser(
-      userId,
-      "album",
-    );
-    if (memberships.length === 0) return [];
-
-    const albumIds = memberships.map((m) => m.targetId);
+  async listArtistsForUser(
+    userId: string,
+    query: ArtistListQuery = {} as ArtistListQuery,
+  ) {
+    const limit = query.limit ?? 50;
+    const offset = query.cursor ? Number(query.cursor) : 0;
+    const sortColumn =
+      query.sort === "addedAt"
+        ? schema.musicArtists.createdAt
+        : schema.musicArtists.name;
+    const direction = query.order === "desc" ? desc : asc;
     const rows = await this.db
-      .select({
+      .selectDistinct({
         id: schema.musicArtists.id,
         name: schema.musicArtists.name,
         slug: schema.musicArtists.slug,
@@ -308,17 +312,28 @@ export class MusicService {
         schema.musicArtists,
         eq(schema.albumArtists.artistId, schema.musicArtists.id),
       )
-      .where(inArray(schema.albumArtists.albumId, albumIds))
-      .orderBy(asc(schema.musicArtists.name));
-
-    const seen = new Set<string>();
-    const artists: ReturnType<MusicService["toArtistPublic"]>[] = [];
-    for (const row of rows) {
-      if (seen.has(row.id)) continue;
-      seen.add(row.id);
-      artists.push(this.toArtistPublic(row));
-    }
-    return artists;
+      .innerJoin(
+        schema.libraryMemberships,
+        and(
+          eq(schema.libraryMemberships.userId, userId),
+          eq(schema.libraryMemberships.targetType, "album"),
+          eq(schema.libraryMemberships.targetId, schema.albumArtists.albumId),
+        ),
+      )
+      .where(
+        query.q ? ilike(schema.musicArtists.name, `%${query.q}%`) : undefined,
+      )
+      .orderBy(direction(sortColumn), direction(schema.musicArtists.id))
+      .limit(limit + 1)
+      .offset(offset);
+    const hasMore = rows.length > limit;
+    const items = (hasMore ? rows.slice(0, limit) : rows).map((artist) =>
+      this.toArtistPublic(artist),
+    );
+    return {
+      items,
+      nextCursor: hasMore ? String(offset + limit) : undefined,
+    };
   }
 
   async getArtistDetail(

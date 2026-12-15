@@ -23,6 +23,7 @@ export const peopleListQuerySchema = z.object({
   size: z.coerce.number().min(1).max(100).default(42),
   sort: z.enum(["az", "za"]).default("az"),
   letter: z.string().length(1).optional(),
+  q: z.string().trim().max(200).optional(),
   entityType: z.enum(PEOPLE_ENTITY_TYPES).optional(),
 });
 
@@ -35,6 +36,7 @@ export interface PeopleEntityCard {
   entityType: PeopleEntityType;
   photoFileId: string | null;
   roleLabels: string[];
+  creditCounts?: Record<string, number>;
   nextWork: {
     title: string;
     date: string;

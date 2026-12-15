@@ -22,7 +22,7 @@
 
 @media (max-width: 768px) {
   .bar {
-    bottom: calc(4.5rem + env(safe-area-inset-bottom));
+    bottom: calc(9.5rem + env(safe-area-inset-bottom));
     padding-inline: var(--space-4);
     max-height: 40vh;
     overflow-y: auto;

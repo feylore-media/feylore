@@ -277,7 +277,9 @@
   }
 
   .main {
-    padding-bottom: calc(var(--page-block) + 3rem);
+    padding-bottom: calc(
+      var(--page-block) + 10rem + env(safe-area-inset-bottom, 0)
+    );
   }
 
   .mobileNav {

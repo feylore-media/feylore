@@ -1,6 +1,11 @@
 import { useTranslation } from "react-i18next";
 import type { AlbumsQueryFilters } from "../../hooks/music/useAlbumsQuery";
-import styles from "./music.module.css";
+import { Button, Input, Select } from "../primitives";
+import {
+  LibraryLayoutControl,
+  LibrarySearch,
+  LibraryToolbar,
+} from "../ui/LibraryToolbar";
 
 interface MusicFilterBarProps {
   rawQ: string;
@@ -9,6 +14,8 @@ interface MusicFilterBarProps {
   onFilterChange: (patch: Partial<AlbumsQueryFilters>) => void;
   onClearFilters: () => void;
   hasActiveFilters: boolean;
+  layout: "grid" | "list";
+  onLayoutChange: (layout: "grid" | "list") => void;
 }
 
 export function MusicFilterBar({
@@ -18,20 +25,23 @@ export function MusicFilterBar({
   onFilterChange,
   onClearFilters,
   hasActiveFilters,
+  layout,
+  onLayoutChange,
 }: MusicFilterBarProps) {
   const { t } = useTranslation("music");
 
   return (
-    <div className={styles.filterBar}>
-      <input
-        className={styles.filterInput}
-        placeholder={t("searchPlaceholder")}
-        value={rawQ}
-        onChange={(e) => onSearchChange(e.target.value)}
-        aria-label={t("searchPlaceholder")}
-      />
-      <select
-        className={styles.filterInput}
+    <LibraryToolbar>
+      <LibrarySearch>
+        <Input
+          type="search"
+          placeholder={t("searchPlaceholder")}
+          value={rawQ}
+          onChange={(e) => onSearchChange(e.target.value)}
+          aria-label={t("searchPlaceholder")}
+        />
+      </LibrarySearch>
+      <Select
         value={filters.sort ?? "title"}
         onChange={(e) =>
           onFilterChange({
@@ -45,9 +55,8 @@ export function MusicFilterBar({
         <option value="addedAt">{t("sortAdded")}</option>
         <option value="updatedAt">{t("sortUpdated")}</option>
         <option value="releaseDate">{t("sortRelease")}</option>
-      </select>
-      <select
-        className={styles.filterInput}
+      </Select>
+      <Select
         value={filters.order ?? "asc"}
         onChange={(e) =>
           onFilterChange({
@@ -58,12 +67,18 @@ export function MusicFilterBar({
       >
         <option value="asc">{t("orderAsc")}</option>
         <option value="desc">{t("orderDesc")}</option>
-      </select>
+      </Select>
       {hasActiveFilters && (
-        <button type="button" className={styles.playButton} onClick={onClearFilters}>
+        <Button type="button" onClick={onClearFilters}>
           {t("clearFilters")}
-        </button>
+        </Button>
       )}
-    </div>
+      <LibraryLayoutControl
+        value={layout}
+        onChange={onLayoutChange}
+        gridLabel={t("gridView")}
+        listLabel={t("listView")}
+      />
+    </LibraryToolbar>
   );
 }
