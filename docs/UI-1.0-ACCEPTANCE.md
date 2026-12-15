@@ -1,6 +1,6 @@
 # UI 1.0 consolidated application acceptance
 
-Status: source adoption is substantially complete. Acceptance is prepared but **not executed**, and UI 1.0 is not declared accepted or merge-ready. The last reviewed baseline was branch `feat/ui_wave`, clean at `9217607` (the stabilization commit is recorded in Git history after this document is committed). Numbered foundation waves 0–6 are established. Lettered adoption is not a request to rebuild them.
+Status: source adoption is substantially complete. Runtime acceptance has started against a production build and isolated PostgreSQL databases; UI 1.0 is **not accepted or merge-ready**. Current evidence and concrete failures are recorded below. Numbered foundation waves 0–6 are established. Lettered adoption is not a request to rebuild them.
 
 This document is the executable handoff for authenticated application validation. Historical checkpoints and Wave A–E implementation details remain in [UI-1.0-RECONCILIATION.md](./UI-1.0-RECONCILIATION.md); the [todo backlog](./todo.md) owns unresolved functional, accessibility, and scalability work. Run the acceptance against the production-built frontend and the real API backed by an isolated disposable PostgreSQL database. `/dev/ui` and isolated fixtures are component evidence only.
 
@@ -113,10 +113,10 @@ Source review already identifies risks in Books/Audiobooks materialization and p
 | Area | Preparation/source status | Executed result |
 | --- | --- | --- |
 | Shared foundations and Waves A–E | Established/source adoption substantially complete; see reconciliation matrix | Not equivalent to acceptance |
-| Production browser harness | Bounded built-app shell/Home smoke prepared | Not run: this workspace has no API/PostgreSQL/Docker-backed authenticated instance; prior Vite full-shell fixture stalled before DOM readiness |
-| Route/theme screenshot matrix | Routes and representative capture plan prepared | Not captured against authenticated production app |
-| Playback and local media | Existing helper and import path documented | Not verified in browser; default synthetic MP3 is not a playable fixture |
-| Database pagination/authorization | Integration test commands and disposable DB rules exist | Not run here; requires authorized disposable PostgreSQL environment |
+| Production browser harness | Bounded built-app shell/Home smoke | Production app readiness and authentication succeeded; Home desktop/mobile captured. Smoke correctly fails on measured horizontal overflow (desktop `main` 1209/1280px; mobile 390/645px). |
+| Route/theme screenshot matrix | Routes and representative capture plan prepared | Authenticated shell screenshots captured for album and artist browse in one theme; full matrix, details, alternate themes and podcast routes remain outstanding. |
+| Playback and local media | Deterministic codec-independent MP3 uploaded through `/add` and upload queued | Browser confirmed authenticated upload status, but no successful player playback was demonstrated. The short silent fixture is not a substitute for a decodable audio fixture. |
+| Database pagination/authorization | Separate disposable UI and test databases created and migrated | Music and Podcast API integration partition: 9 passed, 0 skipped, including bounded pagination coverage. Large-library measurements remain outstanding. |
 | Large-library measurements | Workload plan documented | Not measured; source risks remain separate |
 | Accessibility and functional behavior | Retained gaps are linked in backlog | Not accepted or fully verified |
 
@@ -139,7 +139,23 @@ These checks validate source/build quality only; they are not authenticated app 
 | `pnpm` wrapper | Could not start: pnpm store operation lock returned `ERR_PNPM_STORE_DIR_OPEN_OPERATION_LOCK` / access denied; installed underlying tools were invoked directly |
 | Unit/Vite default config loading in restricted sandbox | Initial run hit Windows `spawn EPERM`; rerun of unit suite with reviewed spawn permission passed. Vite build passed with native config loader |
 | Changed-file format wrapper (`scripts/check-format-changed.mjs`) | Restricted run hit `spawn EPERM` from its Git child; reviewed rerun passed for the pending acceptance document. Direct Prettier check on all five committed files also passed |
-| DB-backed pagination/authorization, authenticated browser, playback, visual matrix and large-library benchmarks | Not run; see the environment blocker and acceptance handoff above |
+| DB-backed pagination/authorization | Music/Podcast partition rerun after Docker became available: 9 passed, 0 skipped |
+| Authenticated production browser | Home smoke and album/artist captures run; Home strict overflow check fails. Full route/theme matrix remains open. |
+| Playback, comprehensive accessibility and large-library benchmarks | Not verified/measured; remain open. |
+
+### Runtime recovery evidence — 2026-12-14
+
+- Docker Desktop was available for this run. An isolated Compose project (`feylore-ui10`) hosted PostgreSQL 16 on port 55432 with separate `feylore_ui10` and `feylore_ui10_test` databases. Both were migrated. No production or personal database was used.
+- Vite preview is no longer the preferred acceptance path. The production server served the built frontend and API together; `/health/ready` returned 200 and a first administrator authenticated in Edge. This avoids the stalled development optimizer path. The bounded smoke still has its 15-second checks and writes screenshots/report before returning a visual failure.
+- Production browser traffic exposed the global rate limiter counting static shell requests against the API budget, causing authentication/session endpoints to return 429. The limiter now exempts non-API GET/HEAD requests; API rate limit remains 200/minute. The focused regression verifies 205 health GET requests do not consume the API budget. `tests/music-api.test.ts` and `tests/podcasts-api.test.ts` passed: 9 tests, 0 skipped.
+- The authenticated Home captures are post-migration references, not accepted design references. `tests/visual-baseline/ui10-closeout/smoke.json` records the failure and measured React Grid Layout item widths: desktop `main` 1209px client / 1280px scroll; mobile 390px / 645px. The mobile widget item measured 629px wide. CSS `overflow:hidden` would conceal content, so no speculative clipping fix was applied. Owning Home responsive layout work must correct and revalidate this.
+- Additional authenticated production captures were made for `/music/albums` and `/music/artists` under the default dark theme. Album showed the seeded “Evening Windows” metadata; artist showed “The Paper Lanterns”. They are preliminary post-migration references only. Podcast capture must use `/audiobooks/podcasts`; a mistaken `/podcasts` path resolved to Home and is not podcast evidence. Screenshots are in the ignored `tests/visual-baseline/ui10-closeout/` directory and are not committed.
+- The deterministic MP3 could be generated directly from the existing builder, but the normal `tsx` helper process hit Windows `spawn EPERM`. Authenticated `/add` upload reached the success status. The fixture was not verified as decodable/playable, so playback, seek, pause/resume, queue, podcast episode playback and persistent player coordination remain **unverified**. FFmpeg was unavailable. Browser startup also required the reviewed process permission path; no authentication or authorization was weakened.
+- No large-library benchmark was run. Collection rendering, memory, request/payload counts, query counts and mutation invalidation are not measured by these correctness tests.
+
+### Required next acceptance work
+
+Resolve and browser-verify Home grid responsive sizing. Then capture the complete route/theme/viewport matrix with representative artwork, exercise browsing and playback interactions using a decodable local media fixture, and run representative 10k/100k library benchmarks. Keep Wave A validation gaps and all domain-specific functional/accessibility gaps open until demonstrated. The smoke and focused API partition do not constitute consolidated UI 1.0 acceptance.
 
 No source-level performance risk is described as a measurement. Bundle and UI browser evidence are distinguished above.
 

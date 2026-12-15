@@ -19,6 +19,10 @@ if (base !== "http://localhost:3000") {
 }
 const email = process.env.FEYLORE_UI10_EMAIL;
 const password = process.env.FEYLORE_UI10_PASSWORD;
+const username =
+  process.env.FEYLORE_UI10_USERNAME ?? email?.split("@")[0] ?? "uiacceptance";
+const displayName =
+  process.env.FEYLORE_UI10_DISPLAY_NAME ?? "UI Acceptance Admin";
 if (!email || !password) {
   throw new Error("Set FEYLORE_UI10_EMAIL and FEYLORE_UI10_PASSWORD");
 }
@@ -54,6 +58,14 @@ if (!health.ok) {
     `Application is not ready: /health/ready returned HTTP ${health.status}`,
   );
 }
+const setupResponse = await fetch(`${base}/api/v1/auth/setup-required`, {
+  signal: AbortSignal.timeout(3000),
+});
+if (!setupResponse.ok)
+  throw new Error(
+    `Authentication readiness check failed: /api/v1/auth/setup-required returned HTTP ${setupResponse.status}`,
+  );
+const setupRequired = (await setupResponse.json()).data?.required === true;
 const root = await fetch(base, { signal: AbortSignal.timeout(3000) });
 if (!root.ok || !(await root.text()).includes("/assets/")) {
   throw new Error(
@@ -169,27 +181,55 @@ try {
 
   await send("Page.enable");
   await setViewport(1440, 900);
-  await send("Page.navigate", { url: `${base}/login` });
-  await waitUntil(
-    () =>
-      evaluate(
-        "Boolean(document.querySelector('input[type=password],input[name=password]'))",
-      ),
-    "login form",
-  );
-  await evaluate(`
-    (() => {
-      const emailField = document.querySelector('input[type=email],input[name=email],input[autocomplete=username]');
-      const passwordField = document.querySelector('input[type=password]');
-      const form = emailField?.form;
-      if (!emailField || !passwordField) throw new Error('login fields missing');
-      emailField.value = ${JSON.stringify(email)};
-      emailField.dispatchEvent(new Event('input', { bubbles: true }));
-      passwordField.value = ${JSON.stringify(password)};
-      passwordField.dispatchEvent(new Event('input', { bubbles: true }));
-      (form?.querySelector('button[type=submit]') || document.querySelector('button[type=submit]'))?.click();
-    })()
-  `);
+  if (setupRequired) {
+    await send("Page.navigate", { url: `${base}/setup` });
+    await waitUntil(
+      () =>
+        evaluate("Boolean(document.querySelector('input[name=displayName]'))"),
+      "first-admin setup form",
+    );
+    await evaluate(`
+      (() => {
+        const fields = {
+          email: ${JSON.stringify(email)},
+          username: ${JSON.stringify(username)},
+          displayName: ${JSON.stringify(displayName)},
+          password: ${JSON.stringify(password)},
+        };
+        const form = document.querySelector('form');
+        if (!form) throw new Error('setup form missing');
+        for (const [name, value] of Object.entries(fields)) {
+          const field = form.elements.namedItem(name);
+          if (!field) throw new Error('setup field missing: ' + name);
+          field.value = value;
+          field.dispatchEvent(new Event('input', { bubbles: true }));
+        }
+        form.requestSubmit();
+      })()
+    `);
+  } else {
+    await send("Page.navigate", { url: `${base}/login` });
+    await waitUntil(
+      () =>
+        evaluate(
+          "Boolean(document.querySelector('input[type=password],input[name=password]'))",
+        ),
+      "login form",
+    );
+    await evaluate(`
+      (() => {
+        const emailField = document.querySelector('input[type=email],input[name=email],input[autocomplete=username]');
+        const passwordField = document.querySelector('input[type=password]');
+        const form = emailField?.form;
+        if (!emailField || !passwordField) throw new Error('login fields missing');
+        emailField.value = ${JSON.stringify(email)};
+        emailField.dispatchEvent(new Event('input', { bubbles: true }));
+        passwordField.value = ${JSON.stringify(password)};
+        passwordField.dispatchEvent(new Event('input', { bubbles: true }));
+        form?.requestSubmit();
+      })()
+    `);
+  }
   await waitUntil(
     () =>
       evaluate(
@@ -197,7 +237,9 @@ try {
       ),
     "authenticated Home route",
   );
-  evidence.push("local account authenticated and Home route loaded");
+  evidence.push(
+    `${setupRequired ? "first-admin setup" : "login"} authenticated and Home route loaded`,
+  );
 
   const layoutGet = await evaluate(`
     (async () => {
@@ -217,9 +259,59 @@ try {
     "Home content",
   );
   const desktopOverflow = await evaluate(
-    "document.documentElement.scrollWidth <= document.documentElement.clientWidth + 1",
+    `(() => {
+      const nodes = [document.documentElement, document.body, ...document.querySelectorAll('main')];
+      return nodes.flatMap((node) => {
+        if (!node || node.scrollWidth <= node.clientWidth + 1) return [];
+        const rect = node.getBoundingClientRect();
+        const overflowingChildren = [...node.querySelectorAll('*')]
+          .map((child) => ({ child, bounds: child.getBoundingClientRect() }))
+          .filter(({ bounds }) => bounds.width > 0 && bounds.right > rect.right + 1)
+          .sort((a, b) => b.bounds.right - a.bounds.right)
+          .slice(0, 5)
+          .map(({ child, bounds }) => ({
+            tag: child.tagName.toLowerCase(),
+            className: typeof child.className === 'string' ? child.className : '',
+            left: Math.round(bounds.left),
+            right: Math.round(bounds.right),
+            width: Math.round(bounds.width),
+          }));
+        const layoutMeasurements = [
+          ".homePage",
+          '[aria-label="Widget layout"]',
+          "[data-density]",
+          ".gridRoot",
+          ".react-grid-layout",
+          ".react-grid-item",
+        ].flatMap((selector) => {
+          const element = document.querySelector(selector);
+          if (!element) return [];
+          const bounds = element.getBoundingClientRect();
+          const style = getComputedStyle(element);
+          return [{
+            selector,
+            left: Math.round(bounds.left),
+            right: Math.round(bounds.right),
+            width: Math.round(bounds.width),
+            clientWidth: element.clientWidth,
+            scrollWidth: element.scrollWidth,
+            cssWidth: style.width,
+            minWidth: style.minWidth,
+            display: style.display,
+            overflowX: style.overflowX,
+          }];
+        });
+        return [{
+          node: node.tagName.toLowerCase(),
+          className: typeof node.className === 'string' ? node.className : '',
+          clientWidth: node.clientWidth,
+          scrollWidth: node.scrollWidth,
+          overflowingChildren,
+          layoutMeasurements,
+        }];
+      });
+    })()`,
   );
-  assert.equal(desktopOverflow, true, "desktop Home horizontal overflow");
   await screenshot("home-desktop-current-theme");
 
   await setViewport(390, 844);
@@ -229,24 +321,81 @@ try {
     "mobile Home content",
   );
   const mobileOverflow = await evaluate(
-    "document.documentElement.scrollWidth <= document.documentElement.clientWidth + 1",
+    `(() => {
+      const nodes = [document.documentElement, document.body, ...document.querySelectorAll('main')];
+      return nodes.flatMap((node) => {
+        if (!node || node.scrollWidth <= node.clientWidth + 1) return [];
+        const rect = node.getBoundingClientRect();
+        const overflowingChildren = [...node.querySelectorAll('*')]
+          .map((child) => ({ child, bounds: child.getBoundingClientRect() }))
+          .filter(({ bounds }) => bounds.width > 0 && bounds.right > rect.right + 1)
+          .sort((a, b) => b.bounds.right - a.bounds.right)
+          .slice(0, 5)
+          .map(({ child, bounds }) => ({
+            tag: child.tagName.toLowerCase(),
+            className: typeof child.className === 'string' ? child.className : '',
+            left: Math.round(bounds.left),
+            right: Math.round(bounds.right),
+            width: Math.round(bounds.width),
+          }));
+        const layoutMeasurements = [
+          ".homePage",
+          '[aria-label="Widget layout"]',
+          "[data-density]",
+          ".gridRoot",
+          ".react-grid-layout",
+          ".react-grid-item",
+        ].flatMap((selector) => {
+          const element = document.querySelector(selector);
+          if (!element) return [];
+          const bounds = element.getBoundingClientRect();
+          const style = getComputedStyle(element);
+          return [{
+            selector,
+            left: Math.round(bounds.left),
+            right: Math.round(bounds.right),
+            width: Math.round(bounds.width),
+            clientWidth: element.clientWidth,
+            scrollWidth: element.scrollWidth,
+            cssWidth: style.width,
+            minWidth: style.minWidth,
+            display: style.display,
+            overflowX: style.overflowX,
+          }];
+        });
+        return [{
+          node: node.tagName.toLowerCase(),
+          className: typeof node.className === 'string' ? node.className : '',
+          clientWidth: node.clientWidth,
+          scrollWidth: node.scrollWidth,
+          overflowingChildren,
+          layoutMeasurements,
+        }];
+      });
+    })()`,
   );
-  assert.equal(mobileOverflow, true, "mobile Home horizontal overflow");
   await screenshot("home-mobile-current-theme");
-  evidence.push("Home rendered at desktop and mobile; no horizontal overflow");
+  evidence.push("Home rendered at desktop and mobile");
 
+  const passed = desktopOverflow.length === 0 && mobileOverflow.length === 0;
   const report = {
     at: new Date().toISOString(),
     base,
     scope:
       "authenticated shell/Home smoke only; no domain-route or UI 1.0 acceptance",
+    status: passed ? "passed" : "failed",
     evidence,
+    horizontalOverflow: { desktop: desktopOverflow, mobile: mobileOverflow },
   };
   await writeFile(
     path.join(outDir, "smoke.json"),
     JSON.stringify(report, null, 2),
   );
   console.log(JSON.stringify(report, null, 2));
+  if (!passed)
+    throw new Error(
+      "Home shell horizontal overflow detected; see smoke.json diagnostics",
+    );
   console.log(
     "Production shell/Home smoke passed; consolidated UI 1.0 acceptance was not performed.",
   );

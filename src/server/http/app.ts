@@ -64,7 +64,15 @@ export async function buildApp() {
     credentials: true,
   });
   await app.register(cookie);
-  await app.register(rateLimit, { max: 200, timeWindow: "1 minute" });
+  await app.register(rateLimit, {
+    max: 200,
+    timeWindow: "1 minute",
+    // The global budget protects API work. Built assets, SPA navigation and
+    // health probes must not consume it or strand the client before API use.
+    allowList: (request) =>
+      !request.url.startsWith("/api/") &&
+      (request.method === "GET" || request.method === "HEAD"),
+  });
   await app.register(multipart, {
     limits: {
       fileSize: config.MAX_UPLOAD_BYTES,

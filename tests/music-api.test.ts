@@ -79,6 +79,20 @@ describe("Music API", () => {
     if (pool) await pool.end();
   });
 
+  it("keeps non-API reads from consuming the API rate limit", async () => {
+    for (let i = 0; i < 205; i += 1) {
+      const health = await app.inject({ method: "GET", url: "/health/live" });
+      expect(health.statusCode).toBe(200);
+    }
+
+    const api = await app.inject({
+      method: "GET",
+      url: "/api/v1/auth/setup-required",
+    });
+    expect(api.statusCode).toBe(200);
+    expect(api.headers["x-ratelimit-limit"]).toBe("200");
+  });
+
   it("creates and lists albums", async () => {
     const create = await app.inject({
       method: "POST",
