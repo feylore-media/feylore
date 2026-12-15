@@ -64,6 +64,10 @@ try {
       .click();
     await page.waitForTimeout(1200);
     await page.getByRole("button", { name: "Expand", exact: true }).click();
+    await page
+      .getByRole("dialog")
+      .getByRole("button", { name: "Chapters", exact: true })
+      .click();
     const chapters = page.getByRole("combobox", {
       name: "Chapters",
       exact: true,

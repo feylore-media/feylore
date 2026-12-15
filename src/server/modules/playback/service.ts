@@ -1,4 +1,4 @@
-import { eq } from "drizzle-orm";
+import { asc, eq } from "drizzle-orm";
 import type { Database } from "../../db/client.js";
 import * as schema from "../../db/schema.js";
 import { ForbiddenError, NotFoundError } from "../../../shared/errors.js";
@@ -29,6 +29,8 @@ export interface ResolvedWork {
   workId: string;
   title: string;
   subtitle?: string;
+  creators?: string[];
+  narrators?: string[];
   coverFileId?: string | null;
 }
 
@@ -116,7 +118,12 @@ export class PlaybackService {
     workType: string,
     workId: string,
     fallback: string,
-  ): Promise<Pick<ResolvedWork, "title" | "subtitle" | "coverFileId">> {
+  ): Promise<
+    Pick<
+      ResolvedWork,
+      "title" | "subtitle" | "coverFileId" | "creators" | "narrators"
+    >
+  > {
     if (workType === "book") {
       const book = await this.db.query.books.findFirst({
         where: eq(schema.books.id, workId),
@@ -133,8 +140,24 @@ export class PlaybackService {
         where: eq(schema.audiobooks.id, workId),
       });
       if (audiobook) {
+        const [authors, narrators] = await Promise.all([
+          this.db
+            .select({ name: schema.audiobookAuthors.name })
+            .from(schema.audiobookAuthors)
+            .where(eq(schema.audiobookAuthors.audiobookId, workId))
+            .orderBy(asc(schema.audiobookAuthors.sortOrder))
+            .limit(100),
+          this.db
+            .select({ name: schema.audiobookNarrators.name })
+            .from(schema.audiobookNarrators)
+            .where(eq(schema.audiobookNarrators.audiobookId, workId))
+            .orderBy(asc(schema.audiobookNarrators.sortOrder))
+            .limit(100),
+        ]);
         return {
           title: audiobook.title,
+          creators: authors.map((author) => author.name),
+          narrators: narrators.map((narrator) => narrator.name),
           coverFileId: audiobook.coverFileId,
           subtitle: audiobook.subtitle ?? undefined,
         };
@@ -339,6 +362,8 @@ export class PlaybackService {
       representationId,
       title: work.title,
       subtitle: work.subtitle,
+      creators: work.creators,
+      narrators: work.narrators,
       artworkUrl: work.coverFileId
         ? `/api/v1/files/${work.coverFileId}/content`
         : undefined,

@@ -16,6 +16,8 @@ import {
   UiNotesIcon,
   UiPlayIcon,
   UiPauseIcon,
+  UiPreviousIcon,
+  UiNextIcon,
 } from "../../components/icons/ui-icons";
 import { Tooltip } from "../../components/ui/Tooltip";
 import { CloseIconButton } from "../../components/icons/UiIconButtons";
@@ -186,6 +188,10 @@ export function ReaderChrome(props: ReaderChromeProps) {
               onPress={props.onGoPrevious}
               aria-label={t("previousPage")}
               title={t("previousPage")}
+              disabled={
+                props.currentLocator?.totalProgression === 0 &&
+                props.currentLocator?.progression === 0
+              }
             >
               <Icon icon={UiBackIcon} aria-hidden />
             </Button>
@@ -279,6 +285,16 @@ export function ReaderChrome(props: ReaderChromeProps) {
               <>
                 <Button
                   type="button"
+                  aria-label={
+                    props.overlayPlayback === "playing"
+                      ? t("pauseReadAlong")
+                      : t("playReadAlong")
+                  }
+                  title={
+                    props.overlayPlayback === "playing"
+                      ? t("pauseReadAlong")
+                      : t("playReadAlong")
+                  }
                   onPress={() => {
                     if (props.overlayPlayback === "playing") {
                       props.onPauseOverlay();
@@ -287,9 +303,14 @@ export function ReaderChrome(props: ReaderChromeProps) {
                     }
                   }}
                 >
-                  {props.overlayPlayback === "playing"
-                    ? t("pauseReadAlong")
-                    : t("playReadAlong")}
+                  <Icon
+                    icon={
+                      props.overlayPlayback === "playing"
+                        ? UiPauseIcon
+                        : UiPlayIcon
+                    }
+                    aria-hidden
+                  />
                 </Button>
                 <Button
                   type="button"
@@ -298,7 +319,7 @@ export function ReaderChrome(props: ReaderChromeProps) {
                   }}
                   aria-label={t("previousSegment")}
                 >
-                  ⏮
+                  <Icon icon={UiPreviousIcon} aria-hidden />
                 </Button>
                 <Button
                   type="button"
@@ -307,7 +328,7 @@ export function ReaderChrome(props: ReaderChromeProps) {
                   }}
                   aria-label={t("nextSegment")}
                 >
-                  ⏭
+                  <Icon icon={UiNextIcon} aria-hidden />
                 </Button>
               </>
             ) : (
@@ -467,7 +488,6 @@ export function ReaderChrome(props: ReaderChromeProps) {
                     })
                   }
                 />
-                <label htmlFor="readerTheme">{t("theme")}</label>
                 <label htmlFor="readerMargins">
                   {t("readingMargins")}: {props.typography.margins ?? 20}
                 </label>
@@ -484,6 +504,7 @@ export function ReaderChrome(props: ReaderChromeProps) {
                     })
                   }
                 />
+                <label htmlFor="readerTheme">{t("theme")}</label>
                 <select
                   id="readerTheme"
                   value={props.typography.theme ?? "light"}

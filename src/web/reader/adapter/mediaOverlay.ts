@@ -20,7 +20,10 @@ function parseTime(value: string | null): number {
   return parseFloat(trimmed.replace(/s$/, "")) || 0;
 }
 
-export function parseSmilDocument(xml: string, smilHref: string): SmilSegment[] {
+export function parseSmilDocument(
+  xml: string,
+  smilHref: string,
+): SmilSegment[] {
   const doc = new DOMParser().parseFromString(xml, "application/xml");
   const smilDir = smilHref.includes("/")
     ? smilHref.slice(0, smilHref.lastIndexOf("/"))
@@ -101,7 +104,10 @@ export class MediaOverlayController {
     const url = `${resourceBaseUrl}?path=${encodeURIComponent(smilPath)}`;
     const res = await cachedFetch(url, { credentials: "include" });
     if (!res.ok) {
-      this.emit({ playback: "error", error: "Could not load read-along audio" });
+      this.emit({
+        playback: "error",
+        error: "Could not load read-along audio",
+      });
       throw new Error("SMIL fetch failed");
     }
     const xml = await res.text();
@@ -116,6 +122,19 @@ export class MediaOverlayController {
 
   async play() {
     if (this.segments.length === 0) return;
+    if (
+      this.audio &&
+      this.audio.currentTime < this.segments[this.currentIndex]!.clipEnd
+    ) {
+      await this.audio.play();
+      this.stopRaf();
+      this.emit({
+        playback: "playing",
+        segmentProgress: this.getSegmentProgress(),
+      });
+      this.rafId = requestAnimationFrame(this.tick);
+      return;
+    }
     await this.playSegment(this.currentIndex);
   }
 
@@ -223,9 +242,13 @@ export class MediaOverlayController {
 
     await new Promise<void>((resolve, reject) => {
       audio.addEventListener("canplay", () => resolve(), { once: true });
-      audio.addEventListener("error", () => reject(new Error("Audio load failed")), {
-        once: true,
-      });
+      audio.addEventListener(
+        "error",
+        () => reject(new Error("Audio load failed")),
+        {
+          once: true,
+        },
+      );
     }).catch(() => {
       this.emit({ playback: "error", error: "Audio could not be loaded" });
       throw new Error("Audio load failed");

@@ -4,6 +4,13 @@
   --color-surface: var(--reader-background);
   --color-text: var(--reader-foreground);
   --color-ink: var(--reader-foreground);
+  --color-icon: var(--reader-foreground);
+  --color-accent: var(--reader-foreground);
+  --color-ink-muted: color-mix(
+    in srgb,
+    var(--reader-foreground) 75%,
+    var(--reader-background)
+  );
   color: var(--reader-foreground);
   position: fixed;
   inset: 0;
@@ -62,6 +69,7 @@
 }
 
 .readerViewport {
+  min-block-size: 0;
   inline-size: 100%;
   max-inline-size: 60rem;
   align-self: center;
@@ -84,6 +92,24 @@
   gap: var(--space-1);
   flex-wrap: wrap;
   margin-left: auto;
+}
+
+.readerToolbar button {
+  min-inline-size: 2.75rem;
+  min-block-size: 2.75rem;
+}
+.readerToolbar button[aria-pressed="true"] {
+  background: color-mix(
+    in srgb,
+    var(--reader-foreground) 12%,
+    var(--reader-background)
+  );
+  border-color: var(--reader-foreground);
+}
+.readerToolbar button:focus-visible,
+.readerToolbar button[data-focus-visible] {
+  outline: 2px solid var(--reader-foreground);
+  outline-offset: 2px;
 }
 
 .readerPanel {

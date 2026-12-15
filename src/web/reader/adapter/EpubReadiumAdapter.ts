@@ -1,4 +1,8 @@
-import { EpubNavigator, EpubPreferences } from "@readium/navigator";
+import {
+  DecorationStyleType,
+  EpubNavigator,
+  EpubPreferences,
+} from "@readium/navigator";
 import {
   HttpFetcher,
   Manifest,
@@ -20,7 +24,7 @@ import type {
   TextSelectionPayload,
   OverlayState,
 } from "./types.js";
-import { MediaOverlayController } from "./mediaOverlay.js";
+import { MediaOverlayController, type SmilSegment } from "./mediaOverlay.js";
 import { cachedFetch } from "../../downloads/cachedFetch.js";
 
 function locatorToReadium(loc: ReadingLocator): Locator | undefined {
@@ -137,14 +141,37 @@ export class EpubReadiumAdapter implements ReaderAdapter {
   private ttsUtterance: SpeechSynthesisUtterance | null = null;
   private overlay = new MediaOverlayController();
   private overlayResourceBase = "";
+  private loadedSmilPath: string | null = null;
+  private activeSegment: SmilSegment | null = null;
 
   constructor(private readonly container: HTMLElement) {
-    this.overlay.setStateCallback((state) => this.overlayStateCb?.(state));
+    this.overlay.setStateCallback((state) => {
+      if (state.playback === "idle" || state.playback === "error") {
+        this.activeSegment = null;
+        this.navigator?.applyDecorations([], "media-overlay");
+      }
+      this.overlayStateCb?.(state);
+    });
     this.overlay.setSegmentChangeCallback((seg) => {
-      void this.goTo({
+      this.activeSegment = seg;
+      const locator: ReadingLocator = {
         type: "epub-cfi",
         href: `${seg.textHref}${seg.textFragment ? `#${seg.textFragment}` : ""}`,
         title: seg.label,
+      };
+      void this.goTo(locator).then(() => {
+        const target = this.resolveLocator(locator);
+        if (target && this.activeSegment === seg)
+          this.navigator?.applyDecorations(
+            [
+              {
+                id: "active-passage",
+                locator: target,
+                style: { type: DecorationStyleType.Highlight, tint: "#e5b94e" },
+              },
+            ],
+            "media-overlay",
+          );
       });
     });
   }
@@ -265,6 +292,11 @@ export class EpubReadiumAdapter implements ReaderAdapter {
       text: parsed.text,
       locations: new LocatorLocations({
         ...parsed.locations,
+        fragments: parsed.locations.fragments.length
+          ? parsed.locations.fragments
+          : parsed.href.includes("#")
+            ? [decodeURIComponent(parsed.href.slice(parsed.href.indexOf("#")))]
+            : [],
         position: position.locations.position,
       }),
     });
@@ -393,7 +425,10 @@ export class EpubReadiumAdapter implements ReaderAdapter {
       });
       return;
     }
-    await this.overlay.loadSmil(this.overlayResourceBase, smilPath);
+    if (this.loadedSmilPath !== smilPath) {
+      await this.overlay.loadSmil(this.overlayResourceBase, smilPath);
+      this.loadedSmilPath = smilPath;
+    }
     await this.overlay.play();
   }
 

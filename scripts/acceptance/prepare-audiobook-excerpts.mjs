@@ -2,8 +2,12 @@ import { readFile, writeFile, mkdir } from "node:fs/promises";
 import JSZip from "jszip";
 import { DOMParser } from "@xmldom/xmldom";
 import { parseOpf } from "../../dist/server/server/modules/metadata/extractors/epub-opf.js";
-const ids = [84, 1342, 1661, 98, 2701, 120, 1400, 345, 174, 64317];
-const root = ".acceptance/books-audiobooks/curated-audio";
+const ids = process.env.FEYLORE_AUDIO_FIXTURE_IDS?.split(",").map(Number) ?? [
+  84, 1342, 1661, 98, 2701, 120, 1400, 345, 174, 64317,
+];
+const root =
+  process.env.FEYLORE_AUDIO_FIXTURE_ROOT ??
+  ".acceptance/books-audiobooks/curated-audio";
 await mkdir(root, { recursive: true });
 const items = [];
 for (const id of ids) {
@@ -30,21 +34,34 @@ for (const id of ids) {
     const doc = new DOMParser().parseFromString(html, "application/xhtml+xml");
     for (const p of [...doc.getElementsByTagName("p")]) {
       const text = p.textContent.replace(/\s+/g, " ").trim();
-      if (text.length > 100 && !/gutenberg|copyright|license/i.test(text))
-        paragraphs.push(text.slice(0, 240));
+      if (
+        text.length > 100 &&
+        !/gutenberg|copyright|license|^credits:|^produced by/i.test(text)
+      ) {
+        // Keep a complete passage: a raw character slice made the old reader
+        // fixture appear to clip its final line even though rendering was sound.
+        const passage =
+          text.match(/^.{100,}?[.!?][”"’']?(?=\s|$)/s)?.[0] ?? text;
+        paragraphs.push(passage);
+      }
     }
     if (paragraphs.length >= 2) break;
   }
   if (paragraphs.length < 2) throw Error(`Missing narrative excerpt ${id}`);
-  const response = await fetch(
-    `https://www.gutenberg.org/cache/epub/${id}/pg${id}.cover.medium.jpg`,
-    { signal: AbortSignal.timeout(15000) },
-  );
-  if (!response.ok) throw Error("Cover unavailable");
-  await writeFile(
-    `${root}/${id}.jpg`,
-    Buffer.from(await response.arrayBuffer()),
-  );
+  let cover;
+  try {
+    cover = await readFile(
+      `.acceptance/books-audiobooks/curated-audio/${id}.jpg`,
+    );
+  } catch {
+    const response = await fetch(
+      `https://www.gutenberg.org/cache/epub/${id}/pg${id}.cover.medium.jpg`,
+      { signal: AbortSignal.timeout(15000) },
+    );
+    if (!response.ok) throw Error("Cover unavailable");
+    cover = Buffer.from(await response.arrayBuffer());
+  }
+  await writeFile(`${root}/${id}.jpg`, cover);
   items.push({
     id,
     title: `${meta.title} — narrated excerpts`,

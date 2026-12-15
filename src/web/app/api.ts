@@ -24,8 +24,16 @@ export async function api<T>(
     : { error: { message: await res.text() } };
 
   if (!res.ok) {
+    const retryAfter = res.headers.get("retry-after");
+    const retryAt =
+      retryAfter === null
+        ? undefined
+        : /^\d+(?:\.\d+)?$/.test(retryAfter)
+          ? Date.now() + Number(retryAfter) * 1000
+          : Date.parse(retryAfter);
     throw Object.assign(new Error(json.error?.message ?? "Request failed"), {
       status: res.status,
+      retryAt: Number.isFinite(retryAt) ? retryAt : undefined,
     });
   }
   return json as T;
@@ -72,18 +80,18 @@ export interface SelfUserProfile {
   cosmetics?: ProfileCosmetics | null;
 }
 
-export async function fetchMe(): Promise<{
+export async function fetchMe(signal?: AbortSignal): Promise<{
   data: { user: User | null; profile?: SelfUserProfile | null };
 }> {
-  return api("/auth/me");
+  return api("/auth/me", { signal });
 }
 
 export async function fetchSelfProfile(): Promise<{ data: SelfUserProfile }> {
   return api("/auth/me/profile");
 }
 
-export async function fetchSetupRequired(): Promise<{
+export async function fetchSetupRequired(signal?: AbortSignal): Promise<{
   data: { required: boolean };
 }> {
-  return api("/auth/setup-required");
+  return api("/auth/setup-required", { signal });
 }

@@ -70,6 +70,7 @@ import {
   pendingAudiobookIdentity,
 } from "../audiobooks/identity.js";
 import { inspectAudio } from "./processors/audio-input.js";
+import { readMp4Chapters } from "./processors/mp4-chapters.js";
 import {
   matchLocalPodcast,
   podcastEvidence,
@@ -231,6 +232,39 @@ export class IngestPipelineService {
     )
       throw new ForbiddenError("Module disabled");
     if (request.operation === "metadata") {
+      // Refresh embedded technical chapter data for the same authorized File.
+      // Personal chapter overrides are device/user state and never enter this write.
+      if (
+        item.workType === "audiobook" &&
+        /\.m4[ab]$/i.test(item.originalFilename)
+      ) {
+        await this.files.loadStorageLocations();
+        const file = await this.files.getFile(item.fileId!);
+        const source = this.files
+          .getStorageService()
+          .getAdapter(file.storageLocationId);
+        await new IngestFileLifecycle().verifySource(
+          source,
+          file.relativePath,
+          file.size,
+          file.checksum,
+        );
+        const technical = await readMp4Chapters(
+          await source.resolve(file.relativePath),
+          executionScope.getStore()!.controller.signal,
+        );
+        const updated = await this.db.$client.query(
+          "UPDATE file_technical_metadata SET payload=payload || $2::jsonb,extracted_at=now() WHERE file_id=$1 AND extractor='feylore.audio.tags' RETURNING id",
+          [file.id, JSON.stringify(technical)],
+        );
+        if (!updated.rowCount)
+          await this.db.insert(schema.fileTechnicalMetadata).values({
+            id: randomUUID(),
+            fileId: file.id,
+            extractor: "feylore.audio.tags",
+            payload: technical,
+          });
+      }
       await this.metadata.enrichment!.retry(
         item.workType!,
         item.workId!,

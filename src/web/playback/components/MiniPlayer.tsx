@@ -2,11 +2,15 @@ import { useCallback } from "react";
 import { useTranslation } from "react-i18next";
 import { isPlayerVisible, usePlayback } from "../context/PlaybackContext";
 import { VolumeControl } from "./VolumeControl";
+import { playerArtwork } from "../artwork";
+import { useArtworkFailure } from "../../components/ui/useArtworkFailure";
 import { Icon } from "../../components/icons/Icon";
 import {
   UiPlayIcon,
   UiPauseIcon,
   UiCloseIcon,
+  UiExpandIcon,
+  UiMusicPlaceholderIcon,
 } from "../../components/icons/ui-icons";
 import {
   isPlayToggleActive,
@@ -38,6 +42,8 @@ export function MiniPlayer() {
     enabled: isPlayerVisible(state),
     onTogglePlayPause: handleToggle,
   });
+  const artwork = playerArtwork(state.currentItem);
+  const { failed, onError } = useArtworkFailure(artwork);
 
   if (
     !isPlayerVisible(state) ||
@@ -58,8 +64,23 @@ export function MiniPlayer() {
       tabIndex={0}
       onKeyDown={handleKeyDown}
     >
+      <div className={styles.miniArtwork} aria-hidden>
+        {artwork && !failed ? (
+          <img src={artwork} alt="" onError={onError} />
+        ) : (
+          <Icon icon={UiMusicPlaceholderIcon} />
+        )}
+      </div>
       <div className={styles.trackInfo}>
-        <div className={styles.trackTitle}>{state.currentItem.title}</div>
+        <button
+          type="button"
+          className={styles.trackTitle}
+          onClick={() => setExpanded(true)}
+          title={state.currentItem.title}
+          aria-label={`${t("expand")}: ${state.currentItem.title}`}
+        >
+          {state.currentItem.title}
+        </button>
         {state.currentItem.subtitle ? (
           <div className={styles.trackSubtitle}>
             {state.currentItem.subtitle}
@@ -82,10 +103,12 @@ export function MiniPlayer() {
         >
           <Icon icon={playing ? UiPauseIcon : UiPlayIcon} aria-hidden />
         </button>
-        <VolumeControl volume={volume} onVolumeChange={setVolume} compact />
+        <div className={styles.desktopControl}>
+          <VolumeControl volume={volume} onVolumeChange={setVolume} compact />
+        </div>
         <button
           type="button"
-          className={styles.playerButton}
+          className={`${styles.playerButton} ${styles.desktopControl}`}
           onClick={stopPlayback}
           aria-label={t("close")}
         >
@@ -93,7 +116,7 @@ export function MiniPlayer() {
         </button>
       </div>
 
-      <div className={styles.scrubber}>
+      <div className={`${styles.scrubber} ${styles.miniScrubber}`}>
         <span className={styles.time}>
           {formatPlaybackTime(state.positionSeconds)}
         </span>
@@ -116,8 +139,14 @@ export function MiniPlayer() {
         onClick={() => setExpanded(true)}
         aria-label={t("expand")}
       >
-        {t("expand")}
+        <Icon icon={UiExpandIcon} aria-hidden />
       </button>
+      <progress
+        className={styles.miniProgress}
+        max={duration || 1}
+        value={Math.min(state.positionSeconds, duration || 0)}
+        aria-label={t("playbackProgress")}
+      />
     </div>
   );
 }

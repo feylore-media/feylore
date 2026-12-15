@@ -1,11 +1,16 @@
 import { readFileSync, writeFileSync } from "node:fs";
 import { spawnSync } from "node:child_process";
-process.chdir("/fixtures");
-const items = JSON.parse(
+process.chdir(process.env.FEYLORE_AUDIO_FIXTURE_ROOT ?? "/fixtures");
+const parsedItems = JSON.parse(
   readFileSync("narration.json", "utf8").replace(/^\uFEFF/, ""),
 );
+const items = Array.isArray(parsedItems) ? parsedItems : [parsedItems];
 function run(command, args) {
-  const r = spawnSync(command, args, { encoding: "utf8", timeout: 60000 });
+  const r = spawnSync(command, args, {
+    encoding: "utf8",
+    timeout: 60000,
+    windowsHide: true,
+  });
   if (r.status !== 0) throw Error(r.stderr);
   return r.stdout;
 }

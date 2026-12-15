@@ -85,6 +85,10 @@ try {
   await page.screenshot({
     path: "tests/visual-baseline/ui10-books-audiobooks/audio-resume-expanded.png",
   });
+  await page
+    .getByRole("dialog")
+    .getByRole("button", { name: "Playback options", exact: true })
+    .click();
   await page.getByLabel("Playback speed", { exact: true }).selectOption("1.25");
   report.speed = await page.evaluate(
     () => window.__acceptanceAudio.find((a) => a.src).playbackRate,

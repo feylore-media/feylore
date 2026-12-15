@@ -3,6 +3,13 @@
   "loading": "Loading…",
   "error": "Something went wrong",
   "retry": "Try again",
+  "bootstrap": {
+    "expired": "Your session has expired. Sign in again.",
+    "forbidden": "Your account cannot access this resource.",
+    "rateLimited": "Too many requests. Please wait before trying again.",
+    "network": "Cannot connect to Feylore. Check your connection and try again.",
+    "unavailable": "Feylore is temporarily unavailable. Please try again."
+  },
   "save": "Save",
   "cancel": "Cancel",
   "delete": "Delete",

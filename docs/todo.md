@@ -760,7 +760,7 @@ CI partition and workflow work continues in [todo_ci.md](todo_ci.md).
 
 - [x] Retain ten distinct, labelled two-part audiobook excerpts with public-domain text/cover provenance and actual installed-voice metadata. Production browser checks cover personal chapter creation/seek/navigation and completion persistence. This does not verify embedded MP4 chapter extraction; see the release blocker below.
 
-- [ ] Release blocker — embedded MP4 chapter ingestion: `extractLocalAudio` uses music-metadata's chapter parser, which returns no chapters for the standard-layout FFmpeg M4B fixtures; fast-start diagnostic parsing returns only one of two entries. The player receives no embedded chapter stops. Preserve deterministic fixtures in `.acceptance/books-audiobooks/curated-audio/`; fix extraction and add coverage for both layouts under ingestion ownership. Personal device chapter editing remains independently verified and must not mask this deficiency.
+- [x] Resolve embedded MP4 chapter ingestion: existing runtime FFprobe extracts all 22 chapters from ten ordinary M4Bs plus the fast-start variant with bounded/cancellable execution, ordered timestamps and duration limits. Owned metadata reprocessing updates technical chapters on the same File/Work; actual player navigation and personal override preservation are verified separately. Fixtures remain intact; see the current acceptance closure and ingestion backlog.
 
 - [x] Verify retained real audiobook resume and expanded speed control in production Edge: native playback resumed at ~53s after pausing at ~51s and full reload; 1.25× updates the native playback rate. Correct speed/sleep accessible names, theme seek accent and mobile player width (390px, clearing bottom navigation). Remaining multi-chapter/completion, representative audiobook corpus, broader player/detail visual and accessibility acceptance stay open.
 
@@ -847,7 +847,7 @@ See [playback and import notes](PLAYBACK.md) for supported formats, import steps
 - [ ] Verify shared audio/video playback: play/pause, seek, queue, current item, history, progress/resume and mobile/background behavior. UI 1.0 Books/Audiobooks acceptance verified one real M4B audiobook through play, pause/resume, progress and keyboard seek; queue, reload resume, mobile/background behavior and Music/Podcast playback remain open. See [UI-1.0-ACCEPTANCE.md](UI-1.0-ACCEPTANCE.md#books-and-audiobooks-acceptance--active-checkpoint-2026-12-14).
 
 - [ ] Complete Audiobooks: narrators, series, metadata, artwork, search, ratings/favorites, listening history and offline playback; preserve independent identity and temporal position.
-- [ ] Complete UI 1.0 Books/Audiobooks acceptance after targeted visual review. Actual readable EPUBs, Gutenberg identity recovery, bookmarks/annotations, resume, playable Media Overlays, shelf/physical ownership and focus across the virtualization threshold now have production-browser evidence. The populated ordinary library and separate threshold fixtures are retained. Embedded MP4 chapter extraction and transient bootstrap/auth handling remain release blockers; distinct alternate application-theme coverage, full AT/touch checks and broader domain workflows remain open. Details: [UI-1.0-ACCEPTANCE.md](UI-1.0-ACCEPTANCE.md#final-targeted-checkpoint--2026-12-15). Stop before Music/Podcasts; Home stays deferred.
+- [ ] Complete final Books/Audiobooks visual review after the acceptance closure. Centered reading/core playback are provisionally accepted; embedded chapters, transient bootstrap recovery, visible synchronized highlighting, complete-passage fixtures and compact shared audio presentation have targeted evidence. Consolidated shared AT/touch checks, alternate application-theme coverage and broader owning-domain workflows remain open. See [UI-1.0-ACCEPTANCE.md](UI-1.0-ACCEPTANCE.md#books-and-audiobooks-acceptance-closure--2026-12-15). Stop before Music/Podcasts; Home stays deferred.
 
 - [ ] Complete Podcasts within audio: feeds, shows, episodes, subscriptions, metadata, artwork, playback, progress/history, downloads and offline use; verify feed safety.
 
@@ -1033,7 +1033,7 @@ Reconcile against the repository before implementation. Some requirements may al
 
 - [x] Correct audiobook detail serialization to match `AudiobookDetail.files`: exclude storage-relative paths, location identifiers and other internal File fields. Database API regression verifies the exact allowed keys.
 
-- [ ] Release blocker — transient bootstrap/auth failures: repeated full-document production captures hit HTTP 429 on `/auth/me`, `/auth/setup-required` and `/instance`; the app presents sign-in instead of a recoverable transient state. Preserve authentication/authorization and existing rate limits. Final acceptance capture uses bounded SPA navigation; resolve retry/recovery under auth/bootstrap ownership and add a focused regression.
+- [x] Resolve transient bootstrap/auth recovery: bounded single-flight requests, cancellation, status-specific recovery and Retry-After handling preserve account state on 403/429/network/temporary-server errors; only confirmed 401 expiry or explicit logout clears authentication. Production browser failures/recovery and unit regressions verify bounded attempts and stale-account cancellation. Existing rate limits, appearance account checks and authorization remain intact.
 
 
 

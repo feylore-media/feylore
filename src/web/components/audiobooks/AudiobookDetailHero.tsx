@@ -114,8 +114,8 @@ export function AudiobookDetailHero({
         <p className={styles.detailByline}>
           {t("runtime")}:{" "}
           {t("runtimeValue", {
-            minutes: Math.floor(runtime / 60),
-            seconds: runtime % 60,
+            minutes: Math.floor(Math.round(runtime) / 60),
+            seconds: Math.round(runtime) % 60,
           })}
         </p>
       )}

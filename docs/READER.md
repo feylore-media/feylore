@@ -14,6 +14,8 @@ Actual reading was verified in authenticated production Edge with the generated 
 
 The final targeted pass retains independent reader appearance, centers reflowable content without styling publication HTML, uses existing reading-margin preferences and single-column Readium settings, and preserves fixed-layout viewport width. Appearance updates received before navigator initialization are retained and applied after loading. The reader toolbar shows Work/chapter context, a return action and accessible Solar controls; mobile settings support keyboard text enlargement and Escape dismissal. A valid narrated excerpt now supplies a real Media Overlay: outgoing Web Publication links use the standard `alternate` key, overlay matching normalizes resource URLs, and segment navigation retains text fragments. Broader publication/layout coverage and long-publication location precision remain owning Reader acceptance work.
 
+Acceptance closure adds a separate Readium decoration group for the currently synchronized passage. It follows segment anchors, remains visible while paused and clears when stopped; resuming reuses the paused Audio position instead of fetching/restarting the segment. Fragment locators survive canonical spine resolution. Toolbar icons/focus/selected states use the independent reader foreground, with measured contrast in light/dark/sepia. The historical Frankenstein final line was already truncated in the generated source text, not clipped by rendering; fixture preparation now keeps complete sentences, and a separate complete-passage publication verifies the final character at default and 200% mobile typography. Existing publication isolation and CSP directives are unchanged by this closure.
+
 ---
 
 ## Ownership boundaries

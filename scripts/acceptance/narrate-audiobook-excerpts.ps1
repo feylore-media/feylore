@@ -1,5 +1,6 @@
+param([string]$FixtureRoot='.acceptance/books-audiobooks/curated-audio')
 $ErrorActionPreference='Stop'
-$root=Join-Path $PWD '.acceptance/books-audiobooks/curated-audio'
+$root=Join-Path $PWD $FixtureRoot
 $items=Get-Content (Join-Path $root 'narration.json') -Raw -Encoding UTF8 | ConvertFrom-Json
 $voice=New-Object -ComObject SAPI.SpVoice
 try {
@@ -13,5 +14,5 @@ try {
       finally {$stream.Close();[void][System.Runtime.InteropServices.Marshal]::ReleaseComObject($stream)}
     }
   }
-  $items | ConvertTo-Json -Depth 5 | Set-Content (Join-Path $root 'narration.json') -Encoding UTF8
+  ConvertTo-Json -InputObject @($items) -Depth 5 | Set-Content (Join-Path $root 'narration.json') -Encoding UTF8
 } finally {[void][System.Runtime.InteropServices.Marshal]::ReleaseComObject($voice)}

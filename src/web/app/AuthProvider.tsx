@@ -17,6 +17,11 @@ import { PERMISSIONS } from "@shared/permissions";
 import { useQueryClient } from "@tanstack/react-query";
 import { fetchMe, type SelfUserProfile, type User } from "./api";
 import { accountQueryScope } from "../query/query-keys";
+import {
+  bootstrapFailure,
+  createBootstrapRequest,
+  type BootstrapFailure,
+} from "./bootstrap-request";
 
 export function AuthProvider({ children }: { children: ReactNode }) {
   const queryClient = useQueryClient();
@@ -24,20 +29,29 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [profile, setProfile] = useState<SelfUserProfile | null>(null);
   const [offline, setOffline] = useState(false);
   const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<BootstrapFailure | null>(null);
+  const [request] = useState(() => createBootstrapRequest(fetchMe));
 
   const generation = useRef(0);
   const previousQueryScope = useRef<readonly unknown[] | null>(null);
-  const setUser = useCallback((next: User | null) => {
-    generation.current++;
-    setLoading(false);
-    const permitted =
-      next?.permissions.includes(PERMISSIONS.FILES_STREAM) &&
-      next.permissions.includes(PERMISSIONS.DOWNLOADS_MANAGE);
-    setDownloadAccount(next && permitted ? next.id : null);
-    setOffline(false);
-    setUserState(next);
-    if (!next) setProfile(null);
-  }, []);
+  const setUser = useCallback(
+    (next: User | null) => {
+      request.cancel();
+      generation.current++;
+      setError(null);
+      setLoading(false);
+      const permitted =
+        next?.permissions.includes(PERMISSIONS.FILES_STREAM) &&
+        next.permissions.includes(PERMISSIONS.DOWNLOADS_MANAGE);
+      setDownloadAccount(next && permitted ? next.id : null);
+      setOffline(false);
+      setUserState(next);
+      // A newly supplied account must never retain the previous profile. A
+      // successful refresh supplies its matching profile in the same batch.
+      setProfile(null);
+    },
+    [request],
+  );
 
   const queryScope = useMemo(
     () => (user ? accountQueryScope(user) : null),
@@ -57,9 +71,11 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const refresh = useCallback(
     async function refresh(): Promise<void> {
       const token = ++generation.current;
+      setLoading(true);
+      setError(null);
       const marker = currentDownloadMarker();
       try {
-        const res = await fetchMe();
+        const res = await request.run();
         if (token !== generation.current) return;
         if (marker !== currentDownloadMarker()) return refresh();
         setUser(res.data.user);
@@ -67,21 +83,17 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       } catch (error) {
         if (token !== generation.current) return;
         if (marker !== currentDownloadMarker()) return refresh();
-        const status =
-          error instanceof Error && "status" in error
-            ? error.status
-            : undefined;
-        if (status === 401 || status === 403) setUser(null);
+        const failure = bootstrapFailure(error);
+        if (failure === "expired") setUser(null);
         else {
-          setOffline(offlineDownloads().length > 0);
-          setUserState(null);
+          setOffline(failure === "network" && offlineDownloads().length > 0);
+          setError(failure);
         }
-        setProfile(null);
       } finally {
         if (token === generation.current) setLoading(false);
       }
     },
-    [setUser],
+    [setUser, request],
   );
 
   useEffect(() => {
@@ -91,13 +103,14 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     void refresh();
     const cancel = () => {
       generation.current++;
+      request.cancel();
     };
     return cancel;
-  }, [refresh]);
+  }, [refresh, request]);
 
   return (
     <AuthContext.Provider
-      value={{ user, profile, loading, offline, refresh, setUser }}
+      value={{ user, profile, loading, offline, error, refresh, setUser }}
     >
       {/* Reset all account-owned page data and unsaved drafts on a switch. */}
       <Fragment key={user?.id ?? "signed-out"}>{children}</Fragment>
