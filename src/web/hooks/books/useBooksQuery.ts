@@ -8,6 +8,7 @@ import { api } from "../../app/api";
 import { useAccountApi } from "../../app/useAccountApi";
 import { useAuth } from "../../app/auth-context";
 import { accountQueryScope, queryKeys } from "../../query/query-keys";
+import { getNextPageCursor } from "../../query/pagination";
 import { useDebouncedValue } from "./useDebouncedSearchParam";
 
 export interface BooksQueryFilters {
@@ -180,7 +181,7 @@ export function useBooksQuery(options: UseBooksQueryOptions = {}) {
         signal,
       });
     },
-    getNextPageParam: (page) => page.page.nextCursor ?? undefined,
+    getNextPageParam: getNextPageCursor,
   });
 
   const books = useMemo(

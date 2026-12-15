@@ -7,6 +7,7 @@ import {
 } from "../../../components/movies/MovieGrid";
 import { MoviesFilterBar } from "../../../components/movies/MoviesFilterBar";
 import { Button } from "../../../components/primitives";
+import { VirtualizedGrid } from "../../../components/ui/VirtualizedGrid";
 import styles from "../../../components/movies/movies.module.css";
 
 interface MoviesBrowsePageProps {
@@ -53,6 +54,7 @@ export function MoviesBrowsePage({
         : defaultView === "recent"
           ? "recent"
           : "browse");
+  const collectionLabel = t(pageTitleKey);
 
   const showEmptyLibrary =
     !loading &&
@@ -63,7 +65,7 @@ export function MoviesBrowsePage({
 
   return (
     <div>
-      <h1 className={styles.pageTitle}>{t(pageTitleKey)}</h1>
+      <h1 className={styles.pageTitle}>{collectionLabel}</h1>
 
       <MoviesFilterBar
         rawQ={rawQ}
@@ -102,6 +104,15 @@ export function MoviesBrowsePage({
             </div>
           )}
         </div>
+      ) : movies.length > 100 ? (
+        <VirtualizedGrid
+          items={movies}
+          label={collectionLabel}
+          resetKey={JSON.stringify(filters)}
+          minItemWidth={152}
+          gap={16}
+          renderItem={(movie) => <MovieCard movie={movie} />}
+        />
       ) : (
         <MovieGrid>
           {movies.map((movie) => (

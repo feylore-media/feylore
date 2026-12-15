@@ -1,39 +1,52 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useMemo } from "react";
+import { useQuery } from "@tanstack/react-query";
 import type { TvEpisodeDetail } from "@shared/tv";
-import { api } from "../../app/api";
+import { useAccountApi } from "../../app/useAccountApi";
+import { useAuth } from "../../app/auth-context";
+import { accountQueryScope, queryKeys } from "../../query/query-keys";
 
 export function useTvEpisode(
   slug: string | undefined,
   seasonNumber: string | undefined,
   episodeNumber: string | undefined,
 ) {
-  const [episode, setEpisode] = useState<TvEpisodeDetail | null>(null);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
-
-  const load = useCallback(() => {
-    if (!slug || !seasonNumber || !episodeNumber) return;
-    setLoading(true);
-    setError(null);
-    void api<{ data: TvEpisodeDetail }>(
-      `/tv/shows/${slug}/s/${seasonNumber}/e/${episodeNumber}`,
-    )
-      .then((r) => setEpisode(r.data))
-      .catch((e: Error) => {
-        setError(e.message);
-        setEpisode(null);
-      })
-      .finally(() => setLoading(false));
-  }, [slug, seasonNumber, episodeNumber]);
-
-  useEffect(() => {
-    load();
-  }, [load]);
+  const { user, loading: authLoading } = useAuth();
+  const accountApi = useAccountApi();
+  const scope = user ? accountQueryScope(user) : null;
+  const queryKey = useMemo(
+    () =>
+      scope && slug && seasonNumber && episodeNumber
+        ? queryKeys.tv.episode(scope, slug, seasonNumber, episodeNumber)
+        : [
+            "account",
+            "signed-out",
+            "tv",
+            "episode",
+            slug,
+            seasonNumber,
+            episodeNumber,
+          ],
+    [scope, slug, seasonNumber, episodeNumber],
+  );
+  const query = useQuery({
+    queryKey,
+    enabled:
+      !authLoading && !!scope && !!slug && !!seasonNumber && !!episodeNumber,
+    queryFn: async ({ signal }) => {
+      const response = await accountApi<{ data: TvEpisodeDetail }>(
+        `/tv/shows/${slug}/s/${seasonNumber}/e/${episodeNumber}`,
+        { signal },
+      );
+      return response.data;
+    },
+  });
+  const refetch = query.refetch;
+  const reload = useCallback(() => void refetch(), [refetch]);
 
   return {
-    episode,
-    loading,
-    error,
-    reload: load,
+    episode: query.data ?? null,
+    loading: authLoading || query.isPending,
+    error: query.error instanceof Error ? query.error.message : null,
+    reload,
   };
 }

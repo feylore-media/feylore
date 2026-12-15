@@ -7,6 +7,7 @@ import {
   type ReactNode,
 } from "react";
 import styles from "./virtualized-list.module.css";
+import { shouldVirtualizeCollection } from "./virtualization";
 
 /** Responsive, paged artwork grid. The API still owns collection bounds. */
 export function VirtualizedGrid<T>({
@@ -31,7 +32,7 @@ export function VirtualizedGrid<T>({
   const scrollRef = useRef<HTMLDivElement>(null);
   const [containerWidth, setContainerWidth] = useState(0);
   const [focusedRow, setFocusedRow] = useState<number | null>(null);
-  const isVirtual = items.length > threshold;
+  const isVirtual = shouldVirtualizeCollection(items.length, threshold);
   const columns = Math.max(
     1,
     Math.floor((containerWidth + gap) / (minItemWidth + gap)),

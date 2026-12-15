@@ -8,6 +8,7 @@ import {
   type ReactNode,
 } from "react";
 import styles from "./virtualized-list.module.css";
+import { shouldVirtualizeCollection } from "./virtualization";
 
 export interface VirtualListItemLayout {
   index: number;
@@ -41,7 +42,7 @@ export function VirtualizedList<T>({
 }) {
   const scrollRef = useRef<HTMLDivElement>(null);
   const [focusedIndex, setFocusedIndex] = useState<number | null>(null);
-  const virtual = items.length > threshold;
+  const virtual = shouldVirtualizeCollection(items.length, threshold);
   const getScrollElement = useCallback(() => scrollRef.current, []);
   const rangeExtractor = useCallback(
     (range: Parameters<typeof defaultRangeExtractor>[0]) => {

@@ -41,6 +41,35 @@ export const queryKeys = {
       filters: unknown,
     ) => [...scope, "people", endpoint, filters] as const,
   },
+  movies: {
+    root: (scope: AccountQueryScope) => [...scope, "movies"] as const,
+    listRoot: (scope: AccountQueryScope) =>
+      [...scope, "movies", "list"] as const,
+    list: (scope: AccountQueryScope, filters: unknown) =>
+      [...scope, "movies", "list", filters] as const,
+    detail: (scope: AccountQueryScope, slug: string) =>
+      [...scope, "movies", "detail", slug] as const,
+    collections: (scope: AccountQueryScope) =>
+      [...scope, "movies", "collections"] as const,
+    collection: (scope: AccountQueryScope, slug: string) =>
+      [...scope, "movies", "collections", slug] as const,
+  },
+  tv: {
+    root: (scope: AccountQueryScope) => [...scope, "tv"] as const,
+    listRoot: (scope: AccountQueryScope) => [...scope, "tv", "shows"] as const,
+    shows: (scope: AccountQueryScope, filters: unknown) =>
+      [...scope, "tv", "shows", filters] as const,
+    show: (scope: AccountQueryScope, slug: string) =>
+      [...scope, "tv", "show", slug] as const,
+    season: (scope: AccountQueryScope, slug: string, season: string) =>
+      [...scope, "tv", "season", slug, season] as const,
+    episode: (
+      scope: AccountQueryScope,
+      slug: string,
+      season: string,
+      episode: string,
+    ) => [...scope, "tv", "episode", slug, season, episode] as const,
+  },
   music: {
     albums: (scope: AccountQueryScope, filters: unknown) =>
       [...scope, "music", "albums", filters] as const,

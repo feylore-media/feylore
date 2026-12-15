@@ -7,6 +7,7 @@ import { api } from "../../app/api";
 import { useAccountApi } from "../../app/useAccountApi";
 import { useAuth } from "../../app/auth-context";
 import { accountQueryScope, queryKeys } from "../../query/query-keys";
+import { getNextPageCursor } from "../../query/pagination";
 import { useDebouncedValue } from "../books/useDebouncedSearchParam";
 
 export interface AudiobooksQueryFilters {
@@ -144,7 +145,7 @@ export function useAudiobooksQuery(options: UseAudiobooksQueryOptions = {}) {
         { signal },
       );
     },
-    getNextPageParam: (page) => page.page.nextCursor ?? undefined,
+    getNextPageParam: getNextPageCursor,
   });
 
   const audiobooks = useMemo(

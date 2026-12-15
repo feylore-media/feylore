@@ -15,7 +15,7 @@ Foundation waves 0–6 are established implementation work; domain waves are ado
 - Accessible interaction uses React Aria Components and Hooks through Feylore's shared APIs. Keep working domain behavior unless an adoption has clear interaction parity, accessibility or maintenance benefit.
 - Semantic Feylore tokens, theme/motion/widget registries, Solar icons, CSS Modules and native CSS remain the presentation contract.
 - TanStack Query is the preferred incremental server-state layer. Use the shared router-owned QueryClient, account and permission-scoped keys, abort signals, bounded retention, explicit retry policy and targeted invalidation. Keep auth, playback, reader and widget-edit state outside its cache; preserve the existing API client and backend authorization.
-- TanStack Virtual is adopted for long existing row collections (100+ loaded items) where it preserves their interaction model. Virtualization never replaces bounded server pagination. Use React Aria collection virtualization when managed collection focus, selection, keyboard navigation or drag-and-drop semantics are needed.
+- TanStack Virtual is adopted for existing rows and artwork grids (over 100 loaded items) where it preserves their interaction model. Virtualization never replaces bounded server pagination. Use React Aria collection virtualization when managed collection focus, selection, keyboard navigation or drag-and-drop semantics are needed.
 - Large collection responses should be bounded at the API and database layer. Client virtualization does not make unbounded data loading safe.
 
 The adoption status, known large-library gaps and historical checkpoints are maintained in [UI-1.0-RECONCILIATION.md](./UI-1.0-RECONCILIATION.md) and the owning backlog.
@@ -123,8 +123,8 @@ UI 1.0 completes one Feylore-owned design system. Approved foundations:
 | Motion | Feylore Motion Registry | Application-owned, declarative, native CSS preferred |
 | Widget layout | React Grid Layout | Integrated for Home widget surfaces behind the Feylore layout contract |
 | Widget definitions | Feylore Widget Registry | Application-owned contract and persistence |
-| Server state | TanStack Query 5 with the existing API client | Installed and adopted incrementally through one router-owned QueryClient; use account and permission-scoped keys, request signals, bounded retention and targeted invalidation. Keep auth, playback, reader and widget-edit state outside the query cache. |
-| Large collections | Bounded server queries plus TanStack Virtual where appropriate | TanStack Virtual is adopted by selected already-paged collections. Virtualization does not replace server filtering, pagination or backend query bounds; evaluate React Aria collection virtualization when managed keyboard navigation, selection or drag-and-drop is required. |
+| Server state | TanStack Query 5 with the existing API client | Installed and adopted incrementally through one router-owned QueryClient; Books, Audiobooks, Movies and TV browse/detail surfaces use account and permission-scoped keys, cancellation signals, bounded retention and targeted invalidation. Keep auth, playback, reader and widget-edit state outside the query cache. |
+| Large collections | Bounded server queries plus TanStack Virtual where appropriate | Existing Books, Audiobooks, Movies and TV browse grids and selected audio rows virtualize only already-loaded collections over the shared threshold. Virtualization does not replace server filtering, pagination or backend query bounds; evaluate React Aria collection virtualization when managed keyboard navigation, selection or drag-and-drop is required. |
 | Theme registry | Existing Feylore registry | Complete |
 | Component gallery | `/dev/ui` | Expand; do not introduce Storybook |
 | Dialog behavior | React Aria Components behind the Feylore Dialog API | Migrated from Radix Dialog; no Radix Dialog dependency remains |
