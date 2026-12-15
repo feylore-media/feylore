@@ -2,6 +2,7 @@
   "title": "Activity",
   "ingestLink": "Ingest queue",
   "empty": "No activity yet.",
+  "loadError": "Could not load activity.",
   "loadMore": "Load more",
   "type_book.favorited": "Favorited {{title}}",
   "type_book.unfavorited": "Removed {{title}} from favorites",

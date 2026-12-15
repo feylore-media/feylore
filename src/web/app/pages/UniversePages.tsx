@@ -1,8 +1,13 @@
 import { Link } from "react-router";
+import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Button } from "../../components/primitives";
 import { EmptyState, LoadingState } from "../../components/states";
 import { ShelvesList } from "../../components/shelves/ShelvesList";
+import {
+  LibraryLayoutControl,
+  LibraryToolbar,
+} from "../../components/ui/LibraryToolbar";
 import { useShelves } from "../../hooks/shelves/useShelves";
 import pageStyles from "./pages.module.css";
 import { ShelfDetailPage } from "./ShelfDetailPage";
@@ -10,6 +15,7 @@ import { ShelfDetailPage } from "./ShelfDetailPage";
 export function UniversesPage() {
   const { t } = useTranslation("shelves");
   const { shelves, loading, error } = useShelves(undefined, "universe");
+  const [layout, setLayout] = useState<"grid" | "list">("grid");
 
   if (loading) return <LoadingState />;
   if (error) {
@@ -35,12 +41,18 @@ export function UniversesPage() {
     <div className={pageStyles.page}>
       <h1>{t("universesTitle")}</h1>
       <p className={pageStyles.lead}>{t("universesLead")}</p>
-      <p>
+      <LibraryToolbar>
         <Link to="/shelves/new?kind=universe">
           <Button>{t("createUniverse")}</Button>
         </Link>
-      </p>
-      <ShelvesList shelves={shelves} />
+        <LibraryLayoutControl
+          value={layout}
+          onChange={setLayout}
+          gridLabel={t("gridView")}
+          listLabel={t("listView")}
+        />
+      </LibraryToolbar>
+      <ShelvesList shelves={shelves} layout={layout} />
     </div>
   );
 }

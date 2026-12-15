@@ -11,6 +11,7 @@ import {
   SortableContext,
   arrayMove,
   rectSortingStrategy,
+  verticalListSortingStrategy,
   useSortable,
 } from "@dnd-kit/sortable";
 import { CSS } from "@dnd-kit/utilities";
@@ -20,7 +21,8 @@ import { Link } from "react-router";
 import { api } from "../../app/api";
 import { Button } from "../primitives";
 import { BookCover } from "../books/BookCover";
-import { bookPath } from "../../routes/paths";
+import { MovieCover } from "../movies/MovieCover";
+import { bookPath, moviePath } from "../../routes/paths";
 import bookStyles from "../books/books.module.css";
 import styles from "./shelves.module.css";
 import { DragHandleIcon } from "../icons/UiIconButtons";
@@ -30,6 +32,7 @@ interface SortableShelfGridProps {
   items: ResolvedShelfItem[];
   canEdit: boolean;
   onChanged: () => void;
+  layout?: "grid" | "list";
 }
 
 function SortableShelfItem({
@@ -40,6 +43,7 @@ function SortableShelfItem({
   onMoveDown,
   isFirst,
   isLast,
+  layout,
 }: {
   item: ResolvedShelfItem;
   canEdit: boolean;
@@ -48,9 +52,17 @@ function SortableShelfItem({
   onMoveDown: () => void;
   isFirst: boolean;
   isLast: boolean;
+  layout: "grid" | "list";
 }) {
   const { t } = useTranslation(["shelves", "books"]);
   const book = item.book;
+  const movie =
+    item.subjectType === "movie" &&
+    item.work != null &&
+    "directors" in item.work
+      ? item.work
+      : null;
+  const title = book?.title ?? movie?.title;
   const sortId = `${item.subjectType}:${item.subjectId}`;
 
   const {
@@ -60,40 +72,65 @@ function SortableShelfItem({
     transform,
     transition,
     isDragging,
-  } = useSortable({ id: sortId, disabled: !canEdit || !book });
+  } = useSortable({ id: sortId, disabled: !canEdit || (!book && !movie) });
 
   const style = {
     transform: CSS.Transform.toString(transform),
     transition,
   };
 
-  if (!book) return null;
+  if (!book && !movie) return null;
 
-  const progressPct =
-    book.progress?.totalProgression ?? book.progress?.progression;
+  const progressPct = book
+    ? (book.progress?.totalProgression ?? book.progress?.progression)
+    : movie?.progress?.kind === "playback" &&
+        movie.progress.durationSeconds != null &&
+        movie.progress.durationSeconds > 0
+      ? movie.progress.positionSeconds / movie.progress.durationSeconds
+      : null;
 
   return (
     <div
       ref={setNodeRef}
       style={style}
-      className={`${styles.shelfItem} ${isDragging ? styles.sortableDragging : ""}`}
+      className={`${layout === "grid" ? styles.shelfItem : `${styles.shelfItemRow} ${canEdit ? styles.shelfItemRowEditable : ""}`} ${isDragging ? styles.sortableDragging : ""}`}
     >
       {canEdit && (
         <button
           type="button"
           className={styles.dragHandle}
-          aria-label={`Reorder ${book.title}`}
+          aria-label={`Reorder ${title}`}
           {...listeners}
           {...attributes}
         >
           <DragHandleIcon />
         </button>
       )}
-      <Link to={bookPath(book.slug)} className={bookStyles.card}>
-        <BookCover coverFileId={book.coverFileId} title={book.title} />
-        <div className={bookStyles.cardTitle}>{book.title}</div>
-        {book.authors.length > 0 && (
+      <Link
+        to={book ? bookPath(book.slug) : moviePath(movie!.slug)}
+        className={
+          layout === "grid" ? bookStyles.card : styles.shelfItemRowLink
+        }
+      >
+        {book ? (
+          <BookCover
+            coverFileId={book.coverFileId}
+            title={book.title}
+            size={layout === "list" ? "small" : "default"}
+          />
+        ) : (
+          <MovieCover
+            coverFileId={movie!.coverFileId}
+            title={movie!.title}
+            size={layout === "list" ? "small" : "default"}
+          />
+        )}
+        <div className={bookStyles.cardTitle}>{title}</div>
+        {book && book.authors.length > 0 && (
           <div className={bookStyles.cardMeta}>{book.authors.join(", ")}</div>
+        )}
+        {movie?.releaseDate && (
+          <div className={bookStyles.cardMeta}>{movie.releaseDate}</div>
         )}
         {progressPct != null && progressPct > 0 && (
           <div className={bookStyles.progressBar} aria-hidden>
@@ -126,9 +163,13 @@ export function SortableShelfGrid({
   items,
   canEdit,
   onChanged,
+  layout = "grid",
 }: SortableShelfGridProps) {
   const visibleItems = useMemo(
-    () => items.filter((item) => item.book),
+    () =>
+      items.filter(
+        (item) => item.book || (item.subjectType === "movie" && item.work),
+      ),
     [items],
   );
   const [localItems, setLocalItems] = useState(visibleItems);
@@ -190,7 +231,7 @@ export function SortableShelfGrid({
   }
 
   const grid = (
-    <div className={bookStyles.grid}>
+    <div className={layout === "grid" ? bookStyles.grid : styles.shelfItemList}>
       {localItems.map((item, index) => (
         <SortableShelfItem
           key={`${item.subjectType}:${item.subjectId}`}
@@ -201,6 +242,7 @@ export function SortableShelfGrid({
           onMoveDown={() => moveItem(index, 1)}
           isFirst={index === 0}
           isLast={index === localItems.length - 1}
+          layout={layout}
         />
       ))}
     </div>
@@ -216,7 +258,12 @@ export function SortableShelfGrid({
       collisionDetection={closestCenter}
       onDragEnd={handleDragEnd}
     >
-      <SortableContext items={sortIds} strategy={rectSortingStrategy}>
+      <SortableContext
+        items={sortIds}
+        strategy={
+          layout === "grid" ? rectSortingStrategy : verticalListSortingStrategy
+        }
+      >
         {grid}
       </SortableContext>
     </DndContext>

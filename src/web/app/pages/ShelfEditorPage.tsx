@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
+import { useQueryClient } from "@tanstack/react-query";
 import { useNavigate, useParams, useSearchParams } from "react-router";
 import type { ShelfScopeId } from "@shared/shelf-scopes";
 import type { ShelfDetail } from "@shared/shelves";
@@ -7,6 +8,8 @@ import { LoadingState, EmptyState } from "../../components/states";
 import { ShelfEditorModal } from "../../components/shelves/ShelfEditorModal";
 import { DEFAULT_SHELF_ICON_ID } from "@shared/shelf-icons";
 import type { ShelfEditorValues } from "../../components/shelves/ShelfEditorForm";
+import { useAuth } from "../auth-context";
+import { accountQueryScope } from "../../query/query-keys";
 
 const defaultValues: ShelfEditorValues = {
   kind: "basic",
@@ -26,6 +29,8 @@ export function ShelfEditorPage() {
   const [searchParams] = useSearchParams();
   const isNew = !id || id === "new";
   const navigate = useNavigate();
+  const { user } = useAuth();
+  const queryClient = useQueryClient();
   const [initial, setInitial] = useState<ShelfEditorValues | null>(
     isNew
       ? {
@@ -105,6 +110,11 @@ export function ShelfEditorPage() {
         method: "POST",
         body: JSON.stringify(body),
       });
+      if (user) {
+        await queryClient.invalidateQueries({
+          queryKey: [...accountQueryScope(user), "shelves"],
+        });
+      }
       navigate(
         values.kind === "universe"
           ? `/universes/${r.data.id}`
@@ -115,6 +125,11 @@ export function ShelfEditorPage() {
         method: "PATCH",
         body: JSON.stringify(body),
       });
+      if (user) {
+        await queryClient.invalidateQueries({
+          queryKey: [...accountQueryScope(user), "shelves"],
+        });
+      }
       navigate(
         values.kind === "universe" ? `/universes/${id}` : `/shelves/${id}`,
       );

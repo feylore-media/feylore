@@ -8,6 +8,7 @@ import { formatGoalPresentation } from "@shared/goal-presentation";
 import { api } from "../api";
 import { Button } from "../../components/primitives";
 import { ErrorState, LoadingState } from "../../components/states";
+import { MediaProgress } from "../../components/ui/MediaProgress";
 import { GoalsChallengesTabs } from "./ChallengePages";
 import styles from "./goals.module.css";
 
@@ -163,9 +164,12 @@ function GoalSection({
               <span className={styles.percent}>{lifecycle(goal, goal.progress)}</span>
             </div>
             <p className={styles.cardMeta}>{formatGoalLanguage(goal)}</p>
-            <div className={styles.progressTrack} aria-label={`${goal.progress.current} of ${goal.progress.target}`}>
-              <div className={styles.progressFill} style={{ width: `${progressPercent(goal.progress)}%` }} />
-            </div>
+            <MediaProgress
+              fraction={progressPercent(goal.progress) / 100}
+              label={goal.title}
+              className={styles.progressTrack}
+              fillClassName={styles.progressFill}
+            />
             <div className={styles.progressMeta}>
               <span>{goal.progress.current} / {goal.progress.target}</span>
               <span>{displayDate(goal.startsAt)}{goal.endsAt ? ` – ${displayDate(goal.endsAt)}` : ""}</span>
@@ -441,9 +445,15 @@ export function GoalBuilderPage() {
                 <strong>{preview.current} / {preview.target}</strong>
                 <span>{preview.percentage}%</span>
               </div>
-              <div className={styles.progressTrack} aria-label={`${preview.percentage}%`}>
-                <div className={styles.progressFill} style={{ width: `${previewPercent(preview)}%` }} />
-              </div>
+              <MediaProgress
+                fraction={previewPercent(preview) / 100}
+                label={t("goalProgress", {
+                  current: preview.current,
+                  target: preview.target,
+                })}
+                className={styles.progressTrack}
+                fillClassName={styles.progressFill}
+              />
               <p className={styles.helper}>{t("qualifyingItems", { count: preview.qualifyingItems })}</p>
               {preview.missingContributionData > 0 && <p className={styles.helper}>{t("missingItems", { count: preview.missingContributionData })}</p>}
             </>
@@ -501,7 +511,15 @@ export function GoalDetailPage() {
       <section className={styles.detailProgress}>
         <div>
           <div className={styles.bigProgress}>{progress.current} <span className={styles.detailMeta}>of {progress.target}</span></div>
-          <div className={styles.progressTrack} aria-label={`${progress.percentage}%`}><div className={styles.progressFill} style={{ width: `${progressPercent(progress)}%` }} /></div>
+          <MediaProgress
+            fraction={progressPercent(progress) / 100}
+            label={t("goalProgress", {
+              current: progress.current,
+              target: progress.target,
+            })}
+            className={styles.progressTrack}
+            fillClassName={styles.progressFill}
+          />
           <p className={styles.detailMeta}>{progress.qualifyingItems} qualifying items · {progress.contributingItems} contributing</p>
           {progress.missingContributionData > 0 && <p className={styles.detailMeta}>{progress.missingContributionData} items are missing contribution data.</p>}
           <div className={styles.milestones}>

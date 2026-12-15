@@ -9,6 +9,8 @@ export function accountQueryScope(user: User): AccountQueryScope {
 export const queryKeys = {
   account: {
     root: ["account"] as const,
+    shelves: (scope: AccountQueryScope, filters: unknown) =>
+      [...scope, "shelves", filters] as const,
   },
   music: {
     albums: (scope: AccountQueryScope, filters: unknown) =>
