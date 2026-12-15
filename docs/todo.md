@@ -287,14 +287,7 @@ First pass: built-in widgets and bounded configuration, not a free-form dashboar
 
 Historical 0.1.2 suite results (884 passed, two failed, eight skipped) are superseded by the consolidated closure baseline and corrections in [current evidence](INGESTION-CROSS-MODULE.md#consolidated-functional-closure--2026-12-09). No database-unavailable skip or development database fallback remains in the normal test selection.
 
-- [x] Investigate the reported ingest pipeline file-lock failure. The focused tests had bypassed worker execution ownership; they now use the registered worker path. The reported OS-level lock was not reproduced.
 - [ ] Investigate the duplicate file-location constraint and verify retry/concurrency invariants. Worker-owned serial duplicate ingest passes, but the constraint failure was not reproduced and concurrent retry behavior remains unverified.
-- [x] Correct the targeted storage fixture isolation issue by retaining shared roots through suite teardown and selecting the test-owned storage location. Selected storage, metadata and ingest checks pass.
-- [x] Audit normal integration coverage, explicit database selection and database-unavailable skips; full run results and any remaining failures are recorded with the current evidence.
-- [x] Reconcile the reported lint count: current `pnpm lint` reports the same 23 warnings and zero errors; no unrelated warning cleanup was needed.
-- [x] Verify the metadata-ingest canonical-title regression remains covered; the targeted test passes without exclusions.
-- [x] Recheck current typecheck, lint, production/Readium build and migration checks; all pass, with existing lint and large-chunk warnings. The referenced archived tracker was not found in the repository.
-- [x] Validate the listed PostgreSQL 16 paths on a disposable database: fresh and supported-upgrade migrations ([startup-migrations.test.ts](../tests/startup-migrations.test.ts)), transactional Club API flow ([clubs.test.ts](../tests/clubs.test.ts)), protected file GET/HEAD/Range authorization ([downloads-audio-auth.test.ts](../tests/downloads-audio-auth.test.ts)), and spawned-worker audio ingest/recovery with MusicBrainz IDs and multi-disc ordering ([ingestion-audio-artwork.test.ts](../tests/ingestion-audio-artwork.test.ts)).
 - [ ] Finish production browser smoke after the login response fix: the deep-link/API boundary, login endpoint, PWA manifest and registration assets respond correctly, and the CSP-blocked inline theme/PWA scripts were externalized. A post-fix authenticated UI render, live service-worker registration and offline-cache behavior remain unverified because the browser client disconnected.
 
 Do not expand unrelated feature tasks into blanket defect remediation. Record new confirmed failures here and distinguish local environment failures from application regressions.
@@ -335,10 +328,7 @@ CI partition and workflow work continues in [todo_ci.md](todo_ci.md).
 
 - [ ] Verify book browsing, authors, series, editions, genres, artwork, identifiers, collections and metadata editing.
 - [ ] Complete Files & Editions: resolved bibliographic fields, technical file facts, custom metadata values and safe replace/remove representation actions.
-- [x] Implement the Wave B physical book workflow for existing Works: user-scoped ownership, known/unknown Manifestations, availability and copy filters, private copy attributes, and active-loan deletion safeguards. See [PHYSICAL-MEDIA.md](./PHYSICAL-MEDIA.md).
-- [x] Implement Wave C: shared Add Media/contextual registration, local-first ISBN/title matching, provider confirmation, manual fileless references, reusable lazy scanner, private location suggestions, atomic copy retries, lending/return and owner-scoped digital identity reconciliation. See [todo_physical_media.md](./todo_physical_media.md) for validation and hardware limitations.
 - [ ] Finalize Wave D Goodreads CSV collection import and its validation/commit; implementation evidence and remaining checks are in [todo_physical_media.md](./todo_physical_media.md). Wave E Universe/Order/Shelf reconciliation and Wave F 1000+ holding performance, broader accessibility, privacy and regression acceptance remain outstanding. Lending notifications and shared ownership remain outside V1.
-- [x] Implement multiple physical copies per Work with independent Manifestations and attributes, legacy-copy migration, per-copy CRUD, private detail presentation, and active-loan indicators. Wave C adds checkout, return and private history.
 - [ ] Verify related audiobook enrichment in both directions and independent deletion.
 - [ ] Keep import entry points domain-appropriate; do not add a generic import wizard/dashboard. Goodreads CSV has a built-in Settings import for V1; additional media-list sources remain V2.
 - [ ] Verify supported formats, conversion policy, embedded metadata and sidecar behavior; do not equate ingest support with reader support.
