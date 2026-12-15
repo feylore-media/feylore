@@ -4,6 +4,8 @@ Companion: [shared task backlog](todo_tasks.md). Wave 0 records repository evide
 
 ## Working rules
 
+Current acceptance finding `UI1-B-AUDIO-CHAPTERS` (2026-12-15, release blocker): real two-chapter FFmpeg M4B excerpts imported through the explicit authorized audiobook destination expose no chapters through `extractLocalAudio`/music-metadata for media-before-metadata layout. A fast-start diagnostic exposes only one of two chapter entries. Original sources, source narration, chapter-boundary manifest and encoded fixtures are retained in `.acceptance/books-audiobooks/curated-audio/`. Verify with ffprobe independently of the application's parser; implement reliable bounded chapter extraction for both layouts with deterministic regression coverage. Player personal chapter editing is separately verified and does not close this finding. See the current Books/Audiobooks checkpoint in `UI-1.0-ACCEPTANCE.md`. This is an ingestion defect, not another UI foundation wave.
+
 - All unchecked items require implementation or evidence of existing compliance; do not rebuild working services.
 - Audit first, record code paths and tests, then close requirements individually. IDs are stable; cross-reference rather than duplicate work.
 - V1 unless explicitly deferred. No destructive migration or source-file mutation without policy and verification.

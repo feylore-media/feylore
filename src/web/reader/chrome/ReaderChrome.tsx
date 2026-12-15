@@ -159,7 +159,7 @@ export function ReaderChrome(props: ReaderChromeProps) {
           aria-label={t("readerToolbar")}
           onClick={(event) => event.stopPropagation()}
         >
-          <Button type="button" onClick={props.onGoBack}>
+          <Button type="button" onPress={props.onGoBack}>
             <Icon icon={UiBackIcon} size="sm" aria-hidden />
             {t("backToBook")}
           </Button>
@@ -183,7 +183,7 @@ export function ReaderChrome(props: ReaderChromeProps) {
           <div className={styles.readerControls}>
             <Button
               type="button"
-              onClick={props.onGoPrevious}
+              onPress={props.onGoPrevious}
               aria-label={t("previousPage")}
               title={t("previousPage")}
             >
@@ -191,7 +191,7 @@ export function ReaderChrome(props: ReaderChromeProps) {
             </Button>
             <Button
               type="button"
-              onClick={props.onGoNext}
+              onPress={props.onGoNext}
               aria-label={t("nextPage")}
               title={t("nextPage")}
             >
@@ -203,8 +203,7 @@ export function ReaderChrome(props: ReaderChromeProps) {
                   type="button"
                   aria-label={t("toc")}
                   aria-pressed={props.activePanel === "toc"}
-                  onClick={(e) => {
-                    e.stopPropagation();
+                  onPress={() => {
                     props.onSetPanel(
                       props.activePanel === "toc" ? null : "toc",
                     );
@@ -219,8 +218,7 @@ export function ReaderChrome(props: ReaderChromeProps) {
                 type="button"
                 aria-label={t("readerSettings")}
                 aria-pressed={props.activePanel === "typography"}
-                onClick={(e) => {
-                  e.stopPropagation();
+                onPress={() => {
                   props.onSetPanel(
                     props.activePanel === "typography" ? null : "typography",
                   );
@@ -238,8 +236,7 @@ export function ReaderChrome(props: ReaderChromeProps) {
                   props.isBookmarked ? t("bookmarked") : t("bookmark")
                 }
                 aria-pressed={props.isBookmarked}
-                onClick={(e) => {
-                  e.stopPropagation();
+                onPress={() => {
                   if (props.isBookmarked && bookmarkAtLocation) {
                     props.onRemoveBookmark(bookmarkAtLocation.id);
                   } else {
@@ -255,8 +252,7 @@ export function ReaderChrome(props: ReaderChromeProps) {
                 type="button"
                 aria-label={t("bookmarks")}
                 aria-pressed={props.activePanel === "bookmarks"}
-                onClick={(e) => {
-                  e.stopPropagation();
+                onPress={() => {
                   props.onSetPanel(
                     props.activePanel === "bookmarks" ? null : "bookmarks",
                   );
@@ -270,8 +266,7 @@ export function ReaderChrome(props: ReaderChromeProps) {
                 type="button"
                 aria-label={t("annotations")}
                 aria-pressed={props.activePanel === "annotations"}
-                onClick={(e) => {
-                  e.stopPropagation();
+                onPress={() => {
                   props.onSetPanel(
                     props.activePanel === "annotations" ? null : "annotations",
                   );
@@ -284,8 +279,7 @@ export function ReaderChrome(props: ReaderChromeProps) {
               <>
                 <Button
                   type="button"
-                  onClick={(e) => {
-                    e.stopPropagation();
+                  onPress={() => {
                     if (props.overlayPlayback === "playing") {
                       props.onPauseOverlay();
                     } else {
@@ -299,8 +293,7 @@ export function ReaderChrome(props: ReaderChromeProps) {
                 </Button>
                 <Button
                   type="button"
-                  onClick={(e) => {
-                    e.stopPropagation();
+                  onPress={() => {
                     props.onOverlayPrevious();
                   }}
                   aria-label={t("previousSegment")}
@@ -309,8 +302,7 @@ export function ReaderChrome(props: ReaderChromeProps) {
                 </Button>
                 <Button
                   type="button"
-                  onClick={(e) => {
-                    e.stopPropagation();
+                  onPress={() => {
                     props.onOverlayNext();
                   }}
                   aria-label={t("nextSegment")}
@@ -325,8 +317,7 @@ export function ReaderChrome(props: ReaderChromeProps) {
                   props.ttsEnabled ? t("stopReadAloud") : t("readAloud")
                 }
                 title={props.ttsEnabled ? t("stopReadAloud") : t("readAloud")}
-                onClick={(e) => {
-                  e.stopPropagation();
+                onPress={() => {
                   props.onToggleTts();
                 }}
               >
@@ -350,7 +341,7 @@ export function ReaderChrome(props: ReaderChromeProps) {
         >
           <div className={styles.readerPanelHeader}>
             <h2>{props.activePanel}</h2>
-            <Button type="button" onClick={() => props.onSetPanel(null)}>
+            <Button type="button" onPress={() => props.onSetPanel(null)}>
               {t("close")}
             </Button>
           </div>
@@ -516,14 +507,14 @@ export function ReaderChrome(props: ReaderChromeProps) {
           role="toolbar"
           aria-label={t("selectionActions")}
         >
-          <Button type="button" onClick={props.onHighlight}>
+          <Button type="button" onPress={props.onHighlight}>
             {t("highlight")}
           </Button>
-          <Button type="button" onClick={props.onAddNote}>
+          <Button type="button" onPress={props.onAddNote}>
             {t("addNote")}
           </Button>
           {props.selectionClubActions}
-          <Button type="button" onClick={props.onClearSelection}>
+          <Button type="button" onPress={props.onClearSelection}>
             {t("cancel")}
           </Button>
         </div>

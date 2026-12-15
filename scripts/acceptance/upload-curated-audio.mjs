@@ -26,15 +26,31 @@ try {
   await page.locator("#password").fill(password);
   await page.locator("button[type=submit]").click();
   await page.waitForURL(`${base}/`);
-  const libraries = (await (await page.request.get(`${base}/api/v1/libraries`)).json()).data;
-  const library = libraries.find(item=>item.contentType==='audiobook');
-  assert.ok(library, 'Authorized audiobook library is required');
+  const libraries = (
+    await (await page.request.get(`${base}/api/v1/libraries`)).json()
+  ).data;
+  const library = libraries.find((item) => item.contentType === "audiobook");
+  assert.ok(library, "Authorized audiobook library is required");
   for (const item of manifest) {
-    const response=await page.request.post(`${base}/api/v1/ingest/upload?targetLibraryId=${library.id}`,{
-      headers:{origin:base},multipart:{files:{name:item.filename,mimeType:'audio/mp4',buffer:await readFile(path.join(root,item.filename))}},
+    const response = await page.request.post(
+      `${base}/api/v1/ingest/upload?targetLibraryId=${library.id}`,
+      {
+        headers: { origin: base },
+        multipart: {
+          files: {
+            name: item.filename,
+            mimeType: "audio/mp4",
+            buffer: await readFile(path.join(root, item.filename)),
+          },
+        },
+      },
+    );
+    assert.ok(response.ok(), `Upload failed: ${response.status()}`);
+    batches.push({
+      id: item.id,
+      status: response.status(),
+      response: await response.json(),
     });
-    assert.ok(response.ok(),`Upload failed: ${response.status()}`);
-    batches.push({id:item.id,status:response.status(),response:await response.json()});
   }
   await writeFile(
     path.join(root, "upload-report.json"),

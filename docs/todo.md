@@ -752,7 +752,15 @@ CI partition and workflow work continues in [todo_ci.md](todo_ci.md).
 
 - [x] Reader production CSP recovery (authenticated Edge, 2026-12-15): add only blob frame/style permissions, retaining Helmet script/eval/event restrictions. Readium sizing, resume spine mapping, TOC directory/fragment handling, locator reporting and control click propagation are corrected. Actual two-chapter and full recovered Gutenberg publications render. Browser checks cover chapter navigation, bookmarks, persisted Highlight/annotation navigation, preferences without navigator remount, exact chapter-two reload resume, a 70-second bounded session and cleanup; hostile publication script/event/external-beacon and anonymous-resource regression checks remain executable in `scripts/acceptance/reader-production-acceptance.mjs`. This closes the specific CSP/rendering blocker, not complete Reader or UI acceptance. See `READER.md` for the SPA policy and trust boundary.
 
-- [ ] Continue Reader acceptance with valid playable Media Overlay EPUB (existing placeholder audio is not suitable), additional publishers/layouts, precise long-publication positions, keyboard/touch/AT coverage and full progress/occurrence/Journal behavior. Coarse spine-start locators do not establish exact page counts or length-weighted publication percentages.
+- [x] Verify a real playable Media Overlay excerpt through the authenticated production reader. Correct standard Web Publication `alternate` links, normalized overlay resource matching, text-fragment navigation and local media object-URL CSP permission. Script and remote-origin restrictions remain enforced; see `READER.md`.
+
+- [x] Correct reader percentage-to-scale conversion, explicit light/sepia text after dark appearance, and keyboard activation through existing React Aria press behavior. Production mobile checks measure real 80–200% glyph scaling and keyboard/pointer page movement; retain broader publisher and assistive-technology acceptance below.
+
+- [ ] Continue Reader acceptance with additional publishers/layouts, precise long-publication positions, keyboard/touch/AT coverage and full progress/occurrence/Journal behavior. Coarse spine-start locators do not establish exact page counts or length-weighted publication percentages.
+
+- [x] Retain ten distinct, labelled two-part audiobook excerpts with public-domain text/cover provenance and actual installed-voice metadata. Production browser checks cover personal chapter creation/seek/navigation and completion persistence. This does not verify embedded MP4 chapter extraction; see the release blocker below.
+
+- [ ] Release blocker — embedded MP4 chapter ingestion: `extractLocalAudio` uses music-metadata's chapter parser, which returns no chapters for the standard-layout FFmpeg M4B fixtures; fast-start diagnostic parsing returns only one of two entries. The player receives no embedded chapter stops. Preserve deterministic fixtures in `.acceptance/books-audiobooks/curated-audio/`; fix extraction and add coverage for both layouts under ingestion ownership. Personal device chapter editing remains independently verified and must not mask this deficiency.
 
 - [x] Verify retained real audiobook resume and expanded speed control in production Edge: native playback resumed at ~53s after pausing at ~51s and full reload; 1.25× updates the native playback rate. Correct speed/sleep accessible names, theme seek accent and mobile player width (390px, clearing bottom navigation). Remaining multi-chapter/completion, representative audiobook corpus, broader player/detail visual and accessibility acceptance stay open.
 
@@ -839,7 +847,7 @@ See [playback and import notes](PLAYBACK.md) for supported formats, import steps
 - [ ] Verify shared audio/video playback: play/pause, seek, queue, current item, history, progress/resume and mobile/background behavior. UI 1.0 Books/Audiobooks acceptance verified one real M4B audiobook through play, pause/resume, progress and keyboard seek; queue, reload resume, mobile/background behavior and Music/Podcast playback remain open. See [UI-1.0-ACCEPTANCE.md](UI-1.0-ACCEPTANCE.md#books-and-audiobooks-acceptance--active-checkpoint-2026-12-14).
 
 - [ ] Complete Audiobooks: narrators, series, metadata, artwork, search, ratings/favorites, listening history and offline playback; preserve independent identity and temporal position.
-- [ ] UI 1.0 Books/Audiobooks acceptance: finish actual EPUB reader validation. The generated sample still produced the generic `malformed_epub` state; its Readium manifest deserializes and XHTML resource extraction succeeds in service tests, but authenticated browser resource delivery and navigator failure details have not been captured. The explicit ingestion identity-review workflow is implemented and DB-tested; resolve the retained Project Gutenberg item through the browser. Verify populated mobile/light screenshots, facets/pagination, shelf and physical ownership, bookmarks/annotations, resume reload, accessibility and focus across the virtualization threshold. Keep the reusable isolated acceptance DB and real media intact. Details: [UI-1.0-ACCEPTANCE.md](UI-1.0-ACCEPTANCE.md#books-and-audiobooks-acceptance--active-checkpoint-2026-12-15).
+- [ ] Complete UI 1.0 Books/Audiobooks acceptance after targeted visual review. Actual readable EPUBs, Gutenberg identity recovery, bookmarks/annotations, resume, playable Media Overlays, shelf/physical ownership and focus across the virtualization threshold now have production-browser evidence. The populated ordinary library and separate threshold fixtures are retained. Embedded MP4 chapter extraction and transient bootstrap/auth handling remain release blockers; distinct alternate application-theme coverage, full AT/touch checks and broader domain workflows remain open. Details: [UI-1.0-ACCEPTANCE.md](UI-1.0-ACCEPTANCE.md#final-targeted-checkpoint--2026-12-15). Stop before Music/Podcasts; Home stays deferred.
 
 - [ ] Complete Podcasts within audio: feeds, shows, episodes, subscriptions, metadata, artwork, playback, progress/history, downloads and offline use; verify feed safety.
 
@@ -1022,6 +1030,10 @@ Reconcile against the repository before implementation. Some requirements may al
 
 
 ### Security, privacy and identity
+
+- [x] Correct audiobook detail serialization to match `AudiobookDetail.files`: exclude storage-relative paths, location identifiers and other internal File fields. Database API regression verifies the exact allowed keys.
+
+- [ ] Release blocker — transient bootstrap/auth failures: repeated full-document production captures hit HTTP 429 on `/auth/me`, `/auth/setup-required` and `/instance`; the app presents sign-in instead of a recoverable transient state. Preserve authentication/authorization and existing rate limits. Final acceptance capture uses bounded SPA navigation; resolve retry/recovery under auth/bootstrap ownership and add a focused regression.
 
 
 

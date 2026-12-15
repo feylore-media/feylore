@@ -90,7 +90,7 @@ export class EpubPublicationService {
           ...(item.properties ? { properties: item.properties } : {}),
           ...(item.alternates
             ? {
-                alternates: item.alternates.map((alt) => ({
+                alternate: item.alternates.map((alt) => ({
                   href: `${baseResourceUrl}?path=${encodeURIComponent(alt.href)}`,
                   type: alt.type,
                   rel: alt.rel,

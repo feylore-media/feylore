@@ -37,6 +37,7 @@ export function AudiobookActions({
   function playButtonLabel(): string {
     if (sessionActive && isPlaying) return t("pause");
     if (sessionActive && isPaused) return t("continueListening");
+    if (audiobook.userState.progress?.completed) return t("listenAgain");
     return hasProgress ? t("continueListening") : t("play");
   }
 

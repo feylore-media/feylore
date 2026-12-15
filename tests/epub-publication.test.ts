@@ -113,8 +113,15 @@ describe("EpubPublicationService", () => {
     expect(metadata.mediaOverlay?.activeClass).toBe(
       "-epub-media-overlay-active",
     );
-    const first = manifest.readingOrder[0] as { alternates?: unknown[] };
-    expect(first.alternates?.length).toBeGreaterThan(0);
+    const first = manifest.readingOrder[0] as { alternate?: unknown[] };
+    expect(first.alternate?.length).toBeGreaterThan(0);
+    const { Manifest } = await import("@readium/shared");
+    const parsed = Manifest.deserialize(manifest);
+    expect(
+      parsed?.readingOrder.items[0]?.alternates?.items[0]?.rels?.has(
+        "media-overlay",
+      ),
+    ).toBe(true);
   });
 });
 

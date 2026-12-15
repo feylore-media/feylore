@@ -4,5 +4,8 @@ export const productionContentSecurityPolicy = {
   directives: {
     frameSrc: ["'self'", "blob:"],
     styleSrc: ["'self'", "https:", "'unsafe-inline'", "blob:"],
+    // Overlay audio is fetched through authorized publication endpoints before
+    // the reader creates an object URL; remote media origins remain forbidden.
+    mediaSrc: ["'self'", "blob:"],
   },
 };

@@ -21,6 +21,7 @@ it("permits Readium frames and styles while retaining restrictive script and emb
     );
     expect(directives.get("frame-src")).toEqual(["'self'", "blob:"]);
     expect(directives.get("style-src")).toContain("blob:");
+    expect(directives.get("media-src")).toEqual(["'self'", "blob:"]);
     expect(directives.get("script-src")).toEqual(["'self'"]);
     expect(directives.get("script-src-attr")).toEqual(["'none'"]);
     expect(directives.get("object-src")).toEqual(["'none'"]);

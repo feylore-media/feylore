@@ -112,7 +112,9 @@ export function AudiobookDetailSections({
             return (
               <div key={manifestation.id} className={styles.formatRow}>
                 {manifestation.label && (
-                  <span className={styles.formatBadge}>{manifestation.label}</span>
+                  <span className={styles.formatBadge}>
+                    {manifestation.label}
+                  </span>
                 )}
                 {asin && (
                   <span className={styles.cardMeta}>
@@ -146,7 +148,7 @@ export function AudiobookDetailSections({
                     {rel.targetTitle ?? rel.targetId}
                   </Link>
                 ) : (
-                  rel.targetTitle ?? rel.targetId
+                  (rel.targetTitle ?? rel.targetId)
                 )}
               </li>
             ))}
@@ -170,7 +172,11 @@ export function AudiobookDetailSections({
             </Button>
           ))}
           {rating != null && (
-            <button type="button" className={styles.starClear} onClick={clearRating}>
+            <button
+              type="button"
+              className={styles.starClear}
+              onClick={clearRating}
+            >
               {t("clearRating")}
             </button>
           )}
@@ -178,7 +184,9 @@ export function AudiobookDetailSections({
       </section>
 
       {audiobook.genres.length > 0 && (
-        <details className={`${styles.detailSection} ${styles.detailsCollapsible}`}>
+        <details
+          className={`${styles.detailSection} ${styles.detailsCollapsible}`}
+        >
           <summary>{t("details")}</summary>
           <dl className={styles.detailsMeta}>
             {audiobook.genres.length > 0 && (

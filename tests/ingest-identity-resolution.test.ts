@@ -45,7 +45,15 @@ describe("authenticated ingestion identity resolution", () => {
     async function waitForTerminal(id: string) {
       let item = await test.ctx.ingest.items.getById(id);
       for (let attempt = 0; attempt < 300; attempt++) {
-        if (item?.status === "completed" || item?.terminalState) return item;
+        if (item?.status === "completed" || item?.terminalState) {
+          // A terminal item is visible before its worker releases the lease.
+          // Recovery correctly rejects mutations while that run still owns it.
+          const active = await test.ctx.db.$client.query(
+            "SELECT 1 FROM job_runs WHERE correlation_id=$1 AND type='ingest.process' AND status='running' AND lease_until>clock_timestamp()",
+            [id],
+          );
+          if (active.rowCount === 0) return item;
+        }
         await new Promise((resolve) => setTimeout(resolve, 100));
         item = await test.ctx.ingest.items.getById(id);
       }

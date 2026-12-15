@@ -133,6 +133,9 @@ function ReaderContent({
           {t("readerLoading")}
         </p>
       )}
+      {state.overlayState.error && (
+        <p role="alert">{state.overlayState.error}</p>
+      )}
       <div ref={containerRef} className={styles.readerViewport} />
     </div>
   );

@@ -143,9 +143,8 @@ export class EpubReadiumAdapter implements ReaderAdapter {
     this.overlay.setSegmentChangeCallback((seg) => {
       void this.goTo({
         type: "epub-cfi",
-        href: seg.textHref,
+        href: `${seg.textHref}${seg.textFragment ? `#${seg.textFragment}` : ""}`,
         title: seg.label,
-        ...(seg.textFragment ? {} : {}),
       });
     });
   }
@@ -331,7 +330,8 @@ export class EpubReadiumAdapter implements ReaderAdapter {
     const epubPrefs = new EpubPreferences({
       columnCount: 1,
       fontFamily: resolvedFontFamily,
-      fontSize: prefs.fontSize,
+      // Feylore persists percentages; Readium expects a scale (1 = 100%).
+      fontSize: prefs.fontSize === undefined ? undefined : prefs.fontSize / 100,
       lineHeight: prefs.lineHeight,
       pageGutter: prefs.margins,
       backgroundColor:
@@ -339,8 +339,13 @@ export class EpubReadiumAdapter implements ReaderAdapter {
           ? "#1a1a1a"
           : prefs.theme === "sepia"
             ? "#f4ecd8"
-            : undefined,
-      textColor: prefs.theme === "dark" ? "#e8e8e8" : undefined,
+            : "#ffffff",
+      textColor:
+        prefs.theme === "dark"
+          ? "#e8e8e8"
+          : prefs.theme === "sepia"
+            ? "#302b24"
+            : "#202020",
     });
     void this.navigator.submitPreferences(epubPrefs);
   }
@@ -364,9 +369,11 @@ export class EpubReadiumAdapter implements ReaderAdapter {
 
   private currentSmilPath(): string | null {
     if (!this.publication || !this.currentLocator?.href) return null;
-    const bareHref = this.currentLocator.href.split("#")[0]!;
+    const bareHref = stripResourceQuery(this.currentLocator.href).split(
+      "#",
+    )[0]!;
     const link = this.publication.readingOrder.items.find((item) => {
-      const path = stripResourceQuery(item.href);
+      const path = stripResourceQuery(item.href).split("#")[0];
       return (
         path === bareHref || item.href.includes(encodeURIComponent(bareHref))
       );
