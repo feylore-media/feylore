@@ -23,6 +23,7 @@ export function webUnitTestFiles(): string[] {
  * Explicit list (excluding tests/web and opt-in directories).
  */
 export const serverUnitTestFiles = [
+  "tests/reader-security-policy.test.ts",
   "tests/isbn-registration.test.ts",
   "tests/test-database.test.ts",
   "tests/task-platform-scheduling.test.ts",

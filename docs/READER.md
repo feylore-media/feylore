@@ -4,6 +4,14 @@
 
 The web reader is a **client of the reading model**, not the owner of it.
 
+## Production frame policy — verified 2026-12-15
+
+The production CSP adds `blob:` only to `frame-src` and `style-src` for Readium's locally constructed chapter documents and CSS. Helmet's existing script policy remains `script-src 'self'` and `script-src-attr 'none'`; no script blob, inline script, eval or arbitrary frame origin permission was added. Existing style inline/HTTPS permissions are retained. This applies to the SPA document: client navigation to the reader does not receive a new document policy, so a path-only response header would not reliably cover entry from other routes. A dedicated reader document/origin would be a larger architectural change.
+
+Readium frames use `sandbox="allow-same-origin allow-scripts"` because its parent-side navigator accesses frame DOM. That sandbox combination alone does not isolate malicious publication scripts from the application. Protection also depends on the enforced parent CSP and Readium's additional frame CSP: its publication documents have no allowed application script origin, deny connections and forms, and reject external resources. Parent script restrictions continue to block inline/event code and blob scripts. Do not loosen either policy to support publication scripting. Browser regression fixtures verify hostile inline/event code, application-origin script loading and external beacon denial; these fixtures are isolated from stored acceptance media. Anonymous publication access remains rejected, and existing per-user representation access checks remain authoritative.
+
+Actual reading was verified in authenticated production Edge with the generated two-chapter sample and the recovered full Gutenberg EPUB. The adapter maps canonical locators back to Readium spine positions for resume and navigation; TOC paths resolve relative to their navigation directory and retain fragments. One start position per spine entry is a coarse navigation fallback, not a page count or precise publication-length model. Readium remains responsible for pagination and content rendering. See `UI-1.0-ACCEPTANCE.md` for executed interactions and remaining acceptance boundaries.
+
 ---
 
 ## Ownership boundaries

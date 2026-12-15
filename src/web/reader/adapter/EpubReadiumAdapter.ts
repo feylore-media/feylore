@@ -31,12 +31,11 @@ function locatorToReadium(loc: ReadingLocator): Locator | undefined {
         highlight: loc.locatorText.highlight ?? loc.title,
         after: loc.locatorText.after,
       })
-    : loc.title
-      ? new LocatorText({ highlight: loc.title })
-      : undefined;
+    : undefined;
   return new Locator({
     href: loc.href ?? "",
     type: "application/xhtml+xml",
+    title: loc.title,
     locations: new LocatorLocations({
       fragments: loc.cfi ? [loc.cfi] : [],
       progression: loc.progression,
@@ -80,7 +79,8 @@ function linksToToc(links: Link[]): TocEntry[] {
 function stripResourceQuery(href: string): string {
   try {
     const url = new URL(href, window.location.origin);
-    return url.searchParams.get("path") ?? href;
+    const resource = url.searchParams.get("path");
+    return resource ? `${resource}${url.hash}` : href;
   } catch {
     const match = href.match(/[?&]path=([^&]+)/);
     return match ? decodeURIComponent(match[1]!) : href;
@@ -119,6 +119,7 @@ function deriveCapabilities(publication: Publication): PublicationCapabilities {
 export class EpubReadiumAdapter implements ReaderAdapter {
   private navigator: EpubNavigator | null = null;
   private publication: Publication | null = null;
+  private positions: Locator[] = [];
   private manifestUrl = "";
   private locatorCb: ((loc: ReadingLocator) => void) | null = null;
   private textSelectedCb: ((selection: TextSelectionPayload) => void) | null =
@@ -186,8 +187,9 @@ export class EpubReadiumAdapter implements ReaderAdapter {
           }),
         }),
     );
+    this.positions = positions;
     const initial = initialLocator
-      ? locatorToReadium(initialLocator)
+      ? this.resolveLocator(initialLocator)
       : undefined;
 
     this.navigator = new EpubNavigator(
@@ -242,14 +244,42 @@ export class EpubReadiumAdapter implements ReaderAdapter {
   }
 
   getLocator() {
-    return this.currentLocator;
+    return this.navigator?.currentLocator
+      ? readiumToLocator(this.navigator.currentLocator)
+      : this.currentLocator;
+  }
+
+  private resolveLocator(locator: ReadingLocator): Locator | undefined {
+    const parsed = locatorToReadium(locator);
+    if (!parsed) return undefined;
+    const target = stripResourceQuery(parsed.href).split("#")[0];
+    const position = this.positions.find(
+      (entry) => stripResourceQuery(entry.href).split("#")[0] === target,
+    );
+    if (!position) return undefined;
+    return new Locator({
+      href: position.href,
+      type: parsed.type,
+      title: parsed.title,
+      text: parsed.text,
+      locations: new LocatorLocations({
+        ...parsed.locations,
+        position: position.locations.position,
+      }),
+    });
   }
 
   async goTo(locator: ReadingLocator) {
-    const readiumLoc = locatorToReadium(locator);
+    const readiumLoc = this.resolveLocator(locator);
     if (readiumLoc && this.navigator) {
       await new Promise<void>((resolve) => {
-        this.navigator!.go(readiumLoc, true, () => resolve());
+        this.navigator!.go(readiumLoc, true, (ok) => {
+          if (ok) {
+            this.currentLocator = this.getLocator();
+            if (this.currentLocator) this.locatorCb?.(this.currentLocator);
+          }
+          resolve();
+        });
       });
     }
   }

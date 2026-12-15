@@ -2,6 +2,12 @@ import { useCallback } from "react";
 import { useTranslation } from "react-i18next";
 import { isPlayerVisible, usePlayback } from "../context/PlaybackContext";
 import { VolumeControl } from "./VolumeControl";
+import { Icon } from "../../components/icons/Icon";
+import {
+  UiPlayIcon,
+  UiPauseIcon,
+  UiCloseIcon,
+} from "../../components/icons/ui-icons";
 import {
   isPlayToggleActive,
   togglePlaybackAction,
@@ -74,11 +80,7 @@ export function MiniPlayer() {
           aria-label={playing ? t("pause") : t("play")}
           aria-pressed={playing}
         >
-          {playing
-            ? t("pause")
-            : state.status === "ended"
-              ? t("replay")
-              : t("play")}
+          <Icon icon={playing ? UiPauseIcon : UiPlayIcon} aria-hidden />
         </button>
         <VolumeControl volume={volume} onVolumeChange={setVolume} compact />
         <button
@@ -87,7 +89,7 @@ export function MiniPlayer() {
           onClick={stopPlayback}
           aria-label={t("close")}
         >
-          {t("close")}
+          <Icon icon={UiCloseIcon} aria-hidden />
         </button>
       </div>
 

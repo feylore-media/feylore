@@ -132,6 +132,7 @@ export function ReaderChrome(props: ReaderChromeProps) {
           className={styles.readerToolbar}
           role="toolbar"
           aria-label={t("readerToolbar")}
+          onClick={(event) => event.stopPropagation()}
         >
           <Button type="button" onClick={props.onGoBack}>
             <Icon icon={UiBackIcon} size="sm" aria-hidden />
@@ -281,6 +282,7 @@ export function ReaderChrome(props: ReaderChromeProps) {
           className={styles.readerPanel}
           role="dialog"
           aria-label={props.activePanel}
+          onClick={(event) => event.stopPropagation()}
         >
           <div className={styles.readerPanelHeader}>
             <h2>{props.activePanel}</h2>

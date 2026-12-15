@@ -2,6 +2,7 @@ import Fastify from "fastify";
 import cookie from "@fastify/cookie";
 import cors from "@fastify/cors";
 import helmet from "@fastify/helmet";
+import { productionContentSecurityPolicy } from "./content-security-policy.js";
 import rateLimit from "@fastify/rate-limit";
 import fastifyStatic from "@fastify/static";
 import path from "node:path";
@@ -57,7 +58,10 @@ export async function buildApp() {
   ctx.jobs.execution.logs.setLogger(app.log);
 
   await app.register(helmet, {
-    contentSecurityPolicy: config.NODE_ENV === "production",
+    contentSecurityPolicy:
+      config.NODE_ENV === "production"
+        ? productionContentSecurityPolicy
+        : false,
   });
   await app.register(cors, {
     origin: config.APP_URL ? [config.APP_URL, "http://localhost:5173"] : true,

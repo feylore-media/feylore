@@ -44,6 +44,11 @@
 }
 
 .playerButton {
+  min-block-size: 2.75rem;
+  min-inline-size: 2.75rem;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
   border: none;
   background: transparent;
   color: var(--color-text);
@@ -69,6 +74,7 @@
 }
 
 .scrubber input[type="range"] {
+  accent-color: var(--color-accent);
   flex: 1;
   min-width: 0;
 }
@@ -273,6 +279,7 @@
   .miniPlayer {
     position: fixed;
     left: 0;
+    right: 0;
     bottom: calc(4.5rem + env(safe-area-inset-bottom, 0));
     z-index: 40;
     grid-template-columns: minmax(0, 1fr) auto;

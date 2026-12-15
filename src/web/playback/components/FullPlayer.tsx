@@ -282,6 +282,7 @@ export function FullPlayer() {
           {t("speed")}
           <select
             value={playbackRate}
+            aria-label={t("speed")}
             onChange={(e) => setSpokenSpeed(Number(e.target.value))}
           >
             {spokenSpeeds.map((rate) => (
@@ -297,6 +298,7 @@ export function FullPlayer() {
           {t("sleep")}
           <select
             disabled={state.status === "loading" || state.status === "ended"}
+            aria-label={t("sleep")}
             value={chapterSleep ? "-1" : sleepUntil ? "active" : "0"}
             onChange={(event) =>
               setSleepMinutes(

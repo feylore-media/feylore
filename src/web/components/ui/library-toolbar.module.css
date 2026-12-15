@@ -2,10 +2,14 @@
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: var(--space-3);
+  gap: var(--space-2);
   padding-block-end: var(--space-3);
   margin-block-end: var(--space-4);
   border-bottom: 1px solid var(--color-divider);
+}
+.toolbar select {
+  max-inline-size: 10rem;
+  min-inline-size: 0;
 }
 .layout {
   display: inline-flex;
