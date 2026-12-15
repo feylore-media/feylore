@@ -44,6 +44,7 @@ export function AudiobookDetailHero({
       ? Math.round((progress.positionSeconds / progress.durationSeconds) * 100)
       : null;
   const hasProgress = progressPct != null && progressPct > 0;
+  const runtime = audiobook.representations.find(rep=>rep.id===primaryRepresentationId)?.runtimeSeconds;
 
   return (
     <WorkIdentity
@@ -106,6 +107,7 @@ export function AudiobookDetailHero({
           </Link>
         </p>
       )}
+      {runtime != null && runtime > 0 && <p className={styles.detailByline}>{t("runtime")}: {t("runtimeValue", {minutes:Math.floor(runtime/60),seconds:runtime%60})}</p>}
       {progressPct != null && (
         <div className={styles.detailProgress}>
           <StatusIndicator

@@ -58,7 +58,42 @@ export function AudiobooksFilterBar({
   }, [moreOpen]);
 
   return (
-    <LibraryToolbar>
+    <LibraryToolbar
+      options={
+        <>
+          <Select
+            className={styles.filterInput}
+            value={filters.sort ?? "title"}
+            onChange={(e) =>
+              onFilterChange({
+                sort: e.target.value as AudiobooksQueryFilters["sort"],
+              })
+            }
+            aria-label={t("sortLabel")}
+          >
+            <option value="title">{t("sortTitle")}</option>
+            <option value="author">{t("sortAuthor")}</option>
+            <option value="addedAt">{t("sortAdded")}</option>
+            <option value="updatedAt">{t("sortUpdated")}</option>
+          </Select>
+          <Select
+            className={styles.filterInput}
+            value={filters.order ?? "asc"}
+            onChange={(e) =>
+              onFilterChange({
+                order: e.target.value as "asc" | "desc",
+              })
+            }
+            aria-label={t("orderLabel")}
+          >
+            <option value="asc">{t("orderAsc")}</option>
+            <option value="desc">{t("orderDesc")}</option>
+          </Select>
+        </>
+      }
+      optionsLabel={t("browseOptions")}
+      doneLabel={t("filtersDone")}
+    >
       <LibrarySearch>
         <SearchField
           value={rawQ}
@@ -67,34 +102,6 @@ export function AudiobooksFilterBar({
           clearLabel={t("clearSearch")}
         />
       </LibrarySearch>
-      <Select
-        className={styles.filterInput}
-        value={filters.sort ?? "title"}
-        onChange={(e) =>
-          onFilterChange({
-            sort: e.target.value as AudiobooksQueryFilters["sort"],
-          })
-        }
-        aria-label={t("sortLabel")}
-      >
-        <option value="title">{t("sortTitle")}</option>
-        <option value="author">{t("sortAuthor")}</option>
-        <option value="addedAt">{t("sortAdded")}</option>
-        <option value="updatedAt">{t("sortUpdated")}</option>
-      </Select>
-      <Select
-        className={styles.filterInput}
-        value={filters.order ?? "asc"}
-        onChange={(e) =>
-          onFilterChange({
-            order: e.target.value as "asc" | "desc",
-          })
-        }
-        aria-label={t("orderLabel")}
-      >
-        <option value="asc">{t("orderAsc")}</option>
-        <option value="desc">{t("orderDesc")}</option>
-      </Select>
       <LibraryLayoutControl
         value={layout}
         onChange={onLayoutChange}

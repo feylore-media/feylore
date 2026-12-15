@@ -120,6 +120,7 @@ export class EpubReadiumAdapter implements ReaderAdapter {
   private navigator: EpubNavigator | null = null;
   private publication: Publication | null = null;
   private positions: Locator[] = [];
+  private typography: TypographyPreferences | null = null;
   private manifestUrl = "";
   private locatorCb: ((loc: ReadingLocator) => void) | null = null;
   private textSelectedCb: ((selection: TextSelectionPayload) => void) | null =
@@ -232,6 +233,7 @@ export class EpubReadiumAdapter implements ReaderAdapter {
     );
 
     await this.navigator.load();
+    if (this.typography) this.setTypography(this.typography);
   }
 
   destroy() {
@@ -303,6 +305,7 @@ export class EpubReadiumAdapter implements ReaderAdapter {
   }
 
   setTypography(prefs: TypographyPreferences) {
+    this.typography = prefs;
     if (!this.navigator) return;
 
     // Ensure registry faces are available to same-origin iframes via parent FontFace API.
@@ -326,6 +329,7 @@ export class EpubReadiumAdapter implements ReaderAdapter {
           : prefs.fontFamily;
 
     const epubPrefs = new EpubPreferences({
+      columnCount: 1,
       fontFamily: resolvedFontFamily,
       fontSize: prefs.fontSize,
       lineHeight: prefs.lineHeight,

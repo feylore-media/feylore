@@ -168,6 +168,7 @@ export function FullPlayer() {
             {t("chapters")}
             <select
               value={active}
+              aria-label={t("chapters")}
               disabled={state.status === "loading" || state.status === "ended"}
               onChange={(event) => {
                 const stop = stops[Number(event.target.value)];

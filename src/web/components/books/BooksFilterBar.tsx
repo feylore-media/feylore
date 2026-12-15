@@ -68,7 +68,64 @@ export function BooksFilterBar({
   }, [moreOpen]);
 
   return (
-    <LibraryToolbar>
+    <LibraryToolbar
+      options={
+        <>
+          <div className={styles.filterSortGroup}>
+            <Select
+              className={styles.filterInput}
+              value={filters.availability ?? "accessible-digital"}
+              onChange={(e) =>
+                onFilterChange({
+                  availability: e.target.value as MediaAvailability,
+                })
+              }
+              aria-label={t("availabilityLabel")}
+            >
+              <option value="accessible-digital">
+                {t("availabilityAccessibleDigital")}
+              </option>
+              <option value="accessible-digital-and-physical">
+                {t("availabilityDigitalAndPhysical")}
+              </option>
+              <option value="physical-only">
+                {t("availabilityPhysicalOnly")}
+              </option>
+              <option value="all">{t("availabilityAllKnown")}</option>
+            </Select>
+            <Select
+              className={styles.filterInput}
+              value={filters.sort ?? "title"}
+              onChange={(e) =>
+                onFilterChange({
+                  sort: e.target.value as BooksQueryFilters["sort"],
+                })
+              }
+              aria-label={t("sortLabel")}
+            >
+              <option value="title">{t("sortTitle")}</option>
+              <option value="addedAt">{t("sortAdded")}</option>
+              <option value="updatedAt">{t("sortUpdated")}</option>
+            </Select>
+            <Select
+              className={styles.filterInput}
+              value={filters.order ?? "asc"}
+              onChange={(e) =>
+                onFilterChange({
+                  order: e.target.value as "asc" | "desc",
+                })
+              }
+              aria-label={t("orderLabel")}
+            >
+              <option value="asc">{t("orderAsc")}</option>
+              <option value="desc">{t("orderDesc")}</option>
+            </Select>
+          </div>
+        </>
+      }
+      optionsLabel={t("browseOptions")}
+      doneLabel={t("filtersDone")}
+    >
       <LibrarySearch>
         <SearchField
           value={rawQ}
@@ -77,54 +134,6 @@ export function BooksFilterBar({
           clearLabel={t("clearSearch")}
         />
       </LibrarySearch>
-      <div className={styles.filterSortGroup}>
-        <Select
-          className={styles.filterInput}
-          value={filters.availability ?? "accessible-digital"}
-          onChange={(e) =>
-            onFilterChange({
-              availability: e.target.value as MediaAvailability,
-            })
-          }
-          aria-label={t("availabilityLabel")}
-        >
-          <option value="accessible-digital">
-            {t("availabilityAccessibleDigital")}
-          </option>
-          <option value="accessible-digital-and-physical">
-            {t("availabilityDigitalAndPhysical")}
-          </option>
-          <option value="physical-only">{t("availabilityPhysicalOnly")}</option>
-          <option value="all">{t("availabilityAllKnown")}</option>
-        </Select>
-        <Select
-          className={styles.filterInput}
-          value={filters.sort ?? "title"}
-          onChange={(e) =>
-            onFilterChange({
-              sort: e.target.value as BooksQueryFilters["sort"],
-            })
-          }
-          aria-label={t("sortLabel")}
-        >
-          <option value="title">{t("sortTitle")}</option>
-          <option value="addedAt">{t("sortAdded")}</option>
-          <option value="updatedAt">{t("sortUpdated")}</option>
-        </Select>
-        <Select
-          className={styles.filterInput}
-          value={filters.order ?? "asc"}
-          onChange={(e) =>
-            onFilterChange({
-              order: e.target.value as "asc" | "desc",
-            })
-          }
-          aria-label={t("orderLabel")}
-        >
-          <option value="asc">{t("orderAsc")}</option>
-          <option value="desc">{t("orderDesc")}</option>
-        </Select>
-      </div>
       <LibraryLayoutControl
         value={layout}
         onChange={onLayoutChange}

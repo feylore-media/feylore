@@ -54,16 +54,27 @@
 }
 
 .draggable {
-  touch-action: none;
+  touch-action: pan-y;
 }
 
 .dragHandle {
+  touch-action: none;
   cursor: grab;
   font-size: 0.75rem;
   color: var(--color-ink-muted);
   padding: var(--space-1);
   border: none;
   background: none;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .draggable > .dragHandle {
+    opacity: 0;
+  }
+  .draggable:hover > .dragHandle,
+  .draggable:focus-within > .dragHandle {
+    opacity: 1;
+  }
 }
 
 .dragHandle:active {

@@ -1,4 +1,6 @@
 {
+  "runtimeValue": "{{minutes}}m {{seconds}}s",
+  "browseOptions": "Browse options",
   "title": "Audiobooks",
   "podcasts": "Podcasts",
   "home": "Home",

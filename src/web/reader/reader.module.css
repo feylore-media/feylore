@@ -1,10 +1,40 @@
 .readerShell {
+  --reader-background: #ffffff;
+  --reader-foreground: #202020;
+  --color-surface: var(--reader-background);
+  --color-text: var(--reader-foreground);
+  --color-ink: var(--reader-foreground);
+  color: var(--reader-foreground);
   position: fixed;
   inset: 0;
   display: flex;
   flex-direction: column;
   background: var(--color-surface);
   z-index: 100;
+}
+.readerShell[data-reader-appearance="dark"] {
+  --reader-background: #1a1a1a;
+  --reader-foreground: #e8e8e8;
+  --color-border: #505050;
+  --color-ink-muted: #b9b9b9;
+  color-scheme: dark;
+}
+.readerShell[data-reader-appearance="sepia"] {
+  --reader-background: #f4ecd8;
+  --reader-foreground: #302b24;
+  color-scheme: light;
+}
+.readerIdentity {
+  display: grid;
+  min-width: 0;
+  flex: 1;
+  gap: var(--space-1);
+}
+.readerChapter {
+  font-size: var(--text-sm);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .readerToolbar {
@@ -22,7 +52,7 @@
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  max-width: 12rem;
+  max-width: 100%;
 }
 
 .readerProgress {
@@ -32,9 +62,15 @@
 }
 
 .readerViewport {
+  inline-size: 100%;
+  max-inline-size: 60rem;
+  align-self: center;
   flex: 1;
   overflow: hidden;
   position: relative;
+}
+.readerShell[data-reader-layout="fixed"] .readerViewport {
+  max-inline-size: none;
 }
 
 .readerViewport :global(.readium-navigator-iframe) {
@@ -159,12 +195,27 @@
 }
 
 @media (max-width: 768px) {
+  .readerToolbar {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr) auto;
+    padding-inline: var(--space-2);
+  }
+  .readerControls {
+    grid-column: 1 / -1;
+    margin: 0;
+    justify-content: center;
+  }
+  .readerControls button {
+    min-inline-size: 2.75rem;
+    min-block-size: 2.75rem;
+    padding-inline: var(--space-2);
+  }
   .readerTitle {
-    max-width: 8rem;
+    max-width: 100%;
   }
 
   .readerProgress {
-    display: none;
+    margin-left: 0;
   }
 
   .readerPanel {

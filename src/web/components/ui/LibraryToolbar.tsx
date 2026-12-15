@@ -1,7 +1,11 @@
-import type { ReactNode } from "react";
+import { Children, type ReactNode } from "react";
 import { Button } from "../primitives";
 import { Icon } from "../icons/Icon";
-import { UiGridViewIcon, UiListViewIcon } from "../icons/ui-icons";
+import {
+  UiGridViewIcon,
+  UiListViewIcon,
+  UiSettingsIcon,
+} from "../icons/ui-icons";
 import styles from "./library-toolbar.module.css";
 import {
   Dialog,
@@ -15,8 +19,51 @@ import {
   DialogTrigger,
 } from "./Dialog";
 
-export function LibraryToolbar({ children }: { children: ReactNode }) {
-  return <div className={styles.toolbar}>{children}</div>;
+export function LibraryToolbar({
+  children,
+  options,
+  optionsLabel,
+  doneLabel,
+}: {
+  children: ReactNode;
+  options?: ReactNode;
+  optionsLabel?: string;
+  doneLabel?: string;
+}) {
+  const [search, ...controls] = Children.toArray(children);
+  return (
+    <div className={styles.toolbar}>
+      {options && search}
+      {options && (
+        <>
+          <div className={styles.desktopOptions}>{options}</div>
+          <div className={styles.mobileOptions}>
+            <Dialog>
+              <DialogTrigger asChild>
+                <Button aria-label={optionsLabel} title={optionsLabel}>
+                  <Icon icon={UiSettingsIcon} aria-hidden />
+                </Button>
+              </DialogTrigger>
+              <DialogContent>
+                <DialogHeader>
+                  <DialogTitle>{optionsLabel}</DialogTitle>
+                </DialogHeader>
+                <DialogBody>
+                  <div className={styles.optionsDialog}>{options}</div>
+                </DialogBody>
+                <DialogFooter>
+                  <DialogClose asChild>
+                    <Button>{doneLabel}</Button>
+                  </DialogClose>
+                </DialogFooter>
+              </DialogContent>
+            </Dialog>
+          </div>
+        </>
+      )}
+      {options ? controls : children}
+    </div>
+  );
 }
 
 export function LibrarySearch({ children }: { children: ReactNode }) {

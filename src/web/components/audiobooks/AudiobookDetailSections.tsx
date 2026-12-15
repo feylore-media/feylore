@@ -11,7 +11,7 @@ function formatRuntime(seconds: number | null | undefined): string | null {
   const h = Math.floor(seconds / 3600);
   const m = Math.floor((seconds % 3600) / 60);
   if (h > 0) return `${h}h ${m}m`;
-  return `${m}m`;
+  return m > 0 ? `${m}m` : `${Math.round(seconds)}s`;
 }
 
 function deriveRepresentationRuntimeSeconds(
@@ -177,7 +177,7 @@ export function AudiobookDetailSections({
         </div>
       </section>
 
-      {(audiobook.genres.length > 0 || audiobook.subtitle) && (
+      {audiobook.genres.length > 0 && (
         <details className={`${styles.detailSection} ${styles.detailsCollapsible}`}>
           <summary>{t("details")}</summary>
           <dl className={styles.detailsMeta}>
