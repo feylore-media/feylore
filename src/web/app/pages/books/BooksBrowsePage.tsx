@@ -7,6 +7,8 @@ import { BookListRow } from "../../../components/books/BookListRow";
 import { BookGrid, BookGridSkeleton } from "../../../components/books/BookGrid";
 import { BooksFilterBar } from "../../../components/books/BooksFilterBar";
 import { BooksSelectionBar } from "../../../components/books/BooksSelectionBar";
+import { VirtualizedGrid } from "../../../components/ui/VirtualizedGrid";
+import { VirtualizedList } from "../../../components/ui/VirtualizedList";
 import {
   DraggableBookCard,
   DraggableBookListRow,
@@ -100,6 +102,9 @@ export function BooksBrowsePage({
         : defaultView === "recent"
           ? "recent"
           : "library");
+  const collectionLabel = t(
+    TITLE_KEYS[pageTitleKey as keyof typeof TITLE_KEYS] ?? pageTitleKey,
+  );
 
   function toggleSelect(id: string) {
     setSelected((prev) => {
@@ -126,7 +131,7 @@ export function BooksBrowsePage({
       }
     >
       <h1 className={styles.pageTitle}>
-        {t(TITLE_KEYS[pageTitleKey as keyof typeof TITLE_KEYS] ?? pageTitleKey)}
+        {collectionLabel}
         {!loading && !error && (
           <span className={styles.pageCount}>
             {t("bookCount", { count: total })}
@@ -190,21 +195,70 @@ export function BooksBrowsePage({
           </div>
         </div>
       ) : layout === "grid" ? (
-        <BookGrid>
-          {books.map((book) =>
-            selectionMode ? (
-              <BookCard
-                key={book.id}
-                book={book}
-                selected={selected.has(book.id)}
-                onToggleSelect={toggleSelect}
-                selectionMode={selectionMode}
-              />
-            ) : (
-              <DraggableBookCard key={book.id} book={book} />
-            ),
+        books.length > 100 ? (
+          <VirtualizedGrid
+            items={books}
+            label={collectionLabel}
+            resetKey={JSON.stringify(filters)}
+            minItemWidth={152}
+            gap={16}
+            renderItem={(book) =>
+              selectionMode ? (
+                <BookCard
+                  book={book}
+                  selected={selected.has(book.id)}
+                  onToggleSelect={toggleSelect}
+                  selectionMode={selectionMode}
+                />
+              ) : (
+                <DraggableBookCard book={book} />
+              )
+            }
+          />
+        ) : (
+          <BookGrid>
+            {books.map((book) =>
+              selectionMode ? (
+                <BookCard
+                  key={book.id}
+                  book={book}
+                  selected={selected.has(book.id)}
+                  onToggleSelect={toggleSelect}
+                  selectionMode={selectionMode}
+                />
+              ) : (
+                <DraggableBookCard key={book.id} book={book} />
+              ),
+            )}
+          </BookGrid>
+        )
+      ) : books.length > 100 ? (
+        <VirtualizedList
+          items={books}
+          label={collectionLabel}
+          className={styles.list}
+          resetKey={JSON.stringify(filters)}
+          estimateSize={96}
+          renderItem={(book, index, layout) => (
+            <li
+              key={book.id}
+              data-virtual-index={index}
+              ref={layout.measureRef}
+              style={layout.style}
+            >
+              {selectionMode ? (
+                <BookListRow
+                  book={book}
+                  selectionMode={selectionMode}
+                  selected={selected.has(book.id)}
+                  onToggleSelect={toggleSelect}
+                />
+              ) : (
+                <DraggableBookListRow book={book} />
+              )}
+            </li>
           )}
-        </BookGrid>
+        />
       ) : (
         <div className={styles.list}>
           {books.map((book) =>

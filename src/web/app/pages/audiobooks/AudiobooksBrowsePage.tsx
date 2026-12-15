@@ -9,6 +9,8 @@ import {
   AudiobookGridSkeleton,
 } from "../../../components/audiobooks/AudiobookGrid";
 import { AudiobooksFilterBar } from "../../../components/audiobooks/AudiobooksFilterBar";
+import { VirtualizedGrid } from "../../../components/ui/VirtualizedGrid";
+import { VirtualizedList } from "../../../components/ui/VirtualizedList";
 import { Button } from "../../../components/primitives";
 import styles from "../../../components/audiobooks/audiobooks.module.css";
 
@@ -64,6 +66,9 @@ export function AudiobooksBrowsePage({
         : defaultView === "recent"
           ? "recent"
           : "library");
+  const collectionLabel = t(
+    TITLE_KEYS[pageTitleKey as keyof typeof TITLE_KEYS] ?? pageTitleKey,
+  );
 
   const showEmptyLibrary =
     !loading &&
@@ -74,9 +79,7 @@ export function AudiobooksBrowsePage({
 
   return (
     <div>
-      <h1 className={styles.pageTitle}>
-        {t(TITLE_KEYS[pageTitleKey as keyof typeof TITLE_KEYS] ?? pageTitleKey)}
-      </h1>
+      <h1 className={styles.pageTitle}>{collectionLabel}</h1>
 
       <AudiobooksFilterBar
         rawQ={rawQ}
@@ -124,11 +127,40 @@ export function AudiobooksBrowsePage({
           </div>
         </div>
       ) : layout === "grid" ? (
-        <AudiobookGrid>
-          {audiobooks.map((audiobook) => (
-            <AudiobookCard key={audiobook.id} audiobook={audiobook} />
-          ))}
-        </AudiobookGrid>
+        audiobooks.length > 100 ? (
+          <VirtualizedGrid
+            items={audiobooks}
+            label={collectionLabel}
+            resetKey={JSON.stringify(filters)}
+            minItemWidth={136}
+            gap={16}
+            renderItem={(audiobook) => <AudiobookCard audiobook={audiobook} />}
+          />
+        ) : (
+          <AudiobookGrid>
+            {audiobooks.map((audiobook) => (
+              <AudiobookCard key={audiobook.id} audiobook={audiobook} />
+            ))}
+          </AudiobookGrid>
+        )
+      ) : audiobooks.length > 100 ? (
+        <VirtualizedList
+          items={audiobooks}
+          label={collectionLabel}
+          className={styles.list}
+          resetKey={JSON.stringify(filters)}
+          estimateSize={72}
+          renderItem={(audiobook, index, layout) => (
+            <li
+              key={audiobook.id}
+              data-virtual-index={index}
+              ref={layout.measureRef}
+              style={layout.style}
+            >
+              <AudiobookListRow audiobook={audiobook} />
+            </li>
+          )}
+        />
       ) : (
         <div className={styles.list}>
           {audiobooks.map((audiobook) => (

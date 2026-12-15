@@ -12,6 +12,35 @@ export const queryKeys = {
     shelves: (scope: AccountQueryScope, filters: unknown) =>
       [...scope, "shelves", filters] as const,
   },
+  books: {
+    root: (scope: AccountQueryScope) => [...scope, "books"] as const,
+    listRoot: (scope: AccountQueryScope) =>
+      [...scope, "books", "list"] as const,
+    list: (scope: AccountQueryScope, filters: unknown) =>
+      [...scope, "books", "list", filters] as const,
+    detail: (scope: AccountQueryScope, slug: string) =>
+      [...scope, "books", "detail", slug] as const,
+    shelves: (scope: AccountQueryScope, slug: string) =>
+      [...scope, "books", "shelves", slug] as const,
+    journal: (scope: AccountQueryScope, slug: string) =>
+      [...scope, "books", "journal", slug] as const,
+  },
+  audiobooks: {
+    root: (scope: AccountQueryScope) => [...scope, "audiobooks"] as const,
+    listRoot: (scope: AccountQueryScope) =>
+      [...scope, "audiobooks", "list"] as const,
+    list: (scope: AccountQueryScope, filters: unknown) =>
+      [...scope, "audiobooks", "list", filters] as const,
+    detail: (scope: AccountQueryScope, slug: string) =>
+      [...scope, "audiobooks", "detail", slug] as const,
+  },
+  people: {
+    collection: (
+      scope: AccountQueryScope,
+      endpoint: string,
+      filters: unknown,
+    ) => [...scope, "people", endpoint, filters] as const,
+  },
   music: {
     albums: (scope: AccountQueryScope, filters: unknown) =>
       [...scope, "music", "albums", filters] as const,

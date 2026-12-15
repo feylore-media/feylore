@@ -228,7 +228,10 @@ export function AudiobookDetailPage() {
       <AudiobookDetailSections
         audiobook={audiobook}
         rating={rating}
-        onRatingChange={setRating}
+        onRatingChange={(next) => {
+          setRating(next);
+          updateUserState({ rating: next });
+        }}
       />
     </div>
   );

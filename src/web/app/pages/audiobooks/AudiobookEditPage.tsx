@@ -1,9 +1,12 @@
 import { useEffect, useState } from "react";
+import { useQueryClient } from "@tanstack/react-query";
 import { useNavigate, useParams } from "react-router";
 import { useTranslation } from "react-i18next";
 import type { AudiobookDetail } from "@shared/audiobooks";
 import type { SlugStatus } from "@shared/media-identity";
 import { api } from "../../api";
+import { useAuth } from "../../auth-context";
+import { accountQueryScope, queryKeys } from "../../../query/query-keys";
 import { Button, TextField } from "../../../components/primitives";
 import { audiobookPath } from "../../../routes/paths";
 import styles from "../../../components/audiobooks/audiobooks.module.css";
@@ -12,6 +15,9 @@ export function AudiobookEditPage() {
   const { t } = useTranslation("audiobooks");
   const { slug } = useParams<{ slug: string }>();
   const navigate = useNavigate();
+  const queryClient = useQueryClient();
+  const { user } = useAuth();
+  const scope = user ? accountQueryScope(user) : null;
   const isNew = !slug || slug === "new";
   const [title, setTitle] = useState("");
   const [subtitle, setSubtitle] = useState("");
@@ -60,12 +66,27 @@ export function AudiobookEditPage() {
           method: "POST",
           body: JSON.stringify(body),
         });
+        if (scope) {
+          await queryClient.invalidateQueries({
+            queryKey: queryKeys.audiobooks.listRoot(scope),
+          });
+        }
         navigate(audiobookPath(res.data.slug));
       } else {
         await api(`/audiobooks/${slug}`, {
           method: "PATCH",
           body: JSON.stringify(body),
         });
+        if (scope && slug) {
+          await queryClient.invalidateQueries({
+            queryKey: queryKeys.audiobooks.detail(scope, slug),
+          });
+        }
+        if (scope) {
+          await queryClient.invalidateQueries({
+            queryKey: queryKeys.audiobooks.listRoot(scope),
+          });
+        }
         navigate(audiobookPath(slug!));
       }
     } catch (err) {

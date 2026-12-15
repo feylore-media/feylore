@@ -2,7 +2,7 @@ import { useEffect, useState, useCallback } from "react";
 import { useTranslation } from "react-i18next";
 import type { MaintenancePolicy, MaintenanceReport } from "@shared/maintenance";
 import { api } from "../../api";
-import { Button } from "../../../components/primitives";
+import { Button, Switch } from "../../../components/primitives";
 import styles from "./admin-configuration.module.css";
 
 export function AdminMaintenancePanel() {
@@ -101,20 +101,18 @@ export function AdminMaintenancePanel() {
         <fieldset disabled={busy}>
           <legend>{t("maintenance.backups")}</legend>
           <div className={styles.grid}>
-            <label>
-              <input
-                type="checkbox"
-                checked={policy.backup.enabled}
-                disabled={!tools?.available}
-                onChange={(e) =>
-                  setPolicy({
-                    ...policy,
-                    backup: { ...policy.backup, enabled: e.target.checked },
-                  })
-                }
-              />
+            <Switch
+              isSelected={policy.backup.enabled}
+              isDisabled={!tools?.available}
+              onChange={(enabled) =>
+                setPolicy({
+                  ...policy,
+                  backup: { ...policy.backup, enabled },
+                })
+              }
+            >
               {t("maintenance.enableBackup")}
-            </label>
+            </Switch>
             <label className={styles.field}>
               {t("maintenance.destination")}
               <select
@@ -139,19 +137,17 @@ export function AdminMaintenancePanel() {
                   ))}
               </select>
             </label>
-            <label>
-              <input
-                type="checkbox"
-                checked={policy.backup.daily}
-                onChange={(e) =>
-                  setPolicy({
-                    ...policy,
-                    backup: { ...policy.backup, daily: e.target.checked },
-                  })
-                }
-              />
+            <Switch
+              isSelected={policy.backup.daily}
+              onChange={(daily) =>
+                setPolicy({
+                  ...policy,
+                  backup: { ...policy.backup, daily },
+                })
+              }
+            >
               {t("maintenance.daily")}
-            </label>
+            </Switch>
             {(
               [
                 "cron",
@@ -186,22 +182,17 @@ export function AdminMaintenancePanel() {
         </fieldset>
         <fieldset disabled={busy}>
           <legend>{t("maintenance.integrity")}</legend>
-          <label>
-            <input
-              type="checkbox"
-              checked={policy.integrity.sampleEnabled}
-              onChange={(e) =>
-                setPolicy({
-                  ...policy,
-                  integrity: {
-                    ...policy.integrity,
-                    sampleEnabled: e.target.checked,
-                  },
-                })
-              }
-            />
+          <Switch
+            isSelected={policy.integrity.sampleEnabled}
+            onChange={(sampleEnabled) =>
+              setPolicy({
+                ...policy,
+                integrity: { ...policy.integrity, sampleEnabled },
+              })
+            }
+          >
             {t("maintenance.sampleEnabled")}
-          </label>
+          </Switch>
           <label className={styles.field}>
             {t("maintenance.sampleSize")}
             <input
@@ -220,22 +211,17 @@ export function AdminMaintenancePanel() {
               }
             />
           </label>
-          <label>
-            <input
-              type="checkbox"
-              checked={policy.integrity.comprehensiveEnabled}
-              onChange={(e) =>
-                setPolicy({
-                  ...policy,
-                  integrity: {
-                    ...policy.integrity,
-                    comprehensiveEnabled: e.target.checked,
-                  },
-                })
-              }
-            />
+          <Switch
+            isSelected={policy.integrity.comprehensiveEnabled}
+            onChange={(comprehensiveEnabled) =>
+              setPolicy({
+                ...policy,
+                integrity: { ...policy.integrity, comprehensiveEnabled },
+              })
+            }
+          >
             {t("maintenance.comprehensive")}
-          </label>
+          </Switch>
         </fieldset>
         <label className={styles.field}>
           {t("maintenance.recipients")}

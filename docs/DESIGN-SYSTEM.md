@@ -123,8 +123,8 @@ UI 1.0 completes one Feylore-owned design system. Approved foundations:
 | Motion | Feylore Motion Registry | Application-owned, declarative, native CSS preferred |
 | Widget layout | React Grid Layout | Integrated for Home widget surfaces behind the Feylore layout contract |
 | Widget definitions | Feylore Widget Registry | Application-owned contract and persistence |
-| Server state | Existing domain hooks and API client | Current implementation; TanStack Query is not installed or adopted |
-| Large collections | Bounded server queries and existing domain behavior | Preserve pagination; no shared virtualization package/use was found in the current frontend audit |
+| Server state | TanStack Query 5 with the existing API client | Installed and adopted incrementally through one router-owned QueryClient; use account and permission-scoped keys, request signals, bounded retention and targeted invalidation. Keep auth, playback, reader and widget-edit state outside the query cache. |
+| Large collections | Bounded server queries plus TanStack Virtual where appropriate | TanStack Virtual is adopted by selected already-paged collections. Virtualization does not replace server filtering, pagination or backend query bounds; evaluate React Aria collection virtualization when managed keyboard navigation, selection or drag-and-drop is required. |
 | Theme registry | Existing Feylore registry | Complete |
 | Component gallery | `/dev/ui` | Expand; do not introduce Storybook |
 | Dialog behavior | React Aria Components behind the Feylore Dialog API | Migrated from Radix Dialog; no Radix Dialog dependency remains |

@@ -47,12 +47,20 @@ export function BookDetailProvider({ children }: { children: ReactNode }) {
       onComplete: reload,
     },
   );
-  const [rating, setRating] = useState<number | null>(null);
+  const [rating, setRatingState] = useState<number | null>(null);
   const [physicalCopiesVersion, setPhysicalCopiesVersion] = useState(0);
 
   useEffect(() => {
-    if (book) setRating(book.userState.rating);
+    if (book) setRatingState(book.userState.rating);
   }, [book]);
+
+  const setRating = useCallback(
+    (next: number | null) => {
+      setRatingState(next);
+      updateUserState({ rating: next });
+    },
+    [updateUserState],
+  );
 
   const toggleFavorite = useCallback(async () => {
     if (!book) return;
@@ -93,6 +101,7 @@ export function BookDetailProvider({ children }: { children: ReactNode }) {
       loading,
       error,
       rating,
+      setRating,
       reload,
       updateBook,
       updateUserState,
