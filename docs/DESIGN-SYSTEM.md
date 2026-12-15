@@ -20,6 +20,8 @@ Foundation waves 0–6 are established implementation work; domain waves are ado
 
 The adoption status, known large-library gaps and historical checkpoints are maintained in [UI-1.0-RECONCILIATION.md](./UI-1.0-RECONCILIATION.md) and the owning backlog.
 
+Current checkpoint: foundation waves 0–6 and the source-adoption passes A–E are substantially implemented. Do not reopen those waves or add a new foundation wave for routine adoption. Production-route, interaction, accessibility and representative-scale acceptance is a separate, still-open activity; see the [consolidated acceptance handoff](./UI-1.0-ACCEPTANCE.md). Implementation presence and component-gallery evidence do not establish application acceptance.
+
 Feylore is a personal library and media experience. It should feel like a place for the user's collection rather than a generic SaaS dashboard or a clone of an existing media server.
 
 When a design decision is ambiguous, prefer the option that:

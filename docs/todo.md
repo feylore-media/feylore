@@ -1,12 +1,18 @@
 # Feylore — V1 Development Backlog
 
-**Updated:** 2026-12-09
+**Updated:** 2026-12-14
 
 **Development version:** 0.1.2 (last reported)  
 **Product authority:** [V1-SCOPE.md](./V1-SCOPE.md) · **Design:** [DESIGN-SYSTEM.md](./DESIGN-SYSTEM.md)  
 **Future:** [todo_v2.md](./todo_v2.md) · **Technical deferrals:** [deffered_scopes.md](./deffered_scopes.md)
 
 V1 is not yet a working end-to-end product. Reader implementation is outstanding. This backlog combines implementation, defect repair and acceptance verification; unchecked does not mean absent code. Existing checked tasks below are historical reported completions, not fresh verification. No release dates are assigned. Reconcile with the repository and feature specifications before implementation.
+
+### UI 1.0 stabilization checkpoint — 2026-12-14
+
+The numbered UI foundation and source adoption Waves A–E are substantially implemented. Do not restart general UI migration. Consolidated authenticated acceptance is prepared but not executed; the exact production startup, bounded shell/Home smoke, route matrix, fixture limits, Home review questions and evidence checklist are in [UI-1.0-ACCEPTANCE.md](./UI-1.0-ACCEPTANCE.md). Current workspace lacks the API/PostgreSQL/Docker-backed acceptance environment; no authenticated production-page captures, real browser playback, DB-backed pagination run or large-library benchmark is claimed. Preserve all unchecked Wave A functional/accessibility checks and subsequent domain acceptance below.
+
+The browser script was narrowed to a production-built shell/Home smoke; it is not the Wave A–E acceptance suite. `/dev/ui` and isolated browser fixtures remain component verification only. Source-level scalability risks remain in this backlog's **Cross-domain collection scalability** section and are not measured performance results. Missing V1 behavior remains with owning feature sections; UI 1.0 does not close the reader/Media Overlay/TTS, personal Journal, Photos, or admin dashboard/status gaps.
 
 ## Administration milestone and next functional handoff
 
@@ -115,9 +121,9 @@ Established UI 1.0 foundations: React Aria Components, Radix Colors, Feylore sem
 - [x] PR #62 CodeRabbit follow-up: WidgetGrid drag handle + commit-on-drag/resize-stop; Button native onClick path; Dialog asChild single-fire; widget vertical overflow; acceptance auth/theme waits; density/a11y/form quick wins.
 - [ ] Home widget per-breakpoint edit/persist (DTO `breakpoints` unused by WidgetGrid; responsive clamps no longer overwrite canonical `items`, but full breakpoint editing remains deferred).
 - [ ] DEV-only Blossom theme identity remains gallery/local-only; server allowlists correctly reject persistence (intentional — not a production theme).
-- [ ] Continue the per-interface adoption audit and maintain concrete migration/validation findings; do not reopen numbered foundation waves. Remaining theme distribution/contrast gaps stay with Themes 1.0 and UI acceptance work.
+- [x] Complete source-level per-interface adoption audit for UI 1.0 Waves A–E and retain route dispositions/findings in [UI-1.0-RECONCILIATION.md](./UI-1.0-RECONCILIATION.md). Remaining theme distribution/contrast and behavioral gaps stay with Themes 1.0 and acceptance work.
 - [ ] Complete theme persistence validation across devices and measure startup flashing; authenticated browser checks cover reload, new session, instance default, user override, system/light appearance and unavailable cached identity. Versioned token validation and third-party diagnostics remain incomplete.
-- [ ] Continue Home/shell and domain adoption, using shared media/form primitives and `/dev/ui` examples where they fit; finish documented accessibility and cross-theme acceptance gaps.
+- [x] Complete the requested Home/shell and domain source-adoption review for UI 1.0; defer changes to Home design until actual default/customized production screenshots are reviewed. Accessibility and cross-theme acceptance remains open below and in [UI-1.0-ACCEPTANCE.md](./UI-1.0-ACCEPTANCE.md).
 - [ ] Complete safe local asset slots and theme-aware branding; verify all theme selection and fallback paths in the application.
 - [x] Capture isolated Books browsing references before the initial toolbar migration.
 - [x] Capture Book detail before the initial shared identity composition change; capture desktop and mobile after in three appearances.

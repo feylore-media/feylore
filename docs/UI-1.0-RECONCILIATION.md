@@ -2,6 +2,12 @@
 
 Status: the numbered UI 1.0 foundation waves 0–6 are established implementation work; the UI 1.0 closeout and remaining acceptance gaps are recorded below. The design direction was approved 2026-11-29, with the multi-theme architecture amendment. [DESIGN-SYSTEM.md](./DESIGN-SYSTEM.md) is the authoritative implementation contract; this document preserves the assessment and historical checkpoints. Lettered Wave A/B and later domain passes are application adoption and regression-validation work, not a restart of the numbered foundation waves. Visual references: approved Home mockup (composition), implemented Blossom login (personality, decorative assets and motion), existing functional screens (behavior baselines), and `/dev/ui` (development component gallery). No mobile, browsing, or detail mockup was available for the original pass.
 
+## Stabilization and acceptance status — 2026-12-14
+
+The shared foundation and application source-adoption work for Waves A–E is substantially complete. Do not begin another broad UI migration or foundation wave. The remaining checkpoint is consolidated acceptance and the explicitly owned product, accessibility, and collection-performance gaps. The reproducible authenticated production-app handoff, route composition matrix, fixture constraints, Home design review questions, and bounded shell/Home smoke scope are in [UI-1.0-ACCEPTANCE.md](./UI-1.0-ACCEPTANCE.md). Acceptance is prepared, not executed: this workspace has no API/PostgreSQL/Docker-backed authenticated application, prior custom Vite browser capture stalled before DOM readiness, and no full-shell production captures or real browser playback evidence were produced. A smoke script or isolated `/dev/ui` fixture is not full acceptance.
+
+The baseline reviewed for this closeout was clean branch `feat/ui_wave` at `9217607`, three commits ahead of `origin/feat/ui_wave`; the stabilization checkpoint is recorded in the subsequent commit. Route/source adoption status and historical checkpoints below remain intact. Functional Wave A checks, Wave B playback/accessibility checks, Wave C–E authenticated interactions, database-backed pagination tests, and measured scalability remain open in the owning backlog.
+
 ## Current capabilities and adoption guidance
 
 Use these implemented foundations when migrating application interfaces. Do not reopen or rebuild the numbered foundation waves as part of a domain pass.
@@ -54,6 +60,8 @@ Source review identifies unmeasured movie/TV scalability issues: library service
 For Movies/TV interactions, **retain** the existing Feylore primitives, semantic native controls, domain links and playback menus/settings. There is no current multi-selection or DnD collection contract to migrate to React Aria collection virtualization; the thresholded grid uses the existing TanStack Virtual foundation. No Motion Registry effect was needed for cards or virtual-positioned rows. These are implementation dispositions, not screen-reader or interaction acceptance.
 
 The post-adoption production web build reports main `index` **1,922.78 kB / 546.34 kB gzip**, versus the preceding Books/Audiobooks checkpoint **1,920.61 kB / 545.81 kB gzip** (+2.17 kB gzip). This is a before/after build comparison for the focused adoptions, not a full bundle baseline. Existing warnings remain: the `fontCache.ts` dynamic import is ineffective because `FontSync.tsx` statically imports it, and the main chunk exceeds Vite's 500 kB minified warning threshold. No unrelated bundle optimization was started.
+
+Consolidated stabilization bundle audit: source-map-enabled Vite production build measured **1,922.82 kB / 546.37 kB gzip**, within 0.04/0.03 kB of the prior no-map measurement. Source group sizes and the earlier Wave B comparison are recorded in [UI-1.0-ACCEPTANCE.md](./UI-1.0-ACCEPTANCE.md). This verifies build composition only; it does not establish browser startup timing or per-route download cost. The warnings remain open and no manual chunk split was added.
 
 ### Core-media route adoption matrix
 
