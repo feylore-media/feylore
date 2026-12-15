@@ -377,15 +377,44 @@ try {
   await screenshot("home-mobile-current-theme");
   evidence.push("Home rendered at desktop and mobile");
 
-  const passed = desktopOverflow.length === 0 && mobileOverflow.length === 0;
+  const responsiveOverflow = [];
+  for (const width of [390, 768, 1024, 1280, 1440]) {
+    await setViewport(width, width < 800 ? 844 : 900);
+    await new Promise((resolve) => setTimeout(resolve, 250));
+    const measurements = await evaluate(`
+      (() => {
+        const nodes = [document.documentElement, document.body, ...document.querySelectorAll('main')];
+        return nodes.flatMap((node) => !node || node.scrollWidth <= node.clientWidth + 1 ? [] : [{
+          tag: node.tagName.toLowerCase(),
+          className: typeof node.className === 'string' ? node.className : '',
+          clientWidth: node.clientWidth,
+          scrollWidth: node.scrollWidth,
+        }]);
+      })()
+    `);
+    if (measurements.length) responsiveOverflow.push({ width, measurements });
+  }
+
+  const passed =
+    desktopOverflow.length === 0 &&
+    mobileOverflow.length === 0 &&
+    responsiveOverflow.length === 0;
   const report = {
     at: new Date().toISOString(),
     base,
     scope:
       "authenticated shell/Home smoke only; no domain-route or UI 1.0 acceptance",
     status: passed ? "passed" : "failed",
-    evidence,
-    horizontalOverflow: { desktop: desktopOverflow, mobile: mobileOverflow },
+    evidence: [
+      ...evidence,
+      "responsive viewport transitions checked at 390, 768, 1024, 1280 and 1440 px",
+    ],
+    horizontalOverflow: {
+      desktop: desktopOverflow,
+      mobile: mobileOverflow,
+      responsiveWidthsChecked: [390, 768, 1024, 1280, 1440],
+      responsiveWidths: responsiveOverflow,
+    },
   };
   await writeFile(
     path.join(outDir, "smoke.json"),

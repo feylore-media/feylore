@@ -11,6 +11,8 @@ import {
 import { WidgetDragHandle, WidgetGrid } from "../../widgets/WidgetGrid";
 import {
   cloneDefaultHomeLayout,
+  normalizeHomeLayoutItems,
+  reflowHomeLayoutForContent,
   type FeyloreLayoutItem,
   type FeyloreSurfaceLayout,
 } from "../../widgets/layout";
@@ -25,6 +27,7 @@ import { StatusIndicator } from "../ui";
 import {
   HomeContinueListening,
   HomeContinueReading,
+  HomeContinueSection,
   HomeContinueWatching,
   HomeLibraryRail,
 } from "./HomeSections";
@@ -41,6 +44,12 @@ function hasContent(
 ): boolean {
   const sections = data.sections;
   switch (definitionId) {
+    case "feylore.continue":
+      return (
+        sections.continueReading.length > 0 ||
+        sections.continueListening.length > 0 ||
+        sections.continueWatching.length > 0
+      );
     case "feylore.continue-reading":
       return sections.continueReading.length > 0;
     case "feylore.continue-listening":
@@ -64,6 +73,44 @@ function hasContent(
     default:
       return true;
   }
+}
+
+function minimumContentHeight(
+  item: FeyloreLayoutItem,
+  data: HomeResponse,
+): number {
+  const definitionId = item.definitionId;
+  const sections = data.sections;
+  if (
+    definitionId === "feylore.continue" ||
+    definitionId === "feylore.continue-reading" ||
+    definitionId === "feylore.continue-watching"
+  ) {
+    const configured = item.config?.continueSources;
+    const enabled = Array.isArray(configured)
+      ? new Set(configured)
+      : new Set(["feylore.continue-reading", "feylore.continue-watching"]);
+    return (enabled.has("feylore.continue-reading") &&
+      sections.continueReading.length > 0) ||
+      (enabled.has("feylore.continue-watching") &&
+        sections.continueWatching.length > 0)
+      ? 6
+      : 4;
+  }
+  if (
+    definitionId === "feylore.recently-added" ||
+    definitionId === "feylore.recently-finished" ||
+    definitionId === "feylore.favorites"
+  ) {
+    const items =
+      definitionId === "feylore.recently-added"
+        ? sections.recentlyAdded
+        : definitionId === "feylore.recently-finished"
+          ? sections.recentlyFinished
+          : sections.favorites;
+    return items.some((entry) => entry.domain === "book") ? 6 : 4;
+  }
+  return 1;
 }
 
 export function HomeWidgetBoard({
@@ -115,17 +162,92 @@ export function HomeWidgetBoard({
     };
   }, [userId]);
 
-  const visibleItems = useMemo(
-    () =>
-      (editing ? draft : saved).items.filter((item) =>
-        editing ? true : hasContent(item.definitionId, data, upcoming),
-      ),
-    [editing, draft, saved, data, upcoming],
-  );
+  const visibleItems = useMemo(() => {
+    const source = (editing ? draft : saved).items;
+    if (editing) return normalizeHomeLayoutItems(source);
+
+    const isContinueWidget = (definitionId: string) =>
+      definitionId.startsWith("feylore.continue");
+    const continueItems = source.filter((item) =>
+      isContinueWidget(item.definitionId),
+    );
+    const anchor =
+      continueItems.find((item) => item.definitionId === "feylore.continue") ??
+      continueItems[0];
+    const continueSources = anchor
+      ? anchor.definitionId === "feylore.continue"
+        ? [
+            "feylore.continue-reading",
+            "feylore.continue-listening",
+            "feylore.continue-watching",
+          ]
+        : [...new Set(continueItems.map((item) => item.definitionId))]
+      : [];
+    const continueHasContent = continueSources.some((definitionId) =>
+      hasContent(definitionId, data, upcoming),
+    );
+    const collapsed = continueItems.filter((item) => item.id !== anchor?.id);
+    const visible = source
+      .filter((item) => !isContinueWidget(item.definitionId))
+      .filter((item) => hasContent(item.definitionId, data, upcoming))
+      .map((item) => ({
+        ...item,
+        y: Math.max(
+          0,
+          item.y -
+            collapsed
+              .filter((removed) => removed.y < item.y)
+              .reduce((sum, removed) => sum + removed.h, 0),
+        ),
+      }));
+    if (anchor && continueHasContent) {
+      visible.push({
+        ...anchor,
+        definitionId: "feylore.continue",
+        config: { ...anchor.config, continueSources },
+      });
+    }
+    const contentSized = visible.map((item) => ({
+      ...item,
+      h: Math.max(item.h, minimumContentHeight(item, data)),
+    }));
+    return normalizeHomeLayoutItems(
+      reflowHomeLayoutForContent(visible, contentSized),
+    );
+  }, [editing, draft, saved, data, upcoming]);
 
   function renderWidget(item: FeyloreLayoutItem) {
     const sections = data.sections;
     switch (item.definitionId) {
+      case "feylore.continue": {
+        const configured = item.config?.continueSources;
+        const sources = Array.isArray(configured)
+          ? new Set(configured)
+          : new Set([
+              "feylore.continue-reading",
+              "feylore.continue-listening",
+              "feylore.continue-watching",
+            ]);
+        return (
+          <HomeContinueSection
+            reading={
+              sources.has("feylore.continue-reading")
+                ? sections.continueReading
+                : []
+            }
+            listening={
+              sources.has("feylore.continue-listening")
+                ? sections.continueListening
+                : []
+            }
+            watching={
+              sources.has("feylore.continue-watching")
+                ? sections.continueWatching
+                : []
+            }
+          />
+        );
+      }
       case "feylore.continue-reading":
         return (
           <HomeContinueReading
@@ -246,7 +368,10 @@ export function HomeWidgetBoard({
               setDirty(true);
             }}
           />
-          <CollectionDensityControl value={density} onChange={setDensity} />
+          <details className={styles.densityOptions}>
+            <summary>{t("density")}</summary>
+            <CollectionDensityControl value={density} onChange={setDensity} />
+          </details>
           {editing ? (
             <StatusIndicator
               label={saving ? "Saving layout" : "Editing layout"}
@@ -264,10 +389,10 @@ export function HomeWidgetBoard({
       ) : null}
       <div data-density={density} className={styles.homeWidgetBoard}>
         <WidgetGrid
-          items={visibleItems}
+          items={{ ...(editing ? draft : saved), items: visibleItems }}
           editing={editing && ready && !saving}
-          onItemsChange={(items) => {
-            setDraft((current) => ({ ...current, items }));
+          onLayoutChange={(layout) => {
+            setDraft(layout);
             setDirty(true);
           }}
         >

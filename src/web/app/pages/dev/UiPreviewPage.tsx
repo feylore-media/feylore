@@ -55,7 +55,7 @@ import {
   widgetRegistry,
 } from "../../../widgets";
 import { WidgetDragHandle, WidgetGrid } from "../../../widgets/WidgetGrid";
-import type { FeyloreLayoutItem } from "../../../widgets";
+import type { FeyloreSurfaceLayout } from "../../../widgets";
 import previewStyles from "./ui-preview.module.css";
 import { AudioItemRow } from "../../../components/ui/AudioItemRow";
 import { PeopleEntityCollection } from "../../../components/people/PeopleEntityCollection";
@@ -132,8 +132,11 @@ export function UiPreviewPage() {
   const [chipVisible, setChipVisible] = useState(true);
   const [editingWidgets, setEditingWidgets] = useState(false);
   const [widgetDirty, setWidgetDirty] = useState(false);
-  const [previewLayout, setPreviewLayout] = useState<FeyloreLayoutItem[]>(() =>
-    cloneDefaultHomeLayout().items.slice(0, 3),
+  const [previewLayout, setPreviewLayout] = useState<FeyloreSurfaceLayout>(
+    () => {
+      const layout = cloneDefaultHomeLayout();
+      return { ...layout, items: layout.items.slice(0, 3) };
+    },
   );
   const [repeatItems, setRepeatItems] = useState(["Author", "Narrator"]);
   const [switchOn, setSwitchOn] = useState(true);
@@ -611,7 +614,11 @@ export function UiPreviewPage() {
                 setWidgetDirty(false);
               }}
               onReset={() => {
-                setPreviewLayout(cloneDefaultHomeLayout().items.slice(0, 3));
+                const layout = cloneDefaultHomeLayout();
+                setPreviewLayout({
+                  ...layout,
+                  items: layout.items.slice(0, 3),
+                });
                 setWidgetDirty(true);
               }}
               onAdd={() => setWidgetDirty(true)}
@@ -625,13 +632,13 @@ export function UiPreviewPage() {
           <WidgetGrid
             items={previewLayout}
             editing={editingWidgets}
-            onItemsChange={(items) => {
-              setPreviewLayout(items);
+            onLayoutChange={(layout) => {
+              setPreviewLayout(layout);
               setWidgetDirty(true);
             }}
             rowHeight={40}
           >
-            {previewLayout.map((item) => {
+            {previewLayout.items.map((item) => {
               const definition = widgetRegistry.find(
                 (entry) => entry.id === item.definitionId,
               );

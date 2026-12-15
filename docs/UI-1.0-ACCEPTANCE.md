@@ -44,7 +44,7 @@ $env:FEYLORE_UI10_PASSWORD = '<local admin password>'
 node scripts/verify-ui10-acceptance.mjs
 ```
 
-It writes `tests/visual-baseline/ui10-closeout/` screenshots and a `smoke.json`. It verifies only production shell/Home authentication, Home-layout GET, desktop/mobile Home rendering, and horizontal overflow. It does not modify theme tokens, assert accessibility, visit domain pages, or constitute consolidated UI 1.0 acceptance. A passing smoke is not a passing route matrix.
+It writes `tests/visual-baseline/ui10-closeout/` screenshots and a `smoke.json`. It verifies only production shell/Home authentication, Home-layout GET, desktop/mobile Home rendering, and horizontal overflow at 390, 768, 1024, 1280 and 1440 CSS pixels, including transitions in one browser session. It does not modify theme tokens, assert accessibility, visit domain pages, or constitute consolidated UI 1.0 acceptance. A passing smoke is not a passing route matrix.
 
 ### Deterministic media fixture preparation
 
@@ -87,18 +87,17 @@ Other explicit route variants include imports/Add Content, `/search`, `/calendar
 
 ## Home review — independent from domain adoption
 
-Source inventory: `HomePage` has a data loading skeleton, recoverable load error, optional intro hero, lazy `HomeWidgetBoard`, recommendation slot and first-run welcome. The board uses the Feylore Widget Registry and React Grid Layout adapter, responsive column counts, edit/save/cancel/reset/add controls, density control, status indicators, and server-backed account-specific layout synchronization with legacy local migration. Registry entries include continue reading/listening/watching, recently added/finished, favorites, shelves, shortcuts, activity, upcoming and stats summary. Board and DataTable code-splitting boundaries are retained. This is source review, not browser validation of default/customized layouts or drag behavior.
+Source inventory: `HomePage` has a data loading skeleton, recoverable load error, optional intro hero, lazy `HomeWidgetBoard`, recommendation slot and first-run welcome. The board uses the Feylore Widget Registry and React Grid Layout adapter, responsive column counts, edit/save/cancel/reset/add controls, density control, status indicators, and server-backed account-specific layout synchronization with legacy local migration. Registry entries include a unified Continue presentation over existing media-specific cards, recently added/finished, favorites, shelves, shortcuts, activity, upcoming and stats summary. Normal browsing uses transparent media sections; edit mode retains widget surfaces. Board and DataTable code-splitting boundaries are retained.
 
-Record design decisions after inspecting actual default and customized Home screenshots; do not implement more widgets/customization in this stabilization pass:
+### Home stabilization checkpoint — 2026-12-14
 
-- Page surface/background and widget surface/background opacity.
-- Whether and where decorative artwork belongs.
-- Default widget order and responsive arrangement.
-- What cross-domain “continue” should include and how its distinct actions are communicated.
-- Whether the existing activity feed belongs on Home and its visibility context.
-- Whether Upcoming is a useful agenda vs. a calendar surface.
-- Whether quotes fit Feylore and how attribution/content rights are handled.
-- Which goals, streaks or statistics are actionable and sufficiently concise.
+The supplied historical Home mockup was used as a composition reference, not copied: current branding, navigation, theme architecture, widget registry and server-backed layout persistence remain. The populated default now starts with one cross-domain Continue rail, uses unframed media sections, and keeps Activity/Upcoming as contextual Home widgets in the desktop right column. Empty widgets remain absent, so no unsupported social activity, upcoming events, quotes or recommendations are fabricated. The first-run welcome remains available for the supported empty-library state; no large empty hero panel is shown for a populated library. Widget layout and visual appearance are separate concerns; no new appearance settings were added.
+
+The diagnosed responsive defect was React Grid Layout receiving manually clamped layouts as column counts changed, leaving stale item widths after viewport transitions. Home now uses the established responsive RGL layout API, measures its container before mount, persists breakpoint layouts through the Feylore layout contract, stacks below desktop width and reflows content-dependent media heights to avoid overlap. Unit coverage checks stack derivation, persisted breakpoint layouts, legacy minimum-size migration and content-height reflow. Production authenticated Home screenshots were recaptured at desktop (1440×900) and mobile (390×844), with a production-browser horizontal-overflow pass at 390, 768, 1024, 1280 and 1440 px. The isolated demo database has representative records and deterministic locally generated portrait book and square audiobook covers attached through the normal authorized file endpoint. Current evidence is post-migration, synthetic-demo visual material; it is not a restoration of historical captures or full empty/populated, theme, keyboard, touch, widget-drag or accessibility acceptance.
+
+Evidence: `tests/visual-baseline/ui10-closeout/home-desktop-current-theme.png`, `home-mobile-current-theme.png`, and `smoke.json`. Desktop and mobile preserve the current Feylore shell. The demo account has one supported Continue item and four recent works, with no populated Activity/Upcoming data; this sparse data is intentional and should not be padded with invented content. Visual review should decide whether to adjust density/width against the mockup before this checkpoint moves to other routes.
+
+Remaining Home validation includes review of appearance in light and alternate themes, keyboard and touch layout editing, data-rich Activity/Upcoming composition, genuine media artwork, sparse first-run screenshot, and the existing functional/accessibility requirements listed below. Future Home design work may consider page-level background/artwork and independently configurable transparent/subtle/filled widget surfaces, but only after review of this corrected default composition.
 
 ## Bundle and collection review plan
 
