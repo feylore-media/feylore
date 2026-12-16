@@ -82,7 +82,11 @@ Integration capabilities may include importing history, synchronizing status/pro
 
 ### Media and reading
 
-- [ ] **Photos domain.**
+- [ ] **Photos domain.** V1-SCOPE.md currently says Photos are deferred from
+  V1, while the Shelf backlog carries Photo identity/access as unresolved V1
+  work. Do not treat this V2 listing as resolving that conflict; see
+  [SHELF-WAVE-E0-RECONCILIATION.md](SHELF-WAVE-E0-RECONCILIATION.md) for the
+  pending release-scope decision.
 - [ ] **Books: Magazines.**
 - [ ] **Books: News / RSS.**
 - [ ] **Expanded podcast features.**

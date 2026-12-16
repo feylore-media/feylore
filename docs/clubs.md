@@ -368,3 +368,5 @@ The owning implementation record and test evidence are in the Shelf §4.5 D2
 entry in [todo.md](todo.md) and [universes.md](universes.md). Shared Orders
 remain governed by [orders.md](orders.md): Club association does not confer
 revision-edit permission and schedules retain pinned revisions.
+Current Shelf §4.5 status and remaining release dependencies are summarized in
+[SHELF-WAVE-E0-RECONCILIATION.md](SHELF-WAVE-E0-RECONCILIATION.md).

@@ -65,6 +65,8 @@ foundations remain in their owning specifications and TODOs.
   Shelf §4.5 acceptance.
 - Shelf query and hierarchy architecture: [universes.md](./universes.md) and
   the Wave A–C evidence in [todo.md](./todo.md).
+- Current shared Shelf status and Wave E dependencies:
+  [SHELF-WAVE-E0-RECONCILIATION.md](./SHELF-WAVE-E0-RECONCILIATION.md).
 - Shared Orders and portability: [orders.md](./orders.md).
 - Relationship and People read contracts:
   [RELATIONSHIPS-PEOPLE-IMPLEMENTATION.md](./RELATIONSHIPS-PEOPLE-IMPLEMENTATION.md).

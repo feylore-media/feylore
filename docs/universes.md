@@ -1465,3 +1465,9 @@ relationships, shared image discovery, static maps, lore resources, enhanced
 Orders, collaborative curation and Universe YAML remain in
 [todo_universes.md](./todo_universes.md). Fictional Shared Timelines and their
 dependent Club/TTRPG functionality remain V2.
+
+For the current requirement-by-requirement status, Photo/TTRPG identity audit,
+saved-view compatibility, API/query consumer inventory and proposed E1–E4
+dependencies, see [SHELF-WAVE-E0-RECONCILIATION.md](./SHELF-WAVE-E0-RECONCILIATION.md).
+Earlier wave sections are historical snapshots; where they say a later wave
+remains open, use the later dated closeout and E0 matrix for current status.

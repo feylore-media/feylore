@@ -316,7 +316,7 @@ Established UI 1.0 foundations: React Aria Components, Radix Colors, Feylore sem
 
 - [ ] Wave C acceptance: verify shelf/universe visibility, mixed Book/Movie details and ordering, dialog/editor permissions, keyboard/pointer/touch reorder and TTRPG search/filter/cursor/layout/focus against an authenticated app and representative data. Browser/API/database limitations remain those recorded for Wave B.
 
-- [ ] Wave D carried limits: Wave B hierarchy and Wave C bounded Shelf results are in place as recorded below. Cross-domain identity resolution should reuse typed relationships/People and library-access services where they fit; no general Work identity resolver is implied. Exact Book Series/Movie collection saved filters, remaining cross-domain presentation, cloning and discovery remain open; do not recast V1 hierarchy or cloning as V2 or a visual adoption gap.
+- [ ] Wave D carried limits (current status): supported domain adapters, exact Book Series/Movie Collection saved predicates, cloning, artwork and basic Universe discovery are implemented in Waves D1–D5. Photo/TTRPG identity decisions, saved-view parity outside Books/Movies, remaining domain bulk-action UI and Wave E acceptance remain open. Do not recast V1 hierarchy or cloning as V2 or a visual-only gap; see [SHELF-WAVE-E0-RECONCILIATION.md](./SHELF-WAVE-E0-RECONCILIATION.md).
 
 - [x] Wave D adoption — Goals and Activity: use the shared accessible `MediaProgress` presentation for goal cards, previews and detail; expose current/target values to assistive technology. Activity keeps its user-scoped cursor API and now presents a retryable load error instead of silently rendering an empty feed on request failure. Authenticated interaction and screen-reader acceptance remains open.
 
@@ -875,12 +875,12 @@ set-based membership/count/page SQL statement. Rule-bearing descendants are
 compiled into that set query, not evaluated by repeated per-candidate queries.
 Legacy unbounded list endpoints retain the earlier resolver for compatibility.
 
-Club-scoped Shelf visibility, remaining domain-backed subject adapters,
-full library-filter parity, remaining domain bulk-action UI and Wave E
-performance acceptance remain outstanding V1 work. D5 implements basic
-Universe discovery; custom Shelf artwork and one-time
-cloning have D4/D3 closeout evidence below. No V2 mirroring or
-Shelf-driven ingestion policy was introduced.
+Photo/TTRPG identity and access decisions, saved-view parity beyond Books and
+Movies, remaining domain bulk-action UI and Wave E performance/release
+acceptance remain outstanding V1 work. Supported domain adapters, Club-scoped
+visibility, cloning, artwork and basic Universe discovery have D1–D5 evidence
+below and in [SHELF-WAVE-E0-RECONCILIATION.md](./SHELF-WAVE-E0-RECONCILIATION.md).
+No V2 mirroring or Shelf-driven ingestion policy was introduced.
 
 **Wave D5 — basic Universe discovery (2026-12-16):** the Universe directory is
 bounded, searchable across supported names/descriptions, deterministic and
@@ -967,27 +967,27 @@ Universe discovery stays open.
 
 - [x] Wave A membership contract: preserve direct inclusions, exclusions and rule membership; enforce account isolation and accessible-subject privacy for implemented domains. Club-scoped visibility is implemented in Wave D2; Photo/TTRPG identity blockers remain with their owning domain backlogs.
 
-- [ ] Wave A cross-domain and query foundations: resolve supported subject types through their owning domain services and use accessible artwork/navigation data. Keep the page query contract; define stable cursor/order semantics for subsequent bounded queries.
+- [x] Wave A cross-domain and query foundations for supported domains: domain-backed access, presentation and viewer-authorized artwork/navigation are implemented for Books, Movies, Audiobooks, Albums, Tracks, Artists, TV Shows/Episodes and Podcasts/Episodes. Photo has no Photo Work identity or access service; TTRPG remains a user/library context over canonical Books. Both fail closed pending owner-domain and release-scope decisions. Wave C/D5 add bounded forward/reverse contracts; release-scale performance remains E3. Current evidence and blockers: [SHELF-WAVE-E0-RECONCILIATION.md](./SHELF-WAVE-E0-RECONCILIATION.md).
 
 - [x] Wave C Shelf query implementation: compile supported expressions and hierarchy membership with viewer-scoped PostgreSQL predicates, per-path scope/exclusion checks, deterministic database sorting, bounded pages and database counts; present only returned refs. Broader cross-domain filter parity and controlled large-library release benchmarks remain open.
 
 - [x] Wave D0 preliminary query investigation: captured and inspected 100k `EXPLAIN (ANALYZE, BUFFERS)` plans; removed repeated root-local references from descendant path expansion and made candidate facts depend on active rules/sorts. One post-change no-EXPLAIN run returned 50/100k results in 1,069.89 ms (1k: 21.17 ms; 10k: 124.18 ms), with 7,785-byte 100k response. The single run is preliminary; full count/evaluation still spills. Plan details and caveats are in [universes.md](./universes.md).
 
-- [ ] Remaining Shelf foundations and access: complete supported domain adapters, saved-view filter parity and remaining domain bulk-action UI. Photo/TTRPG identity blockers are tracked in their owning domain sections; no Shelf-specific identities are allowed. Preserve static inclusions/exclusions and dynamic rules, scoped ownership/privacy, names/descriptions and supported appearance. Custom Shelf artwork is implemented in D4; cross-domain support is not accepted as complete.
+- [ ] Remaining Shelf foundations and access: resolve Photo V1 scope and TTRPG canonical Book/context semantics; complete exact saved-view filter parity and remaining domain bulk-action UI. Do not add Shelf-specific identities. Supported adapters and D4 artwork are implemented; Photo/TTRPG do not count as complete cross-domain support. See [SHELF-WAVE-E0-RECONCILIATION.md](./SHELF-WAVE-E0-RECONCILIATION.md).
 
 - [ ] Membership and actions: add/remove media from library and Work views; support membership in multiple shelves, bulk actions, and drag/drop/manual ordering for static shelves. Support configurable sorting for dynamic shelves and prevent duplicates. Distinguish direct, rule-derived and inherited membership. Handle deleted, unavailable and inaccessible media without leaking details.
 
 - [x] Shelf hierarchy (Wave B): indexed parent-child association supports multiple parents and independent edge ordering. Attach, detach, move, reorder, safe deletion, cycle prevention and transactional depth constraints use the shared advisory lock; the administrator limit defaults to two edges and accepts one through four without deleting existing edges on lowering. Recursive membership deduplicates subjects across paths, applies boundary scope/exclusions, retains alternate paths/provenance and filters inaccessible descendants. Evidence: targeted PostgreSQL tests and desktop/mobile browser acceptance in the §4.5 Wave B record. Large-library benchmarks remain Wave E.
 
-- [x] Save library view as shelf (supported Books/Movies filters): preview count/sample; choose full accessible static snapshot or dynamic expression; retain domain and sort; omit transient state. Exact Series/collection predicates and additional browse domains remain open.
+- [x] Save library view as shelf (supported Books/Movies filters): preview count/sample; choose full accessible static snapshot or dynamic expression; retain domain and sort; omit transient state. Stable Book Series and Movie Collection IDs were added in D1. Filter parity and Save view UI for other domains remain open; see [SHELF-WAVE-E0-RECONCILIATION.md](./SHELF-WAVE-E0-RECONCILIATION.md).
 
 - [x] Shelf cloning (Wave D3): the bounded preview/clone endpoints create private independent Shelf or Universe identities, copy accessible direct references and exclusions plus supported rule/configuration/appearance, and optionally clone the accessible descendant graph and associated Orders in one transaction. Dynamic definitions are copied without evaluating their full membership; inherited membership, inaccessible local refs, grants, Club associations, external parents and user state are not copied. Source Orders and pinned Club schedule revisions remain unchanged. PostgreSQL regression coverage is in `tests/shelves.test.ts`; browser/build/release validation is recorded in [universes.md](./universes.md). D4 now preserves uploaded artwork by shared immutable asset reference. Photo/TTRPG identity, saved-view parity, domain bulk-action UI and Wave E performance acceptance remain open.
 
 - [x] Shelf artwork (Wave D4): shared Shelf/Universe appearance supports icon-only, uploaded JPEG/PNG/WebP, viewer-authorized media selection, bounded automatic member covers and reset/fallback. Uploaded files use managed shared storage; clone references are independent and asset cleanup retains files while referenced. Retrieval rechecks Shelf access and underlying media access. Batch automatic artwork uses set-based hierarchy/membership queries and resolves only bounded representatives. Tests cover authorization/revocation, Club visibility, inaccessible descendants/media, clones and cleanup; populated-upgrade and fresh migrations pass. Final browser, build, lint and test evidence plus a preliminary multi-Shelf query sample are recorded in [universes.md](./universes.md). Existing file infrastructure has no shared per-user quota contract; D4 uses managed storage and a 10 MiB upload bound without adding a parallel quota system.
 
-- [ ] Universe integration: complete Universe as an enhanced Shelf presentation with cross-domain membership, contextual metadata/custom ordering, and associated revisioned Orders. Preserve membership and shared data when enabling/disabling the presentation; Orders never determine membership. Reconcile “Universals” terminology.
+- [x] Basic Universe discovery and contextual Shelf/Order integration (Wave D5): bounded directory and supported Work-detail membership/Order discovery are implemented and validated. This is not dedicated Universe acceptance. Preserve membership and shared data during kind conversion; Orders never determine membership. Dedicated presentation, metadata and enhanced Orders remain in [todo_universes.md](./todo_universes.md).
 
-- [ ] Wave E release acceptance: repeat large-library benchmarks with warm-up/control runs, inspect query plans and path expansion, verify shared/private and mobile/desktop browser behavior, and confirm bounded presentation-resolution costs. Wave C preliminary latency varied materially by cardinality/run and is not release evidence. Wave D captured and inspected a 100k `EXPLAIN (ANALYZE, BUFFERS)` plan and reduced duplicate root path expansion; full count/evaluation still spills and needs controlled acceptance. See the Wave D preliminary query investigation in [universes.md](./universes.md).
+- [ ] Wave E0–E4: use [SHELF-WAVE-E0-RECONCILIATION.md](./SHELF-WAVE-E0-RECONCILIATION.md) for current requirement status, cross-domain filter compatibility, unbounded consumers, benchmark protocol and proposed dependency plan. E0 is documentation-only; E1 functional blockers and E2 query migration are not started. E3 must repeat controlled 1k/10k/100k plans/latency and optional 500k stress; E4 performs release acceptance. D0's 100k post-change sample remains preliminary; exact-count/full candidate work still spills.
 
 - [ ] Resolve Audiobook and TTRPG specialized-shelf boundaries before changing identity models; preserve canonical Works, Series and factual relationships.
 

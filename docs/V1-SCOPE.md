@@ -239,6 +239,8 @@ discovery for accessible Shelf/Universe membership and current associated Order
 entries. This does not accept Shelf §4.5 or the dedicated Universe feature;
 Photo/TTRPG identity, saved-view filter parity, remaining domain bulk-action
 UI, and Wave E performance/release acceptance remain open.
+The current cross-wave status, Photo/TTRPG blockers, filter parity and E1–E4
+closure proposal are recorded in [SHELF-WAVE-E0-RECONCILIATION.md](./SHELF-WAVE-E0-RECONCILIATION.md).
 
 Shelf mirroring/synchronization is V2. V1 cloning does not create an ongoing
 relationship. Advanced rule capabilities beyond the shared V1 filtering

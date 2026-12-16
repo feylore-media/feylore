@@ -120,3 +120,8 @@ local search and Club schedule pins. Automatic publication/release-order
 generation from metadata, hierarchy/segment formats beyond current entry
 groups, bulk merge/replace policies, and richer completion presentation remain
 separate work. Shared fictional Timelines are a distinct planned capability.
+
+The current Shelf/Universe association and Work-detail contextual discovery
+boundary is recorded in the Wave D5 section of [universes.md](./universes.md);
+the cross-wave query and release audit is in
+[SHELF-WAVE-E0-RECONCILIATION.md](./SHELF-WAVE-E0-RECONCILIATION.md).
