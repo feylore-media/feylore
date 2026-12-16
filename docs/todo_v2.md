@@ -29,7 +29,7 @@ V2 primarily expands the social, personalization, integration, and library-manag
   - [ ] Shared-history and taste-overlap views.
   - [ ] Additional profile customization and scrapbook-style presentation.
 
-- [ ] **Presence / activity status** — Now Reading, Listening to, Watching, etc., including domain-appropriate heartbeat and fallback behavior.
+- [ ] **Presence / activity status (V2 extensions)** — Discord Rich Presence companion/RPC integration and federated cross-instance presence built on top of the V1 `PresenceOutboundAdapter` privacy-redacted boundary ([PRESENCE.md](./PRESENCE.md)). Core availability, custom status, normalized media/club activity, leases, and local SSE delivery belong in V1.
 - [ ] **Channels** — user-created, followable, always-on media programming built from the library, with installation-level control over whether channels may be viewed beyond the login gate.
 - [ ] **Advanced reactions, mentions, notifications, sharing, and invitations.**
 

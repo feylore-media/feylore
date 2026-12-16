@@ -722,6 +722,8 @@ CI partition and workflow work continues in [todo_ci.md](todo_ci.md).
 
 - [x] Review page-specific settings and distinguish personal preferences from instance configuration. (**verified**: Connected Audiobooks/Music/TTRPG/Shelves/Universes browse pages to `/settings/library` default layout, account-scoped all `localStorage` and in-memory reader/playback/admin-sidebar caches with logout/switch clearing, removed duplicate `profileVisibility` from Account settings, and surfaced inherited instance defaults/overrides across Appearance, Language, Privacy, and Metadata personal settings. Verified account switch & preference isolation in browser acceptance and `tests/application-config.test.ts` (18/18), `tests/user-preference-json-atomicity.test.ts` (7/7).)
 
+> **Next initiative (Phase 0 planned):** Maturity, visual profile editor, multi-provider OIDC + live IdP/SMTP acceptance, grouped settings IA, and rich activity presence are scoped in [todo_identity_profiles_settings.md](./todo_identity_profiles_settings.md) and [AUTHENTICATION.md](./AUTHENTICATION.md), [SETTINGS.md](./SETTINGS.md), [PROFILES.md](./PROFILES.md), [PRESENCE.md](./PRESENCE.md).
+
 
 
 ### 4.3 Books and physical library

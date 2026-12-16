@@ -1219,7 +1219,7 @@ Reuse canonical identity and library relationships. Do not fabricate library lin
 
 ### Settings and administration
 
-Organize settings by user intent. Use readable forms and clear descriptions rather than decorative dashboards. Separate personal preferences from global configuration. Explain the consequences of destructive operations and require appropriate confirmation.
+Organize settings by user intent using grouped navigation (Account & Access, Profile & Social, Appearance & Localization, Media & Sync, Notifications & Connections, Personal Data) while keeping personal `/settings` strictly separate from `/admin`. Compose forms with UI 1.0 `FormSection`, `FormField`, `StatusIndicator`, `SplitView` (for live profile/reader previews), and `Button` rather than bespoke wrappers. Clarify immediate-apply vs. explicit-submit save semantics, surface instance inheritance vs. personal overrides, explain destructive consequences with confirmation, and keep desktop, tablet, and mobile layouts free of horizontal overflow. See [SETTINGS.md](./SETTINGS.md) and [PROFILES.md](./PROFILES.md).
 
 # 38. Documentation and Implementation References
 

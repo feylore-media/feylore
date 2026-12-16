@@ -125,4 +125,69 @@ Auto-provisioned usernames are derived from `preferred_username`, then email loc
 
 ## Future multi-provider support
 
-V1 uses a single env-configured provider (`provider_key = "default"`). The `user_oidc_identities` table is keyed by `(provider_key, issuer, subject)` so additional providers can be added later without a schema break.
+V1 uses a single env-configured provider (`provider_key = "default"`). The `user_oidc_identities` table is keyed by `(provider_key, issuer, subject)` so additional providers can be added later without a schema break. Supporting multiple concurrent IdPs requires:
+
+1. **Provider Registry**: Move from single `OIDC_*` env vars to a database-backed or hybrid env+DB provider registry keyed by `provider_key`, with encrypted client secrets via `encryptConfig`/`decryptConfig` (AES-256-GCM using `CONFIG_ENCRYPTION_SECRET`). The env-configured `default` provider remains supported as a bootstrap/fallback entry.
+2. **Scoped Callback & Login Routes**: Parameterize `/api/v1/auth/oidc/:providerKey/login` and `/api/v1/auth/oidc/:providerKey/callback` (retaining `/api/v1/auth/oidc/login` & `/callback` as aliases for `"default"`), storing and validating `providerKey` in `oidc_auth_states`.
+3. **Per-Provider Discovery & Diagnostics**: Maintain a per-`providerKey` discovery cache and surface per-provider diagnostics in `GET /api/v1/admin/system/auth`.
+4. **Login UI & Account Linking**: Render one sign-in action per enabled provider on `/login` and per-provider link/unlink rows in Security & Sign-in settings.
+
+---
+
+## Identity Model, Claim Ownership & OIDC Maturity
+
+### 1. Stable Internal Account Identity
+
+Feylore's internal user identity is `users.id` (UUIDv7). All library memberships, reading/playback progress, ratings, shelves, profiles, sessions, devices, and RBAC assignments bind strictly to `users.id` — never to an email address, username, or external OIDC `sub`.
+
+- **Authoritative External Key**: `(provider_key, issuer, subject)` in `user_oidc_identities`. Email is a lookup/notification attribute and display hint, **never** an automatic identity-join key (preventing account-takeover via unverified or recycled IdP emails).
+- **Username Allocation**: Derived from `preferred_username`, then email local-part, then `user-<hash>`, filtered against `RESERVED_USERNAMES` (`isReservedUsername`) and deduplicated cleanly.
+
+### 2. Claim Ownership & Synchronization Policy
+
+When an OIDC user logs in or links an account, claims are mapped as follows:
+
+| Attribute | Initial Provisioning (`autoProvision`) | Subsequent Logins | User Editable in Feylore? | Notes |
+|---|---|---|---|---|
+| `sub` + `issuer` | Stored as immutable `(provider_key, issuer, subject)` | Verified against `user_oidc_identities` | No | Never auto-reassigned on email match |
+| `email` | Normalized lowercase; stored on `users.email` & identity | Updated on `user_oidc_identities.email` only | Yes (local) | Does not silently overwrite `users.email` if user changed it locally |
+| `name` | Seeded into `users.display_name` | Updated on `user_oidc_identities.display_name` only | Yes | Respects user-edited `displayName` |
+| `preferred_username` | Used for initial collision-safe `users.username` | Ignored after creation | Yes (via username flow) | Preserves profile URLs `/users/:username` |
+| `locale` | Falls back to instance `defaultLocale` | Ignored | Yes (`/settings/language`) | — |
+| `picture` | Not auto-fetched in V1 (avoids untrusted SSRF avatar fetches) | Not auto-fetched | Yes (`AvatarCropDialog`) | Future opt-in avatar import must use `outboundFetch` + `validateImageUpload` |
+
+### 3. Group-to-Role Mapping Evaluation
+
+**Current Policy**: Feylore owns roles and permissions (`roles`, `permissions`, `user_roles`). OIDC claims do **not** map into Feylore permissions.
+
+**Target Design (Opt-in Administrative Feature)**:
+- If group-to-role mapping is introduced, it must remain **opt-in per provider** and **explicitly allowlisted** by an administrator (`{ groupClaim: "groups", mappings: [{ externalGroup, roleId }], syncMode: "additive" | "authoritative" }`).
+- **Safety invariants**:
+  - Never create roles dynamically from IdP claims.
+  - Never grant or revoke the final effective administrator (`ADMIN_AREA_PERMISSIONS` / `SYSTEM_SETTINGS_WRITE`) via OIDC claim sync.
+  - Record role-sync mutations in the admin audit log (`audit_logs`).
+
+### 4. OIDC-Only Accounts & Local Recovery
+
+- OIDC-provisioned accounts have `password_hash = null` (`hasPassword: false`).
+- **Unlink guard**: `OidcService.unlinkIdentity` blocks unlinking the last OIDC identity when `passwordHash` is null (`ValidationError`), preventing self-lockout.
+- **Establishing a local password**: Allowed via `POST /api/v1/auth/password` when `AuthPolicyService.canSetPassword()` (`AUTH_INTERNAL_ENABLED=true`) is true, or via SMTP password-reset link when `canPasswordResetEstablishPassword()` is true.
+- **Sessions & Logout**:
+  - `POST /api/v1/auth/logout` deletes the DB session, clears `feylore_session`, and returns `logoutRedirectUrl` built from the IdP's `end_session_endpoint` when `AUTH_OIDC_ENABLED=true`.
+  - **Gap to close**: Store the OIDC `id_token` (encrypted) per OIDC-originated session for IdPs requiring `id_token_hint` on `end_session_endpoint`, and evaluate OIDC Back-Channel Logout (`POST /api/v1/auth/oidc/backchannel-logout`) for IdP-initiated session revocation.
+
+### 5. Live External IdP & SMTP Acceptance Requirements
+
+Before marking live external IdP/SMTP support complete, verify against real instances:
+
+- **Target IdPs**: Authentik, Keycloak, Authelia, Pocket ID, Microsoft Entra ID, Google Workspace.
+- **Compatibility Matrix**:
+  - Issuer URL trailing-slash normalization (e.g. Keycloak `/realms/<realm>` vs Authentik `/application/o/<slug>/` vs Entra `/v2.0`).
+  - Public client PKCE (`None()`) vs confidential client (`ClientSecretPost` / `ClientSecretBasic` — some IdPs require `ClientSecretBasic`).
+  - Claims present in `id_token` vs `userinfo_endpoint` fallback.
+  - `end_session_endpoint` behavior with and without `id_token_hint` and `post_logout_redirect_uri`.
+- **Security Hardening Verified**:
+  - `issuerBoundFetch` blocks private/loopback/CGNAT/IPv4-mapped IPv6/multicast targets unless `OIDC_ALLOW_PRIVATE_ISSUER=true`, pins DNS resolution, caps redirects (3), and enforces same-origin on discovery/token/userinfo.
+  - `sanitizeReturnTo` rejects protocol-relative (`//`), backslash (`\`), and cross-origin `return_to` redirects.
+  - OIDC link callbacks verify `request.user?.id` matches `oidc_auth_states.user_id` and preserve the active session (`preserveSessionOnLink: true`).
+  - Live SMTP password reset acceptance: verify `requestReset`, single-use 1-hour expiry, token superseding/pruning, disabled-user rejection, and full session revocation on confirm against a real SMTP relay.
