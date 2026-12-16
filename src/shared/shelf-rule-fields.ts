@@ -12,6 +12,8 @@ export const SHELF_RULE_FIELD_IDS = [
   "addedAt",
   "status",
   "collection",
+  "bookSeriesId",
+  "movieCollectionId",
   "inLibrary",
   "availability",
   "physicalOwned",
@@ -110,6 +112,20 @@ export const SHELF_RULE_FIELDS: ShelfRuleFieldDefinition[] = [
     label: "Collection",
     applicableSubjectTypes: ["book", "movie"],
     operators: TEXT_OPS,
+    context: "media_metadata",
+  },
+  {
+    id: "bookSeriesId",
+    label: "Book series ID",
+    applicableSubjectTypes: ["book"],
+    operators: ["eq"],
+    context: "media_metadata",
+  },
+  {
+    id: "movieCollectionId",
+    label: "Movie collection ID",
+    applicableSubjectTypes: ["movie"],
+    operators: ["eq"],
     context: "media_metadata",
   },
   {
@@ -248,6 +264,18 @@ export function validateShelfExpressionForScope(
       typeof node.value !== "string"
     ) {
       errors.push(`Filter ${node.field} requires a text value`);
+    }
+    if (
+      node.field === "bookSeriesId" &&
+      (typeof node.value !== "string" || !/^[0-9a-f-]{36}$/i.test(node.value))
+    ) {
+      errors.push("Book series filters require a stable series ID");
+    }
+    if (
+      node.field === "movieCollectionId" &&
+      (typeof node.value !== "string" || !/^[a-z0-9]{6}$/.test(node.value))
+    ) {
+      errors.push("Movie collection filters require a stable collection ID");
     }
     if (
       node.field === "status" &&

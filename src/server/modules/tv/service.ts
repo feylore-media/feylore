@@ -148,6 +148,67 @@ export class TvService {
     }
   }
 
+  async listShelfSummariesForUser(
+    userId: string,
+    subjectType: "show" | "tv_episode",
+    subjectIds: string[],
+  ) {
+    if (subjectIds.length === 0) return [];
+    if (subjectType === "show") {
+      const { rows } = await this.db.$client.query<{
+        id: string;
+        title: string;
+        slug: string;
+        cover_file_id: string | null;
+      }>(
+        `SELECT show.id, show.title, show.slug, show.cover_file_id
+         FROM tv_shows show
+         JOIN library_memberships membership
+           ON membership.user_id=$1 AND membership.target_type='show'
+          AND membership.target_id=show.id
+         WHERE show.id=ANY($2::varchar[])`,
+        [userId, subjectIds],
+      );
+      return rows.map((row) => ({
+        subjectType,
+        subjectId: row.id,
+        title: row.title,
+        slug: row.slug,
+        coverFileId: row.cover_file_id,
+        href: `/tv/shows/${row.slug}`,
+      }));
+    }
+    const { rows } = await this.db.$client.query<{
+      id: string;
+      title: string;
+      episode_number: number;
+      season_number: number;
+      cover_file_id: string | null;
+      show_cover_file_id: string | null;
+      show_slug: string;
+    }>(
+      `SELECT episode.id, episode.title,
+          episode.episode_number, season.season_number,
+          episode.cover_file_id, show.cover_file_id AS show_cover_file_id,
+          show.slug AS show_slug
+       FROM tv_episodes episode
+       JOIN tv_seasons season ON season.id=episode.season_id
+       JOIN tv_shows show ON show.id=episode.show_id
+       JOIN library_memberships membership
+         ON membership.user_id=$1 AND membership.target_type='show'
+        AND membership.target_id=show.id
+       WHERE episode.id=ANY($2::varchar[])`,
+      [userId, subjectIds],
+    );
+    return rows.map((row) => ({
+      subjectType,
+      subjectId: row.id,
+      title: row.title,
+      coverFileId: row.cover_file_id ?? row.show_cover_file_id,
+      href: `/tv/shows/${row.show_slug}/s/${row.season_number}/e/${row.episode_number}`,
+    }));
+  }
+
   async listShowsForUser(
     userId: string,
     query: TvShowListQuery = {} as TvShowListQuery,

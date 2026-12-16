@@ -1,5 +1,7 @@
+import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useMoviesQuery } from "../../../hooks/movies/useMoviesQuery";
+import { api } from "../../api";
 import { MovieCard } from "../../../components/movies/MovieCard";
 import {
   MovieGrid,
@@ -14,6 +16,7 @@ import {
 } from "../../../components/shelves/saved-view-filter";
 import { usePermission } from "../../auth-context";
 import { PERMISSIONS } from "@shared/permissions";
+import type { MovieCollectionPublic } from "@shared/movies";
 import { VirtualizedGrid } from "../../../components/ui/VirtualizedGrid";
 import styles from "../../../components/movies/movies.module.css";
 
@@ -32,6 +35,9 @@ export function MoviesBrowsePage({
 }: MoviesBrowsePageProps) {
   const { t } = useTranslation("movies");
   const canSaveShelf = usePermission(PERMISSIONS.SHELVES_WRITE);
+  const [movieCollectionId, setMovieCollectionId] = useState<string | null>(
+    null,
+  );
 
   const {
     movies,
@@ -52,6 +58,29 @@ export function MoviesBrowsePage({
     defaultFavorite,
     debounceSearch: true,
   });
+
+  useEffect(() => {
+    let active = true;
+    setMovieCollectionId(null);
+    if (!filters.collection) {
+      setMovieCollectionId(null);
+      return () => {
+        active = false;
+      };
+    }
+    void api<{ data: MovieCollectionPublic }>(
+      `/movies/collections/${encodeURIComponent(filters.collection)}`,
+    )
+      .then(({ data }) => {
+        if (active) setMovieCollectionId(data.id);
+      })
+      .catch(() => {
+        if (active) setMovieCollectionId(null);
+      });
+    return () => {
+      active = false;
+    };
+  }, [filters.collection]);
 
   const pageTitleKey =
     titleKey ??
@@ -83,10 +112,14 @@ export function MoviesBrowsePage({
         hasActiveFilters={hasActiveFilters}
         lockView={lockView}
         toolbarAction={
-          canSaveShelf && !filters.collection ? (
+          canSaveShelf &&
+          (!filters.collection || movieCollectionId !== null) ? (
             <SaveLibraryView
               scope="movies"
-              expression={moviesViewFilter(filters)}
+              expression={moviesViewFilter({
+                ...filters,
+                collection: movieCollectionId ?? undefined,
+              })}
               sortLevels={moviesViewSort(filters)}
             />
           ) : undefined

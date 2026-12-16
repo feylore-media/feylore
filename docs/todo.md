@@ -904,10 +904,10 @@ Save view as shelf is wired into Books and Movies browse views where active
 filters map to supported Shelf rules. It previews an accessible count and
 sample, supports static snapshot or dynamic rules, retains domain/sort state,
 excludes transient page/selection state, and creates static membership with one
-complete `INSERT … SELECT`. Series-ID Book filters and Movie collection filters
-are currently not offered because the field registry lacks exact identity
-predicates. Existing browse services still have domain-specific filtering;
-broader parity and remaining domains are open.
+complete `INSERT … SELECT`. Wave D1 adds exact stable-ID Book Series and Movie
+Collection predicates. Existing browse services still own their domain-specific
+filter semantics; TV, Music and Podcast browse filters are not advertised as
+saved-view predicates until their semantics are represented accurately.
 
 Evidence: `tests/shelves.test.ts` passed 30/30 PostgreSQL API tests, including
 static snapshot, dynamic reevaluation, viewer-specific shared rules, private
@@ -929,17 +929,20 @@ relative-date controls, plus mobile static-snapshot creation, preview counts,
 saved membership and no horizontal overflow. Reproduction:
 `scripts/acceptance/shelf-wavec-browser.mjs` against an isolated local app.
 
-Current subject resolution is domain-backed for Books, Movies, Audiobooks and
-Albums, using existing domain list-by-ID services, artwork components and
-canonical routes. Track and Artist access is batched through the Music domain
-and derives from the viewer's accessible Album membership, but their Shelf
-summaries and navigation remain open. The Wave A matrix records existing batch
-contracts and privacy/access blockers for remaining Music, TV, Podcasts,
-Photos and TTRPG types. Shelf descriptions use the
+Wave D1 subject resolution is domain-backed for Books, Movies, Audiobooks,
+Albums, Music Tracks and Artists, TV Shows and Episodes, and Podcasts and
+Episodes. Track/Artist access derives from the viewer's accessible Albums;
+episode access derives from its accessible parent show. Presentation uses
+existing artwork and navigation contracts. Photo and TTRPG remain unresolved:
+the current photo model is private person imagery rather than library Works,
+and TTRPG publications are user-scoped contexts over Books rather than a
+separate Work identity. Their references are retained but fail closed and are
+not presented. Do not invent parallel identity or metadata models. Shelf
+descriptions use the
 existing database column and are wired through the public contract and editor;
 the existing icon setting remains the supported appearance control. Custom
 Shelf artwork is not implemented. Club-scoped visibility remains outstanding
-V1 scope and is deferred from this pass, not moved to V2.
+V1 scope and was not part of D1.
 
 - [ ] Wave A membership contract: finish subject accessibility/identity checks for every supported domain, verify account isolation and shared-response privacy, and define personal/shared/collaborative/Club-scoped permissions. Preserve direct inclusions, exclusions and rule membership. The Club-scoped contract remains V1 but is deferred from this implementation pass.
 
@@ -1276,7 +1279,7 @@ This is the owning performance backlog for bounded media and shelf collections. 
 
 - [x] Physical ownership and multiple-copy management are V1; Wishlist and release-driven acquisition/calendar workflows are V2. See [V1-SCOPE.md](./V1-SCOPE.md) and [PHYSICAL-MEDIA.md](./PHYSICAL-MEDIA.md).
 
-- [ ] V1 Shelf §4.5 functional completion (Wave D) and performance/UI/release acceptance (Wave E) remain open: finish Club visibility, remaining domain adapters and filter parity (including exact Book Series and Movie Collection saved filters), bulk actions, custom Shelf artwork, cloning and basic Universe discovery. Audit shared Orders against [orders.md](./orders.md). The current Shelf page contract retrieves bounded database pages with set-based dynamic evaluation; response pagination is bounded, while database candidate evaluation and total-count work can still scan large accessible candidate sets and remain a performance risk. The legacy no-page membership API remains an unbounded compatibility path; record its consumers and a bounded migration path before V1 acceptance. Multiple-parent placement is V1; continuous mirroring is V2. The dedicated Universe roadmap is tracked in [todo_universes.md](./todo_universes.md); fictional Shared Timelines and dependent integrations are V2. See [universes.md](./universes.md).
+- [ ] V1 Shelf §4.5 functional completion (Wave D) and performance/UI/release acceptance (Wave E) remain open. D1 implements batched Music Track/Artist, TV Show/Episode and Podcast/Episode resolution; exact Book Series and Movie Collection identity predicates; and bounded bulk add/remove/exclude with explicit re-add clearing exclusions. `tests/shelves.test.ts` passed 37/37 PostgreSQL tests, `tests/unit.test.ts` passed 17/17, and domain API suites passed Music 7/7, TV 4/4 and Podcasts 2/2. The Photo model is private person imagery and TTRPG remains a user-scoped Book context, so neither currently has a safe independent Work adapter; references remain stored and are hidden/unresolvable. Saved-view parity is advertised only for fields represented accurately; broader TV/Music/Podcast browse-filter parity remains open. Authenticated Edge desktop/mobile bulk selection, description, exclusion and explicit re-add smoke passed via `scripts/acceptance/shelf-d1-browser.mjs`. Existing enabled-module settings now filter Book/Audiobook/Music/Video subjects from candidate resolution, counts, summaries and mutations while preserving stored references; a disable/re-enable regression covers this behavior. D2 Club visibility, custom Shelf artwork, cloning and basic Universe discovery remain open; Wave E owns measured performance and release acceptance. The current page returns bounded rows and an exact total together; consumers read both, while candidate evaluation/count can scan the accessible relation. D0 records remaining exact-count overhead, temp I/O and path expansion. Investigate an optional/deferred count contract in Wave E before changing consumers. The legacy no-page membership API remains unbounded. Consumers are legacy `GET /api/v1/shelves/:id/items`, no-page `GET /api/v1/shelves/:id`, `ShelfService.addItem` provenance checks, `getShelvesContainingWork`, and `ClubSelectionService` (which materializes then rejects pools above 500). Migrate UI/API readers to page contracts, move internal checks to set-based subject predicates, and request a bounded 501-row Club pool before deprecating legacy responses. Multiple-parent placement is V1; continuous mirroring is V2. The dedicated Universe roadmap is tracked in [todo_universes.md](./todo_universes.md); fictional Shared Timelines and dependent integrations are V2. See [universes.md](./universes.md).
 
 - [ ] Resolve full-text content scope, specialized shelves, theme/font/widget expansion. External executable plugins are V2.
 

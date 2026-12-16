@@ -9,7 +9,22 @@ import type { MoviesService } from "../movies/service.js";
 import type { LibraryMembershipService } from "../library-membership/service.js";
 import type { AudiobooksService } from "../audiobooks/service.js";
 import type { MusicService } from "../music/service.js";
+import type { TvService } from "../tv/service.js";
+import type { PodcastsService } from "../podcasts/service.js";
 import type { UnifiedShelfMember } from "./membership.js";
+import type { SystemSettingsService } from "../settings/system-service.js";
+import type { MediaModuleId } from "../../../shared/media-modules.js";
+
+const SUBJECT_MEDIA_MODULE: Partial<Record<string, MediaModuleId>> = {
+  book: "books",
+  audiobook: "audiobooks",
+  album: "music",
+  track: "music",
+  artist: "music",
+  movie: "video",
+  show: "video",
+  tv_episode: "video",
+};
 
 export class ShelfItemResolver {
   constructor(
@@ -18,6 +33,9 @@ export class ShelfItemResolver {
     private readonly libraryMembership: LibraryMembershipService,
     private readonly audiobooks: AudiobooksService,
     private readonly music: MusicService,
+    private readonly tv: TvService,
+    private readonly podcasts: PodcastsService,
+    private readonly systemSettings: SystemSettingsService,
   ) {}
 
   async accessibleIdsForUser(
@@ -25,6 +43,13 @@ export class ShelfItemResolver {
     subjectType: string,
     subjectIds: string[],
   ): Promise<Set<string>> {
+    const module = SUBJECT_MEDIA_MODULE[subjectType];
+    if (
+      module &&
+      !(await this.systemSettings.getEnabledModules()).includes(module)
+    ) {
+      return new Set();
+    }
     if (subjectType === "book") {
       return new Set(
         await this.books.accessibleBookIdsForUser(userId, subjectIds),
@@ -37,6 +62,29 @@ export class ShelfItemResolver {
         subjectIds,
       );
     }
+    if (subjectType === "show" || subjectType === "tv_episode") {
+      return new Set(
+        (
+          await this.tv.listShelfSummariesForUser(
+            userId,
+            subjectType,
+            subjectIds,
+          )
+        ).map((item) => item.subjectId),
+      );
+    }
+    if (subjectType === "podcast" || subjectType === "podcast_episode") {
+      return new Set(
+        (
+          await this.podcasts.listShelfSummariesForUser(
+            userId,
+            subjectType,
+            subjectIds,
+          )
+        ).map((item) => item.subjectId),
+      );
+    }
+    if (subjectType === "photo" || subjectType === "ttrpg") return new Set();
     return this.libraryMembership.accessibleIdsForUser(
       userId,
       subjectType,
@@ -104,6 +152,46 @@ export class ShelfItemResolver {
       }
     }
 
+    const musicSummaries = await this.music.listShelfSummariesForUser(userId, {
+      trackIds: byType.get("track") ?? [],
+      artistIds: byType.get("artist") ?? [],
+    });
+    const musicSummaryMap = new Map(
+      musicSummaries.map((item) => [item.subjectId, item]),
+    );
+    const tvSummaries = (
+      await Promise.all(
+        (["show", "tv_episode"] as const).flatMap((subjectType) => {
+          const ids = byType.get(subjectType) ?? [];
+          return ids.length
+            ? [this.tv.listShelfSummariesForUser(userId, subjectType, ids)]
+            : [];
+        }),
+      )
+    ).flat();
+    const tvSummaryMap = new Map(
+      tvSummaries.map((item) => [item.subjectId, item]),
+    );
+    const podcastSummaries = (
+      await Promise.all(
+        (["podcast", "podcast_episode"] as const).flatMap((subjectType) => {
+          const ids = byType.get(subjectType) ?? [];
+          return ids.length
+            ? [
+                this.podcasts.listShelfSummariesForUser(
+                  userId,
+                  subjectType,
+                  ids,
+                ),
+              ]
+            : [];
+        }),
+      )
+    ).flat();
+    const podcastSummaryMap = new Map(
+      podcastSummaries.map((item) => [item.subjectId, item]),
+    );
+
     return members.map((m) => {
       let work: BookListItem | MovieListItem | ShelfWorkSummary | null = null;
       if (m.subjectType === "book") {
@@ -114,12 +202,14 @@ export class ShelfItemResolver {
         work = audiobookMap.get(m.subjectId) ?? null;
       } else if (m.subjectType === "album") {
         work = albumMap.get(m.subjectId) ?? null;
+      } else if (["track", "artist"].includes(m.subjectType)) {
+        work = musicSummaryMap.get(m.subjectId) ?? null;
+      } else if (["show", "tv_episode"].includes(m.subjectType)) {
+        work = tvSummaryMap.get(m.subjectId) ?? null;
+      } else if (["podcast", "podcast_episode"].includes(m.subjectType)) {
+        work = podcastSummaryMap.get(m.subjectId) ?? null;
       } else {
-        work = {
-          subjectType: m.subjectType,
-          subjectId: m.subjectId,
-          title: m.subjectId,
-        };
+        work = null;
       }
 
       const book =

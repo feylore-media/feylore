@@ -37,6 +37,8 @@ interface SortableShelfGridProps {
   canEdit: boolean;
   onChanged: () => void;
   layout?: "grid" | "list";
+  selectedIds?: ReadonlySet<string>;
+  onToggleSelection?: (item: ResolvedShelfItem) => void;
 }
 
 function SortableShelfItem({
@@ -48,6 +50,8 @@ function SortableShelfItem({
   isFirst,
   isLast,
   layout,
+  selected,
+  onToggleSelection,
 }: {
   item: ResolvedShelfItem;
   canEdit: boolean;
@@ -57,6 +61,8 @@ function SortableShelfItem({
   isFirst: boolean;
   isLast: boolean;
   layout: "grid" | "list";
+  selected: boolean;
+  onToggleSelection?: () => void;
 }) {
   const { t } = useTranslation(["shelves", "books"]);
   const book = item.book;
@@ -78,7 +84,7 @@ function SortableShelfItem({
         ? audiobookPath(summary.slug!)
         : summary?.subjectType === "album"
           ? albumPath(summary.slug!)
-          : undefined;
+          : summary?.href;
   const sortId = `${item.subjectType}:${item.subjectId}`;
 
   const {
@@ -114,6 +120,17 @@ function SortableShelfItem({
       style={style}
       className={`${layout === "grid" ? styles.shelfItem : `${styles.shelfItemRow} ${canEdit ? styles.shelfItemRowEditable : ""}`} ${isDragging ? styles.sortableDragging : ""}`}
     >
+      {onToggleSelection && (
+        <label>
+          <input
+            type="checkbox"
+            checked={selected}
+            onChange={onToggleSelection}
+            aria-label={t("shelves:selectItemNamed", { name: title })}
+          />
+          {t("shelves:selectItem", { defaultValue: "Select" })}
+        </label>
+      )}
       {canEdit && (
         <button
           type="button"
@@ -149,8 +166,14 @@ function SortableShelfItem({
             title={summary.title}
             size={layout === "list" ? "small" : "default"}
           />
-        ) : (
+        ) : summary?.subjectType === "album" ? (
           <AlbumCover
+            coverFileId={summary?.coverFileId ?? null}
+            title={summary?.title ?? title ?? ""}
+            size={layout === "list" ? "small" : "default"}
+          />
+        ) : (
+          <BookCover
             coverFileId={summary?.coverFileId ?? null}
             title={summary?.title ?? title ?? ""}
             size={layout === "list" ? "small" : "default"}
@@ -206,6 +229,8 @@ export function SortableShelfGrid({
   canEdit,
   onChanged,
   layout = "grid",
+  selectedIds,
+  onToggleSelection,
 }: SortableShelfGridProps) {
   const visibleItems = useMemo(
     () =>
@@ -282,6 +307,12 @@ export function SortableShelfGrid({
           key={`${item.subjectType}:${item.subjectId}`}
           item={item}
           canEdit={canEdit}
+          selected={
+            selectedIds?.has(`${item.subjectType}:${item.subjectId}`) ?? false
+          }
+          onToggleSelection={
+            onToggleSelection ? () => onToggleSelection(item) : undefined
+          }
           onRemove={() => void removeItem(item)}
           onMoveUp={() => moveItem(index, -1)}
           onMoveDown={() => moveItem(index, 1)}
@@ -323,7 +354,8 @@ function isShelfCardSummary(
     work != null &&
     "subjectType" in work &&
     work.subjectType === subjectType &&
-    typeof work.slug === "string" &&
-    (subjectType === "audiobook" || subjectType === "album")
+    (typeof work.href === "string" ||
+      (typeof work.slug === "string" &&
+        (subjectType === "audiobook" || subjectType === "album")))
   );
 }

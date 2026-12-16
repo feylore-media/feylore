@@ -44,6 +44,7 @@ import { ShelfItemResolver } from "./item-resolver.js";
 import { sortShelfMembers, type SortableShelfMember } from "./sort.js";
 import { lockShelfHierarchy, validateShelfRelationship } from "./hierarchy.js";
 import type { ApplicationConfigService } from "../settings/application-config-service.js";
+import type { SystemSettingsService } from "../settings/system-service.js";
 import { validateLibraryFilter } from "./filter-compiler.js";
 
 type ShelfRow = typeof schema.shelves.$inferSelect;
@@ -61,6 +62,9 @@ export class ShelfService {
     private readonly userState: UserStateService,
     audiobooks: import("../audiobooks/service.js").AudiobooksService,
     music: import("../music/service.js").MusicService,
+    tv: import("../tv/service.js").TvService,
+    podcasts: import("../podcasts/service.js").PodcastsService,
+    systemSettings: SystemSettingsService,
     private readonly applicationConfig: ApplicationConfigService,
   ) {
     this.evaluator = new ShelfExpressionEvaluator(db);
@@ -70,6 +74,9 @@ export class ShelfService {
       libraryMembership,
       audiobooks,
       music,
+      tv,
+      podcasts,
+      systemSettings,
     );
     this.membership = new ShelfMembershipService(
       db,
@@ -806,6 +813,155 @@ export class ShelfService {
         await tx
           .insert(schema.shelfExcludedItems)
           .values({ shelfId, subjectType, subjectId })
+          .onConflictDoNothing();
+      }
+    });
+  }
+
+  async mutateItemsBulk(
+    user: AuthUser,
+    shelfId: string,
+    action: "add" | "remove" | "exclude",
+    subjects: Array<{ subjectType: string; subjectId: string }>,
+  ) {
+    const shelf = await this.getShelf(shelfId);
+    if (!(await this.canEdit(user, shelf))) throw new ForbiddenError();
+    if (subjects.length === 0 || subjects.length > 100) {
+      throw new ValidationError("Bulk Shelf actions accept 1 to 100 items");
+    }
+    const unique = new Set(
+      subjects.map((item) => `${item.subjectType}:${item.subjectId}`),
+    );
+    if (unique.size !== subjects.length) {
+      throw new ValidationError("Bulk Shelf items must not contain duplicates");
+    }
+    if (
+      action === "add" &&
+      subjects.some(
+        ({ subjectType }) =>
+          !isSubjectEligibleForScope(subjectType, shelf.scope as ShelfScopeId),
+      )
+    ) {
+      throw new ValidationError("Item not eligible for shelf scope");
+    }
+
+    const { rows: manualRows } = await this.db.$client.query<{
+      subject_type: string;
+      subject_id: string;
+    }>(
+      `SELECT subject_type, subject_id FROM shelf_items
+       WHERE shelf_id=$1::uuid
+         AND (subject_type, subject_id) IN (
+           SELECT * FROM unnest($2::text[], $3::text[])
+         )`,
+      [
+        shelfId,
+        subjects.map((item) => item.subjectType),
+        subjects.map((item) => item.subjectId),
+      ],
+    );
+    const manual = new Set(
+      manualRows.map((row) => `${row.subject_type}:${row.subject_id}`),
+    );
+    const subjectsRequiringAccess =
+      action === "add" || action === "exclude"
+        ? subjects
+        : subjects.filter(
+            (item) => !manual.has(`${item.subjectType}:${item.subjectId}`),
+          );
+    if (subjectsRequiringAccess.length > 0) {
+      await this.requireAccessibleSubjects(user.id, subjectsRequiringAccess);
+    }
+
+    const current =
+      action === "remove"
+        ? await this.membership.getUnifiedMembershipPage(
+            user.id,
+            shelf,
+            { limit: subjects.length },
+            undefined,
+            subjects,
+          )
+        : undefined;
+    const effective = new Map(
+      (current?.items ?? []).map((item) => [
+        `${item.subjectType}:${item.subjectId}`,
+        item.membershipSources,
+      ]),
+    );
+    const groups = new Map<string, string[]>();
+    for (const item of subjects) {
+      const ids = groups.get(item.subjectType) ?? [];
+      ids.push(item.subjectId);
+      groups.set(item.subjectType, ids);
+    }
+    const exclusionsToAdd =
+      action === "exclude"
+        ? subjects
+        : action === "remove"
+          ? subjects.filter((item) => {
+              const sources = effective.get(
+                `${item.subjectType}:${item.subjectId}`,
+              );
+              return (
+                !!sources &&
+                (shelf.membershipExpression !== null ||
+                  sources.includes("rule") ||
+                  sources.includes("inherited"))
+              );
+            })
+          : [];
+
+    await this.db.transaction(async (tx) => {
+      if (action === "add") {
+        const start = await this.nextSortOrder(shelfId);
+        await tx
+          .insert(schema.shelfItems)
+          .values(
+            subjects.map((item, index) => ({
+              shelfId,
+              subjectType: item.subjectType,
+              subjectId: item.subjectId,
+              sortOrder: start + index,
+            })),
+          )
+          .onConflictDoNothing();
+      } else {
+        for (const [subjectType, ids] of groups) {
+          await tx
+            .delete(schema.shelfItems)
+            .where(
+              and(
+                eq(schema.shelfItems.shelfId, shelfId),
+                eq(schema.shelfItems.subjectType, subjectType),
+                inArray(schema.shelfItems.subjectId, ids),
+              ),
+            );
+        }
+      }
+
+      if (action === "add") {
+        for (const [subjectType, ids] of groups) {
+          await tx
+            .delete(schema.shelfExcludedItems)
+            .where(
+              and(
+                eq(schema.shelfExcludedItems.shelfId, shelfId),
+                eq(schema.shelfExcludedItems.subjectType, subjectType),
+                inArray(schema.shelfExcludedItems.subjectId, ids),
+              ),
+            );
+        }
+      } else if (exclusionsToAdd.length > 0) {
+        await tx
+          .insert(schema.shelfExcludedItems)
+          .values(
+            exclusionsToAdd.map((item) => ({
+              shelfId,
+              subjectType: item.subjectType,
+              subjectId: item.subjectId,
+            })),
+          )
           .onConflictDoNothing();
       }
     });

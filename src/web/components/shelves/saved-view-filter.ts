@@ -25,6 +25,7 @@ function expression(rules: ShelfExpression[]): ShelfExpression {
 
 export function booksViewFilter(filters: BooksQueryFilters): ShelfExpression {
   const rules: ShelfExpression[] = [];
+  if (filters.series) rules.push(rule("bookSeriesId", "eq", filters.series));
   if (filters.q) rules.push(rule("title", "contains", filters.q));
   if (filters.author) rules.push(rule("creator", "contains", filters.author));
   if (filters.genre) rules.push(rule("genre", "contains", filters.genre));
@@ -65,13 +66,17 @@ export function moviesViewFilter(filters: MoviesQueryFilters): ShelfExpression {
   if (filters.director)
     rules.push(rule("creator", "contains", filters.director));
   if (filters.genre) rules.push(rule("genre", "contains", filters.genre));
-  if (filters.collection)
-    rules.push(rule("collection", "contains", filters.collection));
+  if (filters.collection && isMovieCollectionId(filters.collection))
+    rules.push(rule("movieCollectionId", "eq", filters.collection));
   if (filters.favorite !== undefined)
     rules.push(rule("favorite", "eq", filters.favorite));
   if (filters.view === "continue")
     rules.push(rule("status", "eq", "in_progress"));
   return expression(rules);
+}
+
+export function isMovieCollectionId(value: string | undefined): boolean {
+  return value !== undefined && /^[a-z0-9]{6}$/.test(value);
 }
 
 export function moviesViewSort(filters: MoviesQueryFilters): ShelfSortLevel[] {

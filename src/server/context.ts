@@ -393,6 +393,9 @@ export function createContext(config: AppConfig, db: Database): AppContext {
     userState,
     audiobooks,
     music,
+    tv,
+    podcasts,
+    systemSettings,
     applicationConfig,
   );
   const goals = new GoalService(db);

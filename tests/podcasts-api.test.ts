@@ -148,6 +148,60 @@ describe("Podcasts API", () => {
     });
     expect(episodes.length).toBeGreaterThan(0);
 
+    const shelf = await app.inject({
+      method: "POST",
+      url: "/api/v1/shelves",
+      headers: {
+        cookie,
+        origin: "http://localhost:5173",
+        "content-type": "application/json",
+      },
+      payload: {
+        name: `Podcast Shelf ${generateId()}`,
+        scope: "global",
+        visibility: "private",
+      },
+    });
+    expect(shelf.statusCode).toBe(200);
+    const shelfId = shelf.json().data.id as string;
+    const shelfAdd = await app.inject({
+      method: "POST",
+      url: `/api/v1/shelves/${shelfId}/items/bulk`,
+      headers: {
+        cookie,
+        origin: "http://localhost:5173",
+        "content-type": "application/json",
+      },
+      payload: {
+        action: "add",
+        items: [
+          { subjectType: "podcast", subjectId: showId },
+          { subjectType: "podcast_episode", subjectId: episodes[0]!.id },
+        ],
+      },
+    });
+    expect(shelfAdd.statusCode).toBe(200);
+    const shelfDetail = await app.inject({
+      method: "GET",
+      url: `/api/v1/shelves/${shelfId}`,
+      headers: { cookie },
+    });
+    expect(shelfDetail.statusCode).toBe(200);
+    expect(shelfDetail.json().data.items).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({
+          subjectType: "podcast",
+          work: expect.objectContaining({ href: `/podcasts/${show!.slug}` }),
+        }),
+        expect.objectContaining({
+          subjectType: "podcast_episode",
+          work: expect.objectContaining({
+            href: `/podcasts/${show!.slug}/${episodes[0]!.slug}`,
+          }),
+        }),
+      ]),
+    );
+
     const firstPage = await app.inject({
       method: "GET",
       url: `/api/v1/podcasts/${show!.slug}/episodes?limit=1`,

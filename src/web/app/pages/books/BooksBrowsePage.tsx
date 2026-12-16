@@ -163,7 +163,7 @@ export function BooksBrowsePage({
           librarySettings?.physicalMediaManagementEnabled === true
         }
         toolbarAction={
-          canSaveShelf && !filters.series ? (
+          canSaveShelf ? (
             <SaveLibraryView
               scope="books"
               expression={booksViewFilter(filters)}

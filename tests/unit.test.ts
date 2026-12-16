@@ -99,6 +99,53 @@ describe("Unified Shelf filter contract", () => {
       }).success,
     ).toBe(false);
   });
+
+  it("compiles stable Book Series and Movie Collection identity predicates", () => {
+    const values: unknown[] = [];
+    const parameter = (value: unknown, cast?: string) => {
+      values.push(value);
+      return `$${values.length}${cast ? `::${cast}` : ""}`;
+    };
+    const seriesSql = compileLibraryFilter(
+      {
+        type: "rule",
+        field: "bookSeriesId",
+        operator: "eq",
+        value: "123e4567-e89b-42d3-a456-426614174000",
+      },
+      "books",
+      parameter,
+    );
+    const collectionSql = compileLibraryFilter(
+      {
+        type: "rule",
+        field: "movieCollectionId",
+        operator: "eq",
+        value: "abc123",
+      },
+      "movies",
+      parameter,
+    );
+    expect(seriesSql).toContain("candidate.book_series_ids @> ARRAY[");
+    expect(collectionSql).toContain("candidate.movie_collection_ids @> ARRAY[");
+    expect(values).toEqual([
+      ["book"],
+      "123e4567-e89b-42d3-a456-426614174000",
+      ["movie"],
+      "abc123",
+    ]);
+    expect(
+      validateShelfExpressionForScope(
+        {
+          type: "rule",
+          field: "movieCollectionId",
+          operator: "eq",
+          value: "abc123",
+        },
+        "books",
+      ),
+    ).not.toEqual([]);
+  });
 });
 
 describe("Profile display name validation", () => {

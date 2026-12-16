@@ -64,6 +64,7 @@ export class ShelfMembershipService {
     shelf: typeof schema.shelves.$inferSelect,
     query: { cursor?: string; limit: number },
     sourceFilter?: ShelfMembershipFilter,
+    subjectRefs?: Array<{ subjectType: string; subjectId: string }>,
   ): Promise<{
     items: UnifiedShelfMember[];
     total: number;
@@ -157,6 +158,19 @@ export class ShelfMembershipService {
       ? `rule_refs AS (${ruleSelects.join(" UNION ALL ")})`
       : "rule_refs AS (SELECT NULL::uuid AS shelf_id, NULL::text AS subject_type, NULL::text AS subject_id, NULL::timestamptz AS added_at WHERE false)";
     const sourceFilterMode = sourceFilter === "direct";
+    const subjectFilterSql = subjectRefs
+      ? `AND (member.subject_type, member.subject_id::text) IN (
+          SELECT subject_type, subject_id
+          FROM unnest(${parameter(
+            subjectRefs.map((ref) => ref.subjectType),
+            "text[]",
+          )},
+                      ${parameter(
+                        subjectRefs.map((ref) => ref.subjectId),
+                        "text[]",
+                      )}) AS selected(subject_type, subject_id)
+        )`
+      : "";
     const membershipSql = `WITH ${candidateCtes}, paths(shelf_path, allowed_types, order_path, path_rank) AS (
          VALUES ${pathValues.join(", ")}
        ), manual_refs AS (
@@ -208,7 +222,7 @@ export class ShelfMembershipService {
          FROM grouped_members grouped
          JOIN candidate_values candidate USING(subject_type, subject_id)
        ), filtered_members AS (
-         SELECT member.* FROM member_values member WHERE true ${sourceFilterSql}
+         SELECT member.* FROM member_values member WHERE true ${sourceFilterSql} ${subjectFilterSql}
        ), page_items AS (
          SELECT member.*, row_number() OVER (ORDER BY ${sortSql}) AS page_order
          FROM filtered_members member

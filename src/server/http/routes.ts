@@ -117,6 +117,7 @@ import {
   SHELF_KINDS,
   shelfItemOrderSchema,
   shelfItemRefSchema,
+  shelfBulkItemsSchema,
   shelfItemsPageQuerySchema,
   shelfAttachChildSchema,
   shelfMoveChildSchema,
@@ -3718,6 +3719,15 @@ export async function registerRoutes(app: FastifyInstance, ctx: AppContext) {
     const body = shelfItemRefSchema.parse(request.body);
     await ctx.shelves.addItem(user, id, body.subjectType, body.subjectId);
     reply.status(201);
+    return { data: { ok: true } };
+  });
+
+  app.post("/api/v1/shelves/:id/items/bulk", async (request) => {
+    const user = requireAuth(request);
+    ctx.authz.require(user, PERMISSIONS.SHELVES_WRITE);
+    const { id } = request.params as { id: string };
+    const body = shelfBulkItemsSchema.parse(request.body);
+    await ctx.shelves.mutateItemsBulk(user, id, body.action, body.items);
     return { data: { ok: true } };
   });
 

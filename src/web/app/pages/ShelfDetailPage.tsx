@@ -33,6 +33,8 @@ export function ShelfDetailPage({ universe = false }: { universe?: boolean }) {
   const [childToAttach, setChildToAttach] = useState("");
   const [moveTargets, setMoveTargets] = useState<Record<string, string>>({});
   const [hierarchyError, setHierarchyError] = useState(false);
+  const [selectedItems, setSelectedItems] = useState<Set<string>>(new Set());
+  const [bulkError, setBulkError] = useState(false);
 
   const load = useCallback(
     (cursor?: string) => {
@@ -78,6 +80,26 @@ export function ShelfDetailPage({ universe = false }: { universe?: boolean }) {
       load();
     } catch {
       setHierarchyError(true);
+    }
+  }
+
+  async function mutateSelected(action: "remove" | "exclude") {
+    if (!id || !detail) return;
+    const items = detail.items
+      .filter((item) =>
+        selectedItems.has(`${item.subjectType}:${item.subjectId}`),
+      )
+      .map(({ subjectType, subjectId }) => ({ subjectType, subjectId }));
+    setBulkError(false);
+    try {
+      await api(`/shelves/${id}/items/bulk`, {
+        method: "POST",
+        body: JSON.stringify({ action, items }),
+      });
+      setSelectedItems(new Set());
+      load();
+    } catch {
+      setBulkError(true);
     }
   }
 
@@ -418,12 +440,66 @@ export function ShelfDetailPage({ universe = false }: { universe?: boolean }) {
                   listLabel={t("shelves:listView")}
                 />
               </LibraryToolbar>
+              {detail.canEdit && selectedItems.size > 0 && (
+                <div
+                  aria-label={t("shelves:selectionActions", {
+                    defaultValue: "Selection actions",
+                  })}
+                >
+                  <p role="status">
+                    {t("shelves:selectedLoadedItems", {
+                      count: selectedItems.size,
+                      defaultValue: `${selectedItems.size} loaded items selected`,
+                    })}
+                  </p>
+                  {bulkError && (
+                    <p role="alert">
+                      {t("shelves:bulkActionFailed", {
+                        defaultValue:
+                          "Some selected items could not be changed.",
+                      })}
+                    </p>
+                  )}
+                  <Button
+                    type="button"
+                    onClick={() => void mutateSelected("remove")}
+                  >
+                    {t("shelves:removeSelected", {
+                      defaultValue: "Remove selected",
+                    })}
+                  </Button>
+                  <Button
+                    type="button"
+                    onClick={() => void mutateSelected("exclude")}
+                  >
+                    {t("shelves:excludeSelected", {
+                      defaultValue: "Exclude selected",
+                    })}
+                  </Button>
+                  <Button
+                    type="button"
+                    onClick={() => setSelectedItems(new Set())}
+                  >
+                    {t("books:cancel")}
+                  </Button>
+                </div>
+              )}
               <SortableShelfGrid
                 shelfId={id}
                 items={detail.items}
                 canEdit={detail.canEdit}
                 onChanged={load}
                 layout={layout}
+                selectedIds={selectedItems}
+                onToggleSelection={(item) => {
+                  const key = `${item.subjectType}:${item.subjectId}`;
+                  setSelectedItems((current) => {
+                    const next = new Set(current);
+                    if (next.has(key)) next.delete(key);
+                    else if (next.size < 100) next.add(key);
+                    return next;
+                  });
+                }}
               />
               {unresolvedItemCount > 0 && (
                 <p role="status">
@@ -462,7 +538,8 @@ function isShelfCardSummary(
     work != null &&
     "subjectType" in work &&
     work.subjectType === subjectType &&
-    typeof work.slug === "string" &&
-    (subjectType === "audiobook" || subjectType === "album")
+    (typeof work.href === "string" ||
+      (typeof work.slug === "string" &&
+        (subjectType === "audiobook" || subjectType === "album")))
   );
 }

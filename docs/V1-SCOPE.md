@@ -215,6 +215,16 @@ Hierarchy, membership, sorting, Orders and cloning are independent.
 - Shelf and child ordering, recursive membership, dynamic evaluation, counts
   and permissions remain bounded and permission-aware for large libraries.
 
+Shelf §4.5 V1 completion is the shared Shelf feature contract; it does not by
+itself constitute acceptance of the full Universe experience. The dedicated
+V1 Universe feature contract is tracked in [todo_universes.md](./todo_universes.md)
+and includes configurable presentation, cross-domain metadata relationships,
+image discovery, static maps, lore resources, Orders integration,
+collaborative curation and versioned YAML portability. Complete the shared
+Shelf foundation and basic Universe discovery under §4.5, then accept the
+dedicated Universe capabilities against their own backlog. Fictional Shared
+Timelines and dependent Club/TTRPG Timeline functionality are V2.
+
 Shelf mirroring/synchronization is V2. V1 cloning does not create an ongoing
 relationship. Advanced rule capabilities beyond the shared V1 filtering
 contract remain outside V1.

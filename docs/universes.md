@@ -1191,3 +1191,61 @@ membership, spill to temporary storage and show large estimate errors. This is
 an architectural diagnosis and one controlled fixture, not release-scale
 acceptance; Wave E must repeat warm/cold plans at 1k/10k/100k with realistic
 branching, scopes and rule complexity.
+
+### Wave D1 Shelf domain, filters and bulk actions — 2026-12-16
+
+Shelf subject summaries now delegate to existing domain services and use their
+access, artwork and navigation contracts in batched calls:
+
+| Subject types | Access and identity contract | Shelf presentation result |
+| --- | --- | --- |
+| `track`, `artist` | Music subject access derives from one or more viewer-accessible Albums; artist identity is the canonical Music Artist | Batched title, artwork and canonical Album/Artist href; summaries resolve only after access validation |
+| `show`, `tv_episode` | TV Show requires viewer library membership; Episode access derives through its parent Show | Batched Show/Episode summary, cover and existing TV route |
+| `podcast`, `podcast_episode` | Public catalog Shows and viewer-owned local Shows follow Podcast service access; unavailable Episodes remain hidden | Batched title, artwork and existing Podcast routes |
+| `photo` | Current photo-related data is person imagery, not a photo CreativeWork/library identity with a Shelf summary contract | Reference remains stored but is unresolved and cannot be added as a Shelf subject |
+| `ttrpg` | TTRPG publication contexts are user-scoped relationships over Books, not a separate canonical Work | Reference remains stored but is unresolved; no cross-account context details are exposed |
+
+The Photo and TTRPG gaps are model/authorization blockers, not missing Shelf
+metadata fields. Do not create parallel Work identities to fill them. Existing
+`modules.enabled` controls navigation/storage modules rather than all subject domains;
+Shelf follows its explicit mappings for Books, Audiobooks, Music and Video.
+Candidate generation and domain resolution hide those mapped subjects while a module
+is disabled, retain stored references, and restore visibility if re-enabled. Podcasts
+have no `modules.enabled` mapping and continue to use their own access contract;
+Photo and TTRPG remain unresolved.
+
+Saved-view rules now include exact stable Book Series UUID and Movie Collection
+IDs. They use membership in the existing relationship tables and do not match
+by display name. Existing supported Books/Movies filters continue to map to
+Shelf expressions. Other enabled browse filters are not advertised in Save
+view as shelf until field/operator/domain semantics are expressible without
+approximation. Existing unsupported rules fail closed.
+
+The bounded bulk API accepts 1–100 unique subject references and one action
+(`add`, `remove`, `exclude`). It validates all required access before the
+transaction, applies the mutation set atomically, and returns no per-subject
+metadata. Explicit add clears local exclusions. Books selection adds selected
+Books through one request; Shelf detail actions apply only to selected items
+already loaded into its bounded page view, with a visible loaded-selection
+count. There is no “all matching” selection mode. Regression cases cover
+mixed authorized/inaccessible input with zero partial membership changes,
+limit rejection, exclusion clearing, exact relationship predicates, disabled-module preservation, hidden retained Photo/TTRPG references, bulk remove, and Music, TV and Podcast summary links. Photo/TTRPG model blockers remain.
+
+Page rows and exact total remain coupled in the response and current consumers
+read both. Response pagination bounds subjects returned and presentation
+resolution; it does not bound database candidate evaluation or exact count.
+D0's 100k plan still shows large count work, temporary I/O and path expansion.
+Wave E should evaluate an optional/deferred count contract with existing
+consumers before changing it; no cache, materialized membership, background
+job or global PostgreSQL memory setting was introduced.
+
+Validation evidence: `tests/shelves.test.ts` passed 37/37 PostgreSQL tests,
+including disable/re-enable preservation, exact Series/Collection evaluation,
+Music and TV resolution and atomic bulk actions. `tests/unit.test.ts` passed
+17/17. Domain API suites passed Music 7/7, TV 4/4 and Podcasts 2/2 (including
+Podcast Shelf resolution). Typechecks, targeted ESLint, changed-file formatting
+and production frontend/server builds passed; existing Vite large-chunk and
+ineffective dynamic-import warnings remain. Authenticated Edge desktop/mobile
+smoke passed selection/add, Shelf description, dynamic exclusion and explicit
+re-add; mobile selection/exclusion had no horizontal overflow. Evidence script:
+`scripts/acceptance/shelf-d1-browser.mjs`. No migration is required for D1.

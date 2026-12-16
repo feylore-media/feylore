@@ -34,6 +34,7 @@ describe("Shelves API", () => {
   let booksScopeShelfId = "";
   let bookId = "";
   let movieId = "";
+  let tvService: Awaited<ReturnType<typeof buildApp>>["ctx"]["tv"];
 
   beforeAll(async () => {
     process.env.DATABASE_URL = DATABASE_URL;
@@ -50,6 +51,7 @@ describe("Shelves API", () => {
 
     const built = await buildApp();
     app = built.app;
+    tvService = built.ctx.tv;
     pool = built.pool;
 
     async function setupUser(
@@ -233,11 +235,13 @@ describe("Shelves API", () => {
       scope?: string;
       visibility?: string;
       membershipExpression?: unknown;
+      remoteAddress?: string;
     } = {},
   ) {
     const response = await app.inject({
       method: "POST",
       url: "/api/v1/shelves",
+      remoteAddress: options.remoteAddress,
       headers: {
         cookie: options.cookie ?? ownerCookie,
         origin: "http://localhost:5173",
@@ -2171,5 +2175,479 @@ describe("Shelves API", () => {
       },
     });
     expect(res.statusCode).toBe(400);
+  });
+
+  it("applies bounded bulk membership atomically and explicit add clears exclusions", async () => {
+    const headers = {
+      cookie: ownerCookie,
+      origin: "http://localhost:5173",
+      "content-type": "application/json",
+    };
+    const createdShelf = await app.inject({
+      method: "POST",
+      url: "/api/v1/shelves",
+      headers,
+      payload: {
+        name: `Bulk test ${generateId()}`,
+        icon: "books",
+        scope: "global",
+        visibility: "private",
+      },
+    });
+    const bulkShelfId = createdShelf.json().data.id as string;
+    const inaccessibleBookId = generateId();
+    const rejected = await app.inject({
+      method: "POST",
+      url: `/api/v1/shelves/${bulkShelfId}/items/bulk`,
+      headers,
+      payload: {
+        action: "add",
+        items: [
+          { subjectType: "movie", subjectId: movieId },
+          { subjectType: "book", subjectId: inaccessibleBookId },
+        ],
+      },
+    });
+    expect(rejected.statusCode).toBe(422);
+    const afterRejected = await pool.query(
+      "SELECT subject_type, subject_id FROM shelf_items WHERE shelf_id=$1 ORDER BY subject_type, subject_id",
+      [bulkShelfId],
+    );
+    expect(afterRejected.rows).toEqual([]);
+
+    const excluded = await app.inject({
+      method: "POST",
+      url: `/api/v1/shelves/${bulkShelfId}/items/bulk`,
+      headers,
+      payload: {
+        action: "exclude",
+        items: [{ subjectType: "book", subjectId: bookId }],
+      },
+    });
+    expect(excluded.statusCode).toBe(200);
+    const readded = await app.inject({
+      method: "POST",
+      url: `/api/v1/shelves/${bulkShelfId}/items/bulk`,
+      headers,
+      payload: {
+        action: "add",
+        items: [
+          { subjectType: "book", subjectId: bookId },
+          { subjectType: "movie", subjectId: movieId },
+        ],
+      },
+    });
+    expect(readded.statusCode).toBe(200);
+    const detail = await app.inject({
+      method: "GET",
+      url: `/api/v1/shelves/${bulkShelfId}`,
+      headers: { cookie: ownerCookie },
+    });
+    expect(
+      detail
+        .json()
+        .data.items.map((item: { subjectId: string }) => item.subjectId),
+    ).toEqual(expect.arrayContaining([bookId, movieId]));
+    const remainingExclusions = await pool.query(
+      "SELECT subject_type, subject_id FROM shelf_excluded_items WHERE shelf_id=$1",
+      [bulkShelfId],
+    );
+    expect(remainingExclusions.rows).toEqual([]);
+    const removed = await app.inject({
+      method: "POST",
+      url: `/api/v1/shelves/${bulkShelfId}/items/bulk`,
+      headers,
+      payload: {
+        action: "remove",
+        items: [
+          { subjectType: "book", subjectId: bookId },
+          { subjectType: "movie", subjectId: movieId },
+        ],
+      },
+    });
+    expect(removed.statusCode).toBe(200);
+    const afterRemove = await app.inject({
+      method: "GET",
+      url: `/api/v1/shelves/${bulkShelfId}?limit=50`,
+      headers: { cookie: ownerCookie },
+    });
+    expect(afterRemove.json().data.page.total).toBe(0);
+  });
+
+  it("rejects bulk payloads over the documented limit", async () => {
+    const response = await app.inject({
+      method: "POST",
+      url: `/api/v1/shelves/${shelfId}/items/bulk`,
+      headers: {
+        cookie: ownerCookie,
+        origin: "http://localhost:5173",
+        "content-type": "application/json",
+      },
+      payload: {
+        action: "remove",
+        items: Array.from({ length: 101 }, (_, index) => ({
+          subjectType: "book",
+          subjectId: `nonexistent-${index}`,
+        })),
+      },
+    });
+    expect(response.statusCode).toBe(400);
+  });
+
+  it("resolves accessible Music Tracks and Artists with their domain navigation", async () => {
+    const remoteAddress = "192.0.2.101";
+    const headers = {
+      cookie: ownerCookie,
+      origin: "http://localhost:5173",
+      "content-type": "application/json",
+    };
+    const album = await app.inject({
+      method: "POST",
+      url: "/api/v1/music/albums",
+      remoteAddress,
+      headers,
+      payload: {
+        title: `D1 Shelf Album ${generateId()}`,
+        artistNames: ["D1 Shelf Artist"],
+      },
+    });
+    expect(album.statusCode).toBe(201);
+    const track = await app.inject({
+      method: "POST",
+      url: `/api/v1/music/albums/${album.json().data.slug}/tracks`,
+      remoteAddress,
+      headers,
+      payload: { title: "D1 Shelf Track", trackNumber: 1 },
+    });
+    expect(track.statusCode).toBe(201);
+    const artists = await app.inject({
+      method: "GET",
+      url: "/api/v1/music/artists?q=D1%20Shelf%20Artist",
+      remoteAddress,
+      headers: { cookie: ownerCookie },
+    });
+    const artist = artists
+      .json()
+      .data.find((entry: { name: string }) => entry.name === "D1 Shelf Artist");
+    expect(artist).toBeTruthy();
+    const id = await createTestShelf(`D1 Music ${generateId()}`, {
+      remoteAddress,
+    });
+    const added = await app.inject({
+      method: "POST",
+      url: `/api/v1/shelves/${id}/items/bulk`,
+      remoteAddress,
+      headers,
+      payload: {
+        action: "add",
+        items: [
+          { subjectType: "track", subjectId: track.json().data.id },
+          { subjectType: "artist", subjectId: artist.id },
+        ],
+      },
+    });
+    expect(added.statusCode).toBe(200);
+    const detail = await app.inject({
+      method: "GET",
+      url: `/api/v1/shelves/${id}`,
+      remoteAddress,
+      headers: { cookie: ownerCookie },
+    });
+    expect(detail.statusCode).toBe(200);
+    const resolved = detail.json().data.items;
+    expect(resolved).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({
+          subjectType: "track",
+          work: expect.objectContaining({
+            href: `/music/albums/${album.json().data.slug}`,
+          }),
+        }),
+        expect.objectContaining({
+          subjectType: "artist",
+          work: expect.objectContaining({
+            href: `/music/artists/${artist.slug}`,
+          }),
+        }),
+      ]),
+    );
+  });
+
+  it("resolves TV Shows and Episodes through accessible show membership", async () => {
+    const remoteAddress = "192.0.2.102";
+    const showId = await tvService.createShow({
+      title: `D1 Shelf TV ${generateId()}`,
+    });
+    const show = await database.query.tvShows.findFirst({
+      where: eq(schema.tvShows.id, showId),
+    });
+    expect(show).toBeTruthy();
+    const seasonId = crypto.randomUUID();
+    await database.insert(schema.tvSeasons).values({
+      id: seasonId,
+      showId,
+      seasonNumber: 1,
+      title: "Season 1",
+    });
+    const episodeId = await tvService.createEpisode(showId, seasonId, {
+      episodeNumber: 1,
+      title: "Pilot",
+    });
+    await database.insert(schema.libraryMemberships).values({
+      userId: ownerId,
+      targetType: "show",
+      targetId: showId,
+    });
+    const id = await createTestShelf(`D1 TV ${generateId()}`, {
+      remoteAddress,
+    });
+    const headers = {
+      cookie: ownerCookie,
+      origin: "http://localhost:5173",
+      "content-type": "application/json",
+    };
+    const added = await app.inject({
+      method: "POST",
+      url: `/api/v1/shelves/${id}/items/bulk`,
+      remoteAddress,
+      headers,
+      payload: {
+        action: "add",
+        items: [
+          { subjectType: "show", subjectId: showId },
+          { subjectType: "tv_episode", subjectId: episodeId },
+        ],
+      },
+    });
+    expect(added.statusCode).toBe(200);
+    const detail = await app.inject({
+      method: "GET",
+      url: `/api/v1/shelves/${id}`,
+      remoteAddress,
+      headers: { cookie: ownerCookie },
+    });
+    expect(detail.statusCode).toBe(200);
+    expect(detail.json().data.items).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({
+          subjectType: "show",
+          work: expect.objectContaining({ href: `/tv/shows/${show!.slug}` }),
+        }),
+        expect.objectContaining({
+          subjectType: "tv_episode",
+          work: expect.objectContaining({
+            href: `/tv/shows/${show!.slug}/s/1/e/1`,
+          }),
+        }),
+      ]),
+    );
+  });
+
+  it("evaluates exact Book Series and Movie Collection saved predicates", async () => {
+    const remoteAddress = "192.0.2.103";
+    const headers = {
+      cookie: ownerCookie,
+      origin: "http://localhost:5173",
+      "content-type": "application/json",
+    };
+    const book = await app.inject({
+      method: "POST",
+      url: "/api/v1/books",
+      remoteAddress,
+      headers,
+      payload: { title: `D1 Exact Series ${generateId()}` },
+    });
+    const seriesId = crypto.randomUUID();
+    await database.insert(schema.bookSeries).values({
+      id: seriesId,
+      name: `Exact Series ${generateId()}`,
+    });
+    await database.insert(schema.bookSeriesMembers).values({
+      id: crypto.randomUUID(),
+      seriesId,
+      bookId: book.json().data.id,
+      position: 1,
+    });
+    const movie = await app.inject({
+      method: "POST",
+      url: "/api/v1/movies",
+      remoteAddress,
+      headers,
+      payload: { title: `D1 Exact Collection ${generateId()}` },
+    });
+    await database
+      .insert(schema.libraryMemberships)
+      .values({
+        userId: ownerId,
+        targetType: "movie",
+        targetId: movie.json().data.id,
+      })
+      .onConflictDoNothing();
+    const collection = await app.inject({
+      method: "POST",
+      url: "/api/v1/movies/collections",
+      remoteAddress,
+      headers,
+      payload: { title: `Exact Collection ${generateId()}` },
+    });
+    await app.inject({
+      method: "POST",
+      url: `/api/v1/movies/collections/${collection.json().data.slug}/movies`,
+      remoteAddress,
+      headers,
+      payload: { movieId: movie.json().data.id },
+    });
+
+    const seriesPreview = await app.inject({
+      method: "POST",
+      url: "/api/v1/shelves/view-preview",
+      remoteAddress,
+      headers,
+      payload: {
+        name: "Exact series preview",
+        scope: "books",
+        mode: "dynamic",
+        sortLevels: [],
+        expression: {
+          type: "rule",
+          field: "bookSeriesId",
+          operator: "eq",
+          value: seriesId,
+        },
+      },
+    });
+    expect(seriesPreview.statusCode).toBe(200);
+    expect(seriesPreview.json().data.total).toBe(1);
+    expect(seriesPreview.json().data.sample[0].subjectId).toBe(
+      book.json().data.id,
+    );
+
+    const collectionPreview = await app.inject({
+      method: "POST",
+      url: "/api/v1/shelves/view-preview",
+      remoteAddress,
+      headers,
+      payload: {
+        name: "Exact collection preview",
+        scope: "movies",
+        mode: "dynamic",
+        sortLevels: [],
+        expression: {
+          type: "rule",
+          field: "movieCollectionId",
+          operator: "eq",
+          value: collection.json().data.id,
+        },
+      },
+    });
+    expect(collectionPreview.statusCode).toBe(200);
+    expect(collectionPreview.json().data.total).toBe(1);
+    expect(collectionPreview.json().data.sample[0].subjectId).toBe(
+      movie.json().data.id,
+    );
+  });
+
+  it("hides disabled-module Shelf subjects while preserving stored references", async () => {
+    const remoteAddress = "192.0.2.104";
+    const id = await createTestShelf(`D1 Disabled module ${generateId()}`, {
+      remoteAddress,
+    });
+    const headers = {
+      cookie: ownerCookie,
+      origin: "http://localhost:5173",
+      "content-type": "application/json",
+    };
+    const added = await app.inject({
+      method: "POST",
+      url: `/api/v1/shelves/${id}/items`,
+      remoteAddress,
+      headers,
+      payload: { subjectType: "movie", subjectId: movieId },
+    });
+    expect(added.statusCode).toBe(201);
+    const previous = await pool.query(
+      "SELECT value FROM system_settings WHERE key='modules.enabled'",
+    );
+    await pool.query(
+      `INSERT INTO system_settings(key,value) VALUES('modules.enabled',$1::jsonb)
+       ON CONFLICT(key) DO UPDATE SET value=excluded.value, updated_at=now()`,
+      [JSON.stringify({ enabled: ["books"] })],
+    );
+    try {
+      const hidden = await app.inject({
+        method: "GET",
+        url: `/api/v1/shelves/${id}?limit=50`,
+        remoteAddress,
+        headers: { cookie: ownerCookie },
+      });
+      expect(hidden.statusCode).toBe(200);
+      expect(hidden.json().data.page.total).toBe(0);
+      expect(hidden.json().data.items).toEqual([]);
+      const retained = await pool.query(
+        "SELECT count(*)::int AS total FROM shelf_items WHERE shelf_id=$1",
+        [id],
+      );
+      expect(retained.rows[0]?.total).toBe(1);
+    } finally {
+      if (previous.rows.length > 0) {
+        await pool.query(
+          "UPDATE system_settings SET value=$1, updated_at=now() WHERE key='modules.enabled'",
+          [previous.rows[0]?.value],
+        );
+      } else {
+        await pool.query(
+          "DELETE FROM system_settings WHERE key='modules.enabled'",
+        );
+      }
+    }
+    const restored = await app.inject({
+      method: "GET",
+      url: `/api/v1/shelves/${id}?limit=50`,
+      remoteAddress,
+      headers: { cookie: ownerCookie },
+    });
+    expect(restored.json().data.page.total).toBe(1);
+    expect(restored.json().data.items[0].subjectId).toBe(movieId);
+  });
+
+  it("retains unsupported Photo/TTRPG references without resolving or exposing them", async () => {
+    const remoteAddress = "192.0.2.105";
+    const id = await createTestShelf(`D1 Unsupported refs ${generateId()}`, {
+      remoteAddress,
+    });
+    const refs = [
+      { subjectType: "photo", subjectId: generateId() },
+      { subjectType: "ttrpg", subjectId: generateId() },
+    ];
+    const headers = {
+      cookie: ownerCookie,
+      origin: "http://localhost:5173",
+      "content-type": "application/json",
+    };
+    const rejected = await app.inject({
+      method: "POST",
+      url: `/api/v1/shelves/${id}/items/bulk`,
+      remoteAddress,
+      headers,
+      payload: { action: "add", items: refs },
+    });
+    expect(rejected.statusCode).toBe(422);
+    await database
+      .insert(schema.shelfItems)
+      .values(refs.map((ref) => ({ shelfId: id, ...ref })));
+    const detail = await app.inject({
+      method: "GET",
+      url: `/api/v1/shelves/${id}?limit=50`,
+      remoteAddress,
+      headers: { cookie: ownerCookie },
+    });
+    expect(detail.statusCode).toBe(200);
+    expect(detail.json().data.page.total).toBe(0);
+    expect(detail.json().data.items).toEqual([]);
+    const stored = await pool.query(
+      "SELECT count(*)::int AS total FROM shelf_items WHERE shelf_id=$1",
+      [id],
+    );
+    expect(stored.rows[0]?.total).toBe(2);
   });
 });

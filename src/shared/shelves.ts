@@ -44,6 +44,7 @@ export interface ShelfWorkSummary {
   /** Domain identity used by the frontend's existing canonical route builders. */
   slug?: string | null;
   creatorNames?: string[];
+  href?: string;
 }
 
 export interface ShelfEditorPublic {
@@ -117,6 +118,19 @@ export const shelfItemRefSchema = z.object({
   subjectType: z.enum(WORK_SUBJECT_TYPES),
   subjectId: z.string().min(1),
 });
+
+export const SHELF_BULK_ITEM_LIMIT = 100;
+export const shelfBulkItemsSchema = z
+  .object({
+    action: z.enum(["add", "remove", "exclude"]),
+    items: z.array(shelfItemRefSchema).min(1).max(SHELF_BULK_ITEM_LIMIT),
+  })
+  .refine(
+    ({ items }) =>
+      new Set(items.map((item) => `${item.subjectType}:${item.subjectId}`))
+        .size === items.length,
+    "Bulk Shelf items must not contain duplicates",
+  );
 
 export const shelfItemOrderSchema = z.object({
   items: z

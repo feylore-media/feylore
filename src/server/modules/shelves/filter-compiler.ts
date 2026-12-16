@@ -10,6 +10,7 @@ import {
 } from "../../../shared/shelf-rule-fields.js";
 import type { ShelfScopeId } from "../../../shared/shelf-scopes.js";
 import { ValidationError } from "../../../shared/errors.js";
+import { DEFAULT_ENABLED_MODULES } from "../../../shared/media-modules.js";
 
 export type SqlParameter = (value: unknown, cast?: string) => string;
 
@@ -21,6 +22,8 @@ const VALUE_COLUMNS: Record<string, string> = {
   addedAt: "candidate.added_at",
   status: "candidate.status",
   collection: "candidate.collection",
+  bookSeriesId: "candidate.book_series_ids",
+  movieCollectionId: "candidate.movie_collection_ids",
 };
 const PHYSICAL_COPY_FIELDS = new Set([
   "physicalFormat",
@@ -81,6 +84,11 @@ function compileNode(node: ShelfExpression, parameter: SqlParameter): string {
 
   if (node.field === "inLibrary") {
     return node.value === true ? contextGuard : "FALSE";
+  }
+
+  if (node.field === "bookSeriesId" || node.field === "movieCollectionId") {
+    if (typeof value !== "string") return "FALSE";
+    return `(${contextGuard} AND ${VALUE_COLUMNS[node.field]} @> ARRAY[${parameter(value, "text")}]::text[])`;
   }
 
   if (node.field === "availability") {
@@ -222,6 +230,11 @@ export function buildCandidateValuesCtes(
   const includeAuthors = required("creator");
   const includeGenres = required("genre");
   const includeCollections = required("collection");
+  const includeBookSeriesIds = required("bookSeriesId");
+  const includeMovieCollectionIds = required("movieCollectionId");
+  const includeBookSeries = includeCollections || includeBookSeriesIds;
+  const includeMovieCollections =
+    includeCollections || includeMovieCollectionIds;
   const includeAvailability = required("availability");
   const includePhysical = [
     "physicalOwned",
@@ -230,7 +243,12 @@ export function buildCandidateValuesCtes(
     "onLoan",
     "signed",
   ].some(required);
-  return `candidate_refs AS (
+  return `enabled_media_modules AS (
+    SELECT coalesce(
+      (SELECT value->'enabled' FROM system_settings WHERE key='modules.enabled'),
+      '${JSON.stringify(DEFAULT_ENABLED_MODULES)}'::jsonb
+    ) AS ids
+  ), candidate_refs AS (
     SELECT target_type::text AS subject_type, target_id::text AS subject_id, added_at, 0 AS source_order
     FROM library_memberships WHERE user_id = ${userParam} AND target_type NOT IN ('track','artist')
     UNION ALL
@@ -246,15 +264,48 @@ export function buildCandidateValuesCtes(
     FROM album_artists association
     JOIN library_memberships album_membership
       ON album_membership.target_type='album' AND album_membership.target_id=association.album_id AND album_membership.user_id=${userParam}
+    UNION ALL
+    SELECT 'tv_episode'::text, episode.id::text, show_membership.added_at, 0
+    FROM tv_episodes episode
+    JOIN library_memberships show_membership
+      ON show_membership.target_type='show' AND show_membership.target_id=episode.show_id AND show_membership.user_id=${userParam}
+    UNION ALL
+    SELECT 'podcast'::text, show.id::text, coalesce(subscription.subscribed_at, show.created_at), 0
+    FROM podcast_shows show
+    LEFT JOIN podcast_subscriptions subscription
+      ON subscription.show_id=show.id AND subscription.user_id=${userParam}
+    WHERE show.local_owner_id IS NULL OR show.local_owner_id=${userParam}
+    UNION ALL
+    SELECT 'podcast_episode'::text, episode.id::text, coalesce(subscription.subscribed_at, show.created_at), 0
+    FROM podcast_episodes episode
+    JOIN podcast_shows show ON show.id=episode.show_id
+    LEFT JOIN podcast_subscriptions subscription
+      ON subscription.show_id=show.id AND subscription.user_id=${userParam}
+    WHERE episode.unavailable_at IS NULL
+      AND (show.local_owner_id IS NULL OR show.local_owner_id=${userParam})
+  ), module_filtered_refs AS (
+    SELECT reference.* FROM candidate_refs reference
+    CROSS JOIN enabled_media_modules enabled
+    WHERE CASE reference.subject_type
+      WHEN 'book' THEN enabled.ids ? 'books'
+      WHEN 'audiobook' THEN enabled.ids ? 'audiobooks'
+      WHEN 'album' THEN enabled.ids ? 'music'
+      WHEN 'track' THEN enabled.ids ? 'music'
+      WHEN 'artist' THEN enabled.ids ? 'music'
+      WHEN 'movie' THEN enabled.ids ? 'video'
+      WHEN 'show' THEN enabled.ids ? 'video'
+      WHEN 'tv_episode' THEN enabled.ids ? 'video'
+      ELSE true
+    END
   ), ranked_candidates AS (
     SELECT subject_type, subject_id, added_at,
       row_number() OVER (PARTITION BY subject_type, subject_id ORDER BY source_order, added_at) AS row_num
-    FROM candidate_refs
+    FROM module_filtered_refs
   ), candidates AS (
     SELECT subject_type, subject_id, added_at FROM ranked_candidates WHERE row_num = 1
   ), candidate_values AS (
     SELECT c.subject_type, c.subject_id, c.added_at,
-      ${required("title") ? "CASE c.subject_type WHEN 'book' THEN b.title WHEN 'movie' THEN m.title ELSE NULL END" : "NULL::text"} AS title,
+      ${required("title") ? "CASE c.subject_type WHEN 'book' THEN b.title WHEN 'movie' THEN m.title WHEN 'track' THEN track.title WHEN 'artist' THEN artist.name WHEN 'show' THEN tv_show.title WHEN 'tv_episode' THEN tv_episode.title WHEN 'podcast' THEN podcast_show.title WHEN 'podcast_episode' THEN podcast_episode.title ELSE NULL END" : "NULL::text"} AS title,
       ${includeAuthors ? "CASE c.subject_type WHEN 'book' THEN ba.names WHEN 'movie' THEN md.names ELSE NULL END" : "NULL::text"} AS creator,
       ${includeGenres ? "CASE c.subject_type WHEN 'book' THEN bg.names WHEN 'movie' THEN mg.names ELSE NULL END" : "NULL::text[]"} AS genre,
       ${required("favorite") ? `EXISTS (SELECT 1 FROM user_favorites f WHERE f.user_id=${userParam} AND f.subject_type=c.subject_type AND f.subject_id=c.subject_id)` : "false"} AS favorite,
@@ -266,6 +317,8 @@ export function buildCandidateValuesCtes(
           : "NULL::text"
       } AS status,
       ${includeCollections ? "CASE c.subject_type WHEN 'book' THEN bs.name WHEN 'movie' THEN mc.title ELSE NULL END" : "NULL::text"} AS collection,
+      ${includeBookSeriesIds ? "coalesce(bs.series_ids, ARRAY[]::text[])" : "ARRAY[]::text[]"} AS book_series_ids,
+      ${includeMovieCollectionIds ? "coalesce(mc.collection_ids, ARRAY[]::text[])" : "ARRAY[]::text[]"} AS movie_collection_ids,
       ${required("updatedAt") ? "CASE c.subject_type WHEN 'book' THEN b.updated_at WHEN 'movie' THEN m.updated_at ELSE NULL END" : "NULL::timestamptz"} AS updated_at,
       ${required("releaseDate") ? "CASE c.subject_type WHEN 'movie' THEN m.release_date ELSE NULL END" : "NULL::text"} AS release_date,
       ${
@@ -284,6 +337,12 @@ export function buildCandidateValuesCtes(
     FROM candidates c
     LEFT JOIN books b ON c.subject_type='book' AND b.id=c.subject_id
     LEFT JOIN movies m ON c.subject_type='movie' AND m.id=c.subject_id
+    LEFT JOIN music_tracks track ON c.subject_type='track' AND track.id::text=c.subject_id
+    LEFT JOIN music_artists artist ON c.subject_type='artist' AND artist.id=c.subject_id
+    LEFT JOIN tv_shows tv_show ON c.subject_type='show' AND tv_show.id=c.subject_id
+    LEFT JOIN tv_episodes tv_episode ON c.subject_type='tv_episode' AND tv_episode.id=c.subject_id
+    LEFT JOIN podcast_shows podcast_show ON c.subject_type='podcast' AND podcast_show.id=c.subject_id
+    LEFT JOIN podcast_episodes podcast_episode ON c.subject_type='podcast_episode' AND podcast_episode.id::text=c.subject_id
     ${
       includeAuthors
         ? `LEFT JOIN LATERAL (
@@ -310,18 +369,24 @@ export function buildCandidateValuesCtes(
         : ""
     }
     ${
-      includeCollections
+      includeBookSeries
         ? `LEFT JOIN LATERAL (
-      SELECT series.name FROM book_series_members member
+      SELECT (array_agg(series.name ORDER BY member.position NULLS LAST, member.id))[1] AS name,
+        array_agg(series.id::text ORDER BY member.position NULLS LAST, member.id) AS series_ids
+      FROM book_series_members member
       JOIN book_series series ON series.id=member.series_id
       WHERE c.subject_type='book' AND member.book_id=c.subject_id
-      ORDER BY member.position NULLS LAST, member.id LIMIT 1
-    ) bs ON true
-    LEFT JOIN LATERAL (
-      SELECT collection.title FROM movie_collection_items item
+    ) bs ON true`
+        : ""
+    }
+    ${
+      includeMovieCollections
+        ? `LEFT JOIN LATERAL (
+      SELECT (array_agg(collection.title ORDER BY item.sort_order, item.id))[1] AS title,
+        array_agg(collection.id::text ORDER BY item.sort_order, item.id) AS collection_ids
+      FROM movie_collection_items item
       JOIN movie_collections collection ON collection.id=item.collection_id
       WHERE c.subject_type='movie' AND item.movie_id=c.subject_id
-      ORDER BY item.sort_order, item.id LIMIT 1
     ) mc ON true`
         : ""
     }
