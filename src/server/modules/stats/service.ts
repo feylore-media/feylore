@@ -18,6 +18,13 @@ import type { Database } from "../../db/client.js";
 import * as schema from "../../db/schema.js";
 import { NotFoundError } from "../../../shared/errors.js";
 import type { ProfileService } from "../users/profile-service.js";
+import type { LibraryMembershipService } from "../library-membership/service.js";
+import type { SystemSettingsService } from "../settings/system-service.js";
+import {
+  canAccessAudience,
+  getOwnerDisclosureSettings,
+  isSubjectDisclosedToViewer,
+} from "../profiles/disclosure.js";
 
 export interface FactRow {
   kind: StatsFactKind;
@@ -57,10 +64,21 @@ export function resolveStatsRequestRange(
 }
 
 export class StatsService {
+  private libraryMembership?: LibraryMembershipService;
+  private systemSettings?: SystemSettingsService;
+
   constructor(
     private readonly db: Database,
     private readonly profiles: ProfileService,
   ) {}
+
+  setDisclosureDeps(
+    libraryMembership: LibraryMembershipService,
+    systemSettings: SystemSettingsService,
+  ): void {
+    this.libraryMembership = libraryMembership;
+    this.systemSettings = systemSettings;
+  }
 
   isStatsDomain(value: string): value is StatsMediaType {
     return isStatsMediaType(value);
@@ -80,11 +98,79 @@ export class StatsService {
     if (!canView) throw new NotFoundError("Profile not found");
 
     const isOwner = viewerId != null && user.id === viewerId;
-
     const range = resolveStatsRequestRange(from, to);
+
+    if (!isOwner) {
+      const disclosure = await getOwnerDisclosureSettings(this.db, user.id);
+      const sharedClubCache = new Map<string, boolean>();
+      const canSeeStats = await canAccessAudience(
+        this.profiles,
+        user.id,
+        viewerId,
+        disclosure.statsVisibility,
+        sharedClubCache,
+      );
+      if (!canSeeStats) {
+        return {
+          profile: {
+            username: user.username,
+            displayName: user.displayName,
+          },
+          range,
+          ...aggregateFacts([], range),
+        };
+      }
+
+      const rawRows = await this.queryFacts(
+        user.id,
+        false,
+        mediaType && isStatsMediaType(mediaType) ? mediaType : null,
+        range.from ?? STATS_ALL_TIME_FROM,
+        range.to,
+      );
+      const aggregated = aggregateFacts(rawRows, range);
+
+      // Independently gate individual named highlights by ratings/history visibility
+      // and per-viewer media access + module enablement without hiding aggregate counts.
+      const canSeeRatings = await canAccessAudience(
+        this.profiles,
+        user.id,
+        viewerId,
+        disclosure.ratingsVisibility,
+        sharedClubCache,
+      );
+      const disclosedHighlights = [];
+      if (canSeeRatings && viewerId != null) {
+        for (const h of aggregated.highlights) {
+          const subjectAllowed = await isSubjectDisclosedToViewer(
+            this.db,
+            viewerId,
+            user.id,
+            h.subjectType,
+            h.subjectId,
+            {
+              libraryMembership: this.libraryMembership,
+              systemSettings: this.systemSettings,
+            },
+          );
+          if (subjectAllowed) disclosedHighlights.push(h);
+        }
+      }
+
+      return {
+        profile: {
+          username: user.username,
+          displayName: user.displayName,
+        },
+        range,
+        ...aggregated,
+        highlights: disclosedHighlights,
+      };
+    }
+
     const rows = await this.queryFacts(
       user.id,
-      isOwner,
+      true,
       mediaType && isStatsMediaType(mediaType) ? mediaType : null,
       range.from ?? STATS_ALL_TIME_FROM,
       range.to,
@@ -216,11 +302,22 @@ function buildTimeSeries(
   to: string | null,
 ): {
   ticks: { key: string; label: string }[];
-  buckets: { key: string; completed: number; sessions: number; plays: number; readingSeconds: number }[];
+  buckets: {
+    key: string;
+    completed: number;
+    sessions: number;
+    plays: number;
+    readingSeconds: number;
+  }[];
 } {
   const byMonth = new Map<
     string,
-    { completed: number; sessions: number; plays: number; readingSeconds: number }
+    {
+      completed: number;
+      sessions: number;
+      plays: number;
+      readingSeconds: number;
+    }
   >();
 
   for (const row of rows) {
@@ -238,8 +335,7 @@ function buildTimeSeries(
   }
 
   const start = new Date(from ?? STATS_ALL_TIME_FROM);
-  const endDate =
-    to === null ? new Date() : new Date(`${to}T00:00:00.000Z`);
+  const endDate = to === null ? new Date() : new Date(`${to}T00:00:00.000Z`);
   const stream = new Date(
     Date.UTC(start.getUTCFullYear(), start.getUTCMonth(), 1),
   );
@@ -336,7 +432,10 @@ function buildGenres(completed: FactRow[]): StatsResponse["genres"] {
 }
 
 function buildCreators(completed: FactRow[]): StatsResponse["creators"] {
-  const counts = new Map<string, { role: string; name: string; peopleId: string | null; count: number }>();
+  const counts = new Map<
+    string,
+    { role: string; name: string; peopleId: string | null; count: number }
+  >();
   for (const fact of completed) {
     for (const creator of snapshotOf(fact.snapshot).creators ?? []) {
       if (!creator.name) continue;
@@ -357,10 +456,17 @@ function buildCreators(completed: FactRow[]): StatsResponse["creators"] {
   return Array.from(counts.values())
     .sort((a, b) => b.count - a.count)
     .slice(0, 12)
-    .map(({ role, name, peopleId, count }) => ({ role, name, peopleId, count }));
+    .map(({ role, name, peopleId, count }) => ({
+      role,
+      name,
+      peopleId,
+      count,
+    }));
 }
 
-function buildReleaseYears(completed: FactRow[]): StatsResponse["releaseYears"] {
+function buildReleaseYears(
+  completed: FactRow[],
+): StatsResponse["releaseYears"] {
   const counts = new Map<number, number>();
   for (const fact of completed) {
     const year = snapshotOf(fact.snapshot).releaseYear;
@@ -391,8 +497,7 @@ function buildHighlights(facts: FactRow[]): StatsResponse["highlights"] {
     .filter((fact) => fact.value > 0)
     .sort(
       (a, b) =>
-        b.value - a.value ||
-        b.occurredAt.getTime() - a.occurredAt.getTime(),
+        b.value - a.value || b.occurredAt.getTime() - a.occurredAt.getTime(),
     );
   return sorted.slice(0, 8).map((fact) => {
     const s = snapshotOf(fact.snapshot);
@@ -414,9 +519,7 @@ function buildHeatmap(
   range: { from: string | null; to: string | null },
 ): StatsResponse["heatmap"] {
   const toDate =
-    range.to === null
-      ? new Date()
-      : new Date(`${range.to}T23:59:59.999Z`);
+    range.to === null ? new Date() : new Date(`${range.to}T23:59:59.999Z`);
   const windowStart = new Date(
     Date.UTC(toDate.getUTCFullYear(), toDate.getUTCMonth(), 1),
   );

@@ -56,7 +56,7 @@ Reorganize the 14 flat links into 6 semantic groups inside `SettingsLayout` (`sr
    - **Devices** (`/settings/devices`): Registered offline/sync devices, rename/revoke.
 2. **Profile & Social**
    - **Public Profile** (`/settings/profile`): Pronouns, bio, banner, links, visual theme/accent/surface/cosmetics, artifact layout (preserving all existing artifact capabilities behind structured visual controls), guestbook toggle, live responsive preview.
-   - **Privacy** (`/settings/privacy`): Profile visibility (`public`/`members`/`private`), activity visibility, and (once server-enforced) ratings/history/stats visibility.
+   - **Privacy** (`/settings/privacy`): Profile visibility (`public`/`members`/`private`), activity visibility, and server-enforced `statsVisibility`, `ratingsVisibility`, and `historyVisibility`.
    - **Activity & Status** (`/settings/activity-status`): Availability mode, custom status, presence source toggles (reader/player/clubs), external broadcast consent.
 3. **Appearance & Localization**
    - **Appearance** (`/settings/appearance`): Color mode (`system`/`light`/`dark`), visual theme (`follow instance` or explicit), application font, decorative animation policy.

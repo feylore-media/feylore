@@ -133,4 +133,55 @@ describe("PresenceRealtimeHub", () => {
     expect(receivedBlocked[0]?.type).toBe("presence.removed");
     expect(receivedUnrelated).toHaveLength(0);
   });
+
+  it("evicts slow or broken consumers when send returns false", async () => {
+    const hub = new PresenceRealtimeHub();
+    hub.setResolver({
+      resolveSnapshotByUsername: async (username) => ({
+        event: {
+          type: "presence.updated",
+          username,
+          snapshot: {
+            username,
+            availability: "online",
+            customStatus: null,
+            primary: null,
+            activities: [],
+          },
+        },
+      }),
+    });
+
+    const slowClose = vi.fn();
+    const healthyEvents: PresenceRealtimeEvent[] = [];
+
+    hub.register({
+      id: "slow-conn",
+      viewerId: "viewer-slow",
+      sessionId: "sess-slow",
+      watchedUsernames: new Set(["alice"]),
+      send: () => false,
+      close: slowClose,
+      lastHeartbeatAt: Date.now(),
+    });
+    hub.register({
+      id: "healthy-conn",
+      viewerId: "viewer-healthy",
+      sessionId: "sess-healthy",
+      watchedUsernames: new Set(["alice"]),
+      send: (ev) => {
+        healthyEvents.push(ev);
+        return true;
+      },
+      close: () => {},
+      lastHeartbeatAt: Date.now(),
+    });
+
+    expect(hub.getStats().totalConnections).toBe(2);
+    await hub.publishForUsername("alice");
+    expect(slowClose).toHaveBeenCalledTimes(1);
+    expect(hub.hasActiveConnection("viewer-slow")).toBe(false);
+    expect(hub.hasActiveConnection("viewer-healthy")).toBe(true);
+    expect(healthyEvents).toHaveLength(1);
+  });
 });

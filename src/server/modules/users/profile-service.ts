@@ -68,6 +68,7 @@ export class ProfileService {
     viewerId: string | null,
   ): Promise<boolean> {
     if (viewerId === subject.id) return true;
+    if (subject.disabledAt) return false;
     if (subject.profileVisibility === PROFILE_VISIBILITY.PRIVATE) return false;
     if (!viewerId) return false;
     if (subject.profileVisibility === PROFILE_VISIBILITY.PUBLIC) return true;
@@ -150,13 +151,15 @@ export class ProfileService {
     const updates: Partial<typeof schema.users.$inferInsert> = {
       updatedAt: new Date(),
     };
-    if (input.displayName !== undefined) updates.displayName = input.displayName;
+    if (input.displayName !== undefined)
+      updates.displayName = input.displayName;
     if (input.locale !== undefined) updates.locale = input.locale;
     if (input.bio !== undefined) updates.bio = input.bio;
     if (input.profileVisibility !== undefined) {
       updates.profileVisibility = input.profileVisibility;
     }
-    if (input.profileJson !== undefined) updates.profileJson = input.profileJson;
+    if (input.profileJson !== undefined)
+      updates.profileJson = input.profileJson;
 
     let supersededAvatarFileId: string | null = null;
     if (input.avatarFileId !== undefined) {
@@ -238,7 +241,11 @@ export class ProfileService {
     });
   }
 
-  async uploadAvatar(userId: string, data: Buffer, _declaredMediaType?: string) {
+  async uploadAvatar(
+    userId: string,
+    data: Buffer,
+    _declaredMediaType?: string,
+  ) {
     const validated = validateImageUpload(data, {
       label: "Avatar",
       maxBytes: AVATAR_MAX_BYTES,

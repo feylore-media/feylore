@@ -61,11 +61,13 @@ A newly created account should never look broken or barren on `/users/:username`
 
 ## 5. Privacy & Anti-Leakage Guarantees
 
-Before re-exposing `ratingsVisibility`, `historyVisibility`, or `statsVisibility` in `/settings/privacy`:
+`ratingsVisibility`, `historyVisibility`, and `statsVisibility` are enforced server-side (`src/server/modules/profiles/disclosure.ts`, `src/server/modules/profiles/view.ts`, `src/server/modules/stats/service.ts`) and exposed in `/settings/privacy`:
 
-1. **Consistent Audience Model**: Align visibility levels (`public` = any signed-in Feylore user, `members` = shared Club members, `private` = owner only) across `profileVisibility`, `activityVisibility`, `statsVisibility`, `ratingsVisibility`, and `historyVisibility`.
-2. **Authoritative Server Filtering (`profile/view.ts`, `StatsService`, `RatingsService`, `ReadingHistoryService`)**:
-   - **Inaccessible Media**: Never return titles, covers, or links for works in private/restricted libraries the viewer cannot access (redact or omit).
-   - **Private Notes / Journals**: Journal entries and private review notes never appear on public/member profile artifacts (`recent-five-star`, `recent-activity`, `stats`).
+1. **Consistent Audience Model**: Align visibility levels (`public` = any signed-in Feylore user, `members` = shared Club members, `private` = owner only) across `profileVisibility`, `statsVisibility`, `ratingsVisibility`, and `historyVisibility` (alongside `activityVisibility` / `presence.visibility`).
+2. **Authoritative Server Filtering (`profiles/disclosure.ts`, `profiles/view.ts`, `StatsService`)**:
+   - **Inaccessible Media**: Never return titles, covers, or links for works in private/restricted libraries the viewer cannot access (`isSubjectDisclosedToViewer` checks module enablement + `LibraryMembershipService.hasAccess`).
+   - **Private Shelves & Notes**: Private shelves (`visibility === "private"`) are excluded from non-owner `shelf_preview` artifacts and `stats.shelves` counts; journal entries and private review notes never appear on profile/stats responses.
+   - **Disabled Accounts & Admin Non-Bypass**: Disabled accounts return `404` to non-owners; administrators are treated as standard viewers for personal disclosure settings (`ratingsVisibility`, `historyVisibility`, `statsVisibility`, `profileVisibility`).
+   - **Independent Aggregate Stats**: `StatsService.getForUser()` enforces `statsVisibility` for aggregate counts while independently gating `highlights` by `ratingsVisibility` (`rated`) / `historyVisibility` (`completed`, `session_completed`, `music_played`) and per-viewer library access.
    - **Credentials & Internal IDs**: Never expose `users.email`, `passwordHash`, OIDC `subject`/`issuer`, `sessionId`, `deviceId`, or filesystem paths in any profile response.
-   - **Artifact Redaction**: `recent-five-star` respects `ratingsVisibility`; `currently-reading` / `recent-activity` respect `historyVisibility` / `activityVisibility`; `stats` tab & `stats` artifact respect `statsVisibility` in addition to per-fact `userStatFacts.visibility`.
+   - **Artifact Redaction**: `recent_5_star` respects `ratingsVisibility`; `currently_reading` respects `historyVisibility`; `recent_activity` respects `activityVisibility`; `stats` tab & `stats` artifact respect `statsVisibility`.

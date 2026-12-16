@@ -40,16 +40,29 @@ export type AppearanceSettingsUpdate = z.infer<
   typeof appearanceSettingsUpdateSchema
 >;
 
+export const audienceVisibilitySchema = z.enum([
+  "public",
+  "members",
+  "private",
+]);
+export type AudienceVisibility = z.infer<typeof audienceVisibilitySchema>;
+
 export const privacySettingsSchema = z.object({
   activityVisibility: activityVisibilitySchema,
-  profileVisibility: z.enum(["public", "members", "private"]),
+  profileVisibility: audienceVisibilitySchema,
+  ratingsVisibility: audienceVisibilitySchema.default("private"),
+  historyVisibility: audienceVisibilitySchema.default("private"),
+  statsVisibility: audienceVisibilitySchema.default("private"),
 });
 
 export type PrivacySettings = z.infer<typeof privacySettingsSchema>;
 
 export const privacySettingsUpdateSchema = z.object({
   activityVisibility: activityVisibilitySchema.optional(),
-  profileVisibility: z.enum(["public", "members", "private"]).optional(),
+  profileVisibility: audienceVisibilitySchema.optional(),
+  ratingsVisibility: audienceVisibilitySchema.optional(),
+  historyVisibility: audienceVisibilitySchema.optional(),
+  statsVisibility: audienceVisibilitySchema.optional(),
 });
 
 export type PrivacySettingsUpdate = z.infer<typeof privacySettingsUpdateSchema>;

@@ -223,7 +223,13 @@ export class PresenceRealtimeHub {
           username: key,
           reason: fallbackRemovalReason,
         };
-        if (sub.send(event)) delivered++;
+        if (sub.send(event)) {
+          delivered++;
+        } else {
+          // Slow consumer or broken socket: evict cleanly to bound memory.
+          this.unregister(id);
+          sub.close();
+        }
       } catch {
         // Never leak errors or fail remaining subscribers.
       }
@@ -233,7 +239,8 @@ export class PresenceRealtimeHub {
 
   /** Broadcast re-evaluation across all currently watched usernames (e.g. module toggle). */
   async publishAllWatched(
-    reason: "module_disabled" | "privacy" = "module_disabled",
+    reason:
+      "module_disabled" | "privacy" | "access_revoked" = "module_disabled",
   ): Promise<void> {
     const usernames = Array.from(this.byWatchedUsername.keys());
     for (const username of usernames) {

@@ -245,6 +245,10 @@ export class SettingsService {
     return this.getAppearanceSettings(userId);
   }
 
+  private normalizeAudience(raw: unknown): "public" | "members" | "private" {
+    return raw === "public" || raw === "members" ? raw : "private";
+  }
+
   async getPrivacySettings(userId: string): Promise<PrivacySettings> {
     const [prefs, user] = await Promise.all([
       this.db.query.userPreferences.findFirst({
@@ -262,7 +266,14 @@ export class SettingsService {
       visibility === "members" || visibility === "private"
         ? visibility
         : "public";
-    return { activityVisibility, profileVisibility };
+    const json = prefs?.settingsJson ?? {};
+    return {
+      activityVisibility,
+      profileVisibility,
+      ratingsVisibility: this.normalizeAudience(json.ratingsVisibility),
+      historyVisibility: this.normalizeAudience(json.historyVisibility),
+      statsVisibility: this.normalizeAudience(json.statsVisibility),
+    };
   }
 
   async updatePrivacySettings(
@@ -291,6 +302,30 @@ export class SettingsService {
           updatedAt: new Date(),
         })
         .where(eq(schema.users.id, userId));
+    }
+    if (update.ratingsVisibility !== undefined) {
+      await setUserPreferenceJsonKey(
+        this.db,
+        userId,
+        "ratingsVisibility",
+        update.ratingsVisibility,
+      );
+    }
+    if (update.historyVisibility !== undefined) {
+      await setUserPreferenceJsonKey(
+        this.db,
+        userId,
+        "historyVisibility",
+        update.historyVisibility,
+      );
+    }
+    if (update.statsVisibility !== undefined) {
+      await setUserPreferenceJsonKey(
+        this.db,
+        userId,
+        "statsVisibility",
+        update.statsVisibility,
+      );
     }
     return this.getPrivacySettings(userId);
   }

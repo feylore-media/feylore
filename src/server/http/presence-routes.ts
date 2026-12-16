@@ -143,8 +143,12 @@ export function registerPresenceRoutes(app: FastifyInstance, ctx: AppContext) {
       "X-Accel-Buffering": "no",
     });
 
+    const MAX_SSE_BUFFER_BYTES = 64 * 1024;
     const writeFrame = (eventName: string, data: unknown): boolean => {
       if (raw.destroyed || raw.writableEnded) return false;
+      if (raw.writableLength > MAX_SSE_BUFFER_BYTES) {
+        return false;
+      }
       try {
         raw.write(`event: ${eventName}\ndata: ${JSON.stringify(data)}\n\n`);
         return true;

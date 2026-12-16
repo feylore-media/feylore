@@ -81,7 +81,8 @@ Metadata includes bounded, viewer-safe fields: `title`, `subtitle`, `href`, `cov
   - **WebSockets**: Explicitly permitted for future bidirectional realtime features (club chat, watch parties, synchronized playback, channels, social features).
   - **Webhooks**: Planned signed, SSRF-safe, authorized webhooks for future external event integrations.
 - **No Redis / Transport-Independent Contracts**: Domain event contracts are transport-independent and reuse application memory, PostgreSQL (`LISTEN`/`NOTIFY` for lightweight cross-process signaling where appropriate, transactional outbox for durable events), and `pg-boss` — without introducing Redis or separate per-module event buses.
-- **Centralized Connection Governance**: Subscription authorization, viewer-specific redaction, immediate revocation/removal, connection lifecycle, and backpressure handling are centralized.
+- **Centralized Connection Governance**: Subscription authorization, viewer-specific redaction, immediate revocation/removal, connection lifecycle, and backpressure handling (`MAX_SSE_BUFFER_BYTES = 64 KiB` slow-consumer eviction) are centralized.
+- **Single-Process vs. Multi-Process Realtime Guarantees**: `PresenceRealtimeHub` currently operates in-memory within a single Node.js server process. In a single-process deployment, SSE fanout, session revocation, membership removal, account disablement, and privacy updates propagate immediately to all connected watchers. Multi-process or horizontally scaled deployments will require PostgreSQL `LISTEN`/`NOTIFY` signaling (without Redis) to broadcast invalidations across processes.
 
 ---
 
@@ -109,4 +110,4 @@ Privacy & Redaction Gate
    └── [V2] Federated Presence Adapter (signed envelope using external IDs only)
 ```
 
-External broadcasting **always** requires separate explicit user consent in `/settings/connections` (or Activity & Status) independent of local Feylore profile visibility.
+External broadcasting (`externalBroadcastEnabled`) is a **master permission** only — it is not blanket consent for future external adapters. Discord Rich Presence and Federated Presence in V2 will each require independent explicit user opt-in and per-adapter disclosure policies.

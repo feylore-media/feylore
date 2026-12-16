@@ -24,6 +24,7 @@ const jsonHeaders = (cookie: string) => ({
 
 describe("Presence 1.0", () => {
   let app: Awaited<ReturnType<typeof buildApp>>["app"];
+  let ctx: Awaited<ReturnType<typeof buildApp>>["ctx"];
   let pool: Awaited<ReturnType<typeof buildApp>>["pool"];
   let cookieA = "";
   let cookieB = "";
@@ -92,6 +93,7 @@ describe("Presence 1.0", () => {
 
     const built = await buildApp();
     app = built.app;
+    ctx = built.ctx;
     pool = built.pool;
 
     for (const [email, setCookie] of [
@@ -875,5 +877,159 @@ describe("Presence 1.0", () => {
     const elapsedMs = Date.now() - t0;
     expect(responses.every((r) => r.statusCode === 200)).toBe(true);
     expect(elapsedMs).toBeLessThan(5000);
+  });
+
+  it("enforces natural lease expiration on read, browsing availability without playback, membership revocation and disablement SSE", async () => {
+    await app.inject({
+      method: "PATCH",
+      url: "/api/v1/settings/presence",
+      headers: jsonHeaders(cookieA),
+      payload: { visibility: "public", enabled: true },
+    });
+
+    // Clear prior sessions for Alice so pure browsing availability is tested without playback
+    const testDb = createDb(pool);
+    await testDb
+      .delete(schema.presenceSessions)
+      .where(eq(schema.presenceSessions.userId, userAId));
+
+    // Browsing availability without active playback
+    const hbRes = await app.inject({
+      method: "PATCH",
+      url: "/api/v1/presence/status",
+      headers: jsonHeaders(cookieA),
+      payload: { availabilityMode: "online" },
+    });
+    expect(hbRes.statusCode).toBe(200);
+    const bobBrowse = await app.inject({
+      method: "GET",
+      url: "/api/v1/profiles/presence_alice/presence",
+      headers: { cookie: cookieB, origin: ORIGIN },
+    });
+    expect(bobBrowse.statusCode).toBe(200);
+    expect(bobBrowse.json().snapshot.availability).toBe("online");
+    expect(bobBrowse.json().snapshot.primary).toBeNull();
+
+    // Natural lease expiration while viewer remains connected
+    const play = await start(cookieA, {
+      kind: "listening",
+      workType: "audiobook",
+      workId: audioY,
+      source: "feylore-player",
+      sourceInstance: "lease-expire-device",
+    });
+    const sid = play.json().data.id as string;
+    await testDb
+      .update(schema.presenceSessions)
+      .set({ expiresAt: new Date(Date.now() - 10_000) })
+      .where(eq(schema.presenceSessions.id, sid));
+
+    const bobExpired = await app.inject({
+      method: "GET",
+      url: "/api/v1/profiles/presence_alice/presence",
+      headers: { cookie: cookieB, origin: ORIGIN },
+    });
+    expect(bobExpired.statusCode).toBe(200);
+    expect(bobExpired.json().snapshot.primary).toBeNull();
+
+    // SSE hub re-evaluates and redacts private book when library membership is removed
+    await ctx.libraryMembership.add(userBId, "book", bookX);
+    await start(cookieA, {
+      kind: "reading",
+      workType: "book",
+      workId: bookX,
+      source: "feylore-reader",
+      sourceInstance: "sse-revoke-reader",
+    });
+
+    const sseEvents: Array<{
+      type: string;
+      username: string;
+      reason?: string;
+      snapshot?: { primary?: { workId?: string } | null };
+    }> = [];
+    ctx.presenceRealtime.register({
+      id: "test-sse-bob",
+      viewerId: userBId,
+      sessionId: "test-sess-bob",
+      watchedUsernames: new Set(["presence_alice"]),
+      send: (ev: unknown) => {
+        sseEvents.push(
+          ev as {
+            type: string;
+            username: string;
+            reason?: string;
+            snapshot?: { primary?: { workId?: string } | null };
+          },
+        );
+        return true;
+      },
+      close: () => {},
+      lastHeartbeatAt: Date.now(),
+    });
+
+    await ctx.libraryMembership.remove(userBId, "book", bookX);
+    expect(
+      sseEvents.some(
+        (e) =>
+          e.username === "presence_alice" &&
+          e.type === "presence.updated" &&
+          e.snapshot?.primary == null,
+      ),
+    ).toBe(true);
+
+    // Account disablement emits access_revoked and blocks profile presence lookup
+    const disableEvents: Array<{
+      type: string;
+      username: string;
+      reason?: string;
+    }> = [];
+    ctx.presenceRealtime.register({
+      id: "test-sse-alice-watching-bob",
+      viewerId: userAId,
+      sessionId: "test-sess-alice",
+      watchedUsernames: new Set(["presence_bob"]),
+      send: (ev: unknown) => {
+        disableEvents.push(
+          ev as { type: string; username: string; reason?: string },
+        );
+        return true;
+      },
+      close: () => {},
+      lastHeartbeatAt: Date.now(),
+    });
+    const disableRes = await app.inject({
+      method: "POST",
+      url: `/api/v1/users/${userBId}/disable`,
+      headers: jsonHeaders(cookieA),
+      payload: { disabled: true },
+    });
+    expect(disableRes.statusCode).toBe(200);
+    expect(
+      disableEvents.some(
+        (e) => e.username === "presence_bob" && e.type === "presence.removed",
+      ),
+    ).toBe(true);
+
+    const aliceAfterDisable = await app.inject({
+      method: "GET",
+      url: "/api/v1/profiles/presence_bob/presence",
+      headers: { cookie: cookieA, origin: ORIGIN },
+    });
+    expect(aliceAfterDisable.statusCode).toBe(404);
+
+    // Re-enable Bob and restore private visibility
+    await app.inject({
+      method: "POST",
+      url: `/api/v1/users/${userBId}/disable`,
+      headers: jsonHeaders(cookieA),
+      payload: { disabled: false },
+    });
+    await app.inject({
+      method: "PATCH",
+      url: "/api/v1/settings/presence",
+      headers: jsonHeaders(cookieA),
+      payload: { visibility: "private" },
+    });
   });
 });

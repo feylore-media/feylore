@@ -1,4 +1,5 @@
 import { NavLink, Outlet, useNavigate, useSearchParams } from "react-router";
+import { useQueryClient } from "@tanstack/react-query";
 import { useTranslation } from "react-i18next";
 import { useThemeContext } from "../../theme/ThemeProvider";
 import { themeRegistry, resolveThemeIdentity } from "../../theme/registry";
@@ -465,12 +466,19 @@ function PersonalFontUploads() {
 
 export function SettingsPrivacyPage() {
   const { t } = useTranslation("settings");
+  const queryClient = useQueryClient();
   type ActivityLevel = "private" | "friends" | "public";
+  type AudienceLevel = "public" | "members" | "private";
   const [activityVisibility, setActivityVisibility] =
     useState<ActivityLevel>("private");
-  const [profileVisibility, setProfileVisibility] = useState<
-    "public" | "members" | "private"
-  >("public");
+  const [profileVisibility, setProfileVisibility] =
+    useState<AudienceLevel>("public");
+  const [statsVisibility, setStatsVisibility] =
+    useState<AudienceLevel>("private");
+  const [ratingsVisibility, setRatingsVisibility] =
+    useState<AudienceLevel>("private");
+  const [historyVisibility, setHistoryVisibility] =
+    useState<AudienceLevel>("private");
   const [presenceEnabled, setPresenceEnabled] = useState(true);
   const [instancePresenceEnabled, setInstancePresenceEnabled] = useState(true);
   const [presenceVisibility, setPresenceVisibility] =
@@ -489,7 +497,10 @@ export function SettingsPrivacyPage() {
       api<{
         data: {
           activityVisibility: ActivityLevel;
-          profileVisibility: "public" | "members" | "private";
+          profileVisibility: AudienceLevel;
+          statsVisibility: AudienceLevel;
+          ratingsVisibility: AudienceLevel;
+          historyVisibility: AudienceLevel;
         };
       }>("/settings/privacy"),
       api<{
@@ -505,6 +516,9 @@ export function SettingsPrivacyPage() {
       .then(([privacyRes, presenceRes]) => {
         setActivityVisibility(privacyRes.data.activityVisibility);
         setProfileVisibility(privacyRes.data.profileVisibility);
+        setStatsVisibility(privacyRes.data.statsVisibility ?? "private");
+        setRatingsVisibility(privacyRes.data.ratingsVisibility ?? "private");
+        setHistoryVisibility(privacyRes.data.historyVisibility ?? "private");
         setPresenceEnabled(presenceRes.data.enabled);
         setPresenceVisibility(presenceRes.data.visibility);
         setReaderEnabled(presenceRes.data.readerEnabled);
@@ -528,7 +542,10 @@ export function SettingsPrivacyPage() {
   async function patchPrivacy(
     patch: Partial<{
       activityVisibility: ActivityLevel;
-      profileVisibility: "public" | "members" | "private";
+      profileVisibility: AudienceLevel;
+      statsVisibility: AudienceLevel;
+      ratingsVisibility: AudienceLevel;
+      historyVisibility: AudienceLevel;
     }>,
     rollback: () => void,
   ) {
@@ -539,6 +556,7 @@ export function SettingsPrivacyPage() {
         method: "PATCH",
         body: JSON.stringify(patch),
       });
+      void queryClient.invalidateQueries();
       setMessage({
         text: t("privacySaved", { defaultValue: "Privacy settings saved." }),
         isError: false,
@@ -575,6 +593,7 @@ export function SettingsPrivacyPage() {
         method: "PATCH",
         body: JSON.stringify(patch),
       });
+      void queryClient.invalidateQueries();
       setMessage({
         text: t("privacySaved", { defaultValue: "Privacy settings saved." }),
         isError: false,
@@ -641,6 +660,100 @@ export function SettingsPrivacyPage() {
           </option>
         </select>
       </div>
+      <div className={styles.settingsField}>
+        <label htmlFor="stats-visibility">
+          {t("statsVisibility", { defaultValue: "Statistics visibility" })}
+        </label>
+        <select
+          id="stats-visibility"
+          value={statsVisibility}
+          disabled={saving}
+          onChange={(e) => {
+            const prev = statsVisibility;
+            const next = e.target.value as AudienceLevel;
+            setStatsVisibility(next);
+            void patchPrivacy({ statsVisibility: next }, () =>
+              setStatsVisibility(prev),
+            );
+          }}
+        >
+          <option value="public">
+            {t("visibilityPublic", { defaultValue: "Public" })}
+          </option>
+          <option value="members">
+            {t("visibilityMembers", { defaultValue: "Club members only" })}
+          </option>
+          <option value="private">
+            {t("visibilityPrivate", { defaultValue: "Private" })}
+          </option>
+        </select>
+      </div>
+      <div className={styles.settingsField}>
+        <label htmlFor="ratings-visibility">
+          {t("ratingsVisibility", {
+            defaultValue: "Ratings & reviews visibility",
+          })}
+        </label>
+        <select
+          id="ratings-visibility"
+          value={ratingsVisibility}
+          disabled={saving}
+          onChange={(e) => {
+            const prev = ratingsVisibility;
+            const next = e.target.value as AudienceLevel;
+            setRatingsVisibility(next);
+            void patchPrivacy({ ratingsVisibility: next }, () =>
+              setRatingsVisibility(prev),
+            );
+          }}
+        >
+          <option value="public">
+            {t("visibilityPublic", { defaultValue: "Public" })}
+          </option>
+          <option value="members">
+            {t("visibilityMembers", { defaultValue: "Club members only" })}
+          </option>
+          <option value="private">
+            {t("visibilityPrivate", { defaultValue: "Private" })}
+          </option>
+        </select>
+      </div>
+      <div className={styles.settingsField}>
+        <label htmlFor="history-visibility">
+          {t("historyVisibility", {
+            defaultValue: "Reading & playback history visibility",
+          })}
+        </label>
+        <select
+          id="history-visibility"
+          value={historyVisibility}
+          disabled={saving}
+          onChange={(e) => {
+            const prev = historyVisibility;
+            const next = e.target.value as AudienceLevel;
+            setHistoryVisibility(next);
+            void patchPrivacy({ historyVisibility: next }, () =>
+              setHistoryVisibility(prev),
+            );
+          }}
+        >
+          <option value="public">
+            {t("visibilityPublic", { defaultValue: "Public" })}
+          </option>
+          <option value="members">
+            {t("visibilityMembers", { defaultValue: "Club members only" })}
+          </option>
+          <option value="private">
+            {t("visibilityPrivate", { defaultValue: "Private" })}
+          </option>
+        </select>
+      </div>
+      <p className={styles.lead}>
+        {t("privacyDisclosureHelp", {
+          defaultValue:
+            "Aggregate statistics can be shared independently of individual reading, listening, watching, or rating records. Private journal notes and security details are never shared.",
+        })}
+      </p>
       <p className={styles.lead}>{t("privacyActivityHelp")}</p>
       <div className={styles.settingsField}>
         <label htmlFor="activity-visibility">{t("activityVisibility")}</label>

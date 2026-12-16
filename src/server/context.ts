@@ -647,8 +647,12 @@ export function createContext(config: AppConfig, db: Database): AppContext {
     libraryMembership,
     systemSettings,
   );
+  stats.setDisclosureDeps(libraryMembership, systemSettings);
   const presenceRealtime = new PresenceRealtimeHub();
   presence.setRealtimeHub(presenceRealtime);
+  libraryMembership.setOnRemoved(async () => {
+    await presenceRealtime.publishAllWatched("access_revoked");
+  });
   const externalPosting = new ExternalPostingService(
     db,
     ratingsConfig,

@@ -32,13 +32,15 @@
 - [x] Define redacted `SanitizedPresenceSnapshot` + `PresenceOutboundAdapter` interface and `externalBroadcastEnabled` consent flag (V2 Discord Rich Presence & Federated Presence remain deferred). *(Note: `isBlockedBetween()` remains an explicit extension hook until user-to-user blocking is implemented.)*
 - **Acceptance:** `tests/presence-realtime.test.ts` (3/3), `unit-web` (29/29, 180 tests), `unit-server` (81/81, 498 tests), `tests/presence.test.ts` (16/16), `tests/club-presence-api.test.ts` (7/7), `tests/auth-account.test.ts` (10/10), `tests/user-preference-json-atomicity.test.ts` (7/7), `tests/system-modules.test.ts` (7/7), populated DB migration `0098` & `0099` upgrade, and 12/12 multi-user Playwright SSE acceptance checks passed.
 
+- [x] **Wave 2 Follow-up:** Verified slow-consumer SSE eviction (`MAX_SSE_BUFFER_BYTES = 64 KiB`), natural lease expiration on read, browsing availability without playback, library membership removal SSE re-evaluation, account disablement `access_revoked` SSE removal, single-process vs. multi-process documentation in `docs/PRESENCE.md`, `externalBroadcastEnabled` master-permission clarification, and repeatable browser harness in `scripts/acceptance/presence-privacy-acceptance.mjs`.
+
 ### Wave 3 — Privacy Enforcement for Ratings, History & Stats
 *Prerequisites: Wave 1–2 visibility patterns.*
 
-- [ ] Enforce `statsVisibility` (`public | members | private`) in `StatsService.getForUser()` alongside existing `userStatFacts.visibility`.
-- [ ] Enforce `ratingsVisibility` and `historyVisibility` across `ProfileView` artifacts (`recent-five-star`, `currently-reading`, `recent-activity`) and underlying profile API endpoints; ensure journal notes and inaccessible media never leak.
-- [ ] Re-expose verified `statsVisibility`, `ratingsVisibility`, and `historyVisibility` controls in `/settings/privacy`.
-- **Acceptance:** Negative authorization integration tests prove non-authorized viewers cannot retrieve private ratings, history, stats, journal notes, or restricted library items via profile APIs or direct endpoints.
+- [x] Enforce `statsVisibility` (`public | members | private`) in `StatsService.getForUser()` alongside existing `userStatFacts.visibility`, keeping aggregate counts independent of individual highlight/history disclosure.
+- [x] Enforce `ratingsVisibility`, `historyVisibility`, `statsVisibility`, `profileVisibility`, disabled-account `404`, private-shelf filtering, and per-viewer library access across `ProfileView` (`src/server/modules/profiles/disclosure.ts`, `view.ts`) and `StatsService`; ensure journal notes and inaccessible media never leak.
+- [x] Re-expose verified `statsVisibility`, `ratingsVisibility`, and `historyVisibility` controls in `/settings/privacy` (`SettingsPrivacyPage`) with TanStack Query invalidation and SSE privacy broadcast.
+- **Acceptance:** `tests/privacy-disclosure.test.ts` (4/4), `tests/presence.test.ts` (17/17), `tests/profile-platform.test.ts` (16/16), `tests/stats-api.test.ts` (8/8), `tests/club-presence-api.test.ts` (7/7), `tests/auth-account.test.ts` (10/10), `tests/user-profiles.test.ts` (5/5), `tests/system-modules.test.ts` (7/7), `unit-web` (180/180), `unit-server` (499/499), `tsc`, `eslint`, `build`, and `scripts/acceptance/presence-privacy-acceptance.mjs` passed.
 
 ### Wave 4 — Settings IA Redesign & UI 1.0 Composition
 *Prerequisites: Wave 2–3 (for Activity/Status & Privacy sections).*

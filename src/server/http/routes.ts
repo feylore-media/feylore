@@ -427,6 +427,15 @@ export async function registerRoutes(app: FastifyInstance, ctx: AppContext) {
       user.id,
       body.token,
     );
+    if (body.disabled) {
+      ctx.presenceRealtime.invalidateViewer(id);
+      if (row?.username) {
+        await ctx.presenceRealtime.publishForUsername(
+          row.username,
+          "access_revoked",
+        );
+      }
+    }
     return { data: row };
   });
 
@@ -703,6 +712,7 @@ export async function registerRoutes(app: FastifyInstance, ctx: AppContext) {
     const user = requireAuth(request);
     const body = privacySettingsUpdateSchema.parse(request.body);
     const settings = await ctx.settings.updatePrivacySettings(user.id, body);
+    await ctx.presenceRealtime.publishForUsername(user.username, "privacy");
     return { data: settings };
   });
 

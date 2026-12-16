@@ -44,6 +44,8 @@ export function registerProfilePlatformRoutes(
     platform: ctx.profilePlatform,
     goals: ctx.goals,
     achievements: ctx.achievements,
+    libraryMembership: ctx.libraryMembership,
+    systemSettings: ctx.systemSettings,
   });
 
   // Viewer-aware full profile. Authenticated Feylore surface only.
