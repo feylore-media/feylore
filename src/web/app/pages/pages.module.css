@@ -249,7 +249,9 @@
 /* ---- Settings: notifications ------------------------------------------ */
 
 .settingsForm {
-  max-width: 38rem;
+  display: grid;
+  gap: var(--settings-section-gap, var(--space-5));
+  width: 100%;
 }
 
 .settingsIntro {

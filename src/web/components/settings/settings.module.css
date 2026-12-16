@@ -1,16 +1,32 @@
 .settingsPage {
   display: grid;
-  gap: var(--space-5);
+  gap: var(--settings-section-gap, var(--space-5));
   max-width: 44rem;
+  width: 100%;
   min-width: 0;
   font-family: var(--font-ui);
 }
 
 .settingsPageWide {
   display: grid;
-  gap: var(--space-5);
+  gap: var(--settings-section-gap, var(--space-5));
+  width: 100%;
   min-width: 0;
   font-family: var(--font-ui);
+}
+
+.settingsPage > form,
+.settingsPageWide > form {
+  display: grid;
+  gap: var(--settings-section-gap, var(--space-5));
+  min-width: 0;
+}
+
+.settingsPage p:not(.readerPreview p),
+.settingsPageWide p:not(.readerPreview p) {
+  font-family: var(--font-ui);
+  font-size: var(--text-sm);
+  line-height: 1.5;
 }
 
 .settingsPage
@@ -160,7 +176,7 @@
 
 .directory {
   display: grid;
-  gap: var(--space-5);
+  gap: var(--space-6);
 }
 
 .directoryGroup {
@@ -235,8 +251,8 @@
 /* Visual selection grids (Appearance mode / theme cards) */
 .choiceGrid {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(9.5rem, 1fr));
-  gap: var(--space-3);
+  grid-template-columns: repeat(auto-fit, minmax(7.25rem, 1fr));
+  gap: var(--space-2);
 }
 
 .choiceCard {
@@ -325,6 +341,12 @@
   width: 4.5rem !important;
   max-width: 4.5rem !important;
   text-align: center;
+}
+
+.statusTextInput {
+  min-width: 15rem;
+  width: 100%;
+  max-width: 24rem;
 }
 
 .presencePreview {

@@ -24,7 +24,7 @@ import {
 } from "../api";
 import { Link } from "react-router";
 import { userProfilePath } from "../../routes/paths";
-import { Button, Input, Select } from "../../components/primitives";
+import { Button, ButtonLink, Input, Select } from "../../components/primitives";
 import { EmptyState } from "../../components/states";
 import {
   ConfirmDialog,
@@ -360,13 +360,15 @@ export function SettingsAppearancePage() {
       <FormSection
         title={t("visualTheme")}
         description={t("visualThemeHelp", {
-          defaultValue:
-            "Select a visual theme or follow your instance default ({{theme}}).",
-          theme: instanceThemeName,
+          defaultValue: "Choose a palette or inherit the instance default.",
         })}
       >
         <SettingsInheritanceRow
           isOverridden={identity !== null && identity !== ""}
+          inheritedLabel={t("usingInstanceDefaultNamed", {
+            defaultValue: "Following instance default ({{theme}})",
+            theme: instanceThemeName,
+          })}
           disabled={saving || identityLoading}
           onReset={() => void onIdentityChange(null)}
         />
@@ -393,9 +395,7 @@ export function SettingsAppearancePage() {
               }}
               aria-hidden="true"
             >
-              <span className={settingsUiStyles.choiceMeta}>
-                {instanceThemeName}
-              </span>
+              <span style={{ fontSize: "0.875rem", fontWeight: 600 }}>Aa</span>
               <span
                 className={settingsUiStyles.themeSwatchAccent}
                 style={{ background: "var(--color-accent)" }}
@@ -773,7 +773,7 @@ export function SettingsPrivacyPage() {
         })}
         description={t("privacyProfileHelp")}
       >
-        <FormField
+        <SettingsRow
           label={t("profileVisibility")}
           htmlFor="profile-visibility-authoritative"
         >
@@ -804,8 +804,8 @@ export function SettingsPrivacyPage() {
               {t("audienceOnlyMe", { defaultValue: "Only me" })}
             </option>
           </Select>
-        </FormField>
-        <FormField
+        </SettingsRow>
+        <SettingsRow
           label={t("statsVisibility", {
             defaultValue: "Statistics visibility",
           })}
@@ -838,8 +838,8 @@ export function SettingsPrivacyPage() {
               {t("audienceOnlyMe", { defaultValue: "Only me" })}
             </option>
           </Select>
-        </FormField>
-        <FormField
+        </SettingsRow>
+        <SettingsRow
           label={t("ratingsVisibility", {
             defaultValue: "Ratings & reviews visibility",
           })}
@@ -872,8 +872,8 @@ export function SettingsPrivacyPage() {
               {t("audienceOnlyMe", { defaultValue: "Only me" })}
             </option>
           </Select>
-        </FormField>
-        <FormField
+        </SettingsRow>
+        <SettingsRow
           label={t("historyVisibility", {
             defaultValue: "Reading & playback history visibility",
           })}
@@ -907,14 +907,14 @@ export function SettingsPrivacyPage() {
               {t("audienceOnlyMe", { defaultValue: "Only me" })}
             </option>
           </Select>
-        </FormField>
+        </SettingsRow>
       </FormSection>
 
       <FormSection
         title={t("activityVisibility")}
         description={t("privacyActivityHelp")}
       >
-        <FormField
+        <SettingsRow
           label={t("activityVisibility")}
           htmlFor="activity-visibility"
         >
@@ -935,7 +935,7 @@ export function SettingsPrivacyPage() {
             <option value="friends">{t("activityVisibilityFriends")}</option>
             <option value="public">{t("activityVisibilityPublic")}</option>
           </Select>
-        </FormField>
+        </SettingsRow>
         <p className={styles.lead}>
           {t("activityStatusCrossLink", {
             defaultValue:
@@ -1070,12 +1070,12 @@ export function SettingsAccountPage() {
         title={t("account")}
         description={t("accountPageDescription", {
           defaultValue:
-            "Manage your email, display name, avatar, handle, and assigned roles.",
+            "Manage your email address, handle, and assigned roles.",
         })}
         actions={
-          <Link to="/settings/security">
+          <ButtonLink to="/settings/security">
             {t("security", { defaultValue: "Security & Sign-in" })}
-          </Link>
+          </ButtonLink>
         }
       />
       <FormSection
@@ -1085,38 +1085,29 @@ export function SettingsAccountPage() {
             "Avatar, display name, and bio are edited under Profile settings.",
         })}
       >
-        <FormField
+        <SettingsRow
           label={t("email", { defaultValue: "Email" })}
           htmlFor="account-email"
         >
           <Input id="account-email" value={user.email} disabled />
-        </FormField>
-        <FormField
+        </SettingsRow>
+        <SettingsRow
           label={t("username", { defaultValue: "Username" })}
-          htmlFor="account-username"
+          description={userProfilePath(profile?.username ?? user.username)}
         >
-          <div>
-            <p className={styles.lead}>@{profile?.username ?? user.username}</p>
-            <p className={styles.profileUrlPreview}>
-              {t("profileUrl", { defaultValue: "Your profile" })}:{" "}
-              <Link to={userProfilePath(profile?.username ?? user.username)}>
-                {userProfilePath(profile?.username ?? user.username)}
-              </Link>{" "}
-              ·{" "}
-              <Link to="/settings/profile">
-                {t("editProfileLayout", {
-                  defaultValue: "Edit avatar, display name & bio",
-                })}
-              </Link>{" "}
-              ·{" "}
-              <Link to="/settings/privacy">
-                {t("manageVisibilityInPrivacy", {
-                  defaultValue: "Manage visibility in Privacy",
-                })}
-              </Link>
-            </p>
-          </div>
-        </FormField>
+          <strong>@{profile?.username ?? user.username}</strong>
+        </SettingsRow>
+        <div className={styles.settingsActionsRow}>
+          <ButtonLink to={userProfilePath(profile?.username ?? user.username)}>
+            {t("viewProfile", { defaultValue: "View profile" })}
+          </ButtonLink>
+          <ButtonLink to="/settings/profile">
+            {t("editProfile", { defaultValue: "Edit profile" })}
+          </ButtonLink>
+          <ButtonLink to="/settings/privacy">
+            {t("privacy", { defaultValue: "Privacy" })}
+          </ButtonLink>
+        </div>
       </FormSection>
 
       <FormSection

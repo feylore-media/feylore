@@ -3,7 +3,6 @@ import { Link } from "react-router";
 import { useTranslation } from "react-i18next";
 import { api } from "../../app/api";
 import {
-  formatProfileDisplayIdentity,
   type ProfileAchievementView,
   type ProfileCosmetics,
   type ViewerProfileView,
@@ -14,18 +13,8 @@ import { ARTIFACT_REGISTRY } from "./artifactRegistry";
 import { AchievementIcon } from "../achievements/AchievementIcon";
 import { ChallengeProfileSection } from "../../app/pages/ChallengePages";
 import { PresenceLine } from "./PresenceLine";
-import { ProfileName } from "./ProfileName";
+import { ProfileHeader } from "./ProfileHeader";
 import styles from "./profile.module.css";
-
-const MARKS: Record<string, string> = {
-  hardcover: "H",
-  goodreads: "G",
-  storygraph: "S",
-  letterboxd: "L",
-  bluesky: "B",
-  instagram: "I",
-  spotify: "Sp",
-};
 
 /** Only known-safe accent values reach the stylesheet. */
 function safeAccent(value: string | null): string | null {
@@ -34,12 +23,6 @@ function safeAccent(value: string | null): string | null {
   if (/^#[0-9a-fA-F]{3,8}$/.test(trimmed)) return trimmed;
   if (/^[a-zA-Z][a-zA-Z-]{2,24}$/.test(trimmed)) return trimmed;
   return null;
-}
-
-function ProviderIcon({ provider }: { provider: string }) {
-  // Letter marks keep social links compact; the accessible name carries
-  // the recognizable service identity. Icon enhances presentation only.
-  return <span aria-hidden>{MARKS[provider] ?? "↗"}</span>;
 }
 
 type FollowPerson = {
@@ -205,14 +188,6 @@ export function ProfileView({ username }: { username: string }) {
 
   const accent = safeAccent(profile.appearance.accent);
   const heroTreatment = profile.appearance.heroTreatment ?? "banner";
-  const showBanner = heroTreatment !== "minimal" && Boolean(profile.bannerUrl);
-  const identity = formatProfileDisplayIdentity(
-    profile.displayName,
-    profile.username,
-    profile.pronouns,
-  );
-  const profileDisplayName = (profile.displayName ?? "").trim();
-  const profileHandle = `@${profile.username}`;
 
   return (
     <div
@@ -230,145 +205,77 @@ export function ProfileView({ username }: { username: string }) {
         <style>{profile.appearance.customCss}</style>
       )}
 
-      <header className="profile-hero">
-        {showBanner && (
-          <div
-            className={
-              heroTreatment === "compact" ? styles.bannerCompact : styles.banner
-            }
-          >
-            <img src={profile.bannerUrl} alt="" />
-          </div>
-        )}
-        <div className="profile-identity">
-          <span
-            className={showBanner ? styles.avatarOverlap : styles.avatarFlat}
-          >
-            <UserAvatar
-              displayName={profile.displayName}
-              username={profile.username}
-              avatarUrl={profile.avatarUrl}
-              size="xl"
-            />
-          </span>
-          <div className={styles.identityBody}>
-            <div className={styles.identityTopRow}>
-              <div className={styles.identityText}>
-                <h1 className={styles.profileName}>
-                  {profileDisplayName ? (
-                    <ProfileName
-                      user={{
-                        username: profile.username,
-                        displayName: profile.displayName,
-                        cosmetics: profile.appearance.cosmetics,
-                      }}
-                      size="lg"
-                    />
-                  ) : (
-                    profileHandle
-                  )}
-                  {identity.secondary && (
-                    <span className={styles.pronouns}>
-                      {" "}
-                      {identity.secondary}
-                    </span>
-                  )}
-                </h1>
-                <p className={styles.profileHandle}>{profileHandle}</p>
-              </div>
-              {!profile.isOwner ? (
-                <button
-                  type="button"
-                  className={styles.followButton}
-                  aria-pressed={profile.isFollowing}
-                  onClick={() => void toggleFollow()}
-                  disabled={followBusy}
-                >
-                  {profile.isFollowing
-                    ? t("followingBadge", { defaultValue: "Following" })
-                    : t("follow", { defaultValue: "Follow" })}
-                </button>
-              ) : (
-                <div className={styles.ownerActions}>
-                  <Link to="/settings/profile" className={styles.editLink}>
-                    {t("editProfile", { defaultValue: "Edit profile" })}
-                  </Link>
-                  <Link
-                    to="/settings/profile?section=appearance"
-                    className={styles.editLink}
-                  >
-                    {t("customizeProfile", {
-                      defaultValue: "Customize profile",
-                    })}
-                  </Link>
-                </div>
-              )}
-            </div>
-            {profile.bio && <p className={styles.profileBio}>{profile.bio}</p>}
-            <div className={styles.identityMetaRow}>
-              <PresenceLine username={profile.username} />
-              {profile.links.length > 0 && (
-                <ul className={`profile-links ${styles.linkChips}`}>
-                  {profile.links.map((link) => {
-                    const known = link.provider !== "generic";
-                    const visibleLabel = known
-                      ? link.providerLabel
-                      : link.label;
-                    return (
-                      <li key={link.id}>
-                        <a
-                          href={link.url}
-                          target="_blank"
-                          rel="noreferrer"
-                          className={styles.linkChip}
-                          title={
-                            known
-                              ? `${link.providerLabel} — ${link.url}`
-                              : link.url
-                          }
-                          aria-label={
-                            known
-                              ? `${link.providerLabel} (${link.label})`
-                              : link.label
-                          }
-                        >
-                          <ProviderIcon provider={link.provider} />
-                          <span>{visibleLabel}</span>
-                        </a>
-                      </li>
-                    );
-                  })}
-                </ul>
-              )}
-            </div>
-            <p className={styles.followCounts}>
-              <button
-                type="button"
-                className={styles.profileCountButton}
-                onClick={() => void openFollowDialog("followers")}
-                aria-haspopup="dialog"
+      <ProfileHeader
+        username={profile.username}
+        displayName={profile.displayName}
+        pronouns={profile.pronouns}
+        bio={profile.bio}
+        avatarUrl={profile.avatarUrl}
+        bannerUrl={profile.bannerUrl}
+        heroTreatment={heroTreatment}
+        cosmetics={profile.appearance.cosmetics}
+        links={profile.links}
+        interactiveLinks
+        headingTag="h1"
+        avatarSize="xl"
+        actions={
+          !profile.isOwner ? (
+            <button
+              type="button"
+              className={styles.followButton}
+              aria-pressed={profile.isFollowing}
+              onClick={() => void toggleFollow()}
+              disabled={followBusy}
+            >
+              {profile.isFollowing
+                ? t("followingBadge", { defaultValue: "Following" })
+                : t("follow", { defaultValue: "Follow" })}
+            </button>
+          ) : (
+            <div className={styles.ownerActions}>
+              <Link to="/settings/profile" className={styles.editLink}>
+                {t("editProfile", { defaultValue: "Edit profile" })}
+              </Link>
+              <Link
+                to="/settings/profile?section=appearance"
+                className={styles.editLink}
               >
-                {t("followerCount", {
-                  defaultValue: "{{count}} followers",
-                  count: profile.counts.followers,
+                {t("customizeProfile", {
+                  defaultValue: "Customize profile",
                 })}
-              </button>
-              <span aria-hidden> · </span>
-              <button
-                type="button"
-                className={styles.profileCountButton}
-                onClick={() => void openFollowDialog("following")}
-                aria-haspopup="dialog"
-              >
-                {t("followingCount", {
-                  defaultValue: "{{count}} following",
-                  count: profile.counts.following,
-                })}
-              </button>
-            </p>
-          </div>
-        </div>
-      </header>
+              </Link>
+            </div>
+          )
+        }
+        presence={<PresenceLine username={profile.username} />}
+        footer={
+          <p className={styles.followCounts}>
+            <button
+              type="button"
+              className={styles.profileCountButton}
+              onClick={() => void openFollowDialog("followers")}
+              aria-haspopup="dialog"
+            >
+              {t("followerCount", {
+                defaultValue: "{{count}} followers",
+                count: profile.counts.followers,
+              })}
+            </button>
+            <span aria-hidden> · </span>
+            <button
+              type="button"
+              className={styles.profileCountButton}
+              onClick={() => void openFollowDialog("following")}
+              aria-haspopup="dialog"
+            >
+              {t("followingCount", {
+                defaultValue: "{{count}} following",
+                count: profile.counts.following,
+              })}
+            </button>
+          </p>
+        }
+      />
 
       {followDialog && (
         <FollowDialog

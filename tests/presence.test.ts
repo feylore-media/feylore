@@ -1032,4 +1032,159 @@ describe("Presence 1.0", () => {
       payload: { visibility: "private" },
     });
   });
+
+  it("enforces granular presence disclosure controls and broadcasts SSE updates on preference change", async () => {
+    // Re-login Bob (previous test disabled & re-enabled Bob, revoking old cookieB)
+    // and restore Bob's library membership for bookX so bookX is accessible before redaction.
+    const bobRelogin = await app.inject({
+      method: "POST",
+      url: "/api/v1/auth/login",
+      headers: { "content-type": "application/json", origin: ORIGIN },
+      payload: { email: "presence-b@test.local", password: "password123" },
+    });
+    expect(bobRelogin.statusCode).toBe(200);
+    const setCookieHeader = bobRelogin.headers["set-cookie"];
+    const freshCookieB = (
+      Array.isArray(setCookieHeader) ? setCookieHeader[0] : setCookieHeader
+    )!.split(";")[0]!;
+    await ctx.libraryMembership.add(userBId, "book", bookX);
+
+    // Enable full disclosure first and start a reading session with progress and chapter detail
+    await app.inject({
+      method: "PATCH",
+      url: "/api/v1/settings/presence",
+      headers: jsonHeaders(cookieA),
+      payload: {
+        enabled: true,
+        visibility: "public",
+        booksEnabled: true,
+        showMediaTitle: true,
+        showArtwork: true,
+        showProgress: true,
+        showChapterDetail: true,
+      },
+    });
+
+    const started = await start(cookieA, {
+      kind: "reading",
+      workType: "book",
+      workId: bookX,
+      source: "feylore-reader",
+      sourceInstance: "granular-test-device",
+      metadata: {
+        progressPercent: 42,
+        chapter: "Chapter Four: The Statues",
+      },
+    });
+    expect(started.statusCode).toBe(201);
+    const sid = started.json().data.id as string;
+
+    // Register Bob's SSE connection watching Alice
+    const sseEvents: Array<{
+      type: string;
+      username: string;
+      snapshot?: {
+        primary?: {
+          title?: string | null;
+          workId?: string | null;
+          progressPercent?: number | null;
+          chapter?: string | null;
+          coverUrl?: string | null;
+        } | null;
+      };
+    }> = [];
+    const connId = "test-sse-bob-granular";
+    ctx.presenceRealtime.register({
+      id: connId,
+      viewerId: userBId,
+      sessionId: "test-sess-bob-granular",
+      watchedUsernames: new Set(["presence_alice"]),
+      send: (ev: unknown) => {
+        sseEvents.push(ev as (typeof sseEvents)[number]);
+        return true;
+      },
+      close: () => {},
+      lastHeartbeatAt: Date.now(),
+    });
+
+    // Restrict granular disclosure fields: hide title, artwork, progress, and chapter detail
+    const patchRes = await app.inject({
+      method: "PATCH",
+      url: "/api/v1/settings/presence",
+      headers: jsonHeaders(cookieA),
+      payload: {
+        showMediaTitle: false,
+        showArtwork: false,
+        showProgress: false,
+        showChapterDetail: false,
+      },
+    });
+    expect(patchRes.statusCode).toBe(200);
+    expect(patchRes.json().data.showMediaTitle).toBe(false);
+    expect(patchRes.json().data.showProgress).toBe(false);
+
+    // Wait briefly for async SSE fanout
+    await new Promise((r) => setTimeout(r, 40));
+
+    // Verify Bob's HTTP read is redacted server-side
+    const bobView = await app.inject({
+      method: "GET",
+      url: "/api/v1/profiles/presence_alice/presence",
+      headers: { cookie: freshCookieB, origin: ORIGIN },
+    });
+    expect(bobView.statusCode).toBe(200);
+    const primary = bobView.json().snapshot?.primary as
+      | {
+          title?: string | null;
+          workId?: string | null;
+          progressPercent?: number | null;
+          chapter?: string | null;
+          coverUrl?: string | null;
+        }
+      | null
+      | undefined;
+    expect(primary).toBeTruthy();
+    // Title is redacted to the generic activity verb ("Reading") and workId is cleared to ""
+    expect(primary?.title).toBe("Reading");
+    expect(primary?.workId).toBe("");
+    expect(primary?.progressPercent ?? null).toBeNull();
+    expect(primary?.chapter ?? null).toBeNull();
+    expect(primary?.coverUrl ?? null).toBeNull();
+
+    // Verify SSE broadcast delivered an updated redacted snapshot to Bob
+    const updateEvent = [...sseEvents]
+      .reverse()
+      .find(
+        (e) =>
+          e.username === "presence_alice" &&
+          (e.type === "presence.updated" || e.type === "presence.removed"),
+      );
+    expect(updateEvent).toBeTruthy();
+    if (updateEvent?.snapshot?.primary) {
+      expect(updateEvent.snapshot.primary.title).toBe("Reading");
+      expect(updateEvent.snapshot.primary.workId).toBe("");
+      expect(updateEvent.snapshot.primary.progressPercent ?? null).toBeNull();
+    }
+
+    // Clean up session and restore defaults
+    ctx.presenceRealtime.unregister(connId);
+    await app.inject({
+      method: "POST",
+      url: "/api/v1/presence/end",
+      headers: jsonHeaders(cookieA),
+      payload: { sessionId: sid },
+    });
+    await app.inject({
+      method: "PATCH",
+      url: "/api/v1/settings/presence",
+      headers: jsonHeaders(cookieA),
+      payload: {
+        visibility: "private",
+        showMediaTitle: true,
+        showArtwork: true,
+        showProgress: true,
+        showChapterDetail: true,
+      },
+    });
+  });
 });

@@ -26,15 +26,16 @@
   margin: 0;
   padding: 0;
   display: grid;
-  gap: var(--space-3);
+  grid-template-columns: repeat(auto-fit, minmax(11rem, 1fr));
+  gap: var(--space-2);
 }
 
 .step {
   display: grid;
   grid-template-columns: auto 1fr;
-  gap: var(--space-3);
+  gap: var(--space-2);
   align-items: start;
-  padding: var(--space-3);
+  padding: var(--space-2) var(--space-3);
   border: 1px solid var(--color-border);
   border-radius: var(--radius-md);
   background: var(--color-surface);
@@ -86,6 +87,7 @@
 }
 
 .splitSecondary {
+  align-self: start;
   padding: var(--space-4);
   border: 1px solid var(--color-border);
   border-radius: var(--radius-md);

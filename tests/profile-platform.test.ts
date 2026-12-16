@@ -581,4 +581,134 @@ describe("profile platform API", () => {
     expect(preview?.data.items ?? []).toEqual([]);
     await pool2.end();
   });
+
+  it("enforces server-side allowedSizes on artifact create and update", async () => {
+    // 'obsessions' allows only medium and large, not small
+    const badCreate = await app.inject({
+      method: "POST",
+      url: "/api/v1/profiles/me/artifacts",
+      headers: jsonHeaders(cookieB),
+      payload: {
+        artifactType: "obsessions",
+        size: "small",
+        config: {},
+        isVisible: true,
+      },
+    });
+    expect(badCreate.statusCode).toBe(400);
+
+    const goodCreate = await app.inject({
+      method: "POST",
+      url: "/api/v1/profiles/me/artifacts",
+      headers: jsonHeaders(cookieB),
+      payload: {
+        artifactType: "obsessions",
+        size: "wide",
+        config: {},
+        isVisible: true,
+      },
+    });
+    expect(goodCreate.statusCode).toBe(201);
+    const createdId = goodCreate.json().data.id as string;
+
+    const badPatch = await app.inject({
+      method: "PATCH",
+      url: `/api/v1/profiles/me/artifacts/${createdId}`,
+      headers: jsonHeaders(cookieB),
+      payload: { size: "small" },
+    });
+    expect(badPatch.statusCode).toBe(422);
+
+    await app.inject({
+      method: "DELETE",
+      url: `/api/v1/profiles/me/artifacts/${createdId}`,
+      headers: { cookie: cookieB, origin: "http://localhost:5173" },
+    });
+  });
+
+  it("strips PNG metadata chunks server-side on avatar and banner upload", async () => {
+    // Minimal 1x1 PNG with an embedded tEXt chunk containing a secret marker
+    const basePng = Buffer.from(
+      "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==",
+      "base64",
+    );
+    const secretMarker = "GPS_SECRET_EXIF_MARKER";
+    const textData = Buffer.from(`Comment\0${secretMarker}`, "latin1");
+    const chunkLen = Buffer.alloc(4);
+    chunkLen.writeUInt32BE(textData.length, 0);
+    const chunkType = Buffer.from("tEXt", "ascii");
+    const chunkCrc = Buffer.alloc(4); // stripped before CRC verification by our parser
+    const textChunk = Buffer.concat([chunkLen, chunkType, textData, chunkCrc]);
+    // Insert tEXt chunk right before the 12-byte IEND chunk
+    const pngWithMetadata = Buffer.concat([
+      basePng.subarray(0, basePng.length - 12),
+      textChunk,
+      basePng.subarray(basePng.length - 12),
+    ]);
+    expect(pngWithMetadata.toString("latin1")).toContain(secretMarker);
+
+    const buildMultipart = (filename: string, data: Buffer) => {
+      const boundary = "----FeyloreTestBoundary987654";
+      const header = Buffer.from(
+        `--${boundary}\r\nContent-Disposition: form-data; name="file"; filename="${filename}"\r\nContent-Type: image/png\r\n\r\n`,
+        "utf8",
+      );
+      const footer = Buffer.from(`\r\n--${boundary}--\r\n`, "utf8");
+      return {
+        boundary,
+        payload: Buffer.concat([header, data, footer]),
+      };
+    };
+
+    const avatarMp = buildMultipart("avatar.png", pngWithMetadata);
+    const avatarUpload = await app.inject({
+      method: "POST",
+      url: "/api/v1/auth/me/avatar",
+      headers: {
+        cookie: cookieB,
+        origin: "http://localhost:5173",
+        "content-type": `multipart/form-data; boundary=${avatarMp.boundary}`,
+      },
+      payload: avatarMp.payload,
+    });
+    expect(avatarUpload.statusCode).toBe(200);
+    const avatarUrl = (avatarUpload.json().data?.avatarUrl ??
+      avatarUpload.json().data?.profile?.avatarUrl) as string;
+    expect(avatarUrl).toBeTruthy();
+
+    const servedAvatar = await app.inject({
+      method: "GET",
+      url: avatarUrl,
+      headers: { cookie: cookieB },
+    });
+    expect(servedAvatar.statusCode).toBe(200);
+    expect(servedAvatar.rawPayload.toString("latin1")).not.toContain(
+      secretMarker,
+    );
+
+    const bannerMp = buildMultipart("banner.png", pngWithMetadata);
+    const bannerUpload = await app.inject({
+      method: "POST",
+      url: "/api/v1/profiles/me/banner",
+      headers: {
+        cookie: cookieB,
+        origin: "http://localhost:5173",
+        "content-type": `multipart/form-data; boundary=${bannerMp.boundary}`,
+      },
+      payload: bannerMp.payload,
+    });
+    expect(bannerUpload.statusCode).toBe(200);
+    const bannerUrl = bannerUpload.json().data?.bannerUrl as string;
+    expect(bannerUrl).toBeTruthy();
+
+    const servedBanner = await app.inject({
+      method: "GET",
+      url: bannerUrl,
+      headers: { cookie: cookieB },
+    });
+    expect(servedBanner.statusCode).toBe(200);
+    expect(servedBanner.rawPayload.toString("latin1")).not.toContain(
+      secretMarker,
+    );
+  });
 });

@@ -6,11 +6,12 @@ import { useAuth } from "../auth-context";
 import { saveSpokenSpeed, spokenSpeeds } from "../../playback/speed";
 import { writeStoredVolume } from "../../playback/volume";
 import { Select } from "../../components/primitives";
-import { FormField, FormSection, Slider } from "../../components/ui";
+import { FormSection, Slider } from "../../components/ui";
 import {
   SettingsFeedbackBanner,
   SettingsPageHeader,
   SettingsPageShell,
+  SettingsRow,
   SettingsToggleRow,
 } from "../../components/settings/SettingsScaffold";
 
@@ -160,7 +161,7 @@ export function SettingsPlaybackPage() {
       </FormSection>
 
       <FormSection title={t("playbackAudioHeading", { defaultValue: "Audio" })}>
-        <FormField
+        <SettingsRow
           label={t("defaultSpokenSpeed", {
             defaultValue: "Default audiobook & podcast speed",
           })}
@@ -180,7 +181,7 @@ export function SettingsPlaybackPage() {
               </option>
             ))}
           </Select>
-        </FormField>
+        </SettingsRow>
 
         <Slider
           id="playback-default-volume"
@@ -241,7 +242,7 @@ export function SettingsPlaybackPage() {
           }
         />
 
-        <FormField
+        <SettingsRow
           label={t("preferredCaptionLanguage", {
             defaultValue: "Preferred subtitle language",
           })}
@@ -271,7 +272,7 @@ export function SettingsPlaybackPage() {
                 </option>
               )}
           </Select>
-        </FormField>
+        </SettingsRow>
       </FormSection>
 
       {feedback && (

@@ -1,10 +1,9 @@
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
-import { formatUserHandle } from "@shared/user-identity";
 import type { ProfileCosmetics } from "@shared/profile-platform";
 import { SegmentedControl, StatusIndicator } from "../ui";
-import { UserAvatar } from "../users";
-import { ProfileName } from "./ProfileName";
+import { ProfileHeader } from "./ProfileHeader";
+import styles from "./profile.module.css";
 
 export interface ProfilePreviewProps {
   displayName: string;
@@ -24,7 +23,8 @@ export interface ProfilePreviewProps {
 
 /**
  * Persistent live profile preview with Desktop / Mobile viewport toggle.
- * Reflects unsaved draft edits cleanly without affecting global application appearance.
+ * Reuses `ProfileHeader` and `profile.module.css` so preview presentation
+ * stays aligned with the visitor-facing `ProfileView`.
  */
 export function ProfilePreview({
   displayName,
@@ -36,13 +36,13 @@ export function ProfilePreview({
   accent,
   heroTreatment = "banner",
   surfaceTreatment = "default",
+  cardStyle = "flat",
   cosmetics,
   links = [],
   visibleArtifactLabels = [],
 }: ProfilePreviewProps) {
   const { t } = useTranslation("settings");
   const [viewport, setViewport] = useState<"desktop" | "mobile">("desktop");
-  const showBanner = Boolean(bannerUrl) && heroTreatment !== "minimal";
 
   return (
     <div style={{ display: "grid", gap: "var(--space-3)" }}>
@@ -87,139 +87,67 @@ export function ProfilePreview({
       </div>
 
       <div
+        className={styles.profile}
+        data-surface={surfaceTreatment ?? "default"}
+        data-cards={cardStyle ?? "flat"}
+        data-hero={heroTreatment ?? "banner"}
         style={{
           width: viewport === "mobile" ? "20rem" : "100%",
           maxWidth: "100%",
           marginInline: viewport === "mobile" ? "auto" : undefined,
+          padding: "var(--space-4)",
           border: "1px solid var(--color-border)",
           borderRadius: "var(--radius-md)",
-          overflow: "hidden",
-          background:
-            surfaceTreatment === "paper"
-              ? "var(--color-paper)"
-              : surfaceTreatment === "contrast"
-                ? "var(--color-surface-raised)"
-                : "var(--color-surface)",
           ...(accent
             ? ({ "--profile-accent": accent } as React.CSSProperties)
             : {}),
         }}
       >
-        {showBanner && bannerUrl ? (
-          <img
-            src={bannerUrl}
-            alt=""
-            style={{
-              width: "100%",
-              height: heroTreatment === "compact" ? "4rem" : "7rem",
-              objectFit: "cover",
-              display: "block",
-            }}
-          />
-        ) : null}
-        <div
-          style={{
-            padding: "var(--space-4)",
-            display: "grid",
-            gap: "var(--space-3)",
-          }}
-        >
+        <ProfileHeader
+          username={username}
+          displayName={displayName}
+          pronouns={pronouns}
+          bio={bio}
+          avatarUrl={avatarUrl}
+          bannerUrl={bannerUrl}
+          heroTreatment={heroTreatment}
+          cosmetics={cosmetics}
+          links={links.slice(0, 4)}
+          interactiveLinks={false}
+          headingTag="h2"
+          avatarSize="lg"
+          presence={
+            <StatusIndicator role="success" variant="dot" label="Online" />
+          }
+        />
+
+        {visibleArtifactLabels.length > 0 ? (
           <div
             style={{
               display: "flex",
-              alignItems: "center",
-              gap: "var(--space-3)",
-              marginTop: showBanner ? "-2.25rem" : 0,
+              flexWrap: "wrap",
+              gap: "var(--space-1)",
+              paddingTop: "var(--space-3)",
+              marginTop: "var(--space-3)",
+              borderTop: "1px solid var(--color-border-subtle)",
             }}
           >
-            <UserAvatar
-              displayName={displayName}
-              username={username}
-              avatarUrl={avatarUrl}
-              size="lg"
-            />
-            <div style={{ minWidth: 0 }}>
-              <div style={{ fontSize: "1.125rem", fontWeight: 600 }}>
-                <ProfileName user={{ username, displayName, cosmetics }} />
-              </div>
-              <div
+            {visibleArtifactLabels.map((label, idx) => (
+              <span
+                key={`${label}-${idx}`}
                 style={{
-                  fontSize: "var(--text-sm)",
+                  fontSize: "var(--text-xs, 0.75rem)",
                   color: "var(--color-text-muted)",
+                  background: "var(--color-surface-muted)",
+                  padding: "2px var(--space-2)",
+                  borderRadius: "var(--radius-sm)",
                 }}
               >
-                {formatUserHandle(username)}
-                {pronouns?.trim() ? ` · ${pronouns.trim()}` : ""}
-              </div>
-              <StatusIndicator role="success" variant="dot" label="Online" />
-            </div>
+                {label}
+              </span>
+            ))}
           </div>
-
-          {bio?.trim() ? (
-            <p
-              style={{
-                margin: 0,
-                fontSize: "var(--text-sm)",
-                color: "var(--color-text)",
-                lineHeight: 1.5,
-              }}
-            >
-              {bio.trim()}
-            </p>
-          ) : null}
-
-          {links.length > 0 ? (
-            <div
-              style={{
-                display: "flex",
-                flexWrap: "wrap",
-                gap: "var(--space-2)",
-              }}
-            >
-              {links.slice(0, 4).map((l) => (
-                <span
-                  key={l.id}
-                  style={{
-                    fontSize: "var(--text-xs, 0.75rem)",
-                    padding: "2px var(--space-2)",
-                    borderRadius: "var(--radius-pill)",
-                    border: "1px solid var(--color-border)",
-                    color: accent || "var(--color-accent)",
-                  }}
-                >
-                  {l.label}
-                </span>
-              ))}
-            </div>
-          ) : null}
-
-          {visibleArtifactLabels.length > 0 ? (
-            <div
-              style={{
-                display: "flex",
-                flexWrap: "wrap",
-                gap: "var(--space-1)",
-                paddingTop: "var(--space-2)",
-                borderTop: "1px solid var(--color-divider)",
-              }}
-            >
-              {visibleArtifactLabels.map((lbl, idx) => (
-                <span
-                  key={`${lbl}-${idx}`}
-                  style={{
-                    fontSize: "var(--text-xs, 0.75rem)",
-                    padding: "2px var(--space-2)",
-                    borderRadius: "var(--radius-sm)",
-                    background: "var(--color-surface-muted)",
-                    color: "var(--color-text-muted)",
-                  }}
-                >
-                  {lbl}
-                </span>
-              ))}
-            </div>
-          ) : null}
-        </div>
+        ) : null}
       </div>
     </div>
   );

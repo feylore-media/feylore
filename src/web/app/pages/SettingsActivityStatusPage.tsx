@@ -385,6 +385,7 @@ export function SettingsActivityStatusPage() {
             >
               <Input
                 id="custom-status-text"
+                className={settingsUiStyles.statusTextInput}
                 value={customStatusText}
                 maxLength={120}
                 placeholder={t("customStatusPlaceholder", {
@@ -475,23 +476,42 @@ export function SettingsActivityStatusPage() {
         description={effectiveAudienceSummary}
       >
         <div className={settingsUiStyles.presencePreview}>
-          <StatusIndicator
-            role={
-              availabilityMode === "invisible"
-                ? "neutral"
-                : currentAvailability.role
-            }
-            variant="dot"
-            label={
-              availabilityMode === "invisible"
-                ? t("availability_offline_preview", {
-                    defaultValue: "Appears offline to others",
-                  })
-                : t(`availability_${currentAvailability.value}`, {
-                    defaultValue: currentAvailability.defaultLabel,
-                  })
-            }
-          />
+          <div className={styles.settingsCompactRow}>
+            <StatusIndicator
+              role="neutral"
+              variant="soft"
+              label={t("availabilityConfigured", {
+                defaultValue: "Configured: {{mode}}",
+                mode: t(`availability_${currentAvailability.value}`, {
+                  defaultValue: currentAvailability.defaultLabel,
+                }),
+              })}
+            />
+            <StatusIndicator
+              role={
+                availabilityMode === "invisible"
+                  ? "neutral"
+                  : currentAvailability.role
+              }
+              variant="dot"
+              label={
+                availabilityMode === "invisible"
+                  ? t("availability_offline_preview", {
+                      defaultValue: "Effective: Appears offline to others",
+                    })
+                  : availabilityMode === "auto"
+                    ? t("availability_effective_online", {
+                        defaultValue: "Effective: Online while active",
+                      })
+                    : t("availability_effective_manual", {
+                        defaultValue: "Effective: {{mode}}",
+                        mode: t(`availability_${currentAvailability.value}`, {
+                          defaultValue: currentAvailability.defaultLabel,
+                        }),
+                      })
+              }
+            />
+          </div>
           {availabilityMode !== "invisible" && customStatusText.trim() && (
             <p className={styles.lead}>
               {customStatusEmoji ? `${customStatusEmoji} ` : ""}
@@ -505,6 +525,7 @@ export function SettingsActivityStatusPage() {
                     [
                       readerEnabled ? "Feylore Ebook Reader" : null,
                       playerEnabled ? "Feylore Audio & Video Player" : null,
+                      clubEnabled ? "Clubs" : null,
                     ]
                       .filter(Boolean)
                       .join(", ") || "None"
