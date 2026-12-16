@@ -91,6 +91,14 @@
   min-width: 0;
 }
 
+.shelfArtwork {
+  width: 3rem;
+  height: 3rem;
+  flex: 0 0 auto;
+  border-radius: var(--cover-radius);
+  object-fit: cover;
+}
+
 .clubName {
   font-family: var(--font-display);
   font-size: 1rem;

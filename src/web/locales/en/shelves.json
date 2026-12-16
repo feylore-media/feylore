@@ -354,5 +354,20 @@
   "cloneShelfPreview": "{{descendants}} child Shelves, {{items}} direct items, {{exclusions}} exclusions, {{orders}} Orders",
   "cloneShelfConfirm": "Create private copy",
   "cloneShelfWorking": "Creating copy…",
-  "cloneShelfFailed": "Could not preview or clone this Shelf. Check your access and try again."
+  "cloneShelfFailed": "Could not preview or clone this Shelf. Check your access and try again.",
+  "artworkEdit": "Edit artwork",
+  "artworkTitle": "Shelf artwork",
+  "artworkHelp": "Choose a cover for this Shelf. Artwork follows Shelf access and media access rules.",
+  "artworkMode": "Presentation",
+  "artworkIconOnly": "Icon only",
+  "artworkAutomatic": "Automatic from accessible members",
+  "artworkChooseMedia": "Use member artwork",
+  "artworkUpload": "Upload a cover",
+  "artworkMediaLabel": "Accessible member artwork",
+  "artworkNoCandidates": "No accessible members with artwork are available.",
+  "artworkUploadLabel": "Choose JPEG, PNG, or WebP up to 10 MB",
+  "artworkPreview": "Artwork preview",
+  "artworkSave": "Save artwork",
+  "artworkSaving": "Saving artwork…",
+  "artworkFailed": "Could not save or load artwork. Check access and try again."
 }

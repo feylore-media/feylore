@@ -194,8 +194,12 @@ Hierarchy, membership, sorting, Orders and cloning are independent.
   access and private user state. Saving a filtered view offers an explicit
   static snapshot or dynamic rule choice, previews matches, and retains the
   supported domain, filter and sorting configuration.
-- Shelves have names and may have descriptions, covers and basic presentation
-  settings. Static shelves support manual order; dynamic shelves support
+- Shelves have names and may have descriptions, icon-only appearance, custom
+  uploaded covers, authorized existing-media covers, or bounded automatic
+  member-derived covers. Shelf upload assets use shared file storage and are
+  authorized again when delivered; existing-media and automatic covers are
+  resolved for the current viewer and fall back when access or the asset is
+  unavailable. Static shelves support manual order; dynamic shelves support
   configured sorting.
 - Shelves support direct membership, rule-derived membership and recursive
   membership inherited through child shelves. These sources are distinguishable

@@ -213,6 +213,32 @@
   color: var(--color-accent);
 }
 
+.shelfCardArtwork {
+  width: 4rem;
+  height: 4rem;
+  flex: 0 0 auto;
+  border-radius: var(--cover-radius);
+  object-fit: cover;
+  color: var(--color-accent);
+}
+
+.shelfListArtwork {
+  width: 2rem;
+  height: 2rem;
+  border-radius: var(--cover-radius);
+  object-fit: cover;
+  vertical-align: middle;
+}
+
+.shelfDetailArtwork {
+  width: 2.5rem;
+  height: 2.5rem;
+  margin-right: var(--space-2);
+  border-radius: var(--cover-radius);
+  object-fit: cover;
+  vertical-align: middle;
+}
+
 .shelfCardName {
   font-weight: 600;
   overflow-wrap: anywhere;

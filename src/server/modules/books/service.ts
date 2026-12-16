@@ -767,6 +767,28 @@ export class BooksService {
     return items;
   }
 
+  async listShelfArtworkSummariesForUser(userId: string, bookIds: string[]) {
+    const accessibleIds = await this.accessibleBookIdsForUser(userId, bookIds);
+    if (!accessibleIds.length) return [];
+    const rows = await this.db
+      .select({
+        id: schema.books.id,
+        title: schema.books.title,
+        slug: schema.books.slug,
+        coverFileId: schema.books.coverFileId,
+      })
+      .from(schema.books)
+      .where(inArray(schema.books.id, accessibleIds));
+    return rows.map((row) => ({
+      subjectType: "book",
+      subjectId: row.id,
+      title: row.title,
+      slug: row.slug,
+      coverFileId: row.coverFileId,
+      href: `/books/${row.slug}`,
+    }));
+  }
+
   /** Book access includes a personal library membership or a private physical holding. */
   async accessibleBookIdsForUser(
     userId: string,

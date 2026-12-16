@@ -59,6 +59,184 @@ export class ShelfMembershipService {
     private readonly resolver: ShelfItemResolver,
   ) {}
 
+  async getArtworkRepresentatives(
+    userId: string,
+    roots: Array<typeof schema.shelves.$inferSelect>,
+    canReadShared: boolean,
+    perShelfLimit = 12,
+  ): Promise<Map<string, UnifiedShelfMember[]>> {
+    const output = new Map<string, UnifiedShelfMember[]>(
+      roots.map((shelf) => [shelf.id, []]),
+    );
+    if (!roots.length) return output;
+
+    const rootIds = roots.map((shelf) => shelf.id);
+    const pathResult = await this.db.$client.query<{
+      root_id: string;
+      shelf_path: string[];
+      scope_path: string[];
+      order_path: number[];
+    }>(
+      `WITH RECURSIVE roots(root_id) AS (
+         SELECT unnest($1::uuid[])
+       ), visible_paths(root_id,shelf_id,depth,shelf_path,scope_path,order_path) AS (
+         SELECT roots.root_id, root.id, 0, ARRAY[root.id]::uuid[],
+                ARRAY[root.scope]::text[], ARRAY[]::int[]
+         FROM roots JOIN shelves root ON root.id=roots.root_id
+         UNION ALL
+         SELECT visible_paths.root_id, child.id, visible_paths.depth+1,
+                visible_paths.shelf_path || child.id,
+                visible_paths.scope_path || child.scope,
+                visible_paths.order_path || relationship.sort_order
+         FROM visible_paths
+         JOIN shelf_relationships relationship
+           ON relationship.parent_shelf_id=visible_paths.shelf_id
+         JOIN shelves child ON child.id=relationship.child_shelf_id
+         WHERE visible_paths.depth < 4
+           AND NOT child.id=ANY(visible_paths.shelf_path)
+           AND (child.owner_user_id=$2::uuid
+             OR (child.visibility IN ('shared','collaborative') AND $3::boolean)
+             OR (child.visibility='club' AND EXISTS (
+               SELECT 1 FROM club_members member
+               WHERE member.club_id=child.club_id AND member.user_id=$2::uuid
+             )))
+       )
+       SELECT root_id,shelf_path,scope_path,order_path FROM visible_paths
+       ORDER BY root_id,order_path,depth,shelf_path`,
+      [rootIds, userId, canReadShared],
+    );
+    const paths = pathResult.rows.map((path, pathRank) => {
+      const allowedTypes = path.scope_path.reduce<string[]>(
+        (allowed, scope) =>
+          allowed.filter((type) =>
+            subjectTypesForShelfScope(scope as ShelfScopeId).includes(
+              type as never,
+            ),
+          ),
+        [...subjectTypesForShelfScope(path.scope_path[0] as ShelfScopeId)],
+      );
+      return { ...path, pathRank, allowedTypes };
+    });
+    const reachableIds = [...new Set(paths.flatMap((path) => path.shelf_path))];
+    if (!reachableIds.length) return output;
+
+    const shelfRows = await this.db
+      .select({
+        id: schema.shelves.id,
+        scope: schema.shelves.scope,
+        membershipExpression: schema.shelves.membershipExpression,
+      })
+      .from(schema.shelves)
+      .where(inArray(schema.shelves.id, reachableIds));
+    const values: unknown[] = [userId];
+    const parameter = (value: unknown, cast?: string) => {
+      values.push(value);
+      return `$${values.length}${cast ? `::${cast}` : ""}`;
+    };
+    const pathValues = paths.map(
+      (path) =>
+        `(${parameter(path.root_id, "uuid")},${parameter(path.shelf_path, "uuid[]")},${parameter(path.allowedTypes, "text[]")},${parameter(path.pathRank, "int")})`,
+    );
+    const reachableParam = parameter(reachableIds, "uuid[]");
+    const rules = shelfRows.flatMap((row) => {
+      const parsed = shelfExpressionSchemaExport.safeParse(
+        row.membershipExpression,
+      );
+      if (!parsed.success) return [];
+      try {
+        const shelfId = parameter(row.id, "uuid");
+        const predicate = compileLibraryFilter(
+          parsed.data,
+          row.scope as ShelfScopeId,
+          parameter,
+        );
+        return [
+          `SELECT ${shelfId} AS shelf_id,candidate.subject_type,candidate.subject_id,candidate.added_at
+           FROM candidate_sample candidate WHERE ${predicate}`,
+        ];
+      } catch {
+        return [];
+      }
+    });
+    const requiredFields = new Set<string>();
+    for (const row of shelfRows) {
+      const parsed = shelfExpressionSchemaExport.safeParse(
+        row.membershipExpression,
+      );
+      if (parsed.success) collectRuleFields(parsed.data, requiredFields);
+    }
+    const ruleCte = rules.length
+      ? `rule_refs AS (${rules.join(" UNION ALL ")})`
+      : `rule_refs AS (SELECT NULL::uuid shelf_id,NULL::text subject_type,NULL::text subject_id,NULL::timestamptz added_at WHERE false)`;
+    const limitParam = parameter(perShelfLimit, "int");
+    const candidateLimit = parameter(1000, "int");
+    const candidateCtes = buildCandidateValuesCtes("$1", requiredFields);
+    const result = await this.db.$client.query<{
+      root_id: string;
+      subject_type: string;
+      subject_id: string;
+      sort_order: number;
+      added_at: Date;
+    }>(
+      `WITH ${candidateCtes}, candidate_sample AS (
+         SELECT * FROM candidate_values ORDER BY subject_type,subject_id LIMIT ${candidateLimit}
+       ), paths(root_id,shelf_path,allowed_types,path_rank) AS (
+         VALUES ${pathValues.join(",")}
+       ), manual_refs AS (
+         SELECT shelf_id,subject_type,subject_id,sort_order,added_at,'manual'::text source
+         FROM shelf_items WHERE shelf_id=ANY(${reachableParam})
+       ), ${ruleCte}, local_refs AS (
+         SELECT * FROM manual_refs
+         UNION ALL
+         SELECT shelf_id,subject_type,subject_id,9223372036854775807::bigint,added_at,'rule'::text
+         FROM rule_refs
+       ), path_refs AS (
+         SELECT paths.root_id,local.shelf_id,local.subject_type,local.subject_id,
+                local.sort_order,local.added_at,paths.path_rank,
+                local.source='manual' AS is_manual
+         FROM local_refs local
+         JOIN paths ON local.shelf_id=ANY(paths.shelf_path)
+         JOIN candidate_sample candidate
+           ON candidate.subject_type=local.subject_type AND candidate.subject_id=local.subject_id
+         WHERE local.subject_type=ANY(paths.allowed_types)
+           AND NOT EXISTS (
+             SELECT 1 FROM shelf_excluded_items exclusion
+             WHERE exclusion.shelf_id=ANY(paths.shelf_path)
+               AND exclusion.subject_type=local.subject_type
+               AND exclusion.subject_id=local.subject_id
+           )
+       ), path_deduplicated AS (
+         SELECT DISTINCT ON (root_id,subject_type,subject_id)
+           root_id,subject_type,subject_id,sort_order,added_at,is_manual,path_rank
+         FROM path_refs
+         ORDER BY root_id,subject_type,subject_id,path_rank,sort_order
+       ), ranked AS (
+         SELECT *,row_number() OVER (
+           PARTITION BY root_id ORDER BY path_rank,
+             CASE WHEN is_manual THEN sort_order ELSE 9223372036854775807::bigint END,
+             subject_type,subject_id
+         ) AS artwork_rank
+         FROM path_deduplicated
+       )
+       SELECT root_id,subject_type,subject_id,sort_order,added_at
+       FROM ranked WHERE artwork_rank<=${limitParam}
+       ORDER BY root_id,artwork_rank`,
+      values,
+    );
+    for (const row of result.rows) {
+      const list = output.get(row.root_id);
+      if (!list) continue;
+      list.push({
+        subjectType: row.subject_type,
+        subjectId: row.subject_id,
+        sortOrder: Number(row.sort_order),
+        addedAt: new Date(row.added_at),
+        membershipSources: ["manual"],
+      });
+    }
+    return output;
+  }
+
   async getUnifiedMembershipPage(
     userId: string,
     shelf: typeof schema.shelves.$inferSelect,

@@ -28,6 +28,13 @@ const LIBRARY_VIEW_VISIBILITY_MODES = [
 export type ShelfVisibility = (typeof SHELF_VISIBILITY_MODES)[number];
 export const SHELF_KINDS = ["basic", "universe"] as const;
 export type ShelfKind = (typeof SHELF_KINDS)[number];
+export const SHELF_ARTWORK_MODES = [
+  "icon",
+  "upload",
+  "media",
+  "automatic",
+] as const;
+export type ShelfArtworkMode = (typeof SHELF_ARTWORK_MODES)[number];
 
 export type ShelfMembershipSource = "manual" | "rule" | "inherited";
 export type ShelfMembershipFilter = ShelfMembershipSource | "direct" | "all";
@@ -65,6 +72,8 @@ export interface ShelfPublic {
   kind: ShelfKind;
   name: string;
   icon: string;
+  artworkMode: ShelfArtworkMode;
+  artworkFileId: string | null;
   description: string | null;
   scope: ShelfScopeId;
   visibility: ShelfVisibility;
@@ -177,6 +186,24 @@ export interface ShelfClonePreview {
   directItemCount: number;
   exclusionCount: number;
   orderCount: number;
+}
+
+export const shelfArtworkSelectionSchema = z.discriminatedUnion("mode", [
+  z.object({ mode: z.literal("icon") }),
+  z.object({ mode: z.literal("automatic") }),
+  z.object({
+    mode: z.literal("media"),
+    subjectType: z.enum(WORK_SUBJECT_TYPES),
+    subjectId: z.string().min(1).max(200),
+  }),
+]);
+
+export interface ShelfArtworkCandidate {
+  subjectType: string;
+  subjectId: string;
+  title: string;
+  coverFileId: string;
+  selected?: boolean;
 }
 
 export const shelfAttachChildSchema = z.object({

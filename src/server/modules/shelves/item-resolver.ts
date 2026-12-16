@@ -24,7 +24,16 @@ const SUBJECT_MEDIA_MODULE: Partial<Record<string, MediaModuleId>> = {
   movie: "video",
   show: "video",
   tv_episode: "video",
+  podcast: "audiobooks",
+  podcast_episode: "audiobooks",
 };
+
+export interface ShelfArtworkSummary {
+  subjectType: string;
+  subjectId: string;
+  title: string;
+  coverFileId: string | null;
+}
 
 export class ShelfItemResolver {
   constructor(
@@ -225,5 +234,85 @@ export class ShelfItemResolver {
         book,
       };
     });
+  }
+
+  async resolveArtworkMembers(
+    userId: string,
+    members: Array<Pick<UnifiedShelfMember, "subjectType" | "subjectId">>,
+  ): Promise<Array<ShelfArtworkSummary | null>> {
+    if (members.length === 0) return [];
+    const uniqueMembers = [
+      ...new Map(
+        members.map((member) => [
+          `${member.subjectType}:${member.subjectId}`,
+          member,
+        ]),
+      ).values(),
+    ];
+    const enabledModules = new Set(
+      await this.systemSettings.getEnabledModules(),
+    );
+    const byType = new Map<string, string[]>();
+    for (const member of uniqueMembers) {
+      const module = SUBJECT_MEDIA_MODULE[member.subjectType];
+      if (module && !enabledModules.has(module)) continue;
+      const ids = byType.get(member.subjectType) ?? [];
+      ids.push(member.subjectId);
+      byType.set(member.subjectType, ids);
+    }
+    const summaries = [
+      ...(await this.books.listShelfArtworkSummariesForUser(
+        userId,
+        byType.get("book") ?? [],
+      )),
+      ...(await this.movies.listShelfArtworkSummariesForUser(
+        userId,
+        byType.get("movie") ?? [],
+      )),
+      ...(await this.audiobooks.listShelfArtworkSummariesForUser(
+        userId,
+        byType.get("audiobook") ?? [],
+      )),
+      ...(await this.music.listShelfArtworkSummariesForUser(
+        userId,
+        byType.get("album") ?? [],
+      )),
+      ...(await this.music.listShelfSummariesForUser(userId, {
+        trackIds: byType.get("track") ?? [],
+        artistIds: byType.get("artist") ?? [],
+      })),
+      ...(
+        await Promise.all(
+          (["show", "tv_episode"] as const).map((subjectType) =>
+            this.tv.listShelfSummariesForUser(
+              userId,
+              subjectType,
+              byType.get(subjectType) ?? [],
+            ),
+          ),
+        )
+      ).flat(),
+      ...(
+        await Promise.all(
+          (["podcast", "podcast_episode"] as const).map((subjectType) =>
+            this.podcasts.listShelfSummariesForUser(
+              userId,
+              subjectType,
+              byType.get(subjectType) ?? [],
+            ),
+          ),
+        )
+      ).flat(),
+    ];
+    const summaryByKey = new Map(
+      summaries.map((summary) => [
+        `${summary.subjectType}:${summary.subjectId}`,
+        summary,
+      ]),
+    );
+    return members.map(
+      (member) =>
+        summaryByKey.get(`${member.subjectType}:${member.subjectId}`) ?? null,
+    );
   }
 }

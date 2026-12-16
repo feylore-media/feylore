@@ -4,6 +4,7 @@ import { useTranslation } from "react-i18next";
 import type { ShelfPublic } from "@shared/shelves";
 import { api } from "../../api";
 import { Button } from "../../../components/primitives";
+import { ShelfArtworkView } from "../../../components/shelves/ShelfArtworkView";
 import { LoadingState } from "../../../components/states";
 import styles from "./clubs.module.css";
 
@@ -92,6 +93,10 @@ export function ClubShelves({
           {entries.map(({ shelf, clubScoped }) => (
             <li className={styles.listItem} key={shelf.id}>
               <div className={styles.listRow}>
+                <ShelfArtworkView
+                  shelf={shelf}
+                  className={styles.shelfArtwork}
+                />
                 <div className={styles.listRowBody}>
                   <Link className={styles.clubName} to={`/shelves/${shelf.id}`}>
                     {shelf.name}

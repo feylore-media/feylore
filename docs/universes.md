@@ -1357,3 +1357,49 @@ journal validation passed. No schema migration was required. Photo/TTRPG identit
 broader filter parity, remaining domain bulk-action UI, custom artwork, basic
 Universe discovery and Wave E performance acceptance remain outstanding V1
 requirements.
+
+## Shelf Wave D4 — artwork and appearance
+
+Shelf and Universe presentation now share the existing file storage and file
+delivery infrastructure. Appearance supports icon-only, managed custom upload,
+authorized existing-media selection and lightweight automatic member artwork.
+Automatic selection traverses visible hierarchy in set-based queries, samples
+at most 1,000 accessible candidates, and resolves at most 12 representatives
+per Shelf in a batch. It does not evaluate complete dynamic membership. Media
+artwork and custom uploads are resolved for the current viewer; retrieval checks
+current Shelf or underlying media authorization, so access revocation takes
+effect without waiting for a cache. Missing and inaccessible artwork falls back
+to the Shelf icon. Uploads accept JPEG, PNG and WebP up to 10 MiB, with dimension
+bounds, through managed file storage; the repository has no shared per-user
+storage quota contract to reuse, so no Shelf-specific quota system was added.
+
+Clones with appearance copying enabled retain the custom asset file reference.
+The immutable managed file is shared while each Shelf owns an independent
+reference; replacing, resetting or deleting one Shelf does not remove an asset
+still referenced elsewhere. Existing orphan cleanup remains responsible for
+unreferenced file cleanup. Home previews and Shelf/Club presentations resolve
+artwork through the viewer-aware batch contract.
+
+Validation evidence: `tests/shelves.test.ts` passed all 44 PostgreSQL Shelf API
+tests, including upload/reset, shared and Club visibility revocation, private
+descendant isolation, media authorization revocation, clone reference
+independence and batched automatic artwork for four dynamic Shelves.
+`tests/shelf-artwork-validation.test.ts` passed its signature, size and
+dimension checks. `tests/shelf-artwork-migration.test.ts` upgraded a populated
+pre-D4 database and preserved existing Shelf rows; the integration setup also
+validated a fresh migration. A focused sample with four dynamic Shelves
+returned 7 Shelf rows in 16 database calls and 40.47 ms; the full-suite sample
+returned 20 Shelf rows in 17 calls and 21.77 ms. Before adding domain-owned
+cover summaries, resolving the four automatic Shelves with the full Book
+presentation path used 71 calls. Batched summaries reduced duplicate identity
+reads. These are preliminary fixture samples, not Wave E benchmark evidence.
+ESLint passed
+with 15 existing Fast Refresh warnings and no errors; formatting, Drizzle
+migration checks, server/web typechecks and production builds passed. The
+authenticated Edge production-build smoke passed desktop description and cover
+upload/delivery/reset/automatic fallback, plus mobile editor layout, through
+`scripts/acceptance/shelf-d4-artwork-browser.mjs`. Remaining V1 requirements
+include Photo/TTRPG identity, saved-view filter parity, remaining domain
+bulk-action UI, basic Universe discovery and Wave E performance/release
+acceptance. Dedicated Universe image discovery, maps and lore resources remain
+outside Shelf Wave D4.

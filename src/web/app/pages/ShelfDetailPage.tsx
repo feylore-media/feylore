@@ -10,7 +10,9 @@ import { SortableShelfGrid } from "../../components/shelves/SortableShelfGrid";
 import { ShelfDropZone } from "../../components/shelves/ShelfDropPanel";
 import { ShelfVisibilityIndicator } from "../../components/shelves/ShelfVisibilityIndicator";
 import { ShelfOrdersPanel } from "../components/shelves/ShelfOrdersPanel";
-import { ShelfIcon } from "../../components/icons/ShelfIcon";
+import { ShelfArtworkView } from "../../components/shelves/ShelfArtworkView";
+import { ShelfArtworkEditor } from "../../components/shelves/ShelfArtworkEditor";
+import shelfStyles from "../../components/shelves/shelves.module.css";
 import { Button } from "../../components/primitives";
 import { ShelfCloneDialog } from "../../components/shelves/ShelfCloneDialog";
 import {
@@ -145,10 +147,9 @@ export function ShelfDetailPage({ universe = false }: { universe?: boolean }) {
         </Link>
       </p>
       <h1>
-        <ShelfIcon
-          iconId={detail.shelf.icon}
-          identity
-          className={pageStyles.titleIcon}
+        <ShelfArtworkView
+          shelf={detail.shelf}
+          className={shelfStyles.shelfDetailArtwork}
         />
         {detail.shelf.name}
         <ShelfVisibilityIndicator
@@ -169,9 +170,12 @@ export function ShelfDetailPage({ universe = false }: { universe?: boolean }) {
       </p>
       <div className={pageStyles.shelfActions}>
         {detail.canEdit && (
-          <Link to={`/shelves/${id}/edit`}>
-            <Button>{t("shelves:editShelf")}</Button>
-          </Link>
+          <>
+            <Link to={`/shelves/${id}/edit`}>
+              <Button>{t("shelves:editShelf")}</Button>
+            </Link>
+            <ShelfArtworkEditor shelf={detail.shelf} onSaved={load} />
+          </>
         )}
         <ShelfCloneDialog shelfId={id} shelfName={detail.shelf.name} />
       </div>

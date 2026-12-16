@@ -436,6 +436,32 @@ export class MoviesService {
     return items;
   }
 
+  async listShelfArtworkSummariesForUser(userId: string, movieIds: string[]) {
+    const accessibleIds = await this.libraryMembership.accessibleIdsForUser(
+      userId,
+      "movie",
+      movieIds,
+    );
+    if (!accessibleIds.size) return [];
+    const rows = await this.db
+      .select({
+        id: schema.movies.id,
+        title: schema.movies.title,
+        slug: schema.movies.slug,
+        coverFileId: schema.movies.coverFileId,
+      })
+      .from(schema.movies)
+      .where(inArray(schema.movies.id, [...accessibleIds]));
+    return rows.map((row) => ({
+      subjectType: "movie",
+      subjectId: row.id,
+      title: row.title,
+      slug: row.slug,
+      coverFileId: row.coverFileId,
+      href: `/movies/${row.slug}`,
+    }));
+  }
+
   async getMovieDetail(movieId: string, userId?: string): Promise<MovieDetail> {
     const movie = await this.getMovie(movieId);
     const reps = await this.representationsForMovie(movieId);

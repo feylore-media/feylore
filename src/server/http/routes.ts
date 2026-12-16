@@ -127,6 +127,7 @@ import {
   updateShelfSchema,
   shelfEditorsSchema,
   shelfCloneOptionsSchema,
+  shelfArtworkSelectionSchema,
 } from "../../shared/shelves.js";
 import {
   goalCreateSchema,
@@ -189,6 +190,10 @@ import { reextractBookImportedMetadata } from "../modules/metadata/book-reextrac
 import { getPeopleBySlug } from "../modules/people/identity.js";
 import { buildPersonMetadataEditor } from "../modules/people/person-metadata-editor.js";
 import { adoptPersonPhoto } from "../modules/people/person-photo.js";
+import {
+  MAX_SHELF_ARTWORK_BYTES,
+  validateShelfArtwork,
+} from "../modules/shelves/artwork-validation.js";
 import { registerIngestRoutes } from "./ingest-routes.js";
 import { registerProcessingRoutes } from "./processing-routes.js";
 import { registerGoodreadsImportRoutes } from "./goodreads-import-routes.js";
@@ -3205,6 +3210,7 @@ export async function registerRoutes(app: FastifyInstance, ctx: AppContext) {
     const user = requireAuth(request);
     ctx.authz.require(user, PERMISSIONS.FILES_READ);
     const { id } = request.params as { id: string };
+    await ctx.shelves.requireUploadedArtworkAccess(user, id);
     const file = await ctx.files.getFile(id);
     return { data: ctx.files.toPublic(file) };
   });
@@ -3213,6 +3219,7 @@ export async function registerRoutes(app: FastifyInstance, ctx: AppContext) {
     const user = requireAuth(request);
     ctx.authz.require(user, PERMISSIONS.FILES_READ);
     const { id } = request.params as { id: string };
+    await ctx.shelves.requireUploadedArtworkAccess(user, id);
     await ctx.files.getFile(id);
     const values = await ctx.customFields.getValuesForSubject(
       "books",
@@ -3226,6 +3233,7 @@ export async function registerRoutes(app: FastifyInstance, ctx: AppContext) {
     const user = requireAuth(request);
     ctx.authz.require(user, PERMISSIONS.STORAGE_WRITE);
     const { id } = request.params as { id: string };
+    await ctx.shelves.requireUploadedArtworkAccess(user, id);
     await ctx.files.getFile(id);
     const body = setCustomFieldValuesSchema.parse(request.body);
     const values = await ctx.customFields.patchValues(
@@ -3242,6 +3250,7 @@ export async function registerRoutes(app: FastifyInstance, ctx: AppContext) {
     const user = requireAuth(request);
     ctx.authz.require(user, PERMISSIONS.FILES_STREAM);
     const { id } = request.params as { id: string };
+    await ctx.shelves.requireUploadedArtworkAccess(user, id);
     await ctx.files.requireLibraryAccess(user.id, id);
     const file = await ctx.files.getFile(id);
     reply.header("Accept-Ranges", "bytes");
@@ -3255,6 +3264,7 @@ export async function registerRoutes(app: FastifyInstance, ctx: AppContext) {
     const user = requireAuth(request);
     ctx.authz.require(user, PERMISSIONS.FILES_STREAM);
     const { id } = request.params as { id: string };
+    await ctx.shelves.requireUploadedArtworkAccess(user, id);
     await ctx.files.requireLibraryAccess(user.id, id);
     const file = await ctx.files.getFile(id);
 
@@ -3528,8 +3538,9 @@ export async function registerRoutes(app: FastifyInstance, ctx: AppContext) {
     const filteredShelves = kind
       ? shelves.filter((shelf) => shelf.kind === kind)
       : shelves;
+    const publicShelves = await ctx.shelves.toPublicMany(user, filteredShelves);
     return {
-      data: filteredShelves.map((s) => ctx.shelves.toPublic(s, user.id)),
+      data: publicShelves,
     };
   });
 
@@ -3562,6 +3573,43 @@ export async function registerRoutes(app: FastifyInstance, ctx: AppContext) {
     const id = await ctx.shelves.createFromLibraryView(user, body);
     reply.status(201);
     return { data: { id } };
+  });
+
+  app.get("/api/v1/shelves/:id/artwork/candidates", async (request) => {
+    const user = requireAuth(request);
+    const { id } = request.params as { id: string };
+    return { data: await ctx.shelves.artworkCandidates(user, id) };
+  });
+
+  app.patch("/api/v1/shelves/:id/artwork", async (request) => {
+    const user = requireAuth(request);
+    requireExpectedAccountMatch(request, user.id);
+    ctx.authz.require(user, PERMISSIONS.SHELVES_WRITE);
+    const { id } = request.params as { id: string };
+    const input = shelfArtworkSelectionSchema.parse(request.body);
+    await ctx.shelves.setArtwork(user, id, input);
+    return { data: { ok: true } };
+  });
+
+  app.post("/api/v1/shelves/:id/artwork", async (request) => {
+    const user = requireAuth(request);
+    requireExpectedAccountMatch(request, user.id);
+    ctx.authz.require(user, PERMISSIONS.SHELVES_WRITE);
+    const { id } = request.params as { id: string };
+    const part = await request.file({
+      limits: { fileSize: MAX_SHELF_ARTWORK_BYTES, files: 1 },
+    });
+    if (!part) throw new ValidationError("Choose an image to upload");
+    const data = await part.toBuffer();
+    const image = validateShelfArtwork(data, part.mimetype);
+    await ctx.shelves.uploadArtwork(
+      user,
+      id,
+      data,
+      image.mediaType,
+      image.extension,
+    );
+    return { data: { ok: true } };
   });
 
   app.patch("/api/v1/shelves/:id", async (request) => {

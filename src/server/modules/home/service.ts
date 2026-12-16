@@ -515,6 +515,10 @@ export class HomeService {
     const accessible = await this.shelves.listAccessible(user, "global");
     const globalOnly = accessible.filter((s) => s.scope === "global");
     const top = globalOnly.slice(0, HOME_LIMITS.shelves);
+    const publicShelves = await this.shelves.toPublicMany(user, top);
+    const publicShelfById = new Map(
+      publicShelves.map((shelf) => [shelf.id, shelf]),
+    );
 
     const previews = await Promise.all(
       top.map(async (shelf) => {
@@ -527,13 +531,13 @@ export class HomeService {
             .map((i) => i.book)
             .filter((b): b is BookListItem => b != null);
           return {
-            shelf: this.shelves.toPublic(shelf, user.id),
+            shelf: publicShelfById.get(shelf.id)!,
             coverFileIds: books.slice(0, 4).map((b) => b.coverFileId),
             itemCount: detail.items.length,
           };
         } catch {
           return {
-            shelf: this.shelves.toPublic(shelf, user.id),
+            shelf: publicShelfById.get(shelf.id)!,
             coverFileIds: [],
             itemCount: 0,
           };

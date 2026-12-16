@@ -1,5 +1,5 @@
 import { testDatabaseUrl } from "./helpers/test-database.js";
-import { describe, it, expect, beforeAll, afterAll } from "vitest";
+import { describe, it, expect, beforeAll, afterAll, vi } from "vitest";
 import type { InjectOptions } from "light-my-request";
 import { hash } from "@node-rs/argon2";
 import { and, eq } from "drizzle-orm";
@@ -14,6 +14,7 @@ import { seed } from "../src/server/db/seed.js";
 import { generateId } from "../src/server/security/crypto.js";
 import { ROLE_NAMES } from "../src/shared/permissions.js";
 import { listVisibleShelfPaths } from "../src/server/modules/shelves/hierarchy.js";
+import { createBookRepresentation } from "./helpers/book-representation.js";
 
 const DATABASE_URL = testDatabaseUrl();
 
@@ -2737,6 +2738,40 @@ describe("Shelves API", () => {
     expect(memberView.json().data.shelf.clubId).toBe(clubId);
     expect(memberView.json().data.canEdit).toBe(false);
 
+    const clubPng = Buffer.from(
+      "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+j5yQAAAAASUVORK5CYII=",
+      "base64",
+    );
+    const artworkBoundary = `----ClubShelfArtwork${generateId()}`;
+    const clubArtworkUpload = await app.inject({
+      remoteAddress: "192.0.2.219",
+      method: "POST",
+      url: `/api/v1/shelves/${clubShelfId}/artwork`,
+      headers: {
+        cookie: adminCookie,
+        origin: "http://localhost:5173",
+        "content-type": `multipart/form-data; boundary=${artworkBoundary}`,
+      },
+      payload: Buffer.concat([
+        Buffer.from(
+          `--${artworkBoundary}\r\nContent-Disposition: form-data; name="file"; filename="club.png"\r\nContent-Type: image/png\r\n\r\n`,
+        ),
+        clubPng,
+        Buffer.from(`\r\n--${artworkBoundary}--\r\n`),
+      ]),
+    });
+    expect(clubArtworkUpload.statusCode).toBe(200);
+    const clubArtworkFileId = (await database.query.shelves.findFirst({
+      where: eq(schema.shelves.id, clubShelfId),
+    }))!.artworkFileId!;
+    const memberClubArtwork = await app.inject({
+      remoteAddress: "192.0.2.219",
+      method: "GET",
+      url: `/api/v1/files/${clubArtworkFileId}/content`,
+      headers: { cookie: otherCookie },
+    });
+    expect(memberClubArtwork.statusCode).toBe(200);
+
     const deniedEdit = await app.inject({
       remoteAddress: "192.0.2.219",
       method: "PATCH",
@@ -2986,6 +3021,13 @@ describe("Shelves API", () => {
       headers: { cookie: otherCookie, origin: "http://localhost:5173" },
     });
     expect(leave.statusCode).toBe(200);
+    const revokedClubArtwork = await app.inject({
+      remoteAddress: "192.0.2.219",
+      method: "GET",
+      url: `/api/v1/files/${clubArtworkFileId}/content`,
+      headers: { cookie: otherCookie },
+    });
+    expect(revokedClubArtwork.statusCode).toBe(404);
     const revokedView = await app.inject({
       remoteAddress: "192.0.2.219",
       method: "GET",
@@ -3791,5 +3833,387 @@ describe("Shelves API", () => {
       where: eq(schema.shelves.id, fallbackClone.json().data.id),
     });
     expect(fallbackCloneRow?.ownerUserId).toBe(adminId);
+  });
+
+  it("uploads protected artwork, shares file references safely through cloning, and falls back after reset or deletion", async () => {
+    const shelf = await createTestShelf(`Artwork upload ${generateId()}`, {
+      cookie: adminCookie,
+      remoteAddress: "198.51.100.151",
+    });
+    const png = Buffer.from(
+      "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+j5yQAAAAASUVORK5CYII=",
+      "base64",
+    );
+    const boundary = `----ShelfArtwork${generateId()}`;
+    const body = Buffer.concat([
+      Buffer.from(
+        `--${boundary}\r\nContent-Disposition: form-data; name="file"; filename="cover.png"\r\nContent-Type: image/png\r\n\r\n`,
+      ),
+      png,
+      Buffer.from(`\r\n--${boundary}--\r\n`),
+    ]);
+    const upload = await cloneInject({
+      method: "POST",
+      url: `/api/v1/shelves/${shelf}/artwork`,
+      headers: {
+        cookie: adminCookie,
+        origin: "http://localhost:5173",
+        "content-type": `multipart/form-data; boundary=${boundary}`,
+      },
+      payload: body,
+    });
+    expect(upload.statusCode, JSON.stringify(upload.json())).toBe(200);
+    const originalFileId = (await database.query.shelves.findFirst({
+      where: eq(schema.shelves.id, shelf),
+    }))!.artworkFileId!;
+    const replacementPng = Buffer.from(
+      "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADUlEQVR4nGP4z8AAAAMBAQDJ/pLvAAAAAElFTkSuQmCC",
+      "base64",
+    );
+    const replacementBoundary = `----ShelfArtworkReplacement${generateId()}`;
+    const replacementUpload = await cloneInject({
+      method: "POST",
+      url: `/api/v1/shelves/${shelf}/artwork`,
+      headers: {
+        cookie: adminCookie,
+        origin: "http://localhost:5173",
+        "content-type": `multipart/form-data; boundary=${replacementBoundary}`,
+      },
+      payload: Buffer.concat([
+        Buffer.from(
+          `--${replacementBoundary}\r\nContent-Disposition: form-data; name="file"; filename="replacement.png"\r\nContent-Type: image/png\r\n\r\n`,
+        ),
+        replacementPng,
+        Buffer.from(`\r\n--${replacementBoundary}--\r\n`),
+      ]),
+    });
+    expect(replacementUpload.statusCode).toBe(200);
+    const uploaded = await database.query.shelves.findFirst({
+      where: eq(schema.shelves.id, shelf),
+    });
+    expect(uploaded).toMatchObject({
+      artworkMode: "upload",
+      artworkSubjectType: null,
+      artworkSubjectId: null,
+    });
+    const fileId = uploaded!.artworkFileId!;
+    expect(fileId).not.toBe(originalFileId);
+    const streamed = await cloneInject({
+      method: "GET",
+      url: `/api/v1/files/${fileId}/content`,
+      headers: { cookie: adminCookie },
+    });
+    expect(streamed.statusCode).toBe(200);
+    expect(streamed.headers["content-type"]).toContain("image/png");
+    const denied = await cloneInject({
+      method: "GET",
+      url: `/api/v1/files/${fileId}/content`,
+      headers: { cookie: otherCookie },
+    });
+    expect(denied.statusCode).toBe(404);
+    const hiddenMetadata = await cloneInject({
+      method: "GET",
+      url: `/api/v1/files/${fileId}`,
+      headers: { cookie: otherCookie },
+    });
+    expect(hiddenMetadata.statusCode).toBe(404);
+    const unauthorizedEdit = await cloneInject({
+      method: "PATCH",
+      url: `/api/v1/shelves/${shelf}/artwork`,
+      headers: { cookie: otherCookie, origin: "http://localhost:5173" },
+      payload: { mode: "icon" },
+    });
+    expect(unauthorizedEdit.statusCode).toBe(403);
+    expect(
+      (
+        await database.query.shelves.findFirst({
+          where: eq(schema.shelves.id, shelf),
+        })
+      )?.artworkFileId,
+    ).toBe(fileId);
+
+    const shared = await cloneInject({
+      method: "PATCH",
+      url: `/api/v1/shelves/${shelf}`,
+      headers: { cookie: adminCookie, origin: "http://localhost:5173" },
+      payload: { visibility: "shared" },
+    });
+    expect(shared.statusCode).toBe(200);
+    const sharedAsset = await cloneInject({
+      method: "GET",
+      url: `/api/v1/files/${fileId}/content`,
+      headers: { cookie: otherCookie },
+    });
+    expect(sharedAsset.statusCode).toBe(200);
+    await cloneInject({
+      method: "PATCH",
+      url: `/api/v1/shelves/${shelf}`,
+      headers: { cookie: adminCookie, origin: "http://localhost:5173" },
+      payload: { visibility: "private" },
+    });
+    const revokedAsset = await cloneInject({
+      method: "GET",
+      url: `/api/v1/files/${fileId}/content`,
+      headers: { cookie: otherCookie },
+    });
+    expect(revokedAsset.statusCode).toBe(404);
+
+    const clone = await cloneInject({
+      method: "POST",
+      url: `/api/v1/shelves/${shelf}/clone`,
+      headers: { cookie: adminCookie, origin: "http://localhost:5173" },
+      payload: { name: `Artwork clone ${generateId()}` },
+    });
+    expect(clone.statusCode).toBe(201);
+    const cloneId = clone.json().data.id as string;
+    const cloneRow = await database.query.shelves.findFirst({
+      where: eq(schema.shelves.id, cloneId),
+    });
+    expect(cloneRow).toMatchObject({
+      artworkMode: "upload",
+      artworkFileId: fileId,
+    });
+    const reset = await cloneInject({
+      method: "PATCH",
+      url: `/api/v1/shelves/${shelf}/artwork`,
+      headers: { cookie: adminCookie, origin: "http://localhost:5173" },
+      payload: { mode: "icon" },
+    });
+    expect(reset.statusCode).toBe(200);
+    await cloneInject({
+      method: "DELETE",
+      url: `/api/v1/shelves/${shelf}`,
+      headers: { cookie: adminCookie, origin: "http://localhost:5173" },
+    });
+    const retained = await database.query.files.findFirst({
+      where: eq(schema.files.id, fileId),
+    });
+    expect(retained).toBeTruthy();
+    const cloneDetail = await cloneInject({
+      method: "GET",
+      url: `/api/v1/shelves/${cloneId}`,
+      headers: { cookie: adminCookie },
+    });
+    expect(cloneDetail.json().data.shelf.artworkFileId).toBe(fileId);
+    await cloneInject({
+      method: "PATCH",
+      url: `/api/v1/shelves/${cloneId}/artwork`,
+      headers: { cookie: adminCookie, origin: "http://localhost:5173" },
+      payload: { mode: "icon" },
+    });
+    expect(
+      (
+        await database.query.files.findFirst({
+          where: eq(schema.files.id, fileId),
+        })
+      )?.id,
+    ).toBe(fileId);
+  });
+
+  it("uses accessible media and bounded batched member artwork for Shelf lists", async () => {
+    const artworkTitle = `Artwork member ${generateId()}`;
+    const accessibleBook = await cloneInject({
+      method: "POST",
+      url: "/api/v1/books",
+      headers: {
+        cookie: adminCookie,
+        origin: "http://localhost:5173",
+        "content-type": "application/json",
+      },
+      payload: { title: artworkTitle },
+    });
+    const subjectId = accessibleBook.json().data.id as string;
+    const representationId = await createBookRepresentation(
+      database,
+      subjectId,
+    );
+    const storageLocationId = await ctx.files.getManagedStorageLocationId();
+    expect(storageLocationId).toBeTruthy();
+    const imageFileId = await ctx.files.storeDerivedFile({
+      storageLocationId: storageLocationId!,
+      relativePath: `artwork/test/${generateId()}.png`,
+      data: Buffer.from(
+        "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+j5yQAAAAASUVORK5CYII=",
+        "base64",
+      ),
+      mediaType: "image/png",
+    });
+    await database.insert(schema.representationFiles).values({
+      representationId,
+      fileId: imageFileId,
+      role: "cover",
+      sortOrder: 0,
+    });
+    await database
+      .update(schema.books)
+      .set({ coverFileId: imageFileId })
+      .where(eq(schema.books.id, subjectId));
+
+    const mediaShelf = await createTestShelf(`Selected art ${generateId()}`, {
+      cookie: adminCookie,
+      visibility: "shared",
+      remoteAddress: "198.51.100.152",
+    });
+    await database.insert(schema.shelfItems).values({
+      shelfId: mediaShelf,
+      subjectType: "book",
+      subjectId,
+    });
+    const selected = await cloneInject({
+      method: "PATCH",
+      url: `/api/v1/shelves/${mediaShelf}/artwork`,
+      headers: { cookie: adminCookie, origin: "http://localhost:5173" },
+      payload: { mode: "media", subjectType: "book", subjectId },
+    });
+    expect(selected.statusCode).toBe(200);
+    const ownerDetail = await cloneInject({
+      method: "GET",
+      url: `/api/v1/shelves/${mediaShelf}`,
+      headers: { cookie: adminCookie },
+    });
+    expect(ownerDetail.json().data.shelf.artworkFileId).toBe(imageFileId);
+    const otherDetail = await cloneInject({
+      method: "GET",
+      url: `/api/v1/shelves/${mediaShelf}`,
+      headers: { cookie: otherCookie },
+    });
+    expect(otherDetail.json().data.shelf.artworkFileId).toBeNull();
+    const inaccessibleMedia = await cloneInject({
+      method: "GET",
+      url: `/api/v1/files/${imageFileId}/content`,
+      headers: { cookie: otherCookie },
+    });
+    expect(inaccessibleMedia.statusCode).toBe(403);
+
+    const automaticIds = await Promise.all(
+      Array.from({ length: 4 }, async (_, index) => {
+        const id = await createTestShelf(`Auto art ${index} ${generateId()}`, {
+          scope: "books",
+          cookie: adminCookie,
+          remoteAddress: `198.51.100.${160 + index}`,
+          membershipExpression: {
+            type: "rule",
+            field: "title",
+            operator: "eq",
+            value: artworkTitle,
+          },
+        });
+        const mode = await cloneInject({
+          method: "PATCH",
+          url: `/api/v1/shelves/${id}/artwork`,
+          headers: { cookie: adminCookie, origin: "http://localhost:5173" },
+          payload: { mode: "automatic" },
+        });
+        expect(mode.statusCode).toBe(200);
+        return id;
+      }),
+    );
+    const membership = (
+      ctx.shelves as unknown as {
+        membership: {
+          getArtworkRepresentatives: (...args: unknown[]) => unknown;
+        };
+      }
+    ).membership;
+    const batchSpy = vi.spyOn(membership, "getArtworkRepresentatives");
+    const instrumentedPool = pool as unknown as {
+      query: (...args: unknown[]) => Promise<unknown>;
+    };
+    const originalQuery = instrumentedPool.query.bind(pool);
+    let queryCount = 0;
+    instrumentedPool.query = (...args) => {
+      queryCount += 1;
+      return originalQuery(...args);
+    };
+    const startedAt = performance.now();
+    let shelfList: Awaited<ReturnType<typeof cloneInject>>;
+    try {
+      shelfList = await cloneInject({
+        method: "GET",
+        url: "/api/v1/shelves?scope=books",
+        headers: { cookie: adminCookie },
+      });
+    } finally {
+      instrumentedPool.query = originalQuery;
+    }
+    const elapsedMs = performance.now() - startedAt;
+    expect(shelfList.statusCode).toBe(200);
+    expect(batchSpy).toHaveBeenCalledTimes(1);
+    expect(batchSpy.mock.calls[0]?.[1]).toHaveLength(4);
+    expect(queryCount).toBeLessThanOrEqual(20);
+    console.info("D4 automatic Shelf artwork page sample", {
+      automaticShelves: 4,
+      databaseQueries: queryCount,
+      endpointMs: Number(elapsedMs.toFixed(2)),
+      returnedShelves: shelfList.json().data.length,
+    });
+    batchSpy.mockRestore();
+    const shelfById = new Map(
+      shelfList.json().data.map((shelf: { id: string }) => [shelf.id, shelf]),
+    );
+    for (const id of automaticIds) {
+      expect(shelfById.get(id)).toMatchObject({
+        artworkMode: "automatic",
+        artworkFileId: imageFileId,
+      });
+    }
+
+    const privateDescendant = await createTestShelf(
+      `Private art descendant ${generateId()}`,
+      { cookie: adminCookie, remoteAddress: "198.51.100.175" },
+    );
+    await database.insert(schema.shelfItems).values({
+      shelfId: privateDescendant,
+      subjectType: "book",
+      subjectId,
+    });
+    const sharedAutoRoot = await createTestShelf(
+      `Shared auto art ${generateId()}`,
+      {
+        cookie: adminCookie,
+        visibility: "shared",
+        remoteAddress: "198.51.100.176",
+      },
+    );
+    const attached = await attachChild(
+      sharedAutoRoot,
+      privateDescendant,
+      adminCookie,
+      "198.51.100.176",
+    );
+    expect(attached.statusCode).toBe(201);
+    const autoRootMode = await cloneInject({
+      method: "PATCH",
+      url: `/api/v1/shelves/${sharedAutoRoot}/artwork`,
+      headers: { cookie: adminCookie, origin: "http://localhost:5173" },
+      payload: { mode: "automatic" },
+    });
+    expect(autoRootMode.statusCode).toBe(200);
+    const otherAutoRoot = await cloneInject({
+      method: "GET",
+      url: `/api/v1/shelves/${sharedAutoRoot}`,
+      headers: { cookie: otherCookie },
+    });
+    expect(otherAutoRoot.statusCode).toBe(200);
+    expect(otherAutoRoot.json().data.shelf.artworkFileId).toBeNull();
+    expect(JSON.stringify(otherAutoRoot.json())).not.toContain(
+      privateDescendant,
+    );
+
+    await database
+      .delete(schema.libraryMemberships)
+      .where(
+        and(
+          eq(schema.libraryMemberships.userId, adminId),
+          eq(schema.libraryMemberships.targetType, "book"),
+          eq(schema.libraryMemberships.targetId, subjectId),
+        ),
+      );
+    const revokedSelection = await cloneInject({
+      method: "GET",
+      url: `/api/v1/shelves/${mediaShelf}`,
+      headers: { cookie: ownerCookie },
+    });
+    expect(revokedSelection.json().data.shelf.artworkFileId).toBeNull();
   });
 });

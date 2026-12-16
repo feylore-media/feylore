@@ -1476,6 +1476,12 @@ export const shelves = pgTable(
     kind: shelfKindEnum("kind").notNull().default("basic"),
     scope: text("scope").notNull().default("global"),
     icon: text("icon").notNull().default("books"),
+    artworkMode: text("artwork_mode").notNull().default("icon"),
+    artworkFileId: uuid("artwork_file_id").references(() => files.id, {
+      onDelete: "set null",
+    }),
+    artworkSubjectType: text("artwork_subject_type"),
+    artworkSubjectId: text("artwork_subject_id"),
     visibility: shelfVisibilityEnum("visibility").notNull().default("private"),
     clubId: uuid("club_id").references(() => clubs.id, {
       onDelete: "set null",
@@ -1495,7 +1501,22 @@ export const shelves = pgTable(
       .notNull()
       .defaultNow(),
   },
-  (t) => [index("shelves_club_visibility_idx").on(t.clubId, t.visibility)],
+  (t) => [
+    index("shelves_club_visibility_idx").on(t.clubId, t.visibility),
+    index("shelves_artwork_file_idx").on(t.artworkFileId),
+    check(
+      "shelves_artwork_contract_check",
+      sql`(
+        (${t.artworkMode} IN ('icon','automatic') AND ${t.artworkFileId} IS NULL AND ${t.artworkSubjectType} IS NULL AND ${t.artworkSubjectId} IS NULL)
+        OR (${t.artworkMode} = 'upload' AND ${t.artworkSubjectType} IS NULL AND ${t.artworkSubjectId} IS NULL)
+        OR (${t.artworkMode} = 'media' AND ${t.artworkFileId} IS NULL AND ${t.artworkSubjectType} IS NOT NULL AND ${t.artworkSubjectId} IS NOT NULL)
+      )`,
+    ),
+    check(
+      "shelves_artwork_mode_check",
+      sql`${t.artworkMode} IN ('icon','upload','media','automatic')`,
+    ),
+  ],
 );
 
 export const shelfItems = pgTable(

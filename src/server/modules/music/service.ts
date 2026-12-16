@@ -836,6 +836,32 @@ export class MusicService {
     return items;
   }
 
+  async listShelfArtworkSummariesForUser(userId: string, albumIds: string[]) {
+    const accessibleIds = await this.libraryMembership.accessibleIdsForUser(
+      userId,
+      "album",
+      albumIds,
+    );
+    if (!accessibleIds.size) return [];
+    const rows = await this.db
+      .select({
+        id: schema.albums.id,
+        title: schema.albums.title,
+        slug: schema.albums.slug,
+        coverFileId: schema.albums.coverFileId,
+      })
+      .from(schema.albums)
+      .where(inArray(schema.albums.id, [...accessibleIds]));
+    return rows.map((row) => ({
+      subjectType: "album",
+      subjectId: row.id,
+      title: row.title,
+      slug: row.slug,
+      coverFileId: row.coverFileId,
+      href: `/music/albums/${row.slug}`,
+    }));
+  }
+
   async listTracksByIdsForUser(
     userId: string,
     trackIds: string[],

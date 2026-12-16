@@ -1,4 +1,5 @@
 import { eq, and, sql, or, ilike, asc, inArray } from "drizzle-orm";
+import { createHash } from "node:crypto";
 import type { Database } from "../../db/client.js";
 import * as schema from "../../db/schema.js";
 import { generateId } from "../../security/crypto.js";
@@ -27,6 +28,8 @@ import type {
   ShelfMembershipFilter,
   ShelfHierarchy,
   ShelfClonePreview,
+  ShelfArtworkCandidate,
+  ShelfArtworkMode,
 } from "../../../shared/shelves.js";
 import type { ShelfSortLevel } from "../../../shared/shelf-sort.js";
 import type { ShelfExpression } from "../../../shared/shelf-expression.js";
@@ -50,8 +53,13 @@ import { lockShelfHierarchy, validateShelfRelationship } from "./hierarchy.js";
 import type { ApplicationConfigService } from "../settings/application-config-service.js";
 import type { SystemSettingsService } from "../settings/system-service.js";
 import type { ClubService } from "../clubs/service.js";
+import type { FileService } from "../files/service.js";
 import { validateLibraryFilter } from "./filter-compiler.js";
-import { shelfCloneOptionsSchema } from "../../../shared/shelves.js";
+import {
+  shelfArtworkSelectionSchema,
+  shelfCloneOptionsSchema,
+} from "../../../shared/shelves.js";
+import { normalizeRelativePath } from "../../security/paths.js";
 
 type ShelfRow = typeof schema.shelves.$inferSelect;
 type ShelfTransaction = Parameters<Parameters<Database["transaction"]>[0]>[0];
@@ -93,6 +101,7 @@ export class ShelfService {
     systemSettings: SystemSettingsService,
     private readonly applicationConfig: ApplicationConfigService,
     private readonly clubs: ClubService,
+    private readonly files: FileService,
   ) {
     this.evaluator = new ShelfExpressionEvaluator(db);
     this.resolver = new ShelfItemResolver(
@@ -114,6 +123,252 @@ export class ShelfService {
 
   setOrderCloner(orderCloner: ShelfOrderCloner) {
     this.orderCloner = orderCloner;
+  }
+
+  async setArtwork(user: AuthUser, shelfId: string, rawInput: unknown) {
+    const input = shelfArtworkSelectionSchema.parse(rawInput);
+    const shelf = await this.getShelf(shelfId);
+    if (!(await this.canEdit(user, shelf))) throw new ForbiddenError();
+    let artworkSubjectType: string | null = null;
+    let artworkSubjectId: string | null = null;
+    if (input.mode === "media") {
+      const [resolved] = await this.resolver.resolveArtworkMembers(user.id, [
+        {
+          subjectType: input.subjectType,
+          subjectId: input.subjectId,
+        },
+      ]);
+      if (!resolved?.coverFileId) {
+        throw new ValidationError(
+          "Choose media with artwork that is accessible in your library",
+        );
+      }
+      const file = await this.files.getFile(resolved.coverFileId);
+      if (file.missingAt) throw new ValidationError("Artwork is unavailable");
+      artworkSubjectType = input.subjectType;
+      artworkSubjectId = input.subjectId;
+    }
+    await this.db
+      .update(schema.shelves)
+      .set({
+        artworkMode: input.mode,
+        artworkFileId: null,
+        artworkSubjectType,
+        artworkSubjectId,
+        updatedAt: new Date(),
+      })
+      .where(eq(schema.shelves.id, shelfId));
+  }
+
+  async uploadArtwork(
+    user: AuthUser,
+    shelfId: string,
+    data: Buffer,
+    mediaType: string,
+    extension: string,
+  ) {
+    const shelf = await this.getShelf(shelfId);
+    if (!(await this.canEdit(user, shelf))) throw new ForbiddenError();
+    if (data.length > 10 * 1024 * 1024) {
+      throw new ValidationError("Shelf artwork must be 10 MB or smaller");
+    }
+    const storageLocationId = await this.files.getManagedStorageLocationId();
+    if (!storageLocationId) {
+      throw new ValidationError("Managed storage is not configured");
+    }
+    const checksum = createHash("sha256").update(data).digest("hex");
+    const relativePath = normalizeRelativePath(
+      `artwork/shelves/${shelf.ownerUserId}/${checksum}${extension}`,
+    );
+    const artworkFileId = await this.files.storeDerivedFile({
+      storageLocationId,
+      relativePath,
+      data,
+      mediaType,
+    });
+    await this.db
+      .update(schema.shelves)
+      .set({
+        artworkMode: "upload",
+        artworkFileId,
+        artworkSubjectType: null,
+        artworkSubjectId: null,
+        updatedAt: new Date(),
+      })
+      .where(eq(schema.shelves.id, shelfId));
+  }
+
+  async artworkCandidates(
+    user: AuthUser,
+    shelfId: string,
+  ): Promise<ShelfArtworkCandidate[]> {
+    const shelf = await this.requireView(user, shelfId);
+    const page = await this.membership.getUnifiedMembershipPage(
+      user.id,
+      shelf,
+      { limit: 100 },
+    );
+    const resolved = await this.resolver.resolveArtworkMembers(
+      user.id,
+      page.items,
+    );
+    const fileIds = [
+      ...new Set(
+        resolved
+          .map((item) => item?.coverFileId)
+          .filter((id): id is string => !!id),
+      ),
+    ];
+    const files = fileIds.length
+      ? await this.db
+          .select({ id: schema.files.id })
+          .from(schema.files)
+          .where(
+            and(
+              inArray(schema.files.id, fileIds),
+              sql`${schema.files.missingAt} IS NULL`,
+            ),
+          )
+      : [];
+    const available = new Set(files.map((file) => file.id));
+    return resolved.flatMap((item) => {
+      const coverFileId = item?.coverFileId;
+      if (!item || !coverFileId || !available.has(coverFileId)) return [];
+      return [
+        {
+          subjectType: item.subjectType,
+          subjectId: item.subjectId,
+          title: item.title,
+          coverFileId,
+          selected:
+            shelf.artworkMode === "media" &&
+            shelf.artworkSubjectType === item.subjectType &&
+            shelf.artworkSubjectId === item.subjectId,
+        },
+      ];
+    });
+  }
+
+  async resolveArtworkFileIds(
+    user: AuthUser,
+    shelves: ShelfRow[],
+  ): Promise<Map<string, string | null>> {
+    const output = new Map<string, string | null>(
+      shelves.map((shelf) => [shelf.id, null]),
+    );
+    const uploadIds = [
+      ...new Set(
+        shelves
+          .filter((shelf) => shelf.artworkMode === "upload")
+          .map((shelf) => shelf.artworkFileId)
+          .filter((id): id is string => !!id),
+      ),
+    ];
+    const availableUploads = uploadIds.length
+      ? await this.db
+          .select({ id: schema.files.id })
+          .from(schema.files)
+          .where(
+            and(
+              inArray(schema.files.id, uploadIds),
+              sql`${schema.files.missingAt} IS NULL`,
+            ),
+          )
+      : [];
+    const availableUploadIds = new Set(availableUploads.map(({ id }) => id));
+    for (const shelf of shelves) {
+      if (
+        shelf.artworkMode === "upload" &&
+        shelf.artworkFileId &&
+        availableUploadIds.has(shelf.artworkFileId)
+      ) {
+        output.set(shelf.id, shelf.artworkFileId);
+      }
+    }
+
+    const mediaShelves = shelves.filter(
+      (shelf) =>
+        shelf.artworkMode === "media" &&
+        shelf.artworkSubjectType &&
+        shelf.artworkSubjectId,
+    );
+    const automaticShelves = shelves.filter(
+      (shelf) => shelf.artworkMode === "automatic",
+    );
+    const automaticMembers = await this.membership.getArtworkRepresentatives(
+      user.id,
+      automaticShelves,
+      user.permissions.has(PERMISSIONS.SHELVES_READ),
+    );
+    const refs = [
+      ...mediaShelves.map((shelf) => ({
+        shelf,
+        subjectType: shelf.artworkSubjectType!,
+        subjectId: shelf.artworkSubjectId!,
+      })),
+      ...[...automaticMembers].flatMap(([shelfId, members]) =>
+        members.map((member) => ({
+          shelf: shelves.find((shelf) => shelf.id === shelfId)!,
+          subjectType: member.subjectType,
+          subjectId: member.subjectId,
+        })),
+      ),
+    ];
+    const resolved = await this.resolver.resolveArtworkMembers(
+      user.id,
+      refs.map((ref) => ({
+        subjectType: ref.subjectType,
+        subjectId: ref.subjectId,
+      })),
+    );
+    const resolvedFileIds = [
+      ...new Set(
+        resolved
+          .map((item) => item?.coverFileId)
+          .filter((id): id is string => !!id),
+      ),
+    ];
+    const activeFiles = resolvedFileIds.length
+      ? await this.db
+          .select({ id: schema.files.id })
+          .from(schema.files)
+          .where(
+            and(
+              inArray(schema.files.id, resolvedFileIds),
+              sql`${schema.files.missingAt} IS NULL`,
+            ),
+          )
+      : [];
+    const activeFileIds = new Set(activeFiles.map(({ id }) => id));
+    const chosenAutomatic = new Set<string>();
+    refs.forEach((ref, index) => {
+      const fileId = resolved[index]?.coverFileId;
+      if (!fileId || !activeFileIds.has(fileId)) return;
+      if (ref.shelf.artworkMode === "media") {
+        output.set(ref.shelf.id, fileId);
+      } else if (!chosenAutomatic.has(ref.shelf.id)) {
+        chosenAutomatic.add(ref.shelf.id);
+        output.set(ref.shelf.id, fileId);
+      }
+    });
+    return output;
+  }
+
+  async requireUploadedArtworkAccess(user: AuthUser, fileId: string) {
+    const shelves = await this.db
+      .select()
+      .from(schema.shelves)
+      .where(
+        and(
+          eq(schema.shelves.artworkMode, "upload"),
+          eq(schema.shelves.artworkFileId, fileId),
+        ),
+      );
+    if (!shelves.length) return;
+    for (const shelf of shelves) {
+      if (await this.canView(user, shelf)) return;
+    }
+    throw new NotFoundError("File not found");
   }
 
   async previewClone(
@@ -177,6 +432,16 @@ export class ShelfService {
           kind: shelf.kind,
           scope: shelf.scope,
           icon: options.preserveAppearance ? shelf.icon : "books",
+          artworkMode: options.preserveAppearance ? shelf.artworkMode : "icon",
+          artworkFileId: options.preserveAppearance
+            ? shelf.artworkFileId
+            : null,
+          artworkSubjectType: options.preserveAppearance
+            ? shelf.artworkSubjectType
+            : null,
+          artworkSubjectId: options.preserveAppearance
+            ? shelf.artworkSubjectId
+            : null,
           visibility: "private" as const,
           clubId: null,
           rules: shelf.rules,
@@ -837,17 +1102,20 @@ export class ShelfService {
         (await this.canView(user, entry.shelf)) ? entry : null,
       ),
     );
+    const visibleRows = visible.filter(
+      (entry): entry is { shelf: ShelfRow; clubScoped: boolean } =>
+        entry !== null,
+    );
+    const artwork = await this.resolveArtworkFileIds(
+      user,
+      visibleRows.map(({ shelf }) => shelf),
+    );
     return Promise.all(
-      visible
-        .filter(
-          (entry): entry is { shelf: ShelfRow; clubScoped: boolean } =>
-            entry !== null,
-        )
-        .map(async ({ shelf, clubScoped }) => ({
-          shelf: this.toPublic(shelf, user.id),
-          clubScoped,
-          canManage: await this.canEdit(user, shelf),
-        })),
+      visibleRows.map(async ({ shelf, clubScoped }) => ({
+        shelf: this.toPublic(shelf, user.id, artwork.get(shelf.id) ?? null),
+        clubScoped,
+        canManage: await this.canEdit(user, shelf),
+      })),
     );
   }
 
@@ -1039,7 +1307,18 @@ export class ShelfService {
     );
   }
 
-  toPublic(shelf: ShelfRow, viewerUserId: string): ShelfPublic {
+  async toPublicMany(user: AuthUser, shelves: ShelfRow[]) {
+    const artwork = await this.resolveArtworkFileIds(user, shelves);
+    return shelves.map((shelf) =>
+      this.toPublic(shelf, user.id, artwork.get(shelf.id) ?? null),
+    );
+  }
+
+  toPublic(
+    shelf: ShelfRow,
+    viewerUserId: string,
+    resolvedArtworkFileId?: string | null,
+  ): ShelfPublic {
     const sortLevels = (shelf.sortLevels ?? []) as ShelfSortLevel[];
     const membershipExpression =
       shelf.membershipExpression &&
@@ -1053,6 +1332,9 @@ export class ShelfService {
       name: shelf.name,
       description: shelf.description,
       icon: shelf.icon,
+      artworkMode: shelf.artworkMode as ShelfArtworkMode,
+      artworkFileId:
+        resolvedArtworkFileId === undefined ? null : resolvedArtworkFileId,
       scope: shelf.scope as ShelfScopeId,
       visibility: shelf.visibility as ShelfVisibility,
       clubId: shelf.clubId,
@@ -1134,13 +1416,18 @@ export class ShelfService {
         ).then((entries) => entries.filter((entry) => entry !== null)),
       ),
     );
+    const hierarchyShelves = [
+      ...visibleParents.map(({ shelf }) => shelf),
+      ...visibleChildren.map(({ shelf }) => shelf),
+    ];
+    const artwork = await this.resolveArtworkFileIds(user, hierarchyShelves);
     return {
       parents: visibleParents.map(({ shelf: row }, sortOrder) => ({
-        shelf: this.toPublic(row, user.id),
+        shelf: this.toPublic(row, user.id, artwork.get(row.id) ?? null),
         sortOrder,
       })),
       children: visibleChildren.map(({ shelf: row }, sortOrder) => ({
-        shelf: this.toPublic(row, user.id),
+        shelf: this.toPublic(row, user.id, artwork.get(row.id) ?? null),
         sortOrder,
       })),
     };
@@ -1184,14 +1471,13 @@ export class ShelfService {
         )
       ).filter((id): id is string => id !== null),
     );
-    return candidates
-      .filter(
-        (candidate) =>
-          candidate.ownerUserId === user.id ||
-          editableIds.has(candidate.id) ||
-          editableClubShelves.has(candidate.id),
-      )
-      .map((candidate) => this.toPublic(candidate, user.id));
+    const editableCandidates = candidates.filter(
+      (candidate) =>
+        candidate.ownerUserId === user.id ||
+        editableIds.has(candidate.id) ||
+        editableClubShelves.has(candidate.id),
+    );
+    return this.toPublicMany(user, editableCandidates);
   }
 
   async attachChild(
@@ -1724,8 +2010,9 @@ export class ShelfService {
 
     const editors = await this.listEditors(shelf);
 
+    const artwork = await this.resolveArtworkFileIds(user, [shelf]);
     return {
-      shelf: this.toPublic(shelf, user.id),
+      shelf: this.toPublic(shelf, user.id, artwork.get(shelf.id) ?? null),
       canEdit: await this.canEdit(user, shelf),
       editors,
       hierarchy: await this.listHierarchy(user, shelfId),
@@ -1887,7 +2174,7 @@ export class ShelfService {
       );
     }
 
-    return shelves.map((s) => this.toPublic(s, user.id));
+    return this.toPublicMany(user, shelves);
   }
 
   async listEditors(shelf: ShelfRow): Promise<ShelfEditorPublic[]> {

@@ -419,6 +419,35 @@ export class AudiobooksService {
     return items;
   }
 
+  async listShelfArtworkSummariesForUser(
+    userId: string,
+    audiobookIds: string[],
+  ) {
+    const accessibleIds = await this.libraryMembership.accessibleIdsForUser(
+      userId,
+      "audiobook",
+      audiobookIds,
+    );
+    if (!accessibleIds.size) return [];
+    const rows = await this.db
+      .select({
+        id: schema.audiobooks.id,
+        title: schema.audiobooks.title,
+        slug: schema.audiobooks.slug,
+        coverFileId: schema.audiobooks.coverFileId,
+      })
+      .from(schema.audiobooks)
+      .where(inArray(schema.audiobooks.id, [...accessibleIds]));
+    return rows.map((row) => ({
+      subjectType: "audiobook",
+      subjectId: row.id,
+      title: row.title,
+      slug: row.slug,
+      coverFileId: row.coverFileId,
+      href: `/audiobooks/${row.slug}`,
+    }));
+  }
+
   private async toListItem(
     audiobook: typeof schema.audiobooks.$inferSelect,
     userId: string,
