@@ -1,6 +1,6 @@
 import { testDatabaseUrl } from "./helpers/test-database.js";
 import { describe, it, expect, beforeAll, afterAll, vi } from "vitest";
-import type { InjectOptions } from "light-my-request";
+import type { InjectOptions } from "fastify";
 import { hash } from "@node-rs/argon2";
 import { and, eq } from "drizzle-orm";
 import fs from "node:fs/promises";
