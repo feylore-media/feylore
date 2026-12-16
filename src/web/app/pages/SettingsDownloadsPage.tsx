@@ -12,6 +12,11 @@ import {
 } from "../../downloads/offlineSession";
 import { DownloadManager } from "../../downloads/manager";
 import styles from "./pages.module.css";
+import {
+  SettingsFeedbackBanner,
+  SettingsPageHeader,
+  SettingsPageShell,
+} from "../../components/settings/SettingsScaffold";
 
 interface StorageSummary {
   usageBytes: number | null;
@@ -149,14 +154,14 @@ export function SettingsDownloadsPage() {
   }
 
   return (
-    <div>
-      <h2>{t("downloads", { defaultValue: "Downloads & Offline" })}</h2>
-      <p className={styles.lead}>
-        {t("downloadsSettingsHelp", {
+    <SettingsPageShell>
+      <SettingsPageHeader
+        title={t("downloads", { defaultValue: "Downloads & Offline" })}
+        description={t("downloadsSettingsHelp", {
           defaultValue:
             "Offline availability and cache settings apply only to this browser on this device. Removing local copies never deletes source files from your library.",
         })}
-      </p>
+      />
 
       {!canDownload && (
         <p role="status" className={styles.settingsMessage}>
@@ -251,13 +256,11 @@ export function SettingsDownloadsPage() {
       </section>
 
       {message && (
-        <p
-          className={styles.settingsMessage}
-          role={message.isError ? "alert" : "status"}
-        >
-          {message.text}
-        </p>
+        <SettingsFeedbackBanner
+          message={message.text}
+          isError={message.isError}
+        />
       )}
-    </div>
+    </SettingsPageShell>
   );
 }

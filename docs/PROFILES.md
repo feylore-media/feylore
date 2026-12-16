@@ -63,7 +63,7 @@ A newly created account should never look broken or barren on `/users/:username`
 
 `ratingsVisibility`, `historyVisibility`, and `statsVisibility` are enforced server-side (`src/server/modules/profiles/disclosure.ts`, `src/server/modules/profiles/view.ts`, `src/server/modules/stats/service.ts`) and exposed in `/settings/privacy`:
 
-1. **Consistent Audience Model**: Align visibility levels (`public` = any signed-in Feylore user, `members` = shared Club members, `private` = owner only) across `profileVisibility`, `statsVisibility`, `ratingsVisibility`, and `historyVisibility` (alongside `activityVisibility` / `presence.visibility`).
+1. **Consistent Audience Model**: Align visibility levels (`public` = any signed-in Feylore user on this instance, `members` = shared Club members only, `private` = only you) across `profileVisibility`, `statsVisibility`, `ratingsVisibility`, and `historyVisibility` (alongside `activityVisibility` / `presence.visibility`). Neither `public` nor `members` enables anonymous/unauthenticated or federated disclosure.
 2. **Authoritative Server Filtering (`profiles/disclosure.ts`, `profiles/view.ts`, `StatsService`)**:
    - **Inaccessible Media**: Never return titles, covers, or links for works in private/restricted libraries the viewer cannot access (`isSubjectDisclosedToViewer` checks module enablement + `LibraryMembershipService.hasAccess`).
    - **Private Shelves & Notes**: Private shelves (`visibility === "private"`) are excluded from non-owner `shelf_preview` artifacts and `stats.shelves` counts; journal entries and private review notes never appear on profile/stats responses.

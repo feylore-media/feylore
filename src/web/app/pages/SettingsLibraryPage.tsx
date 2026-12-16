@@ -6,6 +6,11 @@ import { api } from "../api";
 import { usePermission } from "../auth-context";
 import { Button, Select, Switch } from "../../components/primitives";
 import styles from "./pages.module.css";
+import {
+  SettingsFeedbackBanner,
+  SettingsPageHeader,
+  SettingsPageShell,
+} from "../../components/settings/SettingsScaffold";
 
 const DEFAULT_SETTINGS: LibrarySettings = {
   physicalMediaManagementEnabled: false,
@@ -64,12 +69,21 @@ export function SettingsLibraryPage() {
     }
   }
 
-  if (!loaded) return <p>{t("loading")}</p>;
+  if (!loaded) {
+    return (
+      <SettingsPageShell>
+        <SettingsPageHeader title={t("libraryView")} />
+        <p>{t("loading")}</p>
+      </SettingsPageShell>
+    );
+  }
 
   return (
-    <div>
-      <h2>{t("libraryView")}</h2>
-      <p className={styles.lead}>{t("libraryViewHelp")}</p>
+    <SettingsPageShell>
+      <SettingsPageHeader
+        title={t("libraryView")}
+        description={t("libraryViewHelp")}
+      />
       <form className={styles.form} onSubmit={(event) => void save(event)}>
         <div className={styles.formField}>
           <label htmlFor="library-layout">{t("libraryLayout")}</label>
@@ -160,16 +174,8 @@ export function SettingsLibraryPage() {
           {saving ? t("loading") : t("save")}
         </Button>
       </form>
-      {error && (
-        <p className={styles.settingsMessage} role="alert">
-          {error}
-        </p>
-      )}
-      {message && (
-        <p className={styles.settingsMessage} role="status">
-          {message}
-        </p>
-      )}
-    </div>
+      {error && <SettingsFeedbackBanner message={error} isError />}
+      {message && <SettingsFeedbackBanner message={message} />}
+    </SettingsPageShell>
   );
 }

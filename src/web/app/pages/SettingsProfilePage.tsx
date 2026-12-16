@@ -12,6 +12,11 @@ import { ARTIFACT_TYPE_LIST } from "../../components/profile/artifactRegistry";
 import profileStyles from "../../components/profile/profile.module.css";
 import styles from "./pages.module.css";
 import {
+  SettingsFeedbackBanner,
+  SettingsPageHeader,
+  SettingsPageShell,
+} from "../../components/settings/SettingsScaffold";
+import {
   PROFILE_USERNAME_ACCENT_STYLES,
   PROFILE_USERNAME_PALETTE,
   PROFILE_USERNAME_STYLES,
@@ -167,8 +172,14 @@ export function SettingsProfilePage() {
   };
 
   return (
-    <div>
-      <h2>{t("profileSettings", { defaultValue: "Profile" })}</h2>
+    <SettingsPageShell wide>
+      <SettingsPageHeader
+        title={t("profileSettings", { defaultValue: "Profile" })}
+        description={t("profilePageDescription", {
+          defaultValue:
+            "Customize your public profile details, featured artifacts, appearance, and guestbook.",
+        })}
+      />
       <nav
         aria-label={t("profileSectionsNav", {
           defaultValue: "Profile sections",
@@ -188,12 +199,10 @@ export function SettingsProfilePage() {
         ))}
       </nav>
       {feedback && (
-        <p
-          role={feedback.isError ? "alert" : "status"}
-          className={styles.settingsMessage}
-        >
-          {feedback.text}
-        </p>
+        <SettingsFeedbackBanner
+          message={feedback.text}
+          isError={feedback.isError}
+        />
       )}
       {!extended ? (
         <p>{t("loading", { defaultValue: "Loading…" })}</p>
@@ -233,7 +242,7 @@ export function SettingsProfilePage() {
           )}
         </>
       )}
-    </div>
+    </SettingsPageShell>
   );
 }
 

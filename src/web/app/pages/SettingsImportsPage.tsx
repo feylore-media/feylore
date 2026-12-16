@@ -12,6 +12,11 @@ import { useJobPoll } from "../useJobPoll";
 import { usePermission } from "../auth-context";
 import { Button, Select } from "../../components/primitives";
 import styles from "./pages.module.css";
+import {
+  SettingsFeedbackBanner,
+  SettingsPageHeader,
+  SettingsPageShell,
+} from "../../components/settings/SettingsScaffold";
 
 const STATUS_LABELS: Record<JobStatus, string> = {
   queued: "importJobQueued",
@@ -58,16 +63,13 @@ export function SettingsImportsPage() {
       }>("/imports/goodreads", { method: "POST", body: form });
       setJobId(result.data.jobId);
     } catch (cause) {
-      setError(
-        cause instanceof Error ? cause.message : t("importSubmitError"),
-      );
+      setError(cause instanceof Error ? cause.message : t("importSubmitError"));
     }
   }
 
   return (
-    <div>
-      <h2>{t("imports")}</h2>
-      <p className={styles.lead}>{t("importsHelp")}</p>
+    <SettingsPageShell>
+      <SettingsPageHeader title={t("imports")} description={t("importsHelp")} />
       {!canImport ? (
         <p className={styles.settingsMessage} role="alert">
           {t("importsPermissionHelp")}
@@ -98,10 +100,7 @@ export function SettingsImportsPage() {
                 ["shelves", "goodreadsShelves"],
                 ["journalNotes", "goodreadsJournalNotes"],
                 ["physicalOwnership", "goodreadsPhysicalOwnership"],
-                [
-                  "updateExistingPersonalData",
-                  "goodreadsUpdatePersonalData",
-                ],
+                ["updateExistingPersonalData", "goodreadsUpdatePersonalData"],
               ] as const
             ).map(([key, label]) => {
               const disabled =
@@ -136,8 +135,8 @@ export function SettingsImportsPage() {
                 onChange={(event) =>
                   updateOption(
                     "unmatchedHandling",
-                    event.currentTarget.value as
-                      GoodreadsImportOptions["unmatchedHandling"],
+                    event.currentTarget
+                      .value as GoodreadsImportOptions["unmatchedHandling"],
                   )
                 }
               >
@@ -160,29 +159,22 @@ export function SettingsImportsPage() {
             )}
           </fieldset>
 
-          <Button
-            type="submit"
-            variant="primary"
-            disabled={!file || busy}
-          >
+          <Button type="submit" variant="primary" disabled={!file || busy}>
             {busy ? t("importJobProcessing") : t("startGoodreadsImport")}
           </Button>
         </form>
       )}
       {job.status && (
-        <p className={styles.settingsMessage} role="status">
-          {t(STATUS_LABELS[job.status])}
-          {job.status === "completed" && job.logExcerpt
-            ? ` — ${job.logExcerpt}`
-            : ""}
-          {job.status === "failed" && job.error ? ` — ${job.error}` : ""}
-        </p>
+        <SettingsFeedbackBanner
+          message={`${t(STATUS_LABELS[job.status])}${
+            job.status === "completed" && job.logExcerpt
+              ? ` — ${job.logExcerpt}`
+              : ""
+          }${job.status === "failed" && job.error ? ` — ${job.error}` : ""}`}
+          isError={job.status === "failed"}
+        />
       )}
-      {error && (
-        <p className={styles.settingsMessage} role="alert">
-          {error}
-        </p>
-      )}
-    </div>
+      {error && <SettingsFeedbackBanner message={error} isError />}
+    </SettingsPageShell>
   );
 }

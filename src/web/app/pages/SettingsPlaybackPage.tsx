@@ -6,6 +6,11 @@ import { useAuth } from "../auth-context";
 import { saveSpokenSpeed, spokenSpeeds } from "../../playback/speed";
 import { writeStoredVolume } from "../../playback/volume";
 import styles from "./pages.module.css";
+import {
+  SettingsFeedbackBanner,
+  SettingsPageHeader,
+  SettingsPageShell,
+} from "../../components/settings/SettingsScaffold";
 
 interface Feedback {
   text: string;
@@ -103,22 +108,24 @@ export function SettingsPlaybackPage() {
 
   if (loading) {
     return (
-      <div>
-        <h2>{t("playback", { defaultValue: "Playback" })}</h2>
+      <SettingsPageShell>
+        <SettingsPageHeader
+          title={t("playback", { defaultValue: "Playback" })}
+        />
         <p>{t("loading", { defaultValue: "Loading…" })}</p>
-      </div>
+      </SettingsPageShell>
     );
   }
 
   return (
-    <div>
-      <h2>{t("playback", { defaultValue: "Playback" })}</h2>
-      <p className={styles.lead}>
-        {t("playbackHelp", {
+    <SettingsPageShell>
+      <SettingsPageHeader
+        title={t("playback", { defaultValue: "Playback" })}
+        description={t("playbackHelp", {
           defaultValue:
             "Personal playback preferences apply to audiobooks, podcasts, music, movies, and television across your signed-in sessions.",
         })}
-      </p>
+      />
 
       <section className={styles.settingsSection}>
         <h3>{t("playbackSyncHeading", { defaultValue: "Progress sync" })}</h3>
@@ -282,13 +289,11 @@ export function SettingsPlaybackPage() {
       </section>
 
       {feedback && (
-        <p
-          className={styles.settingsMessage}
-          role={feedback.isError ? "alert" : "status"}
-        >
-          {feedback.text}
-        </p>
+        <SettingsFeedbackBanner
+          message={feedback.text}
+          isError={feedback.isError}
+        />
       )}
-    </div>
+    </SettingsPageShell>
   );
 }

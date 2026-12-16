@@ -45,11 +45,10 @@
 ### Wave 4 — Settings IA Redesign & UI 1.0 Composition
 *Prerequisites: Wave 2–3 (for Activity/Status & Privacy sections).*
 
-- [ ] Reorganize `SettingsLayout` into 6 semantic groups (Account & Access, Profile & Social, Appearance & Localization, Media & Sync, Notifications & Connections, Personal Data) while preserving existing `/settings/*` URLs.
-- [ ] Split Account Identity (`/settings/account`) from Authentication & Security (`/settings/security`, with redirect/link compatibility) and consolidate Progress Sync visibility/status clearly.
-- [ ] Standardize settings pages on UI 1.0 `FormSection`, `FormField`, `StatusIndicator`, and `Button` with consistent immediate-apply vs explicit-submit save semantics across desktop (`1440×900`), tablet (`768×1024`), and mobile (`390×844`).
-- [ ] Polish Account Menu popover and notification preview hierarchy without altering notification backend contracts.
-- **Acceptance:** Responsive Playwright acceptance across desktop/tablet/mobile with zero horizontal overflow, verified dirty-state/save feedback, and zero account preference leakage on user switch.
+- [x] Reorganize `SettingsLayout` into 6 semantic groups (Account & Access, Profile & Social, Appearance & Localization, Media & Sync, Notifications & Connections, Personal Data) via `SETTINGS_NAV_GROUPS` while preserving existing `/settings/*` URLs and adding mobile `/settings` `SettingsDirectory`.
+- [x] Separate Security & Sign-in (`/settings/security` — password, OIDC linked identities, recovery, active sessions) from Account (`/settings/account`), Devices (`/settings/devices`), and Connections (`/settings/connections`), and separate Activity & Status (`/settings/activity-status` — availability, custom status, live media presence) from Privacy (`/settings/privacy`).
+- [x] Standardize all 16 personal settings pages on UI 1.0 `FormSection`, `FormField`, `StatusIndicator`, `Switch`, `Select`, `Input`, and `Button` via `SettingsScaffold` (`SettingsPageShell`, `SettingsPageHeader`, `SettingsFeedbackBanner`, `SettingsInheritanceRow`, `SettingsToggleRow`) across desktop (`1440×900`), tablet (`768×1024`), and mobile (`390×844`).
+- **Acceptance:** `scripts/acceptance/wave4-settings-acceptance.mjs` (all 16 routes, desktop/tablet/mobile zero horizontal overflow, light/dark/custom themes, compact/comfortable density, 200% zoom, keyboard Tab nav, inheritance/reset, reload persistence, account switch isolation, 7 screenshots), `unit-web` (29/29, 181 tests), `unit-server` (81/81, 499 tests), 8 PostgreSQL integration suites (74/74), `tsc`, `eslint`, and `build` passed.
 
 ### Wave 5 — Visual Profile Editor, Default Polish & Banner Framing
 *Prerequisites: Wave 3–4.*

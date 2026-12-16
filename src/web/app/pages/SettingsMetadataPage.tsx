@@ -7,6 +7,14 @@ import { PERMISSIONS } from "@shared/permissions";
 import { api, formatApiError } from "../api";
 import { usePermission } from "../auth-context";
 import styles from "./pages.module.css";
+import { FormField, FormSection } from "../../components/ui";
+import { Select } from "../../components/primitives";
+import {
+  SettingsFeedbackBanner,
+  SettingsInheritanceRow,
+  SettingsPageHeader,
+  SettingsPageShell,
+} from "../../components/settings/SettingsScaffold";
 
 type MetadataSettingsResponse = {
   editionFormatPreference: EditionFormatPreference | null;
@@ -65,58 +73,65 @@ export function SettingsMetadataPage() {
   }
 
   return (
-    <div>
-      <h2>{t("metadata")}</h2>
-      <p className={styles.lead}>
-        {t("metadataEditionPreferenceHelp")}{" "}
-        {t("metadataPersonalScopeNote", {
-          defaultValue:
-            "This preference applies only to your account and does not change instance metadata providers or matching policies.",
-        })}
-      </p>
-      {canConfigureMetadata && (
-        <p className={styles.lead}>
-          <Link to="/admin/metadata/general">
-            {t("manageInstanceMetadataLink", {
-              defaultValue: "Configure instance metadata providers in Administration",
-            })}
-          </Link>
-        </p>
-      )}
-      <form className={styles.form}>
-        <div className={styles.settingsField}>
-          <label htmlFor="edition-format-preference">
-            {t("editionFormatPreference")}
-          </label>
-          <select
-            id="edition-format-preference"
-            disabled={!loaded}
-            value={preference}
-            onChange={(e) =>
-              void savePreference(
-                e.target.value as EditionFormatPreference | "",
-              )
-            }
+    <SettingsPageShell>
+      <SettingsPageHeader
+        title={t("metadata")}
+        description={`${t("metadataEditionPreferenceHelp")} ${t(
+          "metadataPersonalScopeNote",
+          {
+            defaultValue:
+              "This preference applies only to your account and does not change instance metadata providers or matching policies.",
+          },
+        )}`}
+        actions={
+          canConfigureMetadata ? (
+            <Link to="/admin/metadata/general">
+              {t("manageInstanceMetadataLink", {
+                defaultValue: "Configure instance metadata in Administration",
+              })}
+            </Link>
+          ) : undefined
+        }
+      />
+      <FormSection title={t("editionFormatPreference")}>
+        <SettingsInheritanceRow
+          isOverridden={preference !== ""}
+          disabled={!loaded}
+          onReset={() => void savePreference("")}
+        />
+        <form className={styles.form}>
+          <FormField
+            label={t("editionFormatPreference")}
+            htmlFor="edition-format-preference"
           >
-            <option value="">
-              {t("editionFormatPreferenceDomainDefault")}
-            </option>
-            {EDITION_FORMAT_PREFERENCES.map((value) => (
-              <option key={value} value={value}>
-                {t(`editionFormatPreference_${value}`)}
+            <Select
+              id="edition-format-preference"
+              disabled={!loaded}
+              value={preference}
+              onChange={(e) =>
+                void savePreference(
+                  e.target.value as EditionFormatPreference | "",
+                )
+              }
+            >
+              <option value="">
+                {t("editionFormatPreferenceDomainDefault")}
               </option>
-            ))}
-          </select>
-        </div>
-      </form>
+              {EDITION_FORMAT_PREFERENCES.map((value) => (
+                <option key={value} value={value}>
+                  {t(`editionFormatPreference_${value}`)}
+                </option>
+              ))}
+            </Select>
+          </FormField>
+        </form>
+      </FormSection>
       {message && (
-        <p
-          className={styles.settingsMessage}
-          role={message.isError ? "alert" : "status"}
-        >
-          {message.text}
-        </p>
+        <SettingsFeedbackBanner
+          message={message.text}
+          isError={message.isError}
+        />
       )}
-    </div>
+    </SettingsPageShell>
   );
 }

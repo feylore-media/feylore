@@ -8,6 +8,11 @@ import { FontPicker } from "../../fonts/FontPicker";
 import type { FontSelection } from "../../fonts/types";
 import styles from "./pages.module.css";
 import {
+  SettingsFeedbackBanner,
+  SettingsPageHeader,
+  SettingsPageShell,
+} from "../../components/settings/SettingsScaffold";
+import {
   loadTypographyPreferences,
   saveTypographyPreferences,
   syncTypographyFromServer,
@@ -109,14 +114,14 @@ export function SettingsReaderPage() {
   }
 
   return (
-    <div>
-      <h2>{t("reader")}</h2>
-      <p className={styles.lead}>
-        {t("readerTypographySyncedHelp", {
+    <SettingsPageShell>
+      <SettingsPageHeader
+        title={t("reader")}
+        description={t("readerTypographySyncedHelp", {
           defaultValue:
             "Reader typography preferences sync across your signed-in devices and stay independent from your application font.",
         })}
-      </p>
+      />
       <form className={styles.form} onSubmit={(e) => void saveTypography(e)}>
         <div className={styles.settingsField}>
           <label htmlFor="readerFontMode">{t("fontFamily")}</label>
@@ -275,14 +280,12 @@ export function SettingsReaderPage() {
           </Button>
         </div>
         {feedback && (
-          <p
-            className={styles.settingsMessage}
-            role={feedback.isError ? "alert" : "status"}
-          >
-            {feedback.text}
-          </p>
+          <SettingsFeedbackBanner
+            message={feedback.text}
+            isError={feedback.isError}
+          />
         )}
       </form>
-    </div>
+    </SettingsPageShell>
   );
 }

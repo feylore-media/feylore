@@ -83,6 +83,7 @@ Metadata includes bounded, viewer-safe fields: `title`, `subtitle`, `href`, `cov
 - **No Redis / Transport-Independent Contracts**: Domain event contracts are transport-independent and reuse application memory, PostgreSQL (`LISTEN`/`NOTIFY` for lightweight cross-process signaling where appropriate, transactional outbox for durable events), and `pg-boss` — without introducing Redis or separate per-module event buses.
 - **Centralized Connection Governance**: Subscription authorization, viewer-specific redaction, immediate revocation/removal, connection lifecycle, and backpressure handling (`MAX_SSE_BUFFER_BYTES = 64 KiB` slow-consumer eviction) are centralized.
 - **Single-Process vs. Multi-Process Realtime Guarantees**: `PresenceRealtimeHub` currently operates in-memory within a single Node.js server process. In a single-process deployment, SSE fanout, session revocation, membership removal, account disablement, and privacy updates propagate immediately to all connected watchers. Multi-process or horizontally scaled deployments will require PostgreSQL `LISTEN`/`NOTIFY` signaling (without Redis) to broadcast invalidations across processes.
+- **Deferred Multi-Instance Acceptance**: Cross-process SSE fanout, remote cache invalidation across worker/API replicas, and multi-node load/scalability testing remain deferred until multi-process deployment is introduced; single-process guarantees are preserved as verified.
 
 ---
 

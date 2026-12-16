@@ -8,14 +8,12 @@ import { isNavKeyEnabled } from "../../src/web/app/modules-context";
 import { DEFAULT_ENABLED_MODULES } from "@shared/media-modules";
 import { DEFAULT_ENABLED_FEATURE_MODULES } from "@shared/feature-modules";
 import { getAdminSection } from "@shared/admin-sections";
-import {
-  readSpokenSpeed,
-  saveSpokenSpeed,
-} from "../../src/web/playback/speed";
+import { readSpokenSpeed, saveSpokenSpeed } from "../../src/web/playback/speed";
 import {
   readStoredVolume,
   writeStoredVolume,
 } from "../../src/web/playback/volume";
+import { SETTINGS_NAV_GROUPS } from "../../src/web/components/settings/settings-nav";
 
 function createMemoryStorage(): Storage {
   const store = new Map<string, string>();
@@ -70,20 +68,20 @@ describe("formatApiError", () => {
   });
 
   it("falls back to error message or default string", () => {
-    expect(formatApiError(new Error("Username is already taken"), "Fallback")).toBe(
-      "Username is already taken",
-    );
+    expect(
+      formatApiError(new Error("Username is already taken"), "Fallback"),
+    ).toBe("Username is already taken");
     expect(formatApiError("unexpected", "Fallback")).toBe("Fallback");
   });
 });
 
 describe("avatar crop geometry", () => {
   it("centers a landscape photo at zoom 1 with a square natural crop", () => {
-    const rect = computeSourceCropRect(
-      { width: 1600, height: 800 },
-      280,
-      { zoom: 1, offsetX: 0, offsetY: 0 },
-    );
+    const rect = computeSourceCropRect({ width: 1600, height: 800 }, 280, {
+      zoom: 1,
+      offsetX: 0,
+      offsetY: 0,
+    });
     expect(rect).toEqual({
       sx: 400,
       sy: 0,
@@ -93,22 +91,22 @@ describe("avatar crop geometry", () => {
   });
 
   it("clamps zoom and pan offsets within image bounds", () => {
-    const clamped = clampCropState(
-      { width: 1000, height: 1000 },
-      280,
-      { zoom: 10, offsetX: 9999, offsetY: -9999 },
-    );
+    const clamped = clampCropState({ width: 1000, height: 1000 }, 280, {
+      zoom: 10,
+      offsetX: 9999,
+      offsetY: -9999,
+    });
     expect(clamped.zoom).toBe(3);
     expect(clamped.offsetX).toBeCloseTo(280, 5);
     expect(clamped.offsetY).toBeCloseTo(-280, 5);
   });
 
   it("narrows crop region proportionally when zoomed in", () => {
-    const rect = computeSourceCropRect(
-      { width: 1000, height: 1000 },
-      280,
-      { zoom: 2, offsetX: 0, offsetY: 0 },
-    );
+    const rect = computeSourceCropRect({ width: 1000, height: 1000 }, 280, {
+      zoom: 2,
+      offsetX: 0,
+      offsetY: 0,
+    });
     expect(Math.round(rect.sWidth)).toBe(500);
     expect(Math.round(rect.sHeight)).toBe(500);
     expect(Math.round(rect.sx)).toBe(250);
@@ -196,5 +194,17 @@ describe("account-scoped playback local caches", () => {
     writeStoredVolume(0.9, "user-b");
     expect(readStoredVolume("user-a")).toBeCloseTo(0.4);
     expect(readStoredVolume("user-b")).toBeCloseTo(0.9);
+  });
+});
+
+describe("Wave 4 grouped settings navigation", () => {
+  it("defines 6 semantic groups with unique routes including security and activity-status", () => {
+    expect(SETTINGS_NAV_GROUPS).toHaveLength(6);
+    const routes = SETTINGS_NAV_GROUPS.flatMap((g) => g.items.map((i) => i.to));
+    expect(new Set(routes).size).toBe(routes.length);
+    expect(routes).toContain("/settings/security");
+    expect(routes).toContain("/settings/activity-status");
+    expect(routes).toContain("/settings/privacy");
+    expect(routes).toContain("/settings/connections");
   });
 });

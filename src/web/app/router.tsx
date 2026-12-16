@@ -48,12 +48,15 @@ import { ShelfEditorPage } from "./pages/ShelfEditorPage";
 import { UniverseDetailPage, UniversesPage } from "./pages/UniversePages";
 import {
   SettingsLayout,
+  SettingsIndexRoute,
   SettingsAppearancePage,
   SettingsAccountPage,
   SettingsLanguagePage,
   SettingsPrivacyPage,
   SettingsDevicesPage,
 } from "./pages/SettingsPages";
+import { SettingsSecurityPage } from "./pages/SettingsSecurityPage";
+import { SettingsActivityStatusPage } from "./pages/SettingsActivityStatusPage";
 import { SettingsReaderPage } from "./pages/SettingsReaderPage";
 import { SettingsPlaybackPage } from "./pages/SettingsPlaybackPage";
 import { SettingsDownloadsPage } from "./pages/SettingsDownloadsPage";
@@ -711,13 +714,18 @@ function Bootstrap() {
           />
         ) : null}
         <Route path="settings" element={<SettingsLayout />}>
-          <Route index element={<Navigate to="/settings/account" replace />} />
+          <Route index element={<SettingsIndexRoute />} />
           <Route path="account" element={<SettingsAccountPage />} />
+          <Route path="security" element={<SettingsSecurityPage />} />
           <Route path="connections" element={<SettingsConnectionsPage />} />
           <Route path="profile" element={<SettingsProfilePage />} />
           <Route path="appearance" element={<SettingsAppearancePage />} />
           <Route path="language" element={<SettingsLanguagePage />} />
           <Route path="privacy" element={<SettingsPrivacyPage />} />
+          <Route
+            path="activity-status"
+            element={<SettingsActivityStatusPage />}
+          />
           <Route path="notifications" element={<SettingsNotificationsPage />} />
           <Route path="playback" element={<SettingsPlaybackPage />} />
           <Route path="reader" element={<SettingsReaderPage />} />

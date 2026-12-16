@@ -79,7 +79,7 @@ Reorganize the 14 flat links into 6 semantic groups inside `SettingsLayout` (`sr
 
 ## 4. UI 1.0 Composition Patterns & Responsive Behavior
 
-All settings pages must use established UI 1.0 primitives (`src/web/components/ui/` and `src/web/components/primitives/`):
+All settings pages use established UI 1.0 primitives (`src/web/components/ui/` and `src/web/components/primitives.tsx`) composed through `SettingsScaffold` (`src/web/components/settings/SettingsScaffold.tsx`: `SettingsPageShell`, `SettingsPageHeader`, `SettingsFeedbackBanner`, `SettingsInheritanceRow`, `SettingsToggleRow`, `SettingsDirectory`):
 
 - **`FormSection`**: Groups related settings with a clear title, optional description, and inheritance badge (`Follows instance default` vs `Custom`).
 - **`FormField`**: Standardized label, control, helper text, and inline Zod error display via `formatApiError`.

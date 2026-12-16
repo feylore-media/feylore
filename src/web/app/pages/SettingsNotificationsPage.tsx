@@ -20,6 +20,11 @@ import {
 } from "../../components/account/notification-display";
 import { Button } from "../../components/primitives";
 import styles from "./pages.module.css";
+import {
+  SettingsFeedbackBanner,
+  SettingsPageHeader,
+  SettingsPageShell,
+} from "../../components/settings/SettingsScaffold";
 
 export function SettingsNotificationsPage() {
   const { t } = useTranslation(["settings", "notifications"]);
@@ -77,7 +82,8 @@ export function SettingsNotificationsPage() {
   const save = useCallback(async () => {
     if (!loaded || !draft) return;
     const changes = notificationSettingsChanges(loaded, draft);
-    if (changes.preferences === undefined && changes.paused === undefined) return;
+    if (changes.preferences === undefined && changes.paused === undefined)
+      return;
     setSaving(true);
     setMessage(null);
     try {
@@ -111,9 +117,11 @@ export function SettingsNotificationsPage() {
     : [];
 
   return (
-    <div>
-      <h2>{t("notifications:title")}</h2>
-      <p className={styles.settingsIntro}>{t("notifications:subtitle")}</p>
+    <SettingsPageShell>
+      <SettingsPageHeader
+        title={t("notifications:title")}
+        description={t("notifications:subtitle")}
+      />
 
       {!draft && <p>{t("settings:loading")}</p>}
 
@@ -178,9 +186,7 @@ export function SettingsNotificationsPage() {
                             type="checkbox"
                             checked={pref?.emailEnabled ?? false}
                             disabled={saving || !draft.emailAvailable}
-                            onChange={() =>
-                              toggleType(def.key)("emailEnabled")
-                            }
+                            onChange={() => toggleType(def.key)("emailEnabled")}
                           />{" "}
                           {t("notifications:email")}
                         </label>
@@ -205,13 +211,9 @@ export function SettingsNotificationsPage() {
             {t("settings:save")}
           </Button>
 
-          {message && (
-            <p className={styles.settingsMessage} role="status">
-              {message}
-            </p>
-          )}
+          {message && <SettingsFeedbackBanner message={message} />}
         </form>
       )}
-    </div>
+    </SettingsPageShell>
   );
 }

@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { Link } from "react-router";
 import { useTranslation } from "react-i18next";
 import { api, formatApiError } from "../api";
 import { usePermission } from "../auth-context";
@@ -6,6 +7,11 @@ import { PERMISSIONS } from "@shared/permissions";
 import type { ExternalProviderInfo } from "@shared/ratings";
 import { Button } from "../../components/primitives";
 import styles from "./pages.module.css";
+import {
+  SettingsFeedbackBanner,
+  SettingsPageHeader,
+  SettingsPageShell,
+} from "../../components/settings/SettingsScaffold";
 
 export function SettingsConnectionsPage() {
   const { t } = useTranslation(["settings", "admin"]);
@@ -70,16 +76,26 @@ export function SettingsConnectionsPage() {
   }
 
   return (
-    <section>
-      <h2>{t("admin:waveC.personalConnections")}</h2>
-      <p className={styles.lead}>{t("admin:waveC.connectionsHelp")}</p>
+    <SettingsPageShell>
+      <SettingsPageHeader
+        title={t("admin:waveC.personalConnections")}
+        description={t("admin:waveC.connectionsHelp")}
+      />
+      <p className={styles.lead}>
+        {t("connectionsSecurityCrossLink", {
+          defaultValue:
+            "Linked sign-in providers (such as OIDC) are managed under ",
+        })}
+        <Link to="/settings/security">
+          {t("security", { defaultValue: "Security & Sign-in" })}
+        </Link>
+        .
+      </p>
       {feedback && (
-        <p
-          role={feedback.isError ? "alert" : "status"}
-          className={styles.settingsMessage}
-        >
-          {feedback.text}
-        </p>
+        <SettingsFeedbackBanner
+          message={feedback.text}
+          isError={feedback.isError}
+        />
       )}
       {!data ? (
         <p>{t("settings:loading")}</p>
@@ -149,6 +165,6 @@ export function SettingsConnectionsPage() {
           );
         })
       )}
-    </section>
+    </SettingsPageShell>
   );
 }
