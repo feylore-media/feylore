@@ -20,6 +20,15 @@ process.env.LIBRARY_BOOKS_ROOT = path.join(testLibraryRoot, "books");
 process.env.LIBRARY_AUDIOBOOKS_ROOT = path.join(testLibraryRoot, "audiobooks");
 process.env.LIBRARY_MUSIC_ROOT = path.join(testLibraryRoot, "music");
 
+const requestedWorkers = Number.parseInt(
+  process.env.FEYLORE_TEST_WORKERS ?? "",
+  10,
+);
+const parallelWorkers =
+  Number.isFinite(requestedWorkers) && requestedWorkers > 1
+    ? requestedWorkers
+    : 1;
+
 export default defineConfig({
   plugins: [react()],
   test: {
@@ -33,7 +42,8 @@ export default defineConfig({
     testTimeout: 30000,
     hookTimeout: 30000,
     pool: "forks",
-    fileParallelism: false,
+    fileParallelism: parallelWorkers > 1,
+    ...(parallelWorkers > 1 ? { maxWorkers: parallelWorkers } : {}),
   },
   resolve: {
     alias: {
