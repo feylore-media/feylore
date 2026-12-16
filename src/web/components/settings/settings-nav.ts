@@ -130,7 +130,7 @@ export const SETTINGS_NAV_GROUPS: readonly SettingsNavGroup[] = [
         icon: "reader",
         defaultLabel: "Reader",
         defaultDescription:
-          "Reading progress sync and this browser's typography.",
+          "Typography, page theme, margins, and reading presentation.",
       },
       {
         key: "playback",
@@ -138,7 +138,7 @@ export const SETTINGS_NAV_GROUPS: readonly SettingsNavGroup[] = [
         icon: "playback",
         defaultLabel: "Playback",
         defaultDescription:
-          "Audio and video progress sync, speed, volume, and captions.",
+          "Audio speed, volume, gapless playback, and video captions.",
       },
       {
         key: "downloads",
@@ -147,6 +147,14 @@ export const SETTINGS_NAV_GROUPS: readonly SettingsNavGroup[] = [
         defaultLabel: "Downloads",
         defaultDescription:
           "Offline copies, cache usage, and storage management.",
+      },
+      {
+        key: "progressSyncNav",
+        to: "/settings/progress-sync",
+        icon: "activity",
+        defaultLabel: "Progress Sync",
+        defaultDescription:
+          "Native cross-device progress synchronization and sync policies.",
       },
     ],
   },

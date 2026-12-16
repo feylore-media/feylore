@@ -711,4 +711,66 @@ describe("profile platform API", () => {
       secretMarker,
     );
   });
+
+  it("allows any authenticated member to connect and disconnect personal Hardcover credentials independently of admin metadata config", async () => {
+    const initial = await app.inject({
+      method: "GET",
+      url: "/api/v1/account/connections",
+      headers: { cookie: cookieB },
+    });
+    expect(initial.statusCode).toBe(200);
+    const providers = initial.json().data as Array<{
+      key: string;
+      enabled: boolean;
+      userAuthorized: boolean;
+    }>;
+    const hc = providers.find((p) => p.key === "hardcover");
+    expect(hc).toBeTruthy();
+    expect(hc?.enabled).toBe(true);
+    expect(hc?.userAuthorized).toBe(false);
+
+    const connect = await app.inject({
+      method: "POST",
+      url: "/api/v1/reviews/external/credentials",
+      headers: jsonHeaders(cookieB),
+      payload: {
+        providerKey: "hardcover",
+        token: "hc_personal_test_token_123",
+      },
+    });
+    expect(connect.statusCode).toBe(200);
+
+    const afterConnect = await app.inject({
+      method: "GET",
+      url: "/api/v1/account/connections",
+      headers: { cookie: cookieB },
+    });
+    const hcConnected = (
+      afterConnect.json().data as Array<{
+        key: string;
+        userAuthorized: boolean;
+      }>
+    ).find((p) => p.key === "hardcover");
+    expect(hcConnected?.userAuthorized).toBe(true);
+
+    const disconnect = await app.inject({
+      method: "DELETE",
+      url: "/api/v1/reviews/external/credentials/hardcover",
+      headers: { cookie: cookieB, origin: "http://localhost:5173" },
+    });
+    expect(disconnect.statusCode).toBe(200);
+
+    const afterDisconnect = await app.inject({
+      method: "GET",
+      url: "/api/v1/account/connections",
+      headers: { cookie: cookieB },
+    });
+    const hcDisconnected = (
+      afterDisconnect.json().data as Array<{
+        key: string;
+        userAuthorized: boolean;
+      }>
+    ).find((p) => p.key === "hardcover");
+    expect(hcDisconnected?.userAuthorized).toBe(false);
+  });
 });

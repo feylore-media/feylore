@@ -27,6 +27,7 @@ import { userProfilePath } from "../../routes/paths";
 import { Button, ButtonLink, Input, Select } from "../../components/primitives";
 import { EmptyState } from "../../components/states";
 import {
+  Badge,
   ConfirmDialog,
   Disclosure,
   FileTriggerButton,
@@ -34,6 +35,7 @@ import {
   FormSection,
   StatusIndicator,
 } from "../../components/ui";
+import { UserAvatar } from "../../components/users";
 import { SETTINGS_NAV_GROUPS } from "../../components/settings/settings-nav";
 import {
   SettingsDirectory,
@@ -390,16 +392,61 @@ export function SettingsAppearancePage() {
             <div
               className={settingsUiStyles.themeSwatch}
               style={{
-                background: "var(--color-surface-muted)",
-                color: "var(--color-ink)",
+                background: "var(--color-paper)",
+                color: "var(--color-text)",
+                borderColor: "var(--color-border)",
+                padding: 0,
+                overflow: "hidden",
               }}
               aria-hidden="true"
             >
-              <span style={{ fontSize: "0.875rem", fontWeight: 600 }}>Aa</span>
               <span
-                className={settingsUiStyles.themeSwatchAccent}
-                style={{ background: "var(--color-accent)" }}
-              />
+                style={{
+                  width: "26%",
+                  height: "100%",
+                  background: "var(--color-surface-muted)",
+                  borderRight: "1px solid var(--color-border)",
+                  display: "flex",
+                  flexDirection: "column",
+                  justifyContent: "center",
+                  gap: "3px",
+                  paddingInline: "4px",
+                }}
+              >
+                <span
+                  style={{
+                    height: "4px",
+                    borderRadius: "2px",
+                    background: "var(--color-accent)",
+                  }}
+                />
+                <span
+                  style={{
+                    height: "3px",
+                    width: "75%",
+                    borderRadius: "2px",
+                    background: "var(--color-text-muted)",
+                    opacity: 0.45,
+                  }}
+                />
+              </span>
+              <span
+                style={{
+                  flex: 1,
+                  display: "flex",
+                  alignItems: "center",
+                  justifyContent: "space-between",
+                  paddingInline: "var(--space-2)",
+                }}
+              >
+                <span style={{ fontSize: "0.875rem", fontWeight: 600 }}>
+                  Aa
+                </span>
+                <span
+                  className={settingsUiStyles.themeSwatchAccent}
+                  style={{ background: "var(--color-accent)" }}
+                />
+              </span>
             </div>
             <span className={settingsUiStyles.choiceLabel}>
               {t("followInstanceTheme")}
@@ -411,7 +458,14 @@ export function SettingsAppearancePage() {
           {themeRegistry.map((entry) => {
             const selected = identity === entry.id;
             const paper = entry.tokens["--color-paper"] ?? "var(--color-paper)";
-            const text = entry.tokens["--color-text"] ?? "var(--color-ink)";
+            const surfaceMuted =
+              entry.tokens["--color-surface-muted"] ??
+              "var(--color-surface-muted)";
+            const border =
+              entry.tokens["--color-border"] ?? "var(--color-border)";
+            const text = entry.tokens["--color-text"] ?? "var(--color-text)";
+            const textMuted =
+              entry.tokens["--color-text-muted"] ?? "var(--color-text-muted)";
             const accent =
               entry.tokens["--color-accent"] ?? "var(--color-accent)";
             return (
@@ -428,16 +482,62 @@ export function SettingsAppearancePage() {
               >
                 <div
                   className={settingsUiStyles.themeSwatch}
-                  style={{ background: paper, color: text }}
+                  style={{
+                    background: paper,
+                    color: text,
+                    borderColor: border,
+                    padding: 0,
+                    overflow: "hidden",
+                  }}
                   aria-hidden="true"
                 >
-                  <span style={{ fontSize: "0.875rem", fontWeight: 600 }}>
-                    Aa
+                  <span
+                    style={{
+                      width: "26%",
+                      height: "100%",
+                      background: surfaceMuted,
+                      borderRight: `1px solid ${border}`,
+                      display: "flex",
+                      flexDirection: "column",
+                      justifyContent: "center",
+                      gap: "3px",
+                      paddingInline: "4px",
+                    }}
+                  >
+                    <span
+                      style={{
+                        height: "4px",
+                        borderRadius: "2px",
+                        background: accent,
+                      }}
+                    />
+                    <span
+                      style={{
+                        height: "3px",
+                        width: "75%",
+                        borderRadius: "2px",
+                        background: textMuted,
+                        opacity: 0.45,
+                      }}
+                    />
                   </span>
                   <span
-                    className={settingsUiStyles.themeSwatchAccent}
-                    style={{ background: accent }}
-                  />
+                    style={{
+                      flex: 1,
+                      display: "flex",
+                      alignItems: "center",
+                      justifyContent: "space-between",
+                      paddingInline: "var(--space-2)",
+                    }}
+                  >
+                    <span style={{ fontSize: "0.875rem", fontWeight: 600 }}>
+                      Aa
+                    </span>
+                    <span
+                      className={settingsUiStyles.themeSwatchAccent}
+                      style={{ background: accent }}
+                    />
+                  </span>
                 </div>
                 <span className={settingsUiStyles.choiceLabel}>
                   {entry.name}
@@ -975,6 +1075,7 @@ export function SettingsAccountPage() {
   );
   const [profileLoading, setProfileLoading] = useState(true);
   const [savingUsername, setSavingUsername] = useState(false);
+  const [editingUsername, setEditingUsername] = useState(false);
 
   const applySelfProfile = useCallback((next: SelfUserProfile) => {
     setProfile(next);
@@ -1035,6 +1136,7 @@ export function SettingsAccountPage() {
       });
       applySelfProfile(res.data.profile);
       await refresh();
+      setEditingUsername(false);
       setUsernameMessage({
         text: t("usernameSaved", { defaultValue: "Username updated." }),
         isError: false,
@@ -1064,6 +1166,10 @@ export function SettingsAccountPage() {
     },
     {},
   );
+  const activeUsername = profile?.username ?? user.username;
+  const activeDisplayName =
+    profile?.displayName ?? user.displayName ?? activeUsername;
+
   return (
     <SettingsPageShell>
       <SettingsPageHeader
@@ -1078,90 +1184,155 @@ export function SettingsAccountPage() {
           </ButtonLink>
         }
       />
+
       <FormSection
-        title={t("accountInformation", { defaultValue: "Account information" })}
+        title={t("publicIdentity", { defaultValue: "Identity" })}
         description={t("accountProfileOwnershipHelp", {
           defaultValue:
             "Avatar, display name, and bio are edited under Profile settings.",
         })}
       >
-        <SettingsRow
-          label={t("email", { defaultValue: "Email" })}
-          htmlFor="account-email"
+        <div
+          style={{
+            display: "flex",
+            flexWrap: "wrap",
+            alignItems: "center",
+            justifyContent: "space-between",
+            gap: "var(--space-4)",
+          }}
         >
-          <Input id="account-email" value={user.email} disabled />
-        </SettingsRow>
-        <SettingsRow
-          label={t("username", { defaultValue: "Username" })}
-          description={userProfilePath(profile?.username ?? user.username)}
-        >
-          <strong>@{profile?.username ?? user.username}</strong>
-        </SettingsRow>
-        <div className={styles.settingsActionsRow}>
-          <ButtonLink to={userProfilePath(profile?.username ?? user.username)}>
-            {t("viewProfile", { defaultValue: "View profile" })}
-          </ButtonLink>
-          <ButtonLink to="/settings/profile">
-            {t("editProfile", { defaultValue: "Edit profile" })}
-          </ButtonLink>
-          <ButtonLink to="/settings/privacy">
-            {t("privacy", { defaultValue: "Privacy" })}
-          </ButtonLink>
+          <Link
+            to={userProfilePath(activeUsername)}
+            style={{
+              display: "inline-flex",
+              alignItems: "center",
+              gap: "var(--space-3)",
+              textDecoration: "none",
+              color: "inherit",
+            }}
+          >
+            <UserAvatar
+              displayName={activeDisplayName}
+              username={activeUsername}
+              avatarUrl={profile?.avatarUrl}
+              size="lg"
+            />
+            <span style={{ display: "grid", gap: "2px" }}>
+              <strong style={{ fontSize: "1rem" }}>{activeDisplayName}</strong>
+              <span
+                style={{
+                  fontSize: "var(--text-sm)",
+                  color: "var(--color-text-muted)",
+                }}
+              >
+                @{activeUsername}
+              </span>
+            </span>
+          </Link>
+          <div className={styles.settingsCompactRow}>
+            <ButtonLink to={userProfilePath(activeUsername)}>
+              {t("viewProfile", { defaultValue: "View profile" })}
+            </ButtonLink>
+            <ButtonLink to="/settings/profile">
+              {t("editProfile", { defaultValue: "Edit profile" })}
+            </ButtonLink>
+          </div>
         </div>
       </FormSection>
 
       <FormSection
-        title={t("changeUsername", { defaultValue: "Change username" })}
-        description={t("usernameCooldownHelp", {
-          defaultValue:
-            "Usernames must be 3–30 lowercase letters, numbers, underscores, or hyphens, and can only be changed once every 30 days.",
-        })}
+        title={t("accountInformation", { defaultValue: "Account details" })}
       >
-        <form onSubmit={(e) => void saveUsername(e)}>
-          <FormField
-            label={t("username", { defaultValue: "Username" })}
-            htmlFor="new-username"
-            required
-          >
-            <Input
-              id="new-username"
-              value={username}
-              required
-              minLength={3}
-              maxLength={30}
-              disabled={profileLoading || !profile || savingUsername}
-              onChange={(e) => setUsername(e.target.value)}
-              autoComplete="username"
-            />
-          </FormField>
-          <div className={styles.settingsActionsRow}>
-            <Button
-              type="submit"
-              variant="primary"
-              disabled={savingUsername || profileLoading || !profile}
-            >
-              {t("saveUsername", { defaultValue: "Save username" })}
-            </Button>
-            {!profileLoading && !profile && (
+        <SettingsRow label={t("email", { defaultValue: "Email" })}>
+          <span>{user.email}</span>
+        </SettingsRow>
+        <SettingsRow
+          label={t("username", { defaultValue: "Username" })}
+          description={t("usernameCooldownShort", {
+            defaultValue: "Can be changed once every 30 days.",
+          })}
+        >
+          <div className={styles.settingsCompactRow}>
+            <strong>@{activeUsername}</strong>
+            {!editingUsername && (
               <Button
                 type="button"
+                disabled={profileLoading || !profile}
                 onClick={() => {
-                  setProfileLoading(true);
+                  setUsername(activeUsername);
                   setUsernameMessage(null);
-                  void loadProfile();
+                  setEditingUsername(true);
                 }}
               >
-                {t("retry", { defaultValue: "Retry" })}
+                {t("changeUsername", { defaultValue: "Change username" })}
               </Button>
             )}
           </div>
-          {usernameMessage && (
-            <SettingsFeedbackBanner
-              message={usernameMessage.text}
-              isError={usernameMessage.isError}
-            />
-          )}
-        </form>
+        </SettingsRow>
+        {editingUsername && (
+          <form onSubmit={(e) => void saveUsername(e)}>
+            <FormField
+              label={t("newUsername", { defaultValue: "New username" })}
+              htmlFor="new-username"
+              description={t("usernameCooldownHelp", {
+                defaultValue:
+                  "Usernames must be 3–30 lowercase letters, numbers, underscores, or hyphens, and can only be changed once every 30 days.",
+              })}
+              required
+            >
+              <Input
+                id="new-username"
+                value={username}
+                required
+                minLength={3}
+                maxLength={30}
+                disabled={profileLoading || !profile || savingUsername}
+                onChange={(e) => setUsername(e.target.value)}
+                autoComplete="username"
+              />
+            </FormField>
+            <div className={styles.settingsActionsRow}>
+              <Button
+                type="submit"
+                variant="primary"
+                disabled={savingUsername || profileLoading || !profile}
+              >
+                {t("saveUsername", { defaultValue: "Save username" })}
+              </Button>
+              <Button
+                type="button"
+                disabled={savingUsername}
+                onClick={() => {
+                  setUsername(activeUsername);
+                  setUsernameMessage(null);
+                  setEditingUsername(false);
+                }}
+              >
+                {t("cancel", { defaultValue: "Cancel" })}
+              </Button>
+            </div>
+          </form>
+        )}
+        {!profileLoading && !profile && (
+          <div className={styles.settingsActionsRow}>
+            <Button
+              type="button"
+              onClick={() => {
+                setProfileLoading(true);
+                setUsernameMessage(null);
+                void loadProfile();
+              }}
+            >
+              {t("retry", { defaultValue: "Retry" })}
+            </Button>
+          </div>
+        )}
+        {usernameMessage && (
+          <SettingsFeedbackBanner
+            message={usernameMessage.text}
+            isError={usernameMessage.isError}
+          />
+        )}
       </FormSection>
 
       <FormSection
@@ -1173,12 +1344,21 @@ export function SettingsAccountPage() {
             "Your assigned roles determine what you can read, edit, and manage on this instance.",
         })}
       >
-        <p>
-          <strong>{t("assignedRoles", { defaultValue: "Roles" })}:</strong>{" "}
-          {user.roleNames.length > 0
-            ? user.roleNames.join(", ")
-            : t("noRolesAssigned", { defaultValue: "None" })}
-        </p>
+        <SettingsRow label={t("assignedRoles", { defaultValue: "Roles" })}>
+          <div className={styles.settingsCompactRow}>
+            {user.roleNames.length > 0 ? (
+              user.roleNames.map((role) => (
+                <Badge key={role} role="accent">
+                  {role}
+                </Badge>
+              ))
+            ) : (
+              <Badge role="neutral">
+                {t("noRolesAssigned", { defaultValue: "None" })}
+              </Badge>
+            )}
+          </div>
+        </SettingsRow>
         <Disclosure
           title={t("effectivePermissionsCount", {
             defaultValue: "View effective permissions ({{count}})",
@@ -1197,29 +1377,14 @@ export function SettingsAccountPage() {
           </ul>
         </Disclosure>
         {canAdmin && (
-          <p className={`${styles.lead} ${styles.settingsDetails}`}>
-            <Link to="/admin/access/roles">
+          <div className={styles.settingsActionsRow}>
+            <ButtonLink to="/admin/access/roles">
               {t("manageInstanceRoles", {
-                defaultValue: "Manage instance roles in Administration",
+                defaultValue: "Manage instance roles",
               })}
-            </Link>
-          </p>
+            </ButtonLink>
+          </div>
         )}
-      </FormSection>
-      <FormSection
-        title={t("security", { defaultValue: "Security & Sign-in" })}
-        description={t("accountSecurityCrossLink", {
-          defaultValue:
-            "Password, linked sign-in providers, account recovery, and active sessions are managed in Security & Sign-in.",
-        })}
-      >
-        <div className={styles.settingsActionsRow}>
-          <Link to="/settings/security">
-            {t("openSecuritySettings", {
-              defaultValue: "Open Security & Sign-in",
-            })}
-          </Link>
-        </div>
       </FormSection>
     </SettingsPageShell>
   );

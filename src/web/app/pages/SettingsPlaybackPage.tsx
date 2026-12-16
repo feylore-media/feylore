@@ -5,7 +5,7 @@ import { api, formatApiError } from "../api";
 import { useAuth } from "../auth-context";
 import { saveSpokenSpeed, spokenSpeeds } from "../../playback/speed";
 import { writeStoredVolume } from "../../playback/volume";
-import { Select } from "../../components/primitives";
+import { ButtonLink, Select } from "../../components/primitives";
 import { FormSection, Slider } from "../../components/ui";
 import {
   SettingsFeedbackBanner,
@@ -138,27 +138,12 @@ export function SettingsPlaybackPage() {
           defaultValue:
             "Personal playback preferences apply to audiobooks, podcasts, music, movies, and television across your signed-in sessions.",
         })}
+        actions={
+          <ButtonLink to="/settings/progress-sync">
+            {t("progressSyncNav", { defaultValue: "Progress Sync" })}
+          </ButtonLink>
+        }
       />
-
-      <FormSection
-        title={t("playbackSyncHeading", { defaultValue: "Progress sync" })}
-      >
-        <SettingsToggleRow
-          id="playback-progress-sync"
-          label={t("playbackProgressSync", {
-            defaultValue: "Sync listening and watching progress across devices",
-          })}
-          description={t("playbackProgressSyncHelp", {
-            defaultValue:
-              "Independent from ebook reading progress sync under Reader settings.",
-          })}
-          checked={settings.progressSyncEnabled}
-          disabled={saving}
-          onChange={(checked) =>
-            void patchPlayback({ progressSyncEnabled: checked })
-          }
-        />
-      </FormSection>
 
       <FormSection title={t("playbackAudioHeading", { defaultValue: "Audio" })}>
         <SettingsRow

@@ -9,13 +9,21 @@ import {
   SettingsFeedbackBanner,
   SettingsPageHeader,
   SettingsPageShell,
+  SettingsRow,
   SettingsToggleRow,
 } from "../../components/settings/SettingsScaffold";
+import {
+  AVAILABILITY_META,
+  AvailabilitySelector,
+} from "../../components/presence/AvailabilitySelector";
+import { Icon } from "../../components/icons/Icon";
+import { NAV_ICONS } from "../../components/icons/icon-registry";
+import type { PresenceAvailabilityMode } from "@shared/presence";
 import settingsUiStyles from "../../components/settings/settings.module.css";
 import styles from "./pages.module.css";
 
 type ActivityLevel = "private" | "friends" | "public";
-type AvailabilityMode = "auto" | "online" | "idle" | "dnd" | "invisible";
+type AvailabilityMode = PresenceAvailabilityMode;
 
 interface PresenceStatusResponse {
   availabilityMode?: AvailabilityMode;
@@ -26,19 +34,25 @@ interface PresenceStatusResponse {
   } | null;
 }
 
-const AVAILABILITY_OPTIONS: ReadonlyArray<{
-  value: AvailabilityMode;
-  role: "neutral" | "success" | "warning" | "danger";
-  defaultLabel: string;
-}> = [
-  { value: "auto", role: "success", defaultLabel: "Automatic" },
-  { value: "online", role: "success", defaultLabel: "Online" },
-  { value: "idle", role: "warning", defaultLabel: "Idle" },
-  { value: "dnd", role: "danger", defaultLabel: "Do not disturb" },
-  { value: "invisible", role: "neutral", defaultLabel: "Invisible" },
-];
-
-const EMOJI_PRESETS = ["📖", "🎧", "🎵", "🎬", "☕"] as const;
+const STATUS_SHORTCUTS = [
+  { key: "reading", label: "Reading", icon: NAV_ICONS.books.outline },
+  {
+    key: "audiobook",
+    label: "Listening to an audiobook",
+    icon: NAV_ICONS.audiobooks.outline,
+  },
+  { key: "music", label: "Listening to music", icon: NAV_ICONS.music.outline },
+  {
+    key: "watching",
+    label: "Watching something",
+    icon: NAV_ICONS.movies.outline,
+  },
+  {
+    key: "campaign",
+    label: "In a tabletop session",
+    icon: NAV_ICONS.ttrpg.outline,
+  },
+] as const;
 
 export function SettingsActivityStatusPage() {
   const { t } = useTranslation("settings");
@@ -263,8 +277,8 @@ export function SettingsActivityStatusPage() {
   }
 
   const currentAvailability =
-    AVAILABILITY_OPTIONS.find((o) => o.value === availabilityMode) ??
-    AVAILABILITY_OPTIONS[0]!;
+    AVAILABILITY_META.find((o) => o.value === availabilityMode) ??
+    AVAILABILITY_META[0]!;
 
   const effectiveMediaActive =
     instancePresenceEnabled &&
@@ -326,75 +340,48 @@ export function SettingsActivityStatusPage() {
             "Invisible hides your online status, custom status, and live media activity from other users.",
         })}
       >
-        <div
-          className={settingsUiStyles.choiceGrid}
-          role="group"
-          aria-label={t("availabilityMode", { defaultValue: "Availability" })}
-        >
-          {AVAILABILITY_OPTIONS.map((opt) => {
-            const selected = availabilityMode === opt.value;
-            return (
-              <button
-                key={opt.value}
-                type="button"
-                data-availability={opt.value}
-                aria-pressed={selected}
-                disabled={saving}
-                className={`${settingsUiStyles.choiceCard} ${
-                  selected ? settingsUiStyles.choiceCardSelected : ""
-                }`}
-                onClick={() => {
-                  const prev = availabilityMode;
-                  setAvailabilityMode(opt.value);
-                  void saveAvailability(opt.value, () =>
-                    setAvailabilityMode(prev),
-                  );
-                }}
-              >
-                <StatusIndicator
-                  role={opt.role}
-                  variant="dot"
-                  label={t(`availability_${opt.value}`, {
-                    defaultValue: opt.defaultLabel,
-                  })}
-                />
-              </button>
-            );
+        <SettingsRow
+          label={t("availabilityMode", { defaultValue: "Availability" })}
+          htmlFor="availability-mode-select"
+          description={t("availabilityCompactHelp", {
+            defaultValue: "Controls how your online status appears to others.",
           })}
-        </div>
+        >
+          <AvailabilitySelector
+            id="availability-mode-select"
+            value={availabilityMode}
+            disabled={saving}
+            onChange={(nextMode) => {
+              const prev = availabilityMode;
+              setAvailabilityMode(nextMode);
+              void saveAvailability(nextMode, () => setAvailabilityMode(prev));
+            }}
+          />
+        </SettingsRow>
 
         <form onSubmit={(e) => void saveCustomStatus(e)}>
           <div className={styles.settingsControlsRow}>
-            <FormField
-              label={t("customStatusEmoji", { defaultValue: "Emoji" })}
-              htmlFor="custom-status-emoji"
-            >
-              <Input
-                id="custom-status-emoji"
-                className={settingsUiStyles.emojiInput}
-                value={customStatusEmoji}
-                maxLength={16}
-                placeholder="📖"
-                disabled={saving}
-                onChange={(e) => setCustomStatusEmoji(e.target.value)}
-              />
-            </FormField>
-            <FormField
-              label={t("customStatusText", { defaultValue: "Custom status" })}
-              htmlFor="custom-status-text"
-            >
-              <Input
-                id="custom-status-text"
-                className={settingsUiStyles.statusTextInput}
-                value={customStatusText}
-                maxLength={120}
-                placeholder={t("customStatusPlaceholder", {
-                  defaultValue: "What are you reading or listening to?",
+            <div style={{ flex: "1 1 20rem", minWidth: "15rem" }}>
+              <FormField
+                label={t("customStatusText", { defaultValue: "Custom status" })}
+                htmlFor="custom-status-text"
+                description={t("customStatusEmojiHint", {
+                  defaultValue:
+                    "You can include emoji directly in your status.",
                 })}
-                disabled={saving}
-                onChange={(e) => setCustomStatusText(e.target.value)}
-              />
-            </FormField>
+              >
+                <Input
+                  id="custom-status-text"
+                  value={customStatusText}
+                  maxLength={120}
+                  placeholder={t("customStatusPlaceholder", {
+                    defaultValue: "What are you reading or listening to?",
+                  })}
+                  disabled={saving}
+                  onChange={(e) => setCustomStatusText(e.target.value)}
+                />
+              </FormField>
+            </div>
             <FormField
               label={t("customStatusExpiration", {
                 defaultValue: "Clear after",
@@ -427,15 +414,22 @@ export function SettingsActivityStatusPage() {
               </Select>
             </FormField>
           </div>
-          <div className={styles.settingsCompactRow}>
-            {EMOJI_PRESETS.map((emoji) => (
+          <div
+            className={styles.settingsCompactRow}
+            role="group"
+            aria-label={t("statusShortcuts", {
+              defaultValue: "Quick status shortcuts",
+            })}
+          >
+            {STATUS_SHORTCUTS.map((item) => (
               <Button
-                key={emoji}
+                key={item.key}
                 type="button"
                 disabled={saving}
-                onClick={() => setCustomStatusEmoji(emoji)}
+                onClick={() => setCustomStatusText(item.label)}
               >
-                {emoji}
+                <Icon icon={item.icon} size="sm" />
+                <span>{item.label}</span>
               </Button>
             ))}
           </div>

@@ -1,9 +1,8 @@
 import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
-import type { ReaderSettings } from "@shared/settings";
-import { api, formatApiError } from "../api";
+import { formatApiError } from "../api";
 import { useAuth } from "../auth-context";
-import { Button, Select } from "../../components/primitives";
+import { Button, ButtonLink, Select } from "../../components/primitives";
 import {
   ChoiceCardGroup,
   FormField,
@@ -19,7 +18,6 @@ import {
   SettingsFeedbackBanner,
   SettingsPageHeader,
   SettingsPageShell,
-  SettingsToggleRow,
 } from "../../components/settings/SettingsScaffold";
 import {
   loadTypographyPreferences,
@@ -36,8 +34,6 @@ export function SettingsReaderPage() {
   const [typography, setTypography] = useState<TypographyPreferences>(() =>
     loadTypographyPreferences(user?.id),
   );
-  const [progressSyncEnabled, setProgressSyncEnabled] = useState(true);
-  const [loaded, setLoaded] = useState(false);
   const [saving, setSaving] = useState(false);
   const [feedback, setFeedback] = useState<{
     text: string;
@@ -46,52 +42,16 @@ export function SettingsReaderPage() {
 
   useEffect(() => {
     let active = true;
-    void Promise.all([
-      api<{ data: ReaderSettings }>("/settings/reader").catch(() => null),
-      syncTypographyFromServer(user?.id).catch(() =>
-        loadTypographyPreferences(user?.id),
-      ),
-    ]).then(([readerRes, syncedTypography]) => {
-      if (!active) return;
-      if (readerRes) {
-        setProgressSyncEnabled(readerRes.data.progressSyncEnabled);
-      }
-      setTypography(syncedTypography);
-      setLoaded(true);
-    });
+    void syncTypographyFromServer(user?.id)
+      .catch(() => loadTypographyPreferences(user?.id))
+      .then((syncedTypography) => {
+        if (!active) return;
+        setTypography(syncedTypography);
+      });
     return () => {
       active = false;
     };
   }, [user?.id]);
-
-  async function saveProgressSync(enabled: boolean) {
-    const previous = progressSyncEnabled;
-    setProgressSyncEnabled(enabled);
-    setFeedback(null);
-    try {
-      await api("/settings/reader", {
-        method: "PATCH",
-        body: JSON.stringify({ progressSyncEnabled: enabled }),
-      });
-      setFeedback({
-        text: t("readerSettingsSaved", {
-          defaultValue: "Reader preferences saved.",
-        }),
-        isError: false,
-      });
-    } catch (err) {
-      setProgressSyncEnabled(previous);
-      setFeedback({
-        text: formatApiError(
-          err,
-          t("readerSettingsSaveError", {
-            defaultValue: "Could not save reader preferences.",
-          }),
-        ),
-        isError: true,
-      });
-    }
-  }
 
   async function saveTypography(e: React.FormEvent) {
     e.preventDefault();
@@ -130,20 +90,12 @@ export function SettingsReaderPage() {
           defaultValue:
             "Reader typography preferences sync across your signed-in devices and stay independent from your application font.",
         })}
+        actions={
+          <ButtonLink to="/settings/progress-sync">
+            {t("progressSyncNav", { defaultValue: "Progress Sync" })}
+          </ButtonLink>
+        }
       />
-      {loaded && (
-        <FormSection
-          title={t("progressSyncHeading", { defaultValue: "Progress sync" })}
-        >
-          <SettingsToggleRow
-            id="reader-progress-sync"
-            label={t("progressSync")}
-            checked={progressSyncEnabled}
-            disabled={saving}
-            onChange={(checked) => void saveProgressSync(checked)}
-          />
-        </FormSection>
-      )}
       <SplitView
         primary={
           <FormSection
@@ -223,7 +175,7 @@ export function SettingsReaderPage() {
                 step={5}
                 isDisabled={saving}
                 value={typography.fontSize ?? DEFAULT_TYPOGRAPHY.fontSize}
-                formatValue={(v) => `${v}%`}
+                formatValue={(v) => `${v}% (${Math.round((v / 100) * 16)}px)`}
                 onChange={(value) =>
                   setTypography((p) => ({
                     ...p,
@@ -239,7 +191,7 @@ export function SettingsReaderPage() {
                 step={0.1}
                 isDisabled={saving}
                 value={typography.lineHeight ?? DEFAULT_TYPOGRAPHY.lineHeight}
-                formatValue={(v) => v.toFixed(1)}
+                formatValue={(v) => `${v.toFixed(1)}×`}
                 onChange={(value) =>
                   setTypography((p) => ({
                     ...p,
@@ -382,8 +334,12 @@ export function SettingsReaderPage() {
                     : typography.theme === "sepia"
                       ? "#3b2f21"
                       : "#221d1a",
-                fontFamily: typography.fontFamily ?? "var(--font-reading)",
-                fontSize: `${typography.fontSize ?? DEFAULT_TYPOGRAPHY.fontSize}%`,
+                fontFamily:
+                  typography.fontMode === "publisher"
+                    ? "var(--font-reading)"
+                    : (typography.fontFamily ?? DEFAULT_TYPOGRAPHY.fontFamily),
+                fontSize: `${Math.round(((typography.fontSize ?? DEFAULT_TYPOGRAPHY.fontSize) / 100) * 16)}px`,
+                fontWeight: 400,
                 lineHeight:
                   typography.lineHeight ?? DEFAULT_TYPOGRAPHY.lineHeight,
                 paddingInline: `${Math.min(typography.margins ?? DEFAULT_TYPOGRAPHY.margins, 48)}px`,

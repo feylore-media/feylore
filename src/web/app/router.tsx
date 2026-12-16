@@ -57,6 +57,7 @@ import {
 import { SettingsSecurityPage } from "./pages/SettingsSecurityPage";
 import { SettingsActivityStatusPage } from "./pages/SettingsActivityStatusPage";
 import { SettingsReaderPage } from "./pages/SettingsReaderPage";
+import { SettingsProgressSyncPage } from "./pages/SettingsProgressSyncPage";
 import { SettingsPlaybackPage } from "./pages/SettingsPlaybackPage";
 import { SettingsDownloadsPage } from "./pages/SettingsDownloadsPage";
 import { SettingsLibraryPage } from "./pages/SettingsLibraryPage";
@@ -733,6 +734,7 @@ function Bootstrap() {
           <Route path="playback" element={<SettingsPlaybackPage />} />
           <Route path="reader" element={<SettingsReaderPage />} />
           <Route path="downloads" element={<SettingsDownloadsPage />} />
+          <Route path="progress-sync" element={<SettingsProgressSyncPage />} />
           <Route path="devices" element={<SettingsDevicesPage />} />
           <Route path="library" element={<SettingsLibraryPage />} />
           <Route

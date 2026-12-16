@@ -320,6 +320,23 @@ Keep external account state and source provenance explicit.
 
 Provide documented, versioned synchronization contracts so external applications can integrate without depending on Feylore's database schema or native frontend.
 
+## Settings destination and reconciliation
+
+Personal progress synchronization controls live at `/settings/progress-sync` under **Media & Sync**.
+
+- **Reader** (`/settings/reader`) and **Playback** (`/settings/playback`) remain focused on typography/presentation and audio/video playback preferences, linking to Progress Sync rather than duplicating sync toggles.
+- **Native progress recording** (`PATCH /api/v1/settings/reader` `progressSyncEnabled` and `PATCH /api/v1/settings/playback` `progressSyncEnabled`) is kept distinct from external synchronization adapters and preserves existing preference storage and behavior.
+- **Per-integration sync policies** follow four explicit modes once external adapters are implemented: `disabled`, `import_only`, `export_only`, and `two_way`. No placeholder adapters or unsupported synchronization modes are exposed in the UI prior to implementation.
+- **Locator & identity alignment:** External sync policies must reconcile Readium locators, `@storyteller-platform/uri-fragment` URI fragments, WEM Representation identity, monotonic/timestamped progress comparison, mapping quality (`exact | mapped | approximate | independent`), and conflict resolution before expanding external adapter controls.
+
+### Outstanding architecture work before expanding external synchronization
+
+1. Generalized synchronization engine with idempotent cursor/checkpoint tracking and feedback-loop prevention.
+2. Per-integration policy persistence (`disabled | import_only | export_only | two_way`) scoped to user + authorized connection.
+3. Demand-driven position conversion service bridging Readium locators, URI fragments, and adapter-native anchors without overwriting exact native resume positions with approximate conversions.
+4. Deterministic conflict resolution policy (occurrence-scoped, explicit user-visible conflicts rather than silent overwrite).
+5. First-party adapter implementations (KOReader KOSync, Kobo, expanded Hardcover reading sync) behind the integration boundary.
+
 ## Implementation status
 
 The current foundation includes representation-scoped progress, progress events, reading activity, qualified sessions, Work-level reading records, reading occurrences, source-specific positions, journal entries and URI fragment normalization.

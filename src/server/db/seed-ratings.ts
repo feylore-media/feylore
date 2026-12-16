@@ -179,7 +179,7 @@ function seededSettings(): RatingSystemSettings {
       providers: [
         {
           key: "hardcover",
-          enabled: false,
+          enabled: true,
           label: "Hardcover",
           description:
             "Publish your final rating and review to your Hardcover profile.",

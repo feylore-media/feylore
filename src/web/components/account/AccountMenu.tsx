@@ -26,7 +26,7 @@ import { clearHomeLayoutSession } from "../../widgets/homeLayoutSync";
 import { clearAppearanceSession } from "../../theme/appearanceCache";
 import { clearReaderPreferenceSession } from "../../reader/preferences/readerPreferences";
 import { usePresenceStream } from "../../presence/presence-stream-context";
-import type { PresenceAvailabilityMode } from "@shared/presence";
+import { AvailabilitySelector } from "../presence/AvailabilitySelector";
 import { Button } from "../primitives";
 import styles from "./AccountMenu.module.css";
 
@@ -184,43 +184,17 @@ export function AccountMenu() {
 
           {presenceStream && (
             <div className={styles.statusBar}>
-              <select
-                aria-label={t("common:availability", {
-                  defaultValue: "Availability",
-                })}
-                className={styles.statusSelect}
-                disabled={savingStatus}
+              <AvailabilitySelector
+                compact
                 value={presenceStream.availabilityMode}
-                onChange={(e) => {
-                  const mode = e.target.value as PresenceAvailabilityMode;
+                disabled={savingStatus}
+                onChange={(mode) => {
                   setSavingStatus(true);
                   void presenceStream
                     .updateStatus({ availabilityMode: mode })
                     .finally(() => setSavingStatus(false));
                 }}
-              >
-                <option value="auto">
-                  {t("common:availabilityAuto", {
-                    defaultValue: "Online (Auto)",
-                  })}
-                </option>
-                <option value="online">
-                  {t("common:availabilityOnline", { defaultValue: "Online" })}
-                </option>
-                <option value="idle">
-                  {t("common:availabilityIdle", { defaultValue: "Idle" })}
-                </option>
-                <option value="dnd">
-                  {t("common:availabilityDnd", {
-                    defaultValue: "Do not disturb",
-                  })}
-                </option>
-                <option value="invisible">
-                  {t("common:availabilityInvisible", {
-                    defaultValue: "Invisible",
-                  })}
-                </option>
-              </select>
+              />
               <form
                 className={styles.statusForm}
                 onSubmit={(e) => {

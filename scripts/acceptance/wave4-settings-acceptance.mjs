@@ -117,6 +117,7 @@ const ROUTES = [
   "/settings/reader",
   "/settings/playback",
   "/settings/downloads",
+  "/settings/progress-sync",
   "/settings/connections",
   "/settings/imports",
 ];

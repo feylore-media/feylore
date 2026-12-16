@@ -63,23 +63,24 @@ export class ExternalPostingService {
 
   async listProviders(userId?: string): Promise<ExternalProviderInfo[]> {
     const settings = await this.config.getSettings();
-    const configuredKeys = new Set(
-      settings.externalPosting.providers
-        .filter((p) => p.enabled)
-        .map((p) => p.key),
+    const explicitByKey = new Map(
+      settings.externalPosting.providers.map((p) => [p.key, p.enabled]),
     );
     const providers: ExternalProviderInfo[] = [];
     for (const adapter of adapters.values()) {
-      const enabled = configuredKeys.has(adapter.key);
+      // Personal social connections are available by default and remain independent
+      // of administrator metadata-provider configuration unless explicitly disabled.
+      const enabled = explicitByKey.has(adapter.key)
+        ? explicitByKey.get(adapter.key)!
+        : true;
       providers.push({
         key: adapter.key,
         enabled,
         label: adapter.label,
         description: adapter.description,
-        userAuthorized:
-          enabled && userId
-            ? await this.isUserAuthorized(userId, adapter.key)
-            : false,
+        userAuthorized: userId
+          ? await this.isUserAuthorized(userId, adapter.key)
+          : false,
       });
     }
     return providers;
@@ -234,9 +235,10 @@ export const hardcoverExternalPostingAdapter: ExternalPostingAdapter = {
   description:
     "Publish your final rating and review to your Hardcover profile.",
   isConfigured(settings: RatingSystemSettings): boolean {
-    return settings.externalPosting.providers.some(
-      (p) => p.key === "hardcover" && p.enabled,
+    const explicit = settings.externalPosting.providers.find(
+      (p) => p.key === "hardcover",
     );
+    return explicit ? explicit.enabled : true;
   },
   async post(
     context: ExternalPostContext,
