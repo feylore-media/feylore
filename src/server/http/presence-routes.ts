@@ -26,6 +26,7 @@ function toPublicSession(row: {
   startedAt: Date;
   lastEngagedAt: Date;
   lastHeartbeatAt: Date | null;
+  expiresAt?: Date | null;
   endedAt: Date | null;
   metadata: unknown;
 }) {
@@ -42,6 +43,7 @@ function toPublicSession(row: {
     startedAt: row.startedAt.toISOString(),
     lastEngagedAt: row.lastEngagedAt.toISOString(),
     lastHeartbeatAt: row.lastHeartbeatAt?.toISOString() ?? null,
+    expiresAt: row.expiresAt?.toISOString() ?? null,
     endedAt: row.endedAt?.toISOString() ?? null,
     metadata: row.metadata ?? {},
   };
@@ -61,14 +63,22 @@ export function registerPresenceRoutes(app: FastifyInstance, ctx: AppContext) {
   app.post("/api/v1/presence/touch", async (request) => {
     const user = requireAuth(request);
     const body = presenceTouchSchema.parse(request.body);
-    const session = await ctx.presence.touchPresence(user.id, body.sessionId, body.metadata);
+    const session = await ctx.presence.touchPresence(
+      user.id,
+      body.sessionId,
+      body.metadata,
+    );
     return { data: toPublicSession(session) };
   });
 
   app.post("/api/v1/presence/heartbeat", async (request) => {
     const user = requireAuth(request);
     const body = presenceHeartbeatSchema.parse(request.body);
-    const session = await ctx.presence.heartbeatPresence(user.id, body.sessionId, body.metadata);
+    const session = await ctx.presence.heartbeatPresence(
+      user.id,
+      body.sessionId,
+      body.metadata,
+    );
     return { data: toPublicSession(session) };
   });
 
@@ -81,23 +91,34 @@ export function registerPresenceRoutes(app: FastifyInstance, ctx: AppContext) {
 
   app.get("/api/v1/presence/me", async (request) => {
     const user = requireAuth(request);
-    const presence = await ctx.presence.resolvePresenceForViewer(user.id, user.id);
+    const presence = await ctx.presence.resolvePresenceForViewer(
+      user.id,
+      user.id,
+    );
     const active = await ctx.presence.listActiveForViewer(user.id, user.id);
     return { data: { presence, active } };
   });
 
   // Profile presence: enforced server-side (profile visibility + presence prefs).
   app.get("/api/v1/profiles/:username/presence", async (request) => {
-    const { username } = z.object({ username: z.string().min(1) }).parse(request.params);
+    const { username } = z
+      .object({ username: z.string().min(1) })
+      .parse(request.params);
     const viewerId = request.user?.id ?? null;
     if (!viewerId) {
       throw new NotFoundError("Profile not found");
     }
     const profileUser = await ctx.profiles.findByUsername(username);
     if (!profileUser) throw new NotFoundError("Profile not found");
-    const canView = await ctx.profiles.canViewProfileAsync(profileUser, viewerId);
+    const canView = await ctx.profiles.canViewProfileAsync(
+      profileUser,
+      viewerId,
+    );
     if (!canView) throw new NotFoundError("Profile not found");
-    const presence = await ctx.presence.resolvePresenceForViewer(profileUser.id, viewerId);
+    const presence = await ctx.presence.resolvePresenceForViewer(
+      profileUser.id,
+      viewerId,
+    );
     if (!presence) return { data: null };
     return { data: presence };
   });

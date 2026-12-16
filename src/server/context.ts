@@ -639,7 +639,12 @@ export function createContext(config: AppConfig, db: Database): AppContext {
   clubDiscussion.setBooks(books);
   clubQuotes.setPrimaryProgress(readingProgress);
   const reviews = new ReviewService(db, ratingsConfig);
-  const presence = new PresenceService(db, profiles);
+  const presence = new PresenceService(
+    db,
+    profiles,
+    libraryMembership,
+    systemSettings,
+  );
   const externalPosting = new ExternalPostingService(
     db,
     ratingsConfig,

@@ -1,4 +1,4 @@
-import { eq } from "drizzle-orm";
+import { and, desc, eq, isNull, lt, ne, or } from "drizzle-orm";
 import type { Database } from "../../db/client.js";
 import * as schema from "../../db/schema.js";
 import {
@@ -15,12 +15,15 @@ import {
 import { generateId } from "../../security/crypto.js";
 import { ForbiddenError, NotFoundError } from "../../../shared/errors.js";
 import type { ProfileService } from "../users/profile-service.js";
+import type { LibraryMembershipService } from "../library-membership/service.js";
+import type { SystemSettingsService } from "../settings/system-service.js";
 import {
   readUserPreferenceJsonKey,
   setUserPreferenceJsonKey,
 } from "../settings/user-preference-json.js";
 
 const POLICY_KEY = "presence.policy";
+const HEARTBEAT_COALESCE_MS = 2_000;
 
 type PresenceRow = typeof schema.presenceSessions.$inferSelect;
 
@@ -42,7 +45,224 @@ export class PresenceService {
   constructor(
     private readonly db: Database,
     private readonly profiles: ProfileService,
+    private readonly libraryMembership?: LibraryMembershipService,
+    private readonly systemSettings?: SystemSettingsService,
   ) {}
+
+  private computeExpiresAt(
+    kind: string,
+    metadata: unknown,
+    policy: PresencePolicy,
+    now: Date,
+  ): Date {
+    if (kind === "reading") {
+      return new Date(
+        now.getTime() + policy.readingActiveLeaseMinutes * 60_000,
+      );
+    }
+    const graceMin = isPausedMetadata(metadata)
+      ? policy.pausedPlaybackGraceMinutes
+      : policy.playbackDisconnectMinutes;
+    return new Date(now.getTime() + graceMin * 60_000);
+  }
+
+  private moduleForWorkType(workType: string): {
+    kind: "media" | "feature";
+    id: string;
+  } | null {
+    switch (workType) {
+      case "book":
+        return { kind: "media", id: "books" };
+      case "audiobook":
+      case "podcast_episode":
+        return { kind: "media", id: "audiobooks" };
+      case "album":
+      case "track":
+        return { kind: "media", id: "music" };
+      case "movie":
+      case "show":
+      case "tv_episode":
+        return { kind: "media", id: "video" };
+      case "ttrpg":
+        return { kind: "feature", id: "ttrpg" };
+      default:
+        return null;
+    }
+  }
+
+  private async isModuleEnabledForWorkType(workType: string): Promise<boolean> {
+    if (!this.systemSettings) return true;
+    const mod = this.moduleForWorkType(workType);
+    if (!mod) return false;
+    if (mod.kind === "media") {
+      const enabled = await this.systemSettings.getEnabledModules();
+      return enabled.includes(mod.id as (typeof enabled)[number]);
+    }
+    const enabledFeature = await this.systemSettings.getEnabledFeatureModules();
+    return enabledFeature.includes(mod.id as (typeof enabledFeature)[number]);
+  }
+
+  private async hasMembership(
+    userId: string,
+    targetType: string,
+    targetId: string,
+  ): Promise<boolean> {
+    if (this.libraryMembership) {
+      const ids = await this.libraryMembership.accessibleIdsForUser(
+        userId,
+        targetType,
+        [targetId],
+      );
+      return ids.has(targetId);
+    }
+    const row = await this.db.query.libraryMemberships.findFirst({
+      where: and(
+        eq(schema.libraryMemberships.userId, userId),
+        eq(schema.libraryMemberships.targetType, targetType),
+        eq(schema.libraryMemberships.targetId, targetId),
+      ),
+      columns: { targetId: true },
+    });
+    return !!row;
+  }
+
+  async canUserAccessWork(
+    userId: string,
+    workType: string,
+    workId: string,
+  ): Promise<boolean> {
+    if (!(await this.isModuleEnabledForWorkType(workType))) {
+      return false;
+    }
+    try {
+      if (workType === "book") {
+        const book =
+          (await this.db.query.books.findFirst({
+            where: eq(schema.books.id, workId),
+            columns: { id: true },
+          })) ??
+          (await this.db.query.books.findFirst({
+            where: eq(schema.books.slug, workId),
+            columns: { id: true },
+          }));
+        if (!book) return false;
+        if (await this.hasMembership(userId, "book", book.id)) return true;
+        const holding = await this.db.query.physicalHoldings.findFirst({
+          where: and(
+            eq(schema.physicalHoldings.userId, userId),
+            eq(schema.physicalHoldings.workType, "book"),
+            eq(schema.physicalHoldings.workId, book.id),
+          ),
+          columns: { id: true },
+        });
+        return !!holding;
+      }
+      if (workType === "audiobook") {
+        const ab =
+          (await this.db.query.audiobooks.findFirst({
+            where: eq(schema.audiobooks.id, workId),
+            columns: { id: true },
+          })) ??
+          (await this.db.query.audiobooks.findFirst({
+            where: eq(schema.audiobooks.slug, workId),
+            columns: { id: true },
+          }));
+        if (!ab) return false;
+        return this.hasMembership(userId, "audiobook", ab.id);
+      }
+      if (workType === "movie") {
+        const movie =
+          (await this.db.query.movies.findFirst({
+            where: eq(schema.movies.id, workId),
+            columns: { id: true },
+          })) ??
+          (await this.db.query.movies.findFirst({
+            where: eq(schema.movies.slug, workId),
+            columns: { id: true },
+          }));
+        if (!movie) return false;
+        return this.hasMembership(userId, "movie", movie.id);
+      }
+      if (workType === "album") {
+        const album =
+          (await this.db.query.albums.findFirst({
+            where: eq(schema.albums.id, workId),
+            columns: { id: true },
+          })) ??
+          (await this.db.query.albums.findFirst({
+            where: eq(schema.albums.slug, workId),
+            columns: { id: true },
+          }));
+        if (!album) return false;
+        return this.hasMembership(userId, "album", album.id);
+      }
+      if (workType === "track") {
+        const track = await this.db.query.musicTracks.findFirst({
+          where: eq(schema.musicTracks.id, workId),
+          columns: { id: true, albumId: true },
+        });
+        if (!track) return false;
+        return (
+          (await this.hasMembership(userId, "track", track.id)) ||
+          this.hasMembership(userId, "album", track.albumId)
+        );
+      }
+      if (workType === "show") {
+        const show =
+          (await this.db.query.tvShows.findFirst({
+            where: eq(schema.tvShows.id, workId),
+            columns: { id: true },
+          })) ??
+          (await this.db.query.tvShows.findFirst({
+            where: eq(schema.tvShows.slug, workId),
+            columns: { id: true },
+          }));
+        if (!show) return false;
+        return this.hasMembership(userId, "show", show.id);
+      }
+      if (workType === "tv_episode") {
+        const ep = await this.db.query.tvEpisodes.findFirst({
+          where: eq(schema.tvEpisodes.id, workId),
+          columns: { id: true, showId: true },
+        });
+        if (!ep) return false;
+        return (
+          (await this.hasMembership(userId, "tv_episode", ep.id)) ||
+          this.hasMembership(userId, "show", ep.showId)
+        );
+      }
+      if (workType === "podcast_episode") {
+        const ep = await this.db.query.podcastEpisodes.findFirst({
+          where: eq(schema.podcastEpisodes.id, workId),
+          columns: { id: true, showId: true },
+        });
+        if (!ep) return false;
+        return (
+          (await this.hasMembership(userId, "podcast_episode", ep.id)) ||
+          this.hasMembership(userId, "podcast", ep.showId)
+        );
+      }
+    } catch {
+      return false;
+    }
+    return false;
+  }
+
+  private async isOwnerActive(ownerId: string): Promise<boolean> {
+    const owner = await this.db.query.users.findFirst({
+      where: eq(schema.users.id, ownerId),
+      columns: { id: true, disabledAt: true },
+    });
+    return !!owner && !owner.disabledAt;
+  }
+
+  private async isBlockedBetween(
+    _ownerId: string,
+    _viewerId: string,
+  ): Promise<boolean> {
+    // User-to-user blocking table is not yet implemented in V1; keep explicit hook.
+    return false;
+  }
 
   // ---- Policy (admin) ----
 
@@ -61,6 +281,11 @@ export class PresenceService {
         Number.isFinite(v.readingRecencyHours)
           ? v.readingRecencyHours
           : DEFAULT_PRESENCE_POLICY.readingRecencyHours,
+      readingActiveLeaseMinutes:
+        typeof v.readingActiveLeaseMinutes === "number" &&
+        Number.isFinite(v.readingActiveLeaseMinutes)
+          ? v.readingActiveLeaseMinutes
+          : DEFAULT_PRESENCE_POLICY.readingActiveLeaseMinutes,
       playbackDisconnectMinutes:
         typeof v.playbackDisconnectMinutes === "number" &&
         Number.isFinite(v.playbackDisconnectMinutes)
@@ -80,6 +305,8 @@ export class PresenceService {
       enabled: patch.enabled ?? current.enabled,
       readingRecencyHours:
         patch.readingRecencyHours ?? current.readingRecencyHours,
+      readingActiveLeaseMinutes:
+        patch.readingActiveLeaseMinutes ?? current.readingActiveLeaseMinutes,
       playbackDisconnectMinutes:
         patch.playbackDisconnectMinutes ?? current.playbackDisconnectMinutes,
       pausedPlaybackGraceMinutes:
@@ -147,57 +374,89 @@ export class PresenceService {
 
   // ---- Session lifecycle ----
 
-  private async assertWorkExists(
+  private async assertWorkAccessible(
+    userId: string,
     workType: string,
     workId: string,
   ): Promise<void> {
     const resolved = await this.resolveWorkDisplay(workType, workId);
     if (!resolved) throw new NotFoundError("Work not found");
+    const allowed = await this.canUserAccessWork(userId, workType, workId);
+    if (!allowed) throw new NotFoundError("Work not found");
   }
 
   async startPresence(
     userId: string,
     input: PresenceStartInput,
   ): Promise<PresenceRow> {
-    // Canonical Work reference is mandatory for Feylore-owned sources.
+    // Canonical Work reference & library access are mandatory for owned sources.
     if (
       input.source === "feylore-reader" ||
       input.source === "feylore-player"
     ) {
-      await this.assertWorkExists(input.workType, input.workId);
+      await this.assertWorkAccessible(userId, input.workType, input.workId);
     } else if (input.workType && input.workId) {
-      // Integration sources: unresolved works are not published as presence.
+      // Integration sources: unresolved/inaccessible works are not published as presence.
       const resolved = await this.resolveWorkDisplay(
         input.workType,
         input.workId,
       );
       if (!resolved) throw new NotFoundError("Work not found");
+      const allowed = await this.canUserAccessWork(
+        userId,
+        input.workType,
+        input.workId,
+      );
+      if (!allowed) throw new NotFoundError("Work not found");
     }
 
-    // Idempotent external sessions: same sourceInstance reuses the open row.
+    const policy = await this.getPolicy();
+    const now = new Date();
+
+    // Idempotent per-device sessions: same (source, sourceInstance, work) reuses open row.
     if (input.sourceInstance) {
-      const open = await this.db.query.presenceSessions.findFirst({
-        where: eq(schema.presenceSessions.userId, userId),
+      const existing = await this.db.query.presenceSessions.findFirst({
+        where: and(
+          eq(schema.presenceSessions.userId, userId),
+          isNull(schema.presenceSessions.endedAt),
+          eq(schema.presenceSessions.source, input.source),
+          eq(schema.presenceSessions.sourceInstance, input.sourceInstance),
+          eq(schema.presenceSessions.workType, input.workType),
+          eq(schema.presenceSessions.workId, input.workId),
+        ),
+        orderBy: [desc(schema.presenceSessions.lastEngagedAt)],
       });
-      if (open) {
-        const candidates = await this.listUserSessions(userId, 100);
-        const match = candidates.find(
-          (s) =>
-            !s.endedAt &&
-            s.source === input.source &&
-            s.sourceInstance === input.sourceInstance &&
-            s.workType === input.workType &&
-            s.workId === input.workId,
-        );
-        if (match) {
-          return this.touchPresence(userId, match.id, input.metadata);
-        }
+      if (existing) {
+        return this.touchPresence(userId, existing.id, input.metadata);
       }
+
+      // Close any superseded open session on the same device & source.
+      await this.db
+        .update(schema.presenceSessions)
+        .set({ endedAt: now, updatedAt: now })
+        .where(
+          and(
+            eq(schema.presenceSessions.userId, userId),
+            isNull(schema.presenceSessions.endedAt),
+            eq(schema.presenceSessions.source, input.source),
+            eq(schema.presenceSessions.sourceInstance, input.sourceInstance),
+            or(
+              ne(schema.presenceSessions.workType, input.workType),
+              ne(schema.presenceSessions.workId, input.workId),
+            ),
+          ),
+        );
     }
 
     const id = generateId();
-    const now = new Date();
     const isPlayback = input.kind === "listening" || input.kind === "watching";
+    const initialMetadata = (input.metadata ?? {}) as Record<string, unknown>;
+    const expiresAt = this.computeExpiresAt(
+      input.kind,
+      initialMetadata,
+      policy,
+      now,
+    );
     await this.db.insert(schema.presenceSessions).values({
       id,
       userId,
@@ -212,14 +471,33 @@ export class PresenceService {
       startedAt: now,
       lastEngagedAt: now,
       lastHeartbeatAt: isPlayback ? now : null,
+      expiresAt,
       endedAt: null,
-      metadata: (input.metadata ?? {}) as Record<string, unknown>,
+      metadata: initialMetadata,
     });
     const row = await this.db.query.presenceSessions.findFirst({
       where: eq(schema.presenceSessions.id, id),
     });
     if (!row) throw new NotFoundError("Presence session not found");
     return row;
+  }
+
+  private isRedundantTick(
+    row: PresenceRow,
+    incoming: PresenceMetadata | undefined,
+    now: Date,
+  ): boolean {
+    const elapsed = now.getTime() - toDate(row.lastEngagedAt).getTime();
+    if (elapsed >= HEARTBEAT_COALESCE_MS) return false;
+    if (!incoming || Object.keys(incoming).length === 0) return true;
+    const prevMeta =
+      typeof row.metadata === "object" && row.metadata !== null
+        ? (row.metadata as Record<string, unknown>)
+        : {};
+    for (const [k, v] of Object.entries(incoming)) {
+      if (prevMeta[k] !== v) return false;
+    }
+    return true;
   }
 
   async touchPresence(
@@ -229,13 +507,20 @@ export class PresenceService {
   ): Promise<PresenceRow> {
     const row = await this.ownSession(userId, sessionId);
     if (row.endedAt) throw new ForbiddenError("Presence session has ended");
+    const now = new Date();
+    if (this.isRedundantTick(row, metadata, now)) {
+      return row;
+    }
+    const policy = await this.getPolicy();
     const merged = this.mergeMetadata(row.metadata, metadata);
+    const expiresAt = this.computeExpiresAt(row.kind, merged, policy, now);
     await this.db
       .update(schema.presenceSessions)
       .set({
-        lastEngagedAt: new Date(),
+        lastEngagedAt: now,
+        expiresAt,
         metadata: merged,
-        updatedAt: new Date(),
+        updatedAt: now,
       })
       .where(eq(schema.presenceSessions.id, sessionId));
     return (await this.db.query.presenceSessions.findFirst({
@@ -253,13 +538,23 @@ export class PresenceService {
     if (row.kind === "reading") {
       throw new ForbiddenError("Reading sessions use touch, not heartbeat");
     }
-    const merged = this.mergeMetadata(row.metadata, metadata);
     const now = new Date();
+    const normalizedIncoming: PresenceMetadata = {
+      ...(metadata ?? {}),
+      paused: metadata?.paused ?? false,
+    };
+    if (this.isRedundantTick(row, normalizedIncoming, now)) {
+      return row;
+    }
+    const policy = await this.getPolicy();
+    const merged = this.mergeMetadata(row.metadata, normalizedIncoming);
+    const expiresAt = this.computeExpiresAt(row.kind, merged, policy, now);
     await this.db
       .update(schema.presenceSessions)
       .set({
         lastEngagedAt: now,
         lastHeartbeatAt: now,
+        expiresAt,
         metadata: merged,
         updatedAt: now,
       })
@@ -307,7 +602,6 @@ export class PresenceService {
   }
 
   async listUserSessions(userId: string, limit = 50): Promise<PresenceRow[]> {
-    const { desc } = await import("drizzle-orm");
     const rows = await this.db
       .select()
       .from(schema.presenceSessions)
@@ -317,7 +611,61 @@ export class PresenceService {
     return rows;
   }
 
+  async expireStaleSessions(now: Date = new Date()): Promise<number> {
+    const expired = await this.db
+      .update(schema.presenceSessions)
+      .set({ endedAt: now, updatedAt: now })
+      .where(
+        and(
+          isNull(schema.presenceSessions.endedAt),
+          lt(schema.presenceSessions.expiresAt, now),
+        ),
+      )
+      .returning({ id: schema.presenceSessions.id });
+    return expired.length;
+  }
+
+  async pruneOldSessions(
+    retentionDays = 35,
+    now: Date = new Date(),
+  ): Promise<number> {
+    const policy = await this.getPolicy();
+    const minHours = Math.max(policy.readingRecencyHours, retentionDays * 24);
+    const cutoff = new Date(now.getTime() - minHours * 3_600_000);
+    const deleted = await this.db
+      .delete(schema.presenceSessions)
+      .where(
+        and(
+          lt(schema.presenceSessions.lastEngagedAt, cutoff),
+          or(
+            lt(schema.presenceSessions.endedAt, cutoff),
+            lt(schema.presenceSessions.expiresAt, cutoff),
+          ),
+        ),
+      )
+      .returning({ id: schema.presenceSessions.id });
+    return deleted.length;
+  }
+
   // ---- Resolver ----
+
+  private async filterAccessibleForViewer(
+    sessions: PresenceRow[],
+    viewerId: string,
+  ): Promise<PresenceRow[]> {
+    const cache = new Map<string, boolean>();
+    const out: PresenceRow[] = [];
+    for (const s of sessions) {
+      const key = `${s.workType}:${s.workId}`;
+      let allowed = cache.get(key);
+      if (allowed === undefined) {
+        allowed = await this.canUserAccessWork(viewerId, s.workType, s.workId);
+        cache.set(key, allowed);
+      }
+      if (allowed) out.push(s);
+    }
+    return out;
+  }
 
   async resolvePresenceForViewer(
     ownerId: string,
@@ -325,6 +673,7 @@ export class PresenceService {
   ): Promise<PresenceView | null> {
     const policy = await this.getPolicy();
     if (!policy.enabled) return null;
+    if (!(await this.isOwnerActive(ownerId))) return null;
     const prefs = await this.getPreferences(ownerId);
     if (!prefs.enabled) return null;
 
@@ -333,11 +682,16 @@ export class PresenceService {
       viewerId,
       prefs.visibility,
     );
-    if (!canSee) return null;
+    if (!canSee || !viewerId) return null;
+    if (await this.isBlockedBetween(ownerId, viewerId)) return null;
 
     const sessions = await this.listUserSessions(ownerId, 50);
     const now = new Date();
-    const eligible = this.filterBySource(sessions, prefs);
+    const sourceFiltered = this.filterBySource(sessions, prefs);
+    const eligible = await this.filterAccessibleForViewer(
+      sourceFiltered,
+      viewerId,
+    );
 
     const livePlayback = this.newestActivePlayback(eligible, policy, now);
     if (livePlayback) {
@@ -345,7 +699,7 @@ export class PresenceService {
       if (view) return view;
     }
 
-    const liveReading = this.newestLiveReading(eligible);
+    const liveReading = this.newestLiveReading(eligible, policy, now);
     if (liveReading) {
       const view = await this.toPresenceView(liveReading, "live");
       if (view) return view;
@@ -360,13 +714,14 @@ export class PresenceService {
     return null;
   }
 
-  /** All simultaneously live/recent sessions (privacy-filtered, unresolved works dropped). */
+  /** All simultaneously live/recent sessions (privacy-filtered, inaccessible/disabled works dropped). */
   async listActiveForViewer(
     ownerId: string,
     viewerId: string | null,
   ): Promise<PresenceView[]> {
     const policy = await this.getPolicy();
     if (!policy.enabled) return [];
+    if (!(await this.isOwnerActive(ownerId))) return [];
     const prefs = await this.getPreferences(ownerId);
     if (!prefs.enabled) return [];
     const canSee = await this.canViewerSeePresence(
@@ -374,11 +729,16 @@ export class PresenceService {
       viewerId,
       prefs.visibility,
     );
-    if (!canSee) return [];
+    if (!canSee || !viewerId) return [];
+    if (await this.isBlockedBetween(ownerId, viewerId)) return [];
 
     const sessions = await this.listUserSessions(ownerId, 50);
     const now = new Date();
-    const eligible = this.filterBySource(sessions, prefs);
+    const sourceFiltered = this.filterBySource(sessions, prefs);
+    const eligible = await this.filterAccessibleForViewer(
+      sourceFiltered,
+      viewerId,
+    );
     const out: PresenceView[] = [];
 
     const livePlayback = this.newestActivePlayback(eligible, policy, now);
@@ -386,7 +746,7 @@ export class PresenceService {
       const view = await this.toPresenceView(livePlayback, "live");
       if (view) out.push(view);
     }
-    const liveReading = this.newestLiveReading(eligible);
+    const liveReading = this.newestLiveReading(eligible, policy, now);
     if (liveReading && liveReading.id !== livePlayback?.id) {
       const view = await this.toPresenceView(liveReading, "live");
       if (view) out.push(view);
@@ -433,6 +793,9 @@ export class PresenceService {
     const candidates = sessions.filter((s) => {
       if (s.kind !== "listening" && s.kind !== "watching") return false;
       if (s.endedAt) return false;
+      if (s.expiresAt && toDate(s.expiresAt).getTime() < now.getTime()) {
+        return false;
+      }
       const engaged = toDate(s.lastEngagedAt).getTime();
       const heartbeat = s.lastHeartbeatAt
         ? toDate(s.lastHeartbeatAt).getTime()
@@ -452,10 +815,19 @@ export class PresenceService {
     return candidates[0] ?? null;
   }
 
-  newestLiveReading(sessions: PresenceRow[]): PresenceRow | null {
-    const candidates = sessions.filter(
-      (s) => s.kind === "reading" && !s.endedAt,
-    );
+  newestLiveReading(
+    sessions: PresenceRow[],
+    policy: PresencePolicy = DEFAULT_PRESENCE_POLICY,
+    now: Date = new Date(),
+  ): PresenceRow | null {
+    const leaseMs = policy.readingActiveLeaseMinutes * 60_000;
+    const candidates = sessions.filter((s) => {
+      if (s.kind !== "reading" || s.endedAt) return false;
+      if (s.expiresAt) {
+        return toDate(s.expiresAt).getTime() >= now.getTime();
+      }
+      return now.getTime() - toDate(s.lastEngagedAt).getTime() <= leaseMs;
+    });
     candidates.sort(
       (a, b) =>
         toDate(b.lastEngagedAt).getTime() - toDate(a.lastEngagedAt).getTime(),
@@ -517,9 +889,12 @@ export class PresenceService {
     try {
       if (session.kind === "reading" && session.representationId) {
         const progress = await this.db.query.readingProgress.findFirst({
-          where: eq(
-            schema.readingProgress.representationId,
-            session.representationId,
+          where: and(
+            eq(schema.readingProgress.userId, session.userId),
+            eq(
+              schema.readingProgress.representationId,
+              session.representationId,
+            ),
           ),
         });
         if (progress && base.progressPercent === undefined) {
@@ -530,12 +905,7 @@ export class PresenceService {
         (session.kind === "listening" || session.kind === "watching") &&
         base.progressPercent === undefined
       ) {
-        const progress = await this.db.query.userProgress.findFirst({
-          where: eq(schema.userProgress.userId, session.userId),
-        });
-        void progress;
         // Playback progress is keyed by (user, subjectType, subjectId); look it up directly.
-        const { and } = await import("drizzle-orm");
         const row = await this.db.query.userProgress.findFirst({
           where: and(
             eq(schema.userProgress.userId, session.userId),

@@ -4832,6 +4832,7 @@ export const presenceSessions = pgTable(
       .notNull()
       .defaultNow(),
     lastHeartbeatAt: timestamp("last_heartbeat_at", { withTimezone: true }),
+    expiresAt: timestamp("expires_at", { withTimezone: true }),
     endedAt: timestamp("ended_at", { withTimezone: true }),
     metadata: jsonb("metadata")
       .$type<Record<string, unknown>>()
@@ -4849,6 +4850,7 @@ export const presenceSessions = pgTable(
     index("presence_sessions_user_kind_idx").on(t.userId, t.kind),
     index("presence_sessions_user_work_idx").on(t.userId, t.workType, t.workId),
     index("presence_sessions_source_idx").on(t.source, t.sourceInstance),
+    index("presence_sessions_expires_idx").on(t.endedAt, t.expiresAt),
     check(
       "presence_sessions_kind_check",
       sql`${t.workType} <> '' AND ${t.workId} <> ''`,

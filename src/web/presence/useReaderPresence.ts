@@ -1,5 +1,9 @@
 import { useCallback, useEffect, useRef } from "react";
 import { api } from "../app/api";
+import {
+  getPresenceSourceInstance,
+  sendPresenceEndKeepalive,
+} from "./sourceInstance";
 
 interface ReaderPresenceInput {
   workType: string;
@@ -54,6 +58,7 @@ export function useReaderPresence(input: ReaderPresenceInput) {
             workId,
             representationId,
             source: "feylore-reader",
+            sourceInstance: getPresenceSourceInstance(),
             metadata: {
               ...(progressPercent !== undefined && progressPercent !== null
                 ? { progressPercent }
@@ -68,8 +73,17 @@ export function useReaderPresence(input: ReaderPresenceInput) {
       }
     })();
 
+    function onPageHide() {
+      const sessionId = sessionIdRef.current;
+      if (!sessionId) return;
+      sessionIdRef.current = null;
+      sendPresenceEndKeepalive(sessionId);
+    }
+    window.addEventListener("pagehide", onPageHide);
+
     return () => {
       cancelled = true;
+      window.removeEventListener("pagehide", onPageHide);
       const sessionId = sessionIdRef.current;
       sessionIdRef.current = null;
       keyRef.current = null;

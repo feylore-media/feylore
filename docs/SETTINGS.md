@@ -52,12 +52,12 @@ Reorganize the 14 flat links into 6 semantic groups inside `SettingsLayout` (`sr
 
 1. **Account & Access**
    - **Account** (`/settings/account`): Email, username (`@handle`), display name, avatar upload/crop, roles & permissions overview.
-   - **Security & Sign-in** (`/settings/security`, or sub-route): Password change/set, OIDC linked identities (multi-provider ready), recovery email/status, active sessions.
+   - **Security & Sign-in** (`/settings/security`): Password change/set, OIDC linked identities (multi-provider), recovery email/status, active sessions. Keeps authentication identities strictly separate from external service connections (`/settings/connections`).
    - **Devices** (`/settings/devices`): Registered offline/sync devices, rename/revoke.
 2. **Profile & Social**
-   - **Public Profile** (`/settings/profile`): Pronouns, bio, banner, links, visual theme/accent/surface/cosmetics, artifact layout, guestbook toggle, live responsive preview.
+   - **Public Profile** (`/settings/profile`): Pronouns, bio, banner, links, visual theme/accent/surface/cosmetics, artifact layout (preserving all existing artifact capabilities behind structured visual controls), guestbook toggle, live responsive preview.
    - **Privacy** (`/settings/privacy`): Profile visibility (`public`/`members`/`private`), activity visibility, and (once server-enforced) ratings/history/stats visibility.
-   - **Activity & Status** (`/settings/activity-status` or under Privacy): Availability mode, custom status, presence source toggles (reader/player/clubs), external presence consent.
+   - **Activity & Status** (`/settings/activity-status`): Availability mode, custom status, presence source toggles (reader/player/clubs), external broadcast consent.
 3. **Appearance & Localization**
    - **Appearance** (`/settings/appearance`): Color mode (`system`/`light`/`dark`), visual theme (`follow instance` or explicit), application font, decorative animation policy.
    - **Language** (`/settings/language`): UI locale (`follow instance` or `en`/`en-GB`/`fr`/`de`).

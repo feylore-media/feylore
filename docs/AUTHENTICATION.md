@@ -127,10 +127,11 @@ Auto-provisioned usernames are derived from `preferred_username`, then email loc
 
 V1 uses a single env-configured provider (`provider_key = "default"`). The `user_oidc_identities` table is keyed by `(provider_key, issuer, subject)` so additional providers can be added later without a schema break. Supporting multiple concurrent IdPs requires:
 
-1. **Provider Registry**: Move from single `OIDC_*` env vars to a database-backed or hybrid env+DB provider registry keyed by `provider_key`, with encrypted client secrets via `encryptConfig`/`decryptConfig` (AES-256-GCM using `CONFIG_ENCRYPTION_SECRET`). The env-configured `default` provider remains supported as a bootstrap/fallback entry.
-2. **Scoped Callback & Login Routes**: Parameterize `/api/v1/auth/oidc/:providerKey/login` and `/api/v1/auth/oidc/:providerKey/callback` (retaining `/api/v1/auth/oidc/login` & `/callback` as aliases for `"default"`), storing and validating `providerKey` in `oidc_auth_states`.
-3. **Per-Provider Discovery & Diagnostics**: Maintain a per-`providerKey` discovery cache and surface per-provider diagnostics in `GET /api/v1/admin/system/auth`.
-4. **Login UI & Account Linking**: Render one sign-in action per enabled provider on `/login` and per-provider link/unlink rows in Security & Sign-in settings.
+1. **Hybrid Env + DB Provider Registry (`oidc_providers`)**: Environment-defined providers are authoritative and read-only in the UI. Database-defined providers support AES-256-GCM encrypted client secrets (`CONFIG_ENCRYPTION_SECRET`), secret rotation, and administrative management.
+2. **Identity Separation**: Distinguish provider configuration identity (`provider_key`) from the authoritative OIDC `(issuer, subject)` identity pair. Enforce uniqueness and prevent duplicate or ambiguous identity associations across providers and accounts.
+3. **Scoped Callback & Login Routes**: Parameterize `/api/v1/auth/oidc/:providerKey/login` and `/api/v1/auth/oidc/:providerKey/callback` (retaining `/api/v1/auth/oidc/login` & `/callback` as aliases for `"default"`), storing and validating `providerKey` in `oidc_auth_states`.
+4. **Per-Provider Discovery & Diagnostics**: Maintain a per-`providerKey` discovery cache and surface per-provider diagnostics (source: `env` vs `database`, read-only flag) in `GET /api/v1/admin/system/auth`.
+5. **Login UI & Account Linking**: Render one sign-in action per enabled provider on `/login` and per-provider link/unlink rows in Security & Sign-in settings (`/settings/security`).
 
 ---
 
@@ -160,12 +161,13 @@ When an OIDC user logs in or links an account, claims are mapped as follows:
 
 **Current Policy**: Feylore owns roles and permissions (`roles`, `permissions`, `user_roles`). OIDC claims do **not** map into Feylore permissions.
 
-**Target Design (Opt-in Administrative Feature)**:
-- If group-to-role mapping is introduced, it must remain **opt-in per provider** and **explicitly allowlisted** by an administrator (`{ groupClaim: "groups", mappings: [{ externalGroup, roleId }], syncMode: "additive" | "authoritative" }`).
-- **Safety invariants**:
+**Approved Design (Opt-in Administrative Feature)**:
+- Opt-in per provider with **explicit allowlists** (`{ groupClaim: "groups", mappings: [{ externalGroup, roleId }], syncMode: "additive" | "authoritative" }`).
+- **Safety & Provenance Invariants**:
+  - Preserve explicit provenance of locally assigned roles vs. externally synced roles (e.g. `source: "local" | "oidc"`, `providerKey`) so external role revocation never strips locally granted roles, and revoking an external group removes only the externally granted assignment.
   - Never create roles dynamically from IdP claims.
-  - Never grant or revoke the final effective administrator (`ADMIN_AREA_PERMISSIONS` / `SYSTEM_SETTINGS_WRITE`) via OIDC claim sync.
-  - Record role-sync mutations in the admin audit log (`audit_logs`).
+  - Protect the final effective administrator (`ADMIN_AREA_PERMISSIONS` / `SYSTEM_SETTINGS_WRITE`) from being demoted or locked out by external sync.
+  - Record all mapping configuration changes and role-sync mutations in `audit_logs`.
 
 ### 4. OIDC-Only Accounts & Local Recovery
 

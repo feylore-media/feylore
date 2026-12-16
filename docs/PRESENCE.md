@@ -68,23 +68,31 @@ Metadata includes bounded, viewer-safe fields: `title`, `subtitle`, `href`, `cov
   4. Recent reading fallback within `presence.policy.readingRecencyHours`.
 
 ### Lease Expiration & Heartbeat Lifecycle
+- **Bounded, Throttled Heartbeat Processing**: Heartbeats and touches are throttled and bounded; Feylore does **not** persist durable heartbeat history or enqueue one background job per heartbeat.
+- **Read-Time & Broadcast-Time Expiration**: `expiresAt` lease expiration is enforced authoritatively on **every read and event broadcast**, independently of periodic worker cleanup.
 - **Playback**: Heartbeat every 25s while playing (sets `expiresAt = now + playbackDisconnectMinutes`, clears `paused: false`, updates live `progressPercent`/`remainingSeconds`). On pause, sets `paused: true` and `expiresAt = now + pausedPlaybackGraceMinutes`.
-- **Reading**: On open/turn/focus, sets `expiresAt = now + readingActiveLeaseMinutes` (e.g., 10–15m). On `pagehide` / unmount, issues `fetch(..., { keepalive: true })` to `/presence/end` so closed tabs do not remain stuck `"live"` indefinitely.
-- **Worker Sweeper**: Periodic background task marks expired leases (`endedAt = expiresAt`) and emits `presence.expired` events.
+- **Reading**: On open/turn/focus, sets `expiresAt = now + readingActiveLeaseMinutes`. On `pagehide` / unmount, issues `fetch(..., { keepalive: true })` to `/presence/end` so closed tabs do not remain stuck `"live"` indefinitely.
+- **Worker Sweeper**: Periodic background task marks expired leases (`endedAt = expiresAt`) and prunes stale rows cleanly.
 
-### Realtime Transport
-- Add `GET /api/v1/presence/stream` (Server-Sent Events) backed by an in-process `PresenceEventBus` (coalesced per `userId`).
-- Clients viewing a profile or Club Reading Room subscribe via `EventSource` and receive privacy-filtered presence updates without polling storms.
+### Realtime Communication Platform & Transport Boundaries
+- **One Shared Stream**: Client application shells maintain **one shared presence SSE stream** (`GET /api/v1/presence/stream`) rather than opening per-widget connections.
+- **Complementary Transports**:
+  - **SSE**: Retained for server-originated presence updates, notifications, and administrative progress.
+  - **WebSockets**: Explicitly permitted for future bidirectional realtime features (club chat, watch parties, synchronized playback, channels, social features).
+  - **Webhooks**: Planned signed, SSRF-safe, authorized webhooks for future external event integrations.
+- **No Redis / Transport-Independent Contracts**: Domain event contracts are transport-independent and reuse application memory, PostgreSQL (`LISTEN`/`NOTIFY` for lightweight cross-process signaling where appropriate, transactional outbox for durable events), and `pg-boss` — without introducing Redis or separate per-module event buses.
+- **Centralized Connection Governance**: Subscription authorization, viewer-specific redaction, immediate revocation/removal, connection lifecycle, and backpressure handling are centralized.
 
 ---
 
 ## 5. Privacy Enforcement & V2 Integration Boundary
 
-### Privacy Rules
-1. **Instance Policy**: `presence.policy.enabled === false` disables all presence broadcasting and returns empty/null for all viewers.
-2. **User Audience**: `private` (owner only), `friends` (shared Club members), `public` (signed-in Feylore users).
-3. **Per-Viewer Library Filtering**: `PresenceService` verifies viewer access to the target `workType`/`workId` before emitting titles, covers, or links; inaccessible works are suppressed rather than leaked.
-4. **Bug Fix Required**: Scope `enrichMetadata()` `readingProgress` lookup strictly by `and(eq(userId, session.userId), eq(representationId, ...))` so another user's progress never leaks.
+### Privacy & Immediate Removal Rules
+1. **Viewer-Specific Authorization & Redaction**: All presence responses, snapshots, events, and metadata enrichment enforce viewer-specific authorization and redaction.
+2. **Immediate Removal**: Previously disclosed presence must be removed/cleared immediately on reads and future broadcasts whenever privacy preferences, user blocking, media library access, module enablement, or session authorization changes.
+3. **Instance Policy & Audience**: `presence.policy.enabled === false` disables all presence broadcasting; audience supports `private` (owner only), `friends` (shared Club members), and `public` (signed-in Feylore users).
+4. **Per-Viewer Library Filtering & Module Gating**: `PresenceService` verifies viewer access to the target `workType`/`workId` and checks that its owning module is enabled before emitting titles, covers, or links; inaccessible works are suppressed rather than leaked.
+5. **Cross-User Isolation**: `enrichMetadata()` scopes `readingProgress` lookups strictly by `and(eq(userId, session.userId), eq(representationId, ...))` so another user's progress never leaks.
 
 ### V2 Discord Rich Presence & Federated Presence Boundary
 Discord Rich Presence and Federated Presence remain **V2** and are not implemented in V1. To keep V1 cleanly extensible:

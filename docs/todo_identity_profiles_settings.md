@@ -15,12 +15,12 @@
 ### Wave 1 — Presence Correctness, Privacy & Lease Foundation
 *Prerequisites: None (fixes live bugs in `b910c3a` baseline before extending UI).*
 
-- [ ] Fix cross-user `readingProgress` query in `PresenceService.enrichMetadata()` (filter by `session.userId`) and remove unused `userProgress` query.
-- [ ] Enforce per-viewer library access filtering in `PresenceService.resolveWorkDisplay()` so restricted works never leak to unauthorized viewers.
-- [ ] Fix `usePlayerPresence.ts` stale position closure (track latest `positionSeconds`/`durationSeconds` via ref) and clear `paused: false` on resume.
-- [ ] Add `pagehide` + `fetch(..., { keepalive: true })` end signal in `useReaderPresence.ts` and add explicit `expiresAt` lease columns + worker sweeper so crashed reading/playback sessions expire deterministically.
-- [ ] Send stable per-tab/client `sourceInstance` (and optional `deviceId`) from reader and player producers for multi-device arbitration.
-- **Acceptance:** Integration tests in `tests/presence.test.ts` verify cross-user progress isolation, restricted work redaction, pause/resume metadata clearing, lease expiry, and multi-device arbitration.
+- [x] Fix cross-user `readingProgress` query in `PresenceService.enrichMetadata()` (filter by `session.userId`) and remove unused `userProgress` query.
+- [x] Enforce per-viewer library access filtering and module enablement in `PresenceService.canUserAccessWork()` / `resolvePresenceForViewer()` / `listActiveForViewer()` / `startPresence()` so restricted works and disabled modules never leak to unauthorized viewers or probes.
+- [x] Fix `usePlayerPresence.ts` stale position closure (`positionRef`) and clear `paused: false` on resume/heartbeat.
+- [x] Add `pagehide` + `fetch(..., { keepalive: true })` end signal in `useReaderPresence.ts` and `usePlayerPresence.ts`, plus explicit `expiresAt` lease column (`0098_presence_leases.sql`), read-time expiration, bounded/throttled heartbeat coalescing, and periodic worker cleanup (`expireStaleSessions` / `pruneOldSessions`).
+- [x] Send stable per-tab/client `sourceInstance` (`getPresenceSourceInstance()`) from reader and player producers for multi-device arbitration and supersede stale open sessions on the same `(source, sourceInstance)`.
+- **Acceptance:** `tests/presence.test.ts` (13/13), `tests/club-presence-api.test.ts` (7/7), `tests/user-preference-json-atomicity.test.ts` (7/7), `tests/system-modules.test.ts` (7/7), and `tests/auth-account.test.ts` (10/10) passed against disposable PostgreSQL 16; `tsc`, `eslint`, `unit-web` (29/29, 180 tests), `unit-server` (80/80, 495 tests), and `scripts/check-migrations.mjs` passed.
 
 ### Wave 2 — Rich Activity Presence, Availability & Realtime Delivery
 *Prerequisites: Wave 1.*
@@ -81,9 +81,10 @@
 
 ---
 
-## Outstanding Decisions for Review
+## Approved Decisions & Architectural Amendments (Phase 0)
 
-1. **Multi-provider OIDC storage**: Hybrid env + DB (`oidc_providers` table where env `OIDC_*` seeds/acts as read-only `"default"` fallback) vs. DB-only after bootstrap? *(Recommended: Hybrid env + DB so container/env deployments continue working unchanged.)*
-2. **Group-to-role mapping sync mode**: Additive-only vs. optional authoritative sync per provider? *(Recommended: Opt-in per provider, defaulting to disabled; additive or authoritative configurable, with hard guard protecting at least one local/effective admin.)*
-3. **Settings route split**: Introduce `/settings/security` and `/settings/activity-status` as dedicated sidebar entries while keeping `/settings/account` and `/settings/privacy` links/redirects intact? *(Recommended: Yes.)*
-4. **Realtime presence transport**: Server-Sent Events (`GET /api/v1/presence/stream`) using Fastify response streaming vs. adding `@fastify/websocket`? *(Recommended: SSE — zero new dependencies, works over standard HTTP/2 & reverse proxies, sufficient because client writes already use REST endpoints.)*
+1. **Hybrid OIDC Provider Registry**: Environment-defined providers are authoritative and read-only in the UI; DB-defined providers support encrypted secrets, rotation, and admin management. Distinguish `providerKey` configuration identity from the OIDC `(issuer, subject)` pair and prevent duplicate/ambiguous associations.
+2. **Opt-in Group-to-Role Mapping**: Explicit allowlists per provider, preserving provenance of local vs. externally assigned roles, supporting external role revocation, protecting the final administrator, and auditing mapping changes.
+3. **Settings Routes**: Add `/settings/security` and `/settings/activity-status` in grouped settings navigation with backward-compatible existing routes, keeping auth identities separate from external service connections.
+4. **Realtime Communication**: Approve Fastify SSE (one shared presence stream per application shell) for presence; retain SSE for server-originated updates, permit WebSockets for future bidirectional features, and plan signed webhooks for external integrations — reusing application memory, PostgreSQL (`LISTEN`/`NOTIFY`, transactional outbox), and `pg-boss` without Redis.
+5. **Presence & Privacy Invariants**: Viewer-specific authorization and redaction on all responses/snapshots/events/enrichment; immediate removal when privacy, blocking, media access, module enablement, or session authz changes; read-time and broadcast-time lease expiration independent of worker cleanup; bounded/throttled heartbeats without durable heartbeat history or one job per heartbeat; Discord & federated presence strictly V2 with independent outbound consent.

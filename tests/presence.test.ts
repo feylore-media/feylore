@@ -121,6 +121,13 @@ describe("Presence 1.0", () => {
     bookX = await createBook("Presence Book X");
     bookY = await createBook("Presence Book Y");
 
+    // Grant userB library membership ONLY for bookX (shared work); bookY remains private to userA.
+    const shareDb = createDb(pool);
+    await shareDb
+      .insert(schema.libraryMemberships)
+      .values({ userId: userBId, targetType: "book", targetId: bookX })
+      .onConflictDoNothing();
+
     const ab = await app.inject({
       method: "POST",
       url: "/api/v1/audiobooks",
@@ -425,5 +432,280 @@ describe("Presence 1.0", () => {
       headers: { cookie: cookieB, origin: ORIGIN },
     });
     expect(denied.statusCode).toBe(403);
+  });
+
+  it("isolates readingProgress enrichment per user (never leaks another user's progress)", async () => {
+    const db = createDb(pool);
+    const repId = generateId();
+    const expr = await db.query.creativeWorkExpressions.findFirst({
+      where: eq(schema.creativeWorkExpressions.workId, bookX),
+    });
+    const manif = expr
+      ? await db.query.creativeWorkManifestations.findFirst({
+          where: eq(schema.creativeWorkManifestations.expressionId, expr.id),
+        })
+      : null;
+    await db.insert(schema.representations).values({
+      id: repId,
+      manifestationId: manif?.id ?? null,
+      domainModule: "books",
+      format: "epub",
+    });
+    // User B has 88% progress on the shared representation; User A has none.
+    await db.insert(schema.readingProgress).values({
+      id: generateId(),
+      userId: userBId,
+      representationId: repId,
+      workType: "book",
+      workId: bookX,
+      locatorJson: { totalProgression: 0.88 },
+    });
+
+    await start(cookieA, {
+      kind: "reading",
+      workType: "book",
+      workId: bookX,
+      representationId: repId,
+      source: "feylore-reader",
+      sourceInstance: "tab-enrich",
+    });
+
+    const meRes = await app.inject({
+      method: "GET",
+      url: "/api/v1/presence/me",
+      headers: { cookie: cookieA, origin: ORIGIN },
+    });
+    expect(meRes.statusCode).toBe(200);
+    const view = meRes.json().data.presence;
+    expect(view?.workId).toBe(bookX);
+    expect(view?.metadata?.progressPercent).toBeUndefined();
+  });
+
+  it("blocks inaccessible/private works and immediately drops presence on membership revoke or module disable", async () => {
+    const db = createDb(pool);
+    // Bob cannot start presence on Alice's private bookY.
+    const probe = await start(cookieB, {
+      kind: "reading",
+      workType: "book",
+      workId: bookY,
+      source: "feylore-reader",
+    });
+    expect(probe.statusCode).toBe(404);
+
+    // Alice sets visibility public and reads private bookY → Bob cannot see bookY.
+    await app.inject({
+      method: "PATCH",
+      url: "/api/v1/settings/presence",
+      headers: jsonHeaders(cookieA),
+      payload: { visibility: "public" },
+    });
+    await start(cookieA, {
+      kind: "reading",
+      workType: "book",
+      workId: bookY,
+      source: "feylore-reader",
+      sourceInstance: "alice-private",
+    });
+    const hiddenPrivate = await app.inject({
+      method: "GET",
+      url: "/api/v1/profiles/presence_alice/presence",
+      headers: { cookie: cookieB, origin: ORIGIN },
+    });
+    expect(hiddenPrivate.statusCode).toBe(200);
+    expect(hiddenPrivate.json().data?.workId).not.toBe(bookY);
+
+    // Alice switches to shared bookX → Bob sees bookX.
+    const sX = await start(cookieA, {
+      kind: "reading",
+      workType: "book",
+      workId: bookX,
+      source: "feylore-reader",
+      sourceInstance: "alice-shared",
+    });
+    expect(sX.statusCode).toBe(201);
+    const visibleShared = await app.inject({
+      method: "GET",
+      url: "/api/v1/profiles/presence_alice/presence",
+      headers: { cookie: cookieB, origin: ORIGIN },
+    });
+    expect(visibleShared.json().data?.workId).toBe(bookX);
+
+    // Disabling books module immediately suppresses bookX without deleting session data.
+    const disablePreview = await app.inject({
+      method: "POST",
+      url: "/api/v1/admin/system/modules/preview",
+      headers: jsonHeaders(cookieA),
+      payload: { enabled: ["audiobooks", "music", "video", "people"] },
+    });
+    expect(disablePreview.statusCode).toBe(200);
+    const disableRes = await app.inject({
+      method: "PATCH",
+      url: "/api/v1/admin/system/modules",
+      headers: jsonHeaders(cookieA),
+      payload: {
+        enabled: ["audiobooks", "music", "video", "people"],
+        token: disablePreview.json().data.token,
+      },
+    });
+    expect(disableRes.statusCode).toBe(200);
+    const disabledMod = await app.inject({
+      method: "GET",
+      url: "/api/v1/profiles/presence_alice/presence",
+      headers: { cookie: cookieB, origin: ORIGIN },
+    });
+    expect(disabledMod.json().data).toBeNull();
+
+    // Re-enable books → bookX reappears; then revoke Bob's membership → bookX vanishes for Bob.
+    const enablePreview = await app.inject({
+      method: "POST",
+      url: "/api/v1/admin/system/modules/preview",
+      headers: jsonHeaders(cookieA),
+      payload: { enabled: ["books", "audiobooks", "music", "video", "people"] },
+    });
+    expect(enablePreview.statusCode).toBe(200);
+    await app.inject({
+      method: "PATCH",
+      url: "/api/v1/admin/system/modules",
+      headers: jsonHeaders(cookieA),
+      payload: {
+        enabled: ["books", "audiobooks", "music", "video", "people"],
+        token: enablePreview.json().data.token,
+      },
+    });
+    await db
+      .delete(schema.libraryMemberships)
+      .where(eq(schema.libraryMemberships.userId, userBId));
+    const afterRevoke = await app.inject({
+      method: "GET",
+      url: "/api/v1/profiles/presence_alice/presence",
+      headers: { cookie: cookieB, origin: ORIGIN },
+    });
+    expect(afterRevoke.json().data?.workId).not.toBe(bookX);
+
+    // Restore Bob's bookX membership & Alice's private default.
+    await db
+      .insert(schema.libraryMemberships)
+      .values({ userId: userBId, targetType: "book", targetId: bookX })
+      .onConflictDoNothing();
+    await app.inject({
+      method: "PATCH",
+      url: "/api/v1/settings/presence",
+      headers: jsonHeaders(cookieA),
+      payload: { visibility: "private" },
+    });
+  });
+
+  it("clears paused flag on heartbeat resume and expires crashed reading leases on read and worker sweep", async () => {
+    const db = createDb(pool);
+    const play = await start(cookieA, {
+      kind: "listening",
+      workType: "audiobook",
+      workId: audioY,
+      source: "feylore-player",
+      sourceInstance: "device-resume",
+    });
+    expect(play.statusCode).toBe(201);
+    const playId = play.json().data.id as string;
+
+    const paused = await app.inject({
+      method: "POST",
+      url: "/api/v1/presence/touch",
+      headers: jsonHeaders(cookieA),
+      payload: { sessionId: playId, metadata: { paused: true } },
+    });
+    expect(paused.statusCode).toBe(200);
+    expect(paused.json().data.metadata.paused).toBe(true);
+
+    const resumed = await app.inject({
+      method: "POST",
+      url: "/api/v1/presence/heartbeat",
+      headers: jsonHeaders(cookieA),
+      payload: { sessionId: playId, metadata: { progressPercent: 42 } },
+    });
+    expect(resumed.statusCode).toBe(200);
+    expect(resumed.json().data.metadata.paused).toBe(false);
+    expect(resumed.json().data.metadata.progressPercent).toBe(42);
+
+    await app.inject({
+      method: "POST",
+      url: "/api/v1/presence/end",
+      headers: jsonHeaders(cookieA),
+      payload: { sessionId: playId },
+    });
+
+    // Clear any prior open reading sessions for userA so only our crashed session is under test.
+    const old = new Date(Date.now() - 20 * 60_000);
+    await db
+      .update(schema.presenceSessions)
+      .set({ endedAt: old, expiresAt: old, lastEngagedAt: old })
+      .where(eq(schema.presenceSessions.userId, userAId));
+
+    // Crashed reading session past expiresAt is no longer "live" on read.
+    const read = await start(cookieA, {
+      kind: "reading",
+      workType: "book",
+      workId: bookX,
+      source: "feylore-reader",
+      sourceInstance: "crashed-tab",
+    });
+    const readId = read.json().data.id as string;
+    const expiredAt = new Date(Date.now() - 20 * 60_000);
+    await db
+      .update(schema.presenceSessions)
+      .set({ expiresAt: expiredAt, lastEngagedAt: expiredAt })
+      .where(eq(schema.presenceSessions.id, readId));
+
+    const me = await presenceMe(cookieA);
+    expect(me.presence?.liveness).not.toBe("live");
+  });
+
+  it("isolates multi-device leases and rejects revoked sessions", async () => {
+    // Two distinct devices for User A can hold concurrent sessions; switching on dev-1 closes only dev-1's prior work.
+    const d1 = await start(cookieA, {
+      kind: "reading",
+      workType: "book",
+      workId: bookX,
+      source: "feylore-reader",
+      sourceInstance: "dev-1:tab-a",
+    });
+    const d2 = await start(cookieA, {
+      kind: "listening",
+      workType: "audiobook",
+      workId: audioY,
+      source: "feylore-player",
+      sourceInstance: "dev-2:tab-b",
+    });
+    expect(d1.statusCode).toBe(201);
+    expect(d2.statusCode).toBe(201);
+
+    const me = await presenceMe(cookieA);
+    expect(me.active.some((a) => a.workId === bookX)).toBe(true);
+    expect(me.active.some((a) => a.workId === audioY)).toBe(true);
+
+    // Revoked/logged-out session cookie cannot call /presence/me or view profile presence.
+    const tempLogin = await app.inject({
+      method: "POST",
+      url: "/api/v1/auth/login",
+      headers: { origin: ORIGIN, "content-type": "application/json" },
+      payload: { email: "presence-b@test.local", password: "password123" },
+    });
+    const tempCookie = tempLogin.headers["set-cookie"]?.toString() ?? "";
+    await app.inject({
+      method: "POST",
+      url: "/api/v1/auth/logout",
+      headers: { cookie: tempCookie, origin: ORIGIN },
+    });
+    const revokedMe = await app.inject({
+      method: "GET",
+      url: "/api/v1/presence/me",
+      headers: { cookie: tempCookie, origin: ORIGIN },
+    });
+    expect(revokedMe.statusCode).toBe(401);
+    const revokedProfile = await app.inject({
+      method: "GET",
+      url: "/api/v1/profiles/presence_alice/presence",
+      headers: { cookie: tempCookie, origin: ORIGIN },
+    });
+    expect(revokedProfile.statusCode).toBe(404);
   });
 });

@@ -39,7 +39,7 @@ A newly created account should never look broken or barren on `/users/:username`
    - **Viewer view**: Artifacts with zero visible items (or hidden by viewer privacy) omit cleanly without leaving awkward half-empty grid holes. If *all* artifacts are empty for a brand-new user, show a single tasteful editorial empty-state ("This library is just getting started") rather than blank space.
    - **Owner view**: Subtle owner-only hint linking to `/settings/profile` to customize layout, favorites, or featured shelf.
 3. **Visual Profile Editor (`/settings/profile`)**:
-   - Replace raw JSON config `<textarea>` with artifact-specific form controls (dropdowns for shelf/club selection, limit sliders, quote text/attribution fields).
+   - Replace raw JSON config `<textarea>` with artifact-specific form controls (dropdowns for shelf/club selection, limit sliders, quote text/attribution fields) while **preserving all existing profile artifact types, config capabilities, and ordering/sizing semantics**.
    - Provide a **live responsive preview** (Desktop / Mobile toggle) alongside appearance & artifact controls using `SplitView` on wide screens.
    - Support drag/reorder (`up`/`down` accessible buttons + optional DnD), visibility toggle, and size (`small` / `medium` / `wide`) per artifact.
 

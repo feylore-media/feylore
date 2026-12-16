@@ -20,6 +20,7 @@ export const presenceMetadataSchema = z
     locator: z.record(z.string(), z.unknown()).optional(),
     remainingSeconds: z.number().min(0).optional(),
     episodeWorkId: z.string().min(1).optional(),
+    paused: z.boolean().optional(),
   })
   .passthrough();
 
@@ -66,6 +67,7 @@ export const presenceSessionSchema = z.object({
   startedAt: z.string(),
   lastEngagedAt: z.string(),
   lastHeartbeatAt: z.string().nullable().optional(),
+  expiresAt: z.string().nullable().optional(),
   endedAt: z.string().nullable().optional(),
   metadata: presenceMetadataSchema.optional(),
 });
@@ -96,15 +98,19 @@ export const presencePolicySchema = z.object({
     .number()
     .min(1)
     .max(24 * 30),
+  readingActiveLeaseMinutes: z.number().min(1).max(120).optional(),
   playbackDisconnectMinutes: z.number().min(1).max(60),
   pausedPlaybackGraceMinutes: z.number().min(1).max(120),
 });
 
-export type PresencePolicy = z.infer<typeof presencePolicySchema>;
+export type PresencePolicy = z.infer<typeof presencePolicySchema> & {
+  readingActiveLeaseMinutes: number;
+};
 
 export const DEFAULT_PRESENCE_POLICY: PresencePolicy = {
   enabled: true,
   readingRecencyHours: 48,
+  readingActiveLeaseMinutes: 15,
   playbackDisconnectMinutes: 2,
   pausedPlaybackGraceMinutes: 5,
 };
