@@ -2,7 +2,7 @@ import { z } from "zod";
 import type { FastifyInstance } from "fastify";
 import type { AppContext } from "../context.js";
 import { requireAuth } from "./auth-hooks.js";
-import { NotFoundError } from "../../shared/errors.js";
+import { ModuleDisabledError, NotFoundError } from "../../shared/errors.js";
 import {
   ACHIEVEMENT_LIST_LIMIT_MAX,
   achievementListQuerySchema,
@@ -19,7 +19,7 @@ const recentQuerySchema = z.object({
 
 async function requireAchievementsEnabled(ctx: AppContext) {
   if (!(await ctx.achievements.isEnabled())) {
-    throw new NotFoundError("Achievements are disabled");
+    throw new ModuleDisabledError("achievements", "Achievements are disabled");
   }
 }
 

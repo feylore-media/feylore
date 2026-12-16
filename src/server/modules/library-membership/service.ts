@@ -4,7 +4,13 @@ import * as schema from "../../db/schema.js";
 import type { LibraryMembershipTargetType } from "../../../shared/subject.js";
 
 export class LibraryMembershipService {
+  private onRemoved?: (userId: string) => Promise<void> | void;
+
   constructor(private readonly db: Database) {}
+
+  setOnRemoved(handler: (userId: string) => Promise<void> | void): void {
+    this.onRemoved = handler;
+  }
 
   async add(
     userId: string,
@@ -27,6 +33,9 @@ export class LibraryMembershipService {
           eq(schema.libraryMemberships.targetId, targetId),
         ),
       );
+    if (this.onRemoved) {
+      await this.onRemoved(userId);
+    }
   }
 
   async listForUser(userId: string, targetType?: string) {

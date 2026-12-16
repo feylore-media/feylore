@@ -59,8 +59,7 @@ async function main() {
   );
 
   await registerMaintenanceHandlers(ctx);
-  const stopGoodreadsImportCleanup =
-    await registerGoodreadsImportHandler(ctx);
+  const stopGoodreadsImportCleanup = await registerGoodreadsImportHandler(ctx);
   await registerUpdateHandler(ctx);
   await ctx.ingest.startWorkerSideEffects();
   const enrichment = setInterval(() => {
@@ -91,6 +90,13 @@ async function main() {
     ctx.challenges,
     ctx.jobs.execution.logs,
   );
+  const presenceSweep = setInterval(() => {
+    void Promise.all([
+      ctx.presence.expireStaleSessions(),
+      ctx.presence.pruneOldSessions(),
+    ]).catch(() => undefined);
+  }, 5 * 60_000);
+  presenceSweep.unref();
 
   const health = createServer(async (request, response) => {
     if (request.url !== "/health/ready") {
@@ -115,6 +121,7 @@ async function main() {
 
   const shutdown = async () => {
     clearInterval(enrichment);
+    clearInterval(presenceSweep);
     await new Promise<void>((resolve, reject) =>
       health.close((error) => (error ? reject(error) : resolve())),
     );

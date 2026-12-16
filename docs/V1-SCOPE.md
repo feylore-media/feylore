@@ -1005,6 +1005,10 @@ Support appropriate controls for:
 - password change
 - account linking/unlinking (OIDC)
 - account recovery
+- external service connections (review posting; V2 integrations remain separate)
+- activity presence & status privacy controls
+
+See [SETTINGS.md](./SETTINGS.md), [PROFILES.md](./PROFILES.md), and [PRESENCE.md](./PRESENCE.md) for the owning architecture contracts.
 
 Administrative and global settings must remain distinct from personal settings.
 The instance animation policy and system reduced-motion preference cannot be
@@ -1075,7 +1079,7 @@ V2 primarily expands the social, personalization, integration, and library-manag
   - Shared-history and taste-overlap views.
   - Additional profile customization and scrapbook-style presentation.
 
-- **Presence / activity status** — Now Reading, Listening to, Watching, etc., including domain-appropriate heartbeat and fallback behavior.
+- **Presence / activity status** — V1 covers availability, custom status, normalized reading/listening/watching/club activity, leases, SSE updates, and privacy filtering ([PRESENCE.md](./PRESENCE.md)); **Discord Rich Presence** and **federated presence** remain V2.
 - **Channels** — user-created, followable, always-on media programming built from the library, with installation-level control over whether channels may be viewed beyond the login gate.
 - **Advanced reactions, mentions, notifications, sharing, and invitations.**
 

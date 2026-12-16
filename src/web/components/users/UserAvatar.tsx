@@ -5,7 +5,7 @@ export interface UserAvatarProps {
   displayName?: string | null;
   username?: string;
   avatarUrl?: string | null;
-  size?: "sm" | "md" | "lg";
+  size?: "sm" | "md" | "lg" | "xl";
   showUnreadIndicator?: boolean;
   className?: string;
 }
@@ -32,11 +32,13 @@ export function UserAvatar({
   }, [avatarUrl]);
 
   const sizeClass =
-    size === "lg"
-      ? styles.avatarLg
-      : size === "md"
-        ? styles.avatarMd
-        : styles.avatarSm;
+    size === "xl"
+      ? styles.avatarXl
+      : size === "lg"
+        ? styles.avatarLg
+        : size === "md"
+          ? styles.avatarMd
+          : styles.avatarSm;
   const classes = [styles.avatar, sizeClass, className]
     .filter(Boolean)
     .join(" ");

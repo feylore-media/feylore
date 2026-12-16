@@ -25,6 +25,7 @@ export function VideoPlayer() {
     stopPlayback,
     replay,
     retry,
+    preferences,
   } = usePlayback();
   const containerRef = useRef<HTMLDivElement>(null);
 
@@ -78,6 +79,7 @@ export function VideoPlayer() {
         </button>
       </div>
       {state.currentItem.subject.type === "tv_episode" &&
+        preferences.autoplayNextEpisode &&
         !state.currentItem.downloadId &&
         !state.currentItem.offlineOnly &&
         state.status === "ended" &&
@@ -129,6 +131,8 @@ export function VideoPlayer() {
             cached={!!state.currentItem.downloadId}
             files={sidecars(state.currentItem)}
             video={videoEngine?.getMediaElement() ?? null}
+            captionsEnabledByDefault={preferences.captionsEnabledByDefault}
+            preferredCaptionLanguage={preferences.preferredCaptionLanguage}
           />
         </div>
       </div>
@@ -148,15 +152,20 @@ function VideoTracks({
   cached,
   video,
   files,
+  captionsEnabledByDefault,
+  preferredCaptionLanguage,
 }: {
   video: HTMLVideoElement | null;
   cached: boolean;
   files: ReturnType<typeof sidecars>;
+  captionsEnabledByDefault: boolean;
+  preferredCaptionLanguage: string | null;
 }) {
   const { t } = useTranslation("playback");
   const [, refresh] = useReducer((n) => n + 1, 0);
   const [file, setFile] = useState("");
   const [failed, setFailed] = useState(false);
+  const autoAppliedRef = useRef(false);
   const external = useRef<HTMLTrackElement | null>(null);
   useEffect(() => {
     if (!video || !file) return;
@@ -210,6 +219,34 @@ function VideoTracks({
       track !== external.current?.track &&
       (track.kind === "captions" || track.kind === "subtitles"),
   );
+  useEffect(() => {
+    if (!captionsEnabledByDefault || autoAppliedRef.current) return;
+    if (captions.length === 0 && files.length === 0) return;
+    const prefLang = preferredCaptionLanguage?.trim().toLowerCase() ?? "";
+    if (captions.length > 0) {
+      const matchIndex = prefLang
+        ? captions.findIndex(
+            (track) =>
+              track.language.toLowerCase().startsWith(prefLang) ||
+              track.label.toLowerCase().includes(prefLang),
+          )
+        : 0;
+      const chosen = matchIndex >= 0 ? matchIndex : 0;
+      captions.forEach((track, i) => {
+        track.mode = i === chosen ? "showing" : "disabled";
+      });
+      autoAppliedRef.current = true;
+      refresh();
+      return;
+    }
+    if (files.length > 0) {
+      const matchedFile = prefLang
+        ? files.find((f) => f.url.toLowerCase().includes(prefLang))
+        : files[0];
+      setFile((matchedFile ?? files[0])!.url);
+      autoAppliedRef.current = true;
+    }
+  }, [captionsEnabledByDefault, preferredCaptionLanguage, captions, files]);
   const languages = Array.from(audio ?? []);
   const option = (track: { label: string; language: string }, i: number) => (
     <option key={i} value={i}>

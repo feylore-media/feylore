@@ -3,7 +3,7 @@ import type { FastifyInstance } from "fastify";
 import type { AppContext } from "../context.js";
 import { requireAuth } from "./auth-hooks.js";
 import { PERMISSIONS } from "../../shared/permissions.js";
-import { NotFoundError } from "../../shared/errors.js";
+import { ModuleDisabledError, NotFoundError } from "../../shared/errors.js";
 import {
   BINGO_STYLE_REGISTRY,
   QUEST_STYLE_REGISTRY,
@@ -12,7 +12,7 @@ import {
 
 async function requireChallengesEnabled(ctx: AppContext) {
   if (!(await ctx.challenges.isEnabled())) {
-    throw new NotFoundError("Challenges are disabled");
+    throw new ModuleDisabledError("challenges", "Challenges are disabled");
   }
 }
 
@@ -150,16 +150,13 @@ export async function registerChallengesRoutes(
 
   // Social summaries: per-format progress per participant (counts and
   // states only — counted items stay gated to self-or-manager).
-  app.get(
-    "/api/v1/challenges/:id/participants/summaries",
-    async (request) => {
-      const user = requireAuth(request);
-      ctx.authz.require(user, PERMISSIONS.GOALS_READ);
-      await requireChallengesEnabled(ctx);
-      const { id } = z.object({ id: z.string().uuid() }).parse(request.params);
-      return { data: await ctx.challenges.listParticipantSummaries(user, id) };
-    },
-  );
+  app.get("/api/v1/challenges/:id/participants/summaries", async (request) => {
+    const user = requireAuth(request);
+    ctx.authz.require(user, PERMISSIONS.GOALS_READ);
+    await requireChallengesEnabled(ctx);
+    const { id } = z.object({ id: z.string().uuid() }).parse(request.params);
+    return { data: await ctx.challenges.listParticipantSummaries(user, id) };
+  });
 
   app.get("/api/v1/challenges/:id/invites", async (request) => {
     const user = requireAuth(request);

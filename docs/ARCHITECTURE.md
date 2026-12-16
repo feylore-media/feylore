@@ -159,6 +159,16 @@ Books-only capabilities in V1: EPUB 3.3 conversion policy, Read Along policy fla
 
 pg-boss delivers bounded work admitted from the shared task registry and durable application records. Fenced execution attempts, resource admission, schedules, worker heartbeats and task/domain reports remain authoritative independently of queue retention. `media.process` retains its domain processor registry. Cancellation capabilities are task-specific; cancelled and failed remain distinct. Explicit authorized retry of eligible ordinary failed/cancelled work creates a new execution; ingestion uses its owning item/group recovery operations. [Task contracts](TASK-SCHEDULING-IMPLEMENTATION.md), [Wave C monitoring, logging and bundled lifecycle](ADMINISTRATION-WAVE-C.md).
 
+## Realtime communication & event distribution
+
+Feylore supports complementary realtime transports while avoiding Redis or a dedicated external message broker:
+
+- **Server-Sent Events (SSE)**: Preferred for server-originated updates (one shared presence stream per application shell, notifications, administrative/ingestion progress).
+- **WebSockets**: Explicitly permitted for future bidirectional realtime interaction (club chat, watch parties, synchronized playback, channels, social features).
+- **Webhooks**: Planned signed, SSRF-safe, authorized outbound webhooks for future external event integrations.
+- **Transport-Independent Domain Events**: Domain event contracts live independently of transport. Ephemeral events (presence heartbeats, live playback position) are processed in-memory/bounded-lease without persisting every tick or spawning one background job per heartbeat; durable events use PostgreSQL (plus a transactional outbox where guaranteed delivery is required).
+- **Cross-Process & Connection Governance**: Reuse application memory, PostgreSQL (`LISTEN`/`NOTIFY` for lightweight cross-process signaling where appropriate), and existing `pg-boss` infrastructure without introducing per-module event buses. Centralize subscription authorization, viewer-specific privacy filtering, immediate revocation on policy/session/access changes, connection lifecycle, and backpressure handling.
+
 ## Playback architecture
 
 Shared playback module (`src/server/modules/playback/`). See [PLAYBACK.md](./PLAYBACK.md).

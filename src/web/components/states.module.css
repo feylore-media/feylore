@@ -14,3 +14,28 @@
 .detail {
   color: var(--color-ink-muted);
 }
+
+.emptyCompact {
+  display: grid;
+  gap: var(--space-1);
+  padding: var(--space-3) var(--space-4);
+  border: 1px dashed var(--color-border);
+  border-radius: var(--radius-md);
+  background: var(--color-surface-muted);
+}
+
+.titleCompact {
+  margin: 0;
+  font-size: var(--text-sm);
+  font-weight: 600;
+  color: var(--color-text);
+}
+
+.emptyCompact .detail {
+  margin: 0;
+  font-size: var(--text-sm);
+}
+
+.actionRow {
+  margin-top: var(--space-2);
+}

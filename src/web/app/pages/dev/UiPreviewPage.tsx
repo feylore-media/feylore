@@ -4,8 +4,10 @@ import {
   Input,
   Select,
   Switch,
+  TextArea,
   TextField,
 } from "../../../components/primitives";
+import { EmptyState } from "../../../components/states";
 import { themeRegistry, THEME_CONTRACT_VERSION } from "../../../theme/registry";
 import { useThemeContext } from "../../../theme/ThemeProvider";
 import {
@@ -17,23 +19,34 @@ import { HOME_LAYOUT_CONTRACT_VERSION } from "../../../widgets";
 import { MediaProgress } from "../../../components/ui/MediaProgress";
 import {
   Badge,
+  ChoiceCardGroup,
   CollectionTree,
+  ColorSwatchPicker,
   ComparisonView,
+  ConfirmDialog,
   Counter,
   DataTable,
   DateField,
   Disclosure,
+  FileTriggerButton,
   FilterChip,
   FormField,
   FormSection,
   Menu,
+  Notice,
   NumberField,
   Popover,
   PropertyEditor,
   RepeatableField,
+  SegmentedControl,
+  Slider,
   SplitView,
   StatusIndicator,
   StepList,
+  Tab,
+  TabList,
+  TabPanel,
+  Tabs,
   Tag,
   Tooltip,
 } from "../../../components/ui";
@@ -141,6 +154,13 @@ export function UiPreviewPage() {
   const [repeatItems, setRepeatItems] = useState(["Author", "Narrator"]);
   const [switchOn, setSwitchOn] = useState(true);
   const [numberValue, setNumberValue] = useState(3);
+  const [sliderValue, setSliderValue] = useState(110);
+  const [selectedFile, setSelectedFile] = useState<string>("No file chosen");
+  const [choiceMode, setChoiceMode] = useState<"paper" | "sepia" | "night">(
+    "paper",
+  );
+  const [swatchColor, setSwatchColor] = useState("accent");
+  const [confirmOpen, setConfirmOpen] = useState(false);
   const [previewDate, setPreviewDate] = useState("2026-12-11");
   const [treeSelection, setTreeSelection] = useState<Set<string>>(
     () => new Set(["books"]),
@@ -400,6 +420,119 @@ export function UiPreviewPage() {
           <FormField label="Collection name" htmlFor="preview-collection">
             <Input id="preview-collection" defaultValue="Evening shelf" />
           </FormField>
+          <FormField label="Notes" htmlFor="preview-notes">
+            <TextArea
+              id="preview-notes"
+              defaultValue="Short editorial note for the collection."
+              rows={3}
+            />
+          </FormField>
+          <FormField label="View mode">
+            <SegmentedControl
+              name="preview-view-mode"
+              aria-label="View mode"
+              value={layout}
+              onChange={(val) => setLayout(val as "grid" | "list")}
+              options={[
+                { value: "grid", label: "Grid" },
+                { value: "list", label: "List" },
+              ]}
+            />
+          </FormField>
+          <Slider
+            label="Font scale"
+            value={sliderValue}
+            onChange={setSliderValue}
+            minValue={80}
+            maxValue={200}
+            step={5}
+            formatValue={(v) => `${v}%`}
+          />
+          <FormField label="Attachment">
+            <FileTriggerButton
+              label="Choose file"
+              acceptedFileTypes={[".csv", ".txt"]}
+              selectedText={selectedFile}
+              onSelect={(files) =>
+                setSelectedFile(files?.[0]?.name ?? "No file chosen")
+              }
+            />
+          </FormField>
+          <EmptyState
+            compact
+            title="No entries yet"
+            detail="Compact empty state for inline sections and panels."
+          />
+          <ChoiceCardGroup
+            label="Reader page theme"
+            value={choiceMode}
+            onChange={setChoiceMode}
+            columns={3}
+            options={[
+              { value: "paper", label: "Paper", description: "Crisp light" },
+              { value: "sepia", label: "Sepia", description: "Warm tint" },
+              { value: "night", label: "Night", description: "Low glare" },
+            ]}
+          />
+          <ColorSwatchPicker
+            label="Accent color"
+            value={swatchColor}
+            onChange={setSwatchColor}
+            swatches={[
+              { key: "accent", label: "Accent", color: "var(--color-accent)" },
+              { key: "rose", label: "Rose", color: "var(--color-accent-rose)" },
+              {
+                key: "mauve",
+                label: "Mauve",
+                color: "var(--color-accent-muted)",
+              },
+            ]}
+            contrastTargets={[
+              {
+                label: "Dark surface",
+                backgroundHex: "#141318",
+                minRatio: 4.5,
+              },
+              {
+                label: "Light surface",
+                backgroundHex: "#f4f2f6",
+                minRatio: 4.5,
+              },
+            ]}
+          />
+          <Tabs defaultSelectedKey="identity">
+            <TabList aria-label="Preview sections">
+              <Tab id="identity">Identity</Tab>
+              <Tab id="appearance">Appearance</Tab>
+              <Tab id="content">Featured content</Tab>
+            </TabList>
+            <TabPanel id="identity">
+              <Notice tone="info" title="Shared notice">
+                Inline semantic notice for permissions, restrictions, and
+                guidance.
+              </Notice>
+            </TabPanel>
+            <TabPanel id="appearance">
+              <Notice tone="warning" title="Contrast check">
+                Normal text requires 4.5:1 WCAG contrast; large text and UI
+                controls require 3:1.
+              </Notice>
+            </TabPanel>
+            <TabPanel id="content">
+              <Button type="button" onClick={() => setConfirmOpen(true)}>
+                Open confirm dialog
+              </Button>
+              <ConfirmDialog
+                open={confirmOpen}
+                onOpenChange={setConfirmOpen}
+                title="Remove item?"
+                description="This demonstrates the shared accessible confirmation dialog."
+                confirmLabel="Remove"
+                tone="danger"
+                onConfirm={() => setConfirmOpen(false)}
+              />
+            </TabPanel>
+          </Tabs>
           <NumberField
             label="Columns"
             value={numberValue}

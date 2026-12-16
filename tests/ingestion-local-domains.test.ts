@@ -443,6 +443,11 @@ it.each(["podcasts", "ttrpg"] as const)(
         ).sources,
       ).toHaveLength(1);
     } else {
+      await ctx.ctx.systemSettings.setEnabledFeatureModules([
+        "achievements",
+        "challenges",
+        "ttrpg",
+      ]);
       const result = await ctx.app.inject({
         method: "GET",
         url: "/api/v1/ttrpg/publications?system=fixture%20system&resourceType=adventure&edition=second&publisher=Fixture%20Publisher",
@@ -652,6 +657,11 @@ it("classifies rulebooks, adventures and supplements as independently usable exi
     published.push(await settled(f.files[0].id));
   }
   expect(new Set(published.map((item) => item.workId)).size).toBe(3);
+  await ctx.ctx.systemSettings.setEnabledFeatureModules([
+    "achievements",
+    "challenges",
+    "ttrpg",
+  ]);
   const list = await ctx.app.inject({
     method: "GET",
     url: "/api/v1/ttrpg/publications?resourceType=supplement&system=Fixture%20System",

@@ -1,4 +1,8 @@
 export { UserAvatar, type UserAvatarProps } from "./UserAvatar";
+export {
+  AvatarCropDialog,
+  type AvatarCropDialogProps,
+} from "./AvatarCropDialog";
 export { UserHandle, UserLink } from "./UserHandle";
 export {
   UserIdentity,

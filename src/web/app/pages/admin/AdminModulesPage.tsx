@@ -2,10 +2,12 @@ import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Link, useParams } from "react-router";
 import { usePermission } from "../../auth-context";
+import { useModules } from "../../modules-context";
 import { PERMISSIONS } from "@shared/permissions";
 import type { CapabilityDescriptor } from "@shared/ingestion-capabilities";
 import { api } from "../../api";
 import { Button } from "../../../components/primitives";
+import { ForbiddenPage, NotFoundPage } from "../../../components/StatusPage";
 import { AdminPage } from "./AdminPage";
 import { useAdminDraftGuard } from "./useAdminDraftGuard";
 import styles from "./admin-configuration.module.css";
@@ -26,6 +28,7 @@ type Impact = {
 export function AdminModulesPage() {
   const { t } = useTranslation(["admin", "metadata"]);
   const { moduleId } = useParams();
+  const { refresh: refreshModules } = useModules();
   const read = usePermission(PERMISSIONS.SYSTEM_SETTINGS_READ),
     write = usePermission(PERMISSIONS.SYSTEM_SETTINGS_WRITE);
   const [saved, setSaved] = useState<ModuleRow[]>(),
@@ -55,9 +58,22 @@ export function AdminModulesPage() {
   }, [read]);
   const dirty = JSON.stringify(saved) !== JSON.stringify(draft);
   useAdminDraftGuard(dirty);
-  if (!read) return <p>{t("admin:configurationPermissionDenied")}</p>;
+  if (!read)
+    return <ForbiddenPage detail={t("admin:configurationPermissionDenied")} />;
   if (!draft) return <p role="status">{message || t("admin:waveA.loading")}</p>;
   const selected = moduleId ? draft.filter((m) => m.id === moduleId) : draft;
+  if (moduleId && selected.length === 0) {
+    return (
+      <NotFoundPage
+        title={t("admin:moduleNotFoundTitle", {
+          defaultValue: "Module not found",
+        })}
+        detail={t("admin:moduleNotFoundDetail", {
+          defaultValue: "No registered module matches that identifier.",
+        })}
+      />
+    );
+  }
   return (
     <AdminPage
       title={t("admin:waveA.modules")}
@@ -200,6 +216,7 @@ export function AdminModulesPage() {
                   setDraft(r.data);
                   setImpact(undefined);
                   setMessage(t("admin:waveA.saved"));
+                  void refreshModules();
                 })
                 .catch((e) => setMessage(e.message))
                 .finally(() => setBusy(false));
@@ -210,6 +227,22 @@ export function AdminModulesPage() {
         </section>
       )}
       {message && <p role="status">{message}</p>}
+      {!moduleId && (
+        <section style={{ marginTop: "1.5rem" }}>
+          <h3>
+            {t("admin:deferredModulesTitle", {
+              defaultValue: "Deferred & unavailable modules",
+            })}
+          </h3>
+          <p>
+            <strong>Photos</strong> —{" "}
+            {t("admin:photosDeferredV2", {
+              defaultValue:
+                "Disabled and unavailable in V1 (planned for V2). Unfinished Photos features cannot be enabled in this release.",
+            })}
+          </p>
+        </section>
+      )}
     </AdminPage>
   );
 }

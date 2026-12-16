@@ -32,8 +32,10 @@
   --space-2: 0.5rem;
   --space-3: 0.75rem;
   --space-4: 1rem;
+  --space-5: 1.25rem;
   --space-6: 1.5rem;
   --space-8: 2rem;
+  --settings-section-gap: var(--space-5);
 
   --text-sm: 0.875rem;
   --text-base: 1rem;
@@ -60,6 +62,10 @@ body {
   background: var(--color-paper);
   color: var(--color-text);
   line-height: 1.5;
+}
+
+html[data-density="compact"] {
+  --settings-section-gap: var(--space-3);
 }
 
 html[data-decorative-motion="disabled"] {

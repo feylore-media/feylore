@@ -12,8 +12,20 @@ export { Counter } from "./Counter";
 export type { IndicatorRole, IndicatorVariant } from "./indicator-roles";
 export { FormField } from "./FormField";
 export { FormSection } from "./FormSection";
+export { FileTriggerButton } from "./FileTriggerButton";
 export { RepeatableField } from "./RepeatableField";
 export { NumberField } from "./NumberField";
+export { Slider } from "./Slider";
+export { SegmentedControl } from "./SegmentedControl";
+export { ChoiceCardGroup, type ChoiceCardOption } from "./ChoiceCardGroup";
+export { ConfirmDialog, type ConfirmDialogProps } from "./ConfirmDialog";
+export { Notice, type NoticeProps, type NoticeTone } from "./Notice";
+export {
+  ColorSwatchPicker,
+  type ColorSwatchOption,
+  type ContrastTarget,
+} from "./ColorSwatchPicker";
+export { Tabs, TabList, Tab, TabPanel } from "./Tabs";
 export { Tooltip } from "./Tooltip";
 export { Popover } from "./Popover";
 export { Menu } from "./Menu";

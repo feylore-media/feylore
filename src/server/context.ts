@@ -101,6 +101,7 @@ import { ApplicationUpdates } from "./modules/settings/application-updates.js";
 import { PeopleService } from "./modules/people/service.js";
 import { PersonCanonicalService } from "./modules/people/person-canonical.js";
 import { PresenceService } from "./modules/presence/service.js";
+import { PresenceRealtimeHub } from "./modules/presence/realtime.js";
 import { DomainEventBus } from "./modules/notifications/events.js";
 import {
   NotificationService,
@@ -210,6 +211,7 @@ export interface AppContext {
   people: PeopleService;
   personCanonical: PersonCanonicalService;
   presence: PresenceService;
+  presenceRealtime: PresenceRealtimeHub;
   ratingsConfig: RatingConfigService;
   reviews: ReviewService;
   externalPosting: ExternalPostingService;
@@ -242,7 +244,9 @@ export function createContext(config: AppConfig, db: Database): AppContext {
     mail,
   );
   const oidc = config.oidc
-    ? new OidcService(db, config.oidc, auth, authz)
+    ? new OidcService(db, config.oidc, auth, authz, () =>
+        applicationConfig.getDefaultLocale(),
+      )
     : undefined;
   const storage = new StorageService();
   const fileRegistry = new FileReferenceRegistry();
@@ -637,7 +641,18 @@ export function createContext(config: AppConfig, db: Database): AppContext {
   clubDiscussion.setBooks(books);
   clubQuotes.setPrimaryProgress(readingProgress);
   const reviews = new ReviewService(db, ratingsConfig);
-  const presence = new PresenceService(db, profiles);
+  const presence = new PresenceService(
+    db,
+    profiles,
+    libraryMembership,
+    systemSettings,
+  );
+  stats.setDisclosureDeps(libraryMembership, systemSettings);
+  const presenceRealtime = new PresenceRealtimeHub();
+  presence.setRealtimeHub(presenceRealtime);
+  libraryMembership.setOnRemoved(async () => {
+    await presenceRealtime.publishAllWatched("access_revoked");
+  });
   const externalPosting = new ExternalPostingService(
     db,
     ratingsConfig,
@@ -740,6 +755,7 @@ export function createContext(config: AppConfig, db: Database): AppContext {
     people,
     personCanonical,
     presence,
+    presenceRealtime,
     ratingsConfig,
     reviews,
     externalPosting,

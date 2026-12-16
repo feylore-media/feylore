@@ -4832,6 +4832,7 @@ export const presenceSessions = pgTable(
       .notNull()
       .defaultNow(),
     lastHeartbeatAt: timestamp("last_heartbeat_at", { withTimezone: true }),
+    expiresAt: timestamp("expires_at", { withTimezone: true }),
     endedAt: timestamp("ended_at", { withTimezone: true }),
     metadata: jsonb("metadata")
       .$type<Record<string, unknown>>()
@@ -4849,12 +4850,34 @@ export const presenceSessions = pgTable(
     index("presence_sessions_user_kind_idx").on(t.userId, t.kind),
     index("presence_sessions_user_work_idx").on(t.userId, t.workType, t.workId),
     index("presence_sessions_source_idx").on(t.source, t.sourceInstance),
+    index("presence_sessions_expires_idx").on(t.endedAt, t.expiresAt),
+    uniqueIndex("presence_sessions_active_source_uidx")
+      .on(t.userId, t.source, t.sourceInstance)
+      .where(sql`${t.endedAt} IS NULL AND ${t.sourceInstance} IS NOT NULL`),
     check(
       "presence_sessions_kind_check",
       sql`${t.workType} <> '' AND ${t.workId} <> ''`,
     ),
   ],
 );
+
+export const userPresenceState = pgTable("user_presence_state", {
+  userId: uuid("user_id")
+    .primaryKey()
+    .references(() => users.id, { onDelete: "cascade" }),
+  availabilityMode: text("availability_mode").notNull().default("auto"),
+  customStatusText: text("custom_status_text"),
+  customStatusEmoji: text("custom_status_emoji"),
+  customStatusExpiresAt: timestamp("custom_status_expires_at", {
+    withTimezone: true,
+  }),
+  lastSeenAt: timestamp("last_seen_at", { withTimezone: true })
+    .notNull()
+    .defaultNow(),
+  updatedAt: timestamp("updated_at", { withTimezone: true })
+    .notNull()
+    .defaultNow(),
+});
 
 export const notificationTypes = pgTable("notification_types", {
   key: text("key").primaryKey(),

@@ -1,6 +1,10 @@
 import { useEffect, useRef } from "react";
 import { api } from "../app/api";
 import type { PlaybackState } from "../playback/context/playbackReducer";
+import {
+  getPresenceSourceInstance,
+  sendPresenceEndKeepalive,
+} from "./sourceInstance";
 
 const HEARTBEAT_MS = 25_000;
 
@@ -11,6 +15,7 @@ const PRESENCE_SUBJECTS = new Set([
   "album",
   "movie",
   "tv_episode",
+  "live_tv_channel",
 ]);
 
 function kindForMedia(mediaKind: string): "listening" | "watching" {
@@ -30,6 +35,14 @@ function kindForMedia(mediaKind: string): "listening" | "watching" {
 export function usePlayerPresence(state: PlaybackState) {
   const sessionRef = useRef<{ sessionId: string; key: string } | null>(null);
   const heartbeatRef = useRef<ReturnType<typeof setInterval> | null>(null);
+  const positionRef = useRef({
+    positionSeconds: state.positionSeconds,
+    durationSeconds: state.durationSeconds,
+  });
+  positionRef.current = {
+    positionSeconds: state.positionSeconds,
+    durationSeconds: state.durationSeconds,
+  };
 
   const item = state.currentItem?.offlineOnly ? null : state.currentItem;
   const status = state.status;
@@ -51,7 +64,8 @@ export function usePlayerPresence(state: PlaybackState) {
           workId: current.subject.id,
           representationId: current.representationId,
           source: "feylore-player",
-          metadata: {},
+          sourceInstance: getPresenceSourceInstance(),
+          metadata: { paused: status === "paused" },
         }),
       });
       sessionRef.current = { sessionId: res.data.id, key };
@@ -98,8 +112,8 @@ export function usePlayerPresence(state: PlaybackState) {
   async function heartbeat() {
     const prev = sessionRef.current;
     if (!prev || !item) return;
-    const duration = state.durationSeconds ?? undefined;
-    const position = state.positionSeconds;
+    const duration = positionRef.current.durationSeconds ?? undefined;
+    const position = positionRef.current.positionSeconds;
     const progressPercent =
       duration && duration > 0
         ? Math.round((position / duration) * 100)
@@ -110,6 +124,7 @@ export function usePlayerPresence(state: PlaybackState) {
         body: JSON.stringify({
           sessionId: prev.sessionId,
           metadata: {
+            paused: false,
             ...(progressPercent !== undefined ? { progressPercent } : {}),
             ...(duration && duration > 0
               ? {
@@ -126,6 +141,19 @@ export function usePlayerPresence(state: PlaybackState) {
       // best-effort
     }
   }
+
+  useEffect(() => {
+    function onPageHide() {
+      const prev = sessionRef.current;
+      if (!prev) return;
+      sessionRef.current = null;
+      sendPresenceEndKeepalive(prev.sessionId);
+    }
+    window.addEventListener("pagehide", onPageHide);
+    return () => {
+      window.removeEventListener("pagehide", onPageHide);
+    };
+  }, []);
 
   // Lifecycle: start on playing/loading with an item; pause touches once;
   // stop/ended with no item ends. Heartbeats run only while playing.

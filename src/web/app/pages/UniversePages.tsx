@@ -1,8 +1,8 @@
 import { Link } from "react-router";
-import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Button } from "../../components/primitives";
 import { EmptyState, LoadingState } from "../../components/states";
+import { useLibraryLayoutPreference } from "../../hooks/useLibraryViewDefaults";
 import { ShelvesList } from "../../components/shelves/ShelvesList";
 import {
   LibraryLayoutControl,
@@ -15,7 +15,7 @@ import { ShelfDetailPage } from "./ShelfDetailPage";
 export function UniversesPage() {
   const { t } = useTranslation("shelves");
   const { shelves, loading, error } = useShelves(undefined, "universe");
-  const [layout, setLayout] = useState<"grid" | "list">("grid");
+  const [layout, setLayout] = useLibraryLayoutPreference("grid");
 
   if (loading) return <LoadingState />;
   if (error) {

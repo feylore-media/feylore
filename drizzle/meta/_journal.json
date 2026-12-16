@@ -687,6 +687,27 @@
       "when": 1797320500898,
       "tag": "0097_ingest_identity_resolution",
       "breakpoints": true
+    },
+    {
+      "idx": 98,
+      "version": "7",
+      "when": 1797400000000,
+      "tag": "0098_presence_leases",
+      "breakpoints": true
+    },
+    {
+      "idx": 99,
+      "version": "7",
+      "when": 1797500000000,
+      "tag": "0099_presence_wave2",
+      "breakpoints": true
+    },
+    {
+      "idx": 100,
+      "version": "7",
+      "when": 1797600000000,
+      "tag": "0100_enable_personal_hardcover_default",
+      "breakpoints": true
     }
   ]
 }

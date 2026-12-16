@@ -47,6 +47,7 @@ void i18n
       "admin",
       "empty",
       "books",
+      "ttrpg",
       "audiobooks",
       "podcasts",
       "music",

@@ -1,5 +1,5 @@
 import { testDatabaseUrl } from "./helpers/test-database.js";
-import { describe, it, expect, beforeAll, afterAll } from "vitest";
+import { describe, it, expect, beforeAll, afterAll, vi } from "vitest";
 import { hash } from "@node-rs/argon2";
 import { eq } from "drizzle-orm";
 import fs from "node:fs/promises";
@@ -580,5 +580,332 @@ describe("profile platform API", () => {
     expect(preview?.data.restricted).toBe(true);
     expect(preview?.data.items ?? []).toEqual([]);
     await pool2.end();
+  });
+
+  it("enforces server-side allowedSizes on artifact create and update", async () => {
+    // 'obsessions' allows only medium and large, not small
+    const badCreate = await app.inject({
+      method: "POST",
+      url: "/api/v1/profiles/me/artifacts",
+      headers: jsonHeaders(cookieB),
+      payload: {
+        artifactType: "obsessions",
+        size: "small",
+        config: {},
+        isVisible: true,
+      },
+    });
+    expect(badCreate.statusCode).toBe(400);
+
+    const goodCreate = await app.inject({
+      method: "POST",
+      url: "/api/v1/profiles/me/artifacts",
+      headers: jsonHeaders(cookieB),
+      payload: {
+        artifactType: "obsessions",
+        size: "wide",
+        config: {},
+        isVisible: true,
+      },
+    });
+    expect(goodCreate.statusCode).toBe(201);
+    const createdId = goodCreate.json().data.id as string;
+
+    const badPatch = await app.inject({
+      method: "PATCH",
+      url: `/api/v1/profiles/me/artifacts/${createdId}`,
+      headers: jsonHeaders(cookieB),
+      payload: { size: "small" },
+    });
+    expect(badPatch.statusCode).toBe(422);
+
+    await app.inject({
+      method: "DELETE",
+      url: `/api/v1/profiles/me/artifacts/${createdId}`,
+      headers: { cookie: cookieB, origin: "http://localhost:5173" },
+    });
+  });
+
+  it("strips PNG metadata chunks server-side on avatar and banner upload", async () => {
+    // Minimal 1x1 PNG with an embedded tEXt chunk containing a secret marker
+    const basePng = Buffer.from(
+      "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==",
+      "base64",
+    );
+    const secretMarker = "GPS_SECRET_EXIF_MARKER";
+    const textData = Buffer.from(`Comment\0${secretMarker}`, "latin1");
+    const chunkLen = Buffer.alloc(4);
+    chunkLen.writeUInt32BE(textData.length, 0);
+    const chunkType = Buffer.from("tEXt", "ascii");
+    const chunkCrc = Buffer.alloc(4); // stripped before CRC verification by our parser
+    const textChunk = Buffer.concat([chunkLen, chunkType, textData, chunkCrc]);
+    // Insert tEXt chunk right before the 12-byte IEND chunk
+    const pngWithMetadata = Buffer.concat([
+      basePng.subarray(0, basePng.length - 12),
+      textChunk,
+      basePng.subarray(basePng.length - 12),
+    ]);
+    expect(pngWithMetadata.toString("latin1")).toContain(secretMarker);
+
+    const buildMultipart = (filename: string, data: Buffer) => {
+      const boundary = "----FeyloreTestBoundary987654";
+      const header = Buffer.from(
+        `--${boundary}\r\nContent-Disposition: form-data; name="file"; filename="${filename}"\r\nContent-Type: image/png\r\n\r\n`,
+        "utf8",
+      );
+      const footer = Buffer.from(`\r\n--${boundary}--\r\n`, "utf8");
+      return {
+        boundary,
+        payload: Buffer.concat([header, data, footer]),
+      };
+    };
+
+    const avatarMp = buildMultipart("avatar.png", pngWithMetadata);
+    const avatarUpload = await app.inject({
+      method: "POST",
+      url: "/api/v1/auth/me/avatar",
+      headers: {
+        cookie: cookieB,
+        origin: "http://localhost:5173",
+        "content-type": `multipart/form-data; boundary=${avatarMp.boundary}`,
+      },
+      payload: avatarMp.payload,
+    });
+    expect(avatarUpload.statusCode).toBe(200);
+    const avatarUrl = (avatarUpload.json().data?.avatarUrl ??
+      avatarUpload.json().data?.profile?.avatarUrl) as string;
+    expect(avatarUrl).toBeTruthy();
+
+    const servedAvatar = await app.inject({
+      method: "GET",
+      url: avatarUrl,
+      headers: { cookie: cookieB },
+    });
+    expect(servedAvatar.statusCode).toBe(200);
+    expect(servedAvatar.rawPayload.toString("latin1")).not.toContain(
+      secretMarker,
+    );
+
+    const bannerMp = buildMultipart("banner.png", pngWithMetadata);
+    const bannerUpload = await app.inject({
+      method: "POST",
+      url: "/api/v1/profiles/me/banner",
+      headers: {
+        cookie: cookieB,
+        origin: "http://localhost:5173",
+        "content-type": `multipart/form-data; boundary=${bannerMp.boundary}`,
+      },
+      payload: bannerMp.payload,
+    });
+    expect(bannerUpload.statusCode).toBe(200);
+    const bannerUrl = bannerUpload.json().data?.bannerUrl as string;
+    expect(bannerUrl).toBeTruthy();
+
+    const servedBanner = await app.inject({
+      method: "GET",
+      url: bannerUrl,
+      headers: { cookie: cookieB },
+    });
+    expect(servedBanner.statusCode).toBe(200);
+    expect(servedBanner.rawPayload.toString("latin1")).not.toContain(
+      secretMarker,
+    );
+  });
+
+  it("allows any authenticated member to connect and disconnect personal Hardcover credentials independently of admin metadata config", async () => {
+    const initial = await app.inject({
+      method: "GET",
+      url: "/api/v1/account/connections",
+      headers: { cookie: cookieB },
+    });
+    expect(initial.statusCode).toBe(200);
+    const providers = initial.json().data as Array<{
+      key: string;
+      enabled: boolean;
+      userAuthorized: boolean;
+    }>;
+    const hc = providers.find((p) => p.key === "hardcover");
+    expect(hc).toBeTruthy();
+    expect(hc?.enabled).toBe(true);
+    expect(hc?.userAuthorized).toBe(false);
+
+    const connect = await app.inject({
+      method: "POST",
+      url: "/api/v1/reviews/external/credentials",
+      headers: jsonHeaders(cookieB),
+      payload: {
+        providerKey: "hardcover",
+        token: "hc_personal_test_token_123",
+      },
+    });
+    expect(connect.statusCode).toBe(200);
+
+    const afterConnect = await app.inject({
+      method: "GET",
+      url: "/api/v1/account/connections",
+      headers: { cookie: cookieB },
+    });
+    const hcConnected = (
+      afterConnect.json().data as Array<{
+        key: string;
+        userAuthorized: boolean;
+      }>
+    ).find((p) => p.key === "hardcover");
+    expect(hcConnected?.userAuthorized).toBe(true);
+
+    const disconnect = await app.inject({
+      method: "DELETE",
+      url: "/api/v1/reviews/external/credentials/hardcover",
+      headers: { cookie: cookieB, origin: "http://localhost:5173" },
+    });
+    expect(disconnect.statusCode).toBe(200);
+
+    const afterDisconnect = await app.inject({
+      method: "GET",
+      url: "/api/v1/account/connections",
+      headers: { cookie: cookieB },
+    });
+    const hcDisconnected = (
+      afterDisconnect.json().data as Array<{
+        key: string;
+        userAuthorized: boolean;
+      }>
+    ).find((p) => p.key === "hardcover");
+    expect(hcDisconnected?.userAuthorized).toBe(false);
+  });
+
+  it("upgrades existing installations with legacy disabled Hardcover default while respecting media access and mocked outbound publish", async () => {
+    const pool2 = createPool(DATABASE_URL);
+    const db2 = createDb(pool2);
+
+    // 1. Simulate legacy installation with untouched hardcover enabled: false
+    const legacyRow = {
+      mode: "advanced",
+      allowHalfStars: true,
+      calculation: { rounding: "nearest" },
+      externalPosting: {
+        providers: [
+          {
+            key: "hardcover",
+            enabled: false,
+            label: "Hardcover",
+            description:
+              "Publish your final rating and review to your Hardcover profile.",
+          },
+        ],
+      },
+    };
+    await db2
+      .insert(schema.systemSettings)
+      .values({ key: "ratings.system", value: legacyRow })
+      .onConflictDoUpdate({
+        target: schema.systemSettings.key,
+        set: { value: legacyRow },
+      });
+
+    const migrationSql = await fs.readFile(
+      path.resolve("drizzle/0100_enable_personal_hardcover_default.sql"),
+      "utf8",
+    );
+    await pool2.query(migrationSql);
+
+    const afterUpgrade = await app.inject({
+      method: "GET",
+      url: "/api/v1/account/connections",
+      headers: { cookie: cookieB },
+    });
+    expect(afterUpgrade.statusCode).toBe(200);
+    const upgradedHc = (
+      afterUpgrade.json().data as Array<{ key: string; enabled: boolean }>
+    ).find((p) => p.key === "hardcover");
+    expect(upgradedHc?.enabled).toBe(true);
+
+    // 2. Verify regular member (no BOOKS_WRITE) can publish own finalized review with mocked Hardcover GraphQL fetch
+    const pubBookRes = await app.inject({
+      method: "POST",
+      url: "/api/v1/books",
+      headers: jsonHeaders(cookieA),
+      payload: { title: "Piranesi" },
+    });
+    expect(pubBookRes.statusCode).toBe(201);
+    const pubBook = pubBookRes.json().data as { id: string; slug: string };
+
+    const privBookRes = await app.inject({
+      method: "POST",
+      url: "/api/v1/books",
+      headers: jsonHeaders(cookieA),
+      payload: { title: "Private Unshared Book" },
+    });
+    expect(privBookRes.statusCode).toBe(201);
+    const privBook = privBookRes.json().data as { id: string; slug: string };
+
+    // Grant Bob access ONLY to pubBook (not privBook)
+    await db2
+      .insert(schema.libraryMemberships)
+      .values({ userId: userBId, targetType: "book", targetId: pubBook.id })
+      .onConflictDoNothing();
+    await db2.insert(schema.bookReviews).values({
+      id: generateId(),
+      userId: userBId,
+      bookId: pubBook.id,
+      status: "completed",
+      finalRating: 4.5,
+      review: "Unforgettable labyrinth.",
+      externalPosts: {},
+    });
+
+    await app.inject({
+      method: "POST",
+      url: "/api/v1/reviews/external/credentials",
+      headers: jsonHeaders(cookieB),
+      payload: { providerKey: "hardcover", token: "hc_mock_token" },
+    });
+
+    const fetchSpy = vi
+      .spyOn(globalThis, "fetch")
+      .mockImplementation(async (_url, init) => {
+        const bodyStr = typeof init?.body === "string" ? init.body : "";
+        if (bodyStr.includes("insert_book_reviews")) {
+          return new Response(
+            JSON.stringify({
+              data: { insert_book_reviews: { returning: [{ id: 9001 }] } },
+            }),
+            { status: 200, headers: { "content-type": "application/json" } },
+          );
+        }
+        return new Response(
+          JSON.stringify({
+            data: { search: { results: [{ book: { id: 4242 } }] } },
+          }),
+          { status: 200, headers: { "content-type": "application/json" } },
+        );
+      });
+
+    try {
+      const pubRes = await app.inject({
+        method: "POST",
+        url: `/api/v1/books/${pubBook.slug}/review/external/hardcover`,
+        headers: { cookie: cookieB, origin: "http://localhost:5173" },
+      });
+      expect(pubRes.statusCode).toBe(200);
+      expect(pubRes.json().data.state.status).toBe("posted");
+      expect(pubRes.json().data.state.externalPostId).toBe("9001");
+
+      // Inaccessible book must be rejected by media access authorization
+      const blockedRes = await app.inject({
+        method: "POST",
+        url: `/api/v1/books/${privBook.slug}/review/external/hardcover`,
+        headers: { cookie: cookieB, origin: "http://localhost:5173" },
+      });
+      expect([403, 404]).toContain(blockedRes.statusCode);
+    } finally {
+      fetchSpy.mockRestore();
+      await app.inject({
+        method: "DELETE",
+        url: "/api/v1/reviews/external/credentials/hardcover",
+        headers: { cookie: cookieB, origin: "http://localhost:5173" },
+      });
+      await pool2.end();
+    }
   });
 });

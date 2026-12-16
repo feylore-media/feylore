@@ -1,7 +1,7 @@
-import { useState } from "react";
 import { Link } from "react-router";
 import { useTranslation } from "react-i18next";
 import { useAudiobooksQuery } from "../../../hooks/audiobooks/useAudiobooksQuery";
+import { useLibraryLayoutPreference } from "../../../hooks/useLibraryViewDefaults";
 import { AudiobookCard } from "../../../components/audiobooks/AudiobookCard";
 import { AudiobookListRow } from "../../../components/audiobooks/AudiobookListRow";
 import {
@@ -35,7 +35,7 @@ export function AudiobooksBrowsePage({
   lockView = false,
 }: AudiobooksBrowsePageProps) {
   const { t } = useTranslation("audiobooks");
-  const [layout, setLayout] = useState<"grid" | "list">("grid");
+  const [layout, setLayout] = useLibraryLayoutPreference("grid");
 
   const {
     audiobooks,

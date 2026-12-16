@@ -4,6 +4,9 @@ import {
   NOTIFICATION_TYPE_LIST,
   type NotificationSettingsPublic,
 } from "@shared/notifications";
+import { PERMISSIONS } from "@shared/permissions";
+import { useAnyPermission } from "../auth-context";
+import { useModules } from "../modules-context";
 import {
   fetchNotificationSettings,
   updateNotificationSettings,
@@ -15,11 +18,24 @@ import {
   notificationSettingsChanges,
   notificationTypeName,
 } from "../../components/account/notification-display";
-import { Button } from "../../components/primitives";
+import { Button, Checkbox } from "../../components/primitives";
+import { FormSection, Notice } from "../../components/ui";
 import styles from "./pages.module.css";
+import {
+  SettingsFeedbackBanner,
+  SettingsPageHeader,
+  SettingsPageShell,
+  SettingsToggleRow,
+} from "../../components/settings/SettingsScaffold";
 
 export function SettingsNotificationsPage() {
   const { t } = useTranslation(["settings", "notifications"]);
+  const { isModuleEnabled } = useModules();
+  const challengesEnabled = isModuleEnabled("challenges");
+  const canReceiveMaintenance = useAnyPermission([
+    PERMISSIONS.SYSTEM_SETTINGS_READ,
+    PERMISSIONS.JOBS_READ,
+  ]);
   const [loaded, setLoaded] = useState<NotificationSettingsPublic | null>(null);
   const [draft, setDraft] = useState<NotificationSettingsPublic | null>(null);
   const [saving, setSaving] = useState(false);
@@ -68,7 +84,8 @@ export function SettingsNotificationsPage() {
   const save = useCallback(async () => {
     if (!loaded || !draft) return;
     const changes = notificationSettingsChanges(loaded, draft);
-    if (changes.preferences === undefined && changes.paused === undefined) return;
+    if (changes.preferences === undefined && changes.paused === undefined)
+      return;
     setSaving(true);
     setMessage(null);
     try {
@@ -87,46 +104,58 @@ export function SettingsNotificationsPage() {
     }
   }, [loaded, draft, t]);
 
+  const visibleDefinitions = NOTIFICATION_TYPE_LIST.filter((def) => {
+    if (def.key === "maintenance.report" && !canReceiveMaintenance) {
+      return false;
+    }
+    if (def.key.startsWith("challenge.") && !challengesEnabled) {
+      return false;
+    }
+    return true;
+  });
+
   const groups = draft
-    ? groupNotificationTypesByCategory(NOTIFICATION_TYPE_LIST)
+    ? groupNotificationTypesByCategory(visibleDefinitions)
     : [];
 
   return (
-    <div>
-      <h2>{t("notifications:title")}</h2>
-      <p className={styles.settingsIntro}>{t("notifications:subtitle")}</p>
+    <SettingsPageShell>
+      <SettingsPageHeader
+        title={t("notifications:title")}
+        description={t("notifications:subtitle")}
+      />
 
       {!draft && <p>{t("settings:loading")}</p>}
 
       {draft && (
         <form className={styles.settingsForm}>
-          <section className={styles.settingsPauseCard}>
-            <label className={styles.settingsToggle}>
-              <input
-                type="checkbox"
-                checked={draft.paused}
-                disabled={saving}
-                onChange={togglePaused}
-              />{" "}
-              {t("notifications:pauseNotifications")}
-            </label>
-            <p className={styles.settingsHelp}>
-              {t("notifications:pauseNotificationsHelp")}
-            </p>
-          </section>
+          <FormSection
+            title={t("notifications:pauseNotifications")}
+            description={t("notifications:pauseNotificationsHelp")}
+          >
+            <SettingsToggleRow
+              id="notifications-pause-all"
+              label={t("notifications:pauseNotifications")}
+              checked={draft.paused}
+              disabled={saving}
+              onChange={() => togglePaused()}
+            />
+          </FormSection>
 
           {!draft.emailAvailable && (
-            <p className={styles.settingsUnavailableNotice} role="status">
-              <strong>{t("notifications:emailUnavailableTitle")}</strong>
-              <span>{t("notifications:emailUnavailableHelp")}</span>
-            </p>
+            <Notice
+              tone="info"
+              title={t("notifications:emailUnavailableTitle")}
+            >
+              {t("notifications:emailUnavailableHelp")}
+            </Notice>
           )}
 
           {groups.map(([category, definitions]) => (
-            <section key={category}>
-              <h3 className={styles.settingsGroupTitle}>
-                {notificationCategoryLabel(category, t)}
-              </h3>
+            <FormSection
+              key={category}
+              title={notificationCategoryLabel(category, t)}
+            >
               <ul className={styles.settingsPreferenceList}>
                 {definitions.map((def) => {
                   const pref = draft.preferences.find(
@@ -139,40 +168,37 @@ export function SettingsNotificationsPage() {
                           {notificationTypeName(def.key, t)}
                         </span>
                         <span className={styles.settingsPreferenceDetail}>
-                          {def.description}
+                          {t(`notifications:descriptions.${def.key}`, {
+                            defaultValue: def.description,
+                          })}
                         </span>
                       </div>
                       <div className={styles.settingsPreferenceChannels}>
-                        <label className={styles.settingsToggle}>
-                          <input
-                            type="checkbox"
-                            checked={pref?.enabled ?? def.defaultEnabled}
-                            disabled={saving}
-                            onChange={() => toggleType(def.key)("enabled")}
-                          />{" "}
+                        <Checkbox
+                          isSelected={pref?.enabled ?? def.defaultEnabled}
+                          isDisabled={saving}
+                          onChange={() => toggleType(def.key)("enabled")}
+                        >
                           {t("notifications:inApp")}
-                        </label>
-                        <label className={styles.settingsToggle}>
-                          <input
-                            type="checkbox"
-                            checked={pref?.emailEnabled ?? false}
-                            disabled={saving || !draft.emailAvailable}
-                            onChange={() =>
-                              toggleType(def.key)("emailEnabled")
-                            }
-                          />{" "}
+                        </Checkbox>
+                        <Checkbox
+                          isSelected={pref?.emailEnabled ?? false}
+                          isDisabled={saving || !draft.emailAvailable}
+                          onChange={() => toggleType(def.key)("emailEnabled")}
+                        >
                           {t("notifications:email")}
-                        </label>
+                        </Checkbox>
                       </div>
                     </li>
                   );
                 })}
               </ul>
-            </section>
+            </FormSection>
           ))}
 
           <Button
             type="button"
+            variant="primary"
             disabled={
               saving ||
               !loaded ||
@@ -183,13 +209,9 @@ export function SettingsNotificationsPage() {
             {t("settings:save")}
           </Button>
 
-          {message && (
-            <p className={styles.settingsMessage} role="status">
-              {message}
-            </p>
-          )}
+          {message && <SettingsFeedbackBanner message={message} />}
         </form>
       )}
-    </div>
+    </SettingsPageShell>
   );
 }

@@ -24,6 +24,10 @@ import {
 import { AccountNotificationPreview } from "./AccountNotificationPreview";
 import { clearHomeLayoutSession } from "../../widgets/homeLayoutSync";
 import { clearAppearanceSession } from "../../theme/appearanceCache";
+import { clearReaderPreferenceSession } from "../../reader/preferences/readerPreferences";
+import { usePresenceStream } from "../../presence/presence-stream-context";
+import { AvailabilitySelector } from "../presence/AvailabilitySelector";
+import { Button } from "../primitives";
 import styles from "./AccountMenu.module.css";
 
 export function AccountMenu() {
@@ -42,6 +46,9 @@ export function AccountMenu() {
   } = useNotificationsPreview();
   const navigate = useNavigate();
   const [open, setOpen] = useState(false);
+  const presenceStream = usePresenceStream();
+  const [statusDraft, setStatusDraft] = useState("");
+  const [savingStatus, setSavingStatus] = useState(false);
   const panelRef = useRef<HTMLDivElement>(null);
   const anchorRef = useRef<HTMLDivElement>(null);
   const triggerRef = useRef<HTMLButtonElement>(null);
@@ -78,6 +85,10 @@ export function AccountMenu() {
     };
   }, [open]);
 
+  useEffect(() => {
+    setStatusDraft(presenceStream?.selfSnapshot?.customStatus?.text ?? "");
+  }, [presenceStream?.selfSnapshot?.customStatus?.text, open]);
+
   if (!user) return null;
 
   const displayName = profile?.displayName ?? user.displayName;
@@ -91,8 +102,12 @@ export function AccountMenu() {
 
   async function logout() {
     setOpen(false);
+    let logoutRedirectUrl: string | null = null;
     try {
-      await api("/auth/logout", { method: "POST" });
+      const res = await api<{
+        data: { ok: boolean; logoutRedirectUrl?: string | null };
+      }>("/auth/logout", { method: "POST" });
+      logoutRedirectUrl = res.data.logoutRedirectUrl ?? null;
     } catch {
       // Session may already be invalid; still clear local state.
     }
@@ -104,7 +119,12 @@ export function AccountMenu() {
     }
     clearHomeLayoutSession();
     clearAppearanceSession();
+    clearReaderPreferenceSession();
     setUser(null);
+    if (logoutRedirectUrl && /^https?:\/\//i.test(logoutRedirectUrl)) {
+      window.location.href = logoutRedirectUrl;
+      return;
+    }
     navigate("/login");
   }
 
@@ -161,6 +181,55 @@ export function AccountMenu() {
               </UserLink>
             </div>
           </div>
+
+          {presenceStream && (
+            <div className={styles.statusBar}>
+              <AvailabilitySelector
+                compact
+                value={presenceStream.availabilityMode}
+                disabled={savingStatus}
+                onChange={(mode) => {
+                  setSavingStatus(true);
+                  void presenceStream
+                    .updateStatus({ availabilityMode: mode })
+                    .finally(() => setSavingStatus(false));
+                }}
+              />
+              <form
+                className={styles.statusForm}
+                onSubmit={(e) => {
+                  e.preventDefault();
+                  const trimmed = statusDraft.trim();
+                  setSavingStatus(true);
+                  void presenceStream
+                    .updateStatus({
+                      customStatus: trimmed
+                        ? { text: trimmed, expiresInMinutes: 240 }
+                        : null,
+                    })
+                    .finally(() => setSavingStatus(false));
+                }}
+              >
+                <input
+                  type="text"
+                  className={styles.statusInput}
+                  maxLength={120}
+                  disabled={savingStatus}
+                  placeholder={t("common:customStatusPlaceholder", {
+                    defaultValue: "Set a status…",
+                  })}
+                  aria-label={t("common:customStatus", {
+                    defaultValue: "Custom status",
+                  })}
+                  value={statusDraft}
+                  onChange={(e) => setStatusDraft(e.target.value)}
+                />
+                <Button type="submit" disabled={savingStatus}>
+                  {t("common:save", { defaultValue: "Save" })}
+                </Button>
+              </form>
+            </div>
+          )}
 
           <AccountNotificationPreview
             notifications={notifications}

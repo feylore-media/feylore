@@ -162,6 +162,18 @@ export function Input({
   return <input className={`${styles.control} ${className}`} {...props} />;
 }
 
+export function TextArea({
+  className = "",
+  ...props
+}: React.TextareaHTMLAttributes<HTMLTextAreaElement>) {
+  return (
+    <textarea
+      className={`${styles.control} ${styles.textarea} ${className}`}
+      {...props}
+    />
+  );
+}
+
 export function Select({
   className = "",
   ...props

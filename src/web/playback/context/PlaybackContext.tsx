@@ -1,6 +1,7 @@
 import type { DownloadPublic } from "@shared/downloads";
 import { createContext, useContext } from "react";
 import type { PlaybackManifest } from "@shared/playback";
+import type { PlaybackSettings } from "@shared/settings";
 import type { RepeatMode } from "../queue";
 import type { VideoEngine } from "../engine/VideoEngine";
 import type { PlaybackState } from "./playbackReducer";
@@ -44,6 +45,7 @@ export interface PlaybackContextValue {
   setRepeat: (mode: RepeatMode) => void;
   shuffle: () => void;
   setSpokenSpeed: (rate: number) => void;
+  preferences: PlaybackSettings;
 }
 
 export const PlaybackContext = createContext<PlaybackContextValue | null>(null);

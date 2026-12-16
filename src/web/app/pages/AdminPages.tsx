@@ -14,12 +14,20 @@ function useVisibleAdminNavGroups() {
 
 export function AdminLayout() {
   const { t } = useTranslation("admin");
+  const { user } = useAuth();
   const groups = useVisibleAdminNavGroups();
   const location = useLocation();
   const [drawerOpen, setDrawerOpen] = useState(false);
+  const storageKey = user?.id
+    ? `feylore.admin.groups.user.${user.id}`
+    : "feylore.admin.groups";
   const [expanded, setExpanded] = useState<Record<string, boolean>>(() => {
     try {
-      return JSON.parse(localStorage.getItem("feylore.admin.groups") ?? "{}");
+      return JSON.parse(
+        localStorage.getItem(storageKey) ??
+          localStorage.getItem("feylore.admin.groups") ??
+          "{}",
+      );
     } catch {
       return {};
     }
@@ -30,7 +38,11 @@ export function AdminLayout() {
   function toggleGroup(id: string) {
     setExpanded((current) => {
       const next = { ...current, [id]: current[id] === false };
-      localStorage.setItem("feylore.admin.groups", JSON.stringify(next));
+      try {
+        localStorage.setItem(storageKey, JSON.stringify(next));
+      } catch {
+        // Storage unavailable
+      }
       return next;
     });
   }

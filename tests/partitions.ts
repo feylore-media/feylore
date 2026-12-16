@@ -83,6 +83,7 @@ export const serverUnitTestFiles = [
   "tests/person-canonical-field-kinds.test.ts",
   "tests/plain-text.test.ts",
   "tests/playback-shared.test.ts",
+  "tests/presence-realtime.test.ts",
   "tests/podcasts-enclosure-validation.test.ts",
   "tests/podcasts-feed-parser.test.ts",
   "tests/podcasts-feed-sync.test.ts",
@@ -100,6 +101,7 @@ export const serverUnitTestFiles = [
   "tests/zod-v4-patch-schemas.test.ts",
   "tests/no-google-fonts.test.ts",
   "tests/username.test.ts",
+  "tests/identity-settings-security.test.ts",
   "tests/fonts-validation.test.ts",
   "tests/home-layout-contract.test.ts",
 ] as const;

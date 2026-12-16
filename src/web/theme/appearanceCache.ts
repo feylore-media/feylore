@@ -99,6 +99,14 @@ export function setCachedVisualThemeId(
   return writeItem(visualThemeCacheKey(userId), themeId);
 }
 
+export function clearCachedVisualThemeId(userId: string): void {
+  try {
+    localStorage.removeItem(visualThemeCacheKey(userId));
+  } catch {
+    // ignore
+  }
+}
+
 /**
  * Active-account helpers used by ThemeProvider/useTheme when a session is bound.
  * Returns null / no-op when unauthenticated so instance defaults own presentation.
