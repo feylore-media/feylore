@@ -169,6 +169,10 @@ dynamic membership; do not add a third shelf kind. Effective membership is the
 deduplicated union of direct, rule-based and accessible inherited subjects,
 with local exclusions applied. Dynamic rules evaluate against the viewer's
 accessible media and personal state, never another user's private state.
+Accessibility follows the owning domain's access contract and is not
+synonymous with personal library membership. For Books, either the viewer's
+library membership or that viewer's physical holding grants Work access;
+physical holding details and user state remain private to that viewer.
 Hierarchy grants no access: inaccessible descendants reveal no names, IDs,
 counts or membership. Multiple parents are supported; default maximum nesting
 is two edges below a root and administrators may configure one to four. Cycle

@@ -864,6 +864,62 @@ export class MusicService {
     return items;
   }
 
+  /** Shelf access follows the owning Music contract: tracks/artists derive from accessible albums. */
+  async accessibleShelfSubjectIdsForUser(
+    userId: string,
+    subjectType: string,
+    subjectIds: string[],
+  ): Promise<Set<string>> {
+    if (subjectIds.length === 0) return new Set();
+    if (subjectType === "album") {
+      return this.libraryMembership.accessibleIdsForUser(
+        userId,
+        "album",
+        subjectIds,
+      );
+    }
+
+    if (subjectType === "track") {
+      const tracks = await this.db
+        .select({
+          id: schema.musicTracks.id,
+          albumId: schema.musicTracks.albumId,
+        })
+        .from(schema.musicTracks)
+        .where(inArray(schema.musicTracks.id, subjectIds));
+      const accessibleAlbums =
+        await this.libraryMembership.accessibleIdsForUser(userId, "album", [
+          ...new Set(tracks.map((track) => track.albumId)),
+        ]);
+      return new Set(
+        tracks
+          .filter((track) => accessibleAlbums.has(track.albumId))
+          .map((track) => track.id),
+      );
+    }
+
+    if (subjectType === "artist") {
+      const associations = await this.db
+        .select({
+          artistId: schema.albumArtists.artistId,
+          albumId: schema.albumArtists.albumId,
+        })
+        .from(schema.albumArtists)
+        .where(inArray(schema.albumArtists.artistId, subjectIds));
+      const accessibleAlbums =
+        await this.libraryMembership.accessibleIdsForUser(userId, "album", [
+          ...new Set(associations.map((association) => association.albumId)),
+        ]);
+      return new Set(
+        associations
+          .filter((association) => accessibleAlbums.has(association.albumId))
+          .map((association) => association.artistId),
+      );
+    }
+
+    return new Set();
+  }
+
   async listRecentlyPlayedTracksForUser(
     userId: string,
     limit: number,

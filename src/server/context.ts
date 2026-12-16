@@ -391,6 +391,8 @@ export function createContext(config: AppConfig, db: Database): AppContext {
     movies,
     libraryMembership,
     userState,
+    audiobooks,
+    music,
   );
   const goals = new GoalService(db);
   const challenges = new ChallengeService(db, systemSettings);

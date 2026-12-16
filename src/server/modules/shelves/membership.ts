@@ -8,7 +8,7 @@ import type {
 } from "../../../shared/shelves.js";
 import type { ShelfScopeId } from "../../../shared/shelf-scopes.js";
 import type { ShelfExpressionEvaluator } from "./expression-evaluator.js";
-import type { LibraryMembershipService } from "../library-membership/service.js";
+import type { ShelfItemResolver } from "./item-resolver.js";
 
 export interface UnifiedShelfMember {
   subjectType: string;
@@ -22,7 +22,7 @@ export class ShelfMembershipService {
   constructor(
     private readonly db: Database,
     private readonly evaluator: ShelfExpressionEvaluator,
-    private readonly libraryMembership: LibraryMembershipService,
+    private readonly resolver: ShelfItemResolver,
   ) {}
 
   async getUnifiedMembership(
@@ -109,11 +109,7 @@ export class ShelfMembershipService {
       [...idsByType].map(async ([subjectType, ids]) => {
         accessibleByType.set(
           subjectType,
-          await this.libraryMembership.accessibleIdsForUser(
-            userId,
-            subjectType,
-            ids,
-          ),
+          await this.resolver.accessibleIdsForUser(userId, subjectType, ids),
         );
       }),
     );

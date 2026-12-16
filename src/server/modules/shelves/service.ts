@@ -54,6 +54,8 @@ export class ShelfService {
     private readonly movies: MoviesService,
     private readonly libraryMembership: LibraryMembershipService,
     private readonly userState: UserStateService,
+    audiobooks: import("../audiobooks/service.js").AudiobooksService,
+    music: import("../music/service.js").MusicService,
   ) {
     this.evaluator = new ShelfExpressionEvaluator(
       db,
@@ -62,12 +64,18 @@ export class ShelfService {
       books,
       movies,
     );
+    this.resolver = new ShelfItemResolver(
+      books,
+      movies,
+      libraryMembership,
+      audiobooks,
+      music,
+    );
     this.membership = new ShelfMembershipService(
       db,
       this.evaluator,
-      libraryMembership,
+      this.resolver,
     );
-    this.resolver = new ShelfItemResolver(books, movies);
   }
 
   async listAccessible(user: AuthUser, contextScope?: ShelfScopeId) {
@@ -611,11 +619,9 @@ export class ShelfService {
         async ([subjectType, ids]) =>
           [
             subjectType,
-            await this.libraryMembership.accessibleIdsForUser(
-              userId,
-              subjectType,
-              [...ids],
-            ),
+            await this.resolver.accessibleIdsForUser(userId, subjectType, [
+              ...ids,
+            ]),
           ] as const,
       ),
     );

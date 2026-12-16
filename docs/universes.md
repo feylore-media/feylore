@@ -940,4 +940,58 @@ Confirmed follow-up gaps:
 
 The proposed provider capabilities, revision handling and shared component boundaries still need verification against the actual implementation before their respective phases.
 
+### Wave A Shelf access and resolution closeout — 2026-12-15
+
+Shelf access and presentation remain separate from ownership and from Shelf
+membership. `ShelfItemResolver` is the Shelf boundary for batched subject access
+and detail resolution. It delegates Book, Movie, Audiobook and Album summaries
+to their owning services. Music access for Albums is by their own library
+membership; Tracks and Artists derive access from at least one accessible
+Album, matching `MusicService` and the existing Artist detail contract. Tracks
+and Artists still lack Shelf presentation summaries. Other Work types still
+use direct library-membership checks without domain-backed Shelf summaries.
+For Books, the resolver delegates access to `BooksService`, where a viewer's
+library membership or that viewer's physical holding is sufficient. Physical
+holdings and personal state are never copied to another viewer. Shared Shelves remain
+discoverable while each item is filtered through the viewer's own domain access
+before its identifier, source, order, or visible position is returned.
+
+| Subject types | Existing access/resolution evidence | Shelf presentation status |
+| --- | --- | --- |
+| `book` | `BooksService`; access includes viewer membership or physical holding; batch list-by-ID exists | Resolved and shown using Book artwork and navigation |
+| `movie` | `MoviesService`; viewer library membership; batch list-by-ID exists | Resolved and shown using Movie artwork and navigation |
+| `audiobook` | `AudiobooksService` batch list-by-ID and membership checks | Resolved to a Shelf presentation summary; existing audiobook artwork and navigation used |
+| `album` | `MusicService` batch list-by-ID and membership checks | Resolved to a Shelf presentation summary; existing Album artwork and navigation used |
+| `track` | `MusicService` batch access and list-by-ID derive access from viewer-accessible Albums | Access is domain-checked; API fallback only, no dedicated track presentation/ordering detail |
+| `artist` | `MusicService` batch access derives visibility from viewer-accessible Albums | Access is domain-checked; canonical Shelf summary/navigation adapter remains |
+| `show`, `tv_episode` | `TvService` guards shows; episodes derive access from their show | Direct target membership is insufficient for episode access; batch parent-aware adapter required |
+| `podcast`, `podcast_episode` | Podcast routes/services own show and episode presentation | Shelf batch access/resolution contract is not present |
+| `photo` | Photo domain owns private media/access behavior | No safe Shelf summary/navigation adapter verified; do not expose references until it is |
+| `ttrpg` | TTRPG Work membership is represented in library membership | No domain-backed Shelf summary/artwork/navigation adapter wired |
+
+Do not introduce a parallel Shelf metadata model. Domain adapters should return
+the owning domain's existing summary/artwork/navigation contracts or a minimal
+Shelf presentation projection built from those contracts. Before enabling more
+subject types in cards, batch access and resolution must use the owning domain's
+access rules and avoid per-item queries. Wave B recursive membership should
+feed a set-based candidate/reference query: traverse only authorized Shelf
+edges, union direct/rule/inherited references, apply each Shelf's local
+exclusions, deduplicate accessible subject identities, then order and paginate
+the viewer-safe set. It must not enumerate a descendant's full membership once
+per parent or compute hidden counts before access filtering. Inherited
+membership is suppressed by a local child exclusion, and explicitly adding the
+subject to that child removes that exclusion.
+
+Validation on 2026-12-15: `tests/shelves.test.ts` and
+`tests/physical-holdings.test.ts` passed against isolated PostgreSQL 16 (46
+tests, no skips), including cross-account visibility, viewer-specific rule
+state, physical-only Book access, Audiobook/Album summaries, Music Track/Artist
+album-derived access, exclusion/re-add behavior, source filtering, page metadata
+and rejected mutation atomicity.
+`tests/unit.test.ts` passed 14 tests. Authenticated Edge desktop and
+iPhone-sized mobile browser smoke also passed description, dynamic membership,
+remove/exclusion, explicit re-add, shared viewer visibility and overflow checks.
+Track/Artist presentation, TV, Podcast, Photo and TTRPG subject adapters remain
+open.
+
 **Implementation priority:** Orders and Timelines are the most valuable new capabilities. Metadata enrichment and image discovery are supporting side passes. Universe presentation should assemble these shared capabilities rather than become the place where they are implemented.

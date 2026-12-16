@@ -35,9 +35,31 @@ export class ShelfExpressionEvaluator {
       subjectTypesForShelfScope(scope) as WorkSubjectType[],
     );
     const memberships = await this.libraryMembership.listForUser(userId);
-    const candidates = memberships.filter((m) =>
-      allowedTypes.has(m.targetType as WorkSubjectType),
-    );
+    const candidates: Array<{
+      targetType: string;
+      targetId: string;
+      addedAt: Date;
+    }> = memberships
+      .filter((m) => allowedTypes.has(m.targetType as WorkSubjectType))
+      .map(({ targetType, targetId, addedAt }) => ({
+        targetType,
+        targetId,
+        addedAt,
+      }));
+    if (allowedTypes.has("book")) {
+      const bookCandidates =
+        await this.books.listAccessibleShelfCandidatesForUser(userId);
+      const knownBooks = new Set(
+        candidates
+          .filter((candidate) => candidate.targetType === "book")
+          .map((candidate) => candidate.targetId),
+      );
+      candidates.push(
+        ...bookCandidates.filter(
+          (candidate) => !knownBooks.has(candidate.targetId),
+        ),
+      );
+    }
 
     const matched: SubjectRef[] = [];
     for (const m of candidates) {
@@ -204,9 +226,7 @@ export class ShelfExpressionEvaluator {
     subjectId: string,
   ): Promise<string> {
     if (subjectType === "book") {
-      const items = await this.books.listBooksByIdsForUser(userId, [
-        subjectId,
-      ]);
+      const items = await this.books.listBooksByIdsForUser(userId, [subjectId]);
       return items[0]?.authors?.join(", ") ?? "";
     }
     if (subjectType === "movie") {

@@ -17,12 +17,16 @@ import {
 import { CSS } from "@dnd-kit/utilities";
 import { useTranslation } from "react-i18next";
 import type { ResolvedShelfItem } from "@shared/shelves";
+import type { ShelfWorkSummary } from "@shared/shelves";
 import { Link } from "react-router";
 import { api } from "../../app/api";
 import { Button } from "../primitives";
 import { BookCover } from "../books/BookCover";
 import { MovieCover } from "../movies/MovieCover";
 import { bookPath, moviePath } from "../../routes/paths";
+import { audiobookPath, albumPath } from "../../routes/paths";
+import { AudiobookCover } from "../audiobooks/AudiobookCover";
+import { AlbumCover } from "../music/AlbumCover";
 import bookStyles from "../books/books.module.css";
 import styles from "./shelves.module.css";
 import { DragHandleIcon } from "../icons/UiIconButtons";
@@ -62,7 +66,19 @@ function SortableShelfItem({
     "directors" in item.work
       ? item.work
       : null;
-  const title = book?.title ?? movie?.title;
+  const summary = isShelfCardSummary(item.subjectType, item.work)
+    ? item.work
+    : null;
+  const title = book?.title ?? movie?.title ?? summary?.title;
+  const to = book
+    ? bookPath(book.slug)
+    : movie
+      ? moviePath(movie.slug)
+      : summary?.subjectType === "audiobook"
+        ? audiobookPath(summary.slug!)
+        : summary?.subjectType === "album"
+          ? albumPath(summary.slug!)
+          : undefined;
   const sortId = `${item.subjectType}:${item.subjectId}`;
 
   const {
@@ -72,14 +88,17 @@ function SortableShelfItem({
     transform,
     transition,
     isDragging,
-  } = useSortable({ id: sortId, disabled: !canEdit || (!book && !movie) });
+  } = useSortable({
+    id: sortId,
+    disabled: !canEdit || (!book && !movie && !summary),
+  });
 
   const style = {
     transform: CSS.Transform.toString(transform),
     transition,
   };
 
-  if (!book && !movie) return null;
+  if (!book && !movie && !summary) return null;
 
   const progressPct = book
     ? (book.progress?.totalProgression ?? book.progress?.progression)
@@ -107,7 +126,7 @@ function SortableShelfItem({
         </button>
       )}
       <Link
-        to={book ? bookPath(book.slug) : moviePath(movie!.slug)}
+        to={to!}
         className={
           layout === "grid" ? bookStyles.card : styles.shelfItemRowLink
         }
@@ -118,10 +137,22 @@ function SortableShelfItem({
             title={book.title}
             size={layout === "list" ? "small" : "default"}
           />
-        ) : (
+        ) : movie ? (
           <MovieCover
             coverFileId={movie!.coverFileId}
             title={movie!.title}
+            size={layout === "list" ? "small" : "default"}
+          />
+        ) : summary?.subjectType === "audiobook" ? (
+          <AudiobookCover
+            coverFileId={summary.coverFileId ?? null}
+            title={summary.title}
+            size={layout === "list" ? "small" : "default"}
+          />
+        ) : (
+          <AlbumCover
+            coverFileId={summary?.coverFileId ?? null}
+            title={summary?.title ?? title ?? ""}
             size={layout === "list" ? "small" : "default"}
           />
         )}
@@ -136,6 +167,11 @@ function SortableShelfItem({
           )}
           {movie?.releaseDate && (
             <div className={bookStyles.cardMeta}>{movie.releaseDate}</div>
+          )}
+          {summary?.creatorNames && summary.creatorNames.length > 0 && (
+            <div className={bookStyles.cardMeta}>
+              {summary.creatorNames.join(", ")}
+            </div>
           )}
           {progressPct != null && progressPct > 0 && (
             <div className={bookStyles.progressBar} aria-hidden>
@@ -174,7 +210,10 @@ export function SortableShelfGrid({
   const visibleItems = useMemo(
     () =>
       items.filter(
-        (item) => item.book || (item.subjectType === "movie" && item.work),
+        (item) =>
+          item.book ||
+          (item.subjectType === "movie" && item.work) ||
+          isShelfCardSummary(item.subjectType, item.work),
       ),
     [items],
   );
@@ -273,5 +312,18 @@ export function SortableShelfGrid({
         {grid}
       </SortableContext>
     </DndContext>
+  );
+}
+
+function isShelfCardSummary(
+  subjectType: string,
+  work: ResolvedShelfItem["work"],
+): work is ShelfWorkSummary {
+  return (
+    work != null &&
+    "subjectType" in work &&
+    work.subjectType === subjectType &&
+    typeof work.slug === "string" &&
+    (subjectType === "audiobook" || subjectType === "album")
   );
 }

@@ -785,21 +785,63 @@ CI partition and workflow work continues in [todo_ci.md](todo_ci.md).
 
 
 **Wave A implementation record (2026-12-15):** Shelf add/remove/reorder now
-validate Work subject types and the requesting account's library membership;
-effective membership filters stored references through the viewer's accessible
-media before returning IDs or provenance. Dynamic rules already use the
+validate Work subject types and the requesting account's domain-level access;
+for Books this includes either library membership or a private physical
+holding. Effective membership filters stored references through the viewer's
+accessible media before returning IDs or provenance. Dynamic rules use the
 viewer's personal state. Removing a manually included rule match now records a
 local exclusion, and exclusions suppress direct entries as well as rule
 matches. The existing database description column is now exposed through the
 Shelf API/editor/detail view. An optional bounded page query contract was added
 to `GET /shelves/:id/items` while retaining the legacy array response. This is
 not yet a scalable evaluator: the current service still resolves all matching
-membership before slicing. Cross-domain resolution remains Books/Movies only.
+membership before slicing. Shelf detail resolves Books, Movies, Audiobooks and
+Albums through their existing domain services; other supported Work types
+remain unresolved or have parent-aware access gaps.
 Club-scoped visibility remains a V1 requirement but was deferred from this
 Wave A pass by user direction; current modes remain private/shared/collaborative.
-Regression coverage was added to `tests/shelves.test.ts` and `tests/unit.test.ts`;
-the isolated API suite could not run because no local PostgreSQL test service
-is listening. See the implementation report for actual check results.
+Regression coverage was added to `tests/shelves.test.ts` and `tests/unit.test.ts`.
+
+**Wave A validation update (2026-12-15):** Disposable PostgreSQL API runs now
+pass for `tests/shelves.test.ts` and `tests/physical-holdings.test.ts` after
+aligning Shelf Book access with the existing Books authorization contract:
+either the viewer's library membership or that viewer's private physical
+holding. Physical-only books participate in shared-shelf discovery and dynamic
+viewer-state evaluation without exposing the holding to other accounts. The
+Shelf tests verify IDs and titles, membership sources, sorted detail and page
+metadata omit inaccessible subjects; denied add/remove/reorder operations leave
+membership and order unchanged; re-adding a manually excluded rule match clears
+its exclusion and restores both sources. The two API files passed 46 tests with
+no failures or skips. `tests/unit.test.ts` passed 14 tests. Server and web
+typechecks, changed-file ESLint, Prettier, `scripts/check-migrations.mjs` (98
+journal entries), and the production web build passed. The web build retains
+the existing large-chunk and ineffective dynamic-import warnings. An
+authenticated Edge smoke passed on desktop and iPhone-sized mobile for editor
+description, dynamic membership, removal/exclusion, explicit re-add, shared
+viewer visibility, and no horizontal overflow; temporary captures were written
+under `%TEMP%` and are not repository artifacts. See the Wave A matrix and
+recursive query notes in [universes.md](./universes.md).
+
+The detail endpoint and optional bounded response page still materialize the
+full accessible membership before sorting/resolution/slicing. This is response
+pagination only, not bounded database retrieval or rule evaluation. Wave B
+recursive rollup must integrate with the set-based, authorization-filtered
+candidate/reference design described in `universes.md`; full-set materialization
+and per-candidate field queries remain Wave A–C work. Local exclusions will
+also suppress inherited subjects at the receiving Shelf in Wave B, and an
+explicit add there will clear that local exclusion.
+
+Current subject resolution is domain-backed for Books, Movies, Audiobooks and
+Albums, using existing domain list-by-ID services, artwork components and
+canonical routes. Track and Artist access is batched through the Music domain
+and derives from the viewer's accessible Album membership, but their Shelf
+summaries and navigation remain open. The Wave A matrix records existing batch
+contracts and privacy/access blockers for remaining Music, TV, Podcasts,
+Photos and TTRPG types. Shelf descriptions use the
+existing database column and are wired through the public contract and editor;
+the existing icon setting remains the supported appearance control. Custom
+Shelf artwork is not implemented. Club-scoped visibility remains outstanding
+V1 scope and is deferred from this pass, not moved to V2.
 
 - [ ] Wave A membership contract: finish subject accessibility/identity checks for every supported domain, verify account isolation and shared-response privacy, and define personal/shared/collaborative/Club-scoped permissions. Preserve direct inclusions, exclusions and rule membership. The Club-scoped contract remains V1 but is deferred from this implementation pass.
 
@@ -1134,7 +1176,7 @@ This is the owning performance backlog for bounded media and shelf collections. 
 
 - [x] Physical ownership and multiple-copy management are V1; Wishlist and release-driven acquisition/calendar workflows are V2. See [V1-SCOPE.md](./V1-SCOPE.md) and [PHYSICAL-MEDIA.md](./PHYSICAL-MEDIA.md).
 
-- [ ] V1 Shelf/Universe capabilities remain intended work, not deferred scope: implement hierarchy constraints and deduplicated recursive rollup, cross-domain identity/presentation, manual ordering, cloning, saved library views and Universe integration; audit shared Orders separately against [orders.md](./orders.md). Shelf detail is currently unbounded on the server; measure representative large shelves, resolution query amplification and response/memory before designing pagination. Multiple-parent placement is approved for V1 as an association between canonical shelves. Shelf mirroring is V2. See [universes.md](./universes.md).
+- [ ] V1 Shelf/Universe capabilities remain intended work, not deferred scope: implement hierarchy constraints and deduplicated recursive rollup, cross-domain identity/presentation, manual ordering, cloning, saved library views and Universe integration; audit shared Orders separately against [orders.md](./orders.md). Shelf detail now has an optional bounded response page, but still materializes the complete accessible membership before sorting, resolving and slicing; measure retrieval, rule-evaluation and resolution query costs, then implement bounded set-based retrieval before claiming scalable pagination. Multiple-parent placement is approved for V1 as an association between canonical shelves. Shelf mirroring is V2. See [universes.md](./universes.md).
 
 - [ ] Resolve full-text content scope, specialized shelves, theme/font/widget expansion. External executable plugins are V2.
 

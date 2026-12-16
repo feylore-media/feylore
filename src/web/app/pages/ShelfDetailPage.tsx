@@ -3,6 +3,7 @@ import { Link, useParams } from "react-router";
 import { useTranslation } from "react-i18next";
 import { Tab, TabList, TabPanel, Tabs } from "react-aria-components";
 import type { ShelfDetail } from "@shared/shelves";
+import type { ShelfWorkSummary } from "@shared/shelves";
 import { api } from "../api";
 import { EmptyState, LoadingState } from "../../components/states";
 import { SortableShelfGrid } from "../../components/shelves/SortableShelfGrid";
@@ -59,7 +60,8 @@ export function ShelfDetailPage({ universe = false }: { universe?: boolean }) {
       item.work != null &&
       "directors" in item.work
         ? item.work
-        : null),
+        : null) ??
+      (isShelfCardSummary(item.subjectType, item.work) ? item.work : null),
   );
   const unresolvedItemCount = detail.items.filter(
     (item) =>
@@ -68,7 +70,8 @@ export function ShelfDetailPage({ universe = false }: { universe?: boolean }) {
         item.subjectType === "movie" &&
         item.work != null &&
         "directors" in item.work
-      ),
+      ) &&
+      !isShelfCardSummary(item.subjectType, item.work),
   ).length;
 
   return (
@@ -176,5 +179,18 @@ export function ShelfDetailPage({ universe = false }: { universe?: boolean }) {
         </TabPanel>
       </Tabs>
     </ShelfDropZone>
+  );
+}
+
+function isShelfCardSummary(
+  subjectType: string,
+  work: ShelfDetail["items"][number]["work"],
+): work is ShelfWorkSummary {
+  return (
+    work != null &&
+    "subjectType" in work &&
+    work.subjectType === subjectType &&
+    typeof work.slug === "string" &&
+    (subjectType === "audiobook" || subjectType === "album")
   );
 }

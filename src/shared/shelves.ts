@@ -30,6 +30,9 @@ export interface ShelfWorkSummary {
   subjectId: string;
   title: string;
   coverFileId?: string | null;
+  /** Domain identity used by the frontend's existing canonical route builders. */
+  slug?: string | null;
+  creatorNames?: string[];
 }
 
 export interface ShelfEditorPublic {
