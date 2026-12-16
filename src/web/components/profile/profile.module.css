@@ -70,14 +70,23 @@
 
 .avatarOverlap {
   display: block;
-  margin-top: -2rem;
+  margin-top: -2.25rem;
+  position: relative;
+  z-index: 1;
+  flex-shrink: 0;
+}
+
+.avatarFlat {
+  display: block;
   position: relative;
   z-index: 1;
   flex-shrink: 0;
 }
 
 .avatarOverlap :global(img),
-.avatarOverlap :global(span) {
+.avatarOverlap :global(span),
+.avatarFlat :global(img),
+.avatarFlat :global(span) {
   border: 2px solid var(--color-paper);
 }
 
@@ -197,6 +206,7 @@
 
 .ownerActions {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: var(--space-3);
   flex-shrink: 0;
@@ -215,6 +225,7 @@
 
 .profileTabs {
   display: flex;
+  flex-wrap: wrap;
   gap: var(--space-3);
   align-items: center;
   margin-top: var(--space-7);
@@ -223,6 +234,10 @@
 }
 
 .profileTab {
+  background: none;
+  border: none;
+  padding: var(--space-1) 0;
+  cursor: pointer;
   color: var(--color-ink-muted);
   text-decoration: none;
   font-size: 0.875rem;
@@ -803,8 +818,52 @@ a.activitySubject:focus-visible {
 
 .statsRow {
   display: flex;
+  flex-wrap: wrap;
   gap: var(--space-5);
   margin: 0;
+}
+
+/* ---- Profile composer & shelf artifact helpers -------------------------- */
+
+.profileComposerGrid {
+  display: grid;
+  grid-template-columns: repeat(12, minmax(0, 1fr));
+  gap: var(--space-4);
+  margin-top: var(--space-4);
+}
+
+.profileComposerItem {
+  border: 1px solid var(--color-divider);
+  border-radius: var(--radius-md, 0.5rem);
+  padding: var(--space-3);
+  background: var(--color-surface);
+  min-width: 0;
+}
+
+.shelfTitle {
+  margin: 0 0 var(--space-1);
+  font-weight: 600;
+}
+
+.shelfMetaRow {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+  margin-top: var(--space-2);
+  font-size: 0.8125rem;
+  color: var(--color-ink-muted);
+}
+
+.shelfMoreLink {
+  color: var(--profile-accent);
+  text-decoration: none;
+}
+
+.shelfMoreLink:hover,
+.shelfMoreLink:focus-visible {
+  text-decoration: underline;
 }
 
 .stat dd {
@@ -1135,7 +1194,8 @@ a.activitySubject:focus-visible {
     align-self: flex-start;
   }
 
-  .profileArtifacts {
+  .profileArtifacts,
+  .profileComposerGrid {
     grid-template-columns: 1fr;
     gap: var(--space-6);
   }

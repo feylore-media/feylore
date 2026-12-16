@@ -1,0 +1,262 @@
+import { useCallback, useEffect, useState } from "react";
+import { Link } from "react-router";
+import { useTranslation } from "react-i18next";
+import { useAuth, usePermission } from "../auth-context";
+import { PERMISSIONS } from "@shared/permissions";
+import { Button } from "../../components/primitives";
+import {
+  deviceEnabled,
+  downloadAccount,
+  offlineDownloads,
+  setDeviceAccess,
+} from "../../downloads/offlineSession";
+import { DownloadManager } from "../../downloads/manager";
+import styles from "./pages.module.css";
+
+interface StorageSummary {
+  usageBytes: number | null;
+  quotaBytes: number | null;
+  cachedDownloadsCount: number;
+}
+
+function formatBytes(bytes: number | null): string {
+  if (bytes === null || !Number.isFinite(bytes)) return "—";
+  if (bytes < 1024) return `${bytes} B`;
+  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
+  if (bytes < 1024 * 1024 * 1024) {
+    return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
+  }
+  return `${(bytes / (1024 * 1024 * 1024)).toFixed(2)} GB`;
+}
+
+export function SettingsDownloadsPage() {
+  const { t } = useTranslation("settings");
+  const { user } = useAuth();
+  const canDownload = usePermission(PERMISSIONS.DOWNLOADS_MANAGE);
+  const marker = downloadAccount(user?.id);
+  const [offlineAllowed, setOfflineAllowed] = useState(() =>
+    deviceEnabled(marker),
+  );
+  const [storage, setStorage] = useState<StorageSummary>({
+    usageBytes: null,
+    quotaBytes: null,
+    cachedDownloadsCount: 0,
+  });
+  const [busy, setBusy] = useState(false);
+  const [message, setMessage] = useState<{
+    text: string;
+    isError: boolean;
+  } | null>(null);
+
+  const loadStorage = useCallback(async () => {
+    let usageBytes: number | null = null;
+    let quotaBytes: number | null = null;
+    try {
+      if (navigator.storage?.estimate) {
+        const estimate = await navigator.storage.estimate();
+        usageBytes = estimate.usage ?? null;
+        quotaBytes = estimate.quota ?? null;
+      }
+    } catch {
+      // Storage estimate may be restricted.
+    }
+
+    let cachedDownloadsCount = offlineDownloads().length;
+    try {
+      const manager = new DownloadManager();
+      const records = await manager.listDownloads();
+      cachedDownloadsCount = records.length;
+    } catch {
+      // IndexedDB may be unavailable.
+    }
+
+    setStorage({ usageBytes, quotaBytes, cachedDownloadsCount });
+    setOfflineAllowed(deviceEnabled(downloadAccount(user?.id)));
+  }, [user?.id]);
+
+  useEffect(() => {
+    void loadStorage();
+  }, [loadStorage]);
+
+  function toggleOfflineAccess(enabled: boolean) {
+    setMessage(null);
+    const updated = setDeviceAccess(downloadAccount(user?.id), enabled);
+    if (!updated && enabled) {
+      setMessage({
+        text: t("downloadsOfflineRequiresDownload", {
+          defaultValue:
+            "Download at least one item on this device before enabling persistent offline access.",
+        }),
+        isError: true,
+      });
+      return;
+    }
+    setOfflineAllowed(enabled);
+    setMessage({
+      text: enabled
+        ? t("downloadsOfflineEnabled", {
+            defaultValue: "Offline playback enabled for this browser.",
+          })
+        : t("downloadsOfflineDisabled", {
+            defaultValue: "Persistent offline playback disabled for this browser.",
+          }),
+      isError: false,
+    });
+  }
+
+  async function clearLocalCache() {
+    if (
+      !window.confirm(
+        t("downloadsClearCacheConfirm", {
+          defaultValue:
+            "Remove all locally cached offline copies from this browser? Your library files on the server will not be affected.",
+        }),
+      )
+    ) {
+      return;
+    }
+    setBusy(true);
+    setMessage(null);
+    try {
+      const manager = new DownloadManager();
+      const records = await manager.listDownloads();
+      for (const record of records) {
+        await manager.removeDownload(record.id);
+      }
+      if (typeof caches !== "undefined") {
+        await caches.delete("feylore-downloads").catch(() => {});
+      }
+      setDeviceAccess(downloadAccount(user?.id), false);
+      await loadStorage();
+      setMessage({
+        text: t("downloadsCacheCleared", {
+          defaultValue:
+            "Local download cache cleared. Source media on the server was not modified.",
+        }),
+        isError: false,
+      });
+    } catch {
+      setMessage({
+        text: t("downloadsCacheClearError", {
+          defaultValue: "Could not clear local download cache.",
+        }),
+        isError: true,
+      });
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <div>
+      <h2>{t("downloads", { defaultValue: "Downloads & Offline" })}</h2>
+      <p className={styles.lead}>
+        {t("downloadsSettingsHelp", {
+          defaultValue:
+            "Offline availability and cache settings apply only to this browser on this device. Removing local copies never deletes source files from your library.",
+        })}
+      </p>
+
+      {!canDownload && (
+        <p role="status" className={styles.settingsMessage}>
+          {t("downloadsPermissionNotice", {
+            defaultValue:
+              "Your account does not currently have download management permissions.",
+          })}
+        </p>
+      )}
+
+      <section className={styles.settingsSection}>
+        <h3>
+          {t("downloadsOfflineAccessHeading", {
+            defaultValue: "This device offline access",
+          })}
+        </h3>
+        <div className={styles.settingsField}>
+          <label>
+            <input
+              type="checkbox"
+              checked={offlineAllowed}
+              disabled={!canDownload || busy}
+              onChange={(e) => toggleOfflineAccess(e.target.checked)}
+            />{" "}
+            {t("downloadsAllowOfflineAfterClose", {
+              defaultValue: "Allow offline playback after closing this tab",
+            })}
+          </label>
+          <p className={styles.lead}>
+            {t("downloadsAllowOfflineHelp", {
+              defaultValue:
+                "Only enable this on personal devices. Signing out automatically clears local offline session markers.",
+            })}
+          </p>
+        </div>
+      </section>
+
+      <section className={styles.settingsSection}>
+        <h3>
+          {t("downloadsLocalStorageHeading", {
+            defaultValue: "Local cache & storage",
+          })}
+        </h3>
+        <ul className={styles.list}>
+          <li className={styles.listItem}>
+            {t("downloadsCachedItemsCount", {
+              defaultValue: "Cached offline downloads: {{count}}",
+              count: storage.cachedDownloadsCount,
+            })}
+          </li>
+          <li className={styles.listItem}>
+            {t("downloadsEstimatedUsage", {
+              defaultValue: "Browser storage used: {{used}} of {{quota}}",
+              used: formatBytes(storage.usageBytes),
+              quota: formatBytes(storage.quotaBytes),
+            })}
+          </li>
+        </ul>
+        <div style={{ display: "flex", gap: "0.75rem", flexWrap: "wrap", marginTop: "0.75rem" }}>
+          <Button
+            type="button"
+            disabled={busy || storage.cachedDownloadsCount === 0}
+            onClick={() => void clearLocalCache()}
+          >
+            {t("downloadsClearLocalCache", {
+              defaultValue: "Clear local download cache",
+            })}
+          </Button>
+          <Link to="/downloads">
+            {t("downloadsOpenQueue", { defaultValue: "Open Downloads" })}
+          </Link>
+          <Link to="/settings/devices">
+            {t("downloadsManageDevices", {
+              defaultValue: "Manage registered devices",
+            })}
+          </Link>
+        </div>
+      </section>
+
+      <section className={styles.settingsSection}>
+        <h3>
+          {t("downloadsPodcastPoliciesHeading", {
+            defaultValue: "Podcast auto-download policies",
+          })}
+        </h3>
+        <p className={styles.lead}>
+          {t("downloadsPodcastPoliciesHelp", {
+            defaultValue:
+              "Per-show podcast episode retention limits are configured on each podcast show page and apply to this device.",
+          })}
+        </p>
+      </section>
+
+      {message && (
+        <p
+          className={styles.settingsMessage}
+          role={message.isError ? "alert" : "status"}
+        >
+          {message.text}
+        </p>
+      )}
+    </div>
+  );
+}

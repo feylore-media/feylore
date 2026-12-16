@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
-import { Link, useNavigate, useSearchParams } from "react-router";
+import { Link, Navigate, useNavigate, useSearchParams } from "react-router";
 import { useTranslation } from "react-i18next";
-import { api } from "../api";
+import { api, formatApiError } from "../api";
 import { useAuth } from "../auth-context";
 import { getStoredDeviceId } from "../device-storage";
 import { Button, TextField } from "../../components/primitives";
@@ -24,14 +24,24 @@ interface AuthMethods {
 
 export function SetupPage() {
   const { t } = useTranslation("auth");
-  const { setUser } = useAuth();
+  const { setUser, refresh } = useAuth();
   const navigate = useNavigate();
   const [error, setError] = useState("");
+  const [submitting, setSubmitting] = useState(false);
 
   async function onSubmit(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault();
     setError("");
     const fd = new FormData(e.currentTarget);
+    const password = String(fd.get("password") ?? "");
+    const confirmPassword = String(fd.get("confirmPassword") ?? "");
+    if (password !== confirmPassword) {
+      setError(
+        t("passwordsDoNotMatch", { defaultValue: "Passwords do not match." }),
+      );
+      return;
+    }
+    setSubmitting(true);
     try {
       const res = await api<{ data: { user: NonNullable<unknown> } }>(
         "/auth/setup",
@@ -41,14 +51,17 @@ export function SetupPage() {
             email: fd.get("email"),
             username: fd.get("username"),
             displayName: fd.get("displayName"),
-            password: fd.get("password"),
+            password,
           }),
         },
       );
       setUser(res.data.user as never);
+      await refresh();
       navigate("/");
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Setup failed");
+      setError(formatApiError(err, "Setup failed"));
+    } finally {
+      setSubmitting(false);
     }
   }
 
@@ -84,11 +97,21 @@ export function SetupPage() {
           id="password"
           name="password"
           type="password"
+          autoComplete="new-password"
+          required
+          minLength={8}
+        />
+        <TextField
+          label={t("confirmPassword", { defaultValue: "Confirm password" })}
+          id="confirm-password"
+          name="confirmPassword"
+          type="password"
+          autoComplete="new-password"
           required
           minLength={8}
         />
         {error && <p role="alert">{error}</p>}
-        <Button type="submit" variant="primary">
+        <Button type="submit" variant="primary" disabled={submitting}>
           {t("createAdmin")}
         </Button>
       </form>
@@ -98,7 +121,7 @@ export function SetupPage() {
 
 function PasswordLoginForm({ onSuccess }: { onSuccess: () => void }) {
   const { t } = useTranslation("auth");
-  const { setUser } = useAuth();
+  const { setUser, refresh } = useAuth();
   const [error, setError] = useState("");
   const [passwordVisible, setPasswordVisible] = useState(false);
   const [submitting, setSubmitting] = useState(false);
@@ -122,9 +145,10 @@ function PasswordLoginForm({ onSuccess }: { onSuccess: () => void }) {
         },
       );
       setUser(res.data.user as never);
+      await refresh();
       onSuccess();
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Login failed");
+      setError(formatApiError(err, "Login failed"));
     } finally {
       setSubmitting(false);
     }
@@ -266,6 +290,7 @@ export function ResetPasswordPage() {
   const [searchParams] = useSearchParams();
   const token = searchParams.get("token") ?? "";
   const [newPassword, setNewPassword] = useState("");
+  const [confirmPassword, setConfirmPassword] = useState("");
   const [message, setMessage] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
@@ -277,6 +302,12 @@ export function ResetPasswordPage() {
         t("settings:resetPasswordError", {
           defaultValue: "Could not reset password.",
         }),
+      );
+      return;
+    }
+    if (newPassword !== confirmPassword) {
+      setError(
+        t("passwordsDoNotMatch", { defaultValue: "Passwords do not match." }),
       );
       return;
     }
@@ -296,11 +327,12 @@ export function ResetPasswordPage() {
       setTimeout(() => navigate("/login"), 1500);
     } catch (err) {
       setError(
-        err instanceof Error
-          ? err.message
-          : t("settings:resetPasswordError", {
-              defaultValue: "Could not reset password.",
-            }),
+        formatApiError(
+          err,
+          t("settings:resetPasswordError", {
+            defaultValue: "Could not reset password.",
+          }),
+        ),
       );
     } finally {
       setSaving(false);
@@ -334,10 +366,22 @@ export function ResetPasswordPage() {
           id="reset-new-password"
           name="newPassword"
           type="password"
+          autoComplete="new-password"
           required
           minLength={8}
           value={newPassword}
           onChange={(e) => setNewPassword(e.target.value)}
+        />
+        <TextField
+          label={t("confirmPassword", { defaultValue: "Confirm password" })}
+          id="reset-confirm-password"
+          name="confirmPassword"
+          type="password"
+          autoComplete="new-password"
+          required
+          minLength={8}
+          value={confirmPassword}
+          onChange={(e) => setConfirmPassword(e.target.value)}
         />
         {message && (
           <p className={styles.lead} role="status">
@@ -357,11 +401,14 @@ export function ResetPasswordPage() {
 
 export function LoginPage() {
   const { t } = useTranslation("auth");
+  const { user, loading: authLoading } = useAuth();
   const navigate = useNavigate();
   const [searchParams] = useSearchParams();
   const [methods, setMethods] = useState<AuthMethods | null>(null);
   const [showRecovery, setShowRecovery] = useState(false);
-  const [showForgotPassword, setShowForgotPassword] = useState(false);
+  const [showForgotPassword, setShowForgotPassword] = useState(
+    () => searchParams.get("forgot") === "1",
+  );
   const authError = searchParams.get("auth_error");
   const { ambientEffectsEnabled, documentVisible } = useAnimationPolicy();
 
@@ -373,7 +420,15 @@ export function LoginPage() {
       );
   }, []);
 
+  // Redirect signed-in users back to the library instead of stranding them on /login.
+  if (!authLoading && user) {
+    return <Navigate to="/" replace />;
+  }
+
   const oidcLabel = methods?.oidcLabel ?? t("oidcDefaultLabel");
+  const canUsePasswordReset = Boolean(
+    methods?.passwordReset && (methods.internal || methods.recovery),
+  );
 
   return (
     <div className={loginStyles.screen}>
@@ -408,12 +463,14 @@ export function LoginPage() {
           <p className={loginStyles.loading} role="status">
             {t("loading")}
           </p>
+        ) : showForgotPassword && canUsePasswordReset ? (
+          <ForgotPasswordForm onBack={() => setShowForgotPassword(false)} />
         ) : (
           <>
-            {methods.internal && !showForgotPassword && (
+            {methods.internal && (
               <>
                 <PasswordLoginForm onSuccess={() => navigate("/")} />
-                {methods.passwordReset && (
+                {methods.passwordReset ? (
                   <button
                     type="button"
                     className={loginStyles.forgotPassword}
@@ -421,12 +478,15 @@ export function LoginPage() {
                   >
                     {t("forgotPassword")}
                   </button>
+                ) : (
+                  <p className={loginStyles.subtitle}>
+                    {t("passwordResetContactAdmin", {
+                      defaultValue:
+                        "Forgot your password? Ask an instance administrator to reset it.",
+                    })}
+                  </p>
                 )}
               </>
-            )}
-
-            {methods.internal && showForgotPassword && (
-              <ForgotPasswordForm onBack={() => setShowForgotPassword(false)} />
             )}
 
             {methods.oidc && (
@@ -462,6 +522,15 @@ export function LoginPage() {
                   <>
                     <p className={loginStyles.subtitle}>{t("recoveryHint")}</p>
                     <PasswordLoginForm onSuccess={() => navigate("/")} />
+                    {methods.passwordReset && (
+                      <button
+                        type="button"
+                        className={loginStyles.forgotPassword}
+                        onClick={() => setShowForgotPassword(true)}
+                      >
+                        {t("forgotPassword")}
+                      </button>
+                    )}
                   </>
                 )}
               </div>

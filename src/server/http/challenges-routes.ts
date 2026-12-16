@@ -3,7 +3,7 @@ import type { FastifyInstance } from "fastify";
 import type { AppContext } from "../context.js";
 import { requireAuth } from "./auth-hooks.js";
 import { PERMISSIONS } from "../../shared/permissions.js";
-import { NotFoundError } from "../../shared/errors.js";
+import { ModuleDisabledError, NotFoundError } from "../../shared/errors.js";
 import {
   BINGO_STYLE_REGISTRY,
   QUEST_STYLE_REGISTRY,
@@ -12,7 +12,7 @@ import {
 
 async function requireChallengesEnabled(ctx: AppContext) {
   if (!(await ctx.challenges.isEnabled())) {
-    throw new NotFoundError("Challenges are disabled");
+    throw new ModuleDisabledError("challenges", "Challenges are disabled");
   }
 }
 

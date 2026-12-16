@@ -1,5 +1,6 @@
 import { useTranslation } from "react-i18next";
 import type { ClubContext } from "@shared/clubs";
+import { useModules } from "../../modules-context";
 
 const CONTEXT_KEYS: Record<ClubContext, string> = {
   general: "contextGeneral",
@@ -23,7 +24,11 @@ export function ClubContextSelect({
   id?: string;
 }) {
   const { t } = useTranslation("clubs");
-  const contexts: ClubContext[] = ["general", "book", "video", "ttrpg"];
+  const { isModuleEnabled } = useModules();
+  const contexts: ClubContext[] =
+    isModuleEnabled("ttrpg") || value === "ttrpg"
+      ? ["general", "book", "video", "ttrpg"]
+      : ["general", "book", "video"];
   return (
     <select
       id={id}

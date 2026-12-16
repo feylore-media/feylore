@@ -51,3 +51,18 @@ export class PathTraversalError extends AppError {
     super("PATH_TRAVERSAL", message, 400);
   }
 }
+
+export class ServiceUnavailableError extends AppError {
+  constructor(message = "Service is temporarily unavailable") {
+    super("SERVICE_UNAVAILABLE", message, 503);
+  }
+}
+
+export class ModuleDisabledError extends AppError {
+  constructor(
+    public readonly moduleId: string,
+    message = "This module is currently disabled",
+  ) {
+    super("MODULE_DISABLED", message, 404, { moduleId });
+  }
+}

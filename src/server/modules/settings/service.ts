@@ -5,6 +5,8 @@ import { ValidationError } from "../../../shared/errors.js";
 import type {
   AppearanceSettings,
   AppearanceSettingsUpdate,
+  LanguageSettings,
+  LanguageSettingsUpdate,
   PrivacySettings,
   PrivacySettingsUpdate,
   ReaderSettings,
@@ -13,6 +15,7 @@ import type {
   PlaybackSettingsUpdate,
   LibrarySettings,
   LibrarySettingsUpdate,
+  SupportedLocale,
 } from "../../../shared/settings.js";
 import type {
   MetadataSettings,
@@ -58,14 +61,114 @@ export class SettingsService {
   }
 
   async getPlaybackSettings(userId: string): Promise<PlaybackSettings> {
-    return this.getReaderSettings(userId);
+    const row = await this.db.query.userPreferences.findFirst({
+      where: eq(schema.userPreferences.userId, userId),
+    });
+    const json = row?.settingsJson ?? {};
+    const progressSyncEnabled =
+      typeof json.playbackProgressSyncEnabled === "boolean"
+        ? json.playbackProgressSyncEnabled
+        : (row?.progressSyncEnabled ?? true);
+    const defaultSpokenSpeed =
+      typeof json.defaultSpokenSpeed === "number" &&
+      json.defaultSpokenSpeed >= 0.5 &&
+      json.defaultSpokenSpeed <= 3
+        ? json.defaultSpokenSpeed
+        : 1;
+    const defaultVolume =
+      typeof json.defaultVolume === "number" &&
+      json.defaultVolume >= 0 &&
+      json.defaultVolume <= 1
+        ? json.defaultVolume
+        : 1;
+    const gaplessPlayback =
+      typeof json.gaplessPlayback === "boolean" ? json.gaplessPlayback : true;
+    const autoplayNextEpisode =
+      typeof json.autoplayNextEpisode === "boolean"
+        ? json.autoplayNextEpisode
+        : true;
+    const captionsEnabledByDefault =
+      typeof json.captionsEnabledByDefault === "boolean"
+        ? json.captionsEnabledByDefault
+        : false;
+    const preferredCaptionLanguage =
+      typeof json.preferredCaptionLanguage === "string" &&
+      json.preferredCaptionLanguage.trim().length > 0
+        ? json.preferredCaptionLanguage.trim()
+        : null;
+
+    return {
+      progressSyncEnabled,
+      defaultSpokenSpeed,
+      defaultVolume,
+      gaplessPlayback,
+      autoplayNextEpisode,
+      captionsEnabledByDefault,
+      preferredCaptionLanguage,
+    };
   }
 
   async updatePlaybackSettings(
     userId: string,
     update: PlaybackSettingsUpdate,
   ): Promise<PlaybackSettings> {
-    return this.updateReaderSettings(userId, update);
+    if (update.progressSyncEnabled !== undefined) {
+      await setUserPreferenceJsonKey(
+        this.db,
+        userId,
+        "playbackProgressSyncEnabled",
+        update.progressSyncEnabled,
+      );
+    }
+    if (update.defaultSpokenSpeed !== undefined) {
+      await setUserPreferenceJsonKey(
+        this.db,
+        userId,
+        "defaultSpokenSpeed",
+        update.defaultSpokenSpeed,
+      );
+    }
+    if (update.defaultVolume !== undefined) {
+      await setUserPreferenceJsonKey(
+        this.db,
+        userId,
+        "defaultVolume",
+        update.defaultVolume,
+      );
+    }
+    if (update.gaplessPlayback !== undefined) {
+      await setUserPreferenceJsonKey(
+        this.db,
+        userId,
+        "gaplessPlayback",
+        update.gaplessPlayback,
+      );
+    }
+    if (update.autoplayNextEpisode !== undefined) {
+      await setUserPreferenceJsonKey(
+        this.db,
+        userId,
+        "autoplayNextEpisode",
+        update.autoplayNextEpisode,
+      );
+    }
+    if (update.captionsEnabledByDefault !== undefined) {
+      await setUserPreferenceJsonKey(
+        this.db,
+        userId,
+        "captionsEnabledByDefault",
+        update.captionsEnabledByDefault,
+      );
+    }
+    if (update.preferredCaptionLanguage !== undefined) {
+      await setUserPreferenceJsonKey(
+        this.db,
+        userId,
+        "preferredCaptionLanguage",
+        update.preferredCaptionLanguage?.trim() || null,
+      );
+    }
+    return this.getPlaybackSettings(userId);
   }
 
   async getAppearanceSettings(userId: string): Promise<AppearanceSettings> {
@@ -151,15 +254,27 @@ export class SettingsService {
         where: eq(schema.users.id, userId),
       }),
     ]);
-    const v = prefs?.privacyActivity ?? "private";
-    const activityVisibility =
-      v === "friends" || v === "public" ? v : "private";
+    const normalizeVisibility = (
+      raw: unknown,
+    ): "private" | "friends" | "public" =>
+      raw === "friends" || raw === "public" ? raw : "private";
+    const activityVisibility = normalizeVisibility(prefs?.privacyActivity);
+    const json = prefs?.settingsJson ?? {};
+    const ratingsVisibility = normalizeVisibility(json.ratingsVisibility);
+    const historyVisibility = normalizeVisibility(json.historyVisibility);
+    const statsVisibility = normalizeVisibility(json.statsVisibility);
     const visibility = user?.profileVisibility;
     const profileVisibility =
       visibility === "members" || visibility === "private"
         ? visibility
         : "public";
-    return { activityVisibility, profileVisibility };
+    return {
+      activityVisibility,
+      profileVisibility,
+      ratingsVisibility,
+      historyVisibility,
+      statsVisibility,
+    };
   }
 
   async updatePrivacySettings(
@@ -189,7 +304,90 @@ export class SettingsService {
         })
         .where(eq(schema.users.id, userId));
     }
+    if (update.ratingsVisibility !== undefined) {
+      await setUserPreferenceJsonKey(
+        this.db,
+        userId,
+        "ratingsVisibility",
+        update.ratingsVisibility,
+      );
+    }
+    if (update.historyVisibility !== undefined) {
+      await setUserPreferenceJsonKey(
+        this.db,
+        userId,
+        "historyVisibility",
+        update.historyVisibility,
+      );
+    }
+    if (update.statsVisibility !== undefined) {
+      await setUserPreferenceJsonKey(
+        this.db,
+        userId,
+        "statsVisibility",
+        update.statsVisibility,
+      );
+    }
     return this.getPrivacySettings(userId);
+  }
+
+  async getLanguageSettings(
+    userId: string,
+    instanceDefaultLocale: SupportedLocale,
+  ): Promise<LanguageSettings> {
+    const [prefs, user] = await Promise.all([
+      this.db.query.userPreferences.findFirst({
+        where: eq(schema.userPreferences.userId, userId),
+      }),
+      this.db.query.users.findFirst({
+        where: eq(schema.users.id, userId),
+      }),
+    ]);
+    const followInstance = prefs?.settingsJson?.followInstanceLocale === true;
+    const rawLocale = user?.locale;
+    const userLocale: SupportedLocale =
+      rawLocale === "en-GB" || rawLocale === "fr" || rawLocale === "de"
+        ? rawLocale
+        : "en";
+    if (followInstance) {
+      return {
+        locale: null,
+        effectiveLocale: instanceDefaultLocale,
+        instanceDefaultLocale,
+      };
+    }
+    return {
+      locale: userLocale,
+      effectiveLocale: userLocale,
+      instanceDefaultLocale,
+    };
+  }
+
+  async updateLanguageSettings(
+    userId: string,
+    update: LanguageSettingsUpdate,
+    instanceDefaultLocale: SupportedLocale,
+  ): Promise<LanguageSettings> {
+    if (update.locale === null) {
+      await setUserPreferenceJsonKey(
+        this.db,
+        userId,
+        "followInstanceLocale",
+        true,
+      );
+    } else {
+      await setUserPreferenceJsonKey(
+        this.db,
+        userId,
+        "followInstanceLocale",
+        false,
+      );
+      await this.db
+        .update(schema.users)
+        .set({ locale: update.locale, updatedAt: new Date() })
+        .where(eq(schema.users.id, userId));
+    }
+    return this.getLanguageSettings(userId, instanceDefaultLocale);
   }
 
   async getMetadataSettings(userId: string): Promise<MetadataSettings> {

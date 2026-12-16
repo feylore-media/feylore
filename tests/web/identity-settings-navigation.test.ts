@@ -1,0 +1,200 @@
+import { describe, it, expect, beforeEach } from "vitest";
+import { formatApiError, type ApiError } from "../../src/web/app/api";
+import {
+  clampCropState,
+  computeSourceCropRect,
+} from "../../src/web/components/users/avatar-crop-math";
+import { isNavKeyEnabled } from "../../src/web/app/modules-context";
+import { DEFAULT_ENABLED_MODULES } from "@shared/media-modules";
+import { DEFAULT_ENABLED_FEATURE_MODULES } from "@shared/feature-modules";
+import { getAdminSection } from "@shared/admin-sections";
+import {
+  readSpokenSpeed,
+  saveSpokenSpeed,
+} from "../../src/web/playback/speed";
+import {
+  readStoredVolume,
+  writeStoredVolume,
+} from "../../src/web/playback/volume";
+
+function createMemoryStorage(): Storage {
+  const store = new Map<string, string>();
+  return {
+    get length() {
+      return store.size;
+    },
+    clear() {
+      store.clear();
+    },
+    getItem(key: string) {
+      return store.get(key) ?? null;
+    },
+    key(index: number) {
+      return [...store.keys()][index] ?? null;
+    },
+    removeItem(key: string) {
+      store.delete(key);
+    },
+    setItem(key: string, value: string) {
+      store.set(key, value);
+    },
+  };
+}
+
+describe("formatApiError", () => {
+  it("extracts readable field-level Zod validation details", () => {
+    const err: ApiError = Object.assign(new Error("Invalid request"), {
+      status: 400,
+      code: "VALIDATION_ERROR",
+      details: {
+        fieldErrors: {
+          displayName: ["String must contain at least 1 character(s)"],
+          bio: ["String must contain at most 500 character(s)"],
+        },
+      },
+    });
+    const formatted = formatApiError(err, "Fallback");
+    expect(formatted).toContain("Display Name:");
+    expect(formatted).toContain("Bio:");
+    expect(formatted).not.toBe("Invalid request");
+  });
+
+  it("extracts formErrors when fieldErrors are empty", () => {
+    const err: ApiError = Object.assign(new Error("Invalid request"), {
+      details: {
+        formErrors: ["No fields to update"],
+        fieldErrors: {},
+      },
+    });
+    expect(formatApiError(err, "Fallback")).toBe("No fields to update");
+  });
+
+  it("falls back to error message or default string", () => {
+    expect(formatApiError(new Error("Username is already taken"), "Fallback")).toBe(
+      "Username is already taken",
+    );
+    expect(formatApiError("unexpected", "Fallback")).toBe("Fallback");
+  });
+});
+
+describe("avatar crop geometry", () => {
+  it("centers a landscape photo at zoom 1 with a square natural crop", () => {
+    const rect = computeSourceCropRect(
+      { width: 1600, height: 800 },
+      280,
+      { zoom: 1, offsetX: 0, offsetY: 0 },
+    );
+    expect(rect).toEqual({
+      sx: 400,
+      sy: 0,
+      sWidth: 800,
+      sHeight: 800,
+    });
+  });
+
+  it("clamps zoom and pan offsets within image bounds", () => {
+    const clamped = clampCropState(
+      { width: 1000, height: 1000 },
+      280,
+      { zoom: 10, offsetX: 9999, offsetY: -9999 },
+    );
+    expect(clamped.zoom).toBe(3);
+    expect(clamped.offsetX).toBeCloseTo(280, 5);
+    expect(clamped.offsetY).toBeCloseTo(-280, 5);
+  });
+
+  it("narrows crop region proportionally when zoomed in", () => {
+    const rect = computeSourceCropRect(
+      { width: 1000, height: 1000 },
+      280,
+      { zoom: 2, offsetX: 0, offsetY: 0 },
+    );
+    expect(Math.round(rect.sWidth)).toBe(500);
+    expect(Math.round(rect.sHeight)).toBe(500);
+    expect(Math.round(rect.sx)).toBe(250);
+    expect(Math.round(rect.sy)).toBe(250);
+  });
+});
+
+describe("navigation module filtering", () => {
+  it("hides Photos always and disables TTRPG by default", () => {
+    expect(
+      isNavKeyEnabled("photos", DEFAULT_ENABLED_MODULES, [
+        ...DEFAULT_ENABLED_FEATURE_MODULES,
+        "ttrpg",
+      ]),
+    ).toBe(false);
+    expect(
+      isNavKeyEnabled(
+        "ttrpg",
+        DEFAULT_ENABLED_MODULES,
+        DEFAULT_ENABLED_FEATURE_MODULES,
+      ),
+    ).toBe(false);
+  });
+
+  it("shows TTRPG when opted in via feature modules", () => {
+    expect(
+      isNavKeyEnabled("ttrpg", DEFAULT_ENABLED_MODULES, [
+        ...DEFAULT_ENABLED_FEATURE_MODULES,
+        "ttrpg",
+      ]),
+    ).toBe(true);
+  });
+
+  it("shows People when enabled and hides it when disabled", () => {
+    expect(
+      isNavKeyEnabled(
+        "people",
+        DEFAULT_ENABLED_MODULES,
+        DEFAULT_ENABLED_FEATURE_MODULES,
+      ),
+    ).toBe(true);
+    expect(
+      isNavKeyEnabled(
+        "people",
+        DEFAULT_ENABLED_MODULES.filter((m) => m !== "people"),
+        DEFAULT_ENABLED_FEATURE_MODULES,
+      ),
+    ).toBe(false);
+  });
+
+  it("gates Movies and TV under the video media module", () => {
+    const withoutVideo = DEFAULT_ENABLED_MODULES.filter((m) => m !== "video");
+    expect(
+      isNavKeyEnabled("movies", withoutVideo, DEFAULT_ENABLED_FEATURE_MODULES),
+    ).toBe(false);
+    expect(
+      isNavKeyEnabled("tv", withoutVideo, DEFAULT_ENABLED_FEATURE_MODULES),
+    ).toBe(false);
+  });
+});
+
+describe("admin route guard section ids", () => {
+  it("resolves metadataProviders, metadataFormatting, and stage06 with explicit permissions", () => {
+    expect(getAdminSection("metadataProviders")?.permission).toBeTruthy();
+    expect(getAdminSection("metadataFormatting")?.permission).toBeTruthy();
+    expect(getAdminSection("stage06")?.permission).toBeTruthy();
+  });
+});
+
+describe("account-scoped playback local caches", () => {
+  beforeEach(() => {
+    Object.defineProperty(globalThis, "localStorage", {
+      value: createMemoryStorage(),
+      configurable: true,
+    });
+  });
+
+  it("isolates spoken speed and volume per user id", () => {
+    saveSpokenSpeed(1.5, "user-a");
+    saveSpokenSpeed(2, "user-b");
+    expect(readSpokenSpeed("user-a")).toBe(1.5);
+    expect(readSpokenSpeed("user-b")).toBe(2);
+
+    writeStoredVolume(0.4, "user-a");
+    writeStoredVolume(0.9, "user-b");
+    expect(readStoredVolume("user-a")).toBeCloseTo(0.4);
+    expect(readStoredVolume("user-b")).toBeCloseTo(0.9);
+  });
+});

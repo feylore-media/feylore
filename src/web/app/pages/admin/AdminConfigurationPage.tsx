@@ -32,6 +32,24 @@ interface AuthMethods {
   oidcLabel?: string;
 }
 
+interface OidcDiagnostics {
+  providerKey: string;
+  issuerUrl: string;
+  clientId: string;
+  callbackUrl: string;
+  scopes: string[];
+  autoProvision: boolean;
+  allowPrivateIssuer: boolean;
+  hasClientSecret: boolean;
+  displayName: string | null;
+}
+
+interface AdminAuthDiagnostics {
+  methods: AuthMethods;
+  oidc: OidcDiagnostics | null;
+  smtpConfigured: boolean;
+}
+
 interface UploadLimits {
   maxUploadBytes: number;
   maxUploadFiles: number;
@@ -51,6 +69,8 @@ export function AdminConfigurationPage() {
   const [config, setConfig] = useState<ApplicationGeneral | null>(null);
   const [presence, setPresence] = useState<PresencePolicy | null>(null);
   const [authMethods, setAuthMethods] = useState<AuthMethods | null>(null);
+  const [oidcDiagnostics, setOidcDiagnostics] =
+    useState<OidcDiagnostics | null>(null);
   const [uploadLimits, setUploadLimits] = useState<UploadLimits | null>(null);
   const [savedGeneral, setSavedGeneral] = useState<ApplicationGeneral | null>(
       null,
@@ -65,15 +85,24 @@ export function AdminConfigurationPage() {
       api<{ data: ApplicationGeneral; token: string }>(
         "/admin/system/configuration",
       ),
-      api<{ data: AuthMethods }>("/auth/methods"),
+      api<{ data: AdminAuthDiagnostics }>("/admin/system/auth").catch(() =>
+        api<{ data: AuthMethods }>("/auth/methods").then((r) => ({
+          data: {
+            methods: r.data,
+            oidc: null,
+            smtpConfigured: Boolean(r.data.passwordReset),
+          },
+        })),
+      ),
       api<{ data: UploadLimits }>("/ingest/upload-limits"),
       api<{ data: PresencePolicy }>("/admin/system/presence"),
     ])
-      .then(([configRes, methodsRes, limitsRes, presenceRes]) => {
+      .then(([configRes, authRes, limitsRes, presenceRes]) => {
         setConfig(configRes.data);
         setSavedGeneral(configRes.data);
         setToken(configRes.token);
-        setAuthMethods(methodsRes.data);
+        setAuthMethods(authRes.data.methods);
+        setOidcDiagnostics(authRes.data.oidc);
         setUploadLimits(limitsRes.data);
         setPresence(presenceRes.data);
       })
@@ -387,6 +416,45 @@ export function AdminConfigurationPage() {
               ? (authMethods.oidcLabel ?? t("configurationEnabled"))
               : t("configurationDisabled")}
           </li>
+          {oidcDiagnostics && (
+            <>
+              <li className={styles.listItem}>
+                {t("configurationOidcIssuer", { defaultValue: "OIDC issuer" })}:{" "}
+                <code>{oidcDiagnostics.issuerUrl}</code>
+              </li>
+              <li className={styles.listItem}>
+                {t("configurationOidcCallback", {
+                  defaultValue: "OIDC callback URL",
+                })}
+                : <code>{oidcDiagnostics.callbackUrl}</code>
+              </li>
+              <li className={styles.listItem}>
+                {t("configurationOidcClientId", {
+                  defaultValue: "OIDC client ID",
+                })}
+                : <code>{oidcDiagnostics.clientId}</code> (
+                {oidcDiagnostics.hasClientSecret
+                  ? t("configurationOidcConfidential", {
+                      defaultValue: "client secret set",
+                    })
+                  : t("configurationOidcPublic", {
+                      defaultValue: "PKCE public client",
+                    })}
+                )
+              </li>
+              <li className={styles.listItem}>
+                {t("configurationOidcScopes", { defaultValue: "OIDC scopes" })}:{" "}
+                <code>{oidcDiagnostics.scopes.join(" ")}</code> ·{" "}
+                {t("configurationOidcAutoProvision", {
+                  defaultValue: "Auto-provision",
+                })}
+                :{" "}
+                {oidcDiagnostics.autoProvision
+                  ? t("configurationEnabled")
+                  : t("configurationDisabled")}
+              </li>
+            </>
+          )}
           <li className={styles.listItem}>
             {t("configurationAuthRecovery")}:{" "}
             {authMethods?.recovery

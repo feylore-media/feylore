@@ -4,6 +4,9 @@ import {
   NOTIFICATION_TYPE_LIST,
   type NotificationSettingsPublic,
 } from "@shared/notifications";
+import { PERMISSIONS } from "@shared/permissions";
+import { useAnyPermission } from "../auth-context";
+import { useModules } from "../modules-context";
 import {
   fetchNotificationSettings,
   updateNotificationSettings,
@@ -20,6 +23,12 @@ import styles from "./pages.module.css";
 
 export function SettingsNotificationsPage() {
   const { t } = useTranslation(["settings", "notifications"]);
+  const { isModuleEnabled } = useModules();
+  const challengesEnabled = isModuleEnabled("challenges");
+  const canReceiveMaintenance = useAnyPermission([
+    PERMISSIONS.SYSTEM_SETTINGS_READ,
+    PERMISSIONS.JOBS_READ,
+  ]);
   const [loaded, setLoaded] = useState<NotificationSettingsPublic | null>(null);
   const [draft, setDraft] = useState<NotificationSettingsPublic | null>(null);
   const [saving, setSaving] = useState(false);
@@ -87,8 +96,18 @@ export function SettingsNotificationsPage() {
     }
   }, [loaded, draft, t]);
 
+  const visibleDefinitions = NOTIFICATION_TYPE_LIST.filter((def) => {
+    if (def.key === "maintenance.report" && !canReceiveMaintenance) {
+      return false;
+    }
+    if (def.key.startsWith("challenge.") && !challengesEnabled) {
+      return false;
+    }
+    return true;
+  });
+
   const groups = draft
-    ? groupNotificationTypesByCategory(NOTIFICATION_TYPE_LIST)
+    ? groupNotificationTypesByCategory(visibleDefinitions)
     : [];
 
   return (
@@ -139,7 +158,9 @@ export function SettingsNotificationsPage() {
                           {notificationTypeName(def.key, t)}
                         </span>
                         <span className={styles.settingsPreferenceDetail}>
-                          {def.description}
+                          {t(`notifications:descriptions.${def.key}`, {
+                            defaultValue: def.description,
+                          })}
                         </span>
                       </div>
                       <div className={styles.settingsPreferenceChannels}>
@@ -173,6 +194,7 @@ export function SettingsNotificationsPage() {
 
           <Button
             type="button"
+            variant="primary"
             disabled={
               saving ||
               !loaded ||

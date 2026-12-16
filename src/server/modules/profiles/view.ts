@@ -1090,8 +1090,12 @@ export async function buildViewerProfileView(
     displayName: user.displayName,
     pronouns: extended.pronouns ?? null,
     bio: user.bio ?? null,
-    avatarUrl: profiles.avatarUrl(user.avatarFileId),
-    bannerUrl: platform.bannerUrl(extended.bannerFileId ?? null),
+    avatarUrl: isOwner
+      ? profiles.selfAvatarUrl(user.avatarFileId)
+      : profiles.avatarUrl(user.avatarFileId, user.username),
+    bannerUrl: isOwner
+      ? platform.selfBannerUrl(extended.bannerFileId ?? null)
+      : platform.bannerUrl(extended.bannerFileId ?? null, user.username),
     profileVisibility:
       user.profileVisibility as ViewerProfileView["profileVisibility"],
     isOwner,
@@ -1138,7 +1142,7 @@ export async function filterFollowListForViewer(
     visible.push({
       username: row.user.username,
       displayName: row.user.displayName,
-      avatarUrl: deps.profiles.avatarUrl(row.user.avatarFileId),
+      avatarUrl: deps.profiles.avatarUrl(row.user.avatarFileId, row.user.username),
       cosmetics: normalizeProfileCosmetics(row.cosmetics),
     });
   }
@@ -1172,7 +1176,7 @@ export async function buildProfileCardView(
     userId: user.id,
     username: user.username,
     displayName: user.displayName,
-    avatarUrl: profiles.avatarUrl(user.avatarFileId),
+    avatarUrl: profiles.avatarUrl(user.avatarFileId, user.username),
     pronouns: extended.pronouns ?? null,
     bio: truncateProfileCardBio(user.bio),
     followerCount: followState.followers,

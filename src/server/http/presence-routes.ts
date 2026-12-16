@@ -105,8 +105,11 @@ export function registerPresenceRoutes(app: FastifyInstance, ctx: AppContext) {
   // User settings: presence is separate from profile/activity privacy.
   app.get("/api/v1/settings/presence", async (request) => {
     const user = requireAuth(request);
-    const prefs = await ctx.presence.getPreferences(user.id);
-    return { data: prefs };
+    const [prefs, policy] = await Promise.all([
+      ctx.presence.getPreferences(user.id),
+      ctx.presence.getPolicy(),
+    ]);
+    return { data: { ...prefs, instanceEnabled: policy.enabled } };
   });
 
   app.patch("/api/v1/settings/presence", async (request) => {

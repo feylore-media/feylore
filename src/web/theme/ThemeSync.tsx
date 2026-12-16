@@ -14,6 +14,7 @@ import { useAnimationPolicy } from "../animation/useAnimationPolicy";
 import {
   bindAppearanceAccount,
   clearAppearanceSession,
+  clearCachedVisualThemeId,
   getAppearanceAccount,
   getAppearanceGeneration,
   getCachedThemePreference,
@@ -116,6 +117,8 @@ export function ThemeSync() {
 
         if (data.themeId) {
           setCachedVisualThemeId(userId, data.themeId);
+        } else {
+          clearCachedVisualThemeId(userId);
         }
         setThemeId(resolveThemeIdentity(data.themeId, defaultThemeId).id);
         setUserPreference(data.animationPreference);

@@ -1,4 +1,4 @@
-import { eq, and, isNull, gt } from "drizzle-orm";
+import { eq, and, isNull, gt, lt, sql } from "drizzle-orm";
 import { hash } from "@node-rs/argon2";
 import type { Database } from "../../db/client.js";
 import * as schema from "../../db/schema.js";
@@ -27,15 +27,31 @@ export class PasswordResetService {
   async requestReset(email: string): Promise<void> {
     if (!this.mail.isConfigured()) return;
 
+    const normalizedEmail = email.trim().toLowerCase();
     const user = await this.db.query.users.findFirst({
-      where: eq(schema.users.email, email),
+      where: sql`lower(${schema.users.email}) = ${normalizedEmail}`,
     });
-    if (!user) return;
+    if (!user || user.disabledAt) return;
 
     const policyUser = { passwordHash: user.passwordHash };
     if (!this.authPolicy.canReceivePasswordReset(policyUser, true)) {
       return;
     }
+
+    const now = new Date();
+    // Prune expired reset tokens and supersede prior unused tokens for this user.
+    await this.db
+      .delete(schema.passwordResetTokens)
+      .where(lt(schema.passwordResetTokens.expiresAt, now));
+    await this.db
+      .update(schema.passwordResetTokens)
+      .set({ usedAt: now })
+      .where(
+        and(
+          eq(schema.passwordResetTokens.userId, user.id),
+          isNull(schema.passwordResetTokens.usedAt),
+        ),
+      );
 
     const token = generateSessionToken();
     const tokenHash = hashResetToken(token, this.sessionSecret);
@@ -81,6 +97,9 @@ export class PasswordResetService {
     });
     if (!user) {
       throw new ValidationError("Invalid or expired reset token");
+    }
+    if (user.disabledAt) {
+      throw new ForbiddenError("Account is disabled");
     }
 
     const policyUser = { passwordHash: user.passwordHash };

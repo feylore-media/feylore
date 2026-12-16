@@ -5,7 +5,11 @@ import type {
 } from "@shared/fonts";
 import { api } from "../../app/api";
 
-const STORAGE_KEY = "feylore.reader.preferences";
+const STORAGE_KEY_BASE = "feylore.reader.preferences";
+
+function storageKeyFor(userId?: string | null): string {
+  return userId ? `${STORAGE_KEY_BASE}.user.${userId}` : STORAGE_KEY_BASE;
+}
 
 export const DEFAULT_TYPOGRAPHY: Required<
   Pick<
@@ -65,9 +69,13 @@ function fromServerTypography(
   };
 }
 
-export function loadTypographyPreferences(): TypographyPreferences {
+export function loadTypographyPreferences(
+  userId?: string | null,
+): TypographyPreferences {
   try {
-    const raw = localStorage.getItem(STORAGE_KEY);
+    const raw =
+      localStorage.getItem(storageKeyFor(userId)) ??
+      (userId ? localStorage.getItem(STORAGE_KEY_BASE) : null);
     if (!raw) return { ...DEFAULT_TYPOGRAPHY };
     const parsed = JSON.parse(raw) as LocalTypographyCache;
     if (!parsed.fontMode) {
@@ -79,19 +87,26 @@ export function loadTypographyPreferences(): TypographyPreferences {
   }
 }
 
-export function saveTypographyPreferences(prefs: TypographyPreferences): void {
-  const existing = loadLocalCache();
+export function saveTypographyPreferences(
+  prefs: TypographyPreferences,
+  userId?: string | null,
+): void {
+  const existing = loadLocalCache(userId);
   const next: LocalTypographyCache = {
     ...prefs,
     updatedAt: new Date().toISOString(),
     revision: existing?.revision,
   };
-  localStorage.setItem(STORAGE_KEY, JSON.stringify(next));
+  try {
+    localStorage.setItem(storageKeyFor(userId), JSON.stringify(next));
+  } catch {
+    // Storage unavailable
+  }
 }
 
-function loadLocalCache(): LocalTypographyCache | null {
+function loadLocalCache(userId?: string | null): LocalTypographyCache | null {
   try {
-    const raw = localStorage.getItem(STORAGE_KEY);
+    const raw = localStorage.getItem(storageKeyFor(userId));
     if (!raw) return null;
     return JSON.parse(raw) as LocalTypographyCache;
   } catch {
@@ -106,8 +121,10 @@ function loadLocalCache(): LocalTypographyCache | null {
  * the local `updatedAt` is strictly newer than the server's. After sync,
  * the server value wins and localStorage becomes an offline cache.
  */
-export async function syncTypographyFromServer(): Promise<TypographyPreferences> {
-  const local = loadLocalCache();
+export async function syncTypographyFromServer(
+  userId?: string | null,
+): Promise<TypographyPreferences> {
+  const local = loadLocalCache(userId);
 
   let server: ReaderTypographyResponse | null = null;
   try {
@@ -116,7 +133,7 @@ export async function syncTypographyFromServer(): Promise<TypographyPreferences>
     );
     server = data;
   } catch {
-    return loadTypographyPreferences();
+    return loadTypographyPreferences(userId);
   }
 
   const serverEmpty = server.revision === 0;
@@ -138,58 +155,77 @@ export async function syncTypographyFromServer(): Promise<TypographyPreferences>
           }),
         },
       );
+      lastRevision = data.revision;
       const mapped = fromServerTypography(
         data.typography,
         data.revision,
         data.updatedAt,
       );
-      localStorage.setItem(STORAGE_KEY, JSON.stringify(mapped));
+      try {
+        localStorage.setItem(storageKeyFor(userId), JSON.stringify(mapped));
+      } catch {
+        // ignore
+      }
       return { ...DEFAULT_TYPOGRAPHY, ...mapped };
     } catch {
       // Conflict or network — keep local cache
-      return loadTypographyPreferences();
+      return loadTypographyPreferences(userId);
     }
   }
 
+  lastRevision = server.revision;
   const mapped = fromServerTypography(
     server.typography,
     server.revision,
     server.updatedAt,
   );
-  localStorage.setItem(STORAGE_KEY, JSON.stringify(mapped));
+  try {
+    localStorage.setItem(storageKeyFor(userId), JSON.stringify(mapped));
+  } catch {
+    // ignore
+  }
   return { ...DEFAULT_TYPOGRAPHY, ...mapped };
 }
 
 let persistTimer: ReturnType<typeof setTimeout> | null = null;
 let lastRevision: number | undefined;
 
+export async function saveTypographyToServerNow(
+  prefs: TypographyPreferences,
+  userId?: string | null,
+): Promise<TypographyPreferences> {
+  const { data } = await api<{ data: ReaderTypographyResponse }>(
+    "/settings/reader/typography",
+    {
+      method: "PUT",
+      body: JSON.stringify({
+        typography: toServerTypography(prefs),
+        expectedRevision: lastRevision,
+      }),
+    },
+  );
+  lastRevision = data.revision;
+  const mapped = fromServerTypography(
+    data.typography,
+    data.revision,
+    data.updatedAt,
+  );
+  try {
+    localStorage.setItem(storageKeyFor(userId), JSON.stringify(mapped));
+  } catch {
+    // ignore
+  }
+  return { ...DEFAULT_TYPOGRAPHY, ...mapped };
+}
+
 export function persistTypographyToServer(
   prefs: TypographyPreferences,
+  userId?: string | null,
 ): void {
   if (persistTimer) clearTimeout(persistTimer);
   persistTimer = setTimeout(() => {
-    void (async () => {
-      try {
-        const { data } = await api<{ data: ReaderTypographyResponse }>(
-          "/settings/reader/typography",
-          {
-            method: "PUT",
-            body: JSON.stringify({
-              typography: toServerTypography(prefs),
-              expectedRevision: lastRevision,
-            }),
-          },
-        );
-        lastRevision = data.revision;
-        const mapped = fromServerTypography(
-          data.typography,
-          data.revision,
-          data.updatedAt,
-        );
-        localStorage.setItem(STORAGE_KEY, JSON.stringify(mapped));
-      } catch {
-        // Offline or conflict — local cache already updated
-      }
-    })();
+    void saveTypographyToServerNow(prefs, userId).catch(() => {
+      // Offline or conflict — local cache already updated
+    });
   }, 600);
 }

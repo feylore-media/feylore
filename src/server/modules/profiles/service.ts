@@ -569,8 +569,19 @@ export class ProfilePlatformService {
       .where(eq(schema.profileGuestbookEntries.id, entryId));
   }
 
-  bannerUrl(bannerFileId: string | null | undefined): string | undefined {
+  bannerUrl(
+    bannerFileId: string | null | undefined,
+    username?: string,
+  ): string | undefined {
     if (!bannerFileId) return undefined;
+    if (username) {
+      return `/api/v1/profiles/${encodeURIComponent(username)}/banner?v=${encodeURIComponent(bannerFileId)}`;
+    }
     return `/api/v1/files/${bannerFileId}/content`;
+  }
+
+  selfBannerUrl(bannerFileId: string | null | undefined): string | undefined {
+    if (!bannerFileId) return undefined;
+    return `/api/v1/profiles/me/banner?v=${encodeURIComponent(bannerFileId)}`;
   }
 }

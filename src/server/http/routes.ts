@@ -134,6 +134,7 @@ import {
   appearanceSettingsUpdateSchema,
   privacySettingsUpdateSchema,
   librarySettingsUpdateSchema,
+  languageSettingsUpdateSchema,
 } from "../../shared/settings.js";
 import { metadataSettingsUpdateSchema } from "../../shared/metadata-edition-preference.js";
 import {
@@ -167,7 +168,7 @@ import {
   mergePeopleSchema,
 } from "../../shared/person-metadata-editor.js";
 import { METADATA_PROVIDER_CONTRACT } from "../../shared/metadata-contract/index.js";
-import { NotFoundError } from "../../shared/errors.js";
+import { ModuleDisabledError, NotFoundError } from "../../shared/errors.js";
 import { ACTIVITY_TYPES } from "../../shared/activity.js";
 import { JOB_TYPES } from "../modules/jobs/types.js";
 import {
@@ -216,6 +217,11 @@ export async function registerRoutes(app: FastifyInstance, ctx: AppContext) {
   app.get("/api/v1/ttrpg/publications", async (request) => {
     const user = requireAuth(request);
     ctx.authz.require(user, PERMISSIONS.BOOKS_READ);
+    const enabledFeatureModules =
+      await ctx.systemSettings.getEnabledFeatureModules();
+    if (!enabledFeatureModules.includes("ttrpg")) {
+      throw new ModuleDisabledError("ttrpg", "TTRPG module is disabled");
+    }
     return {
       data: await listTtrpgPublications(
         ctx.db,
@@ -713,6 +719,28 @@ export async function registerRoutes(app: FastifyInstance, ctx: AppContext) {
     return { data: settings };
   });
 
+  app.get("/api/v1/settings/language", async (request) => {
+    const user = requireAuth(request);
+    const instanceDefault = await ctx.applicationConfig.getDefaultLocale();
+    const settings = await ctx.settings.getLanguageSettings(
+      user.id,
+      instanceDefault,
+    );
+    return { data: settings };
+  });
+
+  app.patch("/api/v1/settings/language", async (request) => {
+    const user = requireAuth(request);
+    const body = languageSettingsUpdateSchema.parse(request.body);
+    const instanceDefault = await ctx.applicationConfig.getDefaultLocale();
+    const settings = await ctx.settings.updateLanguageSettings(
+      user.id,
+      body,
+      instanceDefault,
+    );
+    return { data: settings };
+  });
+
   app.get("/api/v1/settings/library", async (request) => {
     const user = requireAuth(request);
     const settings = await ctx.settings.getLibrarySettings(user.id);
@@ -735,8 +763,11 @@ export async function registerRoutes(app: FastifyInstance, ctx: AppContext) {
 
   app.get("/api/v1/modules/enabled", async (request) => {
     requireAuth(request);
-    const enabledModules = await ctx.systemSettings.getEnabledModules();
-    return { data: { enabledModules } };
+    const [enabledModules, enabledFeatureModules] = await Promise.all([
+      ctx.systemSettings.getEnabledModules(),
+      ctx.systemSettings.getEnabledFeatureModules(),
+    ]);
+    return { data: { enabledModules, enabledFeatureModules } };
   });
 
   app.get("/api/v1/books", async (request) => {

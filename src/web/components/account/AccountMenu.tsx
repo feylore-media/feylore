@@ -91,8 +91,12 @@ export function AccountMenu() {
 
   async function logout() {
     setOpen(false);
+    let logoutRedirectUrl: string | null = null;
     try {
-      await api("/auth/logout", { method: "POST" });
+      const res = await api<{
+        data: { ok: boolean; logoutRedirectUrl?: string | null };
+      }>("/auth/logout", { method: "POST" });
+      logoutRedirectUrl = res.data.logoutRedirectUrl ?? null;
     } catch {
       // Session may already be invalid; still clear local state.
     }
@@ -105,6 +109,10 @@ export function AccountMenu() {
     clearHomeLayoutSession();
     clearAppearanceSession();
     setUser(null);
+    if (logoutRedirectUrl && /^https?:\/\//i.test(logoutRedirectUrl)) {
+      window.location.href = logoutRedirectUrl;
+      return;
+    }
     navigate("/login");
   }
 

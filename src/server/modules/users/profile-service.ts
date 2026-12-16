@@ -4,9 +4,11 @@ import type { Database } from "../../db/client.js";
 import * as schema from "../../db/schema.js";
 import {
   ConflictError,
+  ForbiddenError,
   NotFoundError,
   ValidationError,
 } from "../../../shared/errors.js";
+import { validateImageUpload } from "../../security/image-upload.js";
 import {
   PROFILE_VISIBILITY,
   type ProfileVisibility,
@@ -26,12 +28,7 @@ import { generateId } from "../../security/crypto.js";
 
 const USERNAME_CHANGE_COOLDOWN_MS = 30 * 24 * 60 * 60 * 1000;
 const AVATAR_MAX_BYTES = 2 * 1024 * 1024;
-const AVATAR_MEDIA_TYPES = new Set([
-  "image/jpeg",
-  "image/png",
-  "image/webp",
-  "image/gif",
-]);
+const AVATAR_MAX_DIMENSION = 2048;
 
 export class ProfileService {
   constructor(
@@ -80,14 +77,20 @@ export class ProfileService {
     return false;
   }
 
-  avatarUrl(avatarFileId: string | null | undefined): string | undefined {
+  avatarUrl(
+    avatarFileId: string | null | undefined,
+    username?: string,
+  ): string | undefined {
     if (!avatarFileId) return undefined;
+    if (username) {
+      return `/api/v1/profiles/${encodeURIComponent(username)}/avatar?v=${encodeURIComponent(avatarFileId)}`;
+    }
     return `/api/v1/files/${avatarFileId}/content`;
   }
 
   selfAvatarUrl(avatarFileId: string | null | undefined): string | undefined {
     if (!avatarFileId) return undefined;
-    return "/api/v1/auth/me/avatar";
+    return `/api/v1/auth/me/avatar?v=${encodeURIComponent(avatarFileId)}`;
   }
 
   toPublicProfile(
@@ -100,7 +103,7 @@ export class ProfileService {
       displayName: user.displayName,
       avatarUrl: isOwner
         ? this.selfAvatarUrl(user.avatarFileId)
-        : this.avatarUrl(user.avatarFileId),
+        : this.avatarUrl(user.avatarFileId, user.username),
       bio: user.bio,
       profileVisibility: user.profileVisibility as ProfileVisibility,
       isOwner,
@@ -118,6 +121,15 @@ export class ProfileService {
     return this.toPublicProfile(user, viewerId, isOwner);
   }
 
+  private async deleteManagedFileBestEffort(fileId: string | null | undefined) {
+    if (!fileId) return;
+    try {
+      await this.files.deleteFile(fileId);
+    } catch {
+      // Ignore cleanup errors if the old file was already removed or unavailable.
+    }
+  }
+
   async updateProfile(
     userId: string,
     input: {
@@ -128,7 +140,13 @@ export class ProfileService {
       avatarFileId?: string | null;
       profileJson?: Record<string, unknown>;
     },
+    options?: { allowAvatarFileId?: boolean },
   ) {
+    const existing = await this.db.query.users.findFirst({
+      where: eq(schema.users.id, userId),
+    });
+    if (!existing) return undefined;
+
     const updates: Partial<typeof schema.users.$inferInsert> = {
       updatedAt: new Date(),
     };
@@ -139,11 +157,31 @@ export class ProfileService {
       updates.profileVisibility = input.profileVisibility;
     }
     if (input.profileJson !== undefined) updates.profileJson = input.profileJson;
+
+    let supersededAvatarFileId: string | null = null;
     if (input.avatarFileId !== undefined) {
-      if (input.avatarFileId) {
+      if (input.avatarFileId === null) {
+        if (existing.avatarFileId) {
+          supersededAvatarFileId = existing.avatarFileId;
+        }
+        updates.avatarFileId = null;
+      } else if (
+        options?.allowAvatarFileId ||
+        input.avatarFileId === existing.avatarFileId
+      ) {
         await this.files.getFile(input.avatarFileId);
+        if (
+          existing.avatarFileId &&
+          existing.avatarFileId !== input.avatarFileId
+        ) {
+          supersededAvatarFileId = existing.avatarFileId;
+        }
+        updates.avatarFileId = input.avatarFileId;
+      } else {
+        throw new ForbiddenError(
+          "Avatar images must be uploaded through the avatar upload endpoint",
+        );
       }
-      updates.avatarFileId = input.avatarFileId;
     }
 
     if (Object.keys(updates).length <= 1) {
@@ -154,6 +192,10 @@ export class ProfileService {
       .update(schema.users)
       .set(updates)
       .where(eq(schema.users.id, userId));
+
+    if (supersededAvatarFileId) {
+      await this.deleteManagedFileBestEffort(supersededAvatarFileId);
+    }
 
     return this.db.query.users.findFirst({
       where: eq(schema.users.id, userId),
@@ -196,42 +238,42 @@ export class ProfileService {
     });
   }
 
-  async uploadAvatar(userId: string, data: Buffer, mediaType: string) {
-    if (!AVATAR_MEDIA_TYPES.has(mediaType)) {
-      throw new ValidationError("Avatar must be a JPEG, PNG, WebP, or GIF image");
-    }
-    if (data.length > AVATAR_MAX_BYTES) {
-      throw new ValidationError("Avatar must be 2 MB or smaller");
-    }
+  async uploadAvatar(userId: string, data: Buffer, _declaredMediaType?: string) {
+    const validated = validateImageUpload(data, {
+      label: "Avatar",
+      maxBytes: AVATAR_MAX_BYTES,
+      maxWidth: AVATAR_MAX_DIMENSION,
+      maxHeight: AVATAR_MAX_DIMENSION,
+    });
 
     const storageLocationId = await this.files.getManagedStorageLocationId();
     if (!storageLocationId) {
       throw new ValidationError("Managed storage is not configured");
     }
 
-    const ext =
-      mediaType === "image/jpeg"
-        ? ".jpg"
-        : mediaType === "image/png"
-          ? ".png"
-          : mediaType === "image/webp"
-            ? ".webp"
-            : ".gif";
     const relativePath = path.posix.join(
       "avatars",
       userId,
-      `${generateId()}${ext}`,
+      `${generateId()}${validated.extension}`,
     );
 
     const fileId = await this.files.storeDerivedFile({
       storageLocationId,
       relativePath,
       data,
-      mediaType,
+      mediaType: validated.mediaType,
     });
 
-    await this.updateProfile(userId, { avatarFileId: fileId });
+    await this.updateProfile(
+      userId,
+      { avatarFileId: fileId },
+      { allowAvatarFileId: true },
+    );
     return fileId;
+  }
+
+  async removeAvatar(userId: string) {
+    return this.updateProfile(userId, { avatarFileId: null });
   }
 
   async getSelfProfile(user: typeof schema.users.$inferSelect): Promise<

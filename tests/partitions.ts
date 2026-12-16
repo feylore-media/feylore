@@ -100,6 +100,7 @@ export const serverUnitTestFiles = [
   "tests/zod-v4-patch-schemas.test.ts",
   "tests/no-google-fonts.test.ts",
   "tests/username.test.ts",
+  "tests/identity-settings-security.test.ts",
   "tests/fonts-validation.test.ts",
   "tests/home-layout-contract.test.ts",
 ] as const;

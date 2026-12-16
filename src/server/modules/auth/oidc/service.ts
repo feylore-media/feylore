@@ -16,7 +16,7 @@ import {
   type CustomFetch,
   type DiscoveryRequestOptions,
 } from "openid-client";
-import { and, eq, lt } from "drizzle-orm";
+import { and, eq, lt, sql } from "drizzle-orm";
 import type { Database } from "../../../db/client.js";
 import type { OidcConfig } from "../../../config.js";
 import * as schema from "../../../db/schema.js";
@@ -44,7 +44,8 @@ export interface OidcClaims {
 }
 
 export interface OidcLoginResult {
-  session: { token: string; expiresAt: Date };
+  mode: "login" | "link";
+  session: { token: string; expiresAt: Date } | null;
   returnTo: string;
 }
 
@@ -57,7 +58,31 @@ export class OidcService {
     private readonly oidcConfig: OidcConfig,
     private readonly auth: AuthService,
     private readonly authz: AuthorizationService,
+    private readonly getDefaultLocale: () => Promise<string> = async () => "en",
   ) {}
+
+  getDiagnostics() {
+    return {
+      providerKey: this.oidcConfig.providerKey,
+      issuerUrl: this.oidcConfig.issuerUrl,
+      clientId: this.oidcConfig.clientId,
+      callbackUrl: this.oidcConfig.callbackUrl,
+      scopes: [...this.oidcConfig.scopes],
+      autoProvision: this.oidcConfig.autoProvision,
+      allowPrivateIssuer: this.oidcConfig.allowPrivateIssuer,
+      hasClientSecret: Boolean(this.oidcConfig.clientSecret),
+      displayName: this.oidcConfig.label ?? null,
+    };
+  }
+
+  async peekStateMode(stateParam: string | null): Promise<"login" | "link" | null> {
+    if (!stateParam) return null;
+    const stored = await this.db.query.oidcAuthStates.findFirst({
+      where: eq(schema.oidcAuthStates.state, stateParam),
+      columns: { mode: true },
+    });
+    return stored?.mode === "link" ? "link" : stored?.mode === "login" ? "login" : null;
+  }
 
   private async getClientConfig(): Promise<Configuration> {
     const now = Date.now();
@@ -164,7 +189,13 @@ export class OidcService {
 
   async handleCallback(
     callbackUrl: URL,
-    meta?: { userAgent?: string; ip?: string },
+    meta?: {
+      userAgent?: string;
+      ip?: string;
+      deviceId?: string;
+      currentUserId?: string | null;
+      preserveSessionOnLink?: boolean;
+    },
   ): Promise<OidcLoginResult> {
     const stateParam = callbackUrl.searchParams.get("state");
     if (!stateParam) {
@@ -202,10 +233,19 @@ export class OidcService {
     });
 
     let userId: string;
+    const mode: "login" | "link" = stored.mode === "link" ? "link" : "login";
 
-    if (stored.mode === "link") {
+    if (mode === "link") {
       if (!stored.userId) {
         throw new ValidationError("Invalid link state");
+      }
+      if (
+        meta?.currentUserId !== undefined &&
+        meta.currentUserId !== stored.userId
+      ) {
+        throw new ForbiddenError(
+          "Your active session does not match this account linking request",
+        );
       }
       if (existingIdentity && existingIdentity.userId !== stored.userId) {
         throw new ConflictError(
@@ -214,6 +254,13 @@ export class OidcService {
       }
       userId = stored.userId;
       await this.upsertIdentity(userId, claims, issuer, providerKey);
+      if (meta?.preserveSessionOnLink) {
+        return {
+          mode: "link",
+          session: null,
+          returnTo: stored.returnTo ?? "/settings/account",
+        };
+      }
     } else if (existingIdentity) {
       userId = existingIdentity.userId;
       await this.touchIdentity(existingIdentity.id, claims);
@@ -225,8 +272,13 @@ export class OidcService {
       );
     }
 
-    const session = await this.auth.createSession(userId, meta);
+    const session = await this.auth.createSession(userId, {
+      userAgent: meta?.userAgent,
+      ip: meta?.ip,
+      deviceId: meta?.deviceId,
+    });
     return {
+      mode,
       session,
       returnTo: stored.returnTo ?? "/",
     };
@@ -281,8 +333,9 @@ export class OidcService {
       );
     }
 
+    const normalizedEmail = claims.email.trim().toLowerCase();
     const emailConflict = await this.db.query.users.findFirst({
-      where: eq(schema.users.email, claims.email),
+      where: sql`lower(${schema.users.email}) = ${normalizedEmail}`,
     });
     if (emailConflict) {
       throw new ConflictError(
@@ -293,16 +346,18 @@ export class OidcService {
     const userId = generateId();
     const username = await allocateUsername(this.db, {
       preferredUsername: claims.preferredUsername,
-      email: claims.email,
+      email: normalizedEmail,
       subject: claims.sub,
     });
+    const defaultLocale = await this.getDefaultLocale();
 
     await this.db.insert(schema.users).values({
       id: userId,
-      email: claims.email,
+      email: normalizedEmail,
       username,
       displayName: claims.name ?? claims.preferredUsername ?? username,
       passwordHash: null,
+      locale: defaultLocale,
     });
     await this.db.insert(schema.userPreferences).values({ userId });
 

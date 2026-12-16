@@ -3,7 +3,14 @@ import { z } from "zod";
 import { eq } from "drizzle-orm";
 import type { AppContext } from "../context.js";
 import { requireAuth } from "./auth-hooks.js";
-import { NotFoundError, UnauthorizedError } from "../../shared/errors.js";
+import {
+  ForbiddenError,
+  NotFoundError,
+  ValidationError,
+} from "../../shared/errors.js";
+import { validateImageUpload } from "../security/image-upload.js";
+import { generateId } from "../security/crypto.js";
+import path from "node:path";
 import {
   extendedProfileUpdateSchema,
   guestbookEntryInputSchema,
@@ -71,15 +78,28 @@ export function registerProfilePlatformRoutes(
   app.patch("/api/v1/profiles/me", async (request) => {
     const viewer = requireAuth(request);
     const body = extendedProfileUpdateSchema.parse(request.body);
-    // Banner must reference an existing file the user can read; file service
-    // enforces storage containment and opaque IDs.
-    if (body.bannerFileId) {
-      await ctx.files.getFile(body.bannerFileId);
+    const existing = await ctx.profilePlatform.getProfileRow(viewer.id);
+    let supersededBannerFileId: string | null = null;
+    if (body.bannerFileId !== undefined) {
+      if (body.bannerFileId === null) {
+        supersededBannerFileId = existing.bannerFileId ?? null;
+      } else if (body.bannerFileId !== existing.bannerFileId) {
+        throw new ForbiddenError(
+          "Banner images must be uploaded through the banner upload endpoint",
+        );
+      }
     }
     const updated = await ctx.profilePlatform.updateExtendedProfile(
       viewer.id,
       body,
     );
+    if (supersededBannerFileId) {
+      try {
+        await ctx.files.deleteFile(supersededBannerFileId);
+      } catch {
+        // Best-effort cleanup of replaced banner.
+      }
+    }
     return { data: updated };
   });
 
@@ -314,7 +334,10 @@ export function registerProfilePlatformRoutes(
         body: r.entry.body,
         authorUsername: r.author.username,
         authorDisplayName: r.author.displayName,
-        authorAvatarUrl: ctx.profiles.avatarUrl(r.author.avatarFileId),
+        authorAvatarUrl: ctx.profiles.avatarUrl(
+          r.author.avatarFileId,
+          r.author.username,
+        ),
         authorCosmetics: normalizeProfileCosmetics(r.authorCosmetics),
         isOwn: r.entry.authorUserId === viewer.id,
         createdAt: r.entry.createdAt.toISOString(),
@@ -368,61 +391,131 @@ export function registerProfilePlatformRoutes(
     return null;
   });
 
-  // Banner upload (mirrors avatar upload; managed storage only)
-  app.post("/api/v1/profiles/me/banner", async (request) => {
+  // Banner upload, retrieval, and removal (managed storage only)
+  app.post(
+    "/api/v1/profiles/me/banner",
+    {
+      config: {
+        rateLimit: {
+          max: 20,
+          timeWindow: "5 minutes",
+        },
+      },
+    },
+    async (request) => {
+      const viewer = requireAuth(request);
+      const file = await request.file();
+      if (!file) throw new ValidationError("Banner file is required");
+      const buffer = await file.toBuffer();
+      const validated = validateImageUpload(buffer, {
+        label: "Banner",
+        maxBytes: 4 * 1024 * 1024,
+        maxWidth: 4096,
+        maxHeight: 4096,
+      });
+      const storageLocationId = await ctx.files.getManagedStorageLocationId();
+      if (!storageLocationId) {
+        throw new ValidationError("Managed storage is not configured");
+      }
+      const existing = await ctx.profilePlatform.getProfileRow(viewer.id);
+      const relativePath = path.posix.join(
+        "banners",
+        viewer.id,
+        `${generateId()}${validated.extension}`,
+      );
+      const fileId = await ctx.files.storeDerivedFile({
+        storageLocationId,
+        relativePath,
+        data: buffer,
+        mediaType: validated.mediaType,
+      });
+      await ctx.profilePlatform.updateExtendedProfile(viewer.id, {
+        bannerFileId: fileId,
+      });
+      if (existing.bannerFileId && existing.bannerFileId !== fileId) {
+        try {
+          await ctx.files.deleteFile(existing.bannerFileId);
+        } catch {
+          // Best-effort cleanup of replaced banner.
+        }
+      }
+      return {
+        data: {
+          bannerFileId: fileId,
+          bannerUrl: ctx.profilePlatform.selfBannerUrl(fileId),
+        },
+      };
+    },
+  );
+
+  app.delete("/api/v1/profiles/me/banner", async (request) => {
     const viewer = requireAuth(request);
-    const file = await request.file();
-    if (!file) throw new UnauthorizedError("Banner file is required");
-    const buffer = await file.toBuffer();
-    const allowed = new Set([
-      "image/jpeg",
-      "image/png",
-      "image/webp",
-      "image/gif",
-    ]);
-    if (!allowed.has(file.mimetype)) {
-      const { ValidationError: VE } = await import("../../shared/errors.js");
-      throw new VE("Banner must be a JPEG, PNG, WebP, or GIF image");
-    }
-    if (buffer.length > 4 * 1024 * 1024) {
-      const { ValidationError: VE } = await import("../../shared/errors.js");
-      throw new VE("Banner must be 4 MB or smaller");
-    }
-    const storageLocationId = await ctx.files.getManagedStorageLocationId();
-    if (!storageLocationId) {
-      const { ValidationError: VE } = await import("../../shared/errors.js");
-      throw new VE("Managed storage is not configured");
-    }
-    const ext =
-      file.mimetype === "image/jpeg"
-        ? ".jpg"
-        : file.mimetype === "image/png"
-          ? ".png"
-          : file.mimetype === "image/webp"
-            ? ".webp"
-            : ".gif";
-    const { generateId: genId } = await import("../security/crypto.js");
-    const { default: path } = await import("node:path");
-    const relativePath = path.posix.join(
-      "banners",
-      viewer.id,
-      `${genId()}${ext}`,
-    );
-    const fileId = await ctx.files.storeDerivedFile({
-      storageLocationId,
-      relativePath,
-      data: buffer,
-      mediaType: file.mimetype,
-    });
+    const existing = await ctx.profilePlatform.getProfileRow(viewer.id);
     await ctx.profilePlatform.updateExtendedProfile(viewer.id, {
-      bannerFileId: fileId,
+      bannerFileId: null,
     });
+    if (existing.bannerFileId) {
+      try {
+        await ctx.files.deleteFile(existing.bannerFileId);
+      } catch {
+        // Best-effort cleanup of removed banner.
+      }
+    }
     return {
       data: {
-        bannerFileId: fileId,
-        bannerUrl: ctx.profilePlatform.bannerUrl(fileId),
+        bannerFileId: null,
+        bannerUrl: null,
       },
     };
+  });
+
+  app.get("/api/v1/profiles/me/banner", async (request, reply) => {
+    const viewer = requireAuth(request);
+    const row = await ctx.profilePlatform.getProfileRow(viewer.id);
+    if (!row.bannerFileId) {
+      return reply.status(404).send({
+        error: { code: "NOT_FOUND", message: "Banner not found" },
+      });
+    }
+    const file = await ctx.files.getFile(row.bannerFileId);
+    const { stream } = await ctx.files.getStream(row.bannerFileId);
+    reply.header("Content-Type", file.mediaType ?? "application/octet-stream");
+    reply.header("Content-Length", file.size);
+    reply.header("X-Content-Type-Options", "nosniff");
+    reply.header("Cache-Control", "private, max-age=300");
+    return reply.send(stream);
+  });
+
+  app.get("/api/v1/profiles/:username/banner", async (request, reply) => {
+    const viewer = requireAuth(request);
+    const { username } = z
+      .object({ username: z.string().min(1) })
+      .parse(request.params);
+    const subject = await ctx.profiles.findByUsername(username);
+    if (!subject) {
+      return reply.status(404).send({
+        error: { code: "NOT_FOUND", message: "Banner not found" },
+      });
+    }
+    const canView = await ctx.profiles.canViewProfileAsync(subject, viewer.id);
+    if (!canView) {
+      return reply.status(404).send({
+        error: { code: "NOT_FOUND", message: "Banner not found" },
+      });
+    }
+    const row = await ctx.profilePlatform.getProfileRow(subject.id);
+    if (!row.bannerFileId) {
+      return reply.status(404).send({
+        error: { code: "NOT_FOUND", message: "Banner not found" },
+      });
+    }
+    const file = await ctx.files.getFile(row.bannerFileId);
+    const { stream } = await ctx.files.getStream(row.bannerFileId);
+    reply.header("Content-Type", file.mediaType ?? "application/octet-stream");
+    reply.header("Content-Length", file.size);
+    reply.header("X-Content-Type-Options", "nosniff");
+    reply.header("Cache-Control", "private, max-age=300");
+    return reply.send(stream);
   });
 
   // Keep TS happy about unused import in some builds

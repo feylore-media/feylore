@@ -242,7 +242,9 @@ export function createContext(config: AppConfig, db: Database): AppContext {
     mail,
   );
   const oidc = config.oidc
-    ? new OidcService(db, config.oidc, auth, authz)
+    ? new OidcService(db, config.oidc, auth, authz, () =>
+        applicationConfig.getDefaultLocale(),
+      )
     : undefined;
   const storage = new StorageService();
   const fileRegistry = new FileReferenceRegistry();

@@ -135,9 +135,12 @@ export function ProfileView({ username }: { username: string }) {
   const statsArtifact = normalizedArtifacts.find(
     ({ artifact }) => artifact.artifactType === "stats",
   );
+  const gridArtifacts = normalizedArtifacts.filter(
+    ({ artifact }) => artifact.artifactType !== "stats",
+  );
 
   useEffect(() => {
-    if (!showStatsTab && !showGuestbookTab) {
+    if (!showStatsTab && !showGuestbookTab && !showGoalsTab) {
       setActiveTab(null);
       return;
     }
@@ -239,12 +242,18 @@ export function ProfileView({ username }: { username: string }) {
           </div>
         )}
         <div className="profile-identity">
-          <span className={styles.avatarOverlap}>
+          <span
+            className={
+              heroTreatment === "minimal"
+                ? styles.avatarFlat
+                : styles.avatarOverlap
+            }
+          >
             <UserAvatar
               displayName={profile.displayName}
               username={profile.username}
               avatarUrl={profile.avatarUrl}
-              size="lg"
+              size="xl"
             />
           </span>
           <div className={styles.identityBody}>
@@ -376,21 +385,27 @@ export function ProfileView({ username }: { username: string }) {
 
       {!hasContent ? (
         <ProfileEmptyState profile={profile} />
-      ) : (
+      ) : gridArtifacts.length > 0 ? (
         <div className={`profile-artifacts ${styles.profileArtifacts}`}>
-          {normalizedArtifacts.map(({ artifact, def, body }) => (
-            <section
-              key={artifact.id}
-              className={`profile-artifact profile-artifact--${artifact.artifactType} ${styles.profileArtifact} ${styles[`profile-artifact--${artifact.size}`] ?? ""}`}
-              data-size={artifact.size}
-              aria-label={def.label}
-            >
-              <h2 className={styles.profileArtifactTitle}>{def.label}</h2>
-              {body}
-            </section>
-          ))}
+          {gridArtifacts.map(({ artifact, def, body }) => {
+            const sizeClass =
+              artifact.artifactType === "obsessions"
+                ? styles["profileArtifact--obsessions"]
+                : styles[`profileArtifact--${artifact.size}`];
+            return (
+              <section
+                key={artifact.id}
+                className={`profile-artifact profile-artifact--${artifact.artifactType} ${styles.profileArtifact} ${sizeClass ?? ""}`}
+                data-size={artifact.size}
+                aria-label={def.label}
+              >
+                <h2 className={styles.profileArtifactTitle}>{def.label}</h2>
+                {body}
+              </section>
+            );
+          })}
         </div>
-      )}
+      ) : null}
 
       {profile.recentAchievements.length > 0 && (
         <RecentAchievementsSection achievements={profile.recentAchievements} />
@@ -399,7 +414,10 @@ export function ProfileView({ username }: { username: string }) {
       <ChallengeProfileSection username={profile.username} />
 
       {(showStatsTab || showGuestbookTab || showGoalsTab) && (
-        <nav className={styles.profileTabs} aria-label="Profile sections">
+        <nav
+          className={styles.profileTabs}
+          aria-label={t("profileSections", { defaultValue: "Profile sections" })}
+        >
           {showStatsTab && (
             <button
               type="button"
@@ -407,7 +425,7 @@ export function ProfileView({ username }: { username: string }) {
               onClick={() => setActiveTab("stats")}
               aria-current={activeTab === "stats" ? "page" : undefined}
             >
-              Stats
+              {t("tabStats", { defaultValue: "Stats" })}
             </button>
           )}
           {showGuestbookTab && (
@@ -417,7 +435,7 @@ export function ProfileView({ username }: { username: string }) {
               onClick={() => setActiveTab("guestbook")}
               aria-current={activeTab === "guestbook" ? "page" : undefined}
             >
-              Guestbook
+              {t("tabGuestbook", { defaultValue: "Guestbook" })}
             </button>
           )}
           {showGoalsTab && (
@@ -427,7 +445,7 @@ export function ProfileView({ username }: { username: string }) {
               onClick={() => setActiveTab("goals")}
               aria-current={activeTab === "goals" ? "page" : undefined}
             >
-              Goals
+              {t("tabGoals", { defaultValue: "Goals" })}
             </button>
           )}
         </nav>

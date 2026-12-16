@@ -26,6 +26,18 @@
   height: 3.5rem;
 }
 
+.avatarXl {
+  width: 5rem;
+  height: 5rem;
+}
+
+@media (max-width: 48rem) {
+  .avatarXl {
+    width: 4rem;
+    height: 4rem;
+  }
+}
+
 .placeholder {
   display: flex;
   align-items: center;
@@ -46,6 +58,10 @@
 
 .avatarLg.placeholder {
   font-size: 1.375rem;
+}
+
+.avatarXl.placeholder {
+  font-size: 1.875rem;
 }
 
 .unreadDot {

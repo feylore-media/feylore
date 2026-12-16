@@ -1,10 +1,11 @@
 import { useCallback, useEffect, useState } from "react";
-import { useSearchParams } from "react-router";
+import { Link, useSearchParams } from "react-router";
 import { useTranslation } from "react-i18next";
 import { formatUserHandle } from "@shared/user-identity";
-import { api } from "../api";
+import { api, formatApiError } from "../api";
 import { useAuth } from "../auth-context";
 import { useInstance } from "../instance-context";
+import { Button } from "../../components/primitives";
 import { UserAvatar } from "../../components/users";
 import { ProfileName } from "../../components/profile/ProfileName";
 import { ARTIFACT_TYPE_LIST } from "../../components/profile/artifactRegistry";
@@ -70,7 +71,11 @@ export function SettingsProfilePage() {
   const [extended, setExtended] = useState<ExtendedRow | null>(null);
   const [links, setLinks] = useState<LinkRow[]>([]);
   const [artifacts, setArtifacts] = useState<ArtifactRow[]>([]);
-  const [message, setMessage] = useState<string | null>(null);
+  const [feedback, setFeedback] = useState<{
+    text: string;
+    isError: boolean;
+  } | null>(null);
+  const [saving, setSaving] = useState(false);
 
   useEffect(() => {
     const next = searchParams.get("section");
@@ -79,6 +84,7 @@ export function SettingsProfilePage() {
 
   const selectSection = (key: Section) => {
     setSection(key);
+    setFeedback(null);
     setSearchParams(key === "profile" ? {} : { section: key });
   };
 
@@ -96,72 +102,134 @@ export function SettingsProfilePage() {
   }, []);
 
   useEffect(() => {
-    void load().catch(() => setMessage("Could not load profile."));
-  }, [load]);
+    void load().catch((err) =>
+      setFeedback({
+        text: formatApiError(
+          err,
+          t("profileLoadError", { defaultValue: "Could not load profile." }),
+        ),
+        isError: true,
+      }),
+    );
+  }, [load, t]);
 
   async function saveExtended(patch: Partial<ExtendedRow>) {
-    setMessage(null);
+    setFeedback(null);
+    setSaving(true);
     try {
+      // Preserve explicit `null` values so users can clear pronouns, accent, or CSS.
+      const payload: Record<string, unknown> = {};
+      if ("pronouns" in patch) payload.pronouns = patch.pronouns;
+      if ("accent" in patch) payload.accent = patch.accent;
+      if ("cardStyle" in patch) payload.cardStyle = patch.cardStyle;
+      if ("heroTreatment" in patch) payload.heroTreatment = patch.heroTreatment;
+      if ("surfaceTreatment" in patch) {
+        payload.surfaceTreatment = patch.surfaceTreatment;
+      }
+      if ("customCss" in patch) payload.customCss = patch.customCss;
+      if ("cosmetics" in patch) payload.cosmetics = patch.cosmetics;
+      if ("guestbookEnabled" in patch) {
+        payload.guestbookEnabled = patch.guestbookEnabled;
+      }
+
       const res = await api<{ data: ExtendedRow }>("/profiles/me", {
         method: "PATCH",
-        body: JSON.stringify({
-          pronouns: patch.pronouns ?? undefined,
-          accent: patch.accent ?? undefined,
-          cardStyle: patch.cardStyle ?? undefined,
-          heroTreatment: patch.heroTreatment ?? undefined,
-          surfaceTreatment: patch.surfaceTreatment ?? undefined,
-          customCss: patch.customCss ?? undefined,
-          cosmetics: patch.cosmetics ?? undefined,
-          guestbookEnabled: patch.guestbookEnabled,
-        }),
+        body: JSON.stringify(payload),
       });
       setExtended(res.data);
-      setMessage(t("profileSaved", { defaultValue: "Profile updated." }));
+      setFeedback({
+        text: t("profileSaved", { defaultValue: "Profile updated." }),
+        isError: false,
+      });
     } catch (err) {
-      setMessage(err instanceof Error ? err.message : "Could not save profile.");
+      setFeedback({
+        text: formatApiError(
+          err,
+          t("profileSaveError", { defaultValue: "Could not save profile." }),
+        ),
+        isError: true,
+      });
+    } finally {
+      setSaving(false);
     }
   }
+
+  const sectionLabels: Record<Section, string> = {
+    profile: t("profileTabProfile", { defaultValue: "Profile" }),
+    customize: t("profileTabCustomize", { defaultValue: "Customize" }),
+    appearance: t("profileTabAppearance", { defaultValue: "Appearance" }),
+    guestbook: t("profileTabGuestbook", { defaultValue: "Guestbook" }),
+  };
 
   return (
     <div>
       <h2>{t("profileSettings", { defaultValue: "Profile" })}</h2>
-      <nav aria-label="Profile sections" style={{ display: "flex", gap: "1rem", marginBottom: "1rem" }}>
+      <nav
+        aria-label={t("profileSectionsNav", {
+          defaultValue: "Profile sections",
+        })}
+        style={{
+          display: "flex",
+          flexWrap: "wrap",
+          gap: "0.75rem 1rem",
+          marginBottom: "1rem",
+        }}
+      >
         {SECTIONS.map((key) => (
-          <button
+          <Button
             key={key}
             type="button"
+            variant={section === key ? "primary" : "default"}
             onClick={() => selectSection(key)}
             aria-pressed={section === key}
-            style={{ fontWeight: section === key ? 700 : 400 }}
           >
-            {key}
-          </button>
+            {sectionLabels[key]}
+          </Button>
         ))}
       </nav>
-      {message && (
-        <p role="status" className={styles.settingsMessage}>
-          {message}
+      {feedback && (
+        <p
+          role={feedback.isError ? "alert" : "status"}
+          className={styles.settingsMessage}
+        >
+          {feedback.text}
         </p>
       )}
       {!extended ? (
-        <p>Loading…</p>
+        <p>{t("loading", { defaultValue: "Loading…" })}</p>
       ) : (
         <>
           {section === "profile" && (
-            <ProfileSection extended={extended} links={links} onReload={() => void load()} onSave={saveExtended} />
+            <ProfileSection
+              extended={extended}
+              links={links}
+              saving={saving}
+              onReload={() => void load()}
+              onSave={saveExtended}
+              onFeedback={setFeedback}
+            />
           )}
           {section === "customize" && (
-            <CustomizeSection artifacts={artifacts} onReload={() => void load()} />
+            <CustomizeSection
+              artifacts={artifacts}
+              onReload={() => void load()}
+              onFeedback={setFeedback}
+            />
           )}
           {section === "appearance" && (
             <AppearanceSection
               extended={extended}
+              saving={saving}
               onSave={saveExtended}
               customCssEnabled={customCssEnabled}
             />
           )}
           {section === "guestbook" && (
-            <GuestbookPrefsSection extended={extended} onSave={saveExtended} />
+            <GuestbookPrefsSection
+              extended={extended}
+              saving={saving}
+              onSave={saveExtended}
+            />
           )}
         </>
       )}
@@ -172,32 +240,144 @@ export function SettingsProfilePage() {
 function ProfileSection({
   extended,
   links,
+  saving,
   onReload,
   onSave,
+  onFeedback,
 }: {
   extended: ExtendedRow;
   links: LinkRow[];
+  saving: boolean;
   onReload: () => void;
-  onSave: (patch: Partial<ExtendedRow>) => void;
+  onSave: (patch: Partial<ExtendedRow>) => Promise<void>;
+  onFeedback: (msg: { text: string; isError: boolean } | null) => void;
 }) {
+  const { t } = useTranslation("settings");
   const [pronouns, setPronouns] = useState(extended.pronouns ?? "");
   const [label, setLabel] = useState("");
   const [url, setUrl] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [bannerBusy, setBannerBusy] = useState(false);
+
+  useEffect(() => {
+    setPronouns(extended.pronouns ?? "");
+  }, [extended.pronouns]);
+
+  const bannerPreviewUrl = extended.bannerFileId
+    ? `/api/v1/profiles/me/banner?v=${encodeURIComponent(extended.bannerFileId)}`
+    : null;
+
+  async function uploadBanner(file: File) {
+    if (file.size > 4 * 1024 * 1024) {
+      onFeedback({
+        text: t("bannerTooLarge", {
+          defaultValue: "Banner must be 4 MB or smaller.",
+        }),
+        isError: true,
+      });
+      return;
+    }
+    setBannerBusy(true);
+    onFeedback(null);
+    try {
+      const form = new FormData();
+      form.append("file", file);
+      await api("/profiles/me/banner", { method: "POST", body: form });
+      onReload();
+      onFeedback({
+        text: t("bannerSaved", { defaultValue: "Profile banner updated." }),
+        isError: false,
+      });
+    } catch (err) {
+      onFeedback({
+        text: formatApiError(
+          err,
+          t("bannerSaveError", {
+            defaultValue: "Could not upload profile banner.",
+          }),
+        ),
+        isError: true,
+      });
+    } finally {
+      setBannerBusy(false);
+    }
+  }
+
+  async function removeBanner() {
+    setBannerBusy(true);
+    onFeedback(null);
+    try {
+      await api("/profiles/me/banner", { method: "DELETE" });
+      onReload();
+      onFeedback({
+        text: t("bannerRemoved", { defaultValue: "Profile banner removed." }),
+        isError: false,
+      });
+    } catch (err) {
+      onFeedback({
+        text: formatApiError(
+          err,
+          t("bannerRemoveError", {
+            defaultValue: "Could not remove profile banner.",
+          }),
+        ),
+        isError: true,
+      });
+    } finally {
+      setBannerBusy(false);
+    }
+  }
 
   async function addLink(e: React.FormEvent) {
     e.preventDefault();
-    await api("/profiles/me/links", {
-      method: "POST",
-      body: JSON.stringify({ label: label.trim(), url: url.trim() }),
-    });
-    setLabel("");
-    setUrl("");
-    onReload();
+    setBusy(true);
+    onFeedback(null);
+    try {
+      await api("/profiles/me/links", {
+        method: "POST",
+        body: JSON.stringify({ label: label.trim(), url: url.trim() }),
+      });
+      setLabel("");
+      setUrl("");
+      onReload();
+      onFeedback({
+        text: t("linkAdded", { defaultValue: "Link added." }),
+        isError: false,
+      });
+    } catch (err) {
+      onFeedback({
+        text: formatApiError(
+          err,
+          t("linkSaveError", { defaultValue: "Could not add link." }),
+        ),
+        isError: true,
+      });
+    } finally {
+      setBusy(false);
+    }
   }
 
   async function deleteLink(id: string) {
-    await api(`/profiles/me/links/${id}`, { method: "DELETE" });
-    onReload();
+    setBusy(true);
+    onFeedback(null);
+    try {
+      await api(`/profiles/me/links/${id}`, { method: "DELETE" });
+      onReload();
+      onFeedback({
+        text: t("linkRemoved", { defaultValue: "Link removed." }),
+        isError: false,
+      });
+    } catch (err) {
+      onFeedback({
+        text: formatApiError(
+          err,
+          t("linkDeleteError", { defaultValue: "Could not remove link." }),
+        ),
+        isError: true,
+      });
+    } finally {
+      setBusy(false);
+    }
   }
 
   async function moveLink(id: string, direction: -1 | 1) {
@@ -208,21 +388,88 @@ function ProfileSection({
     const next = ordered.slice();
     const [moved] = next.splice(index, 1);
     next.splice(swapIndex, 0, moved!);
-    await api("/profiles/me/links/reorder", {
-      method: "PUT",
-      body: JSON.stringify({ orderedIds: next.map((l) => l.id) }),
-    });
-    onReload();
+    setBusy(true);
+    onFeedback(null);
+    try {
+      await api("/profiles/me/links/reorder", {
+        method: "PUT",
+        body: JSON.stringify({ orderedIds: next.map((l) => l.id) }),
+      });
+      onReload();
+    } catch (err) {
+      onFeedback({
+        text: formatApiError(
+          err,
+          t("linkReorderError", { defaultValue: "Could not reorder links." }),
+        ),
+        isError: true,
+      });
+    } finally {
+      setBusy(false);
+    }
   }
 
   return (
     <div>
       <p className={styles.lead}>
-        Avatar, banner, display name, username, and bio live in account settings and privacy stays authoritative under
-        privacy settings. This section holds pronouns and external links.
+        {t("profileAccountLinkHint", {
+          defaultValue:
+            "Avatar, display name, username, and bio live in Account settings, and profile visibility stays in Privacy settings.",
+        })}{" "}
+        <Link to="/settings/account">
+          {t("account", { defaultValue: "Account" })}
+        </Link>{" "}
+        ·{" "}
+        <Link to="/settings/privacy">
+          {t("privacy", { defaultValue: "Privacy" })}
+        </Link>
       </p>
       <div className={styles.settingsField}>
-        <label htmlFor="profile-pronouns">Pronouns</label>
+        <label htmlFor="profile-banner">
+          {t("profileBanner", { defaultValue: "Profile banner" })}
+        </label>
+        {bannerPreviewUrl && (
+          <img
+            src={bannerPreviewUrl}
+            alt=""
+            style={{
+              width: "100%",
+              maxWidth: "32rem",
+              height: "7.5rem",
+              objectFit: "cover",
+              borderRadius: "var(--radius-md, 0.5rem)",
+              marginBottom: "0.5rem",
+              display: "block",
+            }}
+          />
+        )}
+        <div style={{ display: "flex", flexWrap: "wrap", gap: "0.5rem", alignItems: "center" }}>
+          <input
+            id="profile-banner"
+            type="file"
+            accept="image/jpeg,image/png,image/webp,image/gif"
+            disabled={bannerBusy}
+            onChange={(e) => {
+              const file = e.target.files?.[0];
+              e.target.value = "";
+              if (file) void uploadBanner(file);
+            }}
+          />
+          {bannerPreviewUrl && (
+            <Button
+              type="button"
+              disabled={bannerBusy}
+              onClick={() => void removeBanner()}
+            >
+              {t("removeBanner", { defaultValue: "Remove banner" })}
+            </Button>
+          )}
+        </div>
+      </div>
+      <div className={styles.settingsField}>
+        <label htmlFor="profile-pronouns">
+          {t("pronouns", { defaultValue: "Pronouns" })}
+        </label>
         <input
           id="profile-pronouns"
           value={pronouns}
@@ -230,75 +477,145 @@ function ProfileSection({
           onChange={(e) => setPronouns(e.target.value)}
           placeholder="she/her"
         />
-        <button type="button" onClick={() => onSave({ pronouns: pronouns.trim() || null })}>
-          Save pronouns
-        </button>
+        <Button
+          type="button"
+          variant="primary"
+          disabled={saving}
+          onClick={() => void onSave({ pronouns: pronouns.trim() || null })}
+        >
+          {t("savePronouns", { defaultValue: "Save pronouns" })}
+        </Button>
       </div>
       <section>
-        <h3>External links</h3>
+        <h3>{t("externalLinks", { defaultValue: "External links" })}</h3>
         <ul className={styles.list}>
-          {links.map((link) => (
+          {links.map((link, index) => (
             <li key={link.id} className={styles.listItem}>
               <strong>{link.label}</strong> · {link.url}
-              <div style={{ display: "flex", gap: "0.5rem", marginTop: "0.25rem" }}>
-                <button type="button" onClick={() => void moveLink(link.id, -1)}>
-                  Up
-                </button>
-                <button type="button" onClick={() => void moveLink(link.id, 1)}>
-                  Down
-                </button>
-                <button type="button" onClick={() => void deleteLink(link.id)}>
-                  Remove
-                </button>
+              <div style={{ display: "flex", flexWrap: "wrap", gap: "0.5rem", marginTop: "0.25rem" }}>
+                <Button
+                  type="button"
+                  disabled={busy || index === 0}
+                  onClick={() => void moveLink(link.id, -1)}
+                >
+                  {t("moveUp", { defaultValue: "Up" })}
+                </Button>
+                <Button
+                  type="button"
+                  disabled={busy || index === links.length - 1}
+                  onClick={() => void moveLink(link.id, 1)}
+                >
+                  {t("moveDown", { defaultValue: "Down" })}
+                </Button>
+                <Button
+                  type="button"
+                  disabled={busy}
+                  onClick={() => void deleteLink(link.id)}
+                >
+                  {t("remove", { defaultValue: "Remove" })}
+                </Button>
               </div>
             </li>
           ))}
         </ul>
         <form onSubmit={(e) => void addLink(e)}>
           <div className={styles.settingsField}>
-            <label htmlFor="link-label">Label</label>
-            <input id="link-label" value={label} onChange={(e) => setLabel(e.target.value)} required maxLength={60} />
+            <label htmlFor="link-label">
+              {t("linkLabel", { defaultValue: "Label" })}
+            </label>
+            <input
+              id="link-label"
+              value={label}
+              onChange={(e) => setLabel(e.target.value)}
+              required
+              maxLength={60}
+            />
           </div>
           <div className={styles.settingsField}>
-            <label htmlFor="link-url">URL (https)</label>
+            <label htmlFor="link-url">
+              {t("linkUrl", { defaultValue: "URL (https)" })}
+            </label>
             <input
               id="link-url"
+              type="url"
               value={url}
               onChange={(e) => setUrl(e.target.value)}
               required
               placeholder="https://example.com"
             />
           </div>
-          <button type="submit">Add link</button>
+          <Button type="submit" variant="primary" disabled={busy}>
+            {t("addLink", { defaultValue: "Add link" })}
+          </Button>
         </form>
       </section>
     </div>
   );
 }
 
-function CustomizeSection({ artifacts, onReload }: { artifacts: ArtifactRow[]; onReload: () => void }) {
+function CustomizeSection({
+  artifacts,
+  onReload,
+  onFeedback,
+}: {
+  artifacts: ArtifactRow[];
+  onReload: () => void;
+  onFeedback: (msg: { text: string; isError: boolean } | null) => void;
+}) {
+  const { t } = useTranslation("settings");
   const [newType, setNewType] = useState<ProfileArtifactType>("favorites");
   const [newSize, setNewSize] = useState<ProfileArtifactSize>("medium");
+  const [busy, setBusy] = useState(false);
+
+  async function runArtifactAction(action: () => Promise<void>, fallback: string) {
+    setBusy(true);
+    onFeedback(null);
+    try {
+      await action();
+      onReload();
+    } catch (err) {
+      onFeedback({ text: formatApiError(err, fallback), isError: true });
+    } finally {
+      setBusy(false);
+    }
+  }
 
   async function addArtifact() {
-    await api("/profiles/me/artifacts", {
-      method: "POST",
-      body: JSON.stringify({ artifactType: newType, size: newSize, config: defaultConfigFor(newType), isVisible: true }),
-    });
-    onReload();
+    await runArtifactAction(
+      async () => {
+        await api("/profiles/me/artifacts", {
+          method: "POST",
+          body: JSON.stringify({
+            artifactType: newType,
+            size: newSize,
+            config: defaultConfigFor(newType),
+            isVisible: true,
+          }),
+        });
+      },
+      t("artifactAddError", { defaultValue: "Could not add artifact." }),
+    );
   }
 
   async function toggleVisibility(row: ArtifactRow) {
-    await api(`/profiles/me/artifacts/${row.id}`, {
-      method: "PATCH",
-      body: JSON.stringify({ isVisible: !row.isVisible }),
-    });
-    onReload();
+    await runArtifactAction(
+      async () => {
+        await api(`/profiles/me/artifacts/${row.id}`, {
+          method: "PATCH",
+          body: JSON.stringify({ isVisible: !row.isVisible }),
+        });
+      },
+      t("artifactUpdateError", { defaultValue: "Could not update artifact." }),
+    );
   }
 
   async function remove(row: ArtifactRow) {
-    await api(`/profiles/me/artifacts/${row.id}`, { method: "DELETE" });
-    onReload();
+    await runArtifactAction(
+      async () => {
+        await api(`/profiles/me/artifacts/${row.id}`, { method: "DELETE" });
+      },
+      t("artifactDeleteError", { defaultValue: "Could not remove artifact." }),
+    );
   }
 
   async function move(row: ArtifactRow, direction: -1 | 1) {
@@ -309,30 +626,42 @@ function CustomizeSection({ artifacts, onReload }: { artifacts: ArtifactRow[]; o
     const next = ordered.slice();
     const [moved] = next.splice(index, 1);
     next.splice(swapIndex, 0, moved!);
-    await api("/profiles/me/artifacts/reorder", {
-      method: "PUT",
-      body: JSON.stringify({ orderedIds: next.map((a) => a.id) }),
-    });
-    onReload();
+    await runArtifactAction(
+      async () => {
+        await api("/profiles/me/artifacts/reorder", {
+          method: "PUT",
+          body: JSON.stringify({ orderedIds: next.map((a) => a.id) }),
+        });
+      },
+      t("artifactReorderError", {
+        defaultValue: "Could not reorder artifacts.",
+      }),
+    );
   }
 
   async function changeSize(row: ArtifactRow, size: ProfileArtifactSize) {
-    await api(`/profiles/me/artifacts/${row.id}`, {
-      method: "PATCH",
-      body: JSON.stringify({ size }),
-    });
-    onReload();
+    await runArtifactAction(
+      async () => {
+        await api(`/profiles/me/artifacts/${row.id}`, {
+          method: "PATCH",
+          body: JSON.stringify({ size }),
+        });
+      },
+      t("artifactUpdateError", { defaultValue: "Could not update artifact." }),
+    );
   }
 
   return (
     <div>
       <p className={styles.lead}>
-        Preview resembles the actual profile. Add, hide, reorder, resize, and configure artifacts. Mobile collapses by
-        artifact order.
+        {t("customizeProfileLead", {
+          defaultValue:
+            "Preview resembles the actual profile. Add, hide, reorder, resize, and configure artifacts. Mobile collapses by artifact order.",
+        })}
       </p>
       <div style={{ display: "flex", gap: "0.5rem", flexWrap: "wrap", alignItems: "end" }}>
         <label>
-          Artifact{" "}
+          {t("artifactTypeLabel", { defaultValue: "Artifact" })}{" "}
           <select value={newType} onChange={(e) => setNewType(e.target.value as ProfileArtifactType)}>
             {ARTIFACT_TYPE_LIST.map((def) => (
               <option key={def.type} value={def.type}>
@@ -342,42 +671,58 @@ function CustomizeSection({ artifacts, onReload }: { artifacts: ArtifactRow[]; o
           </select>
         </label>
         <label>
-          Size{" "}
+          {t("artifactSizeLabel", { defaultValue: "Size" })}{" "}
           <select value={newSize} onChange={(e) => setNewSize(e.target.value as ProfileArtifactSize)}>
-            <option value="small">small</option>
-            <option value="medium">medium</option>
-            <option value="wide">wide</option>
+            <option value="small">{t("sizeSmall", { defaultValue: "small" })}</option>
+            <option value="medium">{t("sizeMedium", { defaultValue: "medium" })}</option>
+            <option value="wide">{t("sizeWide", { defaultValue: "wide" })}</option>
           </select>
         </label>
-        <button type="button" onClick={() => void addArtifact()}>
-          Add artifact
-        </button>
+        <Button type="button" variant="primary" disabled={busy} onClick={() => void addArtifact()}>
+          {t("addArtifact", { defaultValue: "Add artifact" })}
+        </Button>
       </div>
-      <div className={profileStyles.profileComposerGrid} aria-label="Artifact preview">
+      <div
+        className={profileStyles.profileComposerGrid}
+        aria-label={t("artifactPreviewAria", { defaultValue: "Artifact preview" })}
+      >
         {artifacts.map((row) => (
           <div
             key={row.id}
-            className={`${profileStyles.profileComposerItem} ${profileStyles[`profile-artifact--${row.size}`] ?? ""}`}
+            className={`${profileStyles.profileComposerItem} ${profileStyles[`profileArtifact--${row.size}`] ?? ""}`}
           >
             <strong>{row.artifactType}</strong>
-            <span> · {row.size} · {row.isVisible ? "visible" : "hidden"}</span>
+            <span>
+              {" "}
+              · {row.size} ·{" "}
+              {row.isVisible
+                ? t("visible", { defaultValue: "visible" })
+                : t("hidden", { defaultValue: "hidden" })}
+            </span>
             <div style={{ display: "flex", gap: "0.25rem", flexWrap: "wrap", marginTop: "0.5rem" }}>
-              <button type="button" onClick={() => void toggleVisibility(row)}>
-                {row.isVisible ? "Hide" : "Show"}
-              </button>
-              <button type="button" onClick={() => void move(row, -1)}>
-                Up
-              </button>
-              <button type="button" onClick={() => void move(row, 1)}>
-                Down
-              </button>
-              <button type="button" onClick={() => void remove(row)}>
-                Remove
-              </button>
+              <Button type="button" disabled={busy} onClick={() => void toggleVisibility(row)}>
+                {row.isVisible
+                  ? t("hide", { defaultValue: "Hide" })
+                  : t("show", { defaultValue: "Show" })}
+              </Button>
+              <Button type="button" disabled={busy} onClick={() => void move(row, -1)}>
+                {t("moveUp", { defaultValue: "Up" })}
+              </Button>
+              <Button type="button" disabled={busy} onClick={() => void move(row, 1)}>
+                {t("moveDown", { defaultValue: "Down" })}
+              </Button>
+              <Button type="button" disabled={busy} onClick={() => void remove(row)}>
+                {t("remove", { defaultValue: "Remove" })}
+              </Button>
               {(["small", "medium", "wide"] as ProfileArtifactSize[]).map((size) => (
-                <button key={size} type="button" onClick={() => void changeSize(row, size)} disabled={row.size === size}>
+                <Button
+                  key={size}
+                  type="button"
+                  onClick={() => void changeSize(row, size)}
+                  disabled={busy || row.size === size}
+                >
                   {size}
-                </button>
+                </Button>
               ))}
             </div>
             <ArtifactConfigEditor row={row} onReload={onReload} />
@@ -407,19 +752,58 @@ function defaultConfigFor(type: ProfileArtifactType): Record<string, unknown> {
 }
 
 function ArtifactConfigEditor({ row, onReload }: { row: ArtifactRow; onReload: () => void }) {
+  const { t } = useTranslation("settings");
   const [text, setText] = useState(() => JSON.stringify(row.config ?? {}, null, 2));
-  useEffect(() => setText(JSON.stringify(row.config ?? {}, null, 2)), [row.id, row.config]);
+  const [configError, setConfigError] = useState<string | null>(null);
+  const [configSaved, setConfigSaved] = useState(false);
+  const [saving, setSaving] = useState(false);
+  useEffect(() => {
+    setText(JSON.stringify(row.config ?? {}, null, 2));
+    setConfigError(null);
+    setConfigSaved(false);
+  }, [row.id, row.config]);
 
   async function save() {
+    setConfigError(null);
+    setConfigSaved(false);
+    let parsed: unknown;
     try {
-      const parsed = JSON.parse(text) as Record<string, unknown>;
+      parsed = JSON.parse(text);
+    } catch {
+      setConfigError(
+        t("artifactInvalidJson", {
+          defaultValue: "Configuration must be valid JSON.",
+        }),
+      );
+      return;
+    }
+    if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
+      setConfigError(
+        t("artifactConfigObject", {
+          defaultValue: "Configuration must be a JSON object.",
+        }),
+      );
+      return;
+    }
+    setSaving(true);
+    try {
       await api(`/profiles/me/artifacts/${row.id}`, {
         method: "PATCH",
         body: JSON.stringify({ config: parsed }),
       });
+      setConfigSaved(true);
       onReload();
-    } catch {
-      // Invalid JSON: ignore; user can correct.
+    } catch (err) {
+      setConfigError(
+        formatApiError(
+          err,
+          t("artifactConfigSaveError", {
+            defaultValue: "Could not save artifact configuration.",
+          }),
+        ),
+      );
+    } finally {
+      setSaving(false);
     }
   }
 
@@ -429,30 +813,49 @@ function ArtifactConfigEditor({ row, onReload }: { row: ArtifactRow; onReload: (
 
   return (
     <div style={{ marginTop: "0.5rem" }}>
-      <label htmlFor={`config-${row.id}`}>Configuration (JSON)</label>
+      <label htmlFor={`config-${row.id}`}>
+        {t("artifactConfigLabel", { defaultValue: "Configuration (JSON)" })}
+      </label>
       <textarea
         id={`config-${row.id}`}
         rows={3}
         value={text}
-        onChange={(e) => setText(e.target.value)}
+        onChange={(e) => {
+          setText(e.target.value);
+          setConfigError(null);
+          setConfigSaved(false);
+        }}
         style={{ width: "100%" }}
       />
-      <button type="button" onClick={() => void save()}>
-        Save config
-      </button>
+      {configError && (
+        <p role="alert" className={styles.settingsMessage}>
+          {configError}
+        </p>
+      )}
+      {configSaved && (
+        <p role="status" className={styles.settingsMessage}>
+          {t("artifactConfigSaved", { defaultValue: "Configuration saved." })}
+        </p>
+      )}
+      <Button type="button" disabled={saving} onClick={() => void save()}>
+        {t("saveConfig", { defaultValue: "Save config" })}
+      </Button>
     </div>
   );
 }
 
 function AppearanceSection({
   extended,
+  saving,
   onSave,
   customCssEnabled,
 }: {
   extended: ExtendedRow;
+  saving: boolean;
   onSave: (patch: Partial<ExtendedRow>) => void;
   customCssEnabled: boolean;
 }) {
+  const { t } = useTranslation("settings");
   const { user, profile } = useAuth();
   const [theme, setTheme] = useState<"dark" | "light">("dark");
   const [cosmetics, setCosmetics] = useState<ProfileCosmetics>(() => ({
@@ -466,11 +869,26 @@ function AppearanceSection({
   const [surfaceTreatment, setSurfaceTreatment] = useState(extended.surfaceTreatment ?? "default");
   const [customCss, setCustomCss] = useState(extended.customCss ?? "");
 
+  useEffect(() => {
+    setCosmetics({
+      usernameStyle: extended.cosmetics.usernameStyle,
+      usernameColor: extended.cosmetics.usernameColor ?? null,
+      usernameAccentColor: extended.cosmetics.usernameAccentColor ?? null,
+    });
+    setAccent(extended.accent ?? "");
+    setCardStyle(extended.cardStyle ?? "flat");
+    setHeroTreatment(extended.heroTreatment ?? "banner");
+    setSurfaceTreatment(extended.surfaceTreatment ?? "default");
+    setCustomCss(extended.customCss ?? "");
+  }, [extended]);
+
   return (
     <div>
       <p className={styles.lead}>
-        Accent, card style, hero, and surface use theme tokens. Advanced CSS is scoped to the profile content root and
-        sanitized.
+        {t("profileAppearanceLead", {
+          defaultValue:
+            "Accent, card style, hero, and surface use theme tokens. Advanced CSS is scoped to the profile content root and sanitized.",
+        })}
       </p>
       <NameStylePreview
         user={{
@@ -485,11 +903,15 @@ function AppearanceSection({
       />
       <NameStyleEditor cosmetics={cosmetics} onChange={setCosmetics} onSave={onSave} />
       <div className={styles.settingsField}>
-        <label htmlFor="profile-accent">Accent</label>
+        <label htmlFor="profile-accent">
+          {t("profileAccent", { defaultValue: "Accent" })}
+        </label>
         <input id="profile-accent" value={accent} onChange={(e) => setAccent(e.target.value)} placeholder="#7c5cff" />
       </div>
       <div className={styles.settingsField}>
-        <label htmlFor="profile-card">Card style</label>
+        <label htmlFor="profile-card">
+          {t("profileCardStyle", { defaultValue: "Card style" })}
+        </label>
         <select id="profile-card" value={cardStyle} onChange={(e) => setCardStyle(e.target.value)}>
           <option value="flat">flat</option>
           <option value="outlined">outlined</option>
@@ -497,7 +919,9 @@ function AppearanceSection({
         </select>
       </div>
       <div className={styles.settingsField}>
-        <label htmlFor="profile-hero">Hero treatment</label>
+        <label htmlFor="profile-hero">
+          {t("profileHeroTreatment", { defaultValue: "Hero treatment" })}
+        </label>
         <select id="profile-hero" value={heroTreatment} onChange={(e) => setHeroTreatment(e.target.value)}>
           <option value="banner">banner</option>
           <option value="minimal">minimal</option>
@@ -505,15 +929,19 @@ function AppearanceSection({
         </select>
       </div>
       <div className={styles.settingsField}>
-        <label htmlFor="profile-surface">Surface treatment</label>
+        <label htmlFor="profile-surface">
+          {t("profileSurfaceTreatment", { defaultValue: "Surface treatment" })}
+        </label>
         <select id="profile-surface" value={surfaceTreatment} onChange={(e) => setSurfaceTreatment(e.target.value)}>
           <option value="default">default</option>
           <option value="paper">paper</option>
           <option value="contrast">contrast</option>
         </select>
       </div>
-      <button
+      <Button
         type="button"
+        variant="primary"
+        disabled={saving}
         onClick={() =>
           onSave({
             accent: accent.trim() || null,
@@ -523,11 +951,15 @@ function AppearanceSection({
           })
         }
       >
-        Save appearance
-      </button>
+        {t("saveAppearance", { defaultValue: "Save appearance" })}
+      </Button>
       {customCssEnabled && (
         <div className={styles.settingsField} style={{ marginTop: "1rem" }}>
-          <label htmlFor="profile-css">Advanced CSS (scoped to .profile)</label>
+          <label htmlFor="profile-css">
+            {t("profileAdvancedCss", {
+              defaultValue: "Advanced CSS (scoped to .profile)",
+            })}
+          </label>
           <textarea
             id="profile-css"
             rows={10}
@@ -537,14 +969,19 @@ function AppearanceSection({
             placeholder={".profile {}\n.profile-hero {}\n.profile-artifact {}"}
           />
           <p className={styles.lead}>
-            Existing CSS keeps applying if this editor is disabled instance-wide. Allowed selectors: .profile,
-            .profile-hero, .profile-identity, .profile-links, .profile-artifacts, .profile-artifact,
-            .profile-artifact--obsessions, .profile-artifact--quote, .profile-artifact--favorites. External resources,
-            fixed overlays, and app internals are stripped.
+            {t("profileCssHint", {
+              defaultValue:
+                "Existing CSS keeps applying if this editor is disabled instance-wide. Allowed selectors: .profile, .profile-hero, .profile-identity, .profile-links, .profile-artifacts, .profile-artifact, .profile-artifact--obsessions, .profile-artifact--quote, .profile-artifact--favorites. External resources, fixed overlays, and app internals are stripped.",
+            })}
           </p>
-          <button type="button" onClick={() => onSave({ customCss: customCss.trim() || null })}>
-            Save CSS
-          </button>
+          <Button
+            type="button"
+            variant="primary"
+            disabled={saving}
+            onClick={() => onSave({ customCss: customCss.trim() || null })}
+          >
+            {t("saveCss", { defaultValue: "Save CSS" })}
+          </Button>
         </div>
       )}
     </div>
@@ -751,21 +1188,30 @@ function NameStyleEditor({
 
 function GuestbookPrefsSection({
   extended,
+  saving,
   onSave,
 }: {
   extended: ExtendedRow;
+  saving: boolean;
   onSave: (patch: Partial<ExtendedRow>) => void;
 }) {
+  const { t } = useTranslation("settings");
   return (
     <div>
-      <p className={styles.lead}>Guestbook is deliberately simple: no threads, attachments, or reactions.</p>
+      <p className={styles.lead}>
+        {t("guestbookPrefsLead", {
+          defaultValue:
+            "Guestbook is deliberately simple: no threads, attachments, or reactions.",
+        })}
+      </p>
       <label>
         <input
           type="checkbox"
           checked={extended.guestbookEnabled}
+          disabled={saving}
           onChange={(e) => onSave({ guestbookEnabled: e.target.checked })}
         />{" "}
-        Enable guestbook
+        {t("enableGuestbook", { defaultValue: "Enable guestbook" })}
       </label>
     </div>
   );

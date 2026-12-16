@@ -1,5 +1,6 @@
 import { useTranslation } from "react-i18next";
 import { SHELF_SCOPE_IDS, type ShelfScopeId } from "@shared/shelf-scopes";
+import { useModules } from "../../app/modules-context";
 import styles from "./shelf-editor.module.css";
 
 interface ShelfScopeControlProps {
@@ -18,6 +19,14 @@ export function ShelfScopeControl({
   onScopeChangeConfirm,
 }: ShelfScopeControlProps) {
   const { t } = useTranslation("shelves");
+  const { isModuleEnabled } = useModules();
+  const visibleScopes = SHELF_SCOPE_IDS.filter((id) => {
+    // Photos is deferred from V1; keep only if already set on a legacy shelf.
+    if (id === "photos") return value === "photos";
+    // TTRPG is opt-in; hide unless enabled or already set on this shelf.
+    if (id === "ttrpg") return isModuleEnabled("ttrpg") || value === "ttrpg";
+    return true;
+  });
 
   return (
     <section className={styles.section} aria-labelledby="shelf-scope-heading">
@@ -32,7 +41,7 @@ export function ShelfScopeControl({
           value={value}
           onChange={(e) => onChange(e.target.value as ShelfScopeId)}
         >
-          {SHELF_SCOPE_IDS.map((id) => (
+          {visibleScopes.map((id) => (
             <option key={id} value={id}>
               {t(`scopes.${id}`)}
             </option>

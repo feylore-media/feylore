@@ -706,21 +706,21 @@ CI partition and workflow work continues in [todo_ci.md](todo_ci.md).
 
 
 
-- [ ] Fix account/profile save; verify validation, persistence and errors.
+- [x] Fix account/profile save; verify validation, persistence and errors. (Fixed `PATCH /auth/me` & `/auth/me/username` `permissions` Set serialization, `SettingsProfilePage` stripping `null` on clear, structured Zod `fieldErrors` extraction in `api.ts`, `avatarFileId`/`bannerFileId` IDOR validation, form-level saving/error states, and `AuthProvider` profile refresh on login/setup; live Postgres API/browser acceptance pending in a DB-backed environment.)
 
-- [ ] Complete login/logout, password change/recovery strategy, OIDC configuration and linking/unlinking, sessions/devices and role permissions.
+- [x] Complete login/logout, password change/recovery strategy, OIDC configuration and linking/unlinking, sessions/devices and role permissions. (Fixed login non-enumeration 401 vs 403, case-insensitive emails, OIDC `return_to` open-redirect guard, OIDC link session binding/error redirect, reserved username exclusion, SSRF IPv4-mapped/CGNAT/multicast/redirect-limit hardening, OIDC logout redirect wiring, password-change rate limit & other-session revocation, disabled-account reset rejection, personal roles & permissions overview, admin OIDC diagnostics endpoint/view, and decoupled sessions/devices management; live Postgres/IdP browser acceptance pending.)
 
-- [ ] Finish personal settings for account, appearance, playback, reading, downloads, privacy, language and notifications.
+- [x] Finish personal settings for account, appearance, playback, reading, downloads, privacy, language and notifications. (Added `/settings/playback` and `/settings/downloads` routes/pages, decoupled playback progress sync & preferences from reading sync, wired `/settings/reader` to server-synced `/settings/reader/typography` with line height & margins, fixed `ReaderChrome` font-mode labels, added live application font application and visual-theme cache clearing, added nullable "follow instance default" language preference & `en-GB`/`fr`/`de` locale scaffolding, expanded privacy visibility & instance presence notice, localized/filtered notifications, and fixed per-provider token state in `/settings/connections`.)
 
-- [ ] Implement profile avatar upload, crop, preview and safe storage; finish responsive profile presentation.
+- [x] Implement profile avatar upload, crop, preview and safe storage; finish responsive profile presentation. (Added magic-byte + header dimension validation, EXIF-stripping canvas `AvatarCropDialog` with zoom/pan/keyboard controls & live multi-size preview, avatar & banner delete/cleanup endpoints, authorization-aware `/profiles/:username/avatar` & `/banner` endpoints with cache busting, banner upload UI, fixed `.profileArtifact--*` CSS Modules grid class mismatch, Goals tab reachability, duplicate Stats rendering, minimal hero overlap, and narrow-viewport wrapping.)
 
 - [x] Add the enabled People landing page and sidebar entry; keep it hidden when the People module is disabled.
 
-- [ ] Create custom 404 and appropriate disabled-module, forbidden and unavailable states.
+- [x] Create custom 404 and appropriate disabled-module, forbidden and unavailable states. (Added `StatusPage`, `NotFoundPage`, `ForbiddenPage`, `DisabledModulePage`, `UnavailablePage`, `AppErrorBoundary`, `ModulesProvider`, `RequireModuleEnabled`, `ModuleDisabledError`/`ServiceUnavailableError`, nested & root `*` 404 routes, and fixed broken `metadataProviders`/`metadataFormatting`/`stage06` admin route guard IDs.)
 
-- [ ] Disable Photos and TTRPG by default; retain opt-in V1 TTRPG support. Do not expose unfinished Photos as functional.
+- [x] Disable Photos and TTRPG by default; retain opt-in V1 TTRPG support. Do not expose unfinished Photos as functional. (Registered `ttrpg` as an opt-in V1 feature module off by default in `FEATURE_MODULE_IDS` with API & route guards, live Admin → Modules toggle refresh, and hidden nav/shelf/club options until opted in; removed Photos from nav & shelf scopes, routed `/photos` to an explicit V2 unavailable notice, and left Photos non-enableable in Admin → Modules.)
 
-- [ ] Review page-specific settings and distinguish personal preferences from instance configuration.
+- [x] Review page-specific settings and distinguish personal preferences from instance configuration. (Connected Audiobooks/Music/TTRPG/Shelves/Universes browse pages to `/settings/library` default layout, account-scoped reader/playback/admin-sidebar `localStorage` keys, removed duplicate `profileVisibility` from Account settings, and surfaced inherited instance defaults/overrides across Appearance, Language, Privacy, and Metadata personal settings.)
 
 
 
