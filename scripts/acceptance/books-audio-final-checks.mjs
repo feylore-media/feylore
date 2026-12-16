@@ -1,10 +1,12 @@
 import assert from "node:assert/strict";
 import { chromium } from "playwright";
-import { readFile, writeFile } from "node:fs/promises";
+import { readFile, writeFile, mkdir } from "node:fs/promises";
 const base = process.env.FEYLORE_UI10_BROWSER_URL ?? "http://localhost:3000",
   email = process.env.FEYLORE_UI10_EMAIL,
   password = process.env.FEYLORE_UI10_PASSWORD;
 assert.ok(email && password);
+const output = "tests/visual-baseline/ui10-books-audiobooks";
+await mkdir(output, { recursive: true });
 const browser = await chromium.launch({
   executablePath:
     process.env.EDGE_PATH ??
@@ -31,6 +33,20 @@ const get = async (route) => {
   assert.equal(r.status(), 200, route);
   return (await r.json()).data;
 };
+const getAll = async (route) => {
+  const results = [];
+  let cursor;
+  do {
+    const url = new URL(`${base}/api/v1${route}`);
+    if (cursor) url.searchParams.set("cursor", cursor);
+    const response = await page.request.get(url.toString());
+    assert.equal(response.status(), 200, route);
+    const payload = await response.json();
+    results.push(...payload.data);
+    cursor = payload.page?.nextCursor ?? null;
+  } while (cursor);
+  return results;
+};
 try {
   await page.goto(`${base}/login`);
   await page.locator("#email").fill(email);
@@ -38,7 +54,7 @@ try {
   await page.locator("button[type=submit]").click();
   await page.waitForURL(`${base}/`);
   if (!process.argv.includes("--overlay-only")) {
-    const audio = await get("/audiobooks?limit=50");
+    const audio = await getAll("/audiobooks?limit=50");
     assert.ok(audio.length >= 11);
     report.audioCount = audio.length;
     const work = audio.find((item) => item.title.startsWith("Frankenstein"));
@@ -244,19 +260,22 @@ try {
   report.failure = e.stack;
   process.exitCode = 1;
 } finally {
-  await writeFile(
-    "tests/visual-baseline/ui10-books-audiobooks/final-functional-report.json",
-    JSON.stringify(report, null, 2),
-  );
-  await browser.close();
-  console.log(
-    JSON.stringify({
-      checks: report.checks,
-      failure: report.failure,
-      failureText: report.failureText,
-      errors: report.errors,
-      overlayText: report.overlayText,
-      overlayAudio: report.overlayAudio,
-    }),
-  );
+  try {
+    await writeFile(
+      `${output}/final-functional-report.json`,
+      JSON.stringify(report, null, 2),
+    );
+  } finally {
+    await browser.close();
+    console.log(
+      JSON.stringify({
+        checks: report.checks,
+        failure: report.failure,
+        failureText: report.failureText,
+        errors: report.errors,
+        overlayText: report.overlayText,
+        overlayAudio: report.overlayAudio,
+      }),
+    );
+  }
 }

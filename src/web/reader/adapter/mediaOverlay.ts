@@ -7,17 +7,36 @@ export interface SmilSegment {
   textFragment?: string;
   audioSrc: string;
   clipBegin: number;
-  clipEnd: number;
+  clipEnd: number | null;
   label?: string;
 }
 
 function parseTime(value: string | null): number {
   if (!value) return 0;
   const trimmed = value.trim();
-  if (trimmed.endsWith("ms")) return parseFloat(trimmed) / 1000;
-  if (trimmed.endsWith("min")) return parseFloat(trimmed) * 60;
-  if (trimmed.endsWith("h")) return parseFloat(trimmed) * 3600;
-  return parseFloat(trimmed.replace(/s$/, "")) || 0;
+  const fullClock = /^(\d+):([0-5]\d):([0-5]\d(?:\.\d+)?)$/.exec(trimmed);
+  if (fullClock)
+    return (
+      Number(fullClock[1]) * 3600 +
+      Number(fullClock[2]) * 60 +
+      Number(fullClock[3])
+    );
+  const partialClock = /^(\d+):([0-5]\d(?:\.\d+)?)$/.exec(trimmed);
+  if (partialClock)
+    return Number(partialClock[1]) * 60 + Number(partialClock[2]);
+  const count = /^(\d+(?:\.\d+)?)(ms|min|h|s)?$/.exec(trimmed);
+  if (!count) return 0;
+  const amount = Number(count[1]);
+  switch (count[2]) {
+    case "ms":
+      return amount / 1000;
+    case "min":
+      return amount * 60;
+    case "h":
+      return amount * 3600;
+    default:
+      return amount;
+  }
 }
 
 export function parseSmilDocument(
@@ -58,7 +77,9 @@ export function parseSmilDocument(
           textFragment: fragment,
           audioSrc,
           clipBegin: parseTime(audioEl.getAttribute("clipBegin")),
-          clipEnd: parseTime(audioEl.getAttribute("clipEnd")),
+          clipEnd: audioEl.hasAttribute("clipEnd")
+            ? parseTime(audioEl.getAttribute("clipEnd"))
+            : null,
         });
       }
     }
@@ -99,6 +120,10 @@ export class MediaOverlayController {
   }
 
   async loadSmil(resourceBaseUrl: string, smilPath: string) {
+    this.stopRaf();
+    this.releaseAudio();
+    this.segments = [];
+    this.currentIndex = 0;
     this.resourceBaseUrl = resourceBaseUrl;
     this.emit({ playback: "loading" });
     const url = `${resourceBaseUrl}?path=${encodeURIComponent(smilPath)}`;
@@ -124,7 +149,8 @@ export class MediaOverlayController {
     if (this.segments.length === 0) return;
     if (
       this.audio &&
-      this.audio.currentTime < this.segments[this.currentIndex]!.clipEnd
+      (this.segments[this.currentIndex]!.clipEnd == null ||
+        this.audio.currentTime < this.segments[this.currentIndex]!.clipEnd!)
     ) {
       await this.audio.play();
       this.stopRaf();
@@ -150,6 +176,7 @@ export class MediaOverlayController {
   stop() {
     this.stopRaf();
     this.releaseAudio();
+    this.currentIndex = 0;
     this.emit({ playback: "idle", segmentProgress: 0 });
   }
 
@@ -180,7 +207,7 @@ export class MediaOverlayController {
   private getSegmentProgress(): number {
     if (!this.audio || this.segments.length === 0) return 0;
     const seg = this.segments[this.currentIndex]!;
-    const duration = seg.clipEnd - seg.clipBegin;
+    const duration = (seg.clipEnd ?? this.audio.duration) - seg.clipBegin;
     if (duration <= 0) return 0;
     return Math.min(
       1,
@@ -255,10 +282,14 @@ export class MediaOverlayController {
     });
 
     audio.addEventListener("timeupdate", () => {
-      if (audio.currentTime >= seg.clipEnd) {
+      if (seg.clipEnd != null && audio.currentTime >= seg.clipEnd) {
         void this.onSegmentEnded();
       }
     });
+    if (seg.clipEnd == null)
+      audio.addEventListener("ended", () => void this.onSegmentEnded(), {
+        once: true,
+      });
 
     this.emit({
       playback: "playing",

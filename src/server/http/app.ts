@@ -111,13 +111,28 @@ export async function buildApp() {
   });
 
   app.get("/health/live", async () => ({ status: "ok" }));
+  const readinessCacheMs = 1000;
+  let readinessCheckedAt = 0;
+  let readinessAvailable = false;
+  let readinessCheck: Promise<boolean> | null = null;
   app.get("/health/ready", async (_request, reply) => {
-    try {
-      await pool.query("SELECT 1");
-      return { status: "ok" };
-    } catch {
+    if (Date.now() - readinessCheckedAt >= readinessCacheMs) {
+      readinessCheck ??= pool
+        .query("SELECT 1")
+        .then(() => true)
+        .catch(() => false)
+        .then((available) => {
+          readinessAvailable = available;
+          readinessCheckedAt = Date.now();
+          readinessCheck = null;
+          return available;
+        });
+      await readinessCheck;
+    }
+    if (!readinessAvailable) {
       return reply.status(503).send({ status: "unavailable" });
     }
+    return { status: "ok" };
   });
 
   if (config.NODE_ENV === "production") {

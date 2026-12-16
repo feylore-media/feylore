@@ -68,6 +68,7 @@ export async function flushPlaybackProgress(
 ): Promise<void> {
   const item = state.currentItem;
   if (!item) return;
+  const progressWriteRefresh = afterProgressWrite.get(item);
   if (state.positionPending || !shouldSyncProgress(state)) return;
   if (!["playing", "paused", "ended"].includes(state.status)) return;
 
@@ -124,7 +125,7 @@ export async function flushPlaybackProgress(
         }),
       });
       acknowledge();
-      afterProgressWrite.get(item)?.();
+      progressWriteRefresh?.();
     } catch {
       if (lastCheckpoint.get(item) === fingerprint) lastCheckpoint.delete(item);
       // Progress sync failures must not interrupt playback
@@ -154,13 +155,20 @@ export function usePlaybackProgressSync(state: PlaybackState) {
   useEffect(() => {
     if (!currentItem || !shouldSyncProgress({ currentItem })) return;
     if (!requests.has(currentItem)) requests.set(currentItem, request);
-    if (currentItem.subject.type === "tv_episode" && scope) {
-      const invalidateTvProgress = () => {
+    if (
+      (currentItem.subject.type === "tv_episode" ||
+        currentItem.subject.type === "audiobook") &&
+      scope
+    ) {
+      const invalidateProgress = () => {
         void queryClient.invalidateQueries({
-          queryKey: queryKeys.tv.root(scope),
+          queryKey:
+            currentItem.subject.type === "tv_episode"
+              ? queryKeys.tv.root(scope)
+              : queryKeys.audiobooks.root(scope),
         });
       };
-      afterProgressWrite.set(currentItem, invalidateTvProgress);
+      afterProgressWrite.set(currentItem, invalidateProgress);
     }
     if (
       !currentItem.offlineOnly &&

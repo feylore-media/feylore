@@ -72,6 +72,22 @@ for (const item of items) {
     "ipod",
     `${item.id}.m4b`,
   ]);
+  run("ffmpeg", [
+    "-v",
+    "error",
+    "-y",
+    "-i",
+    `${item.id}.m4b`,
+    "-map",
+    "0",
+    "-c",
+    "copy",
+    "-movflags",
+    "+faststart",
+    "-f",
+    "ipod",
+    `${item.id}-faststart.m4b`,
+  ]);
   item.durationMs = total;
   item.chapterBoundaryMs = first;
   item.filename = `${item.id}.m4b`;

@@ -1,12 +1,13 @@
 import assert from "node:assert/strict";
 import { chromium } from "playwright";
-import { readFile, writeFile } from "node:fs/promises";
+import { readFile, writeFile, mkdir } from "node:fs/promises";
 
 const base = process.env.FEYLORE_UI10_BROWSER_URL ?? "http://localhost:3000";
 const email = process.env.FEYLORE_UI10_EMAIL,
   password = process.env.FEYLORE_UI10_PASSWORD;
 assert.ok(email && password);
 const output = "tests/visual-baseline/ui10-books-audiobooks";
+await mkdir(output, { recursive: true });
 const appearance = process.env.FEYLORE_UI10_APPEARANCE;
 assert.ok(!appearance || ["light", "dark"].includes(appearance));
 const suffix = appearance ? `-${appearance}` : "";
@@ -35,6 +36,20 @@ const get = async (route) => {
   const response = await page.request.get(`${base}/api/v1${route}`);
   assert.equal(response.status(), 200, route);
   return (await response.json()).data;
+};
+const getAll = async (route) => {
+  const results = [];
+  let cursor;
+  do {
+    const url = new URL(`${base}/api/v1${route}`);
+    if (cursor) url.searchParams.set("cursor", cursor);
+    const response = await page.request.get(url.toString());
+    assert.equal(response.status(), 200, route);
+    const payload = await response.json();
+    results.push(...payload.data);
+    cursor = payload.page?.nextCursor ?? null;
+  } while (cursor);
+  return results;
 };
 const reprocess = async (id) => {
   const response = await page.request.post(
@@ -75,7 +90,7 @@ try {
       "utf8",
     ),
   );
-  const audioLibrary = await get("/audiobooks?limit=50");
+  const audioLibrary = await getAll("/audiobooks?limit=50");
   // Upgrade retained technical data through the existing owned reprocess API.
   for (const entry of process.argv.includes("--player-only")
     ? []
@@ -277,10 +292,13 @@ try {
   await page.screenshot({ path: `${output}/closure-audio-failure.png` });
   process.exitCode = 1;
 } finally {
-  await writeFile(
-    `${output}/closure-audio-report${suffix}.json`,
-    JSON.stringify(report, null, 2),
-  );
-  console.log(JSON.stringify(report));
-  await browser.close();
+  try {
+    await writeFile(
+      `${output}/closure-audio-report${suffix}.json`,
+      JSON.stringify(report, null, 2),
+    );
+  } finally {
+    console.log(JSON.stringify(report));
+    await browser.close();
+  }
 }

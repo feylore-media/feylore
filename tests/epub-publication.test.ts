@@ -138,4 +138,18 @@ describe("Media overlay SMIL parsing", () => {
     expect(segments[0]!.audioSrc).toBe("audio.mp3");
     expect(segments[0]!.clipEnd).toBe(1.5);
   });
+
+  it("parses SMIL clock values and leaves omitted clipEnd open to audio duration", async () => {
+    const { parseSmilDocument } =
+      await import("../src/web/reader/adapter/mediaOverlay.js");
+    const xml = `<smil xmlns="http://www.w3.org/ns/SMIL"><body><seq>
+<par><text src="a.xhtml#one"/><audio src="audio.mp3" clipBegin="00:00:01.500" clipEnd="02:03.5"/></par>
+<par><text src="a.xhtml#two"/><audio src="audio.mp3" clipBegin="250ms"/></par>
+</seq></body></smil>`;
+    const segments = parseSmilDocument(xml, "overlay.smil");
+    expect(segments[0]!.clipBegin).toBe(1.5);
+    expect(segments[0]!.clipEnd).toBe(123.5);
+    expect(segments[1]!.clipBegin).toBe(0.25);
+    expect(segments[1]!.clipEnd).toBeNull();
+  });
 });

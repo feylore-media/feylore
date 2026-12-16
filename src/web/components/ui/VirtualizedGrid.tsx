@@ -35,13 +35,27 @@ export function VirtualizedGrid<T>({
   const scrollRef = useRef<HTMLDivElement>(null);
   const [containerWidth, setContainerWidth] = useState(0);
   const [focusedItem, setFocusedItem] = useState<{
+    key: string | number;
     index: number;
     controlIndex: number;
+    collection: readonly T[];
   } | null>(null);
   const focusedItemRef = useRef(focusedItem);
   focusedItemRef.current = focusedItem;
   const preserveFocus = useRef(false);
+  const layoutCommit = useRef(false);
+  const itemsRef = useRef(items);
+  const getItemKeyRef = useRef(getItemKey);
+  itemsRef.current = items;
+  getItemKeyRef.current = getItemKey;
   const isVirtual = shouldVirtualizeCollection(items.length, threshold);
+  const focusedIndex = focusedItem
+    ? focusedItem.collection === items
+      ? focusedItem.index
+      : items.findIndex(
+          (item, index) => getItemKey(item, index) === focusedItem.key,
+        )
+    : -1;
   const columns = Math.max(
     1,
     Math.floor((containerWidth + gap) / (minItemWidth + gap)),
@@ -51,20 +65,18 @@ export function VirtualizedGrid<T>({
   const rangeExtractor = useCallback(
     (range: Parameters<typeof defaultRangeExtractor>[0]) => {
       const indexes = defaultRangeExtractor(range);
-      const focusedRow = focusedItem
-        ? Math.floor(focusedItem.index / columns)
-        : null;
+      const focusedRow =
+        focusedIndex >= 0 ? Math.floor(focusedIndex / columns) : null;
       if (
         focusedRow == null ||
         !focusedItem ||
-        focusedItem.index >= items.length ||
         focusedRow >= range.count ||
         indexes.includes(focusedRow)
       )
         return indexes;
       return [...indexes, focusedRow].sort((a, b) => a - b);
     },
-    [focusedItem, columns, items.length],
+    [focusedItem, focusedIndex, columns],
   );
   const virtualizer = useVirtualizer({
     count: isVirtual ? rowCount : 0,
@@ -92,25 +104,46 @@ export function VirtualizedGrid<T>({
   }, [resetKey]);
 
   useLayoutEffect(() => {
-    if (!preserveFocus.current || !focusedItemRef.current) return;
+    if (!preserveFocus.current || !focusedItemRef.current) {
+      layoutCommit.current = false;
+      return;
+    }
     preserveFocus.current = false;
+    const focusedIndex = itemsRef.current.findIndex(
+      (item, index) =>
+        getItemKeyRef.current(item, index) === focusedItemRef.current?.key,
+    );
+    if (focusedIndex < 0) {
+      focusedItemRef.current = null;
+      setFocusedItem(null);
+      layoutCommit.current = false;
+      return;
+    }
+    focusedItemRef.current = {
+      ...focusedItemRef.current,
+      index: focusedIndex,
+      collection: itemsRef.current,
+    };
+    setFocusedItem(focusedItemRef.current);
     const item = scrollRef.current?.querySelector<HTMLElement>(
-      `[data-virtual-item-index="${focusedItemRef.current.index}"]`,
+      `[data-virtual-item-index="${focusedIndex}"]`,
     );
     const controls = item?.querySelectorAll<HTMLElement>(
       'a[href],button:not(:disabled),[tabindex]:not([tabindex="-1"])',
     );
     controls?.[focusedItemRef.current.controlIndex]?.focus();
-  }, [columns]);
+    layoutCommit.current = false;
+  }, [columns, items]);
 
   useLayoutEffect(() => {
     const gridElement = scrollRef.current;
     return () => {
+      layoutCommit.current = true;
       preserveFocus.current =
         !!focusedItemRef.current &&
         !!gridElement?.contains(document.activeElement);
     };
-  }, [columns]);
+  }, [columns, items]);
 
   if (!isVirtual) {
     return (
@@ -136,8 +169,13 @@ export function VirtualizedGrid<T>({
         event.target as HTMLElement,
       );
       const nextFocus = {
+        key: getItemKey(
+          items[Number(item.dataset.virtualItemIndex)]!,
+          Number(item.dataset.virtualItemIndex),
+        ),
         index: Number(item.dataset.virtualItemIndex),
         controlIndex: Math.max(0, controlIndex),
+        collection: items,
       };
       focusedItemRef.current = nextFocus;
       setFocusedItem(nextFocus);
@@ -145,6 +183,7 @@ export function VirtualizedGrid<T>({
   };
   const onBlurCapture = (event: React.FocusEvent<HTMLDivElement>) => {
     if (!event.currentTarget.contains(event.relatedTarget as Node | null)) {
+      if (layoutCommit.current && event.relatedTarget == null) return;
       if (event.currentTarget.contains(event.target as Node))
         preserveFocus.current = false;
       focusedItemRef.current = null;

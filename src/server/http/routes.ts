@@ -854,6 +854,7 @@ export async function registerRoutes(app: FastifyInstance, ctx: AppContext) {
 
   app.get("/api/v1/books/:slug", async (request) => {
     const user = requireAuth(request);
+    requireExpectedAccountMatch(request, user.id);
     ctx.authz.require(user, PERMISSIONS.BOOKS_READ);
     const { slug } = request.params as { slug: string };
     const book = await bookFromSlug(user.id, slug);
@@ -1642,6 +1643,7 @@ export async function registerRoutes(app: FastifyInstance, ctx: AppContext) {
 
   app.get("/api/v1/books/:slug/bookmarks", async (request) => {
     const user = requireAuth(request);
+    requireExpectedAccountMatch(request, user.id);
     ctx.authz.require(user, PERMISSIONS.BOOKS_READ);
     const { slug } = request.params as { slug: string };
     const book = await bookFromSlug(user.id, slug);
@@ -1655,6 +1657,7 @@ export async function registerRoutes(app: FastifyInstance, ctx: AppContext) {
 
   app.post("/api/v1/books/:slug/bookmarks", async (request, reply) => {
     const user = requireAuth(request);
+    requireExpectedAccountMatch(request, user.id);
     ctx.authz.require(user, PERMISSIONS.BOOKS_WRITE);
     const { slug } = request.params as { slug: string };
     const book = await bookFromSlug(user.id, slug);
@@ -1671,6 +1674,7 @@ export async function registerRoutes(app: FastifyInstance, ctx: AppContext) {
 
   app.delete("/api/v1/books/:slug/bookmarks/:bookmarkId", async (request) => {
     const user = requireAuth(request);
+    requireExpectedAccountMatch(request, user.id);
     ctx.authz.require(user, PERMISSIONS.BOOKS_WRITE);
     const { slug, bookmarkId } = request.params as {
       slug: string;
@@ -1683,6 +1687,7 @@ export async function registerRoutes(app: FastifyInstance, ctx: AppContext) {
 
   app.get("/api/v1/books/:slug/annotations", async (request) => {
     const user = requireAuth(request);
+    requireExpectedAccountMatch(request, user.id);
     ctx.authz.require(user, PERMISSIONS.BOOKS_READ);
     const { slug } = request.params as { slug: string };
     const book = await bookFromSlug(user.id, slug);
@@ -1696,6 +1701,7 @@ export async function registerRoutes(app: FastifyInstance, ctx: AppContext) {
 
   app.post("/api/v1/books/:slug/annotations", async (request, reply) => {
     const user = requireAuth(request);
+    requireExpectedAccountMatch(request, user.id);
     ctx.authz.require(user, PERMISSIONS.BOOKS_WRITE);
     const { slug } = request.params as { slug: string };
     const book = await bookFromSlug(user.id, slug);
@@ -1714,6 +1720,7 @@ export async function registerRoutes(app: FastifyInstance, ctx: AppContext) {
     "/api/v1/books/:slug/annotations/:annotationId",
     async (request) => {
       const user = requireAuth(request);
+      requireExpectedAccountMatch(request, user.id);
       ctx.authz.require(user, PERMISSIONS.BOOKS_WRITE);
       const { slug, annotationId } = request.params as {
         slug: string;
@@ -1734,6 +1741,7 @@ export async function registerRoutes(app: FastifyInstance, ctx: AppContext) {
     "/api/v1/books/:slug/annotations/:annotationId",
     async (request) => {
       const user = requireAuth(request);
+      requireExpectedAccountMatch(request, user.id);
       ctx.authz.require(user, PERMISSIONS.BOOKS_WRITE);
       const { slug, annotationId } = request.params as {
         slug: string;
@@ -1825,6 +1833,7 @@ export async function registerRoutes(app: FastifyInstance, ctx: AppContext) {
 
   app.get("/api/v1/audiobooks/:slug", async (request) => {
     const user = requireAuth(request);
+    requireExpectedAccountMatch(request, user.id);
     ctx.authz.require(user, PERMISSIONS.AUDIOBOOKS_READ);
     const { slug } = request.params as { slug: string };
     const audiobook = await audiobookFromSlug(user.id, slug);
@@ -2727,6 +2736,7 @@ export async function registerRoutes(app: FastifyInstance, ctx: AppContext) {
 
   app.get("/api/v1/movies/:slug", async (request) => {
     const user = requireAuth(request);
+    requireExpectedAccountMatch(request, user.id);
     ctx.authz.require(user, PERMISSIONS.MOVIES_READ);
     const { slug } = request.params as { slug: string };
     const movie = await movieFromSlug(user.id, slug);

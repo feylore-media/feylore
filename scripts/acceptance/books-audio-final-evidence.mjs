@@ -1,10 +1,12 @@
 import assert from "node:assert/strict";
 import { chromium } from "playwright";
-import { writeFile } from "node:fs/promises";
+import { writeFile, mkdir } from "node:fs/promises";
 const base = process.env.FEYLORE_UI10_BROWSER_URL ?? "http://localhost:3000";
 const email = process.env.FEYLORE_UI10_EMAIL,
   password = process.env.FEYLORE_UI10_PASSWORD;
 assert.ok(email && password);
+const output = "tests/visual-baseline/ui10-books-audiobooks";
+await mkdir(output, { recursive: true });
 const browser = await chromium.launch({
   executablePath:
     process.env.EDGE_PATH ??
@@ -133,16 +135,44 @@ try {
     path: "tests/visual-baseline/ui10-books-audiobooks/final-reader-desktop-dark.png",
   });
   await page.getByRole("button", { name: "Back to book", exact: true }).click();
+  const firstPageResponse = page.waitForResponse(
+    (response) =>
+      response.url().includes("/api/v1/books?") &&
+      response.request().method() === "GET",
+  );
   await page.goto(base + "/books/library");
   await page.getByRole("heading", { name: /Library/ }).waitFor();
   await page.getByRole("button", { name: "Load more", exact: true }).waitFor();
   let pages = 1;
+  const firstResponse = await firstPageResponse;
+  assert.equal(firstResponse.status(), 200);
+  let loadedItems = (await firstResponse.json()).data.length;
   while (
     await page.getByRole("button", { name: "Load more", exact: true }).count()
   ) {
     assert.ok(pages < 6);
-    await page.getByRole("button", { name: "Load more", exact: true }).click();
-    await page.waitForTimeout(500);
+    const button = page.getByRole("button", { name: "Load more", exact: true });
+    const nextPageResponse = page.waitForResponse(
+      (response) =>
+        response.url().includes("/api/v1/books?") &&
+        response.request().method() === "GET",
+    );
+    await button.click();
+    const response = await nextPageResponse;
+    assert.equal(response.status(), 200);
+    const nextPage = await response.json();
+    await page.waitForFunction(() => {
+      const loadMore = [...document.querySelectorAll("button")].find((item) =>
+        ["Load more", "Loading…"].includes(item.textContent?.trim() ?? ""),
+      );
+      return (
+        !loadMore ||
+        (loadMore.textContent?.trim() === "Load more" && !loadMore.disabled)
+      );
+    });
+    const nextLoadedItems = loadedItems + nextPage.data.length;
+    assert.ok(nextPage.data.length > 0 && nextLoadedItems > loadedItems);
+    loadedItems = nextLoadedItems;
     pages++;
   }
   report.pagesLoaded = pages;
@@ -177,10 +207,13 @@ try {
   report.text = await page.locator("body").innerText();
   process.exitCode = 1;
 } finally {
-  await writeFile(
-    "tests/visual-baseline/ui10-books-audiobooks/final-evidence-report.json",
-    JSON.stringify(report, null, 2),
-  );
-  await browser.close();
-  console.log(JSON.stringify(report));
+  try {
+    await writeFile(
+      `${output}/final-evidence-report.json`,
+      JSON.stringify(report, null, 2),
+    );
+  } finally {
+    await browser.close();
+    console.log(JSON.stringify(report));
+  }
 }

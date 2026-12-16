@@ -105,9 +105,19 @@ try {
       );
     if (browser.exitCode !== null)
       throw new Error(`Edge exited with code ${browser.exitCode}`);
-    return (await readFile(path.join(profile, "DevToolsActivePort"), "utf8"))
+    const candidate = (
+      await readFile(path.join(profile, "DevToolsActivePort"), "utf8")
+    )
       .split("\n")[0]
       .trim();
+    if (!/^\d{1,5}$/.test(candidate)) {
+      throw new Error("Edge wrote an invalid DevTools port");
+    }
+    const numericPort = Number(candidate);
+    if (numericPort < 1 || numericPort > 65535) {
+      throw new Error("Edge wrote an out-of-range DevTools port");
+    }
+    return String(numericPort);
   }, "Edge DevTools startup");
   const targetsResponse = await fetch(`http://127.0.0.1:${port}/json`, {
     signal: AbortSignal.timeout(3000),

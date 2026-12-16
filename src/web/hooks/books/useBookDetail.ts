@@ -72,6 +72,7 @@ export function useBookDetail(slug: string | undefined) {
       void queryClient.invalidateQueries({
         queryKey: queryKeys.books.listRoot(scope),
       });
+      void queryClient.invalidateQueries({ queryKey: detailKey, exact: true });
     },
     [detailKey, queryClient, scope, slug],
   );
@@ -88,6 +89,7 @@ export function useBookDetail(slug: string | undefined) {
       void queryClient.invalidateQueries({
         queryKey: queryKeys.books.listRoot(scope),
       });
+      void queryClient.invalidateQueries({ queryKey: detailKey, exact: true });
     },
     [detailKey, queryClient, scope, slug],
   );

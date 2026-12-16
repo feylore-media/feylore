@@ -145,6 +145,29 @@ describe("Books API", () => {
     expect(response.statusCode).toBe(409);
   });
 
+  it("rejects stale account scopes on private book detail and journal APIs", async () => {
+    const headers = {
+      cookie,
+      origin: "http://localhost:5173",
+      "x-feylore-expected-user-id": generateId(),
+    };
+    for (const url of [
+      `/api/v1/books/${bookSlug}`,
+      `/api/v1/books/${bookSlug}/bookmarks`,
+      `/api/v1/books/${bookSlug}/annotations`,
+      `/api/v1/books/${bookSlug}/journal-entries`,
+    ]) {
+      const response = await app.inject({ method: "GET", url, headers });
+      expect(response.statusCode, url).toBe(409);
+    }
+    const staleWrite = await app.inject({
+      method: "POST",
+      url: `/api/v1/books/${bookSlug}/journal-entries`,
+      headers,
+    });
+    expect(staleWrite.statusCode).toBe(409);
+  });
+
   it("updates book metadata", async () => {
     const res = await app.inject({
       method: "PATCH",

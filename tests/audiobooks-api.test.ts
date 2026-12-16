@@ -103,6 +103,16 @@ describe("Audiobooks API", () => {
     expect(created.slugStatus).toBe("canonical");
     expect(audiobookId).toMatch(/^[a-z0-9]{6}$/);
 
+    const staleDetail = await app.inject({
+      method: "GET",
+      url: `/api/v1/audiobooks/${audiobookSlug}`,
+      headers: {
+        cookie: cookieA,
+        "x-feylore-expected-user-id": generateId(),
+      },
+    });
+    expect(staleDetail.statusCode).toBe(409);
+
     const list = await app.inject({
       method: "GET",
       url: "/api/v1/audiobooks",

@@ -32,6 +32,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [error, setError] = useState<BootstrapFailure | null>(null);
   const [request] = useState(() => createBootstrapRequest(fetchMe));
 
+  const userRef = useRef(user);
+  userRef.current = user;
   const generation = useRef(0);
   const previousQueryScope = useRef<readonly unknown[] | null>(null);
   const setUser = useCallback(
@@ -49,6 +51,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       // A newly supplied account must never retain the previous profile. A
       // successful refresh supplies its matching profile in the same batch.
       setProfile(null);
+      userRef.current = next;
     },
     [request],
   );
@@ -71,7 +74,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const refresh = useCallback(
     async function refresh(): Promise<void> {
       const token = ++generation.current;
-      setLoading(true);
+      // Keep an authenticated shell mounted during a background refresh.
+      // Initial bootstrap and signed-out retries still show the loading state.
+      if (!userRef.current) setLoading(true);
       setError(null);
       const marker = currentDownloadMarker();
       try {

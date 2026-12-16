@@ -1,8 +1,10 @@
 import assert from "node:assert/strict";
-import { readFile, writeFile } from "node:fs/promises";
+import { readFile, writeFile, mkdir } from "node:fs/promises";
 import { extractLocalAudio } from "../../dist/server/server/modules/ingest/processors/audio-input.js";
 
 const root = ".acceptance/books-audiobooks/curated-audio";
+const reportDirectory = "tests/visual-baseline/ui10-books-audiobooks";
+await mkdir(reportDirectory, { recursive: true });
 const manifest = JSON.parse(await readFile(`${root}/manifest.json`, "utf8"));
 const report = [];
 for (const item of [
@@ -29,7 +31,7 @@ for (const item of [
   });
 }
 await writeFile(
-  "tests/visual-baseline/ui10-books-audiobooks/closure-extraction-report.json",
+  `${reportDirectory}/closure-extraction-report.json`,
   JSON.stringify(report, null, 2),
 );
 console.log(

@@ -103,6 +103,16 @@ describe("Movies API", () => {
       headers: { cookie, origin: "http://localhost:5173" },
     });
 
+    const staleDetail = await app.inject({
+      method: "GET",
+      url: `/api/v1/movies/${movieSlug}`,
+      headers: {
+        cookie,
+        "x-feylore-expected-user-id": generateId(),
+      },
+    });
+    expect(staleDetail.statusCode).toBe(409);
+
     const list = await app.inject({
       method: "GET",
       url: "/api/v1/movies",

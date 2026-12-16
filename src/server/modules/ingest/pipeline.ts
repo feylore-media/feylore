@@ -4365,8 +4365,33 @@ export class IngestPipelineService {
           : values.validation!.workType === "audiobook"
             ? "audiobook"
             : "book";
+      // Serialize incremental members on the group row, then load the durable
+      // reviewer choice under the same publication transaction. A prior
+      // member may have bound the group's canonical Work since confirmation.
+      await client.query(
+        `SELECT g.id FROM ingestion_groups g
+         JOIN ingestion_group_members m ON m.group_id=g.id
+         WHERE m.item_id=$1 FOR UPDATE OF g`,
+        [id],
+      );
       const group = await groupBinding(client, id);
       let matched = values.identification as unknown as IdentityMatch;
+      const confirmed = (
+        await client.query<{
+          identity_resolution: { workType: string; workId: string } | null;
+        }>(
+          "SELECT identity_resolution FROM ingest_items WHERE id=$1 FOR UPDATE",
+          [id],
+        )
+      ).rows[0]?.identity_resolution;
+      if (
+        confirmed &&
+        group?.work_id &&
+        (confirmed.workId !== group.work_id || confirmed.workType !== workType)
+      )
+        throw new IdentityReviewError(
+          "Confirmed Work conflicts with the group's canonical Work",
+        );
       if (group?.work_id && matched.decision !== "exact")
         matched = {
           ...matched,

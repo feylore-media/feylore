@@ -1,10 +1,12 @@
 import assert from "node:assert/strict";
 import { chromium } from "playwright";
-import { readFile, writeFile } from "node:fs/promises";
+import { readFile, writeFile, mkdir } from "node:fs/promises";
 const base = process.env.FEYLORE_UI10_BROWSER_URL ?? "http://localhost:3000";
 const email = process.env.FEYLORE_UI10_EMAIL,
   password = process.env.FEYLORE_UI10_PASSWORD;
 assert.ok(email && password);
+const output = "tests/visual-baseline/ui10-books-audiobooks";
+await mkdir(output, { recursive: true });
 const browser = await chromium.launch({
   executablePath:
     process.env.EDGE_PATH ??
@@ -198,10 +200,13 @@ try {
   report.text = await page.locator("body").innerText();
   process.exitCode = 1;
 } finally {
-  await writeFile(
-    "tests/visual-baseline/ui10-books-audiobooks/closure-bootstrap-report.json",
-    JSON.stringify(report, null, 2),
-  );
-  console.log(JSON.stringify(report));
-  await browser.close();
+  try {
+    await writeFile(
+      `${output}/closure-bootstrap-report.json`,
+      JSON.stringify(report, null, 2),
+    );
+  } finally {
+    console.log(JSON.stringify(report));
+    await browser.close();
+  }
 }

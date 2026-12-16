@@ -1,19 +1,85 @@
-import { readFile, writeFile, mkdir } from "node:fs/promises";
+import { readFile, mkdir, open, rename, lstat } from "node:fs/promises";
+import assert from "node:assert/strict";
+import path from "node:path";
+import { randomUUID } from "node:crypto";
 import JSZip from "jszip";
 import { DOMParser } from "@xmldom/xmldom";
 import { parseOpf } from "../../dist/server/server/modules/metadata/extractors/epub-opf.js";
 const ids = process.env.FEYLORE_AUDIO_FIXTURE_IDS?.split(",").map(Number) ?? [
   84, 1342, 1661, 98, 2701, 120, 1400, 345, 174, 64317,
 ];
-const root =
+if (!ids.length || ids.some((id) => !Number.isSafeInteger(id) || id <= 0)) {
+  throw new Error("Fixture IDs must be positive integer Gutenberg identifiers");
+}
+const root = path.resolve(
   process.env.FEYLORE_AUDIO_FIXTURE_ROOT ??
-  ".acceptance/books-audiobooks/curated-audio";
+    ".acceptance/books-audiobooks/curated-audio",
+);
 await mkdir(root, { recursive: true });
+
+async function atomicWrite(file, bytes) {
+  const temporary = path.join(root, `.fixture-${randomUUID()}.tmp`);
+  const handle = await open(temporary, "wx", 0o600);
+  try {
+    await handle.writeFile(bytes);
+  } finally {
+    await handle.close();
+  }
+  await rename(temporary, file);
+}
+
+async function readRegularFile(file) {
+  const before = await lstat(file);
+  assert.ok(
+    before.isFile() && !before.isSymbolicLink(),
+    "Expected a regular file",
+  );
+  const handle = await open(file, "r");
+  try {
+    const opened = await handle.stat();
+    assert.ok(
+      opened.isFile() && before.dev === opened.dev && before.ino === opened.ino,
+      "File changed while opening",
+    );
+    return await handle.readFile();
+  } finally {
+    await handle.close();
+  }
+}
+
+async function readBoundedBody(response, maximumBytes) {
+  const declaredLength = Number(response.headers.get("content-length"));
+  if (Number.isFinite(declaredLength) && declaredLength > maximumBytes) {
+    throw new Error("Fixture response exceeds the allowed size");
+  }
+  const reader = response.body?.getReader();
+  if (!reader) throw new Error("Fixture response has no body");
+  const chunks = [];
+  let total = 0;
+  try {
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      total += value.byteLength;
+      if (total > maximumBytes) {
+        await reader.cancel();
+        throw new Error("Fixture response exceeds the allowed size");
+      }
+      chunks.push(Buffer.from(value));
+    }
+  } finally {
+    reader.releaseLock();
+  }
+  return Buffer.concat(chunks, total);
+}
+
 const items = [];
 for (const id of ids) {
   const zip = await JSZip.loadAsync(
     await readFile(
-      `.acceptance/books-audiobooks/curated-books/gutenberg-${id}.epub`,
+      path.resolve(
+        `.acceptance/books-audiobooks/curated-books/gutenberg-${id}.epub`,
+      ),
     ),
   );
   const container = new DOMParser().parseFromString(
@@ -50,18 +116,36 @@ for (const id of ids) {
   if (paragraphs.length < 2) throw Error(`Missing narrative excerpt ${id}`);
   let cover;
   try {
-    cover = await readFile(
-      `.acceptance/books-audiobooks/curated-audio/${id}.jpg`,
-    );
-  } catch {
+    cover = await readRegularFile(path.join(root, `${id}.jpg`));
+  } catch (error) {
+    if (error.code !== "ENOENT") throw error;
     const response = await fetch(
       `https://www.gutenberg.org/cache/epub/${id}/pg${id}.cover.medium.jpg`,
       { signal: AbortSignal.timeout(15000) },
     );
     if (!response.ok) throw Error("Cover unavailable");
-    cover = Buffer.from(await response.arrayBuffer());
+    if (
+      new URL(response.url).origin !== "https://www.gutenberg.org" ||
+      !response.headers
+        .get("content-type")
+        ?.toLowerCase()
+        .startsWith("image/jpeg")
+    ) {
+      throw Error("Cover response was not an allowed Gutenberg JPEG");
+    }
+    cover = await readBoundedBody(response, 5 * 1024 * 1024);
+    if (
+      cover.length < 4 ||
+      cover.length > 5 * 1024 * 1024 ||
+      cover[0] !== 0xff ||
+      cover[1] !== 0xd8 ||
+      cover[cover.length - 2] !== 0xff ||
+      cover[cover.length - 1] !== 0xd9
+    ) {
+      throw Error("Cover response was not a bounded JPEG image");
+    }
   }
-  await writeFile(`${root}/${id}.jpg`, cover);
+  await atomicWrite(path.join(root, `${id}.jpg`), cover);
   items.push({
     id,
     title: `${meta.title} — narrated excerpts`,
@@ -70,7 +154,10 @@ for (const id of ids) {
     chapters: paragraphs.slice(0, 2),
   });
 }
-await writeFile(`${root}/narration.json`, JSON.stringify(items, null, 2));
+await atomicWrite(
+  path.join(root, "narration.json"),
+  JSON.stringify(items, null, 2),
+);
 console.log(
   `Prepared ${items.length} distinct excerpt scripts with real source artwork`,
 );

@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { mkdir, writeFile, access } from "node:fs/promises";
+import { mkdir, open, lstat } from "node:fs/promises";
 import path from "node:path";
 import { createHash } from "node:crypto";
 import JSZip from "jszip";
@@ -11,6 +11,35 @@ const ids = [
 ];
 const root = path.resolve(".acceptance/books-audiobooks/curated-books");
 await mkdir(root, { recursive: true });
+
+async function readRegularFile(file) {
+  const before = await lstat(file);
+  assert.ok(
+    before.isFile() && !before.isSymbolicLink(),
+    "Expected a regular file",
+  );
+  const handle = await open(file, "r");
+  try {
+    const opened = await handle.stat();
+    assert.ok(
+      opened.isFile() && before.dev === opened.dev && before.ino === opened.ino,
+      "File changed while opening",
+    );
+    return await handle.readFile();
+  } finally {
+    await handle.close();
+  }
+}
+
+async function writeNewFile(file, bytes) {
+  const handle = await open(file, "wx", 0o600);
+  try {
+    await handle.writeFile(bytes);
+  } finally {
+    await handle.close();
+  }
+}
+
 const manifest = [];
 for (const id of ids) {
   const source = `https://www.gutenberg.org/ebooks/${id}`;
@@ -25,24 +54,40 @@ for (const id of ids) {
   const file = path.join(root, `gutenberg-${id}.epub`);
   let bytes;
   try {
-    await access(file);
-    bytes = await (await import("node:fs/promises")).readFile(file);
-  } catch {
+    bytes = await readRegularFile(file);
+  } catch (error) {
+    if (error.code !== "ENOENT") throw error;
     const response = await fetch(`${source}.epub3.images`, {
       signal: AbortSignal.timeout(30000),
     });
     assert.equal(response.status, 200);
+    assert.equal(
+      new URL(response.url).origin,
+      "https://www.gutenberg.org",
+      "Unexpected EPUB download origin",
+    );
     bytes = Buffer.from(await response.arrayBuffer());
     if (bytes.length >= 30 * 1024 * 1024) {
       const compact = await fetch(`${source}.epub.noimages`, {
         signal: AbortSignal.timeout(30000),
       });
       assert.equal(compact.status, 200);
+      assert.equal(
+        new URL(compact.url).origin,
+        "https://www.gutenberg.org",
+        "Unexpected compact EPUB download origin",
+      );
       bytes = Buffer.from(await compact.arrayBuffer());
     }
     assert.ok(bytes.length < 30 * 1024 * 1024);
     await JSZip.loadAsync(bytes);
-    await writeFile(file, bytes);
+    try {
+      await writeNewFile(file, bytes);
+    } catch (error) {
+      if (error.code !== "EEXIST") throw error;
+      // Another preparation process created the same deterministic fixture.
+      bytes = await readRegularFile(file);
+    }
   }
   manifest.push({
     id,
