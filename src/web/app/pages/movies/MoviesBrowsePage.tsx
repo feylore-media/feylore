@@ -7,6 +7,13 @@ import {
 } from "../../../components/movies/MovieGrid";
 import { MoviesFilterBar } from "../../../components/movies/MoviesFilterBar";
 import { Button } from "../../../components/primitives";
+import { SaveLibraryView } from "../../../components/shelves/SaveLibraryView";
+import {
+  moviesViewFilter,
+  moviesViewSort,
+} from "../../../components/shelves/saved-view-filter";
+import { usePermission } from "../../auth-context";
+import { PERMISSIONS } from "@shared/permissions";
 import { VirtualizedGrid } from "../../../components/ui/VirtualizedGrid";
 import styles from "../../../components/movies/movies.module.css";
 
@@ -24,6 +31,7 @@ export function MoviesBrowsePage({
   lockView = false,
 }: MoviesBrowsePageProps) {
   const { t } = useTranslation("movies");
+  const canSaveShelf = usePermission(PERMISSIONS.SHELVES_WRITE);
 
   const {
     movies,
@@ -66,7 +74,6 @@ export function MoviesBrowsePage({
   return (
     <div>
       <h1 className={styles.pageTitle}>{collectionLabel}</h1>
-
       <MoviesFilterBar
         rawQ={rawQ}
         filters={filters}
@@ -75,6 +82,15 @@ export function MoviesBrowsePage({
         onClearFilters={clearFilters}
         hasActiveFilters={hasActiveFilters}
         lockView={lockView}
+        toolbarAction={
+          canSaveShelf && !filters.collection ? (
+            <SaveLibraryView
+              scope="movies"
+              expression={moviesViewFilter(filters)}
+              sortLevels={moviesViewSort(filters)}
+            />
+          ) : undefined
+        }
       />
 
       {error && (

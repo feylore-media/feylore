@@ -22,6 +22,18 @@ export type ShelfExpression =
       value: unknown;
     };
 
+export type RelativeDateValue = {
+  type: "relative";
+  amount: number;
+  unit: "day" | "week" | "month" | "year";
+};
+
+const relativeDateValueSchema = z.object({
+  type: z.literal("relative"),
+  amount: z.number().int().min(0).max(36500),
+  unit: z.enum(["day", "week", "month", "year"]),
+});
+
 const shelfExpressionSchema: z.ZodType<ShelfExpression> = z.lazy(() =>
   z.discriminatedUnion("type", [
     z.object({
@@ -33,7 +45,14 @@ const shelfExpressionSchema: z.ZodType<ShelfExpression> = z.lazy(() =>
       type: z.literal("rule"),
       field: z.string().min(1),
       operator: z.enum(SHELF_RULE_OPERATORS),
-      value: z.union([z.string(), z.number(), z.boolean(), z.null(), z.array(z.string())]),
+      value: z.union([
+        z.string(),
+        z.number(),
+        z.boolean(),
+        z.null(),
+        z.array(z.string()),
+        relativeDateValueSchema,
+      ]),
     }),
   ]),
 );

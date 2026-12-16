@@ -44,6 +44,7 @@ import { ShelfItemResolver } from "./item-resolver.js";
 import { sortShelfMembers, type SortableShelfMember } from "./sort.js";
 import { lockShelfHierarchy, validateShelfRelationship } from "./hierarchy.js";
 import type { ApplicationConfigService } from "../settings/application-config-service.js";
+import { validateLibraryFilter } from "./filter-compiler.js";
 
 type ShelfRow = typeof schema.shelves.$inferSelect;
 
@@ -166,6 +167,12 @@ export class ShelfService {
   ) {
     const visibility = input.visibility ?? "private";
     this.requirePublishPermission(user, visibility);
+    if (input.membershipExpression) {
+      validateLibraryFilter(
+        input.membershipExpression,
+        input.scope ?? "global",
+      );
+    }
 
     if (visibility === "collaborative") {
       const editors = input.editors ?? [];
@@ -197,6 +204,51 @@ export class ShelfService {
     return id;
   }
 
+  async previewLibraryView(
+    user: AuthUser,
+    scope: ShelfScopeId,
+    expression: ShelfExpression,
+  ) {
+    validateLibraryFilter(expression, scope);
+    return this.evaluator.previewForUser(user.id, scope, expression);
+  }
+
+  async createFromLibraryView(
+    user: AuthUser,
+    input: {
+      name: string;
+      scope: ShelfScopeId;
+      expression: ShelfExpression;
+      sortLevels: ShelfSortLevel[];
+      mode: "snapshot" | "dynamic";
+      visibility?: ShelfVisibility;
+    },
+  ) {
+    validateLibraryFilter(input.expression, input.scope);
+    const id = await this.create(user, {
+      name: input.name,
+      scope: input.scope,
+      visibility: input.visibility,
+      sortLevels: input.sortLevels,
+      membershipExpression: input.mode === "dynamic" ? input.expression : null,
+    });
+    if (input.mode === "snapshot") {
+      try {
+        await this.evaluator.snapshotForShelf(
+          user.id,
+          id,
+          input.scope,
+          input.expression,
+          input.sortLevels,
+        );
+      } catch (error) {
+        await this.db.delete(schema.shelves).where(eq(schema.shelves.id, id));
+        throw error;
+      }
+    }
+    return id;
+  }
+
   async update(
     user: AuthUser,
     shelfId: string,
@@ -216,6 +268,17 @@ export class ShelfService {
   ) {
     const shelf = await this.getShelf(shelfId);
     if (!(await this.canEdit(user, shelf))) throw new ForbiddenError();
+
+    if (
+      input.membershipExpression &&
+      JSON.stringify(input.membershipExpression) !==
+        JSON.stringify(shelf.membershipExpression)
+    ) {
+      validateLibraryFilter(
+        input.membershipExpression,
+        input.scope ?? (shelf.scope as ShelfScopeId),
+      );
+    }
 
     if (input.visibility) {
       this.requirePublishPermission(user, input.visibility);
@@ -768,22 +831,17 @@ export class ShelfService {
     query: { cursor?: string; limit?: number },
     source?: ShelfMembershipFilter,
   ): Promise<ShelfItemsPage> {
-    const members = await this.listItems(user, shelfId, source);
-    const ordered = [...members].sort(
-      (a, b) =>
-        a.sortOrder - b.sortOrder ||
-        a.subjectType.localeCompare(b.subjectType) ||
-        a.subjectId.localeCompare(b.subjectId),
+    const shelf = await this.requireView(user, shelfId);
+    const page = await this.membership.getUnifiedMembershipPage(
+      user.id,
+      shelf,
+      { cursor: query.cursor, limit: query.limit ?? 50 },
+      source,
     );
-    const offset = query.cursor ? Number(query.cursor) : 0;
-    const limit = query.limit ?? 50;
-    const items = ordered
-      .slice(offset, offset + limit)
-      .map((member) => this.toItemRef(member));
-    const hasMore = offset + limit < ordered.length;
     return {
-      items,
-      ...(hasMore ? { nextCursor: String(offset + limit) } : {}),
+      items: page.items.map((member) => this.toItemRef(member)),
+      total: page.total,
+      ...(page.nextCursor ? { nextCursor: page.nextCursor } : {}),
     };
   }
 
@@ -807,13 +865,20 @@ export class ShelfService {
     user: AuthUser,
     shelfId: string,
     source?: ShelfMembershipFilter,
+    pageQuery?: { cursor?: string; limit: number },
   ): Promise<ShelfDetail> {
     const shelf = await this.requireView(user, shelfId);
-    const members = await this.membership.getUnifiedMembership(
-      user.id,
-      shelf,
-      source,
-    );
+    const page = pageQuery
+      ? await this.membership.getUnifiedMembershipPage(
+          user.id,
+          shelf,
+          pageQuery,
+          source,
+        )
+      : undefined;
+    const members = page
+      ? page.items
+      : await this.membership.getUnifiedMembership(user.id, shelf, source);
 
     const resolved = await this.resolver.resolveMembers(user.id, members);
     const sortLevels = (shelf.sortLevels ?? []) as ShelfSortLevel[];
@@ -821,7 +886,7 @@ export class ShelfService {
       ...members[i]!,
       work: r.work,
     }));
-    const sorted = sortShelfMembers(sortable, sortLevels);
+    const sorted = page ? sortable : sortShelfMembers(sortable, sortLevels);
     const sortedResolved: ResolvedShelfItem[] = sorted.map((m) => {
       const r = resolved.find(
         (x) => x.subjectType === m.subjectType && x.subjectId === m.subjectId,
@@ -837,6 +902,14 @@ export class ShelfService {
       editors,
       hierarchy: await this.listHierarchy(user, shelfId),
       items: sortedResolved,
+      ...(page
+        ? {
+            page: {
+              total: page.total,
+              ...(page.nextCursor ? { nextCursor: page.nextCursor } : {}),
+            },
+          }
+        : {}),
     };
   }
 

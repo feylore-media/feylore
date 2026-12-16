@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import type { ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { api } from "../../app/api";
 import type { BooksQueryFilters } from "../../hooks/books/useBooksQuery";
@@ -29,6 +30,7 @@ interface BooksFilterBarProps {
   onToggleSelectionMode: () => void;
   lockView?: boolean;
   showPhysicalFilters: boolean;
+  toolbarAction?: ReactNode;
 }
 
 export function BooksFilterBar({
@@ -43,6 +45,7 @@ export function BooksFilterBar({
   onToggleSelectionMode,
   lockView = false,
   showPhysicalFilters,
+  toolbarAction,
 }: BooksFilterBarProps) {
   const { t } = useTranslation("books");
   const [moreOpen, setMoreOpen] = useState(false);
@@ -143,6 +146,7 @@ export function BooksFilterBar({
       <Button type="button" onClick={onToggleSelectionMode}>
         {selectionMode ? t("cancelSelection") : t("selectMode")}
       </Button>
+      {toolbarAction}
       <LibraryFilters
         open={moreOpen}
         onOpenChange={setMoreOpen}

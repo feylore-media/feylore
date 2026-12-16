@@ -84,6 +84,7 @@ export const shelfItemsPageQuerySchema = z.object({
 
 export interface ShelfItemsPage {
   items: ShelfItemRef[];
+  total: number;
   nextCursor?: string;
 }
 
@@ -99,6 +100,7 @@ export interface ShelfDetail {
   editors: ShelfEditorPublic[];
   hierarchy: ShelfHierarchy;
   items: ResolvedShelfItem[];
+  page?: { total: number; nextCursor?: string };
 }
 
 export interface ShelfScopeChangePreview {
@@ -163,6 +165,15 @@ export const createShelfSchema = z.object({
   sortLevels: shelfSortLevelsSchema.default([]),
   editors: z.array(z.string().uuid()).optional(),
   confirmEmptyEditors: z.boolean().optional(),
+});
+
+export const saveLibraryViewSchema = z.object({
+  name: z.string().trim().min(1).max(120),
+  scope: z.enum(SHELF_SCOPE_IDS),
+  expression: shelfMembershipExpressionSchema.unwrap(),
+  sortLevels: shelfSortLevelsSchema.default([]),
+  mode: z.enum(["snapshot", "dynamic"]),
+  visibility: z.enum(SHELF_VISIBILITY_MODES).default("private"),
 });
 
 export const updateShelfSchema = z.object({

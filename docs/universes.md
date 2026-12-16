@@ -1064,19 +1064,34 @@ Server/web typechecks, changed-file lint and the server production TypeScript
 build passed. The production web build passed with existing large-chunk and
 ineffective dynamic-import warnings. Server unit tests passed all 488 tests
 after the nesting default was kept on the full-config schema so partial
-updates stay partial. Dynamic expressions now share one batched candidate/fact query
-and no longer issue field queries per candidate, but candidate enumeration,
-expression evaluation and API response pagination still materialize the
-accessible result set in memory. Wave C remains responsible for set-based
-predicates against existing library filters and bounded database retrieval
-/counts; Wave E remains responsible for large-library benchmarks. Recursive
-path rows are retained for correct path-specific scope/exclusion semantics, so
-high branching may expand row counts up to the configured depth. No cache, job,
-closure table, saved view, clone flow, V2 mirror or Shelf-triggered ingestion
-policy was added.
+updates stay partial. Wave C now compiles supported dynamic expressions into a
+viewer-scoped PostgreSQL candidate query and returns bounded, sorted pages plus
+a database count. Candidate predicates and reachable rules use set-based SQL
+without per-candidate application queries. PostgreSQL still evaluates the
+accessible candidate relation when computing dynamic results and totals.
+Recursive path rows remain necessary for path-specific scope/exclusion
+semantics, so high branching may expand row counts up to the configured depth.
+Wave C adds view preview, static snapshot and dynamic save endpoints plus Books
+and Movies browse controls for filters represented exactly in the current Shelf
+field registry. Exact Book Series and Movie collection filters are not yet
+offered. Its preliminary performance sample is documented in `todo.md`; Wave E
+must repeat it with controlled warm-up and inspect query plans. No cache, job,
+closure table, clone flow, V2 mirror or Shelf-triggered ingestion policy was
+added.
+
+Wave C verification: all 30 Shelf PostgreSQL API tests passed, and 16 targeted
+server/shared unit tests passed. Authenticated Edge smoke on the production
+build passed desktop dynamic-view creation/editing, Shelf description and
+relative-date controls, plus mobile static snapshot, preview counts, saved
+membership and no horizontal overflow. Production
+frontend/server builds and typechecks passed; the migration journal validated
+99 entries and no Wave C schema migration was needed. Preliminary 1k/10k/100k
+timings are recorded in `todo.md`; they were noisy and are not release
+benchmark evidence.
 
 Still outstanding V1 Shelf requirements: Club-scoped visibility, remaining
-domain-backed subject adapters, custom Shelf artwork, scalable dynamic
-evaluation/database pagination, saved library views, and one-time cloning.
+domain-backed subject adapters, custom Shelf artwork, full library-filter
+parity, exact Book Series/Movie collection saved filters, one-time cloning and
+Universe discovery.
 
 **Implementation priority:** Orders and Timelines are the most valuable new capabilities. Metadata enrichment and image discovery are supporting side passes. Universe presentation should assemble these shared capabilities rather than become the place where they are implemented.

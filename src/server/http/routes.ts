@@ -122,6 +122,7 @@ import {
   shelfMoveChildSchema,
   shelfChildOrderSchema,
   createShelfSchema,
+  saveLibraryViewSchema,
   updateShelfSchema,
   shelfEditorsSchema,
 } from "../../shared/shelves.js";
@@ -3538,6 +3539,29 @@ export async function registerRoutes(app: FastifyInstance, ctx: AppContext) {
     return { data: { id } };
   });
 
+  app.post("/api/v1/shelves/view-preview", async (request) => {
+    const user = requireAuth(request);
+    requireExpectedAccountMatch(request, user.id);
+    ctx.authz.require(user, PERMISSIONS.SHELVES_WRITE);
+    const body = saveLibraryViewSchema.parse(request.body);
+    const preview = await ctx.shelves.previewLibraryView(
+      user,
+      body.scope,
+      body.expression,
+    );
+    return { data: preview };
+  });
+
+  app.post("/api/v1/shelves/from-view", async (request, reply) => {
+    const user = requireAuth(request);
+    requireExpectedAccountMatch(request, user.id);
+    ctx.authz.require(user, PERMISSIONS.SHELVES_WRITE);
+    const body = saveLibraryViewSchema.parse(request.body);
+    const id = await ctx.shelves.createFromLibraryView(user, body);
+    reply.status(201);
+    return { data: { id } };
+  });
+
   app.patch("/api/v1/shelves/:id", async (request) => {
     const user = requireAuth(request);
     ctx.authz.require(user, PERMISSIONS.SHELVES_WRITE);
@@ -3574,7 +3598,11 @@ export async function registerRoutes(app: FastifyInstance, ctx: AppContext) {
     requireExpectedAccountMatch(request, user.id);
     ctx.authz.require(user, PERMISSIONS.SHELVES_READ);
     const { id } = request.params as { id: string };
-    const { source } = request.query as { source?: string };
+    const { source, cursor, limit } = request.query as {
+      source?: string;
+      cursor?: string;
+      limit?: string;
+    };
     const sourceFilter =
       source === "manual" ||
       source === "rule" ||
@@ -3587,6 +3615,12 @@ export async function registerRoutes(app: FastifyInstance, ctx: AppContext) {
       user,
       id,
       sourceFilter,
+      cursor !== undefined || limit !== undefined
+        ? {
+            ...shelfItemsPageQuerySchema.parse({ cursor, limit: limit ?? 50 }),
+            limit: Number(limit ?? 50),
+          }
+        : undefined,
     );
     return { data: detail };
   });

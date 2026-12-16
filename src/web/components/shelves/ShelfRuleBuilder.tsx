@@ -1,6 +1,7 @@
 import { useTranslation } from "react-i18next";
 import type { ShelfExpression } from "@shared/shelf-expression";
 import type { ShelfRuleFieldDefinition } from "@shared/shelf-rule-fields";
+import { isRelativeDateValue } from "@shared/shelf-rule-fields";
 import styles from "./shelf-editor.module.css";
 import { CloseIconButton } from "../icons/UiIconButtons";
 
@@ -53,13 +54,20 @@ export function ShelfRuleBuilder({
   }
 
   return (
-    <section className={styles.section} aria-labelledby="shelf-membership-heading">
+    <section
+      className={styles.section}
+      aria-labelledby="shelf-membership-heading"
+    >
       <div className={styles.sectionHeaderRow}>
         <h3 id="shelf-membership-heading" className={styles.sectionTitle}>
           {t("sectionMembership")}
         </h3>
         {expression && (
-          <button type="button" className={styles.textAction} onClick={handleClear}>
+          <button
+            type="button"
+            className={styles.textAction}
+            onClick={handleClear}
+          >
             {t("clearRules")}
           </button>
         )}
@@ -68,7 +76,11 @@ export function ShelfRuleBuilder({
       {!expression ? (
         <>
           <p className={styles.emptyState}>{t("noAutomaticRules")}</p>
-          <button type="button" className={styles.addAction} onClick={handleAddRule}>
+          <button
+            type="button"
+            className={styles.addAction}
+            onClick={handleAddRule}
+          >
             + {t("addRule")}
           </button>
         </>
@@ -205,14 +217,26 @@ function RuleRow({
   onRemove?: () => void;
 }) {
   const { t } = useTranslation("shelves");
-  const fieldDef = fields.find((f) => f.id === expression.field) ?? fields[0];
-  const operators = (fieldDef?.operators ?? ["eq", "contains"]).filter((op) =>
-    ["eq", "contains"].includes(op),
-  );
-
-  const operator = operators.includes(expression.operator as "eq" | "contains")
+  const fieldDef = fields.find((f) => f.id === expression.field);
+  if (!fieldDef) {
+    return (
+      <div className={styles.ruleRow} role="status">
+        <span>{t("unsupportedRule", { field: expression.field })}</span>
+        {onRemove && (
+          <CloseIconButton
+            className={styles.removeBtn}
+            aria-label={t("removeRule")}
+            onClick={onRemove}
+          />
+        )}
+      </div>
+    );
+  }
+  const operators = fieldDef.operators;
+  const operator = operators.includes(expression.operator)
     ? expression.operator
-    : (operators[0] ?? "contains");
+    : operators[0]!;
+  const updateValue = (value: unknown) => onChange({ ...expression, value });
 
   return (
     <div className={styles.ruleRow}>
@@ -220,9 +244,16 @@ function RuleRow({
         className={styles.ruleSelect}
         value={expression.field}
         aria-label={t("ruleField")}
-        onChange={(e) =>
-          onChange({ ...expression, field: e.target.value })
-        }
+        onChange={(e) => {
+          const next = fields.find((field) => field.id === e.target.value);
+          if (!next) return;
+          onChange({
+            type: "rule",
+            field: next.id,
+            operator: next.operators[0] ?? "eq",
+            value: defaultValue(next.id),
+          });
+        }}
       >
         {fields.map((f) => (
           <option key={f.id} value={f.id}>
@@ -234,12 +265,17 @@ function RuleRow({
         className={styles.ruleSelect}
         value={operator}
         aria-label={t("ruleOperator")}
-        onChange={(e) =>
+        onChange={(e) => {
+          const nextOperator = e.target.value as typeof expression.operator;
           onChange({
             ...expression,
-            operator: e.target.value as typeof expression.operator,
-          })
-        }
+            operator: nextOperator,
+            value:
+              nextOperator === "in" && !Array.isArray(expression.value)
+                ? [String(expression.value ?? "")]
+                : expression.value,
+          });
+        }}
       >
         {operators.map((op) => (
           <option key={op} value={op}>
@@ -247,13 +283,12 @@ function RuleRow({
           </option>
         ))}
       </select>
-      <input
-        className={styles.ruleValue}
-        value={String(expression.value ?? "")}
-        aria-label={t("ruleValue")}
-        onChange={(e) =>
-          onChange({ ...expression, value: e.target.value })
-        }
+      <RuleValueInput
+        field={fieldDef.id}
+        operator={operator}
+        value={expression.value}
+        label={t("ruleValue")}
+        update={updateValue}
       />
       {onRemove && (
         <CloseIconButton
@@ -263,5 +298,145 @@ function RuleRow({
         />
       )}
     </div>
+  );
+}
+
+function defaultValue(field: string): unknown {
+  if (
+    ["favorite", "inLibrary", "physicalOwned", "onLoan", "signed"].includes(
+      field,
+    )
+  )
+    return true;
+  if (field === "status") return "unread";
+  if (field === "availability") return "accessible-digital";
+  if (field === "addedAt") return new Date().toISOString();
+  return "";
+}
+
+function RuleValueInput({
+  field,
+  operator,
+  value,
+  label,
+  update,
+}: {
+  field: string;
+  operator: string;
+  value: unknown;
+  label: string;
+  update: (value: unknown) => void;
+}) {
+  const { t } = useTranslation("shelves");
+  const booleanFields = [
+    "favorite",
+    "inLibrary",
+    "physicalOwned",
+    "onLoan",
+    "signed",
+  ];
+  if (booleanFields.includes(field)) {
+    return (
+      <select
+        className={styles.ruleValue}
+        aria-label={label}
+        value={String(value)}
+        onChange={(event) => update(event.target.value === "true")}
+      >
+        <option value="true">{t("boolean.true")}</option>
+        <option value="false">{t("boolean.false")}</option>
+      </select>
+    );
+  }
+  if (field === "status" || field === "availability") {
+    const options =
+      field === "status"
+        ? ["unread", "in_progress", "completed"]
+        : [
+            "accessible-digital",
+            "accessible-digital-and-physical",
+            "physical-only",
+            "all",
+          ];
+    return (
+      <select
+        className={styles.ruleValue}
+        aria-label={label}
+        value={String(value)}
+        onChange={(event) => update(event.target.value)}
+      >
+        {options.map((option) => (
+          <option key={option} value={option}>
+            {t(`ruleValues.${option}`)}
+          </option>
+        ))}
+      </select>
+    );
+  }
+  if (field === "addedAt" && isRelativeDateValue(value)) {
+    return (
+      <span className={styles.ruleValue}>
+        <input
+          aria-label={label}
+          type="number"
+          min={0}
+          max={36500}
+          value={value.amount}
+          onChange={(event) =>
+            update({ ...value, amount: Number(event.target.value) })
+          }
+        />
+        <select
+          aria-label={t("relativeDateUnit")}
+          value={value.unit}
+          onChange={(event) => update({ ...value, unit: event.target.value })}
+        >
+          {["day", "week", "month", "year"].map((unit) => (
+            <option key={unit} value={unit}>
+              {t(`dateUnits.${unit}`)}
+            </option>
+          ))}
+        </select>
+      </span>
+    );
+  }
+  if (field === "addedAt") {
+    return (
+      <span className={styles.ruleValue}>
+        <input
+          aria-label={label}
+          type="date"
+          value={String(value ?? "").slice(0, 10)}
+          onChange={(event) => update(event.target.value)}
+        />
+        <button
+          type="button"
+          onClick={() => update({ type: "relative", amount: 30, unit: "day" })}
+        >
+          {t("useRelativeDate")}
+        </button>
+      </span>
+    );
+  }
+  const isList =
+    operator === "in" || (field === "genre" && Array.isArray(value));
+  return (
+    <input
+      className={styles.ruleValue}
+      aria-label={label}
+      value={
+        isList && Array.isArray(value) ? value.join(", ") : String(value ?? "")
+      }
+      onChange={(event) =>
+        update(
+          isList
+            ? event.target.value
+                .split(",")
+                .map((item) => item.trim())
+                .filter(Boolean)
+            : event.target.value,
+        )
+      }
+    />
   );
 }

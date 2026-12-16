@@ -1,5 +1,6 @@
 import { useTranslation } from "react-i18next";
 import { useState } from "react";
+import type { ReactNode } from "react";
 import type { MoviesQueryFilters } from "../../hooks/movies/useMoviesQuery";
 import { Input, SearchField, Select } from "../primitives";
 import {
@@ -17,6 +18,7 @@ interface MoviesFilterBarProps {
   onClearFilters: () => void;
   hasActiveFilters: boolean;
   lockView?: boolean;
+  toolbarAction?: ReactNode;
 }
 
 export function MoviesFilterBar({
@@ -26,6 +28,7 @@ export function MoviesFilterBar({
   onFilterChange,
   onClearFilters,
   lockView = false,
+  toolbarAction,
 }: MoviesFilterBarProps) {
   const { t } = useTranslation("movies");
   const [open, setOpen] = useState(false);
@@ -126,6 +129,7 @@ export function MoviesFilterBar({
           </Select>
         )}
       </LibraryFilters>
+      {toolbarAction}
     </LibraryToolbar>
   );
 }

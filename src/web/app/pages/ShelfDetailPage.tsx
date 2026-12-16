@@ -34,16 +34,27 @@ export function ShelfDetailPage({ universe = false }: { universe?: boolean }) {
   const [moveTargets, setMoveTargets] = useState<Record<string, string>>({});
   const [hierarchyError, setHierarchyError] = useState(false);
 
-  const load = useCallback(() => {
-    if (!id) return;
-    setLoading(true);
-    setError(false);
-    const source = membershipView === "direct" ? "?source=direct" : "";
-    void api<{ data: ShelfDetail }>(`/shelves/${id}${source}`)
-      .then((r) => setDetail(r.data))
-      .catch(() => setError(true))
-      .finally(() => setLoading(false));
-  }, [id, membershipView]);
+  const load = useCallback(
+    (cursor?: string) => {
+      if (!id) return;
+      setLoading(!cursor);
+      setError(false);
+      const query = new URLSearchParams({ limit: "50" });
+      if (membershipView === "direct") query.set("source", "direct");
+      if (cursor) query.set("cursor", cursor);
+      void api<{ data: ShelfDetail }>(`/shelves/${id}?${query}`)
+        .then((r) =>
+          setDetail((current) =>
+            cursor && current
+              ? { ...r.data, items: [...current.items, ...r.data.items] }
+              : r.data,
+          ),
+        )
+        .catch(() => setError(true))
+        .finally(() => setLoading(false));
+    },
+    [id, membershipView],
+  );
 
   useEffect(() => {
     load();
@@ -128,8 +139,10 @@ export function ShelfDetailPage({ universe = false }: { universe?: boolean }) {
       )}
       <p className={pageStyles.lead}>
         {universe ? `${t("shelves:collection")} · ` : ""}
-        {t("shelves:itemCount", { count: detail.items.length })} ·{" "}
-        {t(`shelves:scopes.${detail.shelf.scope}`)}
+        {t("shelves:itemCount", {
+          count: detail.page?.total ?? detail.items.length,
+        })}{" "}
+        · {t(`shelves:scopes.${detail.shelf.scope}`)}
       </p>
       {detail.canEdit && (
         <p>
@@ -420,6 +433,11 @@ export function ShelfDetailPage({ universe = false }: { universe?: boolean }) {
                 </p>
               )}
             </>
+          )}
+          {detail.page?.nextCursor && (
+            <Button type="button" onClick={() => load(detail.page?.nextCursor)}>
+              {t("shelves:loadMore", { defaultValue: "Load more" })}
+            </Button>
           )}
         </TabPanel>
         <TabPanel id="orders">

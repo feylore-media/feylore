@@ -15,6 +15,12 @@ import {
 import type { ShelfExpressionEvaluator } from "./expression-evaluator.js";
 import type { ShelfItemResolver } from "./item-resolver.js";
 import { listVisibleShelfPaths } from "./hierarchy.js";
+import { subjectTypesForShelfScope } from "../../../shared/shelf-scopes.js";
+import type { ShelfSortLevel } from "../../../shared/shelf-sort.js";
+import {
+  buildCandidateValuesCtes,
+  compileLibraryFilter,
+} from "./filter-compiler.js";
 
 export interface UnifiedShelfMember {
   subjectType: string;
@@ -30,6 +36,190 @@ export class ShelfMembershipService {
     private readonly evaluator: ShelfExpressionEvaluator,
     private readonly resolver: ShelfItemResolver,
   ) {}
+
+  async getUnifiedMembershipPage(
+    userId: string,
+    shelf: typeof schema.shelves.$inferSelect,
+    query: { cursor?: string; limit: number },
+    sourceFilter?: ShelfMembershipFilter,
+  ): Promise<{
+    items: UnifiedShelfMember[];
+    total: number;
+    nextCursor?: string;
+  }> {
+    const paths = (await listVisibleShelfPaths(this.db, userId, shelf.id)).sort(
+      comparePathOrder,
+    );
+    if (paths.length === 0) return { items: [], total: 0 };
+    const shelfIds = [...new Set(paths.flatMap((path) => path.shelfIds))];
+    const rows = await this.db
+      .select({
+        id: schema.shelves.id,
+        scope: schema.shelves.scope,
+        membershipExpression: schema.shelves.membershipExpression,
+      })
+      .from(schema.shelves)
+      .where(inArray(schema.shelves.id, shelfIds));
+    const values: unknown[] = [userId];
+    const parameter = (value: unknown, cast?: string) => {
+      values.push(value);
+      return `$${values.length}${cast ? `::${cast}` : ""}`;
+    };
+    const pathValues = paths.map((path, pathRank) => {
+      const allowedTypes = path.scopes.reduce<string[]>(
+        (allowed, scope) =>
+          allowed.filter((type) =>
+            subjectTypesForShelfScope(scope).includes(type as never),
+          ),
+        [...subjectTypesForShelfScope(path.scopes[0]!)],
+      );
+      return `(${parameter(path.shelfIds, "uuid[]")}, ${parameter(allowedTypes, "text[]")}, ${parameter(path.order, "int[]")}, ${parameter(pathRank, "int")})`;
+    });
+    const reachableIds = parameter(shelfIds, "uuid[]");
+    const rootId = parameter(shelf.id, "uuid");
+    const ruleSelects = rows.flatMap((row) => {
+      const parsed = shelfExpressionSchemaExport.safeParse(
+        row.membershipExpression,
+      );
+      if (!parsed.success) return [];
+      const scope = row.scope as ShelfScopeId;
+      const shelfId = parameter(row.id, "uuid");
+      try {
+        const predicate = compileLibraryFilter(parsed.data, scope, parameter);
+        return [
+          `SELECT ${shelfId} AS shelf_id, candidate.subject_type,
+          candidate.subject_id, candidate.added_at
+          FROM candidate_values candidate WHERE ${predicate}`,
+        ];
+      } catch {
+        // Invalid legacy filters fail closed while direct membership remains usable.
+        return [];
+      }
+    });
+    const sourceFilterSql = sourceFilter
+      ? sourceFilter === "direct"
+        ? "AND member.has_direct"
+        : sourceFilter === "inherited"
+          ? "AND member.has_inherited"
+          : sourceFilter === "all"
+            ? ""
+            : `AND '${sourceFilter}' = ANY(member.sources)`
+      : "";
+    const sortLevels = (shelf.sortLevels ?? []) as ShelfSortLevel[];
+    const sortColumns: Record<ShelfSortLevel["field"], string> = {
+      title: "member.title",
+      addedAt: "member.added_at",
+      updatedAt: "member.updated_at",
+      creator: "member.creator",
+      releaseDate: "member.release_date",
+      status: "member.status",
+      manualOrder: "member.sort_order",
+    };
+    const sortSql = sortLevels.length
+      ? `${sortLevels.map((level) => `${sortColumns[level.field]} ${level.order.toUpperCase()} NULLS LAST`).join(", ")}, member.subject_type ASC, member.subject_id ASC`
+      : "member.sort_order ASC, member.added_at ASC, member.subject_type ASC, member.subject_id ASC";
+    const offset = query.cursor ? Number(query.cursor) : 0;
+    const limitParam = parameter(query.limit + 1, "int");
+    const offsetParam = parameter(offset, "int");
+    const candidateCtes = buildCandidateValuesCtes();
+    const ruleCte = ruleSelects.length
+      ? `rule_refs AS (${ruleSelects.join(" UNION ALL ")})`
+      : "rule_refs AS (SELECT NULL::uuid AS shelf_id, NULL::text AS subject_type, NULL::text AS subject_id, NULL::timestamptz AS added_at WHERE false)";
+    const sourceFilterMode = sourceFilter === "direct";
+    const { rows: result } = await this.db.$client.query<{
+      total: string;
+      page_items: Array<{
+        subjectType: string;
+        subjectId: string;
+        sortOrder: number;
+        addedAt: string;
+        membershipSources: ShelfMembershipSource[];
+      }>;
+    }>(
+      `WITH ${candidateCtes}, paths(shelf_path, allowed_types, order_path, path_rank) AS (
+         VALUES ${pathValues.join(", ")}
+       ), manual_refs AS (
+         SELECT shelf_id, subject_type, subject_id, sort_order, added_at, 'manual'::text AS source
+         FROM shelf_items WHERE shelf_id = ANY(${reachableIds})
+       ), ${ruleCte}, local_refs AS (
+         SELECT * FROM manual_refs
+         UNION ALL
+         SELECT shelf_id, subject_type, subject_id, 9223372036854775807::bigint, added_at, 'rule'::text
+         FROM rule_refs
+       ), path_refs AS (
+         SELECT local_membership.shelf_id, local_membership.subject_type,
+           local_membership.subject_id, local_membership.sort_order,
+           local_membership.added_at, local_membership.source, paths.order_path, paths.path_rank,
+           local_membership.shelf_id = ${rootId} AS is_direct,
+           cardinality(paths.shelf_path) > 1 AS is_inherited
+         FROM local_refs local_membership
+         JOIN paths ON local_membership.shelf_id = ANY(paths.shelf_path)
+         JOIN candidate_values candidate
+           ON candidate.subject_type = local_membership.subject_type AND candidate.subject_id = local_membership.subject_id
+         WHERE local_membership.subject_type = ANY(paths.allowed_types)
+           AND NOT EXISTS (
+             SELECT 1 FROM shelf_excluded_items exclusion
+             WHERE exclusion.shelf_id = ANY(paths.shelf_path)
+               AND exclusion.subject_type = local_membership.subject_type
+               AND exclusion.subject_id = local_membership.subject_id
+           )
+       ), grouped_members AS (
+         SELECT subject_type, subject_id, min(added_at) AS added_at,
+           min(sort_order) FILTER (WHERE is_direct) AS direct_order,
+           min(path_rank) AS path_rank,
+           bool_or(is_direct) AS has_direct,
+           bool_or(is_inherited) AS has_inherited,
+           array_remove(ARRAY[
+             CASE WHEN bool_or(source = 'manual') THEN 'manual'::text END,
+             CASE WHEN bool_or(source = 'rule') THEN 'rule'::text END,
+             CASE WHEN bool_or(is_inherited) THEN 'inherited'::text END
+           ], NULL) AS sources
+         FROM path_refs
+         GROUP BY subject_type, subject_id
+       ), member_values AS (
+         SELECT grouped.*, candidate.title, candidate.updated_at, candidate.creator,
+           candidate.release_date, candidate.status,
+           coalesce(grouped.direct_order,
+             2147483648::bigint + grouped.path_rank * 1000000 +
+             row_number() OVER (ORDER BY grouped.path_rank, grouped.subject_type, grouped.subject_id)
+           ) AS sort_order
+         FROM grouped_members grouped
+         JOIN candidate_values candidate USING(subject_type, subject_id)
+       ), filtered_members AS (
+         SELECT member.* FROM member_values member WHERE true ${sourceFilterSql}
+       ), page_items AS (
+         SELECT member.*, row_number() OVER (ORDER BY ${sortSql}) AS page_order
+         FROM filtered_members member
+         ORDER BY ${sortSql}
+         LIMIT ${limitParam} OFFSET ${offsetParam}
+       )
+       SELECT (SELECT count(*) FROM filtered_members)::text AS total,
+         coalesce((SELECT jsonb_agg(jsonb_build_object(
+           'subjectType', subject_type,
+           'subjectId', subject_id,
+           'sortOrder', sort_order,
+           'addedAt', added_at,
+           'membershipSources', CASE WHEN ${sourceFilterMode ? "true" : "false"}
+             THEN array_remove(sources, 'inherited') ELSE sources END
+         ) ORDER BY page_order) FROM page_items WHERE page_order <= ${query.limit}), '[]'::jsonb) AS page_items`,
+      values,
+    );
+    const total = Number(result[0]?.total ?? 0);
+    const items = (result[0]?.page_items ?? []).map((item) => ({
+      subjectType: item.subjectType,
+      subjectId: item.subjectId,
+      sortOrder: Number(item.sortOrder),
+      addedAt: new Date(item.addedAt),
+      membershipSources: item.membershipSources,
+    }));
+    return {
+      items,
+      total,
+      ...(offset + items.length < total
+        ? { nextCursor: String(offset + query.limit) }
+        : {}),
+    };
+  }
 
   async getUnifiedMembership(
     userId: string,

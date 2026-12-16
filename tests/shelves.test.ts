@@ -482,6 +482,259 @@ describe("Shelves API", () => {
     expect(otherHolding.json().data).toBeNull();
   });
 
+  it("previews, snapshots and reevaluates saved library views", async () => {
+    const extraBook = await app.inject({
+      method: "POST",
+      url: "/api/v1/books",
+      headers: {
+        cookie: ownerCookie,
+        origin: "http://localhost:5173",
+        "content-type": "application/json",
+      },
+      payload: { title: "Saved view fixture two", authors: [] },
+    });
+    const expression = {
+      type: "group",
+      operator: "and",
+      children: [
+        {
+          type: "rule",
+          field: "title",
+          operator: "contains",
+          value: "Shelf Test Book",
+        },
+        {
+          type: "rule",
+          field: "addedAt",
+          operator: "gte",
+          value: { type: "relative", amount: 365, unit: "day" },
+        },
+      ],
+    };
+    const preview = await app.inject({
+      method: "POST",
+      url: "/api/v1/shelves/view-preview",
+      headers: {
+        cookie: ownerCookie,
+        origin: "http://localhost:5173",
+        "content-type": "application/json",
+      },
+      payload: {
+        name: "Snapshot fixture",
+        scope: "books",
+        expression,
+        mode: "snapshot",
+        sortLevels: [],
+      },
+    });
+    expect(preview.statusCode).toBe(200);
+    expect(preview.json().data.total).toBe(1);
+
+    const snapshot = await app.inject({
+      method: "POST",
+      url: "/api/v1/shelves/from-view",
+      headers: {
+        cookie: ownerCookie,
+        origin: "http://localhost:5173",
+        "content-type": "application/json",
+      },
+      payload: {
+        name: "Snapshot fixture",
+        scope: "books",
+        expression,
+        mode: "snapshot",
+        sortLevels: [],
+      },
+    });
+    expect(snapshot.statusCode).toBe(201);
+    const snapshotItems = await app.inject({
+      method: "GET",
+      url: `/api/v1/shelves/${snapshot.json().data.id}/items?limit=10`,
+      headers: { cookie: ownerCookie },
+    });
+    expect(
+      snapshotItems
+        .json()
+        .data.items.map((item: { subjectId: string }) => item.subjectId),
+    ).toContain(bookId);
+    expect(snapshotItems.json().data.total).toBe(1);
+
+    const dynamic = await app.inject({
+      method: "POST",
+      url: "/api/v1/shelves/from-view",
+      headers: {
+        cookie: ownerCookie,
+        origin: "http://localhost:5173",
+        "content-type": "application/json",
+      },
+      payload: {
+        name: "Dynamic fixture",
+        scope: "books",
+        expression: {
+          ...expression,
+          children: [
+            {
+              type: "rule",
+              field: "title",
+              operator: "contains",
+              value: "Saved view fixture",
+            },
+            expression.children[1],
+          ],
+        },
+        mode: "dynamic",
+        sortLevels: [],
+      },
+    });
+    expect(dynamic.statusCode).toBe(201);
+    const dynamicItems = await app.inject({
+      method: "GET",
+      url: `/api/v1/shelves/${dynamic.json().data.id}/items?limit=10`,
+      headers: { cookie: ownerCookie },
+    });
+    expect(
+      dynamicItems
+        .json()
+        .data.items.map((item: { subjectId: string }) => item.subjectId),
+    ).toContain(extraBook.json().data.id);
+    expect(dynamicItems.json().data.total).toBe(1);
+
+    const laterBook = await app.inject({
+      method: "POST",
+      url: "/api/v1/books",
+      headers: {
+        cookie: ownerCookie,
+        origin: "http://localhost:5173",
+        "content-type": "application/json",
+      },
+      payload: { title: "Saved view fixture three", authors: [] },
+    });
+    const reevaluated = await app.inject({
+      method: "GET",
+      url: `/api/v1/shelves/${dynamic.json().data.id}/items?limit=10`,
+      headers: { cookie: ownerCookie },
+    });
+    expect(reevaluated.json().data.total).toBe(2);
+    expect(
+      reevaluated
+        .json()
+        .data.items.map((item: { subjectId: string }) => item.subjectId),
+    ).toContain(laterBook.json().data.id);
+  });
+
+  it("records bounded membership response samples at 1k, 10k and 100k", async () => {
+    const created = await app.inject({
+      method: "POST",
+      url: "/api/v1/shelves",
+      headers: {
+        cookie: ownerCookie,
+        origin: "http://localhost:5173",
+        "content-type": "application/json",
+      },
+      payload: {
+        name: "Wave C query benchmark",
+        scope: "movies",
+        membershipExpression: {
+          type: "rule",
+          field: "inLibrary",
+          operator: "eq",
+          value: true,
+        },
+      },
+    });
+    const benchmarkShelfId = created.json().data.id as string;
+    for (const name of [
+      "Wave C overlapping rule one",
+      "Wave C overlapping rule two",
+    ]) {
+      const child = await app.inject({
+        method: "POST",
+        url: "/api/v1/shelves",
+        headers: {
+          cookie: ownerCookie,
+          origin: "http://localhost:5173",
+          "content-type": "application/json",
+        },
+        payload: {
+          name,
+          scope: "movies",
+          membershipExpression: {
+            type: "rule",
+            field: "inLibrary",
+            operator: "eq",
+            value: true,
+          },
+        },
+      });
+      const attached = await app.inject({
+        method: "POST",
+        url: `/api/v1/shelves/${benchmarkShelfId}/children`,
+        headers: {
+          cookie: ownerCookie,
+          origin: "http://localhost:5173",
+          "content-type": "application/json",
+        },
+        payload: { childShelfId: child.json().data.id },
+      });
+      expect(attached.statusCode).toBe(201);
+    }
+    const samples: Array<{
+      cardinality: number;
+      endpointMs: number;
+      heapDeltaBytes: number;
+      rssDeltaBytes: number;
+      responseBytes: number;
+      returned: number;
+    }> = [];
+    let loaded = 0;
+    for (const cardinality of [1_000, 10_000, 100_000]) {
+      await pool.query(
+        `INSERT INTO library_memberships (user_id, target_type, target_id, added_at)
+         SELECT $1, 'movie', 'wavec-bench-' || n::text, now()
+         FROM generate_series($2::int + 1, $3::int) n
+         ON CONFLICT DO NOTHING`,
+        [ownerId, loaded, cardinality],
+      );
+      await pool.query(
+        `INSERT INTO shelf_items (shelf_id, subject_type, subject_id, sort_order, added_at)
+         SELECT $1, 'movie', 'wavec-bench-' || n::text, n, now()
+         FROM generate_series($2::int + 1, $3::int) n
+         ON CONFLICT DO NOTHING`,
+        [benchmarkShelfId, loaded, cardinality],
+      );
+      await pool.query("ANALYZE library_memberships");
+      await pool.query("ANALYZE shelf_items");
+      loaded = cardinality;
+      const heapBefore = process.memoryUsage().heapUsed;
+      const rssBefore = process.memoryUsage().rss;
+      const started = performance.now();
+      const response = await app.inject({
+        method: "GET",
+        url: `/api/v1/shelves/${benchmarkShelfId}/items?limit=50`,
+        headers: { cookie: ownerCookie },
+      });
+      const endpointMs = performance.now() - started;
+      const heapDeltaBytes = process.memoryUsage().heapUsed - heapBefore;
+      const rssDeltaBytes = process.memoryUsage().rss - rssBefore;
+      expect(response.statusCode).toBe(200);
+      expect(response.json().data.total).toBe(cardinality + 1);
+      const returned = response.json().data.items.length as number;
+      expect(returned).toBe(Math.min(50, cardinality));
+      samples.push({
+        cardinality,
+        endpointMs: Number(endpointMs.toFixed(2)),
+        heapDeltaBytes,
+        rssDeltaBytes,
+        responseBytes: Buffer.byteLength(response.body),
+        returned,
+      });
+    }
+    console.warn(
+      "Wave C bounded Shelf response samples",
+      JSON.stringify(samples),
+    );
+  }, 180_000);
+
   it("resolves Audiobook and Album shelf summaries through their domain services", async () => {
     const audiobook = await app.inject({
       method: "POST",

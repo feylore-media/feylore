@@ -26,7 +26,80 @@ import {
   shelfItemsPageQuerySchema,
   updateShelfSchema,
 } from "../src/shared/shelves.js";
+import { shelfMembershipExpressionSchema } from "../src/shared/shelf-expression.js";
 import { profileDisplayNameSchema } from "../src/shared/profile.js";
+import { validateShelfExpressionForScope } from "../src/shared/shelf-rule-fields.js";
+import { compileLibraryFilter } from "../src/server/modules/shelves/filter-compiler.js";
+
+describe("Unified Shelf filter contract", () => {
+  it("compiles nested expressions and parameterized relative dates", () => {
+    const values: unknown[] = [];
+    const parameter = (value: unknown, cast?: string) => {
+      values.push(value);
+      return `$${values.length}${cast ? `::${cast}` : ""}`;
+    };
+    const expression = {
+      type: "group" as const,
+      operator: "and" as const,
+      children: [
+        {
+          type: "rule" as const,
+          field: "title",
+          operator: "contains" as const,
+          value: "harbor",
+        },
+        {
+          type: "rule" as const,
+          field: "addedAt",
+          operator: "gte" as const,
+          value: {
+            type: "relative" as const,
+            amount: 3,
+            unit: "month" as const,
+          },
+        },
+      ],
+    };
+    const sql = compileLibraryFilter(expression, "books", parameter);
+    expect(sql).toContain(" AND ");
+    expect(sql).toContain("interval '1 month'");
+    expect(values).toContain("harbor");
+    expect(values).toContain(3);
+  });
+
+  it("rejects unsupported domain filters and malformed relative dates", () => {
+    expect(
+      validateShelfExpressionForScope(
+        {
+          type: "rule",
+          field: "creator",
+          operator: "contains",
+          value: "A",
+        },
+        "movies",
+      ),
+    ).toEqual([]);
+    expect(
+      validateShelfExpressionForScope(
+        {
+          type: "rule",
+          field: "physicalOwned",
+          operator: "eq",
+          value: true,
+        },
+        "movies",
+      ).join(" "),
+    ).toContain("not supported for movies");
+    expect(
+      shelfMembershipExpressionSchema.safeParse({
+        type: "rule",
+        field: "addedAt",
+        operator: "gte",
+        value: { type: "relative", amount: -1, unit: "day" },
+      }).success,
+    ).toBe(false);
+  });
+});
 
 describe("Profile display name validation", () => {
   it("trims valid names and rejects blank or oversized values", () => {

@@ -162,6 +162,38 @@
   "ruleField": "Field",
   "ruleOperator": "Operator",
   "ruleValue": "Value",
+  "unsupportedRule": "Unsupported saved filter “{{field}}” is preserved and does not match. Remove it to replace the filter.",
+  "relativeDateUnit": "Relative date unit",
+  "useRelativeDate": "Use relative date",
+  "boolean": { "true": "Yes", "false": "No" },
+  "ruleValues": {
+    "unread": "Unread",
+    "in_progress": "In progress",
+    "completed": "Completed",
+    "accessible-digital": "Accessible digital",
+    "accessible-digital-and-physical": "Digital or physical",
+    "physical-only": "Physical only",
+    "all": "All accessible"
+  },
+  "dateUnits": {
+    "day": "days",
+    "week": "weeks",
+    "month": "months",
+    "year": "years"
+  },
+  "saveView": "Save view as shelf",
+  "saveViewTitle": "Save view as shelf",
+  "saveViewDescription": "Choose whether to capture the current results or reevaluate these filters as your library changes.",
+  "saveViewName": "Shelf name",
+  "saveViewMembership": "Membership",
+  "saveViewSnapshot": "Static snapshot",
+  "saveViewDynamic": "Dynamic rules",
+  "saveViewPreviewing": "Previewing matches…",
+  "saveViewMatches": "{{count}} accessible matches",
+  "saveViewPreviewLabel": "Matching subjects preview",
+  "saveViewInvalid": "This view contains filters that cannot be saved as a shelf.",
+  "saveViewFailed": "The shelf could not be created. Review the filters and try again.",
+  "saving": "Saving…",
   "removeRule": "Remove rule",
   "addRules": "Add membership rules",
   "hideRules": "Hide membership rules",
@@ -187,7 +219,13 @@
   "hideSorting": "Hide sorting",
   "operators": {
     "eq": "is",
-    "contains": "contains"
+    "neq": "is not",
+    "contains": "contains",
+    "in": "is one of",
+    "gt": "is after",
+    "gte": "is on or after",
+    "lt": "is before",
+    "lte": "is on or before"
   },
   "scopes": {
     "global": "Global",

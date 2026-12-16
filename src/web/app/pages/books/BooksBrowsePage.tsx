@@ -17,6 +17,11 @@ import { usePermission } from "../../auth-context";
 import { PERMISSIONS } from "@shared/permissions";
 import type { LibrarySettings } from "@shared/settings";
 import { Button, ButtonLink } from "../../../components/primitives";
+import { SaveLibraryView } from "../../../components/shelves/SaveLibraryView";
+import {
+  booksViewFilter,
+  booksViewSort,
+} from "../../../components/shelves/saved-view-filter";
 import styles from "../../../components/books/books.module.css";
 
 interface BooksBrowsePageProps {
@@ -41,6 +46,7 @@ export function BooksBrowsePage({
 }: BooksBrowsePageProps) {
   const { t } = useTranslation("books");
   const canWrite = usePermission(PERMISSIONS.BOOKS_WRITE);
+  const canSaveShelf = usePermission(PERMISSIONS.SHELVES_WRITE);
   const canManagePhysical = usePermission(PERMISSIONS.MEDIA_PHYSICAL_MANAGE);
   const [layout, setLayout] = useState<"grid" | "list">("grid");
   const [librarySettings, setLibrarySettings] =
@@ -138,7 +144,6 @@ export function BooksBrowsePage({
           </span>
         )}
       </h1>
-
       <BooksFilterBar
         rawQ={rawQ}
         filters={filters}
@@ -156,6 +161,15 @@ export function BooksBrowsePage({
         showPhysicalFilters={
           canManagePhysical &&
           librarySettings?.physicalMediaManagementEnabled === true
+        }
+        toolbarAction={
+          canSaveShelf && !filters.series ? (
+            <SaveLibraryView
+              scope="books"
+              expression={booksViewFilter(filters)}
+              sortLevels={booksViewSort(filters)}
+            />
+          ) : undefined
         }
       />
 
