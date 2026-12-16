@@ -3,7 +3,7 @@ import { Outlet } from "react-router";
 import { NavBackLink } from "../../../../components/icons/NavLinks";
 import { useTranslation } from "react-i18next";
 import { EmptyState, LoadingState } from "../../../../components/states";
-import { ButtonLink } from "../../../../components/primitives";
+import { Button, ButtonLink } from "../../../../components/primitives";
 import { BookDetailHero } from "../../../../components/books/detail/BookDetailHero";
 import { BookDetailProvider, useBookDetailContext } from "./BookDetailContext";
 import { BookDetailNavigation } from "./BookDetailNavigation";
@@ -15,6 +15,7 @@ function BookDetailLayoutContent() {
     book,
     loading,
     error,
+    refreshError,
     rating,
     setRating,
     toggleFavorite,
@@ -35,6 +36,15 @@ function BookDetailLayoutContent() {
   return (
     <div className={styles.detailWorkspace}>
       <NavBackLink to="/books/library">{t("backToLibrary")}</NavBackLink>
+
+      {refreshError && (
+        <div role="alert">
+          <span>{refreshError}</span>
+          <Button type="button" onClick={reload}>
+            {t("retry")}
+          </Button>
+        </div>
+      )}
 
       <BookDetailHero
         book={book}

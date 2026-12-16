@@ -1,15 +1,20 @@
-import { useMemo } from "react";
-import GridLayout, {
+import { useEffect, useMemo, useRef } from "react";
+import {
+  Responsive,
   useContainerWidth,
   verticalCompactor,
   type Layout,
+  type ResponsiveLayouts,
 } from "react-grid-layout";
 import "react-grid-layout/css/styles.css";
 import {
-  fromRglLayout,
+  fromResponsiveRglLayouts,
+  getHomeBreakpoint,
+  getHomeBreakpointItems,
+  HOME_BREAKPOINTS,
   HOME_COLS,
-  toRglLayout,
-  type FeyloreLayoutItem,
+  type FeyloreSurfaceLayout,
+  type LayoutBreakpoint,
 } from "./layout";
 import styles from "./widget-grid.module.css";
 
@@ -18,46 +23,68 @@ const DRAG_HANDLE_ATTR = "data-widget-drag-handle";
 export function WidgetGrid({
   items,
   editing,
-  onItemsChange,
+  onLayoutChange,
   children,
   rowHeight = 48,
 }: {
-  items: FeyloreLayoutItem[];
+  items: FeyloreSurfaceLayout;
   editing: boolean;
-  onItemsChange?: (items: FeyloreLayoutItem[]) => void;
+  onLayoutChange?: (layout: FeyloreSurfaceLayout) => void;
   children: React.ReactNode;
   rowHeight?: number;
 }) {
-  const { width, containerRef, mounted } = useContainerWidth();
-  const layout = useMemo(() => toRglLayout(items), [items]);
-  const cols =
-    width >= 1200
-      ? HOME_COLS.lg
-      : width >= 996
-        ? HOME_COLS.md
-        : width >= 768
-          ? HOME_COLS.sm
-          : width >= 480
-            ? HOME_COLS.xs
-            : HOME_COLS.xxs;
+  const { width, containerRef, mounted } = useContainerWidth({
+    measureBeforeMount: true,
+  });
+  const layouts = useMemo(
+    () =>
+      Object.fromEntries(
+        (Object.keys(HOME_COLS) as LayoutBreakpoint[]).map((breakpoint) => [
+          breakpoint,
+          getHomeBreakpointItems(items, breakpoint).map((item) => ({
+            i: item.id,
+            x: item.x,
+            y: item.y,
+            w: item.w,
+            h: item.h,
+            minW: item.minW,
+            minH: item.minH,
+            maxW: item.maxW,
+            maxH: item.maxH,
+          })),
+        ]),
+      ) as ResponsiveLayouts<LayoutBreakpoint>,
+    [items],
+  );
+  const breakpointRef = useRef<LayoutBreakpoint>("lg");
+  breakpointRef.current = getHomeBreakpoint(width);
+  const latestLayouts = useRef(layouts);
 
-  const commitLayout = (next: Layout) => {
-    if (!editing || !onItemsChange) return;
-    onItemsChange(fromRglLayout(next, items));
+  useEffect(() => {
+    latestLayouts.current = layouts;
+  }, [layouts]);
+
+  const recordLayout = (next: Layout) => {
+    if (!editing || !onLayoutChange) return;
+    const responsive = {
+      ...latestLayouts.current,
+      [breakpointRef.current]: next,
+    };
+    latestLayouts.current = responsive;
+    onLayoutChange(fromResponsiveRglLayouts(responsive, items));
   };
 
   return (
     <div ref={containerRef} className={styles.gridRoot}>
       {mounted ? (
-        <GridLayout
+        <Responsive
           width={width}
-          layout={layout}
-          gridConfig={{
-            cols,
-            rowHeight,
-            margin: [16, 16],
-            containerPadding: [0, 0],
-          }}
+          breakpoints={HOME_BREAKPOINTS}
+          cols={HOME_COLS}
+          layouts={layouts}
+          rowHeight={rowHeight}
+          margin={[16, 16]}
+          containerPadding={[0, 0]}
           dragConfig={{
             enabled: editing,
             handle: `.${styles.dragHandle}`,
@@ -66,11 +93,18 @@ export function WidgetGrid({
           }}
           resizeConfig={{ enabled: editing }}
           compactor={verticalCompactor}
-          onDragStop={(next) => commitLayout(next)}
-          onResizeStop={(next) => commitLayout(next)}
+          onBreakpointChange={(breakpoint) => {
+            breakpointRef.current = breakpoint as LayoutBreakpoint;
+          }}
+          onLayoutChange={(_layout, allLayouts) => {
+            latestLayouts.current =
+              allLayouts as ResponsiveLayouts<LayoutBreakpoint>;
+          }}
+          onDragStop={(next) => recordLayout(next)}
+          onResizeStop={(next) => recordLayout(next)}
         >
           {children}
-        </GridLayout>
+        </Responsive>
       ) : null}
     </div>
   );
@@ -85,7 +119,7 @@ export function WidgetDragHandle({ visible }: { visible: boolean }) {
       aria-label="Move widget"
       data-widget-drag-handle=""
     >
-      ⋮⋮
+      â‹®â‹®
     </button>
   );
 }

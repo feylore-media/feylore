@@ -1,6 +1,9 @@
 import JSZip from "jszip";
 import { DOMParser, type Element as XmlElement } from "@xmldom/xmldom";
-import { normalizeRelativePath, normalizeZipEntryPath } from "../../../security/paths.js";
+import {
+  normalizeRelativePath,
+  normalizeZipEntryPath,
+} from "../../../security/paths.js";
 import type { FileService } from "../../files/service.js";
 
 export const EXTRACTOR_EPUB_OPF = "embedded.epub.opf" as const;
@@ -87,15 +90,16 @@ function parseIdentifiers(metadata: XmlElement): OpfIdentifier[] {
     const value = textContent(el);
     if (!value) continue;
     const scheme =
-      el.getAttribute("opf:scheme") ??
-      el.getAttribute("scheme") ??
-      undefined;
+      el.getAttribute("opf:scheme") ?? el.getAttribute("scheme") ?? undefined;
     identifiers.push({ value, scheme });
   }
   return identifiers;
 }
 
-function parseTitles(metadata: XmlElement): { title: string; subtitle?: string } {
+function parseTitles(metadata: XmlElement): {
+  title: string;
+  subtitle?: string;
+} {
   const titleEls = metadata.getElementsByTagName("dc:title");
   const titles: string[] = [];
   for (let i = 0; i < titleEls.length; i++) {
@@ -176,7 +180,8 @@ export function parseOpf(opfXml: string, opfDir: string): ParsedOpf {
     const el = manifestEls[i]!;
     const id = el.getAttribute("id");
     const href = el.getAttribute("href");
-    const mediaType = el.getAttribute("media-type") ?? "application/octet-stream";
+    const mediaType =
+      el.getAttribute("media-type") ?? "application/octet-stream";
     const properties = el.getAttribute("properties") ?? undefined;
     const mediaOverlay = el.getAttribute("media-overlay") ?? undefined;
     if (id && href) {
@@ -190,7 +195,8 @@ export function parseOpf(opfXml: string, opfDir: string): ParsedOpf {
     }
   }
 
-  let mediaOverlayMeta: { activeClass?: string; playbackActiveClass?: string } | undefined;
+  let mediaOverlayMeta:
+    { activeClass?: string; playbackActiveClass?: string } | undefined;
   if (metadata) {
     const metaEls = metadata.getElementsByTagName("meta");
     let activeClass: string | undefined;
@@ -335,10 +341,15 @@ export interface EpubContainerInfo {
 export async function readEpubContainer(
   zip: JSZip,
 ): Promise<EpubContainerInfo> {
-  const containerXml = await zip.file("META-INF/container.xml")?.async("string");
+  const containerXml = await zip
+    .file("META-INF/container.xml")
+    ?.async("string");
   if (!containerXml) throw new Error("Invalid EPUB: missing container.xml");
 
-  const containerDoc = new DOMParser().parseFromString(containerXml, "text/xml");
+  const containerDoc = new DOMParser().parseFromString(
+    containerXml,
+    "text/xml",
+  );
   const rootfile = containerDoc.getElementsByTagName("rootfile")[0];
   const rawOpfPath = rootfile?.getAttribute("full-path");
   if (!rawOpfPath) throw new Error("Invalid EPUB: missing rootfile");
@@ -416,7 +427,7 @@ export function parseNavDocument(navHtml: string, navDir: string): TocLink[] {
         }
       }
       entries.push({
-        href: resolveHref(navDir, href.split("#")[0] ?? href),
+        href: resolveHref(navDir ? `${navDir}/` : "", href),
         title: textContent(a),
         children: childOl ? parseOl(childOl) : undefined,
       });

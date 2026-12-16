@@ -54,16 +54,27 @@
 }
 
 .draggable {
-  touch-action: none;
+  touch-action: pan-y;
 }
 
 .dragHandle {
+  touch-action: none;
   cursor: grab;
   font-size: 0.75rem;
   color: var(--color-ink-muted);
   padding: var(--space-1);
   border: none;
   background: none;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .draggable > .dragHandle {
+    opacity: 0;
+  }
+  .draggable:hover > .dragHandle,
+  .draggable:focus-within > .dragHandle {
+    opacity: 1;
+  }
 }
 
 .dragHandle:active {
@@ -74,6 +85,72 @@
   display: flex;
   flex-direction: column;
   gap: var(--space-2);
+}
+
+.shelfItemList {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+
+.shelfItemRow {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: var(--space-2);
+  padding-block: var(--space-2);
+  border-bottom: 1px solid var(--color-divider);
+}
+
+.shelfItemRowLink {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  gap: var(--space-3);
+  color: inherit;
+  text-decoration: none;
+}
+
+.shelfItemRowMetadata {
+  display: flex;
+  min-width: 0;
+  flex: 1 1 auto;
+  flex-direction: column;
+}
+
+.shelfItemRowLink:focus-visible {
+  outline: 2px solid var(--color-accent);
+  outline-offset: 2px;
+}
+
+.shelfItemRow > .dragHandle {
+  grid-column: 1;
+}
+
+.shelfItemRow > .shelfItemRowLink {
+  grid-column: 1 / -1;
+}
+
+.shelfItemRowEditable > .shelfItemRowLink {
+  grid-column: 2;
+}
+
+.shelfItemRow .shelfItemActions {
+  grid-column: 1 / -1;
+}
+
+.shelfItemRowEditable .shelfItemActions {
+  grid-column: 3;
+}
+
+@media (max-width: 40rem) {
+  .shelfItemRow {
+    grid-template-columns: auto minmax(0, 1fr);
+  }
+
+  .shelfItemRowEditable .shelfItemActions {
+    grid-column: 2;
+  }
 }
 
 .shelfItemActions {
@@ -98,4 +175,53 @@
   margin-left: var(--space-1);
   font-size: 0.75rem;
   color: var(--color-text-muted);
+}
+
+.shelfGrid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 13rem), 1fr));
+  gap: var(--space-3);
+  padding: 0;
+  margin: 0;
+  list-style: none;
+}
+
+.shelfCard {
+  display: flex;
+  min-height: 8rem;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--space-2);
+  padding: var(--space-4);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+  color: inherit;
+  text-decoration: none;
+}
+
+.shelfCard:hover,
+.shelfCard:focus-visible {
+  background: var(--color-surface-muted);
+}
+
+.shelfCard:focus-visible {
+  outline: 2px solid var(--color-accent);
+  outline-offset: 2px;
+}
+
+.shelfCardIcon {
+  color: var(--color-accent);
+}
+
+.shelfCardName {
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.shelfCardMeta {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  color: var(--color-text-muted);
+  font-size: var(--text-sm);
 }

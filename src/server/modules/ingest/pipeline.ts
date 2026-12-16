@@ -70,6 +70,7 @@ import {
   pendingAudiobookIdentity,
 } from "../audiobooks/identity.js";
 import { inspectAudio } from "./processors/audio-input.js";
+import { readMp4Chapters } from "./processors/mp4-chapters.js";
 import {
   matchLocalPodcast,
   podcastEvidence,
@@ -231,6 +232,39 @@ export class IngestPipelineService {
     )
       throw new ForbiddenError("Module disabled");
     if (request.operation === "metadata") {
+      // Refresh embedded technical chapter data for the same authorized File.
+      // Personal chapter overrides are device/user state and never enter this write.
+      if (
+        item.workType === "audiobook" &&
+        /\.m4[ab]$/i.test(item.originalFilename)
+      ) {
+        await this.files.loadStorageLocations();
+        const file = await this.files.getFile(item.fileId!);
+        const source = this.files
+          .getStorageService()
+          .getAdapter(file.storageLocationId);
+        await new IngestFileLifecycle().verifySource(
+          source,
+          file.relativePath,
+          file.size,
+          file.checksum,
+        );
+        const technical = await readMp4Chapters(
+          await source.resolve(file.relativePath),
+          executionScope.getStore()!.controller.signal,
+        );
+        const updated = await this.db.$client.query(
+          "UPDATE file_technical_metadata SET payload=payload || $2::jsonb,extracted_at=now() WHERE file_id=$1 AND extractor='feylore.audio.tags' RETURNING id",
+          [file.id, JSON.stringify(technical)],
+        );
+        if (!updated.rowCount)
+          await this.db.insert(schema.fileTechnicalMetadata).values({
+            id: randomUUID(),
+            fileId: file.id,
+            extractor: "feylore.audio.tags",
+            payload: technical,
+          });
+      }
       await this.metadata.enrichment!.retry(
         item.workType!,
         item.workId!,
@@ -1606,6 +1640,26 @@ export class IngestPipelineService {
         };
       }
       case "identification": {
+        if (item.identityResolution) {
+          const workType =
+            values.validation!.workType === "audiobook" ||
+            values.validation!.module === "audiobooks"
+              ? "audiobook"
+              : "book";
+          if (workType !== item.identityResolution.workType)
+            throw new IdentityReviewError(
+              "Confirmed identity no longer matches the source domain",
+            );
+          // The reviewer confirms only the Work relationship. Publication still
+          // creates the source's own Expression, Manifestation and Representation.
+          return {
+            decision: "edition",
+            workType: item.identityResolution.workType,
+            workId: item.identityResolution.workId,
+            confirmedByUserId: item.identityResolution.confirmedByUserId,
+            confirmedAt: item.identityResolution.confirmedAt,
+          };
+        }
         if (
           item.policySnapshot?.convertedFrom ||
           item.policySnapshot?.enhancedFrom
@@ -2716,7 +2770,8 @@ export class IngestPipelineService {
         if (
           !group.work_id &&
           row.role === "content" &&
-          !values.identification?.reference
+          !values.identification?.reference &&
+          (!values.identification?.workId || !row.identity_resolution)
         ) {
           const evidence = {
             ...values.metadata,
@@ -4310,8 +4365,33 @@ export class IngestPipelineService {
           : values.validation!.workType === "audiobook"
             ? "audiobook"
             : "book";
+      // Serialize incremental members on the group row, then load the durable
+      // reviewer choice under the same publication transaction. A prior
+      // member may have bound the group's canonical Work since confirmation.
+      await client.query(
+        `SELECT g.id FROM ingestion_groups g
+         JOIN ingestion_group_members m ON m.group_id=g.id
+         WHERE m.item_id=$1 FOR UPDATE OF g`,
+        [id],
+      );
       const group = await groupBinding(client, id);
       let matched = values.identification as unknown as IdentityMatch;
+      const confirmed = (
+        await client.query<{
+          identity_resolution: { workType: string; workId: string } | null;
+        }>(
+          "SELECT identity_resolution FROM ingest_items WHERE id=$1 FOR UPDATE",
+          [id],
+        )
+      ).rows[0]?.identity_resolution;
+      if (
+        confirmed &&
+        group?.work_id &&
+        (confirmed.workId !== group.work_id || confirmed.workType !== workType)
+      )
+        throw new IdentityReviewError(
+          "Confirmed Work conflicts with the group's canonical Work",
+        );
       if (group?.work_id && matched.decision !== "exact")
         matched = {
           ...matched,

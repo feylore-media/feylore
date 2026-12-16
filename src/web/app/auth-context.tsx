@@ -1,11 +1,13 @@
 import { createContext, useContext } from "react";
 import type { SelfUserProfile, User } from "./api";
+import type { BootstrapFailure } from "./bootstrap-request";
 
 interface AuthState {
   user: User | null;
   profile: SelfUserProfile | null;
   loading: boolean;
   offline: boolean;
+  error?: BootstrapFailure | null;
   refresh: () => Promise<void>;
   setUser: (user: User | null) => void;
 }

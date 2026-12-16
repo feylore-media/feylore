@@ -17,6 +17,9 @@ import {
   usePlayback,
 } from "../../../playback/context/PlaybackContext";
 import { artistPath } from "../../../routes/paths";
+import { useQueryClient } from "@tanstack/react-query";
+import { useAuth } from "../../auth-context";
+import { accountQueryScope } from "../../../query/query-keys";
 import styles from "../../../components/music/music.module.css";
 
 async function playAlbumManifests(
@@ -43,6 +46,8 @@ export function AlbumDetailPage() {
   const { t } = useTranslation("music");
   const { slug } = useParams<{ slug: string }>();
   const canEdit = usePermission(PERMISSIONS.MUSIC_WRITE);
+  const { user } = useAuth();
+  const queryClient = useQueryClient();
   const { album, loading, error, updateUserState } = useAlbumDetail(slug);
   const { playManifest, state: playbackState } = usePlayback();
   const [startingPlayback, setStartingPlayback] = useState(false);
@@ -95,6 +100,11 @@ export function AlbumDetailPage() {
         body: JSON.stringify({ favorite }),
       });
       updateUserState(album.id, { favorite });
+      if (user) {
+        await queryClient.invalidateQueries({
+          queryKey: [...accountQueryScope(user), "music", "albums"],
+        });
+      }
     } catch (e) {
       setPlayError(e instanceof Error ? e.message : t("loadError"));
     } finally {

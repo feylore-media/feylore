@@ -1,47 +1,84 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useMemo } from "react";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import type { AudiobookDetail } from "@shared/audiobooks";
-import { api } from "../../app/api";
+import { useAccountApi } from "../../app/useAccountApi";
+import { useAuth } from "../../app/auth-context";
+import { accountQueryScope, queryKeys } from "../../query/query-keys";
 
 export function useAudiobookDetail(slug: string | undefined) {
-  const [audiobook, setAudiobook] = useState<AudiobookDetail | null>(null);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
+  const { user, loading: authLoading } = useAuth();
+  const accountApi = useAccountApi();
+  const queryClient = useQueryClient();
+  const scope = user ? accountQueryScope(user) : null;
+  const enabled = !authLoading && !!scope && !!slug;
+  const detailKey = useMemo(
+    () =>
+      scope && slug
+        ? queryKeys.audiobooks.detail(scope, slug)
+        : ["account", "signed-out", "audiobooks", "detail", slug],
+    [scope, slug],
+  );
 
-  const load = useCallback(() => {
-    if (!slug) return;
-    setLoading(true);
-    setError(null);
-    void api<{ data: AudiobookDetail }>(`/audiobooks/${slug}`)
-      .then((r) => setAudiobook(r.data))
-      .catch((e: Error) => {
-        setError(e.message);
-        setAudiobook(null);
-      })
-      .finally(() => setLoading(false));
-  }, [slug]);
+  const audiobookQuery = useQuery({
+    queryKey: detailKey,
+    enabled,
+    queryFn: async ({ signal }) => {
+      const response = await accountApi<{ data: AudiobookDetail }>(
+        `/audiobooks/${slug}`,
+        { signal },
+      );
+      return response.data;
+    },
+  });
 
-  useEffect(() => {
-    load();
-  }, [load]);
+  const refetchAudiobook = audiobookQuery.refetch;
+  const reload = useCallback(() => {
+    void refetchAudiobook();
+  }, [refetchAudiobook]);
 
-  const updateAudiobook = useCallback((patch: Partial<AudiobookDetail>) => {
-    setAudiobook((a) => (a ? { ...a, ...patch } : a));
-  }, []);
+  const updateAudiobook = useCallback(
+    async (patch: Partial<AudiobookDetail>) => {
+      if (!scope || !slug) return;
+      await queryClient.cancelQueries({ queryKey: detailKey, exact: true });
+      queryClient.setQueryData<AudiobookDetail>(detailKey, (current) =>
+        current ? { ...current, ...patch } : current,
+      );
+      void queryClient.invalidateQueries({
+        queryKey: queryKeys.audiobooks.listRoot(scope),
+      });
+    },
+    [detailKey, queryClient, scope, slug],
+  );
 
   const updateUserState = useCallback(
-    (patch: Partial<AudiobookDetail["userState"]>) => {
-      setAudiobook((a) =>
-        a ? { ...a, userState: { ...a.userState, ...patch } } : a,
+    async (patch: Partial<AudiobookDetail["userState"]>) => {
+      if (!scope || !slug) return;
+      await queryClient.cancelQueries({ queryKey: detailKey, exact: true });
+      queryClient.setQueryData<AudiobookDetail>(detailKey, (current) =>
+        current
+          ? { ...current, userState: { ...current.userState, ...patch } }
+          : current,
       );
+      void queryClient.invalidateQueries({
+        queryKey: queryKeys.audiobooks.listRoot(scope),
+      });
     },
-    [],
+    [detailKey, queryClient, scope, slug],
   );
 
   return {
-    audiobook,
-    loading,
-    error,
-    reload: load,
+    audiobook: audiobookQuery.data ?? null,
+    loading: authLoading || audiobookQuery.isPending,
+    error: audiobookQuery.data
+      ? null
+      : audiobookQuery.error instanceof Error
+        ? audiobookQuery.error.message
+        : null,
+    refreshError:
+      audiobookQuery.data && audiobookQuery.error instanceof Error
+        ? audiobookQuery.error.message
+        : null,
+    reload,
     updateAudiobook,
     updateUserState,
   };

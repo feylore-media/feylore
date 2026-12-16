@@ -4,7 +4,7 @@ import type { LibrarySettings } from "@shared/settings";
 import { PERMISSIONS } from "@shared/permissions";
 import { api } from "../api";
 import { usePermission } from "../auth-context";
-import { Button, Select } from "../../components/primitives";
+import { Button, Select, Switch } from "../../components/primitives";
 import styles from "./pages.module.css";
 
 const DEFAULT_SETTINGS: LibrarySettings = {
@@ -110,20 +110,18 @@ export function SettingsLibraryPage() {
         </div>
 
         <div className={styles.formField}>
-          <label>
-            <input
-              type="checkbox"
-              checked={settings.physicalMediaManagementEnabled}
-              disabled={saving || !canManagePhysical}
-              onChange={(event) =>
-                setSettings((current) => ({
-                  ...current,
-                  physicalMediaManagementEnabled: event.target.checked,
-                }))
-              }
-            />{" "}
+          <Switch
+            isSelected={settings.physicalMediaManagementEnabled}
+            isDisabled={saving || !canManagePhysical}
+            onChange={(enabled) =>
+              setSettings((current) => ({
+                ...current,
+                physicalMediaManagementEnabled: enabled,
+              }))
+            }
+          >
             {t("physicalManagementEnabled")}
-          </label>
+          </Switch>
         </div>
         {!canManagePhysical && (
           <p className={styles.lead}>{t("physicalManagementPermissionHelp")}</p>

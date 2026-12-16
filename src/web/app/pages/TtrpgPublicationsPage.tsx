@@ -5,25 +5,38 @@ import { useTranslation } from "react-i18next";
 import type { TtrpgPublication } from "@shared/ttrpg";
 import { api } from "../api";
 import { BookCover } from "../../components/books/BookCover";
-import { BookGrid } from "../../components/books/BookGrid";
-import { Button } from "../../components/primitives";
+import {
+  Button,
+  Input,
+  SearchField,
+  Select,
+} from "../../components/primitives";
+import {
+  LibraryLayoutControl,
+  LibrarySearch,
+  LibraryToolbar,
+} from "../../components/ui/LibraryToolbar";
+import { VirtualizedGrid } from "../../components/ui/VirtualizedGrid";
+import { VirtualizedList } from "../../components/ui/VirtualizedList";
 import styles from "../../components/books/books.module.css";
 
 export function TtrpgPublicationsPage() {
   const { t } = useTranslation("ttrpg");
-  const [items, setItems] = useState<TtrpgPublication[]>([]),
-    [filters, setFilters] = useState({
-      q: "",
-      system: "",
-      publisher: "",
-      edition: "",
-      resourceType: "",
-    }),
-    [query, setQuery] = useState(""),
-    [cursor, setCursor] = useState<string>(),
-    [next, setNext] = useState<string>(),
-    [loading, setLoading] = useState(true),
-    [error, setError] = useState(false);
+  const [items, setItems] = useState<TtrpgPublication[]>([]);
+  const [filters, setFilters] = useState({
+    q: "",
+    system: "",
+    publisher: "",
+    edition: "",
+    resourceType: "",
+  });
+  const [query, setQuery] = useState("");
+  const [cursor, setCursor] = useState<string>();
+  const [next, setNext] = useState<string>();
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState(false);
+  const [layout, setLayout] = useState<"grid" | "list">("grid");
+
   useEffect(() => {
     const controller = new AbortController();
     setLoading(true);
@@ -47,6 +60,20 @@ export function TtrpgPublicationsPage() {
       });
     return () => controller.abort();
   }, [query, cursor]);
+
+  function applyFilters() {
+    setCursor(undefined);
+    setQuery(
+      new URLSearchParams(
+        Object.entries(filters)
+          .map(([key, value]) => [key, value.trim()])
+          .filter(([, value]) => value),
+      ).toString(),
+    );
+  }
+
+  const resourceTypes = [...new Set(items.map((item) => item.resourceType))];
+
   return (
     <section>
       <h1 className={styles.pageTitle}>{t("title")}</h1>
@@ -54,43 +81,36 @@ export function TtrpgPublicationsPage() {
       <form
         onSubmit={(event) => {
           event.preventDefault();
-          setCursor(undefined);
-          setQuery(
-            new URLSearchParams(
-              Object.entries(filters)
-                .map(([k, v]) => [k, v.trim()])
-                .filter(([, v]) => v),
-            ).toString(),
-          );
+          applyFilters();
         }}
       >
-        <label>
-          {t("search")}
-          <input
-            type="search"
-            value={filters.q}
-            onChange={(e) => setFilters({ ...filters, q: e.target.value })}
-          />
-        </label>
-        {(["system", "publisher", "edition"] as const).map((field) => (
-          <label key={field}>
-            {t(field)}
-            <input
+        <LibraryToolbar>
+          <LibrarySearch>
+            <SearchField
+              value={filters.q}
+              onChange={(q) => setFilters({ ...filters, q })}
+              label={t("search")}
+              clearLabel={t("clearSearch")}
+            />
+          </LibrarySearch>
+          {(["system", "publisher", "edition"] as const).map((field) => (
+            <Input
+              key={field}
               maxLength={200}
               value={filters[field]}
-              onChange={(e) =>
-                setFilters({ ...filters, [field]: e.target.value })
+              placeholder={t(field)}
+              aria-label={t(field)}
+              onChange={(event) =>
+                setFilters({ ...filters, [field]: event.target.value })
               }
             />
-          </label>
-        ))}
-        <label>
-          {t("resourceType")}
-          <select
+          ))}
+          <Select
             value={filters.resourceType}
-            onChange={(e) =>
-              setFilters({ ...filters, resourceType: e.target.value })
+            onChange={(event) =>
+              setFilters({ ...filters, resourceType: event.target.value })
             }
+            aria-label={t("resourceType")}
           >
             <option value="">{t("all")}</option>
             {[
@@ -107,45 +127,93 @@ export function TtrpgPublicationsPage() {
                 {t(`types.${value}`)}
               </option>
             ))}
-          </select>
-        </label>
-        <Button type="submit">{t("apply")}</Button>
+          </Select>
+          <Button type="submit">{t("apply")}</Button>
+          <LibraryLayoutControl
+            value={layout}
+            onChange={setLayout}
+            gridLabel={t("gridView")}
+            listLabel={t("listView")}
+          />
+        </LibraryToolbar>
       </form>
       {error ? <p role="alert">{t("error")}</p> : null}
       {loading ? <p role="status">{t("loading")}</p> : null}
       {!loading && !error && !items.length ? <p>{t("empty")}</p> : null}
-      {Array.from(new Set(items.map((item) => item.resourceType))).map(
-        (type) => (
+      {resourceTypes.map((type) => {
+        const groupItems = items.filter((item) => item.resourceType === type);
+        const label = t(`types.${type}`);
+        return (
           <section key={type}>
-            <h2>{t(`types.${type}`)}</h2>
-            <BookGrid>
-              {items
-                .filter((item) => item.resourceType === type)
-                .map((item) => (
-                  <article key={item.bookId}>
-                    <Link to={item.href}>
+            <h2>{label}</h2>
+            {layout === "grid" ? (
+              <VirtualizedGrid
+                items={groupItems}
+                label={label}
+                getItemKey={(item) => item.bookId}
+                resetKey={`${query}:${type}`}
+                renderItem={(item) => (
+                  <article className={styles.card}>
+                    <Link to={item.href} className={styles.cardBodyLink}>
                       <BookCover
                         title={item.title}
                         coverFileId={item.coverFileId}
                       />
-                      <h3>{item.title}</h3>
+                      <span className={styles.cardTitle}>{item.title}</span>
                     </Link>
-                    <p>
-                      {t(`types.${item.resourceType}`)}
-                      {item.metadata.edition
-                        ? " · " + item.metadata.edition
-                        : ""}
-                      {item.metadata.system ? ` · ${item.metadata.system}` : ""}
-                    </p>
-                    {item.metadata.publisher ? (
-                      <p>{item.metadata.publisher}</p>
-                    ) : null}
+                    <span className={styles.cardMeta}>
+                      {[
+                        item.metadata.edition,
+                        item.metadata.system,
+                        item.metadata.publisher,
+                      ]
+                        .filter(Boolean)
+                        .join(" · ")}
+                    </span>
                   </article>
-                ))}
-            </BookGrid>
+                )}
+              />
+            ) : (
+              <VirtualizedList
+                items={groupItems}
+                label={label}
+                resetKey={`${query}:${type}`}
+                estimateSize={84}
+                renderItem={(item, _index, row) => (
+                  <li
+                    key={item.bookId}
+                    ref={row.measureRef}
+                    data-index={row.index}
+                    data-virtual-index={row.index}
+                    style={row.style}
+                  >
+                    <Link to={item.href} className={styles.listRow}>
+                      <BookCover
+                        title={item.title}
+                        coverFileId={item.coverFileId}
+                        size="small"
+                      />
+                      <span className={styles.listRowBody}>
+                        <span className={styles.cardTitle}>{item.title}</span>
+                        <span className={styles.cardMeta}>
+                          {[
+                            label,
+                            item.metadata.edition,
+                            item.metadata.system,
+                            item.metadata.publisher,
+                          ]
+                            .filter(Boolean)
+                            .join(" · ")}
+                        </span>
+                      </span>
+                    </Link>
+                  </li>
+                )}
+              />
+            )}
           </section>
-        ),
-      )}
+        );
+      })}
       {next ? (
         <Button disabled={loading} onClick={() => setCursor(next)}>
           {t("more")}

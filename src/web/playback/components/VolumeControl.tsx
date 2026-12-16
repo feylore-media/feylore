@@ -1,5 +1,7 @@
 import { useTranslation } from "react-i18next";
 import styles from "../playback.module.css";
+import { Icon } from "../../components/icons/Icon";
+import { UiMutedIcon, UiVolumeIcon } from "../../components/icons/ui-icons";
 
 interface VolumeControlProps {
   volume: number;
@@ -24,7 +26,7 @@ export function VolumeControl({
         aria-label={muted ? t("unmute") : t("mute")}
         aria-pressed={muted}
       >
-        {muted ? t("unmute") : t("mute")}
+        <Icon icon={muted ? UiMutedIcon : UiVolumeIcon} aria-hidden />
       </button>
       {!compact ? (
         <input

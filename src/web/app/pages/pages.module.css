@@ -3,9 +3,12 @@
 }
 
 .shelfTabs {
+  margin: var(--space-5) 0;
+}
+
+.shelfTabList {
   display: flex;
   gap: var(--space-1);
-  margin: var(--space-5) 0;
   border-bottom: 1px solid var(--color-divider);
 }
 

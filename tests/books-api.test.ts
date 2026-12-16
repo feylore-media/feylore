@@ -133,6 +133,42 @@ describe("Books API", () => {
     );
   });
 
+  it("rejects a stale account scope on the books collection", async () => {
+    const response = await app.inject({
+      method: "GET",
+      url: "/api/v1/books",
+      headers: {
+        cookie,
+        "x-feylore-expected-user-id": generateId(),
+      },
+    });
+    expect(response.statusCode).toBe(409);
+  });
+
+  it("rejects stale account scopes on private book detail and journal APIs", async () => {
+    const headers = {
+      cookie,
+      origin: "http://localhost:5173",
+      "x-feylore-expected-user-id": generateId(),
+    };
+    for (const url of [
+      `/api/v1/books/${bookSlug}`,
+      `/api/v1/books/${bookSlug}/shelves`,
+      `/api/v1/books/${bookSlug}/bookmarks`,
+      `/api/v1/books/${bookSlug}/annotations`,
+      `/api/v1/books/${bookSlug}/journal-entries`,
+    ]) {
+      const response = await app.inject({ method: "GET", url, headers });
+      expect(response.statusCode, url).toBe(409);
+    }
+    const staleWrite = await app.inject({
+      method: "POST",
+      url: `/api/v1/books/${bookSlug}/journal-entries`,
+      headers,
+    });
+    expect(staleWrite.statusCode).toBe(409);
+  });
+
   it("updates book metadata", async () => {
     const res = await app.inject({
       method: "PATCH",
@@ -175,6 +211,19 @@ describe("Books API", () => {
       format: "epub",
       domainModule: "books",
     });
+
+    const staleFavorite = await app.inject({
+      method: "PUT",
+      url: `/api/v1/books/${bookSlug}/favorite`,
+      headers: {
+        cookie,
+        origin: "http://localhost:5173",
+        "content-type": "application/json",
+        "x-feylore-expected-user-id": generateId(),
+      },
+      payload: { favorite: false },
+    });
+    expect(staleFavorite.statusCode).toBe(409);
 
     await app.inject({
       method: "PUT",

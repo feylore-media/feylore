@@ -28,7 +28,17 @@ import { FontSync } from "../fonts/FontSync";
 import { InstanceLocaleSync } from "./InstanceLocaleSync";
 import { AppShell } from "./shell";
 import { ShelfDnDProvider } from "../components/shelves/ShelfDnDProvider";
-import { LoadingState, PlaceholderPage } from "../components/states";
+import {
+  ErrorState,
+  LoadingState,
+  PlaceholderPage,
+} from "../components/states";
+import { useTranslation } from "react-i18next";
+import {
+  bootstrapFailure,
+  createBootstrapRequest,
+  type BootstrapFailure,
+} from "./bootstrap-request";
 import { HomePage } from "./pages/HomePage";
 import { TtrpgPublicationsPage } from "./pages/TtrpgPublicationsPage";
 import { DownloadsPage } from "./pages/DownloadsPage";
@@ -129,8 +139,17 @@ import { UserProfilePage } from "./pages/UserProfilePage";
 import { StatsPage, StatsRedirect } from "./pages/stats/StatsPage";
 import { SettingsProfilePage } from "./pages/SettingsProfilePage";
 import { fetchSetupRequired } from "./api";
-import { lazy, Suspense, useEffect, useState, type ComponentType } from "react";
+import {
+  lazy,
+  Suspense,
+  useCallback,
+  useEffect,
+  useState,
+  type ComponentType,
+} from "react";
 import { PlaybackLabPage } from "./pages/dev/PlaybackLabPage";
+import { QueryClientProvider } from "@tanstack/react-query";
+import { createFeyloreQueryClient } from "../query/query-client";
 
 const BookReaderPage = lazy(() =>
   import("./pages/books/BookReaderPage").then((module) => ({
@@ -260,14 +279,35 @@ function LegacyUserProfileRedirect() {
 function Bootstrap() {
   const { offline } = useAuth();
   const [setupRequired, setSetupRequired] = useState<boolean | null>(null);
+  const [setupError, setSetupError] = useState<BootstrapFailure | null>(null);
+  const [setupRequest] = useState(() =>
+    createBootstrapRequest(fetchSetupRequired),
+  );
+  const { t } = useTranslation("common");
+  const refreshSetup = useCallback(() => {
+    setSetupError(null);
+    void setupRequest
+      .run()
+      .then((r) => setSetupRequired(r.data.required))
+      .catch((error) => {
+        if (!(error instanceof DOMException && error.name === "AbortError"))
+          setSetupError(bootstrapFailure(error));
+      });
+  }, [setupRequest]);
 
   useEffect(() => {
-    void fetchSetupRequired()
-      .then((r) => setSetupRequired(r.data.required))
-      .catch(() => setSetupRequired(false));
-  }, []);
+    refreshSetup();
+    return () => setupRequest.cancel();
+  }, [refreshSetup, setupRequest]);
 
   if (offline) return <OfflineDownloads />;
+  if (setupError)
+    return (
+      <ErrorState
+        message={t(`bootstrap.${setupError}`)}
+        onRetry={refreshSetup}
+      />
+    );
   if (setupRequired === null) return <LoadingState />;
   if (setupRequired) return <SetupPage />;
   return (
@@ -892,16 +932,19 @@ function Bootstrap() {
 }
 
 export function AppRouter() {
+  const [queryClient] = useState(createFeyloreQueryClient);
   return (
-    <BrowserRouter>
-      <AuthProvider>
-        <AnimationPolicyProvider>
-          <ThemeSync />
-          <FontSync />
-          <InstanceLocaleSync />
-          <Bootstrap />
-        </AnimationPolicyProvider>
-      </AuthProvider>
-    </BrowserRouter>
+    <QueryClientProvider client={queryClient}>
+      <BrowserRouter>
+        <AuthProvider>
+          <AnimationPolicyProvider>
+            <ThemeSync />
+            <FontSync />
+            <InstanceLocaleSync />
+            <Bootstrap />
+          </AnimationPolicyProvider>
+        </AuthProvider>
+      </BrowserRouter>
+    </QueryClientProvider>
   );
 }

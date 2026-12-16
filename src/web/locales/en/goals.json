@@ -41,6 +41,7 @@
   "remaining": "{{count}} remaining",
   "completed": "Completed",
   "progressCalculated": "Progress is calculated from your activity and library data.",
+  "goalProgress": "{{current}} of {{target}}",
   "recentlyCounted": "Recently counted",
   "whyNot": "Why doesn't this count?",
   "countsToward": "Counts toward this goal",

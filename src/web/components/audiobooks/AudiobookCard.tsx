@@ -11,11 +11,12 @@ function formatRuntime(seconds: number | null | undefined): string | null {
   const h = Math.floor(seconds / 3600);
   const m = Math.floor((seconds % 3600) / 60);
   if (h > 0) return `${h}h ${m}m`;
-  return `${m}m`;
+  return m > 0 ? `${m}m` : `${Math.round(seconds)}s`;
 }
 
 function progressPct(audiobook: AudiobookListItem): number | null {
   const p = audiobook.progress;
+  if (p?.completed) return 1;
   if (!p?.durationSeconds || p.positionSeconds <= 0) return null;
   return p.positionSeconds / p.durationSeconds;
 }
@@ -37,7 +38,13 @@ export function AudiobookCard({ audiobook }: AudiobookCardProps) {
   const series = seriesLabel(audiobook);
   const runtime = formatRuntime(audiobook.runtimeSeconds);
   const hasProgress = pct != null && pct > 0;
-  const playLabel = hasProgress ? t("continueListening") : t("play");
+  const playLabel = !audiobook.representationFormats.length
+    ? t("viewDetails")
+    : audiobook.progress?.completed
+      ? t("listenAgain")
+      : hasProgress
+        ? t("continueListening")
+        : t("play");
 
   return (
     <Link to={audiobookPath(audiobook.slug)} className={styles.card}>

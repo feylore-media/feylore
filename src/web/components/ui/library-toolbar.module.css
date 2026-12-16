@@ -2,10 +2,14 @@
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: var(--space-3);
+  gap: var(--space-2);
   padding-block-end: var(--space-3);
   margin-block-end: var(--space-4);
   border-bottom: 1px solid var(--color-divider);
+}
+.toolbar select {
+  max-inline-size: 10rem;
+  min-inline-size: 0;
 }
 .layout {
   display: inline-flex;
@@ -22,8 +26,24 @@
 }
 
 .search {
+  order: -2;
   flex: 1 1 14rem;
   min-width: 0;
+}
+.desktopOptions {
+  display: contents;
+}
+.mobileOptions {
+  display: none;
+}
+.optionsDialog,
+.optionsDialog > div {
+  display: grid;
+  gap: var(--space-3);
+}
+.optionsDialog select {
+  inline-size: 100%;
+  max-inline-size: none;
 }
 .filters {
   display: grid;
@@ -35,6 +55,13 @@
 }
 
 @media (max-width: 640px) {
+  .desktopOptions {
+    display: none;
+  }
+  .mobileOptions {
+    display: block;
+    order: -1;
+  }
   .toolbar {
     gap: var(--space-2);
   }

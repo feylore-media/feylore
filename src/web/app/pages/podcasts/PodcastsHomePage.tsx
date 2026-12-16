@@ -1,52 +1,25 @@
-import { useCallback, useEffect, useState } from "react";
+import { useState } from "react";
 import { Link } from "react-router";
 import { useTranslation } from "react-i18next";
-import type { PodcastContinueListeningItem, PodcastShowListItem } from "@shared/podcasts";
-import {
-  fetchContinueListening,
-  fetchSubscribedPodcasts,
-  subscribeToFeed,
-} from "../../../hooks/podcasts/usePodcasts";
+import { usePodcastHomeQuery } from "../../../hooks/podcasts/usePodcastHomeQuery";
 import { Button } from "../../../components/primitives";
 import styles from "../../../components/audiobooks/audiobooks.module.css";
 
 export function PodcastsHomePage() {
   const { t } = useTranslation("podcasts");
-  const [shows, setShows] = useState<PodcastShowListItem[]>([]);
-  const [continueItems, setContinueItems] = useState<PodcastContinueListeningItem[]>([]);
-  const [loading, setLoading] = useState(true);
   const [feedUrl, setFeedUrl] = useState("");
-  const [subscribing, setSubscribing] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-
-  const load = useCallback(() => {
-    setLoading(true);
-    void Promise.all([fetchSubscribedPodcasts(), fetchContinueListening()])
-      .then(([subscribed, listening]) => {
-        setShows(subscribed);
-        setContinueItems(listening);
-      })
-      .catch(() => setError("Failed to load podcasts"))
-      .finally(() => setLoading(false));
-  }, []);
-
-  useEffect(() => {
-    load();
-  }, [load]);
+  const { shows, continueItems, isPending, error, subscribe } =
+    usePodcastHomeQuery();
 
   async function handleSubscribe(e: React.FormEvent) {
     e.preventDefault();
     if (!feedUrl.trim()) return;
-    setSubscribing(true);
-    setError(null);
+    subscribe.reset();
     try {
-      await subscribeToFeed(feedUrl.trim());
+      await subscribe.mutateAsync(feedUrl.trim());
       setFeedUrl("");
-      load();
-    } catch (err) {
-      setError(err instanceof Error ? err.message : t("subscribeFailed"));
-    } finally {
-      setSubscribing(false);
+    } catch {
+      // Mutation error is shown below without replacing current list data.
     }
   }
 
@@ -63,16 +36,26 @@ export function PodcastsHomePage() {
             className={styles.filterInput}
             required
           />
-          <Button type="submit" variant="primary" disabled={subscribing}>
+          <Button
+            type="submit"
+            variant="primary"
+            disabled={subscribe.isPending}
+          >
             {t("subscribeSubmit")}
           </Button>
         </form>
-        {error ? <p className={styles.errorText}>{error}</p> : null}
+        {error ? (
+          <p className={styles.errorText} role="alert">
+            {error instanceof Error ? error.message : t("subscribeFailed")}
+          </p>
+        ) : null}
       </section>
 
       {continueItems.length > 0 ? (
         <section>
-          <h2 className={styles.moduleSidebarTitle}>{t("continueListening")}</h2>
+          <h2 className={styles.moduleSidebarTitle}>
+            {t("continueListening")}
+          </h2>
           <ul className={styles.listRows}>
             {continueItems.map((episode) => (
               <li key={episode.id}>
@@ -94,7 +77,7 @@ export function PodcastsHomePage() {
           <h2>{t("homeSubscribed")}</h2>
           <Link to="/audiobooks/podcasts/discover">{t("discover")}</Link>
         </div>
-        {loading ? (
+        {isPending ? (
           <p>{t("title")}…</p>
         ) : shows.length === 0 ? (
           <p>{t("noShows")}</p>

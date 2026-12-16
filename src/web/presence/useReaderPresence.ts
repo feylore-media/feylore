@@ -1,4 +1,4 @@
-import { useEffect, useRef } from "react";
+import { useCallback, useEffect, useRef } from "react";
 import { api } from "../app/api";
 
 interface ReaderPresenceInput {
@@ -21,10 +21,19 @@ const TOUCH_THROTTLE_MS = 60_000;
  * - close/unmount → end live session, preserving 48h recent eligibility
  */
 export function useReaderPresence(input: ReaderPresenceInput) {
-  const { workType, workId, representationId, progressPercent, chapterTitle, enabled = true } = input;
+  const {
+    workType,
+    workId,
+    representationId,
+    progressPercent,
+    chapterTitle,
+    enabled = true,
+  } = input;
   const sessionIdRef = useRef<string | null>(null);
   const lastTouchRef = useRef(0);
   const keyRef = useRef<string | null>(null);
+  const metadataRef = useRef({ progressPercent, chapterTitle });
+  metadataRef.current = { progressPercent, chapterTitle };
 
   useEffect(() => {
     if (!enabled || !representationId || !workId) return;
@@ -77,29 +86,38 @@ export function useReaderPresence(input: ReaderPresenceInput) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [enabled, workType, workId, representationId]);
 
-  async function touch(meta?: { progressPercent?: number | null; chapterTitle?: string | null }) {
-    const sessionId = sessionIdRef.current;
-    if (!sessionId) return;
-    const now = Date.now();
-    if (now - lastTouchRef.current < TOUCH_THROTTLE_MS) return;
-    lastTouchRef.current = now;
-    const progress = meta?.progressPercent ?? progressPercent;
-    const chapter = meta?.chapterTitle ?? chapterTitle;
-    try {
-      await api("/presence/touch", {
-        method: "POST",
-        body: JSON.stringify({
-          sessionId,
-          metadata: {
-            ...(progress !== undefined && progress !== null ? { progressPercent: progress } : {}),
-            ...(chapter ? { chapterTitle: chapter } : {}),
-          },
-        }),
-      });
-    } catch {
-      // best-effort
-    }
-  }
+  const touch = useCallback(
+    async (meta?: {
+      progressPercent?: number | null;
+      chapterTitle?: string | null;
+    }) => {
+      const sessionId = sessionIdRef.current;
+      if (!sessionId) return;
+      const now = Date.now();
+      if (now - lastTouchRef.current < TOUCH_THROTTLE_MS) return;
+      lastTouchRef.current = now;
+      const progress =
+        meta?.progressPercent ?? metadataRef.current.progressPercent;
+      const chapter = meta?.chapterTitle ?? metadataRef.current.chapterTitle;
+      try {
+        await api("/presence/touch", {
+          method: "POST",
+          body: JSON.stringify({
+            sessionId,
+            metadata: {
+              ...(progress !== undefined && progress !== null
+                ? { progressPercent: progress }
+                : {}),
+              ...(chapter ? { chapterTitle: chapter } : {}),
+            },
+          }),
+        });
+      } catch {
+        // best-effort
+      }
+    },
+    [],
+  );
 
   return { touch };
 }

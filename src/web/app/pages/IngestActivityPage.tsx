@@ -1,4 +1,5 @@
 import { IngestReprocessActions } from "../../components/ingest/IngestReprocessActions";
+import { IdentityResolutionActions } from "../../components/ingest/IdentityResolutionActions";
 import { IngestionReports } from "../../components/ingest/IngestionReports";
 import { useCallback, useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -97,16 +98,24 @@ export function IngestActivityPage() {
             )}
             {(item.terminalState === "failed" ||
               item.terminalState === "needs_attention") && (
-              <Button
-                type="button"
-                onClick={() =>
-                  void api(`/ingest/items/${item.id}/retry`, {
-                    method: "POST",
-                  }).then(() => load())
-                }
-              >
-                {t("retry")}
-              </Button>
+              <div className={styles.reportActions}>
+                {item.error === "Identity requires review" && (
+                  <IdentityResolutionActions
+                    id={item.id}
+                    onResolved={() => void load()}
+                  />
+                )}
+                <Button
+                  type="button"
+                  onClick={() =>
+                    void api(`/ingest/items/${item.id}/retry`, {
+                      method: "POST",
+                    }).then(() => load())
+                  }
+                >
+                  {t("retry")}
+                </Button>
+              </div>
             )}
             {item.status === "completed" && !item.terminalState && (
               <IngestReprocessActions id={item.id} />

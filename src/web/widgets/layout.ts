@@ -6,6 +6,8 @@ import {
   parseHomeLayoutDto,
   type FeyloreSurfaceLayoutDto,
 } from "@shared/home-layout";
+import type { Layout } from "react-grid-layout";
+import { getWidgetDefinition } from "./registry";
 
 export {
   HOME_LAYOUT_CONTRACT_VERSION,
@@ -45,6 +47,14 @@ export const HOME_COLS: Record<LayoutBreakpoint, number> = {
   xs: 2,
   xxs: 1,
 };
+
+export function getHomeBreakpoint(width: number): LayoutBreakpoint {
+  return (
+    (Object.entries(HOME_BREAKPOINTS) as [LayoutBreakpoint, number][])
+      .sort((a, b) => b[1] - a[1])
+      .find(([, minWidth]) => width >= minWidth)?.[0] ?? "xxs"
+  );
+}
 
 export const DEFAULT_HOME_LAYOUT: FeyloreSurfaceLayout =
   cloneDefaultHomeLayoutDto();
@@ -231,6 +241,139 @@ export function toRglLayout(items: FeyloreLayoutItem[]) {
     maxW: item.maxW,
     maxH: item.maxH,
   }));
+}
+
+function overlapsHorizontally(
+  a: FeyloreLayoutItem,
+  b: FeyloreLayoutItem,
+): boolean {
+  return a.x < b.x + b.w && a.x + a.w > b.x;
+}
+
+/** Apply current widget minimums without mutating the persisted layout. */
+export function normalizeHomeLayoutItems(
+  items: FeyloreLayoutItem[],
+): FeyloreLayoutItem[] {
+  const normalized = items.map((item) => {
+    const minH = getWidgetDefinition(item.definitionId)?.minSize.h ?? 1;
+    return {
+      ...item,
+      h: Math.max(item.h, minH),
+      minH: Math.max(item.minH ?? 1, minH),
+    };
+  });
+  const placed: FeyloreLayoutItem[] = [];
+  for (const item of [...normalized].sort((a, b) => a.y - b.y || a.x - b.x)) {
+    let y = item.y;
+    let collision: FeyloreLayoutItem | undefined;
+    do {
+      collision = placed.find(
+        (other) =>
+          overlapsHorizontally(item, other) &&
+          y < other.y + other.h &&
+          y + item.h > other.y,
+      );
+      if (collision) y = collision.y + collision.h;
+    } while (collision);
+    placed.push({ ...item, y });
+  }
+  const yById = new Map(placed.map((item) => [item.id, item.y]));
+  return normalized.map((item) => ({
+    ...item,
+    y: yById.get(item.id) ?? item.y,
+  }));
+}
+
+/** Keep authored spacing while moving following rows when a rail grows/shrinks. */
+export function reflowHomeLayoutForContent(
+  baseline: FeyloreLayoutItem[],
+  contentSized: FeyloreLayoutItem[],
+): FeyloreLayoutItem[] {
+  const baseById = new Map(baseline.map((item) => [item.id, item]));
+  const sizedById = new Map(contentSized.map((item) => [item.id, item]));
+  return contentSized.map((item) => {
+    const base = baseById.get(item.id);
+    if (!base) return item;
+    const heightDelta = baseline
+      .filter(
+        (prior) =>
+          prior.y < base.y &&
+          prior.y + prior.h <= base.y &&
+          overlapsHorizontally(prior, base),
+      )
+      .reduce((sum, prior) => {
+        const sized = sizedById.get(prior.id);
+        return sum + (sized ? sized.h - prior.h : 0);
+      }, 0);
+    return { ...item, y: Math.max(0, base.y + heightDelta) };
+  });
+}
+
+function stackHomeLayoutItems(
+  items: FeyloreLayoutItem[],
+  columns: number,
+): FeyloreLayoutItem[] {
+  let y = 0;
+  return [...normalizeHomeLayoutItems(items)]
+    .sort((a, b) => a.y - b.y || a.x - b.x)
+    .map((item) => {
+      const stacked = {
+        ...item,
+        x: 0,
+        y,
+        w: columns,
+        minW: 1,
+        maxW: columns,
+      };
+      y += stacked.h;
+      return stacked;
+    });
+}
+
+/** Responsive layouts are derived until the user edits and saves them. */
+export function getHomeBreakpointItems(
+  layout: FeyloreSurfaceLayout,
+  breakpoint: LayoutBreakpoint,
+): FeyloreLayoutItem[] {
+  if (breakpoint === "lg") return normalizeHomeLayoutItems(layout.items);
+  const saved = layout.breakpoints?.[breakpoint];
+  if (saved) {
+    const baseline = normalizeHomeLayoutItems(saved);
+    const visibleHeights = new Map(
+      layout.items.map((item) => [item.id, item.h]),
+    );
+    const contentSized = baseline.map((item) => ({
+      ...item,
+      h: Math.max(item.h, visibleHeights.get(item.id) ?? item.h),
+    }));
+    return normalizeHomeLayoutItems(
+      reflowHomeLayoutForContent(baseline, contentSized),
+    );
+  }
+  if (breakpoint === "md") return normalizeHomeLayoutItems(layout.items);
+  return stackHomeLayoutItems(layout.items, HOME_COLS[breakpoint]);
+}
+
+export function fromResponsiveRglLayouts(
+  layouts: Partial<Record<LayoutBreakpoint, Layout>>,
+  previous: FeyloreSurfaceLayout,
+): FeyloreSurfaceLayout {
+  const items = fromRglLayout(
+    layouts.lg ?? toRglLayout(previous.items),
+    previous.items,
+  );
+  const breakpoints = Object.fromEntries(
+    (Object.keys(HOME_COLS) as LayoutBreakpoint[])
+      .filter((breakpoint) => breakpoint !== "lg")
+      .map((breakpoint) => {
+        const prior = previous.breakpoints?.[breakpoint] ?? previous.items;
+        return [
+          breakpoint,
+          fromRglLayout(layouts[breakpoint] ?? toRglLayout(prior), prior),
+        ];
+      }),
+  ) as NonNullable<FeyloreSurfaceLayout["breakpoints"]>;
+  return { ...previous, items, breakpoints };
 }
 
 export function fromRglLayout(

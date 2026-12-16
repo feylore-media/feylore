@@ -103,6 +103,31 @@ describe("Movies API", () => {
       headers: { cookie, origin: "http://localhost:5173" },
     });
 
+    const staleDetail = await app.inject({
+      method: "GET",
+      url: `/api/v1/movies/${movieSlug}`,
+      headers: {
+        cookie,
+        "x-feylore-expected-user-id": generateId(),
+      },
+    });
+    expect(staleDetail.statusCode).toBe(409);
+
+    for (const url of [
+      "/api/v1/movies/collections",
+      `/api/v1/movies/${movieSlug}/shelves`,
+    ]) {
+      const staleScopedQuery = await app.inject({
+        method: "GET",
+        url,
+        headers: {
+          cookie,
+          "x-feylore-expected-user-id": generateId(),
+        },
+      });
+      expect(staleScopedQuery.statusCode, url).toBe(409);
+    }
+
     const list = await app.inject({
       method: "GET",
       url: "/api/v1/movies",
@@ -114,6 +139,32 @@ describe("Movies API", () => {
   });
 
   it("updates favorite and rating", async () => {
+    const staleFavorite = await app.inject({
+      method: "PUT",
+      url: `/api/v1/movies/${movieSlug}/favorite`,
+      headers: {
+        cookie,
+        origin: "http://localhost:5173",
+        "content-type": "application/json",
+        "x-feylore-expected-user-id": generateId(),
+      },
+      payload: { favorite: false },
+    });
+    expect(staleFavorite.statusCode).toBe(409);
+
+    const staleRating = await app.inject({
+      method: "PUT",
+      url: `/api/v1/movies/${movieSlug}/rating`,
+      headers: {
+        cookie,
+        origin: "http://localhost:5173",
+        "content-type": "application/json",
+        "x-feylore-expected-user-id": generateId(),
+      },
+      payload: { rating: 1 },
+    });
+    expect(staleRating.statusCode).toBe(409);
+
     const fav = await app.inject({
       method: "PUT",
       url: `/api/v1/movies/${movieSlug}/favorite`,

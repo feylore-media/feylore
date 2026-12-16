@@ -81,6 +81,7 @@ import {
 } from "../../shared/relationships.js";
 import {
   albumListQuerySchema,
+  artistListQuerySchema,
   createAlbumSchema,
   updateAlbumSchema,
   setAlbumArtistsSchema,
@@ -740,6 +741,7 @@ export async function registerRoutes(app: FastifyInstance, ctx: AppContext) {
 
   app.get("/api/v1/books", async (request) => {
     const user = requireAuth(request);
+    requireExpectedAccountMatch(request, user.id);
     ctx.authz.require(user, PERMISSIONS.BOOKS_READ);
     const query = bookListQuerySchema.parse(request.query);
     const settings = await ctx.settings.getLibrarySettings(user.id);
@@ -852,6 +854,7 @@ export async function registerRoutes(app: FastifyInstance, ctx: AppContext) {
 
   app.get("/api/v1/books/:slug", async (request) => {
     const user = requireAuth(request);
+    requireExpectedAccountMatch(request, user.id);
     ctx.authz.require(user, PERMISSIONS.BOOKS_READ);
     const { slug } = request.params as { slug: string };
     const book = await bookFromSlug(user.id, slug);
@@ -1489,6 +1492,7 @@ export async function registerRoutes(app: FastifyInstance, ctx: AppContext) {
 
   app.put("/api/v1/books/:slug/favorite", async (request) => {
     const user = requireAuth(request);
+    requireExpectedAccountMatch(request, user.id);
     ctx.authz.require(user, PERMISSIONS.BOOKS_WRITE);
     const { slug } = request.params as { slug: string };
     const book = await bookFromSlug(user.id, slug);
@@ -1640,6 +1644,7 @@ export async function registerRoutes(app: FastifyInstance, ctx: AppContext) {
 
   app.get("/api/v1/books/:slug/bookmarks", async (request) => {
     const user = requireAuth(request);
+    requireExpectedAccountMatch(request, user.id);
     ctx.authz.require(user, PERMISSIONS.BOOKS_READ);
     const { slug } = request.params as { slug: string };
     const book = await bookFromSlug(user.id, slug);
@@ -1653,6 +1658,7 @@ export async function registerRoutes(app: FastifyInstance, ctx: AppContext) {
 
   app.post("/api/v1/books/:slug/bookmarks", async (request, reply) => {
     const user = requireAuth(request);
+    requireExpectedAccountMatch(request, user.id);
     ctx.authz.require(user, PERMISSIONS.BOOKS_WRITE);
     const { slug } = request.params as { slug: string };
     const book = await bookFromSlug(user.id, slug);
@@ -1669,6 +1675,7 @@ export async function registerRoutes(app: FastifyInstance, ctx: AppContext) {
 
   app.delete("/api/v1/books/:slug/bookmarks/:bookmarkId", async (request) => {
     const user = requireAuth(request);
+    requireExpectedAccountMatch(request, user.id);
     ctx.authz.require(user, PERMISSIONS.BOOKS_WRITE);
     const { slug, bookmarkId } = request.params as {
       slug: string;
@@ -1681,6 +1688,7 @@ export async function registerRoutes(app: FastifyInstance, ctx: AppContext) {
 
   app.get("/api/v1/books/:slug/annotations", async (request) => {
     const user = requireAuth(request);
+    requireExpectedAccountMatch(request, user.id);
     ctx.authz.require(user, PERMISSIONS.BOOKS_READ);
     const { slug } = request.params as { slug: string };
     const book = await bookFromSlug(user.id, slug);
@@ -1694,6 +1702,7 @@ export async function registerRoutes(app: FastifyInstance, ctx: AppContext) {
 
   app.post("/api/v1/books/:slug/annotations", async (request, reply) => {
     const user = requireAuth(request);
+    requireExpectedAccountMatch(request, user.id);
     ctx.authz.require(user, PERMISSIONS.BOOKS_WRITE);
     const { slug } = request.params as { slug: string };
     const book = await bookFromSlug(user.id, slug);
@@ -1712,6 +1721,7 @@ export async function registerRoutes(app: FastifyInstance, ctx: AppContext) {
     "/api/v1/books/:slug/annotations/:annotationId",
     async (request) => {
       const user = requireAuth(request);
+      requireExpectedAccountMatch(request, user.id);
       ctx.authz.require(user, PERMISSIONS.BOOKS_WRITE);
       const { slug, annotationId } = request.params as {
         slug: string;
@@ -1732,6 +1742,7 @@ export async function registerRoutes(app: FastifyInstance, ctx: AppContext) {
     "/api/v1/books/:slug/annotations/:annotationId",
     async (request) => {
       const user = requireAuth(request);
+      requireExpectedAccountMatch(request, user.id);
       ctx.authz.require(user, PERMISSIONS.BOOKS_WRITE);
       const { slug, annotationId } = request.params as {
         slug: string;
@@ -1745,6 +1756,7 @@ export async function registerRoutes(app: FastifyInstance, ctx: AppContext) {
 
   app.get("/api/v1/books/:slug/shelves", async (request) => {
     const user = requireAuth(request);
+    requireExpectedAccountMatch(request, user.id);
     ctx.authz.require(user, PERMISSIONS.BOOKS_READ);
     const { slug } = request.params as { slug: string };
     const book = await bookFromSlug(user.id, slug);
@@ -1823,6 +1835,7 @@ export async function registerRoutes(app: FastifyInstance, ctx: AppContext) {
 
   app.get("/api/v1/audiobooks/:slug", async (request) => {
     const user = requireAuth(request);
+    requireExpectedAccountMatch(request, user.id);
     ctx.authz.require(user, PERMISSIONS.AUDIOBOOKS_READ);
     const { slug } = request.params as { slug: string };
     const audiobook = await audiobookFromSlug(user.id, slug);
@@ -2164,8 +2177,12 @@ export async function registerRoutes(app: FastifyInstance, ctx: AppContext) {
   app.get("/api/v1/music/artists", async (request) => {
     const user = requireAuth(request);
     ctx.authz.require(user, PERMISSIONS.MUSIC_READ);
-    const artists = await ctx.music.listArtistsForUser(user.id);
-    return { data: artists };
+    const query = artistListQuerySchema.parse(request.query);
+    const result = await ctx.music.listArtistsForUser(user.id, query);
+    return {
+      data: result.items,
+      page: { nextCursor: result.nextCursor ?? null },
+    };
   });
 
   app.get("/api/v1/music/genres", async (request) => {
@@ -2558,6 +2575,7 @@ export async function registerRoutes(app: FastifyInstance, ctx: AppContext) {
 
   app.get("/api/v1/movies/collections", async (request) => {
     const user = requireAuth(request);
+    requireExpectedAccountMatch(request, user.id);
     ctx.authz.require(user, PERMISSIONS.MOVIES_READ);
     const collections = await ctx.movies.listCollections();
     return { data: collections };
@@ -2576,6 +2594,7 @@ export async function registerRoutes(app: FastifyInstance, ctx: AppContext) {
 
   app.get("/api/v1/movies/collections/:slug", async (request) => {
     const user = requireAuth(request);
+    requireExpectedAccountMatch(request, user.id);
     ctx.authz.require(user, PERMISSIONS.MOVIES_READ);
     const { slug } = request.params as { slug: string };
     const detail = await ctx.movies.getCollectionDetail(slug, user.id);
@@ -2721,6 +2740,7 @@ export async function registerRoutes(app: FastifyInstance, ctx: AppContext) {
 
   app.get("/api/v1/movies/:slug", async (request) => {
     const user = requireAuth(request);
+    requireExpectedAccountMatch(request, user.id);
     ctx.authz.require(user, PERMISSIONS.MOVIES_READ);
     const { slug } = request.params as { slug: string };
     const movie = await movieFromSlug(user.id, slug);
@@ -2813,6 +2833,7 @@ export async function registerRoutes(app: FastifyInstance, ctx: AppContext) {
 
   app.get("/api/v1/movies/:slug/shelves", async (request) => {
     const user = requireAuth(request);
+    requireExpectedAccountMatch(request, user.id);
     ctx.authz.require(user, PERMISSIONS.MOVIES_READ);
     const { slug } = request.params as { slug: string };
     const movie = await movieFromSlug(user.id, slug);
@@ -2827,6 +2848,7 @@ export async function registerRoutes(app: FastifyInstance, ctx: AppContext) {
 
   app.put("/api/v1/movies/:slug/favorite", async (request) => {
     const user = requireAuth(request);
+    requireExpectedAccountMatch(request, user.id);
     ctx.authz.require(user, PERMISSIONS.MOVIES_WRITE);
     const { slug } = request.params as { slug: string };
     const movie = await movieFromSlug(user.id, slug);
@@ -2846,6 +2868,7 @@ export async function registerRoutes(app: FastifyInstance, ctx: AppContext) {
 
   app.put("/api/v1/movies/:slug/rating", async (request) => {
     const user = requireAuth(request);
+    requireExpectedAccountMatch(request, user.id);
     ctx.authz.require(user, PERMISSIONS.MOVIES_WRITE);
     const { slug } = request.params as { slug: string };
     const movie = await movieFromSlug(user.id, slug);
@@ -3484,6 +3507,7 @@ export async function registerRoutes(app: FastifyInstance, ctx: AppContext) {
 
   app.get("/api/v1/shelves", async (request) => {
     const user = requireAuth(request);
+    requireExpectedAccountMatch(request, user.id);
     ctx.authz.require(user, PERMISSIONS.SHELVES_READ);
     const { scope, kind } = request.query as {
       scope?: string;
@@ -3521,6 +3545,7 @@ export async function registerRoutes(app: FastifyInstance, ctx: AppContext) {
 
   app.get("/api/v1/shelves/:id/scope-preview", async (request) => {
     const user = requireAuth(request);
+    requireExpectedAccountMatch(request, user.id);
     ctx.authz.require(user, PERMISSIONS.SHELVES_WRITE);
     const { id } = request.params as { id: string };
     const { scope } = request.query as { scope?: string };
@@ -3542,6 +3567,7 @@ export async function registerRoutes(app: FastifyInstance, ctx: AppContext) {
 
   app.get("/api/v1/shelves/:id", async (request) => {
     const user = requireAuth(request);
+    requireExpectedAccountMatch(request, user.id);
     ctx.authz.require(user, PERMISSIONS.SHELVES_READ);
     const { id } = request.params as { id: string };
     const { source } = request.query as { source?: string };
@@ -3559,6 +3585,7 @@ export async function registerRoutes(app: FastifyInstance, ctx: AppContext) {
 
   app.get("/api/v1/shelves/:id/items", async (request) => {
     const user = requireAuth(request);
+    requireExpectedAccountMatch(request, user.id);
     ctx.authz.require(user, PERMISSIONS.SHELVES_READ);
     const { id } = request.params as { id: string };
     const { source } = request.query as { source?: string };
@@ -3602,6 +3629,7 @@ export async function registerRoutes(app: FastifyInstance, ctx: AppContext) {
 
   app.get("/api/v1/shelves/:id/grants", async (request) => {
     const user = requireAuth(request);
+    requireExpectedAccountMatch(request, user.id);
     ctx.authz.require(user, PERMISSIONS.SHELVES_READ);
     const { id } = request.params as { id: string };
     const editors = await ctx.shelves.getEditors(user, id);
@@ -5060,6 +5088,7 @@ export async function registerRoutes(app: FastifyInstance, ctx: AppContext) {
         size: z.coerce.number().min(1).max(100).default(42),
         sort: z.enum(["az", "za"]).default("az"),
         letter: z.string().length(1).optional(),
+        q: z.string().trim().max(200).optional(),
         entityType: z.enum(["person", "group", "organization"]).optional(),
       })
       .parse(request.query);

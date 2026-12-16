@@ -1,9 +1,14 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useMemo } from "react";
+import { useInfiniteQuery, useQueryClient } from "@tanstack/react-query";
 import { useSearchParams } from "react-router";
 import type { BookListItem, BookSortField } from "@shared/books";
 import type { PaginatedResponse } from "@shared/api";
 import type { MediaAvailability } from "@shared/settings";
 import { api } from "../../app/api";
+import { useAccountApi } from "../../app/useAccountApi";
+import { useAuth } from "../../app/auth-context";
+import { accountQueryScope, queryKeys } from "../../query/query-keys";
+import { getNextPageCursor } from "../../query/pagination";
 import { useDebouncedValue } from "./useDebouncedSearchParam";
 
 export interface BooksQueryFilters {
@@ -151,52 +156,56 @@ export function useBooksQuery(options: UseBooksQueryOptions = {}) {
     [filters, debounceSearch, debouncedQ, rawQ],
   );
 
-  const [books, setBooks] = useState<BookListItem[]>([]);
-  const [nextCursor, setNextCursor] = useState<string | null>(null);
-  const [total, setTotal] = useState(0);
-  const [loading, setLoading] = useState(true);
-  const [loadingMore, setLoadingMore] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const { user, loading: authLoading } = useAuth();
+  const accountApi = useAccountApi();
+  const queryClient = useQueryClient();
+  const scope = user ? accountQueryScope(user) : null;
+  const queryKeyFilters = useMemo(
+    () => ({ filters: effectiveFilters, limit: limit ?? null }),
+    [effectiveFilters, limit],
+  );
+  const queryKey = useMemo(
+    () =>
+      scope
+        ? queryKeys.books.list(scope, queryKeyFilters)
+        : ["account", "signed-out", "books", "list", queryKeyFilters],
+    [scope, queryKeyFilters],
+  );
+  const query = useInfiniteQuery({
+    queryKey,
+    enabled: enabled && !authLoading && !!scope,
+    initialPageParam: undefined as string | undefined,
+    queryFn: async ({ pageParam, signal }) => {
+      const qs = buildQueryString(effectiveFilters, pageParam, limit);
+      return accountApi<PaginatedResponse<BookListItem>>(`/books?${qs}`, {
+        signal,
+      });
+    },
+    getNextPageParam: getNextPageCursor,
+  });
 
-  const queryKey = buildQueryString(effectiveFilters, undefined, limit);
+  const books = useMemo(
+    () => query.data?.pages.flatMap((page) => page.data) ?? [],
+    [query.data],
+  );
+  const nextCursor = query.hasNextPage
+    ? (query.data?.pages.at(-1)?.page.nextCursor ?? null)
+    : null;
+  const total = query.data?.pages[0]?.page.total ?? books.length;
+  const loading = authLoading || query.isPending;
+  const loadingMore = query.isFetchingNextPage;
+  const error = query.error instanceof Error ? query.error.message : null;
+  const { fetchNextPage, hasNextPage, isFetchingNextPage } = query;
 
   const loadInitial = useCallback(() => {
-    if (!enabled) return;
-    setLoading(true);
-    setError(null);
-    setNextCursor(null);
-    void api<PaginatedResponse<BookListItem>>(`/books?${queryKey}`)
-      .then((r) => {
-        setBooks(r.data);
-        setNextCursor(r.page.nextCursor);
-        setTotal(r.page.total ?? r.data.length);
-      })
-      .catch((e: Error) => {
-        setError(e.message);
-        setBooks([]);
-        setNextCursor(null);
-        setTotal(0);
-      })
-      .finally(() => setLoading(false));
-  }, [queryKey, enabled]);
-
-  useEffect(() => {
-    loadInitial();
-  }, [loadInitial]);
+    void queryClient.resetQueries({ queryKey, exact: true });
+  }, [queryClient, queryKey]);
 
   const loadMore = useCallback(() => {
-    if (!nextCursor || loadingMore || !enabled) return;
-    setLoadingMore(true);
-    const qs = buildQueryString(effectiveFilters, nextCursor, limit);
-    void api<PaginatedResponse<BookListItem>>(`/books?${qs}`)
-      .then((r) => {
-        setBooks((prev) => [...prev, ...r.data]);
-        setNextCursor(r.page.nextCursor);
-        setTotal(r.page.total ?? r.data.length);
-      })
-      .catch((e: Error) => setError(e.message))
-      .finally(() => setLoadingMore(false));
-  }, [effectiveFilters, nextCursor, loadingMore, limit, enabled]);
+    if (hasNextPage && !isFetchingNextPage) {
+      void fetchNextPage();
+    }
+  }, [fetchNextPage, hasNextPage, isFetchingNextPage]);
 
   const setFilter = useCallback(
     (patch: Partial<BooksQueryFilters>) => {

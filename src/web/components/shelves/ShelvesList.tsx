@@ -6,13 +6,49 @@ import type { ShelfScopeId } from "@shared/shelf-scopes";
 import { ShelfVisibilityIndicator } from "./ShelfVisibilityIndicator";
 import { ShelfIcon } from "../icons/ShelfIcon";
 import pageStyles from "../../app/pages/pages.module.css";
+import styles from "./shelves.module.css";
 
 interface ShelvesPageProps {
   shelves: ShelfPublic[];
+  layout: "grid" | "list";
 }
 
-export function ShelvesList({ shelves }: ShelvesPageProps) {
+export function ShelvesList({ shelves, layout }: ShelvesPageProps) {
   const { t } = useTranslation("shelves");
+
+  if (layout === "grid") {
+    return (
+      <ul className={styles.shelfGrid}>
+        {shelves.map((shelf) => (
+          <li key={shelf.id}>
+            <Link
+              to={
+                shelf.kind === "universe"
+                  ? `/universes/${shelf.id}`
+                  : `/shelves/${shelf.id}`
+              }
+              className={styles.shelfCard}
+            >
+              <ShelfIcon
+                iconId={shelf.icon}
+                identity
+                size="lg"
+                className={styles.shelfCardIcon}
+              />
+              <span className={styles.shelfCardName}>{shelf.name}</span>
+              <span className={styles.shelfCardMeta}>
+                {t(`scopes.${shelf.scope as ShelfScopeId}`)}
+                <ShelfVisibilityIndicator
+                  visibility={shelf.visibility}
+                  isOwner={shelf.isOwner}
+                />
+              </span>
+            </Link>
+          </li>
+        ))}
+      </ul>
+    );
+  }
 
   return (
     <ul className={pageStyles.list}>

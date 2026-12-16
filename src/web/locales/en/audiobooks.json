@@ -1,4 +1,8 @@
 {
+  "listenAgain": "Listen again",
+  "viewDetails": "View details",
+  "runtimeValue": "{{minutes}}m {{seconds}}s",
+  "browseOptions": "Browse options",
   "title": "Audiobooks",
   "podcasts": "Podcasts",
   "home": "Home",

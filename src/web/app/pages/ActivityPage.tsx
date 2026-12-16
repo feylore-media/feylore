@@ -10,6 +10,7 @@ import {
 import { api } from "../api";
 import { usePermission } from "../auth-context";
 import { Button } from "../../components/primitives";
+import { ErrorState, LoadingState } from "../../components/states";
 import styles from "./pages.module.css";
 
 function formatDay(iso: string): string {
@@ -28,10 +29,12 @@ export function ActivityPage() {
   const [events, setEvents] = useState<ActivityEventPublic[]>([]);
   const [nextCursor, setNextCursor] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
+  const [error, setError] = useState(false);
 
   const load = useCallback(
     async (append = false, pageCursor?: string | null) => {
       setLoading(true);
+      setError(false);
       try {
         const params = new URLSearchParams();
         if (pageCursor) params.set("cursor", pageCursor);
@@ -39,10 +42,10 @@ export function ActivityPage() {
           data: ActivityEventPublic[];
           page: { nextCursor: string | null };
         }>(`/activity?${params.toString()}`);
-        setEvents((prev) =>
-          append ? [...prev, ...res.data] : res.data,
-        );
+        setEvents((prev) => (append ? [...prev, ...res.data] : res.data));
         setNextCursor(res.page.nextCursor);
+      } catch {
+        setError(true);
       } finally {
         setLoading(false);
       }
@@ -74,7 +77,18 @@ export function ActivityPage() {
         ) : null}
       </div>
 
-      {grouped.length === 0 && !loading && (
+      {error && (
+        <ErrorState
+          message={t("loadError")}
+          onRetry={() =>
+            void load(events.length > 0, events.length > 0 ? nextCursor : null)
+          }
+        />
+      )}
+
+      {loading && events.length === 0 && <LoadingState />}
+
+      {grouped.length === 0 && !loading && !error && (
         <p className={styles.lead}>{t("empty")}</p>
       )}
 

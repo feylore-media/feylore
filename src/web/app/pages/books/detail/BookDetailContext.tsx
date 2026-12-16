@@ -10,7 +10,7 @@ import {
 import { useParams } from "react-router";
 import type { BookDetail } from "@shared/books";
 import type { ShelfPublic } from "@shared/shelves";
-import { api } from "../../../api";
+import { useAccountApi } from "../../../useAccountApi";
 import { useBookDetail } from "../../../../hooks/books/useBookDetail";
 import {
   useBookMetadataFetch,
@@ -23,6 +23,7 @@ interface BookDetailContextValue {
   shelves: ShelfPublic[];
   loading: boolean;
   error: string | null;
+  refreshError: string | null;
   rating: number | null;
   setRating: (rating: number | null) => void;
   reload: () => void;
@@ -37,32 +38,49 @@ interface BookDetailContextValue {
 const BookDetailContext = createContext<BookDetailContextValue | null>(null);
 
 export function BookDetailProvider({ children }: { children: ReactNode }) {
+  const accountApi = useAccountApi();
   const { slug: slugParam } = useParams<{ slug: string }>();
   const slug = slugParam ?? "";
-  const { book, shelves, loading, error, reload, updateBook, updateUserState } =
-    useBookDetail(slug);
+  const {
+    book,
+    shelves,
+    loading,
+    error,
+    refreshError,
+    reload,
+    updateBook,
+    updateUserState,
+  } = useBookDetail(slug);
   const { status: metadataFetchStatus } = useBookMetadataFetch(
     book?.representations.some((r) => r.files.length > 0) ? slug : undefined,
     {
       onComplete: reload,
     },
   );
-  const [rating, setRating] = useState<number | null>(null);
+  const [rating, setRatingState] = useState<number | null>(null);
   const [physicalCopiesVersion, setPhysicalCopiesVersion] = useState(0);
 
   useEffect(() => {
-    if (book) setRating(book.userState.rating);
+    if (book) setRatingState(book.userState.rating);
   }, [book]);
+
+  const setRating = useCallback(
+    (next: number | null) => {
+      setRatingState(next);
+      updateUserState({ rating: next });
+    },
+    [updateUserState],
+  );
 
   const toggleFavorite = useCallback(async () => {
     if (!book) return;
     const next = !book.userState.favorite;
-    await api(`/books/${book.slug}/favorite`, {
+    await accountApi(`/books/${book.slug}/favorite`, {
       method: "PUT",
       body: JSON.stringify({ favorite: next }),
     });
     updateUserState({ favorite: next });
-  }, [book, updateUserState]);
+  }, [accountApi, book, updateUserState]);
 
   const refreshPhysicalCopies = useCallback(() => {
     setPhysicalCopiesVersion((version) => version + 1);
@@ -76,6 +94,7 @@ export function BookDetailProvider({ children }: { children: ReactNode }) {
       shelves,
       loading,
       error,
+      refreshError,
       rating,
       setRating,
       reload,
@@ -92,7 +111,9 @@ export function BookDetailProvider({ children }: { children: ReactNode }) {
       shelves,
       loading,
       error,
+      refreshError,
       rating,
+      setRating,
       reload,
       updateBook,
       updateUserState,

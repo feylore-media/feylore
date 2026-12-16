@@ -1,101 +1,142 @@
-import { useCallback, useEffect, useState } from "react";
-import type {
-  BookAnnotationPublic,
-  BookBookmarkPublic,
-  BookDetail,
-} from "@shared/books";
+import { useCallback, useMemo } from "react";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import type { BookAnnotationPublic, BookBookmarkPublic } from "@shared/books";
 import type {
   ReadingJournalEntryCreate,
   ReadingJournalEntryPublic,
   ReadingJournalEntryUpdate,
 } from "@shared/reading-journal";
-import { api } from "../../app/api";
+import { useAccountApi } from "../../app/useAccountApi";
+import { useAuth } from "../../app/auth-context";
+import { accountQueryScope, queryKeys } from "../../query/query-keys";
+
+interface BookJournalData {
+  bookmarks: BookBookmarkPublic[];
+  annotations: BookAnnotationPublic[];
+  entries: ReadingJournalEntryPublic[];
+}
 
 export function useBookJournal(slug: string | undefined) {
-  const [book, setBook] = useState<BookDetail | null>(null);
-  const [bookmarks, setBookmarks] = useState<BookBookmarkPublic[]>([]);
-  const [annotations, setAnnotations] = useState<BookAnnotationPublic[]>([]);
-  const [entries, setEntries] = useState<ReadingJournalEntryPublic[]>([]);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
+  const { user, loading: authLoading } = useAuth();
+  const accountApi = useAccountApi();
+  const queryClient = useQueryClient();
+  const scope = user ? accountQueryScope(user) : null;
+  const queryKey = useMemo(
+    () =>
+      scope && slug
+        ? queryKeys.books.journal(scope, slug)
+        : ["account", "signed-out", "books", "journal", slug],
+    [scope, slug],
+  );
 
-  const load = useCallback(() => {
-    if (!slug) return;
-    setLoading(true);
-    setError(null);
-    void Promise.all([
-      api<{ data: BookDetail }>(`/books/${slug}`),
-      api<{ data: BookBookmarkPublic[] }>(`/books/${slug}/bookmarks`),
-      api<{ data: BookAnnotationPublic[] }>(`/books/${slug}/annotations`),
-      api<{ data: ReadingJournalEntryPublic[] }>(
-        `/books/${slug}/journal-entries`,
-      ),
-    ])
-      .then(([bookRes, bookmarksRes, annotationsRes, entriesRes]) => {
-        setBook(bookRes.data);
-        setBookmarks(bookmarksRes.data);
-        setAnnotations(annotationsRes.data);
-        setEntries(entriesRes.data);
-      })
-      .catch((e: Error) => {
-        setError(e.message);
-        setBook(null);
-        setBookmarks([]);
-        setAnnotations([]);
-        setEntries([]);
-      })
-      .finally(() => setLoading(false));
-  }, [slug]);
-
-  useEffect(() => {
-    load();
-  }, [load]);
+  const query = useQuery({
+    queryKey,
+    enabled: !authLoading && !!scope && !!slug,
+    staleTime: 0,
+    refetchOnMount: "always",
+    queryFn: async ({ signal }): Promise<BookJournalData> => {
+      const [bookmarks, annotations, entries] = await Promise.all([
+        accountApi<{ data: BookBookmarkPublic[] }>(`/books/${slug}/bookmarks`, {
+          signal,
+        }),
+        accountApi<{ data: BookAnnotationPublic[] }>(
+          `/books/${slug}/annotations`,
+          { signal },
+        ),
+        accountApi<{ data: ReadingJournalEntryPublic[] }>(
+          `/books/${slug}/journal-entries`,
+          { signal },
+        ),
+      ]);
+      return {
+        bookmarks: bookmarks.data,
+        annotations: annotations.data,
+        entries: entries.data,
+      };
+    },
+  });
 
   const createEntry = useCallback(
     async (input: ReadingJournalEntryCreate) => {
       if (!slug) return;
-      const response = await api<{ data: ReadingJournalEntryPublic }>(
+      await queryClient.cancelQueries({ queryKey, exact: true });
+      const response = await accountApi<{ data: ReadingJournalEntryPublic }>(
         `/books/${slug}/journal-entries`,
         { method: "POST", body: JSON.stringify(input) },
       );
-      setEntries((current) => [response.data, ...current]);
+      await queryClient.cancelQueries({ queryKey, exact: true });
+      queryClient.setQueryData<BookJournalData>(queryKey, (current) =>
+        current
+          ? {
+              ...current,
+              entries: [
+                response.data,
+                ...current.entries.filter(
+                  (entry) => entry.id !== response.data.id,
+                ),
+              ],
+            }
+          : current,
+      );
     },
-    [slug],
+    [accountApi, queryClient, queryKey, slug],
   );
 
   const deleteEntry = useCallback(
     async (entryId: string) => {
       if (!slug) return;
-      await api(`/books/${slug}/journal-entries/${entryId}`, {
+      await queryClient.cancelQueries({ queryKey, exact: true });
+      await accountApi(`/books/${slug}/journal-entries/${entryId}`, {
         method: "DELETE",
       });
-      setEntries((current) => current.filter((entry) => entry.id !== entryId));
+      await queryClient.cancelQueries({ queryKey, exact: true });
+      queryClient.setQueryData<BookJournalData>(queryKey, (current) =>
+        current
+          ? {
+              ...current,
+              entries: current.entries.filter((entry) => entry.id !== entryId),
+            }
+          : current,
+      );
     },
-    [slug],
+    [accountApi, queryClient, queryKey, slug],
   );
 
   const updateEntry = useCallback(
     async (entryId: string, input: ReadingJournalEntryUpdate) => {
       if (!slug) return;
-      const response = await api<{ data: ReadingJournalEntryPublic }>(
+      await queryClient.cancelQueries({ queryKey, exact: true });
+      const response = await accountApi<{ data: ReadingJournalEntryPublic }>(
         `/books/${slug}/journal-entries/${entryId}`,
         { method: "PATCH", body: JSON.stringify(input) },
       );
-      setEntries((current) =>
-        current.map((entry) => (entry.id === entryId ? response.data : entry)),
+      await queryClient.cancelQueries({ queryKey, exact: true });
+      queryClient.setQueryData<BookJournalData>(queryKey, (current) =>
+        current
+          ? {
+              ...current,
+              entries: current.entries.map((entry) =>
+                entry.id === entryId ? response.data : entry,
+              ),
+            }
+          : current,
       );
     },
-    [slug],
+    [accountApi, queryClient, queryKey, slug],
   );
 
+  const refetchJournal = query.refetch;
+  const reload = useCallback(() => {
+    void refetchJournal();
+  }, [refetchJournal]);
+
   return {
-    book,
-    bookmarks,
-    annotations,
-    entries,
-    loading,
-    error,
-    reload: load,
+    bookmarks: query.data?.bookmarks ?? [],
+    annotations: query.data?.annotations ?? [],
+    entries: query.data?.entries ?? [],
+    loading: authLoading || query.isPending || query.isFetching,
+    error: query.error instanceof Error ? query.error.message : null,
+    reload,
     createEntry,
     updateEntry,
     deleteEntry,

@@ -24,10 +24,6 @@
   min-width: 0;
 }
 
-.homeWidgetBoard[data-density="compact"] .shelfRow {
-  gap: var(--space-2);
-}
-
 .homeWidgetItem {
   position: relative;
   height: 100%;
@@ -36,26 +32,6 @@
 
 .homeWidgetItem > :global([class*="container"]) {
   height: 100%;
-}
-
-.hero {
-  padding: clamp(1.25rem, 2.5vw, 2rem);
-  border: 1px solid var(--color-border);
-  border-radius: var(--radius-md);
-  background: var(--color-surface);
-}
-
-.hero h1 {
-  max-width: 20ch;
-  margin: 0;
-  font-size: clamp(1.65rem, 2.5vw, 2.25rem);
-  font-weight: 400;
-  line-height: 1.2;
-}
-
-.hero p {
-  margin: var(--space-3) 0 0;
-  color: var(--color-text-muted);
 }
 
 .homeLayout {
@@ -153,8 +129,8 @@
 }
 
 .shelfRowTrack > * {
-  flex: 0 0 clamp(8.5rem, 13vw, 10.5rem);
-  width: clamp(8.5rem, 13vw, 10.5rem);
+  flex: 0 0 clamp(8rem, 11vw, 9rem);
+  width: clamp(8rem, 11vw, 9rem);
   min-width: 0;
   scroll-snap-align: start;
 }

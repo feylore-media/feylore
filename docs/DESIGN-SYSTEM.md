@@ -8,6 +8,20 @@ This is the authoritative visual, interaction and UI implementation guide. AGENT
 
 The goal is consistency without forcing every media domain into the same visual structure.
 
+## Current application architecture
+
+Foundation waves 0–6 are established implementation work; domain waves are adoption and validation passes. Use the current shared architecture instead of treating historical implementation notes as pending redesign instructions:
+
+- Accessible interaction uses React Aria Components and Hooks through Feylore's shared APIs. Keep working domain behavior unless an adoption has clear interaction parity, accessibility or maintenance benefit.
+- Semantic Feylore tokens, theme/motion/widget registries, Solar icons, CSS Modules and native CSS remain the presentation contract.
+- TanStack Query is the preferred incremental server-state layer. Use the shared router-owned QueryClient, account and permission-scoped keys, abort signals, bounded retention, explicit retry policy and targeted invalidation. Keep auth, playback, reader and widget-edit state outside its cache; preserve the existing API client and backend authorization.
+- TanStack Virtual is adopted for existing rows and artwork grids (over 100 loaded items) where it preserves their interaction model. Virtualization never replaces bounded server pagination. Use React Aria collection virtualization when managed collection focus, selection, keyboard navigation or drag-and-drop semantics are needed.
+- Large collection responses should be bounded at the API and database layer. Client virtualization does not make unbounded data loading safe.
+
+The adoption status, known large-library gaps and historical checkpoints are maintained in [UI-1.0-RECONCILIATION.md](./UI-1.0-RECONCILIATION.md) and the owning backlog.
+
+Current checkpoint: foundation waves 0–6 and the source-adoption passes A–E are substantially implemented. Do not reopen those waves or add a new foundation wave for routine adoption. Production-route, interaction, accessibility and representative-scale acceptance is a separate, still-open activity; see the [consolidated acceptance handoff](./UI-1.0-ACCEPTANCE.md). Implementation presence and component-gallery evidence do not establish application acceptance.
+
 Feylore is a personal library and media experience. It should feel like a place for the user's collection rather than a generic SaaS dashboard or a clone of an existing media server.
 
 When a design decision is ambiguous, prefer the option that:
@@ -100,8 +114,8 @@ UI 1.0 completes one Feylore-owned design system. Approved foundations:
 
 | Responsibility | Technology | Direction |
 | --- | --- | --- |
-| Interactive primitives | React Aria Components | Preferred interaction behavior foundation |
-| Specialized interactions | React Aria Hooks | Use where appropriate |
+| Interactive primitives | React Aria Components | Established behavior foundation; adopt through Feylore-owned interfaces where they provide parity and value |
+| Specialized interactions | React Aria hooks | Available through the React Aria dependency tree; use where appropriate |
 | Color palettes | Radix Colors | Palette foundation for building theme values |
 | Semantic color roles | Feylore tokens | Extend; themes never expose Radix step numbers |
 | Icons | Solar | Retain |
@@ -109,13 +123,13 @@ UI 1.0 completes one Feylore-owned design system. Approved foundations:
 | Component recipes | Feylore UI Kit | Complete |
 | Typography | Fonts 1.0 | Retain |
 | Motion | Feylore Motion Registry | Application-owned, declarative, native CSS preferred |
-| Widget layout | React Grid Layout | Preferred engine, gated on Wave 1 compatibility check |
+| Widget layout | React Grid Layout | Integrated for Home widget surfaces behind the Feylore layout contract |
 | Widget definitions | Feylore Widget Registry | Application-owned contract and persistence |
-| Data fetching | TanStack Query | Retain |
-| Virtualization | TanStack Virtual / React Aria | Benchmark before changing |
+| Server state | TanStack Query 5 with the existing API client | Installed and adopted incrementally through one router-owned QueryClient; Books, Audiobooks, Movies and TV browse/detail surfaces use account and permission-scoped keys, cancellation signals, bounded retention and targeted invalidation. Keep auth, playback, reader and widget-edit state outside the query cache. |
+| Large collections | Bounded server queries plus TanStack Virtual where appropriate | Existing Books, Audiobooks, Movies and TV browse grids and selected audio rows virtualize only already-loaded collections over the shared threshold. Virtualization does not replace server filtering, pagination or backend query bounds; evaluate React Aria collection virtualization when managed keyboard navigation, selection or drag-and-drop is required. |
 | Theme registry | Existing Feylore registry | Complete |
 | Component gallery | `/dev/ui` | Expand; do not introduce Storybook |
-| Existing Radix Primitives | Transitional | Retain Dialog behind Feylore API until parity-proven migration |
+| Dialog behavior | React Aria Components behind the Feylore Dialog API | Migrated from Radix Dialog; no Radix Dialog dependency remains |
 
 Do **not** introduce Tailwind, Radix Themes, React Spectrum, Storybook, a second styled component library, or a new animation library without demonstrated need. Do not wrap every React Aria component merely for abstraction; own stable shared interfaces where they provide meaningful consistency.
 
@@ -763,7 +777,7 @@ Intentional decorative and celebratory motion is permitted when it is optional, 
 
 The application owns registered effects, triggers, decorative slots, keyframes, rendering and resource limits. Themes may select registered effects and supply validated, bounded parameters. Themes may **not** supply executable animation code, arbitrary CSS, unrestricted keyframes, DOM manipulation, plugin-defined arbitrary triggers, or event handlers.
 
-Initial registered effects (exact schema finalized during implementation): lift, pop, press, tilt, glow, float, reveal, sway, sparkle, particles / falling-particles, fade-scale and related transitional effects. Supported parameters are deliberately limited (effect id, trigger, duration, delay, easing id, distance, scale, rotation, intensity, particle count, local asset reference, repeat, decorative placement).
+The current versioned registry (`src/web/motion/registry.ts`) supports `lift`, `pop`, `press`, `glow`, `reveal`, and `falling-particles`, with bounded preset parameters and registered decorative slots. Add effects or parameters only for demonstrated reusable needs; keep the application implementation declarative and motion on inner content surfaces.
 
 Prefer native CSS (`transform` and `opacity`). Do not introduce an animation library without demonstrated need. The Blossom login falling-leaves implementation is the first consumer to generalize into the registry while preserving visual quality.
 
@@ -891,7 +905,7 @@ Separate **semantic tokens** (role names) from **theme-specific values** (hex/rg
 
 ### Semantic color families (UI 1.0 extension)
 
-Extend the contract with role families. Exact CSS custom property names are finalized during implementation; themes map values to roles, not to Radix step numbers.
+The implemented semantic role families and CSS custom property names are defined by `tokens.css` and the theme registry allowlist. Themes map values to these roles, not to Radix step numbers. Extend the contract only for a demonstrated reusable role and update registry validation and theme fallbacks together.
 
 | Family | Roles |
 | --- | --- |
@@ -917,7 +931,7 @@ Implementation: `src/web/styles/tokens.css` (contract, non-color defaults) and `
 
 ## Token discipline
 
-Use a small semantic vocabulary. Add tokens for demonstrated reusable roles, not isolated shades or individual components. Existing tokens are a starting point, not a complete contract. UI 1.0.2 must assess coverage for backgrounds and surfaces; primary, secondary and muted text; primary and secondary accents; borders and dividers; hover, active, selected, disabled and focus; success, warning, error and information; consumption status roles above; font families, weights and supported scale adjustments; radii, shadows and elevation; artwork and fallbacks; progress; overlays, dialogs and menus; motion durations/easing; and reader/player surfaces where appropriate. Existing tokens or documented compositions may satisfy a role; each need not require a new token. Validate focus and state distinction as well as contrast.
+Use a small semantic vocabulary. Add tokens for demonstrated reusable roles, not isolated shades or individual components. The UI 1.0 foundation established semantic roles for backgrounds and surfaces; text; accents; borders and dividers; interaction states; operational and consumption status; typography; radii and elevation; artwork; progress; overlays; motion; and reader/player surfaces. Existing tokens or documented compositions may satisfy a role; each need not require a new token. Adoption reviews should identify actual missing roles, verify focus and state distinction, and check contrast before proposing token changes.
 
 ## Default Feylore palette
 
@@ -1039,7 +1053,7 @@ Processing presets, metadata management and duplicate resolution retain their ow
 
 ### Widget surfaces
 
-Separate the layout engine, widget registry and widgets. Home, Statistics and future dashboards consume a shared **Widget Surface** (editing mode, responsive layouts, persistence, visibility, reset). React Grid Layout is the preferred positioning engine after the Wave 1 compatibility gate. The application owns the persisted layout format (`FeyloreSurfaceLayout` / `homeLayout` in user preferences). Persistence rules: atomic key-scoped `settings_json` writes; account-scoped browser cache and migration markers; create-only local→server migration only when server storage is `absent`; incompatible stored layouts preserved until explicit save/reset; browser cache treated as best-effort and never as the source of truth for acknowledged server operations. Appearance preferences follow the same ownership split as Home layouts: **account** (theme preference, visual theme id), **instance** (unauthenticated defaults), **device** (OS color scheme and reduced-motion). Do not expose React Grid Layout internals as the permanent Feylore contract.
+Separate the layout engine, widget registry and widgets. Home, Statistics and future dashboards consume a shared **Widget Surface** (editing mode, responsive layouts, persistence, visibility, reset). React Grid Layout is integrated as the Home positioning engine behind the Feylore contract. The application owns the persisted layout format (`FeyloreSurfaceLayout` / `homeLayout` in user preferences). Persistence rules: atomic key-scoped `settings_json` writes; account-scoped browser cache and migration markers; create-only local→server migration only when server storage is `absent`; incompatible stored layouts preserved until explicit save/reset; browser cache treated as best-effort and never as the source of truth for acknowledged server operations. Appearance preferences follow the same ownership split as Home layouts: **account** (theme preference, visual theme id), **instance** (unauthenticated defaults), **device** (OS color scheme and reduced-motion). Do not expose React Grid Layout internals as the permanent Feylore contract.
 
 Each widget definition declares capabilities (supported surfaces, sizes, resizable/movable, module requirements, configuration schema). Instances store configuration and layout independently so multiple differently configured widgets of the same type are allowed. Disabling a module makes a widget unavailable without destroying saved configuration.
 

@@ -1,8 +1,12 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useMemo } from "react";
 import { useSearchParams } from "react-router";
+import { useInfiniteQuery } from "@tanstack/react-query";
 import type { AlbumListItem, AlbumSortField } from "@shared/music";
 import type { PaginatedResponse } from "@shared/api";
 import { api } from "../../app/api";
+import { useAccountApi } from "../../app/useAccountApi";
+import { useAuth } from "../../app/auth-context";
+import { accountQueryScope, queryKeys } from "../../query/query-keys";
 import { useDebouncedValue } from "../books/useDebouncedSearchParam";
 
 export interface AlbumsQueryFilters {
@@ -31,14 +35,13 @@ function parseFilters(
   const sort =
     sortParam && SORT_FIELDS.includes(sortParam as AlbumSortField)
       ? (sortParam as AlbumSortField)
-      : defaults.sort ?? "title";
+      : (defaults.sort ?? "title");
 
   const orderParam = params.get("order");
-  const order = orderParam === "desc" ? "desc" : defaults.order ?? "asc";
+  const order = orderParam === "desc" ? "desc" : (defaults.order ?? "asc");
 
   const viewParam = params.get("view");
-  const view =
-    viewParam === "recent" ? "recent" : defaults.view ?? "all";
+  const view = viewParam === "recent" ? "recent" : (defaults.view ?? "all");
 
   const favoriteParam = params.get("favorite");
   let favorite: boolean | undefined;
@@ -107,48 +110,35 @@ export function useAlbumsQuery(options: UseAlbumsQueryOptions = {}) {
     [filters, debounceSearch, debouncedQ, rawQ],
   );
 
-  const [albums, setAlbums] = useState<AlbumListItem[]>([]);
-  const [nextCursor, setNextCursor] = useState<string | null>(null);
-  const [loading, setLoading] = useState(true);
-  const [loadingMore, setLoadingMore] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-
-  const queryKey = buildQueryString(effectiveFilters, undefined, limit);
-
-  const loadInitial = useCallback(() => {
-    if (!enabled) return;
-    setLoading(true);
-    setError(null);
-    setNextCursor(null);
-    void api<PaginatedResponse<AlbumListItem>>(`/music/albums?${queryKey}`)
-      .then((r) => {
-        setAlbums(r.data);
-        setNextCursor(r.page.nextCursor);
-      })
-      .catch((e: Error) => {
-        setError(e.message);
-        setAlbums([]);
-        setNextCursor(null);
-      })
-      .finally(() => setLoading(false));
-  }, [queryKey, enabled]);
-
-  useEffect(() => {
-    loadInitial();
-  }, [loadInitial]);
-
+  const { user, loading: authLoading } = useAuth();
+  const accountApi = useAccountApi();
+  const scope = user ? accountQueryScope(user) : null;
+  const query = useInfiniteQuery({
+    queryKey: scope
+      ? queryKeys.music.albums(scope, { ...effectiveFilters, limit })
+      : ["account", "signed-out", "music", "albums", effectiveFilters, limit],
+    enabled: enabled && !authLoading && !!scope,
+    initialPageParam: undefined as string | undefined,
+    queryFn: ({ pageParam, signal }) => {
+      const qs = buildQueryString(effectiveFilters, pageParam, limit);
+      return accountApi<PaginatedResponse<AlbumListItem>>(
+        `/music/albums?${qs}`,
+        {
+          signal,
+        },
+      );
+    },
+    getNextPageParam: (lastPage) => lastPage.page.nextCursor ?? undefined,
+  });
+  const albums = query.data?.pages.flatMap((page) => page.data) ?? [];
+  const nextCursor = query.data?.pages.at(-1)?.page.nextCursor ?? null;
   const loadMore = useCallback(() => {
-    if (!nextCursor || loadingMore || !enabled) return;
-    setLoadingMore(true);
-    const qs = buildQueryString(effectiveFilters, nextCursor, limit);
-    void api<PaginatedResponse<AlbumListItem>>(`/music/albums?${qs}`)
-      .then((r) => {
-        setAlbums((prev) => [...prev, ...r.data]);
-        setNextCursor(r.page.nextCursor);
-      })
-      .catch((e: Error) => setError(e.message))
-      .finally(() => setLoadingMore(false));
-  }, [effectiveFilters, nextCursor, loadingMore, limit, enabled]);
+    if (query.hasNextPage && !query.isFetchingNextPage)
+      void query.fetchNextPage();
+  }, [query]);
+  const reload = useCallback(() => {
+    void query.refetch();
+  }, [query]);
 
   const setFilter = useCallback(
     (patch: Partial<AlbumsQueryFilters>) => {
@@ -199,14 +189,14 @@ export function useAlbumsQuery(options: UseAlbumsQueryOptions = {}) {
 
   return {
     albums,
-    loading,
-    loadingMore,
-    error,
+    loading: query.isPending,
+    loadingMore: query.isFetchingNextPage,
+    error: query.error instanceof Error ? query.error.message : null,
     nextCursor,
     filters: effectiveFilters,
     rawQ,
     loadMore,
-    reload: loadInitial,
+    reload,
     setFilter,
     clearFilters,
     setSearchInput,

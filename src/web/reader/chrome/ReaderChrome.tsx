@@ -7,7 +7,19 @@ import { Button } from "../../components/primitives";
 import { FontPicker } from "../../fonts/FontPicker";
 import type { FontSelection } from "../../fonts/types";
 import { Icon } from "../../components/icons/Icon";
-import { UiBackIcon } from "../../components/icons/ui-icons";
+import {
+  UiBackIcon,
+  UiForwardIcon,
+  UiListViewIcon,
+  UiSettingsIcon,
+  UiBookmarkIcon,
+  UiNotesIcon,
+  UiPlayIcon,
+  UiPauseIcon,
+  UiPreviousIcon,
+  UiNextIcon,
+} from "../../components/icons/ui-icons";
+import { Tooltip } from "../../components/ui/Tooltip";
 import { CloseIconButton } from "../../components/icons/UiIconButtons";
 import styles from "../reader.module.css";
 
@@ -104,6 +116,21 @@ export function ReaderChrome(props: ReaderChromeProps) {
   const panelRef = useRef<HTMLDivElement>(null);
   const { activePanel, onSetPanel, isBookmarked, bookmarks, currentLocator } =
     props;
+  const resourcePath = (href: string) =>
+    new URL(href, window.location.origin).searchParams.get("path") ??
+    href.split("#")[0];
+  const findChapter = (entries: TocEntry[]): string | undefined => {
+    for (const entry of entries) {
+      if (
+        currentLocator?.href &&
+        resourcePath(entry.href) === resourcePath(currentLocator.href)
+      )
+        return entry.title;
+      const child = entry.children && findChapter(entry.children);
+      if (child) return child;
+    }
+  };
+  const chapter = findChapter(props.toc) ?? currentLocator?.title;
 
   useEffect(() => {
     function onKey(e: KeyboardEvent) {
@@ -132,12 +159,22 @@ export function ReaderChrome(props: ReaderChromeProps) {
           className={styles.readerToolbar}
           role="toolbar"
           aria-label={t("readerToolbar")}
+          onClick={(event) => event.stopPropagation()}
         >
-          <Button type="button" onClick={props.onGoBack}>
+          <Button type="button" onPress={props.onGoBack}>
             <Icon icon={UiBackIcon} size="sm" aria-hidden />
-            {t("cancel")}
+            {t("backToBook")}
           </Button>
-          <span className={styles.readerTitle}>{props.bookTitle}</span>
+          <span className={styles.readerIdentity}>
+            <strong className={styles.readerTitle} title={props.bookTitle}>
+              {props.bookTitle}
+            </strong>
+            {chapter && (
+              <span className={styles.readerChapter} title={chapter}>
+                {chapter}
+              </span>
+            )}
+          </span>
           <span
             className={styles.readerProgress}
             role="status"
@@ -148,86 +185,117 @@ export function ReaderChrome(props: ReaderChromeProps) {
           <div className={styles.readerControls}>
             <Button
               type="button"
-              onClick={props.onGoPrevious}
+              onPress={props.onGoPrevious}
               aria-label={t("previousPage")}
+              title={t("previousPage")}
+              disabled={
+                props.currentLocator?.totalProgression === 0 &&
+                props.currentLocator?.progression === 0
+              }
             >
-              ‹
+              <Icon icon={UiBackIcon} aria-hidden />
             </Button>
             <Button
               type="button"
-              onClick={props.onGoNext}
+              onPress={props.onGoNext}
               aria-label={t("nextPage")}
+              title={t("nextPage")}
             >
-              ›
+              <Icon icon={UiForwardIcon} aria-hidden />
             </Button>
             {props.capabilities?.hasToc && (
+              <Tooltip content={t("toc")}>
+                <Button
+                  type="button"
+                  aria-label={t("toc")}
+                  aria-pressed={props.activePanel === "toc"}
+                  onPress={() => {
+                    props.onSetPanel(
+                      props.activePanel === "toc" ? null : "toc",
+                    );
+                  }}
+                >
+                  <Icon icon={UiListViewIcon} aria-hidden />
+                </Button>
+              </Tooltip>
+            )}
+            <Tooltip content={t("readerSettings")}>
               <Button
                 type="button"
-                aria-pressed={props.activePanel === "toc"}
-                onClick={(e) => {
-                  e.stopPropagation();
-                  props.onSetPanel(props.activePanel === "toc" ? null : "toc");
+                aria-label={t("readerSettings")}
+                aria-pressed={props.activePanel === "typography"}
+                onPress={() => {
+                  props.onSetPanel(
+                    props.activePanel === "typography" ? null : "typography",
+                  );
                 }}
               >
-                {t("toc")}
+                <Icon icon={UiSettingsIcon} aria-hidden />
               </Button>
-            )}
-            <Button
-              type="button"
-              aria-pressed={props.activePanel === "typography"}
-              onClick={(e) => {
-                e.stopPropagation();
-                props.onSetPanel(
-                  props.activePanel === "typography" ? null : "typography",
-                );
-              }}
+            </Tooltip>
+            <Tooltip
+              content={props.isBookmarked ? t("bookmarked") : t("bookmark")}
             >
-              {t("readerSettings")}
-            </Button>
-            <Button
-              type="button"
-              aria-pressed={props.isBookmarked}
-              onClick={(e) => {
-                e.stopPropagation();
-                if (props.isBookmarked && bookmarkAtLocation) {
-                  props.onRemoveBookmark(bookmarkAtLocation.id);
-                } else {
-                  props.onAddBookmark();
+              <Button
+                type="button"
+                aria-label={
+                  props.isBookmarked ? t("bookmarked") : t("bookmark")
                 }
-              }}
-            >
-              {props.isBookmarked ? t("bookmarked") : t("bookmark")}
-            </Button>
-            <Button
-              type="button"
-              aria-pressed={props.activePanel === "bookmarks"}
-              onClick={(e) => {
-                e.stopPropagation();
-                props.onSetPanel(
-                  props.activePanel === "bookmarks" ? null : "bookmarks",
-                );
-              }}
-            >
-              {t("bookmarks")}
-            </Button>
-            <Button
-              type="button"
-              aria-pressed={props.activePanel === "annotations"}
-              onClick={(e) => {
-                e.stopPropagation();
-                props.onSetPanel(
-                  props.activePanel === "annotations" ? null : "annotations",
-                );
-              }}
-            >
-              {t("annotations")}
-            </Button>
+                aria-pressed={props.isBookmarked}
+                onPress={() => {
+                  if (props.isBookmarked && bookmarkAtLocation) {
+                    props.onRemoveBookmark(bookmarkAtLocation.id);
+                  } else {
+                    props.onAddBookmark();
+                  }
+                }}
+              >
+                <Icon icon={UiBookmarkIcon} aria-hidden />
+              </Button>
+            </Tooltip>
+            <Tooltip content={t("bookmarks")}>
+              <Button
+                type="button"
+                aria-label={t("bookmarks")}
+                aria-pressed={props.activePanel === "bookmarks"}
+                onPress={() => {
+                  props.onSetPanel(
+                    props.activePanel === "bookmarks" ? null : "bookmarks",
+                  );
+                }}
+              >
+                <Icon icon={UiListViewIcon} aria-hidden />
+              </Button>
+            </Tooltip>
+            <Tooltip content={t("annotations")}>
+              <Button
+                type="button"
+                aria-label={t("annotations")}
+                aria-pressed={props.activePanel === "annotations"}
+                onPress={() => {
+                  props.onSetPanel(
+                    props.activePanel === "annotations" ? null : "annotations",
+                  );
+                }}
+              >
+                <Icon icon={UiNotesIcon} aria-hidden />
+              </Button>
+            </Tooltip>
             {props.capabilities?.hasMediaOverlays ? (
               <>
                 <Button
                   type="button"
-                  onClick={(e) => {
-                    e.stopPropagation();
+                  aria-label={
+                    props.overlayPlayback === "playing"
+                      ? t("pauseReadAlong")
+                      : t("playReadAlong")
+                  }
+                  title={
+                    props.overlayPlayback === "playing"
+                      ? t("pauseReadAlong")
+                      : t("playReadAlong")
+                  }
+                  onPress={() => {
                     if (props.overlayPlayback === "playing") {
                       props.onPauseOverlay();
                     } else {
@@ -235,40 +303,49 @@ export function ReaderChrome(props: ReaderChromeProps) {
                     }
                   }}
                 >
-                  {props.overlayPlayback === "playing"
-                    ? t("pauseReadAlong")
-                    : t("playReadAlong")}
+                  <Icon
+                    icon={
+                      props.overlayPlayback === "playing"
+                        ? UiPauseIcon
+                        : UiPlayIcon
+                    }
+                    aria-hidden
+                  />
                 </Button>
                 <Button
                   type="button"
-                  onClick={(e) => {
-                    e.stopPropagation();
+                  onPress={() => {
                     props.onOverlayPrevious();
                   }}
                   aria-label={t("previousSegment")}
                 >
-                  ⏮
+                  <Icon icon={UiPreviousIcon} aria-hidden />
                 </Button>
                 <Button
                   type="button"
-                  onClick={(e) => {
-                    e.stopPropagation();
+                  onPress={() => {
                     props.onOverlayNext();
                   }}
                   aria-label={t("nextSegment")}
                 >
-                  ⏭
+                  <Icon icon={UiNextIcon} aria-hidden />
                 </Button>
               </>
             ) : (
               <Button
                 type="button"
-                onClick={(e) => {
-                  e.stopPropagation();
+                aria-label={
+                  props.ttsEnabled ? t("stopReadAloud") : t("readAloud")
+                }
+                title={props.ttsEnabled ? t("stopReadAloud") : t("readAloud")}
+                onPress={() => {
                   props.onToggleTts();
                 }}
               >
-                {props.ttsEnabled ? t("stopReadAloud") : t("readAloud")}
+                <Icon
+                  icon={props.ttsEnabled ? UiPauseIcon : UiPlayIcon}
+                  aria-hidden
+                />
               </Button>
             )}
           </div>
@@ -281,10 +358,11 @@ export function ReaderChrome(props: ReaderChromeProps) {
           className={styles.readerPanel}
           role="dialog"
           aria-label={props.activePanel}
+          onClick={(event) => event.stopPropagation()}
         >
           <div className={styles.readerPanelHeader}>
             <h2>{props.activePanel}</h2>
-            <Button type="button" onClick={() => props.onSetPanel(null)}>
+            <Button type="button" onPress={() => props.onSetPanel(null)}>
               {t("close")}
             </Button>
           </div>
@@ -410,6 +488,22 @@ export function ReaderChrome(props: ReaderChromeProps) {
                     })
                   }
                 />
+                <label htmlFor="readerMargins">
+                  {t("readingMargins")}: {props.typography.margins ?? 20}
+                </label>
+                <input
+                  id="readerMargins"
+                  type="range"
+                  min={0}
+                  max={80}
+                  step={5}
+                  value={props.typography.margins ?? 20}
+                  onChange={(event) =>
+                    props.onTypographyChange({
+                      margins: Number(event.target.value),
+                    })
+                  }
+                />
                 <label htmlFor="readerTheme">{t("theme")}</label>
                 <select
                   id="readerTheme"
@@ -434,14 +528,14 @@ export function ReaderChrome(props: ReaderChromeProps) {
           role="toolbar"
           aria-label={t("selectionActions")}
         >
-          <Button type="button" onClick={props.onHighlight}>
+          <Button type="button" onPress={props.onHighlight}>
             {t("highlight")}
           </Button>
-          <Button type="button" onClick={props.onAddNote}>
+          <Button type="button" onPress={props.onAddNote}>
             {t("addNote")}
           </Button>
           {props.selectionClubActions}
-          <Button type="button" onClick={props.onClearSelection}>
+          <Button type="button" onPress={props.onClearSelection}>
             {t("cancel")}
           </Button>
         </div>
@@ -475,6 +569,10 @@ export function ReaderErrorState({
   return (
     <div className={styles.readerError}>
       <p role="alert">{message ?? labels[code] ?? t("readerUnavailable")}</p>
+      <p>{t("readerRecoveryHint")}</p>
+      <Button type="button" onClick={() => window.location.reload()}>
+        {t("readerRetry")}
+      </Button>
       <Button type="button" onClick={onBack}>
         {t("cancel")}
       </Button>

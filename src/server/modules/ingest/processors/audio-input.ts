@@ -7,6 +7,7 @@ import { audioTagsFromMetadata } from "../../metadata/extractors/audio-tags.js";
 import { eligibleFormat } from "../../../../shared/media-formats.js";
 import { musicTagsFromMetadata } from "../../metadata/extractors/music-tags.js";
 import { readEmbeddedAudioArtwork } from "./audio-artwork.js";
+import { readMp4Chapters } from "./mp4-chapters.js";
 
 export async function inspectAudio(
   file: string,
@@ -116,24 +117,30 @@ export async function extractLocalAudio(
   const artwork = await readEmbeddedAudioArtwork(file, filename, signal);
   if ((parsed.format.chapters?.length ?? 0) > 10000)
     throw new ArchiveSafetyError("Audio chapter limit");
-  const chapters = (parsed.format.chapters ?? []).flatMap((c) => {
-    const scale = c.timeScale ?? 1,
-      startSeconds = c.start / scale,
-      endSeconds = c.end === undefined ? undefined : c.end / scale;
-    return scale > 0 &&
-      Number.isFinite(startSeconds) &&
-      startSeconds >= 0 &&
-      (endSeconds === undefined ||
-        (Number.isFinite(endSeconds) && endSeconds >= startSeconds))
-      ? [
-          {
-            title: c.title,
-            startSeconds,
-            ...(endSeconds === undefined ? {} : { endSeconds }),
-          },
-        ]
-      : [];
-  });
+  const mp4 = ["m4a", "m4b"].includes(extension)
+    ? await readMp4Chapters(file, signal)
+    : null;
+  if (mp4) tags.durationSeconds = mp4.durationSeconds;
+  const chapters = mp4
+    ? mp4.chapters
+    : (parsed.format.chapters ?? []).flatMap((c) => {
+        const scale = c.timeScale ?? 1,
+          startSeconds = c.start / scale,
+          endSeconds = c.end === undefined ? undefined : c.end / scale;
+        return scale > 0 &&
+          Number.isFinite(startSeconds) &&
+          startSeconds >= 0 &&
+          (endSeconds === undefined ||
+            (Number.isFinite(endSeconds) && endSeconds >= startSeconds))
+          ? [
+              {
+                title: c.title,
+                startSeconds,
+                ...(endSeconds === undefined ? {} : { endSeconds }),
+              },
+            ]
+          : [];
+      });
   if (module === "podcasts") {
     const common = parsed.common;
     const date = common.date ?? (common.year ? String(common.year) : undefined);

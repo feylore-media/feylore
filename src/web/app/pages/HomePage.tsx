@@ -1,5 +1,5 @@
-import { useTranslation } from "react-i18next";
 import { lazy, Suspense, useEffect, useState } from "react";
+import { useTranslation } from "react-i18next";
 import type { UpcomingEvent } from "@shared/upcoming";
 import { api } from "../api";
 import { useHomeQuery } from "../../hooks/home/useHomeQuery";
@@ -47,12 +47,6 @@ export function HomePage() {
 
   return (
     <div className={styles.homePage}>
-      {!isEmpty && (
-        <header className={styles.hero}>
-          <h1>{t("homeHeading")}</h1>
-          <p>{t("homeIntroduction")}</p>
-        </header>
-      )}
       <Suspense
         fallback={
           <div className={styles.loadingSkeleton}>

@@ -508,7 +508,9 @@ export class AudiobooksService {
               link.fileId,
             );
             return {
-              ...this.files.toPublic(file),
+              id: file.id,
+              mediaType: file.mediaType,
+              size: file.size,
               role: link.role,
               sortOrder: link.sortOrder,
               durationSeconds,

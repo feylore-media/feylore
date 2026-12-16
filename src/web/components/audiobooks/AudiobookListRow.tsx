@@ -9,11 +9,12 @@ function formatRuntime(seconds: number | null | undefined): string | null {
   const h = Math.floor(seconds / 3600);
   const m = Math.floor((seconds % 3600) / 60);
   if (h > 0) return `${h}h ${m}m`;
-  return `${m}m`;
+  return m > 0 ? `${m}m` : `${Math.round(seconds)}s`;
 }
 
 function progressPct(audiobook: AudiobookListItem): number | null {
   const p = audiobook.progress;
+  if (p?.completed) return 1;
   if (!p?.durationSeconds || p.positionSeconds <= 0) return null;
   return p.positionSeconds / p.durationSeconds;
 }
@@ -47,7 +48,9 @@ export function AudiobookListRow({ audiobook }: AudiobookListRowProps) {
           <div className={styles.cardMeta}>{audiobook.authors.join(", ")}</div>
         )}
         {audiobook.narrators.length > 0 && (
-          <div className={styles.cardMeta}>{audiobook.narrators.join(", ")}</div>
+          <div className={styles.cardMeta}>
+            {audiobook.narrators.join(", ")}
+          </div>
         )}
         {series && <div className={styles.cardSeries}>{series}</div>}
         {runtime && <div className={styles.cardSeries}>{runtime}</div>}

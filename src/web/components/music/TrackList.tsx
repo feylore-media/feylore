@@ -8,8 +8,13 @@ import { useAccountApi } from "../../app/useAccountApi";
 import { usePermission } from "../../app/auth-context";
 import { usePlayback } from "../../playback/context/PlaybackContext";
 import { useDownloads } from "../../downloads/useDownloads";
+import { AudioItemRow } from "../ui/AudioItemRow";
+import { AudioArtwork } from "../ui/AudioArtwork";
+import { VirtualizedList } from "../ui/VirtualizedList";
 import { useTranslation } from "react-i18next";
 import type { TrackListItem } from "@shared/music";
+import { Icon } from "../icons/Icon";
+import { UiPauseIcon, UiPlayIcon, UiQueueIcon } from "../icons/ui-icons";
 import styles from "./music.module.css";
 
 function formatDuration(seconds: number | null): string {
@@ -121,8 +126,14 @@ export function TrackList({
     <>
       {message && <p role="status">{message}</p>}
       {error && <p role="alert">{t("trackError")}</p>}
-      <ol className={styles.trackList}>
-        {tracks.map((track, index) => {
+      <VirtualizedList
+        items={tracks}
+        label={t("tracks")}
+        className={styles.trackList}
+        ordered
+        resetKey={playlist?.slug ?? tracks[0]?.id}
+        estimateSize={76}
+        renderItem={(track, index, layout) => {
           const id = track.representationId;
           const active = activeTrackId === track.id;
           const playing = active && state.status === "playing";
@@ -140,119 +151,143 @@ export function TrackList({
               ? existing.id
               : undefined;
           return (
-            <li key={track.id} className={styles.trackRow}>
-              <span className={styles.trackNumber}>
-                {track.trackNumber ?? index + 1}
-              </span>
-              <div>
-                <div className={styles.trackTitle}>{track.title}</div>
-                {track.artists.length > 0 && (
-                  <div className={styles.trackArtist}>
-                    {track.artists.join(", ")}
-                  </div>
-                )}
-              </div>
-              <span className={styles.trackDuration}>
-                {formatDuration(track.durationSeconds)}
-              </span>
-              <div className={styles.trackActions}>
-                {onPlayTrack && id && (
-                  <>
-                    <button
-                      type="button"
-                      className={styles.playButton}
-                      onClick={() =>
-                        playing
-                          ? pause()
-                          : active && state.status === "paused"
-                            ? resume()
-                            : onPlayTrack(track)
-                      }
-                    >
-                      {t(playing ? "pause" : "play")}
-                    </button>
-                    <button
-                      type="button"
-                      className={styles.playButton}
-                      disabled={busy}
-                      onClick={() => void handle(id, false)}
-                    >
-                      {t("queueTrack")}
-                    </button>
-                    {canDownload && (
+            <AudioItemRow
+              key={track.id}
+              marker={track.trackNumber ?? index + 1}
+              layout={layout}
+              artwork={<AudioArtwork src={track.artworkUrl} />}
+              playbackState={
+                active &&
+                (state.status === "playing" || state.status === "paused")
+                  ? {
+                      state: state.status,
+                      label: t(
+                        state.status === "playing"
+                          ? "statusPlaying"
+                          : "statusPaused",
+                      ),
+                    }
+                  : undefined
+              }
+              title={track.title}
+              subtitle={
+                track.artists.length > 0 ? track.artists.join(", ") : undefined
+              }
+              duration={formatDuration(track.durationSeconds)}
+              actions={
+                <div className={styles.trackActions}>
+                  {onPlayTrack && id && (
+                    <>
+                      <button
+                        type="button"
+                        className={styles.trackIconButton}
+                        aria-label={t(
+                          playing ? "pauseTrackTitle" : "playTrackTitle",
+                          { title: track.title },
+                        )}
+                        aria-pressed={playing}
+                        onClick={() =>
+                          playing
+                            ? pause()
+                            : active && state.status === "paused"
+                              ? resume()
+                              : onPlayTrack(track)
+                        }
+                      >
+                        <Icon
+                          icon={playing ? UiPauseIcon : UiPlayIcon}
+                          size="sm"
+                        />
+                      </button>
+                      <button
+                        type="button"
+                        className={styles.trackIconButton}
+                        aria-label={t("queueTrackTitle", {
+                          title: track.title,
+                        })}
+                        title={t("queueTrack")}
+                        disabled={busy}
+                        onClick={() => void handle(id, false)}
+                      >
+                        <Icon icon={UiQueueIcon} size="sm" />
+                      </button>
+                      {canDownload && (
+                        <button
+                          type="button"
+                          className={styles.playButton}
+                          disabled={busy || (!!existing && !repair)}
+                          onClick={() => void handle(id, true, repair)}
+                        >
+                          {t(
+                            repair
+                              ? "repairTrack"
+                              : existing?.status === "available"
+                                ? "savedTrack"
+                                : existing
+                                  ? "savingTrack"
+                                  : "downloadTrack",
+                          )}
+                        </button>
+                      )}
+                    </>
+                  )}
+                  {canEdit && playlist && (
+                    <>
                       <button
                         type="button"
                         className={styles.playButton}
-                        disabled={busy || (!!existing && !repair)}
-                        onClick={() => void handle(id, true, repair)}
+                        disabled={busy || index === 0}
+                        onClick={() => void edit(playlist.slug, index, "up")}
                       >
-                        {t(
-                          repair
-                            ? "repairTrack"
-                            : existing?.status === "available"
-                              ? "savedTrack"
-                              : existing
-                                ? "savingTrack"
-                                : "downloadTrack",
-                        )}
+                        {t("moveUp")}
                       </button>
-                    )}
-                  </>
-                )}
-                {canEdit && playlist && (
-                  <>
-                    <button
-                      type="button"
+                      <button
+                        type="button"
+                        className={styles.playButton}
+                        disabled={busy || index === tracks.length - 1}
+                        onClick={() => void edit(playlist.slug, index, "down")}
+                      >
+                        {t("moveDown")}
+                      </button>
+                      <button
+                        type="button"
+                        className={styles.playButton}
+                        disabled={busy}
+                        onClick={() =>
+                          void edit(playlist.slug, index, "remove")
+                        }
+                      >
+                        {t("removeTrack")}
+                      </button>
+                    </>
+                  )}
+                  {canEdit && !playlist && playlists.length > 0 && (
+                    <select
                       className={styles.playButton}
-                      disabled={busy || index === 0}
-                      onClick={() => void edit(playlist.slug, index, "up")}
-                    >
-                      {t("moveUp")}
-                    </button>
-                    <button
-                      type="button"
-                      className={styles.playButton}
-                      disabled={busy || index === tracks.length - 1}
-                      onClick={() => void edit(playlist.slug, index, "down")}
-                    >
-                      {t("moveDown")}
-                    </button>
-                    <button
-                      type="button"
-                      className={styles.playButton}
+                      aria-label={t("addTitle", { title: track.title })}
                       disabled={busy}
-                      onClick={() => void edit(playlist.slug, index, "remove")}
+                      value=""
+                      onChange={(e) => {
+                        if (e.target.value)
+                          void edit(e.target.value, index, "add");
+                      }}
                     >
-                      {t("removeTrack")}
-                    </button>
-                  </>
-                )}
-                {canEdit && !playlist && playlists.length > 0 && (
-                  <select
-                    className={styles.playButton}
-                    aria-label={t("addTitle", { title: track.title })}
-                    disabled={busy}
-                    value=""
-                    onChange={(e) => {
-                      if (e.target.value)
-                        void edit(e.target.value, index, "add");
-                    }}
-                  >
-                    <option value="" disabled>
-                      {t("addPlaylist")}
-                    </option>
-                    {playlists.map((p) => (
-                      <option key={p.id} value={p.slug}>
-                        {p.name}
+                      <option value="" disabled>
+                        {t("addPlaylist")}
                       </option>
-                    ))}
-                  </select>
-                )}
-              </div>
-            </li>
+                      {playlists.map((p) => (
+                        <option key={p.id} value={p.slug}>
+                          {p.name}
+                        </option>
+                      ))}
+                    </select>
+                  )}
+                </div>
+              }
+            />
           );
-        })}
-      </ol>
+        }}
+      />
     </>
   );
 }

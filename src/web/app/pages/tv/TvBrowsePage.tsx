@@ -9,6 +9,7 @@ import {
   SearchField,
   Select,
 } from "../../../components/primitives";
+import { VirtualizedGrid } from "../../../components/ui/VirtualizedGrid";
 import {
   LibraryFilters,
   LibrarySearch,
@@ -61,6 +62,7 @@ export function TvBrowsePage({
         : defaultView === "recent"
           ? "recent"
           : "browse");
+  const collectionLabel = t(pageTitleKey);
 
   const showEmptyLibrary =
     !loading &&
@@ -71,7 +73,7 @@ export function TvBrowsePage({
 
   return (
     <div>
-      <h1 className={styles.pageTitle}>{t(pageTitleKey)}</h1>
+      <h1 className={styles.pageTitle}>{collectionLabel}</h1>
 
       <LibraryToolbar>
         <LibrarySearch>
@@ -190,6 +192,16 @@ export function TvBrowsePage({
             </div>
           )}
         </div>
+      ) : shows.length > 100 ? (
+        <VirtualizedGrid
+          items={shows}
+          label={collectionLabel}
+          getItemKey={(show) => show.id}
+          resetKey={JSON.stringify(filters)}
+          minItemWidth={152}
+          gap={16}
+          renderItem={(show) => <ShowCard show={show} />}
+        />
       ) : (
         <ShowGrid>
           {shows.map((show) => (

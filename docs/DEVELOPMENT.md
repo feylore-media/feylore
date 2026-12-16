@@ -6,6 +6,7 @@
 - **pnpm 11.24.0**, as pinned in `package.json`
 - **Docker** (for PostgreSQL)
 - **Git**
+- **FFmpeg/FFprobe on the worker PATH** for media conversion, duration inspection and embedded MP4 chapters. The unified production image already includes them. Native development workers must provide these existing runtime tools; a missing executable is an operational failure, not evidence that an M4B has no chapters. Chapter inspection is bounded and does not require a new JavaScript package.
 
 ## Quick start
 

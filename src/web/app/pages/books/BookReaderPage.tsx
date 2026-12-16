@@ -76,7 +76,14 @@ function ReaderContent({
   }
 
   return (
-    <div className={styles.readerShell} onClick={toggleControls}>
+    <div
+      className={styles.readerShell}
+      data-reader-appearance={state.typography.theme ?? "light"}
+      data-reader-layout={
+        state.capabilities?.isReflowable === false ? "fixed" : "reflowable"
+      }
+      onClick={toggleControls}
+    >
       <ReaderChrome
         bookId={slug}
         bookTitle={state.bookTitle}
@@ -125,6 +132,9 @@ function ReaderContent({
         <p className={styles.readerError} role="status">
           {t("readerLoading")}
         </p>
+      )}
+      {state.overlayState.error && (
+        <p role="alert">{state.overlayState.error}</p>
       )}
       <div ref={containerRef} className={styles.readerViewport} />
     </div>

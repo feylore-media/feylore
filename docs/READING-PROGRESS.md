@@ -1,72 +1,341 @@
-# Reading Progress and Reading History
+# Reading Progress, Reading History and Synchronization
 
-Feylore is the canonical reading progress server. Clients sync representation-scoped progress, activity, and sessions through platform APIs — they do not own authoritative state independently. Work-level reading status and read history are separate user-owned records.
+## Purpose
 
-## Layers
+Feylore is a self-hosted reading progress and reading history server. It provides a canonical, user-scoped record of accepted reading state across native readers, external applications, devices, physical publications and third-party reading services.
+
+Users may use Feylore as their primary reader, as a synchronization server for external readers, as a reading history and journal application, or as a combination of these roles.
+
+Feylore does not require exclusive ownership of reading state. External applications may maintain independent local state and synchronize according to user-defined policies.
+
+Canonical server state does not imply a single universal locator, mandatory synchronization, or automatic equivalence between publications.
+
+## Architectural principles
+
+- Reading progress, reading history, activity, sessions and journal content are independent concerns.
+- Reading state is owned by the user.
+- Native source positions are preserved without lossy conversion.
+- Multiple source positions may coexist within a reading occurrence.
+- Position conversion requires explicit evidence.
+- External protocols are implemented through adapters.
+- Synchronization direction and data categories are independently configurable.
+- Synchronization must be idempotent, privacy-preserving and resistant to feedback loops.
+- Offline clients and delayed updates are supported.
+- No external service is required for local synchronization.
+
+## Reading domain
 
 | Layer | Table | Purpose |
-|-------|-------|---------|
-| Progress | `reading_progress` | Current resume position per user + representation |
-| Events | `reading_progress_events` | Accepted progress transitions (audit/history) |
-| Activity | `reading_activity` | Atomic telemetry periods (duration + locator snapshot) |
-| Sessions | `reading_sessions` | Grouped, qualified reading periods derived from activity |
-| Work status | `work_reading_records` | Personal status and pointer to the current reading occurrence |
+|---|---|---|
+| Progress | `reading_progress` | Current resume position per user and representation |
+| Events | `reading_progress_events` | Accepted progress transitions |
+| Activity | `reading_activity` | Primitive duration observations and locator snapshots |
+| Sessions | `reading_sessions` | Qualified reading periods derived from activity |
+| Work status | `work_reading_records` | Personal status and current occurrence |
 | Occurrences | `reading_occurrences` | Distinct reads and rereads of a Work |
-| Positions | `reading_positions` | Concurrent, source-specific positions within an occurrence |
-| Journal | `journal_entries` | Private notes, quotes and highlights, optionally linked to an occurrence and locator |
+| Positions | `reading_positions` | Concurrent source-specific positions |
+| Journal | `journal_entries` | Private notes, quotes and highlights |
 
-Progress sync is **independent** of session qualification. A 30-second peek can update progress and record activity without producing a qualified session.
+Progress synchronization is independent of session qualification.
 
-Manual positions and journal edits do not create reading activity or timed sessions.
+A brief reading period may update progress without producing a qualified session. Manual position changes, journal edits and imported progress do not create timed reading activity.
+
+## Publication identity
+
+Reading synchronization must distinguish Work, Expression, Manifestation and Representation identity.
+
+A shared Work does not establish positional equivalence between its editions, translations, adaptations or representations.
+
+External identifiers, file fingerprints and publication metadata may assist identity resolution. Ambiguous identities must remain unresolved until sufficient evidence or an explicit user decision establishes the relationship.
+
+External reading records may exist without an accessible digital representation.
 
 ## Position model
 
-`ReadingLocator` (`src/shared/reading-progress.ts`) remains the native reader resume contract. `ReadingPositionAnchor` (`src/shared/reading-position.ts`) is the shared source-position contract for Work-level occurrences and journal entries. A position preserves its source type/key, Manifestation/Representation where known, resource identifier, native URI fragment, normalized progression, or manual page/chapter/percentage/temporal value.
+`ReadingLocator` remains the native reader resume contract.
 
-URI fragments are parsed and serialized with `@storyteller-platform/uri-fragment`. This canonicalizes fragment syntax; it does **not** convert a position between EPUB, audiobook, KOReader, Kobo or physical books. Mapping quality is explicit: `exact`, `mapped`, `approximate` or `independent`. Independent positions can coexist without asserting alignment.
+`ReadingPositionAnchor` is the shared source-position contract for reading occurrences and locator-linked journal content.
 
-Each occurrence has at most one latest position per source type/key. Native EPUB, audiobook and adapter-provided KOReader/Kobo positions can therefore coexist in one read. URI resource fragments retain native CFI/media-fragment syntax. Manual page or chapter positions remain manual and do not fabricate locators, dates, positions or sessions. The internal source-position service is ready for adapters; external sync endpoints and adapters are not implemented.
+Positions may retain:
 
-EPUB Media Overlays and verified Storyteller CTC text/audio alignments may provide explicit paired-resource evidence. They can support synchronization only for the aligned resources and fragments they establish; neither defines generic cross-format position conversion.
+- Source application, connection and device identity.
+- Manifestation and Representation identity.
+- Native locator format, version and value.
+- Resource identifiers and content fingerprints.
+- URI fragments.
+- Resource and publication progression.
+- Text anchors and normalized text offsets.
+- Structural references.
+- Page and temporal positions.
+- Content revision information.
 
-Adapters map client formats at boundaries:
+Fields are optional according to source capabilities.
 
-- **Readium adapter** (web reader): Readium `Locator` ↔ `ReadingLocator`
-- **KOReader**: no Feylore synchronization adapter is implemented yet; KOSync and `statistics.sqlite3` remain external formats.
-- **Kobo**: no synchronization adapter is implemented yet.
-- **Hardcover**: existing metadata and rating/review integration does not synchronize reading history or positions.
+Native source positions must be preserved even when converted positions are available.
 
-Server code must not import Readium types. KOReader page/XPath/percentage fields must not shape the domain schema.
+URI fragments are parsed and serialized using `@storyteller-platform/uri-fragment`. This provides consistent fragment handling but does not establish cross-format positional equivalence.
 
-## Work-level display
+EPUB CFI is a supported native locator format, not Feylore's universal position standard.
 
-Work-level status is owned by the user's `work_reading_records` row. Every reread is a separate `reading_occurrences` row, and the record points at its current occurrence. Work-level progress displays positions from that occurrence only; it must never select the largest progression or a historical position from another occurrence.
+KOReader XPointer, Readium Locator, Kobo-specific positions, physical page references and external percentage-based progress are interpreted through adapters.
 
-Existing per-representation progress remains authoritative for resuming that particular representation. If a user has legacy representation progress but no Work-level reading record yet, Feylore does not guess which occurrence is current; the representation remains resumable, and a new status or progress update establishes the Work-level record.
+Server domain code must not depend on external reader-specific types.
 
-Journal entries may be standalone and support owner-scoped editing and deletion. Linked entries retain their occurrence, edition, representation and optional source locator. Existing bookmarks and annotations remain in their current user-state services and are displayed alongside journal entries; ratings and reviews remain separate.
+## Position resolution and conversion
 
-## Session qualification
+A shared position conversion service resolves source anchors against target representations.
 
-- `READING_SESSION_QUALIFICATION_SECONDS` (default 300): active duration required to qualify a session
-- `READING_SESSION_INACTIVITY_SECONDS` (default 120): gap that ends the current session
-- `READING_SESSION_MAX_ACTIVE_BURST_SECONDS` (default 60): cap per activity record
+Conversion strategies may include:
 
-Activity `duration` is untrusted client input. The server validates, caps, and rejects accumulation while the document is not visible (`visibility !== "active"`).
+1. Compatible native locator resolution.
+2. Verified resource alignment.
+3. Resource fingerprint and normalized offset matching.
+4. Text-anchor matching.
+5. Structural and edition-specific mapping.
+6. Approximate progression-based conversion.
 
-## Sync preference
+Conversion results carry their mapping quality, supporting evidence, source and target content revisions, and conversion strategy.
 
-`user_preferences.progress_sync_enabled` gates progress PUT and activity/session recording. When disabled, mutating endpoints return 403.
+Supported mapping qualities are:
 
-## KOReader comparison
+- `exact`: equivalent location verified.
+- `mapped`: location established through supported alignment or matching evidence.
+- `approximate`: estimated target location.
+- `independent`: no reliable positional relationship established.
 
-KOReader's `page_stat_data` demonstrates the value of retaining primitive, timestamped duration observations and deriving higher-level statistics from them. Feylore adopts that principle while keeping activity and sessions independent from source positions. A future adapter may translate KOReader-native fields into positions and activity; KOReader formats do not define Feylore's internal schema.
+Mapping quality applies to a particular source-to-target relationship.
 
-## Deferred
+Approximate conversion must not silently replace a more precise native resume position.
 
-- Full KOSync server + KOReader Lua plugin
-- Kobo synchronization
-- External progress/history synchronization
-- Advanced exact/mapped/approximate cross-format alignment; URI fragment parsing alone is not alignment
-- Richer reading statistics and charts
-- Optional cached aggregate counter tables
+EPUB Media Overlays and verified Storyteller CTC alignments may provide explicit text/audio mapping evidence. Their applicability is limited to the resources and intervals they align.
+
+Conversion should be demand-driven. Expensive mapping and indexing must not be mandatory ingestion stages.
+
+## Reading occurrences and Work-level display
+
+Every distinct read or reread is represented by a reading occurrence.
+
+The user's Work reading record identifies the current occurrence.
+
+Work-level progress is derived only from positions belonging to the current occurrence. Historical positions must not be selected simply because they contain a larger percentage.
+
+Each occurrence retains the latest position for each defined source identity.
+
+Representation-scoped progress remains authoritative for resuming that representation.
+
+Independent positions may coexist without implying alignment.
+
+External completion updates must not automatically complete a different occurrence or create duplicate reading history.
+
+When legacy representation progress exists without a Work reading record, Feylore must not invent historical occurrences or dates.
+
+## Synchronization architecture
+
+External synchronization is implemented through a shared synchronization engine and protocol-specific adapters.
+
+Adapters translate external authentication, identifiers, locator formats and operations into Feylore's internal contracts.
+
+The synchronization engine owns:
+
+- Connection and capability management.
+- User-defined synchronization policies.
+- External identity resolution.
+- Change tracking and incremental synchronization.
+- Idempotency and duplicate prevention.
+- Conflict resolution.
+- Position conversion coordination.
+- Outbound delivery and retry handling.
+- Synchronization provenance and operational history.
+
+Reading domain services remain responsible for validating and accepting reading-state mutations.
+
+Adapters must not bypass domain permissions or write directly into reading tables.
+
+## Synchronization direction
+
+Each connection supports the applicable synchronization modes:
+
+| Mode | Behavior |
+|---|---|
+| Disabled | No synchronization |
+| Import only | External service to Feylore |
+| Export only | Feylore to external service |
+| Bidirectional | Import and export |
+
+Direction may be configured independently for supported data categories.
+
+Disabling synchronization stops future exchange without deleting accepted local reading history.
+
+Initial imports, historical backfills and ongoing synchronization are separate operations. Enabling an integration must not implicitly authorize exporting all existing personal data.
+
+## Synchronization capabilities
+
+Integrations may independently support:
+
+- Reading positions.
+- Reading status.
+- Reading occurrences and history.
+- Reading activity.
+- Reading sessions.
+- Bookmarks.
+- Highlights and annotations.
+- Quotes and journal content.
+- Ratings and reviews.
+
+Unsupported capabilities must not be simulated by fabricating domain records.
+
+An integration's declared capabilities determine which settings and operations are available to the user.
+
+## Conflict resolution
+
+Synchronization must accommodate offline clients, delayed delivery, concurrent reading, intentional backward movement and repeated updates.
+
+Accepted changes should retain source identity, observation time, receipt time, provenance and revision information where available.
+
+The server must not rely exclusively on maximum progression or arrival-order last-write-wins.
+
+Conflicting source positions may coexist.
+
+Automatic reconciliation is permitted when sufficient evidence establishes the appropriate target state. Otherwise, Feylore preserves the independent positions and may request a user decision.
+
+Explicit user corrections must be distinguishable from passive client observations.
+
+Deletion and correction operations must not be undone by stale external updates.
+
+## Idempotency and propagation
+
+Imported changes must not be repeatedly re-exported to their origin as new changes.
+
+Synchronization uses stable external event identifiers, internal revisions, receipts, cursors and adapter-specific reconciliation where supported.
+
+Outbound changes should be durably recorded and retried without duplicating reading records.
+
+Propagation to another authorized integration is permitted only when its synchronization policy allows the relevant data category.
+
+External failures must not prevent local reading or local progress persistence.
+
+## Activity and session qualification
+
+Reading activity consists of primitive, timestamped duration observations.
+
+Sessions are derived from accepted activity.
+
+Current qualification settings:
+
+- `READING_SESSION_QUALIFICATION_SECONDS`: default 300.
+- `READING_SESSION_INACTIVITY_SECONDS`: default 120.
+- `READING_SESSION_MAX_ACTIVE_BURST_SECONDS`: default 60.
+
+Native client duration is untrusted input and must be validated and capped.
+
+Activity accumulation is rejected when the native document is not active.
+
+External activity imports require adapter-specific validation, provenance and duplicate prevention.
+
+Overlapping activity from multiple devices must not blindly accumulate into inflated reading duration.
+
+Imported historical statistics that cannot be represented faithfully as primitive observations must remain distinguishable from native activity.
+
+Progress changes alone never create reading duration or qualified sessions.
+
+## Journal and annotations
+
+Journal entries remain private, user-owned records.
+
+Entries may be standalone or linked to a reading occurrence, Manifestation, Representation and optional position anchor.
+
+Bookmarks and annotations retain their existing domain services.
+
+The shared position conversion service may resolve locator-linked content across representations without altering the original anchor.
+
+External journal, highlight and annotation synchronization requires explicit authorization.
+
+Ratings and reviews remain separate domain records.
+
+## Preferences and access control
+
+The existing `user_preferences.progress_sync_enabled` preference currently gates native progress mutations and activity/session recording.
+
+The future synchronization architecture introduces separate external connection and capability policies.
+
+Native progress persistence, external synchronization and activity collection should have independently defined controls.
+
+Administrators may enable or disable integration types.
+
+Users authorize their own external connections, permitted data categories and synchronization direction.
+
+Credentials are scoped, securely stored and revocable.
+
+Synchronization does not authorize media access, cross-user data access or federation.
+
+## Performance
+
+Synchronization should operate incrementally and use bounded processing.
+
+Position conversion is performed on demand or through explicitly requested preparation.
+
+Reusable resource fingerprints, normalized text representations and conversion results may be cached.
+
+Caches must be invalidated when relevant publication content changes.
+
+External outages, authentication failures and rate limits must not block local reading operations.
+
+Full-library alignment and indexing are not prerequisites for using Feylore as a progress server.
+
+## Adapter roadmap
+
+### Native Feylore and Readium
+
+Maintain the native reader resume contract and Readium boundary adapter.
+
+Extend native anchors with additional evidence where available.
+
+### KOReader
+
+Support the KOSync protocol for compatible progress synchronization.
+
+Preserve KOReader-native XPointer positions.
+
+Evaluate a separate Lua plugin for richer position anchors, activity, bookmarks and annotations.
+
+Treat `statistics.sqlite3` as an external import format, not an internal schema.
+
+### Storyteller
+
+Retain shared URI fragment handling.
+
+Evaluate compatible progress exchange and reuse verified text/audio alignment evidence.
+
+### Kobo
+
+Evaluate device synchronization, identity resolution and native position translation independently of the core reading domain.
+
+### Hardcover
+
+Extend existing integration capabilities to supported reading status, position and reading-history operations.
+
+Keep external account state and source provenance explicit.
+
+### Other applications and services
+
+Provide documented, versioned synchronization contracts so external applications can integrate without depending on Feylore's database schema or native frontend.
+
+## Implementation status
+
+The current foundation includes representation-scoped progress, progress events, reading activity, qualified sessions, Work-level reading records, reading occurrences, source-specific positions, journal entries and URI fragment normalization.
+
+The source-position service provides a foundation for future adapters.
+
+The generalized synchronization engine, external synchronization endpoints, KOSync compatibility, Kobo synchronization, expanded Hardcover reading synchronization and general position conversion are not yet implemented.
+
+These are architectural targets rather than claims of current functionality.
+
+## Deferred and optional capabilities
+
+- Advanced cross-edition and cross-format alignment.
+- Rich external annotation synchronization.
+- Additional device and service adapters.
+- Historical activity reconciliation.
+- Richer reading statistics and charts.
+- Optional aggregate counter caches.
+- Public interoperability specifications.

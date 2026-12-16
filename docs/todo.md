@@ -1,527 +1,1174 @@
 # Feylore — V1 Development Backlog
 
-**Updated:** 2026-12-09
+
+
+**Updated:** 2026-12-15
+
+
 
 **Development version:** 0.1.2 (last reported)  
+
 **Product authority:** [V1-SCOPE.md](./V1-SCOPE.md) · **Design:** [DESIGN-SYSTEM.md](./DESIGN-SYSTEM.md)  
+
 **Future:** [todo_v2.md](./todo_v2.md) · **Technical deferrals:** [deffered_scopes.md](./deffered_scopes.md)
+
+
 
 V1 is not yet a working end-to-end product. Reader implementation is outstanding. This backlog combines implementation, defect repair and acceptance verification; unchecked does not mean absent code. Existing checked tasks below are historical reported completions, not fresh verification. No release dates are assigned. Reconcile with the repository and feature specifications before implementation.
 
+
+
+### UI 1.0 stabilization checkpoint — 2026-12-14
+
+
+
+The numbered UI foundation and source adoption Waves A?E are substantially implemented. Do not restart general UI migration. Authenticated production runtime acceptance has begun; exact commands, evidence and remaining route/theme/playback/scale checks are in [UI-1.0-ACCEPTANCE.md](./UI-1.0-ACCEPTANCE.md). An isolated Docker PostgreSQL environment and built production app now work. Focused Music/Podcast API pagination tests pass (9 tests, 0 skipped), and authenticated album/artist plus Home captures exist. Home responsive correction is provisionally accepted; final Home acceptance is deferred. One local audiobook playback succeeds; Music/Podcast playback and large-library benchmarks remain open. Preserve all unchecked Wave A functional/accessibility checks and subsequent domain acceptance below.
+
+
+
+Current module order (2026-12-14): Books/Audiobooks, Music/Podcasts, Movies/TV, Shelves/Universes/TTRPG, personal/social, Settings/Administration, then Home. The Home density control is retired; grid scale is deferred. Keep all earlier Wave A validation gaps open until demonstrated.
+
+
+
+The browser script was narrowed to a production-built shell/Home smoke; it is not the Wave A–E acceptance suite. `/dev/ui` and isolated browser fixtures remain component verification only. Source-level scalability risks remain in this backlog's **Cross-domain collection scalability** section and are not measured performance results. Missing V1 behavior remains with owning feature sections; UI 1.0 does not close the reader/Media Overlay/TTS, personal Journal, Photos, or admin dashboard/status gaps.
+
+
+
 ## Administration milestone and next functional handoff
+
+
 
 [Administration architecture](ADMINISTRATION.md), [stable administration backlog](todo_admin.md) and [Wave D evidence](ADMINISTRATION-WAVE-D.md) now reconcile ADMIN-00 through ADMIN-17 individually. Supported access, security audit and informational updates join Waves A–C. The [consolidated functional handoff](ADMINISTRATION-WAVE-D.md#remaining-functional-handoff) lists ingestion/metadata/task gaps separately from performance, compatibility, image/distribution and release acceptance. Music-import HTTP 403 is corrected through owned indexed intake; Linux backup/verification/restore passes, while native Windows backup remains a documented platform limitation. Dashboard/Status remain intentional placeholders. Consolidated functional verification now uses fresh per-file databases and the normal full test selection; actual results and limits are recorded in INGESTION-CROSS-MODULE.md. Large-library optimization and unrelated feature work remain outside this milestone.
 
+
+
 ## 1. Release priorities
 
+
+
 - [ ] Establish a real Books vertical slice: install → import or catalog physical book → browse/search → open EPUB → read → resume → history.
+
 - [ ] Complete shared pipeline, reader, account fixes and operational visibility before treating UI polish as release readiness.
+
 - [ ] Complete remaining media, organization, social and administration workflows; run production-style validation.
+
 - [ ] Resolve scope decisions recorded below and update V1-SCOPE.md before implementing disputed changes.
+
+
 
 ## 2. Existing active initiatives — 0.1.2
 
+
+
 ### 2.1 Repository maintenance
 
+
+
 - [x] Adopt revised agent and design guidance; reconcile competing references.
+
 - [x] Reconcile active documentation references and distinguish implementation from verification.
+
 - [x] Review CI, nightly and stable release workflows; eliminate redundant validation and obsolete preview paths.
+
 - [ ] Ensure isolated test databases and no temporary test exclusions.
+
 - [ ] Eliminate database fallbacks and silent database-unavailable skips in automated validation; many tests use `DATABASE_URL` or default local databases, and `vitest.config.ts` aliases test URLs to it. Require explicit disposable test databases, deterministic fixtures and cleanup; verify full-suite coverage.
+
 - [x] Preserve mandatory release validation, multi-architecture distribution and installation assets in workflow definitions.
+
 - [x] Update draft release notes with implemented deployment, migration and demo seed work.
+
+
 
 ### 2.2 Ingest 1.0 — shared pipeline and operational experience
 
+
+
 Existing discovery, jobs, storage services and domain processors are foundations, not a completed ingest product. Treat this as a substantive feature pass. Inventory and reuse existing behavior before replacing it.
+
+
 
 ## Ingestion and background processing
 
+
+
 - [ ] Complete ingestion architecture requirements.
+
       See todo_ingestion.md.
 
+
+
 - [ ] Complete Tasks & Jobs platform requirements.
+
       See todo_tasks.md.
+
+
 
 - [ ] Pass cross-module ingestion acceptance tests.
 
+
+
 - [ ] Pass large-library stress and recovery tests.
+
+
 
 - [ ] Reconcile ingestion implementation with V1-SCOPE.md.
 
+
+
 **Discovery and identification**
 
+
+
 - [ ] Define a shared ingest lifecycle and durable state contract using existing ingest records where appropriate.
+
 - [ ] Unify watched roots, browser uploads and manual import entry points.
+
 - [ ] Keep in-place library scanning distinct from ingestion; scans must not create ingest items or move source files.
+
 - [ ] Identify supported file types, classify media and group related files/directories.
+
 - [ ] Handle incomplete transfers, repeated discovery, unsupported files and ambiguous classification.
+
 - [ ] Define domain processor capabilities and supported formats; document actual support by media type.
+
+
 
 **Metadata and decisions**
 
+
+
 - [ ] Extract embedded and path-derived metadata with provenance.
+
 - [ ] Match existing Works and provider candidates; preserve canonical metadata and user overrides.
+
 - [ ] Define confidence and manual-review behavior without inventing certainty.
+
 - [ ] Detect duplicate files, representations and candidate Works without conflating their identities.
+
 - [ ] Provide explicit duplicate resolution and destination selection.
+
 - [ ] Define per-media processing policies and safe defaults.
+
+
 
 **Processing and commit**
 
+
+
 - [ ] Establish configurable logical stages and domain-specific processing hooks.
+
 - [ ] Support optional conversion/normalization, including existing EPUB behavior.
+
 - [ ] Provide naming and organization templates with safe path resolution.
+
   Functional organization/storage/retention milestone implemented with targeted worker and administration evidence. See [owning requirements and remaining acceptance](INGESTION-STORAGE-POLICIES.md).
+
 - [ ] Implement or verify copy → verify → commit → retire-source behavior; never remove source data before successful commit.
+
 - [ ] Preserve read-only/external storage and existing user organization.
+
 - [ ] Make retries idempotent; recover interrupted processing and prevent duplicate file-location records.
+
 - [ ] Define cancellation, retry and reprocessing semantics, including partial failures.
+
 - [ ] Trigger artwork, indexing and relevant events after successful commit.
+
+
 
 **Operational UI**
 
+
+
 - [ ] Provide an ingest queue with meaningful stage, status and progress information.
+
 - [ ] Provide needs-attention review, candidate selection and duplicate resolution.
+
 - [ ] Provide actionable failure details, retry and appropriate bulk actions.
+
 - [ ] Expose ingest roots, processing policies and organization settings in administration.
+
 - [ ] Separate user-facing ingest activity from low-level job diagnostics.
+
 - [ ] Verify authorization, upload safety, filesystem boundaries and recovery behavior.
+
+
 
 **First-pass boundary:** prioritize a reliable shared lifecycle and end-to-end Books workflow. Extend other existing processors through the same contracts where feasible; do not claim full media coverage without verification. Full cross-domain format coverage remains V1 follow-up. No arbitrary executable pipeline plugins in this pass.
 
+
+
 ### 2.3 UI 1.0 — shared interface foundation
+
+
 
 Follow DESIGN-SYSTEM.md. Improve existing interfaces incrementally rather than replacing the entire frontend.
 
-Implementation milestones and the approved design reconciliation are recorded in [UI-1.0-RECONCILIATION.md](./UI-1.0-RECONCILIATION.md). These are internal milestones, not releases. Capture browsing, detail, settings and administration references immediately before their respective migrations. UI 1.0.2 through 1.0.5 may overlap.
 
-Approved UI 1.0 foundations (Wave 0, 2026-12-11): React Aria Components (behavior), Radix Colors (palette foundation), Feylore semantic tokens and theme registry, Solar, Fonts 1.0, CSS Modules, Feylore Motion Registry, React Grid Layout for widget surfaces (Wave 1 compatibility gate), Feylore Widget Registry with application-owned layout persistence, TanStack Query, `/dev/ui` gallery expansion. Do not introduce Tailwind, Radix Themes, React Spectrum, Storybook or a competing animation library. Themes 1.0 (~10 themes, admin install, plugins) and individual feature widgets (§2.5) remain separately tracked.
+
+Numbered foundation waves 0–6 are established implementation work. Lettered domain waves are application adoption and regression-validation passes; do not rebuild the foundation. Current implementation and adoption dispositions are recorded in [UI-1.0-RECONCILIATION.md](./UI-1.0-RECONCILIATION.md). Capture browsing, detail, settings and administration references immediately before their respective migrations.
+
+
+
+Established UI 1.0 foundations: React Aria Components, Radix Colors, Feylore semantic tokens and theme registry, Solar, Fonts 1.0, CSS Modules, Feylore Motion Registry, React Grid Layout behind the Feylore Widget Registry/layout contract, advanced shared components, `/dev/ui`, server-backed account-scoped Home layout persistence, and incremental TanStack Query / TanStack Virtual adoption described in [UI-1.0-RECONCILIATION.md](./UI-1.0-RECONCILIATION.md). Do not introduce Tailwind, Radix Themes, React Spectrum, Storybook or a competing animation library. Themes 1.0 (~10 themes, admin install, plugins) and individual feature widgets (§2.5) remain separately tracked.
+
+
 
 - [x] Document the initial cross-frontend component and CSS inventory, reconciliation alternatives, and UI 1.0.1–1.0.9 roadmap.
+
 - [x] Approve design direction and reconcile DESIGN-SYSTEM.md, including the multi-theme architectural direction.
+
 - [x] Approve React Aria, Radix Colors, Motion Registry and React Grid Layout direction; formalize stack, semantic color families, advanced kit responsibilities, widget ownership split and Product Character amendments in DESIGN-SYSTEM.md, UI-1.0-RECONCILIATION.md and this backlog (Wave 0).
+
 - [x] Establish `/dev/ui` as the development gallery surface; expand it rather than introducing Storybook.
+
 - [x] Wave 1 foundation: dependency audit, bundle baseline, add React Aria Components and Radix Colors, evaluate React Grid Layout go/no-go (**GO**, `react-grid-layout@2.4.0`), define kit/motion/widget ownership boundaries; remove unused Radix packages after confirmation.
+
 - [x] Wave 2 visual foundations: map Radix palettes to semantic roles; status/indicator kit; motion registry and login particle generalization; theme-aware widget surface chrome; expand `/dev/ui` (including motion).
+
 - [x] Wave 3 interactive primitives: Aria-backed Button/SearchField/Checkbox/Switch; Dialog migrated off Radix; FormField/FormSection/RepeatableField/NumberField; Menu/Popover/Tooltip; widget edit toolbar/config; `/dev/ui` expanded.
+
 - [x] Wave 4 media collections and Home: Home RGL widget board with edit/save/cancel/reset, local persistence, density control, and representative native widgets; existing shelf DnD and virtualization retained.
+
 - [x] Wave 5 advanced and secondary: accessible DataTable (core); comparison and complex form patterns; reuse widget foundation on Stats; admin/settings migration.
+
 - [x] Wave 6 acceptance: stabilize theme/motion/layout contracts with explicit diagnostics; cross-theme a11y/perf; login personality after motion extraction; UI 1.0.9 closeout (checklist in UI-1.0-RECONCILIATION.md; remaining AT/visual deep audit and Themes 1.0 remain separate).
+
 - [x] UI 1.0 final closeout: server-backed per-user Home layout with local migration/validation/reset; lazy HomeWidgetBoard/DataTable/UiPreview; bundle re-measure (485.38 kB gzip main vs 461.91 baseline); docs reconciled. Live authenticated browser/AT/large-library runs remain opt-in via `scripts/verify-ui10-acceptance.mjs` when an isolated instance is available.
+
 - [x] UI 1.0 PR architecture corrections: atomic `settings_json` key writers; account-scoped Home layout cache/migration; create-only migration + incompatible preservation; browser-cache failures separated from server success.
+
+- [x] Reconcile current UI 1.0 capabilities with historical Wave 0 stack statements; classify adoption guidance and record the current TanStack Query/Virtual boundaries.
+
 - [x] Preference cache consistency: account-scoped `feylore-theme` / visual theme caches; instance defaults when logged out; device OS/reduced-motion preserved; Postgres atomicity + home-layout API validation on disposable PG16 (12 passed); appearance-cache unit tests.
+
 - [x] PR #62 CodeRabbit follow-up: WidgetGrid drag handle + commit-on-drag/resize-stop; Button native onClick path; Dialog asChild single-fire; widget vertical overflow; acceptance auth/theme waits; density/a11y/form quick wins.
+
 - [ ] Home widget per-breakpoint edit/persist (DTO `breakpoints` unused by WidgetGrid; responsive clamps no longer overwrite canonical `items`, but full breakpoint editing remains deferred).
+
 - [ ] DEV-only Blossom theme identity remains gallery/local-only; server allowlists correctly reject persistence (intentional — not a production theme).
-- [ ] Confirm remaining inventory migration priorities and finish detailed theme/motion/layout contract decisions during Waves 1–2.
+
+- [x] Complete source-level per-interface adoption audit for UI 1.0 Waves A–E and retain route dispositions/findings in [UI-1.0-RECONCILIATION.md](./UI-1.0-RECONCILIATION.md). Remaining theme distribution/contrast and behavioral gaps stay with Themes 1.0 and acceptance work.
+
 - [ ] Complete theme persistence validation across devices and measure startup flashing; authenticated browser checks cover reload, new session, instance default, user override, system/light appearance and unavailable cached identity. Versioned token validation and third-party diagnostics remain incomplete.
-- [ ] Continue Home and shell refinement, shared media and form primitives, `/dev/ui` coverage, accessibility and cross-theme interaction testing; the initial slice is not complete.
+
+- [x] Complete the requested Home/shell and domain source-adoption review for UI 1.0; defer changes to Home design until actual default/customized production screenshots are reviewed. Accessibility and cross-theme acceptance remains open below and in [UI-1.0-ACCEPTANCE.md](./UI-1.0-ACCEPTANCE.md).
+
 - [ ] Complete safe local asset slots and theme-aware branding; verify all theme selection and fallback paths in the application.
+
 - [x] Capture isolated Books browsing references before the initial toolbar migration.
+
 - [x] Capture Book detail before the initial shared identity composition change; capture desktop and mobile after in three appearances.
+
 - [x] Continue Book detail migration onto shared Work tab nav, StatusIndicator/Tag, MediaProgress and Button/ButtonLink actions (overview hero + not-found); journal/metadata/history tab depth remains open.
+
 - [ ] Validate Book detail reader actions, journal and metadata interactions beyond the shared hero/tab composition.
-- [ ] Continue Audiobooks browsing migration beyond the initial shared toolbar, with domain-specific states and accessibility checks.
+
+- [x] Wave A application adoption: migrate Books and Audiobooks paginated browse reads, detail and journal reads to account/permission-scoped TanStack Query; pass cancellation signals; retain URL-backed filters and local playback/reader/selection/drag state. Apply existing VirtualizedGrid/List only after 100 loaded items. Creator pages retain bounded page-batched counts. See route dispositions and limits in [UI-1.0-RECONCILIATION.md](./UI-1.0-RECONCILIATION.md).
+
+- [x] Wave A core-media adoption: Movies and TV browse, detail, movie collections, TV seasons and episodes use the shared account/permission-scoped QueryClient with request cancellation; existing cursor contracts, route composition and playback state remain. Movies and TV browse grids use the established virtual grid only above 100 loaded items. Source-level backend scalability issues and browser acceptance remain separate below.
+
+- [x] Wave A query/collection regression coverage: verify account, permission and filter key isolation; scoped Books/Movie collection invalidation; shared next-cursor termination; and the 100/101 item virtualization threshold. This is contract/unit evidence, not database pagination or browser focus/scroll acceptance.
+
+- [ ] Wave A Movies/TV authenticated browser acceptance: exercise filter/sort/cursor pages, thresholded grids, focus and artwork layout, detail favorite/rating invalidation, season/episode navigation, persisted watch-progress refresh/continue state, playback/settings/subtitles, mobile shell and themes. Do not claim acceptance from source migration or unit checks.
+
+- [ ] Wave A Books/Audiobooks authenticated browser acceptance — active, partial: production Edge captured full-shell Books grid/list, detail and Journal, audiobook browse/creator/detail, and desktop/mobile dark/light references. Search/sort/selection mode, favorite, rating, Journal note, and real audiobook play/pause/resume/seek were exercised. The ambiguous identity recovery flow is now implemented and a database-backed regression verifies authenticated resolution of a second valid EPUB into a separate representation under the selected Work; the retained Gutenberg import has not yet been resolved in-browser. Reader returned “This EPUB could not be opened” for the generated sample. Readium manifest deserialization passes, but resource delivery and navigator loading remain undiagnosed. EPUB cover files were recognized by extraction but not attached automatically; one representative cover was adopted through the supported metadata API. Actual EPUB reading, bookmarks/annotations, shelf/physical ownership, populated mobile/light retry, alternate production palette, pagination boundaries, threshold focus/scroll, touch, text enlargement and screen-reader checks remain open. See `UI-1.0-ACCEPTANCE.md` and ignored local evidence in `tests/visual-baseline/ui10-books-audiobooks/`.
+
+- [x] Add explicit per-item ingestion identity resolution for ambiguous same-title Books/Audiobooks. Candidate Works are filtered to importing-user access, decisions are permission-checked and revalidated before publication, and confirmation is idempotent. Database-backed integration covers a real EPUB retry and verifies that the selected Work gains a distinct expression/representation rather than file or bibliographic identity being merged. Browser interaction with the retained acceptance Gutenberg item is still part of the open acceptance task above.
+
+- [ ] Books/Audiobooks collection scalability and DB acceptance remain open; see the consolidated cross-domain collection scalability backlog below.
+
+- [ ] Books and Audiobooks series collections currently lack bounded pagination. Add/consume an appropriate bounded contract before expanding large collections; do not compensate by loading all records or virtualizing an unbounded response.
+
+- [ ] Book Journal bookmark, annotation and entry list contracts currently return full collections. Measure representative size and add bounded retrieval if library usage demonstrates need; retain locator and editor ownership.
+
 - [x] Share responsive search and filter dialogs across Books, Audiobooks, Movies and TV, retaining domain query contracts and shelf drag handles.
+
 - [x] Apply shared identity composition to audiobook, movie and TV show detail; share accessible card progress presentation across the four libraries.
+
 - [x] Capture Wave A browsing/detail desktop and mobile references in dark, light and alternate themes; exercise filter dismissal/focus return, sorting, detail favorites and TV episode navigation in isolated fixtures.
+
 - [ ] Finish Wave A interaction coverage: real playable media, TV seasons/episodes, movie collections/editions, audiobook secondary actions, touch dragging, contextual menus and comprehensive keyboard/contrast checks. Fixture playback checks currently cover failed manifests only.
+
+- [x] Wave B initial shared audio presentation: move music album search/sort onto the shared browsing toolbar; reuse a common dense audio row for music tracks and podcast episodes while leaving queue and episodic playback ownership in their domains; add representative audio rows to `/dev/ui`; replace music/player legacy ink and paper token aliases; separate mobile playback, navigation and selection surfaces.
+
+- [x] Wave B bounded collection consumers: artist server-side filter/sort/limit/offset cursor; podcast show consumes its existing episode cursor; albums keep the existing cursor client contract. Targeted API pagination/isolation tests added; execution requires an explicit disposable `TEST_DATABASE_URL`.
+
+- [x] Wave B incremental server-state foundation: QueryClient lifecycle and policy, account/permission query scopes, transition cancellation/removal, request signals, bounded cache and targeted podcast/favorite invalidation. Added account-key and retry-policy unit coverage. Playback, reader, auth and widget editing remain outside the query cache.
+
+- [x] Wave B shared audio rows and conditional virtualization: common track/episode row; TanStack Virtual above 100 loaded entries for tracks, artists and podcast episodes, with overscan, dynamic measurement and focused-row retention. Small lists remain ordinary lists. Browser scroll, focus and memory benchmarks remain acceptance work.
+
+- [x] Wave B visual adoption: shared creator grid/list presentation with consistent artwork fallbacks and page-batched credit counts; artist grid uses the people collection, artist list remains virtualized; albums now share the responsive layout selector with a dense square-art list view. Photo browsing routes and domain detail ownership remain unchanged.
+
+- [x] Refine `AudioItemRow` with optional marker/artwork, inline playback state, duration, progress and composed actions; music uses compact Solar play/pause/queue controls with accessible names. Responsive wrapping and focus styling are in place; large-text and assistive-technology validation remains open.
+
+- [x] Home stabilization: use the historical mockup as composition guidance while retaining the current shell/branding and server-backed widget layout. Collapse the populated default Continue sections into one cross-domain rail, keep media sections transparent, and retain Activity/Upcoming as Home-owned contextual widgets. Correct stale React Grid Layout widths across responsive column transitions with breakpoint-aware layout persistence and content-height reflow. Authenticated production shell screenshots now include deterministic local covers; the bounded browser smoke reports no horizontal overflow at 390, 768, 1024, 1280 or 1440 px. Evidence and limits are in `UI-1.0-ACCEPTANCE.md`; return for visual review after the intervening module reviews as the final cross-domain integration checkpoint.
+
+- [ ] Wave B Music/Podcasts authenticated acceptance: the production-built app and isolated PostgreSQL are available. Books/Audiobooks have an active partial pass and one public-domain audiobook playback succeeds. Music/Podcasts still need artist/album/detail, podcast show/episode, theme, viewport, queue and interaction captures plus local track/podcast playback. Do not infer Wave B acceptance from shared audiobook playback.
+
+- [ ] Music and Shelves/Universes collection scalability remain open; see the consolidated cross-domain collection scalability backlog below.
+
+- [ ] Wave B playback, performance and accessibility acceptance: verify player/sidebar/mobile navigation/selection/dialog stacking, safe-area spacing, artwork, expanded queue operations, keyboard/screen-reader announcements, virtualization focus retention, and successful playback in browser. Run representative 10k/100k large-library measurements. Preserve Wave A functional, performance and accessibility gaps above.
+
+- [x] Wave C adoption — Shelves and Universes: adopt account-scoped TanStack Query loading for shelf lists, shared grid/list collection presentation, React Aria tabs, and grid/list mixed Book/Movie shelf item presentation while preserving membership, rule sorting, access and manual ordering. Create/edit invalidates the owning account's shelf query scope.
+
+- [x] Wave C adoption — TTRPG: move existing domain filters into the shared responsive browsing toolbar; retain the bounded server cursor and filter semantics; add grid/list presentation and virtualize only after 100 loaded items.
+
+- [ ] Wave C acceptance: verify shelf/universe visibility, mixed Book/Movie details and ordering, dialog/editor permissions, keyboard/pointer/touch reorder and TTRPG search/filter/cursor/layout/focus against an authenticated app and representative data. Browser/API/database limitations remain those recorded for Wave B.
+
+- [ ] Wave C domain limits carried into Wave D: the Shelf model/API has no parent-child hierarchy or recursive rollup; cross-domain membership scopes exist but Shelf detail resolves/presents only Books and Movies. Keep the approved V1 hierarchy, recursive rollup, cloning and saved-library-view work in the Shelf/Universe backlog below; do not recast these as V2 or a visual adoption gap. Multiple-parent placement needs an explicit domain decision before persistence work. Cross-domain identity resolution should reuse the typed relationships/People and library-access services where they fit; no general Work identity resolver is implied. Shelf detail currently materializes the full resolved membership, so pagination and query amplification require measured backend work.
+
+- [x] Wave D adoption — Goals and Activity: use the shared accessible `MediaProgress` presentation for goal cards, previews and detail; expose current/target values to assistive technology. Activity keeps its user-scoped cursor API and now presents a retryable load error instead of silently rendering an empty feed on request failure. Authenticated interaction and screen-reader acceptance remains open.
+
+- [x] Wave D route-level adoption audit: classify Clubs, Calendar, Activity/ingest/notifications, Book Journal, Goals/Challenges, profile achievements, Statistics and social surfaces in [UI-1.0-RECONCILIATION.md](./UI-1.0-RECONCILIATION.md). Retain route/API-owned domain behavior; `BookJournalPage` is not the standalone personal Journal feature. Outstanding behavioral and accessibility acceptance remains separate below.
+
+- [ ] Wave D V1 personal/social acceptance: standalone personal Journal is still missing (see §4.7); authenticate Clubs, Calendar, Activity, Goals/Achievements and Stats across permissions, privacy, keyboard/touch and mobile layouts. Do not fabricate feed entries or widen event sources.
+
+- [x] Wave E incremental adoption: Settings Library physical-management control and maintenance backup/integrity toggles use shared React Aria Switch; ingestion report exception filter uses shared Checkbox, and bounded report polling pauses while hidden and ends when the selected batch completes. Settings, admin permissions and operational APIs retain their existing ownership and persistence.
+
+- [x] Wave E source audit: route families, shared component adoption, administrative safeguards, cursor limits, active/visible polling and remaining native/domain-specific interfaces are recorded in [UI-1.0-RECONCILIATION.md](./UI-1.0-RECONCILIATION.md). No bulk query migration, backend contract change or unbounded collection loading was introduced.
+
+- [ ] Wave E acceptance: verify user and instance settings persistence/isolation, admin permission boundaries and destructive confirmations, ingestion stage/retry/deferred/terminal states, downloads/import cancellation and recovery, mobile form/table layout, keyboard/focus and theme behavior in an authenticated application. Current source audit does not constitute browser acceptance or production load testing.
+
 - [ ] Add an efficient library API contract for collection and filtered-result totals; do not load every record to compute counts.
-- [ ] Complete Books browsing migration across filters, views, selection, loading and responsive states; the first shared input/select migration is partial.
+
+- [x] Complete Books browsing source migration across existing filters/views, URL-backed query state, bounded pages and conditional virtualization. Authenticated filtering, selection, focus and responsive behavior remain acceptance work above.
+
 - [ ] Replace the Books browsing drag handles without losing drag-to-shelf behavior; a handle-free prototype reached the drop target but did not complete the drop in the browser fixture, so the existing handle was retained pending investigation.
+
 - [x] Capture a minimum viable isolated shell and Home reference with populated and empty states at desktop and mobile sizes.
+
 - [ ] Capture browsing, details, settings, administration and interaction states as those interfaces are migrated.
 
+
+
 - [x] Inventory shared components and duplicated interaction patterns (Wave 1 audit).
+
 - [ ] Consolidate buttons, icon buttons, inputs, selects, toggles and other form controls.
+
 - [ ] Consolidate menus, popovers, dialogs, tooltips and feedback states.
+
 - [x] Implement status/indicator kit (badge, status indicator, tag, filter chip, counter) with Soft/Solid/Outline/Dot variants; status selector, availability and presence remain for later waves.
+
 - [x] Establish advanced DataTable, comparison, form-section/repeatable-field and related management patterns.
+
 - [x] Establish Motion Registry, decorative slots and transform layering relative to layout/virtualization (initial effects; schema refinement continues).
-- [x] Establish Widget Surface and Widget Registry contracts; persist Feylore-owned layouts (not React Grid Layout internals) — Home RGL mount remains Wave 4.
+
+- [x] Establish Widget Surface and Widget Registry contracts; persist Feylore-owned layouts (not React Grid Layout internals) — Home RGL integration completed in Wave 4.
+
 - [ ] Reuse artwork containers, metadata rows, section headings and progress indicators.
+
 - [ ] Standardize filter bars, selection toolbars and contextual actions.
+
 - [ ] Review CSS ownership, semantic tokens and Solar Icons usage.
+
 - [ ] Refine application shell, sidebar and Home against approved design direction.
+
 - [ ] Improve library browsing and detail-page composition while preserving domain-specific layouts.
+
 - [ ] Review mobile, keyboard, touch, light/dark, reduced-motion and accessible interaction states.
+
 - [ ] Define visual reference states for Shell, Home, Library and a representative Detail page against the approved mockup; retain Blossom login as personality reference.
+
 - [ ] Remove or migrate superseded CSS and components as each area moves to UI 1.0.
+
+
 
 ### 2.4 Themes 1.0
 
+
+
 Native capabilities first; design extension contracts that can later support plugins. This expands the original V1 theme boundary and requires corresponding scope documentation. **Independent of Fonts 1.0.** UI 1.0 completes the shared contract and reference theme foundation; approximately ten built-in themes and plugin distribution remain Themes 1.0 work.
 
+
+
 - [x] Reconcile `tests/theme-persistence.test.ts` with the authoritative appearance contract, including `animationPreference` (and later `applicationFontFamilyId`).
+
 - [x] Define an initial declarative theme contract and registry using existing semantic tokens (`src/web/theme/registry.ts`, `THEME_CONTRACT_VERSION`, allowlisted overrides, diagnostics).
+
 - [x] Register the default Feylore theme with light and dark expressions (`themes/feylore.css`) plus a DEV-only monochrome alternate.
+
 - [x] Support instance default theme identity and personal selection through existing preference/config JSON (browser multi-device validation still open under UI 1.0).
+
 - [x] Expand the contract for full semantic/status/motion/layout roles, inheritance of optional roles and explicit fallback diagnostics (UI 1.0 Waves 2–6; Themes 1.0 still expands built-in theme count).
+
 - [ ] Plan approximately ten built-in themes separately from UI 1.0 and define safe future plugin-theme distribution and compatibility.
+
 - [ ] Support administrator-managed theme installation, validation, preview and removal.
+
 - [ ] Provide reset and safe fallback behavior for missing or invalid third-party themes.
+
+
 
 First pass: declarative theme values, not arbitrary CSS/JavaScript execution, a marketplace or a full visual theme editor. Themes may select registered motion effects and bounded parameters; they must not supply executable animation code or override widget permissions/data access.
 
+
+
 ### 2.4b Fonts 1.0
+
+
 
 Shared, self-hosted instance font registry. Independent of Themes 1.0 and the plugin engine. Owning doc: [FONTS.md](./FONTS.md).
 
+
+
 #### Wave A — Registry and storage
 
+
+
 - [x] Review existing appearance preferences, asset storage, typography tokens and Readium font integration.
+
 - [x] Reconcile `tests/theme-persistence.test.ts` with the authoritative appearance response contract, including `animationPreference`.
+
 - [x] Establish a shared instance font registry with stable family and face identities.
+
 - [x] Support built-in, administrator-uploaded and user-uploaded fonts.
+
 - [x] Support static and variable fonts, including weight, style and variation metadata.
+
 - [x] Support WOFF2, WOFF, TTF and OTF uploads.
+
 - [x] Support multi-file uploads and automatic grouping of compatible font faces (within a batch only; no merge into built-ins or by name alone).
+
 - [x] Reuse existing managed asset storage and content-hash deduplication (with contribution provenance).
+
 - [x] Validate and sanitize font content with bounded resource consumption (structural validation + fontkit metadata worker; OTS deferred).
+
 - [x] Serve fonts through controlled, cacheable asset endpoints (public built-ins; authenticated uploaded faces).
+
 - [x] Preserve upload provenance independently of account lifetime (contributor FK set null; no name snapshot).
+
 - [x] Bundle a small, licensed, self-hosted collection (7 OFL families; Cartisse and NV Legible Next skipped — see [assets/fonts/LICENSING.md](../assets/fonts/LICENSING.md)).
+
 - [x] Preserve system font and glyph fallbacks; remove runtime Google Fonts requests.
+
+
 
 #### Wave B — Administration and permissions
 
+
+
 - [x] Provide an administrator-managed instance font collection.
+
 - [x] Allow administrators to upload, preview, rename display labels, disable and remove fonts.
+
 - [x] Provide an administrator-controlled user font upload permission, disabled by default.
+
 - [x] Make validated uploaded fonts available to all instance users.
+
 - [x] Keep upload permission independent from font selection permission.
+
 - [x] Enforce configurable file size, upload count, per-user and instance storage limits (bundled fonts excluded from quotas).
+
 - [x] Display font storage consumption and upload provenance to administrators.
+
 - [x] Display affected preference counts before disabling or removing fonts.
+
 - [x] Provide safe removal and fallback behavior.
+
 - [x] Preserve shared fonts when an uploader's account is deleted.
+
 - [x] Protect built-in fonts from normal administrative removal.
+
 - [x] Provide licensing and shared-availability guidance during upload.
+
+
 
 #### Wave C — Personal appearance and application typography
 
+
+
 - [x] Add a personal Fonts section to appearance settings.
+
 - [x] Allow permitted users to upload fonts directly from personal settings.
+
 - [x] Prioritize personal uploads in font selectors.
+
 - [x] Group fonts into personal uploads, built-in fonts and other instance fonts.
+
 - [x] Provide searchable font selection and lazy-loaded typography previews.
+
 - [x] Support an administrator-defined instance application font default.
+
 - [x] Support independent personal application font preferences.
+
 - [x] Integrate application fonts with existing semantic typography tokens (`--font-ui` / `--font-display` only).
+
 - [x] Preserve appropriate monospace, icon and specialized control typography.
+
 - [x] Support reset to inherited defaults.
+
 - [x] Load only active font families and required faces.
+
 - [x] Preserve responsive layouts, accessibility and existing appearance preferences.
+
+
 
 #### Wave D — Readium and Books integration
 
+
+
 - [x] Expose the shared font registry to the existing Readium integration.
+
 - [x] Support personal reader font preferences independently of application typography.
+
 - [x] Preserve publisher typography as an explicit reader option.
+
 - [x] Support optional per-book font overrides (extensible preferences JSON).
+
 - [x] Support regular, bold, italic and variable font faces.
+
 - [x] Persist reader font preferences across sessions and devices (server-synced with safe local migration).
+
 - [x] Preserve reading locators during typography changes and repagination (relayout guard).
+
 - [x] Preserve bookmark, annotation, highlight and media overlay behavior (overlays not stopped on typography change).
+
 - [x] Provide safe fallback for unavailable fonts and missing glyphs.
+
 - [x] Preserve reader isolation and content security policies (same-origin font URLs).
+
 - [x] Keep publication-embedded fonts separate from the shared instance registry.
+
+
 
 #### Wave E — Acceptance and documentation
 
+
+
 - [x] Test administrator and ordinary user upload permissions (integration tests).
+
 - [x] Test malformed, oversized, unsupported and duplicate uploads (unit + registry tests).
+
 - [x] Test static, variable and multi-face font families (validation + builtins).
+
 - [x] Test concurrent uploads and quota enforcement (registry service + advisory locks).
+
 - [x] Test shared availability and independent personal selection.
+
 - [x] Test font removal, disabling, account deletion and fallback behavior.
+
 - [ ] Test application typography across desktop, mobile, light and dark appearances (browser).
+
 - [ ] Test Readium pagination, chapter navigation, locators and media overlays (browser).
+
 - [ ] Verify that inactive fonts are not downloaded unnecessarily (browser).
+
 - [ ] Verify that font previews do not eagerly load the entire collection (browser).
+
 - [ ] Verify managed asset backup and restoration.
+
 - [x] Update V1 scope, architecture documentation and administrator guidance.
+
 - [x] Complete type, lint, formatting, migration, integration and unit validation (browser checks outstanding).
+
+
 
 #### Explicitly deferred
 
+
+
 - Plugin-provided fonts and plugin distribution contracts.
+
 - Remote font repositories and external font URL imports.
+
 - Font federation and community distribution.
+
 - Automatic extraction of publication-embedded fonts into the shared registry.
+
 - Font conversion, subsetting and advanced optimization.
+
 - Custom font stacks and arbitrary typography CSS.
+
 - Independent heading and per-module application fonts.
+
 - PDF and CBZ typography customization.
+
 - Server-side OTS WASM sanitization.
+
 - Cartisse and NV Legible Next bundling pending verified redistribution/WOFF2 artifacts.
+
+
 
 ### 2.5 Statistics widgets 1.0
 
+
+
 Reuse the existing statistics fact store, aggregation services and visibility rules. Do not build a parallel analytics system.
+
+
 
 **Ownership split:** UI 1.0 (§2.3) owns the shared widget foundation — responsive layout engine integration (React Grid Layout preferred), widget registry contract, shared container, layout editing/persistence, configuration primitives, theme/motion integration, accessibility/resource limits and representative native widgets. This section owns statistics calculations and individual statistics widgets. Social, calendar, club, goals and wishlist widgets remain with their feature owners.
 
+
+
 - [ ] Consume the UI 1.0 shared widget registry, configuration schema and supported surfaces/sizes (do not define a parallel registry).
+
 - [ ] Reuse statistics query contracts with date-range and media-domain filters.
+
 - [ ] Extract existing statistics visualizations into reusable widgets where appropriate.
+
 - [ ] Provide initial widgets for completions, consumption time, activity over time, genres and media distribution where authoritative data exists.
+
 - [ ] Support per-user widget selection, ordering, visibility and configuration through the shared foundation.
+
 - [ ] Integrate widgets into Stats first; expose selected widgets on Home and profiles where appropriate.
+
 - [ ] Enforce viewer-aware privacy and source visibility before aggregation.
+
 - [ ] Provide accessible charts, loading, empty and unavailable states.
+
 - [ ] Preserve a useful default layout without requiring customization.
+
+
 
 First pass: built-in widgets and bounded configuration, not a free-form dashboard builder or third-party executable widgets.
 
+
+
 ### 2.6 Release readiness — when feature scope is complete
 
+
+
 - [ ] Resolve confirmed regressions and assess outstanding validation failures.
+
 - [ ] Run normal full CI with no exclusions.
+
 - [ ] Verify clean and demo installation behavior and supported upgrade path as affected by changes.
+
 - [ ] Verify production distribution, security checks and installation documentation.
+
 - [ ] Finalize release notes and obtain explicit publication approval.
+
+
 
 ## 3. Known defects and validation debt
 
+
+
 Historical 0.1.2 suite results (884 passed, two failed, eight skipped) are superseded by the consolidated closure baseline and corrections in [current evidence](INGESTION-CROSS-MODULE.md#consolidated-functional-closure--2026-12-09). No database-unavailable skip or development database fallback remains in the normal test selection.
 
+
+
 - [ ] Investigate the duplicate file-location constraint and verify retry/concurrency invariants. Worker-owned serial duplicate ingest passes, but the constraint failure was not reproduced and concurrent retry behavior remains unverified.
+
 - [ ] Finish production browser smoke after the login response fix: the deep-link/API boundary, login endpoint, PWA manifest and registration assets respond correctly, and the CSP-blocked inline theme/PWA scripts were externalized. A post-fix authenticated UI render, live service-worker registration and offline-cache behavior remain unverified because the browser client disconnected.
+
+
 
 Do not expand unrelated feature tasks into blanket defect remediation. Record new confirmed failures here and distinguish local environment failures from application regressions.
 
+
+
 **Consolidated closure, 2026-12-09:** the normal Linux integration selection completed with 972 passed, 33 failed and 0 skipped (1,005 tests). Twenty-five failed cases have subsequent whole-file correction evidence: 20 missing-reader environment cases, one backup test timeout, three legacy provider/intake fixture contracts and one first-administrator RBAC fixture assumption. This is not a rerun claiming a green full suite. Eight unrelated failures remained: `books-api` create/list (1), `books-search` (5), `home-api` continue reading (1), and `theme-persistence` (1). [Commands, corrections and evidence](INGESTION-CROSS-MODULE.md#consolidated-functional-closure--2026-12-09).
+
+
 
 **Wave D reconciliation, 2026-12-11 (CI restructure):** docs and production agree that default Books list/search and Home continue-reading use accessible digital (membership + usable Representation + `representation_files`). No product visibility rules were changed. Evidence:
 
+
+
 - `books-api` create/list: already asserted metadata-only create is hidden from the default list and visible with `?availability=all` ([tests/books-api.test.ts](../tests/books-api.test.ts)).
+
 - `books-search` (5) and `home-api` continue reading (1): fixtures now attach file-backed Representations via `createAccessibleBookRepresentation` ([tests/helpers/book-representation.ts](../tests/helpers/book-representation.ts)); empty Representations remain available for non-accessible cases.
+
 - `theme-persistence` (1): expectations include required `animationPreference: "follow-instance"`.
+
+
 
 CI partition and workflow work continues in [todo_ci.md](todo_ci.md).
 
+
+
 ## 4. Product completion checklist
+
+
 
 ### 4.1 Foundation, deployment and scale
 
+
+
 - [ ] Verify clean production install, migrations, upgrades, backup/restore guidance, configuration and health checks.
+
 - [ ] Verify pg-boss durability, worker restart recovery, bounded concurrency, cancellation, retry and progress; use structured correlated logging without secrets.
+
 - [ ] Adopt or verify React Query and React Virtual for bounded fetching and large collections; measure rather than assume performance.
+
 - [ ] Create opt-in realistic demo seeds, approximately ten legally redistributable samples per supported file type/module; avoid unrealistic mount proliferation.
+
 - [ ] Build reproducible stress fixtures for 100k+ books and 100k+ music items, plus mixed ingest of 50k books and 1k movies; measure memory, query latency, queue throughput and recovery. Record dataset licensing and hardware.
+
 - [ ] Verify storage policies, scan versus ingest distinction, file authorization and representation-safe deletion.
+
+
 
 ### 4.2 Identity, settings and navigation
 
+
+
 - [ ] Fix account/profile save; verify validation, persistence and errors.
+
 - [ ] Complete login/logout, password change/recovery strategy, OIDC configuration and linking/unlinking, sessions/devices and role permissions.
+
 - [ ] Finish personal settings for account, appearance, playback, reading, downloads, privacy, language and notifications.
+
 - [ ] Implement profile avatar upload, crop, preview and safe storage; finish responsive profile presentation.
+
 - [x] Add the enabled People landing page and sidebar entry; keep it hidden when the People module is disabled.
+
 - [ ] Create custom 404 and appropriate disabled-module, forbidden and unavailable states.
+
 - [ ] Disable Photos and TTRPG by default; retain opt-in V1 TTRPG support. Do not expose unfinished Photos as functional.
+
 - [ ] Review page-specific settings and distinguish personal preferences from instance configuration.
+
+
 
 ### 4.3 Books and physical library
 
+
+
 - [ ] Verify book browsing, authors, series, editions, genres, artwork, identifiers, collections and metadata editing.
+
 - [ ] Complete Files & Editions: resolved bibliographic fields, technical file facts, custom metadata values and safe replace/remove representation actions.
+
 - [ ] Finalize Wave D Goodreads CSV collection import and its validation/commit; implementation evidence and remaining checks are in [todo_physical_media.md](./todo_physical_media.md). Wave E Universe/Order/Shelf reconciliation and Wave F 1000+ holding performance, broader accessibility, privacy and regression acceptance remain outstanding. Lending notifications and shared ownership remain outside V1.
+
 - [ ] Verify related audiobook enrichment in both directions and independent deletion.
+
 - [ ] Keep import entry points domain-appropriate; do not add a generic import wizard/dashboard. Goodreads CSV has a built-in Settings import for V1; additional media-list sources remain V2.
+
 - [ ] Verify supported formats, conversion policy, embedded metadata and sidecar behavior; do not equate ingest support with reader support.
+
+
 
 ### 4.4 Reader — implementation required
 
+
+
 - [x] Add personal Work-level reading status, distinct read occurrences, concurrent native/manual positions, and standalone or locator-linked private journal entries without changing representation-level progress or session semantics. See [READING-PROGRESS.md](./READING-PROGRESS.md).
+
 - [ ] Inspect READER.md and existing code; identify reusable infrastructure, then implement actual EPUB reading rather than treating reader as verification-only.
+
+- [x] Reader production CSP recovery (authenticated Edge, 2026-12-15): add only blob frame/style permissions, retaining Helmet script/eval/event restrictions. Readium sizing, resume spine mapping, TOC directory/fragment handling, locator reporting and control click propagation are corrected. Actual two-chapter and full recovered Gutenberg publications render. Browser checks cover chapter navigation, bookmarks, persisted Highlight/annotation navigation, preferences without navigator remount, exact chapter-two reload resume, a 70-second bounded session and cleanup; hostile publication script/event/external-beacon and anonymous-resource regression checks remain executable in `scripts/acceptance/reader-production-acceptance.mjs`. This closes the specific CSP/rendering blocker, not complete Reader or UI acceptance. See `READER.md` for the SPA policy and trust boundary.
+
+- [x] Verify a real playable Media Overlay excerpt through the authenticated production reader. Correct standard Web Publication `alternate` links, normalized overlay resource matching, text-fragment navigation and local media object-URL CSP permission. Script and remote-origin restrictions remain enforced; see `READER.md`.
+
+- [x] Correct reader percentage-to-scale conversion, explicit light/sepia text after dark appearance, and keyboard activation through existing React Aria press behavior. Production mobile checks measure real 80–200% glyph scaling and keyboard/pointer page movement; retain broader publisher and assistive-technology acceptance below.
+
+- [ ] Continue Reader acceptance with additional publishers/layouts, precise long-publication positions, keyboard/touch/AT coverage and full progress/occurrence/Journal behavior. Coarse spine-start locators do not establish exact page counts or length-weighted publication percentages.
+
+- [x] Retain ten distinct, labelled two-part audiobook excerpts with public-domain text/cover provenance and actual installed-voice metadata. Production browser checks cover personal chapter creation/seek/navigation and completion persistence. This does not verify embedded MP4 chapter extraction; see the release blocker below.
+
+- [x] Resolve embedded MP4 chapter ingestion: existing runtime FFprobe extracts all 22 chapters from ten ordinary M4Bs plus the fast-start variant with bounded/cancellable execution, ordered timestamps and duration limits. Owned metadata reprocessing updates technical chapters on the same File/Work; actual player navigation and personal override preservation are verified separately. Fixtures remain intact; see the current acceptance closure and ingestion backlog.
+
+- [x] Verify retained real audiobook resume and expanded speed control in production Edge: native playback resumed at ~53s after pausing at ~51s and full reload; 1.25× updates the native playback rate. Correct speed/sleep accessible names, theme seek accent and mobile player width (390px, clearing bottom navigation). Remaining multi-chapter/completion, representative audiobook corpus, broader player/detail visual and accessibility acceptance stay open.
+
+- [x] Expand ordinary Books review content: 24 distinct Gutenberg EPUBs imported through the review member's Add Media workflow, for 27 Books total; each cover adopted through the supported metadata API. Provenance/checksums and bounded preparation/import/artwork scripts are retained. Administrator's 105 threshold fixtures remain separate. Finish distinct audiobook corpus, series/ownership/user-state matrix and the outstanding visual findings before accepting the module batch.
+
 - [ ] Implement authorized file opening, reader navigation/TOC, pagination or scrolling, responsive controls and independent typography/preferences.
+
 - [ ] Implement representation-independent locators, Readium locator integration and EPUB CFI preservation where available; persist, restore and recover positions.
+
 - [ ] Implement bookmarks, highlights/annotations, explicit quote and Journal workflows; keep private content private and support explicit Club sharing.
+
 - [ ] Implement and verify EPUB Media Overlays and read-aloud against reader specification; integrate overlay generation with pipeline where supported.
+
 - [ ] Verify offline download/open/read/resume, reconnect and same-user cross-device progress; handle missing files and changed editions.
+
 - [ ] Test actual reading end to end on mobile and desktop; PDF/CBZ rendering remains V2 unless scope changes.
+
+
 
 ### 4.5 Shelves, relationships and discovery
 
+
+
 - [ ] Complete static and dynamic shelves, scope-aware membership, shared rules, drag/drop and bulk actions.
+
 - [ ] Implement shelf nesting with cycle prevention and basic ordering; save current filters/view as a shelf with explicit static/dynamic semantics.
+
 - [ ] Complete Universe shelves and specialized presentation, contextual metadata and custom ordering; reconcile Universals terminology.
+
 - [ ] Resolve Audiobook and TTRPG specialized-shelf boundaries before changing identity models; preserve canonical Works, Series and factual relationships.
+
 - [ ] Verify People credits, typed one-hop Related projections, visibility, bounded pagination and counts.
+
 - [ ] Implement global search, command palette, domain qualifiers including person:, ranking, filtering and permission-aware results.
+
 - [ ] Define full-text boundary (catalog metadata versus indexed publication contents), implement approved indexing with access filtering and deletion/reindex behavior; assess storage and scale.
+
 - [ ] Implement shelf cloning in V1: copy configuration, rules, presentation and ordering; copy static membership references without duplicating Works/files. Define nested-child cloning behavior and enforce destination permissions.
+
+
 
 ### 4.6 Media domains and playback
 
+
+
 See [playback and import notes](PLAYBACK.md) for supported formats, import steps, offline limits and user controls. The [review guide](MEDIA-REVIEW.md) lists validation steps and device checks. The domain checklists below remain open until the full workflows are verified.
 
+
+
 - [x] Select and submit indexed files in Add Media with source, destination and format checks.
+
 - [x] Load downloaded audio and video one part at a time and release superseded object URLs.
+
 - [x] Add, edit, browse and combine personal tag filters with account-scoped results.
+
 - [x] Add spoken sleep timers, music shuffle, repeat and explicit device queue saving.
+
 - [x] Support personal Live TV favorites and campaign title and section filters.
+
 - [x] Bulk edit private tags and rename, merge or delete across accessible items.
+
 - [x] Resume interrupted downloads, repair missing files and load authorized offline captions.
+
 - [x] Add per-show podcast retention controls and automatic checks while the app is running.
+
 - [x] Add chapter navigation, end-of-chapter sleep and account music queue snapshots.
+
 - [x] Schedule eligible songs on the Web Audio clock and offer cancellable TV autoplay.
+
 - [x] Refresh visible channel guides and bound automatic stream recovery.
+
 - [ ] Verify physical mobile background playback, lock screen controls, interruptions and browser storage eviction.
+
 - [ ] Verify alternate audio and subtitle compatibility across clients, offline companion handling and live stream recovery.
+
 - [x] Verify indexed imports, watcher discovery and single-member ZIP, RAR5 and 7z imports for all listed audio/video combinations and TTRPG EPUB and PDF fixtures.
+
 - [x] Check offline reload, missing media, recovery and account invalidation in Chromium.
+
 - [ ] Exercise large mixed media libraries, actual filesystem notifications and multi-file archives on deployment storage.
 
-- [ ] Verify shared audio/video playback: play/pause, seek, queue, current item, history, progress/resume and mobile/background behavior.
+
+
+- [ ] Verify shared audio/video playback: play/pause, seek, queue, current item, history, progress/resume and mobile/background behavior. UI 1.0 Books/Audiobooks acceptance verified one real M4B audiobook through play, pause/resume, progress and keyboard seek; queue, reload resume, mobile/background behavior and Music/Podcast playback remain open. See [UI-1.0-ACCEPTANCE.md](UI-1.0-ACCEPTANCE.md#books-and-audiobooks-acceptance--active-checkpoint-2026-12-14).
+
 - [ ] Complete Audiobooks: narrators, series, metadata, artwork, search, ratings/favorites, listening history and offline playback; preserve independent identity and temporal position.
+- [ ] Complete final Books/Audiobooks visual review after the acceptance closure. Centered reading/core playback are provisionally accepted; embedded chapters, transient bootstrap recovery, visible synchronized highlighting, complete-passage fixtures and compact shared audio presentation have targeted evidence. Consolidated shared AT/touch checks, alternate application-theme coverage and broader owning-domain workflows remain open. See [UI-1.0-ACCEPTANCE.md](UI-1.0-ACCEPTANCE.md#books-and-audiobooks-acceptance-closure--2026-12-15). Stop before Music/Podcasts; Home stays deferred.
+
 - [ ] Complete Podcasts within audio: feeds, shows, episodes, subscriptions, metadata, artwork, playback, progress/history, downloads and offline use; verify feed safety.
+
 - [ ] Complete Music: artists, albums, tracks, playlists, queue, genres, identifiers, artwork, metadata, search/filter/sort, favorites, history and offline playback.
+
 - [ ] Complete Movies: cast/crew, collections, metadata, artwork, ratings/favorites, playback, history, downloads and search.
+
 - [ ] Complete TV: show/season/episode hierarchy, metadata, artwork, ratings/favorites, playback/progress, history, downloads and search.
+
 - [ ] Complete Live TV under TV: channels, metadata, discovery, live playback and supported EPG/schedules.
+
 - [ ] Complete TTRPG opt-in: classification, system/publisher/edition, resource sections, campaign assignment and ordering, Club context; PDF remains a format, not a domain.
+
 - [ ] Verify manual import, in-place scan and automated ingestion per domain against the [audited format matrix](todo_ingestion.md#module-and-format-matrix).
+
+
 
 ### 4.7 Home, activity, personal state and statistics
 
+
+
 - [ ] Complete personalized Home: continue reading/listening/watching, recently added/finished, favorites, recent activity and shortcuts; no fake recommendation data.
+
 - [ ] Implement user-scoped activity events and UI with privacy controls; separate personal consumption activity, ingest state and admin audit logs.
+
 - [ ] Verify per-user favorites, ratings, progress, completion, history, bookmarks and downloads across domains; metadata refresh must not overwrite them.
+
 - [ ] Fix Stats date picker and verify range filters, timezone boundaries and authoritative aggregation.
+
 - [ ] Complete Goals with domain metrics, finish/consume/progress, periods, shared rules and distinct counts; unknown sensitive metadata remains unknown.
+
 - [ ] Complete Achievement definitions/grants, idempotency, provenance, source privacy, recent profile display and achievement.earned event.
+
 - [ ] Complete standalone personal Journal and real quote entities or explicitly approve a narrower boundary.
+
 - [ ] Complete public/private profiles and basic sharing/rating visibility; verify viewer-aware stats and activity.
+
+
 
 ### 4.8 Clubs, Calendar and notifications
 
+
+
 - [ ] Verify general, book, video/watch and TTRPG Club contexts, membership, invites, roles, settings, moderation and persistent discussion.
+
 - [ ] Complete Club Read occurrences/rereads, current read, schedules/check-ins, spoiler-safe anchors and explicit Journal/quote sharing.
+
 - [ ] Complete Selection Rounds: nominations, external candidates, immutable snapshots, voting periods, simple/ranked/random selection, auditable results and recoverable transitions.
+
 - [ ] Review Club Library label as Past Reads for book context; use domain-appropriate history labels and preserve queued/shared-work semantics where distinct.
+
 - [ ] Complete completed-read wrap-ups, member reading presence, derived Club stats and permission-gated defaults.
+
 - [ ] Verify watch/listen session launch within existing playback boundary; no advanced synchronized parties required.
+
 - [ ] Implement canonical Calendar/Upcoming for Club and other approved V1 events, including occurrence timing and visibility; wishlist/release tracking remains V2.
+
 - [ ] Implement basic notification infrastructure for V1 events, mentions/invites and preferences; verify privacy and deduplication.
+
+
 
 ### 4.9 Administration and operations
 
+
+
 - [ ] Replace placeholder Dashboard, Status, Book Conversion, Integrations and Audit Log with working surfaces.
+
 - [ ] Review common Pipeline header for Operations and Conversion; expose ingest, scan, jobs, conversion, metadata, artwork/overlay and indexing with distinct semantics.
+
 - [ ] Provide page-specific admin settings, module-specific settings and permission-gated sections; review shared module capability/settings contract.
+
 - [ ] Verify user CRUD/disable/delete, roles, assignments, libraries, storage, ingest roots, scan/job controls and global configuration.
+
 - [ ] Complete metadata provider configuration, integration adapters, health, audit records, confirmations and bulk actions; no direct DB editing required.
+
 - [ ] Verify provenance, provider matching, canonical overrides, refresh, artwork and domain-specific metadata coverage; resolve deferred write-back and enrichment boundaries.
+
+
 
 ### 4.10 Cross-cutting acceptance and release
 
+
+
 - [ ] Verify PWA installation, responsive navigation, downloads, device-aware cache/removal and offline reading/playback across supported domains.
+
 - [ ] Verify i18n English fallback, en-GB, French/German structure and Crowdin workflow without AI-generated translations.
+
 - [ ] Audit accessibility, keyboard/touch, loading/empty/error/offline states and light/dark themes.
+
 - [ ] Run full isolated CI, security regression tests, real production-style installation and upgrade, mixed-media stress and end-to-end workflows; no silent skips.
+
 - [ ] Require each enabled V1 module to pass import/catalog, browse/search, applicable consumption, user state and administration workflows before release.
+
 - [ ] Obtain explicit release approval; distinguish private demo versions from V1 readiness.
+
+
 
 ## 5. Existing verification debt (retained)
 
+
+
 Reconcile against the repository before implementation. Some requirements may already have partial or complete implementations.
+
+
 
 ### Platform and administration
 
+
+
 - [ ] Complete metadata provider configuration, integrations and operational status surfaces.
+
 - [ ] Complete scan/processing management, administrative audit log, dangerous-action confirmations and bulk operations.
+
 - [ ] Improve admin-facing error reporting and system health information.
+
 - [ ] Complete general user preferences and device-specific settings/state UI where needed.
+
 - [ ] Review account, reading, playback, downloads and notification settings completeness.
+
+
 
 ### Library, metadata and search
 
+
+
 - [ ] Complete Shared Orders acceptance: validate fresh and populated migrations, desktop/mobile editing, large-order pagination/performance and cross-user resolution isolation. Automatic metadata-generated publication/release orders remain unimplemented.
+
 - [ ] Extend reliable ingest coverage to remaining supported media domains after Ingest 1.0.
+
 - [ ] Complete People search indexing and `person:` qualifier support.
+
 - [ ] Finish relationship authorization, domain and performance verification.
+
 - [ ] Review metadata provider coverage, canonical overrides, provenance and artwork behavior.
+
 - [ ] Review Live TV schedule/EPG and channel discovery support.
+
 - [ ] Complete TTRPG scope through the approved specialized-shelf architecture.
+
+
 
 ### Clubs and personal experience
 
+
+
 - [ ] Reconcile remaining Club work-selection metadata filters with the revised Selection Rounds implementation.
+
 - [ ] Support Club-launched watch/listen sessions within the existing playback boundary; no advanced synchronization implied.
+
 - [ ] Complete TTRPG campaign Club context.
+
 - [ ] Define and implement standalone personal Journal scope; existing annotations and explicit Club sharing are not a complete Journal.
+
 - [ ] Complete activity privacy, limited rating visibility and sharing controls.
+
 - [ ] Verify profile viewing and privacy boundaries; existing profile routes are not proof of complete authorization.
+
 - [ ] Complete remaining Goals consumption/progress candidate providers and meaningful metrics where supported.
+
 - [ ] Ensure unknown sensitive creator metadata remains unknown; never infer it silently.
+
 - [ ] Audit existing Goals/rules and Achievement implementations for both users and Clubs; verify grants, metrics, provenance, privacy and event integration, fixing gaps rather than rebuilding. Challenges mechanics are V2; reconcile module registration.
+
 - [ ] Preserve Achievement grants, provenance and visibility; richer showcase remains future work unless approved.
+
+
 
 ### Reading, playback and offline
 
+
+
 - [ ] Implement the reader against READER.md; verify Media Overlays, read-aloud and locator recovery after implementation.
+
 - [ ] Review playback progress, resume, mobile/background behavior and representation independence.
+
 - [ ] Improve download and offline UX, cache management and device-aware behavior.
+
 - [ ] Review PWA installation, mobile navigation and offline reading/playback flows.
+
+
 
 ### Security, privacy and identity
 
+- [x] Correct audiobook detail serialization to match `AudiobookDetail.files`: exclude storage-relative paths, location identifiers and other internal File fields. Database API regression verifies the exact allowed keys.
+
+- [x] Resolve transient bootstrap/auth recovery: bounded single-flight requests, cancellation, status-specific recovery and Retry-After handling preserve account state on 403/429/network/temporary-server errors; only confirmed 401 expiry or explicit logout clears authentication. Production browser failures/recovery and unit regressions verify bounded attempts and stale-account cancellation. Existing rate limits, appearance account checks and authorization remain intact.
+
+
+
 Security is a release concern throughout development, not a final cosmetic pass.
 
+
+
 - [ ] Verify secure session lifecycle, invalidation/revocation, CSRF, cookie and security headers.
+
 - [ ] Verify authorization matrix, object-level access, cross-user isolation and admin permission boundaries.
+
 - [ ] Verify authentication and sensitive endpoint rate limits.
+
 - [ ] Verify SSRF, remote resource validation and integration boundaries.
+
 - [ ] Verify filesystem containment, symlinks/junctions, secure uploads and archive handling.
+
 - [ ] Review sensitive information exposure, secrets, logging and administrative audit events.
+
 - [ ] Verify privacy defaults, activity visibility, sharing and user-data deletion behavior.
+
 - [ ] Maintain security regression coverage and production configuration review.
+
+
 
 ### Quality and accessibility
 
+
+
 - [ ] Review large-library pagination, indexing, query bounds and job/scan concurrency.
+
 - [ ] Audit accessibility, keyboard navigation, touch and responsive layouts across primary flows.
+
 - [ ] Audit loading, empty, error, offline and permission-denied states.
+
 - [ ] Review translation infrastructure and external translation workflow for French/German; do not generate translation content automatically.
+
 - [ ] Complete V1 production readiness review when the product scope is actually complete.
+
+
+
+### Cross-domain collection scalability
+
+
+
+This is the owning performance backlog for bounded media and shelf collections. The findings below are source reviews unless an evidence record explicitly says measured; client virtualization is not evidence that database work, application materialization or payloads are bounded.
+
+
+
+- [ ] Establish representative PostgreSQL workloads, including >100,000 music tracks and large Books/Audiobooks/Movie/TV libraries. Record request/query counts, response bytes, initial and next-page latency, filter/sort latency, server/client memory, mounted rows, scroll behavior, pagination correctness, and account-scoped cache behavior. Existing database/browser execution blockers and unverified claims remain tracked by the UI acceptance items above.
+
+- [ ] Books and Audiobooks: list services load candidate memberships/work rows, apply filters and sort in application memory, then slice pages; list-item enrichment performs multiple per-item queries. Series collections are unpaged. Book Journal bookmark, annotation and entry endpoints return complete collections. Add stable, bounded server-side filtering, sorting and pagination with page-batched enrichment and preserve library membership/visibility semantics.
+
+- [ ] Music: album browsing materializes memberships/IDs and filters/sorts in application memory before slicing; artist sorting performs per-candidate lookups. Album and playlist detail load all tracks. Add bounded, deterministic database pages and page-batched enrichment; keep complete playlist/queue actions independent of current visible page.
+
+- [ ] Podcasts: keep show episode browsing on its existing cursor contract; benchmark representative long-running shows and verify cursor, cache and page-batched enrichment. Do not expand backend scope or turn episodic playback into a music queue.
+
+- [ ] Movies and TV: movie/show listing materializes all memberships and matching works before slicing; page enrichment performs per-item reads, with each TV show row additionally loading every episode. Movie collection detail returns all members. TV show detail loads all show episodes and season detail loads/enriches all season episodes. Bound these surfaces as data demonstrates, while preserving complete-work actions and ordered episode/season semantics.
+
+- [ ] Shelves/Universes: `getUnifiedMembership` and shelf detail resolve/sort full membership sets; recursive rule evaluation and display are not page-bounded. Measure rule evaluation, membership resolution/query amplification, payload and memory before designing bounded detail; preserve membership, permissions, and complete-collection actions.
+
+- [ ] Adopt a shared collection-loading contract where service boundaries allow: authorization, filtering, deterministic ordering and pagination in the database; stable cursor semantics; bounded application materialization; page-batched rather than per-row enrichment; bounded response payloads; efficient totals/filter aggregation; bounded client cache and rendering. Define totals independently of loading every record. Keep full-collection exports, queue/order operations and batch actions correct independently of which page is visible.
+
+- [ ] Review high-cardinality search and candidate filters (several domain list services cap provider results at 200) for completeness and indexed server-side behavior. Do not silently change visibility rules or use client filtering of partial candidate sets.
+
+
 
 ## 6. Scope decisions and technical deferral reconciliation
 
+
+
 - [x] Physical ownership and multiple-copy management are V1; Wishlist and release-driven acquisition/calendar workflows are V2. See [V1-SCOPE.md](./V1-SCOPE.md) and [PHYSICAL-MEDIA.md](./PHYSICAL-MEDIA.md).
-- [ ] V1 shelf nesting, ordering, save-view, Universe shelves and cloning are approved; mirroring is V2.
+
+- [ ] V1 Shelf/Universe capabilities remain intended work, not deferred scope: implement hierarchy constraints and deduplicated recursive rollup, cross-domain identity/presentation, manual ordering, cloning, saved library views and Universe integration; audit shared Orders separately against [orders.md](./orders.md). Shelf detail is currently unbounded on the server; measure representative large shelves, resolution query amplification and response/memory before designing pagination. Multiple-parent placement remains a domain decision; do not assume it is approved by the current membership model. Shelf mirroring is V2. See [universes.md](./universes.md).
+
 - [ ] Resolve full-text content scope, specialized shelves, theme/font/widget expansion. External executable plugins are V2.
+
 - [ ] Reconcile every historical deferral in deffered_scopes.md against V1 requirements; do not interpret pass deferral as product deferral.
+
 - [ ] Review missing video metadata enrichment, TV scan processor, EPUB cover embedding, tag write-back, podcast streaming/cache and technical detail APIs against actual supported workflows.
+
 - [ ] Establish V1 native extension contracts for declarative themes, pipeline insertion hooks and metadata parsers; external executable plugins are V2. Review federation prerequisites in V1 only where needed to avoid incompatible identity, privacy or Club boundaries; federation itself is V2.
+
 - [ ] Update V1-SCOPE.md to reflect approved ownership and other decisions; correct stale implementation order and references to V2 sections.
+
+
 
 ## 7. Backlog maintenance
 
+
+
 - Keep release priorities at the top; move completed items into release notes or feature documentation.
+
 - Record acceptance criteria in the relevant feature specification when a task becomes substantial.
+
 - Track defects with reproduction and verification status rather than accumulating stale test logs.
+
 - Do not mark a feature complete solely because a schema, endpoint or screen exists.
+
 - Do not silently change V1 scope or assign future release dates.
+
 - Preserve the historical tracker separately; it is not active implementation authority.
+
+
 
 ## 8. Public documentation coverage
 
+
+
 - [ ] Migrate verified V1 workflows into the public Starlight documentation repository, covering media modules, ingestion, metadata, shelves, Universes, Orders, physical ownership, reading history, journals, playback, Clubs, goals, administration, deployment, and user preferences.
+
 - [ ] Replace feature-page placeholders only after checking the owning routes, services, tests, and acceptance evidence; mark experimental, in-development, and planned behavior explicitly.
+
 - [ ] Capture non-sensitive desktop and mobile screenshots for Home, library browsing, reader, playback, administration, and interaction states from isolated fixtures.
+
 - [ ] Reconcile public documentation pages when implementation or V1 scope changes; keep the public coverage report current.
+
 - [ ] Complete application-side OpenAPI route-contract migration as a separate V1 workstream before publishing generated endpoint reference pages. Do not hand-author or infer endpoint schemas in the docs repository.
+
+
+
 
 
 ## Consolidated remaining-work handoff — 2026-12-09
 
+
+
 1. **Functional blockers:** use the remaining functional-boundary row in [todo_ingestion.md](todo_ingestion.md#consolidated-functional-disposition--2026-12-09) and actual unresolved regression evidence. General approval/bulk identity correction/dependency workflows, managed no-hash transfer and configurable missing-content removal remain owning V1 work; no unsafe automatic behavior was invented. Supported manual review/refresh, reference-only storage and source/history preservation remain usable.
+
 2. **Performance/scalability:** ING-23, TASK-16 scale/low-resource tests, full catalog sizing, broader subject coalescing and ADMIN-17.10. Reproducible workloads are prepared; only ten-item correctness smoke executed.
+
 3. **Deployment/platform:** native Windows backup, physical/network filesystem and power-loss matrices, clean production image and supported architecture acceptance. Linux backup/restore now passes in disposable Docker tooling.
+
 4. **Security/release:** exhaustive authorization/SSRF/filesystem review, distribution licensing for optional processors, image scans/SBOM/provenance, clean/demo install and release CI remain separate. No release/tag/push/publication.
+
 5. **Explicit V2:** executable marketplace/plugins, wizard UI, automatic upgrades, federation and unsupported social integrations retain their approved deferrals. Dashboard and Status remain intentional placeholders.
+
 6. **Unrelated V1 product:** reader/Media Overlay playback/TTS, broader playback/offline/PWA, shelf/campaign/Club/product completion and accessibility remain in their owners. Successful ingestion is not reader/player completion.

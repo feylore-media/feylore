@@ -36,6 +36,16 @@ export const albumListQuerySchema = z.object({
 
 export type AlbumListQuery = z.infer<typeof albumListQuerySchema>;
 
+export const artistListQuerySchema = z.object({
+  q: z.string().trim().max(200).optional(),
+  sort: z.enum(["name", "addedAt"]).default("name"),
+  order: z.enum(["asc", "desc"]).default("asc"),
+  cursor: z.coerce.number().int().min(0).max(1_000_000).optional(),
+  limit: z.coerce.number().int().min(1).max(100).default(50),
+});
+
+export type ArtistListQuery = z.infer<typeof artistListQuerySchema>;
+
 export const createAlbumSchema = z.object({
   title: z.string().min(1),
   subtitle: z.string().optional(),

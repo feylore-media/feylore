@@ -12,6 +12,8 @@ import {
   type PublicInstance,
 } from "@shared/application-config";
 import type { ThemePreference } from "../theme/useTheme";
+import { api } from "./api";
+import { createBootstrapRequest } from "./bootstrap-request";
 
 type InstanceContextValue = PublicInstance & {
   loaded: boolean;
@@ -24,12 +26,8 @@ const InstanceContext = createContext<InstanceContextValue>({
   refresh: async () => {},
 });
 
-async function fetchInstance(): Promise<PublicInstance> {
-  const res = await fetch("/api/v1/instance");
-  if (!res.ok) {
-    throw new Error(`Public instance settings request failed (${res.status})`);
-  }
-  const json = (await res.json()) as { data?: unknown };
+async function fetchInstance(signal: AbortSignal): Promise<PublicInstance> {
+  const json = await api<{ data?: unknown }>("/instance", { signal });
   const result = publicInstanceSchema.safeParse(json.data);
   if (!result.success) {
     throw new Error("Public instance settings response was invalid");
@@ -42,10 +40,11 @@ export function InstanceProvider({ children }: { children: ReactNode }) {
     DEFAULT_PUBLIC_INSTANCE,
   );
   const [loaded, setLoaded] = useState(false);
+  const [request] = useState(() => createBootstrapRequest(fetchInstance));
 
   const refresh = useCallback(async () => {
     try {
-      const next = await fetchInstance();
+      const next = await request.run();
       setInstance(next);
       setLoaded(true);
     } catch (error) {
@@ -56,11 +55,12 @@ export function InstanceProvider({ children }: { children: ReactNode }) {
       );
       throw error;
     }
-  }, []);
+  }, [request]);
 
   useEffect(() => {
     void refresh().catch(() => undefined);
-  }, [refresh]);
+    return () => request.cancel();
+  }, [refresh, request]);
 
   useEffect(() => {
     document.title = instance.displayName;

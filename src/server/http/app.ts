@@ -2,6 +2,7 @@ import Fastify from "fastify";
 import cookie from "@fastify/cookie";
 import cors from "@fastify/cors";
 import helmet from "@fastify/helmet";
+import { productionContentSecurityPolicy } from "./content-security-policy.js";
 import rateLimit from "@fastify/rate-limit";
 import fastifyStatic from "@fastify/static";
 import path from "node:path";
@@ -17,6 +18,7 @@ import { registerAuthHooks } from "./auth-hooks.js";
 import { registerRoutes } from "./routes.js";
 import { errorHandler } from "./errors.js";
 import multipart from "@fastify/multipart";
+import type { PoolClient } from "pg";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 
@@ -57,14 +59,42 @@ export async function buildApp() {
   ctx.jobs.execution.logs.setLogger(app.log);
 
   await app.register(helmet, {
-    contentSecurityPolicy: config.NODE_ENV === "production",
+    contentSecurityPolicy:
+      config.NODE_ENV === "production"
+        ? productionContentSecurityPolicy
+        : false,
   });
   await app.register(cors, {
     origin: config.APP_URL ? [config.APP_URL, "http://localhost:5173"] : true,
     credentials: true,
   });
   await app.register(cookie);
-  await app.register(rateLimit, { max: 200, timeWindow: "1 minute" });
+  await app.register(rateLimit, {
+    max: 200,
+    timeWindow: "1 minute",
+    // The global budget protects API work. Built assets, SPA navigation and
+    // health probes must not consume it or strand the client before API use.
+    allowList: (request) => {
+      const route = request.routeOptions.url;
+      let pathname = request.url.split("?")[0] ?? request.url;
+      if (!route) {
+        try {
+          pathname = decodeURIComponent(pathname);
+        } catch {
+          // Malformed paths are charged rather than accidentally exempted.
+          return false;
+        }
+      }
+      const isApi = route
+        ? route.startsWith("/api/")
+        : pathname.startsWith("/api/");
+      // Matched requests use the route template; unmatched requests classify
+      // their decoded path so unknown API routes are charged while SPA paths
+      // remain exempt. This also handles encoded spellings normalized by the
+      // router before route matching.
+      return !isApi && (request.method === "GET" || request.method === "HEAD");
+    },
+  });
   await app.register(multipart, {
     limits: {
       fileSize: config.MAX_UPLOAD_BYTES,
@@ -82,13 +112,54 @@ export async function buildApp() {
   });
 
   app.get("/health/live", async () => ({ status: "ok" }));
+  const readinessCacheMs = 1000;
+  let readinessCheckedAt = 0;
+  let readinessAvailable = false;
+  let readinessCheck: Promise<boolean> | null = null;
   app.get("/health/ready", async (_request, reply) => {
-    try {
-      await pool.query("SELECT 1");
-      return { status: "ok" };
-    } catch {
+    if (Date.now() - readinessCheckedAt >= readinessCacheMs) {
+      readinessCheck ??= (async () => {
+        let client: PoolClient | null = null;
+        let available = false;
+        let queryTimeout: ReturnType<typeof setTimeout> | undefined;
+        try {
+          client = await pool.connect();
+          await Promise.race([
+            client.query("SELECT 1"),
+            new Promise<never>((_resolve, reject) => {
+              queryTimeout = setTimeout(
+                () => reject(new Error("Readiness query timed out")),
+                1500,
+              );
+            }),
+          ]);
+          if (queryTimeout) clearTimeout(queryTimeout);
+          client.release();
+          client = null;
+          available = true;
+        } catch (error) {
+          if (queryTimeout) clearTimeout(queryTimeout);
+          // A timed-out query may still be running on the server. Destroy its
+          // client so it cannot remain checked out or return to the idle pool.
+          if (client) {
+            client.release(
+              error instanceof Error ? error : new Error(String(error)),
+            );
+            client = null;
+          }
+        } finally {
+          readinessAvailable = available;
+          readinessCheckedAt = Date.now();
+          readinessCheck = null;
+        }
+        return available;
+      })();
+      await readinessCheck;
+    }
+    if (!readinessAvailable) {
       return reply.status(503).send({ status: "unavailable" });
     }
+    return { status: "ok" };
   });
 
   if (config.NODE_ENV === "production") {

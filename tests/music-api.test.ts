@@ -79,6 +79,27 @@ describe("Music API", () => {
     if (pool) await pool.end();
   });
 
+  it("keeps non-API reads from consuming the API rate limit", async () => {
+    for (let i = 0; i < 205; i += 1) {
+      const health = await app.inject({ method: "GET", url: "/health/live" });
+      expect(health.statusCode).toBe(200);
+    }
+
+    const api = await app.inject({
+      method: "GET",
+      url: "/api/v1/auth/setup-required",
+    });
+    expect(api.statusCode).toBe(200);
+    expect(api.headers["x-ratelimit-limit"]).toBe("200");
+
+    const encodedApi = await app.inject({
+      method: "GET",
+      url: "/%61pi/v1/auth/setup-required",
+    });
+    expect(encodedApi.statusCode).toBe(200);
+    expect(encodedApi.headers["x-ratelimit-limit"]).toBe("200");
+  });
+
   it("creates and lists albums", async () => {
     const create = await app.inject({
       method: "POST",
@@ -166,15 +187,49 @@ describe("Music API", () => {
   });
 
   it("lists artists in library", async () => {
+    const secondAlbum = await app.inject({
+      method: "POST",
+      url: "/api/v1/music/albums",
+      headers: {
+        cookie: cookieA,
+        origin: "http://localhost:5173",
+        "content-type": "application/json",
+      },
+      payload: {
+        title: "Second Artist Album",
+        artistNames: ["Another Artist"],
+      },
+    });
+    expect(secondAlbum.statusCode).toBe(201);
     const res = await app.inject({
       method: "GET",
-      url: "/api/v1/music/artists",
+      url: "/api/v1/music/artists?sort=name&order=asc&limit=1",
       headers: { cookie: cookieA },
     });
     expect(res.statusCode).toBe(200);
+    expect(res.json().data).toHaveLength(1);
+    expect(res.json().page.nextCursor).toBeTruthy();
+    const next = await app.inject({
+      method: "GET",
+      url: `/api/v1/music/artists?sort=name&order=asc&limit=1&cursor=${res.json().page.nextCursor}`,
+      headers: { cookie: cookieA },
+    });
+    expect(next.json().data).toHaveLength(1);
+    expect(next.json().data[0].id).not.toBe(res.json().data[0].id);
+    const filtered = await app.inject({
+      method: "GET",
+      url: "/api/v1/music/artists?q=Test%20Artist",
+      headers: { cookie: cookieA },
+    });
     expect(
-      res.json().data.some((a: { name: string }) => a.name === "Test Artist"),
-    ).toBe(true);
+      filtered.json().data.map((artist: { name: string }) => artist.name),
+    ).toContain("Test Artist");
+    const otherAccount = await app.inject({
+      method: "GET",
+      url: "/api/v1/music/artists",
+      headers: { cookie: cookieB },
+    });
+    expect(otherAccount.json().data).toHaveLength(0);
   });
 
   it("creates tracks on album", async () => {

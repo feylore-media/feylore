@@ -736,6 +736,12 @@ export const ingestItems = pgTable(
     destinationRelativePath: text("destination_relative_path"),
     duplicateOfWorkType: text("duplicate_of_work_type"),
     duplicateOfWorkId: text("duplicate_of_work_id"),
+    identityResolution: jsonb("identity_resolution").$type<{
+      workType: "book" | "audiobook";
+      workId: string;
+      confirmedByUserId: string;
+      confirmedAt: string;
+    } | null>(),
     workType: text("work_type"),
     workId: text("work_id"),
     fileId: uuid("file_id").references(() => files.id, {

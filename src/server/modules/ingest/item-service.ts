@@ -408,7 +408,10 @@ export function toIngestItemSummary(
     detectedDomain: row.detectedDomain,
     targetLibraryId: row.targetLibraryId,
     progress: row.progress,
-    error: reportReason(row.error),
+    error:
+      row.error === "Identity requires review"
+        ? row.error
+        : reportReason(row.error),
     workType: row.workType,
     workId: row.workId,
     duplicateOfWorkType: row.duplicateOfWorkType,

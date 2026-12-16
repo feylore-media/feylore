@@ -38,6 +38,8 @@ const SAMPLE_FEED = `<?xml version="1.0"?>
 <rss version="2.0"><channel><title>API Test Show</title>
 <item><title>First</title><guid>g1</guid>
 <enclosure url="https://www.soundhelix.com/examples/mp3/SoundHelix-Song-1.mp3" type="audio/mpeg"/></item>
+<item><title>Second</title><guid>g2</guid>
+<enclosure url="https://www.soundhelix.com/examples/mp3/SoundHelix-Song-2.mp3" type="audio/mpeg"/></item>
 </channel></rss>`;
 
 describe("Podcasts API", () => {
@@ -145,6 +147,23 @@ describe("Podcasts API", () => {
       where: eq(schema.podcastEpisodes.showId, showId),
     });
     expect(episodes.length).toBeGreaterThan(0);
+
+    const firstPage = await app.inject({
+      method: "GET",
+      url: `/api/v1/podcasts/${show!.slug}/episodes?limit=1`,
+      headers: { cookie },
+    });
+    expect(firstPage.statusCode).toBe(200);
+    expect(firstPage.json().data).toHaveLength(1);
+    expect(firstPage.json().page.nextCursor).toBeTruthy();
+    const secondPage = await app.inject({
+      method: "GET",
+      url: `/api/v1/podcasts/${show!.slug}/episodes?limit=1&cursor=${firstPage.json().page.nextCursor}`,
+      headers: { cookie },
+    });
+    expect(secondPage.statusCode).toBe(200);
+    expect(secondPage.json().data).toHaveLength(1);
+    expect(secondPage.json().data[0].id).not.toBe(firstPage.json().data[0].id);
 
     const detail = await app.inject({
       method: "GET",

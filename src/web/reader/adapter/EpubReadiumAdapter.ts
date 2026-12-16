@@ -1,4 +1,5 @@
 import {
+  DecorationStyleType,
   EpubNavigator,
   EpubPreferences,
 } from "@readium/navigator";
@@ -11,7 +12,10 @@ import {
   LocatorText,
   Link,
 } from "@readium/shared";
-import type { ReadingLocator, LocatorText as FeyLocatorText } from "@shared/books";
+import type {
+  ReadingLocator,
+  LocatorText as FeyLocatorText,
+} from "@shared/books";
 import type {
   ReaderAdapter,
   TypographyPreferences,
@@ -20,7 +24,7 @@ import type {
   TextSelectionPayload,
   OverlayState,
 } from "./types.js";
-import { MediaOverlayController } from "./mediaOverlay.js";
+import { MediaOverlayController, type SmilSegment } from "./mediaOverlay.js";
 import { cachedFetch } from "../../downloads/cachedFetch.js";
 
 function locatorToReadium(loc: ReadingLocator): Locator | undefined {
@@ -31,12 +35,11 @@ function locatorToReadium(loc: ReadingLocator): Locator | undefined {
         highlight: loc.locatorText.highlight ?? loc.title,
         after: loc.locatorText.after,
       })
-    : loc.title
-      ? new LocatorText({ highlight: loc.title })
-      : undefined;
+    : undefined;
   return new Locator({
     href: loc.href ?? "",
     type: "application/xhtml+xml",
+    title: loc.title,
     locations: new LocatorLocations({
       fragments: loc.cfi ? [loc.cfi] : [],
       progression: loc.progression,
@@ -80,7 +83,8 @@ function linksToToc(links: Link[]): TocEntry[] {
 function stripResourceQuery(href: string): string {
   try {
     const url = new URL(href, window.location.origin);
-    return url.searchParams.get("path") ?? href;
+    const resource = url.searchParams.get("path");
+    return resource ? `${resource}${url.hash}` : href;
   } catch {
     const match = href.match(/[?&]path=([^&]+)/);
     return match ? decodeURIComponent(match[1]!) : href;
@@ -96,7 +100,10 @@ function linksHasRel(links: Link[] | undefined, rel: string): boolean {
 }
 
 function deriveCapabilities(publication: Publication): PublicationCapabilities {
-  const meta = publication.metadata as { layout?: string; mediaOverlay?: unknown };
+  const meta = publication.metadata as {
+    layout?: string;
+    mediaOverlay?: unknown;
+  };
   const hasToc = (publication.toc?.items.length ?? 0) > 0;
   const isReflowable = meta.layout !== "fixed";
   const hasMediaOverlays =
@@ -116,6 +123,8 @@ function deriveCapabilities(publication: Publication): PublicationCapabilities {
 export class EpubReadiumAdapter implements ReaderAdapter {
   private navigator: EpubNavigator | null = null;
   private publication: Publication | null = null;
+  private positions: Locator[] = [];
+  private typography: TypographyPreferences | null = null;
   private manifestUrl = "";
   private locatorCb: ((loc: ReadingLocator) => void) | null = null;
   private textSelectedCb: ((selection: TextSelectionPayload) => void) | null =
@@ -132,15 +141,37 @@ export class EpubReadiumAdapter implements ReaderAdapter {
   private ttsUtterance: SpeechSynthesisUtterance | null = null;
   private overlay = new MediaOverlayController();
   private overlayResourceBase = "";
+  private loadedSmilPath: string | null = null;
+  private activeSegment: SmilSegment | null = null;
 
   constructor(private readonly container: HTMLElement) {
-    this.overlay.setStateCallback((state) => this.overlayStateCb?.(state));
+    this.overlay.setStateCallback((state) => {
+      if (state.playback === "idle" || state.playback === "error") {
+        this.activeSegment = null;
+        this.navigator?.applyDecorations([], "media-overlay");
+      }
+      this.overlayStateCb?.(state);
+    });
     this.overlay.setSegmentChangeCallback((seg) => {
-      void this.goTo({
+      this.activeSegment = seg;
+      const locator: ReadingLocator = {
         type: "epub-cfi",
-        href: seg.textHref,
+        href: `${seg.textHref}${seg.textFragment ? `#${seg.textFragment}` : ""}`,
         title: seg.label,
-        ...(seg.textFragment ? {} : {}),
+      };
+      void this.goTo(locator).then(() => {
+        const target = this.resolveLocator(locator);
+        if (target && this.activeSegment === seg)
+          this.navigator?.applyDecorations(
+            [
+              {
+                id: "active-passage",
+                locator: target,
+                style: { type: DecorationStyleType.Highlight, tint: "#e5b94e" },
+              },
+            ],
+            "media-overlay",
+          );
       });
     });
   }
@@ -154,8 +185,7 @@ export class EpubReadiumAdapter implements ReaderAdapter {
     if (!manifest) throw new Error("Invalid publication manifest");
 
     const fetcher = new HttpFetcher(
-      (input, init) =>
-        cachedFetch(input, { ...init, credentials: "include" }),
+      (input, init) => cachedFetch(input, { ...init, credentials: "include" }),
       window.location.origin,
     );
     this.publication = new Publication({ manifest, fetcher });
@@ -168,9 +198,25 @@ export class EpubReadiumAdapter implements ReaderAdapter {
       this.overlayResourceBase = `/api/v1/representations/${match[1]}/publication/resource`;
     }
 
-    const positions: Locator[] = [];
+    // Feylore's publication endpoint does not supply a Readium position list.
+    // The navigator requires at least a start locator for each spine resource.
+    const positions = this.publication.readingOrder.items.map(
+      (link, index) =>
+        new Locator({
+          href: link.href,
+          type: link.type ?? "application/xhtml+xml",
+          title: link.title,
+          locations: new LocatorLocations({
+            progression: 0,
+            position: index + 1,
+            totalProgression:
+              index / this.publication!.readingOrder.items.length,
+          }),
+        }),
+    );
+    this.positions = positions;
     const initial = initialLocator
-      ? locatorToReadium(initialLocator)
+      ? this.resolveLocator(initialLocator)
       : undefined;
 
     this.navigator = new EpubNavigator(
@@ -213,6 +259,7 @@ export class EpubReadiumAdapter implements ReaderAdapter {
     );
 
     await this.navigator.load();
+    if (this.typography) this.setTypography(this.typography);
   }
 
   destroy() {
@@ -225,14 +272,47 @@ export class EpubReadiumAdapter implements ReaderAdapter {
   }
 
   getLocator() {
-    return this.currentLocator;
+    return this.navigator?.currentLocator
+      ? readiumToLocator(this.navigator.currentLocator)
+      : this.currentLocator;
+  }
+
+  private resolveLocator(locator: ReadingLocator): Locator | undefined {
+    const parsed = locatorToReadium(locator);
+    if (!parsed) return undefined;
+    const target = stripResourceQuery(parsed.href).split("#")[0];
+    const position = this.positions.find(
+      (entry) => stripResourceQuery(entry.href).split("#")[0] === target,
+    );
+    if (!position) return undefined;
+    return new Locator({
+      href: position.href,
+      type: parsed.type,
+      title: parsed.title,
+      text: parsed.text,
+      locations: new LocatorLocations({
+        ...parsed.locations,
+        fragments: parsed.locations.fragments.length
+          ? parsed.locations.fragments
+          : parsed.href.includes("#")
+            ? [decodeURIComponent(parsed.href.slice(parsed.href.indexOf("#")))]
+            : [],
+        position: position.locations.position,
+      }),
+    });
   }
 
   async goTo(locator: ReadingLocator) {
-    const readiumLoc = locatorToReadium(locator);
+    const readiumLoc = this.resolveLocator(locator);
     if (readiumLoc && this.navigator) {
       await new Promise<void>((resolve) => {
-        this.navigator!.go(readiumLoc, true, () => resolve());
+        this.navigator!.go(readiumLoc, true, (ok) => {
+          if (ok) {
+            this.currentLocator = this.getLocator();
+            if (this.currentLocator) this.locatorCb?.(this.currentLocator);
+          }
+          resolve();
+        });
       });
     }
   }
@@ -256,10 +336,15 @@ export class EpubReadiumAdapter implements ReaderAdapter {
   }
 
   setTypography(prefs: TypographyPreferences) {
+    this.typography = prefs;
     if (!this.navigator) return;
 
     // Ensure registry faces are available to same-origin iframes via parent FontFace API.
-    if (prefs.fontMode === "family" && prefs.resolvedCssFamily && prefs.faces?.length) {
+    if (
+      prefs.fontMode === "family" &&
+      prefs.resolvedCssFamily &&
+      prefs.faces?.length
+    ) {
       void import("../../fonts/loadFontFamily.js").then(({ loadFontFamily }) =>
         loadFontFamily(prefs.resolvedCssFamily!, prefs.faces!, {
           credentials: true,
@@ -275,8 +360,10 @@ export class EpubReadiumAdapter implements ReaderAdapter {
           : prefs.fontFamily;
 
     const epubPrefs = new EpubPreferences({
+      columnCount: 1,
       fontFamily: resolvedFontFamily,
-      fontSize: prefs.fontSize,
+      // Feylore persists percentages; Readium expects a scale (1 = 100%).
+      fontSize: prefs.fontSize === undefined ? undefined : prefs.fontSize / 100,
       lineHeight: prefs.lineHeight,
       pageGutter: prefs.margins,
       backgroundColor:
@@ -284,8 +371,13 @@ export class EpubReadiumAdapter implements ReaderAdapter {
           ? "#1a1a1a"
           : prefs.theme === "sepia"
             ? "#f4ecd8"
-            : undefined,
-      textColor: prefs.theme === "dark" ? "#e8e8e8" : undefined,
+            : "#ffffff",
+      textColor:
+        prefs.theme === "dark"
+          ? "#e8e8e8"
+          : prefs.theme === "sepia"
+            ? "#302b24"
+            : "#202020",
     });
     void this.navigator.submitPreferences(epubPrefs);
   }
@@ -309,10 +401,14 @@ export class EpubReadiumAdapter implements ReaderAdapter {
 
   private currentSmilPath(): string | null {
     if (!this.publication || !this.currentLocator?.href) return null;
-    const bareHref = this.currentLocator.href.split("#")[0]!;
+    const bareHref = stripResourceQuery(this.currentLocator.href).split(
+      "#",
+    )[0]!;
     const link = this.publication.readingOrder.items.find((item) => {
-      const path = stripResourceQuery(item.href);
-      return path === bareHref || item.href.includes(encodeURIComponent(bareHref));
+      const path = stripResourceQuery(item.href).split("#")[0];
+      return (
+        path === bareHref || item.href.includes(encodeURIComponent(bareHref))
+      );
     });
     const alt = link?.alternates?.items.find((a) =>
       linkHasRel(a, "media-overlay"),
@@ -329,7 +425,11 @@ export class EpubReadiumAdapter implements ReaderAdapter {
       });
       return;
     }
-    await this.overlay.loadSmil(this.overlayResourceBase, smilPath);
+    if (this.loadedSmilPath !== smilPath) {
+      this.loadedSmilPath = null;
+      await this.overlay.loadSmil(this.overlayResourceBase, smilPath);
+      this.loadedSmilPath = smilPath;
+    }
     await this.overlay.play();
   }
 

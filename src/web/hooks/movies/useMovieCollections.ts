@@ -1,32 +1,41 @@
-import { useCallback, useEffect, useState } from "react";
-import type {
-  MovieCollectionPublic,
-  MovieListItem,
-} from "@shared/movies";
-import { api } from "../../app/api";
+import { useCallback, useMemo } from "react";
+import { useQuery } from "@tanstack/react-query";
+import type { MovieCollectionPublic, MovieListItem } from "@shared/movies";
+import { useAccountApi } from "../../app/useAccountApi";
+import { useAuth } from "../../app/auth-context";
+import { accountQueryScope, queryKeys } from "../../query/query-keys";
 
 export function useMovieCollections() {
-  const [collections, setCollections] = useState<MovieCollectionPublic[]>([]);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
+  const { user, loading: authLoading } = useAuth();
+  const accountApi = useAccountApi();
+  const scope = user ? accountQueryScope(user) : null;
+  const queryKey = useMemo(
+    () =>
+      scope
+        ? queryKeys.movies.collections(scope)
+        : ["account", "signed-out", "movies", "collections"],
+    [scope],
+  );
+  const query = useQuery({
+    queryKey,
+    enabled: !authLoading && !!scope,
+    queryFn: async ({ signal }) => {
+      const response = await accountApi<{ data: MovieCollectionPublic[] }>(
+        "/movies/collections",
+        { signal },
+      );
+      return response.data;
+    },
+  });
+  const refetch = query.refetch;
+  const reload = useCallback(() => void refetch(), [refetch]);
 
-  const load = useCallback(() => {
-    setLoading(true);
-    setError(null);
-    void api<{ data: MovieCollectionPublic[] }>("/movies/collections")
-      .then((r) => setCollections(r.data))
-      .catch((e: Error) => {
-        setError(e.message);
-        setCollections([]);
-      })
-      .finally(() => setLoading(false));
-  }, []);
-
-  useEffect(() => {
-    load();
-  }, [load]);
-
-  return { collections, loading, error, reload: load };
+  return {
+    collections: query.data ?? [],
+    loading: authLoading || query.isPending,
+    error: query.error instanceof Error ? query.error.message : null,
+    reload,
+  };
 }
 
 export type MovieCollectionDetail = MovieCollectionPublic & {
@@ -34,28 +43,34 @@ export type MovieCollectionDetail = MovieCollectionPublic & {
 };
 
 export function useMovieCollectionDetail(slug: string | undefined) {
-  const [collection, setCollection] = useState<MovieCollectionDetail | null>(
-    null,
+  const { user, loading: authLoading } = useAuth();
+  const accountApi = useAccountApi();
+  const scope = user ? accountQueryScope(user) : null;
+  const queryKey = useMemo(
+    () =>
+      scope && slug
+        ? queryKeys.movies.collection(scope, slug)
+        : ["account", "signed-out", "movies", "collections", slug],
+    [scope, slug],
   );
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
+  const query = useQuery({
+    queryKey,
+    enabled: !authLoading && !!scope && !!slug,
+    queryFn: async ({ signal }) => {
+      const response = await accountApi<{ data: MovieCollectionDetail }>(
+        `/movies/collections/${slug}`,
+        { signal },
+      );
+      return response.data;
+    },
+  });
+  const refetch = query.refetch;
+  const reload = useCallback(() => void refetch(), [refetch]);
 
-  const load = useCallback(() => {
-    if (!slug) return;
-    setLoading(true);
-    setError(null);
-    void api<{ data: MovieCollectionDetail }>(`/movies/collections/${slug}`)
-      .then((r) => setCollection(r.data))
-      .catch((e: Error) => {
-        setError(e.message);
-        setCollection(null);
-      })
-      .finally(() => setLoading(false));
-  }, [slug]);
-
-  useEffect(() => {
-    load();
-  }, [load]);
-
-  return { collection, loading, error, reload: load };
+  return {
+    collection: query.data ?? null,
+    loading: authLoading || query.isPending,
+    error: query.error instanceof Error ? query.error.message : null,
+    reload,
+  };
 }

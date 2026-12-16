@@ -7,6 +7,66 @@ import { MovieCard } from "../movies/MovieCard";
 import { TvContinueCard } from "../tv/TvContinueCard";
 import { ShelfRow } from "./ShelfRow";
 import { HomeLibraryCard } from "./HomeLibraryCard";
+import { useTranslation } from "react-i18next";
+
+type ContinueEntry =
+  | { kind: "book"; item: BookListItem }
+  | { kind: "audiobook"; item: AudiobookListItem }
+  | { kind: "watching"; item: HomeContinueWatchingItem };
+
+export function HomeContinueSection({
+  reading,
+  listening,
+  watching,
+}: {
+  reading: BookListItem[];
+  listening: AudiobookListItem[];
+  watching: HomeContinueWatchingItem[];
+}) {
+  const { t } = useTranslation("home");
+  const groups: ContinueEntry[][] = [
+    reading.map((item) => ({ kind: "book", item })),
+    listening.map((item) => ({ kind: "audiobook", item })),
+    watching.map((item) => ({ kind: "watching", item })),
+  ];
+  const entries: ContinueEntry[] = [];
+  for (
+    let index = 0;
+    groups.some((group) => index < group.length);
+    index += 1
+  ) {
+    for (const group of groups) {
+      const entry = group[index];
+      if (entry) entries.push(entry);
+    }
+  }
+  return (
+    <ShelfRow title={t("continue")}>
+      {entries.map((entry, index) => {
+        if (entry.kind === "book")
+          return <BookCard key={`book-${entry.item.id}`} book={entry.item} />;
+        if (entry.kind === "audiobook")
+          return (
+            <AudiobookCard
+              key={`audiobook-${entry.item.id}`}
+              audiobook={entry.item}
+            />
+          );
+        return entry.item.kind === "movie" ? (
+          <MovieCard
+            key={`movie-${entry.item.item.id}-${index}`}
+            movie={entry.item.item}
+          />
+        ) : (
+          <TvContinueCard
+            key={`episode-${entry.item.item.episodeId}`}
+            item={entry.item.item}
+          />
+        );
+      })}
+    </ShelfRow>
+  );
+}
 
 interface HomeContinueReadingProps {
   items: BookListItem[];

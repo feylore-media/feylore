@@ -4,6 +4,8 @@ Companion: [shared task backlog](todo_tasks.md). Wave 0 records repository evide
 
 ## Working rules
 
+Resolved acceptance finding `UI1-B-AUDIO-CHAPTERS` (2026-12-15): music-metadata lost MP4 chapter tracks for media-before-metadata layout and only returned one entry for a multi-sample fast-start chapter chunk. `readMp4Chapters` now uses the FFprobe already present in the supported production runtime, with file-only protocols, external data references disabled, cancellation, timeout and output/count bounds. Real extraction verifies 22 ordered, duration-bounded chapters from eleven retained files. Existing owned metadata reprocessing refreshes technical chapter payloads on the same File/Work; personal device overrides and user metadata remain separate. Original sources and chapter manifests remain in `.acceptance/books-audiobooks/curated-audio/`. The production-browser closure covers actual reprocessing/navigation and override preservation; focused unit coverage checks malformed/oversized metadata and cancellation. See `UI-1.0-ACCEPTANCE.md` for final review status. Broader format compatibility remains ingestion-owned.
+
 - All unchecked items require implementation or evidence of existing compliance; do not rebuild working services.
 - Audit first, record code paths and tests, then close requirements individually. IDs are stable; cross-reference rather than duplicate work.
 - V1 unless explicitly deferred. No destructive migration or source-file mutation without policy and verification.

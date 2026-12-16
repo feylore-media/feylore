@@ -39,11 +39,15 @@ export function AudiobookDetailHero({
 }: AudiobookDetailHeroProps) {
   const { t } = useTranslation("audiobooks");
   const progress = audiobook.userState.progress;
-  const progressPct =
-    progress?.durationSeconds && progress.positionSeconds > 0
+  const progressPct = progress?.completed
+    ? 100
+    : progress?.durationSeconds && progress.positionSeconds > 0
       ? Math.round((progress.positionSeconds / progress.durationSeconds) * 100)
       : null;
   const hasProgress = progressPct != null && progressPct > 0;
+  const runtime = audiobook.representations.find(
+    (rep) => rep.id === primaryRepresentationId,
+  )?.runtimeSeconds;
 
   return (
     <WorkIdentity
@@ -104,6 +108,15 @@ export function AudiobookDetailHero({
             {audiobook.series.position != null &&
               ` #${audiobook.series.position}`}
           </Link>
+        </p>
+      )}
+      {runtime != null && runtime > 0 && (
+        <p className={styles.detailByline}>
+          {t("runtime")}:{" "}
+          {t("runtimeValue", {
+            minutes: Math.floor(Math.round(runtime) / 60),
+            seconds: Math.round(runtime) % 60,
+          })}
         </p>
       )}
       {progressPct != null && (

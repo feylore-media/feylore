@@ -1,16 +1,32 @@
 import { Link } from "react-router";
+import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Button } from "../../components/primitives";
-import { EmptyState } from "../../components/states";
+import { EmptyState, LoadingState } from "../../components/states";
 import { useShelves } from "../../hooks/shelves/useShelves";
 import { ShelvesList } from "../../components/shelves/ShelvesList";
+import {
+  LibraryLayoutControl,
+  LibraryToolbar,
+} from "../../components/ui/LibraryToolbar";
 import styles from "./pages.module.css";
 
 export function ShelvesPage() {
   const { t } = useTranslation(["shelves", "empty"]);
-  const { shelves, loading } = useShelves();
+  const { shelves, loading, error, reload } = useShelves();
+  const [layout, setLayout] = useState<"grid" | "list">("grid");
 
-  if (loading) return null;
+  if (loading) return <LoadingState />;
+  if (error) {
+    return (
+      <p role="alert">
+        {t("shelves:loadError")}{" "}
+        <Button type="button" onClick={() => void reload()}>
+          {t("shelves:retry")}
+        </Button>
+      </p>
+    );
+  }
 
   if (shelves.length === 0) {
     return (
@@ -26,12 +42,18 @@ export function ShelvesPage() {
   return (
     <div className={styles.page}>
       <h1>{t("shelves:title")}</h1>
-      <p>
+      <LibraryToolbar>
         <Link to="/shelves/new">
           <Button>{t("shelves:create")}</Button>
         </Link>
-      </p>
-      <ShelvesList shelves={shelves} />
+        <LibraryLayoutControl
+          value={layout}
+          onChange={setLayout}
+          gridLabel={t("shelves:gridView")}
+          listLabel={t("shelves:listView")}
+        />
+      </LibraryToolbar>
+      <ShelvesList shelves={shelves} layout={layout} />
     </div>
   );
 }

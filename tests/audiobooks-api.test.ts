@@ -103,6 +103,16 @@ describe("Audiobooks API", () => {
     expect(created.slugStatus).toBe("canonical");
     expect(audiobookId).toMatch(/^[a-z0-9]{6}$/);
 
+    const staleDetail = await app.inject({
+      method: "GET",
+      url: `/api/v1/audiobooks/${audiobookSlug}`,
+      headers: {
+        cookie: cookieA,
+        "x-feylore-expected-user-id": generateId(),
+      },
+    });
+    expect(staleDetail.statusCode).toBe(409);
+
     const list = await app.inject({
       method: "GET",
       url: "/api/v1/audiobooks",
@@ -112,6 +122,63 @@ describe("Audiobooks API", () => {
     expect(
       list.json().data.some((b: { id: string }) => b.id === audiobookId),
     ).toBe(true);
+  });
+
+  it("exposes only the public representation file fields", async () => {
+    const db = createDb(pool),
+      expressionId = generateId(),
+      manifestationId = generateId(),
+      representationId = generateId(),
+      storageId = generateId(),
+      fileId = generateId();
+    await db
+      .insert(schema.creativeWorkExpressions)
+      .values({ id: expressionId, workType: "audiobook", workId: audiobookId });
+    await db
+      .insert(schema.creativeWorkManifestations)
+      .values({ id: manifestationId, expressionId });
+    await db.insert(schema.representations).values({
+      id: representationId,
+      manifestationId,
+      format: "audio",
+      domainModule: "audiobooks",
+    });
+    await db.insert(schema.storageLocations).values({
+      id: storageId,
+      name: "Private test storage",
+      kind: "managed",
+      rootPath: process.env.STORAGE_ROOT!,
+    });
+    await db.insert(schema.files).values({
+      id: fileId,
+      storageLocationId: storageId,
+      relativePath: "private-subdirectory/narration.m4b",
+      size: 8,
+      mediaType: "audio/mp4",
+    });
+    await db
+      .insert(schema.representationFiles)
+      .values({ representationId, fileId, role: "content", sortOrder: 0 });
+    const response = await app.inject({
+      method: "GET",
+      url: `/api/v1/audiobooks/${audiobookSlug}`,
+      headers: { cookie: cookieA },
+    });
+    expect(response.statusCode).toBe(200);
+    const file = response
+      .json()
+      .data.representations.find(
+        (rep: { id: string }) => rep.id === representationId,
+      ).files[0];
+    expect(Object.keys(file).sort()).toEqual([
+      "durationSeconds",
+      "id",
+      "mediaType",
+      "role",
+      "size",
+      "sortOrder",
+    ]);
+    expect(JSON.stringify(file)).not.toContain("private-subdirectory");
   });
 
   it("updates audiobook metadata", async () => {

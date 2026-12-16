@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { Link, useParams } from "react-router";
 import { useTranslation } from "react-i18next";
+import { Tab, TabList, TabPanel, Tabs } from "react-aria-components";
 import type { ShelfDetail } from "@shared/shelves";
 import { api } from "../api";
 import { EmptyState, LoadingState } from "../../components/states";
@@ -10,6 +11,10 @@ import { ShelfVisibilityIndicator } from "../../components/shelves/ShelfVisibili
 import { ShelfOrdersPanel } from "../components/shelves/ShelfOrdersPanel";
 import { ShelfIcon } from "../../components/icons/ShelfIcon";
 import { Button } from "../../components/primitives";
+import {
+  LibraryLayoutControl,
+  LibraryToolbar,
+} from "../../components/ui/LibraryToolbar";
 import pageStyles from "./pages.module.css";
 
 export function ShelfDetailPage({ universe = false }: { universe?: boolean }) {
@@ -19,6 +24,7 @@ export function ShelfDetailPage({ universe = false }: { universe?: boolean }) {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(false);
   const [tab, setTab] = useState<"items" | "orders">("items");
+  const [layout, setLayout] = useState<"grid" | "list">("grid");
 
   const load = useCallback(() => {
     if (!id) return;
@@ -47,8 +53,23 @@ export function ShelfDetailPage({ universe = false }: { universe?: boolean }) {
   }
 
   const hasResolvableItems = detail.items.some(
-    (item) => item.book ?? item.work,
+    (item) =>
+      item.book ??
+      (item.subjectType === "movie" &&
+      item.work != null &&
+      "directors" in item.work
+        ? item.work
+        : null),
   );
+  const unresolvedItemCount = detail.items.filter(
+    (item) =>
+      !item.book &&
+      !(
+        item.subjectType === "movie" &&
+        item.work != null &&
+        "directors" in item.work
+      ),
+  ).length;
 
   return (
     <ShelfDropZone shelfId={id} className={pageStyles.page}>
@@ -83,49 +104,74 @@ export function ShelfDetailPage({ universe = false }: { universe?: boolean }) {
         </p>
       )}
 
-      <nav
+      <Tabs
         className={pageStyles.shelfTabs}
-        role="tablist"
-        aria-label={t("shelves:shelfContentTabs")}
+        selectedKey={tab}
+        onSelectionChange={(key) => setTab(key as "items" | "orders")}
       >
-        {(["items", "orders"] as const).map((key) => (
-          <button
-            key={key}
-            type="button"
-            role="tab"
-            aria-selected={tab === key}
-            className={
-              tab === key ? pageStyles.shelfTabActive : pageStyles.shelfTab
+        <TabList
+          className={pageStyles.shelfTabList}
+          aria-label={t("shelves:shelfContentTabs")}
+        >
+          <Tab
+            id="items"
+            className={({ isSelected }) =>
+              isSelected ? pageStyles.shelfTabActive : pageStyles.shelfTab
             }
-            onClick={() => setTab(key)}
           >
-            {t(`shelves:${key === "items" ? "shelfItemsTab" : "ordersTitle"}`)}
-          </button>
-        ))}
-      </nav>
-
-      {tab === "items" ? (
-        <div role="tabpanel">
+            {t("shelves:shelfItemsTab")}
+          </Tab>
+          <Tab
+            id="orders"
+            className={({ isSelected }) =>
+              isSelected ? pageStyles.shelfTabActive : pageStyles.shelfTab
+            }
+          >
+            {t("shelves:ordersTitle")}
+          </Tab>
+        </TabList>
+        <TabPanel id="items">
           {!hasResolvableItems ? (
-            <EmptyState
-              titleKey="emptyShelf"
-              detailKey="emptyShelfDetail"
-              ns="shelves"
-            />
+            detail.items.length === 0 ? (
+              <EmptyState
+                titleKey="emptyShelf"
+                detailKey="emptyShelfDetail"
+                ns="shelves"
+              />
+            ) : (
+              <p role="status">{t("shelves:unsupportedShelfItems")}</p>
+            )
           ) : (
-            <SortableShelfGrid
-              shelfId={id}
-              items={detail.items}
-              canEdit={detail.canEdit}
-              onChanged={load}
-            />
+            <>
+              <LibraryToolbar>
+                <LibraryLayoutControl
+                  value={layout}
+                  onChange={setLayout}
+                  gridLabel={t("shelves:gridView")}
+                  listLabel={t("shelves:listView")}
+                />
+              </LibraryToolbar>
+              <SortableShelfGrid
+                shelfId={id}
+                items={detail.items}
+                canEdit={detail.canEdit}
+                onChanged={load}
+                layout={layout}
+              />
+              {unresolvedItemCount > 0 && (
+                <p role="status">
+                  {t("shelves:unsupportedShelfItemsCount", {
+                    count: unresolvedItemCount,
+                  })}
+                </p>
+              )}
+            </>
           )}
-        </div>
-      ) : (
-        <div role="tabpanel">
+        </TabPanel>
+        <TabPanel id="orders">
           <ShelfOrdersPanel shelfId={id} canCreate={detail.canEdit} />
-        </div>
-      )}
+        </TabPanel>
+      </Tabs>
     </ShelfDropZone>
   );
 }

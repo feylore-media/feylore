@@ -1,30 +1,37 @@
-import { useCallback, useEffect, useState } from "react";
+import { useQuery } from "@tanstack/react-query";
 import type { ShelfPublic } from "@shared/shelves";
 import type { ShelfKind } from "@shared/shelves";
 import type { ShelfScopeId } from "@shared/shelf-scopes";
-import { api } from "../../app/api";
+import { useAccountApi } from "../../app/useAccountApi";
+import { useAuth } from "../../app/auth-context";
+import { accountQueryScope, queryKeys } from "../../query/query-keys";
 
 export function useShelves(scope?: ShelfScopeId, kind?: ShelfKind) {
-  const [shelves, setShelves] = useState<ShelfPublic[]>([]);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState(false);
+  const { user, loading: authLoading } = useAuth();
+  const api = useAccountApi();
+  const account = user ? accountQueryScope(user) : null;
+  const filters = { scope: scope ?? null, kind: kind ?? null };
+  const query = useQuery({
+    queryKey: account
+      ? queryKeys.account.shelves(account, filters)
+      : ["account", "signed-out", "shelves", filters],
+    enabled: !authLoading && !!account,
+    queryFn: async ({ signal }) => {
+      const params = new URLSearchParams();
+      if (scope) params.set("scope", scope);
+      if (kind) params.set("kind", kind);
+      const query = params.size > 0 ? `?${params.toString()}` : "";
+      const response = await api<{ data: ShelfPublic[] }>(`/shelves${query}`, {
+        signal,
+      });
+      return response.data;
+    },
+  });
 
-  const load = useCallback(() => {
-    setLoading(true);
-    setError(false);
-    const params = new URLSearchParams();
-    if (scope) params.set("scope", scope);
-    if (kind) params.set("kind", kind);
-    const query = params.size > 0 ? `?${params.toString()}` : "";
-    void api<{ data: ShelfPublic[] }>(`/shelves${query}`)
-      .then((r) => setShelves(r.data))
-      .catch(() => setError(true))
-      .finally(() => setLoading(false));
-  }, [scope, kind]);
-
-  useEffect(() => {
-    load();
-  }, [load]);
-
-  return { shelves, loading, error, reload: load };
+  return {
+    shelves: query.data ?? [],
+    loading: authLoading || query.isPending,
+    error: query.isError,
+    reload: query.refetch,
+  };
 }

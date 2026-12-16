@@ -9,7 +9,7 @@ import { useAudiobookDetail } from "../../../hooks/audiobooks/useAudiobookDetail
 import { AudiobookDetailHero } from "../../../components/audiobooks/AudiobookDetailHero";
 import { AudiobookDetailSections } from "../../../components/audiobooks/AudiobookDetailSections";
 import { EmptyState, LoadingState } from "../../../components/states";
-import { ButtonLink } from "../../../components/primitives";
+import { Button, ButtonLink } from "../../../components/primitives";
 import {
   isActivePlaybackSubject,
   isPlayerVisible,
@@ -37,7 +37,7 @@ export function AudiobookDetailPage() {
   const { t } = useTranslation("audiobooks");
   const { t: td } = useTranslation("downloads");
   const { slug } = useParams<{ slug: string }>();
-  const { audiobook, loading, error, updateUserState } =
+  const { audiobook, loading, error, refreshError, reload, updateUserState } =
     useAudiobookDetail(slug);
   const {
     playManifest,
@@ -204,6 +204,15 @@ export function AudiobookDetailPage() {
     <div className={styles.detailPage}>
       <NavBackLink to="/audiobooks/library">{t("backToLibrary")}</NavBackLink>
 
+      {refreshError && (
+        <div className={styles.errorBanner} role="alert">
+          <span>{refreshError}</span>
+          <Button type="button" onClick={reload}>
+            {t("retry")}
+          </Button>
+        </div>
+      )}
+
       {playError && (
         <div className={styles.errorBanner} role="alert">
           {playError}
@@ -228,7 +237,10 @@ export function AudiobookDetailPage() {
       <AudiobookDetailSections
         audiobook={audiobook}
         rating={rating}
-        onRatingChange={setRating}
+        onRatingChange={(next) => {
+          setRating(next);
+          updateUserState({ rating: next });
+        }}
       />
     </div>
   );

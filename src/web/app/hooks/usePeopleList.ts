@@ -1,62 +1,60 @@
-import { useState, useEffect, useCallback } from "react";
-import type {
-  PeoplePaginatedResponse,
-  PeopleListQuery,
-} from "@shared/people";
-import { api } from "../api";
+import { useCallback, useState } from "react";
+import { useQuery } from "@tanstack/react-query";
+import type { PeoplePaginatedResponse, PeopleListQuery } from "@shared/people";
+import { useAuth } from "../auth-context";
+import { useAccountApi } from "../useAccountApi";
+import { accountQueryScope, queryKeys } from "../../query/query-keys";
 
-export function usePeopleList(
-  endpoint: string,
-  initialQuery: PeopleListQuery,
-) {
-  const [data, setData] = useState<PeoplePaginatedResponse | null>(null);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
+export function usePeopleList(endpoint: string, initialQuery: PeopleListQuery) {
   const [query, setQuery] = useState<PeopleListQuery>(initialQuery);
-
-  const fetchPage = useCallback(async () => {
-    setLoading(true);
-    setError(null);
-    try {
+  const { user, loading: authLoading } = useAuth();
+  const accountApi = useAccountApi();
+  const scope = user ? accountQueryScope(user) : null;
+  const filters = {
+    page: query.page,
+    size: query.size,
+    sort: query.sort,
+    letter: query.letter ?? null,
+    entityType: query.entityType ?? null,
+  };
+  const peopleQuery = useQuery({
+    queryKey: scope
+      ? queryKeys.people.collection(scope, endpoint, filters)
+      : ["account", "signed-out", "people", endpoint, filters],
+    enabled: !authLoading && !!scope,
+    refetchOnMount: "always",
+    queryFn: async ({ signal }) => {
       const params = new URLSearchParams();
       params.set("page", String(query.page));
       params.set("size", String(query.size));
       params.set("sort", query.sort);
       if (query.letter) params.set("letter", query.letter);
       if (query.entityType) params.set("entityType", query.entityType);
-
-      const result = await api<{ data: PeoplePaginatedResponse }>(
+      const result = await accountApi<{ data: PeoplePaginatedResponse }>(
         `${endpoint}?${params.toString()}`,
+        { signal },
       );
-      setData(result.data);
-    } catch (e: unknown) {
-      setError(e instanceof Error ? e.message : "Request failed");
-      setData(null);
-    } finally {
-      setLoading(false);
-    }
-  }, [endpoint, query]);
-
-  useEffect(() => {
-    void fetchPage();
-  }, [fetchPage]);
+      return result.data;
+    },
+  });
 
   const setPage = useCallback((page: number) => {
-    setQuery((q) => ({ ...q, page }));
+    setQuery((current) => ({ ...current, page }));
   }, []);
 
   const setLetter = useCallback((letter: string | undefined) => {
-    setQuery((q) => ({ ...q, letter, page: 1 }));
+    setQuery((current) => ({ ...current, letter, page: 1 }));
   }, []);
 
   const setSort = useCallback((sort: "az" | "za") => {
-    setQuery((q) => ({ ...q, sort, page: 1 }));
+    setQuery((current) => ({ ...current, sort, page: 1 }));
   }, []);
 
   return {
-    data,
-    loading,
-    error,
+    data: peopleQuery.data ?? null,
+    loading: authLoading || peopleQuery.isPending || peopleQuery.isFetching,
+    error:
+      peopleQuery.error instanceof Error ? peopleQuery.error.message : null,
     query,
     setPage,
     setLetter,

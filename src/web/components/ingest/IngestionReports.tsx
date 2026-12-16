@@ -8,7 +8,7 @@ import type {
 import { PERMISSIONS } from "@shared/permissions";
 import { api } from "../../app/api";
 import { usePermission } from "../../app/auth-context";
-import { Button } from "../primitives";
+import { Button, Checkbox } from "../primitives";
 import { IngestReprocessActions } from "./IngestReprocessActions";
 import styles from "./ingest.module.css";
 
@@ -58,8 +58,35 @@ export function IngestionReports() {
     return r.data;
   }, [batchId, query]);
   useEffect(() => {
+    if (!batchId) {
+      setReport(null);
+      return;
+    }
     let active = true;
-    const refresh = () =>
+    void load()
+      .then((data) => {
+        if (active) {
+          setReport(data ?? null);
+          setError("");
+        }
+      })
+      .catch(() => {
+        if (active) {
+          setReport(null);
+          setError(t("reportError"));
+        }
+      });
+    return () => {
+      active = false;
+    };
+  }, [batchId, load, t]);
+  useEffect(() => {
+    if (!batchId || report?.id !== batchId || report.complete) return;
+    let active = true;
+    let refreshing = false;
+    const refresh = () => {
+      if (refreshing) return;
+      refreshing = true;
       void load()
         .then((data) => {
           if (active) {
@@ -72,14 +99,19 @@ export function IngestionReports() {
             setReport(null);
             setError(t("reportError"));
           }
+        })
+        .finally(() => {
+          refreshing = false;
         });
-    refresh();
-    const timer = setInterval(refresh, 5000);
+    };
+    const timer = setInterval(() => {
+      if (!document.hidden) refresh();
+    }, 5000);
     return () => {
       active = false;
       clearInterval(timer);
     };
-  }, [load, t]);
+  }, [batchId, load, report?.complete, report?.id, t]);
   function reset() {
     setCursor(undefined);
     setHistory([]);
@@ -181,18 +213,16 @@ export function IngestionReports() {
               </ul>
             </>
           )}
-          <label>
-            <input
-              type="checkbox"
-              checked={exceptions}
-              onChange={(e) => {
-                reset();
-                setExceptions(e.target.checked);
-                if (!e.target.checked) setReason(undefined);
-              }}
-            />
+          <Checkbox
+            isSelected={exceptions}
+            onChange={(selected) => {
+              reset();
+              setExceptions(selected);
+              if (!selected) setReason(undefined);
+            }}
+          >
             {t("reportExceptions")}
-          </label>
+          </Checkbox>
           {reason && (
             <Button
               onClick={() => {

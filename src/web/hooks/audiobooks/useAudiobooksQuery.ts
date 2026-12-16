@@ -1,8 +1,13 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useMemo } from "react";
+import { useInfiniteQuery, useQueryClient } from "@tanstack/react-query";
 import { useSearchParams } from "react-router";
 import type { AudiobookListItem, AudiobookSortField } from "@shared/audiobooks";
 import type { PaginatedResponse } from "@shared/api";
 import { api } from "../../app/api";
+import { useAccountApi } from "../../app/useAccountApi";
+import { useAuth } from "../../app/auth-context";
+import { accountQueryScope, queryKeys } from "../../query/query-keys";
+import { getNextPageCursor } from "../../query/pagination";
 import { useDebouncedValue } from "../books/useDebouncedSearchParam";
 
 export interface AudiobooksQueryFilters {
@@ -32,16 +37,16 @@ function parseFilters(
   const sort =
     sortParam && SORT_FIELDS.includes(sortParam as AudiobookSortField)
       ? (sortParam as AudiobookSortField)
-      : defaults.sort ?? "title";
+      : (defaults.sort ?? "title");
 
   const orderParam = params.get("order");
-  const order = orderParam === "desc" ? "desc" : defaults.order ?? "asc";
+  const order = orderParam === "desc" ? "desc" : (defaults.order ?? "asc");
 
   const viewParam = params.get("view");
   const view =
     viewParam === "continue" || viewParam === "recent"
       ? viewParam
-      : defaults.view ?? "all";
+      : (defaults.view ?? "all");
 
   const favoriteParam = params.get("favorite");
   let favorite: boolean | undefined;
@@ -114,48 +119,56 @@ export function useAudiobooksQuery(options: UseAudiobooksQueryOptions = {}) {
     [filters, debounceSearch, debouncedQ, rawQ],
   );
 
-  const [audiobooks, setAudiobooks] = useState<AudiobookListItem[]>([]);
-  const [nextCursor, setNextCursor] = useState<string | null>(null);
-  const [loading, setLoading] = useState(true);
-  const [loadingMore, setLoadingMore] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const { user, loading: authLoading } = useAuth();
+  const accountApi = useAccountApi();
+  const queryClient = useQueryClient();
+  const scope = user ? accountQueryScope(user) : null;
+  const queryKeyFilters = useMemo(
+    () => ({ filters: effectiveFilters, limit: limit ?? null }),
+    [effectiveFilters, limit],
+  );
+  const queryKey = useMemo(
+    () =>
+      scope
+        ? queryKeys.audiobooks.list(scope, queryKeyFilters)
+        : ["account", "signed-out", "audiobooks", "list", queryKeyFilters],
+    [scope, queryKeyFilters],
+  );
+  const query = useInfiniteQuery({
+    queryKey,
+    enabled: enabled && !authLoading && !!scope,
+    initialPageParam: undefined as string | undefined,
+    queryFn: async ({ pageParam, signal }) => {
+      const qs = buildQueryString(effectiveFilters, pageParam, limit);
+      return accountApi<PaginatedResponse<AudiobookListItem>>(
+        `/audiobooks?${qs}`,
+        { signal },
+      );
+    },
+    getNextPageParam: getNextPageCursor,
+  });
 
-  const queryKey = buildQueryString(effectiveFilters, undefined, limit);
+  const audiobooks = useMemo(
+    () => query.data?.pages.flatMap((page) => page.data) ?? [],
+    [query.data],
+  );
+  const nextCursor = query.hasNextPage
+    ? (query.data?.pages.at(-1)?.page.nextCursor ?? null)
+    : null;
+  const loading = authLoading || query.isPending;
+  const loadingMore = query.isFetchingNextPage;
+  const error = query.error instanceof Error ? query.error.message : null;
+  const { fetchNextPage, hasNextPage, isFetchingNextPage } = query;
 
   const loadInitial = useCallback(() => {
-    if (!enabled) return;
-    setLoading(true);
-    setError(null);
-    setNextCursor(null);
-    void api<PaginatedResponse<AudiobookListItem>>(`/audiobooks?${queryKey}`)
-      .then((r) => {
-        setAudiobooks(r.data);
-        setNextCursor(r.page.nextCursor);
-      })
-      .catch((e: Error) => {
-        setError(e.message);
-        setAudiobooks([]);
-        setNextCursor(null);
-      })
-      .finally(() => setLoading(false));
-  }, [queryKey, enabled]);
-
-  useEffect(() => {
-    loadInitial();
-  }, [loadInitial]);
+    void queryClient.resetQueries({ queryKey, exact: true });
+  }, [queryClient, queryKey]);
 
   const loadMore = useCallback(() => {
-    if (!nextCursor || loadingMore || !enabled) return;
-    setLoadingMore(true);
-    const qs = buildQueryString(effectiveFilters, nextCursor, limit);
-    void api<PaginatedResponse<AudiobookListItem>>(`/audiobooks?${qs}`)
-      .then((r) => {
-        setAudiobooks((prev) => [...prev, ...r.data]);
-        setNextCursor(r.page.nextCursor);
-      })
-      .catch((e: Error) => setError(e.message))
-      .finally(() => setLoadingMore(false));
-  }, [effectiveFilters, nextCursor, loadingMore, limit, enabled]);
+    if (hasNextPage && !isFetchingNextPage) {
+      void fetchNextPage();
+    }
+  }, [fetchNextPage, hasNextPage, isFetchingNextPage]);
 
   const setFilter = useCallback(
     (patch: Partial<AudiobooksQueryFilters>) => {
@@ -233,6 +246,8 @@ export async function fetchAudiobooks(
   filters: AudiobooksQueryFilters & { limit?: number },
 ): Promise<AudiobookListItem[]> {
   const qs = buildQueryString(filters, undefined, filters.limit);
-  const r = await api<PaginatedResponse<AudiobookListItem>>(`/audiobooks?${qs}`);
+  const r = await api<PaginatedResponse<AudiobookListItem>>(
+    `/audiobooks?${qs}`,
+  );
   return r.data;
 }

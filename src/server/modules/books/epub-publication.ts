@@ -19,7 +19,7 @@ function tocToManifestLinks(
   baseResourceUrl: string,
 ): Array<{ href: string; type: string; title: string; children?: unknown[] }> {
   return entries.map((entry) => ({
-    href: `${baseResourceUrl}?path=${encodeURIComponent(entry.href)}`,
+    href: `${baseResourceUrl}?path=${encodeURIComponent(entry.href.split("#")[0]!)}${entry.href.includes("#") ? `#${entry.href.split("#").slice(1).join("#")}` : ""}`,
     type: "application/xhtml+xml",
     title: entry.title,
     children: entry.children
@@ -90,7 +90,7 @@ export class EpubPublicationService {
           ...(item.properties ? { properties: item.properties } : {}),
           ...(item.alternates
             ? {
-                alternates: item.alternates.map((alt) => ({
+                alternate: item.alternates.map((alt) => ({
                   href: `${baseResourceUrl}?path=${encodeURIComponent(alt.href)}`,
                   type: alt.type,
                   rel: alt.rel,
@@ -136,7 +136,8 @@ export class EpubPublicationService {
     };
     return {
       data,
-      mediaType: mediaTypes[ext] ?? file.mediaType ?? "application/octet-stream",
+      mediaType:
+        mediaTypes[ext] ?? file.mediaType ?? "application/octet-stream",
     };
   }
 }

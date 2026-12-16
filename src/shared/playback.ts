@@ -83,6 +83,8 @@ export const playbackManifestSchema = z.object({
   representationId: z.string().uuid(),
   title: z.string(),
   subtitle: z.string().optional(),
+  creators: z.array(z.string()).max(100).optional(),
+  narrators: z.array(z.string()).max(100).optional(),
   artworkUrl: z
     .union([z.string().url(), z.string().regex(playbackArtworkPath)])
     .optional(),
