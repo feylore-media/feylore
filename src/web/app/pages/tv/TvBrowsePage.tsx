@@ -196,6 +196,7 @@ export function TvBrowsePage({
         <VirtualizedGrid
           items={shows}
           label={collectionLabel}
+          getItemKey={(show) => show.id}
           resetKey={JSON.stringify(filters)}
           minItemWidth={152}
           gap={16}

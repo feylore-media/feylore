@@ -22,6 +22,7 @@ export function usePeopleList(endpoint: string, initialQuery: PeopleListQuery) {
       ? queryKeys.people.collection(scope, endpoint, filters)
       : ["account", "signed-out", "people", endpoint, filters],
     enabled: !authLoading && !!scope,
+    refetchOnMount: "always",
     queryFn: async ({ signal }) => {
       const params = new URLSearchParams();
       params.set("page", String(query.page));

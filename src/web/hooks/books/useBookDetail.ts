@@ -63,8 +63,9 @@ export function useBookDetail(slug: string | undefined) {
   }, [reloadBook, reloadShelves]);
 
   const updateBook = useCallback(
-    (patch: Partial<BookDetail>) => {
+    async (patch: Partial<BookDetail>) => {
       if (!scope || !slug) return;
+      await queryClient.cancelQueries({ queryKey: detailKey, exact: true });
       queryClient.setQueryData<BookDetail>(detailKey, (current) =>
         current ? { ...current, ...patch } : current,
       );
@@ -76,8 +77,9 @@ export function useBookDetail(slug: string | undefined) {
   );
 
   const updateUserState = useCallback(
-    (patch: Partial<BookDetail["userState"]>) => {
+    async (patch: Partial<BookDetail["userState"]>) => {
       if (!scope || !slug) return;
+      await queryClient.cancelQueries({ queryKey: detailKey, exact: true });
       queryClient.setQueryData<BookDetail>(detailKey, (current) =>
         current
           ? { ...current, userState: { ...current.userState, ...patch } }
@@ -94,7 +96,15 @@ export function useBookDetail(slug: string | undefined) {
     book: bookQuery.data ?? null,
     shelves: shelvesQuery.data ?? [],
     loading: authLoading || bookQuery.isPending,
-    error: bookQuery.error instanceof Error ? bookQuery.error.message : null,
+    error: bookQuery.data
+      ? null
+      : bookQuery.error instanceof Error
+        ? bookQuery.error.message
+        : null,
+    refreshError:
+      bookQuery.data && bookQuery.error instanceof Error
+        ? bookQuery.error.message
+        : null,
     reload,
     updateBook,
     updateUserState,

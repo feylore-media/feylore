@@ -131,6 +131,7 @@ export function AudiobooksBrowsePage({
           <VirtualizedGrid
             items={audiobooks}
             label={collectionLabel}
+            getItemKey={(audiobook) => audiobook.id}
             resetKey={JSON.stringify(filters)}
             minItemWidth={136}
             gap={16}

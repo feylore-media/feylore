@@ -106,11 +106,13 @@ export function ShelfDetailPage({ universe = false }: { universe?: boolean }) {
 
       <Tabs
         className={pageStyles.shelfTabs}
-        aria-label={t("shelves:shelfContentTabs")}
         selectedKey={tab}
         onSelectionChange={(key) => setTab(key as "items" | "orders")}
       >
-        <TabList className={pageStyles.shelfTabList}>
+        <TabList
+          className={pageStyles.shelfTabList}
+          aria-label={t("shelves:shelfContentTabs")}
+        >
           <Tab
             id="items"
             className={({ isSelected }) =>

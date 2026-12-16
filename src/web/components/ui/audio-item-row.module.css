@@ -135,8 +135,8 @@
 
 @media (max-width: 40rem) {
   .row {
-    grid-template-columns: auto minmax(0, 1fr) auto auto;
-    grid-template-areas: "lead body duration actions";
+    grid-template-columns: auto minmax(0, 1fr) auto;
+    grid-template-areas: "lead body duration" "lead actions actions";
     column-gap: var(--space-2);
     row-gap: var(--space-1);
     padding-inline: var(--space-2);

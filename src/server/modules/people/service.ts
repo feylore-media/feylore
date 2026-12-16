@@ -6,6 +6,7 @@ import {
   inArray,
   asc,
   count,
+  countDistinct,
   sql,
   ilike,
   isNull,
@@ -117,7 +118,7 @@ export class PeopleService {
         .select({
           peopleId: schema.personCredits.peopleId,
           targetType: schema.personCredits.targetType,
-          cnt: count(),
+          cnt: countDistinct(schema.personCredits.targetId),
         })
         .from(schema.personCredits)
         .where(inArray(schema.personCredits.peopleId, peopleIds))
@@ -590,7 +591,7 @@ export class PeopleService {
         .select({
           peopleId: schema.personCredits.peopleId,
           targetType: schema.personCredits.targetType,
-          cnt: count(),
+          cnt: countDistinct(schema.personCredits.targetId),
         })
         .from(schema.personCredits)
         .where(inArray(schema.personCredits.peopleId, peopleIds))

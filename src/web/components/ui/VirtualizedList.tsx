@@ -47,7 +47,11 @@ export function VirtualizedList<T>({
   const rangeExtractor = useCallback(
     (range: Parameters<typeof defaultRangeExtractor>[0]) => {
       const indexes = defaultRangeExtractor(range);
-      if (focusedIndex == null || indexes.includes(focusedIndex))
+      if (
+        focusedIndex == null ||
+        focusedIndex >= range.count ||
+        indexes.includes(focusedIndex)
+      )
         return indexes;
       return [...indexes, focusedIndex].sort((a, b) => a - b);
     },
@@ -57,6 +61,7 @@ export function VirtualizedList<T>({
     count: virtual ? items.length : 0,
     getScrollElement,
     estimateSize: () => estimateSize,
+    indexAttribute: "data-virtual-index",
     overscan: 8,
     rangeExtractor,
   });

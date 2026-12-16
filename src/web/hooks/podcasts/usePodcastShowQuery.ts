@@ -9,7 +9,10 @@ import type {
   PodcastEpisodeListItem,
   PodcastShowDetail,
 } from "@shared/podcasts";
-import { useAccountApi } from "../../app/useAccountApi";
+import {
+  accountApi as createAccountApi,
+  useAccountApi,
+} from "../../app/useAccountApi";
 import { useAuth } from "../../app/auth-context";
 import { accountQueryScope, queryKeys } from "../../query/query-keys";
 
@@ -57,23 +60,33 @@ export function usePodcastShowQuery(slug: string) {
     getNextPageParam: (lastPage) => lastPage.page.nextCursor ?? undefined,
   });
   const queryClient = useQueryClient();
-  const unsubscribe = useMutation({
-    mutationFn: () =>
-      accountApi(`/podcasts/${encodeURIComponent(slug)}/subscribe`, {
-        method: "DELETE",
-      }),
-    onSuccess: async () => {
-      if (!scope) return;
+  const unsubscribeMutation = useMutation({
+    mutationFn: (variables: { slug: string; scope: typeof scope }) => {
+      if (!variables.scope) throw new Error("Sign in to manage subscriptions");
+      return createAccountApi(variables.scope[1])(
+        `/podcasts/${encodeURIComponent(variables.slug)}/subscribe`,
+        {
+          method: "DELETE",
+        },
+      );
+    },
+    onSuccess: async (_result, variables) => {
+      if (!variables.scope) return;
       await Promise.all([
         queryClient.invalidateQueries({
-          queryKey: queryKeys.podcasts.show(scope, slug),
+          queryKey: queryKeys.podcasts.show(variables.scope, variables.slug),
         }),
         queryClient.invalidateQueries({
-          queryKey: queryKeys.podcasts.subscribed(scope),
+          queryKey: queryKeys.podcasts.subscribed(variables.scope),
         }),
       ]);
     },
   });
+  const unsubscribe = {
+    ...unsubscribeMutation,
+    mutate: () => unsubscribeMutation.mutate({ slug, scope }),
+    mutateAsync: () => unsubscribeMutation.mutateAsync({ slug, scope }),
+  };
 
   return {
     show: showQuery.data ?? null,

@@ -150,6 +150,7 @@ export function TtrpgPublicationsPage() {
               <VirtualizedGrid
                 items={groupItems}
                 label={label}
+                getItemKey={(item) => item.bookId}
                 resetKey={`${query}:${type}`}
                 renderItem={(item) => (
                   <article className={styles.card}>

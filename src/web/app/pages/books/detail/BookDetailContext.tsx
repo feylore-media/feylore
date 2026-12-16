@@ -23,6 +23,7 @@ interface BookDetailContextValue {
   shelves: ShelfPublic[];
   loading: boolean;
   error: string | null;
+  refreshError: string | null;
   rating: number | null;
   setRating: (rating: number | null) => void;
   reload: () => void;
@@ -39,8 +40,16 @@ const BookDetailContext = createContext<BookDetailContextValue | null>(null);
 export function BookDetailProvider({ children }: { children: ReactNode }) {
   const { slug: slugParam } = useParams<{ slug: string }>();
   const slug = slugParam ?? "";
-  const { book, shelves, loading, error, reload, updateBook, updateUserState } =
-    useBookDetail(slug);
+  const {
+    book,
+    shelves,
+    loading,
+    error,
+    refreshError,
+    reload,
+    updateBook,
+    updateUserState,
+  } = useBookDetail(slug);
   const { status: metadataFetchStatus } = useBookMetadataFetch(
     book?.representations.some((r) => r.files.length > 0) ? slug : undefined,
     {
@@ -84,6 +93,7 @@ export function BookDetailProvider({ children }: { children: ReactNode }) {
       shelves,
       loading,
       error,
+      refreshError,
       rating,
       setRating,
       reload,
@@ -100,6 +110,7 @@ export function BookDetailProvider({ children }: { children: ReactNode }) {
       shelves,
       loading,
       error,
+      refreshError,
       rating,
       setRating,
       reload,

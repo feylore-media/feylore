@@ -125,21 +125,27 @@ function SortableShelfItem({
             size={layout === "list" ? "small" : "default"}
           />
         )}
-        <div className={bookStyles.cardTitle}>{title}</div>
-        {book && book.authors.length > 0 && (
-          <div className={bookStyles.cardMeta}>{book.authors.join(", ")}</div>
-        )}
-        {movie?.releaseDate && (
-          <div className={bookStyles.cardMeta}>{movie.releaseDate}</div>
-        )}
-        {progressPct != null && progressPct > 0 && (
-          <div className={bookStyles.progressBar} aria-hidden>
-            <div
-              className={bookStyles.progressFill}
-              style={{ width: `${Math.round(progressPct * 100)}%` }}
-            />
-          </div>
-        )}
+        <div
+          className={
+            layout === "list" ? styles.shelfItemRowMetadata : undefined
+          }
+        >
+          <div className={bookStyles.cardTitle}>{title}</div>
+          {book && book.authors.length > 0 && (
+            <div className={bookStyles.cardMeta}>{book.authors.join(", ")}</div>
+          )}
+          {movie?.releaseDate && (
+            <div className={bookStyles.cardMeta}>{movie.releaseDate}</div>
+          )}
+          {progressPct != null && progressPct > 0 && (
+            <div className={bookStyles.progressBar} aria-hidden>
+              <div
+                className={bookStyles.progressFill}
+                style={{ width: `${Math.round(progressPct * 100)}%` }}
+              />
+            </div>
+          )}
+        </div>
       </Link>
       {canEdit && (
         <div className={styles.shelfItemActions}>

@@ -108,6 +108,7 @@ export function MoviesBrowsePage({
         <VirtualizedGrid
           items={movies}
           label={collectionLabel}
+          getItemKey={(movie) => movie.id}
           resetKey={JSON.stringify(filters)}
           minItemWidth={152}
           gap={16}

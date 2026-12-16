@@ -34,7 +34,21 @@ try {
   await page.locator("#password").fill(account.password);
   await page.locator("button[type=submit]").click();
   await page.waitForURL("http://localhost:3000/");
-  await page.goto("http://localhost:3000/audiobooks/alice-in-wonderland");
+  const library = await page.request.get(
+    "http://localhost:3000/api/v1/audiobooks?q=Alice&limit=100",
+  );
+  assert.equal(library.status(), 200, "load the uploaded audiobook");
+  const works = (await library.json()).data;
+  const audiobook = works.find((work) =>
+    /alice/i.test(`${work.title} ${work.slug}`),
+  );
+  assert.ok(
+    audiobook?.slug,
+    "find an Alice acceptance audiobook by API record",
+  );
+  await page.goto(
+    `http://localhost:3000/audiobooks/${encodeURIComponent(audiobook.slug)}`,
+  );
   await page.waitForTimeout(1000);
   await page
     .getByRole("button", { name: /^(Play|Resume|Continue Listening)$/ })

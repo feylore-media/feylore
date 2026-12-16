@@ -1,6 +1,9 @@
 import { readFileSync, writeFileSync } from "node:fs";
 import { spawnSync } from "node:child_process";
-process.chdir(process.env.FEYLORE_AUDIO_FIXTURE_ROOT ?? "/fixtures");
+process.chdir(
+  process.env.FEYLORE_AUDIO_FIXTURE_ROOT ??
+    ".acceptance/books-audiobooks/curated-audio",
+);
 const parsedItems = JSON.parse(
   readFileSync("narration.json", "utf8").replace(/^\uFEFF/, ""),
 );

@@ -103,7 +103,7 @@ export function AdminMaintenancePanel() {
           <div className={styles.grid}>
             <Switch
               isSelected={policy.backup.enabled}
-              isDisabled={!tools?.available}
+              isDisabled={busy || !tools?.available}
               onChange={(enabled) =>
                 setPolicy({
                   ...policy,
@@ -139,6 +139,7 @@ export function AdminMaintenancePanel() {
             </label>
             <Switch
               isSelected={policy.backup.daily}
+              isDisabled={busy}
               onChange={(daily) =>
                 setPolicy({
                   ...policy,
@@ -184,6 +185,7 @@ export function AdminMaintenancePanel() {
           <legend>{t("maintenance.integrity")}</legend>
           <Switch
             isSelected={policy.integrity.sampleEnabled}
+            isDisabled={busy}
             onChange={(sampleEnabled) =>
               setPolicy({
                 ...policy,
@@ -213,6 +215,7 @@ export function AdminMaintenancePanel() {
           </label>
           <Switch
             isSelected={policy.integrity.comprehensiveEnabled}
+            isDisabled={busy}
             onChange={(comprehensiveEnabled) =>
               setPolicy({
                 ...policy,

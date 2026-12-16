@@ -2,6 +2,7 @@ import { defaultRangeExtractor, useVirtualizer } from "@tanstack/react-virtual";
 import {
   useCallback,
   useEffect,
+  useLayoutEffect,
   useRef,
   useState,
   type ReactNode,
@@ -19,6 +20,7 @@ export function VirtualizedGrid<T>({
   minItemWidth = 136,
   gap = 16,
   estimateSize = 220,
+  getItemKey = (_item, index) => index,
 }: {
   items: readonly T[];
   renderItem: (item: T, index: number) => ReactNode;
@@ -28,10 +30,17 @@ export function VirtualizedGrid<T>({
   minItemWidth?: number;
   gap?: number;
   estimateSize?: number;
+  getItemKey?: (item: T, index: number) => string | number;
 }) {
   const scrollRef = useRef<HTMLDivElement>(null);
   const [containerWidth, setContainerWidth] = useState(0);
-  const [focusedRow, setFocusedRow] = useState<number | null>(null);
+  const [focusedItem, setFocusedItem] = useState<{
+    index: number;
+    controlIndex: number;
+  } | null>(null);
+  const focusedItemRef = useRef(focusedItem);
+  focusedItemRef.current = focusedItem;
+  const preserveFocus = useRef(false);
   const isVirtual = shouldVirtualizeCollection(items.length, threshold);
   const columns = Math.max(
     1,
@@ -42,10 +51,20 @@ export function VirtualizedGrid<T>({
   const rangeExtractor = useCallback(
     (range: Parameters<typeof defaultRangeExtractor>[0]) => {
       const indexes = defaultRangeExtractor(range);
-      if (focusedRow == null || indexes.includes(focusedRow)) return indexes;
+      const focusedRow = focusedItem
+        ? Math.floor(focusedItem.index / columns)
+        : null;
+      if (
+        focusedRow == null ||
+        !focusedItem ||
+        focusedItem.index >= items.length ||
+        focusedRow >= range.count ||
+        indexes.includes(focusedRow)
+      )
+        return indexes;
       return [...indexes, focusedRow].sort((a, b) => a - b);
     },
-    [focusedRow],
+    [focusedItem, columns, items.length],
   );
   const virtualizer = useVirtualizer({
     count: isVirtual ? rowCount : 0,
@@ -63,19 +82,41 @@ export function VirtualizedGrid<T>({
     const observer = new ResizeObserver(update);
     observer.observe(element);
     return () => observer.disconnect();
-  }, []);
+  }, [isVirtual]);
 
   useEffect(() => {
     if (resetKey === undefined) return;
     scrollRef.current?.scrollTo({ top: 0 });
-    setFocusedRow(null);
+    setFocusedItem(null);
+    focusedItemRef.current = null;
   }, [resetKey]);
+
+  useLayoutEffect(() => {
+    if (!preserveFocus.current || !focusedItemRef.current) return;
+    preserveFocus.current = false;
+    const item = scrollRef.current?.querySelector<HTMLElement>(
+      `[data-virtual-item-index="${focusedItemRef.current.index}"]`,
+    );
+    const controls = item?.querySelectorAll<HTMLElement>(
+      'a[href],button:not(:disabled),[tabindex]:not([tabindex="-1"])',
+    );
+    controls?.[focusedItemRef.current.controlIndex]?.focus();
+  }, [columns]);
+
+  useLayoutEffect(() => {
+    const gridElement = scrollRef.current;
+    return () => {
+      preserveFocus.current =
+        !!focusedItemRef.current &&
+        !!gridElement?.contains(document.activeElement);
+    };
+  }, [columns]);
 
   if (!isVirtual) {
     return (
       <div className={styles.grid} aria-label={label} role="list">
         {items.map((item, index) => (
-          <div role="listitem" key={index}>
+          <div role="listitem" key={getItemKey(item, index)}>
             {renderItem(item, index)}
           </div>
         ))}
@@ -84,14 +125,31 @@ export function VirtualizedGrid<T>({
   }
 
   const onFocusCapture = (event: React.FocusEvent<HTMLDivElement>) => {
-    const row = (event.target as HTMLElement).closest<HTMLElement>(
-      "[data-virtual-index]",
+    const item = (event.target as HTMLElement).closest<HTMLElement>(
+      "[data-virtual-item-index]",
     );
-    if (row) setFocusedRow(Number(row.dataset.virtualIndex));
+    if (item) {
+      const controls = item.querySelectorAll<HTMLElement>(
+        'a[href],button:not(:disabled),[tabindex]:not([tabindex="-1"])',
+      );
+      const controlIndex = Array.from(controls).indexOf(
+        event.target as HTMLElement,
+      );
+      const nextFocus = {
+        index: Number(item.dataset.virtualItemIndex),
+        controlIndex: Math.max(0, controlIndex),
+      };
+      focusedItemRef.current = nextFocus;
+      setFocusedItem(nextFocus);
+    }
   };
   const onBlurCapture = (event: React.FocusEvent<HTMLDivElement>) => {
-    if (!event.currentTarget.contains(event.relatedTarget as Node | null))
-      setFocusedRow(null);
+    if (!event.currentTarget.contains(event.relatedTarget as Node | null)) {
+      if (event.currentTarget.contains(event.target as Node))
+        preserveFocus.current = false;
+      focusedItemRef.current = null;
+      setFocusedItem(null);
+    }
   };
 
   return (
@@ -128,7 +186,11 @@ export function VirtualizedGrid<T>({
               }}
             >
               {rowItems.map((item, offset) => (
-                <div role="listitem" key={startIndex + offset}>
+                <div
+                  role="listitem"
+                  key={getItemKey(item, startIndex + offset)}
+                  data-virtual-item-index={startIndex + offset}
+                >
                   {renderItem(item, startIndex + offset)}
                 </div>
               ))}

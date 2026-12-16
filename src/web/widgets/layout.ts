@@ -48,6 +48,14 @@ export const HOME_COLS: Record<LayoutBreakpoint, number> = {
   xxs: 1,
 };
 
+export function getHomeBreakpoint(width: number): LayoutBreakpoint {
+  return (
+    (Object.entries(HOME_BREAKPOINTS) as [LayoutBreakpoint, number][])
+      .sort((a, b) => b[1] - a[1])
+      .find(([, minWidth]) => width >= minWidth)?.[0] ?? "xxs"
+  );
+}
+
 export const DEFAULT_HOME_LAYOUT: FeyloreSurfaceLayout =
   cloneDefaultHomeLayoutDto();
 
@@ -329,7 +337,19 @@ export function getHomeBreakpointItems(
 ): FeyloreLayoutItem[] {
   if (breakpoint === "lg") return normalizeHomeLayoutItems(layout.items);
   const saved = layout.breakpoints?.[breakpoint];
-  if (saved) return normalizeHomeLayoutItems(saved);
+  if (saved) {
+    const baseline = normalizeHomeLayoutItems(saved);
+    const visibleHeights = new Map(
+      layout.items.map((item) => [item.id, item.h]),
+    );
+    const contentSized = baseline.map((item) => ({
+      ...item,
+      h: Math.max(item.h, visibleHeights.get(item.id) ?? item.h),
+    }));
+    return normalizeHomeLayoutItems(
+      reflowHomeLayoutForContent(baseline, contentSized),
+    );
+  }
   if (breakpoint === "md") return normalizeHomeLayoutItems(layout.items);
   return stackHomeLayoutItems(layout.items, HOME_COLS[breakpoint]);
 }

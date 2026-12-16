@@ -59,13 +59,23 @@ export function useBookJournal(slug: string | undefined) {
   const createEntry = useCallback(
     async (input: ReadingJournalEntryCreate) => {
       if (!slug) return;
+      await queryClient.cancelQueries({ queryKey, exact: true });
       const response = await accountApi<{ data: ReadingJournalEntryPublic }>(
         `/books/${slug}/journal-entries`,
         { method: "POST", body: JSON.stringify(input) },
       );
+      await queryClient.cancelQueries({ queryKey, exact: true });
       queryClient.setQueryData<BookJournalData>(queryKey, (current) =>
         current
-          ? { ...current, entries: [response.data, ...current.entries] }
+          ? {
+              ...current,
+              entries: [
+                response.data,
+                ...current.entries.filter(
+                  (entry) => entry.id !== response.data.id,
+                ),
+              ],
+            }
           : current,
       );
     },
@@ -75,9 +85,11 @@ export function useBookJournal(slug: string | undefined) {
   const deleteEntry = useCallback(
     async (entryId: string) => {
       if (!slug) return;
+      await queryClient.cancelQueries({ queryKey, exact: true });
       await accountApi(`/books/${slug}/journal-entries/${entryId}`, {
         method: "DELETE",
       });
+      await queryClient.cancelQueries({ queryKey, exact: true });
       queryClient.setQueryData<BookJournalData>(queryKey, (current) =>
         current
           ? {
@@ -93,10 +105,12 @@ export function useBookJournal(slug: string | undefined) {
   const updateEntry = useCallback(
     async (entryId: string, input: ReadingJournalEntryUpdate) => {
       if (!slug) return;
+      await queryClient.cancelQueries({ queryKey, exact: true });
       const response = await accountApi<{ data: ReadingJournalEntryPublic }>(
         `/books/${slug}/journal-entries/${entryId}`,
         { method: "PATCH", body: JSON.stringify(input) },
       );
+      await queryClient.cancelQueries({ queryKey, exact: true });
       queryClient.setQueryData<BookJournalData>(queryKey, (current) =>
         current
           ? {

@@ -133,6 +133,18 @@ describe("Books API", () => {
     );
   });
 
+  it("rejects a stale account scope on the books collection", async () => {
+    const response = await app.inject({
+      method: "GET",
+      url: "/api/v1/books",
+      headers: {
+        cookie,
+        "x-feylore-expected-user-id": generateId(),
+      },
+    });
+    expect(response.statusCode).toBe(409);
+  });
+
   it("updates book metadata", async () => {
     const res = await app.inject({
       method: "PATCH",

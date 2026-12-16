@@ -46,11 +46,17 @@ export function usePodcastHomeQuery() {
       );
       return response.data;
     },
-    onSuccess: async () => {
-      if (scope)
-        await queryClient.invalidateQueries({
-          queryKey: queryKeys.podcasts.subscribed(scope),
-        });
+    onSuccess: async (show) => {
+      if (scope) {
+        await Promise.all([
+          queryClient.invalidateQueries({
+            queryKey: queryKeys.podcasts.show(scope, show.slug),
+          }),
+          queryClient.invalidateQueries({
+            queryKey: queryKeys.podcasts.subscribed(scope),
+          }),
+        ]);
+      }
     },
   });
 
@@ -58,7 +64,7 @@ export function usePodcastHomeQuery() {
     shows: subscribedQuery.data ?? [],
     continueItems: continueQuery.data ?? [],
     isPending: subscribedQuery.isPending || continueQuery.isPending,
-    error: subscribedQuery.error ?? continueQuery.error ?? subscribe.error,
+    error: subscribe.error ?? subscribedQuery.error ?? continueQuery.error,
     subscribe,
   };
 }

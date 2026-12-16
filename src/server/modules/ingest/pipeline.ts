@@ -2771,7 +2771,7 @@ export class IngestPipelineService {
           !group.work_id &&
           row.role === "content" &&
           !values.identification?.reference &&
-          !values.identification?.workId
+          (!values.identification?.workId || !row.identity_resolution)
         ) {
           const evidence = {
             ...values.metadata,

@@ -741,6 +741,7 @@ export async function registerRoutes(app: FastifyInstance, ctx: AppContext) {
 
   app.get("/api/v1/books", async (request) => {
     const user = requireAuth(request);
+    requireExpectedAccountMatch(request, user.id);
     ctx.authz.require(user, PERMISSIONS.BOOKS_READ);
     const query = bookListQuerySchema.parse(request.query);
     const settings = await ctx.settings.getLibrarySettings(user.id);

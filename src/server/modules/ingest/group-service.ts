@@ -92,7 +92,7 @@ export class IngestionGroupService {
       if (
         (
           await client.query(
-            "SELECT 1 FROM job_runs j JOIN ingestion_group_members m ON m.item_id=j.correlation_id WHERE m.group_id=$1 AND j.type='ingest.process' AND j.status='running' LIMIT 1",
+            "SELECT 1 FROM job_runs j JOIN ingestion_group_members m ON m.item_id=j.correlation_id WHERE m.group_id=$1 AND j.type='ingest.process' AND j.status='running' AND j.lease_until>clock_timestamp() LIMIT 1",
             [id],
           )
         ).rowCount

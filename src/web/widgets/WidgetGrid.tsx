@@ -9,6 +9,7 @@ import {
 import "react-grid-layout/css/styles.css";
 import {
   fromResponsiveRglLayouts,
+  getHomeBreakpoint,
   getHomeBreakpointItems,
   HOME_BREAKPOINTS,
   HOME_COLS,
@@ -56,6 +57,7 @@ export function WidgetGrid({
     [items],
   );
   const breakpointRef = useRef<LayoutBreakpoint>("lg");
+  breakpointRef.current = getHomeBreakpoint(width);
   const latestLayouts = useRef(layouts);
 
   useEffect(() => {

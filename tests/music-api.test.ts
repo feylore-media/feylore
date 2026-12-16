@@ -91,6 +91,13 @@ describe("Music API", () => {
     });
     expect(api.statusCode).toBe(200);
     expect(api.headers["x-ratelimit-limit"]).toBe("200");
+
+    const encodedApi = await app.inject({
+      method: "GET",
+      url: "/%61pi/v1/auth/setup-required",
+    });
+    expect(encodedApi.statusCode).toBe(200);
+    expect(encodedApi.headers["x-ratelimit-limit"]).toBe("200");
   });
 
   it("creates and lists albums", async () => {

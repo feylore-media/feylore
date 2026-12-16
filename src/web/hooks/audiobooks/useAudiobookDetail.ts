@@ -37,8 +37,9 @@ export function useAudiobookDetail(slug: string | undefined) {
   }, [refetchAudiobook]);
 
   const updateAudiobook = useCallback(
-    (patch: Partial<AudiobookDetail>) => {
+    async (patch: Partial<AudiobookDetail>) => {
       if (!scope || !slug) return;
+      await queryClient.cancelQueries({ queryKey: detailKey, exact: true });
       queryClient.setQueryData<AudiobookDetail>(detailKey, (current) =>
         current ? { ...current, ...patch } : current,
       );
@@ -50,8 +51,9 @@ export function useAudiobookDetail(slug: string | undefined) {
   );
 
   const updateUserState = useCallback(
-    (patch: Partial<AudiobookDetail["userState"]>) => {
+    async (patch: Partial<AudiobookDetail["userState"]>) => {
       if (!scope || !slug) return;
+      await queryClient.cancelQueries({ queryKey: detailKey, exact: true });
       queryClient.setQueryData<AudiobookDetail>(detailKey, (current) =>
         current
           ? { ...current, userState: { ...current.userState, ...patch } }
@@ -67,8 +69,13 @@ export function useAudiobookDetail(slug: string | undefined) {
   return {
     audiobook: audiobookQuery.data ?? null,
     loading: authLoading || audiobookQuery.isPending,
-    error:
-      audiobookQuery.error instanceof Error
+    error: audiobookQuery.data
+      ? null
+      : audiobookQuery.error instanceof Error
+        ? audiobookQuery.error.message
+        : null,
+    refreshError:
+      audiobookQuery.data && audiobookQuery.error instanceof Error
         ? audiobookQuery.error.message
         : null,
     reload,

@@ -5,12 +5,21 @@ import {
 } from "../../src/shared/home-layout.js";
 import {
   fromResponsiveRglLayouts,
+  getHomeBreakpoint,
   getHomeBreakpointItems,
   normalizeHomeLayoutItems,
   reflowHomeLayoutForContent,
 } from "../../src/web/widgets/layout.js";
 
 describe("responsive Home widget layouts", () => {
+  it("selects the measured grid breakpoint before the first edit", () => {
+    expect(getHomeBreakpoint(1440)).toBe("lg");
+    expect(getHomeBreakpoint(1100)).toBe("md");
+    expect(getHomeBreakpoint(800)).toBe("sm");
+    expect(getHomeBreakpoint(600)).toBe("xs");
+    expect(getHomeBreakpoint(390)).toBe("xxs");
+  });
+
   it("stacks a derived small-screen layout without changing persisted desktop geometry", () => {
     const layout = cloneDefaultHomeLayoutDto();
     const mobile = getHomeBreakpointItems(layout, "xxs");
@@ -98,5 +107,30 @@ describe("responsive Home widget layouts", () => {
 
     expect(reflowHomeLayoutForContent(layout, squareContent)[1]?.y).toBe(4);
     expect(reflowHomeLayoutForContent(layout, portraitContent)[1]?.y).toBe(6);
+  });
+
+  it("applies content minimums to saved responsive geometry without changing its columns", () => {
+    const layout = cloneDefaultHomeLayoutDto();
+    const original = getHomeBreakpointItems(layout, "xs").map((item) => ({
+      ...item,
+      h: 4,
+    }));
+    const continueItem = original[0]!;
+    const recentItem = original[1]!;
+    layout.breakpoints = { xs: original };
+    layout.items = [
+      { ...continueItem, h: 6 },
+      { ...recentItem, h: 6 },
+    ];
+
+    const sized = getHomeBreakpointItems(layout, "xs");
+
+    expect(sized[0]).toMatchObject({
+      x: continueItem.x,
+      w: continueItem.w,
+      h: 6,
+    });
+    expect(sized[1]).toMatchObject({ x: recentItem.x, w: recentItem.w, h: 6 });
+    expect(sized[1]!.y).toBeGreaterThanOrEqual(sized[0]!.y + sized[0]!.h);
   });
 });

@@ -2,6 +2,7 @@ import type { Database } from "../../db/client.js";
 import { ConflictError, NotFoundError } from "../../../shared/errors.js";
 import type { IngestIdentityCandidate } from "../../../shared/ingest.js";
 import { generateId } from "../../security/crypto.js";
+import { isbnKey } from "./identity.js";
 
 type IdentityWorkType = "book" | "audiobook";
 
@@ -51,7 +52,15 @@ export class IngestIdentityResolutionService {
         "Extracted title is unavailable for identity review",
       );
 
-    return this.findCandidates(this.db.$client, userId, workType, title);
+    const identifiers = extraction.rows[0]?.result?.identifiers;
+    const isbn = isbnKey({
+      title,
+      authors: [],
+      identifiers: Array.isArray(identifiers)
+        ? (identifiers as { value: string; scheme?: string }[])
+        : [],
+    });
+    return this.findCandidates(this.db.$client, userId, workType, title, isbn);
   }
 
   async resolve(
@@ -64,6 +73,16 @@ export class IngestIdentityResolutionService {
     let result: ReviewItem;
     try {
       await client.query("BEGIN");
+      const groupLookup = await client.query<{ group_id: string | null }>(
+        `SELECT gm.group_id FROM ingestion_group_members gm
+         JOIN ingest_items i ON i.id=gm.item_id
+         WHERE gm.item_id=$1 AND i.submitted_by_user_id=$2 LIMIT 1`,
+        [itemId, userId],
+      );
+      const groupId = groupLookup.rows[0]?.group_id;
+      if (groupId) {
+        await client.query("SELECT pg_advisory_xact_lock(1178949965)");
+      }
       const current = (
         await client.query<ReviewItem>(
           `SELECT id,submitted_by_user_id,target_library_id,policy_snapshot,status,
@@ -74,16 +93,42 @@ export class IngestIdentityResolutionService {
         )
       ).rows[0];
       if (!current) throw new NotFoundError("Ingest item not found");
+      if (current.group_id) {
+        const running = await client.query(
+          `SELECT 1 FROM job_runs j
+           JOIN ingestion_group_members m ON m.item_id=j.correlation_id
+           WHERE m.group_id=$1 AND j.type='ingest.process' AND j.status='running'
+             AND j.lease_until>clock_timestamp() LIMIT 1`,
+          [current.group_id],
+        );
+        if (running.rowCount)
+          throw new ConflictError("Group execution is still active");
+      }
       if (current.identity_resolution) {
         if (
           current.identity_resolution.workType !== workType ||
           current.identity_resolution.workId !== workId
-        )
-          throw new ConflictError(
-            "A different identity decision is already recorded",
+        ) {
+          const rejectedDecision = await client.query(
+            `SELECT 1 FROM ingestion_stage_attempts
+             WHERE item_id=$1 AND stage='publication' AND outcome='needs-review'
+               AND checkpoint->>'reviewReason'='Identity is no longer accessible'
+             ORDER BY started_at DESC LIMIT 1`,
+            [itemId],
           );
-        await client.query("COMMIT");
-        return current;
+          if (
+            !rejectedDecision.rowCount ||
+            current.status !== "completed" ||
+            current.terminal_state !== "needs_attention" ||
+            current.publication_state !== "unpublished"
+          )
+            throw new ConflictError(
+              "A different identity decision is already recorded",
+            );
+        } else {
+          await client.query("COMMIT");
+          return current;
+        }
       }
       const item = await this.requireReviewItem(client, itemId, userId);
       const module = item.policy_snapshot?.module;
@@ -110,15 +155,35 @@ export class IngestIdentityResolutionService {
         throw new ConflictError(
           "Extracted title is unavailable for identity review",
         );
+      const identifiers = extraction.rows[0]?.result?.identifiers;
+      const isbn = isbnKey({
+        title,
+        authors: [],
+        identifiers: Array.isArray(identifiers)
+          ? (identifiers as { value: string; scheme?: string }[])
+          : [],
+      });
       const candidates = await this.findCandidates(
         client,
         userId,
         workType,
         title,
+        isbn,
       );
       const candidate = candidates.find((entry) => entry.workId === workId);
       if (!candidate)
         throw new NotFoundError("Identity candidate is not accessible");
+      if (item.group_id) {
+        const group = await client.query<{ work_id: string | null }>(
+          "SELECT work_id FROM ingestion_groups WHERE id=$1",
+          [item.group_id],
+        );
+        const groupWorkId = group.rows[0]?.work_id;
+        if (groupWorkId && groupWorkId !== workId)
+          throw new ConflictError(
+            "The selected Work conflicts with this group's confirmed Work",
+          );
+      }
 
       const confirmedAt = new Date().toISOString();
       const identityResolution = {
@@ -207,6 +272,7 @@ export class IngestIdentityResolutionService {
     userId: string,
     workType: IdentityWorkType,
     title: string,
+    isbn?: string,
   ): Promise<IngestIdentityCandidate[]> {
     const table = workType === "book" ? "books" : "audiobooks";
     const authors = workType === "book" ? "book_authors" : "audiobook_authors";
@@ -230,8 +296,14 @@ export class IngestIdentityResolutionService {
               min(o.owned_as) AS owned_as
        FROM owned o JOIN ${table} w ON w.id=o.work_id
        WHERE lower(trim(w.title))=lower(trim($3))
+          OR ($4::text IS NOT NULL AND EXISTS (
+            SELECT 1 FROM creative_work_expressions ie
+            JOIN creative_work_manifestations im ON im.expression_id=ie.id
+            WHERE ie.work_type=$2 AND ie.work_id=w.id
+              AND im.external_id_type='isbn' AND im.external_id=$4
+          ))
        GROUP BY w.id,w.title ORDER BY w.title,w.id LIMIT 51`,
-      [userId, workType, title],
+      [userId, workType, title, isbn ?? null],
     );
     return result.rows.slice(0, 50).map((row) => ({
       workId: row.work_id,

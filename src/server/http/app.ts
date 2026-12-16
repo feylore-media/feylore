@@ -73,9 +73,26 @@ export async function buildApp() {
     timeWindow: "1 minute",
     // The global budget protects API work. Built assets, SPA navigation and
     // health probes must not consume it or strand the client before API use.
-    allowList: (request) =>
-      !request.url.startsWith("/api/") &&
-      (request.method === "GET" || request.method === "HEAD"),
+    allowList: (request) => {
+      const route = request.routeOptions.url;
+      let pathname = request.url.split("?")[0] ?? request.url;
+      if (!route) {
+        try {
+          pathname = decodeURIComponent(pathname);
+        } catch {
+          // Malformed paths are charged rather than accidentally exempted.
+          return false;
+        }
+      }
+      const isApi = route
+        ? route.startsWith("/api/")
+        : pathname.startsWith("/api/");
+      // Matched requests use the route template; unmatched requests classify
+      // their decoded path so unknown API routes are charged while SPA paths
+      // remain exempt. This also handles encoded spellings normalized by the
+      // router before route matching.
+      return !isApi && (request.method === "GET" || request.method === "HEAD");
+    },
   });
   await app.register(multipart, {
     limits: {

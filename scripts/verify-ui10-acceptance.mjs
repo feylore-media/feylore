@@ -255,7 +255,10 @@ try {
 
   await send("Page.navigate", { url: `${base}/` });
   await waitUntil(
-    () => evaluate("Boolean(document.querySelector('[data-density]'))"),
+    () =>
+      evaluate(
+        "Boolean(document.querySelector('[aria-label=\"Widget layout\"]'))",
+      ),
     "Home content",
   );
   const desktopOverflow = await evaluate(
@@ -279,7 +282,6 @@ try {
         const layoutMeasurements = [
           ".homePage",
           '[aria-label="Widget layout"]',
-          "[data-density]",
           ".gridRoot",
           ".react-grid-layout",
           ".react-grid-item",
@@ -317,7 +319,10 @@ try {
   await setViewport(390, 844);
   await send("Page.navigate", { url: `${base}/` });
   await waitUntil(
-    () => evaluate("Boolean(document.querySelector('[data-density]'))"),
+    () =>
+      evaluate(
+        "Boolean(document.querySelector('[aria-label=\"Widget layout\"]'))",
+      ),
     "mobile Home content",
   );
   const mobileOverflow = await evaluate(
@@ -341,7 +346,6 @@ try {
         const layoutMeasurements = [
           ".homePage",
           '[aria-label="Widget layout"]',
-          "[data-density]",
           ".gridRoot",
           ".react-grid-layout",
           ".react-grid-item",

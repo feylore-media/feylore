@@ -55,7 +55,7 @@ try {
           .find(
             (item) =>
               item.href &&
-              /^\/books\/[a-z0-9]{5,10}$/i.test(item.href) &&
+              /^\/books\/[a-z0-9]+(?:-[a-z0-9]+)*$/i.test(item.href) &&
               item.text.includes("Acceptance Copy"),
           )?.href ?? null,
     );

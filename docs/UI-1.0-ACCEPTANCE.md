@@ -135,11 +135,12 @@ $secretBytes = [byte[]]::new(32)
 [System.Security.Cryptography.RandomNumberGenerator]::Fill($secretBytes)
 $env:SESSION_SECRET = [Convert]::ToBase64String($secretBytes)
 
+pnpm install --frozen-lockfile
 pnpm db:migrate
 pnpm build
 ```
 
-After `pnpm build`, run `pnpm start` in the same PowerShell session so it retains the configured environment. If starting it in a separate terminal, reapply the same values, including the same `SESSION_SECRET`. Do not use the Vite server as the acceptance target. The built server serves `dist/web`, API routes, and health checks on port 3000. Complete first-run `/setup` using a local-only administrator account; demo data initializes after setup. The demo seed is metadata-only and does not provide playable tracks or artwork.
+After `pnpm build`, run `pnpm start` and `pnpm worker` in separate PowerShell sessions with the same configured environment so both retain the same database, storage and `SESSION_SECRET`. The worker is required to process uploaded/imported media. If starting either process in a separate terminal, reapply the same values. Do not use the Vite server as the acceptance target. The built server serves `dist/web`, API routes, and health checks on port 3000. Complete first-run `/setup` using a local-only administrator account; demo data initializes after setup. The demo seed is metadata-only and does not provide playable tracks or artwork.
 
 Readiness has a finite bound: poll `http://localhost:3000/health/ready` with a 2-second request timeout every 500 ms for at most 45 seconds. On timeout, retain the API log and report the last health response; do not proceed to screenshots. The browser script additionally checks `/health/ready`, the built asset shell, Edge startup, DevTools commands, login, and Home with bounded timeouts. Stop the server and remove only the named disposable Compose project/database after retaining evidence.
 
@@ -187,7 +188,7 @@ Other explicit route variants include imports/Add Content, `/search`, `/calendar
 ### Evidence plan
 
 - Capture full-shell actual application pages (not isolated fixtures) at 1440×900 desktop and 390×844 mobile, allowing route-specific exceptions for responsive breakpoints.
-- Cover dark, light and one distinct alternate theme using the user's persisted preference. Verify the theme setting survives reload; do not set CSS variables through DevTools and call that theme acceptance.
+- Cover production dark and light using the user's persisted preference, and verify the preference survives reload. The production theme registry currently exposes only Feylore, so alternate application-theme acceptance is deferred until a distinct palette is registered. A development-only alternate palette may be captured as separately labeled visual fixture evidence, but cannot count as production theme or persisted-preference acceptance. Do not set CSS variables through DevTools and call that theme acceptance.
 - Capture the production route families above with representative artwork/metadata; include album/artist grid and list, artist/album detail, podcast show/episode list, track/episode lists, persistent player/queue, and mobile player plus navigation/selection.
 - Exercise pointer, keyboard and touch interactions where applicable: search, domain filters, sort, pagination, grid/list, selection, favorite, contextual menu, queue/play/pause/seek, player expand/collapse, navigation, dialogs, drag/drop and focus return.
 - Verify cache invalidation after favorite/playlist/shelf mutations and account-switch isolation; use two isolated local accounts if configured.

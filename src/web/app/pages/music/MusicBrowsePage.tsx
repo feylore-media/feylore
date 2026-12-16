@@ -105,6 +105,7 @@ export function MusicBrowsePage({
         <VirtualizedGrid
           items={albums}
           label={t(pageTitleKey)}
+          getItemKey={(album) => album.id}
           resetKey={`${filters.q ?? ""}:${filters.sort}:${filters.order}:${filters.artist ?? ""}:${filters.genre ?? ""}`}
           renderItem={(album) => <AlbumCard album={album} />}
         />

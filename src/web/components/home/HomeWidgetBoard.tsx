@@ -183,22 +183,21 @@ export function HomeWidgetBoard({
       hasContent(definitionId, data, upcoming),
     );
     const collapsed = continueItems.filter((item) => item.id !== anchor?.id);
+    const collapseOffset = (item: FeyloreLayoutItem) =>
+      collapsed
+        .filter((removed) => removed.y < item.y)
+        .reduce((sum, removed) => sum + removed.h, 0);
     const visible = source
       .filter((item) => !isContinueWidget(item.definitionId))
       .filter((item) => hasContent(item.definitionId, data, upcoming))
       .map((item) => ({
         ...item,
-        y: Math.max(
-          0,
-          item.y -
-            collapsed
-              .filter((removed) => removed.y < item.y)
-              .reduce((sum, removed) => sum + removed.h, 0),
-        ),
+        y: Math.max(0, item.y - collapseOffset(item)),
       }));
     if (anchor && continueHasContent) {
       visible.push({
         ...anchor,
+        y: Math.max(0, anchor.y - collapseOffset(anchor)),
         definitionId: "feylore.continue",
         config: { ...anchor.config, continueSources },
       });

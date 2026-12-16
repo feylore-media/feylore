@@ -34,8 +34,9 @@ export function useMovieDetail(slug: string | undefined) {
   }, [refetch]);
 
   const updateUserState = useCallback(
-    (patch: Partial<MovieDetail["userState"]>) => {
+    async (patch: Partial<MovieDetail["userState"]>) => {
       if (!scope || !slug) return;
+      await queryClient.cancelQueries({ queryKey, exact: true });
       queryClient.setQueryData<MovieDetail>(queryKey, (current) =>
         current
           ? { ...current, userState: { ...current.userState, ...patch } }

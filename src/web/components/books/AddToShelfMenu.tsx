@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { useQueryClient } from "@tanstack/react-query";
 import { useTranslation } from "react-i18next";
 import { api } from "../../app/api";
 import { Button } from "../primitives";
@@ -10,6 +11,8 @@ import {
 } from "../ui";
 import menuStyles from "../ui/compact-menu.module.css";
 import styles from "./books.module.css";
+import { useAuth } from "../../app/auth-context";
+import { accountQueryScope } from "../../query/query-keys";
 
 interface Shelf {
   id: string;
@@ -28,6 +31,8 @@ export function AddToShelfMenu({
   onAdded,
 }: AddToShelfMenuProps) {
   const { t } = useTranslation("books");
+  const { user } = useAuth();
+  const queryClient = useQueryClient();
   const [open, setOpen] = useState(false);
   const [shelves, setShelves] = useState<Shelf[]>([]);
   const [creating, setCreating] = useState(false);
@@ -85,6 +90,11 @@ export function AddToShelfMenu({
         visibility: "private",
       }),
     });
+    if (user) {
+      await queryClient.invalidateQueries({
+        queryKey: [...accountQueryScope(user), "shelves"],
+      });
+    }
     await addToShelf(res.data.id);
     setNewName("");
     setCreating(false);
@@ -92,13 +102,20 @@ export function AddToShelfMenu({
 
   return (
     <CompactMenuAnchor ref={anchorRef}>
-      <Button type="button" onClick={() => setOpen((o) => !o)} aria-expanded={open}>
+      <Button
+        type="button"
+        onClick={() => setOpen((o) => !o)}
+        aria-expanded={open}
+      >
         {t("addToShelf")}
       </Button>
       {open && (
         <CompactMenuPanel ref={panelRef}>
           {shelves.length === 0 && !creating && (
-            <p className={styles.cardMeta} style={{ padding: "var(--space-2)" }}>
+            <p
+              className={styles.cardMeta}
+              style={{ padding: "var(--space-2)" }}
+            >
               {t("noShelvesYet")}
             </p>
           )}

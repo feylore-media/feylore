@@ -199,6 +199,7 @@ export function BooksBrowsePage({
           <VirtualizedGrid
             items={books}
             label={collectionLabel}
+            getItemKey={(book) => book.id}
             resetKey={JSON.stringify(filters)}
             minItemWidth={152}
             gap={16}

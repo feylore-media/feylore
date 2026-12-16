@@ -3,10 +3,13 @@ import {
   pendingPosition,
   saveDownloadPosition,
 } from "../../downloads/position";
-import { useEffect, useRef } from "react";
+import { useEffect, useMemo, useRef } from "react";
+import { useQueryClient } from "@tanstack/react-query";
 import { progressLocator } from "../timeline";
 import { api } from "../../app/api";
 import { useAccountApi } from "../../app/useAccountApi";
+import { useAuth } from "../../app/auth-context";
+import { accountQueryScope, queryKeys } from "../../query/query-keys";
 const requests = new WeakMap<
   NonNullable<PlaybackState["currentItem"]>,
   typeof api
@@ -21,6 +24,10 @@ const lastCheckpoint = new WeakMap<
 >();
 // Serialize by subject even when the user reopens it in a new queue item.
 const writes = new Map<string, Promise<void>>();
+const afterProgressWrite = new WeakMap<
+  NonNullable<PlaybackState["currentItem"]>,
+  () => void
+>();
 // Only this tab can continue a write it still owns. A reload or another tab
 // sees an unacknowledged snapshot as pending review.
 const inFlight = new Map<string, string>();
@@ -117,6 +124,7 @@ export async function flushPlaybackProgress(
         }),
       });
       acknowledge();
+      afterProgressWrite.get(item)?.();
     } catch {
       if (lastCheckpoint.get(item) === fingerprint) lastCheckpoint.delete(item);
       // Progress sync failures must not interrupt playback
@@ -135,6 +143,9 @@ export async function flushPlaybackProgress(
 
 export function usePlaybackProgressSync(state: PlaybackState) {
   const request = useAccountApi();
+  const queryClient = useQueryClient();
+  const { user } = useAuth();
+  const scope = useMemo(() => (user ? accountQueryScope(user) : null), [user]);
   const latest = useRef(state);
   latest.current = state;
   const { currentItem, status, positionSeconds, trackIndex } = state;
@@ -143,6 +154,14 @@ export function usePlaybackProgressSync(state: PlaybackState) {
   useEffect(() => {
     if (!currentItem || !shouldSyncProgress({ currentItem })) return;
     if (!requests.has(currentItem)) requests.set(currentItem, request);
+    if (currentItem.subject.type === "tv_episode" && scope) {
+      const invalidateTvProgress = () => {
+        void queryClient.invalidateQueries({
+          queryKey: queryKeys.tv.root(scope),
+        });
+      };
+      afterProgressWrite.set(currentItem, invalidateTvProgress);
+    }
     if (
       !currentItem.offlineOnly &&
       (!currentItem.downloadId || navigator.onLine)
@@ -160,8 +179,9 @@ export function usePlaybackProgressSync(state: PlaybackState) {
     return () => {
       document.removeEventListener("visibilitychange", onVisibility);
       window.removeEventListener("pagehide", checkpoint);
+      afterProgressWrite.delete(currentItem);
     };
-  }, [currentItem, request]);
+  }, [currentItem, request, queryClient, scope]);
 
   useEffect(() => {
     if (
