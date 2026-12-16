@@ -17,6 +17,12 @@ export const SHELF_VISIBILITY_MODES = [
   "private",
   "shared",
   "collaborative",
+  "club",
+] as const;
+const LIBRARY_VIEW_VISIBILITY_MODES = [
+  "private",
+  "shared",
+  "collaborative",
 ] as const;
 
 export type ShelfVisibility = (typeof SHELF_VISIBILITY_MODES)[number];
@@ -62,6 +68,7 @@ export interface ShelfPublic {
   description: string | null;
   scope: ShelfScopeId;
   visibility: ShelfVisibility;
+  clubId: string | null;
   membershipExpression?: ShelfExpression | null;
   sortLevels: ShelfSortLevel[];
   ownerUserId: string;
@@ -175,6 +182,7 @@ export const createShelfSchema = z.object({
   icon: shelfIconIdSchema.default(DEFAULT_SHELF_ICON_ID),
   scope: z.enum(SHELF_SCOPE_IDS).default("global"),
   visibility: z.enum(SHELF_VISIBILITY_MODES).default("private"),
+  clubId: z.string().uuid().optional(),
   membershipExpression: shelfMembershipExpressionSchema.optional(),
   sortLevels: shelfSortLevelsSchema.default([]),
   editors: z.array(z.string().uuid()).optional(),
@@ -187,7 +195,7 @@ export const saveLibraryViewSchema = z.object({
   expression: shelfMembershipExpressionSchema.unwrap(),
   sortLevels: shelfSortLevelsSchema.default([]),
   mode: z.enum(["snapshot", "dynamic"]),
-  visibility: z.enum(SHELF_VISIBILITY_MODES).default("private"),
+  visibility: z.enum(LIBRARY_VIEW_VISIBILITY_MODES).default("private"),
 });
 
 export const updateShelfSchema = z.object({
@@ -197,6 +205,7 @@ export const updateShelfSchema = z.object({
   icon: shelfIconIdSchema.optional(),
   scope: z.enum(SHELF_SCOPE_IDS).optional(),
   visibility: z.enum(SHELF_VISIBILITY_MODES).optional(),
+  clubId: z.string().uuid().nullable().optional(),
   membershipExpression: shelfMembershipExpressionSchema.optional(),
   sortLevels: shelfSortLevelsSchema.optional(),
   editors: z.array(z.string().uuid()).optional(),

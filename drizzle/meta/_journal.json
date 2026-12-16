@@ -694,6 +694,13 @@
       "when": 1797400000000,
       "tag": "0098_shelf_hierarchy",
       "breakpoints": true
+    },
+    {
+      "idx": 99,
+      "version": "7",
+      "when": 1797400000001,
+      "tag": "0099_club_shelf_visibility",
+      "breakpoints": true
     }
   ]
 }

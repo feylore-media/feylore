@@ -385,6 +385,7 @@ export function createContext(config: AppConfig, db: Database): AppContext {
     search,
   );
   const podcasts = new PodcastsService(db, representations, files, search);
+  const clubs = new ClubService(db);
   const shelves = new ShelfService(
     db,
     books,
@@ -397,6 +398,7 @@ export function createContext(config: AppConfig, db: Database): AppContext {
     podcasts,
     systemSettings,
     applicationConfig,
+    clubs,
   );
   const goals = new GoalService(db);
   const challenges = new ChallengeService(db, systemSettings);
@@ -455,7 +457,6 @@ export function createContext(config: AppConfig, db: Database): AppContext {
     notifications,
     new ChallengeCompletedSource(),
   );
-  const clubs = new ClubService(db);
   const orders = new OrderService(
     db,
     shelves,

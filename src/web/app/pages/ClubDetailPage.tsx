@@ -16,6 +16,7 @@ import { UserIdentity } from "../../components/users";
 import { parseUsernameInput } from "@shared/user-identity";
 import { EmptyState, LoadingState } from "../../components/states";
 import { ClubFeed } from "../components/clubs/ClubFeed";
+import { ClubShelves } from "../components/clubs/ClubShelves";
 import { ClubContextSelect } from "../components/clubs/ClubContextBadge";
 import { ClubSchedulePanel } from "../components/clubs/ClubSchedulePanel";
 import { ClubDetailBackLink, ClubHeader } from "../components/clubs/ClubHeader";
@@ -265,7 +266,12 @@ export function ClubDetailPage({
       {tab === "library" && club.context === "ttrpg" && isMember && (
         <CampaignLibrary key={id} clubId={id} />
       )}
-      {tab === "library" && <ClubLibrary clubId={id} />}
+      {tab === "library" && (
+        <>
+          <ClubShelves clubId={id} canManage={canModerate} />
+          <ClubLibrary clubId={id} />
+        </>
+      )}
       {(tab === "selection" || tab === "nominations") && (
         <ClubNominations
           clubId={id}

@@ -23,11 +23,53 @@ import {
   voteClubPollSchema,
   createClubQuoteSchema,
 } from "../../shared/clubs.js";
+import { createShelfSchema } from "../../shared/shelves.js";
 
 export async function registerClubsRoutes(
   app: FastifyInstance,
   ctx: AppContext,
 ) {
+  app.get("/api/v1/clubs/:id/shelves", async (request) => {
+    const user = requireAuth(request);
+    ctx.authz.require(user, PERMISSIONS.CLUBS_READ);
+    ctx.authz.require(user, PERMISSIONS.SHELVES_READ);
+    const { id } = request.params as { id: string };
+    return { data: await ctx.shelves.listClubShelves(user, id) };
+  });
+
+  app.post("/api/v1/clubs/:id/shelves", async (request, reply) => {
+    const user = requireAuth(request);
+    ctx.authz.require(user, PERMISSIONS.CLUBS_WRITE);
+    ctx.authz.require(user, PERMISSIONS.SHELVES_WRITE);
+    const { id } = request.params as { id: string };
+    const input = createShelfSchema
+      .omit({ visibility: true, clubId: true })
+      .parse(request.body);
+    const shelfId = await ctx.shelves.createClubScoped(user, id, input);
+    reply.status(201);
+    return { data: { id: shelfId } };
+  });
+
+  app.post("/api/v1/clubs/:id/shelf-links", async (request, reply) => {
+    const user = requireAuth(request);
+    ctx.authz.require(user, PERMISSIONS.CLUBS_WRITE);
+    ctx.authz.require(user, PERMISSIONS.SHELVES_WRITE);
+    const { id } = request.params as { id: string };
+    const body = z.object({ shelfId: z.string().uuid() }).parse(request.body);
+    await ctx.shelves.associateClubShelf(user, id, body.shelfId);
+    reply.status(201);
+    return { data: { ok: true } };
+  });
+
+  app.delete("/api/v1/clubs/:id/shelf-links/:shelfId", async (request) => {
+    const user = requireAuth(request);
+    ctx.authz.require(user, PERMISSIONS.CLUBS_WRITE);
+    ctx.authz.require(user, PERMISSIONS.SHELVES_WRITE);
+    const { id, shelfId } = request.params as { id: string; shelfId: string };
+    await ctx.shelves.disassociateClubShelf(user, id, shelfId);
+    return { data: { ok: true } };
+  });
+
   const campaignParams = z.object({ id: z.string().uuid() });
   async function campaignAccess(request: FastifyRequest, write = false) {
     const user = requireAuth(request);

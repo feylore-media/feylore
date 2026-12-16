@@ -245,9 +245,42 @@ export class ClubService {
   }
 
   async delete(user: AuthUser, clubId: string) {
+    await this.db.transaction(async (tx) => {
+      await tx.execute(
+        sql`SELECT id FROM clubs WHERE id = ${clubId}::uuid FOR UPDATE`,
+      );
+      const club = await tx.query.clubs.findFirst({
+        where: eq(schema.clubs.id, clubId),
+      });
+      if (!club) throw new NotFoundError("Club not found");
+      if (!(await this.canAdmin(user, club))) throw new ForbiddenError();
+
+      // Revoke Club-derived access without deleting the independent Shelf,
+      // its memberships/hierarchy, or its Shelf–Order associations.
+      await tx
+        .update(schema.shelves)
+        .set({ visibility: "private", clubId: null, updatedAt: new Date() })
+        .where(
+          and(
+            eq(schema.shelves.clubId, clubId),
+            eq(schema.shelves.visibility, "club"),
+          ),
+        );
+      await tx.delete(schema.clubs).where(eq(schema.clubs.id, clubId));
+    });
+  }
+
+  async requireMember(user: AuthUser, clubId: string) {
+    await this.requireView(user, clubId);
+    const membership = await this.getMembership(clubId, user.id);
+    if (!membership) throw new ForbiddenError();
+    return membership;
+  }
+
+  async requireModerator(user: AuthUser, clubId: string) {
     const club = await this.getClub(clubId);
-    if (!(await this.canAdmin(user, club))) throw new ForbiddenError();
-    await this.db.delete(schema.clubs).where(eq(schema.clubs.id, clubId));
+    if (!(await this.canModerate(user, club))) throw new ForbiddenError();
+    return club;
   }
 
   async join(user: AuthUser, clubId: string) {

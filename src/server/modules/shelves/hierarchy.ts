@@ -93,7 +93,18 @@ export async function listVisibleShelfPaths(
       JOIN shelves AS child ON child.id = relationship.child_shelf_id
       WHERE visible_paths.depth < ${SHELF_HIERARCHY_MAX_DEPTH}
         AND NOT child.id = ANY(visible_paths.shelf_path)
-        AND (child.owner_user_id = ${userId}::uuid OR child.visibility IN ('shared', 'collaborative'))
+        AND (
+          child.owner_user_id = ${userId}::uuid
+          OR child.visibility IN ('shared', 'collaborative')
+          OR (
+            child.visibility = 'club'
+            AND EXISTS (
+              SELECT 1 FROM club_members AS member
+              WHERE member.club_id = child.club_id
+                AND member.user_id = ${userId}::uuid
+            )
+          )
+        )
     )
     SELECT shelf_path AS "shelfIds", scope_path AS scopes, order_path AS "order"
     FROM visible_paths

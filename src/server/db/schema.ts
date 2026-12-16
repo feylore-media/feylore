@@ -157,6 +157,7 @@ export const shelfVisibilityEnum = pgEnum("shelf_visibility", [
   "private",
   "shared",
   "collaborative",
+  "club",
 ]);
 export const clubVisibilityEnum = pgEnum("club_visibility", [
   "private",
@@ -1463,32 +1464,39 @@ export const userAchievements = pgTable(
   ],
 );
 
-export const shelves = pgTable("shelves", {
-  id: uuid("id").primaryKey(),
-  ownerUserId: uuid("owner_user_id")
-    .notNull()
-    .references(() => users.id, { onDelete: "cascade" }),
-  name: text("name").notNull(),
-  description: text("description"),
-  kind: shelfKindEnum("kind").notNull().default("basic"),
-  scope: text("scope").notNull().default("global"),
-  icon: text("icon").notNull().default("books"),
-  visibility: shelfVisibilityEnum("visibility").notNull().default("private"),
-  rules: jsonb("rules").$type<Record<string, unknown>>(),
-  membershipExpression: jsonb("membership_expression").$type<
-    Record<string, unknown>
-  >(),
-  sortLevels: jsonb("sort_levels")
-    .$type<Array<{ field: string; order: "asc" | "desc" }>>()
-    .notNull()
-    .default([]),
-  createdAt: timestamp("created_at", { withTimezone: true })
-    .notNull()
-    .defaultNow(),
-  updatedAt: timestamp("updated_at", { withTimezone: true })
-    .notNull()
-    .defaultNow(),
-});
+export const shelves = pgTable(
+  "shelves",
+  {
+    id: uuid("id").primaryKey(),
+    ownerUserId: uuid("owner_user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    name: text("name").notNull(),
+    description: text("description"),
+    kind: shelfKindEnum("kind").notNull().default("basic"),
+    scope: text("scope").notNull().default("global"),
+    icon: text("icon").notNull().default("books"),
+    visibility: shelfVisibilityEnum("visibility").notNull().default("private"),
+    clubId: uuid("club_id").references(() => clubs.id, {
+      onDelete: "set null",
+    }),
+    rules: jsonb("rules").$type<Record<string, unknown>>(),
+    membershipExpression: jsonb("membership_expression").$type<
+      Record<string, unknown>
+    >(),
+    sortLevels: jsonb("sort_levels")
+      .$type<Array<{ field: string; order: "asc" | "desc" }>>()
+      .notNull()
+      .default([]),
+    createdAt: timestamp("created_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+    updatedAt: timestamp("updated_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+  },
+  (t) => [index("shelves_club_visibility_idx").on(t.clubId, t.visibility)],
+);
 
 export const shelfItems = pgTable(
   "shelf_items",
@@ -1788,6 +1796,30 @@ export const clubOrders = pgTable(
   (t) => [
     primaryKey({ columns: [t.clubId, t.orderId] }),
     index("club_orders_order_idx").on(t.orderId),
+  ],
+);
+
+// Club references organize an independently governed Shelf in Club context;
+// this relation never grants Shelf visibility or edit rights.
+export const clubShelves = pgTable(
+  "club_shelves",
+  {
+    clubId: uuid("club_id")
+      .notNull()
+      .references(() => clubs.id, { onDelete: "cascade" }),
+    shelfId: uuid("shelf_id")
+      .notNull()
+      .references(() => shelves.id, { onDelete: "cascade" }),
+    createdByUserId: uuid("created_by_user_id").references(() => users.id, {
+      onDelete: "set null",
+    }),
+    createdAt: timestamp("created_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+  },
+  (t) => [
+    primaryKey({ columns: [t.clubId, t.shelfId] }),
+    index("club_shelves_shelf_idx").on(t.shelfId),
   ],
 );
 

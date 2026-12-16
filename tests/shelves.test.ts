@@ -28,6 +28,8 @@ describe("Shelves API", () => {
   let otherId = "";
   let ownerId = "";
   let editorId = "";
+  let adminId = "";
+  let ctx: Awaited<ReturnType<typeof buildApp>>["ctx"];
   let shelfId = "";
   let sharedShelfId = "";
   let collaborativeShelfId = "";
@@ -51,6 +53,7 @@ describe("Shelves API", () => {
 
     const built = await buildApp();
     app = built.app;
+    ctx = built.ctx;
     tvService = built.ctx.tv;
     pool = built.pool;
 
@@ -118,6 +121,7 @@ describe("Shelves API", () => {
       "shelfadmin",
       ROLE_NAMES.ADMIN,
     );
+    adminId = admin.userId;
     adminCookie = admin.cookie;
 
     const createBook = await app.inject({
@@ -1121,6 +1125,26 @@ describe("Shelves API", () => {
           (item: { subjectId: string }) => item.subjectId === id,
         ),
     ).toBe(true);
+    await app.inject({
+      method: "PUT",
+      url: `/api/v1/books/${slug}/favorite`,
+      headers: {
+        cookie: otherCookie,
+        origin: "http://localhost:5173",
+        "content-type": "application/json",
+      },
+      payload: { favorite: false },
+    });
+    await app.inject({
+      method: "PUT",
+      url: `/api/v1/books/${slug}/favorite`,
+      headers: {
+        cookie: adminCookie,
+        origin: "http://localhost:5173",
+        "content-type": "application/json",
+      },
+      payload: { favorite: false },
+    });
   });
 
   it("creates and updates shelf descriptions through the public contract", async () => {
@@ -2649,5 +2673,407 @@ describe("Shelves API", () => {
       [id],
     );
     expect(stored.rows[0]?.total).toBe(2);
+  });
+
+  it("enforces Club-scoped Shelf roles, independent access, hierarchy privacy, viewer rules and deletion lifecycle", async () => {
+    const adminHeaders = {
+      cookie: adminCookie,
+      origin: "http://localhost:5173",
+      "content-type": "application/json",
+    };
+    const otherHeaders = {
+      cookie: otherCookie,
+      origin: "http://localhost:5173",
+      "content-type": "application/json",
+    };
+
+    const clubResult = await app.inject({
+      remoteAddress: "192.0.2.219",
+      method: "POST",
+      url: "/api/v1/clubs",
+      headers: adminHeaders,
+      payload: {
+        name: `D2 Club ${generateId()}`,
+        visibility: "public",
+        context: "general",
+      },
+    });
+    expect(clubResult.statusCode).toBe(201);
+    const clubId = clubResult.json().data.id as string;
+
+    const join = await app.inject({
+      remoteAddress: "192.0.2.219",
+      method: "POST",
+      url: `/api/v1/clubs/${clubId}/join`,
+      headers: { cookie: otherCookie, origin: "http://localhost:5173" },
+    });
+    expect(join.statusCode).toBe(200);
+
+    const createShelf = await app.inject({
+      remoteAddress: "192.0.2.219",
+      method: "POST",
+      url: `/api/v1/clubs/${clubId}/shelves`,
+      headers: adminHeaders,
+      payload: { name: `Club shelf ${generateId()}`, scope: "global" },
+    });
+    expect(createShelf.statusCode).toBe(201);
+    const clubShelfId = createShelf.json().data.id as string;
+
+    const memberView = await app.inject({
+      remoteAddress: "192.0.2.219",
+      method: "GET",
+      url: `/api/v1/shelves/${clubShelfId}?limit=10`,
+      headers: { cookie: otherCookie },
+    });
+    expect(memberView.statusCode).toBe(200);
+    expect(memberView.json().data.shelf.visibility).toBe("club");
+    expect(memberView.json().data.shelf.clubId).toBe(clubId);
+    expect(memberView.json().data.canEdit).toBe(false);
+
+    const deniedEdit = await app.inject({
+      remoteAddress: "192.0.2.219",
+      method: "PATCH",
+      url: `/api/v1/shelves/${clubShelfId}`,
+      headers: otherHeaders,
+      payload: { name: "Unauthorized member edit" },
+    });
+    expect(deniedEdit.statusCode).toBe(403);
+
+    const deniedBulk = await app.inject({
+      remoteAddress: "192.0.2.219",
+      method: "POST",
+      url: `/api/v1/shelves/${clubShelfId}/items/bulk`,
+      headers: otherHeaders,
+      payload: {
+        action: "exclude",
+        items: [{ subjectType: "book", subjectId: bookId }],
+      },
+    });
+    expect(deniedBulk.statusCode).toBe(403);
+
+    const inaccessibleBook = await app.inject({
+      remoteAddress: "192.0.2.219",
+      method: "POST",
+      url: "/api/v1/books",
+      headers: adminHeaders,
+      payload: { title: `Private Club media ${generateId()}`, authors: [] },
+    });
+    expect(inaccessibleBook.statusCode).toBe(201);
+    const privateBookId = inaccessibleBook.json().data.id as string;
+    const addPrivateMedia = await app.inject({
+      remoteAddress: "192.0.2.219",
+      method: "POST",
+      url: `/api/v1/shelves/${clubShelfId}/items`,
+      headers: adminHeaders,
+      payload: { subjectType: "book", subjectId: privateBookId },
+    });
+    expect(addPrivateMedia.statusCode).toBe(201);
+    const deniedBulkOnPrivateMedia = await app.inject({
+      remoteAddress: "192.0.2.219",
+      method: "POST",
+      url: `/api/v1/shelves/${clubShelfId}/items/bulk`,
+      headers: otherHeaders,
+      payload: {
+        action: "exclude",
+        items: [{ subjectType: "book", subjectId: privateBookId }],
+      },
+    });
+    expect(deniedBulkOnPrivateMedia.statusCode).toBe(403);
+    const privateMediaView = await app.inject({
+      remoteAddress: "192.0.2.219",
+      method: "GET",
+      url: `/api/v1/shelves/${clubShelfId}?limit=10`,
+      headers: { cookie: otherCookie },
+    });
+    expect(privateMediaView.json().data.page.total).toBe(0);
+    expect(JSON.stringify(privateMediaView.json().data)).not.toContain(
+      privateBookId,
+    );
+
+    const privateChildResult = await app.inject({
+      remoteAddress: "192.0.2.219",
+      method: "POST",
+      url: "/api/v1/shelves",
+      headers: adminHeaders,
+      payload: {
+        name: `Private descendant ${generateId()}`,
+        visibility: "private",
+      },
+    });
+    const privateChildId = privateChildResult.json().data.id as string;
+    const attachPrivateChild = await app.inject({
+      remoteAddress: "192.0.2.219",
+      method: "POST",
+      url: `/api/v1/shelves/${clubShelfId}/children`,
+      headers: adminHeaders,
+      payload: { childShelfId: privateChildId },
+    });
+    expect(attachPrivateChild.statusCode).toBe(201);
+    const deniedHierarchyMutation = await app.inject({
+      remoteAddress: "192.0.2.219",
+      method: "POST",
+      url: `/api/v1/shelves/${clubShelfId}/children`,
+      headers: otherHeaders,
+      payload: { childShelfId: privateChildId },
+    });
+    expect(deniedHierarchyMutation.statusCode).toBe(403);
+    const memberHierarchy = await app.inject({
+      remoteAddress: "192.0.2.219",
+      method: "GET",
+      url: `/api/v1/shelves/${clubShelfId}/hierarchy`,
+      headers: { cookie: otherCookie },
+    });
+    expect(JSON.stringify(memberHierarchy.json().data)).not.toContain(
+      privateChildId,
+    );
+    const memberItems = await app.inject({
+      remoteAddress: "192.0.2.219",
+      method: "GET",
+      url: `/api/v1/shelves/${clubShelfId}/items?limit=10`,
+      headers: { cookie: otherCookie },
+    });
+    expect(memberItems.json().data.total).toBe(0);
+
+    const ruleBook = await app.inject({
+      remoteAddress: "192.0.2.219",
+      method: "POST",
+      url: "/api/v1/books",
+      headers: adminHeaders,
+      payload: { title: `Viewer state ${generateId()}`, authors: [] },
+    });
+    const ruleBookId = ruleBook.json().data.id as string;
+    await ctx.libraryMembership.ensureWorkMembership(
+      otherId,
+      "book",
+      ruleBookId,
+    );
+    await ctx.userState.setFavorite(otherId, "book", ruleBookId, true);
+    await ctx.userState.setFavorite(adminId, "book", ruleBookId, false);
+    const dynamicShelf = await app.inject({
+      remoteAddress: "192.0.2.219",
+      method: "POST",
+      url: `/api/v1/clubs/${clubId}/shelves`,
+      headers: adminHeaders,
+      payload: {
+        name: `Viewer-scoped rule ${generateId()}`,
+        scope: "global",
+        membershipExpression: {
+          type: "rule",
+          field: "favorite",
+          operator: "eq",
+          value: true,
+        },
+      },
+    });
+    expect(dynamicShelf.statusCode).toBe(201);
+    const dynamicShelfId = dynamicShelf.json().data.id as string;
+    const memberRule = await app.inject({
+      remoteAddress: "192.0.2.219",
+      method: "GET",
+      url: `/api/v1/shelves/${dynamicShelfId}?limit=10`,
+      headers: { cookie: otherCookie },
+    });
+    const ownerRule = await app.inject({
+      remoteAddress: "192.0.2.219",
+      method: "GET",
+      url: `/api/v1/shelves/${dynamicShelfId}?limit=10`,
+      headers: { cookie: adminCookie },
+    });
+    expect(memberRule.json().data.page.total).toBe(1);
+    expect(ownerRule.json().data.page.total).toBe(0);
+    expect(memberRule.json().data.items[0].subjectId).toBe(ruleBookId);
+
+    const promote = await app.inject({
+      remoteAddress: "192.0.2.219",
+      method: "PATCH",
+      url: `/api/v1/clubs/${clubId}/members/${otherId}`,
+      headers: adminHeaders,
+      payload: { role: "moderator" },
+    });
+    expect(promote.statusCode).toBe(200);
+    const moderatorEdit = await app.inject({
+      remoteAddress: "192.0.2.219",
+      method: "PATCH",
+      url: `/api/v1/shelves/${clubShelfId}`,
+      headers: otherHeaders,
+      payload: { description: "Moderator managed" },
+    });
+    expect(moderatorEdit.statusCode).toBe(200);
+
+    const demote = await app.inject({
+      remoteAddress: "192.0.2.219",
+      method: "PATCH",
+      url: `/api/v1/clubs/${clubId}/members/${otherId}`,
+      headers: adminHeaders,
+      payload: { role: "member" },
+    });
+    expect(demote.statusCode).toBe(200);
+    const revokedEdit = await app.inject({
+      remoteAddress: "192.0.2.219",
+      method: "PATCH",
+      url: `/api/v1/shelves/${clubShelfId}`,
+      headers: otherHeaders,
+      payload: { description: "Revoked moderator" },
+    });
+    expect(revokedEdit.statusCode).toBe(403);
+
+    const promoteForLink = await app.inject({
+      remoteAddress: "192.0.2.219",
+      method: "PATCH",
+      url: `/api/v1/clubs/${clubId}/members/${otherId}`,
+      headers: adminHeaders,
+      payload: { role: "moderator" },
+    });
+    expect(promoteForLink.statusCode).toBe(200);
+    const privateIndependent = await app.inject({
+      remoteAddress: "192.0.2.219",
+      method: "POST",
+      url: "/api/v1/shelves",
+      headers: otherHeaders,
+      payload: {
+        name: `Independent private ${generateId()}`,
+        visibility: "private",
+        kind: "universe",
+      },
+    });
+    const privateIndependentId = privateIndependent.json().data.id as string;
+    const linkPrivate = await app.inject({
+      remoteAddress: "192.0.2.219",
+      method: "POST",
+      url: `/api/v1/clubs/${clubId}/shelf-links`,
+      headers: otherHeaders,
+      payload: { shelfId: privateIndependentId },
+    });
+    expect(linkPrivate.statusCode).toBe(201);
+    const clubShelfList = await app.inject({
+      remoteAddress: "192.0.2.219",
+      method: "GET",
+      url: `/api/v1/clubs/${clubId}/shelves`,
+      headers: { cookie: adminCookie },
+    });
+    expect(
+      clubShelfList
+        .json()
+        .data.map((entry: { shelf: { id: string } }) => entry.shelf.id),
+    ).not.toContain(privateIndependentId);
+    const privateIndependentView = await app.inject({
+      remoteAddress: "192.0.2.219",
+      method: "GET",
+      url: `/api/v1/shelves/${privateIndependentId}`,
+      headers: { cookie: adminCookie },
+    });
+    expect(privateIndependentView.statusCode).toBe(403);
+    const demoteAfterLink = await app.inject({
+      remoteAddress: "192.0.2.219",
+      method: "PATCH",
+      url: `/api/v1/clubs/${clubId}/members/${otherId}`,
+      headers: adminHeaders,
+      payload: { role: "member" },
+    });
+    expect(demoteAfterLink.statusCode).toBe(200);
+
+    const leave = await app.inject({
+      remoteAddress: "192.0.2.219",
+      method: "POST",
+      url: `/api/v1/clubs/${clubId}/leave`,
+      headers: { cookie: otherCookie, origin: "http://localhost:5173" },
+    });
+    expect(leave.statusCode).toBe(200);
+    const revokedView = await app.inject({
+      remoteAddress: "192.0.2.219",
+      method: "GET",
+      url: `/api/v1/shelves/${clubShelfId}`,
+      headers: { cookie: otherCookie },
+    });
+    expect(revokedView.statusCode).toBe(403);
+    const independentStillAccessible = await app.inject({
+      remoteAddress: "192.0.2.219",
+      method: "GET",
+      url: `/api/v1/shelves/${privateIndependentId}`,
+      headers: { cookie: otherCookie },
+    });
+    expect(independentStillAccessible.statusCode).toBe(200);
+
+    const rejoin = await app.inject({
+      remoteAddress: "192.0.2.219",
+      method: "POST",
+      url: `/api/v1/clubs/${clubId}/join`,
+      headers: { cookie: otherCookie, origin: "http://localhost:5173" },
+    });
+    expect(rejoin.statusCode).toBe(200);
+    const removeMember = await app.inject({
+      remoteAddress: "192.0.2.219",
+      method: "DELETE",
+      url: `/api/v1/clubs/${clubId}/members/${otherId}`,
+      headers: { cookie: adminCookie, origin: "http://localhost:5173" },
+    });
+    expect(removeMember.statusCode).toBe(200);
+    const removedMemberView = await app.inject({
+      remoteAddress: "192.0.2.219",
+      method: "GET",
+      url: `/api/v1/shelves/${clubShelfId}`,
+      headers: { cookie: otherCookie },
+    });
+    expect(removedMemberView.statusCode).toBe(403);
+
+    const orderResult = await app.inject({
+      remoteAddress: "192.0.2.219",
+      method: "POST",
+      url: "/api/v1/orders",
+      headers: adminHeaders,
+      payload: {
+        name: `Club order ${generateId()}`,
+        clubId,
+        entries: [],
+      },
+    });
+    expect(orderResult.statusCode).toBe(201);
+    const orderId = orderResult.json().data.id as string;
+
+    const deleteClub = await app.inject({
+      remoteAddress: "192.0.2.219",
+      method: "DELETE",
+      url: `/api/v1/clubs/${clubId}`,
+      headers: { cookie: adminCookie, origin: "http://localhost:5173" },
+    });
+    expect(deleteClub.statusCode).toBe(200);
+    const preservedShelf = await app.inject({
+      remoteAddress: "192.0.2.219",
+      method: "GET",
+      url: `/api/v1/shelves/${clubShelfId}?limit=10`,
+      headers: { cookie: adminCookie },
+    });
+    expect(preservedShelf.statusCode).toBe(200);
+    expect(preservedShelf.json().data.shelf.visibility).toBe("private");
+    expect(preservedShelf.json().data.shelf.clubId).toBeNull();
+    const preservedUniverse = await app.inject({
+      remoteAddress: "192.0.2.219",
+      method: "GET",
+      url: `/api/v1/shelves/${privateIndependentId}`,
+      headers: { cookie: otherCookie },
+    });
+    expect(preservedUniverse.statusCode).toBe(200);
+    expect(preservedUniverse.json().data.shelf.kind).toBe("universe");
+    const rows = await pool.query(
+      "SELECT count(*)::int AS total FROM shelf_relationships WHERE parent_shelf_id=$1 AND child_shelf_id=$2",
+      [clubShelfId, privateChildId],
+    );
+    expect(rows.rows[0]?.total).toBe(1);
+    const preservedOrder = await database.query.mediaOrders.findFirst({
+      where: eq(schema.mediaOrders.id, orderId),
+    });
+    expect(preservedOrder).toBeTruthy();
+    const clubOrderAssociation = await database.query.clubOrders.findFirst({
+      where: eq(schema.clubOrders.orderId, orderId),
+    });
+    expect(clubOrderAssociation).toBeUndefined();
+    const orderAfterClubDeletion = await app.inject({
+      remoteAddress: "192.0.2.219",
+      method: "GET",
+      url: `/api/v1/orders/${orderId}`,
+      headers: { cookie: adminCookie },
+    });
+    expect(orderAfterClubDeletion.statusCode).toBe(200);
+    expect(orderAfterClubDeletion.json().data.revision.number).toBe(1);
   });
 });

@@ -1249,3 +1249,76 @@ ineffective dynamic-import warnings remain. Authenticated Edge desktop/mobile
 smoke passed selection/add, Shelf description, dynamic exclusion and explicit
 re-add; mobile selection/exclusion had no horizontal overflow. Evidence script:
 `scripts/acceptance/shelf-d1-browser.mjs`. No migration is required for D1.
+
+### Wave D2 Club-scoped Shelf visibility and integration — 2026-12-16
+
+The authorization contract distinguishes Club governance from Club context
+references:
+
+- A Club-scoped Shelf stores its `club_id`; current members can view it, and
+  Club moderators/owners can manage it. Its creator remains the Shelf owner
+  and has an independent owner access path. Club managers cannot see or modify
+  another member's ordinary private Shelf by virtue of their Club role.
+- `club_shelves` stores optional navigation references to independently
+  governed Shelves or Universes. Adding/removing a reference does not change
+  Shelf visibility, membership, hierarchy, or Order authorization. Club
+  pages include a referenced Shelf only when that viewer independently passes
+  the Shelf access check.
+- Club access, Shelf access, and underlying media access remain separate.
+  Club dynamic rules execute with each viewing member's activity. A member
+  who cannot access a subject sees no identity, count, artwork, or membership.
+  Hierarchy traversal includes a Club-scoped descendant only for a member of
+  its governing Club; hierarchy edges never grant access.
+- Joining grants Club-derived Shelf view access. Leaving, removal, and role
+  demotion revoke the corresponding Club-derived view/edit path, while a
+  creator or independently shared viewer retains their separate authorization.
+  Only a Shelf owner or Club owner may change a Club Shelf to another
+  visibility mode.
+- Club deletion changes Club-scoped Shelves to private for their existing
+  creators before deleting the Club and its reference links. Shelf items,
+  exclusions, rules, hierarchy, Universe identity, Shelf–Order links, portable
+  Orders, and Order revisions remain. Club–Order associations and Club-owned
+  schedules follow their existing deletion lifecycle. Nothing is copied into
+  the Club owner's personal library.
+
+The Clubs Library interface creates Club-scoped Shelves and can link an
+independently governed Shelf/Universe. It labels the difference and allows
+moderators to remove a reference without editing or deleting the target.
+Shared Orders continue to use the existing Club authorization and immutable
+revision pinning contracts in [orders.md](./orders.md).
+
+Regression coverage in `tests/shelves.test.ts` exercises member view versus
+edit role, moderator promotion/demotion, leave and removal, independent private
+Shelf privacy, independent access after revocation, inaccessible underlying
+media counts, hidden private descendants, viewer-specific dynamic favorites,
+bulk and hierarchy mutation denial, Club deletion preservation of Shelf and
+Universe identity, and survival of a portable Order/revision after its Club
+association is removed. Existing `tests/clubs.test.ts`, `tests/orders.test.ts`
+and `tests/club-schedules.test.ts` continue to cover baseline Club roles,
+Order access and revision-pinned schedule behavior.
+
+Additive migration `0099_club_shelf_visibility.sql` adds the `club` visibility
+enum value, nullable indexed `shelves.club_id`, and the independent
+`club_shelves` association table. Existing private/shared/collaborative rows
+remain unchanged; the new API validates Club association and visibility
+together. Fresh-database integration migration and a populated upgrade from migration
+0098 both passed. The populated check retained the existing private Shelf and
+its direct membership, added the visibility column and Club reference table,
+and did not change the existing Shelf privacy mode. `drizzle-kit check` and
+the migration journal check passed (100 entries).
+
+Validation: the focused PostgreSQL run passed 64 tests across
+`tests/shelves.test.ts` (38), `tests/clubs.test.ts` (16),
+`tests/orders.test.ts` (7), and `tests/club-schedules.test.ts` (3). The Shelf
+suite includes the D2 role, revocation, privacy and Order regression. Production
+build and server/web typechecks passed. An authenticated Edge desktop/mobile
+smoke created a Club Shelf, linked an independently governed Universe,
+verified their distinct labels, and checked for mobile horizontal overflow.
+
+Wave D1 carry-forwards remain explicit: the Photos and TTRPG identity/access
+blockers are recorded under their owning domain backlogs in [todo.md](./todo.md)
+and cross-linked from Shelf §4.5; no Shelf-specific substitute identities are
+introduced. Saved-view filter parity beyond accurately supported fields and
+remaining domain bulk-action UI remain V1. Cross-domain support is not accepted
+as complete. Custom artwork, cloning, and basic Universe discovery remain
+later Wave D requirements; Wave E performance and broader release acceptance remain open.

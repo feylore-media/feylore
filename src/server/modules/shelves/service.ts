@@ -45,6 +45,7 @@ import { sortShelfMembers, type SortableShelfMember } from "./sort.js";
 import { lockShelfHierarchy, validateShelfRelationship } from "./hierarchy.js";
 import type { ApplicationConfigService } from "../settings/application-config-service.js";
 import type { SystemSettingsService } from "../settings/system-service.js";
+import type { ClubService } from "../clubs/service.js";
 import { validateLibraryFilter } from "./filter-compiler.js";
 
 type ShelfRow = typeof schema.shelves.$inferSelect;
@@ -66,6 +67,7 @@ export class ShelfService {
     podcasts: import("../podcasts/service.js").PodcastsService,
     systemSettings: SystemSettingsService,
     private readonly applicationConfig: ApplicationConfigService,
+    private readonly clubs: ClubService,
   ) {
     this.evaluator = new ShelfExpressionEvaluator(db);
     this.resolver = new ShelfItemResolver(
@@ -103,8 +105,26 @@ export class ShelfService {
           )
       : [];
 
+    const clubShelves = await this.db
+      .select({ shelf: schema.shelves })
+      .from(schema.shelves)
+      .innerJoin(
+        schema.clubMembers,
+        eq(schema.clubMembers.clubId, schema.shelves.clubId),
+      )
+      .where(
+        and(
+          eq(schema.shelves.visibility, "club"),
+          eq(schema.clubMembers.userId, user.id),
+        ),
+      );
+
     const map = new Map<string, ShelfRow>();
-    for (const s of [...owned, ...sharedShelves]) {
+    for (const s of [
+      ...owned,
+      ...sharedShelves,
+      ...clubShelves.map(({ shelf }) => shelf),
+    ]) {
       map.set(s.id, s);
     }
 
@@ -127,11 +147,20 @@ export class ShelfService {
       return true;
     }
 
+    if (shelf.visibility === "club" && shelf.clubId) {
+      return Boolean(await this.clubs.getMembership(shelf.clubId, user.id));
+    }
+
     return false;
   }
 
   async canEdit(user: AuthUser, shelf: ShelfRow): Promise<boolean> {
     if (shelf.ownerUserId === user.id) return true;
+
+    if (shelf.visibility === "club" && shelf.clubId) {
+      const club = await this.clubs.getClub(shelf.clubId);
+      return this.clubs.canModerate(user, club);
+    }
 
     if (shelf.visibility !== "collaborative") return false;
 
@@ -166,6 +195,7 @@ export class ShelfService {
       icon?: string;
       scope?: ShelfScopeId;
       visibility?: ShelfVisibility;
+      clubId?: string;
       membershipExpression?: ShelfExpression | null;
       sortLevels?: ShelfSortLevel[];
       editors?: string[];
@@ -173,7 +203,17 @@ export class ShelfService {
     },
   ) {
     const visibility = input.visibility ?? "private";
-    this.requirePublishPermission(user, visibility);
+    if (visibility === "club") {
+      if (!input.clubId)
+        throw new ValidationError("Club-scoped Shelf requires a Club");
+      const club = await this.clubs.getClub(input.clubId);
+      if (!(await this.clubs.canModerate(user, club)))
+        throw new ForbiddenError();
+    } else {
+      if (input.clubId)
+        throw new ValidationError("clubId requires Club-scoped visibility");
+      this.requirePublishPermission(user, visibility);
+    }
     if (input.membershipExpression) {
       validateLibraryFilter(
         input.membershipExpression,
@@ -200,6 +240,7 @@ export class ShelfService {
       icon: input.icon ?? "books",
       scope: input.scope ?? "global",
       visibility,
+      clubId: input.clubId ?? null,
       membershipExpression: input.membershipExpression ?? null,
       sortLevels: input.sortLevels ?? [],
     });
@@ -228,7 +269,7 @@ export class ShelfService {
       expression: ShelfExpression;
       sortLevels: ShelfSortLevel[];
       mode: "snapshot" | "dynamic";
-      visibility?: ShelfVisibility;
+      visibility?: Exclude<ShelfVisibility, "club">;
     },
   ) {
     validateLibraryFilter(input.expression, input.scope);
@@ -256,6 +297,92 @@ export class ShelfService {
     return id;
   }
 
+  async createClubScoped(
+    user: AuthUser,
+    clubId: string,
+    input: Omit<Parameters<ShelfService["create"]>[1], "visibility" | "clubId">,
+  ) {
+    return this.create(user, { ...input, visibility: "club", clubId });
+  }
+
+  async listClubShelves(user: AuthUser, clubId: string) {
+    await this.clubs.requireView(user, clubId);
+    const [governed, linked] = await Promise.all([
+      this.db
+        .select()
+        .from(schema.shelves)
+        .where(
+          and(
+            eq(schema.shelves.clubId, clubId),
+            eq(schema.shelves.visibility, "club"),
+          ),
+        ),
+      this.db
+        .select({ shelf: schema.shelves })
+        .from(schema.clubShelves)
+        .innerJoin(
+          schema.shelves,
+          eq(schema.clubShelves.shelfId, schema.shelves.id),
+        )
+        .where(eq(schema.clubShelves.clubId, clubId)),
+    ]);
+    const rows = new Map<string, { shelf: ShelfRow; clubScoped: boolean }>();
+    for (const shelf of governed)
+      rows.set(shelf.id, { shelf, clubScoped: true });
+    for (const { shelf } of linked) {
+      rows.set(shelf.id, { shelf, clubScoped: false });
+    }
+    const visible = await Promise.all(
+      [...rows.values()].map(async (entry) =>
+        (await this.canView(user, entry.shelf)) ? entry : null,
+      ),
+    );
+    return Promise.all(
+      visible
+        .filter(
+          (entry): entry is { shelf: ShelfRow; clubScoped: boolean } =>
+            entry !== null,
+        )
+        .map(async ({ shelf, clubScoped }) => ({
+          shelf: this.toPublic(shelf, user.id),
+          clubScoped,
+          canManage: await this.canEdit(user, shelf),
+        })),
+    );
+  }
+
+  async associateClubShelf(user: AuthUser, clubId: string, shelfId: string) {
+    await this.clubs.requireModerator(user, clubId);
+    const shelf = await this.requireView(user, shelfId);
+    if (shelf.visibility === "club") {
+      throw new ValidationError(
+        "Club-scoped Shelves are governed by their Club and cannot be linked elsewhere",
+      );
+    }
+    await this.db
+      .insert(schema.clubShelves)
+      .values({ clubId, shelfId, createdByUserId: user.id })
+      .onConflictDoNothing();
+  }
+
+  async disassociateClubShelf(user: AuthUser, clubId: string, shelfId: string) {
+    await this.clubs.requireModerator(user, clubId);
+    const shelf = await this.getShelf(shelfId);
+    if (shelf.visibility === "club" && shelf.clubId === clubId) {
+      throw new ValidationError(
+        "Change Club-scoped Shelf visibility from its Shelf settings",
+      );
+    }
+    await this.db
+      .delete(schema.clubShelves)
+      .where(
+        and(
+          eq(schema.clubShelves.clubId, clubId),
+          eq(schema.clubShelves.shelfId, shelfId),
+        ),
+      );
+  }
+
   async update(
     user: AuthUser,
     shelfId: string,
@@ -266,6 +393,7 @@ export class ShelfService {
       icon: string;
       scope: ShelfScopeId;
       visibility: ShelfVisibility;
+      clubId: string | null;
       membershipExpression: ShelfExpression | null;
       sortLevels: ShelfSortLevel[];
       editors: string[];
@@ -287,15 +415,37 @@ export class ShelfService {
       );
     }
 
-    if (input.visibility) {
-      this.requirePublishPermission(user, input.visibility);
+    const nextVisibility = input.visibility ?? shelf.visibility;
+    let nextClubId = shelf.clubId;
+    if (nextVisibility === "club") {
+      nextClubId = input.clubId ?? shelf.clubId;
+      if (!nextClubId)
+        throw new ValidationError("Club-scoped Shelf requires a Club");
+      const club = await this.clubs.getClub(nextClubId);
+      if (!(await this.clubs.canModerate(user, club)))
+        throw new ForbiddenError();
+    } else {
+      if (shelf.visibility === "club" && user.id !== shelf.ownerUserId) {
+        const club = shelf.clubId
+          ? await this.clubs.getClub(shelf.clubId)
+          : null;
+        if (!club || !(await this.clubs.canAdmin(user, club))) {
+          throw new ForbiddenError(
+            "Only the Shelf owner or Club owner can change Club visibility",
+          );
+        }
+      }
+      if (input.clubId)
+        throw new ValidationError("clubId requires Club-scoped visibility");
+      nextClubId = null;
+      if (input.visibility)
+        this.requirePublishPermission(user, input.visibility);
     }
 
     if (
       input.visibility === "collaborative" ||
       (input.visibility === undefined && shelf.visibility === "collaborative")
     ) {
-      const nextVisibility = input.visibility ?? shelf.visibility;
       if (nextVisibility === "collaborative" && input.editors !== undefined) {
         if (input.editors.length === 0 && !input.confirmEmptyEditors) {
           throw new ValidationError(
@@ -309,8 +459,14 @@ export class ShelfService {
       await this.handleScopeChange(user, shelf, input.scope, input.scopeChange);
     }
 
-    const { editors, confirmEmptyEditors, scopeChange, scope, ...shelfPatch } =
-      input;
+    const {
+      editors,
+      confirmEmptyEditors,
+      scopeChange,
+      scope,
+      clubId,
+      ...shelfPatch
+    } = input;
     void confirmEmptyEditors;
     void scopeChange;
 
@@ -319,6 +475,9 @@ export class ShelfService {
         .update(schema.shelves)
         .set({
           ...shelfPatch,
+          ...(input.visibility !== undefined || clubId !== undefined
+            ? { clubId: nextClubId }
+            : {}),
           ...(scope ? { scope } : {}),
           updatedAt: new Date(),
         })
@@ -396,6 +555,7 @@ export class ShelfService {
       icon: shelf.icon,
       scope: shelf.scope as ShelfScopeId,
       visibility: shelf.visibility as ShelfVisibility,
+      clubId: shelf.clubId,
       membershipExpression,
       sortLevels,
       ownerUserId: shelf.ownerUserId,
@@ -433,10 +593,6 @@ export class ShelfService {
     shelfId: string,
   ): Promise<ShelfHierarchy> {
     await this.requireView(user, shelfId);
-    const canSee = (row: ShelfRow) =>
-      row.ownerUserId === user.id ||
-      ((row.visibility === "shared" || row.visibility === "collaborative") &&
-        user.permissions.has(PERMISSIONS.SHELVES_READ));
     const [parents, children] = await Promise.all([
       this.db
         .select({
@@ -469,8 +625,15 @@ export class ShelfService {
           asc(schema.shelves.name),
         ),
     ]);
-    const visibleParents = parents.filter(({ shelf: row }) => canSee(row));
-    const visibleChildren = children.filter(({ shelf: row }) => canSee(row));
+    const [visibleParents, visibleChildren] = await Promise.all(
+      [parents, children].map(async (rows) =>
+        Promise.all(
+          rows.map(async (entry) =>
+            (await this.canView(user, entry.shelf)) ? entry : null,
+          ),
+        ).then((entries) => entries.filter((entry) => entry !== null)),
+      ),
+    );
     return {
       parents: visibleParents.map(({ shelf: row }, sortOrder) => ({
         shelf: this.toPublic(row, user.id),
@@ -510,10 +673,23 @@ export class ShelfService {
           )
       : [];
     const editableIds = new Set(grants.map((grant) => grant.shelfId));
+    const editableClubShelves = new Set(
+      (
+        await Promise.all(
+          candidates
+            .filter((candidate) => candidate.visibility === "club")
+            .map(async (candidate) =>
+              (await this.canEdit(user, candidate)) ? candidate.id : null,
+            ),
+        )
+      ).filter((id): id is string => id !== null),
+    );
     return candidates
       .filter(
         (candidate) =>
-          candidate.ownerUserId === user.id || editableIds.has(candidate.id),
+          candidate.ownerUserId === user.id ||
+          editableIds.has(candidate.id) ||
+          editableClubShelves.has(candidate.id),
       )
       .map((candidate) => this.toPublic(candidate, user.id));
   }
@@ -664,8 +840,7 @@ export class ShelfService {
       const actual = await tx
         .select({
           childShelfId: schema.shelfRelationships.childShelfId,
-          ownerUserId: schema.shelves.ownerUserId,
-          visibility: schema.shelves.visibility,
+          shelf: schema.shelves,
         })
         .from(schema.shelfRelationships)
         .innerJoin(
@@ -675,12 +850,9 @@ export class ShelfService {
         .where(eq(schema.shelfRelationships.parentShelfId, parentShelfId));
       const visibleIds: string[] = [];
       for (const row of actual) {
-        if (
-          row.ownerUserId === user.id ||
-          ((row.visibility === "shared" ||
-            row.visibility === "collaborative") &&
-            user.permissions.has(PERMISSIONS.SHELVES_READ))
-        ) {
+        if (await this.canView(user, row.shelf)) {
+          if (!(await this.canEdit(user, row.shelf)))
+            throw new ForbiddenError();
           visibleIds.push(row.childShelfId);
         }
       }

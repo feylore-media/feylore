@@ -185,6 +185,11 @@ Hierarchy, membership, sorting, Orders and cloning are independent.
 - Support domain-scoped and cross-domain shelves, with personal, shared and
   Club-scoped access governed by server-side ownership, visibility and
   permissions.
+- Club-scoped Shelves are visible to current Club members and managed by Club
+  moderators/owners; creator ownership is independent. A Club reference to an
+  independently governed Shelf or Universe grants no Shelf access. Club role
+  never grants access to a member's private Shelf, and underlying media access
+  is checked separately for each viewer.
 - Dynamic rules execute server-side and must respect the viewing user's library
   access and private user state. Saving a filtered view offers an explicit
   static snapshot or dynamic rule choice, previews matches, and retains the

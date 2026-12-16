@@ -31,6 +31,30 @@
   padding: var(--space-2) 0;
 }
 
+.shelfActionForm {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: end;
+  gap: var(--space-3);
+  margin-top: var(--space-4);
+}
+
+.shelfActionForm label {
+  flex-basis: 100%;
+}
+
+.shelfActionForm input,
+.shelfActionForm select {
+  min-width: min(100%, 18rem);
+  min-height: 2.75rem;
+  padding: var(--space-2) var(--space-3);
+  color: var(--color-ink);
+  background: var(--color-surface);
+  border: 1px solid var(--color-divider);
+  border-radius: var(--radius-sm);
+  font: inherit;
+}
+
 .list {
   list-style: none;
   padding: 0;
