@@ -78,6 +78,9 @@ export function SettingsPlaybackPage() {
       if (patch.defaultVolume !== undefined) {
         writeStoredVolume(saved.defaultVolume, user?.id);
       }
+      window.dispatchEvent(
+        new CustomEvent("feylore:playback-settings-changed"),
+      );
       setFeedback({
         text: t("playbackSaved", { defaultValue: "Playback settings saved." }),
         isError: false,
@@ -130,7 +133,8 @@ export function SettingsPlaybackPage() {
               }
             />{" "}
             {t("playbackProgressSync", {
-              defaultValue: "Sync listening and watching progress across devices",
+              defaultValue:
+                "Sync listening and watching progress across devices",
             })}
           </label>
           <p className={styles.lead}>
@@ -243,7 +247,8 @@ export function SettingsPlaybackPage() {
               }
             />{" "}
             {t("captionsByDefault", {
-              defaultValue: "Enable subtitles / captions by default when available",
+              defaultValue:
+                "Enable subtitles / captions by default when available",
             })}
           </label>
         </div>

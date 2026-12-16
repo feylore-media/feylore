@@ -59,23 +59,34 @@ import {
   saveSpokenSpeed,
   spokenSpeeds,
 } from "../speed";
+import type { PlaybackSettings } from "@shared/settings";
 import { readStoredVolume, writeStoredVolume } from "../volume";
 
 const FINISHED_AUTO_DISMISS_MS = 8000;
+const DEFAULT_PLAYBACK_PREFERENCES: PlaybackSettings = {
+  progressSyncEnabled: true,
+  defaultSpokenSpeed: 1,
+  defaultVolume: 1,
+  gaplessPlayback: true,
+  autoplayNextEpisode: true,
+  captionsEnabledByDefault: false,
+  preferredCaptionLanguage: null,
+};
 
 function createEngineForItem(
   item: PlaybackState["currentItem"],
   prepared?: HTMLAudioElement,
+  userId?: string,
 ): PlaybackEngine | null {
   if (!item) return null;
   if (item.mediaKind === "audio") {
     const engine = createAudioEngine(prepared ? () => prepared : undefined);
-    engine.setVolume(readStoredVolume());
+    engine.setVolume(readStoredVolume(userId));
     return engine;
   }
   if (item.mediaKind === "video") {
     const engine = createVideoEngine();
-    engine.setVolume(readStoredVolume());
+    engine.setVolume(readStoredVolume(userId));
     return engine;
   }
   return null;
@@ -115,7 +126,10 @@ export function PlaybackProvider({
   const finishedDismissTimerRef = useRef<ReturnType<typeof setTimeout> | null>(
     null,
   );
-  const [volume, setVolumeState] = useStateVolume();
+  const [volume, setVolumeState] = useStateVolume(userId);
+  const [preferences, setPreferences] = useState<PlaybackSettings>(
+    DEFAULT_PLAYBACK_PREFERENCES,
+  );
   const [chapterSleep, setChapterSleep] = useState(false);
   const chapterRef = useRef(false);
 
@@ -151,17 +165,66 @@ export function PlaybackProvider({
       }),
     [],
   );
-  const [speed, setSpeed] = useState(readSpokenSpeed);
+  const [speed, setSpeed] = useState(() => readSpokenSpeed(userId));
   const speedRef = useRef(speed);
+  speedRef.current = speed;
   const playbackRate = isSpoken(state.currentItem) ? speed : 1;
-  const setSpokenSpeed = useCallback((rate: number) => {
-    if (!spokenSpeeds.includes(rate) || !isSpoken(stateRef.current.currentItem))
+  const setSpokenSpeed = useCallback(
+    (rate: number) => {
+      if (
+        !spokenSpeeds.includes(rate) ||
+        !isSpoken(stateRef.current.currentItem)
+      )
+        return;
+      speedRef.current = rate;
+      engineRef.current?.setPlaybackRate?.(rate);
+      setSpeed(rate);
+      saveSpokenSpeed(rate, userId);
+    },
+    [userId],
+  );
+
+  useEffect(() => {
+    setSpeed(readSpokenSpeed(userId));
+    setVolumeState(readStoredVolume(userId));
+    if (!userId || offlineOnly) {
+      setPreferences(DEFAULT_PLAYBACK_PREFERENCES);
       return;
-    speedRef.current = rate;
-    engineRef.current?.setPlaybackRate?.(rate);
-    setSpeed(rate);
-    saveSpokenSpeed(rate);
-  }, []);
+    }
+    let active = true;
+    const loadPrefs = () => {
+      void api<{ data: PlaybackSettings }>("/settings/playback")
+        .then((res) => {
+          if (!active) return;
+          const next = { ...DEFAULT_PLAYBACK_PREFERENCES, ...res.data };
+          setPreferences(next);
+          if (spokenSpeeds.includes(next.defaultSpokenSpeed)) {
+            speedRef.current = next.defaultSpokenSpeed;
+            setSpeed(next.defaultSpokenSpeed);
+            saveSpokenSpeed(next.defaultSpokenSpeed, userId);
+            if (isSpoken(stateRef.current.currentItem)) {
+              engineRef.current?.setPlaybackRate?.(next.defaultSpokenSpeed);
+            }
+          }
+          const vol = Math.min(1, Math.max(0, next.defaultVolume));
+          setVolumeState(vol);
+          writeStoredVolume(vol, userId);
+          engineRef.current?.setVolume(vol);
+        })
+        .catch(() => {
+          // Retain cached/default playback preferences when offline.
+        });
+    };
+    loadPrefs();
+    window.addEventListener("feylore:playback-settings-changed", loadPrefs);
+    return () => {
+      active = false;
+      window.removeEventListener(
+        "feylore:playback-settings-changed",
+        loadPrefs,
+      );
+    };
+  }, [api, offlineOnly, setVolumeState, userId]);
 
   const beginSession = useCallback(() => {
     downloadRequest.current++;
@@ -228,6 +291,8 @@ export function PlaybackProvider({
 
   const [scheduled, setScheduled] = useState<ScheduledSong | null>(null);
   const [gapless, setGapless] = useState(false);
+  const gaplessPrefRef = useRef(preferences.gaplessPlayback);
+  gaplessPrefRef.current = preferences.gaplessPlayback;
   const context = useRef<AudioContext | null>(null);
   const handoff = useRef<ScheduledSong | undefined>(undefined);
   const restart = useRef<{
@@ -243,11 +308,23 @@ export function PlaybackProvider({
   }, []);
   useEffect(() => endGapless, [endGapless]);
   useEffect(() => {
-    if (state.currentItem?.subject.type !== "track" && gapless) {
-      endGapless();
-      setGapless(false);
+    if (state.currentItem?.subject.type !== "track") {
+      if (gapless) {
+        endGapless();
+        setGapless(false);
+      }
+      return;
     }
-  }, [state.currentItem, gapless, endGapless]);
+    if (preferences.gaplessPlayback && !gapless && !context.current) {
+      try {
+        context.current = new AudioContext();
+        void context.current.resume().catch(() => {});
+        setGapless(true);
+      } catch {
+        // AudioContext unavailable in restricted environments.
+      }
+    }
+  }, [state.currentItem, gapless, endGapless, preferences.gaplessPlayback]);
   const toggleGapless = useCallback(() => {
     const current = stateRef.current;
     if (!current.currentItem || !engineRef.current) return;
@@ -530,8 +607,8 @@ export function PlaybackProvider({
       if (prepared) warm.current = null;
       setScheduled(song ?? null);
       const engine: PlaybackEngine | null =
-        song ?? createEngineForItem(item, prepared);
-      if (song) song.setVolume(readStoredVolume());
+        song ?? createEngineForItem(item, prepared, userId);
+      if (song) song.setVolume(readStoredVolume(userId));
       if (!engine) {
         dispatch({ type: "SET_ERROR", error: "Unsupported media kind" });
         return;
@@ -579,6 +656,7 @@ export function PlaybackProvider({
     api,
     marker,
     stopPlayback,
+    userId,
   ]);
 
   useEffect(() => {
@@ -771,10 +849,10 @@ export function PlaybackProvider({
     (nextVolume: number) => {
       const clamped = Math.min(1, Math.max(0, nextVolume));
       setVolumeState(clamped);
-      writeStoredVolume(clamped);
+      writeStoredVolume(clamped, userId);
       engineRef.current?.setVolume(clamped);
     },
-    [setVolumeState],
+    [setVolumeState, userId],
   );
 
   const value = useMemo<PlaybackContextValue>(
@@ -807,6 +885,7 @@ export function PlaybackProvider({
       setRepeat,
       shuffle,
       setSpokenSpeed,
+      preferences,
     }),
     [
       state,
@@ -835,6 +914,7 @@ export function PlaybackProvider({
       setRepeat,
       shuffle,
       setSpokenSpeed,
+      preferences,
     ],
   );
 
@@ -845,7 +925,7 @@ export function PlaybackProvider({
   );
 }
 
-function useStateVolume(): [number, (volume: number) => void] {
-  const [volume, setVolumeState] = useState(readStoredVolume);
+function useStateVolume(userId?: string): [number, (volume: number) => void] {
+  const [volume, setVolumeState] = useState(() => readStoredVolume(userId));
   return [volume, setVolumeState];
 }

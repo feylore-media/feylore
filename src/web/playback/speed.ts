@@ -14,9 +14,7 @@ export function isSpoken(item: PlaybackItem | null) {
 }
 export function readSpokenSpeed(userId?: string | null) {
   try {
-    const raw =
-      localStorage.getItem(speedKey(userId)) ??
-      (userId ? localStorage.getItem(key) : null);
+    const raw = localStorage.getItem(speedKey(userId));
     const speed = Number(raw);
     return spokenSpeeds.includes(speed) ? speed : 1;
   } catch {

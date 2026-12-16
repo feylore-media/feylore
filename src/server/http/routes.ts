@@ -4065,12 +4065,46 @@ export async function registerRoutes(app: FastifyInstance, ctx: AppContext) {
       })
       .parse(request.query);
     const types = query.types ? query.types.split(",") : undefined;
-    const result = await ctx.search.query({
+    const enabledModules = new Set(
+      await ctx.systemSettings.getEnabledModules(),
+    );
+    const searchTypeAllowed = (type: string) => {
+      if (type === "book" || type === "author" || type === "series") {
+        return enabledModules.has("books");
+      }
+      if (
+        type === "audiobook" ||
+        type === "narrator" ||
+        type === "podcast" ||
+        type === "podcast_episode"
+      ) {
+        return enabledModules.has("audiobooks");
+      }
+      if (type === "artist" || type === "album" || type === "track") {
+        return enabledModules.has("music");
+      }
+      if (type === "movie" || type === "show" || type === "episode") {
+        return enabledModules.has("video");
+      }
+      if (type === "person") {
+        return enabledModules.has("people");
+      }
+      return true;
+    };
+    const filteredTypes = types ? types.filter(searchTypeAllowed) : undefined;
+    if (types && filteredTypes && filteredTypes.length === 0) {
+      return { data: [], page: { nextCursor: null, prevCursor: null } };
+    }
+    const rawResult = await ctx.search.query({
       userId: user.id,
       q: query.q,
-      types,
+      types: filteredTypes,
       cursor: query.cursor,
     });
+    const result = {
+      ...rawResult,
+      results: rawResult.results.filter((r) => searchTypeAllowed(r.type)),
+    };
 
     const bookIds = result.results
       .filter((r) => r.type === "book")
@@ -4247,7 +4281,8 @@ export async function registerRoutes(app: FastifyInstance, ctx: AppContext) {
 
   app.get("/api/v1/home", async (request) => {
     const user = requireAuth(request);
-    const data = await ctx.home.getHome(user);
+    const enabledModules = await ctx.systemSettings.getEnabledModules();
+    const data = await ctx.home.getHome(user, enabledModules);
     return { data };
   });
 
@@ -4711,6 +4746,10 @@ export async function registerRoutes(app: FastifyInstance, ctx: AppContext) {
   app.get("/api/v1/people", async (request) => {
     const user = requireAuth(request);
     ctx.authz.require(user, PERMISSIONS.BOOKS_READ);
+    const enabledModules = await ctx.systemSettings.getEnabledModules();
+    if (!enabledModules.includes("people")) {
+      throw new ModuleDisabledError("people", "People module is disabled");
+    }
     const query = z
       .object({
         page: z.coerce.number().min(1).default(1),
@@ -4727,6 +4766,10 @@ export async function registerRoutes(app: FastifyInstance, ctx: AppContext) {
   app.get("/api/v1/people/:slug", async (request) => {
     const user = requireAuth(request);
     ctx.authz.require(user, PERMISSIONS.BOOKS_READ);
+    const enabledModules = await ctx.systemSettings.getEnabledModules();
+    if (!enabledModules.includes("people")) {
+      throw new ModuleDisabledError("people", "People module is disabled");
+    }
     const { slug } = request.params as { slug: string };
     const profile = await ctx.people.getProfile(slug);
     if (!profile) throw new NotFoundError("People entity not found");

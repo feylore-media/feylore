@@ -24,6 +24,7 @@ import {
 import { AccountNotificationPreview } from "./AccountNotificationPreview";
 import { clearHomeLayoutSession } from "../../widgets/homeLayoutSync";
 import { clearAppearanceSession } from "../../theme/appearanceCache";
+import { clearReaderPreferenceSession } from "../../reader/preferences/readerPreferences";
 import styles from "./AccountMenu.module.css";
 
 export function AccountMenu() {
@@ -108,6 +109,7 @@ export function AccountMenu() {
     }
     clearHomeLayoutSession();
     clearAppearanceSession();
+    clearReaderPreferenceSession();
     setUser(null);
     if (logoutRedirectUrl && /^https?:\/\//i.test(logoutRedirectUrl)) {
       window.location.href = logoutRedirectUrl;

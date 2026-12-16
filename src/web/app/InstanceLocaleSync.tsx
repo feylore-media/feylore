@@ -26,8 +26,8 @@ export function InstanceLocaleSync() {
         }
       })
       .catch(() => {
-        if (active && user.locale) {
-          void i18n.changeLanguage(user.locale);
+        if (active) {
+          void i18n.changeLanguage(user.locale || defaultLocale);
         }
       });
 

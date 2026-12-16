@@ -174,8 +174,8 @@ export function SettingsReaderPage() {
         </div>
         <div className={styles.settingsField}>
           <label htmlFor="readerFontSize">
-            {t("fontSize")}: {typography.fontSize ?? DEFAULT_TYPOGRAPHY.fontSize}
-            %
+            {t("fontSize")}:{" "}
+            {typography.fontSize ?? DEFAULT_TYPOGRAPHY.fontSize}%
           </label>
           <input
             id="readerFontSize"
@@ -193,7 +193,9 @@ export function SettingsReaderPage() {
         <div className={styles.settingsField}>
           <label htmlFor="readerLineHeight">
             {t("lineHeight", { defaultValue: "Line height" })}:{" "}
-            {(typography.lineHeight ?? DEFAULT_TYPOGRAPHY.lineHeight).toFixed(1)}
+            {(typography.lineHeight ?? DEFAULT_TYPOGRAPHY.lineHeight).toFixed(
+              1,
+            )}
           </label>
           <input
             id="readerLineHeight"
@@ -260,11 +262,9 @@ export function SettingsReaderPage() {
             </label>
           </div>
         )}
-        <div style={{ display: "flex", gap: "0.75rem", flexWrap: "wrap" }}>
+        <div className={styles.settingsActionsRow}>
           <Button type="submit" variant="primary" disabled={saving}>
-            {saving
-              ? t("saving", { defaultValue: "Saving…" })
-              : t("save")}
+            {saving ? t("saving", { defaultValue: "Saving…" }) : t("save")}
           </Button>
           <Button
             type="button"

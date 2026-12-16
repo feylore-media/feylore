@@ -98,16 +98,18 @@ Auto-provisioned usernames are derived from `preferred_username`, then email loc
 | Method | Path | Description |
 |--------|------|-------------|
 | GET | `/api/v1/auth/methods` | Public auth method flags |
-| GET | `/api/v1/auth/oidc/login` | Start OIDC login (redirect) |
-| GET | `/api/v1/auth/oidc/callback` | OIDC callback (redirect) |
+| GET | `/api/v1/admin/system/auth` | Read-only auth/OIDC/SMTP diagnostics (`system.settings.read`) |
+| GET | `/api/v1/auth/oidc/login` | Start OIDC login (redirect; validates same-origin relative `return_to`) |
+| GET | `/api/v1/auth/oidc/callback` | OIDC callback (redirect; verifies active session & preserves session on link) |
 | POST | `/api/v1/auth/oidc/link` | Start link flow (returns `{ url }`) |
 | DELETE | `/api/v1/auth/oidc/link` | Unlink identity |
 | GET | `/api/v1/auth/identities` | List linked identities for current user |
 | GET | `/api/v1/auth/sessions` | List active sessions for current user |
 | DELETE | `/api/v1/auth/sessions/:id` | Revoke a session |
 | DELETE | `/api/v1/auth/sessions?others=true` | Revoke all sessions except current |
+| POST | `/api/v1/auth/password` | Change or establish local password (rate-limited; revokes other sessions) |
 | POST | `/api/v1/auth/password-reset/request` | Request password reset email |
-| POST | `/api/v1/auth/password-reset/confirm` | Set new password from reset token |
+| POST | `/api/v1/auth/password-reset/confirm` | Set new password from reset token (rejects disabled accounts; revokes all sessions) |
 
 ### `/auth/methods` response
 

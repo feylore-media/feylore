@@ -23,10 +23,7 @@ import { FontPicker } from "../../fonts/FontPicker";
 import type { FontSelection } from "../../fonts/types";
 import styles from "./pages.module.css";
 import { useAuth, useAnyPermission, usePermission } from "../auth-context";
-import {
-  ADMIN_AREA_PERMISSIONS,
-  PERMISSIONS,
-} from "@shared/permissions";
+import { ADMIN_AREA_PERMISSIONS, PERMISSIONS } from "@shared/permissions";
 import { normalizeUsername, validateUsername } from "@shared/username";
 import { useAnimationPolicy } from "../../animation/useAnimationPolicy";
 import type { AnimationPreference } from "@shared/settings";
@@ -91,9 +88,15 @@ export function SettingsAppearancePage() {
   const [identityLoading, setIdentityLoading] = useState(true);
   const { user, refresh } = useAuth();
   const [saving, setSaving] = useState(false);
-  const [message, setMessage] = useState<{ text: string; isError: boolean } | null>(null);
+  const [message, setMessage] = useState<{
+    text: string;
+    isError: boolean;
+  } | null>(null);
   const [fontFamilyId, setFontFamilyId] = useState<string | null>(null);
-  const [fontMessage, setFontMessage] = useState<{ text: string; isError: boolean } | null>(null);
+  const [fontMessage, setFontMessage] = useState<{
+    text: string;
+    isError: boolean;
+  } | null>(null);
 
   useEffect(() => {
     let active = true;
@@ -108,7 +111,10 @@ export function SettingsAppearancePage() {
       })
       .catch(() => {
         if (active) {
-          setMessage({ text: t("settings:appearanceSaveError"), isError: true });
+          setMessage({
+            text: t("settings:appearanceSaveError"),
+            isError: true,
+          });
         }
       })
       .finally(() => {
@@ -465,12 +471,6 @@ export function SettingsPrivacyPage() {
   const [profileVisibility, setProfileVisibility] = useState<
     "public" | "members" | "private"
   >("public");
-  const [ratingsVisibility, setRatingsVisibility] =
-    useState<ActivityLevel>("private");
-  const [historyVisibility, setHistoryVisibility] =
-    useState<ActivityLevel>("private");
-  const [statsVisibility, setStatsVisibility] =
-    useState<ActivityLevel>("private");
   const [presenceEnabled, setPresenceEnabled] = useState(true);
   const [instancePresenceEnabled, setInstancePresenceEnabled] = useState(true);
   const [presenceVisibility, setPresenceVisibility] =
@@ -490,9 +490,6 @@ export function SettingsPrivacyPage() {
         data: {
           activityVisibility: ActivityLevel;
           profileVisibility: "public" | "members" | "private";
-          ratingsVisibility?: ActivityLevel;
-          historyVisibility?: ActivityLevel;
-          statsVisibility?: ActivityLevel;
         };
       }>("/settings/privacy"),
       api<{
@@ -508,9 +505,6 @@ export function SettingsPrivacyPage() {
       .then(([privacyRes, presenceRes]) => {
         setActivityVisibility(privacyRes.data.activityVisibility);
         setProfileVisibility(privacyRes.data.profileVisibility);
-        setRatingsVisibility(privacyRes.data.ratingsVisibility ?? "private");
-        setHistoryVisibility(privacyRes.data.historyVisibility ?? "private");
-        setStatsVisibility(privacyRes.data.statsVisibility ?? "private");
         setPresenceEnabled(presenceRes.data.enabled);
         setPresenceVisibility(presenceRes.data.visibility);
         setReaderEnabled(presenceRes.data.readerEnabled);
@@ -535,9 +529,6 @@ export function SettingsPrivacyPage() {
     patch: Partial<{
       activityVisibility: ActivityLevel;
       profileVisibility: "public" | "members" | "private";
-      ratingsVisibility: ActivityLevel;
-      historyVisibility: ActivityLevel;
-      statsVisibility: ActivityLevel;
     }>,
     rollback: () => void,
   ) {
@@ -663,74 +654,6 @@ export function SettingsPrivacyPage() {
             setActivityVisibility(next);
             void patchPrivacy({ activityVisibility: next }, () =>
               setActivityVisibility(prev),
-            );
-          }}
-        >
-          <option value="private">{t("activityVisibilityPrivate")}</option>
-          <option value="friends">{t("activityVisibilityFriends")}</option>
-          <option value="public">{t("activityVisibilityPublic")}</option>
-        </select>
-      </div>
-      <div className={styles.settingsField}>
-        <label htmlFor="ratings-visibility">
-          {t("ratingsVisibility", { defaultValue: "Ratings & reviews visibility" })}
-        </label>
-        <select
-          id="ratings-visibility"
-          value={ratingsVisibility}
-          disabled={saving}
-          onChange={(e) => {
-            const prev = ratingsVisibility;
-            const next = e.target.value as ActivityLevel;
-            setRatingsVisibility(next);
-            void patchPrivacy({ ratingsVisibility: next }, () =>
-              setRatingsVisibility(prev),
-            );
-          }}
-        >
-          <option value="private">{t("activityVisibilityPrivate")}</option>
-          <option value="friends">{t("activityVisibilityFriends")}</option>
-          <option value="public">{t("activityVisibilityPublic")}</option>
-        </select>
-      </div>
-      <div className={styles.settingsField}>
-        <label htmlFor="history-visibility">
-          {t("historyVisibility", {
-            defaultValue: "Reading, listening & watching history visibility",
-          })}
-        </label>
-        <select
-          id="history-visibility"
-          value={historyVisibility}
-          disabled={saving}
-          onChange={(e) => {
-            const prev = historyVisibility;
-            const next = e.target.value as ActivityLevel;
-            setHistoryVisibility(next);
-            void patchPrivacy({ historyVisibility: next }, () =>
-              setHistoryVisibility(prev),
-            );
-          }}
-        >
-          <option value="private">{t("activityVisibilityPrivate")}</option>
-          <option value="friends">{t("activityVisibilityFriends")}</option>
-          <option value="public">{t("activityVisibilityPublic")}</option>
-        </select>
-      </div>
-      <div className={styles.settingsField}>
-        <label htmlFor="stats-visibility">
-          {t("statsVisibility", { defaultValue: "Statistics visibility" })}
-        </label>
-        <select
-          id="stats-visibility"
-          value={statsVisibility}
-          disabled={saving}
-          onChange={(e) => {
-            const prev = statsVisibility;
-            const next = e.target.value as ActivityLevel;
-            setStatsVisibility(next);
-            void patchPrivacy({ statsVisibility: next }, () =>
-              setStatsVisibility(prev),
             );
           }}
         >
@@ -1068,7 +991,9 @@ export function SettingsAccountPage() {
   async function saveUsername(e: React.FormEvent) {
     e.preventDefault();
     const normalized = normalizeUsername(username);
-    const current = normalizeUsername(profile?.username ?? user?.username ?? "");
+    const current = normalizeUsername(
+      profile?.username ?? user?.username ?? "",
+    );
     if (normalized === current) {
       setUsernameMessage({
         text: t("usernameUnchanged", {
@@ -1416,14 +1341,7 @@ export function SettingsAccountPage() {
             <label htmlFor="account-avatar">
               {t("avatar", { defaultValue: "Avatar" })}
             </label>
-            <div
-              style={{
-                display: "flex",
-                flexWrap: "wrap",
-                alignItems: "center",
-                gap: "0.75rem",
-              }}
-            >
+            <div className={styles.settingsActionsRow}>
               <UserAvatar
                 displayName={profile?.displayName ?? user.displayName}
                 username={profile?.username ?? user.username}
@@ -1795,14 +1713,14 @@ export function SettingsAccountPage() {
             ? user.roleNames.join(", ")
             : t("noRolesAssigned", { defaultValue: "None" })}
         </p>
-        <details style={{ marginTop: "0.5rem" }}>
+        <details className={styles.settingsDetails}>
           <summary>
             {t("effectivePermissionsCount", {
               defaultValue: "View effective permissions ({{count}})",
               count: user.permissions.length,
             })}
           </summary>
-          <ul className={styles.list} style={{ marginTop: "0.5rem" }}>
+          <ul className={`${styles.list} ${styles.settingsDetailsList}`}>
             {Object.entries(groupedPermissions)
               .sort(([a], [b]) => a.localeCompare(b))
               .map(([group, perms]) => (
@@ -1813,7 +1731,7 @@ export function SettingsAccountPage() {
           </ul>
         </details>
         {canAdmin && (
-          <p className={styles.lead} style={{ marginTop: "0.5rem" }}>
+          <p className={`${styles.lead} ${styles.settingsDetails}`}>
             <Link to="/admin/access/roles">
               {t("manageInstanceRoles", {
                 defaultValue: "Manage instance roles in Administration",
@@ -2041,7 +1959,10 @@ export function SettingsDevicesPage() {
     }
   }
 
-  async function saveDevice(device: DeviceRow, nextSettings?: Record<string, unknown>) {
+  async function saveDevice(
+    device: DeviceRow,
+    nextSettings?: Record<string, unknown>,
+  ) {
     const name = editingNames[device.id]?.trim();
     if (!name) return;
     setMessage(null);
@@ -2217,7 +2138,6 @@ export function SettingsDevicesPage() {
           ) : (
             <ul className={styles.list}>
               {devices.map((device) => {
-                const wifiOnly = Boolean(device.settingsJson?.wifiOnlyDownloads);
                 const isThisBrowser = currentDeviceId === device.id;
                 return (
                   <li key={device.id} className={styles.listItem}>
@@ -2245,31 +2165,7 @@ export function SettingsDevicesPage() {
                       {t("lastSeen", { defaultValue: "Last seen" })}:{" "}
                       {new Date(device.lastSeenAt).toLocaleString()}
                     </p>
-                    <div className={styles.settingsField}>
-                      <label>
-                        <input
-                          type="checkbox"
-                          checked={wifiOnly}
-                          onChange={(e) =>
-                            void saveDevice(device, {
-                              ...(device.settingsJson ?? {}),
-                              wifiOnlyDownloads: e.target.checked,
-                            })
-                          }
-                        />{" "}
-                        {t("deviceWifiOnlyDownloads", {
-                          defaultValue:
-                            "Prefer Wi-Fi / unmetered connections for downloads on this device",
-                        })}
-                      </label>
-                    </div>
-                    <div
-                      style={{
-                        display: "flex",
-                        gap: "0.5rem",
-                        flexWrap: "wrap",
-                      }}
-                    >
+                    <div className={styles.settingsCompactRow}>
                       <Button
                         type="button"
                         onClick={() => void saveDevice(device)}

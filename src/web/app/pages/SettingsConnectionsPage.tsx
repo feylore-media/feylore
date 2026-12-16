@@ -49,7 +49,9 @@ export function SettingsConnectionsPage() {
         method: revoke ? "DELETE" : "POST",
         ...(revoke
           ? {}
-          : { body: JSON.stringify({ providerKey: key, token: providerToken }) }),
+          : {
+              body: JSON.stringify({ providerKey: key, token: providerToken }),
+            }),
       });
       setTokensByProvider((prev) => ({ ...prev, [key]: "" }));
       const r = await api<{ data: ExternalProviderInfo[] }>(
@@ -121,7 +123,7 @@ export function SettingsConnectionsPage() {
                       />
                     </div>
                   )}
-                  <div style={{ display: "flex", gap: "0.5rem", flexWrap: "wrap" }}>
+                  <div className={styles.settingsCompactRow}>
                     {p.enabled && (
                       <Button
                         type="button"

@@ -36,9 +36,9 @@ function toServerTypography(
   const fontMode: ReaderFontMode = prefs.fontMode ?? "default";
   return {
     v: 1,
-    fontMode: fontMode === "family" && !prefs.fontFamilyId ? "default" : fontMode,
-    fontFamilyId:
-      fontMode === "family" ? (prefs.fontFamilyId ?? null) : null,
+    fontMode:
+      fontMode === "family" && !prefs.fontFamilyId ? "default" : fontMode,
+    fontFamilyId: fontMode === "family" ? (prefs.fontFamilyId ?? null) : null,
     fontSize: prefs.fontSize ?? DEFAULT_TYPOGRAPHY.fontSize,
     lineHeight: prefs.lineHeight ?? DEFAULT_TYPOGRAPHY.lineHeight,
     theme: prefs.theme ?? DEFAULT_TYPOGRAPHY.theme,
@@ -73,9 +73,7 @@ export function loadTypographyPreferences(
   userId?: string | null,
 ): TypographyPreferences {
   try {
-    const raw =
-      localStorage.getItem(storageKeyFor(userId)) ??
-      (userId ? localStorage.getItem(STORAGE_KEY_BASE) : null);
+    const raw = localStorage.getItem(storageKeyFor(userId));
     if (!raw) return { ...DEFAULT_TYPOGRAPHY };
     const parsed = JSON.parse(raw) as LocalTypographyCache;
     if (!parsed.fontMode) {
@@ -141,7 +139,8 @@ export async function syncTypographyFromServer(
   const localIsNewer =
     Boolean(local?.updatedAt) &&
     !serverEmpty &&
-    new Date(local!.updatedAt!).getTime() > new Date(server.updatedAt).getTime();
+    new Date(local!.updatedAt!).getTime() >
+      new Date(server.updatedAt).getTime();
 
   if (local && local.updatedAt && (serverEmpty || localIsNewer)) {
     try {
@@ -155,7 +154,7 @@ export async function syncTypographyFromServer(
           }),
         },
       );
-      lastRevision = data.revision;
+      revisionByAccount.set(revisionKey(userId), data.revision);
       const mapped = fromServerTypography(
         data.typography,
         data.revision,
@@ -173,7 +172,7 @@ export async function syncTypographyFromServer(
     }
   }
 
-  lastRevision = server.revision;
+  revisionByAccount.set(revisionKey(userId), server.revision);
   const mapped = fromServerTypography(
     server.typography,
     server.revision,
@@ -188,23 +187,37 @@ export async function syncTypographyFromServer(
 }
 
 let persistTimer: ReturnType<typeof setTimeout> | null = null;
-let lastRevision: number | undefined;
+const revisionByAccount = new Map<string, number>();
+
+function revisionKey(userId?: string | null): string {
+  return userId ?? "__anonymous__";
+}
+
+/** Cancel pending debounced typography writes and reset in-memory revisions on logout/switch. */
+export function clearReaderPreferenceSession(): void {
+  if (persistTimer) {
+    clearTimeout(persistTimer);
+    persistTimer = null;
+  }
+  revisionByAccount.clear();
+}
 
 export async function saveTypographyToServerNow(
   prefs: TypographyPreferences,
   userId?: string | null,
 ): Promise<TypographyPreferences> {
+  const key = revisionKey(userId);
   const { data } = await api<{ data: ReaderTypographyResponse }>(
     "/settings/reader/typography",
     {
       method: "PUT",
       body: JSON.stringify({
         typography: toServerTypography(prefs),
-        expectedRevision: lastRevision,
+        expectedRevision: revisionByAccount.get(key),
       }),
     },
   );
-  lastRevision = data.revision;
+  revisionByAccount.set(key, data.revision);
   const mapped = fromServerTypography(
     data.typography,
     data.revision,
@@ -223,8 +236,10 @@ export function persistTypographyToServer(
   userId?: string | null,
 ): void {
   if (persistTimer) clearTimeout(persistTimer);
+  const targetUserId = userId;
   persistTimer = setTimeout(() => {
-    void saveTypographyToServerNow(prefs, userId).catch(() => {
+    persistTimer = null;
+    void saveTypographyToServerNow(prefs, targetUserId).catch(() => {
       // Offline or conflict — local cache already updated
     });
   }, 600);

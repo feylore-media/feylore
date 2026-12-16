@@ -75,7 +75,10 @@ describe("image upload validation", () => {
       "<svg xmlns='http://www.w3.org/2000/svg'><script>alert(1)</script></svg>",
     );
     expect(() =>
-      validateImageUpload(svgPayload, { label: "Avatar", maxBytes: 1024 * 1024 }),
+      validateImageUpload(svgPayload, {
+        label: "Avatar",
+        maxBytes: 1024 * 1024,
+      }),
     ).toThrow(/valid JPEG, PNG, WebP, or GIF/i);
 
     const oversized = makePngBuffer(64, 64);
@@ -185,11 +188,10 @@ describe("status errors and personal settings schemas", () => {
 
     expect(
       privacySettingsUpdateSchema.parse({
-        ratingsVisibility: "friends",
-        historyVisibility: "private",
-        statsVisibility: "public",
+        activityVisibility: "friends",
+        profileVisibility: "private",
       }),
-    ).toMatchObject({ ratingsVisibility: "friends" });
+    ).toEqual({ activityVisibility: "friends", profileVisibility: "private" });
 
     expect(languageSettingsUpdateSchema.parse({ locale: null })).toEqual({
       locale: null,

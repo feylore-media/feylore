@@ -254,27 +254,15 @@ export class SettingsService {
         where: eq(schema.users.id, userId),
       }),
     ]);
-    const normalizeVisibility = (
-      raw: unknown,
-    ): "private" | "friends" | "public" =>
-      raw === "friends" || raw === "public" ? raw : "private";
-    const activityVisibility = normalizeVisibility(prefs?.privacyActivity);
-    const json = prefs?.settingsJson ?? {};
-    const ratingsVisibility = normalizeVisibility(json.ratingsVisibility);
-    const historyVisibility = normalizeVisibility(json.historyVisibility);
-    const statsVisibility = normalizeVisibility(json.statsVisibility);
+    const v = prefs?.privacyActivity ?? "private";
+    const activityVisibility =
+      v === "friends" || v === "public" ? v : "private";
     const visibility = user?.profileVisibility;
     const profileVisibility =
       visibility === "members" || visibility === "private"
         ? visibility
         : "public";
-    return {
-      activityVisibility,
-      profileVisibility,
-      ratingsVisibility,
-      historyVisibility,
-      statsVisibility,
-    };
+    return { activityVisibility, profileVisibility };
   }
 
   async updatePrivacySettings(
@@ -303,30 +291,6 @@ export class SettingsService {
           updatedAt: new Date(),
         })
         .where(eq(schema.users.id, userId));
-    }
-    if (update.ratingsVisibility !== undefined) {
-      await setUserPreferenceJsonKey(
-        this.db,
-        userId,
-        "ratingsVisibility",
-        update.ratingsVisibility,
-      );
-    }
-    if (update.historyVisibility !== undefined) {
-      await setUserPreferenceJsonKey(
-        this.db,
-        userId,
-        "historyVisibility",
-        update.historyVisibility,
-      );
-    }
-    if (update.statsVisibility !== undefined) {
-      await setUserPreferenceJsonKey(
-        this.db,
-        userId,
-        "statsVisibility",
-        update.statsVisibility,
-      );
     }
     return this.getPrivacySettings(userId);
   }

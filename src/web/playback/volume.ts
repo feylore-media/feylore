@@ -7,9 +7,7 @@ function volumeKey(userId?: string | null): string {
 
 export function readStoredVolume(userId?: string | null): number {
   try {
-    const raw =
-      localStorage.getItem(volumeKey(userId)) ??
-      (userId ? localStorage.getItem(VOLUME_STORAGE_KEY) : null);
+    const raw = localStorage.getItem(volumeKey(userId));
     if (raw == null) return DEFAULT_VOLUME;
     const parsed = Number.parseFloat(raw);
     if (!Number.isFinite(parsed)) return DEFAULT_VOLUME;

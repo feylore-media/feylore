@@ -89,6 +89,7 @@ describe("Auth account API", () => {
       },
     });
     expect(res.statusCode).toBe(200);
+    expect(Array.isArray(res.json().data.user.permissions)).toBe(true);
     expect(res.json().data.user.displayName).toBe("Renamed User");
     expect(res.json().data.user.locale).toBe("en-GB");
     expect(res.json().data.profile.bio).toBe("Updated bio");
@@ -163,5 +164,177 @@ describe("Auth account API", () => {
       },
     });
     expect(res.statusCode).toBe(401);
+  });
+
+  it("returns 401 for nonexistent email (no account enumeration) and accepts case-insensitive login", async () => {
+    const unknown = await app.inject({
+      method: "POST",
+      url: "/api/v1/auth/login",
+      headers: {
+        origin: "http://localhost:5173",
+        "content-type": "application/json",
+      },
+      payload: { email: "does-not-exist@test.local", password: "password123" },
+    });
+    expect(unknown.statusCode).toBe(401);
+
+    const upper = await app.inject({
+      method: "POST",
+      url: "/api/v1/auth/login",
+      headers: {
+        origin: "http://localhost:5173",
+        "content-type": "application/json",
+      },
+      payload: { email: "ACCOUNT@TEST.LOCAL", password: "newpassword456" },
+    });
+    expect(upper.statusCode).toBe(200);
+  });
+
+  it("rejects arbitrary foreign avatarFileId on PATCH /auth/me (IDOR guard)", async () => {
+    const res = await app.inject({
+      method: "PATCH",
+      url: "/api/v1/auth/me",
+      headers: {
+        cookie,
+        origin: "http://localhost:5173",
+        "content-type": "application/json",
+      },
+      payload: { avatarFileId: generateId() },
+    });
+    expect(res.statusCode).toBe(403);
+  });
+
+  it("rejects non-admin access to admin auth diagnostics and module toggles (negative authz)", async () => {
+    const db = createDb(pool);
+    const memberId = generateId();
+    await db.insert(schema.users).values({
+      id: memberId,
+      email: "member@test.local",
+      username: "memberuser",
+      displayName: "Member User",
+      passwordHash: await hash("memberpass123"),
+      locale: "en",
+    });
+    await db.insert(schema.userPreferences).values({ userId: memberId });
+
+    const memberLogin = await app.inject({
+      method: "POST",
+      url: "/api/v1/auth/login",
+      headers: {
+        origin: "http://localhost:5173",
+        "content-type": "application/json",
+      },
+      payload: { email: "member@test.local", password: "memberpass123" },
+    });
+    expect(memberLogin.statusCode).toBe(200);
+    const memberCookie = memberLogin.headers["set-cookie"]?.toString() ?? "";
+
+    const adminAuthRes = await app.inject({
+      method: "GET",
+      url: "/api/v1/admin/system/auth",
+      headers: { cookie: memberCookie },
+    });
+    expect(adminAuthRes.statusCode).toBe(403);
+
+    const moduleBypassRes = await app.inject({
+      method: "PATCH",
+      url: "/api/v1/admin/system/modules",
+      headers: {
+        cookie: memberCookie,
+        origin: "http://localhost:5173",
+        "content-type": "application/json",
+      },
+      payload: { enabled: ["books", "ttrpg"] },
+    });
+    expect(moduleBypassRes.statusCode).toBe(403);
+
+    const ownerAuthRes = await app.inject({
+      method: "GET",
+      url: "/api/v1/admin/system/auth",
+      headers: { cookie },
+    });
+    expect(ownerAuthRes.statusCode).toBe(200);
+  });
+
+  it("keeps playback settings independent from reader progress sync and supports nullable language", async () => {
+    const readerPatch = await app.inject({
+      method: "PATCH",
+      url: "/api/v1/settings/reader",
+      headers: {
+        cookie,
+        origin: "http://localhost:5173",
+        "content-type": "application/json",
+      },
+      payload: { progressSyncEnabled: false },
+    });
+    expect(readerPatch.statusCode).toBe(200);
+
+    const playbackPatch = await app.inject({
+      method: "PATCH",
+      url: "/api/v1/settings/playback",
+      headers: {
+        cookie,
+        origin: "http://localhost:5173",
+        "content-type": "application/json",
+      },
+      payload: {
+        progressSyncEnabled: true,
+        defaultSpokenSpeed: 1.5,
+        autoplayNextEpisode: false,
+        captionsEnabledByDefault: true,
+        preferredCaptionLanguage: "en",
+      },
+    });
+    expect(playbackPatch.statusCode).toBe(200);
+    expect(playbackPatch.json().data).toMatchObject({
+      progressSyncEnabled: true,
+      defaultSpokenSpeed: 1.5,
+      autoplayNextEpisode: false,
+      captionsEnabledByDefault: true,
+      preferredCaptionLanguage: "en",
+    });
+
+    const readerCheck = await app.inject({
+      method: "GET",
+      url: "/api/v1/settings/reader",
+      headers: { cookie },
+    });
+    expect(readerCheck.json().data.progressSyncEnabled).toBe(false);
+
+    const langFollow = await app.inject({
+      method: "PATCH",
+      url: "/api/v1/settings/language",
+      headers: {
+        cookie,
+        origin: "http://localhost:5173",
+        "content-type": "application/json",
+      },
+      payload: { locale: null },
+    });
+    expect(langFollow.statusCode).toBe(200);
+    expect(langFollow.json().data.locale).toBeNull();
+    expect(langFollow.json().data.effectiveLocale).toBe(
+      langFollow.json().data.instanceDefaultLocale,
+    );
+  });
+
+  it("blocks direct API bypass to disabled TTRPG module by default", async () => {
+    const db = createDb(pool);
+    const memberRole = await db.query.roles.findFirst({
+      where: eq(schema.roles.name, "member"),
+    });
+    if (memberRole) {
+      await db
+        .insert(schema.userRoles)
+        .values({ userId, roleId: memberRole.id })
+        .onConflictDoNothing();
+    }
+    const res = await app.inject({
+      method: "GET",
+      url: "/api/v1/ttrpg/publications",
+      headers: { cookie },
+    });
+    expect(res.statusCode).toBe(404);
+    expect(res.json().error.code).toBe("MODULE_DISABLED");
   });
 });

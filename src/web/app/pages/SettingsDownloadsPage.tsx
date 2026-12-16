@@ -98,7 +98,8 @@ export function SettingsDownloadsPage() {
             defaultValue: "Offline playback enabled for this browser.",
           })
         : t("downloadsOfflineDisabled", {
-            defaultValue: "Persistent offline playback disabled for this browser.",
+            defaultValue:
+              "Persistent offline playback disabled for this browser.",
           }),
       isError: false,
     });
@@ -214,7 +215,7 @@ export function SettingsDownloadsPage() {
             })}
           </li>
         </ul>
-        <div style={{ display: "flex", gap: "0.75rem", flexWrap: "wrap", marginTop: "0.75rem" }}>
+        <div className={styles.settingsActionsRow}>
           <Button
             type="button"
             disabled={busy || storage.cachedDownloadsCount === 0}
