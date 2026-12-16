@@ -2,11 +2,6 @@
  * Stable aggregate required CI check.
  * Always exits 0 only when every applicable routine job succeeded
  * (or was correctly skipped as inapplicable). Optional jobs are ignored.
- *
- * Expects env:
- *   SELECTION_JSON — JSON from select-checks
- *   RESULT_QUALITY / RESULT_FRONTEND / RESULT_BACKEND / RESULT_API / RESULT_DOCKER
- *     each "success" | "failure" | "cancelled" | "skipped" | "unknown"
  */
 const selectResult = process.env.RESULT_SELECT || "unknown";
 let selection;
@@ -25,8 +20,16 @@ const results = {
   quality: process.env.RESULT_QUALITY || "unknown",
   sql: process.env.RESULT_SQL || "unknown",
   frontend: process.env.RESULT_FRONTEND || "unknown",
-  backend: process.env.RESULT_BACKEND || "unknown",
-  api: process.env.RESULT_API || "unknown",
+  "backend-unit": process.env.RESULT_BACKEND_UNIT || "unknown",
+  "db-migrations": process.env.RESULT_DB_MIGRATIONS || "unknown",
+  "integration-core": process.env.RESULT_INTEGRATION_CORE || "unknown",
+  "integration-media": process.env.RESULT_INTEGRATION_MEDIA || "unknown",
+  "integration-user": process.env.RESULT_INTEGRATION_USER || "unknown",
+  "integration-ingestion-core":
+    process.env.RESULT_INTEGRATION_INGESTION_CORE || "unknown",
+  "integration-ingestion-media":
+    process.env.RESULT_INTEGRATION_INGESTION_MEDIA || "unknown",
+  "integration-recovery": process.env.RESULT_INTEGRATION_RECOVERY || "unknown",
   docker: process.env.RESULT_DOCKER || "unknown",
 };
 
@@ -47,19 +50,23 @@ if (!applicable.size && selectResult === "success") {
   lines.push("| (none) | yes | empty selection |");
 }
 
+for (const job of applicable) {
+  if (!(job in results)) {
+    failed = true;
+    lines.push(`| ${job} | yes | unmapped job key |`);
+  }
+}
+
 for (const [job, result] of Object.entries(results)) {
   const needed = applicable.has(job);
   lines.push(`| ${job} | ${needed ? "yes" : "no"} | ${result} |`);
   if (!needed) {
-    // Inapplicable jobs may be skipped; failure while inapplicable still fails safety.
     if (result === "failure") {
-      // If a job ran and failed despite not being selected, treat as failure.
       failed = true;
     }
     continue;
   }
   if (result === "skipped") {
-    // Applicable but skipped means selection/job wiring broke.
     failed = true;
     continue;
   }
