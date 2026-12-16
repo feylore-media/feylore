@@ -213,7 +213,23 @@ function compileOperator(
   }
 }
 
-export function buildCandidateValuesCtes(userParam = "$1"): string {
+export function buildCandidateValuesCtes(
+  userParam = "$1",
+  requiredFields?: ReadonlySet<string>,
+): string {
+  const required = (field: string) =>
+    !requiredFields || requiredFields.has(field);
+  const includeAuthors = required("creator");
+  const includeGenres = required("genre");
+  const includeCollections = required("collection");
+  const includeAvailability = required("availability");
+  const includePhysical = [
+    "physicalOwned",
+    "physicalFormat",
+    "physicalLocation",
+    "onLoan",
+    "signed",
+  ].some(required);
   return `candidate_refs AS (
     SELECT target_type::text AS subject_type, target_id::text AS subject_id, added_at, 0 AS source_order
     FROM library_memberships WHERE user_id = ${userParam} AND target_type NOT IN ('track','artist')
@@ -238,29 +254,39 @@ export function buildCandidateValuesCtes(userParam = "$1"): string {
     SELECT subject_type, subject_id, added_at FROM ranked_candidates WHERE row_num = 1
   ), candidate_values AS (
     SELECT c.subject_type, c.subject_id, c.added_at,
-      CASE c.subject_type WHEN 'book' THEN b.title WHEN 'movie' THEN m.title ELSE NULL END AS title,
-      CASE c.subject_type WHEN 'book' THEN ba.names WHEN 'movie' THEN md.names ELSE NULL END AS creator,
-      CASE c.subject_type WHEN 'book' THEN bg.names WHEN 'movie' THEN mg.names ELSE NULL END AS genre,
-      EXISTS (SELECT 1 FROM user_favorites f WHERE f.user_id=${userParam} AND f.subject_type=c.subject_type AND f.subject_id=c.subject_id) AS favorite,
-      CASE WHEN p.subject_id IS NULL THEN 'unread'
+      ${required("title") ? "CASE c.subject_type WHEN 'book' THEN b.title WHEN 'movie' THEN m.title ELSE NULL END" : "NULL::text"} AS title,
+      ${includeAuthors ? "CASE c.subject_type WHEN 'book' THEN ba.names WHEN 'movie' THEN md.names ELSE NULL END" : "NULL::text"} AS creator,
+      ${includeGenres ? "CASE c.subject_type WHEN 'book' THEN bg.names WHEN 'movie' THEN mg.names ELSE NULL END" : "NULL::text[]"} AS genre,
+      ${required("favorite") ? `EXISTS (SELECT 1 FROM user_favorites f WHERE f.user_id=${userParam} AND f.subject_type=c.subject_type AND f.subject_id=c.subject_id)` : "false"} AS favorite,
+      ${
+        required("status")
+          ? `CASE WHEN p.subject_id IS NULL THEN 'unread'
            WHEN coalesce((p.locator_json->>'completed')::boolean, false) THEN 'completed'
-           ELSE 'in_progress' END AS status,
-      CASE c.subject_type WHEN 'book' THEN bs.name WHEN 'movie' THEN mc.title ELSE NULL END AS collection,
-      CASE c.subject_type WHEN 'book' THEN b.updated_at WHEN 'movie' THEN m.updated_at ELSE NULL END AS updated_at,
-      CASE c.subject_type WHEN 'movie' THEN m.release_date ELSE NULL END AS release_date,
-      EXISTS (
+           ELSE 'in_progress' END`
+          : "NULL::text"
+      } AS status,
+      ${includeCollections ? "CASE c.subject_type WHEN 'book' THEN bs.name WHEN 'movie' THEN mc.title ELSE NULL END" : "NULL::text"} AS collection,
+      ${required("updatedAt") ? "CASE c.subject_type WHEN 'book' THEN b.updated_at WHEN 'movie' THEN m.updated_at ELSE NULL END" : "NULL::timestamptz"} AS updated_at,
+      ${required("releaseDate") ? "CASE c.subject_type WHEN 'movie' THEN m.release_date ELSE NULL END" : "NULL::text"} AS release_date,
+      ${
+        includeAvailability
+          ? `EXISTS (
         SELECT 1 FROM creative_work_expressions e
         JOIN creative_work_manifestations manifestation ON manifestation.expression_id=e.id
         JOIN representations representation ON representation.manifestation_id=manifestation.id
         JOIN representation_files representation_file ON representation_file.representation_id=representation.id
         WHERE e.work_type='book' AND e.work_id=c.subject_id AND representation.unavailable_at IS NULL
-      ) AS has_digital,
-      coalesce(physical.copies, '[]'::jsonb) AS physical_copies,
-      coalesce(jsonb_array_length(physical.copies) > 0, false) AS physical_owned
+      )`
+          : "false"
+      } AS has_digital,
+      ${includePhysical ? "coalesce(physical.copies, '[]'::jsonb)" : "'[]'::jsonb"} AS physical_copies,
+      ${includePhysical ? "coalesce(jsonb_array_length(physical.copies) > 0, false)" : "false"} AS physical_owned
     FROM candidates c
     LEFT JOIN books b ON c.subject_type='book' AND b.id=c.subject_id
     LEFT JOIN movies m ON c.subject_type='movie' AND m.id=c.subject_id
-    LEFT JOIN LATERAL (
+    ${
+      includeAuthors
+        ? `LEFT JOIN LATERAL (
       SELECT string_agg(a.name, ', ' ORDER BY a.sort_order, a.id) AS names
       FROM book_authors a WHERE c.subject_type='book' AND a.book_id=c.subject_id
     ) ba ON true
@@ -268,16 +294,24 @@ export function buildCandidateValuesCtes(userParam = "$1"): string {
       SELECT string_agg(person.name, ', ' ORDER BY credit.sort_order, credit.id) AS names
       FROM movie_credits credit JOIN movie_people person ON person.id=credit.person_id
       WHERE c.subject_type='movie' AND credit.movie_id=c.subject_id AND credit.role='director'
-    ) md ON true
-    LEFT JOIN LATERAL (
+    ) md ON true`
+        : ""
+    }
+    ${
+      includeGenres
+        ? `LEFT JOIN LATERAL (
       SELECT array_agg(g.name ORDER BY g.name) AS names
       FROM book_genres g WHERE c.subject_type='book' AND g.book_id=c.subject_id
     ) bg ON true
     LEFT JOIN LATERAL (
       SELECT array_agg(g.name ORDER BY g.name) AS names
       FROM movie_genres g WHERE c.subject_type='movie' AND g.movie_id=c.subject_id
-    ) mg ON true
-    LEFT JOIN LATERAL (
+    ) mg ON true`
+        : ""
+    }
+    ${
+      includeCollections
+        ? `LEFT JOIN LATERAL (
       SELECT series.name FROM book_series_members member
       JOIN book_series series ON series.id=member.series_id
       WHERE c.subject_type='book' AND member.book_id=c.subject_id
@@ -288,9 +322,13 @@ export function buildCandidateValuesCtes(userParam = "$1"): string {
       JOIN movie_collections collection ON collection.id=item.collection_id
       WHERE c.subject_type='movie' AND item.movie_id=c.subject_id
       ORDER BY item.sort_order, item.id LIMIT 1
-    ) mc ON true
-    LEFT JOIN user_progress p ON p.user_id=${userParam} AND p.subject_type=c.subject_type AND p.subject_id=c.subject_id
-    LEFT JOIN LATERAL (
+    ) mc ON true`
+        : ""
+    }
+    ${required("status") ? `LEFT JOIN user_progress p ON p.user_id=${userParam} AND p.subject_type=c.subject_type AND p.subject_id=c.subject_id` : ""}
+    ${
+      includePhysical
+        ? `LEFT JOIN LATERAL (
       SELECT jsonb_agg(jsonb_build_object(
         'format', copy.format,
         'location', copy.location,
@@ -301,6 +339,8 @@ export function buildCandidateValuesCtes(userParam = "$1"): string {
       JOIN physical_copies copy ON copy.holding_id=holding.id
       LEFT JOIN physical_copy_loans loan ON loan.copy_id=copy.id AND loan.returned_at IS NULL
       WHERE holding.user_id=${userParam} AND holding.work_type='book' AND holding.work_id=c.subject_id
-    ) physical ON c.subject_type='book'
+    ) physical ON c.subject_type='book'`
+        : ""
+    }
   )`;
 }

@@ -1,4 +1,12 @@
-# **Feylore — Universes implementation plan**
+# Feylore — Universes implementation plan
+
+> **Release contract (reconciled 2026-12-15):** `V1-SCOPE.md` is authoritative.
+> The existing Shelf identity and hierarchy are shared foundations; the larger
+> Universe experience remains its own implementation track. Shelf §4.5 Waves
+> A–C are implemented, with functional completion in Waves D and E. The
+> dedicated Universe roadmap below is not a prerequisite for those Shelf waves.
+> Fictional Shared Timelines and dependent timeline functionality are V2, not
+> V1. This supersedes the historical release table and acceptance list below.
 
 ## **1. Objective and architectural principles**
 
@@ -9,16 +17,40 @@ A Universe can be as small as a single book series or as expansive as Marvel, en
 Core principles:
 
 - Universes inherit shelf membership, dynamic rules, collaboration and permissions.
-- Shelf hierarchy is not currently supported; when added to shelves, it should be inherited rather than implemented separately for Universes.
+- Shelf hierarchy is implemented by the shared Shelf association; Universe
+  presentation uses that canonical hierarchy and does not create a second one.
 - No independent Universe membership or metadata matching engine.
 - Orders, timelines, image discovery and community contributions should be reusable outside Universes.
-- YAML portability is a V1 requirement.
+- Complete Universe YAML portability is part of the dedicated Universe
+  roadmap; it does not block Shelf §4.5 V1 completion.
 - Personal activity remains private unless explicitly shared.
 - No mandatory external services, telemetry or federation.
 - Features and tabs should scale down gracefully for smaller Universes.
 - Existing media, asset, player and identity systems remain authoritative.
 
-## **2. Implementation roadmap**
+## 2. Two implementation tracks
+
+### Shelf §4.5 completion (V1)
+
+Continue the shared Shelf implementation through Waves D and E: domain adapters
+and filter parity, Club-scoped visibility, bulk membership actions, cloning,
+shared artwork, basic Universe discovery and performance/release acceptance.
+These tasks are tracked in [todo.md](./todo.md) under §4.5. Do not duplicate
+shared membership, permission, hierarchy or query foundations here.
+
+### Dedicated Universe implementation
+
+Preserve the Universe vision as a cohesive, configurable presentation for
+interconnected media, fictional worlds and shared interests. It extends Shelf
+identity; it is not merely a cross-domain collection overview. The remaining
+dedicated roadmap is tracked in [todo_universes.md](./todo_universes.md):
+presentation profile and navigation, cross-domain metadata relationships and
+franchise matching, image finding, maps and lore resources, enhanced and
+metadata-generated Orders, collaborative curation, recommendations, featured
+playlists, versioned Universe YAML, representative fixtures and acceptance.
+Fictional timelines and their Club/TTRPG integrations are V2.
+
+## 2. Implementation roadmap (historical vision)
 
 01
 
@@ -74,7 +106,10 @@ Complete Universe YAML import/export
 
 Representative Universes, performance and permissions
 
-Phases 2–5 are largely independent foundation work and can proceed in parallel. Portability schemas should be designed alongside their respective features, rather than waiting until Phase 8.
+The phases preserve the original architectural vision. Their release placement
+and remaining implementation work are governed by the two tracks above and
+`todo_universes.md`; the former statement that Phases 2–5 could proceed in
+parallel is historical planning, not a current dependency contract.
 
 ## **Phase 1 — Foundation audit**
 
@@ -331,7 +366,7 @@ Revision pinning is the proposed solution, with explicit updates when a newer re
 
 Leave room for chapter-level orders, tandem reads and timestamp ranges, without making all segment types a V1 requirement.
 
-## **Phase 5 — Shared fictional timelines**
+## **Phase 5 — Shared fictional timelines (V2; historical design)**
 
 **High priority.**
 
@@ -571,7 +606,9 @@ Community contributions should remain usable on regular collaborative shelves as
 
 **V1 requirement.**
 
-Support independent portable definitions for Universes, Orders and Timelines.
+Historical proposal: support independent portable definitions for Universes,
+Orders and Timelines. Timeline portability is V2 under the current release
+contract.
 
 | Definition          | Import            | Export | Raw editing  |
 | ------------------- | ----------------- | ------ | ------------ |
@@ -816,7 +853,31 @@ Browser acceptance should include desktop and mobile, light and dark modes, alte
 
 Include stress fixtures with thousands of order entries and large dynamic shelves to verify that Universe functionality does not introduce unbounded queries or rendering costs.
 
-## **12. Final release scope**
+## 12. Historical release checklist — superseded
+
+The table and definition-of-done list in this historical section reflect an
+older proposal. They are retained as design history; use `V1-SCOPE.md` and
+`todo_universes.md` for current release placement. Fictional Shared Timelines,
+Club timeline integration, TTRPG timeline integration and timeline portability
+are V2. Shelf hierarchy, set-based recursive membership, saved views and
+bounded retrieval are shared Shelf foundations implemented in Waves A–C. Shelf
+completion remains V1; the complete dedicated Universe roadmap is not silently
+moved into that release.
+
+| Capability | Current track |
+| --- | --- |
+| Shelf-backed Universe identity, hierarchy and membership foundations | Shelf §4.5, V1 |
+| Domain/filter parity, Club-scoped visibility, bulk actions, cloning, artwork and basic discovery | Shelf §4.5 Waves D–E, V1 |
+| Performance, accessibility, privacy and release acceptance | Shelf §4.5 Wave E, V1 |
+| Presentation profile and configurable navigation | Dedicated Universe roadmap |
+| Cross-domain metadata relationships and franchise matching | Dedicated Universe roadmap |
+| Shared image finder, static maps and external lore resources | Dedicated Universe roadmap |
+| Enhanced Orders and metadata-generated orders | Dedicated Universe roadmap |
+| Collaborative curation, recommendations and featured playlists | Dedicated Universe roadmap |
+| Versioned Universe YAML, representative fixtures and acceptance | Dedicated Universe roadmap |
+| Fictional Shared Timelines and dependent Club/TTRPG functionality | V2 |
+
+<!-- Historical proposal retained below for design context; not a current V1 acceptance list. -->
 
 | Capability                         | V1            | Later |
 | ---------------------------------- | ------------- | ----- |
@@ -828,15 +889,15 @@ Include stress fixtures with thousands of order entries and large dynamic shelve
 | Static world maps                  | Yes           |       |
 | External lore resources            | Yes           |       |
 | Shared Orders                      | Yes           |       |
-| Shared Timelines                   | Yes           |       |
+| Shared Timelines                   |               | V2    |
 | Club order integration             | Yes           |       |
-| Club timeline integration          | Yes           |       |
-| TTRPG timeline integration         | Yes           |       |
+| Club timeline integration          |               | V2    |
+| TTRPG timeline integration         |               | V2    |
 | Plain text bulk editing            | Yes           |       |
 | YAML editing                       | Yes           |       |
 | Universe import/export             | Yes           |       |
 | Order import/export                | Yes           |       |
-| Timeline import/export             | Yes           |       |
+| Timeline import/export             |               | V2    |
 | Collaborative recommendations      | Yes           |       |
 | Featured playlists                 | Yes           |       |
 | Featured contributions             | Yes           |       |
@@ -850,6 +911,9 @@ Include stress fixtures with thousands of order entries and large dynamic shelve
 | Community definition subscriptions |               | V2    |
 
 ## **13. Definition of done**
+
+The following historical checklist is not Shelf V1 acceptance; dedicated
+Universe acceptance is tracked in `todo_universes.md`.
 
 Universes are ready when a user can:
 
@@ -867,9 +931,9 @@ Create multiple reading, viewing and listening orders
 
 Paste an existing order as plain text
 
-Create fictional timelines with custom date labels
+Create fictional timelines with custom date labels (V2)
 
-Reuse Orders and Timelines in Clubs
+Reuse Orders in Clubs (V1 Orders contract; timeline integration is V2)
 
 Discover and select world maps
 
@@ -902,7 +966,7 @@ docs/
 
 | Document            | Responsibility                                                                   |
 | ------------------- | -------------------------------------------------------------------------------- |
-| `todo_universes.md` | Universe presentation, Orders, Timelines, portability and integration            |
+| `todo_universes.md` | Dedicated Universe presentation, Orders, portability and integration; Timelines are V2 |
 | `todo.md`           | Shared foundation gaps, media bookmarks, completion state and spoiler protection |
 | `todo_v2.md`        | Interactive maps, character graphs, release discovery and remote subscriptions   |
 
@@ -927,7 +991,7 @@ The dedicated plan should reference shared backlog tasks rather than duplicate t
 
 ### Initial repository audit and implementation status
 
-The first implementation slice treats a Universe as a presentation kind of an existing Shelf. It reuses the Shelf ID, dynamic/manual membership, scope, visibility, collaboration grants and media access checks; converting a Shelf does not create or move membership. Universe list and detail routes are now wired to this shared Shelf model, with the detail route initially presenting the existing collection view.
+**Historical initial audit (superseded by Wave A–C evidence below):** the first implementation slice treated a Universe as a presentation kind of an existing Shelf and wired list/detail routes to the shared Shelf model. That initial UI presented only the existing collection view. Subsequent Waves A–C implemented shared access, recursive hierarchy and set-based bounded membership; do not use the initial limitations below as current architecture claims.
 
 Confirmed follow-up gaps:
 
@@ -938,7 +1002,7 @@ Confirmed follow-up gaps:
 - No shared Timeline, Universe appearance profile, map/resource model or image finder exists yet. Complete Universe-level YAML portability remains separate from portable Order YAML.
 - Existing metadata providers expose some related identity data, but there is no shared cross-domain relationship contract to support the planned franchise matching.
 
-The proposed provider capabilities, revision handling and shared component boundaries still need verification against the actual implementation before their respective phases.
+The proposed provider capabilities, revision handling and shared component boundaries still need verification against the actual implementation before their respective phases. Current completion state is recorded in `todo_universes.md`; no timeline functionality is authorized in V1.
 
 ### Wave A Shelf access and resolution closeout — 2026-12-15
 
@@ -1094,4 +1158,36 @@ domain-backed subject adapters, custom Shelf artwork, full library-filter
 parity, exact Book Series/Movie collection saved filters, one-time cloning and
 Universe discovery.
 
-**Implementation priority:** Orders and Timelines are the most valuable new capabilities. Metadata enrichment and image discovery are supporting side passes. Universe presentation should assemble these shared capabilities rather than become the place where they are implemented.
+**Historical implementation priority:** this paragraph predates the current V2 decision for fictional Timelines. Existing revisioned Orders are implemented as a shared capability; their remaining work and Universe presentation integration are tracked separately. The dedicated Universe track assembles reusable capabilities without owning Shelf membership or permission systems.
+
+### Wave D preliminary query investigation — 2026-12-15
+
+Captured `EXPLAIN (ANALYZE, BUFFERS, VERBOSE, SETTINGS, FORMAT JSON)` on the
+100k bounded membership request after loading 100,002 accessible Movie
+candidates, 100,000 direct Shelf rows and two overlapping dynamic descendants;
+planner statistics were refreshed. The baseline query completed in 1,724.95
+ms, read/wrote 40,443/32,696 temporary blocks, expanded 800,005 path rows and
+used external merge sorts (largest reported sort 99,448 kB). The planner
+estimated 7 rows at the path aggregate and 9 at the merge join, versus 100,001
+and 800,005 actual. Candidate and direct rows were sequentially scanned at
+this fixture's full-table cardinality. Exact count scanned the complete
+100,001-row effective result; the final page returned 50 items.
+
+The plans showed root-shelf membership was repeated through every descendant
+path even though the root result needs that local source once. The bounded
+query now includes each root-local reference on the root path only; descendant
+membership still retains each path so local exclusions, scope and alternate
+paths remain correct. On the same fixture, path rows fell from 800,005 to
+400,003, EXPLAIN execution from 1,724.95 to 1,306.70 ms, and temporary
+reads/writes from 40,443/32,696 to 20,217/18,934 blocks. The 100k response
+remained 50 items / 7,785 bytes. The separately timed endpoint sample included
+both EXPLAIN and the ordinary request and is not comparable to Wave C latency.
+
+The candidate fact relation now resolves only fields referenced by reachable
+rules and configured sort levels, avoiding irrelevant creator, genre,
+collection, activity, physical-copy and availability work for simple rules.
+The exact count and dynamic candidate evaluation still process full effective
+membership, spill to temporary storage and show large estimate errors. This is
+an architectural diagnosis and one controlled fixture, not release-scale
+acceptance; Wave E must repeat warm/cold plans at 1k/10k/100k with realistic
+branching, scopes and rule complexity.

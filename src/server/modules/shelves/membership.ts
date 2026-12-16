@@ -30,6 +30,28 @@ export interface UnifiedShelfMember {
   membershipSources: ShelfMembershipSource[];
 }
 
+function sortLevelsForQuery(levels: unknown): string[] {
+  if (!Array.isArray(levels)) return [];
+  return levels
+    .filter(
+      (level): level is { field: string } =>
+        !!level && typeof level === "object" && "field" in level,
+    )
+    .map((level) => level.field)
+    .filter((field) => field !== "manualOrder");
+}
+
+function collectRuleFields(
+  expression: import("../../../shared/shelf-expression.js").ShelfExpression,
+  fields: Set<string>,
+) {
+  if (expression.type === "group") {
+    for (const child of expression.children) collectRuleFields(child, fields);
+  } else {
+    fields.add(expression.field);
+  }
+}
+
 export class ShelfMembershipService {
   constructor(
     private readonly db: Database,
@@ -96,6 +118,15 @@ export class ShelfMembershipService {
         return [];
       }
     });
+    const candidateFields = new Set<string>(
+      sortLevelsForQuery(shelf.sortLevels),
+    );
+    for (const row of rows) {
+      const parsed = shelfExpressionSchemaExport.safeParse(
+        row.membershipExpression,
+      );
+      if (parsed.success) collectRuleFields(parsed.data, candidateFields);
+    }
     const sourceFilterSql = sourceFilter
       ? sourceFilter === "direct"
         ? "AND member.has_direct"
@@ -121,22 +152,12 @@ export class ShelfMembershipService {
     const offset = query.cursor ? Number(query.cursor) : 0;
     const limitParam = parameter(query.limit + 1, "int");
     const offsetParam = parameter(offset, "int");
-    const candidateCtes = buildCandidateValuesCtes();
+    const candidateCtes = buildCandidateValuesCtes("$1", candidateFields);
     const ruleCte = ruleSelects.length
       ? `rule_refs AS (${ruleSelects.join(" UNION ALL ")})`
       : "rule_refs AS (SELECT NULL::uuid AS shelf_id, NULL::text AS subject_type, NULL::text AS subject_id, NULL::timestamptz AS added_at WHERE false)";
     const sourceFilterMode = sourceFilter === "direct";
-    const { rows: result } = await this.db.$client.query<{
-      total: string;
-      page_items: Array<{
-        subjectType: string;
-        subjectId: string;
-        sortOrder: number;
-        addedAt: string;
-        membershipSources: ShelfMembershipSource[];
-      }>;
-    }>(
-      `WITH ${candidateCtes}, paths(shelf_path, allowed_types, order_path, path_rank) AS (
+    const membershipSql = `WITH ${candidateCtes}, paths(shelf_path, allowed_types, order_path, path_rank) AS (
          VALUES ${pathValues.join(", ")}
        ), manual_refs AS (
          SELECT shelf_id, subject_type, subject_id, sort_order, added_at, 'manual'::text AS source
@@ -157,6 +178,7 @@ export class ShelfMembershipService {
          JOIN candidate_values candidate
            ON candidate.subject_type = local_membership.subject_type AND candidate.subject_id = local_membership.subject_id
          WHERE local_membership.subject_type = ANY(paths.allowed_types)
+           AND (local_membership.shelf_id <> ${rootId} OR cardinality(paths.shelf_path) = 1)
            AND NOT EXISTS (
              SELECT 1 FROM shelf_excluded_items exclusion
              WHERE exclusion.shelf_id = ANY(paths.shelf_path)
@@ -201,9 +223,17 @@ export class ShelfMembershipService {
            'addedAt', added_at,
            'membershipSources', CASE WHEN ${sourceFilterMode ? "true" : "false"}
              THEN array_remove(sources, 'inherited') ELSE sources END
-         ) ORDER BY page_order) FROM page_items WHERE page_order <= ${query.limit}), '[]'::jsonb) AS page_items`,
-      values,
-    );
+         ) ORDER BY page_order) FROM page_items WHERE page_order <= ${query.limit}), '[]'::jsonb) AS page_items`;
+    const { rows: result } = await this.db.$client.query<{
+      total: string;
+      page_items: Array<{
+        subjectType: string;
+        subjectId: string;
+        sortOrder: number;
+        addedAt: string;
+        membershipSources: ShelfMembershipSource[];
+      }>;
+    }>(membershipSql, values);
     const total = Number(result[0]?.total ?? 0);
     const items = (result[0]?.page_items ?? []).map((item) => ({
       subjectType: item.subjectType,
