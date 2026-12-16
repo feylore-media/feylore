@@ -192,7 +192,7 @@ jobs:
 
       - name: Upload frontend unit artifacts
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: frontend-unit-results
           path: |
@@ -241,7 +241,7 @@ jobs:
 
       - name: Upload backend unit artifacts
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: backend-unit-results
           path: |
@@ -293,7 +293,7 @@ jobs:
 
       - name: Upload migration artifacts
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: db-migrations-results
           path: |
@@ -340,7 +340,7 @@ jobs:
 
       - name: Upload core integration artifacts
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: integration-core-results
           path: |
@@ -385,7 +385,7 @@ jobs:
 
       - name: Upload media integration artifacts
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: integration-media-results
           path: |
@@ -432,7 +432,7 @@ jobs:
 
       - name: Upload user integration artifacts
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: integration-user-results
           path: |
@@ -477,7 +477,7 @@ jobs:
 
       - name: Upload ingestion core artifacts
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: integration-ingestion-core-results
           path: |
@@ -522,7 +522,7 @@ jobs:
 
       - name: Upload ingestion media artifacts
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: integration-ingestion-media-results
           path: |
@@ -571,7 +571,7 @@ jobs:
 
       - name: Upload recovery artifacts
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: integration-recovery-results
           path: |
