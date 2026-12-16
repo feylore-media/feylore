@@ -25,7 +25,7 @@ export function ShelfVisibilityIndicator({
   if (visibility === "private") return null;
 
   const icon =
-    visibility === "shared"
+    visibility === "shared" || visibility === "club"
       ? UiVisibilitySharedIcon
       : UiVisibilityCollaborativeIcon;
   const label =
@@ -33,7 +33,9 @@ export function ShelfVisibilityIndicator({
       ? t("visibilityCollaborativeEditable")
       : visibility === "collaborative"
         ? t("visibilityCollaborative")
-        : t("visibilityShared");
+        : visibility === "club"
+          ? t("visibilityClub")
+          : t("visibilityShared");
 
   return (
     <span

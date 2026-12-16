@@ -4,7 +4,7 @@ import type { ShelfPublic } from "@shared/shelves";
 import { SHELF_SCOPE_IDS } from "@shared/shelf-scopes";
 import type { ShelfScopeId } from "@shared/shelf-scopes";
 import { ShelfVisibilityIndicator } from "./ShelfVisibilityIndicator";
-import { ShelfIcon } from "../icons/ShelfIcon";
+import { ShelfArtworkView } from "./ShelfArtworkView";
 import pageStyles from "../../app/pages/pages.module.css";
 import styles from "./shelves.module.css";
 
@@ -29,11 +29,10 @@ export function ShelvesList({ shelves, layout }: ShelvesPageProps) {
               }
               className={styles.shelfCard}
             >
-              <ShelfIcon
-                iconId={shelf.icon}
-                identity
+              <ShelfArtworkView
+                shelf={shelf}
                 size="lg"
-                className={styles.shelfCardIcon}
+                className={styles.shelfCardArtwork}
               />
               <span className={styles.shelfCardName}>{shelf.name}</span>
               <span className={styles.shelfCardMeta}>
@@ -59,10 +58,9 @@ export function ShelvesList({ shelves, layout }: ShelvesPageProps) {
               s.kind === "universe" ? `/universes/${s.id}` : `/shelves/${s.id}`
             }
           >
-            <ShelfIcon
-              iconId={s.icon}
-              identity
-              className={pageStyles.listIcon}
+            <ShelfArtworkView
+              shelf={s}
+              className={`${pageStyles.listIcon} ${styles.shelfListArtwork}`}
             />
             {s.name}
             <ShelfVisibilityIndicator

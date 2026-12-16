@@ -9,10 +9,12 @@ const applicationGeneralFieldsSchema = z.object({
   defaultLocale: applicationLocaleSchema,
   defaultTheme: themePreferenceSchema,
   defaultThemeId: themeIdentitySchema,
+  shelfNestingLimit: z.number().int().min(1).max(4),
 });
 
 export const applicationGeneralSchema = applicationGeneralFieldsSchema.extend({
   defaultThemeId: themeIdentitySchema.default("feylore:default"),
+  shelfNestingLimit: z.number().int().min(1).max(4).default(2),
 });
 
 export type ApplicationGeneral = z.infer<typeof applicationGeneralSchema>;
@@ -49,6 +51,7 @@ export const DEFAULT_APPLICATION_GENERAL: ApplicationGeneral = {
   defaultLocale: "en",
   defaultTheme: "dark",
   defaultThemeId: "feylore:default",
+  shelfNestingLimit: 2,
 };
 
 export const DEFAULT_APPLICATION_APPEARANCE: ApplicationAppearance = {

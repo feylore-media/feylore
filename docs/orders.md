@@ -19,6 +19,13 @@ Orders without owning a second copy of their sequence.
 - Context managers may manage their Shelf or Club association, but that does
   not grant permission to edit the source Order. Owners and explicitly granted
   editors manage Order revisions.
+- Shelf cloning may optionally create a new, independent Order owned by the
+  cloning viewer. It copies only source Orders the viewer is authorized to
+  read, keeps portable and unresolved references and advanced entry properties,
+  and redacts inaccessible local resolutions and private annotations. The new
+  Order begins at revision 1 and is associated only with the corresponding
+  cloned Shelf. Source permissions, Club associations and schedules are not
+  copied; existing Club schedules retain their pinned source revision.
 - Updates require `expectedRevision`; a stale update conflicts rather than
   overwriting newer content. Stable entry IDs are retained when references
   remain the same.
@@ -113,3 +120,8 @@ local search and Club schedule pins. Automatic publication/release-order
 generation from metadata, hierarchy/segment formats beyond current entry
 groups, bulk merge/replace policies, and richer completion presentation remain
 separate work. Shared fictional Timelines are a distinct planned capability.
+
+The current Shelf/Universe association and Work-detail contextual discovery
+boundary is recorded in the Wave D5 section of [universes.md](./universes.md);
+the cross-wave query and release audit is in
+[SHELF-WAVE-E0-RECONCILIATION.md](./SHELF-WAVE-E0-RECONCILIATION.md).

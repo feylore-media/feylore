@@ -389,12 +389,21 @@ export function createContext(config: AppConfig, db: Database): AppContext {
     search,
   );
   const podcasts = new PodcastsService(db, representations, files, search);
+  const clubs = new ClubService(db);
   const shelves = new ShelfService(
     db,
     books,
     movies,
     libraryMembership,
     userState,
+    audiobooks,
+    music,
+    tv,
+    podcasts,
+    systemSettings,
+    applicationConfig,
+    clubs,
+    files,
   );
   const goals = new GoalService(db);
   const challenges = new ChallengeService(db, systemSettings);
@@ -453,7 +462,6 @@ export function createContext(config: AppConfig, db: Database): AppContext {
     notifications,
     new ChallengeCompletedSource(),
   );
-  const clubs = new ClubService(db);
   const orders = new OrderService(
     db,
     shelves,
@@ -461,6 +469,7 @@ export function createContext(config: AppConfig, db: Database): AppContext {
     search,
     libraryMembership,
   );
+  shelves.setOrderCloner(orders);
   challenges.setClubService(clubs);
   const clubDiscussion = new ClubDiscussionService(db, clubs, userState, tv);
   clubDiscussion.setDomainEvents(domainEvents);

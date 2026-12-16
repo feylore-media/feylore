@@ -14,6 +14,7 @@ import {
   usePlayback,
 } from "../../../playback/context/PlaybackContext";
 import { useDownloads } from "../../../downloads/useDownloads";
+import { WorkShelfDiscovery } from "../../../components/work-detail/WorkShelfDiscovery";
 import { tvEpisodePath, tvSeasonPath, tvShowPath } from "../../../routes/paths";
 import styles from "../../../components/tv/tv.module.css";
 
@@ -237,6 +238,7 @@ export function TvEpisodePage() {
             {episode.title}
           </h1>
           <ItemTags type="tv_episode" id={episode.id} title={episode.title} />
+          <WorkShelfDiscovery subjectType="tv_episode" subjectId={episode.id} />
 
           {episode.airDate && (
             <p className={styles.detailMeta}>{episode.airDate}</p>

@@ -4,7 +4,7 @@ import { useTranslation } from "react-i18next";
 import type { ShelfPublic } from "@shared/shelves";
 import { AddToShelfMenu } from "../../AddToShelfMenu";
 import { WorkDetailSection } from "../../../work-detail/WorkDetailSection";
-import { ShelfVisibilityIndicator } from "../../../shelves/ShelfVisibilityIndicator";
+import { WorkShelfDiscovery } from "../../../work-detail/WorkShelfDiscovery";
 import styles from "../../../work-detail/work-detail.module.css";
 
 interface OverviewShelvesSectionProps {
@@ -22,20 +22,7 @@ export function OverviewShelvesSection({
 
   return (
     <WorkDetailSection label={t("yourLibrary")} rule>
-      {shelves.length > 0 && (
-        <div className={styles.chipList}>
-          {shelves.map((s) => (
-            <Link key={s.id} to={`/shelves/${s.id}`} className={styles.chip}>
-              {s.name}
-              <ShelfVisibilityIndicator
-                visibility={s.visibility}
-                isOwner={s.isOwner}
-                compact
-              />
-            </Link>
-          ))}
-        </div>
-      )}
+      <WorkShelfDiscovery subjectType="book" subjectId={bookId} embedded />
       <AddToShelfMenu
         bookId={bookId}
         memberShelfIds={shelves.map((s) => s.id)}
@@ -49,7 +36,9 @@ interface OverviewAboutSectionProps {
   description: string | null;
 }
 
-export function OverviewAboutSection({ description }: OverviewAboutSectionProps) {
+export function OverviewAboutSection({
+  description,
+}: OverviewAboutSectionProps) {
   const { t } = useTranslation("books");
   const [expanded, setExpanded] = useState(false);
 

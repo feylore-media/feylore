@@ -836,6 +836,32 @@ export class MusicService {
     return items;
   }
 
+  async listShelfArtworkSummariesForUser(userId: string, albumIds: string[]) {
+    const accessibleIds = await this.libraryMembership.accessibleIdsForUser(
+      userId,
+      "album",
+      albumIds,
+    );
+    if (!accessibleIds.size) return [];
+    const rows = await this.db
+      .select({
+        id: schema.albums.id,
+        title: schema.albums.title,
+        slug: schema.albums.slug,
+        coverFileId: schema.albums.coverFileId,
+      })
+      .from(schema.albums)
+      .where(inArray(schema.albums.id, [...accessibleIds]));
+    return rows.map((row) => ({
+      subjectType: "album",
+      subjectId: row.id,
+      title: row.title,
+      slug: row.slug,
+      coverFileId: row.coverFileId,
+      href: `/music/albums/${row.slug}`,
+    }));
+  }
+
   async listTracksByIdsForUser(
     userId: string,
     trackIds: string[],
@@ -862,6 +888,122 @@ export class MusicService {
       }
     }
     return items;
+  }
+
+  async listShelfSummariesForUser(
+    userId: string,
+    subjectIdsByType: { trackIds: string[]; artistIds: string[] },
+  ) {
+    const { rows } = await this.db.$client.query<{
+      subject_type: "track" | "artist";
+      subject_id: string;
+      title: string;
+      slug: string;
+      cover_file_id: string | null;
+      creator_names: string[] | null;
+      href: string;
+    }>(
+      `SELECT 'track'::text AS subject_type, track.id::text AS subject_id,
+          track.title, album.slug, album.cover_file_id,
+          string_to_array(coalesce(track_people.names, album_people.names), ', ') AS creator_names,
+          '/music/albums/' || album.slug AS href
+       FROM music_tracks track
+       JOIN albums album ON album.id=track.album_id
+       JOIN library_memberships membership
+         ON membership.user_id=$1 AND membership.target_type='album'
+        AND membership.target_id=album.id
+       LEFT JOIN LATERAL (
+         SELECT string_agg(artist.name, ', ' ORDER BY association.sort_order, association.id) AS names
+         FROM track_artists association
+         JOIN music_artists artist ON artist.id=association.artist_id
+         WHERE association.track_id=track.id
+       ) track_people ON true
+       LEFT JOIN LATERAL (
+         SELECT string_agg(artist.name, ', ' ORDER BY association.sort_order, association.id) AS names
+         FROM album_artists association
+         JOIN music_artists artist ON artist.id=association.artist_id
+         WHERE association.album_id=album.id
+       ) album_people ON true
+       WHERE track.id=ANY($2::uuid[])
+       UNION ALL
+       SELECT 'artist'::text, artist.id::text, artist.name, artist.slug,
+         (array_agg(album.cover_file_id ORDER BY membership.added_at, album.id))[1],
+         ARRAY[]::text[], '/music/artists/' || artist.slug
+       FROM music_artists artist
+       JOIN album_artists association ON association.artist_id=artist.id
+       JOIN albums album ON album.id=association.album_id
+       JOIN library_memberships membership
+         ON membership.user_id=$1 AND membership.target_type='album'
+        AND membership.target_id=album.id
+       WHERE artist.id=ANY($3::varchar[])
+       GROUP BY artist.id, artist.name, artist.slug`,
+      [userId, subjectIdsByType.trackIds, subjectIdsByType.artistIds],
+    );
+    return rows.map((row) => ({
+      subjectType: row.subject_type,
+      subjectId: row.subject_id,
+      title: row.title,
+      slug: row.slug,
+      coverFileId: row.cover_file_id,
+      creatorNames: row.creator_names ?? [],
+      href: row.href,
+    }));
+  }
+
+  /** Shelf access follows the owning Music contract: tracks/artists derive from accessible albums. */
+  async accessibleShelfSubjectIdsForUser(
+    userId: string,
+    subjectType: string,
+    subjectIds: string[],
+  ): Promise<Set<string>> {
+    if (subjectIds.length === 0) return new Set();
+    if (subjectType === "album") {
+      return this.libraryMembership.accessibleIdsForUser(
+        userId,
+        "album",
+        subjectIds,
+      );
+    }
+
+    if (subjectType === "track") {
+      const tracks = await this.db
+        .select({
+          id: schema.musicTracks.id,
+          albumId: schema.musicTracks.albumId,
+        })
+        .from(schema.musicTracks)
+        .where(inArray(schema.musicTracks.id, subjectIds));
+      const accessibleAlbums =
+        await this.libraryMembership.accessibleIdsForUser(userId, "album", [
+          ...new Set(tracks.map((track) => track.albumId)),
+        ]);
+      return new Set(
+        tracks
+          .filter((track) => accessibleAlbums.has(track.albumId))
+          .map((track) => track.id),
+      );
+    }
+
+    if (subjectType === "artist") {
+      const associations = await this.db
+        .select({
+          artistId: schema.albumArtists.artistId,
+          albumId: schema.albumArtists.albumId,
+        })
+        .from(schema.albumArtists)
+        .where(inArray(schema.albumArtists.artistId, subjectIds));
+      const accessibleAlbums =
+        await this.libraryMembership.accessibleIdsForUser(userId, "album", [
+          ...new Set(associations.map((association) => association.albumId)),
+        ]);
+      return new Set(
+        associations
+          .filter((association) => accessibleAlbums.has(association.albumId))
+          .map((association) => association.artistId),
+      );
+    }
+
+    return new Set();
   }
 
   async listRecentlyPlayedTracksForUser(

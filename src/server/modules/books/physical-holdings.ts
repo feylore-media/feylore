@@ -116,6 +116,24 @@ export class PhysicalHoldingService {
     return row ? this.toPublic(row) : null;
   }
 
+  async workIdsForUser(
+    userId: string,
+    workIds: string[],
+  ): Promise<Set<string>> {
+    if (workIds.length === 0) return new Set();
+    const rows = await this.db
+      .select({ workId: schema.physicalHoldings.workId })
+      .from(schema.physicalHoldings)
+      .where(
+        and(
+          eq(schema.physicalHoldings.userId, userId),
+          eq(schema.physicalHoldings.workType, "book"),
+          inArray(schema.physicalHoldings.workId, workIds),
+        ),
+      );
+    return new Set(rows.map((row) => row.workId));
+  }
+
   async listForUser(
     userId: string,
     opts: { withoutDigital?: boolean } = {},

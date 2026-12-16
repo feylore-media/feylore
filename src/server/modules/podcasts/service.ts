@@ -105,6 +105,62 @@ export class PodcastsService {
     return show;
   }
 
+  async listShelfSummariesForUser(
+    userId: string,
+    subjectType: "podcast" | "podcast_episode",
+    subjectIds: string[],
+  ) {
+    if (subjectIds.length === 0) return [];
+    if (subjectType === "podcast") {
+      const { rows } = await this.db.$client.query<{
+        id: string;
+        title: string;
+        slug: string;
+        cover_file_id: string | null;
+        author: string | null;
+      }>(
+        `SELECT show.id, show.title, show.slug, show.cover_file_id, show.author
+         FROM podcast_shows show
+         WHERE show.id=ANY($2::varchar[])
+           AND (show.local_owner_id IS NULL OR show.local_owner_id=$1)`,
+        [userId, subjectIds],
+      );
+      return rows.map((row) => ({
+        subjectType,
+        subjectId: row.id,
+        title: row.title,
+        slug: row.slug,
+        coverFileId: row.cover_file_id,
+        creatorNames: row.author ? [row.author] : [],
+        href: `/podcasts/${row.slug}`,
+      }));
+    }
+    const { rows } = await this.db.$client.query<{
+      id: string;
+      title: string;
+      slug: string;
+      cover_file_id: string | null;
+      show_cover_file_id: string | null;
+      show_slug: string;
+    }>(
+      `SELECT episode.id, episode.title, episode.slug, episode.cover_file_id,
+          show.cover_file_id AS show_cover_file_id, show.slug AS show_slug
+       FROM podcast_episodes episode
+       JOIN podcast_shows show ON show.id=episode.show_id
+       WHERE episode.id=ANY($2::uuid[]) AND episode.unavailable_at IS NULL
+         AND (show.local_owner_id IS NULL OR show.local_owner_id=$1)`,
+      [userId, subjectIds],
+    );
+    return rows.map((row) => ({
+      subjectType,
+      subjectId: row.id,
+      title: row.title,
+      slug: row.slug,
+      coverFileId: row.cover_file_id ?? row.show_cover_file_id,
+      href: `/podcasts/${row.show_slug}/${row.slug}`,
+    }));
+  }
+
   private requireShowAccess(
     show: typeof schema.podcastShows.$inferSelect,
     userId?: string,

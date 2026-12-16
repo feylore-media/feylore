@@ -157,6 +157,7 @@ export const shelfVisibilityEnum = pgEnum("shelf_visibility", [
   "private",
   "shared",
   "collaborative",
+  "club",
 ]);
 export const clubVisibilityEnum = pgEnum("club_visibility", [
   "private",
@@ -1463,32 +1464,60 @@ export const userAchievements = pgTable(
   ],
 );
 
-export const shelves = pgTable("shelves", {
-  id: uuid("id").primaryKey(),
-  ownerUserId: uuid("owner_user_id")
-    .notNull()
-    .references(() => users.id, { onDelete: "cascade" }),
-  name: text("name").notNull(),
-  description: text("description"),
-  kind: shelfKindEnum("kind").notNull().default("basic"),
-  scope: text("scope").notNull().default("global"),
-  icon: text("icon").notNull().default("books"),
-  visibility: shelfVisibilityEnum("visibility").notNull().default("private"),
-  rules: jsonb("rules").$type<Record<string, unknown>>(),
-  membershipExpression: jsonb("membership_expression").$type<
-    Record<string, unknown>
-  >(),
-  sortLevels: jsonb("sort_levels")
-    .$type<Array<{ field: string; order: "asc" | "desc" }>>()
-    .notNull()
-    .default([]),
-  createdAt: timestamp("created_at", { withTimezone: true })
-    .notNull()
-    .defaultNow(),
-  updatedAt: timestamp("updated_at", { withTimezone: true })
-    .notNull()
-    .defaultNow(),
-});
+export const shelves = pgTable(
+  "shelves",
+  {
+    id: uuid("id").primaryKey(),
+    ownerUserId: uuid("owner_user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    name: text("name").notNull(),
+    description: text("description"),
+    kind: shelfKindEnum("kind").notNull().default("basic"),
+    scope: text("scope").notNull().default("global"),
+    icon: text("icon").notNull().default("books"),
+    artworkMode: text("artwork_mode").notNull().default("icon"),
+    artworkFileId: uuid("artwork_file_id").references(() => files.id, {
+      onDelete: "set null",
+    }),
+    artworkSubjectType: text("artwork_subject_type"),
+    artworkSubjectId: text("artwork_subject_id"),
+    visibility: shelfVisibilityEnum("visibility").notNull().default("private"),
+    clubId: uuid("club_id").references(() => clubs.id, {
+      onDelete: "set null",
+    }),
+    rules: jsonb("rules").$type<Record<string, unknown>>(),
+    membershipExpression: jsonb("membership_expression").$type<
+      Record<string, unknown>
+    >(),
+    sortLevels: jsonb("sort_levels")
+      .$type<Array<{ field: string; order: "asc" | "desc" }>>()
+      .notNull()
+      .default([]),
+    createdAt: timestamp("created_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+    updatedAt: timestamp("updated_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+  },
+  (t) => [
+    index("shelves_club_visibility_idx").on(t.clubId, t.visibility),
+    index("shelves_artwork_file_idx").on(t.artworkFileId),
+    check(
+      "shelves_artwork_contract_check",
+      sql`(
+        (${t.artworkMode} IN ('icon','automatic') AND ${t.artworkFileId} IS NULL AND ${t.artworkSubjectType} IS NULL AND ${t.artworkSubjectId} IS NULL)
+        OR (${t.artworkMode} = 'upload' AND ${t.artworkSubjectType} IS NULL AND ${t.artworkSubjectId} IS NULL)
+        OR (${t.artworkMode} = 'media' AND ${t.artworkFileId} IS NULL AND ${t.artworkSubjectType} IS NOT NULL AND ${t.artworkSubjectId} IS NOT NULL)
+      )`,
+    ),
+    check(
+      "shelves_artwork_mode_check",
+      sql`${t.artworkMode} IN ('icon','upload','media','automatic')`,
+    ),
+  ],
+);
 
 export const shelfItems = pgTable(
   "shelf_items",
@@ -1504,7 +1533,44 @@ export const shelfItems = pgTable(
       .defaultNow(),
   },
   (t) => [
+    index("shelf_items_subject_shelf_idx").on(
+      t.subjectType,
+      t.subjectId,
+      t.shelfId,
+    ),
     uniqueIndex("shelf_item_unique").on(t.shelfId, t.subjectType, t.subjectId),
+  ],
+);
+
+export const shelfRelationships = pgTable(
+  "shelf_relationships",
+  {
+    parentShelfId: uuid("parent_shelf_id")
+      .notNull()
+      .references(() => shelves.id, { onDelete: "cascade" }),
+    childShelfId: uuid("child_shelf_id")
+      .notNull()
+      .references(() => shelves.id, { onDelete: "cascade" }),
+    sortOrder: integer("sort_order").notNull().default(0),
+    createdAt: timestamp("created_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+  },
+  (t) => [
+    primaryKey({
+      name: "shelf_relationships_pkey",
+      columns: [t.parentShelfId, t.childShelfId],
+    }),
+    index("shelf_relationships_parent_order_idx").on(
+      t.parentShelfId,
+      t.sortOrder,
+      t.childShelfId,
+    ),
+    index("shelf_relationships_child_idx").on(t.childShelfId),
+    check(
+      "shelf_relationships_not_self_check",
+      sql`${t.parentShelfId} <> ${t.childShelfId}`,
+    ),
   ],
 );
 
@@ -1695,6 +1761,9 @@ export const mediaOrderRevisionEntries = pgTable(
       t.orderEntryId,
     ),
     index("media_order_revision_entries_entry_idx").on(t.orderEntryId),
+    index("media_order_revision_entries_subject_idx")
+      .on(t.resolvedSubjectType, t.resolvedSubjectId, t.revisionId, t.position)
+      .where(sql`${t.resolution} = 'resolved'`),
   ],
 );
 
@@ -1756,6 +1825,30 @@ export const clubOrders = pgTable(
   (t) => [
     primaryKey({ columns: [t.clubId, t.orderId] }),
     index("club_orders_order_idx").on(t.orderId),
+  ],
+);
+
+// Club references organize an independently governed Shelf in Club context;
+// this relation never grants Shelf visibility or edit rights.
+export const clubShelves = pgTable(
+  "club_shelves",
+  {
+    clubId: uuid("club_id")
+      .notNull()
+      .references(() => clubs.id, { onDelete: "cascade" }),
+    shelfId: uuid("shelf_id")
+      .notNull()
+      .references(() => shelves.id, { onDelete: "cascade" }),
+    createdByUserId: uuid("created_by_user_id").references(() => users.id, {
+      onDelete: "set null",
+    }),
+    createdAt: timestamp("created_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+  },
+  (t) => [
+    primaryKey({ columns: [t.clubId, t.shelfId] }),
+    index("club_shelves_shelf_idx").on(t.shelfId),
   ],
 );
 

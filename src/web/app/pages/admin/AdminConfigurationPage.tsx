@@ -187,6 +187,35 @@ export function AdminConfigurationPage() {
           />
         </div>
         <div className={styles.formField}>
+          <label htmlFor="shelf-nesting-limit">
+            {t("configurationShelfNestingLimit", {
+              defaultValue: "Maximum Shelf nesting depth (edges)",
+            })}
+          </label>
+          <p className={styles.lead}>
+            {t("configurationShelfNestingLimitHelp", {
+              defaultValue:
+                "Existing relationships are preserved when this limit is lowered.",
+            })}
+          </p>
+          <input
+            id="shelf-nesting-limit"
+            type="number"
+            min={1}
+            max={4}
+            step={1}
+            value={config.shelfNestingLimit}
+            disabled={!canWrite}
+            onChange={(e) =>
+              setConfig((prev) =>
+                prev
+                  ? { ...prev, shelfNestingLimit: Number(e.target.value) }
+                  : prev,
+              )
+            }
+          />
+        </div>
+        <div className={styles.formField}>
           <label htmlFor="defaultLocale">
             {t("configurationDefaultLocale")}
           </label>

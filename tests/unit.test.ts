@@ -20,8 +20,169 @@ import {
   titleFromPath,
   SUBJECT_TYPES,
 } from "../src/shared/subject.js";
-import { createShelfSchema, updateShelfSchema } from "../src/shared/shelves.js";
+import {
+  createShelfSchema,
+  shelfItemRefSchema,
+  shelfItemsPageQuerySchema,
+  updateShelfSchema,
+} from "../src/shared/shelves.js";
+import { shelfMembershipExpressionSchema } from "../src/shared/shelf-expression.js";
 import { profileDisplayNameSchema } from "../src/shared/profile.js";
+import { validateShelfExpressionForScope } from "../src/shared/shelf-rule-fields.js";
+import {
+  buildCandidateValuesCtes,
+  compileLibraryFilter,
+} from "../src/server/modules/shelves/filter-compiler.js";
+
+describe("Unified Shelf filter contract", () => {
+  it("compiles nested expressions and parameterized relative dates", () => {
+    const values: unknown[] = [];
+    const parameter = (value: unknown, cast?: string) => {
+      values.push(value);
+      return `$${values.length}${cast ? `::${cast}` : ""}`;
+    };
+    const expression = {
+      type: "group" as const,
+      operator: "and" as const,
+      children: [
+        {
+          type: "rule" as const,
+          field: "title",
+          operator: "contains" as const,
+          value: "harbor",
+        },
+        {
+          type: "rule" as const,
+          field: "addedAt",
+          operator: "gte" as const,
+          value: {
+            type: "relative" as const,
+            amount: 3,
+            unit: "month" as const,
+          },
+        },
+      ],
+    };
+    const sql = compileLibraryFilter(expression, "books", parameter);
+    expect(sql).toContain(" AND ");
+    expect(sql).toContain("interval '1 month'");
+    expect(values).toContain("harbor");
+    expect(values).toContain(3);
+  });
+
+  it("rejects unsupported domain filters and malformed relative dates", () => {
+    expect(
+      validateShelfExpressionForScope(
+        {
+          type: "rule",
+          field: "creator",
+          operator: "contains",
+          value: "A",
+        },
+        "movies",
+      ),
+    ).toEqual([]);
+    expect(
+      validateShelfExpressionForScope(
+        {
+          type: "rule",
+          field: "physicalOwned",
+          operator: "eq",
+          value: true,
+        },
+        "movies",
+      ).join(" "),
+    ).toContain("not supported for movies");
+    expect(
+      shelfMembershipExpressionSchema.safeParse({
+        type: "rule",
+        field: "addedAt",
+        operator: "gte",
+        value: { type: "relative", amount: -1, unit: "day" },
+      }).success,
+    ).toBe(false);
+  });
+
+  it("compiles stable Book Series and Movie Collection identity predicates", () => {
+    const values: unknown[] = [];
+    const parameter = (value: unknown, cast?: string) => {
+      values.push(value);
+      return `$${values.length}${cast ? `::${cast}` : ""}`;
+    };
+    const seriesSql = compileLibraryFilter(
+      {
+        type: "rule",
+        field: "bookSeriesId",
+        operator: "eq",
+        value: "123e4567-e89b-42d3-a456-426614174000",
+      },
+      "books",
+      parameter,
+    );
+    const collectionSql = compileLibraryFilter(
+      {
+        type: "rule",
+        field: "movieCollectionId",
+        operator: "eq",
+        value: "abc123",
+      },
+      "movies",
+      parameter,
+    );
+    expect(seriesSql).toContain("candidate.book_series_ids @> ARRAY[");
+    expect(collectionSql).toContain("candidate.movie_collection_ids @> ARRAY[");
+    expect(values).toEqual([
+      ["book"],
+      ["book"],
+      "123e4567-e89b-42d3-a456-426614174000",
+      ["movie"],
+      ["movie"],
+      "abc123",
+    ]);
+    expect(
+      validateShelfExpressionForScope(
+        {
+          type: "rule",
+          field: "movieCollectionId",
+          operator: "eq",
+          value: "abc123",
+        },
+        "books",
+      ),
+    ).not.toEqual([]);
+  });
+
+  it("keeps Shelf predicates scoped and physical-rule parameters contiguous", () => {
+    const values: unknown[] = [];
+    const parameter = (value: unknown, cast?: string) => {
+      values.push(value);
+      return `$${values.length}${cast ? `::${cast}` : ""}`;
+    };
+    const sql = compileLibraryFilter(
+      {
+        type: "rule",
+        field: "signed",
+        operator: "eq",
+        value: true,
+      },
+      "books",
+      parameter,
+    );
+    expect(sql).toContain("candidate.subject_type = ANY($1::text[])");
+    expect(sql).toContain("candidate.subject_type = ANY($2::text[])");
+    expect(sql).toContain("= $3::boolean");
+    expect(values).toEqual([["book"], ["book"], true]);
+  });
+
+  it("projects physical ownership and reader progress for saved availability and Continue rules", () => {
+    const ctes = buildCandidateValuesCtes("$1", new Set(["availability"]));
+    expect(ctes).toContain("AS physical_owned");
+    expect(ctes).toContain("library_memberships digital_membership");
+    const progressCtes = buildCandidateValuesCtes("$1", new Set(["status"]));
+    expect(progressCtes).toContain("FROM reading_progress reading");
+    expect(progressCtes).toContain("reading.work_type='book'");
+  });
+});
 
 describe("Profile display name validation", () => {
   it("trims valid names and rejects blank or oversized values", () => {
@@ -43,6 +204,41 @@ describe("Shelf presentation kind", () => {
   it("accepts Universe conversion and rejects unknown kinds", () => {
     expect(updateShelfSchema.parse({ kind: "universe" }).kind).toBe("universe");
     expect(updateShelfSchema.safeParse({ kind: "franchise" }).success).toBe(
+      false,
+    );
+  });
+});
+
+describe("Shelf public contract", () => {
+  it("accepts optional descriptions and validates subject identities", () => {
+    expect(
+      createShelfSchema.parse({
+        name: "Reading list",
+        description: "A short shelf description",
+      }).description,
+    ).toBe("A short shelf description");
+    expect(
+      updateShelfSchema.parse({ description: null }).description,
+    ).toBeNull();
+    expect(
+      shelfItemRefSchema.safeParse({
+        subjectType: "arbitrary-table",
+        subjectId: "secret-id",
+      }).success,
+    ).toBe(false);
+  });
+
+  it("bounds the Shelf item page contract", () => {
+    expect(
+      shelfItemsPageQuerySchema.parse({ limit: "50", cursor: "100" }),
+    ).toEqual({
+      limit: 50,
+      cursor: "100",
+    });
+    expect(shelfItemsPageQuerySchema.safeParse({ limit: "1000" }).success).toBe(
+      false,
+    );
+    expect(shelfItemsPageQuerySchema.safeParse({ cursor: "-1" }).success).toBe(
       false,
     );
   });

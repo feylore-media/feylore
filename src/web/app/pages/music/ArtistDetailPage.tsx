@@ -5,6 +5,7 @@ import type { ArtistDetail } from "@shared/music";
 import { api } from "../../api";
 import { AlbumCard } from "../../../components/music/AlbumCard";
 import { AlbumGrid } from "../../../components/music/AlbumGrid";
+import { WorkShelfDiscovery } from "../../../components/work-detail/WorkShelfDiscovery";
 import { LoadingState } from "../../../components/states";
 import styles from "../../../components/music/music.module.css";
 
@@ -32,6 +33,7 @@ export function ArtistDetailPage() {
   return (
     <div>
       <h1 className={styles.pageTitle}>{artist.name}</h1>
+      <WorkShelfDiscovery subjectType="artist" subjectId={artist.id} />
       {artist.albums.length === 0 ? (
         <p className={styles.cardMeta}>{t("noAlbums")}</p>
       ) : (

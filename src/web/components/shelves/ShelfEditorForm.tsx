@@ -21,6 +21,7 @@ import styles from "./shelf-editor.module.css";
 export interface ShelfEditorValues {
   kind: ShelfKind;
   name: string;
+  description: string;
   icon: string;
   scope: ShelfScopeId;
   visibility: ShelfVisibility;
@@ -59,7 +60,6 @@ export function ShelfEditorForm({
   const [scopeWarning, setScopeWarning] = useState<number | null>(null);
   const [validationError, setValidationError] =
     useState<ShelfEditorValidationError | null>(null);
-
   function updateValues(patch: Partial<ShelfEditorValues>) {
     setValues((v) => {
       const next = { ...v, ...patch };
@@ -141,6 +141,17 @@ export function ShelfEditorForm({
             aria-label={t("shelfName")}
           />
         </div>
+        <label className={styles.descriptionField} htmlFor="shelfDescription">
+          <span>{t("descriptionLabel")}</span>
+          <textarea
+            id="shelfDescription"
+            className={styles.controlFull}
+            value={values.description}
+            maxLength={1000}
+            rows={3}
+            onChange={(e) => updateValues({ description: e.target.value })}
+          />
+        </label>
       </section>
 
       <section className={styles.section} aria-labelledby="shelf-kind-heading">

@@ -4,7 +4,7 @@ import type { FastifyError, FastifyReply, FastifyRequest } from "fastify";
 
 export function errorHandler(
   error: FastifyError | AppError | ZodError,
-  _request: FastifyRequest,
+  request: FastifyRequest,
   reply: FastifyReply,
 ) {
   if (error instanceof ZodError) {
@@ -28,6 +28,8 @@ export function errorHandler(
   }
 
   const statusCode = error.statusCode ?? 500;
+  if (statusCode >= 500)
+    request.log.error({ err: error }, "Unhandled API error");
   return reply.status(statusCode).send({
     error: {
       code: "INTERNAL_ERROR",

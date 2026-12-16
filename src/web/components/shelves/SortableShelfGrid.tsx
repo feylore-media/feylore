@@ -17,12 +17,16 @@ import {
 import { CSS } from "@dnd-kit/utilities";
 import { useTranslation } from "react-i18next";
 import type { ResolvedShelfItem } from "@shared/shelves";
+import type { ShelfWorkSummary } from "@shared/shelves";
 import { Link } from "react-router";
 import { api } from "../../app/api";
 import { Button } from "../primitives";
 import { BookCover } from "../books/BookCover";
 import { MovieCover } from "../movies/MovieCover";
 import { bookPath, moviePath } from "../../routes/paths";
+import { audiobookPath, albumPath } from "../../routes/paths";
+import { AudiobookCover } from "../audiobooks/AudiobookCover";
+import { AlbumCover } from "../music/AlbumCover";
 import bookStyles from "../books/books.module.css";
 import styles from "./shelves.module.css";
 import { DragHandleIcon } from "../icons/UiIconButtons";
@@ -33,6 +37,8 @@ interface SortableShelfGridProps {
   canEdit: boolean;
   onChanged: () => void;
   layout?: "grid" | "list";
+  selectedIds?: ReadonlySet<string>;
+  onToggleSelection?: (item: ResolvedShelfItem) => void;
 }
 
 function SortableShelfItem({
@@ -44,6 +50,8 @@ function SortableShelfItem({
   isFirst,
   isLast,
   layout,
+  selected,
+  onToggleSelection,
 }: {
   item: ResolvedShelfItem;
   canEdit: boolean;
@@ -53,6 +61,8 @@ function SortableShelfItem({
   isFirst: boolean;
   isLast: boolean;
   layout: "grid" | "list";
+  selected: boolean;
+  onToggleSelection?: () => void;
 }) {
   const { t } = useTranslation(["shelves", "books"]);
   const book = item.book;
@@ -62,8 +72,21 @@ function SortableShelfItem({
     "directors" in item.work
       ? item.work
       : null;
-  const title = book?.title ?? movie?.title;
+  const summary = isShelfCardSummary(item.subjectType, item.work)
+    ? item.work
+    : null;
+  const title = book?.title ?? movie?.title ?? summary?.title;
+  const to = book
+    ? bookPath(book.slug)
+    : movie
+      ? moviePath(movie.slug)
+      : summary?.subjectType === "audiobook"
+        ? audiobookPath(summary.slug!)
+        : summary?.subjectType === "album"
+          ? albumPath(summary.slug!)
+          : summary?.href;
   const sortId = `${item.subjectType}:${item.subjectId}`;
+  const canReorder = item.membershipSources.includes("manual");
 
   const {
     attributes,
@@ -72,14 +95,17 @@ function SortableShelfItem({
     transform,
     transition,
     isDragging,
-  } = useSortable({ id: sortId, disabled: !canEdit || (!book && !movie) });
+  } = useSortable({
+    id: sortId,
+    disabled: !canEdit || !canReorder || (!book && !movie && !summary),
+  });
 
   const style = {
     transform: CSS.Transform.toString(transform),
     transition,
   };
 
-  if (!book && !movie) return null;
+  if (!book && !movie && !summary) return null;
 
   const progressPct = book
     ? (book.progress?.totalProgression ?? book.progress?.progression)
@@ -95,7 +121,18 @@ function SortableShelfItem({
       style={style}
       className={`${layout === "grid" ? styles.shelfItem : `${styles.shelfItemRow} ${canEdit ? styles.shelfItemRowEditable : ""}`} ${isDragging ? styles.sortableDragging : ""}`}
     >
-      {canEdit && (
+      {onToggleSelection && (
+        <label>
+          <input
+            type="checkbox"
+            checked={selected}
+            onChange={onToggleSelection}
+            aria-label={t("shelves:selectItemNamed", { name: title })}
+          />
+          {t("shelves:selectItem", { defaultValue: "Select" })}
+        </label>
+      )}
+      {canEdit && canReorder && (
         <button
           type="button"
           className={styles.dragHandle}
@@ -107,7 +144,7 @@ function SortableShelfItem({
         </button>
       )}
       <Link
-        to={book ? bookPath(book.slug) : moviePath(movie!.slug)}
+        to={to!}
         className={
           layout === "grid" ? bookStyles.card : styles.shelfItemRowLink
         }
@@ -118,10 +155,28 @@ function SortableShelfItem({
             title={book.title}
             size={layout === "list" ? "small" : "default"}
           />
-        ) : (
+        ) : movie ? (
           <MovieCover
             coverFileId={movie!.coverFileId}
             title={movie!.title}
+            size={layout === "list" ? "small" : "default"}
+          />
+        ) : summary?.subjectType === "audiobook" ? (
+          <AudiobookCover
+            coverFileId={summary.coverFileId ?? null}
+            title={summary.title}
+            size={layout === "list" ? "small" : "default"}
+          />
+        ) : summary?.subjectType === "album" ? (
+          <AlbumCover
+            coverFileId={summary?.coverFileId ?? null}
+            title={summary?.title ?? title ?? ""}
+            size={layout === "list" ? "small" : "default"}
+          />
+        ) : (
+          <BookCover
+            coverFileId={summary?.coverFileId ?? null}
+            title={summary?.title ?? title ?? ""}
             size={layout === "list" ? "small" : "default"}
           />
         )}
@@ -136,6 +191,11 @@ function SortableShelfItem({
           )}
           {movie?.releaseDate && (
             <div className={bookStyles.cardMeta}>{movie.releaseDate}</div>
+          )}
+          {summary?.creatorNames && summary.creatorNames.length > 0 && (
+            <div className={bookStyles.cardMeta}>
+              {summary.creatorNames.join(", ")}
+            </div>
           )}
           {progressPct != null && progressPct > 0 && (
             <div className={bookStyles.progressBar} aria-hidden>
@@ -152,10 +212,18 @@ function SortableShelfItem({
           <Button type="button" onClick={onRemove}>
             {t("books:removeFromShelf")}
           </Button>
-          <Button type="button" disabled={isFirst} onClick={onMoveUp}>
+          <Button
+            type="button"
+            disabled={!canReorder || isFirst}
+            onClick={onMoveUp}
+          >
             {t("shelves:moveUp")}
           </Button>
-          <Button type="button" disabled={isLast} onClick={onMoveDown}>
+          <Button
+            type="button"
+            disabled={!canReorder || isLast}
+            onClick={onMoveDown}
+          >
             {t("shelves:moveDown")}
           </Button>
         </div>
@@ -170,11 +238,16 @@ export function SortableShelfGrid({
   canEdit,
   onChanged,
   layout = "grid",
+  selectedIds,
+  onToggleSelection,
 }: SortableShelfGridProps) {
   const visibleItems = useMemo(
     () =>
       items.filter(
-        (item) => item.book || (item.subjectType === "movie" && item.work),
+        (item) =>
+          item.book ||
+          (item.subjectType === "movie" && item.work) ||
+          isShelfCardSummary(item.subjectType, item.work),
       ),
     [items],
   );
@@ -196,11 +269,13 @@ export function SortableShelfGrid({
     await api(`/shelves/${shelfId}/items/order`, {
       method: "PATCH",
       body: JSON.stringify({
-        items: nextItems.map((item, index) => ({
-          subjectType: item.subjectType,
-          subjectId: item.subjectId,
-          sortOrder: index,
-        })),
+        items: nextItems
+          .filter((item) => item.membershipSources.includes("manual"))
+          .map((item, index) => ({
+            subjectType: item.subjectType,
+            subjectId: item.subjectId,
+            sortOrder: index,
+          })),
       }),
     });
     onChanged();
@@ -243,6 +318,12 @@ export function SortableShelfGrid({
           key={`${item.subjectType}:${item.subjectId}`}
           item={item}
           canEdit={canEdit}
+          selected={
+            selectedIds?.has(`${item.subjectType}:${item.subjectId}`) ?? false
+          }
+          onToggleSelection={
+            onToggleSelection ? () => onToggleSelection(item) : undefined
+          }
           onRemove={() => void removeItem(item)}
           onMoveUp={() => moveItem(index, -1)}
           onMoveDown={() => moveItem(index, 1)}
@@ -273,5 +354,19 @@ export function SortableShelfGrid({
         {grid}
       </SortableContext>
     </DndContext>
+  );
+}
+
+function isShelfCardSummary(
+  subjectType: string,
+  work: ResolvedShelfItem["work"],
+): work is ShelfWorkSummary {
+  return (
+    work != null &&
+    "subjectType" in work &&
+    work.subjectType === subjectType &&
+    (typeof work.href === "string" ||
+      (typeof work.slug === "string" &&
+        (subjectType === "audiobook" || subjectType === "album")))
   );
 }

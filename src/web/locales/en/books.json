@@ -136,6 +136,7 @@
   "selectMode": "Select",
   "selectionBar": "Selection actions",
   "selected": "{{count}} selected",
+  "bulkShelfLimit": "Select up to {{count}} books per shelf action.",
   "backToAll": "All Books",
   "backToLibrary": "Library",
   "bookNotFound": "Book not found",

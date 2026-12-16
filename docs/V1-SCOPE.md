@@ -158,6 +158,94 @@ The first implementation milestone is one recoverable managed EPUB through all t
 - Pagination
 - Search result types
 
+### Cross-domain Shelves
+
+Shelves are Feylore's shared collection and curated landing-page model. They
+organize library membership without replacing Works, Series, files or factual
+Work relationships.
+
+**Shelf invariants:** retain manual inclusions and exclusions alongside
+dynamic membership; do not add a third shelf kind. Effective membership is the
+deduplicated union of direct, rule-based and accessible inherited subjects,
+with local exclusions applied. Dynamic rules evaluate against the viewer's
+accessible media and personal state, never another user's private state.
+Accessibility follows the owning domain's access contract and is not
+synonymous with personal library membership. For Books, either the viewer's
+library membership or that viewer's physical holding grants Work access;
+physical holding details and user state remain private to that viewer.
+Hierarchy grants no access: inaccessible descendants reveal no names, IDs,
+counts or membership. Multiple parents are supported; default maximum nesting
+is two edges below a root and administrators may configure one to four. Cycle
+and depth constraints are enforced transactionally across all affected paths.
+Hierarchy, membership, sorting, Orders and cloning are independent.
+
+- Support static shelves with explicitly managed membership and dynamic shelves
+  evaluated by the shared, domain-aware library filtering/rule engine; dynamic
+  rules may have explicit manual inclusions and exclusions.
+- Support domain-scoped and cross-domain shelves, with personal, shared and
+  Club-scoped access governed by server-side ownership, visibility and
+  permissions.
+- Club-scoped Shelves are visible to current Club members and managed by Club
+  moderators/owners; creator ownership is independent. A Club reference to an
+  independently governed Shelf or Universe grants no Shelf access. Club role
+  never grants access to a member's private Shelf, and underlying media access
+  is checked separately for each viewer.
+- Dynamic rules execute server-side and must respect the viewing user's library
+  access and private user state. Saving a filtered view offers an explicit
+  static snapshot or dynamic rule choice, previews matches, and retains the
+  supported domain, filter and sorting configuration.
+- Shelves have names and may have descriptions, icon-only appearance, custom
+  uploaded covers, authorized existing-media covers, or bounded automatic
+  member-derived covers. Shelf upload assets use shared file storage and are
+  authorized again when delivered; existing-media and automatic covers are
+  resolved for the current viewer and fall back when access or the asset is
+  unavailable. Static shelves support manual order; dynamic shelves support
+  configured sorting.
+- Shelves support direct membership, rule-derived membership and recursive
+  membership inherited through child shelves. These sources are distinguishable
+  in the UI; duplicate Works are shown/count once per shelf, and removing a
+  child relationship does not delete the child or its membership.
+- Shelf hierarchy is a parent-child association that permits multiple parents
+  for one canonical child shelf. Prevent cycles, enforce scope/permission and
+  nesting limits server-side, and support ordering, moving and detaching child
+  shelves. The default nesting limit is two levels; administrators may set a
+  limit from one to four.
+- Users may add/remove items from library and Work views, add items to multiple
+  shelves, and use bulk actions and drag/drop where supported. Duplicate
+  membership is prevented. Deleted, unavailable or inaccessible media is
+  handled without leaking private details.
+- Shelf cloning is a one-time copy: copy configuration, rules, appearance,
+  sorting and static membership references, with optional child-structure
+  cloning. Clones are independent; ownership, sharing permissions and private
+  user data are not copied, and destination permissions are enforced.
+- Universe is an enhanced Shelf presentation. It reuses shelf identity,
+  membership and permissions, supports cross-domain membership and associated
+  revisioned Orders, and does not introduce a separate membership model.
+- Shelf and child ordering, recursive membership, dynamic evaluation, counts
+  and permissions remain bounded and permission-aware for large libraries.
+
+Shelf §4.5 V1 completion is the shared Shelf feature contract; it does not by
+itself constitute acceptance of the full Universe experience. The dedicated
+V1 Universe feature contract is tracked in [todo_universes.md](./todo_universes.md)
+and includes configurable presentation, cross-domain metadata relationships,
+image discovery, static maps, lore resources, Orders integration,
+collaborative curation and versioned YAML portability. Complete the shared
+Shelf foundation and basic Universe discovery under §4.5, then accept the
+dedicated Universe capabilities against their own backlog. Fictional Shared
+Timelines and dependent Club/TTRPG Timeline functionality are V2.
+
+Wave D5 provides the basic bounded Universe directory and reusable Work-detail
+discovery for accessible Shelf/Universe membership and current associated Order
+entries. This does not accept Shelf §4.5 or the dedicated Universe feature;
+Photo/TTRPG identity, saved-view filter parity, remaining domain bulk-action
+UI, and Wave E performance/release acceptance remain open.
+The current cross-wave status, Photo/TTRPG blockers, filter parity and E1–E4
+closure proposal are recorded in [SHELF-WAVE-E0-RECONCILIATION.md](./SHELF-WAVE-E0-RECONCILIATION.md).
+
+Shelf mirroring/synchronization is V2. V1 cloning does not create an ongoing
+relationship. Advanced rule capabilities beyond the shared V1 filtering
+contract remain outside V1.
+
 ### Cross-domain shared Orders
 
 - Named, revisioned Orders contain ordered portable references to media across domains.
@@ -278,7 +366,7 @@ Deleting one file must not implicitly delete unrelated representations.
 - Physical copy data is private and user-scoped. Books are the first supported domain. Wave C adds local-first ISBN/title registration, manual fileless reference creation, optional identifier scanning, edition confirmation, and private per-copy checkout/return through existing permissions and services.
 - Digital upload and existing-Work physical registration have independent permissions. Creating global references requires `media.reference.create`; shared edition creation requires `books.write`. Manual registration remains available without camera access or ISBN.
 - Goodreads CSV collection import is a V1 Wave D feature under user Settings. It uses local-first identity resolution, existing metadata and personal-state services, background tasks, and the collection-import permission. Physical ownership import defaults off and is distinct from registering an unmatched Work as a physical book; neither path requires digital upload permission.
-- Universe/Order/Shelf reconciliation remains Wave E; final performance, accessibility, privacy and regression acceptance remains Wave F. Additional media-list import sources, TTRPG expansion, shared collections, wishlist/acquisition, managed locations, printable labels, and lending notifications remain deferred.
+- Shelf §4.5 implementation proceeds in Waves A–E: Waves A–C provide access, hierarchy and saved-view/query foundations; Wave D completes functional V1 gaps; Wave E covers performance, UI acceptance and release readiness. The dedicated Universe roadmap is tracked separately in [todo_universes.md](./todo_universes.md). Fictional Shared Timelines and dependent Club/TTRPG timeline behavior are V2. Additional media-list import sources, TTRPG expansion, shared collections, wishlist/acquisition, managed locations, printable labels, and lending notifications remain deferred.
 
 ---
 
@@ -1087,9 +1175,7 @@ V2 primarily expands the social, personalization, integration, and library-manag
 
 - **Mark media as owned**, including future physical-edition/copy management.
 - **Wishlist** and acquisition-oriented workflows.
-- **Shelf mirroring / polyhierarchy** — allow one shelf to appear beneath multiple parent shelves while remaining one canonical shelf.
-- **Shelf cloning.**
-- **Re-order shelves.**
+- **Shelf mirroring** — ongoing synchronization between shelves. V1 supports one-time cloning and multiple-parent child relationships without synchronization.
 - **Re-order sidebar modules.**
 - **Series-focused views.**
 - **Advanced shelf capabilities** beyond the V1 rules engine and scope-aware membership system.

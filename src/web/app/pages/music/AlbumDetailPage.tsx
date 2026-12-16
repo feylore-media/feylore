@@ -9,6 +9,7 @@ import type { TrackListItem } from "@shared/music";
 import { useAccountApi } from "../../useAccountApi";
 import { useAlbumDetail } from "../../../hooks/music/useAlbumDetail";
 import { AlbumCover } from "../../../components/music/AlbumCover";
+import { WorkShelfDiscovery } from "../../../components/work-detail/WorkShelfDiscovery";
 import { TrackList } from "../../../components/music/TrackList";
 import { LoadingState } from "../../../components/states";
 import { Button } from "../../../components/primitives";
@@ -174,6 +175,8 @@ export function AlbumDetailPage() {
           )}
         </div>
       </div>
+
+      <WorkShelfDiscovery subjectType="album" subjectId={album.id} />
 
       <h2 className={styles.pageTitle}>{t("tracks")}</h2>
       <TrackList

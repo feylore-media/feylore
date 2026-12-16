@@ -1,4 +1,12 @@
-# **Feylore — Universes implementation plan**
+# Feylore — Universes implementation plan
+
+> **Release contract (reconciled 2026-12-15):** `V1-SCOPE.md` is authoritative.
+> The existing Shelf identity and hierarchy are shared foundations; the larger
+> Universe experience remains its own implementation track. Shelf §4.5 Waves
+> A–C are implemented, with functional completion in Waves D and E. The
+> dedicated Universe roadmap below is not a prerequisite for those Shelf waves.
+> Fictional Shared Timelines and dependent timeline functionality are V2, not
+> V1. This supersedes the historical release table and acceptance list below.
 
 ## **1. Objective and architectural principles**
 
@@ -9,16 +17,40 @@ A Universe can be as small as a single book series or as expansive as Marvel, en
 Core principles:
 
 - Universes inherit shelf membership, dynamic rules, collaboration and permissions.
-- Shelf hierarchy is not currently supported; when added to shelves, it should be inherited rather than implemented separately for Universes.
+- Shelf hierarchy is implemented by the shared Shelf association; Universe
+  presentation uses that canonical hierarchy and does not create a second one.
 - No independent Universe membership or metadata matching engine.
 - Orders, timelines, image discovery and community contributions should be reusable outside Universes.
-- YAML portability is a V1 requirement.
+- Complete Universe YAML portability is part of the dedicated Universe
+  roadmap; it does not block Shelf §4.5 V1 completion.
 - Personal activity remains private unless explicitly shared.
 - No mandatory external services, telemetry or federation.
 - Features and tabs should scale down gracefully for smaller Universes.
 - Existing media, asset, player and identity systems remain authoritative.
 
-## **2. Implementation roadmap**
+## 2. Two implementation tracks
+
+### Shelf §4.5 completion (V1)
+
+Continue the shared Shelf implementation through Waves D and E: domain adapters
+and filter parity, Club-scoped visibility, bulk membership actions, cloning,
+shared artwork, basic Universe discovery and performance/release acceptance.
+These tasks are tracked in [todo.md](./todo.md) under §4.5. Do not duplicate
+shared membership, permission, hierarchy or query foundations here.
+
+### Dedicated Universe implementation
+
+Preserve the Universe vision as a cohesive, configurable presentation for
+interconnected media, fictional worlds and shared interests. It extends Shelf
+identity; it is not merely a cross-domain collection overview. The remaining
+dedicated roadmap is tracked in [todo_universes.md](./todo_universes.md):
+presentation profile and navigation, cross-domain metadata relationships and
+franchise matching, image finding, maps and lore resources, enhanced and
+metadata-generated Orders, collaborative curation, recommendations, featured
+playlists, versioned Universe YAML, representative fixtures and acceptance.
+Fictional timelines and their Club/TTRPG integrations are V2.
+
+## 2. Implementation roadmap (historical vision)
 
 01
 
@@ -74,7 +106,10 @@ Complete Universe YAML import/export
 
 Representative Universes, performance and permissions
 
-Phases 2–5 are largely independent foundation work and can proceed in parallel. Portability schemas should be designed alongside their respective features, rather than waiting until Phase 8.
+The phases preserve the original architectural vision. Their release placement
+and remaining implementation work are governed by the two tracks above and
+`todo_universes.md`; the former statement that Phases 2–5 could proceed in
+parallel is historical planning, not a current dependency contract.
 
 ## **Phase 1 — Foundation audit**
 
@@ -331,7 +366,7 @@ Revision pinning is the proposed solution, with explicit updates when a newer re
 
 Leave room for chapter-level orders, tandem reads and timestamp ranges, without making all segment types a V1 requirement.
 
-## **Phase 5 — Shared fictional timelines**
+## **Phase 5 — Shared fictional timelines (V2; historical design)**
 
 **High priority.**
 
@@ -571,7 +606,9 @@ Community contributions should remain usable on regular collaborative shelves as
 
 **V1 requirement.**
 
-Support independent portable definitions for Universes, Orders and Timelines.
+Historical proposal: support independent portable definitions for Universes,
+Orders and Timelines. Timeline portability is V2 under the current release
+contract.
 
 | Definition          | Import            | Export | Raw editing  |
 | ------------------- | ----------------- | ------ | ------------ |
@@ -816,7 +853,31 @@ Browser acceptance should include desktop and mobile, light and dark modes, alte
 
 Include stress fixtures with thousands of order entries and large dynamic shelves to verify that Universe functionality does not introduce unbounded queries or rendering costs.
 
-## **12. Final release scope**
+## 12. Historical release checklist — superseded
+
+The table and definition-of-done list in this historical section reflect an
+older proposal. They are retained as design history; use `V1-SCOPE.md` and
+`todo_universes.md` for current release placement. Fictional Shared Timelines,
+Club timeline integration, TTRPG timeline integration and timeline portability
+are V2. Shelf hierarchy, set-based recursive membership, saved views and
+bounded retrieval are shared Shelf foundations implemented in Waves A–C. Shelf
+completion remains V1; the complete dedicated Universe roadmap is not silently
+moved into that release.
+
+| Capability | Current track |
+| --- | --- |
+| Shelf-backed Universe identity, hierarchy and membership foundations | Shelf §4.5, V1 |
+| Domain/filter parity, Club-scoped visibility, bulk actions, cloning, artwork and basic discovery | Shelf §4.5 Waves D–E, V1 |
+| Performance, accessibility, privacy and release acceptance | Shelf §4.5 Wave E, V1 |
+| Presentation profile and configurable navigation | Dedicated Universe roadmap |
+| Cross-domain metadata relationships and franchise matching | Dedicated Universe roadmap |
+| Shared image finder, static maps and external lore resources | Dedicated Universe roadmap |
+| Enhanced Orders and metadata-generated orders | Dedicated Universe roadmap |
+| Collaborative curation, recommendations and featured playlists | Dedicated Universe roadmap |
+| Versioned Universe YAML, representative fixtures and acceptance | Dedicated Universe roadmap |
+| Fictional Shared Timelines and dependent Club/TTRPG functionality | V2 |
+
+<!-- Historical proposal retained below for design context; not a current V1 acceptance list. -->
 
 | Capability                         | V1            | Later |
 | ---------------------------------- | ------------- | ----- |
@@ -828,15 +889,15 @@ Include stress fixtures with thousands of order entries and large dynamic shelve
 | Static world maps                  | Yes           |       |
 | External lore resources            | Yes           |       |
 | Shared Orders                      | Yes           |       |
-| Shared Timelines                   | Yes           |       |
+| Shared Timelines                   |               | V2    |
 | Club order integration             | Yes           |       |
-| Club timeline integration          | Yes           |       |
-| TTRPG timeline integration         | Yes           |       |
+| Club timeline integration          |               | V2    |
+| TTRPG timeline integration         |               | V2    |
 | Plain text bulk editing            | Yes           |       |
 | YAML editing                       | Yes           |       |
 | Universe import/export             | Yes           |       |
 | Order import/export                | Yes           |       |
-| Timeline import/export             | Yes           |       |
+| Timeline import/export             |               | V2    |
 | Collaborative recommendations      | Yes           |       |
 | Featured playlists                 | Yes           |       |
 | Featured contributions             | Yes           |       |
@@ -850,6 +911,9 @@ Include stress fixtures with thousands of order entries and large dynamic shelve
 | Community definition subscriptions |               | V2    |
 
 ## **13. Definition of done**
+
+The following historical checklist is not Shelf V1 acceptance; dedicated
+Universe acceptance is tracked in `todo_universes.md`.
 
 Universes are ready when a user can:
 
@@ -867,9 +931,9 @@ Create multiple reading, viewing and listening orders
 
 Paste an existing order as plain text
 
-Create fictional timelines with custom date labels
+Create fictional timelines with custom date labels (V2)
 
-Reuse Orders and Timelines in Clubs
+Reuse Orders in Clubs (V1 Orders contract; timeline integration is V2)
 
 Discover and select world maps
 
@@ -902,7 +966,7 @@ docs/
 
 | Document            | Responsibility                                                                   |
 | ------------------- | -------------------------------------------------------------------------------- |
-| `todo_universes.md` | Universe presentation, Orders, Timelines, portability and integration            |
+| `todo_universes.md` | Dedicated Universe presentation, Orders, portability and integration; Timelines are V2 |
 | `todo.md`           | Shared foundation gaps, media bookmarks, completion state and spoiler protection |
 | `todo_v2.md`        | Interactive maps, character graphs, release discovery and remote subscriptions   |
 
@@ -927,7 +991,7 @@ The dedicated plan should reference shared backlog tasks rather than duplicate t
 
 ### Initial repository audit and implementation status
 
-The first implementation slice treats a Universe as a presentation kind of an existing Shelf. It reuses the Shelf ID, dynamic/manual membership, scope, visibility, collaboration grants and media access checks; converting a Shelf does not create or move membership. Universe list and detail routes are now wired to this shared Shelf model, with the detail route initially presenting the existing collection view.
+**Historical initial audit (superseded by Wave A–C evidence below):** the first implementation slice treated a Universe as a presentation kind of an existing Shelf and wired list/detail routes to the shared Shelf model. That initial UI presented only the existing collection view. Subsequent Waves A–C implemented shared access, recursive hierarchy and set-based bounded membership; do not use the initial limitations below as current architecture claims.
 
 Confirmed follow-up gaps:
 
@@ -938,6 +1002,472 @@ Confirmed follow-up gaps:
 - No shared Timeline, Universe appearance profile, map/resource model or image finder exists yet. Complete Universe-level YAML portability remains separate from portable Order YAML.
 - Existing metadata providers expose some related identity data, but there is no shared cross-domain relationship contract to support the planned franchise matching.
 
-The proposed provider capabilities, revision handling and shared component boundaries still need verification against the actual implementation before their respective phases.
+The proposed provider capabilities, revision handling and shared component boundaries still need verification against the actual implementation before their respective phases. Current completion state is recorded in `todo_universes.md`; no timeline functionality is authorized in V1.
 
-**Implementation priority:** Orders and Timelines are the most valuable new capabilities. Metadata enrichment and image discovery are supporting side passes. Universe presentation should assemble these shared capabilities rather than become the place where they are implemented.
+### Wave A Shelf access and resolution closeout — 2026-12-15
+
+Shelf access and presentation remain separate from ownership and from Shelf
+membership. `ShelfItemResolver` is the Shelf boundary for batched subject access
+and detail resolution. It delegates Book, Movie, Audiobook and Album summaries
+to their owning services. Music access for Albums is by their own library
+membership; Tracks and Artists derive access from at least one accessible
+Album, matching `MusicService` and the existing Artist detail contract. Tracks
+and Artists still lack Shelf presentation summaries. Other Work types still
+use direct library-membership checks without domain-backed Shelf summaries.
+For Books, the resolver delegates access to `BooksService`, where a viewer's
+library membership or that viewer's physical holding is sufficient. Physical
+holdings and personal state are never copied to another viewer. Shared Shelves remain
+discoverable while each item is filtered through the viewer's own domain access
+before its identifier, source, order, or visible position is returned.
+
+| Subject types | Existing access/resolution evidence | Shelf presentation status |
+| --- | --- | --- |
+| `book` | `BooksService`; access includes viewer membership or physical holding; batch list-by-ID exists | Resolved and shown using Book artwork and navigation |
+| `movie` | `MoviesService`; viewer library membership; batch list-by-ID exists | Resolved and shown using Movie artwork and navigation |
+| `audiobook` | `AudiobooksService` batch list-by-ID and membership checks | Resolved to a Shelf presentation summary; existing audiobook artwork and navigation used |
+| `album` | `MusicService` batch list-by-ID and membership checks | Resolved to a Shelf presentation summary; existing Album artwork and navigation used |
+| `track` | `MusicService` batch access and list-by-ID derive access from viewer-accessible Albums | Access is domain-checked; API fallback only, no dedicated track presentation/ordering detail |
+| `artist` | `MusicService` batch access derives visibility from viewer-accessible Albums | Access is domain-checked; canonical Shelf summary/navigation adapter remains |
+| `show`, `tv_episode` | `TvService` guards shows; episodes derive access from their show | Direct target membership is insufficient for episode access; batch parent-aware adapter required |
+| `podcast`, `podcast_episode` | Podcast routes/services own show and episode presentation | Shelf batch access/resolution contract is not present |
+| `photo` | Photo domain owns private media/access behavior | No safe Shelf summary/navigation adapter verified; do not expose references until it is |
+| `ttrpg` | TTRPG Work membership is represented in library membership | No domain-backed Shelf summary/artwork/navigation adapter wired |
+
+Do not introduce a parallel Shelf metadata model. Domain adapters should return
+the owning domain's existing summary/artwork/navigation contracts or a minimal
+Shelf presentation projection built from those contracts. Before enabling more
+subject types in cards, batch access and resolution must use the owning domain's
+access rules and avoid per-item queries. Wave B now provides the recursive
+authorized-path and set-based reference foundation: it traverses visible Shelf
+edges, gathers direct/rule/inherited references in batches, applies scope and
+local-exclusion checks along each path, and deduplicates accessible subject
+identities while preserving alternate paths and provenance. A local exclusion
+suppresses a path at that Shelf boundary; explicitly adding the subject there
+clears the exclusion. Relationship edges do not grant access, and inaccessible
+descendants are omitted before their identifiers, names or ordering metadata
+reach the response.
+
+Validation on 2026-12-15: `tests/shelves.test.ts` and
+`tests/physical-holdings.test.ts` passed against isolated PostgreSQL 16 (46
+tests, no skips), including cross-account visibility, viewer-specific rule
+state, physical-only Book access, Audiobook/Album summaries, Music Track/Artist
+album-derived access, exclusion/re-add behavior, source filtering, page metadata
+and rejected mutation atomicity.
+`tests/unit.test.ts` passed 14 tests. Authenticated Edge desktop and
+iPhone-sized mobile browser smoke also passed description, dynamic membership,
+remove/exclusion, explicit re-add, shared viewer visibility and overflow checks.
+Track/Artist presentation, TV, Podcast, Photo and TTRPG subject adapters remain
+open.
+
+### Wave B Shelf hierarchy and membership — 2026-12-15
+
+`shelf_relationships` is a separate indexed association with a composite
+parent/child key, parent-order index, and reverse child index. Each parent-child
+edge owns its ordering value. It has no relationship to Shelf ownership,
+visibility grants, membership storage, or Shared Orders. Deleting a Shelf
+cascades only its relationship edges; child Shelves and their memberships stay
+intact. Migration `0101_shelf_hierarchy.sql` adds the table without rewriting
+Shelf membership.
+
+Attach, detach, move and reorder operations check edit permission on the
+affected Shelves. A single PostgreSQL advisory transaction lock serializes
+edge mutations and administrator nesting-limit changes. Under this lock, the
+service checks reachability for cycles and computes the deepest affected path
+across all ancestors and descendants before inserting a new edge. The
+administrator setting accepts 1–4 edges and defaults to two. Lowering it does
+not delete existing edges; a new relationship is rejected when it would
+exceed the current limit. Scope, ownership and visibility remain independent
+from graph structure.
+
+Effective membership queries visible root-to-descendant paths in one
+`WITH RECURSIVE` statement bounded by the V1 maximum depth. Shelf metadata,
+manual inclusions and exclusions are loaded in fixed set reads; all descendant
+rule sets share one viewer-scoped candidate/fact read. Candidate rows are
+evaluated against the viewer's accessible Works and personal state, never
+another user's personal state. For each candidate source, every Shelf scope
+and every local exclusion on that path must permit inheritance. If one path is
+excluded, another path can still contribute. Results deduplicate by subject
+identity and retain manual/rule/inherited provenance. Direct-only mode reads
+only root-level manual/rule membership. Explicit add clears that Shelf's local
+exclusion.
+
+The current API hides inaccessible descendant edges before returning names,
+IDs or ordering values, and the membership resolver drops inaccessible subject
+references before returning identifiers, source information, counts or
+pagination positions. Visible relationship order is normalized so hidden
+edges do not create observable ordering gaps. Add/detach/reorder validation
+and edits are transactional; rejected mutations have no partial changes.
+
+The existing Shelf detail page now displays accessible parents and ordered
+children with navigation, attach, detach, move-under and Up/Down ordering
+controls. It defaults to effective membership and offers a direct-membership
+toggle. Existing shared UI buttons and Shelf/Universe routes are used.
+Authenticated Edge smoke on desktop and a 390×844 mobile viewport verified
+descriptions, shared presentation, attach, direct/effective switching,
+ordering, inherited exclusion, child membership preservation, explicit
+re-add, and no horizontal overflow.
+
+Validation against disposable PostgreSQL: `tests/shelves.test.ts` plus
+`tests/application-config.test.ts` passed 47 tests without skips. Covered
+multiple parents, overlapping paths, exclusions/re-add, per-boundary scope,
+private descendants, cycles, concurrent opposite-edge mutations, depth limits
+and lowering, relationship order, detach, safe deletion and preserved child
+membership. A populated upgrade retained an existing Shelf and its direct
+membership while adding the relationship table; fresh migration was exercised
+in the API test database. `drizzle-kit check` and the migration-journal check
+passed (99 entries). A traversal fixture reported five paths in 4.48 ms using
+one recursive query; this is only a preliminary query sample, not a large
+library benchmark. The base membership resolver currently issues four fixed
+statements (recursive visible-path traversal, Shelf rows, manual references and
+exclusions), plus one shared candidate/fact statement when rules are present,
+plus a batch domain-access call for each distinct returned subject type. The
+fixture measured only the recursive statement; end-to-end query totals and
+latencies require instrumentation at large-library scale.
+
+Server/web typechecks, changed-file lint and the server production TypeScript
+build passed. The production web build passed with existing large-chunk and
+ineffective dynamic-import warnings. Server unit tests passed all 488 tests
+after the nesting default was kept on the full-config schema so partial
+updates stay partial. Wave C now compiles supported dynamic expressions into a
+viewer-scoped PostgreSQL candidate query and returns bounded, sorted pages plus
+a database count. Candidate predicates and reachable rules use set-based SQL
+without per-candidate application queries. PostgreSQL still evaluates the
+accessible candidate relation when computing dynamic results and totals.
+Recursive path rows remain necessary for path-specific scope/exclusion
+semantics, so high branching may expand row counts up to the configured depth.
+Wave C adds view preview, static snapshot and dynamic save endpoints plus Books
+and Movies browse controls for filters represented exactly in the current Shelf
+field registry. Exact Book Series and Movie collection filters are not yet
+offered. Its preliminary performance sample is documented in `todo.md`; Wave E
+must repeat it with controlled warm-up and inspect query plans. No cache, job,
+closure table, clone flow, V2 mirror or Shelf-triggered ingestion policy was
+added.
+
+Wave C verification: all 30 Shelf PostgreSQL API tests passed, and 16 targeted
+server/shared unit tests passed. Authenticated Edge smoke on the production
+build passed desktop dynamic-view creation/editing, Shelf description and
+relative-date controls, plus mobile static snapshot, preview counts, saved
+membership and no horizontal overflow. Production
+frontend/server builds and typechecks passed; the migration journal validated
+99 entries and no Wave C schema migration was needed. Preliminary 1k/10k/100k
+timings are recorded in `todo.md`; they were noisy and are not release
+benchmark evidence.
+
+Still outstanding V1 Shelf requirements: Club-scoped visibility, remaining
+domain-backed subject adapters, custom Shelf artwork, full library-filter
+parity, exact Book Series/Movie collection saved filters, one-time cloning and
+Universe discovery.
+
+**Historical implementation priority:** this paragraph predates the current V2 decision for fictional Timelines. Existing revisioned Orders are implemented as a shared capability; their remaining work and Universe presentation integration are tracked separately. The dedicated Universe track assembles reusable capabilities without owning Shelf membership or permission systems.
+
+### Wave D preliminary query investigation — 2026-12-15
+
+Captured `EXPLAIN (ANALYZE, BUFFERS, VERBOSE, SETTINGS, FORMAT JSON)` on the
+100k bounded membership request after loading 100,002 accessible Movie
+candidates, 100,000 direct Shelf rows and two overlapping dynamic descendants;
+planner statistics were refreshed. The baseline query completed in 1,724.95
+ms, read/wrote 40,443/32,696 temporary blocks, expanded 800,005 path rows and
+used external merge sorts (largest reported sort 99,448 kB). The planner
+estimated 7 rows at the path aggregate and 9 at the merge join, versus 100,001
+and 800,005 actual. Candidate and direct rows were sequentially scanned at
+this fixture's full-table cardinality. Exact count scanned the complete
+100,001-row effective result; the final page returned 50 items.
+
+The plans showed root-shelf membership was repeated through every descendant
+path even though the root result needs that local source once. The bounded
+query now includes each root-local reference on the root path only; descendant
+membership still retains each path so local exclusions, scope and alternate
+paths remain correct. On the same fixture, path rows fell from 800,005 to
+400,003, EXPLAIN execution from 1,724.95 to 1,306.70 ms, and temporary
+reads/writes from 40,443/32,696 to 20,217/18,934 blocks. The 100k response
+remained 50 items / 7,785 bytes. The separately timed endpoint sample included
+both EXPLAIN and the ordinary request and is not comparable to Wave C latency.
+
+The candidate fact relation now resolves only fields referenced by reachable
+rules and configured sort levels, avoiding irrelevant creator, genre,
+collection, activity, physical-copy and availability work for simple rules.
+The exact count and dynamic candidate evaluation still process full effective
+membership, spill to temporary storage and show large estimate errors. This is
+an architectural diagnosis and one controlled fixture, not release-scale
+acceptance; Wave E must repeat warm/cold plans at 1k/10k/100k with realistic
+branching, scopes and rule complexity.
+
+### Wave D1 Shelf domain, filters and bulk actions — 2026-12-16
+
+Shelf subject summaries now delegate to existing domain services and use their
+access, artwork and navigation contracts in batched calls:
+
+| Subject types | Access and identity contract | Shelf presentation result |
+| --- | --- | --- |
+| `track`, `artist` | Music subject access derives from one or more viewer-accessible Albums; artist identity is the canonical Music Artist | Batched title, artwork and canonical Album/Artist href; summaries resolve only after access validation |
+| `show`, `tv_episode` | TV Show requires viewer library membership; Episode access derives through its parent Show | Batched Show/Episode summary, cover and existing TV route |
+| `podcast`, `podcast_episode` | Public catalog Shows and viewer-owned local Shows follow Podcast service access; unavailable Episodes remain hidden | Batched title, artwork and existing Podcast routes |
+| `photo` | Current photo-related data is person imagery, not a photo CreativeWork/library identity with a Shelf summary contract | Reference remains stored but is unresolved and cannot be added as a Shelf subject |
+| `ttrpg` | TTRPG publication contexts are user-scoped relationships over Books, not a separate canonical Work | Reference remains stored but is unresolved; no cross-account context details are exposed |
+
+The Photo and TTRPG gaps are model/authorization blockers, not missing Shelf
+metadata fields. Do not create parallel Work identities to fill them. Existing
+`modules.enabled` controls navigation/storage modules rather than all subject domains;
+Shelf follows its explicit mappings for Books, Audiobooks, Music and Video.
+Candidate generation and domain resolution hide those mapped subjects while a module
+is disabled, retain stored references, and restore visibility if re-enabled. Podcasts
+have no `modules.enabled` mapping and continue to use their own access contract;
+Photo and TTRPG remain unresolved.
+
+Saved-view rules now include exact stable Book Series UUID and Movie Collection
+IDs. They use membership in the existing relationship tables and do not match
+by display name. Existing supported Books/Movies filters continue to map to
+Shelf expressions. Other enabled browse filters are not advertised in Save
+view as shelf until field/operator/domain semantics are expressible without
+approximation. Existing unsupported rules fail closed.
+
+The bounded bulk API accepts 1–100 unique subject references and one action
+(`add`, `remove`, `exclude`). It validates all required access before the
+transaction, applies the mutation set atomically, and returns no per-subject
+metadata. Explicit add clears local exclusions. Books selection adds selected
+Books through one request; Shelf detail actions apply only to selected items
+already loaded into its bounded page view, with a visible loaded-selection
+count. There is no “all matching” selection mode. Regression cases cover
+mixed authorized/inaccessible input with zero partial membership changes,
+limit rejection, exclusion clearing, exact relationship predicates, disabled-module preservation, hidden retained Photo/TTRPG references, bulk remove, and Music, TV and Podcast summary links. Photo/TTRPG model blockers remain.
+
+Page rows and exact total remain coupled in the response and current consumers
+read both. Response pagination bounds subjects returned and presentation
+resolution; it does not bound database candidate evaluation or exact count.
+D0's 100k plan still shows large count work, temporary I/O and path expansion.
+Wave E should evaluate an optional/deferred count contract with existing
+consumers before changing it; no cache, materialized membership, background
+job or global PostgreSQL memory setting was introduced.
+
+Validation evidence: `tests/shelves.test.ts` passed 37/37 PostgreSQL tests,
+including disable/re-enable preservation, exact Series/Collection evaluation,
+Music and TV resolution and atomic bulk actions. `tests/unit.test.ts` passed
+17/17. Domain API suites passed Music 7/7, TV 4/4 and Podcasts 2/2 (including
+Podcast Shelf resolution). Typechecks, targeted ESLint, changed-file formatting
+and production frontend/server builds passed; existing Vite large-chunk and
+ineffective dynamic-import warnings remain. Authenticated Edge desktop/mobile
+smoke passed selection/add, Shelf description, dynamic exclusion and explicit
+re-add; mobile selection/exclusion had no horizontal overflow. Evidence script:
+`scripts/acceptance/shelf-d1-browser.mjs`. No migration is required for D1.
+
+### Wave D2 Club-scoped Shelf visibility and integration — 2026-12-16
+
+The authorization contract distinguishes Club governance from Club context
+references:
+
+- A Club-scoped Shelf stores its `club_id`; current members can view it, and
+  Club moderators/owners can manage it. Its creator remains the Shelf owner
+  and has an independent owner access path. Club managers cannot see or modify
+  another member's ordinary private Shelf by virtue of their Club role.
+- `club_shelves` stores optional navigation references to independently
+  governed Shelves or Universes. Adding/removing a reference does not change
+  Shelf visibility, membership, hierarchy, or Order authorization. Club
+  pages include a referenced Shelf only when that viewer independently passes
+  the Shelf access check.
+- Club access, Shelf access, and underlying media access remain separate.
+  Club dynamic rules execute with each viewing member's activity. A member
+  who cannot access a subject sees no identity, count, artwork, or membership.
+  Hierarchy traversal includes a Club-scoped descendant only for a member of
+  its governing Club; hierarchy edges never grant access.
+- Joining grants Club-derived Shelf view access. Leaving, removal, and role
+  demotion revoke the corresponding Club-derived view/edit path, while a
+  creator or independently shared viewer retains their separate authorization.
+  Only a Shelf owner or Club owner may change a Club Shelf to another
+  visibility mode.
+- Club deletion changes Club-scoped Shelves to private for their existing
+  creators before deleting the Club and its reference links. Shelf items,
+  exclusions, rules, hierarchy, Universe identity, Shelf–Order links, portable
+  Orders, and Order revisions remain. Club–Order associations and Club-owned
+  schedules follow their existing deletion lifecycle. Nothing is copied into
+  the Club owner's personal library.
+
+The Clubs Library interface creates Club-scoped Shelves and can link an
+independently governed Shelf/Universe. It labels the difference and allows
+moderators to remove a reference without editing or deleting the target.
+Shared Orders continue to use the existing Club authorization and immutable
+revision pinning contracts in [orders.md](./orders.md).
+
+Regression coverage in `tests/shelves.test.ts` exercises member view versus
+edit role, moderator promotion/demotion, leave and removal, independent private
+Shelf privacy, independent access after revocation, inaccessible underlying
+media counts, hidden private descendants, viewer-specific dynamic favorites,
+bulk and hierarchy mutation denial, Club deletion preservation of Shelf and
+Universe identity, and survival of a portable Order/revision after its Club
+association is removed. Existing `tests/clubs.test.ts`, `tests/orders.test.ts`
+and `tests/club-schedules.test.ts` continue to cover baseline Club roles,
+Order access and revision-pinned schedule behavior.
+
+Additive migration `0102_club_shelf_visibility.sql` adds the `club` visibility
+enum value, nullable indexed `shelves.club_id`, and the independent
+`club_shelves` association table. Existing private/shared/collaborative rows
+remain unchanged; the new API validates Club association and visibility
+together. Fresh-database integration migration and a populated upgrade from migration
+0098 both passed. The populated check retained the existing private Shelf and
+its direct membership, added the visibility column and Club reference table,
+and did not change the existing Shelf privacy mode. `drizzle-kit check` and
+the migration journal check passed (100 entries).
+
+Validation: the focused PostgreSQL run passed 64 tests across
+`tests/shelves.test.ts` (38), `tests/clubs.test.ts` (16),
+`tests/orders.test.ts` (7), and `tests/club-schedules.test.ts` (3). The Shelf
+suite includes the D2 role, revocation, privacy and Order regression. Production
+build and server/web typechecks passed. An authenticated Edge desktop/mobile
+smoke created a Club Shelf, linked an independently governed Universe,
+verified their distinct labels, and checked for mobile horizontal overflow.
+
+Wave D1 carry-forwards remain explicit: the Photos and TTRPG identity/access
+blockers are recorded under their owning domain backlogs in [todo.md](./todo.md)
+and cross-linked from Shelf §4.5; no Shelf-specific substitute identities are
+introduced. Saved-view filter parity beyond accurately supported fields and
+remaining domain bulk-action UI remain V1. Cross-domain support is not accepted
+as complete. Cloning is implemented in Wave D3. Custom artwork and basic
+Universe discovery remain Wave D requirements; Wave E performance and broader
+release acceptance remain open.
+
+## Shelf Wave D3 — independent cloning
+
+The Shelf clone preview and clone operation use the existing Shelf services and
+authorization contracts. They create a private Shelf identity owned by the
+viewer, retaining basic or Universe presentation kind. The bounded transaction
+copies supported configuration, dynamic definitions without evaluating them,
+accessible direct inclusions and exclusions, and optionally the accessible
+descendant graph and authorized associated Orders. It does not copy inherited
+membership, external parent relationships, grants, Club associations, personal
+activity or synchronization dependencies. Inaccessible descendants are omitted
+without exposing their names or counts; inaccessible instance-local subject
+references are omitted or made safely nonmatching in portable rules. Clone
+limits are explicit and validation failures roll back the operation.
+
+Order copies receive a new owner and revision identity. Portable and unresolved
+references and advanced entry properties are retained, inaccessible local
+resolutions/private annotations and permissions are excluded, and source Orders
+and pinned Club schedule revisions remain unchanged. Appearance configuration
+is copied where supported; uploaded artwork asset copying remains Wave D4.
+
+Regression evidence: `tests/shelves.test.ts` passed all 42 PostgreSQL tests,
+including dynamic Universe definition cloning, direct inclusions/exclusions,
+independent edits, recursive multi-parent deduplication/order, inaccessible
+descendants and media, depth/cycle/size rollback, independent Order copies,
+and private cloning of collaborative/Club-governed sources. The clone dialog and
+browser acceptance harness are implemented in the existing Shelf action UI;
+authenticated Edge desktop/mobile acceptance passed for regular and Universe
+clone flows, including preview, descendant, Order and appearance options.
+Server/web typechecks, targeted lint, formatting, production build and migration
+journal validation passed. No schema migration was required. Photo/TTRPG identity,
+broader filter parity, remaining domain bulk-action UI, custom artwork, basic
+Universe discovery and Wave E performance acceptance remain outstanding V1
+requirements.
+
+## Shelf Wave D4 — artwork and appearance
+
+Shelf and Universe presentation now share the existing file storage and file
+delivery infrastructure. Appearance supports icon-only, managed custom upload,
+authorized existing-media selection and lightweight automatic member artwork.
+Automatic selection traverses visible hierarchy in set-based queries, samples
+at most 1,000 accessible candidates, and resolves at most 12 representatives
+per Shelf in a batch. It does not evaluate complete dynamic membership. Media
+artwork and custom uploads are resolved for the current viewer; retrieval checks
+current Shelf or underlying media authorization, so access revocation takes
+effect without waiting for a cache. Missing and inaccessible artwork falls back
+to the Shelf icon. Uploads accept JPEG, PNG and WebP up to 10 MiB, with dimension
+bounds, through managed file storage; the repository has no shared per-user
+storage quota contract to reuse, so no Shelf-specific quota system was added.
+
+Clones with appearance copying enabled retain the custom asset file reference.
+The immutable managed file is shared while each Shelf owns an independent
+reference; replacing, resetting or deleting one Shelf does not remove an asset
+still referenced elsewhere. Existing orphan cleanup remains responsible for
+unreferenced file cleanup. Home previews and Shelf/Club presentations resolve
+artwork through the viewer-aware batch contract.
+
+Validation evidence: `tests/shelves.test.ts` passed all 44 PostgreSQL Shelf API
+tests, including upload/reset, shared and Club visibility revocation, private
+descendant isolation, media authorization revocation, clone reference
+independence and batched automatic artwork for four dynamic Shelves.
+`tests/shelf-artwork-validation.test.ts` passed its signature, size and
+dimension checks. `tests/shelf-artwork-migration.test.ts` upgraded a populated
+pre-D4 database and preserved existing Shelf rows; the integration setup also
+validated a fresh migration. A focused sample with four dynamic Shelves
+returned 7 Shelf rows in 16 database calls and 40.47 ms; the full-suite sample
+returned 20 Shelf rows in 17 calls and 21.77 ms. Before adding domain-owned
+cover summaries, resolving the four automatic Shelves with the full Book
+presentation path used 71 calls. Batched summaries reduced duplicate identity
+reads. These are preliminary fixture samples, not Wave E benchmark evidence.
+ESLint passed
+with 15 existing Fast Refresh warnings and no errors; formatting, Drizzle
+migration checks, server/web typechecks and production builds passed. The
+authenticated Edge production-build smoke passed desktop description and cover
+upload/delivery/reset/automatic fallback, plus mobile editor layout, through
+`scripts/acceptance/shelf-d4-artwork-browser.mjs`. Remaining V1 requirements
+include Photo/TTRPG identity, saved-view filter parity, remaining domain
+bulk-action UI, basic Universe discovery and Wave E performance/release
+acceptance. Dedicated Universe image discovery, maps and lore resources remain
+outside Shelf Wave D4.
+
+## Shelf Wave D5 — basic Universe discovery and contextual integration
+
+The Universe directory now searches supported names and descriptions with a
+bounded keyset page, stable case-folded name/identity ordering and viewer-aware
+batched artwork. Existing create/convert/manage actions and collection layouts
+remain in place. A shared Work-detail component now shows accessible direct,
+dynamic and inherited Shelf/Universe membership and current resolved entries
+from Orders attached to those accessible collections. Order visibility and
+revision contracts remain unchanged; Order association does not grant media
+access, and Club schedule pins are untouched.
+
+Reverse subject discovery validates the domain's existing media-access and
+module contracts, reads indexed direct references, evaluates only the target
+subject against batched compiled dynamic expressions in groups of 250, then
+walks authorized ancestor paths. Each path enforces scope and local exclusions;
+valid alternate paths retain membership and provenance is deduplicated. Private
+and otherwise inaccessible Shelves and descendants are excluded before
+presentation. Candidate and path limits fail explicitly (2,000 accessible
+Shelf candidates and 5,000 traversal paths); discovery does not materialize full
+membership. Photo and TTRPG remain fail-closed because their owning domains do
+not provide safe canonical subject identity/access contracts.
+
+Additive migration `0104_shelf_reverse_discovery_indexes.sql` adds indexes for
+reverse direct Shelf references and resolved Order entries. The populated
+upgrade test preserves existing Shelf rows; the PostgreSQL integration harness
+also exercised fresh migrations. `node_modules/drizzle-kit/bin.cjs check` and
+`scripts/check-migrations.mjs` passed (102 journal entries).
+
+Validation evidence: `tests/shelves.test.ts` and
+`tests/shelf-reverse-discovery-migration.test.ts` passed 49/49 PostgreSQL API
+and migration tests, covering direct/dynamic/inherited consistency, viewer
+personal state, shared media access distinct from ownership, alternate paths
+with exclusions, inaccessible/private shelves, bounded batching, directory
+search and artwork, Orders and populated migration. Unit tests passed 19/19.
+Web and server typechecks, changed-file ESLint, Prettier, Vite production build
+and server production compile passed. The authenticated Edge smoke passed at
+1440px and 390px: Work membership and contextual Order entries rendered,
+Universe search returned the new collection, with no page errors or horizontal
+overflow. Script: `scripts/acceptance/shelf-d5-browser.mjs`.
+
+Preliminary plan and query measurements (fixture observations, not Wave E
+acceptance): direct subject lookup used `shelf_items_subject_shelf_idx` with an
+Index Only Scan (6 rows, 6 shared buffer hits, no temp I/O; about 0.03 ms
+execution). Reverse discovery with 1,001 accessible Books and 251 dynamic
+Shelves used 14 database calls, grouped into two target-evaluation batches
+rather than growing per Shelf. A Universe directory page with two automatic
+artwork records used 13 calls. Three matching resolved Order entries used 12
+calls; the Order subject lookup used `media_order_revision_entries_subject_idx`
+with an Index Only Scan (3 rows, 2 shared buffer hits, no temp I/O; about 0.04
+ms execution). Wave E still needs controlled plans and measurements for many
+S shelves, larger media sets, overlapping deep paths, exact counts, temp I/O,
+endpoint latency, memory and response sizes.
+
+Remaining V1 carry-forwards are Photo/TTRPG canonical identity and access,
+accurate saved-view filter parity, remaining domain bulk-action UI, and Wave E
+performance/release acceptance. Basic Universe discovery does not accept Shelf
+§4.5 or the dedicated Universe feature. Configurable presentation, metadata
+relationships, shared image discovery, static maps, lore resources, enhanced
+Orders, collaborative curation and Universe YAML remain in
+[todo_universes.md](./todo_universes.md). Fictional Shared Timelines and their
+dependent Club/TTRPG functionality remain V2.
+
+For the current requirement-by-requirement status, Photo/TTRPG identity audit,
+saved-view compatibility, API/query consumer inventory and proposed E1–E4
+dependencies, see [SHELF-WAVE-E0-RECONCILIATION.md](./SHELF-WAVE-E0-RECONCILIATION.md).
+Earlier wave sections are historical snapshots; where they say a later wave
+remains open, use the later dated closeout and E0 matrix for current status.

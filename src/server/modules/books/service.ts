@@ -736,7 +736,7 @@ export class BooksService {
       memberships.map((m) => [m.targetId, m.addedAt]),
     );
 
-    const accessibleIds = bookIds.filter((id) => membershipMap.has(id));
+    const accessibleIds = await this.accessibleBookIdsForUser(userId, bookIds);
     if (accessibleIds.length === 0) return [];
 
     const books = await this.db
@@ -765,6 +765,66 @@ export class BooksService {
       }
     }
     return items;
+  }
+
+  async listShelfArtworkSummariesForUser(userId: string, bookIds: string[]) {
+    const accessibleIds = await this.accessibleBookIdsForUser(userId, bookIds);
+    if (!accessibleIds.length) return [];
+    const rows = await this.db
+      .select({
+        id: schema.books.id,
+        title: schema.books.title,
+        slug: schema.books.slug,
+        coverFileId: schema.books.coverFileId,
+      })
+      .from(schema.books)
+      .where(inArray(schema.books.id, accessibleIds));
+    return rows.map((row) => ({
+      subjectType: "book",
+      subjectId: row.id,
+      title: row.title,
+      slug: row.slug,
+      coverFileId: row.coverFileId,
+      href: `/books/${row.slug}`,
+    }));
+  }
+
+  /** Book access includes a personal library membership or a private physical holding. */
+  async accessibleBookIdsForUser(
+    userId: string,
+    bookIds: string[],
+  ): Promise<string[]> {
+    if (bookIds.length === 0) return [];
+    const [memberships, physicalIds] = await Promise.all([
+      this.libraryMembership.accessibleIdsForUser(userId, "book", bookIds),
+      this.physicalHoldings?.workIdsForUser(userId, bookIds) ??
+        Promise.resolve(new Set<string>()),
+    ]);
+    return bookIds.filter((id) => memberships.has(id) || physicalIds.has(id));
+  }
+
+  async listAccessibleShelfCandidatesForUser(userId: string) {
+    const memberships = await this.libraryMembership.listForUser(
+      userId,
+      "book",
+    );
+    const candidates = new Map(
+      memberships.map((membership) => [
+        membership.targetId,
+        membership.addedAt,
+      ]),
+    );
+    const holdings = (await this.physicalHoldings?.listForUser(userId)) ?? [];
+    for (const holding of holdings) {
+      if (!candidates.has(holding.workId)) {
+        candidates.set(holding.workId, new Date(holding.createdAt));
+      }
+    }
+    return [...candidates].map(([targetId, addedAt]) => ({
+      targetType: "book",
+      targetId,
+      addedAt,
+    }));
   }
 
   private async toListItem(

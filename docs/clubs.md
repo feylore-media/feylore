@@ -324,3 +324,49 @@ Or:
 That gives us a very general mechanism without making Clubs into a collection of bespoke book/watch features.
 
 And I think **recurring schedules are absolutely V1**, not an advanced feature. A club that says “we meet every Friday” is one of the most basic uses of a social group.
+
+## V1 Shelf integration contract (Wave D2)
+
+Clubs can provide two distinct Shelf relationships:
+
+- A **Club-scoped Shelf** is a regular Shelf governed by one Club. Its creator
+  remains the Shelf owner and retains independent owner access. Current Club
+  members can view it; Club owners and moderators can manage it. Members do
+  not gain access to underlying media they cannot otherwise access, and
+  dynamic predicates continue to evaluate in each viewer's personal context.
+- A **Club reference** associates a Club with an independently governed Shelf
+  or Universe for navigation. The link grants no Shelf access, membership,
+  edit, hierarchy, or Order permission. Each viewer sees the link only when
+  they independently pass the Shelf's existing authorization.
+
+Club administrators do not gain access to a member's private Shelf by virtue
+of their Club role. Only a Shelf explicitly marked Club-scoped is governed by
+Club membership. Existing private, shared, and collaborative modes remain
+unchanged.
+
+Joining grants Club-derived view access to Club-scoped Shelves. Leaving,
+removal, or demotion revokes that access/edit capability on the next request;
+separate Shelf ownership, sharing, or grant paths remain effective. A Club
+moderator may edit Club-scoped content, while only the Shelf owner or Club
+owner may move it out of Club visibility. Hierarchy edges never grant access
+and invisible descendants reveal no names, identifiers, ordering, counts,
+artwork, or membership.
+
+Deleting a Club converts its governed Shelves to private Shelves for their
+existing creators and removes Club references and Club–Order associations.
+Shelf items, exclusions, rules, hierarchy, independent Shelf–Order links,
+portable Orders and their revisions remain intact. Existing schedule and
+Club-specific records follow their established Club deletion cascades. No
+membership is copied to the Club owner's personal library.
+
+Club Shelf administration appears in the existing Club Library view. It
+distinguishes Club-scoped Shelves from independent references and lets
+moderators create governed Shelves, link accessible independent Shelves, and
+remove links without mutating the referenced Shelf.
+
+The owning implementation record and test evidence are in the Shelf §4.5 D2
+entry in [todo.md](todo.md) and [universes.md](universes.md). Shared Orders
+remain governed by [orders.md](orders.md): Club association does not confer
+revision-edit permission and schedules retain pinned revisions.
+Current Shelf §4.5 status and remaining release dependencies are summarized in
+[SHELF-WAVE-E0-RECONCILIATION.md](SHELF-WAVE-E0-RECONCILIATION.md).
