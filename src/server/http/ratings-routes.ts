@@ -131,7 +131,7 @@ export async function registerRatingsRoutes(
     "/api/v1/books/:slug/review/external/:providerKey",
     async (request) => {
       const user = requireAuth(request);
-      ctx.authz.require(user, PERMISSIONS.BOOKS_WRITE);
+      ctx.authz.require(user, PERMISSIONS.BOOKS_READ);
       const { slug, providerKey } = request.params as {
         slug: string;
         providerKey: string;

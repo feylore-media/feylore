@@ -1,10 +1,14 @@
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
-import type { ProfileCosmetics } from "@shared/profile-platform";
+import type {
+  ProfileArtifactView,
+  ProfileCosmetics,
+} from "@shared/profile-platform";
 import { StatusIndicator } from "../ui";
 import { Icon } from "../icons/Icon";
 import { UiDesktopIcon, UiMobileIcon } from "../icons/ui-icons";
 import { ProfileHeader } from "./ProfileHeader";
+import { ARTIFACT_REGISTRY } from "./artifactRegistry";
 import styles from "./profile.module.css";
 
 export interface ProfilePreviewProps {
@@ -21,12 +25,15 @@ export interface ProfilePreviewProps {
   cosmetics?: ProfileCosmetics;
   links?: ReadonlyArray<{ id: string; label: string; url: string }>;
   visibleArtifactLabels?: readonly string[];
+  /** Server-resolved, viewer-safe artifacts reused directly via ARTIFACT_REGISTRY. */
+  renderedArtifacts?: readonly ProfileArtifactView[];
 }
 
 /**
- * Persistent live profile preview with Desktop / Mobile viewport toggle.
- * Reuses `ProfileHeader` and `profile.module.css` so preview presentation
- * stays aligned with the visitor-facing `ProfileView`.
+ * Persistent live profile preview with compact Desktop / Mobile icon toggle.
+ * Reuses `ProfileHeader`, `ARTIFACT_REGISTRY`, and `profile.module.css` so
+ * header, banner, accent, surface, card styling, and featured artifacts match
+ * the visitor-facing `ProfileView` without a parallel widget architecture.
  */
 export function ProfilePreview({
   displayName,
@@ -42,9 +49,33 @@ export function ProfilePreview({
   cosmetics,
   links = [],
   visibleArtifactLabels = [],
+  renderedArtifacts = [],
 }: ProfilePreviewProps) {
   const { t } = useTranslation("settings");
   const [viewport, setViewport] = useState<"desktop" | "mobile">("desktop");
+
+  // Reuse ARTIFACT_REGISTRY renderers while never exposing private/restricted items.
+  const previewArtifacts = renderedArtifacts
+    .filter((a) => a.artifactType !== "stats")
+    .filter((a) => !(a.data as { restricted?: boolean } | null)?.restricted)
+    .map((artifact) => {
+      const normalized =
+        artifact.artifactType === "shelf-preview"
+          ? "shelf"
+          : artifact.artifactType;
+      const def =
+        ARTIFACT_REGISTRY[normalized as keyof typeof ARTIFACT_REGISTRY];
+      if (!def) return null;
+      const body = def.render({
+        data: artifact.data,
+        config: artifact.config,
+        owner: { username, displayName },
+      });
+      if (!body) return null;
+      return { artifact: { ...artifact, artifactType: normalized }, def, body };
+    })
+    .filter((entry) => entry !== null)
+    .slice(0, 3);
 
   return (
     <div style={{ display: "grid", gap: "var(--space-3)" }}>
@@ -162,7 +193,28 @@ export function ProfilePreview({
           }
         />
 
-        {visibleArtifactLabels.length > 0 ? (
+        {previewArtifacts.length > 0 ? (
+          <div
+            className={`profile-artifacts ${styles.artifacts}`}
+            style={{
+              marginTop: "var(--space-4)",
+              paddingTop: "var(--space-3)",
+              borderTop: "1px solid var(--color-divider)",
+              gridTemplateColumns: viewport === "mobile" ? "1fr" : undefined,
+            }}
+          >
+            {previewArtifacts.map(({ artifact, def, body }) => (
+              <section
+                key={artifact.id}
+                className={`profile-artifact profile-artifact--${artifact.artifactType} ${styles.artifact}`}
+                data-size={viewport === "mobile" ? "small" : artifact.size}
+              >
+                <h3 className={styles.artifactLabel}>{def.label}</h3>
+                {body}
+              </section>
+            ))}
+          </div>
+        ) : visibleArtifactLabels.length > 0 ? (
           <div
             style={{
               display: "flex",

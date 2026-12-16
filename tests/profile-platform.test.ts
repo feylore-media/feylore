@@ -1,5 +1,5 @@
 import { testDatabaseUrl } from "./helpers/test-database.js";
-import { describe, it, expect, beforeAll, afterAll } from "vitest";
+import { describe, it, expect, beforeAll, afterAll, vi } from "vitest";
 import { hash } from "@node-rs/argon2";
 import { eq } from "drizzle-orm";
 import fs from "node:fs/promises";
@@ -772,5 +772,140 @@ describe("profile platform API", () => {
       }>
     ).find((p) => p.key === "hardcover");
     expect(hcDisconnected?.userAuthorized).toBe(false);
+  });
+
+  it("upgrades existing installations with legacy disabled Hardcover default while respecting media access and mocked outbound publish", async () => {
+    const pool2 = createPool(DATABASE_URL);
+    const db2 = createDb(pool2);
+
+    // 1. Simulate legacy installation with untouched hardcover enabled: false
+    const legacyRow = {
+      mode: "advanced",
+      allowHalfStars: true,
+      calculation: { rounding: "nearest" },
+      externalPosting: {
+        providers: [
+          {
+            key: "hardcover",
+            enabled: false,
+            label: "Hardcover",
+            description:
+              "Publish your final rating and review to your Hardcover profile.",
+          },
+        ],
+      },
+    };
+    await db2
+      .insert(schema.systemSettings)
+      .values({ key: "ratings.system", value: legacyRow })
+      .onConflictDoUpdate({
+        target: schema.systemSettings.key,
+        set: { value: legacyRow },
+      });
+
+    const migrationSql = await fs.readFile(
+      path.resolve("drizzle/0100_enable_personal_hardcover_default.sql"),
+      "utf8",
+    );
+    await pool2.query(migrationSql);
+
+    const afterUpgrade = await app.inject({
+      method: "GET",
+      url: "/api/v1/account/connections",
+      headers: { cookie: cookieB },
+    });
+    expect(afterUpgrade.statusCode).toBe(200);
+    const upgradedHc = (
+      afterUpgrade.json().data as Array<{ key: string; enabled: boolean }>
+    ).find((p) => p.key === "hardcover");
+    expect(upgradedHc?.enabled).toBe(true);
+
+    // 2. Verify regular member (no BOOKS_WRITE) can publish own finalized review with mocked Hardcover GraphQL fetch
+    const pubBookRes = await app.inject({
+      method: "POST",
+      url: "/api/v1/books",
+      headers: jsonHeaders(cookieA),
+      payload: { title: "Piranesi" },
+    });
+    expect(pubBookRes.statusCode).toBe(201);
+    const pubBook = pubBookRes.json().data as { id: string; slug: string };
+
+    const privBookRes = await app.inject({
+      method: "POST",
+      url: "/api/v1/books",
+      headers: jsonHeaders(cookieA),
+      payload: { title: "Private Unshared Book" },
+    });
+    expect(privBookRes.statusCode).toBe(201);
+    const privBook = privBookRes.json().data as { id: string; slug: string };
+
+    // Grant Bob access ONLY to pubBook (not privBook)
+    await db2
+      .insert(schema.libraryMemberships)
+      .values({ userId: userBId, targetType: "book", targetId: pubBook.id })
+      .onConflictDoNothing();
+    await db2.insert(schema.bookReviews).values({
+      id: generateId(),
+      userId: userBId,
+      bookId: pubBook.id,
+      status: "completed",
+      finalRating: 4.5,
+      review: "Unforgettable labyrinth.",
+      externalPosts: {},
+    });
+
+    await app.inject({
+      method: "POST",
+      url: "/api/v1/reviews/external/credentials",
+      headers: jsonHeaders(cookieB),
+      payload: { providerKey: "hardcover", token: "hc_mock_token" },
+    });
+
+    const fetchSpy = vi
+      .spyOn(globalThis, "fetch")
+      .mockImplementation(async (_url, init) => {
+        const bodyStr = typeof init?.body === "string" ? init.body : "";
+        if (bodyStr.includes("insert_book_reviews")) {
+          return new Response(
+            JSON.stringify({
+              data: { insert_book_reviews: { returning: [{ id: 9001 }] } },
+            }),
+            { status: 200, headers: { "content-type": "application/json" } },
+          );
+        }
+        return new Response(
+          JSON.stringify({
+            data: { search: { results: [{ book: { id: 4242 } }] } },
+          }),
+          { status: 200, headers: { "content-type": "application/json" } },
+        );
+      });
+
+    try {
+      const pubRes = await app.inject({
+        method: "POST",
+        url: `/api/v1/books/${pubBook.slug}/review/external/hardcover`,
+        headers: { cookie: cookieB, origin: "http://localhost:5173" },
+      });
+      expect(pubRes.statusCode).toBe(200);
+      expect(pubRes.json().data.state.status).toBe("posted");
+      expect(pubRes.json().data.state.externalPostId).toBe("9001");
+
+      // Inaccessible book must be rejected by media access authorization
+      const blockedRes = await app.inject({
+        method: "POST",
+        url: `/api/v1/books/${privBook.slug}/review/external/hardcover`,
+        headers: { cookie: cookieB, origin: "http://localhost:5173" },
+      });
+      expect([403, 404]).toContain(blockedRes.statusCode);
+    } finally {
+      fetchSpy.mockRestore();
+      await app.inject({
+        method: "DELETE",
+        url: "/api/v1/reviews/external/credentials/hardcover",
+        headers: { cookie: cookieB, origin: "http://localhost:5173" },
+      });
+      await pool2.end();
+    }
   });
 });

@@ -534,9 +534,28 @@ export function SettingsAppearancePage() {
                       Aa
                     </span>
                     <span
-                      className={settingsUiStyles.themeSwatchAccent}
-                      style={{ background: accent }}
-                    />
+                      style={{
+                        display: "inline-flex",
+                        alignItems: "center",
+                        gap: "3px",
+                      }}
+                    >
+                      <span
+                        className={settingsUiStyles.themeSwatchAccent}
+                        style={{
+                          background: surfaceMuted,
+                          border: `1px solid ${border}`,
+                        }}
+                      />
+                      <span
+                        className={settingsUiStyles.themeSwatchAccent}
+                        style={{ background: accent }}
+                      />
+                      <span
+                        className={settingsUiStyles.themeSwatchAccent}
+                        style={{ background: text }}
+                      />
+                    </span>
                   </span>
                 </div>
                 <span className={settingsUiStyles.choiceLabel}>
@@ -1186,7 +1205,7 @@ export function SettingsAccountPage() {
       />
 
       <FormSection
-        title={t("publicIdentity", { defaultValue: "Identity" })}
+        title={t("accountInformation", { defaultValue: "Account" })}
         description={t("accountProfileOwnershipHelp", {
           defaultValue:
             "Avatar, display name, and bio are edited under Profile settings.",
@@ -1198,7 +1217,9 @@ export function SettingsAccountPage() {
             flexWrap: "wrap",
             alignItems: "center",
             justifyContent: "space-between",
-            gap: "var(--space-4)",
+            gap: "var(--space-3)",
+            paddingBottom: "var(--space-3)",
+            borderBottom: "1px solid var(--color-divider)",
           }}
         >
           <Link
@@ -1238,36 +1259,29 @@ export function SettingsAccountPage() {
             </ButtonLink>
           </div>
         </div>
-      </FormSection>
 
-      <FormSection
-        title={t("accountInformation", { defaultValue: "Account details" })}
-      >
         <SettingsRow label={t("email", { defaultValue: "Email" })}>
           <span>{user.email}</span>
         </SettingsRow>
         <SettingsRow
-          label={t("username", { defaultValue: "Username" })}
+          label={t("handle", { defaultValue: "Handle" })}
           description={t("usernameCooldownShort", {
             defaultValue: "Can be changed once every 30 days.",
           })}
         >
-          <div className={styles.settingsCompactRow}>
-            <strong>@{activeUsername}</strong>
-            {!editingUsername && (
-              <Button
-                type="button"
-                disabled={profileLoading || !profile}
-                onClick={() => {
-                  setUsername(activeUsername);
-                  setUsernameMessage(null);
-                  setEditingUsername(true);
-                }}
-              >
-                {t("changeUsername", { defaultValue: "Change username" })}
-              </Button>
-            )}
-          </div>
+          {!editingUsername && (
+            <Button
+              type="button"
+              disabled={profileLoading || !profile}
+              onClick={() => {
+                setUsername(activeUsername);
+                setUsernameMessage(null);
+                setEditingUsername(true);
+              }}
+            >
+              {t("changeUsername", { defaultValue: "Change username" })}
+            </Button>
+          )}
         </SettingsRow>
         {editingUsername && (
           <form onSubmit={(e) => void saveUsername(e)}>
@@ -1357,14 +1371,20 @@ export function SettingsAccountPage() {
                 {t("noRolesAssigned", { defaultValue: "None" })}
               </Badge>
             )}
+            {canAdmin && (
+              <ButtonLink to="/admin/access/roles">
+                {t("manageInstanceRoles", {
+                  defaultValue: "Manage roles",
+                })}
+              </ButtonLink>
+            )}
           </div>
         </SettingsRow>
         <Disclosure
           title={t("effectivePermissionsCount", {
-            defaultValue: "View effective permissions ({{count}})",
+            defaultValue: "Effective permissions ({{count}})",
             count: user.permissions.length,
           })}
-          className={styles.settingsDetails}
         >
           <ul className={`${styles.list} ${styles.settingsDetailsList}`}>
             {Object.entries(groupedPermissions)
@@ -1376,15 +1396,6 @@ export function SettingsAccountPage() {
               ))}
           </ul>
         </Disclosure>
-        {canAdmin && (
-          <div className={styles.settingsActionsRow}>
-            <ButtonLink to="/admin/access/roles">
-              {t("manageInstanceRoles", {
-                defaultValue: "Manage instance roles",
-              })}
-            </ButtonLink>
-          </div>
-        )}
       </FormSection>
     </SettingsPageShell>
   );

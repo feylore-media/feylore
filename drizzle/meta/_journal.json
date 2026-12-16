@@ -701,6 +701,13 @@
       "when": 1797500000000,
       "tag": "0099_presence_wave2",
       "breakpoints": true
+    },
+    {
+      "idx": 100,
+      "version": "7",
+      "when": 1797600000000,
+      "tag": "0100_enable_personal_hardcover_default",
+      "breakpoints": true
     }
   ]
 }

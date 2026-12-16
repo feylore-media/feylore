@@ -51,8 +51,10 @@ import {
   profileColorContrastError,
   type ProfileArtifactSize,
   type ProfileArtifactType,
+  type ProfileArtifactView,
   type ProfileCosmetics,
   type ProfileUsernameStyle,
+  type ViewerProfileView,
 } from "@shared/profile-platform";
 
 type Section = "profile" | "customize" | "appearance" | "guestbook";
@@ -106,6 +108,9 @@ export function SettingsProfilePage() {
   const [extended, setExtended] = useState<ExtendedRow | null>(null);
   const [links, setLinks] = useState<LinkRow[]>([]);
   const [artifacts, setArtifacts] = useState<ArtifactRow[]>([]);
+  const [previewArtifacts, setPreviewArtifacts] = useState<
+    ProfileArtifactView[]
+  >([]);
   const [feedback, setFeedback] = useState<{
     text: string;
     isError: boolean;
@@ -124,20 +129,31 @@ export function SettingsProfilePage() {
     setSearchParams(key === "profile" ? {} : { section: key });
   };
 
+  const { user, profile } = useAuth();
   const load = useCallback(async () => {
-    const res = await api<{
-      data: {
-        profile: ExtendedRow;
-        links: LinkRow[];
-        artifacts: ArtifactRow[];
-      };
-    }>("/profiles/me/extended");
+    const [res, fullRes] = await Promise.all([
+      api<{
+        data: {
+          profile: ExtendedRow;
+          links: LinkRow[];
+          artifacts: ArtifactRow[];
+        };
+      }>("/profiles/me/extended"),
+      user?.username
+        ? api<{ data: ViewerProfileView }>(
+            `/profiles/${encodeURIComponent(user.username)}/full`,
+          ).catch(() => null)
+        : Promise.resolve(null),
+    ]);
     setExtended(res.data.profile);
     setLinks(res.data.links);
     setArtifacts(
       res.data.artifacts.slice().sort((a, b) => a.sortOrder - b.sortOrder),
     );
-  }, []);
+    if (fullRes?.data?.artifacts) {
+      setPreviewArtifacts(fullRes.data.artifacts);
+    }
+  }, [user?.username]);
 
   useEffect(() => {
     void load().catch((err) =>
@@ -192,7 +208,6 @@ export function SettingsProfilePage() {
     }
   }
 
-  const { user, profile } = useAuth();
   const sectionLabels: Record<Section, string> = {
     profile: t("profileTabIdentity", { defaultValue: "Identity" }),
     appearance: t("profileTabAppearance", { defaultValue: "Appearance" }),
@@ -284,9 +299,10 @@ export function SettingsProfilePage() {
           secondary={
             user ? (
               <ProfilePreview
-                displayName={user.displayName}
+                displayName={profile?.displayName ?? user.displayName}
                 username={user.username}
                 pronouns={extended.pronouns}
+                bio={profile?.bio ?? null}
                 avatarUrl={profile?.avatarUrl ?? undefined}
                 bannerUrl={previewBannerUrl}
                 accent={extended.accent}
@@ -295,6 +311,7 @@ export function SettingsProfilePage() {
                 cardStyle={extended.cardStyle}
                 cosmetics={extended.cosmetics}
                 links={links}
+                renderedArtifacts={previewArtifacts}
                 visibleArtifactLabels={artifacts
                   .filter((a) => a.isVisible)
                   .map(

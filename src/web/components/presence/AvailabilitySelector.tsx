@@ -2,18 +2,7 @@ import { useTranslation } from "react-i18next";
 import type { PresenceAvailabilityMode } from "@shared/presence";
 import { Select } from "../primitives";
 import { StatusIndicator } from "../ui";
-
-export const AVAILABILITY_META: ReadonlyArray<{
-  value: PresenceAvailabilityMode;
-  defaultLabel: string;
-  role: "success" | "warning" | "danger" | "neutral";
-}> = [
-  { value: "auto", defaultLabel: "Automatic", role: "success" },
-  { value: "online", defaultLabel: "Online", role: "success" },
-  { value: "idle", defaultLabel: "Idle", role: "warning" },
-  { value: "dnd", defaultLabel: "Do not disturb", role: "danger" },
-  { value: "invisible", defaultLabel: "Invisible", role: "neutral" },
-];
+import { AVAILABILITY_META } from "./availability-meta";
 
 export interface AvailabilitySelectorProps {
   id?: string;

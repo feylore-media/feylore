@@ -1,8 +1,9 @@
-import { useEffect, useState } from "react";
+import { useContext, useEffect, useState } from "react";
 import { Link } from "react-router";
 import { useQueryClient } from "@tanstack/react-query";
 import { useTranslation } from "react-i18next";
 import { api, formatApiError } from "../api";
+import { ModulesContext, type AppModuleId } from "../modules-context";
 import { Button, Input, Select } from "../../components/primitives";
 import { FormField, FormSection, StatusIndicator } from "../../components/ui";
 import {
@@ -12,10 +13,8 @@ import {
   SettingsRow,
   SettingsToggleRow,
 } from "../../components/settings/SettingsScaffold";
-import {
-  AVAILABILITY_META,
-  AvailabilitySelector,
-} from "../../components/presence/AvailabilitySelector";
+import { AvailabilitySelector } from "../../components/presence/AvailabilitySelector";
+import { AVAILABILITY_META } from "../../components/presence/availability-meta";
 import { Icon } from "../../components/icons/Icon";
 import { NAV_ICONS } from "../../components/icons/icon-registry";
 import type { PresenceAvailabilityMode } from "@shared/presence";
@@ -34,29 +33,48 @@ interface PresenceStatusResponse {
   } | null;
 }
 
-const STATUS_SHORTCUTS = [
-  { key: "reading", label: "Reading", icon: NAV_ICONS.books.outline },
+const STATUS_SHORTCUTS: ReadonlyArray<{
+  key: string;
+  label: string;
+  icon: typeof NAV_ICONS.books.outline;
+  moduleId: AppModuleId;
+}> = [
+  {
+    key: "reading",
+    label: "Reading",
+    icon: NAV_ICONS.books.outline,
+    moduleId: "books",
+  },
   {
     key: "audiobook",
     label: "Listening to an audiobook",
     icon: NAV_ICONS.audiobooks.outline,
+    moduleId: "audiobooks",
   },
-  { key: "music", label: "Listening to music", icon: NAV_ICONS.music.outline },
+  {
+    key: "music",
+    label: "Listening to music",
+    icon: NAV_ICONS.music.outline,
+    moduleId: "music",
+  },
   {
     key: "watching",
     label: "Watching something",
     icon: NAV_ICONS.movies.outline,
+    moduleId: "video",
   },
   {
     key: "campaign",
     label: "In a tabletop session",
     icon: NAV_ICONS.ttrpg.outline,
+    moduleId: "ttrpg",
   },
-] as const;
+];
 
 export function SettingsActivityStatusPage() {
   const { t } = useTranslation("settings");
   const queryClient = useQueryClient();
+  const { isModuleEnabled } = useContext(ModulesContext);
 
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
@@ -421,16 +439,33 @@ export function SettingsActivityStatusPage() {
               defaultValue: "Quick status shortcuts",
             })}
           >
-            {STATUS_SHORTCUTS.map((item) => (
-              <Button
+            {STATUS_SHORTCUTS.filter((item) =>
+              isModuleEnabled(item.moduleId),
+            ).map((item) => (
+              <button
                 key={item.key}
                 type="button"
                 disabled={saving}
                 onClick={() => setCustomStatusText(item.label)}
+                style={{
+                  display: "inline-flex",
+                  alignItems: "center",
+                  gap: "var(--space-1)",
+                  padding: "0.25rem 0.625rem",
+                  borderRadius: "var(--radius-pill, 999px)",
+                  border: "1px solid var(--color-border)",
+                  background: "var(--color-surface)",
+                  color: "var(--color-text)",
+                  fontFamily: "var(--font-ui)",
+                  fontSize: "var(--text-sm)",
+                  lineHeight: 1.3,
+                  whiteSpace: "nowrap",
+                  cursor: "pointer",
+                }}
               >
                 <Icon icon={item.icon} size="sm" />
                 <span>{item.label}</span>
-              </Button>
+              </button>
             ))}
           </div>
           <div className={styles.settingsActionsRow}>

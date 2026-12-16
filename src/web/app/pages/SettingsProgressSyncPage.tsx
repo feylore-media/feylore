@@ -151,7 +151,7 @@ export function SettingsProgressSyncPage() {
         })}
         description={t("nativeProgressSyncHelp", {
           defaultValue:
-            "Native progress recording is stored per representation on your Feylore server independently of any external sync adapters.",
+            "Changes save automatically. Native progress recording is stored per representation on your Feylore server independently of any external sync adapters.",
         })}
       >
         <SettingsToggleRow
@@ -161,7 +161,7 @@ export function SettingsProgressSyncPage() {
           })}
           description={t("readerProgressSyncDetail", {
             defaultValue:
-              "Synchronizes ebook Readium locators and reading resume positions across your signed-in devices.",
+              "Synchronizes ebook Readium locators and reading resume positions across your signed-in devices. Turning this off also pauses server-side reading progress, activity, and session recording.",
           })}
           checked={readerSyncEnabled}
           disabled={saving}
@@ -174,7 +174,7 @@ export function SettingsProgressSyncPage() {
           })}
           description={t("playbackProgressSyncDetail", {
             defaultValue:
-              "Synchronizes audiobook, podcast, movie, and television playback positions across your signed-in devices.",
+              "Synchronizes audiobook, podcast, movie, and television playback positions across your signed-in devices. Turning this off pauses server-side playback progress updates.",
           })}
           checked={playbackSyncEnabled}
           disabled={saving}
