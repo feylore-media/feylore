@@ -206,5 +206,11 @@ describe("Wave 4 grouped settings navigation", () => {
     expect(routes).toContain("/settings/activity-status");
     expect(routes).toContain("/settings/privacy");
     expect(routes).toContain("/settings/connections");
+    const appearanceGroup = SETTINGS_NAV_GROUPS.find(
+      (g) => g.key === "groupAppearanceLocalization",
+    );
+    expect(
+      appearanceGroup?.items.some((i) => i.to === "/settings/library"),
+    ).toBe(true);
   });
 });

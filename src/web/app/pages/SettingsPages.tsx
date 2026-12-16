@@ -32,6 +32,7 @@ import { AvatarCropDialog, UserAvatar } from "../../components/users";
 import { FontPicker } from "../../fonts/FontPicker";
 import type { FontSelection } from "../../fonts/types";
 import styles from "./pages.module.css";
+import settingsUiStyles from "../../components/settings/settings.module.css";
 import { useAuth, useAnyPermission, usePermission } from "../auth-context";
 import { ADMIN_AREA_PERMISSIONS, PERMISSIONS } from "@shared/permissions";
 import { normalizeUsername, validateUsername } from "@shared/username";
@@ -270,44 +271,189 @@ export function SettingsAppearancePage() {
         })}
       />
       <FormSection
-        title={t("themeSectionTitle", { defaultValue: "Theme & motion" })}
+        title={t("colorModeTitle", { defaultValue: "Color mode" })}
+        description={t("colorModeHelp", {
+          defaultValue:
+            "Choose light, dark, or match your device. Color mode applies independently of your visual theme.",
+        })}
+      >
+        <div
+          className={settingsUiStyles.choiceGrid}
+          role="group"
+          aria-label={t("theme")}
+        >
+          {(
+            [
+              {
+                value: "system",
+                label: t("themeSystem"),
+                meta: t("colorModeSystemMeta", {
+                  defaultValue: "Matches OS",
+                }),
+                bg: "linear-gradient(135deg, var(--color-surface) 50%, var(--color-paper) 50%)",
+                accent: "var(--color-accent)",
+              },
+              {
+                value: "light",
+                label: t("themeLight"),
+                meta: t("colorModeLightMeta", { defaultValue: "Paper light" }),
+                bg: "var(--color-surface-raised, #fafafa)",
+                accent: "var(--color-accent)",
+              },
+              {
+                value: "dark",
+                label: t("themeDark"),
+                meta: t("colorModeDarkMeta", { defaultValue: "Dark-first" }),
+                bg: "var(--color-paper)",
+                accent: "var(--color-accent)",
+              },
+            ] as const
+          ).map((opt) => {
+            const selected = preference === opt.value;
+            return (
+              <button
+                key={opt.value}
+                type="button"
+                data-color-mode={opt.value}
+                aria-pressed={selected}
+                disabled={saving}
+                className={`${settingsUiStyles.choiceCard} ${
+                  selected ? settingsUiStyles.choiceCardSelected : ""
+                }`}
+                onClick={() => void onThemeChange(opt.value)}
+              >
+                <div
+                  className={settingsUiStyles.themeSwatch}
+                  style={{ background: opt.bg }}
+                  aria-hidden="true"
+                >
+                  <span className={settingsUiStyles.choiceMeta}>Aa</span>
+                  <span
+                    className={settingsUiStyles.themeSwatchAccent}
+                    style={{ background: opt.accent }}
+                  />
+                </div>
+                <span className={settingsUiStyles.choiceLabel}>
+                  {opt.label}
+                </span>
+                <span className={settingsUiStyles.choiceMeta}>{opt.meta}</span>
+              </button>
+            );
+          })}
+        </div>
+      </FormSection>
+
+      <FormSection
+        title={t("visualTheme")}
+        description={t("visualThemeHelp", {
+          defaultValue:
+            "Select a visual theme or follow your instance default ({{theme}}).",
+          theme: instanceThemeName,
+        })}
       >
         <SettingsInheritanceRow
           isOverridden={identity !== null && identity !== ""}
           disabled={saving || identityLoading}
           onReset={() => void onIdentityChange(null)}
         />
-        <FormField label={t("visualTheme")} htmlFor="visual-theme">
-          <Select
-            id="visual-theme"
-            value={identity ?? ""}
+        <div
+          className={settingsUiStyles.choiceGrid}
+          role="group"
+          aria-label={t("visualTheme")}
+        >
+          <button
+            type="button"
+            data-visual-theme-id=""
+            aria-pressed={!identity}
             disabled={saving || identityLoading}
-            onChange={(e) => void onIdentityChange(e.target.value || null)}
+            className={`${settingsUiStyles.choiceCard} ${
+              !identity ? settingsUiStyles.choiceCardSelected : ""
+            }`}
+            onClick={() => void onIdentityChange(null)}
           >
-            <option value="">
-              {t("followInstanceTheme")} ({instanceThemeName})
-            </option>
-            {themeRegistry.map((entry) => (
-              <option value={entry.id} key={entry.id}>
-                {entry.name}
-              </option>
-            ))}
-          </Select>
-        </FormField>
-        <FormField label={t("theme")} htmlFor="app-theme">
-          <Select
-            id="app-theme"
-            value={preference}
-            disabled={saving}
-            onChange={(e) =>
-              void onThemeChange(e.target.value as "light" | "dark" | "system")
-            }
-          >
-            <option value="system">{t("themeSystem")}</option>
-            <option value="light">{t("themeLight")}</option>
-            <option value="dark">{t("themeDark")}</option>
-          </Select>
-        </FormField>
+            <div
+              className={settingsUiStyles.themeSwatch}
+              style={{
+                background: "var(--color-surface-muted)",
+                color: "var(--color-ink)",
+              }}
+              aria-hidden="true"
+            >
+              <span className={settingsUiStyles.choiceMeta}>
+                {instanceThemeName}
+              </span>
+              <span
+                className={settingsUiStyles.themeSwatchAccent}
+                style={{ background: "var(--color-accent)" }}
+              />
+            </div>
+            <span className={settingsUiStyles.choiceLabel}>
+              {t("followInstanceTheme")}
+            </span>
+            <span className={settingsUiStyles.choiceMeta}>
+              {instanceThemeName}
+            </span>
+          </button>
+          {themeRegistry.map((entry) => {
+            const selected = identity === entry.id;
+            const paper = entry.tokens["--color-paper"] ?? "var(--color-paper)";
+            const text = entry.tokens["--color-text"] ?? "var(--color-ink)";
+            const accent =
+              entry.tokens["--color-accent"] ?? "var(--color-accent)";
+            return (
+              <button
+                key={entry.id}
+                type="button"
+                data-visual-theme-id={entry.id}
+                aria-pressed={selected}
+                disabled={saving || identityLoading}
+                className={`${settingsUiStyles.choiceCard} ${
+                  selected ? settingsUiStyles.choiceCardSelected : ""
+                }`}
+                onClick={() => void onIdentityChange(entry.id)}
+              >
+                <div
+                  className={settingsUiStyles.themeSwatch}
+                  style={{ background: paper, color: text }}
+                  aria-hidden="true"
+                >
+                  <span style={{ fontSize: "0.875rem", fontWeight: 600 }}>
+                    Aa
+                  </span>
+                  <span
+                    className={settingsUiStyles.themeSwatchAccent}
+                    style={{ background: accent }}
+                  />
+                </div>
+                <span className={settingsUiStyles.choiceLabel}>
+                  {entry.name}
+                </span>
+              </button>
+            );
+          })}
+        </div>
+      </FormSection>
+
+      <FormSection
+        title={t("motionAndInterfaceTitle", {
+          defaultValue: "Motion & interface",
+        })}
+        description={t("motionAndInterfaceHelp", {
+          defaultValue:
+            "Animation preference inherits from the instance and your system reduced-motion setting.",
+        })}
+      >
+        <SettingsInheritanceRow
+          isOverridden={animationPreference === "reduced"}
+          inheritedLabel={t("followingInstancePolicy", {
+            defaultValue: "Following instance policy",
+          })}
+          overrideLabel={t("reducedMotionOverride", {
+            defaultValue: "Reduced animations",
+          })}
+          disabled={saving || !animationPreferenceLoaded}
+          onReset={() => void onAnimationPreferenceChange("follow-instance")}
+        />
         <FormField
           label={t("animationPreference")}
           htmlFor="animation-preference"
@@ -337,6 +483,13 @@ export function SettingsAppearancePage() {
             <option value="reduced">{t("animationPreferenceReduced")}</option>
           </Select>
         </FormField>
+        <p className={styles.lead}>
+          {t("libraryViewCrossLink", {
+            defaultValue:
+              "Library grid/list density and default sort order are under ",
+          })}
+          <Link to="/settings/library">{t("libraryView")}</Link>.
+        </p>
         {message && (
           <SettingsFeedbackBanner
             message={message.text}
@@ -344,39 +497,38 @@ export function SettingsAppearancePage() {
           />
         )}
       </FormSection>
-      <h3>{t("fonts:fontSection")}</h3>
-      <p className={styles.lead}>{t("fonts:fontSectionHelp")}</p>
-      <div className={styles.settingsField}>
-        <label htmlFor="app-font">{t("fonts:applicationFont")}</label>
-        <FontPicker
-          id="app-font"
-          value={fontFamilyId}
-          onChange={(sel) => void onFontChange(sel)}
+
+      <FormSection
+        title={t("fonts:fontSection")}
+        description={t("fonts:fontSectionHelp")}
+      >
+        <SettingsInheritanceRow
+          isOverridden={fontFamilyId !== null}
           disabled={saving || identityLoading}
-        />
-      </div>
-      <div className={styles.settingsField}>
-        <Button
-          type="button"
-          disabled={saving || fontFamilyId === null}
-          onClick={() =>
+          onReset={() =>
             void onFontChange({
               familyId: null,
               cssFamily: null,
               displayLabel: null,
             })
           }
-        >
-          {t("fonts:resetToDefault")}
-        </Button>
-      </div>
-      <PersonalFontUploads />
-      {fontMessage && (
-        <SettingsFeedbackBanner
-          message={fontMessage.text}
-          isError={fontMessage.isError}
         />
-      )}
+        <FormField label={t("fonts:applicationFont")} htmlFor="app-font">
+          <FontPicker
+            id="app-font"
+            value={fontFamilyId}
+            onChange={(sel) => void onFontChange(sel)}
+            disabled={saving || identityLoading}
+          />
+        </FormField>
+        <PersonalFontUploads />
+        {fontMessage && (
+          <SettingsFeedbackBanner
+            message={fontMessage.text}
+            isError={fontMessage.isError}
+          />
+        )}
+      </FormSection>
     </SettingsPageShell>
   );
 }
@@ -596,17 +748,14 @@ export function SettingsPrivacyPage() {
         title={t("privacy")}
         description={t("privacyPageDescription", {
           defaultValue:
-            "Choose which signed-in users on this Feylore instance can see your profile, statistics, ratings, and history.",
+            "Choose who on this Feylore instance can see your profile, statistics, ratings, and history.",
         })}
       />
       <FormSection
         title={t("profileAndDisclosureTitle", {
-          defaultValue: "Profile & library disclosure",
+          defaultValue: "Profile & library visibility",
         })}
-        description={t("privacyProfileHelp", {
-          defaultValue:
-            "Public means any signed-in Feylore user on this instance; Club members only means shared club members; Private means only you.",
-        })}
+        description={t("privacyProfileHelp")}
       >
         <FormField
           label={t("profileVisibility")}
@@ -626,15 +775,17 @@ export function SettingsPrivacyPage() {
             }}
           >
             <option value="public">
-              {t("visibilityPublic", {
-                defaultValue: "Signed-in Feylore users (Public)",
+              {t("audienceInstanceMembers", {
+                defaultValue: "Instance members",
               })}
             </option>
             <option value="members">
-              {t("visibilityMembers", { defaultValue: "Club members only" })}
+              {t("audienceSharedClubs", {
+                defaultValue: "Shared club members",
+              })}
             </option>
             <option value="private">
-              {t("visibilityPrivate", { defaultValue: "Only me (Private)" })}
+              {t("audienceOnlyMe", { defaultValue: "Only me" })}
             </option>
           </Select>
         </FormField>
@@ -658,15 +809,17 @@ export function SettingsPrivacyPage() {
             }}
           >
             <option value="public">
-              {t("visibilityPublic", {
-                defaultValue: "Signed-in Feylore users (Public)",
+              {t("audienceInstanceMembers", {
+                defaultValue: "Instance members",
               })}
             </option>
             <option value="members">
-              {t("visibilityMembers", { defaultValue: "Club members only" })}
+              {t("audienceSharedClubs", {
+                defaultValue: "Shared club members",
+              })}
             </option>
             <option value="private">
-              {t("visibilityPrivate", { defaultValue: "Only me (Private)" })}
+              {t("audienceOnlyMe", { defaultValue: "Only me" })}
             </option>
           </Select>
         </FormField>
@@ -690,15 +843,17 @@ export function SettingsPrivacyPage() {
             }}
           >
             <option value="public">
-              {t("visibilityPublic", {
-                defaultValue: "Signed-in Feylore users (Public)",
+              {t("audienceInstanceMembers", {
+                defaultValue: "Instance members",
               })}
             </option>
             <option value="members">
-              {t("visibilityMembers", { defaultValue: "Club members only" })}
+              {t("audienceSharedClubs", {
+                defaultValue: "Shared club members",
+              })}
             </option>
             <option value="private">
-              {t("visibilityPrivate", { defaultValue: "Only me (Private)" })}
+              {t("audienceOnlyMe", { defaultValue: "Only me" })}
             </option>
           </Select>
         </FormField>
@@ -707,10 +862,7 @@ export function SettingsPrivacyPage() {
             defaultValue: "Reading & playback history visibility",
           })}
           htmlFor="history-visibility"
-          description={t("privacyDisclosureHelp", {
-            defaultValue:
-              "Aggregate statistics can be shared independently of individual reading, listening, watching, or rating records. Private journal notes and security details are never shared.",
-          })}
+          description={t("privacyDisclosureHelp")}
         >
           <Select
             id="history-visibility"
@@ -726,15 +878,17 @@ export function SettingsPrivacyPage() {
             }}
           >
             <option value="public">
-              {t("visibilityPublic", {
-                defaultValue: "Signed-in Feylore users (Public)",
+              {t("audienceInstanceMembers", {
+                defaultValue: "Instance members",
               })}
             </option>
             <option value="members">
-              {t("visibilityMembers", { defaultValue: "Club members only" })}
+              {t("audienceSharedClubs", {
+                defaultValue: "Shared club members",
+              })}
             </option>
             <option value="private">
-              {t("visibilityPrivate", { defaultValue: "Only me (Private)" })}
+              {t("audienceOnlyMe", { defaultValue: "Only me" })}
             </option>
           </Select>
         </FormField>

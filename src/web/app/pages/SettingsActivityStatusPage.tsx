@@ -11,6 +11,7 @@ import {
   SettingsPageShell,
   SettingsToggleRow,
 } from "../../components/settings/SettingsScaffold";
+import settingsUiStyles from "../../components/settings/settings.module.css";
 import styles from "./pages.module.css";
 
 type ActivityLevel = "private" | "friends" | "public";
@@ -18,8 +19,26 @@ type AvailabilityMode = "auto" | "online" | "idle" | "dnd" | "invisible";
 
 interface PresenceStatusResponse {
   availabilityMode?: AvailabilityMode;
-  customStatus?: { text: string; emoji?: string | null } | null;
+  customStatus?: {
+    text: string;
+    emoji?: string | null;
+    expiresAt?: string | null;
+  } | null;
 }
+
+const AVAILABILITY_OPTIONS: ReadonlyArray<{
+  value: AvailabilityMode;
+  role: "neutral" | "success" | "warning" | "danger";
+  defaultLabel: string;
+}> = [
+  { value: "auto", role: "success", defaultLabel: "Automatic" },
+  { value: "online", role: "success", defaultLabel: "Online" },
+  { value: "idle", role: "warning", defaultLabel: "Idle" },
+  { value: "dnd", role: "danger", defaultLabel: "Do not disturb" },
+  { value: "invisible", role: "neutral", defaultLabel: "Invisible" },
+];
+
+const EMOJI_PRESETS = ["📖", "🎧", "🎵", "🎬", "☕"] as const;
 
 export function SettingsActivityStatusPage() {
   const { t } = useTranslation("settings");
@@ -32,6 +51,7 @@ export function SettingsActivityStatusPage() {
     useState<AvailabilityMode>("auto");
   const [customStatusText, setCustomStatusText] = useState("");
   const [customStatusEmoji, setCustomStatusEmoji] = useState("");
+  const [expiresInMinutes, setExpiresInMinutes] = useState<string>("");
 
   const [presenceEnabled, setPresenceEnabled] = useState(true);
   const [instancePresenceEnabled, setInstancePresenceEnabled] = useState(true);
@@ -175,6 +195,7 @@ export function SettingsActivityStatusPage() {
     setMessage(null);
     const trimmedText = customStatusText.trim();
     const trimmedEmoji = customStatusEmoji.trim();
+    const mins = expiresInMinutes ? Number(expiresInMinutes) : undefined;
     try {
       await api("/presence/status", {
         method: "PATCH",
@@ -183,6 +204,7 @@ export function SettingsActivityStatusPage() {
             ? {
                 text: trimmedText,
                 ...(trimmedEmoji ? { emoji: trimmedEmoji } : {}),
+                ...(mins ? { expiresInMinutes: mins } : {}),
               }
             : null,
         }),
@@ -220,26 +242,59 @@ export function SettingsActivityStatusPage() {
     );
   }
 
+  const currentAvailability =
+    AVAILABILITY_OPTIONS.find((o) => o.value === availabilityMode) ??
+    AVAILABILITY_OPTIONS[0]!;
+
+  const effectiveMediaActive =
+    instancePresenceEnabled &&
+    presenceEnabled &&
+    availabilityMode !== "invisible" &&
+    presenceVisibility !== "private";
+
+  const effectiveAudienceSummary = !instancePresenceEnabled
+    ? t("presencePreviewAdminDisabled", {
+        defaultValue:
+          "Live media activity is disabled instance-wide by an administrator.",
+      })
+    : availabilityMode === "invisible"
+      ? t("presencePreviewInvisible", {
+          defaultValue:
+            "Invisible mode hides your availability, custom status, and live media activity from everyone else.",
+        })
+      : !presenceEnabled || presenceVisibility === "private"
+        ? t("presencePreviewPrivate", {
+            defaultValue:
+              "Live media activity is currently visible only to you.",
+          })
+        : presenceVisibility === "friends"
+          ? t("presencePreviewMembers", {
+              defaultValue:
+                "Shared club members can see what you are reading or playing.",
+            })
+          : t("presencePreviewInstance", {
+              defaultValue:
+                "Signed-in instance members can see what you are reading or playing.",
+            });
+
   return (
     <SettingsPageShell>
       <SettingsPageHeader
         title={t("activityStatus", { defaultValue: "Activity & Status" })}
         description={t("activityStatusHelp", {
           defaultValue:
-            "Control your online availability, custom status, and whether live reading or playback activity appears to others.",
+            "Choose your online availability, custom status note, and whether live reading or playback activity is shared.",
         })}
       />
 
       {!instancePresenceEnabled && (
-        <div className={styles.settingsActionsRow}>
-          <StatusIndicator
-            role="warning"
-            label={t("presenceDisabledByAdmin", {
-              defaultValue:
-                "Live media presence is currently disabled instance-wide by an administrator.",
-            })}
-          />
-        </div>
+        <StatusIndicator
+          role="warning"
+          label={t("presenceDisabledByAdmin", {
+            defaultValue:
+              "Live media presence is currently disabled instance-wide by an administrator.",
+          })}
+        />
       )}
 
       <FormSection
@@ -251,38 +306,42 @@ export function SettingsActivityStatusPage() {
             "Invisible hides your online status, custom status, and live media activity from other users.",
         })}
       >
-        <FormField
-          label={t("availabilityMode", { defaultValue: "Availability" })}
-          htmlFor="availability-mode"
+        <div
+          className={settingsUiStyles.choiceGrid}
+          role="group"
+          aria-label={t("availabilityMode", { defaultValue: "Availability" })}
         >
-          <Select
-            id="availability-mode"
-            value={availabilityMode}
-            disabled={saving}
-            onChange={(e) => {
-              const prev = availabilityMode;
-              const next = e.target.value as AvailabilityMode;
-              setAvailabilityMode(next);
-              void saveAvailability(next, () => setAvailabilityMode(prev));
-            }}
-          >
-            <option value="auto">
-              {t("availabilityAuto", { defaultValue: "Automatic" })}
-            </option>
-            <option value="online">
-              {t("availabilityOnline", { defaultValue: "Online" })}
-            </option>
-            <option value="idle">
-              {t("availabilityIdle", { defaultValue: "Idle" })}
-            </option>
-            <option value="dnd">
-              {t("availabilityDnd", { defaultValue: "Do not disturb" })}
-            </option>
-            <option value="invisible">
-              {t("availabilityInvisible", { defaultValue: "Invisible" })}
-            </option>
-          </Select>
-        </FormField>
+          {AVAILABILITY_OPTIONS.map((opt) => {
+            const selected = availabilityMode === opt.value;
+            return (
+              <button
+                key={opt.value}
+                type="button"
+                data-availability={opt.value}
+                aria-pressed={selected}
+                disabled={saving}
+                className={`${settingsUiStyles.choiceCard} ${
+                  selected ? settingsUiStyles.choiceCardSelected : ""
+                }`}
+                onClick={() => {
+                  const prev = availabilityMode;
+                  setAvailabilityMode(opt.value);
+                  void saveAvailability(opt.value, () =>
+                    setAvailabilityMode(prev),
+                  );
+                }}
+              >
+                <StatusIndicator
+                  role={opt.role}
+                  variant="dot"
+                  label={t(`availability_${opt.value}`, {
+                    defaultValue: opt.defaultLabel,
+                  })}
+                />
+              </button>
+            );
+          })}
+        </div>
 
         <form onSubmit={(e) => void saveCustomStatus(e)}>
           <div className={styles.settingsControlsRow}>
@@ -292,6 +351,7 @@ export function SettingsActivityStatusPage() {
             >
               <Input
                 id="custom-status-emoji"
+                className={settingsUiStyles.emojiInput}
                 value={customStatusEmoji}
                 maxLength={16}
                 placeholder="📖"
@@ -314,6 +374,49 @@ export function SettingsActivityStatusPage() {
                 onChange={(e) => setCustomStatusText(e.target.value)}
               />
             </FormField>
+            <FormField
+              label={t("customStatusExpiration", {
+                defaultValue: "Clear after",
+              })}
+              htmlFor="custom-status-expiration"
+            >
+              <Select
+                id="custom-status-expiration"
+                value={expiresInMinutes}
+                disabled={saving}
+                onChange={(e) => setExpiresInMinutes(e.target.value)}
+              >
+                <option value="">
+                  {t("expiresNever", {
+                    defaultValue: "Don't clear automatically",
+                  })}
+                </option>
+                <option value="30">
+                  {t("expires30m", { defaultValue: "30 minutes" })}
+                </option>
+                <option value="60">
+                  {t("expires1h", { defaultValue: "1 hour" })}
+                </option>
+                <option value="240">
+                  {t("expires4h", { defaultValue: "4 hours" })}
+                </option>
+                <option value="1440">
+                  {t("expires24h", { defaultValue: "24 hours" })}
+                </option>
+              </Select>
+            </FormField>
+          </div>
+          <div className={styles.settingsCompactRow}>
+            {EMOJI_PRESETS.map((emoji) => (
+              <Button
+                key={emoji}
+                type="button"
+                disabled={saving}
+                onClick={() => setCustomStatusEmoji(emoji)}
+              >
+                {emoji}
+              </Button>
+            ))}
           </div>
           <div className={styles.settingsActionsRow}>
             <Button type="submit" variant="primary" disabled={saving}>
@@ -348,16 +451,68 @@ export function SettingsActivityStatusPage() {
       </FormSection>
 
       <FormSection
+        title={t("presencePreviewTitle", { defaultValue: "Effective preview" })}
+        description={effectiveAudienceSummary}
+      >
+        <div className={settingsUiStyles.presencePreview}>
+          <StatusIndicator
+            role={
+              availabilityMode === "invisible"
+                ? "neutral"
+                : currentAvailability.role
+            }
+            variant="dot"
+            label={
+              availabilityMode === "invisible"
+                ? t("availability_offline_preview", {
+                    defaultValue: "Appears offline to others",
+                  })
+                : t(`availability_${currentAvailability.value}`, {
+                    defaultValue: currentAvailability.defaultLabel,
+                  })
+            }
+          />
+          {availabilityMode !== "invisible" && customStatusText.trim() && (
+            <p className={styles.lead}>
+              {customStatusEmoji ? `${customStatusEmoji} ` : ""}
+              {customStatusText.trim()}
+            </p>
+          )}
+          <p className={styles.lead}>
+            {effectiveMediaActive
+              ? t("presencePreviewSourcesActive", {
+                  defaultValue: `Active sources: ${
+                    [
+                      readerEnabled ? "Feylore Ebook Reader" : null,
+                      playerEnabled ? "Feylore Audio & Video Player" : null,
+                    ]
+                      .filter(Boolean)
+                      .join(", ") || "None"
+                  }`,
+                })
+              : t("presencePreviewSourcesHidden", {
+                  defaultValue:
+                    "No live media activity shown to other members.",
+                })}
+          </p>
+        </div>
+      </FormSection>
+
+      <FormSection
         title={t("presenceTitle", { defaultValue: "Live media activity" })}
         description={t("presenceHelp", {
           defaultValue:
-            "Show what you are reading, listening to, or watching on your profile. Enforced server-side.",
+            "Share what you are reading, listening to, or watching. Both this master switch and the audience setting below control what others can see.",
         })}
       >
         <SettingsToggleRow
           id="presence-enabled"
           label={t("presenceEnabled", {
-            defaultValue: "Show my media activity",
+            defaultValue: "Share live media activity",
+          })}
+          description={t("presenceEnabledHelp", {
+            defaultValue:
+              "Turn this off to pause all live reading and playback sharing immediately.",
           })}
           checked={presenceEnabled}
           disabled={saving || !instancePresenceEnabled}
@@ -389,21 +544,23 @@ export function SettingsActivityStatusPage() {
             }}
           >
             <option value="private">
-              {t("visibilityPrivate", { defaultValue: "Only me (Private)" })}
+              {t("audienceOnlyMe", { defaultValue: "Only me" })}
             </option>
             <option value="friends">
-              {t("visibilityMembers", { defaultValue: "Club members only" })}
+              {t("audienceSharedClubs", {
+                defaultValue: "Shared club members",
+              })}
             </option>
             <option value="public">
-              {t("visibilityPublic", {
-                defaultValue: "Signed-in Feylore users (Public)",
+              {t("audienceInstanceMembers", {
+                defaultValue: "Instance members",
               })}
             </option>
           </Select>
         </FormField>
         <SettingsToggleRow
           id="presence-reader"
-          label={t("presenceReader", { defaultValue: "Feylore Reader" })}
+          label={t("presenceReader", { defaultValue: "Feylore Ebook Reader" })}
           checked={readerEnabled}
           disabled={saving || !presenceEnabled || !instancePresenceEnabled}
           onChange={(next) => {
@@ -416,7 +573,9 @@ export function SettingsActivityStatusPage() {
         />
         <SettingsToggleRow
           id="presence-player"
-          label={t("presencePlayer", { defaultValue: "Feylore Player" })}
+          label={t("presencePlayer", {
+            defaultValue: "Feylore Audio & Video Player",
+          })}
           checked={playerEnabled}
           disabled={saving || !presenceEnabled || !instancePresenceEnabled}
           onChange={(next) => {

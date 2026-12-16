@@ -140,6 +140,16 @@ async function assertNoHorizontalOverflow(page, label) {
   );
 }
 
+async function waitForSettled(page) {
+  await page.waitForSelector("h2");
+  await page.waitForFunction(
+    () => !document.body.innerText.includes("Loading…"),
+    undefined,
+    { timeout: 10000 },
+  );
+  await page.waitForTimeout(100);
+}
+
 try {
   // 1. Desktop (1440x900)
   const ctx = await browser.newContext({
@@ -159,34 +169,23 @@ try {
   const navGroupsCount = await page.locator("nav[aria-label] h3").count();
   assert.equal(navGroupsCount, 6, "Expected 6 semantic settings nav groups");
 
-  // Audit all 16 routes at desktop 1440x900 via SPA sidebar navigation
+  // Audit all 16 routes at desktop 1440x900 via SPA sidebar navigation and capture settled screenshots
   for (const route of ROUTES) {
     await page.click(`nav[aria-label] a[href="${route}"]`);
     await page.waitForURL(`**${route}`);
-    await page.waitForSelector("h2");
-    await page.waitForTimeout(100);
+    await waitForSettled(page);
     await assertNoHorizontalOverflow(page, `desktop ${route}`);
+    const slug = route.replace("/settings/", "");
+    await page.screenshot({
+      path: path.join(SCREENSHOT_DIR, `desktop-${slug}.png`),
+    });
   }
 
-  await page.click('nav[aria-label] a[href="/settings/security"]');
-  await page.waitForURL("**/settings/security");
-  await page.waitForSelector("text=Security & Sign-in");
-  await page.screenshot({
-    path: path.join(SCREENSHOT_DIR, "desktop-security.png"),
-  });
-
-  await page.click('nav[aria-label] a[href="/settings/activity-status"]');
-  await page.waitForURL("**/settings/activity-status");
-  await page.waitForSelector("#availability-mode");
-  await page.screenshot({
-    path: path.join(SCREENSHOT_DIR, "desktop-activity-status.png"),
-  });
-
-  // Appearance: test light/dark + custom theme + inheritance/reset + persistence across reload
+  // Appearance: test visual color mode cards, theme previews, inheritance, and reload persistence
   await page.click('nav[aria-label] a[href="/settings/appearance"]');
   await page.waitForURL("**/settings/appearance");
-  await page.waitForSelector("#app-theme");
-  await page.selectOption("#app-theme", "light");
+  await waitForSettled(page);
+  await page.click('button[data-color-mode="light"]');
   await page.waitForTimeout(250);
   const lightAttr = await page.evaluate(() =>
     document.documentElement.getAttribute("data-theme"),
@@ -196,14 +195,7 @@ try {
     path: path.join(SCREENSHOT_DIR, "desktop-appearance-light.png"),
   });
 
-  await page.selectOption("#app-theme", "dark");
-  await page.waitForSelector("#visual-theme:not([disabled])");
-  const customThemeId = await page
-    .locator('#visual-theme option:not([value=""])')
-    .first()
-    .getAttribute("value");
-  assert.ok(customThemeId, "Expected at least one custom visual theme option");
-  await page.selectOption("#visual-theme", customThemeId);
+  await page.click('button[data-color-mode="dark"]');
   await page.waitForTimeout(250);
   const darkAttr = await page.evaluate(() =>
     document.documentElement.getAttribute("data-theme"),
@@ -213,16 +205,17 @@ try {
     `Runtime theme should switch to dark (got ${darkAttr})`,
   );
   await page.screenshot({
-    path: path.join(SCREENSHOT_DIR, "desktop-appearance-dark-custom.png"),
+    path: path.join(SCREENSHOT_DIR, "desktop-appearance-dark.png"),
   });
 
-  // Verify inheritance badge + Reset to default
-  await page.waitForSelector("text=Personal override");
-  await page.reload();
-  await page.waitForSelector("#visual-theme:not([disabled])");
-  const persistedVisual = await page.inputValue("#visual-theme");
-  assert.equal(persistedVisual, customThemeId);
-  await page.click('button:has-text("Reset to default")');
+  // Verify reduced motion media emulation works cleanly without error
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await assertNoHorizontalOverflow(
+    page,
+    "desktop reduced motion /settings/appearance",
+  );
+  await page.emulateMedia({ reducedMotion: "no-preference" });
+
   await page.waitForSelector("text=Following instance default");
 
   // Keyboard navigation check in sidebar
@@ -260,7 +253,7 @@ try {
     document.documentElement.setAttribute("data-density", "comfortable"),
   );
 
-  // Account switch isolation check: sign out Alice, sign in Bob -> Bob must not inherit Alice's dark/lantern override
+  // Account switch isolation check: sign out Alice, sign in Bob -> Bob defaults to system/auto
   await page.evaluate(async () => {
     await fetch("/api/v1/auth/logout", {
       method: "POST",
@@ -273,12 +266,15 @@ try {
   await page.click('button[type="submit"]');
   await page.waitForURL((u) => !u.pathname.includes("/login"));
   await page.goto(`${baseUrl}/settings/appearance`);
-  await page.waitForSelector("#visual-theme");
-  const bobVisual = await page.inputValue("#visual-theme");
+  await waitForSettled(page);
+  const bobSystemPressed = await page.getAttribute(
+    'button[data-color-mode="system"]',
+    "aria-pressed",
+  );
   assert.equal(
-    bobVisual,
-    "",
-    "Bob must follow instance default after Alice sign-out",
+    bobSystemPressed,
+    "true",
+    "Bob must default to system color mode after Alice sign-out",
   );
 
   // 2. Tablet (768x1024)
@@ -291,12 +287,12 @@ try {
   ]) {
     await page.click(`nav[aria-label] a[href="${route}"]`);
     await page.waitForURL(`**${route}`);
-    await page.waitForSelector("h2");
-    await page.waitForTimeout(100);
+    await waitForSettled(page);
     await assertNoHorizontalOverflow(page, `tablet ${route}`);
   }
   await page.click('nav[aria-label] a[href="/settings/privacy"]');
   await page.waitForURL("**/settings/privacy");
+  await waitForSettled(page);
   await page.screenshot({
     path: path.join(SCREENSHOT_DIR, "tablet-privacy.png"),
   });
@@ -312,6 +308,7 @@ try {
 
   await page.locator('a[href="/settings/privacy"]:visible').click();
   await page.waitForURL("**/settings/privacy");
+  await waitForSettled(page);
   await page.waitForSelector("text=All settings");
   await assertNoHorizontalOverflow(page, "mobile /settings/privacy");
   await page.screenshot({

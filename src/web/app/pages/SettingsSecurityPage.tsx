@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
-import { useSearchParams } from "react-router";
+import { Link, useSearchParams } from "react-router";
 import { useTranslation } from "react-i18next";
 import { useAuth } from "../auth-context";
 import { api, formatApiError } from "../api";
@@ -45,6 +45,36 @@ interface StatusFeedback {
   isError: boolean;
 }
 
+function formatSessionLabel(session: SessionRow, fallback: string): string {
+  if (session.deviceName) return session.deviceName;
+  const ua = session.userAgent ?? "";
+  if (!ua) return fallback;
+
+  const browser = /Edg\//i.test(ua)
+    ? "Edge"
+    : /Firefox\//i.test(ua)
+      ? "Firefox"
+      : /Chrome\//i.test(ua)
+        ? "Chrome"
+        : /Safari\//i.test(ua)
+          ? "Safari"
+          : "Browser";
+
+  const os = /Windows/i.test(ua)
+    ? "Windows"
+    : /iPhone|iPad|iOS/i.test(ua)
+      ? "iOS"
+      : /Android/i.test(ua)
+        ? "Android"
+        : /Mac OS X|Macintosh/i.test(ua)
+          ? "macOS"
+          : /Linux/i.test(ua)
+            ? "Linux"
+            : null;
+
+  return os ? `${browser} on ${os}` : browser;
+}
+
 export function SettingsSecurityPage() {
   const { t } = useTranslation(["settings", "auth"]);
   const { user, refresh } = useAuth();
@@ -54,6 +84,7 @@ export function SettingsSecurityPage() {
   const [methods, setMethods] = useState<AuthMethodsPayload | null>(null);
   const [sessions, setSessions] = useState<SessionRow[] | null>(null);
 
+  const [editingPassword, setEditingPassword] = useState(false);
   const [currentPassword, setCurrentPassword] = useState("");
   const [newPassword, setNewPassword] = useState("");
   const [confirmPassword, setConfirmPassword] = useState("");
@@ -117,7 +148,7 @@ export function SettingsSecurityPage() {
     if (linked === "oidc") {
       setIdentityMessage({
         text: t("identityLinked", {
-          defaultValue: "OIDC identity linked to your account.",
+          defaultValue: "Identity provider linked to your account.",
         }),
         isError: false,
       });
@@ -177,6 +208,7 @@ export function SettingsSecurityPage() {
       setCurrentPassword("");
       setNewPassword("");
       setConfirmPassword("");
+      setEditingPassword(false);
       await refresh();
       await loadSessions();
       setPasswordMessage({
@@ -230,7 +262,8 @@ export function SettingsSecurityPage() {
     if (
       !window.confirm(
         t("unlinkAccountConfirm", {
-          defaultValue: "Unlink this OIDC identity from your Feylore account?",
+          defaultValue:
+            "Unlink this sign-in provider from your Feylore account?",
         }),
       )
     ) {
@@ -246,7 +279,7 @@ export function SettingsSecurityPage() {
       await loadIdentities();
       setIdentityMessage({
         text: t("identityUnlinked", {
-          defaultValue: "OIDC identity unlinked.",
+          defaultValue: "Sign-in provider unlinked.",
         }),
         isError: false,
       });
@@ -255,7 +288,7 @@ export function SettingsSecurityPage() {
         text: formatApiError(
           err,
           t("identityUnlinkError", {
-            defaultValue: "Could not unlink identity.",
+            defaultValue: "Could not unlink sign-in provider.",
           }),
         ),
         isError: true,
@@ -357,11 +390,82 @@ export function SettingsSecurityPage() {
         title={t("security", { defaultValue: "Security & Sign-in" })}
         description={t("securityHelp", {
           defaultValue:
-            "Manage your password, linked sign-in providers, account recovery options, and active sessions.",
+            "Review your sign-in methods, update your password, manage linked identity providers, and sign out active sessions.",
         })}
       />
 
-      {(methods?.internal || user.hasPassword) && (
+      <FormSection
+        title={t("securityOverviewTitle", { defaultValue: "Sign-in overview" })}
+        description={t("securityOverviewHelp", {
+          defaultValue:
+            "Authentication sessions represent active sign-ins. Offline download devices are managed separately under Devices.",
+        })}
+      >
+        <div className={styles.settingsCompactRow}>
+          <StatusIndicator
+            role={user.hasPassword ? "success" : "neutral"}
+            variant="dot"
+            label={
+              user.hasPassword
+                ? t("passwordConfigured", {
+                    defaultValue: "Password configured",
+                  })
+                : t("passwordNotSet", { defaultValue: "No local password" })
+            }
+          />
+          {methods?.oidc && (
+            <StatusIndicator
+              role={identities.length > 0 ? "success" : "neutral"}
+              variant="dot"
+              label={
+                identities.length > 0
+                  ? t("providerLinkedCount", {
+                      defaultValue: "{{count}} sign-in provider linked",
+                      count: identities.length,
+                    })
+                  : t("noProvidersLinked", {
+                      defaultValue: "No external sign-in provider linked",
+                    })
+              }
+            />
+          )}
+          {sessions !== null && (
+            <StatusIndicator
+              role="accent"
+              variant="soft"
+              label={t("activeSessionCount", {
+                defaultValue: "{{count}} active session(s)",
+                count: sessions.length,
+              })}
+            />
+          )}
+        </div>
+
+        {(methods?.internal || user.hasPassword) && !editingPassword && (
+          <div className={styles.settingsActionsRow}>
+            <Button
+              type="button"
+              onClick={() => {
+                setPasswordMessage(null);
+                setEditingPassword(true);
+              }}
+            >
+              {user.hasPassword
+                ? t("changePassword", { defaultValue: "Change password" })
+                : t("setPassword", { defaultValue: "Set password" })}
+            </Button>
+          </div>
+        )}
+
+        {passwordMessage && !editingPassword && (
+          <SettingsFeedbackBanner
+            message={passwordMessage.text}
+            isError={passwordMessage.isError}
+          />
+        )}
+      </FormSection>
+
+      {(methods?.internal || user.hasPassword) && editingPassword && (
         <FormSection
           title={
             user.hasPassword
@@ -370,7 +474,7 @@ export function SettingsSecurityPage() {
           }
           description={t("passwordSectionHelp", {
             defaultValue:
-              "Passwords must be at least 8 characters. Updating your password signs out your other active sessions.",
+              "Use at least 8 characters. Updating your password signs out your other active sessions.",
           })}
         >
           <form onSubmit={(e) => void changePassword(e)}>
@@ -433,6 +537,19 @@ export function SettingsSecurityPage() {
                   ? t("saving", { defaultValue: "Saving…" })
                   : t("save")}
               </Button>
+              <Button
+                type="button"
+                disabled={savingPassword}
+                onClick={() => {
+                  setEditingPassword(false);
+                  setCurrentPassword("");
+                  setNewPassword("");
+                  setConfirmPassword("");
+                  setPasswordMessage(null);
+                }}
+              >
+                {t("cancel", { defaultValue: "Cancel" })}
+              </Button>
             </div>
           </form>
           {passwordMessage && (
@@ -451,13 +568,13 @@ export function SettingsSecurityPage() {
           })}
           description={t("linkedAccountsHelp", {
             defaultValue:
-              "Sign-in providers let you authenticate to your Feylore account. External service tokens for reviews or tools live under Connections.",
+              "Connect an identity provider to sign in to your Feylore account. External service tokens for books or tools live under Connections.",
           })}
         >
           {identities.length === 0 ? (
             <p className={styles.lead}>
               {t("noLinkedAccounts", {
-                defaultValue: "No OIDC identity is linked to this account.",
+                defaultValue: "No external sign-in provider is linked.",
               })}
             </p>
           ) : (
@@ -473,7 +590,6 @@ export function SettingsSecurityPage() {
                     {identity.email && identity.displayName && (
                       <p className={styles.lead}>{identity.email}</p>
                     )}
-                    <p className={styles.lead}>{identity.issuer}</p>
                     <p className={styles.lead}>
                       {t("identityLinkedAt", { defaultValue: "Linked" })}:{" "}
                       {new Date(identity.linkedAt).toLocaleString()}
@@ -521,7 +637,7 @@ export function SettingsSecurityPage() {
                 disabled={savingIdentity}
                 onClick={() => void linkOidc()}
               >
-                {t("linkOidc", { defaultValue: "Link OIDC account" })}
+                {t("linkOidc", { defaultValue: "Link sign-in provider" })}
               </Button>
             </div>
           )}
@@ -541,7 +657,7 @@ export function SettingsSecurityPage() {
           {methods?.oidc && (
             <li className={styles.listItem}>
               {t("recoveryOidc", {
-                defaultValue: "Sign in with your identity provider.",
+                defaultValue: "Sign in with your linked identity provider.",
               })}
             </li>
           )}
@@ -565,7 +681,7 @@ export function SettingsSecurityPage() {
             <li className={styles.listItem}>
               {t("recoveryAdminAssisted", {
                 defaultValue:
-                  "Email password reset is not configured on this instance. If you lose access to your password, ask an instance administrator to reset it.",
+                  "Email password reset is not configured on this instance. Ask an instance administrator if you lose access to your password.",
               })}
             </li>
           )}
@@ -573,7 +689,7 @@ export function SettingsSecurityPage() {
             <li className={styles.listItem}>
               {t("recoveryBreakGlass", {
                 defaultValue:
-                  "Password sign-in remains available as a break-glass option when internal login is disabled.",
+                  "Password sign-in remains available for account recovery when local login is restricted.",
               })}
             </li>
           )}
@@ -602,9 +718,10 @@ export function SettingsSecurityPage() {
                 <li key={session.id} className={styles.listItem}>
                   <div className={styles.settingsCompactRow}>
                     <strong>
-                      {session.deviceName ??
-                        session.userAgent ??
-                        t("sessions", { defaultValue: "Session" })}
+                      {formatSessionLabel(
+                        session,
+                        t("sessions", { defaultValue: "Session" }),
+                      )}
                     </strong>
                     {session.isCurrent && (
                       <StatusIndicator
@@ -615,19 +732,29 @@ export function SettingsSecurityPage() {
                       />
                     )}
                   </div>
-                  {session.ipAddress && (
-                    <p className={styles.lead}>{session.ipAddress}</p>
-                  )}
                   <p className={styles.lead}>
                     {new Date(session.createdAt).toLocaleString()}
+                    {session.ipAddress ? ` · ${session.ipAddress}` : ""}
                   </p>
+                  {session.userAgent && (
+                    <details className={styles.settingsDetails}>
+                      <summary className={styles.lead}>
+                        {t("sessionTechnicalDetails", {
+                          defaultValue: "Browser details",
+                        })}
+                      </summary>
+                      <p className={styles.lead}>{session.userAgent}</p>
+                    </details>
+                  )}
                   {!session.isCurrent && (
-                    <Button
-                      type="button"
-                      onClick={() => void revokeSession(session.id)}
-                    >
-                      {t("revokeSession", { defaultValue: "Sign out" })}
-                    </Button>
+                    <div className={styles.settingsActionsRow}>
+                      <Button
+                        type="button"
+                        onClick={() => void revokeSession(session.id)}
+                      >
+                        {t("revokeSession", { defaultValue: "Sign out" })}
+                      </Button>
+                    </div>
                   )}
                 </li>
               ))}
@@ -646,6 +773,12 @@ export function SettingsSecurityPage() {
             )}
           </>
         )}
+        <p className={styles.lead}>
+          {t("devicesCrossLink", {
+            defaultValue: "Manage registered offline download devices under ",
+          })}
+          <Link to="/settings/devices">{t("devices")}</Link>.
+        </p>
         {sessionMessage && (
           <SettingsFeedbackBanner
             message={sessionMessage.text}

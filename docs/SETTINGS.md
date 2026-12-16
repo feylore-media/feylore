@@ -52,19 +52,19 @@ Reorganize the 14 flat links into 6 semantic groups inside `SettingsLayout` (`sr
 
 1. **Account & Access**
    - **Account** (`/settings/account`): Email, username (`@handle`), display name, avatar upload/crop, roles & permissions overview.
-   - **Security & Sign-in** (`/settings/security`): Password change/set, OIDC linked identities (multi-provider), recovery email/status, active sessions. Keeps authentication identities strictly separate from external service connections (`/settings/connections`).
+   - **Security & Sign-in** (`/settings/security`): Security overview, dedicated password editing subview, OIDC linked identities, recovery availability, and active sessions with readable browser/OS labels. Keeps authentication identities strictly separate from external service connections (`/settings/connections`).
    - **Devices** (`/settings/devices`): Registered offline/sync devices, rename/revoke.
 2. **Profile & Social**
    - **Public Profile** (`/settings/profile`): Pronouns, bio, banner, links, visual theme/accent/surface/cosmetics, artifact layout (preserving all existing artifact capabilities behind structured visual controls), guestbook toggle, live responsive preview.
-   - **Privacy** (`/settings/privacy`): Profile visibility (`public`/`members`/`private`), activity visibility, and server-enforced `statsVisibility`, `ratingsVisibility`, and `historyVisibility`.
-   - **Activity & Status** (`/settings/activity-status`): Availability mode, custom status, presence source toggles (reader/player/clubs), external broadcast consent.
+   - **Privacy** (`/settings/privacy`): Audience controls (`Instance members`, `Shared club members`, `Only me`) for profile, statistics, ratings, history, and activity.
+   - **Activity & Status** (`/settings/activity-status`): Availability mode with status indicators, custom status with emoji presets and expiration, effective presence preview, and media activity source toggles.
 3. **Appearance & Localization**
-   - **Appearance** (`/settings/appearance`): Color mode (`system`/`light`/`dark`), visual theme (`follow instance` or explicit), application font, decorative animation policy.
+   - **Appearance** (`/settings/appearance`): Visual color mode cards (`system`/`light`/`dark`), visual theme preview cards (`follow instance` or explicit), searchable `FontPicker`, decorative animation policy.
    - **Language** (`/settings/language`): UI locale (`follow instance` or `en`/`en-GB`/`fr`/`de`).
-4. **Media & Sync**
-   - **Reader** (`/settings/reader`): Reading progress sync + default EPUB typography (font mode, size, line height, margins) with live preview.
-   - **Playback** (`/settings/playback`): Playback progress sync, default spoken speed, default volume, gapless playback, autoplay next episode, default captions & language.
    - **Library View** (`/settings/library`): Default layout (grid/list), default sort, default availability filter, physical media management toggle.
+4. **Media & Sync**
+   - **Reader** (`/settings/reader`): Reading progress sync + default EPUB typography (font mode, size, line height, margins).
+   - **Playback** (`/settings/playback`): Playback progress sync, default spoken speed, default volume, gapless playback, autoplay next episode, default captions & language.
    - **Downloads** (`/settings/downloads`): Offline queue, device downloads, storage estimate, clear cache.
 5. **Notifications & Connections**
    - **Notifications** (`/settings/notifications`): Channel & event toggles (filtered by user permissions and enabled modules, e.g. `maintenance.report` for admins only).

@@ -2,8 +2,41 @@ import { Link } from "react-router";
 import { useTranslation } from "react-i18next";
 import { Button, Switch } from "../primitives";
 import { StatusIndicator } from "../ui";
-import { SETTINGS_NAV_GROUPS } from "./settings-nav";
+import { Icon } from "../icons/Icon";
+import {
+  UiAdminIcon,
+  UiBackIcon,
+  UiBookmarkIcon,
+  UiClubsIcon,
+  UiForwardIcon,
+  UiGridViewIcon,
+  UiInfoIcon,
+  UiNotesIcon,
+  UiPlayIcon,
+  UiSettingsIcon,
+  UiVisibilitySharedIcon,
+} from "../icons/ui-icons";
+import { SETTINGS_NAV_GROUPS, type SettingsNavIconKey } from "./settings-nav";
 import styles from "./settings.module.css";
+
+const NAV_ICON_MAP: Record<SettingsNavIconKey, typeof UiSettingsIcon> = {
+  account: UiClubsIcon,
+  security: UiAdminIcon,
+  devices: UiSettingsIcon,
+  profile: UiVisibilitySharedIcon,
+  privacy: UiAdminIcon,
+  activity: UiPlayIcon,
+  appearance: UiGridViewIcon,
+  language: UiInfoIcon,
+  library: UiBookmarkIcon,
+  reader: UiNotesIcon,
+  playback: UiPlayIcon,
+  downloads: UiBookmarkIcon,
+  notifications: UiInfoIcon,
+  connections: UiSettingsIcon,
+  metadata: UiNotesIcon,
+  imports: UiBookmarkIcon,
+};
 
 export function SettingsPageShell({
   wide = false,
@@ -36,7 +69,10 @@ export function SettingsPageHeader({
       <div className={styles.pageHeaderText}>
         {showBackOnMobile ? (
           <Link to="/settings" className={styles.mobileBackLink}>
-            ← {t("settings:allSettings", { defaultValue: "All settings" })}
+            <Icon icon={UiBackIcon} size="sm" />
+            <span>
+              {t("settings:allSettings", { defaultValue: "All settings" })}
+            </span>
           </Link>
         ) : null}
         <h2 className={styles.pageTitle}>{title}</h2>
@@ -56,21 +92,16 @@ export function SettingsFeedbackBanner({
   message: string;
   isError?: boolean;
 }) {
-  const { t } = useTranslation("settings");
+  if (isError) {
+    return (
+      <div className={styles.feedbackError} role="alert">
+        <StatusIndicator role="danger" variant="dot" label={message} />
+      </div>
+    );
+  }
   return (
-    <div
-      className={`${styles.feedbackBanner} ${isError ? styles.feedbackBannerError : ""}`}
-      role={isError ? "alert" : "status"}
-    >
-      <StatusIndicator
-        role={isError ? "danger" : "success"}
-        label={
-          isError
-            ? t("statusError", { defaultValue: "Error" })
-            : t("statusSaved", { defaultValue: "Saved" })
-        }
-      />
-      <span>{message}</span>
+    <div className={styles.feedbackInline} role="status">
+      <StatusIndicator role="success" variant="dot" label={message} />
     </div>
   );
 }
@@ -176,18 +207,29 @@ export function SettingsDirectory() {
                   to={item.to}
                   className={styles.directoryItem}
                 >
-                  <span className={styles.directoryItemTitle}>
-                    {t(`settings:${item.key}`, {
-                      defaultValue: item.defaultLabel,
-                    })}
+                  <span className={styles.directoryItemIcon} aria-hidden="true">
+                    <Icon icon={NAV_ICON_MAP[item.icon]} size="sm" />
                   </span>
-                  {item.defaultDescription ? (
-                    <span className={styles.directoryItemDesc}>
-                      {t(`settings:${item.key}Desc`, {
-                        defaultValue: item.defaultDescription,
+                  <span className={styles.directoryItemBody}>
+                    <span className={styles.directoryItemTitle}>
+                      {t(`settings:${item.key}`, {
+                        defaultValue: item.defaultLabel,
                       })}
                     </span>
-                  ) : null}
+                    {item.defaultDescription ? (
+                      <span className={styles.directoryItemDesc}>
+                        {t(`settings:${item.key}Desc`, {
+                          defaultValue: item.defaultDescription,
+                        })}
+                      </span>
+                    ) : null}
+                  </span>
+                  <span
+                    className={styles.directoryItemChevron}
+                    aria-hidden="true"
+                  >
+                    <Icon icon={UiForwardIcon} size="sm" />
+                  </span>
                 </Link>
               ))}
             </div>
