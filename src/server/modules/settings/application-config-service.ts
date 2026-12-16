@@ -20,6 +20,7 @@ import { ValidationError, ConflictError } from "../../../shared/errors.js";
 import type { FileService } from "../files/service.js";
 import { generateId } from "../../security/crypto.js";
 import { readFontPolicy } from "../fonts/policy.js";
+import { SHELF_HIERARCHY_ADVISORY_LOCK } from "../../db/advisory-locks.js";
 
 const APPLICATION_KEY = "application";
 
@@ -116,8 +117,7 @@ export class ApplicationConfigService {
       defaultLocale: config.general.defaultLocale,
       defaultTheme: config.general.defaultTheme,
       defaultThemeId: config.general.defaultThemeId,
-      defaultApplicationFontFamilyId:
-        fontPolicy.defaultApplicationFontFamilyId,
+      defaultApplicationFontFamilyId: fontPolicy.defaultApplicationFontFamilyId,
       animationsEnabled: config.appearance.animationsEnabled,
       logoUrl: config.appearance.logoFileId ? "/api/v1/instance/logo" : null,
       faviconUrl: config.appearance.faviconFileId
@@ -150,13 +150,19 @@ export class ApplicationConfigService {
 
   private async saveSection(
     section: "general" | "appearance" | "profiles",
-    value: unknown,
+    value: unknown | ((current: ApplicationConfig) => unknown),
     expectedToken?: string,
+    serializeShelfHierarchy = false,
   ) {
     const client = await this.db.$client.connect();
     try {
       await client.query("BEGIN");
       await client.query("SELECT pg_advisory_xact_lock(1178949965)");
+      if (serializeShelfHierarchy) {
+        await client.query("SELECT pg_advisory_xact_lock($1)", [
+          SHELF_HIERARCHY_ADVISORY_LOCK,
+        ]);
+      }
       await client.query(
         "INSERT INTO system_settings(key,value) VALUES($1,$2) ON CONFLICT DO NOTHING",
         [APPLICATION_KEY, DEFAULT_APPLICATION_CONFIG],
@@ -173,11 +179,13 @@ export class ApplicationConfigService {
         applicationSectionToken(current[section]) !== expectedToken
       )
         throw new ConflictError("Configuration changed; reload before saving");
+      const nextValue = typeof value === "function" ? value(current) : value;
       await client.query(
         "UPDATE system_settings SET value=jsonb_set(value,ARRAY[$2::text],$3,true),updated_at=now() WHERE key=$1",
-        [APPLICATION_KEY, section, value],
+        [APPLICATION_KEY, section, nextValue],
       );
       await client.query("COMMIT");
+      return nextValue;
     } catch (error) {
       await client.query("ROLLBACK");
       throw error;
@@ -199,13 +207,12 @@ export class ApplicationConfigService {
     ) {
       throw new ValidationError("Unknown theme");
     }
-    const current = await this.getConfig();
-    const next: ApplicationConfig = {
-      ...current,
-      general: { ...current.general, ...patch },
-    };
-    await this.saveSection("general", next.general, expectedToken);
-    return next.general;
+    return (await this.saveSection(
+      "general",
+      (current: ApplicationConfig) => ({ ...current.general, ...patch }),
+      expectedToken,
+      true,
+    )) as ApplicationGeneral;
   }
 
   async updateAppearance(patch: ApplicationAppearanceUpdate): Promise<

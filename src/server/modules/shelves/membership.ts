@@ -1,14 +1,20 @@
-import { eq, and } from "drizzle-orm";
+import { eq, and, inArray } from "drizzle-orm";
 import type { Database } from "../../db/client.js";
 import * as schema from "../../db/schema.js";
 import { shelfExpressionSchemaExport } from "../../../shared/shelf-expression.js";
 import type {
   ShelfMembershipSource,
   ShelfItemRef,
+  ShelfMembershipFilter,
 } from "../../../shared/shelves.js";
-import type { ShelfScopeId } from "../../../shared/shelf-scopes.js";
+import {
+  isShelfScopeId,
+  isSubjectEligibleForScope,
+  type ShelfScopeId,
+} from "../../../shared/shelf-scopes.js";
 import type { ShelfExpressionEvaluator } from "./expression-evaluator.js";
 import type { ShelfItemResolver } from "./item-resolver.js";
+import { listVisibleShelfPaths } from "./hierarchy.js";
 
 export interface UnifiedShelfMember {
   subjectType: string;
@@ -28,26 +34,42 @@ export class ShelfMembershipService {
   async getUnifiedMembership(
     userId: string,
     shelf: typeof schema.shelves.$inferSelect,
-    sourceFilter?: ShelfMembershipSource | "all",
+    sourceFilter?: ShelfMembershipFilter,
   ): Promise<UnifiedShelfMember[]> {
+    const paths = await listVisibleShelfPaths(this.db, userId, shelf.id);
+    const shelfIds = [...new Set(paths.flatMap((path) => path.shelfIds))];
+    if (shelfIds.length === 0) return [];
+
+    const shelves = await this.db
+      .select()
+      .from(schema.shelves)
+      .where(inArray(schema.shelves.id, shelfIds));
     const manualItems = await this.db
       .select()
       .from(schema.shelfItems)
-      .where(eq(schema.shelfItems.shelfId, shelf.id));
-
+      .where(inArray(schema.shelfItems.shelfId, shelfIds));
     const exclusions = await this.db
       .select()
       .from(schema.shelfExcludedItems)
-      .where(eq(schema.shelfExcludedItems.shelfId, shelf.id));
-    const excludedKeys = new Set(
-      exclusions.map((e) => `${e.subjectType}:${e.subjectId}`),
+      .where(inArray(schema.shelfExcludedItems.shelfId, shelfIds));
+    const exclusionKeys = new Set(
+      exclusions.map(
+        (item) => `${item.shelfId}:${item.subjectType}:${item.subjectId}`,
+      ),
     );
-
-    const manualMap = new Map<string, UnifiedShelfMember>();
+    const localMembers = new Map<string, Map<string, UnifiedShelfMember>>();
+    const getLocal = (shelfId: string) => {
+      let members = localMembers.get(shelfId);
+      if (!members) {
+        members = new Map();
+        localMembers.set(shelfId, members);
+      }
+      return members;
+    };
     for (const item of manualItems) {
       const key = `${item.subjectType}:${item.subjectId}`;
-      if (excludedKeys.has(key)) continue;
-      manualMap.set(key, {
+      if (exclusionKeys.has(`${item.shelfId}:${key}`)) continue;
+      getLocal(item.shelfId).set(key, {
         subjectType: item.subjectType,
         subjectId: item.subjectId,
         sortOrder: item.sortOrder,
@@ -56,48 +78,111 @@ export class ShelfMembershipService {
       });
     }
 
-    let ruleRefs: Array<{ subjectType: string; subjectId: string }> = [];
-    const expr = shelf.membershipExpression;
-    if (expr) {
-      const parsed = shelfExpressionSchemaExport.safeParse(expr);
-      if (parsed.success) {
-        ruleRefs = await this.evaluator.evaluateForUser(
-          userId,
-          shelf.scope as ShelfScopeId,
-          parsed.data,
-        );
+    const rules = shelves.flatMap((row) => {
+      const parsed = shelfExpressionSchemaExport.safeParse(
+        row.membershipExpression,
+      );
+      return parsed.success
+        ? [
+            {
+              shelfId: row.id,
+              scope: row.scope as ShelfScopeId,
+              expression: parsed.data,
+            },
+          ]
+        : [];
+    });
+    const rulesByShelf = await this.evaluator.evaluateForShelves(userId, rules);
+    for (const [ruleShelfId, refs] of rulesByShelf) {
+      for (const ref of refs) {
+        const key = `${ref.subjectType}:${ref.subjectId}`;
+        if (exclusionKeys.has(`${ruleShelfId}:${key}`)) continue;
+        const local = getLocal(ruleShelfId);
+        const existing = local.get(key);
+        if (existing) {
+          if (!existing.membershipSources.includes("rule"))
+            existing.membershipSources.push("rule");
+        } else {
+          local.set(key, {
+            subjectType: ref.subjectType,
+            subjectId: ref.subjectId,
+            sortOrder: Number.MAX_SAFE_INTEGER,
+            addedAt: new Date(0),
+            membershipSources: ["rule"],
+          });
+        }
       }
     }
 
-    const merged = new Map<string, UnifiedShelfMember>(manualMap);
-    for (const ref of ruleRefs) {
-      const key = `${ref.subjectType}:${ref.subjectId}`;
-      if (excludedKeys.has(key)) continue;
-
-      const existing = merged.get(key);
-      if (existing) {
-        if (!existing.membershipSources.includes("rule")) {
-          existing.membershipSources.push("rule");
+    const pathOrder = [...paths].sort(comparePathOrder);
+    const merged = new Map<string, UnifiedShelfMember>();
+    const directKeys = new Set(localMembers.get(shelf.id)?.keys() ?? []);
+    let inheritedOrder = 2_147_483_648;
+    for (const path of pathOrder) {
+      const sourceShelfId = path.shelfIds.at(-1)!;
+      const candidates = [
+        ...(localMembers.get(sourceShelfId)?.values() ?? []),
+      ].sort(
+        (a, b) =>
+          a.sortOrder - b.sortOrder ||
+          a.subjectType.localeCompare(b.subjectType) ||
+          a.subjectId.localeCompare(b.subjectId),
+      );
+      for (const candidate of candidates) {
+        if (
+          !path.scopes.every(
+            (scope) =>
+              isShelfScopeId(scope) &&
+              isSubjectEligibleForScope(candidate.subjectType, scope),
+          )
+        )
+          continue;
+        if (
+          path.shelfIds.some((pathShelfId) =>
+            exclusionKeys.has(
+              `${pathShelfId}:${candidate.subjectType}:${candidate.subjectId}`,
+            ),
+          )
+        )
+          continue;
+        const key = `${candidate.subjectType}:${candidate.subjectId}`;
+        const inherited = path.shelfIds.length > 1;
+        const sources = inherited
+          ? [...candidate.membershipSources, "inherited" as const]
+          : [...candidate.membershipSources];
+        const existing = merged.get(key);
+        if (existing) {
+          for (const source of sources) {
+            if (!existing.membershipSources.includes(source))
+              existing.membershipSources.push(source);
+          }
+        } else {
+          merged.set(key, {
+            ...candidate,
+            sortOrder: inherited ? inheritedOrder++ : candidate.sortOrder,
+            membershipSources: sources,
+          });
         }
-      } else {
-        merged.set(key, {
-          subjectType: ref.subjectType,
-          subjectId: ref.subjectId,
-          sortOrder: Number.MAX_SAFE_INTEGER,
-          addedAt: new Date(0),
-          membershipSources: ["rule"],
-        });
       }
     }
 
     let result = [...merged.values()];
-    if (sourceFilter && sourceFilter !== "all") {
-      result = result.filter((m) => m.membershipSources.includes(sourceFilter));
+    if (sourceFilter === "direct") {
+      result = result.filter((member) =>
+        directKeys.has(`${member.subjectType}:${member.subjectId}`),
+      );
+      result = result.map((member) => ({
+        ...member,
+        membershipSources: member.membershipSources.filter(
+          (source) => source !== "inherited",
+        ),
+      }));
+    } else if (sourceFilter && sourceFilter !== "all") {
+      result = result.filter((member) =>
+        member.membershipSources.includes(sourceFilter),
+      );
     }
 
-    // Shelf access never grants access to a Work. Restrict both stored and
-    // rule-derived references to the requesting user's library membership
-    // before returning identifiers or membership provenance.
     const idsByType = new Map<string, string[]>();
     for (const member of result) {
       const ids = idsByType.get(member.subjectType) ?? [];
@@ -113,7 +198,6 @@ export class ShelfMembershipService {
         );
       }),
     );
-
     return result.filter((member) =>
       accessibleByType.get(member.subjectType)?.has(member.subjectId),
     );
@@ -208,4 +292,18 @@ export class ShelfMembershipService {
     });
     return !!row;
   }
+}
+
+function comparePathOrder(
+  a: { order: number[]; shelfIds: string[] },
+  b: { order: number[]; shelfIds: string[] },
+): number {
+  const length = Math.min(a.order.length, b.order.length);
+  for (let i = 0; i < length; i++) {
+    if (a.order[i] !== b.order[i]) return a.order[i]! - b.order[i]!;
+  }
+  return (
+    a.order.length - b.order.length ||
+    a.shelfIds.at(-1)!.localeCompare(b.shelfIds.at(-1)!)
+  );
 }

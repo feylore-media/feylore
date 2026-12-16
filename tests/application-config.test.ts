@@ -64,6 +64,22 @@ describe("ApplicationConfigService", () => {
     });
   });
 
+  it("defaults the nesting limit for existing instance configuration", () => {
+    const config = normalizeApplicationConfig({
+      ...DEFAULT_APPLICATION_CONFIG,
+      general: {
+        displayName: DEFAULT_APPLICATION_GENERAL.displayName,
+        defaultLocale: DEFAULT_APPLICATION_GENERAL.defaultLocale,
+        defaultTheme: DEFAULT_APPLICATION_GENERAL.defaultTheme,
+        defaultThemeId: DEFAULT_APPLICATION_GENERAL.defaultThemeId,
+      },
+    });
+    expect(config.general.displayName).toBe(
+      DEFAULT_APPLICATION_GENERAL.displayName,
+    );
+    expect(config.general.shelfNestingLimit).toBe(2);
+  });
+
   it("persists and partially updates general settings", async () => {
     await service.updateGeneral({
       displayName: "My Library",

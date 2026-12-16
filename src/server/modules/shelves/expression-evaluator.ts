@@ -5,139 +5,164 @@ import type { ShelfScopeId } from "../../../shared/shelf-scopes.js";
 import { subjectTypesForShelfScope } from "../../../shared/shelf-scopes.js";
 import type { WorkSubjectType } from "../../../shared/subject.js";
 import type { Database } from "../../db/client.js";
-import * as schema from "../../db/schema.js";
-import { eq } from "drizzle-orm";
-import type { LibraryMembershipService } from "../library-membership/service.js";
-import type { UserStateService } from "../user-state/service.js";
-import type { BooksService } from "../books/service.js";
-import type { MoviesService } from "../movies/service.js";
 
 export interface SubjectRef {
   subjectType: string;
   subjectId: string;
 }
 
+export interface ShelfRuleSet {
+  shelfId: string;
+  scope: ShelfScopeId;
+  expression: ShelfExpression;
+}
+
+interface CandidateValues extends SubjectRef {
+  addedAt: Date;
+  title: string;
+  creator: string;
+  genre: string[];
+  favorite: boolean;
+  status: string;
+  collection: string;
+}
+
 export class ShelfExpressionEvaluator {
-  constructor(
-    private readonly db: Database,
-    private readonly libraryMembership: LibraryMembershipService,
-    private readonly userState: UserStateService,
-    private readonly books: BooksService,
-    private readonly movies: MoviesService,
-  ) {}
+  constructor(private readonly db: Database) {}
+
+  /** Evaluate many descendant rules against one viewer-scoped candidate/fact query. */
+  async evaluateForShelves(
+    userId: string,
+    rules: ShelfRuleSet[],
+  ): Promise<Map<string, SubjectRef[]>> {
+    const output = new Map<string, SubjectRef[]>();
+    if (rules.length === 0) return output;
+
+    const { rows } = await this.db.$client.query<CandidateValues>(
+      `
+      WITH candidate_refs AS (
+        SELECT target_type AS subject_type, target_id AS subject_id, added_at, 0 AS source_order
+        FROM library_memberships WHERE user_id = $1
+        UNION ALL
+        SELECT 'book', work_id, created_at, 1
+        FROM physical_holdings WHERE user_id = $1 AND work_type = 'book'
+      ), ranked_candidates AS (
+        SELECT subject_type, subject_id, added_at,
+          row_number() OVER (PARTITION BY subject_type, subject_id ORDER BY source_order, added_at) AS row_num
+        FROM candidate_refs
+      ), candidates AS (
+        SELECT subject_type, subject_id, added_at
+        FROM ranked_candidates WHERE row_num = 1
+      )
+      SELECT c.subject_type AS "subjectType", c.subject_id AS "subjectId",
+        c.added_at AS "addedAt",
+        CASE c.subject_type WHEN 'book' THEN coalesce(b.title, '')
+             WHEN 'movie' THEN coalesce(m.title, '') ELSE '' END AS title,
+        CASE c.subject_type WHEN 'book' THEN coalesce(ba.names, '')
+             WHEN 'movie' THEN coalesce(md.names, '') ELSE '' END AS creator,
+        CASE c.subject_type WHEN 'book' THEN coalesce(bg.names, ARRAY[]::text[])
+             WHEN 'movie' THEN coalesce(mg.names, ARRAY[]::text[]) ELSE ARRAY[]::text[] END AS genre,
+        EXISTS (SELECT 1 FROM user_favorites f WHERE f.user_id=$1 AND f.subject_type=c.subject_type AND f.subject_id=c.subject_id) AS favorite,
+        CASE WHEN p.subject_id IS NULL THEN 'unread'
+             WHEN coalesce((p.locator_json->>'completed')::boolean, false) THEN 'completed'
+             ELSE 'in_progress' END AS status,
+        CASE c.subject_type WHEN 'book' THEN coalesce(bs.name, '')
+             WHEN 'movie' THEN coalesce(mc.title, '') ELSE '' END AS collection
+      FROM candidates c
+      LEFT JOIN books b ON c.subject_type='book' AND b.id=c.subject_id
+      LEFT JOIN movies m ON c.subject_type='movie' AND m.id=c.subject_id
+      LEFT JOIN LATERAL (
+        SELECT string_agg(a.name, ', ' ORDER BY a.sort_order, a.id) AS names
+        FROM book_authors a WHERE c.subject_type='book' AND a.book_id=c.subject_id
+      ) ba ON true
+      LEFT JOIN LATERAL (
+        SELECT string_agg(person.name, ', ' ORDER BY credit.sort_order, credit.id) AS names
+        FROM movie_credits credit JOIN movie_people person ON person.id=credit.person_id
+        WHERE c.subject_type='movie' AND credit.movie_id=c.subject_id AND credit.role='director'
+      ) md ON true
+      LEFT JOIN LATERAL (
+        SELECT array_agg(g.name ORDER BY g.name) AS names
+        FROM book_genres g WHERE c.subject_type='book' AND g.book_id=c.subject_id
+      ) bg ON true
+      LEFT JOIN LATERAL (
+        SELECT array_agg(g.name ORDER BY g.name) AS names
+        FROM movie_genres g WHERE c.subject_type='movie' AND g.movie_id=c.subject_id
+      ) mg ON true
+      LEFT JOIN LATERAL (
+        SELECT series.name FROM book_series_members member
+        JOIN book_series series ON series.id=member.series_id
+        WHERE c.subject_type='book' AND member.book_id=c.subject_id
+        ORDER BY member.position NULLS LAST, member.id LIMIT 1
+      ) bs ON true
+      LEFT JOIN LATERAL (
+        SELECT collection.title FROM movie_collection_items item
+        JOIN movie_collections collection ON collection.id=item.collection_id
+        WHERE c.subject_type='movie' AND item.movie_id=c.subject_id
+        ORDER BY item.sort_order, item.id LIMIT 1
+      ) mc ON true
+      LEFT JOIN user_progress p ON p.user_id=$1 AND p.subject_type=c.subject_type AND p.subject_id=c.subject_id
+    `,
+      [userId],
+    );
+
+    const candidates = rows.map((row) => ({
+      ...row,
+      addedAt: new Date(row.addedAt),
+    }));
+    for (const rule of rules) {
+      const allowed = new Set(subjectTypesForShelfScope(rule.scope));
+      const matched = candidates
+        .filter(
+          (candidate) =>
+            allowed.has(candidate.subjectType as WorkSubjectType) &&
+            this.matchesValues(candidate, rule.expression),
+        )
+        .map(({ subjectType, subjectId }) => ({ subjectType, subjectId }));
+      output.set(rule.shelfId, matched);
+    }
+    return output;
+  }
+
+  private matchesValues(
+    candidate: CandidateValues,
+    node: ShelfExpression,
+  ): boolean {
+    if (node.type === "group") {
+      return node.operator === "and"
+        ? node.children.every((child) => this.matchesValues(candidate, child))
+        : node.children.some((child) => this.matchesValues(candidate, child));
+    }
+    if (!isFieldApplicableToSubjectType(node.field, candidate.subjectType)) {
+      return false;
+    }
+    const values: Record<string, unknown> = {
+      title: candidate.title,
+      creator: candidate.creator,
+      genre: candidate.genre,
+      favorite: candidate.favorite,
+      addedAt: candidate.addedAt.toISOString(),
+      status: candidate.status,
+      collection: candidate.collection,
+    };
+    const actual = values[node.field];
+    if (node.field === "genre") {
+      return matchGenre(actual as string[], node.operator, node.value);
+    }
+    return this.compare(node.operator, actual, node.value);
+  }
 
   async evaluateForUser(
     userId: string,
     scope: ShelfScopeId,
     expression: ShelfExpression,
   ): Promise<SubjectRef[]> {
-    const allowedTypes = new Set<WorkSubjectType>(
-      subjectTypesForShelfScope(scope) as WorkSubjectType[],
+    return (
+      (
+        await this.evaluateForShelves(userId, [
+          { shelfId: "single", scope, expression },
+        ])
+      ).get("single") ?? []
     );
-    const memberships = await this.libraryMembership.listForUser(userId);
-    const candidates: Array<{
-      targetType: string;
-      targetId: string;
-      addedAt: Date;
-    }> = memberships
-      .filter((m) => allowedTypes.has(m.targetType as WorkSubjectType))
-      .map(({ targetType, targetId, addedAt }) => ({
-        targetType,
-        targetId,
-        addedAt,
-      }));
-    if (allowedTypes.has("book")) {
-      const bookCandidates =
-        await this.books.listAccessibleShelfCandidatesForUser(userId);
-      const knownBooks = new Set(
-        candidates
-          .filter((candidate) => candidate.targetType === "book")
-          .map((candidate) => candidate.targetId),
-      );
-      candidates.push(
-        ...bookCandidates.filter(
-          (candidate) => !knownBooks.has(candidate.targetId),
-        ),
-      );
-    }
-
-    const matched: SubjectRef[] = [];
-    for (const m of candidates) {
-      const ok = await this.evaluateSubject(
-        userId,
-        m.targetType,
-        m.targetId,
-        expression,
-        m.addedAt,
-      );
-      if (ok) {
-        matched.push({ subjectType: m.targetType, subjectId: m.targetId });
-      }
-    }
-    return matched;
-  }
-
-  private async evaluateSubject(
-    userId: string,
-    subjectType: string,
-    subjectId: string,
-    expression: ShelfExpression,
-    addedAt: Date,
-  ): Promise<boolean> {
-    return this.evalNode(userId, subjectType, subjectId, expression, addedAt);
-  }
-
-  private async evalNode(
-    userId: string,
-    subjectType: string,
-    subjectId: string,
-    node: ShelfExpression,
-    addedAt: Date,
-  ): Promise<boolean> {
-    if (node.type === "group") {
-      if (node.operator === "and") {
-        for (const child of node.children) {
-          if (
-            !(await this.evalNode(
-              userId,
-              subjectType,
-              subjectId,
-              child,
-              addedAt,
-            ))
-          ) {
-            return false;
-          }
-        }
-        return true;
-      }
-      for (const child of node.children) {
-        if (
-          await this.evalNode(userId, subjectType, subjectId, child, addedAt)
-        ) {
-          return true;
-        }
-      }
-      return false;
-    }
-
-    if (!isFieldApplicableToSubjectType(node.field, subjectType)) {
-      return false;
-    }
-
-    const value = await this.getFieldValue(
-      userId,
-      subjectType,
-      subjectId,
-      node.field,
-      addedAt,
-    );
-
-    if (node.field === "genre") {
-      return matchGenre(value as string[], node.operator, node.value);
-    }
-
-    return this.compare(node.operator, value, node.value);
   }
 
   private compare(
@@ -171,142 +196,6 @@ export class ShelfExpressionEvaluator {
       default:
         return false;
     }
-  }
-
-  private async getFieldValue(
-    userId: string,
-    subjectType: string,
-    subjectId: string,
-    field: string,
-    addedAt: Date,
-  ): Promise<unknown> {
-    switch (field) {
-      case "title":
-        return this.getTitle(subjectType, subjectId);
-      case "creator":
-        return this.getCreator(userId, subjectType, subjectId);
-      case "genre":
-        return this.getGenres(subjectType, subjectId);
-      case "favorite": {
-        return this.userState.getFavorite(userId, subjectType, subjectId);
-      }
-      case "addedAt":
-        return addedAt.toISOString();
-      case "status":
-        return this.getStatus(userId, subjectType, subjectId);
-      case "collection":
-        return this.getCollection(subjectType, subjectId);
-      default:
-        return null;
-    }
-  }
-
-  private async getTitle(
-    subjectType: string,
-    subjectId: string,
-  ): Promise<string> {
-    if (subjectType === "book") {
-      const book = await this.db.query.books.findFirst({
-        where: eq(schema.books.id, subjectId),
-      });
-      return book?.title ?? "";
-    }
-    if (subjectType === "movie") {
-      const movie = await this.db.query.movies.findFirst({
-        where: eq(schema.movies.id, subjectId),
-      });
-      return movie?.title ?? "";
-    }
-    return "";
-  }
-
-  private async getCreator(
-    userId: string,
-    subjectType: string,
-    subjectId: string,
-  ): Promise<string> {
-    if (subjectType === "book") {
-      const items = await this.books.listBooksByIdsForUser(userId, [subjectId]);
-      return items[0]?.authors?.join(", ") ?? "";
-    }
-    if (subjectType === "movie") {
-      const items = await this.movies.listMoviesByIdsForUser(userId, [
-        subjectId,
-      ]);
-      return items[0]?.directors?.join(", ") ?? "";
-    }
-    return "";
-  }
-
-  private async getGenres(
-    subjectType: string,
-    subjectId: string,
-  ): Promise<string[]> {
-    if (subjectType === "book") {
-      const rows = await this.db
-        .select({ name: schema.bookGenres.name })
-        .from(schema.bookGenres)
-        .where(eq(schema.bookGenres.bookId, subjectId));
-      return rows.map((r) => r.name);
-    }
-    if (subjectType === "movie") {
-      const rows = await this.db
-        .select({ name: schema.movieGenres.name })
-        .from(schema.movieGenres)
-        .where(eq(schema.movieGenres.movieId, subjectId));
-      return rows.map((r) => r.name);
-    }
-    return [];
-  }
-
-  private async getStatus(
-    userId: string,
-    subjectType: string,
-    subjectId: string,
-  ): Promise<string> {
-    const progress = await this.userState.getProgress(
-      userId,
-      subjectType,
-      subjectId,
-    );
-    if (!progress) return "unread";
-    const locator = progress.locator as { completed?: boolean };
-    if (locator?.completed) return "completed";
-    return "in_progress";
-  }
-
-  private async getCollection(
-    subjectType: string,
-    subjectId: string,
-  ): Promise<string> {
-    if (subjectType === "book") {
-      const row = await this.db
-        .select({ name: schema.bookSeries.name })
-        .from(schema.bookSeriesMembers)
-        .innerJoin(
-          schema.bookSeries,
-          eq(schema.bookSeriesMembers.seriesId, schema.bookSeries.id),
-        )
-        .where(eq(schema.bookSeriesMembers.bookId, subjectId))
-        .limit(1);
-      return row[0]?.name ?? "";
-    }
-    if (subjectType === "movie") {
-      const row = await this.db
-        .select({ title: schema.movieCollections.title })
-        .from(schema.movieCollectionItems)
-        .innerJoin(
-          schema.movieCollections,
-          eq(
-            schema.movieCollectionItems.collectionId,
-            schema.movieCollections.id,
-          ),
-        )
-        .where(eq(schema.movieCollectionItems.movieId, subjectId))
-        .limit(1);
-      return row[0]?.title ?? "";
-    }
-    return "";
   }
 }
 

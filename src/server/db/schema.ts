@@ -1508,6 +1508,38 @@ export const shelfItems = pgTable(
   ],
 );
 
+export const shelfRelationships = pgTable(
+  "shelf_relationships",
+  {
+    parentShelfId: uuid("parent_shelf_id")
+      .notNull()
+      .references(() => shelves.id, { onDelete: "cascade" }),
+    childShelfId: uuid("child_shelf_id")
+      .notNull()
+      .references(() => shelves.id, { onDelete: "cascade" }),
+    sortOrder: integer("sort_order").notNull().default(0),
+    createdAt: timestamp("created_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+  },
+  (t) => [
+    primaryKey({
+      name: "shelf_relationships_pkey",
+      columns: [t.parentShelfId, t.childShelfId],
+    }),
+    index("shelf_relationships_parent_order_idx").on(
+      t.parentShelfId,
+      t.sortOrder,
+      t.childShelfId,
+    ),
+    index("shelf_relationships_child_idx").on(t.childShelfId),
+    check(
+      "shelf_relationships_not_self_check",
+      sql`${t.parentShelfId} <> ${t.childShelfId}`,
+    ),
+  ],
+);
+
 export const shelfGrants = pgTable(
   "shelf_grants",
   {

@@ -118,6 +118,9 @@ import {
   shelfItemOrderSchema,
   shelfItemRefSchema,
   shelfItemsPageQuerySchema,
+  shelfAttachChildSchema,
+  shelfMoveChildSchema,
+  shelfChildOrderSchema,
   createShelfSchema,
   updateShelfSchema,
   shelfEditorsSchema,
@@ -3573,7 +3576,11 @@ export async function registerRoutes(app: FastifyInstance, ctx: AppContext) {
     const { id } = request.params as { id: string };
     const { source } = request.query as { source?: string };
     const sourceFilter =
-      source === "manual" || source === "rule" || source === "all"
+      source === "manual" ||
+      source === "rule" ||
+      source === "inherited" ||
+      source === "direct" ||
+      source === "all"
         ? source
         : undefined;
     const detail = await ctx.shelves.getShelfDetailForUser(
@@ -3595,7 +3602,11 @@ export async function registerRoutes(app: FastifyInstance, ctx: AppContext) {
       limit?: string;
     };
     const sourceFilter =
-      source === "manual" || source === "rule" || source === "all"
+      source === "manual" ||
+      source === "rule" ||
+      source === "inherited" ||
+      source === "direct" ||
+      source === "all"
         ? source
         : undefined;
     if (cursor !== undefined || limit !== undefined) {
@@ -3612,6 +3623,58 @@ export async function registerRoutes(app: FastifyInstance, ctx: AppContext) {
     return {
       data: items.map((i) => ctx.shelves.toItemRef(i)),
     };
+  });
+
+  app.get("/api/v1/shelves/:id/hierarchy", async (request) => {
+    const user = requireAuth(request);
+    requireExpectedAccountMatch(request, user.id);
+    ctx.authz.require(user, PERMISSIONS.SHELVES_READ);
+    const { id } = request.params as { id: string };
+    return { data: await ctx.shelves.listHierarchy(user, id) };
+  });
+
+  app.get("/api/v1/shelves/:id/hierarchy/candidates", async (request) => {
+    const user = requireAuth(request);
+    requireExpectedAccountMatch(request, user.id);
+    ctx.authz.require(user, PERMISSIONS.SHELVES_READ);
+    const { id } = request.params as { id: string };
+    return { data: await ctx.shelves.listHierarchyCandidates(user, id) };
+  });
+
+  app.post("/api/v1/shelves/:id/children", async (request, reply) => {
+    const user = requireAuth(request);
+    ctx.authz.require(user, PERMISSIONS.SHELVES_WRITE);
+    const { id } = request.params as { id: string };
+    const body = shelfAttachChildSchema.parse(request.body);
+    await ctx.shelves.attachChild(user, id, body.childShelfId);
+    reply.status(201);
+    return { data: { ok: true } };
+  });
+
+  app.delete("/api/v1/shelves/:id/children/:childId", async (request) => {
+    const user = requireAuth(request);
+    ctx.authz.require(user, PERMISSIONS.SHELVES_WRITE);
+    const { id, childId } = request.params as { id: string; childId: string };
+    await ctx.shelves.detachChild(user, id, childId);
+    return { data: { ok: true } };
+  });
+
+  app.post("/api/v1/shelves/:id/children/:childId/move", async (request) => {
+    const user = requireAuth(request);
+    ctx.authz.require(user, PERMISSIONS.SHELVES_WRITE);
+    const { id, childId } = request.params as { id: string; childId: string };
+    const body = shelfMoveChildSchema.parse(request.body);
+    await ctx.shelves.moveChild(user, id, childId, body.targetParentShelfId);
+    return { data: { ok: true } };
+  });
+
+  app.patch("/api/v1/shelves/:id/children/order", async (request) => {
+    const user = requireAuth(request);
+    ctx.authz.require(user, PERMISSIONS.SHELVES_WRITE);
+    const { id } = request.params as { id: string };
+    const body = shelfChildOrderSchema.parse(request.body);
+    await ctx.shelves.reorderChildren(user, id, body.children);
+    return { data: { ok: true } };
   });
 
   app.post("/api/v1/shelves/:id/items", async (request, reply) => {

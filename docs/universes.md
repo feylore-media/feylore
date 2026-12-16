@@ -973,14 +973,15 @@ Do not introduce a parallel Shelf metadata model. Domain adapters should return
 the owning domain's existing summary/artwork/navigation contracts or a minimal
 Shelf presentation projection built from those contracts. Before enabling more
 subject types in cards, batch access and resolution must use the owning domain's
-access rules and avoid per-item queries. Wave B recursive membership should
-feed a set-based candidate/reference query: traverse only authorized Shelf
-edges, union direct/rule/inherited references, apply each Shelf's local
-exclusions, deduplicate accessible subject identities, then order and paginate
-the viewer-safe set. It must not enumerate a descendant's full membership once
-per parent or compute hidden counts before access filtering. Inherited
-membership is suppressed by a local child exclusion, and explicitly adding the
-subject to that child removes that exclusion.
+access rules and avoid per-item queries. Wave B now provides the recursive
+authorized-path and set-based reference foundation: it traverses visible Shelf
+edges, gathers direct/rule/inherited references in batches, applies scope and
+local-exclusion checks along each path, and deduplicates accessible subject
+identities while preserving alternate paths and provenance. A local exclusion
+suppresses a path at that Shelf boundary; explicitly adding the subject there
+clears the exclusion. Relationship edges do not grant access, and inaccessible
+descendants are omitted before their identifiers, names or ordering metadata
+reach the response.
 
 Validation on 2026-12-15: `tests/shelves.test.ts` and
 `tests/physical-holdings.test.ts` passed against isolated PostgreSQL 16 (46
@@ -993,5 +994,89 @@ iPhone-sized mobile browser smoke also passed description, dynamic membership,
 remove/exclusion, explicit re-add, shared viewer visibility and overflow checks.
 Track/Artist presentation, TV, Podcast, Photo and TTRPG subject adapters remain
 open.
+
+### Wave B Shelf hierarchy and membership — 2026-12-15
+
+`shelf_relationships` is a separate indexed association with a composite
+parent/child key, parent-order index, and reverse child index. Each parent-child
+edge owns its ordering value. It has no relationship to Shelf ownership,
+visibility grants, membership storage, or Shared Orders. Deleting a Shelf
+cascades only its relationship edges; child Shelves and their memberships stay
+intact. Migration `0098_shelf_hierarchy.sql` adds the table without rewriting
+Shelf membership.
+
+Attach, detach, move and reorder operations check edit permission on the
+affected Shelves. A single PostgreSQL advisory transaction lock serializes
+edge mutations and administrator nesting-limit changes. Under this lock, the
+service checks reachability for cycles and computes the deepest affected path
+across all ancestors and descendants before inserting a new edge. The
+administrator setting accepts 1–4 edges and defaults to two. Lowering it does
+not delete existing edges; a new relationship is rejected when it would
+exceed the current limit. Scope, ownership and visibility remain independent
+from graph structure.
+
+Effective membership queries visible root-to-descendant paths in one
+`WITH RECURSIVE` statement bounded by the V1 maximum depth. Shelf metadata,
+manual inclusions and exclusions are loaded in fixed set reads; all descendant
+rule sets share one viewer-scoped candidate/fact read. Candidate rows are
+evaluated against the viewer's accessible Works and personal state, never
+another user's personal state. For each candidate source, every Shelf scope
+and every local exclusion on that path must permit inheritance. If one path is
+excluded, another path can still contribute. Results deduplicate by subject
+identity and retain manual/rule/inherited provenance. Direct-only mode reads
+only root-level manual/rule membership. Explicit add clears that Shelf's local
+exclusion.
+
+The current API hides inaccessible descendant edges before returning names,
+IDs or ordering values, and the membership resolver drops inaccessible subject
+references before returning identifiers, source information, counts or
+pagination positions. Visible relationship order is normalized so hidden
+edges do not create observable ordering gaps. Add/detach/reorder validation
+and edits are transactional; rejected mutations have no partial changes.
+
+The existing Shelf detail page now displays accessible parents and ordered
+children with navigation, attach, detach, move-under and Up/Down ordering
+controls. It defaults to effective membership and offers a direct-membership
+toggle. Existing shared UI buttons and Shelf/Universe routes are used.
+Authenticated Edge smoke on desktop and a 390×844 mobile viewport verified
+descriptions, shared presentation, attach, direct/effective switching,
+ordering, inherited exclusion, child membership preservation, explicit
+re-add, and no horizontal overflow.
+
+Validation against disposable PostgreSQL: `tests/shelves.test.ts` plus
+`tests/application-config.test.ts` passed 47 tests without skips. Covered
+multiple parents, overlapping paths, exclusions/re-add, per-boundary scope,
+private descendants, cycles, concurrent opposite-edge mutations, depth limits
+and lowering, relationship order, detach, safe deletion and preserved child
+membership. A populated upgrade retained an existing Shelf and its direct
+membership while adding the relationship table; fresh migration was exercised
+in the API test database. `drizzle-kit check` and the migration-journal check
+passed (99 entries). A traversal fixture reported five paths in 4.48 ms using
+one recursive query; this is only a preliminary query sample, not a large
+library benchmark. The base membership resolver currently issues four fixed
+statements (recursive visible-path traversal, Shelf rows, manual references and
+exclusions), plus one shared candidate/fact statement when rules are present,
+plus a batch domain-access call for each distinct returned subject type. The
+fixture measured only the recursive statement; end-to-end query totals and
+latencies require instrumentation at large-library scale.
+
+Server/web typechecks, changed-file lint and the server production TypeScript
+build passed. The production web build passed with existing large-chunk and
+ineffective dynamic-import warnings. Server unit tests passed all 488 tests
+after the nesting default was kept on the full-config schema so partial
+updates stay partial. Dynamic expressions now share one batched candidate/fact query
+and no longer issue field queries per candidate, but candidate enumeration,
+expression evaluation and API response pagination still materialize the
+accessible result set in memory. Wave C remains responsible for set-based
+predicates against existing library filters and bounded database retrieval
+/counts; Wave E remains responsible for large-library benchmarks. Recursive
+path rows are retained for correct path-specific scope/exclusion semantics, so
+high branching may expand row counts up to the configured depth. No cache, job,
+closure table, saved view, clone flow, V2 mirror or Shelf-triggered ingestion
+policy was added.
+
+Still outstanding V1 Shelf requirements: Club-scoped visibility, remaining
+domain-backed subject adapters, custom Shelf artwork, scalable dynamic
+evaluation/database pagination, saved library views, and one-time cloning.
 
 **Implementation priority:** Orders and Timelines are the most valuable new capabilities. Metadata enrichment and image discovery are supporting side passes. Universe presentation should assemble these shared capabilities rather than become the place where they are implemented.

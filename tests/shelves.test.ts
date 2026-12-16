@@ -12,18 +12,21 @@ import * as schema from "../src/server/db/schema.js";
 import { seed } from "../src/server/db/seed.js";
 import { generateId } from "../src/server/security/crypto.js";
 import { ROLE_NAMES } from "../src/shared/permissions.js";
+import { listVisibleShelfPaths } from "../src/server/modules/shelves/hierarchy.js";
 
 const DATABASE_URL = testDatabaseUrl();
 
 describe("Shelves API", () => {
   let app: Awaited<ReturnType<typeof buildApp>>["app"];
   let pool: Awaited<ReturnType<typeof buildApp>>["pool"];
+  let database: ReturnType<typeof createDb>;
   let storageRoot = "";
   let ownerCookie = "";
   let otherCookie = "";
   let editorCookie = "";
   let adminCookie = "";
   let otherId = "";
+  let ownerId = "";
   let editorId = "";
   let shelfId = "";
   let sharedShelfId = "";
@@ -41,6 +44,7 @@ describe("Shelves API", () => {
 
     pool = createPool(DATABASE_URL);
     const db = createDb(pool);
+    database = db;
     await migrate(db, { migrationsFolder: "./drizzle" });
     await seed(db);
 
@@ -88,6 +92,7 @@ describe("Shelves API", () => {
       "shelfowner",
       ROLE_NAMES.MEMBER,
     );
+    ownerId = owner.userId;
     ownerCookie = owner.cookie;
 
     const other = await setupUser(
@@ -220,6 +225,51 @@ describe("Shelves API", () => {
     if (pool) await pool.end();
     if (storageRoot) await fs.rm(storageRoot, { recursive: true, force: true });
   });
+
+  async function createTestShelf(
+    name: string,
+    options: {
+      cookie?: string;
+      scope?: string;
+      visibility?: string;
+      membershipExpression?: unknown;
+    } = {},
+  ) {
+    const response = await app.inject({
+      method: "POST",
+      url: "/api/v1/shelves",
+      headers: {
+        cookie: options.cookie ?? ownerCookie,
+        origin: "http://localhost:5173",
+        "content-type": "application/json",
+      },
+      payload: {
+        name,
+        scope: options.scope ?? "global",
+        visibility: options.visibility ?? "private",
+        membershipExpression: options.membershipExpression,
+      },
+    });
+    expect(response.statusCode).toBe(200);
+    return response.json().data.id as string;
+  }
+
+  async function attachChild(
+    parentShelfId: string,
+    childShelfId: string,
+    cookie = ownerCookie,
+  ) {
+    return app.inject({
+      method: "POST",
+      url: `/api/v1/shelves/${parentShelfId}/children`,
+      headers: {
+        cookie,
+        origin: "http://localhost:5173",
+        "content-type": "application/json",
+      },
+      payload: { childShelfId },
+    });
+  }
 
   it("lists shelves with scope filter", async () => {
     const booksList = await app.inject({
@@ -1367,6 +1417,488 @@ describe("Shelves API", () => {
       headers: { cookie: adminCookie },
     });
     expect(invalidKind.statusCode).toBe(422);
+  });
+
+  it("rolls up multi-parent membership with path-local exclusions and inherited provenance", async () => {
+    const rootId = await createTestShelf("Rollup root");
+    const leftId = await createTestShelf("Rollup left");
+    const rightId = await createTestShelf("Rollup right");
+    const leafId = await createTestShelf("Rollup leaf");
+    expect((await attachChild(rootId, leftId)).statusCode).toBe(201);
+    expect((await attachChild(rootId, rightId)).statusCode).toBe(201);
+    expect((await attachChild(leftId, leafId)).statusCode).toBe(201);
+    expect((await attachChild(rightId, leafId)).statusCode).toBe(201);
+    const traversalStart = performance.now();
+    const paths = await listVisibleShelfPaths(database, ownerId, rootId);
+    const traversalMs = performance.now() - traversalStart;
+    console.info(
+      `Wave B traversal sample: ${paths.length} paths in ${traversalMs.toFixed(2)}ms via one recursive query.`,
+    );
+    await app.inject({
+      method: "POST",
+      url: `/api/v1/shelves/${leafId}/items`,
+      headers: {
+        cookie: ownerCookie,
+        origin: "http://localhost:5173",
+        "content-type": "application/json",
+      },
+      payload: { subjectType: "book", subjectId: bookId },
+    });
+    await app.inject({
+      method: "DELETE",
+      url: `/api/v1/shelves/${leftId}/items`,
+      headers: {
+        cookie: ownerCookie,
+        origin: "http://localhost:5173",
+        "content-type": "application/json",
+      },
+      payload: { subjectType: "book", subjectId: bookId },
+    });
+
+    const effective = await app.inject({
+      method: "GET",
+      url: `/api/v1/shelves/${rootId}`,
+      headers: { cookie: ownerCookie },
+    });
+    expect(effective.statusCode).toBe(200);
+    expect(
+      effective
+        .json()
+        .data.items.map((item: { subjectId: string }) => item.subjectId),
+    ).toEqual([bookId]);
+    expect(effective.json().data.items[0].membershipSources).toEqual([
+      "manual",
+      "inherited",
+    ]);
+    const direct = await app.inject({
+      method: "GET",
+      url: `/api/v1/shelves/${rootId}?source=direct`,
+      headers: { cookie: ownerCookie },
+    });
+    expect(direct.json().data.items).toHaveLength(0);
+    const inherited = await app.inject({
+      method: "GET",
+      url: `/api/v1/shelves/${rootId}?source=inherited`,
+      headers: { cookie: ownerCookie },
+    });
+    expect(inherited.json().data.items).toHaveLength(1);
+
+    await app.inject({
+      method: "POST",
+      url: `/api/v1/shelves/${leftId}/items`,
+      headers: {
+        cookie: ownerCookie,
+        origin: "http://localhost:5173",
+        "content-type": "application/json",
+      },
+      payload: { subjectType: "book", subjectId: bookId },
+    });
+    const readded = await app.inject({
+      method: "GET",
+      url: `/api/v1/shelves/${rootId}`,
+      headers: { cookie: ownerCookie },
+    });
+    expect(readded.json().data.items).toHaveLength(1);
+
+    await app.inject({
+      method: "DELETE",
+      url: `/api/v1/shelves/${rightId}/children/${leafId}`,
+      headers: { cookie: ownerCookie, origin: "http://localhost:5173" },
+    });
+    const removedAlternatePath = await app.inject({
+      method: "GET",
+      url: `/api/v1/shelves/${rootId}`,
+      headers: { cookie: ownerCookie },
+    });
+    expect(removedAlternatePath.json().data.items).toHaveLength(1);
+    const stillExists = await app.inject({
+      method: "GET",
+      url: `/api/v1/shelves/${leafId}`,
+      headers: { cookie: ownerCookie },
+    });
+    expect(stillExists.statusCode).toBe(200);
+  });
+
+  it("evaluates descendant dynamic rules for the viewing account before rolling them up", async () => {
+    const rootId = await createTestShelf("Rule rollup root", {
+      scope: "books",
+    });
+    const childId = await createTestShelf("Rule rollup child", {
+      scope: "books",
+      membershipExpression: {
+        type: "rule",
+        field: "title",
+        operator: "eq",
+        value: "Shelf Test Book",
+      },
+    });
+    expect((await attachChild(rootId, childId)).statusCode).toBe(201);
+    const detail = await app.inject({
+      method: "GET",
+      url: `/api/v1/shelves/${rootId}`,
+      headers: { cookie: ownerCookie },
+    });
+    expect(
+      detail
+        .json()
+        .data.items.map((item: { subjectId: string }) => item.subjectId),
+    ).toContain(bookId);
+    expect(
+      detail
+        .json()
+        .data.items.find(
+          (item: { subjectId: string }) => item.subjectId === bookId,
+        ).membershipSources,
+    ).toEqual(["rule", "inherited"]);
+    const denied = await app.inject({
+      method: "POST",
+      url: `/api/v1/shelves/${rootId}/children`,
+      headers: {
+        cookie: otherCookie,
+        origin: "http://localhost:5173",
+        "content-type": "application/json",
+      },
+      payload: { childShelfId: childId },
+    });
+    expect(denied.statusCode).toBe(403);
+  });
+
+  it("enforces nesting bounds and cycles transactionally, including concurrent edge writes", async () => {
+    const config = await app.inject({
+      method: "GET",
+      url: "/api/v1/admin/system/configuration",
+      headers: { cookie: adminCookie },
+    });
+    expect(config.json().data.shelfNestingLimit).toBe(2);
+    const invalidLimit = await app.inject({
+      method: "PATCH",
+      url: "/api/v1/admin/system/configuration",
+      headers: {
+        cookie: adminCookie,
+        origin: "http://localhost:5173",
+        "content-type": "application/json",
+      },
+      payload: { shelfNestingLimit: 5 },
+    });
+    expect(invalidLimit.statusCode).toBe(400);
+    const rootId = await createTestShelf("Depth root");
+    const childId = await createTestShelf("Depth child");
+    const grandchildId = await createTestShelf("Depth grandchild");
+    const greatGrandchildId = await createTestShelf("Depth great grandchild");
+    expect((await attachChild(rootId, childId)).statusCode).toBe(201);
+    expect((await attachChild(childId, grandchildId)).statusCode).toBe(201);
+    expect(
+      (await attachChild(grandchildId, greatGrandchildId)).statusCode,
+    ).toBe(422);
+    expect((await attachChild(grandchildId, rootId)).statusCode).toBe(422);
+
+    const deepRootId = await createTestShelf("Deep shared path root");
+    const deepMiddleId = await createTestShelf("Deep shared path middle");
+    const sharedParentId = await createTestShelf("Multiple path parent");
+    const shallowRootId = await createTestShelf("Shallow shared path root");
+    const leafId = await createTestShelf("Multiple path new leaf");
+    expect((await attachChild(deepRootId, deepMiddleId)).statusCode).toBe(201);
+    expect((await attachChild(deepMiddleId, sharedParentId)).statusCode).toBe(
+      201,
+    );
+    expect((await attachChild(shallowRootId, sharedParentId)).statusCode).toBe(
+      201,
+    );
+    expect((await attachChild(sharedParentId, leafId)).statusCode).toBe(422);
+
+    const firstId = await createTestShelf("Concurrent first");
+    const secondId = await createTestShelf("Concurrent second");
+    const concurrent = await Promise.all([
+      attachChild(firstId, secondId),
+      attachChild(secondId, firstId),
+    ]);
+    expect(concurrent.map((response) => response.statusCode).sort()).toEqual([
+      201, 422,
+    ]);
+    const edges = await pool.query(
+      "SELECT count(*)::int AS count FROM shelf_relationships WHERE (parent_shelf_id=$1 AND child_shelf_id=$2) OR (parent_shelf_id=$2 AND child_shelf_id=$1)",
+      [firstId, secondId],
+    );
+    expect(edges.rows[0].count).toBe(1);
+  });
+
+  it("honors an administrator depth limit without deleting existing relationships", async () => {
+    const rootId = await createTestShelf("Lowering limit root");
+    const childId = await createTestShelf("Lowering limit child");
+    const grandchildId = await createTestShelf("Lowering limit grandchild");
+    expect((await attachChild(rootId, childId)).statusCode).toBe(201);
+    expect((await attachChild(childId, grandchildId)).statusCode).toBe(201);
+    const current = await app.inject({
+      method: "GET",
+      url: "/api/v1/admin/system/configuration",
+      headers: { cookie: adminCookie },
+    });
+    const lowered = await app.inject({
+      method: "PATCH",
+      url: "/api/v1/admin/system/configuration",
+      headers: {
+        cookie: adminCookie,
+        origin: "http://localhost:5173",
+        "content-type": "application/json",
+      },
+      payload: { shelfNestingLimit: 1, expectedToken: current.json().token },
+    });
+    expect(lowered.statusCode).toBe(200);
+    const newChildId = await createTestShelf("Beyond lowered limit");
+    expect((await attachChild(childId, newChildId)).statusCode).toBe(422);
+    const stillNested = await app.inject({
+      method: "GET",
+      url: `/api/v1/shelves/${rootId}`,
+      headers: { cookie: ownerCookie },
+    });
+    expect(stillNested.json().data.hierarchy.children).toHaveLength(1);
+    expect(stillNested.json().data.items).toHaveLength(0);
+    const secondLevel = await app.inject({
+      method: "GET",
+      url: `/api/v1/shelves/${childId}/hierarchy`,
+      headers: { cookie: ownerCookie },
+    });
+    expect(
+      secondLevel
+        .json()
+        .data.children.map(
+          (entry: { shelf: { id: string } }) => entry.shelf.id,
+        ),
+    ).toEqual([grandchildId]);
+    const restored = await app.inject({
+      method: "PATCH",
+      url: "/api/v1/admin/system/configuration",
+      headers: {
+        cookie: adminCookie,
+        origin: "http://localhost:5173",
+        "content-type": "application/json",
+      },
+      payload: { shelfNestingLimit: 2, expectedToken: lowered.json().token },
+    });
+    expect(restored.statusCode).toBe(200);
+  });
+
+  it("filters inherited subjects at each scope and hides private descendant metadata", async () => {
+    const domainBook = await app.inject({
+      method: "POST",
+      url: "/api/v1/books",
+      headers: {
+        cookie: adminCookie,
+        origin: "http://localhost:5173",
+        "content-type": "application/json",
+      },
+      payload: { title: "Shared hierarchy book", authors: [] },
+    });
+    const domainMovie = await app.inject({
+      method: "POST",
+      url: "/api/v1/movies",
+      headers: {
+        cookie: adminCookie,
+        origin: "http://localhost:5173",
+        "content-type": "application/json",
+      },
+      payload: { title: "Shared hierarchy movie" },
+    });
+    const scopedBookId = domainBook.json().data.id as string;
+    const scopedMovieId = domainMovie.json().data.id as string;
+    const rootId = await createTestShelf("Scoped books root", {
+      cookie: adminCookie,
+      scope: "books",
+      visibility: "shared",
+    });
+    const childId = await createTestShelf("PRIVATE DESCENDANT NAME", {
+      cookie: adminCookie,
+    });
+    const visibleChildId = await createTestShelf("Shared child", {
+      cookie: adminCookie,
+      visibility: "shared",
+    });
+    await pool.query(
+      "INSERT INTO library_memberships (user_id,target_type,target_id) VALUES ($1,'book',$2) ON CONFLICT DO NOTHING",
+      [otherId, scopedBookId],
+    );
+    expect((await attachChild(rootId, childId, adminCookie)).statusCode).toBe(
+      201,
+    );
+    expect(
+      (await attachChild(rootId, visibleChildId, adminCookie)).statusCode,
+    ).toBe(201);
+    await app.inject({
+      method: "POST",
+      url: `/api/v1/shelves/${childId}/items`,
+      headers: {
+        cookie: adminCookie,
+        origin: "http://localhost:5173",
+        "content-type": "application/json",
+      },
+      payload: { subjectType: "book", subjectId: scopedBookId },
+    });
+    await app.inject({
+      method: "POST",
+      url: `/api/v1/shelves/${visibleChildId}/items`,
+      headers: {
+        cookie: adminCookie,
+        origin: "http://localhost:5173",
+        "content-type": "application/json",
+      },
+      payload: { subjectType: "book", subjectId: scopedBookId },
+    });
+    await app.inject({
+      method: "POST",
+      url: `/api/v1/shelves/${visibleChildId}/items`,
+      headers: {
+        cookie: adminCookie,
+        origin: "http://localhost:5173",
+        "content-type": "application/json",
+      },
+      payload: { subjectType: "movie", subjectId: scopedMovieId },
+    });
+
+    const viewer = await app.inject({
+      method: "GET",
+      url: `/api/v1/shelves/${rootId}`,
+      headers: { cookie: otherCookie },
+    });
+    expect(viewer.statusCode).toBe(200);
+    expect(
+      viewer
+        .json()
+        .data.items.map((item: { subjectType: string }) => item.subjectType),
+    ).toEqual(["book"]);
+    expect(
+      viewer
+        .json()
+        .data.hierarchy.children.map(
+          (entry: { shelf: { id: string } }) => entry.shelf.id,
+        ),
+    ).toEqual([visibleChildId]);
+    expect(JSON.stringify(viewer.json().data)).not.toContain(childId);
+    expect(JSON.stringify(viewer.json().data)).not.toContain(
+      "PRIVATE DESCENDANT NAME",
+    );
+  });
+
+  it("reorders child relationships and preserves children when a parent is deleted", async () => {
+    const parentId = await createTestShelf("Ordering parent");
+    const firstId = await createTestShelf("Ordering first child");
+    const secondId = await createTestShelf("Ordering second child");
+    expect((await attachChild(parentId, firstId)).statusCode).toBe(201);
+    expect((await attachChild(parentId, secondId)).statusCode).toBe(201);
+    await app.inject({
+      method: "POST",
+      url: `/api/v1/shelves/${firstId}/items`,
+      headers: {
+        cookie: ownerCookie,
+        origin: "http://localhost:5173",
+        "content-type": "application/json",
+      },
+      payload: { subjectType: "book", subjectId: bookId },
+    });
+    const reordered = await app.inject({
+      method: "PATCH",
+      url: `/api/v1/shelves/${parentId}/children/order`,
+      headers: {
+        cookie: ownerCookie,
+        origin: "http://localhost:5173",
+        "content-type": "application/json",
+      },
+      payload: {
+        children: [
+          { shelfId: secondId, sortOrder: 0 },
+          { shelfId: firstId, sortOrder: 1 },
+        ],
+      },
+    });
+    expect(reordered.statusCode).toBe(200);
+    const details = await app.inject({
+      method: "GET",
+      url: `/api/v1/shelves/${parentId}/hierarchy`,
+      headers: { cookie: ownerCookie },
+    });
+    expect(
+      details
+        .json()
+        .data.children.map(
+          (entry: { shelf: { id: string } }) => entry.shelf.id,
+        ),
+    ).toEqual([secondId, firstId]);
+    const targetParentId = await createTestShelf("Move destination");
+    const moved = await app.inject({
+      method: "POST",
+      url: `/api/v1/shelves/${parentId}/children/${firstId}/move`,
+      headers: {
+        cookie: ownerCookie,
+        origin: "http://localhost:5173",
+        "content-type": "application/json",
+      },
+      payload: { targetParentShelfId: targetParentId },
+    });
+    expect(moved.statusCode).toBe(200);
+    const movedFrom = await app.inject({
+      method: "GET",
+      url: `/api/v1/shelves/${parentId}/hierarchy`,
+      headers: { cookie: ownerCookie },
+    });
+    expect(
+      movedFrom
+        .json()
+        .data.children.map(
+          (entry: { shelf: { id: string } }) => entry.shelf.id,
+        ),
+    ).toEqual([secondId]);
+    const movedTo = await app.inject({
+      method: "GET",
+      url: `/api/v1/shelves/${targetParentId}/hierarchy`,
+      headers: { cookie: ownerCookie },
+    });
+    expect(
+      movedTo
+        .json()
+        .data.children.map(
+          (entry: { shelf: { id: string } }) => entry.shelf.id,
+        ),
+    ).toEqual([firstId]);
+    const deleted = await app.inject({
+      method: "DELETE",
+      url: `/api/v1/shelves/${parentId}`,
+      headers: { cookie: ownerCookie, origin: "http://localhost:5173" },
+    });
+    expect(deleted.statusCode).toBe(200);
+    expect(
+      (
+        await app.inject({
+          method: "GET",
+          url: `/api/v1/shelves/${firstId}`,
+          headers: { cookie: ownerCookie },
+        })
+      ).statusCode,
+    ).toBe(200);
+    expect(
+      (
+        await app.inject({
+          method: "GET",
+          url: `/api/v1/shelves/${secondId}`,
+          headers: { cookie: ownerCookie },
+        })
+      ).statusCode,
+    ).toBe(200);
+    const retainedEdges = await pool.query(
+      "SELECT parent_shelf_id, child_shelf_id FROM shelf_relationships WHERE child_shelf_id = ANY($1::uuid[]) ORDER BY child_shelf_id",
+      [[firstId, secondId]],
+    );
+    expect(retainedEdges.rows).toEqual([
+      { parent_shelf_id: targetParentId, child_shelf_id: firstId },
+    ]);
+    const retainedMembership = await app.inject({
+      method: "GET",
+      url: `/api/v1/shelves/${firstId}`,
+      headers: { cookie: ownerCookie },
+    });
+    expect(
+      retainedMembership
+        .json()
+        .data.items.map((item: { subjectId: string }) => item.subjectId),
+    ).toEqual([bookId]);
   });
 
   it("rejects invalid shelf icon ids", async () => {

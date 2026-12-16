@@ -1,4 +1,4 @@
-import { eq, and, sql, or, ilike } from "drizzle-orm";
+import { eq, and, sql, or, ilike, asc, inArray } from "drizzle-orm";
 import type { Database } from "../../db/client.js";
 import * as schema from "../../db/schema.js";
 import { generateId } from "../../security/crypto.js";
@@ -24,6 +24,8 @@ import type {
   ShelfScopeChangeInput,
   ShelfItemsPage,
   ShelfVisibility,
+  ShelfMembershipFilter,
+  ShelfHierarchy,
 } from "../../../shared/shelves.js";
 import type { ShelfSortLevel } from "../../../shared/shelf-sort.js";
 import type { ShelfExpression } from "../../../shared/shelf-expression.js";
@@ -40,6 +42,8 @@ import { ShelfExpressionEvaluator } from "./expression-evaluator.js";
 import { ShelfMembershipService } from "./membership.js";
 import { ShelfItemResolver } from "./item-resolver.js";
 import { sortShelfMembers, type SortableShelfMember } from "./sort.js";
+import { lockShelfHierarchy, validateShelfRelationship } from "./hierarchy.js";
+import type { ApplicationConfigService } from "../settings/application-config-service.js";
 
 type ShelfRow = typeof schema.shelves.$inferSelect;
 
@@ -56,14 +60,9 @@ export class ShelfService {
     private readonly userState: UserStateService,
     audiobooks: import("../audiobooks/service.js").AudiobooksService,
     music: import("../music/service.js").MusicService,
+    private readonly applicationConfig: ApplicationConfigService,
   ) {
-    this.evaluator = new ShelfExpressionEvaluator(
-      db,
-      libraryMembership,
-      userState,
-      books,
-      movies,
-    );
+    this.evaluator = new ShelfExpressionEvaluator(db);
     this.resolver = new ShelfItemResolver(
       books,
       movies,
@@ -353,7 +352,304 @@ export class ShelfService {
   async delete(user: AuthUser, shelfId: string) {
     const shelf = await this.getShelf(shelfId);
     if (!(await this.canEdit(user, shelf))) throw new ForbiddenError();
-    await this.db.delete(schema.shelves).where(eq(schema.shelves.id, shelfId));
+    await this.db.transaction(async (tx) => {
+      await lockShelfHierarchy(tx);
+      await tx.delete(schema.shelves).where(eq(schema.shelves.id, shelfId));
+    });
+  }
+
+  async listHierarchy(
+    user: AuthUser,
+    shelfId: string,
+  ): Promise<ShelfHierarchy> {
+    await this.requireView(user, shelfId);
+    const canSee = (row: ShelfRow) =>
+      row.ownerUserId === user.id ||
+      ((row.visibility === "shared" || row.visibility === "collaborative") &&
+        user.permissions.has(PERMISSIONS.SHELVES_READ));
+    const [parents, children] = await Promise.all([
+      this.db
+        .select({
+          shelf: schema.shelves,
+          sortOrder: schema.shelfRelationships.sortOrder,
+        })
+        .from(schema.shelfRelationships)
+        .innerJoin(
+          schema.shelves,
+          eq(schema.shelfRelationships.parentShelfId, schema.shelves.id),
+        )
+        .where(eq(schema.shelfRelationships.childShelfId, shelfId))
+        .orderBy(
+          asc(schema.shelfRelationships.sortOrder),
+          asc(schema.shelves.name),
+        ),
+      this.db
+        .select({
+          shelf: schema.shelves,
+          sortOrder: schema.shelfRelationships.sortOrder,
+        })
+        .from(schema.shelfRelationships)
+        .innerJoin(
+          schema.shelves,
+          eq(schema.shelfRelationships.childShelfId, schema.shelves.id),
+        )
+        .where(eq(schema.shelfRelationships.parentShelfId, shelfId))
+        .orderBy(
+          asc(schema.shelfRelationships.sortOrder),
+          asc(schema.shelves.name),
+        ),
+    ]);
+    const visibleParents = parents.filter(({ shelf: row }) => canSee(row));
+    const visibleChildren = children.filter(({ shelf: row }) => canSee(row));
+    return {
+      parents: visibleParents.map(({ shelf: row }, sortOrder) => ({
+        shelf: this.toPublic(row, user.id),
+        sortOrder,
+      })),
+      children: visibleChildren.map(({ shelf: row }, sortOrder) => ({
+        shelf: this.toPublic(row, user.id),
+        sortOrder,
+      })),
+    };
+  }
+
+  async listHierarchyCandidates(user: AuthUser, shelfId: string) {
+    const parent = await this.requireView(user, shelfId);
+    if (!(await this.canEdit(user, parent))) throw new ForbiddenError();
+    const currentChildren = await this.db
+      .select({ id: schema.shelfRelationships.childShelfId })
+      .from(schema.shelfRelationships)
+      .where(eq(schema.shelfRelationships.parentShelfId, shelfId));
+    const excluded = new Set([shelfId, ...currentChildren.map(({ id }) => id)]);
+    const candidates = (await this.listAccessible(user)).filter(
+      (candidate) => !excluded.has(candidate.id),
+    );
+    const collaborativeIds = candidates
+      .filter((candidate) => candidate.visibility === "collaborative")
+      .map((candidate) => candidate.id);
+    const grants = collaborativeIds.length
+      ? await this.db
+          .select({ shelfId: schema.shelfGrants.shelfId })
+          .from(schema.shelfGrants)
+          .where(
+            and(
+              eq(schema.shelfGrants.userId, user.id),
+              eq(schema.shelfGrants.canEdit, true),
+              inArray(schema.shelfGrants.shelfId, collaborativeIds),
+            ),
+          )
+      : [];
+    const editableIds = new Set(grants.map((grant) => grant.shelfId));
+    return candidates
+      .filter(
+        (candidate) =>
+          candidate.ownerUserId === user.id || editableIds.has(candidate.id),
+      )
+      .map((candidate) => this.toPublic(candidate, user.id));
+  }
+
+  async attachChild(
+    user: AuthUser,
+    parentShelfId: string,
+    childShelfId: string,
+  ) {
+    const { parent, child } = await this.requireEditableRelationshipEndpoints(
+      user,
+      parentShelfId,
+      childShelfId,
+    );
+    if (parent.id === child.id)
+      throw new ValidationError("A Shelf cannot be its own child");
+    await this.db.transaction(async (tx) => {
+      await lockShelfHierarchy(tx);
+      const alreadyConnected = await tx.query.shelfRelationships.findFirst({
+        where: and(
+          eq(schema.shelfRelationships.parentShelfId, parent.id),
+          eq(schema.shelfRelationships.childShelfId, child.id),
+        ),
+      });
+      if (alreadyConnected) return;
+      const maxDepth = (await this.applicationConfig.getConfig()).general
+        .shelfNestingLimit;
+      await validateShelfRelationship(tx, parent.id, child.id, maxDepth);
+      const [row] = await tx
+        .select({
+          maxOrder: sql<number>`coalesce(max(${schema.shelfRelationships.sortOrder}), -1)`,
+        })
+        .from(schema.shelfRelationships)
+        .where(eq(schema.shelfRelationships.parentShelfId, parent.id));
+      await tx
+        .insert(schema.shelfRelationships)
+        .values({
+          parentShelfId: parent.id,
+          childShelfId: child.id,
+          sortOrder: (row?.maxOrder ?? -1) + 1,
+        })
+        .onConflictDoNothing();
+    });
+  }
+
+  async detachChild(
+    user: AuthUser,
+    parentShelfId: string,
+    childShelfId: string,
+  ) {
+    await this.requireEditableRelationshipEndpoints(
+      user,
+      parentShelfId,
+      childShelfId,
+    );
+    await this.db.transaction(async (tx) => {
+      await lockShelfHierarchy(tx);
+      await tx
+        .delete(schema.shelfRelationships)
+        .where(
+          and(
+            eq(schema.shelfRelationships.parentShelfId, parentShelfId),
+            eq(schema.shelfRelationships.childShelfId, childShelfId),
+          ),
+        );
+    });
+  }
+
+  async moveChild(
+    user: AuthUser,
+    parentShelfId: string,
+    childShelfId: string,
+    targetParentShelfId: string,
+  ) {
+    const source = await this.requireEditableRelationshipEndpoints(
+      user,
+      parentShelfId,
+      childShelfId,
+    );
+    const target = await this.requireEditableRelationshipEndpoints(
+      user,
+      targetParentShelfId,
+      childShelfId,
+    );
+    if (target.parent.id === source.parent.id) return;
+    await this.db.transaction(async (tx) => {
+      await lockShelfHierarchy(tx);
+      const [existing] = await tx
+        .delete(schema.shelfRelationships)
+        .where(
+          and(
+            eq(schema.shelfRelationships.parentShelfId, source.parent.id),
+            eq(schema.shelfRelationships.childShelfId, source.child.id),
+          ),
+        )
+        .returning({ parentShelfId: schema.shelfRelationships.parentShelfId });
+      if (!existing) throw new NotFoundError("Shelf relationship not found");
+      const alreadyConnected = await tx.query.shelfRelationships.findFirst({
+        where: and(
+          eq(schema.shelfRelationships.parentShelfId, target.parent.id),
+          eq(schema.shelfRelationships.childShelfId, target.child.id),
+        ),
+      });
+      if (alreadyConnected) return;
+      const maxDepth = (await this.applicationConfig.getConfig()).general
+        .shelfNestingLimit;
+      await validateShelfRelationship(
+        tx,
+        target.parent.id,
+        target.child.id,
+        maxDepth,
+      );
+      const [row] = await tx
+        .select({
+          maxOrder: sql<number>`coalesce(max(${schema.shelfRelationships.sortOrder}), -1)`,
+        })
+        .from(schema.shelfRelationships)
+        .where(eq(schema.shelfRelationships.parentShelfId, target.parent.id));
+      await tx
+        .insert(schema.shelfRelationships)
+        .values({
+          parentShelfId: target.parent.id,
+          childShelfId: target.child.id,
+          sortOrder: (row?.maxOrder ?? -1) + 1,
+        })
+        .onConflictDoNothing();
+    });
+  }
+
+  async reorderChildren(
+    user: AuthUser,
+    parentShelfId: string,
+    children: { shelfId: string; sortOrder: number }[],
+  ) {
+    const parent = await this.getShelf(parentShelfId);
+    if (!(await this.canEdit(user, parent))) throw new ForbiddenError();
+    if (
+      new Set(children.map((child) => child.shelfId)).size !==
+        children.length ||
+      new Set(children.map((child) => child.sortOrder)).size !== children.length
+    ) {
+      throw new ValidationError(
+        "Child ordering must not contain duplicate shelves or positions",
+      );
+    }
+    await this.db.transaction(async (tx) => {
+      await lockShelfHierarchy(tx);
+      const actual = await tx
+        .select({
+          childShelfId: schema.shelfRelationships.childShelfId,
+          ownerUserId: schema.shelves.ownerUserId,
+          visibility: schema.shelves.visibility,
+        })
+        .from(schema.shelfRelationships)
+        .innerJoin(
+          schema.shelves,
+          eq(schema.shelfRelationships.childShelfId, schema.shelves.id),
+        )
+        .where(eq(schema.shelfRelationships.parentShelfId, parentShelfId));
+      const visibleIds: string[] = [];
+      for (const row of actual) {
+        if (
+          row.ownerUserId === user.id ||
+          ((row.visibility === "shared" ||
+            row.visibility === "collaborative") &&
+            user.permissions.has(PERMISSIONS.SHELVES_READ))
+        ) {
+          visibleIds.push(row.childShelfId);
+        }
+      }
+      const actualIds = new Set(visibleIds);
+      if (
+        actualIds.size !== children.length ||
+        children.some(({ shelfId }) => !actualIds.has(shelfId))
+      ) {
+        throw new ValidationError(
+          "Ordering must include every direct child exactly once",
+        );
+      }
+      for (const child of children) {
+        await tx
+          .update(schema.shelfRelationships)
+          .set({ sortOrder: child.sortOrder })
+          .where(
+            and(
+              eq(schema.shelfRelationships.parentShelfId, parentShelfId),
+              eq(schema.shelfRelationships.childShelfId, child.shelfId),
+            ),
+          );
+      }
+    });
+  }
+
+  private async requireEditableRelationshipEndpoints(
+    user: AuthUser,
+    parentShelfId: string,
+    childShelfId: string,
+  ) {
+    const parent = await this.getShelf(parentShelfId);
+    const child = await this.getShelf(childShelfId);
+    if (
+      !(await this.canEdit(user, parent)) ||
+      !(await this.canEdit(user, child))
+    )
+      throw new ForbiddenError();
+    return { parent, child };
   }
 
   private async nextSortOrder(shelfId: string): Promise<number> {
@@ -414,20 +710,23 @@ export class ShelfService {
       subjectId,
     );
     let isRuleMember = false;
+    let isInheritedMember = false;
     if (!isManual) {
       await this.requireAccessibleSubject(user.id, subjectType, subjectId);
-      isRuleMember = (
-        await this.membership.getUnifiedMembership(user.id, shelf)
-      ).some(
-        (member) =>
-          member.subjectType === subjectType &&
-          member.subjectId === subjectId &&
-          member.membershipSources.includes("rule"),
-      );
-      if (!isRuleMember) return;
+    }
+    const existingMembership = (
+      await this.membership.getUnifiedMembership(user.id, shelf)
+    ).find(
+      (member) =>
+        member.subjectType === subjectType && member.subjectId === subjectId,
+    );
+    if (existingMembership) {
+      isRuleMember = existingMembership.membershipSources.includes("rule");
+      isInheritedMember =
+        existingMembership.membershipSources.includes("inherited");
     }
 
-    if (!isManual && !isRuleMember) return;
+    if (!isManual && !isRuleMember && !isInheritedMember) return;
     await this.db.transaction(async (tx) => {
       if (isManual) {
         await tx
@@ -440,7 +739,7 @@ export class ShelfService {
             ),
           );
       }
-      if (shelf.membershipExpression) {
+      if (shelf.membershipExpression || isInheritedMember) {
         await tx
           .insert(schema.shelfExcludedItems)
           .values({ shelfId, subjectType, subjectId })
@@ -452,7 +751,7 @@ export class ShelfService {
   async listItems(
     user: AuthUser,
     shelfId: string,
-    source?: ShelfMembershipSource | "all",
+    source?: ShelfMembershipFilter,
   ) {
     const shelf = await this.requireView(user, shelfId);
     const members = await this.membership.getUnifiedMembership(
@@ -467,7 +766,7 @@ export class ShelfService {
     user: AuthUser,
     shelfId: string,
     query: { cursor?: string; limit?: number },
-    source?: ShelfMembershipSource | "all",
+    source?: ShelfMembershipFilter,
   ): Promise<ShelfItemsPage> {
     const members = await this.listItems(user, shelfId, source);
     const ordered = [...members].sort(
@@ -507,7 +806,7 @@ export class ShelfService {
   async getShelfDetailForUser(
     user: AuthUser,
     shelfId: string,
-    source?: ShelfMembershipSource | "all",
+    source?: ShelfMembershipFilter,
   ): Promise<ShelfDetail> {
     const shelf = await this.requireView(user, shelfId);
     const members = await this.membership.getUnifiedMembership(
@@ -536,6 +835,7 @@ export class ShelfService {
       shelf: this.toPublic(shelf, user.id),
       canEdit: await this.canEdit(user, shelf),
       editors,
+      hierarchy: await this.listHierarchy(user, shelfId),
       items: sortedResolved,
     };
   }

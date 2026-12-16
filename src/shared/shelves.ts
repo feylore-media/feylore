@@ -23,7 +23,18 @@ export type ShelfVisibility = (typeof SHELF_VISIBILITY_MODES)[number];
 export const SHELF_KINDS = ["basic", "universe"] as const;
 export type ShelfKind = (typeof SHELF_KINDS)[number];
 
-export type ShelfMembershipSource = "manual" | "rule";
+export type ShelfMembershipSource = "manual" | "rule" | "inherited";
+export type ShelfMembershipFilter = ShelfMembershipSource | "direct" | "all";
+
+export interface ShelfHierarchyNode {
+  shelf: ShelfPublic;
+  sortOrder: number;
+}
+
+export interface ShelfHierarchy {
+  parents: ShelfHierarchyNode[];
+  children: ShelfHierarchyNode[];
+}
 
 export interface ShelfWorkSummary {
   subjectType: string;
@@ -86,6 +97,7 @@ export interface ShelfDetail {
   shelf: ShelfPublic;
   canEdit: boolean;
   editors: ShelfEditorPublic[];
+  hierarchy: ShelfHierarchy;
   items: ResolvedShelfItem[];
 }
 
@@ -114,6 +126,24 @@ export const shelfItemOrderSchema = z.object({
       }),
     )
     .min(1),
+});
+
+export const shelfChildOrderSchema = z.object({
+  children: z
+    .array(
+      z.object({
+        shelfId: z.string().uuid(),
+        sortOrder: z.number().int().min(0),
+      }),
+    )
+    .min(1),
+});
+
+export const shelfAttachChildSchema = z.object({
+  childShelfId: z.string().uuid(),
+});
+export const shelfMoveChildSchema = z.object({
+  targetParentShelfId: z.string().uuid(),
 });
 
 export const shelfScopeChangeSchema = z.object({

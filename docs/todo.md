@@ -316,7 +316,7 @@ Established UI 1.0 foundations: React Aria Components, Radix Colors, Feylore sem
 
 - [ ] Wave C acceptance: verify shelf/universe visibility, mixed Book/Movie details and ordering, dialog/editor permissions, keyboard/pointer/touch reorder and TTRPG search/filter/cursor/layout/focus against an authenticated app and representative data. Browser/API/database limitations remain those recorded for Wave B.
 
-- [ ] Wave C domain limits carried into Wave D: the Shelf model/API has no parent-child hierarchy or recursive rollup; cross-domain membership scopes exist but Shelf detail resolves/presents only Books and Movies. Implement the approved V1 hierarchy, multiple-parent association, recursive rollup, cloning and saved-library-view work below; do not recast these as V2 or a visual adoption gap. Cross-domain identity resolution should reuse typed relationships/People and library-access services where they fit; no general Work identity resolver is implied. Shelf detail currently materializes full resolved membership, so pagination and query amplification require measured backend work.
+- [ ] Wave C domain limits carried into Wave D: Wave B now supplies the multiple-parent association, recursive membership, authorized hierarchy APIs and Shelf detail navigation recorded in the §4.5 evidence below. Cross-domain identity resolution should reuse typed relationships/People and library-access services where they fit; no general Work identity resolver is implied. One batched candidate/fact query removed per-candidate field-query amplification, but dynamic predicate evaluation and Shelf responses still materialize the accessible result set. Saved-library views, cloning, remaining cross-domain presentation and bounded query work remain open; do not recast V1 hierarchy or cloning as V2 or a visual adoption gap.
 
 - [x] Wave D adoption — Goals and Activity: use the shared accessible `MediaProgress` presentation for goal cards, previews and detail; expose current/target values to assistive technology. Activity keeps its user-scoped cursor API and now presents a retryable load error instead of silently rendering an empty feed on request failure. Authenticated interaction and screen-reader acceptance remains open.
 
@@ -822,14 +822,66 @@ viewer visibility, and no horizontal overflow; temporary captures were written
 under `%TEMP%` and are not repository artifacts. See the Wave A matrix and
 recursive query notes in [universes.md](./universes.md).
 
-The detail endpoint and optional bounded response page still materialize the
-full accessible membership before sorting/resolution/slicing. This is response
-pagination only, not bounded database retrieval or rule evaluation. Wave B
-recursive rollup must integrate with the set-based, authorization-filtered
-candidate/reference design described in `universes.md`; full-set materialization
-and per-candidate field queries remain Wave A–C work. Local exclusions will
-also suppress inherited subjects at the receiving Shelf in Wave B, and an
-explicit add there will clear that local exclusion.
+**Wave B implementation and validation (2026-12-15):** Added the indexed
+`shelf_relationships` parent-child association with relationship-specific sort
+order. Attach, detach, move, reorder and delete preserve independent Shelf
+membership, ownership, grants and Orders. A shared PostgreSQL advisory
+transaction lock serializes hierarchy mutations with nesting-limit updates;
+cycle and maximum-path depth checks run under that lock. The setting defaults
+to two edges and accepts one through four; lowering it does not remove existing
+edges, but new mutations must satisfy the active limit. Effective membership
+uses one recursive authorized-path traversal, set reads for direct inclusions
+and local exclusions, and one batched candidate/fact query for all descendant
+rules. Local exclusions apply per Shelf path; an alternate accessible route
+continues to contribute membership, and explicit re-add clears the local
+exclusion. Scope checks apply at every Shelf boundary. Direct/effective views
+and relationship navigation are wired into the existing Shelf UI.
+
+Wave B verification: `tests/shelves.test.ts` and
+`tests/application-config.test.ts` passed against disposable PostgreSQL (47
+tests, no skips), including cycle/depth checks, concurrent opposite-edge
+mutations, multiple parents, overlapping paths, exclusion/re-add, scope
+filtering, inaccessible private descendants, relationship ordering, detach and
+child-preserving deletion. The final run recorded five traversed paths in
+4.48 ms via one recursive SQL statement (small deterministic fixture, not a
+large-library benchmark). Server and web typechecks, changed-file ESLint,
+Drizzle snapshot validation, 99-entry migration validation and the production
+web build passed. The server production TypeScript build passed. Server unit
+tests passed all 488 tests after moving the nesting default to the full-config
+schema so partial updates remain partial. Authenticated Edge desktop and
+mobile smoke passed Shelf description, shared visibility presentation,
+attach, effective/direct switching, ordering, inherited exclusion,
+child-membership preservation, explicit re-add and mobile overflow checks.
+
+Migration `0098_shelf_hierarchy.sql` is additive. Fresh migration was exercised
+by the API integration fixture; a populated upgrade retained existing Shelves
+and direct membership while installing the relationship table. The live
+database-generated snapshot was checked with `drizzle-kit check`; generation
+was avoided because the generator stopped at unrelated existing metadata
+rename/create prompts. The recursive resolver intentionally retains path rows
+to preserve per-path exclusions and scope; high-branching graphs can increase
+path count despite the four-edge bound and require Wave E large-library
+measurement. Candidate facts are set-read once and dynamic expressions no
+longer issue per-candidate field queries, but matching candidates are still
+evaluated/materialized in application memory. Wave C must integrate rule
+predicates with the existing library filters and database pagination/counts.
+
+The expected resolver query shape is four base statements per request: one
+recursive authorized-path traversal, plus one each for reachable Shelf rows,
+direct references and local exclusions. When any descendant has rules, one
+additional shared candidate/fact statement evaluates all rule-bearing Shelves
+for the viewer. One batched domain-access statement per distinct returned
+subject type then confirms final subject accessibility; this count is per
+type, not per candidate. The observed traversal sample isolates the recursive
+statement only; end-to-end statement totals and timings remain to be measured
+at scale.
+
+Club-scoped Shelf visibility, remaining domain-backed subject adapters,
+custom Shelf artwork, scalable dynamic evaluation/database pagination,
+saved library views and one-time cloning remain outstanding V1 work. No V2
+mirroring or Shelf-driven ingestion policy was introduced.
+
+The detail endpoint and optional bounded response page still materialize the full accessible effective membership before sorting/resolution/slicing. This is response pagination only, not bounded database retrieval or rule evaluation. The recursive path and set-based candidate/reference foundations are now in place; database-side dynamic predicates, bounded retrieval/counts and large-library measurement remain Wave C/E work.
 
 Current subject resolution is domain-backed for Books, Movies, Audiobooks and
 Albums, using existing domain list-by-ID services, artwork components and
@@ -853,7 +905,7 @@ V1 scope and is deferred from this pass, not moved to V2.
 
 - [ ] Membership and actions: add/remove media from library and Work views; support membership in multiple shelves, bulk actions, and drag/drop/manual ordering for static shelves. Support configurable sorting for dynamic shelves and prevent duplicates. Distinguish direct, rule-derived and inherited membership. Handle deleted, unavailable and inaccessible media without leaking details.
 
-- [ ] Shelf hierarchy: model parent-child associations separately from membership and ordering, allowing one canonical child shelf to have multiple parents. Prevent cycles; support recursive membership rollup with deduplicated Works/counts, child ordering, moving and detaching without deleting the child. Enforce scope, permissions and nesting limits on the server (default two levels; administrator setting from one to four).
+- [x] Shelf hierarchy (Wave B): indexed parent-child association supports multiple parents and independent edge ordering. Attach, detach, move, reorder, safe deletion, cycle prevention and transactional depth constraints use the shared advisory lock; the administrator limit defaults to two edges and accepts one through four without deleting existing edges on lowering. Recursive membership deduplicates subjects across paths, applies boundary scope/exclusions, retains alternate paths/provenance and filters inaccessible descendants. Evidence: targeted PostgreSQL tests and desktop/mobile browser acceptance in the §4.5 Wave B record. Large-library benchmarks remain Wave E.
 
 - [ ] Save library view as shelf: let users preview matches and explicitly choose a static snapshot or dynamic rules. Preserve supported domain, filters and sorting; allow dynamic rule editing and validate saved rules against the current filter schema. Handle unsupported/deprecated filters gracefully.
 
