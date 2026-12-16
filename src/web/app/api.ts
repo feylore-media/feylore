@@ -75,7 +75,8 @@ export async function api<T>(
       new Error(json.error?.message ?? "Request failed"),
       {
         status: res.status,
-        code: typeof json.error?.code === "string" ? json.error.code : undefined,
+        code:
+          typeof json.error?.code === "string" ? json.error.code : undefined,
         details:
           json.error?.details && typeof json.error.details === "object"
             ? (json.error.details as ApiErrorDetails)

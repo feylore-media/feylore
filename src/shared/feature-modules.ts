@@ -11,7 +11,11 @@
  * TTRPG is a V1 opt-in module disabled by default. Photos is deferred to V2
  * and is not registered as an enableable V1 module.
  */
-export const FEATURE_MODULE_IDS = ["achievements", "challenges", "ttrpg"] as const;
+export const FEATURE_MODULE_IDS = [
+  "achievements",
+  "challenges",
+  "ttrpg",
+] as const;
 
 export type FeatureModuleId = (typeof FEATURE_MODULE_IDS)[number];
 

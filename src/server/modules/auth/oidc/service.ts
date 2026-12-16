@@ -75,13 +75,19 @@ export class OidcService {
     };
   }
 
-  async peekStateMode(stateParam: string | null): Promise<"login" | "link" | null> {
+  async peekStateMode(
+    stateParam: string | null,
+  ): Promise<"login" | "link" | null> {
     if (!stateParam) return null;
     const stored = await this.db.query.oidcAuthStates.findFirst({
       where: eq(schema.oidcAuthStates.state, stateParam),
       columns: { mode: true },
     });
-    return stored?.mode === "link" ? "link" : stored?.mode === "login" ? "login" : null;
+    return stored?.mode === "link"
+      ? "link"
+      : stored?.mode === "login"
+        ? "login"
+        : null;
   }
 
   private async getClientConfig(): Promise<Configuration> {
@@ -292,7 +298,8 @@ export class OidcService {
     const sub = idClaims?.sub;
     if (!sub) throw new UnauthorizedError("OIDC token missing subject");
 
-    let email = typeof idClaims?.email === "string" ? idClaims.email : undefined;
+    let email =
+      typeof idClaims?.email === "string" ? idClaims.email : undefined;
     let name = typeof idClaims?.name === "string" ? idClaims.name : undefined;
     let preferredUsername =
       typeof idClaims?.preferred_username === "string"
@@ -302,13 +309,13 @@ export class OidcService {
     const accessToken = tokens.access_token;
     if (accessToken && (!email || !name)) {
       try {
-        const userinfo = await fetchUserInfo(
-          clientConfig,
-          accessToken,
-          sub,
-        );
-        email = email ?? (typeof userinfo.email === "string" ? userinfo.email : undefined);
-        name = name ?? (typeof userinfo.name === "string" ? userinfo.name : undefined);
+        const userinfo = await fetchUserInfo(clientConfig, accessToken, sub);
+        email =
+          email ??
+          (typeof userinfo.email === "string" ? userinfo.email : undefined);
+        name =
+          name ??
+          (typeof userinfo.name === "string" ? userinfo.name : undefined);
         preferredUsername =
           preferredUsername ??
           (typeof userinfo.preferred_username === "string"

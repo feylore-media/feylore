@@ -58,7 +58,8 @@ export function AdminModulesPage() {
   }, [read]);
   const dirty = JSON.stringify(saved) !== JSON.stringify(draft);
   useAdminDraftGuard(dirty);
-  if (!read) return <ForbiddenPage detail={t("admin:configurationPermissionDenied")} />;
+  if (!read)
+    return <ForbiddenPage detail={t("admin:configurationPermissionDenied")} />;
   if (!draft) return <p role="status">{message || t("admin:waveA.loading")}</p>;
   const selected = moduleId ? draft.filter((m) => m.id === moduleId) : draft;
   if (moduleId && selected.length === 0) {

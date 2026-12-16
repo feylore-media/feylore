@@ -107,7 +107,9 @@ export class PasswordResetService {
       ? this.authPolicy.canRequestPasswordReset(policyUser)
       : this.authPolicy.canPasswordResetEstablishPassword(policyUser);
     if (!mayReset) {
-      throw new ForbiddenError("Password reset is not available for this account");
+      throw new ForbiddenError(
+        "Password reset is not available for this account",
+      );
     }
 
     const passwordHash = await hash(newPassword);

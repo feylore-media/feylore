@@ -44,7 +44,9 @@ export function NotFoundPage({
   return (
     <StatusPage
       code="404"
-      title={title ?? t("common:notFoundTitle", { defaultValue: "Page not found" })}
+      title={
+        title ?? t("common:notFoundTitle", { defaultValue: "Page not found" })
+      }
       detail={
         detail ??
         t("common:notFoundDetail", {
@@ -82,7 +84,10 @@ export function ForbiddenPage({
     <StatusPage
       code="403"
       role="alert"
-      title={title ?? t("common:forbiddenTitle", { defaultValue: "Access restricted" })}
+      title={
+        title ??
+        t("common:forbiddenTitle", { defaultValue: "Access restricted" })
+      }
       detail={
         detail ??
         t("common:forbiddenDetail", {

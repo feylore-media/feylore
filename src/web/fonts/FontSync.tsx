@@ -73,11 +73,9 @@ export function FontSync() {
     const cached = getCachedFontDescriptor(user.id);
     if (cached) {
       applyFontVariables(cached.cssFamily, cached.category);
-      void loadFontFamily(
-        cached.cssFamily,
-        cached.faces,
-        { credentials: cached.group !== "built_in" },
-      );
+      void loadFontFamily(cached.cssFamily, cached.faces, {
+        credentials: cached.group !== "built_in",
+      });
       appliedRef.current = cached.familyId;
     }
 

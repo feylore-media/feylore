@@ -26,7 +26,9 @@ export function usernameCandidates(claims: {
       if (!RESERVED_USERNAMES.has(candidate)) candidates.push(candidate);
     }
   }
-  const fallback = sanitizeUsernameCandidate(`oidc-${claims.subject.slice(0, 8)}`);
+  const fallback = sanitizeUsernameCandidate(
+    `oidc-${claims.subject.slice(0, 8)}`,
+  );
   if (!RESERVED_USERNAMES.has(fallback)) candidates.push(fallback);
   if (candidates.length === 0) candidates.push("oidc-user");
   return [...new Set(candidates)];

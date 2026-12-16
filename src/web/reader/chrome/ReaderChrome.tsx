@@ -455,10 +455,14 @@ export function ReaderChrome(props: ReaderChromeProps) {
                   }}
                 >
                   <option value="default">
-                    {t("readerDefault", { defaultValue: "Application default" })}
+                    {t("readerDefault", {
+                      defaultValue: "Application default",
+                    })}
                   </option>
                   <option value="publisher">
-                    {t("publisherDefault", { defaultValue: "Publisher default" })}
+                    {t("publisherDefault", {
+                      defaultValue: "Publisher default",
+                    })}
                   </option>
                   <option value="family">
                     {t("chooseFont", { defaultValue: "Choose font…" })}

@@ -15,7 +15,10 @@ const MAX_REDIRECTS = 5;
 
 function isPrivateIpv4(ip: string): boolean {
   const parts = ip.split(".").map((segment) => Number.parseInt(segment, 10));
-  if (parts.length !== 4 || parts.some((n) => Number.isNaN(n) || n < 0 || n > 255)) {
+  if (
+    parts.length !== 4 ||
+    parts.some((n) => Number.isNaN(n) || n < 0 || n > 255)
+  ) {
     return true;
   }
   const [a, b] = parts as [number, number, number, number];
@@ -32,7 +35,12 @@ function isPrivateIpv4(ip: string): boolean {
 
 export function isPrivateIp(rawIp: string): boolean {
   const ip = rawIp.trim().toLowerCase();
-  if (ip === "::" || ip === "::1" || ip === "0:0:0:0:0:0:0:0" || ip === "0:0:0:0:0:0:0:1") {
+  if (
+    ip === "::" ||
+    ip === "::1" ||
+    ip === "0:0:0:0:0:0:0:0" ||
+    ip === "0:0:0:0:0:0:0:1"
+  ) {
     return true;
   }
   // IPv4-mapped IPv6 addresses (e.g. ::ffff:127.0.0.1 or ::ffff:7f00:1)
@@ -138,7 +146,10 @@ export async function issuerBoundFetch(
 
     if (!options.allowPrivateIssuer) {
       await assertPublicIssuerUrl(initialUrl);
-    } else if (initialUrl.protocol !== "https:" && initialUrl.protocol !== "http:") {
+    } else if (
+      initialUrl.protocol !== "https:" &&
+      initialUrl.protocol !== "http:"
+    ) {
       throw new OidcIssuerFetchError("Unsupported URL scheme", "scheme");
     }
 

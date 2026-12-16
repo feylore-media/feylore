@@ -229,9 +229,7 @@ export async function seedRatings(db: Database): Promise<void> {
     .from(schema.metadataVocabularyTerms)
     .where(eq(schema.metadataVocabularyTerms.kind, "genre"));
 
-  const byNormalized = new Map(
-    terms.map((t) => [t.normalizedName, t]),
-  );
+  const byNormalized = new Map(terms.map((t) => [t.normalizedName, t]));
 
   const dimensionSets = {
     ...GENRE_DIMENSION_SETS,

@@ -150,16 +150,13 @@ export async function registerChallengesRoutes(
 
   // Social summaries: per-format progress per participant (counts and
   // states only — counted items stay gated to self-or-manager).
-  app.get(
-    "/api/v1/challenges/:id/participants/summaries",
-    async (request) => {
-      const user = requireAuth(request);
-      ctx.authz.require(user, PERMISSIONS.GOALS_READ);
-      await requireChallengesEnabled(ctx);
-      const { id } = z.object({ id: z.string().uuid() }).parse(request.params);
-      return { data: await ctx.challenges.listParticipantSummaries(user, id) };
-    },
-  );
+  app.get("/api/v1/challenges/:id/participants/summaries", async (request) => {
+    const user = requireAuth(request);
+    ctx.authz.require(user, PERMISSIONS.GOALS_READ);
+    await requireChallengesEnabled(ctx);
+    const { id } = z.object({ id: z.string().uuid() }).parse(request.params);
+    return { data: await ctx.challenges.listParticipantSummaries(user, id) };
+  });
 
   app.get("/api/v1/challenges/:id/invites", async (request) => {
     const user = requireAuth(request);
