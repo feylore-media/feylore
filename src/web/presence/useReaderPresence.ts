@@ -81,8 +81,38 @@ export function useReaderPresence(input: ReaderPresenceInput) {
     }
     window.addEventListener("pagehide", onPageHide);
 
+    const keepaliveTimer = setInterval(() => {
+      const sessionId = sessionIdRef.current;
+      if (!sessionId) return;
+      if (
+        typeof document !== "undefined" &&
+        document.visibilityState === "hidden"
+      ) {
+        return;
+      }
+      const now = Date.now();
+      if (now - lastTouchRef.current < TOUCH_THROTTLE_MS) return;
+      lastTouchRef.current = now;
+      void api("/presence/touch", {
+        method: "POST",
+        body: JSON.stringify({
+          sessionId,
+          metadata: {
+            ...(metadataRef.current.progressPercent !== undefined &&
+            metadataRef.current.progressPercent !== null
+              ? { progressPercent: metadataRef.current.progressPercent }
+              : {}),
+            ...(metadataRef.current.chapterTitle
+              ? { chapterTitle: metadataRef.current.chapterTitle }
+              : {}),
+          },
+        }),
+      }).catch(() => undefined);
+    }, TOUCH_THROTTLE_MS);
+
     return () => {
       cancelled = true;
+      clearInterval(keepaliveTimer);
       window.removeEventListener("pagehide", onPageHide);
       const sessionId = sessionIdRef.current;
       sessionIdRef.current = null;

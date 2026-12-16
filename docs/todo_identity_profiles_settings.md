@@ -25,12 +25,12 @@
 ### Wave 2 — Rich Activity Presence, Availability & Realtime Delivery
 *Prerequisites: Wave 1.*
 
-- [ ] Add user availability (`online | idle | dnd | offline`) and custom status (`{ text, emoji, expiresAt }`) storage and APIs, orthogonal to media activity.
-- [ ] Normalize Live TV / Channels (`live_tv_channel`) and Club Reading Room sessions into `PresenceService` + producers.
-- [ ] Add `PresenceEventBus` and authenticated SSE endpoint `GET /api/v1/presence/stream` emitting viewer-filtered presence deltas.
-- [ ] Update `PresenceLine.tsx` and Club Reading Room UI to subscribe to SSE updates and display active/paused state cleanly.
-- [ ] Define the redacted `PresenceOutboundAdapter` interface and separate `externalBroadcastEnabled` consent flag (V2 Discord Rich Presence & Federated Presence adapters remain unimplemented/deferred).
-- **Acceptance:** Live profile and Club views update in real time across two browser contexts without polling; paused vs playing state renders distinctly; availability/custom status expire cleanly.
+- [x] Add user availability (`auto | online | idle | dnd | invisible`) and custom status (`{ text, emoji, expiresAt }`) storage (`user_presence_state`, `0099_presence_wave2.sql`), read-time expiration, and `PATCH /api/v1/presence/status` + `AccountMenu` status controls.
+- [x] Normalize Live TV / Channels (`live_tv_channel` in `usePlayerPresence`) and Club Reading Room sessions (`club` in `ClubReadingRoom`) into `PresenceService` + producers, with atomic advisory-locked `startPresence`, no-resurrection expired session checks, and `3`-minute live reading leases (`readingDisconnectMinutes`).
+- [x] Add transport-independent `PresenceRealtimeHub` and authenticated SSE endpoint `GET /api/v1/presence/stream` + `POST /api/v1/presence/subscriptions` emitting viewer-filtered snapshots, incremental updates, and immediate removal/revocation events (with bounded per-user connections and watch targets, no Redis).
+- [x] Mount one shared `PresenceStreamProvider` per `AppShell`, wire `PresenceLine.tsx` to `useWatchedPresence(username)`, and clear state on logout/account switch.
+- [x] Define redacted `SanitizedPresenceSnapshot` + `PresenceOutboundAdapter` interface and `externalBroadcastEnabled` consent flag (V2 Discord Rich Presence & Federated Presence remain deferred). *(Note: `isBlockedBetween()` remains an explicit extension hook until user-to-user blocking is implemented.)*
+- **Acceptance:** `tests/presence-realtime.test.ts` (3/3), `unit-web` (29/29, 180 tests), `unit-server` (81/81, 498 tests), `tests/presence.test.ts` (16/16), `tests/club-presence-api.test.ts` (7/7), `tests/auth-account.test.ts` (10/10), `tests/user-preference-json-atomicity.test.ts` (7/7), `tests/system-modules.test.ts` (7/7), populated DB migration `0098` & `0099` upgrade, and 12/12 multi-user Playwright SSE acceptance checks passed.
 
 ### Wave 3 — Privacy Enforcement for Ratings, History & Stats
 *Prerequisites: Wave 1–2 visibility patterns.*

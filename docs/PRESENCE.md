@@ -89,10 +89,11 @@ Metadata includes bounded, viewer-safe fields: `title`, `subtitle`, `href`, `cov
 
 ### Privacy & Immediate Removal Rules
 1. **Viewer-Specific Authorization & Redaction**: All presence responses, snapshots, events, and metadata enrichment enforce viewer-specific authorization and redaction.
-2. **Immediate Removal**: Previously disclosed presence must be removed/cleared immediately on reads and future broadcasts whenever privacy preferences, user blocking, media library access, module enablement, or session authorization changes.
+2. **Immediate Removal**: Previously disclosed presence is removed/cleared immediately on reads and SSE broadcasts whenever privacy preferences, invisible mode, media library access, module enablement, account status, or session authorization changes. *(Note: `isBlockedBetween()` is an explicit extension hook in `PresenceService`; user-to-user blocking is not yet implemented in V1.)*
 3. **Instance Policy & Audience**: `presence.policy.enabled === false` disables all presence broadcasting; audience supports `private` (owner only), `friends` (shared Club members), and `public` (signed-in Feylore users).
 4. **Per-Viewer Library Filtering & Module Gating**: `PresenceService` verifies viewer access to the target `workType`/`workId` and checks that its owning module is enabled before emitting titles, covers, or links; inaccessible works are suppressed rather than leaked.
 5. **Cross-User Isolation**: `enrichMetadata()` scopes `readingProgress` lookups strictly by `and(eq(userId, session.userId), eq(representationId, ...))` so another user's progress never leaks.
+6. **Live Lease Separation**: Live reading connection leases (`readingDisconnectMinutes`, default `3`m with visibility-aware `60`s keepalive touches) remain separate from `readingRecencyHours` (`48`h) and durable `reading_progress`.
 
 ### V2 Discord Rich Presence & Federated Presence Boundary
 Discord Rich Presence and Federated Presence remain **V2** and are not implemented in V1. To keep V1 cleanly extensible:

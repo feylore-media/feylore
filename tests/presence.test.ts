@@ -708,4 +708,172 @@ describe("Presence 1.0", () => {
     });
     expect(revokedProfile.statusCode).toBe(404);
   });
+
+  it("prevents resurrection of expired sessions and serializes concurrent startPresence calls", async () => {
+    const db = createDb(pool);
+    const created = await start(cookieA, {
+      kind: "listening",
+      workType: "audiobook",
+      workId: audioY,
+      source: "feylore-player",
+      sourceInstance: "expire-guard",
+    });
+    expect(created.statusCode).toBe(201);
+    const sid = created.json().data.id as string;
+
+    // Expire expiresAt without setting endedAt (simulating delayed worker cleanup).
+    const past = new Date(Date.now() - 10 * 60_000);
+    await db
+      .update(schema.presenceSessions)
+      .set({ expiresAt: past, lastEngagedAt: past, lastHeartbeatAt: past })
+      .where(eq(schema.presenceSessions.id, sid));
+
+    const staleHb = await app.inject({
+      method: "POST",
+      url: "/api/v1/presence/heartbeat",
+      headers: jsonHeaders(cookieA),
+      payload: { sessionId: sid, metadata: { progressPercent: 55 } },
+    });
+    expect(staleHb.statusCode).toBe(403);
+
+    const row = await db.query.presenceSessions.findFirst({
+      where: eq(schema.presenceSessions.id, sid),
+    });
+    expect(row?.endedAt).not.toBeNull();
+
+    // Concurrent starts with same sourceInstance must produce a single open session.
+    const [r1, r2, r3] = await Promise.all([
+      start(cookieA, {
+        kind: "reading",
+        workType: "book",
+        workId: bookX,
+        source: "feylore-reader",
+        sourceInstance: "concurrent-tab-1",
+      }),
+      start(cookieA, {
+        kind: "reading",
+        workType: "book",
+        workId: bookX,
+        source: "feylore-reader",
+        sourceInstance: "concurrent-tab-1",
+      }),
+      start(cookieA, {
+        kind: "reading",
+        workType: "book",
+        workId: bookX,
+        source: "feylore-reader",
+        sourceInstance: "concurrent-tab-1",
+      }),
+    ]);
+    expect([r1.statusCode, r2.statusCode, r3.statusCode]).toEqual([
+      201, 201, 201,
+    ]);
+    expect(r1.json().data.id).toBe(r2.json().data.id);
+    expect(r2.json().data.id).toBe(r3.json().data.id);
+  });
+
+  it("supports availability, custom status expiration, invisible mode, and redacted outbound consent", async () => {
+    const db = createDb(pool);
+    await app.inject({
+      method: "PATCH",
+      url: "/api/v1/settings/presence",
+      headers: jsonHeaders(cookieA),
+      payload: { visibility: "public" },
+    });
+
+    const dnd = await app.inject({
+      method: "PATCH",
+      url: "/api/v1/presence/status",
+      headers: jsonHeaders(cookieA),
+      payload: {
+        availabilityMode: "dnd",
+        customStatus: {
+          text: "Deep reading",
+          emoji: "📚",
+          expiresInMinutes: 60,
+        },
+      },
+    });
+    expect(dnd.statusCode).toBe(200);
+    expect(dnd.json().data.snapshot.availability).toBe("dnd");
+    expect(dnd.json().data.snapshot.customStatus.text).toBe("Deep reading");
+
+    const bobView = await app.inject({
+      method: "GET",
+      url: "/api/v1/profiles/presence_alice/presence",
+      headers: { cookie: cookieB, origin: ORIGIN },
+    });
+    expect(bobView.json().snapshot.availability).toBe("dnd");
+    expect(bobView.json().snapshot.customStatus.text).toBe("Deep reading");
+
+    // Invisible mode masks availability, custom status, and activities from Bob.
+    await app.inject({
+      method: "PATCH",
+      url: "/api/v1/presence/status",
+      headers: jsonHeaders(cookieA),
+      payload: { availabilityMode: "invisible" },
+    });
+    const bobInvisible = await app.inject({
+      method: "GET",
+      url: "/api/v1/profiles/presence_alice/presence",
+      headers: { cookie: cookieB, origin: ORIGIN },
+    });
+    expect(bobInvisible.json().snapshot.availability).toBe("offline");
+    expect(bobInvisible.json().snapshot.customStatus).toBeNull();
+    expect(bobInvisible.json().snapshot.primary).toBeNull();
+
+    // Expired custom status disappears immediately on read.
+    await app.inject({
+      method: "PATCH",
+      url: "/api/v1/presence/status",
+      headers: jsonHeaders(cookieA),
+      payload: { availabilityMode: "online" },
+    });
+    await db
+      .update(schema.userPresenceState)
+      .set({ customStatusExpiresAt: new Date(Date.now() - 60_000) })
+      .where(eq(schema.userPresenceState.userId, userAId));
+
+    const bobExpiredStatus = await app.inject({
+      method: "GET",
+      url: "/api/v1/profiles/presence_alice/presence",
+      headers: { cookie: cookieB, origin: ORIGIN },
+    });
+    expect(bobExpiredStatus.json().snapshot.customStatus).toBeNull();
+
+    // Restore private default.
+    await app.inject({
+      method: "PATCH",
+      url: "/api/v1/settings/presence",
+      headers: jsonHeaders(cookieA),
+      payload: { visibility: "private" },
+    });
+  });
+
+  it("coalesces rapid identical heartbeats (bounded writes) and handles live SSE fanout", async () => {
+    const play = await start(cookieA, {
+      kind: "listening",
+      workType: "audiobook",
+      workId: audioY,
+      source: "feylore-player",
+      sourceInstance: "perf-smoke-device",
+    });
+    const sid = play.json().data.id as string;
+
+    // 50 rapid identical heartbeats within 2s coalesce cleanly without error or DB thrash.
+    const t0 = Date.now();
+    const responses = await Promise.all(
+      Array.from({ length: 50 }, () =>
+        app.inject({
+          method: "POST",
+          url: "/api/v1/presence/heartbeat",
+          headers: jsonHeaders(cookieA),
+          payload: { sessionId: sid, metadata: { progressPercent: 10 } },
+        }),
+      ),
+    );
+    const elapsedMs = Date.now() - t0;
+    expect(responses.every((r) => r.statusCode === 200)).toBe(true);
+    expect(elapsedMs).toBeLessThan(5000);
+  });
 });

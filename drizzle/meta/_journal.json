@@ -694,6 +694,13 @@
       "when": 1797400000000,
       "tag": "0098_presence_leases",
       "breakpoints": true
+    },
+    {
+      "idx": 99,
+      "version": "7",
+      "when": 1797500000000,
+      "tag": "0099_presence_wave2",
+      "breakpoints": true
     }
   ]
 }

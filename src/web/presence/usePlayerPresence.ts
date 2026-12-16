@@ -15,6 +15,7 @@ const PRESENCE_SUBJECTS = new Set([
   "album",
   "movie",
   "tv_episode",
+  "live_tv_channel",
 ]);
 
 function kindForMedia(mediaKind: string): "listening" | "watching" {

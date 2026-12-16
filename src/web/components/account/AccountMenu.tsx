@@ -25,6 +25,9 @@ import { AccountNotificationPreview } from "./AccountNotificationPreview";
 import { clearHomeLayoutSession } from "../../widgets/homeLayoutSync";
 import { clearAppearanceSession } from "../../theme/appearanceCache";
 import { clearReaderPreferenceSession } from "../../reader/preferences/readerPreferences";
+import { usePresenceStream } from "../../presence/presence-stream-context";
+import type { PresenceAvailabilityMode } from "@shared/presence";
+import { Button } from "../primitives";
 import styles from "./AccountMenu.module.css";
 
 export function AccountMenu() {
@@ -43,6 +46,9 @@ export function AccountMenu() {
   } = useNotificationsPreview();
   const navigate = useNavigate();
   const [open, setOpen] = useState(false);
+  const presenceStream = usePresenceStream();
+  const [statusDraft, setStatusDraft] = useState("");
+  const [savingStatus, setSavingStatus] = useState(false);
   const panelRef = useRef<HTMLDivElement>(null);
   const anchorRef = useRef<HTMLDivElement>(null);
   const triggerRef = useRef<HTMLButtonElement>(null);
@@ -78,6 +84,10 @@ export function AccountMenu() {
       document.removeEventListener("mousedown", onClick);
     };
   }, [open]);
+
+  useEffect(() => {
+    setStatusDraft(presenceStream?.selfSnapshot?.customStatus?.text ?? "");
+  }, [presenceStream?.selfSnapshot?.customStatus?.text, open]);
 
   if (!user) return null;
 
@@ -171,6 +181,81 @@ export function AccountMenu() {
               </UserLink>
             </div>
           </div>
+
+          {presenceStream && (
+            <div className={styles.statusBar}>
+              <select
+                aria-label={t("common:availability", {
+                  defaultValue: "Availability",
+                })}
+                className={styles.statusSelect}
+                disabled={savingStatus}
+                value={presenceStream.availabilityMode}
+                onChange={(e) => {
+                  const mode = e.target.value as PresenceAvailabilityMode;
+                  setSavingStatus(true);
+                  void presenceStream
+                    .updateStatus({ availabilityMode: mode })
+                    .finally(() => setSavingStatus(false));
+                }}
+              >
+                <option value="auto">
+                  {t("common:availabilityAuto", {
+                    defaultValue: "Online (Auto)",
+                  })}
+                </option>
+                <option value="online">
+                  {t("common:availabilityOnline", { defaultValue: "Online" })}
+                </option>
+                <option value="idle">
+                  {t("common:availabilityIdle", { defaultValue: "Idle" })}
+                </option>
+                <option value="dnd">
+                  {t("common:availabilityDnd", {
+                    defaultValue: "Do not disturb",
+                  })}
+                </option>
+                <option value="invisible">
+                  {t("common:availabilityInvisible", {
+                    defaultValue: "Invisible",
+                  })}
+                </option>
+              </select>
+              <form
+                className={styles.statusForm}
+                onSubmit={(e) => {
+                  e.preventDefault();
+                  const trimmed = statusDraft.trim();
+                  setSavingStatus(true);
+                  void presenceStream
+                    .updateStatus({
+                      customStatus: trimmed
+                        ? { text: trimmed, expiresInMinutes: 240 }
+                        : null,
+                    })
+                    .finally(() => setSavingStatus(false));
+                }}
+              >
+                <input
+                  type="text"
+                  className={styles.statusInput}
+                  maxLength={120}
+                  disabled={savingStatus}
+                  placeholder={t("common:customStatusPlaceholder", {
+                    defaultValue: "Set a status…",
+                  })}
+                  aria-label={t("common:customStatus", {
+                    defaultValue: "Custom status",
+                  })}
+                  value={statusDraft}
+                  onChange={(e) => setStatusDraft(e.target.value)}
+                />
+                <Button type="submit" disabled={savingStatus}>
+                  {t("common:save", { defaultValue: "Save" })}
+                </Button>
+              </form>
+            </div>
+          )}
 
           <AccountNotificationPreview
             notifications={notifications}

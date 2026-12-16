@@ -91,73 +91,65 @@ export function registerAuthRoutes(app: FastifyInstance, ctx: AppContext) {
     };
   });
 
-  app.post(
-    "/api/v1/auth/setup",
-    AUTH_RATE_LIMIT,
-    async (request, reply) => {
-      const body = z
-        .object({
-          email: z.string().email(),
-          username: usernameSchema,
-          displayName: z.string().min(1),
-          password: z.string().min(8),
-        })
-        .parse(request.body);
+  app.post("/api/v1/auth/setup", AUTH_RATE_LIMIT, async (request, reply) => {
+    const body = z
+      .object({
+        email: z.string().email(),
+        username: usernameSchema,
+        displayName: z.string().min(1),
+        password: z.string().min(8),
+      })
+      .parse(request.body);
 
-      const session = await ctx.auth.setup({
-        ...body,
-        locale: await ctx.applicationConfig.getDefaultLocale(),
-      });
-      setSessionCookie(reply, ctx, session.token, session.expiresAt);
-      const user = await ctx.auth.resolveSession(session.token);
-      return { data: { user: apiUser(user) } };
-    },
-  );
+    const session = await ctx.auth.setup({
+      ...body,
+      locale: await ctx.applicationConfig.getDefaultLocale(),
+    });
+    setSessionCookie(reply, ctx, session.token, session.expiresAt);
+    const user = await ctx.auth.resolveSession(session.token);
+    return { data: { user: apiUser(user) } };
+  });
 
-  app.post(
-    "/api/v1/auth/login",
-    AUTH_RATE_LIMIT,
-    async (request, reply) => {
-      if (!ctx.authPolicy.canPasswordLoginGlobally()) {
-        throw new ForbiddenError("Password login is disabled");
-      }
+  app.post("/api/v1/auth/login", AUTH_RATE_LIMIT, async (request, reply) => {
+    if (!ctx.authPolicy.canPasswordLoginGlobally()) {
+      throw new ForbiddenError("Password login is disabled");
+    }
 
-      const body = z
-        .object({
-          email: z.string().email(),
-          password: z.string(),
-          deviceId: z.string().uuid().optional(),
-        })
-        .parse(request.body);
+    const body = z
+      .object({
+        email: z.string().email(),
+        password: z.string(),
+        deviceId: z.string().uuid().optional(),
+      })
+      .parse(request.body);
 
-      const normalizedEmail = body.email.trim().toLowerCase();
-      const dbUser = await ctx.db.query.users.findFirst({
-        where: sql`lower(${schema.users.email}) = ${normalizedEmail}`,
-      });
-      // Do not leak whether an email address is registered (return 401 for unknown email).
-      if (!dbUser) {
-        throw new UnauthorizedError("Invalid credentials");
-      }
-      if (
-        !ctx.authPolicy.canUserPasswordLogin({
-          passwordHash: dbUser.passwordHash,
-        })
-      ) {
-        throw new ForbiddenError(
-          "Password login is not available for this account",
-        );
-      }
+    const normalizedEmail = body.email.trim().toLowerCase();
+    const dbUser = await ctx.db.query.users.findFirst({
+      where: sql`lower(${schema.users.email}) = ${normalizedEmail}`,
+    });
+    // Do not leak whether an email address is registered (return 401 for unknown email).
+    if (!dbUser) {
+      throw new UnauthorizedError("Invalid credentials");
+    }
+    if (
+      !ctx.authPolicy.canUserPasswordLogin({
+        passwordHash: dbUser.passwordHash,
+      })
+    ) {
+      throw new ForbiddenError(
+        "Password login is not available for this account",
+      );
+    }
 
-      const session = await ctx.auth.login(normalizedEmail, body.password, {
-        userAgent: request.headers["user-agent"],
-        ip: request.ip,
-        deviceId: body.deviceId,
-      });
-      setSessionCookie(reply, ctx, session.token, session.expiresAt);
-      const user = await ctx.auth.resolveSession(session.token);
-      return { data: { user: apiUser(user) } };
-    },
-  );
+    const session = await ctx.auth.login(normalizedEmail, body.password, {
+      userAgent: request.headers["user-agent"],
+      ip: request.ip,
+      deviceId: body.deviceId,
+    });
+    setSessionCookie(reply, ctx, session.token, session.expiresAt);
+    const user = await ctx.auth.resolveSession(session.token);
+    return { data: { user: apiUser(user) } };
+  });
 
   app.post("/api/v1/auth/logout", async (request, reply) => {
     const token = request.cookies[ctx.auth.cookieName];
@@ -167,6 +159,9 @@ export function registerAuthRoutes(app: FastifyInstance, ctx: AppContext) {
       if (identities.length > 0) {
         logoutRedirectUrl = await ctx.oidc.getLogoutRedirectUrl();
       }
+    }
+    if (request.user) {
+      ctx.presenceRealtime.invalidateSession(request.user.sessionId);
     }
     if (token) await ctx.auth.logout(token);
     reply.clearCookie(ctx.auth.cookieName, { path: "/" });
@@ -234,6 +229,7 @@ export function registerAuthRoutes(app: FastifyInstance, ctx: AppContext) {
     const user = requireAuth(request);
     const { id } = z.object({ id: z.string().uuid() }).parse(request.params);
     await ctx.auth.revokeSession(user.id, id);
+    ctx.presenceRealtime.invalidateSession(id);
     if (id === user.sessionId) {
       reply.clearCookie(ctx.auth.cookieName, { path: "/" });
     }

@@ -83,6 +83,7 @@ export const serverUnitTestFiles = [
   "tests/person-canonical-field-kinds.test.ts",
   "tests/plain-text.test.ts",
   "tests/playback-shared.test.ts",
+  "tests/presence-realtime.test.ts",
   "tests/podcasts-enclosure-validation.test.ts",
   "tests/podcasts-feed-parser.test.ts",
   "tests/podcasts-feed-sync.test.ts",

@@ -13,6 +13,7 @@ import { UiSearchIcon } from "../components/icons/ui-icons";
 import { UiSettingsIcon } from "../components/icons/ui-icons";
 import { useInstanceDisplayName } from "./instance-context";
 import { PodcastSync } from "../downloads/PodcastSync";
+import { PresenceStreamProvider } from "../presence/PresenceStreamProvider";
 import { PlaybackProvider } from "../playback/context/PlaybackProvider";
 import {
   isPlayerVisible,
@@ -133,145 +134,144 @@ export function AppShell() {
   }
 
   return (
-    <PlaybackProvider>
-      <PodcastSync />
-      <div className={`${styles.shell} ${collapsed ? styles.collapsed : ""}`}>
-        <aside className={styles.sidebar} aria-label="Primary navigation">
-          <div className={styles.sidebarHeader}>
-            {!collapsed && (
-              <Link
-                to="/"
-                className={styles.sidebarBrand}
-                aria-label="Feylore home"
-              >
-                <Logo size="sm" />
-                <span>{displayName}</span>
-              </Link>
-            )}
-            <button
-              type="button"
-              className={styles.sidebarToggle}
-              onClick={() => setCollapsed((c) => !c)}
-              aria-label="Toggle sidebar"
-              aria-expanded={!collapsed}
-            >
-              {collapsed ? "»" : "«"}
-            </button>
-          </div>
-          <nav className={styles.navGroup} aria-label="Primary">
-            <NavItems items={PRIMARY_NAV} collapsed={collapsed} />
-          </nav>
-          <nav className={styles.navGroup} aria-label="Library">
-            {!collapsed && <div className={styles.sectionLabel}>Library</div>}
-            <NavItems items={visibleMediaNav} collapsed={collapsed} />
-          </nav>
-          <div className={styles.sidebarUtility}>
-            {moduleLoadError && (
-              <div role="alert">
-                <p>{t("nav:moduleNavigationUnavailable")}</p>
-                <button
-                  type="button"
-                  onClick={() => void refreshModules()}
+    <PresenceStreamProvider>
+      <PlaybackProvider>
+        <PodcastSync />
+        <div className={`${styles.shell} ${collapsed ? styles.collapsed : ""}`}>
+          <aside className={styles.sidebar} aria-label="Primary navigation">
+            <div className={styles.sidebarHeader}>
+              {!collapsed && (
+                <Link
+                  to="/"
+                  className={styles.sidebarBrand}
+                  aria-label="Feylore home"
                 >
-                  {t("common:retry", { defaultValue: "Retry" })}
-                </button>
-              </div>
-            )}
-            <NavItems items={visibleSecondaryNav} collapsed={collapsed} />
-          </div>
-        </aside>
-
-        <header className={styles.header}>
-          <Link to="/" className={styles.brandLink} aria-label="Feylore home">
-            <Logo size="xs" />
-          </Link>
-          {inAdmin ? (
-            <div className={styles.adminSearch}>
-              <AdminSearchInput />
+                  <Logo size="sm" />
+                  <span>{displayName}</span>
+                </Link>
+              )}
+              <button
+                type="button"
+                className={styles.sidebarToggle}
+                onClick={() => setCollapsed((c) => !c)}
+                aria-label="Toggle sidebar"
+                aria-expanded={!collapsed}
+              >
+                {collapsed ? "»" : "«"}
+              </button>
             </div>
-          ) : (
-            <form
-              className={styles.search}
-              onSubmit={submitSearch}
-              role="search"
-            >
-              <div className={styles.searchField}>
-                <Icon icon={UiSearchIcon} size="sm" />
-                <input
-                  className={styles.searchInput}
-                  placeholder={t("common:search")}
-                  aria-label={t("common:search")}
-                  value={searchQuery}
-                  onChange={(e) => setSearchQuery(e.target.value)}
-                />
+            <nav className={styles.navGroup} aria-label="Primary">
+              <NavItems items={PRIMARY_NAV} collapsed={collapsed} />
+            </nav>
+            <nav className={styles.navGroup} aria-label="Library">
+              {!collapsed && <div className={styles.sectionLabel}>Library</div>}
+              <NavItems items={visibleMediaNav} collapsed={collapsed} />
+            </nav>
+            <div className={styles.sidebarUtility}>
+              {moduleLoadError && (
+                <div role="alert">
+                  <p>{t("nav:moduleNavigationUnavailable")}</p>
+                  <button type="button" onClick={() => void refreshModules()}>
+                    {t("common:retry", { defaultValue: "Retry" })}
+                  </button>
+                </div>
+              )}
+              <NavItems items={visibleSecondaryNav} collapsed={collapsed} />
+            </div>
+          </aside>
+
+          <header className={styles.header}>
+            <Link to="/" className={styles.brandLink} aria-label="Feylore home">
+              <Logo size="xs" />
+            </Link>
+            {inAdmin ? (
+              <div className={styles.adminSearch}>
+                <AdminSearchInput />
               </div>
-            </form>
-          )}
-          <div className={styles.headerActions}>
-            <HeaderAddButton />
-            <AccountMenu />
-          </div>
-        </header>
+            ) : (
+              <form
+                className={styles.search}
+                onSubmit={submitSearch}
+                role="search"
+              >
+                <div className={styles.searchField}>
+                  <Icon icon={UiSearchIcon} size="sm" />
+                  <input
+                    className={styles.searchInput}
+                    placeholder={t("common:search")}
+                    aria-label={t("common:search")}
+                    value={searchQuery}
+                    onChange={(e) => setSearchQuery(e.target.value)}
+                  />
+                </div>
+              </form>
+            )}
+            <div className={styles.headerActions}>
+              <HeaderAddButton />
+              <AccountMenu />
+            </div>
+          </header>
 
-        <main className={styles.main} id="main-content">
-          <AppErrorBoundary>
-            <Outlet />
-          </AppErrorBoundary>
-        </main>
+          <main className={styles.main} id="main-content">
+            <AppErrorBoundary>
+              <Outlet />
+            </AppErrorBoundary>
+          </main>
 
-        <nav className={styles.mobileNav} aria-label="Mobile navigation">
-          <NavLink
-            to="/"
-            end
-            className={({ isActive }) =>
-              isActive ? styles.mobileActive : undefined
-            }
-          >
-            <NavIcon name="home" />
-            {t("nav:home")}
-          </NavLink>
-          <NavLink
-            to="/shelves"
-            className={({ isActive }) =>
-              isActive ? styles.mobileActive : undefined
-            }
-          >
-            <NavIcon name="shelves" />
-            {t("nav:shelves")}
-          </NavLink>
-          <NavLink
-            to="/search"
-            className={({ isActive }) =>
-              isActive ? styles.mobileActive : undefined
-            }
-          >
-            <Icon icon={UiSearchIcon} size="md" />
-            {t("common:search")}
-          </NavLink>
-          <NavLink
-            to="/downloads"
-            className={({ isActive }) =>
-              isActive ? styles.mobileActive : undefined
-            }
-          >
-            <NavIcon name="downloads" />
-            {t("nav:downloads")}
-          </NavLink>
-          <NavLink
-            to="/settings"
-            className={({ isActive }) =>
-              isActive ? styles.mobileActive : undefined
-            }
-          >
-            <Icon icon={UiSettingsIcon} size="md" />
-            {t("common:settings")}
-          </NavLink>
-        </nav>
+          <nav className={styles.mobileNav} aria-label="Mobile navigation">
+            <NavLink
+              to="/"
+              end
+              className={({ isActive }) =>
+                isActive ? styles.mobileActive : undefined
+              }
+            >
+              <NavIcon name="home" />
+              {t("nav:home")}
+            </NavLink>
+            <NavLink
+              to="/shelves"
+              className={({ isActive }) =>
+                isActive ? styles.mobileActive : undefined
+              }
+            >
+              <NavIcon name="shelves" />
+              {t("nav:shelves")}
+            </NavLink>
+            <NavLink
+              to="/search"
+              className={({ isActive }) =>
+                isActive ? styles.mobileActive : undefined
+              }
+            >
+              <Icon icon={UiSearchIcon} size="md" />
+              {t("common:search")}
+            </NavLink>
+            <NavLink
+              to="/downloads"
+              className={({ isActive }) =>
+                isActive ? styles.mobileActive : undefined
+              }
+            >
+              <NavIcon name="downloads" />
+              {t("nav:downloads")}
+            </NavLink>
+            <NavLink
+              to="/settings"
+              className={({ isActive }) =>
+                isActive ? styles.mobileActive : undefined
+              }
+            >
+              <Icon icon={UiSettingsIcon} size="md" />
+              {t("common:settings")}
+            </NavLink>
+          </nav>
 
-        <ShellMiniPlayer />
-        <FullPlayer />
-        <VideoPlayer />
-      </div>
-    </PlaybackProvider>
+          <ShellMiniPlayer />
+          <FullPlayer />
+          <VideoPlayer />
+        </div>
+      </PlaybackProvider>
+    </PresenceStreamProvider>
   );
 }

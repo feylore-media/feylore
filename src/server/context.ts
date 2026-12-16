@@ -101,6 +101,7 @@ import { ApplicationUpdates } from "./modules/settings/application-updates.js";
 import { PeopleService } from "./modules/people/service.js";
 import { PersonCanonicalService } from "./modules/people/person-canonical.js";
 import { PresenceService } from "./modules/presence/service.js";
+import { PresenceRealtimeHub } from "./modules/presence/realtime.js";
 import { DomainEventBus } from "./modules/notifications/events.js";
 import {
   NotificationService,
@@ -210,6 +211,7 @@ export interface AppContext {
   people: PeopleService;
   personCanonical: PersonCanonicalService;
   presence: PresenceService;
+  presenceRealtime: PresenceRealtimeHub;
   ratingsConfig: RatingConfigService;
   reviews: ReviewService;
   externalPosting: ExternalPostingService;
@@ -645,6 +647,8 @@ export function createContext(config: AppConfig, db: Database): AppContext {
     libraryMembership,
     systemSettings,
   );
+  const presenceRealtime = new PresenceRealtimeHub();
+  presence.setRealtimeHub(presenceRealtime);
   const externalPosting = new ExternalPostingService(
     db,
     ratingsConfig,
@@ -747,6 +751,7 @@ export function createContext(config: AppConfig, db: Database): AppContext {
     people,
     personCanonical,
     presence,
+    presenceRealtime,
     ratingsConfig,
     reviews,
     externalPosting,

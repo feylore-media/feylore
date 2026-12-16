@@ -1,22 +1,33 @@
-import { and, desc, eq, isNull, lt, ne, or } from "drizzle-orm";
+import { and, desc, eq, isNull, lt, or, sql } from "drizzle-orm";
 import type { Database } from "../../db/client.js";
 import * as schema from "../../db/schema.js";
 import {
   DEFAULT_PRESENCE_POLICY,
   DEFAULT_PRESENCE_PREFERENCES,
+  PRESENCE_AVAILABILITY_MODES,
+  type EffectiveAvailability,
+  type PresenceAvailabilityMode,
+  type PresenceCustomStatus,
   type PresenceKind,
   type PresenceMetadata,
   type PresencePolicy,
   type PresencePreferences,
+  type PresenceSnapshot,
   type PresenceSource,
   type PresenceStartInput,
+  type PresenceStatusUpdateInput,
   type PresenceView,
+  type SanitizedPresenceSnapshot,
 } from "../../../shared/presence.js";
 import { generateId } from "../../security/crypto.js";
 import { ForbiddenError, NotFoundError } from "../../../shared/errors.js";
 import type { ProfileService } from "../users/profile-service.js";
 import type { LibraryMembershipService } from "../library-membership/service.js";
 import type { SystemSettingsService } from "../settings/system-service.js";
+import type {
+  PresenceRealtimeHub,
+  PresenceSnapshotResolver,
+} from "./realtime.js";
 import {
   readUserPreferenceJsonKey,
   setUserPreferenceJsonKey,
@@ -41,13 +52,40 @@ export function isPausedMetadata(metadata: unknown): boolean {
   return (metadata as Record<string, unknown>).paused === true;
 }
 
-export class PresenceService {
+export class PresenceService implements PresenceSnapshotResolver {
+  private hub: PresenceRealtimeHub | null = null;
+
   constructor(
     private readonly db: Database,
     private readonly profiles: ProfileService,
     private readonly libraryMembership?: LibraryMembershipService,
     private readonly systemSettings?: SystemSettingsService,
   ) {}
+
+  setRealtimeHub(hub: PresenceRealtimeHub): void {
+    this.hub = hub;
+    hub.setResolver(this);
+  }
+
+  private async notifyUserChanged(
+    userId: string,
+    reason:
+      | "ended"
+      | "expired"
+      | "privacy"
+      | "access_revoked"
+      | "module_disabled"
+      | "invisible" = "ended",
+  ): Promise<void> {
+    if (!this.hub) return;
+    const user = await this.db.query.users.findFirst({
+      where: eq(schema.users.id, userId),
+      columns: { username: true },
+    });
+    if (user?.username) {
+      await this.hub.publishForUsername(user.username, reason);
+    }
+  }
 
   private computeExpiresAt(
     kind: string,
@@ -56,9 +94,7 @@ export class PresenceService {
     now: Date,
   ): Date {
     if (kind === "reading") {
-      return new Date(
-        now.getTime() + policy.readingActiveLeaseMinutes * 60_000,
-      );
+      return new Date(now.getTime() + policy.readingDisconnectMinutes * 60_000);
     }
     const graceMin = isPausedMetadata(metadata)
       ? policy.pausedPlaybackGraceMinutes
@@ -67,7 +103,7 @@ export class PresenceService {
   }
 
   private moduleForWorkType(workType: string): {
-    kind: "media" | "feature";
+    kind: "media" | "feature" | "core";
     id: string;
   } | null {
     switch (workType) {
@@ -82,9 +118,12 @@ export class PresenceService {
       case "movie":
       case "show":
       case "tv_episode":
+      case "live_tv_channel":
         return { kind: "media", id: "video" };
       case "ttrpg":
         return { kind: "feature", id: "ttrpg" };
+      case "club":
+        return { kind: "core", id: "clubs" };
       default:
         return null;
     }
@@ -94,6 +133,7 @@ export class PresenceService {
     if (!this.systemSettings) return true;
     const mod = this.moduleForWorkType(workType);
     if (!mod) return false;
+    if (mod.kind === "core") return true;
     if (mod.kind === "media") {
       const enabled = await this.systemSettings.getEnabledModules();
       return enabled.includes(mod.id as (typeof enabled)[number]);
@@ -242,6 +282,29 @@ export class PresenceService {
           this.hasMembership(userId, "podcast", ep.showId)
         );
       }
+      if (workType === "live_tv_channel") {
+        const ch = await this.db.query.liveTvChannels.findFirst({
+          where: eq(schema.liveTvChannels.id, workId),
+          columns: { id: true },
+        });
+        return !!ch;
+      }
+      if (workType === "club") {
+        const club = await this.db.query.clubs.findFirst({
+          where: eq(schema.clubs.id, workId),
+          columns: { id: true, visibility: true },
+        });
+        if (!club) return false;
+        if (club.visibility !== "private") return true;
+        const member = await this.db.query.clubMembers.findFirst({
+          where: and(
+            eq(schema.clubMembers.clubId, club.id),
+            eq(schema.clubMembers.userId, userId),
+          ),
+          columns: { clubId: true },
+        });
+        return !!member;
+      }
     } catch {
       return false;
     }
@@ -281,11 +344,14 @@ export class PresenceService {
         Number.isFinite(v.readingRecencyHours)
           ? v.readingRecencyHours
           : DEFAULT_PRESENCE_POLICY.readingRecencyHours,
-      readingActiveLeaseMinutes:
-        typeof v.readingActiveLeaseMinutes === "number" &&
-        Number.isFinite(v.readingActiveLeaseMinutes)
-          ? v.readingActiveLeaseMinutes
-          : DEFAULT_PRESENCE_POLICY.readingActiveLeaseMinutes,
+      readingDisconnectMinutes:
+        typeof v.readingDisconnectMinutes === "number" &&
+        Number.isFinite(v.readingDisconnectMinutes)
+          ? v.readingDisconnectMinutes
+          : typeof v.readingActiveLeaseMinutes === "number" &&
+              Number.isFinite(v.readingActiveLeaseMinutes)
+            ? v.readingActiveLeaseMinutes
+            : DEFAULT_PRESENCE_POLICY.readingDisconnectMinutes,
       playbackDisconnectMinutes:
         typeof v.playbackDisconnectMinutes === "number" &&
         Number.isFinite(v.playbackDisconnectMinutes)
@@ -296,6 +362,11 @@ export class PresenceService {
         Number.isFinite(v.pausedPlaybackGraceMinutes)
           ? v.pausedPlaybackGraceMinutes
           : DEFAULT_PRESENCE_POLICY.pausedPlaybackGraceMinutes,
+      idleThresholdMinutes:
+        typeof v.idleThresholdMinutes === "number" &&
+        Number.isFinite(v.idleThresholdMinutes)
+          ? v.idleThresholdMinutes
+          : DEFAULT_PRESENCE_POLICY.idleThresholdMinutes,
     };
   }
 
@@ -305,12 +376,16 @@ export class PresenceService {
       enabled: patch.enabled ?? current.enabled,
       readingRecencyHours:
         patch.readingRecencyHours ?? current.readingRecencyHours,
-      readingActiveLeaseMinutes:
-        patch.readingActiveLeaseMinutes ?? current.readingActiveLeaseMinutes,
+      readingDisconnectMinutes:
+        patch.readingDisconnectMinutes ??
+        patch.readingActiveLeaseMinutes ??
+        current.readingDisconnectMinutes,
       playbackDisconnectMinutes:
         patch.playbackDisconnectMinutes ?? current.playbackDisconnectMinutes,
       pausedPlaybackGraceMinutes:
         patch.pausedPlaybackGraceMinutes ?? current.pausedPlaybackGraceMinutes,
+      idleThresholdMinutes:
+        patch.idleThresholdMinutes ?? current.idleThresholdMinutes,
     };
     const existing = await this.db.query.systemSettings.findFirst({
       where: eq(schema.systemSettings.key, POLICY_KEY),
@@ -328,6 +403,9 @@ export class PresenceService {
         key: POLICY_KEY,
         value: next as unknown as Record<string, unknown>,
       });
+    }
+    if (this.hub) {
+      await this.hub.publishAllWatched("privacy");
     }
     return next;
   }
@@ -349,6 +427,11 @@ export class PresenceService {
         typeof p.readerEnabled === "boolean" ? p.readerEnabled : true,
       playerEnabled:
         typeof p.playerEnabled === "boolean" ? p.playerEnabled : true,
+      clubEnabled: typeof p.clubEnabled === "boolean" ? p.clubEnabled : true,
+      externalBroadcastEnabled:
+        typeof p.externalBroadcastEnabled === "boolean"
+          ? p.externalBroadcastEnabled
+          : false,
     };
   }
 
@@ -367,9 +450,135 @@ export class PresenceService {
       visibility: patch.visibility ?? current.visibility,
       readerEnabled: patch.readerEnabled ?? current.readerEnabled,
       playerEnabled: patch.playerEnabled ?? current.playerEnabled,
+      clubEnabled: patch.clubEnabled ?? current.clubEnabled,
+      externalBroadcastEnabled:
+        patch.externalBroadcastEnabled ?? current.externalBroadcastEnabled,
     };
     await setUserPreferenceJsonKey(this.db, userId, "presence", next);
+    await this.notifyUserChanged(userId, "privacy");
     return next;
+  }
+
+  // ---- Availability & Custom Status ----
+
+  async getUserStatusState(userId: string, now: Date = new Date()) {
+    const row = await this.db.query.userPresenceState.findFirst({
+      where: eq(schema.userPresenceState.userId, userId),
+    });
+    const rawMode = row?.availabilityMode ?? "auto";
+    const availabilityMode: PresenceAvailabilityMode = (
+      PRESENCE_AVAILABILITY_MODES as readonly string[]
+    ).includes(rawMode)
+      ? (rawMode as PresenceAvailabilityMode)
+      : "auto";
+    const expired =
+      row?.customStatusExpiresAt &&
+      toDate(row.customStatusExpiresAt).getTime() <= now.getTime();
+    const customStatus: PresenceCustomStatus | null =
+      row?.customStatusText && !expired
+        ? {
+            text: row.customStatusText,
+            emoji: row.customStatusEmoji ?? null,
+            expiresAt: row.customStatusExpiresAt?.toISOString() ?? null,
+          }
+        : null;
+    return {
+      availabilityMode,
+      customStatus,
+      lastSeenAt: row?.lastSeenAt ?? null,
+    };
+  }
+
+  async updateUserStatusState(
+    userId: string,
+    input: PresenceStatusUpdateInput,
+  ) {
+    const now = new Date();
+    const current = await this.db.query.userPresenceState.findFirst({
+      where: eq(schema.userPresenceState.userId, userId),
+    });
+    const nextMode =
+      input.availabilityMode ?? current?.availabilityMode ?? "auto";
+    let nextText = current?.customStatusText ?? null;
+    let nextEmoji = current?.customStatusEmoji ?? null;
+    let nextExpiresAt = current?.customStatusExpiresAt ?? null;
+    if (input.customStatus === null) {
+      nextText = null;
+      nextEmoji = null;
+      nextExpiresAt = null;
+    } else if (input.customStatus !== undefined) {
+      nextText = input.customStatus.text;
+      nextEmoji = input.customStatus.emoji ?? null;
+      nextExpiresAt = input.customStatus.expiresInMinutes
+        ? new Date(now.getTime() + input.customStatus.expiresInMinutes * 60_000)
+        : null;
+    }
+
+    await this.db
+      .insert(schema.userPresenceState)
+      .values({
+        userId,
+        availabilityMode: nextMode,
+        customStatusText: nextText,
+        customStatusEmoji: nextEmoji,
+        customStatusExpiresAt: nextExpiresAt,
+        lastSeenAt: now,
+        updatedAt: now,
+      })
+      .onConflictDoUpdate({
+        target: schema.userPresenceState.userId,
+        set: {
+          availabilityMode: nextMode,
+          customStatusText: nextText,
+          customStatusEmoji: nextEmoji,
+          customStatusExpiresAt: nextExpiresAt,
+          lastSeenAt: now,
+          updatedAt: now,
+        },
+      });
+    await this.notifyUserChanged(
+      userId,
+      nextMode === "invisible" ? "invisible" : "ended",
+    );
+    return this.getUserStatusState(userId, now);
+  }
+
+  async touchUserSeen(userId: string): Promise<void> {
+    const now = new Date();
+    await this.db
+      .insert(schema.userPresenceState)
+      .values({
+        userId,
+        availabilityMode: "auto",
+        lastSeenAt: now,
+        updatedAt: now,
+      })
+      .onConflictDoUpdate({
+        target: schema.userPresenceState.userId,
+        set: { lastSeenAt: now, updatedAt: now },
+      });
+  }
+
+  resolveEffectiveAvailability(
+    availabilityMode: PresenceAvailabilityMode,
+    hasActiveShell: boolean,
+    hasLiveSession: boolean,
+    lastSeenAt: Date | null,
+    policy: PresencePolicy,
+    now: Date,
+  ): EffectiveAvailability {
+    if (availabilityMode === "invisible") return "offline";
+    if (availabilityMode === "dnd") return "dnd";
+    if (availabilityMode === "idle") return "idle";
+    if (availabilityMode === "online") return "online";
+    if (hasActiveShell || hasLiveSession) return "online";
+    if (lastSeenAt) {
+      const elapsed = now.getTime() - toDate(lastSeenAt).getTime();
+      const idleMs = policy.idleThresholdMinutes * 60_000;
+      if (elapsed <= idleMs) return "online";
+      if (elapsed <= idleMs * 3) return "idle";
+    }
+    return "offline";
   }
 
   // ---- Session lifecycle ----
@@ -412,43 +621,6 @@ export class PresenceService {
 
     const policy = await this.getPolicy();
     const now = new Date();
-
-    // Idempotent per-device sessions: same (source, sourceInstance, work) reuses open row.
-    if (input.sourceInstance) {
-      const existing = await this.db.query.presenceSessions.findFirst({
-        where: and(
-          eq(schema.presenceSessions.userId, userId),
-          isNull(schema.presenceSessions.endedAt),
-          eq(schema.presenceSessions.source, input.source),
-          eq(schema.presenceSessions.sourceInstance, input.sourceInstance),
-          eq(schema.presenceSessions.workType, input.workType),
-          eq(schema.presenceSessions.workId, input.workId),
-        ),
-        orderBy: [desc(schema.presenceSessions.lastEngagedAt)],
-      });
-      if (existing) {
-        return this.touchPresence(userId, existing.id, input.metadata);
-      }
-
-      // Close any superseded open session on the same device & source.
-      await this.db
-        .update(schema.presenceSessions)
-        .set({ endedAt: now, updatedAt: now })
-        .where(
-          and(
-            eq(schema.presenceSessions.userId, userId),
-            isNull(schema.presenceSessions.endedAt),
-            eq(schema.presenceSessions.source, input.source),
-            eq(schema.presenceSessions.sourceInstance, input.sourceInstance),
-            or(
-              ne(schema.presenceSessions.workType, input.workType),
-              ne(schema.presenceSessions.workId, input.workId),
-            ),
-          ),
-        );
-    }
-
-    const id = generateId();
     const isPlayback = input.kind === "listening" || input.kind === "watching";
     const initialMetadata = (input.metadata ?? {}) as Record<string, unknown>;
     const expiresAt = this.computeExpiresAt(
@@ -457,28 +629,92 @@ export class PresenceService {
       policy,
       now,
     );
-    await this.db.insert(schema.presenceSessions).values({
-      id,
-      userId,
-      kind: input.kind,
-      workType: input.workType,
-      workId: input.workId,
-      expressionId: input.expressionId ?? null,
-      manifestationId: input.manifestationId ?? null,
-      representationId: input.representationId ?? null,
-      source: input.source,
-      sourceInstance: input.sourceInstance ?? null,
-      startedAt: now,
-      lastEngagedAt: now,
-      lastHeartbeatAt: isPlayback ? now : null,
-      expiresAt,
-      endedAt: null,
-      metadata: initialMetadata,
+
+    const row = await this.db.transaction(async (tx) => {
+      if (input.sourceInstance) {
+        const lockKey = `presence:${userId}:${input.source}:${input.sourceInstance}`;
+        await tx.execute(
+          sql`SELECT pg_advisory_xact_lock(hashtext(${lockKey}))`,
+        );
+        const existing = await tx.query.presenceSessions.findFirst({
+          where: and(
+            eq(schema.presenceSessions.userId, userId),
+            isNull(schema.presenceSessions.endedAt),
+            eq(schema.presenceSessions.source, input.source),
+            eq(schema.presenceSessions.sourceInstance, input.sourceInstance),
+          ),
+          orderBy: [desc(schema.presenceSessions.lastEngagedAt)],
+        });
+        if (
+          existing &&
+          existing.workType === input.workType &&
+          existing.workId === input.workId &&
+          (!existing.expiresAt ||
+            toDate(existing.expiresAt).getTime() >= now.getTime())
+        ) {
+          const merged = this.mergeMetadata(existing.metadata, input.metadata);
+          const nextExp = this.computeExpiresAt(
+            existing.kind,
+            merged,
+            policy,
+            now,
+          );
+          await tx
+            .update(schema.presenceSessions)
+            .set({
+              lastEngagedAt: now,
+              expiresAt: nextExp,
+              metadata: merged,
+              updatedAt: now,
+            })
+            .where(eq(schema.presenceSessions.id, existing.id));
+          return (await tx.query.presenceSessions.findFirst({
+            where: eq(schema.presenceSessions.id, existing.id),
+          }))!;
+        }
+
+        // Close any superseded or stale open session on the same device & source.
+        await tx
+          .update(schema.presenceSessions)
+          .set({ endedAt: now, updatedAt: now })
+          .where(
+            and(
+              eq(schema.presenceSessions.userId, userId),
+              isNull(schema.presenceSessions.endedAt),
+              eq(schema.presenceSessions.source, input.source),
+              eq(schema.presenceSessions.sourceInstance, input.sourceInstance),
+            ),
+          );
+      }
+
+      const id = generateId();
+      await tx.insert(schema.presenceSessions).values({
+        id,
+        userId,
+        kind: input.kind,
+        workType: input.workType,
+        workId: input.workId,
+        expressionId: input.expressionId ?? null,
+        manifestationId: input.manifestationId ?? null,
+        representationId: input.representationId ?? null,
+        source: input.source,
+        sourceInstance: input.sourceInstance ?? null,
+        startedAt: now,
+        lastEngagedAt: now,
+        lastHeartbeatAt: isPlayback ? now : null,
+        expiresAt,
+        endedAt: null,
+        metadata: initialMetadata,
+      });
+      const inserted = await tx.query.presenceSessions.findFirst({
+        where: eq(schema.presenceSessions.id, id),
+      });
+      if (!inserted) throw new NotFoundError("Presence session not found");
+      return inserted;
     });
-    const row = await this.db.query.presenceSessions.findFirst({
-      where: eq(schema.presenceSessions.id, id),
-    });
-    if (!row) throw new NotFoundError("Presence session not found");
+
+    await this.touchUserSeen(userId);
+    await this.notifyUserChanged(userId);
     return row;
   }
 
@@ -500,14 +736,35 @@ export class PresenceService {
     return true;
   }
 
+  private async assertNotExpiredOrEnded(
+    row: PresenceRow,
+    now: Date,
+  ): Promise<void> {
+    if (row.endedAt) {
+      throw new ForbiddenError("Presence session has ended");
+    }
+    if (row.expiresAt && toDate(row.expiresAt).getTime() < now.getTime()) {
+      await this.db
+        .update(schema.presenceSessions)
+        .set({ endedAt: row.expiresAt, updatedAt: now })
+        .where(
+          and(
+            eq(schema.presenceSessions.id, row.id),
+            isNull(schema.presenceSessions.endedAt),
+          ),
+        );
+      throw new ForbiddenError("Presence session has expired");
+    }
+  }
+
   async touchPresence(
     userId: string,
     sessionId: string,
     metadata?: PresenceMetadata,
   ): Promise<PresenceRow> {
     const row = await this.ownSession(userId, sessionId);
-    if (row.endedAt) throw new ForbiddenError("Presence session has ended");
     const now = new Date();
+    await this.assertNotExpiredOrEnded(row, now);
     if (this.isRedundantTick(row, metadata, now)) {
       return row;
     }
@@ -523,6 +780,8 @@ export class PresenceService {
         updatedAt: now,
       })
       .where(eq(schema.presenceSessions.id, sessionId));
+    await this.touchUserSeen(userId);
+    await this.notifyUserChanged(userId);
     return (await this.db.query.presenceSessions.findFirst({
       where: eq(schema.presenceSessions.id, sessionId),
     }))!;
@@ -534,11 +793,11 @@ export class PresenceService {
     metadata?: PresenceMetadata,
   ): Promise<PresenceRow> {
     const row = await this.ownSession(userId, sessionId);
-    if (row.endedAt) throw new ForbiddenError("Presence session has ended");
+    const now = new Date();
+    await this.assertNotExpiredOrEnded(row, now);
     if (row.kind === "reading") {
       throw new ForbiddenError("Reading sessions use touch, not heartbeat");
     }
-    const now = new Date();
     const normalizedIncoming: PresenceMetadata = {
       ...(metadata ?? {}),
       paused: metadata?.paused ?? false,
@@ -559,6 +818,8 @@ export class PresenceService {
         updatedAt: now,
       })
       .where(eq(schema.presenceSessions.id, sessionId));
+    await this.touchUserSeen(userId);
+    await this.notifyUserChanged(userId);
     return (await this.db.query.presenceSessions.findFirst({
       where: eq(schema.presenceSessions.id, sessionId),
     }))!;
@@ -572,6 +833,7 @@ export class PresenceService {
       .update(schema.presenceSessions)
       .set({ endedAt: now, updatedAt: now })
       .where(eq(schema.presenceSessions.id, sessionId));
+    await this.notifyUserChanged(userId, "ended");
     return (await this.db.query.presenceSessions.findFirst({
       where: eq(schema.presenceSessions.id, sessionId),
     }))!;
@@ -621,7 +883,26 @@ export class PresenceService {
           lt(schema.presenceSessions.expiresAt, now),
         ),
       )
-      .returning({ id: schema.presenceSessions.id });
+      .returning({
+        id: schema.presenceSessions.id,
+        userId: schema.presenceSessions.userId,
+      });
+    // Also clear expired custom statuses so DB stays tidy.
+    await this.db
+      .update(schema.userPresenceState)
+      .set({
+        customStatusText: null,
+        customStatusEmoji: null,
+        customStatusExpiresAt: null,
+        updatedAt: now,
+      })
+      .where(lt(schema.userPresenceState.customStatusExpiresAt, now));
+    if (this.hub && expired.length > 0) {
+      const affectedUsers = Array.from(new Set(expired.map((r) => r.userId)));
+      for (const uid of affectedUsers) {
+        await this.notifyUserChanged(uid, "expired");
+      }
+    }
     return expired.length;
   }
 
@@ -766,10 +1047,162 @@ export class PresenceService {
     prefs: PresencePreferences,
   ): PresenceRow[] {
     return sessions.filter((s) => {
+      if (s.workType === "club" && !prefs.clubEnabled) return false;
       if (s.source === "feylore-reader" && !prefs.readerEnabled) return false;
       if (s.source === "feylore-player" && !prefs.playerEnabled) return false;
       return true;
     });
+  }
+
+  /**
+   * Full presence snapshot for a viewer (availability + custom status + primary + concurrent activities).
+   * Enforces profile visibility, presence visibility, invisible mode, blocking, module enablement, and library access.
+   */
+  async resolveSnapshotForViewer(
+    ownerId: string,
+    viewerId: string | null,
+    ownerUsername?: string,
+  ): Promise<PresenceSnapshot | null> {
+    const now = new Date();
+    const policy = await this.getPolicy();
+    if (!(await this.isOwnerActive(ownerId))) return null;
+
+    let username = ownerUsername;
+    if (!username) {
+      const row = await this.db.query.users.findFirst({
+        where: eq(schema.users.id, ownerId),
+        columns: { username: true },
+      });
+      if (!row) return null;
+      username = row.username;
+    }
+
+    const isOwner = viewerId === ownerId;
+    const statusState = await this.getUserStatusState(ownerId, now);
+    const prefs = await this.getPreferences(ownerId);
+
+    if (!viewerId) return null;
+    if (await this.isBlockedBetween(ownerId, viewerId)) return null;
+
+    const canSee = await this.canViewerSeePresence(
+      ownerId,
+      viewerId,
+      prefs.visibility,
+    );
+    if (!canSee || !policy.enabled || !prefs.enabled) {
+      return {
+        username,
+        availability: "offline",
+        ...(isOwner ? { availabilityMode: statusState.availabilityMode } : {}),
+        customStatus: null,
+        primary: null,
+        activities: [],
+      };
+    }
+
+    // Invisible mode suppresses live availability, custom status, and activities to other viewers.
+    if (statusState.availabilityMode === "invisible" && !isOwner) {
+      return {
+        username,
+        availability: "offline",
+        customStatus: null,
+        primary: null,
+        activities: [],
+      };
+    }
+
+    const activities = await this.listActiveForViewer(ownerId, viewerId);
+    const primary = activities[0] ?? null;
+    const hasLiveSession = activities.some((a) => a.liveness === "live");
+    const hasActiveShell = this.hub
+      ? this.hub.hasActiveConnection(ownerId)
+      : false;
+    const availability = this.resolveEffectiveAvailability(
+      statusState.availabilityMode,
+      hasActiveShell,
+      hasLiveSession,
+      statusState.lastSeenAt,
+      policy,
+      now,
+    );
+
+    return {
+      username,
+      availability,
+      ...(isOwner ? { availabilityMode: statusState.availabilityMode } : {}),
+      customStatus: statusState.customStatus,
+      primary,
+      activities,
+    };
+  }
+
+  async resolveSnapshotByUsername(ownerUsername: string, viewerId: string) {
+    const profileUser = await this.profiles.findByUsername(ownerUsername);
+    if (!profileUser) return null;
+    const canViewProfile = await this.profiles.canViewProfileAsync(
+      profileUser,
+      viewerId,
+    );
+    if (!canViewProfile) {
+      return {
+        event: {
+          type: "presence.removed" as const,
+          username: ownerUsername.toLowerCase(),
+          reason: "privacy" as const,
+        },
+      };
+    }
+    const snapshot = await this.resolveSnapshotForViewer(
+      profileUser.id,
+      viewerId,
+      profileUser.username,
+    );
+    if (!snapshot) {
+      return {
+        event: {
+          type: "presence.removed" as const,
+          username: profileUser.username,
+          reason: "privacy" as const,
+        },
+      };
+    }
+    return {
+      event: {
+        type: "presence.updated" as const,
+        username: profileUser.username,
+        snapshot,
+      },
+    };
+  }
+
+  /**
+   * Redacted outbound snapshot for future V2 adapters (Discord Rich Presence,
+   * federated presence). Returns null unless user opted into externalBroadcastEnabled.
+   */
+  async toSanitizedOutboundSnapshot(
+    userId: string,
+  ): Promise<SanitizedPresenceSnapshot | null> {
+    const prefs = await this.getPreferences(userId);
+    if (!prefs.enabled || !prefs.externalBroadcastEnabled) return null;
+    const snapshot = await this.resolveSnapshotForViewer(userId, userId);
+    if (!snapshot || snapshot.availability === "offline") return null;
+    return {
+      userId,
+      availability: snapshot.availability,
+      customStatus: snapshot.customStatus,
+      primary: snapshot.primary
+        ? {
+            kind: snapshot.primary.kind,
+            workType: snapshot.primary.workType,
+            title: snapshot.primary.title,
+            subtitle: snapshot.primary.subtitle ?? null,
+            liveness: snapshot.primary.liveness,
+            paused: snapshot.primary.paused === true,
+            progressPercent: snapshot.primary.metadata?.progressPercent,
+            remainingSeconds: snapshot.primary.metadata?.remainingSeconds,
+          }
+        : null,
+    };
   }
 
   private async canViewerSeePresence(
@@ -808,10 +1241,16 @@ export class PresenceService {
         return true;
       return false;
     });
-    candidates.sort(
-      (a, b) =>
-        toDate(b.lastEngagedAt).getTime() - toDate(a.lastEngagedAt).getTime(),
-    );
+    candidates.sort((a, b) => {
+      const pausedDiff =
+        Number(isPausedMetadata(a.metadata)) -
+        Number(isPausedMetadata(b.metadata));
+      if (pausedDiff !== 0) return pausedDiff;
+      const timeDiff =
+        toDate(b.lastEngagedAt).getTime() - toDate(a.lastEngagedAt).getTime();
+      if (timeDiff !== 0) return timeDiff;
+      return b.id.localeCompare(a.id);
+    });
     return candidates[0] ?? null;
   }
 
@@ -820,7 +1259,7 @@ export class PresenceService {
     policy: PresencePolicy = DEFAULT_PRESENCE_POLICY,
     now: Date = new Date(),
   ): PresenceRow | null {
-    const leaseMs = policy.readingActiveLeaseMinutes * 60_000;
+    const leaseMs = policy.readingDisconnectMinutes * 60_000;
     const candidates = sessions.filter((s) => {
       if (s.kind !== "reading" || s.endedAt) return false;
       if (s.expiresAt) {
@@ -828,10 +1267,12 @@ export class PresenceService {
       }
       return now.getTime() - toDate(s.lastEngagedAt).getTime() <= leaseMs;
     });
-    candidates.sort(
-      (a, b) =>
-        toDate(b.lastEngagedAt).getTime() - toDate(a.lastEngagedAt).getTime(),
-    );
+    candidates.sort((a, b) => {
+      const timeDiff =
+        toDate(b.lastEngagedAt).getTime() - toDate(a.lastEngagedAt).getTime();
+      if (timeDiff !== 0) return timeDiff;
+      return b.id.localeCompare(a.id);
+    });
     return candidates[0] ?? null;
   }
 
@@ -845,10 +1286,12 @@ export class PresenceService {
       (s) =>
         s.kind === "reading" && toDate(s.lastEngagedAt).getTime() >= cutoff,
     );
-    candidates.sort(
-      (a, b) =>
-        toDate(b.lastEngagedAt).getTime() - toDate(a.lastEngagedAt).getTime(),
-    );
+    candidates.sort((a, b) => {
+      const timeDiff =
+        toDate(b.lastEngagedAt).getTime() - toDate(a.lastEngagedAt).getTime();
+      if (timeDiff !== 0) return timeDiff;
+      return b.id.localeCompare(a.id);
+    });
     return candidates[0] ?? null;
   }
 
@@ -874,6 +1317,7 @@ export class PresenceService {
       href: display.href ?? null,
       coverUrl: display.coverUrl ?? null,
       liveness,
+      paused: liveness === "live" && isPausedMetadata(metadata),
       lastEngagedAt: toDate(session.lastEngagedAt).toISOString(),
       metadata,
     };
@@ -1077,6 +1521,28 @@ export class PresenceService {
           subtitle: show?.title,
           href: show ? `/audiobooks/podcasts/${show.slug}` : undefined,
           coverUrl: coverUrl(show?.coverFileId),
+        };
+      }
+      if (workType === "live_tv_channel") {
+        const channel = await this.db.query.liveTvChannels.findFirst({
+          where: eq(schema.liveTvChannels.id, workId),
+        });
+        if (!channel) return null;
+        return {
+          title: channel.name,
+          subtitle: "Live TV",
+          href: "/tv/live",
+        };
+      }
+      if (workType === "club") {
+        const club = await this.db.query.clubs.findFirst({
+          where: eq(schema.clubs.id, workId),
+        });
+        if (!club) return null;
+        return {
+          title: club.name,
+          subtitle: "Club Reading Room",
+          href: `/clubs/${club.id}`,
         };
       }
     } catch {
