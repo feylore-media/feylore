@@ -6,6 +6,7 @@ describe("CI change-aware selection", () => {
     expect(selectRoutineChecks([]).conservative).toBe(true);
     expect(selectRoutineChecks([]).jobs).toEqual([
       "quality",
+      "sql",
       "frontend",
       "backend",
       "api",
@@ -86,6 +87,7 @@ describe("CI change-aware selection", () => {
     expect(result.conservative).toBe(true);
     expect(result.jobs).toEqual([
       "quality",
+      "sql",
       "frontend",
       "backend",
       "api",
@@ -98,6 +100,7 @@ describe("CI change-aware selection", () => {
       "src/server/http/ingest-routes.ts",
       "drizzle/0085_ingestion_reporting.sql",
     ]);
+    expect(result.jobs).toContain("sql");
     expect(result.jobs).toContain("api");
     expect(result.jobs).toContain("quality");
   });
@@ -153,6 +156,7 @@ describe("CI change-aware selection", () => {
     expect(result.conservative).toBe(true);
     expect(result.jobs).toEqual([
       "quality",
+      "sql",
       "frontend",
       "backend",
       "api",

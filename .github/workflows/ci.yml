@@ -36,6 +36,7 @@ jobs:
       jobs: ${{ steps.choose.outputs.jobs }}
       selection: ${{ steps.choose.outputs.selection }}
       quality: ${{ steps.choose.outputs.quality }}
+      sql: ${{ steps.choose.outputs.sql }}
       frontend: ${{ steps.choose.outputs.frontend }}
       backend: ${{ steps.choose.outputs.backend }}
       api: ${{ steps.choose.outputs.api }}
@@ -85,7 +86,7 @@ jobs:
             echo "EOF"
           } >> "$GITHUB_OUTPUT"
           echo "jobs=$(echo "$SELECTION" | node -e "let s='';process.stdin.on('data',d=>s+=d);process.stdin.on('end',()=>process.stdout.write(JSON.stringify(JSON.parse(s).jobs)))")" >> "$GITHUB_OUTPUT"
-          for job in quality frontend backend api docker; do
+          for job in quality sql frontend backend api docker; do
             if echo "$SELECTION" | node -e "let s='';process.stdin.on('data',d=>s+=d);process.stdin.on('end',()=>{const j=JSON.parse(s).jobs;process.exit(j.includes(process.argv[1])?0:1)})" "$job"; then
               echo "$job=true" >> "$GITHUB_OUTPUT"
             else
@@ -122,6 +123,26 @@ jobs:
         env:
           GITHUB_EVENT_BEFORE: ${{ github.event.before }}
         run: pnpm format:check
+
+  sql-quality:
+    name: SQL quality
+    needs: select
+    if: needs.select.outputs.sql == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ inputs.ref || github.sha }}
+
+      - uses: ./.github/actions/setup
+        with:
+          install-archive-reader: "false"
+
+      - uses: ./.github/actions/setup-sql-tools
+
+      - name: Lint and validate PostgreSQL SQL
+        run: pnpm lint:sql
 
   frontend:
     name: Frontend
@@ -274,13 +295,6 @@ jobs:
 
       - uses: ./.github/actions/setup
 
-      - run: pnpm db:check
-
-      - name: Install PostgreSQL SQL parser
-        run: python -m pip install pglast==7.25
-
-      - run: python scripts/check-postgres-sql.py
-
       - name: Validate fresh migrations
         run: pnpm db:migrate
 
@@ -376,7 +390,7 @@ jobs:
   # Stable required check for branch protection. Always runs.
   ci-required:
     name: CI required
-    needs: [select, quality, frontend, backend, api-database, docker]
+    needs: [select, quality, sql-quality, frontend, backend, api-database, docker]
     if: always()
     runs-on: ubuntu-24.04
     timeout-minutes: 5
@@ -390,6 +404,7 @@ jobs:
           SELECTION_JSON: ${{ needs.select.outputs.selection }}
           RESULT_SELECT: ${{ needs.select.result }}
           RESULT_QUALITY: ${{ needs.quality.result }}
+          RESULT_SQL: ${{ needs.sql-quality.result }}
           RESULT_FRONTEND: ${{ needs.frontend.result }}
           RESULT_BACKEND: ${{ needs.backend.result }}
           RESULT_API: ${{ needs.api-database.result }}

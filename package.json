@@ -30,6 +30,7 @@
     "test:integration:backend": "vitest run --config vitest.integration.backend.config.ts --reporter=default --reporter=json --outputFile.json=.vitest-integration-backend-results.json && node scripts/assert-no-skipped-tests.mjs .vitest-integration-backend-results.json",
     "test:integration:api": "vitest run --config vitest.integration.api.config.ts --reporter=default --reporter=json --outputFile.json=.vitest-integration-api-results.json && node scripts/assert-no-skipped-tests.mjs .vitest-integration-api-results.json",
     "db:check": "drizzle-kit check && node scripts/check-migrations.mjs",
+    "lint:sql": "node scripts/lint-sql.mjs",
     "test:watch": "vitest --config vitest.unit.config.ts",
     "typecheck": "tsc -p tsconfig.json --noEmit && tsc -p tsconfig.server.json --noEmit",
     "typecheck:web": "tsc -p tsconfig.json --noEmit",

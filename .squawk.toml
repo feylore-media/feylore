@@ -1,0 +1,7 @@
+# Squawk PostgreSQL migration safety linter configuration.
+# Enforced on new and changed migrations under drizzle/ (historical migrations are baselined).
+# For an intentional, reviewed lock-heavy migration, use an inline comment:
+#   -- squawk-ignore <rule-name>
+
+pg_version = "16.0"
+assume_in_transaction = true

@@ -23,6 +23,7 @@ const applicable = new Set(selection.jobs || []);
 
 const results = {
   quality: process.env.RESULT_QUALITY || "unknown",
+  sql: process.env.RESULT_SQL || "unknown",
   frontend: process.env.RESULT_FRONTEND || "unknown",
   backend: process.env.RESULT_BACKEND || "unknown",
   api: process.env.RESULT_API || "unknown",

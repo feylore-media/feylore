@@ -1,0 +1,35 @@
+name: Setup SQL Quality Tools
+description: Provision and cache pinned PostgreSQL SQL quality tools (pglast, sqlfluff, squawk-cli)
+
+runs:
+  using: composite
+  steps:
+    - uses: actions/setup-python@v5
+      with:
+        python-version: "3.12"
+        cache: "pip"
+        cache-dependency-path: scripts/ci/requirements-sql.txt
+
+    - name: Restore SQL tools virtualenv cache
+      id: venv-cache
+      uses: actions/cache@v4
+      with:
+        path: .cache/sql-venv
+        key: sql-tools-${{ runner.os }}-py312-${{ hashFiles('scripts/ci/requirements-sql.txt') }}
+
+    - name: Install pinned SQL tools
+      if: steps.venv-cache.outputs.cache-hit != 'true'
+      shell: bash
+      run: |
+        set -euo pipefail
+        python -m venv .cache/sql-venv
+        .cache/sql-venv/bin/python -m pip install --upgrade pip
+        .cache/sql-venv/bin/pip install -r scripts/ci/requirements-sql.txt
+
+    - name: Expose SQL tools on PATH
+      shell: bash
+      run: |
+        echo "$GITHUB_WORKSPACE/.cache/sql-venv/bin" >> "$GITHUB_PATH"
+        .cache/sql-venv/bin/python -c "import pglast; print('pglast:', pglast.__version__)"
+        .cache/sql-venv/bin/sqlfluff --version
+        .cache/sql-venv/bin/squawk --version

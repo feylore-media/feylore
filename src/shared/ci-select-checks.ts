@@ -3,7 +3,8 @@
  * Keep the .mjs wrapper thin and re-export from here for typed tests.
  */
 
-export type RoutineJob = "quality" | "frontend" | "backend" | "api" | "docker";
+export type RoutineJob =
+  "quality" | "sql" | "frontend" | "backend" | "api" | "docker";
 
 export type Selection = {
   jobs: RoutineJob[];
@@ -19,7 +20,8 @@ const SHARED_INFRA = [
   /^vitest(\..+)?\.config\.ts$/,
   /^drizzle\//,
   /^\.github\/(workflows|actions)\//,
-  /^scripts\/(ci|check-|assert-|write-test)/,
+  /^scripts\/(ci|check-|assert-|write-test|lint-sql|sql-lint-baseline)/,
+  /^\.(sqlfluff|squawk\.toml)$/,
   /^tests\/(partitions|helpers|global|setup)/,
   /^tests\/ci-/,
   /^src\/server\/(db|context|config|security)\//,
@@ -75,6 +77,7 @@ function matches(file: string, patterns: RegExp[]) {
 function sortJobs(jobs: Set<RoutineJob>): RoutineJob[] {
   const order: RoutineJob[] = [
     "quality",
+    "sql",
     "frontend",
     "backend",
     "api",
@@ -94,6 +97,7 @@ export function selectRoutineChecks(files: string[]): Selection {
   reasons.push("quality always runs");
 
   if (normalized.length === 0) {
+    jobs.add("sql");
     jobs.add("frontend");
     jobs.add("backend");
     jobs.add("api");
@@ -123,6 +127,7 @@ export function selectRoutineChecks(files: string[]): Selection {
   const unknown = normalized.filter((f) => !classified.has(f));
 
   if (shared.length || unknown.length) {
+    jobs.add("sql");
     jobs.add("frontend");
     jobs.add("backend");
     jobs.add("api");
@@ -172,6 +177,7 @@ export function selectRoutineChecks(files: string[]): Selection {
         matches(f, INGESTION) || matches(f, DOCS_ONLY) || matches(f, FRONTEND),
     )
   ) {
+    jobs.add("sql");
     jobs.add("backend");
     // Shared ingestion/format modules have web consumers (admin UI).
     if (frontend.length || sharedModules.length) jobs.add("frontend");
@@ -201,10 +207,12 @@ export function selectRoutineChecks(files: string[]): Selection {
   }
   if (apiHints.length || backend.length) {
     if (backend.length) {
+      jobs.add("sql");
       jobs.add("backend");
       reasons.push("includes backend paths");
     }
     if (apiHints.length) {
+      jobs.add("sql");
       jobs.add("api");
       reasons.push("includes api/database paths");
     }
@@ -228,6 +236,7 @@ export function selectRoutineChecks(files: string[]): Selection {
   }
 
   if (jobs.size <= 1) {
+    jobs.add("sql");
     jobs.add("frontend");
     jobs.add("backend");
     jobs.add("api");
