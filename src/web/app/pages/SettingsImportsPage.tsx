@@ -11,7 +11,7 @@ import { api } from "../api";
 import { useJobPoll } from "../useJobPoll";
 import { usePermission } from "../auth-context";
 import { Button, Checkbox, Select } from "../../components/primitives";
-import { FormField, FormSection } from "../../components/ui";
+import { FileTriggerButton, FormField, FormSection } from "../../components/ui";
 import styles from "./pages.module.css";
 import {
   SettingsFeedbackBanner,
@@ -83,15 +83,16 @@ export function SettingsImportsPage() {
               htmlFor="goodreads-csv"
               required
             >
-              <input
+              <FileTriggerButton
                 id="goodreads-csv"
-                type="file"
-                accept=".csv,text/csv"
-                required
-                disabled={busy}
-                onChange={(event) =>
-                  setFile(event.currentTarget.files?.[0] ?? null)
+                label={t("chooseFile", { defaultValue: "Choose File" })}
+                acceptedFileTypes={[".csv", "text/csv"]}
+                isDisabled={busy}
+                selectedText={
+                  file?.name ??
+                  t("noFileChosen", { defaultValue: "No file chosen" })
                 }
+                onSelect={(files) => setFile(files?.[0] ?? null)}
               />
             </FormField>
           </FormSection>

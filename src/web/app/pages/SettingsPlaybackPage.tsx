@@ -6,7 +6,7 @@ import { useAuth } from "../auth-context";
 import { saveSpokenSpeed, spokenSpeeds } from "../../playback/speed";
 import { writeStoredVolume } from "../../playback/volume";
 import { Select } from "../../components/primitives";
-import { FormField, FormSection } from "../../components/ui";
+import { FormField, FormSection, Slider } from "../../components/ui";
 import {
   SettingsFeedbackBanner,
   SettingsPageHeader,
@@ -182,33 +182,23 @@ export function SettingsPlaybackPage() {
           </Select>
         </FormField>
 
-        <FormField
-          label={`${t("defaultVolume", { defaultValue: "Default volume" })}: ${Math.round(settings.defaultVolume * 100)}%`}
-          htmlFor="playback-default-volume"
-        >
-          <input
-            id="playback-default-volume"
-            type="range"
-            min={0}
-            max={100}
-            step={5}
-            value={Math.round(settings.defaultVolume * 100)}
-            disabled={saving}
-            onChange={(e) => {
-              const nextVol = Number(e.target.value) / 100;
-              setSettings((prev) => ({ ...prev, defaultVolume: nextVol }));
-            }}
-            onMouseUp={() =>
-              void patchPlayback({ defaultVolume: settings.defaultVolume })
-            }
-            onTouchEnd={() =>
-              void patchPlayback({ defaultVolume: settings.defaultVolume })
-            }
-            onKeyUp={() =>
-              void patchPlayback({ defaultVolume: settings.defaultVolume })
-            }
-          />
-        </FormField>
+        <Slider
+          id="playback-default-volume"
+          label={t("defaultVolume", { defaultValue: "Default volume" })}
+          minValue={0}
+          maxValue={100}
+          step={5}
+          value={Math.round(settings.defaultVolume * 100)}
+          isDisabled={saving}
+          formatValue={(v) => `${v}%`}
+          onChange={(value) => {
+            const nextVol = value / 100;
+            setSettings((prev) => ({ ...prev, defaultVolume: nextVol }));
+          }}
+          onChangeEnd={(value) => {
+            void patchPlayback({ defaultVolume: value / 100 });
+          }}
+        />
 
         <SettingsToggleRow
           id="playback-gapless"

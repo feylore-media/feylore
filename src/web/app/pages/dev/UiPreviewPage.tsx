@@ -4,8 +4,10 @@ import {
   Input,
   Select,
   Switch,
+  TextArea,
   TextField,
 } from "../../../components/primitives";
+import { EmptyState } from "../../../components/states";
 import { themeRegistry, THEME_CONTRACT_VERSION } from "../../../theme/registry";
 import { useThemeContext } from "../../../theme/ThemeProvider";
 import {
@@ -23,6 +25,7 @@ import {
   DataTable,
   DateField,
   Disclosure,
+  FileTriggerButton,
   FilterChip,
   FormField,
   FormSection,
@@ -31,6 +34,8 @@ import {
   Popover,
   PropertyEditor,
   RepeatableField,
+  SegmentedControl,
+  Slider,
   SplitView,
   StatusIndicator,
   StepList,
@@ -141,6 +146,8 @@ export function UiPreviewPage() {
   const [repeatItems, setRepeatItems] = useState(["Author", "Narrator"]);
   const [switchOn, setSwitchOn] = useState(true);
   const [numberValue, setNumberValue] = useState(3);
+  const [sliderValue, setSliderValue] = useState(110);
+  const [selectedFile, setSelectedFile] = useState<string>("No file chosen");
   const [previewDate, setPreviewDate] = useState("2026-12-11");
   const [treeSelection, setTreeSelection] = useState<Set<string>>(
     () => new Set(["books"]),
@@ -400,6 +407,49 @@ export function UiPreviewPage() {
           <FormField label="Collection name" htmlFor="preview-collection">
             <Input id="preview-collection" defaultValue="Evening shelf" />
           </FormField>
+          <FormField label="Notes" htmlFor="preview-notes">
+            <TextArea
+              id="preview-notes"
+              defaultValue="Short editorial note for the collection."
+              rows={3}
+            />
+          </FormField>
+          <FormField label="View mode">
+            <SegmentedControl
+              name="preview-view-mode"
+              aria-label="View mode"
+              value={layout}
+              onChange={(val) => setLayout(val as "grid" | "list")}
+              options={[
+                { value: "grid", label: "Grid" },
+                { value: "list", label: "List" },
+              ]}
+            />
+          </FormField>
+          <Slider
+            label="Font scale"
+            value={sliderValue}
+            onChange={setSliderValue}
+            minValue={80}
+            maxValue={200}
+            step={5}
+            formatValue={(v) => `${v}%`}
+          />
+          <FormField label="Attachment">
+            <FileTriggerButton
+              label="Choose file"
+              acceptedFileTypes={[".csv", ".txt"]}
+              selectedText={selectedFile}
+              onSelect={(files) =>
+                setSelectedFile(files?.[0]?.name ?? "No file chosen")
+              }
+            />
+          </FormField>
+          <EmptyState
+            compact
+            title="No entries yet"
+            detail="Compact empty state for inline sections and panels."
+          />
           <NumberField
             label="Columns"
             value={numberValue}

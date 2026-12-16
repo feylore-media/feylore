@@ -239,4 +239,65 @@ describe("Wave 4 grouped settings navigation", () => {
     expect(css).toContain("background: #f4f2f6;");
     expect(css).toContain("background: #1a131b;");
   });
+
+  it("exports shared Slider, FileTriggerButton, SegmentedControl, and TextArea primitives and adopts them across settings & gallery", () => {
+    const uiIndex = fs.readFileSync(
+      path.resolve("src/web/components/ui/index.ts"),
+      "utf8",
+    );
+    expect(uiIndex).toContain('export { Slider } from "./Slider"');
+    expect(uiIndex).toContain(
+      'export { FileTriggerButton } from "./FileTriggerButton"',
+    );
+    expect(uiIndex).toContain(
+      'export { SegmentedControl } from "./SegmentedControl"',
+    );
+
+    const primitives = fs.readFileSync(
+      path.resolve("src/web/components/primitives.tsx"),
+      "utf8",
+    );
+    expect(primitives).toContain("export function TextArea(");
+
+    const reader = fs.readFileSync(
+      path.resolve("src/web/app/pages/SettingsReaderPage.tsx"),
+      "utf8",
+    );
+    expect(reader).toContain("<Slider");
+    expect(reader).not.toContain('type="range"');
+
+    const playback = fs.readFileSync(
+      path.resolve("src/web/app/pages/SettingsPlaybackPage.tsx"),
+      "utf8",
+    );
+    expect(playback).toContain("<Slider");
+    expect(playback).not.toContain('type="range"');
+
+    const imports = fs.readFileSync(
+      path.resolve("src/web/app/pages/SettingsImportsPage.tsx"),
+      "utf8",
+    );
+    expect(imports).toContain("<FileTriggerButton");
+    expect(imports).not.toContain('type="file"');
+
+    const settingsPages = fs.readFileSync(
+      path.resolve("src/web/app/pages/SettingsPages.tsx"),
+      "utf8",
+    );
+    expect(settingsPages).toContain("<FileTriggerButton");
+    expect(settingsPages).toContain("<TextArea");
+    expect(settingsPages).toContain("<EmptyState");
+    expect(settingsPages).not.toContain('type="file"');
+    expect(settingsPages).not.toContain("<textarea");
+
+    const gallery = fs.readFileSync(
+      path.resolve("src/web/app/pages/dev/UiPreviewPage.tsx"),
+      "utf8",
+    );
+    expect(gallery).toContain("<Slider");
+    expect(gallery).toContain("<FileTriggerButton");
+    expect(gallery).toContain("<TextArea");
+    expect(gallery).toContain("<SegmentedControl");
+    expect(gallery).toContain("<EmptyState");
+  });
 });

@@ -4,7 +4,7 @@ import type { ReaderSettings } from "@shared/settings";
 import { api, formatApiError } from "../api";
 import { useAuth } from "../auth-context";
 import { Button, Select } from "../../components/primitives";
-import { FormField, FormSection } from "../../components/ui";
+import { FormField, FormSection, Slider } from "../../components/ui";
 import { FontPicker } from "../../fonts/FontPicker";
 import type { FontSelection } from "../../fonts/types";
 import settingsUiStyles from "../../components/settings/settings.module.css";
@@ -203,68 +203,54 @@ export function SettingsReaderPage() {
               />
             </FormField>
           )}
-          <FormField
-            label={`${t("fontSize")}: ${typography.fontSize ?? DEFAULT_TYPOGRAPHY.fontSize}%`}
-            htmlFor="readerFontSize"
-          >
-            <input
-              id="readerFontSize"
-              type="range"
-              min={80}
-              max={200}
-              step={5}
-              disabled={saving}
-              value={typography.fontSize ?? DEFAULT_TYPOGRAPHY.fontSize}
-              onChange={(e) =>
-                setTypography((p) => ({
-                  ...p,
-                  fontSize: Number(e.target.value),
-                }))
-              }
-            />
-          </FormField>
-          <FormField
-            label={`${t("lineHeight", { defaultValue: "Line height" })}: ${(
-              typography.lineHeight ?? DEFAULT_TYPOGRAPHY.lineHeight
-            ).toFixed(1)}`}
-            htmlFor="readerLineHeight"
-          >
-            <input
-              id="readerLineHeight"
-              type="range"
-              min={1.1}
-              max={2.4}
-              step={0.1}
-              disabled={saving}
-              value={typography.lineHeight ?? DEFAULT_TYPOGRAPHY.lineHeight}
-              onChange={(e) =>
-                setTypography((p) => ({
-                  ...p,
-                  lineHeight: Number(e.target.value),
-                }))
-              }
-            />
-          </FormField>
-          <FormField
-            label={`${t("readingMargins", { defaultValue: "Page margins" })}: ${typography.margins ?? DEFAULT_TYPOGRAPHY.margins}px`}
-            htmlFor="readerMargins"
-          >
-            <input
-              id="readerMargins"
-              type="range"
-              min={0}
-              max={80}
-              step={5}
-              disabled={saving}
-              value={typography.margins ?? DEFAULT_TYPOGRAPHY.margins}
-              onChange={(e) =>
-                setTypography((p) => ({
-                  ...p,
-                  margins: Number(e.target.value),
-                }))
-              }
-            />
-          </FormField>
+          <Slider
+            id="readerFontSize"
+            label={t("fontSize")}
+            minValue={80}
+            maxValue={200}
+            step={5}
+            isDisabled={saving}
+            value={typography.fontSize ?? DEFAULT_TYPOGRAPHY.fontSize}
+            formatValue={(v) => `${v}%`}
+            onChange={(value) =>
+              setTypography((p) => ({
+                ...p,
+                fontSize: value,
+              }))
+            }
+          />
+          <Slider
+            id="readerLineHeight"
+            label={t("lineHeight", { defaultValue: "Line height" })}
+            minValue={1.1}
+            maxValue={2.4}
+            step={0.1}
+            isDisabled={saving}
+            value={typography.lineHeight ?? DEFAULT_TYPOGRAPHY.lineHeight}
+            formatValue={(v) => v.toFixed(1)}
+            onChange={(value) =>
+              setTypography((p) => ({
+                ...p,
+                lineHeight: value,
+              }))
+            }
+          />
+          <Slider
+            id="readerMargins"
+            label={t("readingMargins", { defaultValue: "Page margins" })}
+            minValue={0}
+            maxValue={80}
+            step={5}
+            isDisabled={saving}
+            value={typography.margins ?? DEFAULT_TYPOGRAPHY.margins}
+            formatValue={(v) => `${v}px`}
+            onChange={(value) =>
+              setTypography((p) => ({
+                ...p,
+                margins: value,
+              }))
+            }
+          />
           <FormField label={t("theme")} htmlFor="readerTheme">
             <Select
               id="readerTheme"

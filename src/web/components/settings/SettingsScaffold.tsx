@@ -147,6 +147,32 @@ export function SettingsInheritanceRow({
   );
 }
 
+export function SettingsRow({
+  label,
+  htmlFor,
+  description,
+  children,
+}: {
+  label: string;
+  htmlFor?: string;
+  description?: string;
+  children: React.ReactNode;
+}) {
+  return (
+    <div className={styles.settingRow}>
+      <div className={styles.settingRowText}>
+        <label htmlFor={htmlFor} className={styles.toggleLabel}>
+          {label}
+        </label>
+        {description ? (
+          <p className={styles.toggleDescription}>{description}</p>
+        ) : null}
+      </div>
+      <div className={styles.settingRowControl}>{children}</div>
+    </div>
+  );
+}
+
 export function SettingsToggleRow({
   id,
   label,

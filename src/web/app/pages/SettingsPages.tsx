@@ -9,7 +9,7 @@ import {
 } from "../../theme/appearanceCache";
 import { notifyApplicationFontChanged } from "../../fonts/font-events";
 import { useInstance } from "../instance-context";
-import { useEffect, useState, useCallback, useRef } from "react";
+import { useEffect, useState, useCallback } from "react";
 import {
   api,
   fetchSelfProfile,
@@ -18,8 +18,14 @@ import {
 } from "../api";
 import { Link } from "react-router";
 import { userProfilePath } from "../../routes/paths";
-import { Button, Input, Select } from "../../components/primitives";
-import { FormField, FormSection, StatusIndicator } from "../../components/ui";
+import { Button, Input, Select, TextArea } from "../../components/primitives";
+import { EmptyState } from "../../components/states";
+import {
+  FileTriggerButton,
+  FormField,
+  FormSection,
+  StatusIndicator,
+} from "../../components/ui";
 import { SETTINGS_NAV_GROUPS } from "../../components/settings/settings-nav";
 import {
   SettingsDirectory,
@@ -27,6 +33,7 @@ import {
   SettingsInheritanceRow,
   SettingsPageHeader,
   SettingsPageShell,
+  SettingsRow,
 } from "../../components/settings/SettingsScaffold";
 import { AvatarCropDialog, UserAvatar } from "../../components/users";
 import { FontPicker } from "../../fonts/FontPicker";
@@ -537,7 +544,6 @@ function PersonalFontUploads() {
   const { t } = useTranslation("fonts");
   const canUpload = usePermission(PERMISSIONS.FONTS_UPLOAD);
   const canManage = usePermission(PERMISSIONS.FONTS_MANAGE);
-  const fileInputRef = useRef<HTMLInputElement>(null);
   const [contributions, setContributions] = useState<
     Array<{ id: string; faceId: string; createdAt: string }>
   >([]);
@@ -593,30 +599,19 @@ function PersonalFontUploads() {
   }
 
   return (
-    <section className={styles.settingsSection}>
-      <h3>{t("myUploads")}</h3>
-      <p className={styles.lead}>{t("uploadFontHelp")}</p>
+    <FormSection title={t("myUploads")} description={t("uploadFontHelp")}>
       <p className={styles.lead}>{t("licensingGuidance")}</p>
-      <input
-        ref={fileInputRef}
-        type="file"
-        accept=".woff2,.woff,.ttf,.otf"
-        multiple
-        hidden
-        onChange={(e) => {
-          if (e.target.files?.length) void onUpload(e.target.files);
-          e.target.value = "";
+      <FileTriggerButton
+        label={t("uploadFont")}
+        acceptedFileTypes={[".woff2", ".woff", ".ttf", ".otf"]}
+        allowsMultiple
+        isDisabled={busy}
+        onSelect={(files) => {
+          if (files?.length) void onUpload(files);
         }}
       />
-      <Button
-        type="button"
-        disabled={busy}
-        onClick={() => fileInputRef.current?.click()}
-      >
-        {t("uploadFont")}
-      </Button>
       {contributions.length === 0 ? (
-        <p className={styles.lead}>{t("noUploads")}</p>
+        <EmptyState compact title={t("noUploads")} />
       ) : (
         <ul>
           {contributions.map((item) => (
@@ -633,12 +628,8 @@ function PersonalFontUploads() {
           ))}
         </ul>
       )}
-      {message && (
-        <p className={styles.settingsMessage} role="status">
-          {message}
-        </p>
-      )}
-    </section>
+      {message && <SettingsFeedbackBanner message={message} />}
+    </FormSection>
   );
 }
 
@@ -951,7 +942,6 @@ export function SettingsAccountPage() {
   const { t } = useTranslation(["settings", "auth"]);
   const { user, refresh } = useAuth();
   const canAdmin = useAnyPermission(ADMIN_AREA_PERMISSIONS);
-  const avatarInputRef = useRef<HTMLInputElement>(null);
 
   const [profile, setProfile] = useState<SelfUserProfile | null>(null);
   const [displayName, setDisplayName] = useState(user?.displayName ?? "");
@@ -1231,40 +1221,46 @@ export function SettingsAccountPage() {
           </Link>
         }
       />
-      <section className={styles.settingsSection}>
+      <FormSection title={t("accountDetails", { defaultValue: "Identity" })}>
         <form onSubmit={(e) => void saveProfile(e)}>
-          <div className={styles.settingsField}>
-            <label htmlFor="account-email">
-              {t("email", { defaultValue: "Email" })}
-            </label>
-            <input id="account-email" value={user.email} disabled />
-          </div>
-          <div className={styles.settingsField}>
-            <label htmlFor="account-username">
-              {t("username", { defaultValue: "Username" })}
-            </label>
-            <p className={styles.lead}>@{profile?.username ?? user.username}</p>
-            <p className={styles.profileUrlPreview}>
-              {t("profileUrl", { defaultValue: "Your profile" })}:{" "}
-              <Link to={userProfilePath(profile?.username ?? user.username)}>
-                {userProfilePath(profile?.username ?? user.username)}
-              </Link>{" "}
-              ·{" "}
-              <Link to="/settings/profile">
-                {t("editProfileLayout", { defaultValue: "Customize profile" })}
-              </Link>{" "}
-              ·{" "}
-              <Link to="/settings/privacy">
-                {t("manageVisibilityInPrivacy", {
-                  defaultValue: "Manage visibility in Privacy",
-                })}
-              </Link>
-            </p>
-          </div>
-          <div className={styles.settingsField}>
-            <label htmlFor="account-avatar">
-              {t("avatar", { defaultValue: "Avatar" })}
-            </label>
+          <FormField
+            label={t("email", { defaultValue: "Email" })}
+            htmlFor="account-email"
+          >
+            <Input id="account-email" value={user.email} disabled />
+          </FormField>
+          <FormField
+            label={t("username", { defaultValue: "Username" })}
+            htmlFor="account-username"
+          >
+            <div>
+              <p className={styles.lead}>
+                @{profile?.username ?? user.username}
+              </p>
+              <p className={styles.profileUrlPreview}>
+                {t("profileUrl", { defaultValue: "Your profile" })}:{" "}
+                <Link to={userProfilePath(profile?.username ?? user.username)}>
+                  {userProfilePath(profile?.username ?? user.username)}
+                </Link>{" "}
+                ·{" "}
+                <Link to="/settings/profile">
+                  {t("editProfileLayout", {
+                    defaultValue: "Customize profile",
+                  })}
+                </Link>{" "}
+                ·{" "}
+                <Link to="/settings/privacy">
+                  {t("manageVisibilityInPrivacy", {
+                    defaultValue: "Manage visibility in Privacy",
+                  })}
+                </Link>
+              </p>
+            </div>
+          </FormField>
+          <FormField
+            label={t("avatar", { defaultValue: "Avatar" })}
+            htmlFor="account-avatar"
+          >
             <div className={styles.settingsActionsRow}>
               <UserAvatar
                 displayName={profile?.displayName ?? user.displayName}
@@ -1272,28 +1268,25 @@ export function SettingsAccountPage() {
                 avatarUrl={avatarUrl}
                 size="lg"
               />
-              <input
-                ref={avatarInputRef}
+              <FileTriggerButton
                 id="account-avatar"
-                type="file"
-                accept="image/jpeg,image/png,image/webp,image/gif"
-                hidden
-                disabled={profileLoading || !profile || savingAvatar}
-                onChange={(e) => {
-                  const file = e.target.files?.[0];
-                  e.target.value = "";
+                label={
+                  avatarUrl
+                    ? t("changeAvatar", { defaultValue: "Change avatar" })
+                    : t("uploadAvatar", { defaultValue: "Upload avatar" })
+                }
+                acceptedFileTypes={[
+                  "image/jpeg",
+                  "image/png",
+                  "image/webp",
+                  "image/gif",
+                ]}
+                isDisabled={profileLoading || !profile || savingAvatar}
+                onSelect={(files) => {
+                  const file = files?.[0];
                   if (file) handleAvatarFileSelect(file);
                 }}
               />
-              <Button
-                type="button"
-                disabled={profileLoading || !profile || savingAvatar}
-                onClick={() => avatarInputRef.current?.click()}
-              >
-                {avatarUrl
-                  ? t("changeAvatar", { defaultValue: "Change avatar" })
-                  : t("uploadAvatar", { defaultValue: "Upload avatar" })}
-              </Button>
               {avatarUrl && (
                 <Button
                   type="button"
@@ -1304,12 +1297,13 @@ export function SettingsAccountPage() {
                 </Button>
               )}
             </div>
-          </div>
-          <div className={styles.settingsField}>
-            <label htmlFor="account-display-name">
-              {t("displayName", { defaultValue: "Display name" })}
-            </label>
-            <input
+          </FormField>
+          <FormField
+            label={t("displayName", { defaultValue: "Display name" })}
+            htmlFor="account-display-name"
+            required
+          >
+            <Input
               id="account-display-name"
               value={displayName}
               required
@@ -1317,12 +1311,12 @@ export function SettingsAccountPage() {
               disabled={profileLoading || !profile || savingProfile}
               onChange={(e) => setDisplayName(e.target.value)}
             />
-          </div>
-          <div className={styles.settingsField}>
-            <label htmlFor="account-bio">
-              {t("bio", { defaultValue: "Bio" })}
-            </label>
-            <textarea
+          </FormField>
+          <FormField
+            label={t("bio", { defaultValue: "Bio" })}
+            htmlFor="account-bio"
+          >
+            <TextArea
               id="account-bio"
               value={bio}
               rows={4}
@@ -1330,7 +1324,7 @@ export function SettingsAccountPage() {
               disabled={profileLoading || !profile || savingProfile}
               onChange={(e) => setBio(e.target.value)}
             />
-          </div>
+          </FormField>
           <Button
             type="submit"
             variant="primary"
@@ -1346,12 +1340,10 @@ export function SettingsAccountPage() {
             </p>
           )}
           {profileMessage && (
-            <p
-              className={styles.settingsMessage}
-              role={profileMessage.isError ? "alert" : "status"}
-            >
-              {profileMessage.text}
-            </p>
+            <SettingsFeedbackBanner
+              message={profileMessage.text}
+              isError={profileMessage.isError}
+            />
           )}
           {!profileLoading && !profile && (
             <Button
@@ -1366,7 +1358,7 @@ export function SettingsAccountPage() {
             </Button>
           )}
         </form>
-      </section>
+      </FormSection>
 
       <AvatarCropDialog
         open={pendingAvatarFile !== null}
@@ -1591,7 +1583,7 @@ export function SettingsLanguagePage() {
           disabled={saving || loading}
           onReset={() => void save("")}
         />
-        <FormField label={t("language")} htmlFor="locale-select">
+        <SettingsRow label={t("language")} htmlFor="locale-select">
           <Select
             id="locale-select"
             value={locale}
@@ -1610,7 +1602,7 @@ export function SettingsLanguagePage() {
               </option>
             ))}
           </Select>
-        </FormField>
+        </SettingsRow>
       </FormSection>
       {message && (
         <SettingsFeedbackBanner
@@ -1837,11 +1829,16 @@ export function SettingsDevicesPage() {
             {devices === null ? (
               <p>{t("loading", { defaultValue: "Loading…" })}</p>
             ) : devices.length === 0 ? (
-              <p className={styles.lead}>
-                {t("noRegisteredDevices", {
+              <EmptyState
+                compact
+                title={t("noRegisteredDevices", {
                   defaultValue: "No registered devices yet.",
                 })}
-              </p>
+                detail={t("noRegisteredDevicesDetail", {
+                  defaultValue:
+                    "Register a browser or device above to manage offline downloads.",
+                })}
+              />
             ) : (
               <ul className={styles.list}>
                 {devices.map((device) => {

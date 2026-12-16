@@ -329,7 +329,12 @@ Feylore is a personal library, not an enterprise dashboard. Dark-first, content-
 
 Follow [docs/DESIGN-SYSTEM.md](docs/DESIGN-SYSTEM.md) for UI implementation rules for existing token and interaction specifications. Report contradictions rather than silently replacing established design decisions.
 
-Prefer native HTML, CSS, shared React components and Solar Icons. Preserve accessibility, responsive behavior and semantic theme tokens. Avoid unnecessary dependencies, decorative containers and one-off controls.
+**UI 1.0 compliance is a permanent repository-level requirement:**
+
+- **Shared primitives first:** Reuse Feylore's established UI 1.0 primitives (`src/web/components/ui/` and `src/web/components/primitives.tsx`, including `FormSection`, `FormField`, `Input`, `TextArea`, `Select`, `Checkbox`, `Switch`, `Slider`, `FileTriggerButton`, `SegmentedControl`, `StatusIndicator`, `Button`, `EmptyState`) instead of creating page-specific alternatives or raw unstyled `<input type="range">`, `<input type="file">`, or `<textarea>` controls.
+- **React Aria behind shared wrappers:** Use React Aria-based shared primitives for accessible interactive controls; do not import `react-aria-components` directly into individual feature pages when a shared Feylore wrapper exists, and extend or add shared primitives (plus showcase them in `/dev/ui`) when a reusable control is missing.
+- **Solar icons & semantic tokens:** Use `@solar-icons/react` via `src/web/components/icons/Icon.tsx` and the shared icon registries. Use semantic CSS custom properties (`--color-*`, `--space-*`, `--radius-*`, `--font-*`) and respect theme, color mode, density, and reduced-motion preferences.
+- **No decorative bloat:** Avoid unnecessary dependencies, decorative containers around individual controls, and one-off visual languages.
 
 Do not introduce a new visual language as part of an unrelated feature.
 
