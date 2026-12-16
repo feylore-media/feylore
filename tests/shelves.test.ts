@@ -274,6 +274,233 @@ describe("Shelves API", () => {
     expect(patch.statusCode).toBe(403);
   });
 
+  it("does not expose a shared shelf item outside the viewer's library", async () => {
+    const privateBook = await app.inject({
+      method: "POST",
+      url: "/api/v1/books",
+      headers: {
+        cookie: adminCookie,
+        origin: "http://localhost:5173",
+        "content-type": "application/json",
+      },
+      payload: { title: "Admin Private Shelf Item", authors: [] },
+    });
+    expect(privateBook.statusCode).toBe(201);
+    const privateBookId = privateBook.json().data.id as string;
+    const added = await app.inject({
+      method: "POST",
+      url: `/api/v1/shelves/${sharedShelfId}/items`,
+      headers: {
+        cookie: adminCookie,
+        origin: "http://localhost:5173",
+        "content-type": "application/json",
+      },
+      payload: { subjectType: "book", subjectId: privateBookId },
+    });
+    expect(added.statusCode).toBe(201);
+
+    const detail = await app.inject({
+      method: "GET",
+      url: `/api/v1/shelves/${sharedShelfId}`,
+      headers: { cookie: otherCookie },
+    });
+    expect(detail.statusCode).toBe(200);
+    expect(
+      detail
+        .json()
+        .data.items.some(
+          (item: { subjectId: string }) => item.subjectId === privateBookId,
+        ),
+    ).toBe(false);
+
+    const items = await app.inject({
+      method: "GET",
+      url: `/api/v1/shelves/${sharedShelfId}/items`,
+      headers: { cookie: otherCookie },
+    });
+    expect(items.statusCode).toBe(200);
+    expect(items.json().data).not.toContainEqual(
+      expect.objectContaining({ subjectId: privateBookId }),
+    );
+
+    const page = await app.inject({
+      method: "GET",
+      url: `/api/v1/shelves/${sharedShelfId}/items?limit=1`,
+      headers: { cookie: otherCookie },
+    });
+    expect(page.statusCode).toBe(200);
+    expect(page.json().data.items).not.toContainEqual(
+      expect.objectContaining({ subjectId: privateBookId }),
+    );
+  });
+
+  it("rejects invalid or inaccessible subject references on membership writes", async () => {
+    const created = await app.inject({
+      method: "POST",
+      url: "/api/v1/shelves",
+      headers: {
+        cookie: otherCookie,
+        origin: "http://localhost:5173",
+        "content-type": "application/json",
+      },
+      payload: { name: "Other user's Shelf", scope: "books" },
+    });
+    expect(created.statusCode).toBe(200);
+    const id = created.json().data.id as string;
+
+    const inaccessible = await app.inject({
+      method: "POST",
+      url: `/api/v1/shelves/${id}/items`,
+      headers: {
+        cookie: otherCookie,
+        origin: "http://localhost:5173",
+        "content-type": "application/json",
+      },
+      payload: { subjectType: "book", subjectId: bookId },
+    });
+    expect(inaccessible.statusCode).toBe(422);
+    expect(inaccessible.json().error.message).toBe(
+      "Item is not accessible in this library",
+    );
+
+    const unknown = await app.inject({
+      method: "POST",
+      url: `/api/v1/shelves/${id}/items`,
+      headers: {
+        cookie: otherCookie,
+        origin: "http://localhost:5173",
+        "content-type": "application/json",
+      },
+      payload: { subjectType: "not-a-work", subjectId: generateId() },
+    });
+    expect(unknown.statusCode).toBe(400);
+  });
+
+  it("uses the viewing account's personal state for shared dynamic rules", async () => {
+    const createdBook = await app.inject({
+      method: "POST",
+      url: "/api/v1/books",
+      headers: {
+        cookie: adminCookie,
+        origin: "http://localhost:5173",
+        "content-type": "application/json",
+      },
+      payload: { title: "Shared rule personal-state item", authors: [] },
+    });
+    expect(createdBook.statusCode).toBe(201);
+    const id = createdBook.json().data.id as string;
+    const bookRow = await pool.query<{ slug: string }>(
+      "SELECT slug FROM books WHERE id = $1",
+      [id],
+    );
+    const slug = bookRow.rows[0]!.slug;
+    await pool.query(
+      "INSERT INTO library_memberships (user_id, target_type, target_id) VALUES ($1, 'book', $2) ON CONFLICT DO NOTHING",
+      [otherId, id],
+    );
+    await app.inject({
+      method: "PUT",
+      url: `/api/v1/books/${slug}/favorite`,
+      headers: {
+        cookie: adminCookie,
+        origin: "http://localhost:5173",
+        "content-type": "application/json",
+      },
+      payload: { favorite: true },
+    });
+    const dynamicShelf = await app.inject({
+      method: "POST",
+      url: "/api/v1/shelves",
+      headers: {
+        cookie: adminCookie,
+        origin: "http://localhost:5173",
+        "content-type": "application/json",
+      },
+      payload: {
+        name: "Viewer state only",
+        visibility: "shared",
+        scope: "books",
+        membershipExpression: {
+          type: "rule",
+          field: "favorite",
+          operator: "eq",
+          value: true,
+        },
+      },
+    });
+    expect(dynamicShelf.statusCode).toBe(200);
+
+    const shelfId = dynamicShelf.json().data.id as string;
+    const viewerResult = await app.inject({
+      method: "GET",
+      url: `/api/v1/shelves/${shelfId}`,
+      headers: { cookie: otherCookie },
+    });
+    expect(viewerResult.statusCode).toBe(200);
+    expect(
+      viewerResult
+        .json()
+        .data.items.some(
+          (item: { subjectId: string }) => item.subjectId === id,
+        ),
+    ).toBe(false);
+
+    await app.inject({
+      method: "PUT",
+      url: `/api/v1/books/${slug}/favorite`,
+      headers: {
+        cookie: otherCookie,
+        origin: "http://localhost:5173",
+        "content-type": "application/json",
+      },
+      payload: { favorite: true },
+    });
+    const viewerFavoriteResult = await app.inject({
+      method: "GET",
+      url: `/api/v1/shelves/${shelfId}`,
+      headers: { cookie: otherCookie },
+    });
+    expect(
+      viewerFavoriteResult
+        .json()
+        .data.items.some(
+          (item: { subjectId: string }) => item.subjectId === id,
+        ),
+    ).toBe(true);
+  });
+
+  it("creates and updates shelf descriptions through the public contract", async () => {
+    const created = await app.inject({
+      method: "POST",
+      url: "/api/v1/shelves",
+      headers: {
+        cookie: ownerCookie,
+        origin: "http://localhost:5173",
+        "content-type": "application/json",
+      },
+      payload: { name: "Described shelf", description: "First description" },
+    });
+    expect(created.statusCode).toBe(200);
+    const id = created.json().data.id as string;
+    const updated = await app.inject({
+      method: "PATCH",
+      url: `/api/v1/shelves/${id}`,
+      headers: {
+        cookie: ownerCookie,
+        origin: "http://localhost:5173",
+        "content-type": "application/json",
+      },
+      payload: { description: "Updated description" },
+    });
+    expect(updated.statusCode).toBe(200);
+    const detail = await app.inject({
+      method: "GET",
+      url: `/api/v1/shelves/${id}`,
+      headers: { cookie: ownerCookie },
+    });
+    expect(detail.json().data.shelf.description).toBe("Updated description");
+  });
+
   it("collaborative editor can edit", async () => {
     const res = await app.inject({
       method: "GET",
@@ -439,6 +666,66 @@ describe("Shelves API", () => {
       .data.items.find((i: { subjectId: string }) => i.subjectId === bookId);
     expect(item.membershipSources).toContain("manual");
     expect(item.membershipSources).toContain("rule");
+  });
+
+  it("applies a local exclusion to matching dynamic and manual membership", async () => {
+    const id = (
+      await app.inject({
+        method: "POST",
+        url: "/api/v1/shelves",
+        headers: {
+          cookie: ownerCookie,
+          origin: "http://localhost:5173",
+          "content-type": "application/json",
+        },
+        payload: {
+          name: "Excluded item semantics",
+          scope: "books",
+          membershipExpression: {
+            type: "rule",
+            field: "title",
+            operator: "contains",
+            value: "Shelf Test Book",
+          },
+        },
+      })
+    ).json().data.id as string;
+    await app.inject({
+      method: "POST",
+      url: `/api/v1/shelves/${id}/items`,
+      headers: {
+        cookie: ownerCookie,
+        origin: "http://localhost:5173",
+        "content-type": "application/json",
+      },
+      payload: { subjectType: "book", subjectId: bookId },
+    });
+
+    const removed = await app.inject({
+      method: "DELETE",
+      url: `/api/v1/shelves/${id}/items`,
+      headers: {
+        cookie: ownerCookie,
+        origin: "http://localhost:5173",
+        "content-type": "application/json",
+      },
+      payload: { subjectType: "book", subjectId: bookId },
+    });
+    expect(removed.statusCode).toBe(200);
+
+    const detail = await app.inject({
+      method: "GET",
+      url: `/api/v1/shelves/${id}`,
+      headers: { cookie: ownerCookie },
+    });
+    expect(detail.statusCode).toBe(200);
+    expect(
+      detail
+        .json()
+        .data.items.some(
+          (item: { subjectId: string }) => item.subjectId === bookId,
+        ),
+    ).toBe(false);
   });
 
   it("multi-level sort levels persist", async () => {

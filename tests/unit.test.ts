@@ -20,7 +20,12 @@ import {
   titleFromPath,
   SUBJECT_TYPES,
 } from "../src/shared/subject.js";
-import { createShelfSchema, updateShelfSchema } from "../src/shared/shelves.js";
+import {
+  createShelfSchema,
+  shelfItemRefSchema,
+  shelfItemsPageQuerySchema,
+  updateShelfSchema,
+} from "../src/shared/shelves.js";
 import { profileDisplayNameSchema } from "../src/shared/profile.js";
 
 describe("Profile display name validation", () => {
@@ -43,6 +48,41 @@ describe("Shelf presentation kind", () => {
   it("accepts Universe conversion and rejects unknown kinds", () => {
     expect(updateShelfSchema.parse({ kind: "universe" }).kind).toBe("universe");
     expect(updateShelfSchema.safeParse({ kind: "franchise" }).success).toBe(
+      false,
+    );
+  });
+});
+
+describe("Shelf public contract", () => {
+  it("accepts optional descriptions and validates subject identities", () => {
+    expect(
+      createShelfSchema.parse({
+        name: "Reading list",
+        description: "A short shelf description",
+      }).description,
+    ).toBe("A short shelf description");
+    expect(
+      updateShelfSchema.parse({ description: null }).description,
+    ).toBeNull();
+    expect(
+      shelfItemRefSchema.safeParse({
+        subjectType: "arbitrary-table",
+        subjectId: "secret-id",
+      }).success,
+    ).toBe(false);
+  });
+
+  it("bounds the Shelf item page contract", () => {
+    expect(
+      shelfItemsPageQuerySchema.parse({ limit: "50", cursor: "100" }),
+    ).toEqual({
+      limit: 50,
+      cursor: "100",
+    });
+    expect(shelfItemsPageQuerySchema.safeParse({ limit: "1000" }).success).toBe(
+      false,
+    );
+    expect(shelfItemsPageQuerySchema.safeParse({ cursor: "-1" }).success).toBe(
       false,
     );
   });

@@ -34,6 +34,7 @@
   "newShelf": "New shelf",
   "shelfName": "Shelf name",
   "shelfNamePlaceholder": "Shelf name",
+  "descriptionLabel": "Description",
   "editShelf": "Edit shelf",
   "editorSubtitle": "Configure how this shelf works",
   "save": "Save",

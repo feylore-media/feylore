@@ -14,6 +14,7 @@ import { accountQueryScope } from "../../query/query-keys";
 const defaultValues: ShelfEditorValues = {
   kind: "basic",
   name: "",
+  description: "",
   icon: DEFAULT_SHELF_ICON_ID,
   scope: "global",
   visibility: "private",
@@ -49,6 +50,7 @@ export function ShelfEditorPage() {
         setInitial({
           kind: s.kind,
           name: s.name,
+          description: s.description ?? "",
           icon: s.icon,
           scope: s.scope,
           visibility: s.visibility,
@@ -86,6 +88,7 @@ export function ShelfEditorPage() {
   async function handleSubmit(values: ShelfEditorValues) {
     const body = {
       name: values.name,
+      description: values.description.trim() || null,
       kind: values.kind,
       icon: values.icon,
       scope: values.scope,

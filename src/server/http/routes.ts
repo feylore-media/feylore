@@ -117,6 +117,7 @@ import {
   SHELF_KINDS,
   shelfItemOrderSchema,
   shelfItemRefSchema,
+  shelfItemsPageQuerySchema,
   createShelfSchema,
   updateShelfSchema,
   shelfEditorsSchema,
@@ -3588,11 +3589,25 @@ export async function registerRoutes(app: FastifyInstance, ctx: AppContext) {
     requireExpectedAccountMatch(request, user.id);
     ctx.authz.require(user, PERMISSIONS.SHELVES_READ);
     const { id } = request.params as { id: string };
-    const { source } = request.query as { source?: string };
+    const { source, cursor, limit } = request.query as {
+      source?: string;
+      cursor?: string;
+      limit?: string;
+    };
     const sourceFilter =
       source === "manual" || source === "rule" || source === "all"
         ? source
         : undefined;
+    if (cursor !== undefined || limit !== undefined) {
+      const pagination = shelfItemsPageQuerySchema.parse({ cursor, limit });
+      const page = await ctx.shelves.listItemsPage(
+        user,
+        id,
+        pagination,
+        sourceFilter,
+      );
+      return { data: page };
+    }
     const items = await ctx.shelves.listItems(user, id, sourceFilter);
     return {
       data: items.map((i) => ctx.shelves.toItemRef(i)),

@@ -22,6 +22,7 @@ import type {
   ShelfMembershipSource,
   ShelfPublic,
   ShelfScopeChangeInput,
+  ShelfItemsPage,
   ShelfVisibility,
 } from "../../../shared/shelves.js";
 import type { ShelfSortLevel } from "../../../shared/shelf-sort.js";
@@ -61,7 +62,11 @@ export class ShelfService {
       books,
       movies,
     );
-    this.membership = new ShelfMembershipService(db, this.evaluator);
+    this.membership = new ShelfMembershipService(
+      db,
+      this.evaluator,
+      libraryMembership,
+    );
     this.resolver = new ShelfItemResolver(books, movies);
   }
 
@@ -142,6 +147,7 @@ export class ShelfService {
     input: {
       kind?: ShelfKind;
       name: string;
+      description?: string | null;
       icon?: string;
       scope?: ShelfScopeId;
       visibility?: ShelfVisibility;
@@ -169,6 +175,7 @@ export class ShelfService {
       ownerUserId: user.id,
       kind: input.kind ?? "basic",
       name: input.name,
+      description: input.description ?? null,
       icon: input.icon ?? "books",
       scope: input.scope ?? "global",
       visibility,
@@ -189,6 +196,7 @@ export class ShelfService {
     input: Partial<{
       kind: ShelfKind;
       name: string;
+      description: string | null;
       icon: string;
       scope: ShelfScopeId;
       visibility: ShelfVisibility;
@@ -307,6 +315,7 @@ export class ShelfService {
       id: shelf.id,
       kind: shelf.kind === "universe" ? "universe" : "basic",
       name: shelf.name,
+      description: shelf.description,
       icon: shelf.icon,
       scope: shelf.scope as ShelfScopeId,
       visibility: shelf.visibility as ShelfVisibility,
@@ -361,22 +370,25 @@ export class ShelfService {
     if (!isSubjectEligibleForScope(subjectType, shelf.scope as ShelfScopeId)) {
       throw new ValidationError("Item not eligible for shelf scope");
     }
+    await this.requireAccessibleSubject(user.id, subjectType, subjectId);
 
     const sortOrder = await this.nextSortOrder(shelfId);
-    await this.db
-      .insert(schema.shelfItems)
-      .values({ shelfId, subjectType, subjectId, sortOrder })
-      .onConflictDoNothing();
+    await this.db.transaction(async (tx) => {
+      await tx
+        .insert(schema.shelfItems)
+        .values({ shelfId, subjectType, subjectId, sortOrder })
+        .onConflictDoNothing();
 
-    await this.db
-      .delete(schema.shelfExcludedItems)
-      .where(
-        and(
-          eq(schema.shelfExcludedItems.shelfId, shelfId),
-          eq(schema.shelfExcludedItems.subjectType, subjectType),
-          eq(schema.shelfExcludedItems.subjectId, subjectId),
-        ),
-      );
+      await tx
+        .delete(schema.shelfExcludedItems)
+        .where(
+          and(
+            eq(schema.shelfExcludedItems.shelfId, shelfId),
+            eq(schema.shelfExcludedItems.subjectType, subjectType),
+            eq(schema.shelfExcludedItems.subjectId, subjectId),
+          ),
+        );
+    });
   }
 
   async removeItem(
@@ -393,20 +405,40 @@ export class ShelfService {
       subjectType,
       subjectId,
     );
-
-    if (isManual) {
-      await this.db
-        .delete(schema.shelfItems)
-        .where(
-          and(
-            eq(schema.shelfItems.shelfId, shelfId),
-            eq(schema.shelfItems.subjectType, subjectType),
-            eq(schema.shelfItems.subjectId, subjectId),
-          ),
-        );
-    } else {
-      await this.membership.addExclusion(shelfId, subjectType, subjectId);
+    let isRuleMember = false;
+    if (!isManual) {
+      await this.requireAccessibleSubject(user.id, subjectType, subjectId);
+      isRuleMember = (
+        await this.membership.getUnifiedMembership(user.id, shelf)
+      ).some(
+        (member) =>
+          member.subjectType === subjectType &&
+          member.subjectId === subjectId &&
+          member.membershipSources.includes("rule"),
+      );
+      if (!isRuleMember) return;
     }
+
+    if (!isManual && !isRuleMember) return;
+    await this.db.transaction(async (tx) => {
+      if (isManual) {
+        await tx
+          .delete(schema.shelfItems)
+          .where(
+            and(
+              eq(schema.shelfItems.shelfId, shelfId),
+              eq(schema.shelfItems.subjectType, subjectType),
+              eq(schema.shelfItems.subjectId, subjectId),
+            ),
+          );
+      }
+      if (shelf.membershipExpression) {
+        await tx
+          .insert(schema.shelfExcludedItems)
+          .values({ shelfId, subjectType, subjectId })
+          .onConflictDoNothing();
+      }
+    });
   }
 
   async listItems(
@@ -421,6 +453,31 @@ export class ShelfService {
       source,
     );
     return members;
+  }
+
+  async listItemsPage(
+    user: AuthUser,
+    shelfId: string,
+    query: { cursor?: string; limit?: number },
+    source?: ShelfMembershipSource | "all",
+  ): Promise<ShelfItemsPage> {
+    const members = await this.listItems(user, shelfId, source);
+    const ordered = [...members].sort(
+      (a, b) =>
+        a.sortOrder - b.sortOrder ||
+        a.subjectType.localeCompare(b.subjectType) ||
+        a.subjectId.localeCompare(b.subjectId),
+    );
+    const offset = query.cursor ? Number(query.cursor) : 0;
+    const limit = query.limit ?? 50;
+    const items = ordered
+      .slice(offset, offset + limit)
+      .map((member) => this.toItemRef(member));
+    const hasMore = offset + limit < ordered.length;
+    return {
+      items,
+      ...(hasMore ? { nextCursor: String(offset + limit) } : {}),
+    };
   }
 
   toItemRef(member: {
@@ -483,6 +540,22 @@ export class ShelfService {
     const shelf = await this.getShelf(shelfId);
     if (!(await this.canEdit(user, shelf))) throw new ForbiddenError();
 
+    if (
+      items.some(
+        (item) =>
+          !isSubjectEligibleForScope(
+            item.subjectType,
+            shelf.scope as ShelfScopeId,
+          ),
+      )
+    ) {
+      throw new ValidationError("Item not eligible for shelf scope");
+    }
+    await this.requireAccessibleSubjects(
+      user.id,
+      items.map(({ subjectType, subjectId }) => ({ subjectType, subjectId })),
+    );
+
     await this.db.transaction(async (tx) => {
       for (const item of items) {
         const isManual = await tx.query.shelfItems.findFirst({
@@ -513,6 +586,48 @@ export class ShelfService {
         }
       }
     });
+  }
+
+  private async requireAccessibleSubject(
+    userId: string,
+    subjectType: string,
+    subjectId: string,
+  ) {
+    await this.requireAccessibleSubjects(userId, [{ subjectType, subjectId }]);
+  }
+
+  private async requireAccessibleSubjects(
+    userId: string,
+    subjects: Array<{ subjectType: string; subjectId: string }>,
+  ) {
+    const idsByType = new Map<string, Set<string>>();
+    for (const subject of subjects) {
+      const ids = idsByType.get(subject.subjectType) ?? new Set<string>();
+      ids.add(subject.subjectId);
+      idsByType.set(subject.subjectType, ids);
+    }
+    const accessibleByType = await Promise.all(
+      [...idsByType].map(
+        async ([subjectType, ids]) =>
+          [
+            subjectType,
+            await this.libraryMembership.accessibleIdsForUser(
+              userId,
+              subjectType,
+              [...ids],
+            ),
+          ] as const,
+      ),
+    );
+    const accessible = new Map(accessibleByType);
+    if (
+      subjects.some(
+        ({ subjectType, subjectId }) =>
+          !accessible.get(subjectType)?.has(subjectId),
+      )
+    ) {
+      throw new ValidationError("Item is not accessible in this library");
+    }
   }
 
   async listShelvesForSubject(

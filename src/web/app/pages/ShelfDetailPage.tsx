@@ -91,6 +91,9 @@ export function ShelfDetailPage({ universe = false }: { universe?: boolean }) {
           isOwner={detail.shelf.isOwner}
         />
       </h1>
+      {detail.shelf.description && (
+        <p className={pageStyles.lead}>{detail.shelf.description}</p>
+      )}
       <p className={pageStyles.lead}>
         {universe ? `${t("shelves:collection")} · ` : ""}
         {t("shelves:itemCount", { count: detail.items.length })} ·{" "}

@@ -316,7 +316,7 @@ Established UI 1.0 foundations: React Aria Components, Radix Colors, Feylore sem
 
 - [ ] Wave C acceptance: verify shelf/universe visibility, mixed Book/Movie details and ordering, dialog/editor permissions, keyboard/pointer/touch reorder and TTRPG search/filter/cursor/layout/focus against an authenticated app and representative data. Browser/API/database limitations remain those recorded for Wave B.
 
-- [ ] Wave C domain limits carried into Wave D: the Shelf model/API has no parent-child hierarchy or recursive rollup; cross-domain membership scopes exist but Shelf detail resolves/presents only Books and Movies. Keep the approved V1 hierarchy, recursive rollup, cloning and saved-library-view work in the Shelf/Universe backlog below; do not recast these as V2 or a visual adoption gap. Multiple-parent placement needs an explicit domain decision before persistence work. Cross-domain identity resolution should reuse the typed relationships/People and library-access services where they fit; no general Work identity resolver is implied. Shelf detail currently materializes the full resolved membership, so pagination and query amplification require measured backend work.
+- [ ] Wave C domain limits carried into Wave D: the Shelf model/API has no parent-child hierarchy or recursive rollup; cross-domain membership scopes exist but Shelf detail resolves/presents only Books and Movies. Implement the approved V1 hierarchy, multiple-parent association, recursive rollup, cloning and saved-library-view work below; do not recast these as V2 or a visual adoption gap. Cross-domain identity resolution should reuse typed relationships/People and library-access services where they fit; no general Work identity resolver is implied. Shelf detail currently materializes full resolved membership, so pagination and query amplification require measured backend work.
 
 - [x] Wave D adoption — Goals and Activity: use the shared accessible `MediaProgress` presentation for goal cards, previews and detail; expose current/target values to assistive technology. Activity keeps its user-scoped cursor API and now presents a retryable load error instead of silently rendering an empty feed on request failure. Authenticated interaction and screen-reader acceptance remains open.
 
@@ -784,11 +784,42 @@ CI partition and workflow work continues in [todo_ci.md](todo_ci.md).
 
 
 
-- [ ] Complete static and dynamic shelves, scope-aware membership, shared rules, drag/drop and bulk actions.
+**Wave A implementation record (2026-12-15):** Shelf add/remove/reorder now
+validate Work subject types and the requesting account's library membership;
+effective membership filters stored references through the viewer's accessible
+media before returning IDs or provenance. Dynamic rules already use the
+viewer's personal state. Removing a manually included rule match now records a
+local exclusion, and exclusions suppress direct entries as well as rule
+matches. The existing database description column is now exposed through the
+Shelf API/editor/detail view. An optional bounded page query contract was added
+to `GET /shelves/:id/items` while retaining the legacy array response. This is
+not yet a scalable evaluator: the current service still resolves all matching
+membership before slicing. Cross-domain resolution remains Books/Movies only.
+Club-scoped visibility remains a V1 requirement but was deferred from this
+Wave A pass by user direction; current modes remain private/shared/collaborative.
+Regression coverage was added to `tests/shelves.test.ts` and `tests/unit.test.ts`;
+the isolated API suite could not run because no local PostgreSQL test service
+is listening. See the implementation report for actual check results.
 
-- [ ] Implement shelf nesting with cycle prevention and basic ordering; save current filters/view as a shelf with explicit static/dynamic semantics.
+- [ ] Wave A membership contract: finish subject accessibility/identity checks for every supported domain, verify account isolation and shared-response privacy, and define personal/shared/collaborative/Club-scoped permissions. Preserve direct inclusions, exclusions and rule membership. The Club-scoped contract remains V1 but is deferred from this implementation pass.
 
-- [ ] Complete Universe shelves and specialized presentation, contextual metadata and custom ordering; reconcile Universals terminology.
+- [ ] Wave A cross-domain and query foundations: resolve supported subject types through their owning domain services and use accessible artwork/navigation data. Keep the page query contract; define stable cursor/order semantics for subsequent bounded queries.
+
+- [ ] Wave C dynamic query implementation: reconcile the evaluator with existing library filtering before changing query architecture. Remove full candidate/membership materialization and per-candidate field queries in Waves A–C; use viewer-scoped filtering, bounded pages and correct counts. Do not defer this backend work to Wave E.
+
+- [ ] Shelf foundations and access: complete static shelves with explicitly managed membership and dynamic shelves using the shared domain-aware library filtering/rule engine. Support domain and cross-domain scopes plus personal, shared and Club-scoped shelves. Enforce ownership, visibility and permissions server-side; shared dynamic rules must not expose inaccessible media or another user's private activity. Support names, descriptions, covers and basic appearance settings.
+
+- [ ] Membership and actions: add/remove media from library and Work views; support membership in multiple shelves, bulk actions, and drag/drop/manual ordering for static shelves. Support configurable sorting for dynamic shelves and prevent duplicates. Distinguish direct, rule-derived and inherited membership. Handle deleted, unavailable and inaccessible media without leaking details.
+
+- [ ] Shelf hierarchy: model parent-child associations separately from membership and ordering, allowing one canonical child shelf to have multiple parents. Prevent cycles; support recursive membership rollup with deduplicated Works/counts, child ordering, moving and detaching without deleting the child. Enforce scope, permissions and nesting limits on the server (default two levels; administrator setting from one to four).
+
+- [ ] Save library view as shelf: let users preview matches and explicitly choose a static snapshot or dynamic rules. Preserve supported domain, filters and sorting; allow dynamic rule editing and validate saved rules against the current filter schema. Handle unsupported/deprecated filters gracefully.
+
+- [ ] Shelf cloning: clone static membership references or dynamic rules, presentation, sorting and configuration; optionally clone child structure. Clones are independent, do not duplicate Works/files, ownership, sharing permissions or private user state, and enforce destination permissions. Cloning is one-time; mirroring remains V2.
+
+- [ ] Universe integration: complete Universe as an enhanced Shelf presentation with cross-domain membership, contextual metadata/custom ordering, and associated revisioned Orders. Preserve membership and shared data when enabling/disabling the presentation; Orders never determine membership. Reconcile “Universals” terminology.
+
+- [ ] Wave E release acceptance (after Wave A–C bounded query work): prevent N+1 membership/count queries; paginate server-side dynamic evaluation; avoid materializing all dynamic results unnecessarily; invalidate affected counts/results after membership, rule or hierarchy changes. Verify nested/shared permission isolation and concurrent membership/hierarchy edits; benchmark representative large libraries and complete desktop/mobile accessibility acceptance.
 
 - [ ] Resolve Audiobook and TTRPG specialized-shelf boundaries before changing identity models; preserve canonical Works, Series and factual relationships.
 
@@ -797,10 +828,6 @@ CI partition and workflow work continues in [todo_ci.md](todo_ci.md).
 - [ ] Implement global search, command palette, domain qualifiers including person:, ranking, filtering and permission-aware results.
 
 - [ ] Define full-text boundary (catalog metadata versus indexed publication contents), implement approved indexing with access filtering and deletion/reindex behavior; assess storage and scale.
-
-- [ ] Implement shelf cloning in V1: copy configuration, rules, presentation and ordering; copy static membership references without duplicating Works/files. Define nested-child cloning behavior and enforce destination permissions.
-
-
 
 ### 4.6 Media domains and playback
 
@@ -1107,7 +1134,7 @@ This is the owning performance backlog for bounded media and shelf collections. 
 
 - [x] Physical ownership and multiple-copy management are V1; Wishlist and release-driven acquisition/calendar workflows are V2. See [V1-SCOPE.md](./V1-SCOPE.md) and [PHYSICAL-MEDIA.md](./PHYSICAL-MEDIA.md).
 
-- [ ] V1 Shelf/Universe capabilities remain intended work, not deferred scope: implement hierarchy constraints and deduplicated recursive rollup, cross-domain identity/presentation, manual ordering, cloning, saved library views and Universe integration; audit shared Orders separately against [orders.md](./orders.md). Shelf detail is currently unbounded on the server; measure representative large shelves, resolution query amplification and response/memory before designing pagination. Multiple-parent placement remains a domain decision; do not assume it is approved by the current membership model. Shelf mirroring is V2. See [universes.md](./universes.md).
+- [ ] V1 Shelf/Universe capabilities remain intended work, not deferred scope: implement hierarchy constraints and deduplicated recursive rollup, cross-domain identity/presentation, manual ordering, cloning, saved library views and Universe integration; audit shared Orders separately against [orders.md](./orders.md). Shelf detail is currently unbounded on the server; measure representative large shelves, resolution query amplification and response/memory before designing pagination. Multiple-parent placement is approved for V1 as an association between canonical shelves. Shelf mirroring is V2. See [universes.md](./universes.md).
 
 - [ ] Resolve full-text content scope, specialized shelves, theme/font/widget expansion. External executable plugins are V2.
 

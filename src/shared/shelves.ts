@@ -9,6 +9,7 @@ import { shelfMembershipExpressionSchema } from "./shelf-expression.js";
 import type { ShelfSortLevel } from "./shelf-sort.js";
 import { shelfSortLevelsSchema } from "./shelf-sort.js";
 import type { ProfileCosmetics } from "./profile-cosmetics.js";
+import { WORK_SUBJECT_TYPES } from "./subject.js";
 export type { ShelfSortLevel } from "./shelf-sort.js";
 export type { ShelfScopeId } from "./shelf-scopes.js";
 
@@ -43,6 +44,7 @@ export interface ShelfPublic {
   kind: ShelfKind;
   name: string;
   icon: string;
+  description: string | null;
   scope: ShelfScopeId;
   visibility: ShelfVisibility;
   membershipExpression?: ShelfExpression | null;
@@ -59,6 +61,16 @@ export interface ShelfItemRef {
   sortOrder: number;
   addedAt: string;
   membershipSources: ShelfMembershipSource[];
+}
+
+export const shelfItemsPageQuerySchema = z.object({
+  cursor: z.string().max(16).regex(/^\d+$/).optional(),
+  limit: z.coerce.number().int().min(1).max(100).optional(),
+});
+
+export interface ShelfItemsPage {
+  items: ShelfItemRef[];
+  nextCursor?: string;
 }
 
 export interface ResolvedShelfItem extends ShelfItemRef {
@@ -85,7 +97,7 @@ export interface ShelfScopeChangeInput {
 }
 
 export const shelfItemRefSchema = z.object({
-  subjectType: z.string().min(1),
+  subjectType: z.enum(WORK_SUBJECT_TYPES),
   subjectId: z.string().min(1),
 });
 
@@ -93,7 +105,7 @@ export const shelfItemOrderSchema = z.object({
   items: z
     .array(
       z.object({
-        subjectType: z.string().min(1),
+        subjectType: z.enum(WORK_SUBJECT_TYPES),
         subjectId: z.string().min(1),
         sortOrder: z.number().int().min(0),
       }),
@@ -110,6 +122,7 @@ export const shelfScopeChangeSchema = z.object({
 export const createShelfSchema = z.object({
   kind: z.enum(SHELF_KINDS).default("basic"),
   name: z.string().min(1),
+  description: z.string().max(1000).nullable().optional(),
   icon: shelfIconIdSchema.default(DEFAULT_SHELF_ICON_ID),
   scope: z.enum(SHELF_SCOPE_IDS).default("global"),
   visibility: z.enum(SHELF_VISIBILITY_MODES).default("private"),
@@ -122,6 +135,7 @@ export const createShelfSchema = z.object({
 export const updateShelfSchema = z.object({
   kind: z.enum(SHELF_KINDS).optional(),
   name: z.string().min(1).optional(),
+  description: z.string().max(1000).nullable().optional(),
   icon: shelfIconIdSchema.optional(),
   scope: z.enum(SHELF_SCOPE_IDS).optional(),
   visibility: z.enum(SHELF_VISIBILITY_MODES).optional(),

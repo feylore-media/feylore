@@ -14,16 +14,19 @@ export function ShelfVisibilityControl({
 }: ShelfVisibilityControlProps) {
   const { t } = useTranslation("shelves");
 
-  const options = (
-    ["private", "shared", "collaborative"] as const
-  ).map((mode) => ({
-    value: mode,
-    label: t(`visibility_${mode}`),
-    description: t(`visibility_${mode}_description`),
-  }));
+  const options = (["private", "shared", "collaborative"] as const).map(
+    (mode) => ({
+      value: mode,
+      label: t(`visibility_${mode}`),
+      description: t(`visibility_${mode}_description`),
+    }),
+  );
 
   return (
-    <section className={styles.section} aria-labelledby="shelf-visibility-heading">
+    <section
+      className={styles.section}
+      aria-labelledby="shelf-visibility-heading"
+    >
       <h3 id="shelf-visibility-heading" className={styles.sectionTitle}>
         {t("sectionVisibility")}
       </h3>

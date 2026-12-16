@@ -158,6 +158,63 @@ The first implementation milestone is one recoverable managed EPUB through all t
 - Pagination
 - Search result types
 
+### Cross-domain Shelves
+
+Shelves are Feylore's shared collection and curated landing-page model. They
+organize library membership without replacing Works, Series, files or factual
+Work relationships.
+
+**Shelf invariants:** retain manual inclusions and exclusions alongside
+dynamic membership; do not add a third shelf kind. Effective membership is the
+deduplicated union of direct, rule-based and accessible inherited subjects,
+with local exclusions applied. Dynamic rules evaluate against the viewer's
+accessible media and personal state, never another user's private state.
+Hierarchy grants no access: inaccessible descendants reveal no names, IDs,
+counts or membership. Multiple parents are supported; default maximum nesting
+is two edges below a root and administrators may configure one to four. Cycle
+and depth constraints are enforced transactionally across all affected paths.
+Hierarchy, membership, sorting, Orders and cloning are independent.
+
+- Support static shelves with explicitly managed membership and dynamic shelves
+  evaluated by the shared, domain-aware library filtering/rule engine; dynamic
+  rules may have explicit manual inclusions and exclusions.
+- Support domain-scoped and cross-domain shelves, with personal, shared and
+  Club-scoped access governed by server-side ownership, visibility and
+  permissions.
+- Dynamic rules execute server-side and must respect the viewing user's library
+  access and private user state. Saving a filtered view offers an explicit
+  static snapshot or dynamic rule choice, previews matches, and retains the
+  supported domain, filter and sorting configuration.
+- Shelves have names and may have descriptions, covers and basic presentation
+  settings. Static shelves support manual order; dynamic shelves support
+  configured sorting.
+- Shelves support direct membership, rule-derived membership and recursive
+  membership inherited through child shelves. These sources are distinguishable
+  in the UI; duplicate Works are shown/count once per shelf, and removing a
+  child relationship does not delete the child or its membership.
+- Shelf hierarchy is a parent-child association that permits multiple parents
+  for one canonical child shelf. Prevent cycles, enforce scope/permission and
+  nesting limits server-side, and support ordering, moving and detaching child
+  shelves. The default nesting limit is two levels; administrators may set a
+  limit from one to four.
+- Users may add/remove items from library and Work views, add items to multiple
+  shelves, and use bulk actions and drag/drop where supported. Duplicate
+  membership is prevented. Deleted, unavailable or inaccessible media is
+  handled without leaking private details.
+- Shelf cloning is a one-time copy: copy configuration, rules, appearance,
+  sorting and static membership references, with optional child-structure
+  cloning. Clones are independent; ownership, sharing permissions and private
+  user data are not copied, and destination permissions are enforced.
+- Universe is an enhanced Shelf presentation. It reuses shelf identity,
+  membership and permissions, supports cross-domain membership and associated
+  revisioned Orders, and does not introduce a separate membership model.
+- Shelf and child ordering, recursive membership, dynamic evaluation, counts
+  and permissions remain bounded and permission-aware for large libraries.
+
+Shelf mirroring/synchronization is V2. V1 cloning does not create an ongoing
+relationship. Advanced rule capabilities beyond the shared V1 filtering
+contract remain outside V1.
+
 ### Cross-domain shared Orders
 
 - Named, revisioned Orders contain ordered portable references to media across domains.
@@ -1083,9 +1140,7 @@ V2 primarily expands the social, personalization, integration, and library-manag
 
 - **Mark media as owned**, including future physical-edition/copy management.
 - **Wishlist** and acquisition-oriented workflows.
-- **Shelf mirroring / polyhierarchy** — allow one shelf to appear beneath multiple parent shelves while remaining one canonical shelf.
-- **Shelf cloning.**
-- **Re-order shelves.**
+- **Shelf mirroring** — ongoing synchronization between shelves. V1 supports one-time cloning and multiple-parent child relationships without synchronization.
 - **Re-order sidebar modules.**
 - **Series-focused views.**
 - **Advanced shelf capabilities** beyond the V1 rules engine and scope-aware membership system.

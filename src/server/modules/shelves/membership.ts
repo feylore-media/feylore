@@ -8,6 +8,7 @@ import type {
 } from "../../../shared/shelves.js";
 import type { ShelfScopeId } from "../../../shared/shelf-scopes.js";
 import type { ShelfExpressionEvaluator } from "./expression-evaluator.js";
+import type { LibraryMembershipService } from "../library-membership/service.js";
 
 export interface UnifiedShelfMember {
   subjectType: string;
@@ -21,6 +22,7 @@ export class ShelfMembershipService {
   constructor(
     private readonly db: Database,
     private readonly evaluator: ShelfExpressionEvaluator,
+    private readonly libraryMembership: LibraryMembershipService,
   ) {}
 
   async getUnifiedMembership(
@@ -44,6 +46,7 @@ export class ShelfMembershipService {
     const manualMap = new Map<string, UnifiedShelfMember>();
     for (const item of manualItems) {
       const key = `${item.subjectType}:${item.subjectId}`;
+      if (excludedKeys.has(key)) continue;
       manualMap.set(key, {
         subjectType: item.subjectType,
         subjectId: item.subjectId,
@@ -89,12 +92,35 @@ export class ShelfMembershipService {
 
     let result = [...merged.values()];
     if (sourceFilter && sourceFilter !== "all") {
-      result = result.filter((m) =>
-        m.membershipSources.includes(sourceFilter),
-      );
+      result = result.filter((m) => m.membershipSources.includes(sourceFilter));
     }
 
-    return result;
+    // Shelf access never grants access to a Work. Restrict both stored and
+    // rule-derived references to the requesting user's library membership
+    // before returning identifiers or membership provenance.
+    const idsByType = new Map<string, string[]>();
+    for (const member of result) {
+      const ids = idsByType.get(member.subjectType) ?? [];
+      ids.push(member.subjectId);
+      idsByType.set(member.subjectType, ids);
+    }
+    const accessibleByType = new Map<string, Set<string>>();
+    await Promise.all(
+      [...idsByType].map(async ([subjectType, ids]) => {
+        accessibleByType.set(
+          subjectType,
+          await this.libraryMembership.accessibleIdsForUser(
+            userId,
+            subjectType,
+            ids,
+          ),
+        );
+      }),
+    );
+
+    return result.filter((member) =>
+      accessibleByType.get(member.subjectType)?.has(member.subjectId),
+    );
   }
 
   async listIncompatibleManualItems(
@@ -170,17 +196,6 @@ export class ShelfMembershipService {
           );
       }
     }
-  }
-
-  async addExclusion(
-    shelfId: string,
-    subjectType: string,
-    subjectId: string,
-  ): Promise<void> {
-    await this.db
-      .insert(schema.shelfExcludedItems)
-      .values({ shelfId, subjectType, subjectId })
-      .onConflictDoNothing();
   }
 
   async isManuallyMember(
