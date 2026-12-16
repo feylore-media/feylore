@@ -135,6 +135,30 @@ gh api "repos/feylore-media/feylore/code-scanning/analyses?ref=refs/pull/N/merge
 - Production ingestion performance remains a separate measurement-gated stream; not a prerequisite for closing CI efficiency.
 - **Admin action still required:** set branch protection on `develop` to require `CI / CI required` (and CodeQL); do not require Performance or other optional jobs.
 
+## Wave I — CI restructuring Waves A–E (2026-12-16)
+
+Implemented and committed independently across five waves (local validation complete; hosted GitHub Actions acceptance explicitly pending authorized push):
+
+- **Wave A — Repair CI & native PostgreSQL 16:**
+  - Pinned CI, Nightly, and Performance to `ubuntu-24.04` and replaced `services: postgres:16-alpine` with [`.github/actions/setup-postgres/action.yml`](../.github/actions/setup-postgres/action.yml) (native PG 16 server + client version verification; zero PostgreSQL Docker Hub pulls).
+  - Guarded all `if: always()` `write-test-summary.mjs` steps against pre-checkout failures and added top-10 slowest test file reporting.
+  - Extended [`scripts/ci/verify-workflows.mjs`](../scripts/ci/verify-workflows.mjs) to validate all local script/action references and zero `postgres:` image pulls.
+  - Enabled CodeRabbit automatic PR labeling in [`.coderabbit.yaml`](../.coderabbit.yaml) reconciled with existing repository labels; deterministic CI selection remains authoritative.
+- **Wave B — PostgreSQL SQL quality (`pnpm lint:sql`):**
+  - Pinned and cached `pglast==7.25`, `sqlfluff==4.6.0`, and `squawk-cli==2.75.0` via [`scripts/ci/requirements-sql.txt`](../scripts/ci/requirements-sql.txt) and [`.github/actions/setup-sql-tools/action.yml`](../.github/actions/setup-sql-tools/action.yml).
+  - Added `.sqlfluff` (`dialect = postgres`), `.squawk.toml` (`pg_version = "16.0"`), SHA-256 historical migration baseline (`scripts/sql-lint-baseline.json` for 101 historical migrations), extended `scripts/check-postgres-sql.py` for static TS SQL, and added `sql-quality` CI job + `tests/sql-lint.test.ts`.
+- **Wave C — Backend CI decomposition:**
+  - Split backend checks into parallel jobs: `backend-unit`, `db-migrations`, `integration-core`, `integration-media`, `integration-user`, `integration-ingestion-core`, `integration-ingestion-media`, and dedicated `integration-recovery` (`FEYLORE_JOB_TIMING=production`).
+  - Added fresh + idempotent migration validation and populated snapshot-to-head upgrade test ([`tests/populated-migration-upgrade.test.ts`](../tests/populated-migration-upgrade.test.ts)).
+  - Preserved strict partition uniqueness with explicit production-timing rerun accounting in [`tests/test-partitions.test.ts`](../tests/test-partitions.test.ts) and preserved `CI / CI required` aggregate enforcement across all 12 jobs.
+- **Wave D — Harness isolation & concurrency benchmark:**
+  - Added PostgreSQL advisory lock around `CREATE DATABASE ... TEMPLATE` and per-file isolated filesystem roots in [`tests/helpers/isolate-test-database.ts`](../tests/helpers/isolate-test-database.ts), with teardown cleanup in [`tests/helpers/require-test-database.ts`](../tests/helpers/require-test-database.ts).
+  - Kept default `fileParallelism: false`; added `FEYLORE_TEST_WORKERS` opt-in and [`scripts/ci/benchmark-harness.mjs`](../scripts/ci/benchmark-harness.mjs) for 1/2/4-worker benchmarking + [`tests/harness-isolation.test.ts`](../tests/harness-isolation.test.ts).
+  - Added setup elapsed-time logging in [`.github/actions/setup/action.yml`](../.github/actions/setup/action.yml).
+- **Wave E — Acceptance & docs:**
+  - Updated [CI-EFFICIENCY.md](CI-EFFICIENCY.md), [ci-baseline-notes.md](ci-baseline-notes.md), and this backlog.
+  - **Hosted GitHub Actions acceptance:** Pending authorized push (no push, publish, or tag performed).
+
 ## Follow-ups
 
 - Fill Actions before/after wall-clock and runner-minutes in [ci-baseline-notes.md](ci-baseline-notes.md) from comparable PR runs.

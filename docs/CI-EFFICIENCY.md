@@ -1,86 +1,74 @@
-# CI efficiency and optional validation
+# CI efficiency and architecture
 
-Primary objective: reduce routine PR wall-clock and runner-minutes while preserving correctness.
+Primary objective: keep full standard CI under **10 minutes** wall-clock and scoped PRs substantially faster while preserving full PostgreSQL integration coverage, migration safety, and failure visibility.
 
-Production ingestion throughput investigation is a **separate**, measurement-gated stream and is **not** required to close CI efficiency work.
+Production ingestion throughput investigation remains a **separate**, measurement-gated stream and is **not** required to close CI efficiency work.
 
 ## Orchestration safeguards
 
-- **Stable aggregate required check:** job `CI required` (`ci-required`) always runs and validates applicable routine job outcomes via [`scripts/ci/aggregate-required.mjs`](../scripts/ci/aggregate-required.mjs).
+- **Stable aggregate required check:** job `CI required` (`ci-required`) always runs and validates all 12 routine jobs via [`scripts/ci/aggregate-required.mjs`](../scripts/ci/aggregate-required.mjs). Any applicable failed, cancelled, or unexpectedly skipped job fails the aggregate.
 - **Cancel superseded PR runs:** `concurrency.cancel-in-progress` on pull requests in [`ci.yml`](../.github/workflows/ci.yml).
-- **Centralized selection:** [`scripts/ci/select-checks.mjs`](../scripts/ci/select-checks.mjs) evaluates the **complete** PR diff (`base...head`). Rules are unit-tested in [`tests/ci-select-checks.test.ts`](../tests/ci-select-checks.test.ts).
-- **Conservative fallback:** unknown paths and shared infrastructure (jobs, db, auth, lockfile, workflows, harness) select the full routine matrix.
-- **Optional validation independence:** resilience, browser acceptance, benchmarks, and stress stay outside branch protection.
-- **No auto-repeat of expensive work:** [`performance.yml`](../.github/workflows/performance.yml) is `workflow_dispatch` only (one-shot per dispatch; no pull_request trigger; no schedule).
-- **Fork safety:** performance and CI use `contents: read`; no privileged self-hosted escalation from untrusted forks.
-- **Reconcile before inventing:** extend existing workflows; do not add CI platforms unless measured results justify them.
+- **Centralized deterministic selection:** [`scripts/ci/select-checks.ts`](../scripts/ci/select-checks.ts) / [`src/shared/ci-select-checks.ts`](../src/shared/ci-select-checks.ts) evaluates the **complete** PR diff (`base...head`). Unit-tested in [`tests/ci-select-checks.test.ts`](../tests/ci-select-checks.test.ts).
+- **CodeRabbit automatic PR labeling (`.coderabbit.yaml`):** Reconciled with existing repository labels (`documentation`, `accessibility`, `bug`, `enhancement`, `dependencies`, `github_actions`, `docker`). Labels are **informational/triage only** — deterministic path-based selection remains strictly authoritative.
+- **Conservative fallback:** unknown paths, shared infrastructure (jobs, db, auth, lockfile, workflows, harness, migrations), and pushes to `develop` select the full routine matrix.
+- **Zero PostgreSQL Docker Hub pulls in CI, Nightly, and Performance:** Standard jobs pin `ubuntu-24.04` and provision native PostgreSQL 16 server + client tools (`psql`, `pg_dump`, `pg_restore` 16.x) via [`.github/actions/setup-postgres/action.yml`](../.github/actions/setup-postgres/action.yml) with explicit version verification.
+- **Resilient reporting and workflow preflight:** Every `write-test-summary.mjs` call is guarded against pre-checkout failures so reporting never throws `MODULE_NOT_FOUND` or masks the original failure. [`scripts/ci/verify-workflows.mjs`](../scripts/ci/verify-workflows.mjs) runs in `Quality` to verify all workflow script/action references and invariants.
+- **Optional validation independence:** [`performance.yml`](../.github/workflows/performance.yml) is `workflow_dispatch` only (no schedule, no PR trigger, `contents: read`). Browser acceptance (`tests/acceptance`) and `tests/ingestion-workload.test.ts` remain opt-in.
 
-## Routine vs optional
+## Routine CI jobs
 
-| Surface | When it runs | Required for merge |
-| --- | --- | --- |
-| Quality / Frontend / Backend / API / Docker | Change-aware selection | Via aggregate `CI required` when applicable |
-| Performance / stress | Manual `workflow_dispatch` | No |
-| Browser acceptance (`tests/acceptance`) | Opt-in / local | No |
-| `tests/ingestion-workload.test.ts` | Opt-in | No |
+| Job | Runner / PG 16 | Archive reader | Responsibility |
+| --- | --- | --- | --- |
+| `quality` | `ubuntu-24.04` / No | No | `verify-workflows.mjs`, `pnpm lint`, `pnpm format:check` |
+| `sql-quality` | `ubuntu-24.04` / No | No | `pnpm lint:sql` (`db:check`, `pglast` migrations + static TS SQL, SQLFluff, Squawk on new SQL; historical migrations baselined) |
+| `frontend` | `ubuntu-24.04` / No | No | `pnpm typecheck:web`, web unit tests (`tests/web/`), `pnpm build:web` |
+| `backend-unit` | `ubuntu-24.04` / No | No | `pnpm typecheck:server`, server/shared unit tests |
+| `db-migrations` | `ubuntu-24.04` / Native PG 16 | No | Fresh `pnpm db:migrate`, idempotent re-run, migration tests + populated snapshot-to-head upgrade (`tests/populated-migration-upgrade.test.ts`) |
+| `integration-core` | `ubuntu-24.04` / Native PG 16 | No | Auth, RBAC, OIDC, admin, maintenance/backups, notifications, fonts, privacy, downloads, settings, config, orders |
+| `integration-media` | `ubuntu-24.04` / Native PG 16 | Yes | Books, audiobooks, music, movies, TV, podcasts, EPUB, metadata, people, physical holdings, playback, shelves |
+| `integration-user` | `ubuntu-24.04` / Native PG 16 | No | Clubs, reading progress/sessions, ratings, stats, presence, profiles, achievements, challenges, calendar, home, themes |
+| `integration-ingestion-core` | `ubuntu-24.04` / Native PG 16 | Yes | Core ingestion pipeline, watcher, upload, scan, jobs, task-platform |
+| `integration-ingestion-media` | `ubuntu-24.04` / Native PG 16 | Yes | Media/group/conversion/video/storage-policy/transfer-recovery ingestion |
+| `integration-recovery` | `ubuntu-24.04` / Native PG 16 | No | Intentional `FEYLORE_JOB_TIMING=production` rerun of `job-execution.test.ts` and `ingest-recovery.test.ts` |
+| `docker` | `ubuntu-24.04` / Native PG 16 | No | Production image build + `--network host` smoke test (only on packaging/shared-infra changes) |
+
+## PostgreSQL SQL quality (`pnpm lint:sql`)
+
+Pinned and cached via [`.github/actions/setup-sql-tools/action.yml`](../.github/actions/setup-sql-tools/action.yml) and [`scripts/ci/requirements-sql.txt`](../scripts/ci/requirements-sql.txt) (`pglast==7.25`, `sqlfluff==4.6.0`, `squawk-cli==2.75.0`):
+
+- **`pnpm db:check`:** Drizzle snapshot and migration journal ordering/timestamp checks.
+- **Historical baseline ([`scripts/sql-lint-baseline.json`](../scripts/sql-lint-baseline.json)):** SHA-256 hashes for all 101 historical migrations prevent accidental reformatting or post-commit edits that would break Drizzle checksums.
+- **`pglast` (`libpg_query`):** Parses every migration in `drizzle/*.sql` and static non-interpolated SQL literals in `src/server/**/*.ts`.
+- **SQLFluff (`.sqlfluff`, `dialect = postgres`) & Squawk (`.squawk.toml`, `pg_version = "16.0"`):** Strictly enforced on all new/unbaselined migrations.
 
 ## Selection matrix
 
-| Change class | Expected routine jobs |
+| Change class | Selected routine jobs |
 | --- | --- |
-| Frontend / web-only | quality + frontend |
-| Documentation-only | quality |
-| Ingestion-focused | quality + backend (+ frontend if web files present) |
-| Shared infrastructure / unknown | quality + frontend + backend + api + docker |
-| HTTP / drizzle | includes api |
+| Documentation / `.coderabbit.yaml` | `quality` |
+| Frontend / web-only | `quality`, `frontend` |
+| Media domain (`books`, `audiobooks`, `music`, `movies`, `tv`, `podcasts`, `metadata`, etc.) | `quality`, `sql`, `backend-unit`, `integration-media` |
+| User/social domain (`clubs`, `reading`, `ratings`, `stats`, `presence`, `profiles`, etc.) | `quality`, `sql`, `backend-unit`, `integration-user` |
+| Core/HTTP/admin (`http`, `admin`, `auth`, `maintenance`, `downloads`, etc.) | `quality`, `sql`, `backend-unit`, `integration-core` |
+| Ingestion-focused | `quality`, `sql`, `backend-unit`, `integration-ingestion-core`, `integration-ingestion-media`, `integration-recovery` (+ `frontend` if shared/web touched) |
+| Shared infrastructure / `drizzle/` / unknown / push to `develop` | Full 12-job matrix |
 
-Unknown paths **must** fall back to broader coverage.
+## Test timing profiles and harness concurrency
 
-## Test timing profiles
+- **Timing profiles** ([`timing-profile.ts`](../src/server/modules/jobs/timing-profile.ts)): Standard test runs use shortened leases; `integration-recovery` runs under `FEYLORE_JOB_TIMING=production` so shortened leases cannot hide fencing or crash-recovery defects.
+- **Partition uniqueness** ([`tests/test-partitions.test.ts`](../tests/test-partitions.test.ts)): Every discovered test belongs to exactly one primary partition or opt-in directory; `productionTimingRecoveryTestFiles` is explicitly validated as an intentional production-timing rerun subset.
+- **Harness isolation & concurrency benchmarking:** `vitest.config.ts` keeps `fileParallelism: false` by default. [`tests/helpers/isolate-test-database.ts`](../tests/helpers/isolate-test-database.ts) serializes `CREATE DATABASE ... TEMPLATE` with a PostgreSQL advisory lock and assigns per-file isolated `STORAGE_ROOT`/`INGEST_ROOT`/`LIBRARY_*_ROOT` paths. Benchmark concurrency at 1, 2, and 4 workers via:
 
-Harness-injected via [`timing-profile.ts`](../src/server/modules/jobs/timing-profile.ts) when `NODE_ENV=test` (unless `FEYLORE_JOB_TIMING=production`). Not admin settings.
+```bash
+node scripts/ci/benchmark-harness.mjs --config vitest.integration.core.config.ts --workers 1,2,4
+```
 
-| Knob | Production | Test (conservative) |
-| --- | --- | --- |
-| Polling | 0.5s | 0.5s (pg-boss minimum; shorter values are rejected) |
-| Reconcile | 1000ms | 250ms |
-| Lease | 15s | 5s |
-| Heartbeat | 1000ms | 200ms |
-| Retry backoff | up to 60s | 50–250ms |
-
-Keep dedicated recovery coverage under production timing (`FEYLORE_JOB_TIMING=production`) so shortened leases cannot hide recovery defects. Acceptance confirmed fence/recovery suites pass under production timing; the shortened lease profile remains unsuitable alone for claiming recovery correctness.
+Do not raise the default worker count until 1/2/4-worker benchmarks confirm zero isolation regressions on native PostgreSQL 16.
 
 ## Measuring improvement
 
-Record both:
-
-1. **Wall-clock** of the aggregate required path for representative PRs
-2. **Total runner-minutes** (sum of job durations) — parallel jobs can improve wall-clock while increasing runner cost
-
-Baseline before this change: five always-on jobs (Quality, Frontend, Backend, API & Database, Docker) on every PR. After: docs/frontend-only PRs skip inapplicable heavy jobs; shared-infra PRs remain full.
-
-Local acceptance evidence (2026-12-12) is in [ci-baseline-notes.md](ci-baseline-notes.md). Comparable **GitHub Actions** wall-clock and runner-minute deltas remain pending the first PR run with change-aware selection; do not claim CI improvements from local suite timings alone.
-
-## Acceptance status (Waves A–B, 2026-12-12)
-
-| Check | Result |
-| --- | --- |
-| Disposable Postgres + full integration | 1000 passed / 9 failed (Windows/backup/timeout disposition; see baseline notes) / 42 skipped |
-| Disposable Postgres + API integration | 718 passed / 3 failed (Windows backup-only) / 0 skipped |
-| Targeted concurrency/auth/defer/recovery | Production timing 32/32; shortened timing still races fence |
-| Aggregate outcomes (success/fail/cancel/skip/unexpected skip) | Unit coverage green |
-| Change-aware selection matrix | Unit coverage green (docs, frontend, domain, ingestion, shared, deps, deleted, renamed, unknown) |
-| Superseded PR cancel + optional workflow independence | [`scripts/ci/verify-workflows.mjs`](../scripts/ci/verify-workflows.mjs) |
-| Full integration / resilience / browser | Independently requestable; benchmarks/stress manual, unscheduled |
-| Quality gates | typecheck, lint (0 errors), format (changed sources), `db:check`, build |
-
-## Harness notes (Wave B3)
-
-- Prefer [`tests/helpers/wait-for.ts`](../tests/helpers/wait-for.ts) over fixed sleeps.
-- Reuse immutable fixtures; avoid repeated FFmpeg generation where practical.
-- Remaining local overhead: per-file fixture/worker lifecycle, FFmpeg/video fixtures, 30s disk-exhaustion timeouts, graceful worker shutdown, pg-boss 500ms poll floor — track for Wave D, not production throughput work.
-- Flagged for later Wave D (do not remove coverage yet): overlapping full-pipeline cases across `ingest-pipeline`, `ingest-filesystem`, `ingestion-storage-*`, and format-matrix suites that re-exercise identical publication paths.
+Record cold-cache and warm-cache wall-clock duration, total runner-minutes, setup overhead, and slowest test files in [ci-baseline-notes.md](ci-baseline-notes.md). Hosted GitHub Actions acceptance remains pending until a push is authorized.
 
 ## Branch protection
 
-Require the stable aggregate check name **`CI / CI required`** (and CodeQL as before). Do **not** require individual optional jobs or Performance. This is a **repository administrator** change and is not applied by this commit.
+Require the stable aggregate check name **`CI / CI required`** (and `CodeQL / Analyze`). Do **not** require individual optional jobs or Performance.
