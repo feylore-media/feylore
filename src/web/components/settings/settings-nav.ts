@@ -40,8 +40,7 @@ export const SETTINGS_NAV_GROUPS: readonly SettingsNavGroup[] = [
         to: "/settings/account",
         icon: "account",
         defaultLabel: "Account",
-        defaultDescription:
-          "Identity, display name, handle, avatar, and roles.",
+        defaultDescription: "Email, username handle, roles, and permissions.",
       },
       {
         key: "security",
@@ -71,7 +70,7 @@ export const SETTINGS_NAV_GROUPS: readonly SettingsNavGroup[] = [
         icon: "profile",
         defaultLabel: "Profile",
         defaultDescription:
-          "Bio, pronouns, banner, featured shelves, and profile layout.",
+          "Avatar, display name, bio, pronouns, banner, and profile layout.",
       },
       {
         key: "privacy",
@@ -92,8 +91,8 @@ export const SETTINGS_NAV_GROUPS: readonly SettingsNavGroup[] = [
     ],
   },
   {
-    key: "groupAppearanceLocalization",
-    defaultLabel: "Appearance & Localization",
+    key: "groupPersonalExperience",
+    defaultLabel: "Personal Experience",
     items: [
       {
         key: "appearance",
@@ -101,22 +100,23 @@ export const SETTINGS_NAV_GROUPS: readonly SettingsNavGroup[] = [
         icon: "appearance",
         defaultLabel: "Appearance",
         defaultDescription:
-          "Color mode, visual theme, application font, and motion.",
+          "Color mode, visual theme, font, motion, and interface language.",
       },
       {
-        key: "language",
-        to: "/settings/language",
-        icon: "language",
-        defaultLabel: "Language",
-        defaultDescription: "Interface language and regional fallback.",
-      },
-      {
-        key: "libraryView",
+        key: "libraryPreferences",
         to: "/settings/library",
         icon: "library",
-        defaultLabel: "Library View",
+        defaultLabel: "Library Preferences",
         defaultDescription:
-          "Default layout, sorting, availability filter, and physical copies.",
+          "Default layout, sorting, availability, physical copies, and edition metadata.",
+      },
+      {
+        key: "notifications",
+        to: "/settings/notifications",
+        icon: "notifications",
+        defaultLabel: "Notifications",
+        defaultDescription:
+          "In-app notification events and delivery preferences.",
       },
     ],
   },
@@ -151,36 +151,15 @@ export const SETTINGS_NAV_GROUPS: readonly SettingsNavGroup[] = [
     ],
   },
   {
-    key: "groupNotificationsConnections",
-    defaultLabel: "Notifications & Connections",
+    key: "groupIntegrationsData",
+    defaultLabel: "Integrations & Data",
     items: [
-      {
-        key: "notifications",
-        to: "/settings/notifications",
-        icon: "notifications",
-        defaultLabel: "Notifications",
-        defaultDescription:
-          "In-app notification events and delivery preferences.",
-      },
       {
         key: "connections",
         to: "/settings/connections",
         icon: "connections",
         defaultLabel: "Connections",
         defaultDescription: "External service tokens and integrations.",
-      },
-    ],
-  },
-  {
-    key: "groupPersonalData",
-    defaultLabel: "Personal Data",
-    items: [
-      {
-        key: "metadata",
-        to: "/settings/metadata",
-        icon: "metadata",
-        defaultLabel: "Metadata (Personal)",
-        defaultDescription: "Preferred edition format when matching books.",
       },
       {
         key: "imports",

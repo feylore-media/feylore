@@ -51,7 +51,6 @@ import {
   SettingsIndexRoute,
   SettingsAppearancePage,
   SettingsAccountPage,
-  SettingsLanguagePage,
   SettingsPrivacyPage,
   SettingsDevicesPage,
 } from "./pages/SettingsPages";
@@ -61,7 +60,6 @@ import { SettingsReaderPage } from "./pages/SettingsReaderPage";
 import { SettingsPlaybackPage } from "./pages/SettingsPlaybackPage";
 import { SettingsDownloadsPage } from "./pages/SettingsDownloadsPage";
 import { SettingsLibraryPage } from "./pages/SettingsLibraryPage";
-import { SettingsMetadataPage } from "./pages/SettingsMetadataPage";
 import { SettingsImportsPage } from "./pages/SettingsImportsPage";
 import { SettingsNotificationsPage } from "./pages/SettingsNotificationsPage";
 import { AddContentPage } from "./pages/AddContentPage";
@@ -720,7 +718,12 @@ function Bootstrap() {
           <Route path="connections" element={<SettingsConnectionsPage />} />
           <Route path="profile" element={<SettingsProfilePage />} />
           <Route path="appearance" element={<SettingsAppearancePage />} />
-          <Route path="language" element={<SettingsLanguagePage />} />
+          <Route
+            path="language"
+            element={
+              <Navigate to="/settings/appearance#localization" replace />
+            }
+          />
           <Route path="privacy" element={<SettingsPrivacyPage />} />
           <Route
             path="activity-status"
@@ -732,7 +735,10 @@ function Bootstrap() {
           <Route path="downloads" element={<SettingsDownloadsPage />} />
           <Route path="devices" element={<SettingsDevicesPage />} />
           <Route path="library" element={<SettingsLibraryPage />} />
-          <Route path="metadata" element={<SettingsMetadataPage />} />
+          <Route
+            path="metadata"
+            element={<Navigate to="/settings/library#metadata" replace />}
+          />
           <Route path="imports" element={<SettingsImportsPage />} />
           <Route path="*" element={<NotFoundPage />} />
         </Route>

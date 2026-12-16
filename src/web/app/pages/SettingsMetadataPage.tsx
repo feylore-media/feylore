@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { Link } from "react-router";
+import { Link, Navigate } from "react-router";
 import { useTranslation } from "react-i18next";
 import type { EditionFormatPreference } from "@shared/metadata-edition-preference";
 import { EDITION_FORMAT_PREFERENCES } from "@shared/metadata-edition-preference";
@@ -7,20 +7,22 @@ import { PERMISSIONS } from "@shared/permissions";
 import { api, formatApiError } from "../api";
 import { usePermission } from "../auth-context";
 import styles from "./pages.module.css";
-import { FormField, FormSection } from "../../components/ui";
+import { FormSection } from "../../components/ui";
 import { Select } from "../../components/primitives";
 import {
   SettingsFeedbackBanner,
   SettingsInheritanceRow,
-  SettingsPageHeader,
-  SettingsPageShell,
+  SettingsRow,
 } from "../../components/settings/SettingsScaffold";
 
 type MetadataSettingsResponse = {
   editionFormatPreference: EditionFormatPreference | null;
 };
 
-export function SettingsMetadataPage() {
+/**
+ * Embedded personal metadata section rendered inside Library Preferences (`/settings/library#metadata`).
+ */
+export function PersonalMetadataSection() {
   const { t } = useTranslation("settings");
   const canConfigureMetadata = usePermission(
     PERMISSIONS.METADATA_PROVIDERS_READ,
@@ -73,9 +75,9 @@ export function SettingsMetadataPage() {
   }
 
   return (
-    <SettingsPageShell>
-      <SettingsPageHeader
-        title={t("metadata")}
+    <div id="metadata">
+      <FormSection
+        title={t("editionFormatPreference")}
         description={`${t("metadataEditionPreferenceHelp")} ${t(
           "metadataPersonalScopeNote",
           {
@@ -83,55 +85,57 @@ export function SettingsMetadataPage() {
               "This preference applies only to your account and does not change instance metadata providers or matching policies.",
           },
         )}`}
-        actions={
-          canConfigureMetadata ? (
-            <Link to="/admin/metadata/general">
-              {t("manageInstanceMetadataLink", {
-                defaultValue: "Configure instance metadata in Administration",
-              })}
-            </Link>
-          ) : undefined
-        }
-      />
-      <FormSection title={t("editionFormatPreference")}>
+      >
         <SettingsInheritanceRow
           isOverridden={preference !== ""}
           disabled={!loaded}
           onReset={() => void savePreference("")}
         />
-        <form className={styles.form}>
-          <FormField
-            label={t("editionFormatPreference")}
-            htmlFor="edition-format-preference"
+        <SettingsRow
+          label={t("editionFormatPreference")}
+          htmlFor="edition-format-preference"
+        >
+          <Select
+            id="edition-format-preference"
+            disabled={!loaded}
+            value={preference}
+            onChange={(e) =>
+              void savePreference(
+                e.target.value as EditionFormatPreference | "",
+              )
+            }
           >
-            <Select
-              id="edition-format-preference"
-              disabled={!loaded}
-              value={preference}
-              onChange={(e) =>
-                void savePreference(
-                  e.target.value as EditionFormatPreference | "",
-                )
-              }
-            >
-              <option value="">
-                {t("editionFormatPreferenceDomainDefault")}
+            <option value="">
+              {t("editionFormatPreferenceDomainDefault")}
+            </option>
+            {EDITION_FORMAT_PREFERENCES.map((value) => (
+              <option key={value} value={value}>
+                {t(`editionFormatPreferenceOption.${value}`)}
               </option>
-              {EDITION_FORMAT_PREFERENCES.map((value) => (
-                <option key={value} value={value}>
-                  {t(`editionFormatPreference_${value}`)}
-                </option>
-              ))}
-            </Select>
-          </FormField>
-        </form>
+            ))}
+          </Select>
+        </SettingsRow>
+        {canConfigureMetadata ? (
+          <p className={styles.lead}>
+            <Link to="/admin/metadata/general">
+              {t("manageInstanceMetadataLink", {
+                defaultValue: "Configure instance metadata in Administration",
+              })}
+            </Link>
+          </p>
+        ) : null}
+        {message && (
+          <SettingsFeedbackBanner
+            message={message.text}
+            isError={message.isError}
+          />
+        )}
       </FormSection>
-      {message && (
-        <SettingsFeedbackBanner
-          message={message.text}
-          isError={message.isError}
-        />
-      )}
-    </SettingsPageShell>
+    </div>
   );
+}
+
+/** Backward-compatible route component redirecting to `/settings/library#metadata`. */
+export function SettingsMetadataPage() {
+  return <Navigate to="/settings/library#metadata" replace />;
 }

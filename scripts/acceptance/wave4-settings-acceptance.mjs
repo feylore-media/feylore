@@ -112,14 +112,12 @@ const ROUTES = [
   "/settings/privacy",
   "/settings/activity-status",
   "/settings/appearance",
-  "/settings/language",
+  "/settings/library",
+  "/settings/notifications",
   "/settings/reader",
   "/settings/playback",
-  "/settings/library",
   "/settings/downloads",
-  "/settings/notifications",
   "/settings/connections",
-  "/settings/metadata",
   "/settings/imports",
 ];
 
@@ -163,13 +161,22 @@ try {
   await page.click('button[type="submit"]');
   await page.waitForURL((u) => !u.pathname.includes("/login"));
 
-  // Check /settings redirects to /settings/account on desktop and renders 6-group nav
+  // Check /settings redirects to /settings/account on desktop and renders 5-group nav
   await page.goto(`${baseUrl}/settings`);
   await page.waitForURL("**/settings/account");
   const navGroupsCount = await page.locator("nav[aria-label] h3").count();
-  assert.equal(navGroupsCount, 6, "Expected 6 semantic settings nav groups");
+  assert.equal(navGroupsCount, 5, "Expected 5 semantic settings nav groups");
 
-  // Audit all 16 routes at desktop 1440x900 via SPA sidebar navigation and capture settled screenshots
+  // Verify backward-compatible redirects for consolidated Language and Metadata routes
+  await page.goto(`${baseUrl}/settings/language`);
+  await page.waitForURL("**/settings/appearance#localization");
+  await page.waitForSelector("#localization");
+
+  await page.goto(`${baseUrl}/settings/metadata`);
+  await page.waitForURL("**/settings/library#metadata");
+  await page.waitForSelector("#metadata");
+
+  // Audit all 14 routes at desktop 1440x900 via SPA sidebar navigation and capture settled screenshots
   for (const route of ROUTES) {
     await page.click(`nav[aria-label] a[href="${route}"]`);
     await page.waitForURL(`**${route}`);

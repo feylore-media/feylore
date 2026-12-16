@@ -1,12 +1,14 @@
 import { useEffect, useState, type FormEvent } from "react";
+import { useLocation } from "react-router";
 import { useTranslation } from "react-i18next";
 import type { LibrarySettings } from "@shared/settings";
 import { PERMISSIONS } from "@shared/permissions";
 import { api } from "../api";
 import { usePermission } from "../auth-context";
 import { Button, Select } from "../../components/primitives";
-import { FormField, FormSection } from "../../components/ui";
-import { SegmentedControl } from "../../components/ui/SegmentedControl";
+import { FormField, FormSection, SegmentedControl } from "../../components/ui";
+import { LoadingState } from "../../components/states";
+import { PersonalMetadataSection } from "./SettingsMetadataPage";
 import styles from "./pages.module.css";
 import {
   SettingsFeedbackBanner,
@@ -24,12 +26,21 @@ const DEFAULT_SETTINGS: LibrarySettings = {
 
 export function SettingsLibraryPage() {
   const { t } = useTranslation("settings");
+  const { hash } = useLocation();
   const canManagePhysical = usePermission(PERMISSIONS.MEDIA_PHYSICAL_MANAGE);
   const [settings, setSettings] = useState(DEFAULT_SETTINGS);
   const [loaded, setLoaded] = useState(false);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [message, setMessage] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (hash === "#metadata" && loaded) {
+      document
+        .getElementById("metadata")
+        ?.scrollIntoView({ behavior: "smooth", block: "start" });
+    }
+  }, [hash, loaded]);
 
   useEffect(() => {
     let active = true;
@@ -75,8 +86,12 @@ export function SettingsLibraryPage() {
   if (!loaded) {
     return (
       <SettingsPageShell>
-        <SettingsPageHeader title={t("libraryView")} />
-        <p>{t("loading")}</p>
+        <SettingsPageHeader
+          title={t("libraryPreferences", {
+            defaultValue: "Library Preferences",
+          })}
+        />
+        <LoadingState />
       </SettingsPageShell>
     );
   }
@@ -84,7 +99,9 @@ export function SettingsLibraryPage() {
   return (
     <SettingsPageShell>
       <SettingsPageHeader
-        title={t("libraryView")}
+        title={t("libraryPreferences", {
+          defaultValue: "Library Preferences",
+        })}
         description={t("libraryViewHelp")}
       />
       <form onSubmit={(event) => void save(event)}>
@@ -192,6 +209,7 @@ export function SettingsLibraryPage() {
       </form>
       {error && <SettingsFeedbackBanner message={error} isError />}
       {message && <SettingsFeedbackBanner message={message} />}
+      <PersonalMetadataSection />
     </SettingsPageShell>
   );
 }

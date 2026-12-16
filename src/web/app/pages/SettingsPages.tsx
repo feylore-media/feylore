@@ -1,4 +1,10 @@
-import { Navigate, NavLink, Outlet, useNavigate } from "react-router";
+import {
+  Navigate,
+  NavLink,
+  Outlet,
+  useLocation,
+  useNavigate,
+} from "react-router";
 import { useQueryClient } from "@tanstack/react-query";
 import { useTranslation } from "react-i18next";
 import { useThemeContext } from "../../theme/ThemeProvider";
@@ -18,7 +24,7 @@ import {
 } from "../api";
 import { Link } from "react-router";
 import { userProfilePath } from "../../routes/paths";
-import { Button, Input, Select, TextArea } from "../../components/primitives";
+import { Button, Input, Select } from "../../components/primitives";
 import { EmptyState } from "../../components/states";
 import {
   ConfirmDialog,
@@ -37,7 +43,6 @@ import {
   SettingsPageShell,
   SettingsRow,
 } from "../../components/settings/SettingsScaffold";
-import { AvatarCropDialog, UserAvatar } from "../../components/users";
 import { FontPicker } from "../../fonts/FontPicker";
 import type { FontSelection } from "../../fonts/types";
 import styles from "./pages.module.css";
@@ -538,6 +543,7 @@ export function SettingsAppearancePage() {
           />
         )}
       </FormSection>
+      <LocalizationSection />
     </SettingsPageShell>
   );
 }
@@ -963,33 +969,16 @@ export function SettingsAccountPage() {
   const canAdmin = useAnyPermission(ADMIN_AREA_PERMISSIONS);
 
   const [profile, setProfile] = useState<SelfUserProfile | null>(null);
-  const [displayName, setDisplayName] = useState(user?.displayName ?? "");
   const [username, setUsername] = useState(user?.username ?? "");
-  const [bio, setBio] = useState("");
-  const [avatarUrl, setAvatarUrl] = useState<string | undefined>();
-  const [pendingAvatarFile, setPendingAvatarFile] = useState<File | null>(null);
-  const [avatarDialogError, setAvatarDialogError] = useState<string | null>(
-    null,
-  );
-
-  const [profileMessage, setProfileMessage] = useState<StatusFeedback | null>(
-    null,
-  );
   const [usernameMessage, setUsernameMessage] = useState<StatusFeedback | null>(
     null,
   );
-
   const [profileLoading, setProfileLoading] = useState(true);
-  const [savingProfile, setSavingProfile] = useState(false);
   const [savingUsername, setSavingUsername] = useState(false);
-  const [savingAvatar, setSavingAvatar] = useState(false);
 
   const applySelfProfile = useCallback((next: SelfUserProfile) => {
     setProfile(next);
-    setDisplayName(next.displayName);
     setUsername(next.username);
-    setBio(next.bio ?? "");
-    setAvatarUrl(next.avatarUrl);
   }, []);
 
   const loadProfile = useCallback(async () => {
@@ -998,10 +987,10 @@ export function SettingsAccountPage() {
       applySelfProfile(res.data);
     } catch (err) {
       setProfile(null);
-      setProfileMessage({
+      setUsernameMessage({
         text: formatApiError(
           err,
-          t("profileLoadError", { defaultValue: "Could not load profile." }),
+          t("profileLoadError", { defaultValue: "Could not load account." }),
         ),
         isError: true,
       });
@@ -1013,68 +1002,6 @@ export function SettingsAccountPage() {
   useEffect(() => {
     void loadProfile();
   }, [loadProfile]);
-
-  async function saveProfile(e: React.FormEvent) {
-    e.preventDefault();
-    const trimmedName = displayName.trim();
-    if (!trimmedName) {
-      setProfileMessage({
-        text: t("displayNameRequired", {
-          defaultValue: "Display name cannot be empty.",
-        }),
-        isError: true,
-      });
-      return;
-    }
-    if (trimmedName.length > 100) {
-      setProfileMessage({
-        text: t("displayNameTooLong", {
-          defaultValue: "Display name must be 100 characters or fewer.",
-        }),
-        isError: true,
-      });
-      return;
-    }
-    if (bio.length > 500) {
-      setProfileMessage({
-        text: t("bioTooLong", {
-          defaultValue: "Bio must be 500 characters or fewer.",
-        }),
-        isError: true,
-      });
-      return;
-    }
-
-    setSavingProfile(true);
-    setProfileMessage(null);
-    try {
-      const res = await api<{
-        data: { profile: SelfUserProfile };
-      }>("/auth/me", {
-        method: "PATCH",
-        body: JSON.stringify({
-          displayName: trimmedName,
-          bio: bio.trim() || null,
-        }),
-      });
-      applySelfProfile(res.data.profile);
-      await refresh();
-      setProfileMessage({
-        text: t("profileSaved", { defaultValue: "Profile updated." }),
-        isError: false,
-      });
-    } catch (err) {
-      setProfileMessage({
-        text: formatApiError(
-          err,
-          t("profileSaveError", { defaultValue: "Could not save profile." }),
-        ),
-        isError: true,
-      });
-    } finally {
-      setSavingProfile(false);
-    }
-  }
 
   async function saveUsername(e: React.FormEvent) {
     e.preventDefault();
@@ -1127,95 +1054,6 @@ export function SettingsAccountPage() {
     }
   }
 
-  function handleAvatarFileSelect(file: File) {
-    const allowed = new Set([
-      "image/jpeg",
-      "image/png",
-      "image/webp",
-      "image/gif",
-    ]);
-    if (file.type && !allowed.has(file.type)) {
-      setProfileMessage({
-        text: t("avatarInvalidType", {
-          defaultValue: "Avatar must be a JPEG, PNG, WebP, or GIF image.",
-        }),
-        isError: true,
-      });
-      return;
-    }
-    if (file.size > 10 * 1024 * 1024) {
-      setProfileMessage({
-        text: t("avatarSourceTooLarge", {
-          defaultValue: "Please choose an image smaller than 10 MB.",
-        }),
-        isError: true,
-      });
-      return;
-    }
-    setAvatarDialogError(null);
-    setProfileMessage(null);
-    setPendingAvatarFile(file);
-  }
-
-  async function uploadCroppedAvatar(croppedFile: File) {
-    setSavingAvatar(true);
-    setAvatarDialogError(null);
-    setProfileMessage(null);
-    try {
-      const form = new FormData();
-      form.append("file", croppedFile);
-      const res = await api<{
-        data: { avatarUrl?: string; profile: SelfUserProfile };
-      }>("/auth/me/avatar", { method: "POST", body: form });
-      applySelfProfile({
-        ...res.data.profile,
-        avatarUrl: res.data.avatarUrl ?? res.data.profile.avatarUrl,
-      });
-      await refresh();
-      setPendingAvatarFile(null);
-      setProfileMessage({
-        text: t("avatarSaved", { defaultValue: "Avatar updated." }),
-        isError: false,
-      });
-    } catch (err) {
-      const msg = formatApiError(
-        err,
-        t("avatarSaveError", { defaultValue: "Could not upload avatar." }),
-      );
-      setAvatarDialogError(msg);
-      setProfileMessage({ text: msg, isError: true });
-    } finally {
-      setSavingAvatar(false);
-    }
-  }
-
-  async function removeAvatar() {
-    setSavingAvatar(true);
-    setProfileMessage(null);
-    try {
-      const res = await api<{ data: { profile: SelfUserProfile } }>(
-        "/auth/me/avatar",
-        { method: "DELETE" },
-      );
-      applySelfProfile(res.data.profile);
-      await refresh();
-      setProfileMessage({
-        text: t("avatarRemoved", { defaultValue: "Avatar removed." }),
-        isError: false,
-      });
-    } catch (err) {
-      setProfileMessage({
-        text: formatApiError(
-          err,
-          t("avatarRemoveError", { defaultValue: "Could not remove avatar." }),
-        ),
-        isError: true,
-      });
-    } finally {
-      setSavingAvatar(false);
-    }
-  }
-
   if (!user) return null;
 
   const groupedPermissions = user.permissions.reduce<Record<string, string[]>>(
@@ -1240,171 +1078,61 @@ export function SettingsAccountPage() {
           </Link>
         }
       />
-      <FormSection title={t("accountDetails", { defaultValue: "Identity" })}>
-        <form onSubmit={(e) => void saveProfile(e)}>
-          <FormField
-            label={t("email", { defaultValue: "Email" })}
-            htmlFor="account-email"
-          >
-            <Input id="account-email" value={user.email} disabled />
-          </FormField>
+      <FormSection
+        title={t("accountInformation", { defaultValue: "Account information" })}
+        description={t("accountProfileOwnershipHelp", {
+          defaultValue:
+            "Avatar, display name, and bio are edited under Profile settings.",
+        })}
+      >
+        <FormField
+          label={t("email", { defaultValue: "Email" })}
+          htmlFor="account-email"
+        >
+          <Input id="account-email" value={user.email} disabled />
+        </FormField>
+        <FormField
+          label={t("username", { defaultValue: "Username" })}
+          htmlFor="account-username"
+        >
+          <div>
+            <p className={styles.lead}>@{profile?.username ?? user.username}</p>
+            <p className={styles.profileUrlPreview}>
+              {t("profileUrl", { defaultValue: "Your profile" })}:{" "}
+              <Link to={userProfilePath(profile?.username ?? user.username)}>
+                {userProfilePath(profile?.username ?? user.username)}
+              </Link>{" "}
+              ·{" "}
+              <Link to="/settings/profile">
+                {t("editProfileLayout", {
+                  defaultValue: "Edit avatar, display name & bio",
+                })}
+              </Link>{" "}
+              ·{" "}
+              <Link to="/settings/privacy">
+                {t("manageVisibilityInPrivacy", {
+                  defaultValue: "Manage visibility in Privacy",
+                })}
+              </Link>
+            </p>
+          </div>
+        </FormField>
+      </FormSection>
+
+      <FormSection
+        title={t("changeUsername", { defaultValue: "Change username" })}
+        description={t("usernameCooldownHelp", {
+          defaultValue:
+            "Usernames must be 3–30 lowercase letters, numbers, underscores, or hyphens, and can only be changed once every 30 days.",
+        })}
+      >
+        <form onSubmit={(e) => void saveUsername(e)}>
           <FormField
             label={t("username", { defaultValue: "Username" })}
-            htmlFor="account-username"
-          >
-            <div>
-              <p className={styles.lead}>
-                @{profile?.username ?? user.username}
-              </p>
-              <p className={styles.profileUrlPreview}>
-                {t("profileUrl", { defaultValue: "Your profile" })}:{" "}
-                <Link to={userProfilePath(profile?.username ?? user.username)}>
-                  {userProfilePath(profile?.username ?? user.username)}
-                </Link>{" "}
-                ·{" "}
-                <Link to="/settings/profile">
-                  {t("editProfileLayout", {
-                    defaultValue: "Customize profile",
-                  })}
-                </Link>{" "}
-                ·{" "}
-                <Link to="/settings/privacy">
-                  {t("manageVisibilityInPrivacy", {
-                    defaultValue: "Manage visibility in Privacy",
-                  })}
-                </Link>
-              </p>
-            </div>
-          </FormField>
-          <FormField
-            label={t("avatar", { defaultValue: "Avatar" })}
-            htmlFor="account-avatar"
-          >
-            <div className={styles.settingsActionsRow}>
-              <UserAvatar
-                displayName={profile?.displayName ?? user.displayName}
-                username={profile?.username ?? user.username}
-                avatarUrl={avatarUrl}
-                size="lg"
-              />
-              <FileTriggerButton
-                id="account-avatar"
-                label={
-                  avatarUrl
-                    ? t("changeAvatar", { defaultValue: "Change avatar" })
-                    : t("uploadAvatar", { defaultValue: "Upload avatar" })
-                }
-                acceptedFileTypes={[
-                  "image/jpeg",
-                  "image/png",
-                  "image/webp",
-                  "image/gif",
-                ]}
-                isDisabled={profileLoading || !profile || savingAvatar}
-                onSelect={(files) => {
-                  const file = files?.[0];
-                  if (file) handleAvatarFileSelect(file);
-                }}
-              />
-              {avatarUrl && (
-                <Button
-                  type="button"
-                  disabled={profileLoading || !profile || savingAvatar}
-                  onClick={() => void removeAvatar()}
-                >
-                  {t("removeAvatar", { defaultValue: "Remove avatar" })}
-                </Button>
-              )}
-            </div>
-          </FormField>
-          <FormField
-            label={t("displayName", { defaultValue: "Display name" })}
-            htmlFor="account-display-name"
+            htmlFor="new-username"
             required
           >
             <Input
-              id="account-display-name"
-              value={displayName}
-              required
-              maxLength={100}
-              disabled={profileLoading || !profile || savingProfile}
-              onChange={(e) => setDisplayName(e.target.value)}
-            />
-          </FormField>
-          <FormField
-            label={t("bio", { defaultValue: "Bio" })}
-            htmlFor="account-bio"
-          >
-            <TextArea
-              id="account-bio"
-              value={bio}
-              rows={4}
-              maxLength={500}
-              disabled={profileLoading || !profile || savingProfile}
-              onChange={(e) => setBio(e.target.value)}
-            />
-          </FormField>
-          <Button
-            type="submit"
-            variant="primary"
-            disabled={savingProfile || profileLoading || !profile}
-          >
-            {savingProfile
-              ? t("saving", { defaultValue: "Saving…" })
-              : t("save")}
-          </Button>
-          {profileLoading && (
-            <p role="status">
-              {t("loading", { defaultValue: "Loading profile…" })}
-            </p>
-          )}
-          {profileMessage && (
-            <SettingsFeedbackBanner
-              message={profileMessage.text}
-              isError={profileMessage.isError}
-            />
-          )}
-          {!profileLoading && !profile && (
-            <Button
-              type="button"
-              onClick={() => {
-                setProfileLoading(true);
-                setProfileMessage(null);
-                void loadProfile();
-              }}
-            >
-              {t("retry", { defaultValue: "Retry" })}
-            </Button>
-          )}
-        </form>
-      </FormSection>
-
-      <AvatarCropDialog
-        open={pendingAvatarFile !== null}
-        file={pendingAvatarFile}
-        saving={savingAvatar}
-        error={avatarDialogError}
-        onCancel={() => {
-          setPendingAvatarFile(null);
-          setAvatarDialogError(null);
-        }}
-        onConfirm={uploadCroppedAvatar}
-      />
-
-      <section className={styles.settingsSection}>
-        <h3>{t("changeUsername", { defaultValue: "Change username" })}</h3>
-        <p className={styles.lead}>
-          {t("usernameCooldownHelp", {
-            defaultValue:
-              "Usernames must be 3–30 lowercase letters, numbers, underscores, or hyphens, and can only be changed once every 30 days.",
-          })}
-        </p>
-        <form onSubmit={(e) => void saveUsername(e)}>
-          <div className={styles.settingsField}>
-            <label htmlFor="new-username">
-              {t("username", { defaultValue: "Username" })}
-            </label>
-            <input
               id="new-username"
               value={username}
               required
@@ -1414,24 +1142,36 @@ export function SettingsAccountPage() {
               onChange={(e) => setUsername(e.target.value)}
               autoComplete="username"
             />
-          </div>
-          <Button
-            type="submit"
-            variant="primary"
-            disabled={savingUsername || profileLoading || !profile}
-          >
-            {t("saveUsername", { defaultValue: "Save username" })}
-          </Button>
-          {usernameMessage && (
-            <p
-              className={styles.settingsMessage}
-              role={usernameMessage.isError ? "alert" : "status"}
+          </FormField>
+          <div className={styles.settingsActionsRow}>
+            <Button
+              type="submit"
+              variant="primary"
+              disabled={savingUsername || profileLoading || !profile}
             >
-              {usernameMessage.text}
-            </p>
+              {t("saveUsername", { defaultValue: "Save username" })}
+            </Button>
+            {!profileLoading && !profile && (
+              <Button
+                type="button"
+                onClick={() => {
+                  setProfileLoading(true);
+                  setUsernameMessage(null);
+                  void loadProfile();
+                }}
+              >
+                {t("retry", { defaultValue: "Retry" })}
+              </Button>
+            )}
+          </div>
+          {usernameMessage && (
+            <SettingsFeedbackBanner
+              message={usernameMessage.text}
+              isError={usernameMessage.isError}
+            />
           )}
         </form>
-      </section>
+      </FormSection>
 
       <FormSection
         title={t("rolesAndPermissions", {
@@ -1501,15 +1241,24 @@ const LOCALE_OPTIONS = [
   { value: "de", label: "Deutsch" },
 ] as const;
 
-export function SettingsLanguagePage() {
+function LocalizationSection() {
   const { t, i18n } = useTranslation("settings");
   const { refresh } = useAuth();
+  const { hash } = useLocation();
   const { defaultLocale } = useInstance();
   const [locale, setLocale] = useState<string>("");
   const [instanceDefault, setInstanceDefault] = useState<string>(defaultLocale);
   const [loading, setLoading] = useState(true);
   const [message, setMessage] = useState<StatusFeedback | null>(null);
   const [saving, setSaving] = useState(false);
+
+  useEffect(() => {
+    if (hash === "#localization" && !loading) {
+      document
+        .getElementById("localization")
+        ?.scrollIntoView({ behavior: "smooth", block: "start" });
+    }
+  }, [hash, loading]);
 
   useEffect(() => {
     let active = true;
@@ -1582,20 +1331,16 @@ export function SettingsLanguagePage() {
     instanceDefault;
 
   return (
-    <SettingsPageShell>
-      <SettingsPageHeader
-        title={t("language")}
-        description={t("languageIncompleteNote", {
-          defaultValue:
-            "French and German translations are not yet complete. English is used as fallback.",
-        })}
-      />
+    <div id="localization">
       <FormSection
-        title={t("language")}
-        description={t("languageInheritanceHelp", {
+        title={t("localization", { defaultValue: "Localization" })}
+        description={`${t("languageInheritanceHelp", {
           defaultValue:
             "Use your instance's default language or set a personal override.",
-        })}
+        })} ${t("languageIncompleteNote", {
+          defaultValue:
+            "French and German translations are not yet complete. English is used as fallback.",
+        })}`}
       >
         <SettingsInheritanceRow
           isOverridden={locale !== ""}
@@ -1622,15 +1367,19 @@ export function SettingsLanguagePage() {
             ))}
           </Select>
         </SettingsRow>
+        {message && (
+          <SettingsFeedbackBanner
+            message={message.text}
+            isError={message.isError}
+          />
+        )}
       </FormSection>
-      {message && (
-        <SettingsFeedbackBanner
-          message={message.text}
-          isError={message.isError}
-        />
-      )}
-    </SettingsPageShell>
+    </div>
   );
+}
+
+export function SettingsLanguagePage() {
+  return <Navigate to="/settings/appearance#localization" replace />;
 }
 
 interface DeviceRow {

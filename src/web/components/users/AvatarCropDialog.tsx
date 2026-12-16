@@ -289,8 +289,8 @@ export function AvatarCropDialog({
         err instanceof Error
           ? err.message
           : t("avatarExportError", {
-              defaultValue: "Could not prepare avatar image for upload.",
-            }),
+            defaultValue: "Could not prepare avatar image for upload.",
+          }),
       );
     } finally {
       setExporting(false);

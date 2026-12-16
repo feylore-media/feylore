@@ -8,6 +8,7 @@ import { useInstance } from "../instance-context";
 import { Button } from "../../components/primitives";
 import { UserAvatar } from "../../components/users";
 import { ProfileName } from "../../components/profile/ProfileName";
+import { PublicIdentitySection } from "../../components/profile/PublicIdentitySection";
 import { ARTIFACT_TYPE_LIST } from "../../components/profile/artifactRegistry";
 import profileStyles from "../../components/profile/profile.module.css";
 import styles from "./pages.module.css";
@@ -420,10 +421,11 @@ function ProfileSection({
 
   return (
     <div>
+      <PublicIdentitySection />
       <p className={styles.lead}>
         {t("profileAccountLinkHint", {
           defaultValue:
-            "Avatar, display name, username, and bio live in Account settings, and profile visibility stays in Privacy settings.",
+            "Username and email are managed in Account settings, and profile visibility stays in Privacy settings.",
         })}{" "}
         <Link to="/settings/account">
           {t("account", { defaultValue: "Account" })}

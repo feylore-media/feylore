@@ -199,21 +199,33 @@ describe("account-scoped playback local caches", () => {
   });
 });
 
-describe("Wave 4 grouped settings navigation", () => {
-  it("defines 6 semantic groups with unique routes including security and activity-status", () => {
-    expect(SETTINGS_NAV_GROUPS).toHaveLength(6);
+describe("Grouped settings navigation (Wave 2 consolidated)", () => {
+  it("defines 5 semantic groups with 14 unique routes and consolidates Language/Metadata", () => {
+    expect(SETTINGS_NAV_GROUPS).toHaveLength(5);
     const routes = SETTINGS_NAV_GROUPS.flatMap((g) => g.items.map((i) => i.to));
+    expect(routes).toHaveLength(14);
     expect(new Set(routes).size).toBe(routes.length);
     expect(routes).toContain("/settings/security");
     expect(routes).toContain("/settings/activity-status");
     expect(routes).toContain("/settings/privacy");
     expect(routes).toContain("/settings/connections");
-    const appearanceGroup = SETTINGS_NAV_GROUPS.find(
-      (g) => g.key === "groupAppearanceLocalization",
+    expect(routes).not.toContain("/settings/language");
+    expect(routes).not.toContain("/settings/metadata");
+    const personalExperienceGroup = SETTINGS_NAV_GROUPS.find(
+      (g) => g.key === "groupPersonalExperience",
     );
-    expect(
-      appearanceGroup?.items.some((i) => i.to === "/settings/library"),
-    ).toBe(true);
+    expect(personalExperienceGroup?.items.map((i) => i.to)).toEqual([
+      "/settings/appearance",
+      "/settings/library",
+      "/settings/notifications",
+    ]);
+
+    const router = fs.readFileSync(
+      path.resolve("src/web/app/router.tsx"),
+      "utf8",
+    );
+    expect(router).toContain('to="/settings/appearance#localization"');
+    expect(router).toContain('to="/settings/library#metadata"');
   });
 
   it("guards shared form CSS against styling checkboxes, radios, ranges, or file inputs as text fields", () => {
@@ -285,10 +297,18 @@ describe("Wave 4 grouped settings navigation", () => {
       "utf8",
     );
     expect(settingsPages).toContain("<FileTriggerButton");
-    expect(settingsPages).toContain("<TextArea");
     expect(settingsPages).toContain("<EmptyState");
     expect(settingsPages).not.toContain('type="file"');
     expect(settingsPages).not.toContain("<textarea");
+
+    const publicIdentity = fs.readFileSync(
+      path.resolve("src/web/components/profile/PublicIdentitySection.tsx"),
+      "utf8",
+    );
+    expect(publicIdentity).toContain("<FileTriggerButton");
+    expect(publicIdentity).toContain("<TextArea");
+    expect(publicIdentity).not.toContain('type="file"');
+    expect(publicIdentity).not.toContain("<textarea");
 
     const gallery = fs.readFileSync(
       path.resolve("src/web/app/pages/dev/UiPreviewPage.tsx"),
