@@ -10,7 +10,8 @@ import { PERMISSIONS } from "@shared/permissions";
 import { api } from "../api";
 import { useJobPoll } from "../useJobPoll";
 import { usePermission } from "../auth-context";
-import { Button, Select } from "../../components/primitives";
+import { Button, Checkbox, Select } from "../../components/primitives";
+import { FormField, FormSection } from "../../components/ui";
 import styles from "./pages.module.css";
 import {
   SettingsFeedbackBanner,
@@ -75,59 +76,67 @@ export function SettingsImportsPage() {
           {t("importsPermissionHelp")}
         </p>
       ) : (
-        <form className={styles.form} onSubmit={(event) => void submit(event)}>
-          <div className={styles.formField}>
-            <label htmlFor="goodreads-csv">{t("goodreadsFile")}</label>
-            <input
-              id="goodreads-csv"
-              type="file"
-              accept=".csv,text/csv"
+        <form onSubmit={(event) => void submit(event)}>
+          <FormSection title={t("goodreadsFile")}>
+            <FormField
+              label={t("goodreadsFile")}
+              htmlFor="goodreads-csv"
               required
-              disabled={busy}
-              onChange={(event) =>
-                setFile(event.currentTarget.files?.[0] ?? null)
-              }
-            />
-          </div>
+            >
+              <input
+                id="goodreads-csv"
+                type="file"
+                accept=".csv,text/csv"
+                required
+                disabled={busy}
+                onChange={(event) =>
+                  setFile(event.currentTarget.files?.[0] ?? null)
+                }
+              />
+            </FormField>
+          </FormSection>
 
-          <fieldset className={styles.importOptions}>
-            <legend>{t("goodreadsImportOptions")}</legend>
-            {(
-              [
-                ["metadata", "goodreadsMetadata"],
-                ["ratingsReviews", "goodreadsRatingsReviews"],
-                ["readingHistory", "goodreadsReadingHistory"],
-                ["shelves", "goodreadsShelves"],
-                ["journalNotes", "goodreadsJournalNotes"],
-                ["physicalOwnership", "goodreadsPhysicalOwnership"],
-                ["updateExistingPersonalData", "goodreadsUpdatePersonalData"],
-              ] as const
-            ).map(([key, label]) => {
-              const disabled =
-                busy || (key === "physicalOwnership" && !canManagePhysical);
-              return (
-                <label key={key} className={styles.importOption}>
-                  <input
-                    type="checkbox"
-                    checked={options[key]}
-                    disabled={disabled}
-                    onChange={(event) =>
-                      updateOption(key, event.currentTarget.checked)
-                    }
-                  />
-                  {t(label)}
-                </label>
-              );
-            })}
+          <FormSection title={t("goodreadsImportOptions")}>
+            <div className={styles.importOptions}>
+              {(
+                [
+                  ["metadata", "goodreadsMetadata"],
+                  ["ratingsReviews", "goodreadsRatingsReviews"],
+                  ["readingHistory", "goodreadsReadingHistory"],
+                  ["shelves", "goodreadsShelves"],
+                  ["journalNotes", "goodreadsJournalNotes"],
+                  ["physicalOwnership", "goodreadsPhysicalOwnership"],
+                  ["updateExistingPersonalData", "goodreadsUpdatePersonalData"],
+                ] as const
+              ).map(([key, label]) => {
+                const disabled =
+                  busy || (key === "physicalOwnership" && !canManagePhysical);
+                return (
+                  <Checkbox
+                    key={key}
+                    isSelected={options[key]}
+                    isDisabled={disabled}
+                    onChange={(selected) => updateOption(key, selected)}
+                  >
+                    {t(label)}
+                  </Checkbox>
+                );
+              })}
+            </div>
             {!canManagePhysical && (
               <p className={styles.lead}>
                 {t("goodreadsPhysicalPermissionHelp")}
               </p>
             )}
-            <div className={styles.formField}>
-              <label htmlFor="goodreads-unmatched">
-                {t("goodreadsUnmatchedHandling")}
-              </label>
+            <FormField
+              label={t("goodreadsUnmatchedHandling")}
+              htmlFor="goodreads-unmatched"
+              description={
+                !canCreateReference
+                  ? t("goodreadsReferencePermissionHelp")
+                  : undefined
+              }
+            >
               <Select
                 id="goodreads-unmatched"
                 value={options.unmatchedHandling}
@@ -151,17 +160,14 @@ export function SettingsImportsPage() {
                 </option>
                 <option value="skip">{t("goodreadsSkipUnmatched")}</option>
               </Select>
-            </div>
-            {!canCreateReference && (
-              <p className={styles.lead}>
-                {t("goodreadsReferencePermissionHelp")}
-              </p>
-            )}
-          </fieldset>
+            </FormField>
+          </FormSection>
 
-          <Button type="submit" variant="primary" disabled={!file || busy}>
-            {busy ? t("importJobProcessing") : t("startGoodreadsImport")}
-          </Button>
+          <div className={styles.settingsActionsRow}>
+            <Button type="submit" variant="primary" disabled={!file || busy}>
+              {busy ? t("importJobProcessing") : t("startGoodreadsImport")}
+            </Button>
+          </div>
         </form>
       )}
       {job.status && (

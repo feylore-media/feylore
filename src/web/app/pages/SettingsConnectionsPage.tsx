@@ -5,7 +5,8 @@ import { api, formatApiError } from "../api";
 import { usePermission } from "../auth-context";
 import { PERMISSIONS } from "@shared/permissions";
 import type { ExternalProviderInfo } from "@shared/ratings";
-import { Button } from "../../components/primitives";
+import { Button, Input } from "../../components/primitives";
+import { FormField, FormSection, StatusIndicator } from "../../components/ui";
 import styles from "./pages.module.css";
 import {
   SettingsFeedbackBanner,
@@ -103,32 +104,37 @@ export function SettingsConnectionsPage() {
         data.map((p) => {
           const token = tokensByProvider[p.key] ?? "";
           return (
-            <fieldset
-              key={p.key}
-              disabled={busy}
-              className={styles.settingsSection}
-            >
-              <legend>{p.label}</legend>
-              <p className={styles.lead}>
-                {t(
-                  p.userAuthorized
-                    ? "admin:waveC.connected"
-                    : "admin:waveC.disconnected",
-                )}{" "}
-                /{" "}
-                {t(p.enabled ? "admin:waveC.enabled" : "admin:waveC.disabled")}
-              </p>
+            <FormSection key={p.key} title={p.label}>
+              <div className={styles.settingsCompactRow}>
+                <StatusIndicator
+                  role={p.userAuthorized ? "success" : "neutral"}
+                  variant="dot"
+                  label={t(
+                    p.userAuthorized
+                      ? "admin:waveC.connected"
+                      : "admin:waveC.disconnected",
+                  )}
+                />
+                <StatusIndicator
+                  role={p.enabled ? "accent" : "neutral"}
+                  variant="soft"
+                  label={t(
+                    p.enabled ? "admin:waveC.enabled" : "admin:waveC.disabled",
+                  )}
+                />
+              </div>
               {canWrite && (
                 <>
                   {p.enabled && (
-                    <div className={styles.settingsField}>
-                      <label htmlFor={`provider-token-${p.key}`}>
-                        {t("admin:waveC.personalToken")}
-                      </label>
-                      <input
+                    <FormField
+                      label={t("admin:waveC.personalToken")}
+                      htmlFor={`provider-token-${p.key}`}
+                    >
+                      <Input
                         id={`provider-token-${p.key}`}
                         type="password"
                         autoComplete="off"
+                        disabled={busy}
                         value={token}
                         onChange={(e) =>
                           setTokensByProvider((prev) => ({
@@ -137,14 +143,14 @@ export function SettingsConnectionsPage() {
                           }))
                         }
                       />
-                    </div>
+                    </FormField>
                   )}
                   <div className={styles.settingsCompactRow}>
                     {p.enabled && (
                       <Button
                         type="button"
                         variant="primary"
-                        disabled={!token.trim()}
+                        disabled={busy || !token.trim()}
                         onClick={() => void update(p.key, false)}
                       >
                         {t("admin:waveC.connect")}
@@ -153,6 +159,7 @@ export function SettingsConnectionsPage() {
                     {p.userAuthorized && (
                       <Button
                         type="button"
+                        disabled={busy}
                         onClick={() => void update(p.key, true)}
                       >
                         {t("admin:waveC.revoke")}
@@ -161,7 +168,7 @@ export function SettingsConnectionsPage() {
                   </div>
                 </>
               )}
-            </fieldset>
+            </FormSection>
           );
         })
       )}

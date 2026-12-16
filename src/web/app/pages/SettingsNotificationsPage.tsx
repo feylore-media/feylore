@@ -18,7 +18,8 @@ import {
   notificationSettingsChanges,
   notificationTypeName,
 } from "../../components/account/notification-display";
-import { Button } from "../../components/primitives";
+import { Button, Checkbox } from "../../components/primitives";
+import { FormSection } from "../../components/ui";
 import styles from "./pages.module.css";
 import {
   SettingsFeedbackBanner,
@@ -127,20 +128,18 @@ export function SettingsNotificationsPage() {
 
       {draft && (
         <form className={styles.settingsForm}>
-          <section className={styles.settingsPauseCard}>
-            <label className={styles.settingsToggle}>
-              <input
-                type="checkbox"
-                checked={draft.paused}
-                disabled={saving}
-                onChange={togglePaused}
-              />{" "}
+          <FormSection
+            title={t("notifications:pauseNotifications")}
+            description={t("notifications:pauseNotificationsHelp")}
+          >
+            <Checkbox
+              isSelected={draft.paused}
+              isDisabled={saving}
+              onChange={() => togglePaused()}
+            >
               {t("notifications:pauseNotifications")}
-            </label>
-            <p className={styles.settingsHelp}>
-              {t("notifications:pauseNotificationsHelp")}
-            </p>
-          </section>
+            </Checkbox>
+          </FormSection>
 
           {!draft.emailAvailable && (
             <p className={styles.settingsUnavailableNotice} role="status">
@@ -150,10 +149,10 @@ export function SettingsNotificationsPage() {
           )}
 
           {groups.map(([category, definitions]) => (
-            <section key={category}>
-              <h3 className={styles.settingsGroupTitle}>
-                {notificationCategoryLabel(category, t)}
-              </h3>
+            <FormSection
+              key={category}
+              title={notificationCategoryLabel(category, t)}
+            >
               <ul className={styles.settingsPreferenceList}>
                 {definitions.map((def) => {
                   const pref = draft.preferences.find(
@@ -172,30 +171,26 @@ export function SettingsNotificationsPage() {
                         </span>
                       </div>
                       <div className={styles.settingsPreferenceChannels}>
-                        <label className={styles.settingsToggle}>
-                          <input
-                            type="checkbox"
-                            checked={pref?.enabled ?? def.defaultEnabled}
-                            disabled={saving}
-                            onChange={() => toggleType(def.key)("enabled")}
-                          />{" "}
+                        <Checkbox
+                          isSelected={pref?.enabled ?? def.defaultEnabled}
+                          isDisabled={saving}
+                          onChange={() => toggleType(def.key)("enabled")}
+                        >
                           {t("notifications:inApp")}
-                        </label>
-                        <label className={styles.settingsToggle}>
-                          <input
-                            type="checkbox"
-                            checked={pref?.emailEnabled ?? false}
-                            disabled={saving || !draft.emailAvailable}
-                            onChange={() => toggleType(def.key)("emailEnabled")}
-                          />{" "}
+                        </Checkbox>
+                        <Checkbox
+                          isSelected={pref?.emailEnabled ?? false}
+                          isDisabled={saving || !draft.emailAvailable}
+                          onChange={() => toggleType(def.key)("emailEnabled")}
+                        >
                           {t("notifications:email")}
-                        </label>
+                        </Checkbox>
                       </div>
                     </li>
                   );
                 })}
               </ul>
-            </section>
+            </FormSection>
           ))}
 
           <Button

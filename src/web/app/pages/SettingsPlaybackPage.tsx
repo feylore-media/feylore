@@ -5,12 +5,24 @@ import { api, formatApiError } from "../api";
 import { useAuth } from "../auth-context";
 import { saveSpokenSpeed, spokenSpeeds } from "../../playback/speed";
 import { writeStoredVolume } from "../../playback/volume";
-import styles from "./pages.module.css";
+import { Select } from "../../components/primitives";
+import { FormField, FormSection } from "../../components/ui";
 import {
   SettingsFeedbackBanner,
   SettingsPageHeader,
   SettingsPageShell,
+  SettingsToggleRow,
 } from "../../components/settings/SettingsScaffold";
+
+const CAPTION_LANGUAGES = [
+  { value: "", label: "Default (browser / media default)" },
+  { value: "en", label: "English (en)" },
+  { value: "en-GB", label: "English UK (en-GB)" },
+  { value: "fr", label: "French (fr)" },
+  { value: "de", label: "German (de)" },
+  { value: "es", label: "Spanish (es)" },
+  { value: "ja", label: "Japanese (ja)" },
+] as const;
 
 interface Feedback {
   text: string;
@@ -127,41 +139,34 @@ export function SettingsPlaybackPage() {
         })}
       />
 
-      <section className={styles.settingsSection}>
-        <h3>{t("playbackSyncHeading", { defaultValue: "Progress sync" })}</h3>
-        <div className={styles.settingsField}>
-          <label>
-            <input
-              type="checkbox"
-              checked={settings.progressSyncEnabled}
-              disabled={saving}
-              onChange={(e) =>
-                void patchPlayback({ progressSyncEnabled: e.target.checked })
-              }
-            />{" "}
-            {t("playbackProgressSync", {
-              defaultValue:
-                "Sync listening and watching progress across devices",
-            })}
-          </label>
-          <p className={styles.lead}>
-            {t("playbackProgressSyncHelp", {
-              defaultValue:
-                "Independent from ebook reading progress sync under Reader settings.",
-            })}
-          </p>
-        </div>
-      </section>
+      <FormSection
+        title={t("playbackSyncHeading", { defaultValue: "Progress sync" })}
+      >
+        <SettingsToggleRow
+          id="playback-progress-sync"
+          label={t("playbackProgressSync", {
+            defaultValue: "Sync listening and watching progress across devices",
+          })}
+          description={t("playbackProgressSyncHelp", {
+            defaultValue:
+              "Independent from ebook reading progress sync under Reader settings.",
+          })}
+          checked={settings.progressSyncEnabled}
+          disabled={saving}
+          onChange={(checked) =>
+            void patchPlayback({ progressSyncEnabled: checked })
+          }
+        />
+      </FormSection>
 
-      <section className={styles.settingsSection}>
-        <h3>{t("playbackAudioHeading", { defaultValue: "Audio" })}</h3>
-        <div className={styles.settingsField}>
-          <label htmlFor="playback-spoken-speed">
-            {t("defaultSpokenSpeed", {
-              defaultValue: "Default audiobook & podcast speed",
-            })}
-          </label>
-          <select
+      <FormSection title={t("playbackAudioHeading", { defaultValue: "Audio" })}>
+        <FormField
+          label={t("defaultSpokenSpeed", {
+            defaultValue: "Default audiobook & podcast speed",
+          })}
+          htmlFor="playback-spoken-speed"
+        >
+          <Select
             id="playback-spoken-speed"
             value={String(settings.defaultSpokenSpeed)}
             disabled={saving}
@@ -174,14 +179,13 @@ export function SettingsPlaybackPage() {
                 {speed}×
               </option>
             ))}
-          </select>
-        </div>
+          </Select>
+        </FormField>
 
-        <div className={styles.settingsField}>
-          <label htmlFor="playback-default-volume">
-            {t("defaultVolume", { defaultValue: "Default volume" })}:{" "}
-            {Math.round(settings.defaultVolume * 100)}%
-          </label>
+        <FormField
+          label={`${t("defaultVolume", { defaultValue: "Default volume" })}: ${Math.round(settings.defaultVolume * 100)}%`}
+          htmlFor="playback-default-volume"
+        >
           <input
             id="playback-default-volume"
             type="range"
@@ -204,89 +208,81 @@ export function SettingsPlaybackPage() {
               void patchPlayback({ defaultVolume: settings.defaultVolume })
             }
           />
-        </div>
+        </FormField>
 
-        <div className={styles.settingsField}>
-          <label>
-            <input
-              type="checkbox"
-              checked={settings.gaplessPlayback}
-              disabled={saving}
-              onChange={(e) =>
-                void patchPlayback({ gaplessPlayback: e.target.checked })
-              }
-            />{" "}
-            {t("gaplessPlayback", {
-              defaultValue: "Enable gapless playback for music albums",
-            })}
-          </label>
-        </div>
-      </section>
+        <SettingsToggleRow
+          id="playback-gapless"
+          label={t("gaplessPlayback", {
+            defaultValue: "Enable gapless playback for music albums",
+          })}
+          checked={settings.gaplessPlayback}
+          disabled={saving}
+          onChange={(checked) =>
+            void patchPlayback({ gaplessPlayback: checked })
+          }
+        />
+      </FormSection>
 
-      <section className={styles.settingsSection}>
-        <h3>{t("playbackVideoHeading", { defaultValue: "Video & TV" })}</h3>
-        <div className={styles.settingsField}>
-          <label>
-            <input
-              type="checkbox"
-              checked={settings.autoplayNextEpisode}
-              disabled={saving}
-              onChange={(e) =>
-                void patchPlayback({ autoplayNextEpisode: e.target.checked })
-              }
-            />{" "}
-            {t("autoplayNextEpisode", {
-              defaultValue: "Automatically play the next TV episode",
-            })}
-          </label>
-        </div>
+      <FormSection
+        title={t("playbackVideoHeading", { defaultValue: "Video & TV" })}
+      >
+        <SettingsToggleRow
+          id="playback-autoplay-next"
+          label={t("autoplayNextEpisode", {
+            defaultValue: "Automatically play the next TV episode",
+          })}
+          checked={settings.autoplayNextEpisode}
+          disabled={saving}
+          onChange={(checked) =>
+            void patchPlayback({ autoplayNextEpisode: checked })
+          }
+        />
 
-        <div className={styles.settingsField}>
-          <label>
-            <input
-              type="checkbox"
-              checked={settings.captionsEnabledByDefault}
-              disabled={saving}
-              onChange={(e) =>
-                void patchPlayback({
-                  captionsEnabledByDefault: e.target.checked,
-                })
-              }
-            />{" "}
-            {t("captionsByDefault", {
-              defaultValue:
-                "Enable subtitles / captions by default when available",
-            })}
-          </label>
-        </div>
+        <SettingsToggleRow
+          id="playback-captions-default"
+          label={t("captionsByDefault", {
+            defaultValue:
+              "Enable subtitles / captions by default when available",
+          })}
+          checked={settings.captionsEnabledByDefault}
+          disabled={saving}
+          onChange={(checked) =>
+            void patchPlayback({ captionsEnabledByDefault: checked })
+          }
+        />
 
-        <div className={styles.settingsField}>
-          <label htmlFor="playback-caption-lang">
-            {t("preferredCaptionLanguage", {
-              defaultValue: "Preferred subtitle language code",
-            })}
-          </label>
-          <input
+        <FormField
+          label={t("preferredCaptionLanguage", {
+            defaultValue: "Preferred subtitle language",
+          })}
+          htmlFor="playback-caption-lang"
+        >
+          <Select
             id="playback-caption-lang"
             value={settings.preferredCaptionLanguage ?? ""}
-            maxLength={16}
-            placeholder="en"
             disabled={saving}
             onChange={(e) =>
-              setSettings((prev) => ({
-                ...prev,
-                preferredCaptionLanguage: e.target.value || null,
-              }))
-            }
-            onBlur={() =>
               void patchPlayback({
-                preferredCaptionLanguage:
-                  settings.preferredCaptionLanguage?.trim() || null,
+                preferredCaptionLanguage: e.target.value || null,
               })
             }
-          />
-        </div>
-      </section>
+          >
+            {CAPTION_LANGUAGES.map((opt) => (
+              <option key={opt.value} value={opt.value}>
+                {opt.label}
+              </option>
+            ))}
+            {settings.preferredCaptionLanguage &&
+              !CAPTION_LANGUAGES.some(
+                (o) => o.value === settings.preferredCaptionLanguage,
+              ) && (
+                <option value={settings.preferredCaptionLanguage}>
+                  {settings.preferredCaptionLanguage}
+                </option>
+              )}
+          </Select>
+        </FormField>
+      </FormSection>
 
       {feedback && (
         <SettingsFeedbackBanner

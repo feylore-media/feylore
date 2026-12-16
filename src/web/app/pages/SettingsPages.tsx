@@ -290,22 +290,19 @@ export function SettingsAppearancePage() {
                 meta: t("colorModeSystemMeta", {
                   defaultValue: "Matches OS",
                 }),
-                bg: "linear-gradient(135deg, var(--color-surface) 50%, var(--color-paper) 50%)",
-                accent: "var(--color-accent)",
+                swatchClass: settingsUiStyles.previewModeSystem,
               },
               {
                 value: "light",
                 label: t("themeLight"),
                 meta: t("colorModeLightMeta", { defaultValue: "Paper light" }),
-                bg: "var(--color-surface-raised, #fafafa)",
-                accent: "var(--color-accent)",
+                swatchClass: settingsUiStyles.previewModeLight,
               },
               {
                 value: "dark",
                 label: t("themeDark"),
                 meta: t("colorModeDarkMeta", { defaultValue: "Dark-first" }),
-                bg: "var(--color-paper)",
-                accent: "var(--color-accent)",
+                swatchClass: settingsUiStyles.previewModeDark,
               },
             ] as const
           ).map((opt) => {
@@ -323,14 +320,17 @@ export function SettingsAppearancePage() {
                 onClick={() => void onThemeChange(opt.value)}
               >
                 <div
-                  className={settingsUiStyles.themeSwatch}
-                  style={{ background: opt.bg }}
+                  className={`${settingsUiStyles.themeSwatch} ${opt.swatchClass}`}
                   aria-hidden="true"
                 >
-                  <span className={settingsUiStyles.choiceMeta}>Aa</span>
+                  <span style={{ fontSize: "0.875rem", fontWeight: 600 }}>
+                    Aa
+                  </span>
                   <span
                     className={settingsUiStyles.themeSwatchAccent}
-                    style={{ background: opt.accent }}
+                    style={{
+                      background: "var(--preview-accent, var(--color-accent))",
+                    }}
                   />
                 </div>
                 <span className={settingsUiStyles.choiceLabel}>

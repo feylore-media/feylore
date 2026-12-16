@@ -1,4 +1,6 @@
 import { describe, it, expect, beforeEach } from "vitest";
+import fs from "node:fs";
+import path from "node:path";
 import { formatApiError, type ApiError } from "../../src/web/app/api";
 import {
   clampCropState,
@@ -212,5 +214,29 @@ describe("Wave 4 grouped settings navigation", () => {
     expect(
       appearanceGroup?.items.some((i) => i.to === "/settings/library"),
     ).toBe(true);
+  });
+
+  it("guards shared form CSS against styling checkboxes, radios, ranges, or file inputs as text fields", () => {
+    const css = fs.readFileSync(
+      path.resolve("src/web/app/pages/pages.module.css"),
+      "utf8",
+    );
+    expect(css).toMatch(
+      /\.settingsField\s+input:not\(\[type="checkbox"\]\):not\(\[type="radio"\]\):not\(\[type="range"\]\):not\(\s*\[type="file"\]\s*\)/,
+    );
+    expect(css).toMatch(
+      /\.formField\s+input:not\(\[type="checkbox"\]\):not\(\[type="radio"\]\):not\(\[type="range"\]\):not\(\s*\[type="file"\]\s*\)/,
+    );
+  });
+
+  it("isolates light and dark color-mode preview tokens independently of active mode", () => {
+    const css = fs.readFileSync(
+      path.resolve("src/web/components/settings/settings.module.css"),
+      "utf8",
+    );
+    expect(css).toContain(".previewModeLight");
+    expect(css).toContain(".previewModeDark");
+    expect(css).toContain("background: #f4f2f6;");
+    expect(css).toContain("background: #1a131b;");
   });
 });

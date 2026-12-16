@@ -254,6 +254,34 @@
   border-radius: 999px;
 }
 
+.previewModeLight {
+  background: #f4f2f6;
+  color: #1a1820;
+  border-color: #ddd8e4;
+  --preview-accent: #6b4f8a;
+}
+
+.previewModeDark {
+  background: #1a131b;
+  color: #f1dce4;
+  border-color: #654452;
+  --preview-accent: #e8a3c2;
+}
+
+.previewModeSystem {
+  background: linear-gradient(135deg, #f4f2f6 50%, #1a131b 50%);
+  color: #6b4f8a;
+  border-color: var(--color-border);
+  --preview-accent: #e8a3c2;
+}
+
+.readerPreview {
+  padding: var(--space-4);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+  overflow: hidden;
+}
+
 .choiceLabel {
   font-size: var(--text-sm);
   font-weight: 600;

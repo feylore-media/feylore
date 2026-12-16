@@ -12,10 +12,12 @@ import {
 } from "../../downloads/offlineSession";
 import { DownloadManager } from "../../downloads/manager";
 import styles from "./pages.module.css";
+import { FormSection } from "../../components/ui";
 import {
   SettingsFeedbackBanner,
   SettingsPageHeader,
   SettingsPageShell,
+  SettingsToggleRow,
 } from "../../components/settings/SettingsScaffold";
 
 interface StorageSummary {
@@ -172,39 +174,31 @@ export function SettingsDownloadsPage() {
         </p>
       )}
 
-      <section className={styles.settingsSection}>
-        <h3>
-          {t("downloadsOfflineAccessHeading", {
-            defaultValue: "This device offline access",
+      <FormSection
+        title={t("downloadsOfflineAccessHeading", {
+          defaultValue: "This device offline access",
+        })}
+      >
+        <SettingsToggleRow
+          id="downloads-offline-allowed"
+          label={t("downloadsAllowOfflineAfterClose", {
+            defaultValue: "Allow offline playback after closing this tab",
           })}
-        </h3>
-        <div className={styles.settingsField}>
-          <label>
-            <input
-              type="checkbox"
-              checked={offlineAllowed}
-              disabled={!canDownload || busy}
-              onChange={(e) => toggleOfflineAccess(e.target.checked)}
-            />{" "}
-            {t("downloadsAllowOfflineAfterClose", {
-              defaultValue: "Allow offline playback after closing this tab",
-            })}
-          </label>
-          <p className={styles.lead}>
-            {t("downloadsAllowOfflineHelp", {
-              defaultValue:
-                "Only enable this on personal devices. Signing out automatically clears local offline session markers.",
-            })}
-          </p>
-        </div>
-      </section>
+          description={t("downloadsAllowOfflineHelp", {
+            defaultValue:
+              "Only enable this on personal devices. Signing out automatically clears local offline session markers.",
+          })}
+          checked={offlineAllowed}
+          disabled={!canDownload || busy}
+          onChange={(checked) => toggleOfflineAccess(checked)}
+        />
+      </FormSection>
 
-      <section className={styles.settingsSection}>
-        <h3>
-          {t("downloadsLocalStorageHeading", {
-            defaultValue: "Local cache & storage",
-          })}
-        </h3>
+      <FormSection
+        title={t("downloadsLocalStorageHeading", {
+          defaultValue: "Local cache & storage",
+        })}
+      >
         <ul className={styles.list}>
           <li className={styles.listItem}>
             {t("downloadsCachedItemsCount", {
@@ -239,21 +233,20 @@ export function SettingsDownloadsPage() {
             })}
           </Link>
         </div>
-      </section>
+      </FormSection>
 
-      <section className={styles.settingsSection}>
-        <h3>
-          {t("downloadsPodcastPoliciesHeading", {
-            defaultValue: "Podcast auto-download policies",
-          })}
-        </h3>
+      <FormSection
+        title={t("downloadsPodcastPoliciesHeading", {
+          defaultValue: "Podcast auto-download policies",
+        })}
+      >
         <p className={styles.lead}>
           {t("downloadsPodcastPoliciesHelp", {
             defaultValue:
               "Per-show podcast episode retention limits are configured on each podcast show page and apply to this device.",
           })}
         </p>
-      </section>
+      </FormSection>
 
       {message && (
         <SettingsFeedbackBanner

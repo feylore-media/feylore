@@ -4,12 +4,15 @@ import type { LibrarySettings } from "@shared/settings";
 import { PERMISSIONS } from "@shared/permissions";
 import { api } from "../api";
 import { usePermission } from "../auth-context";
-import { Button, Select, Switch } from "../../components/primitives";
+import { Button, Select } from "../../components/primitives";
+import { FormField, FormSection } from "../../components/ui";
+import { SegmentedControl } from "../../components/ui/SegmentedControl";
 import styles from "./pages.module.css";
 import {
   SettingsFeedbackBanner,
   SettingsPageHeader,
   SettingsPageShell,
+  SettingsToggleRow,
 } from "../../components/settings/SettingsScaffold";
 
 const DEFAULT_SETTINGS: LibrarySettings = {
@@ -84,95 +87,108 @@ export function SettingsLibraryPage() {
         title={t("libraryView")}
         description={t("libraryViewHelp")}
       />
-      <form className={styles.form} onSubmit={(event) => void save(event)}>
-        <div className={styles.formField}>
-          <label htmlFor="library-layout">{t("libraryLayout")}</label>
-          <Select
-            id="library-layout"
-            value={settings.libraryLayout}
-            disabled={saving}
-            onChange={(event) =>
-              setSettings((current) => ({
-                ...current,
-                libraryLayout: event.target.value as "grid" | "list",
-              }))
-            }
-          >
-            <option value="grid">{t("libraryLayoutGrid")}</option>
-            <option value="list">{t("libraryLayoutList")}</option>
-          </Select>
-        </div>
+      <form onSubmit={(event) => void save(event)}>
+        <FormSection
+          title={t("libraryDefaultsHeading", {
+            defaultValue: "Default presentation",
+          })}
+        >
+          <FormField label={t("libraryLayout")}>
+            <SegmentedControl
+              name="library-layout"
+              aria-label={t("libraryLayout")}
+              value={settings.libraryLayout}
+              options={[
+                { value: "grid", label: t("libraryLayoutGrid") },
+                { value: "list", label: t("libraryLayoutList") },
+              ]}
+              onChange={(layout: "grid" | "list") =>
+                setSettings((current) => ({
+                  ...current,
+                  libraryLayout: layout,
+                }))
+              }
+            />
+          </FormField>
 
-        <div className={styles.formField}>
-          <label htmlFor="library-sort">{t("librarySort")}</label>
-          <Select
-            id="library-sort"
-            value={settings.librarySort}
-            disabled={saving}
-            onChange={(event) =>
-              setSettings((current) => ({
-                ...current,
-                librarySort: event.target
-                  .value as LibrarySettings["librarySort"],
-              }))
-            }
-          >
-            <option value="title">{t("librarySortTitle")}</option>
-            <option value="addedAt">{t("librarySortAdded")}</option>
-            <option value="updatedAt">{t("librarySortUpdated")}</option>
-          </Select>
-        </div>
+          <FormField label={t("librarySort")} htmlFor="library-sort">
+            <Select
+              id="library-sort"
+              value={settings.librarySort}
+              disabled={saving}
+              onChange={(event) =>
+                setSettings((current) => ({
+                  ...current,
+                  librarySort: event.target
+                    .value as LibrarySettings["librarySort"],
+                }))
+              }
+            >
+              <option value="title">{t("librarySortTitle")}</option>
+              <option value="addedAt">{t("librarySortAdded")}</option>
+              <option value="updatedAt">{t("librarySortUpdated")}</option>
+            </Select>
+          </FormField>
 
-        <div className={styles.formField}>
-          <Switch
-            isSelected={settings.physicalMediaManagementEnabled}
-            isDisabled={saving || !canManagePhysical}
+          <FormField
+            label={t("defaultMediaAvailability")}
+            htmlFor="default-media-availability"
+          >
+            <Select
+              id="default-media-availability"
+              value={settings.defaultMediaAvailability}
+              disabled={saving}
+              onChange={(event) =>
+                setSettings((current) => ({
+                  ...current,
+                  defaultMediaAvailability: event.target
+                    .value as LibrarySettings["defaultMediaAvailability"],
+                }))
+              }
+            >
+              <option value="accessible-digital">
+                {t("availabilityAccessibleDigital")}
+              </option>
+              <option value="accessible-digital-and-physical">
+                {t("availabilityDigitalAndPhysical")}
+              </option>
+              <option value="physical-only">
+                {t("availabilityPhysicalOnly")}
+              </option>
+              <option value="all">{t("availabilityAllKnown")}</option>
+            </Select>
+          </FormField>
+        </FormSection>
+
+        <FormSection
+          title={t("physicalCollectionHeading", {
+            defaultValue: "Physical collection",
+          })}
+          description={
+            !canManagePhysical
+              ? t("physicalManagementPermissionHelp")
+              : undefined
+          }
+        >
+          <SettingsToggleRow
+            id="physical-media-management"
+            label={t("physicalManagementEnabled")}
+            checked={settings.physicalMediaManagementEnabled}
+            disabled={saving || !canManagePhysical}
             onChange={(enabled) =>
               setSettings((current) => ({
                 ...current,
                 physicalMediaManagementEnabled: enabled,
               }))
             }
-          >
-            {t("physicalManagementEnabled")}
-          </Switch>
-        </div>
-        {!canManagePhysical && (
-          <p className={styles.lead}>{t("physicalManagementPermissionHelp")}</p>
-        )}
+          />
+        </FormSection>
 
-        <div className={styles.formField}>
-          <label htmlFor="default-media-availability">
-            {t("defaultMediaAvailability")}
-          </label>
-          <Select
-            id="default-media-availability"
-            value={settings.defaultMediaAvailability}
-            disabled={saving}
-            onChange={(event) =>
-              setSettings((current) => ({
-                ...current,
-                defaultMediaAvailability: event.target
-                  .value as LibrarySettings["defaultMediaAvailability"],
-              }))
-            }
-          >
-            <option value="accessible-digital">
-              {t("availabilityAccessibleDigital")}
-            </option>
-            <option value="accessible-digital-and-physical">
-              {t("availabilityDigitalAndPhysical")}
-            </option>
-            <option value="physical-only">
-              {t("availabilityPhysicalOnly")}
-            </option>
-            <option value="all">{t("availabilityAllKnown")}</option>
-          </Select>
+        <div className={styles.settingsActionsRow}>
+          <Button type="submit" variant="primary" disabled={saving}>
+            {saving ? t("loading") : t("save")}
+          </Button>
         </div>
-
-        <Button type="submit" variant="primary" disabled={saving}>
-          {saving ? t("loading") : t("save")}
-        </Button>
       </form>
       {error && <SettingsFeedbackBanner message={error} isError />}
       {message && <SettingsFeedbackBanner message={message} />}

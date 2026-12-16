@@ -3,14 +3,17 @@ import { useTranslation } from "react-i18next";
 import type { ReaderSettings } from "@shared/settings";
 import { api, formatApiError } from "../api";
 import { useAuth } from "../auth-context";
-import { Button } from "../../components/primitives";
+import { Button, Select } from "../../components/primitives";
+import { FormField, FormSection } from "../../components/ui";
 import { FontPicker } from "../../fonts/FontPicker";
 import type { FontSelection } from "../../fonts/types";
+import settingsUiStyles from "../../components/settings/settings.module.css";
 import styles from "./pages.module.css";
 import {
   SettingsFeedbackBanner,
   SettingsPageHeader,
   SettingsPageShell,
+  SettingsToggleRow,
 } from "../../components/settings/SettingsScaffold";
 import {
   loadTypographyPreferences,
@@ -122,170 +125,212 @@ export function SettingsReaderPage() {
             "Reader typography preferences sync across your signed-in devices and stay independent from your application font.",
         })}
       />
-      <form className={styles.form} onSubmit={(e) => void saveTypography(e)}>
-        <div className={styles.settingsField}>
-          <label htmlFor="readerFontMode">{t("fontFamily")}</label>
-          <select
-            id="readerFontMode"
-            value={typography.fontMode ?? "default"}
+      {loaded && (
+        <FormSection
+          title={t("progressSyncHeading", { defaultValue: "Progress sync" })}
+        >
+          <SettingsToggleRow
+            id="reader-progress-sync"
+            label={t("progressSync")}
+            checked={progressSyncEnabled}
             disabled={saving}
-            onChange={(e) => {
-              const mode = e.target.value as TypographyPreferences["fontMode"];
-              if (mode === "publisher") {
-                setTypography((p) => ({
-                  ...p,
-                  fontMode: "publisher",
-                  fontFamily: undefined,
-                  fontFamilyId: null,
-                }));
-              } else if (mode === "default") {
-                setTypography((p) => ({
-                  ...p,
-                  fontMode: "default",
-                  fontFamily: DEFAULT_TYPOGRAPHY.fontFamily,
-                  fontFamilyId: null,
-                }));
-              } else {
-                setTypography((p) => ({ ...p, fontMode: "family" }));
-              }
-            }}
-          >
-            <option value="default">
-              {t("readerDefault", { defaultValue: "Application default" })}
-            </option>
-            <option value="publisher">
-              {t("publisherDefault", { defaultValue: "Publisher default" })}
-            </option>
-            <option value="family">
-              {t("chooseFont", { defaultValue: "Choose font…" })}
-            </option>
-          </select>
-          {typography.fontMode === "family" && (
-            <FontPicker
-              id="readerFont"
-              value={typography.fontFamilyId ?? null}
+            onChange={(checked) => void saveProgressSync(checked)}
+          />
+        </FormSection>
+      )}
+      <FormSection
+        title={t("readerTypographyHeading", {
+          defaultValue: "Typography & page style",
+        })}
+      >
+        <form onSubmit={(e) => void saveTypography(e)}>
+          <FormField label={t("fontFamily")} htmlFor="readerFontMode">
+            <Select
+              id="readerFontMode"
+              value={typography.fontMode ?? "default"}
               disabled={saving}
-              onChange={(sel: FontSelection) => {
+              onChange={(e) => {
+                const mode = e.target
+                  .value as TypographyPreferences["fontMode"];
+                if (mode === "publisher") {
+                  setTypography((p) => ({
+                    ...p,
+                    fontMode: "publisher",
+                    fontFamily: undefined,
+                    fontFamilyId: null,
+                  }));
+                } else if (mode === "default") {
+                  setTypography((p) => ({
+                    ...p,
+                    fontMode: "default",
+                    fontFamily: DEFAULT_TYPOGRAPHY.fontFamily,
+                    fontFamilyId: null,
+                  }));
+                } else {
+                  setTypography((p) => ({ ...p, fontMode: "family" }));
+                }
+              }}
+            >
+              <option value="default">
+                {t("readerDefault", { defaultValue: "Application default" })}
+              </option>
+              <option value="publisher">
+                {t("publisherDefault", { defaultValue: "Publisher default" })}
+              </option>
+              <option value="family">
+                {t("chooseFont", { defaultValue: "Choose font…" })}
+              </option>
+            </Select>
+          </FormField>
+          {typography.fontMode === "family" && (
+            <FormField
+              label={t("fonts:applicationFont", { defaultValue: "Font" })}
+              htmlFor="readerFont"
+            >
+              <FontPicker
+                id="readerFont"
+                value={typography.fontFamilyId ?? null}
+                disabled={saving}
+                onChange={(sel: FontSelection) => {
+                  setTypography((p) => ({
+                    ...p,
+                    fontFamilyId: sel.familyId,
+                    fontFamily: sel.cssFamily
+                      ? `"${sel.cssFamily}", Georgia, serif`
+                      : DEFAULT_TYPOGRAPHY.fontFamily,
+                  }));
+                }}
+              />
+            </FormField>
+          )}
+          <FormField
+            label={`${t("fontSize")}: ${typography.fontSize ?? DEFAULT_TYPOGRAPHY.fontSize}%`}
+            htmlFor="readerFontSize"
+          >
+            <input
+              id="readerFontSize"
+              type="range"
+              min={80}
+              max={200}
+              step={5}
+              disabled={saving}
+              value={typography.fontSize ?? DEFAULT_TYPOGRAPHY.fontSize}
+              onChange={(e) =>
                 setTypography((p) => ({
                   ...p,
-                  fontFamilyId: sel.familyId,
-                  fontFamily: sel.cssFamily
-                    ? `"${sel.cssFamily}", Georgia, serif`
-                    : DEFAULT_TYPOGRAPHY.fontFamily,
-                }));
-              }}
+                  fontSize: Number(e.target.value),
+                }))
+              }
             />
-          )}
-        </div>
-        <div className={styles.settingsField}>
-          <label htmlFor="readerFontSize">
-            {t("fontSize")}:{" "}
-            {typography.fontSize ?? DEFAULT_TYPOGRAPHY.fontSize}%
-          </label>
-          <input
-            id="readerFontSize"
-            type="range"
-            min={80}
-            max={200}
-            step={5}
-            disabled={saving}
-            value={typography.fontSize ?? DEFAULT_TYPOGRAPHY.fontSize}
-            onChange={(e) =>
-              setTypography((p) => ({ ...p, fontSize: Number(e.target.value) }))
-            }
-          />
-        </div>
-        <div className={styles.settingsField}>
-          <label htmlFor="readerLineHeight">
-            {t("lineHeight", { defaultValue: "Line height" })}:{" "}
-            {(typography.lineHeight ?? DEFAULT_TYPOGRAPHY.lineHeight).toFixed(
-              1,
-            )}
-          </label>
-          <input
-            id="readerLineHeight"
-            type="range"
-            min={1.1}
-            max={2.4}
-            step={0.1}
-            disabled={saving}
-            value={typography.lineHeight ?? DEFAULT_TYPOGRAPHY.lineHeight}
-            onChange={(e) =>
-              setTypography((p) => ({
-                ...p,
-                lineHeight: Number(e.target.value),
-              }))
-            }
-          />
-        </div>
-        <div className={styles.settingsField}>
-          <label htmlFor="readerMargins">
-            {t("readingMargins", { defaultValue: "Page margins" })}:{" "}
-            {typography.margins ?? DEFAULT_TYPOGRAPHY.margins}
-          </label>
-          <input
-            id="readerMargins"
-            type="range"
-            min={0}
-            max={80}
-            step={5}
-            disabled={saving}
-            value={typography.margins ?? DEFAULT_TYPOGRAPHY.margins}
-            onChange={(e) =>
-              setTypography((p) => ({ ...p, margins: Number(e.target.value) }))
-            }
-          />
-        </div>
-        <div className={styles.settingsField}>
-          <label htmlFor="readerTheme">{t("theme")}</label>
-          <select
-            id="readerTheme"
-            disabled={saving}
-            value={typography.theme ?? DEFAULT_TYPOGRAPHY.theme}
-            onChange={(e) =>
-              setTypography((p) => ({
-                ...p,
-                theme: e.target.value as TypographyPreferences["theme"],
-              }))
-            }
+          </FormField>
+          <FormField
+            label={`${t("lineHeight", { defaultValue: "Line height" })}: ${(
+              typography.lineHeight ?? DEFAULT_TYPOGRAPHY.lineHeight
+            ).toFixed(1)}`}
+            htmlFor="readerLineHeight"
           >
-            <option value="light">{t("themeLight")}</option>
-            <option value="dark">{t("themeDark")}</option>
-            <option value="sepia">{t("themeSepia")}</option>
-          </select>
-        </div>
-        {loaded && (
-          <div className={styles.settingsField}>
-            <label>
-              <input
-                type="checkbox"
-                checked={progressSyncEnabled}
-                disabled={saving}
-                onChange={(e) => void saveProgressSync(e.target.checked)}
-              />{" "}
-              {t("progressSync")}
-            </label>
+            <input
+              id="readerLineHeight"
+              type="range"
+              min={1.1}
+              max={2.4}
+              step={0.1}
+              disabled={saving}
+              value={typography.lineHeight ?? DEFAULT_TYPOGRAPHY.lineHeight}
+              onChange={(e) =>
+                setTypography((p) => ({
+                  ...p,
+                  lineHeight: Number(e.target.value),
+                }))
+              }
+            />
+          </FormField>
+          <FormField
+            label={`${t("readingMargins", { defaultValue: "Page margins" })}: ${typography.margins ?? DEFAULT_TYPOGRAPHY.margins}px`}
+            htmlFor="readerMargins"
+          >
+            <input
+              id="readerMargins"
+              type="range"
+              min={0}
+              max={80}
+              step={5}
+              disabled={saving}
+              value={typography.margins ?? DEFAULT_TYPOGRAPHY.margins}
+              onChange={(e) =>
+                setTypography((p) => ({
+                  ...p,
+                  margins: Number(e.target.value),
+                }))
+              }
+            />
+          </FormField>
+          <FormField label={t("theme")} htmlFor="readerTheme">
+            <Select
+              id="readerTheme"
+              disabled={saving}
+              value={typography.theme ?? DEFAULT_TYPOGRAPHY.theme}
+              onChange={(e) =>
+                setTypography((p) => ({
+                  ...p,
+                  theme: e.target.value as TypographyPreferences["theme"],
+                }))
+              }
+            >
+              <option value="light">{t("themeLight")}</option>
+              <option value="dark">{t("themeDark")}</option>
+              <option value="sepia">{t("themeSepia")}</option>
+            </Select>
+          </FormField>
+          <div className={styles.settingsActionsRow}>
+            <Button type="submit" variant="primary" disabled={saving}>
+              {saving ? t("saving", { defaultValue: "Saving…" }) : t("save")}
+            </Button>
+            <Button
+              type="button"
+              disabled={saving}
+              onClick={() => setTypography({ ...DEFAULT_TYPOGRAPHY })}
+            >
+              {t("resetDefaults", { defaultValue: "Reset defaults" })}
+            </Button>
           </div>
-        )}
-        <div className={styles.settingsActionsRow}>
-          <Button type="submit" variant="primary" disabled={saving}>
-            {saving ? t("saving", { defaultValue: "Saving…" }) : t("save")}
-          </Button>
-          <Button
-            type="button"
-            disabled={saving}
-            onClick={() => setTypography({ ...DEFAULT_TYPOGRAPHY })}
-          >
-            {t("resetDefaults", { defaultValue: "Reset defaults" })}
-          </Button>
+        </form>
+      </FormSection>
+
+      <FormSection
+        title={t("readerPreviewHeading", { defaultValue: "Reading preview" })}
+      >
+        <div
+          className={settingsUiStyles.readerPreview}
+          style={{
+            background:
+              typography.theme === "light"
+                ? "#f8f6f2"
+                : typography.theme === "sepia"
+                  ? "#f4ecd8"
+                  : "#1a131b",
+            color: typography.theme === "dark" ? "#f1dce4" : "#221d1a",
+            fontFamily: typography.fontFamily ?? "var(--font-reading)",
+            fontSize: `${typography.fontSize ?? DEFAULT_TYPOGRAPHY.fontSize}%`,
+            lineHeight: typography.lineHeight ?? DEFAULT_TYPOGRAPHY.lineHeight,
+            paddingInline: `${Math.min(typography.margins ?? DEFAULT_TYPOGRAPHY.margins, 48)}px`,
+          }}
+        >
+          <p style={{ margin: 0 }}>
+            {t("readerPreviewSample", {
+              defaultValue:
+                "The library lamps burned low along the gallery, casting warm pools of light over bound folios and quiet reading desks.",
+            })}
+          </p>
         </div>
-        {feedback && (
-          <SettingsFeedbackBanner
-            message={feedback.text}
-            isError={feedback.isError}
-          />
-        )}
-      </form>
+      </FormSection>
+
+      {feedback && (
+        <SettingsFeedbackBanner
+          message={feedback.text}
+          isError={feedback.isError}
+        />
+      )}
     </SettingsPageShell>
   );
 }
