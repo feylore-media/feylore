@@ -332,7 +332,9 @@ export async function registerIngestRoutes(
         retryRecordedDecision
       ) {
         if (item.group_id) {
-          const group = await new IngestionGroupService(ctx.db).retry(
+          // Group admission and retry were committed atomically with the
+          // identity decision. Only wake the worker after that transaction.
+          const group = await new IngestionGroupService(ctx.db).read(
             item.group_id,
             user.id,
           );

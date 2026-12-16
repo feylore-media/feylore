@@ -18,6 +18,7 @@ import { registerAuthHooks } from "./auth-hooks.js";
 import { registerRoutes } from "./routes.js";
 import { errorHandler } from "./errors.js";
 import multipart from "@fastify/multipart";
+import type { PoolClient } from "pg";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 
@@ -117,16 +118,42 @@ export async function buildApp() {
   let readinessCheck: Promise<boolean> | null = null;
   app.get("/health/ready", async (_request, reply) => {
     if (Date.now() - readinessCheckedAt >= readinessCacheMs) {
-      readinessCheck ??= pool
-        .query("SELECT 1")
-        .then(() => true)
-        .catch(() => false)
-        .then((available) => {
+      readinessCheck ??= (async () => {
+        let client: PoolClient | null = null;
+        let available = false;
+        let queryTimeout: ReturnType<typeof setTimeout> | undefined;
+        try {
+          client = await pool.connect();
+          await Promise.race([
+            client.query("SELECT 1"),
+            new Promise<never>((_resolve, reject) => {
+              queryTimeout = setTimeout(
+                () => reject(new Error("Readiness query timed out")),
+                1500,
+              );
+            }),
+          ]);
+          if (queryTimeout) clearTimeout(queryTimeout);
+          client.release();
+          client = null;
+          available = true;
+        } catch (error) {
+          if (queryTimeout) clearTimeout(queryTimeout);
+          // A timed-out query may still be running on the server. Destroy its
+          // client so it cannot remain checked out or return to the idle pool.
+          if (client) {
+            client.release(
+              error instanceof Error ? error : new Error(String(error)),
+            );
+            client = null;
+          }
+        } finally {
           readinessAvailable = available;
           readinessCheckedAt = Date.now();
           readinessCheck = null;
-          return available;
-        });
+        }
+        return available;
+      })();
       await readinessCheck;
     }
     if (!readinessAvailable) {

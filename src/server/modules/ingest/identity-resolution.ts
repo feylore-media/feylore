@@ -3,6 +3,7 @@ import { ConflictError, NotFoundError } from "../../../shared/errors.js";
 import type { IngestIdentityCandidate } from "../../../shared/ingest.js";
 import { generateId } from "../../security/crypto.js";
 import { isbnKey } from "./identity.js";
+import { IngestionGroupService } from "./group-service.js";
 
 type IdentityWorkType = "book" | "audiobook";
 
@@ -60,7 +61,22 @@ export class IngestIdentityResolutionService {
         ? (identifiers as { value: string; scheme?: string }[])
         : [],
     });
-    return this.findCandidates(this.db.$client, userId, workType, title, isbn);
+    const groupWorkId = item.group_id
+      ? (
+          await this.db.$client.query<{ work_id: string | null }>(
+            "SELECT work_id FROM ingestion_groups WHERE id=$1",
+            [item.group_id],
+          )
+        ).rows[0]?.work_id
+      : null;
+    return this.findCandidates(
+      this.db.$client,
+      userId,
+      workType,
+      title,
+      isbn,
+      groupWorkId,
+    );
   }
 
   async resolve(
@@ -80,8 +96,14 @@ export class IngestIdentityResolutionService {
         [itemId, userId],
       );
       const groupId = groupLookup.rows[0]?.group_id;
+      let groupWorkId: string | null = null;
       if (groupId) {
         await client.query("SELECT pg_advisory_xact_lock(1178949965)");
+        const group = await client.query<{ work_id: string | null }>(
+          "SELECT work_id FROM ingestion_groups WHERE id=$1 FOR UPDATE",
+          [groupId],
+        );
+        groupWorkId = group.rows[0]?.work_id ?? null;
       }
       const current = (
         await client.query<ReviewItem>(
@@ -93,17 +115,6 @@ export class IngestIdentityResolutionService {
         )
       ).rows[0];
       if (!current) throw new NotFoundError("Ingest item not found");
-      if (current.group_id) {
-        const running = await client.query(
-          `SELECT 1 FROM job_runs j
-           JOIN ingestion_group_members m ON m.item_id=j.correlation_id
-           WHERE m.group_id=$1 AND j.type='ingest.process' AND j.status='running'
-             AND j.lease_until>clock_timestamp() LIMIT 1`,
-          [current.group_id],
-        );
-        if (running.rowCount)
-          throw new ConflictError("Group execution is still active");
-      }
       if (current.identity_resolution) {
         if (
           current.identity_resolution.workType !== workType ||
@@ -112,7 +123,10 @@ export class IngestIdentityResolutionService {
           const rejectedDecision = await client.query(
             `SELECT 1 FROM ingestion_stage_attempts
              WHERE item_id=$1 AND stage='publication' AND outcome='needs-review'
-               AND checkpoint->>'reviewReason'='Identity is no longer accessible'
+               AND checkpoint->>'reviewReason' IN (
+                 'Identity is no longer accessible',
+                 'Confirmed Work conflicts with the group''s canonical Work'
+               )
              ORDER BY started_at DESC LIMIT 1`,
             [itemId],
           );
@@ -126,8 +140,26 @@ export class IngestIdentityResolutionService {
               "A different identity decision is already recorded",
             );
         } else {
+          if (current.group_id) {
+            await new IngestionGroupService(this.db).retryInTransaction(
+              client,
+              current.group_id,
+              userId,
+            );
+            result = (
+              await client.query<ReviewItem>(
+                `SELECT id,submitted_by_user_id,target_library_id,policy_snapshot,
+                        status,terminal_state,publication_state,identity_resolution,
+                        (SELECT group_id FROM ingestion_group_members WHERE item_id=$1 LIMIT 1) AS group_id
+                 FROM ingest_items WHERE id=$1`,
+                [itemId],
+              )
+            ).rows[0]!;
+          } else {
+            result = current;
+          }
           await client.query("COMMIT");
-          return current;
+          return result;
         }
       }
       const item = await this.requireReviewItem(client, itemId, userId);
@@ -169,21 +201,15 @@ export class IngestIdentityResolutionService {
         workType,
         title,
         isbn,
+        groupWorkId,
       );
       const candidate = candidates.find((entry) => entry.workId === workId);
       if (!candidate)
         throw new NotFoundError("Identity candidate is not accessible");
-      if (item.group_id) {
-        const group = await client.query<{ work_id: string | null }>(
-          "SELECT work_id FROM ingestion_groups WHERE id=$1",
-          [item.group_id],
+      if (groupWorkId && groupWorkId !== workId)
+        throw new ConflictError(
+          "The selected Work conflicts with this group's confirmed Work",
         );
-        const groupWorkId = group.rows[0]?.work_id;
-        if (groupWorkId && groupWorkId !== workId)
-          throw new ConflictError(
-            "The selected Work conflicts with this group's confirmed Work",
-          );
-      }
 
       const confirmedAt = new Date().toISOString();
       const identityResolution = {
@@ -192,8 +218,47 @@ export class IngestIdentityResolutionService {
         confirmedByUserId: userId,
         confirmedAt,
       };
-      const updated = await client.query<ReviewItem>(
-        `UPDATE ingest_items
+      if (current.group_id) {
+        const updated = await client.query(
+          `UPDATE ingest_items
+           SET identity_resolution=$2::jsonb,
+               updated_at=now()
+           WHERE id=$1 AND submitted_by_user_id=$3`,
+          [itemId, identityResolution, userId],
+        );
+        if (!updated.rowCount)
+          throw new ConflictError("Ingest item changed during review");
+        await new IngestionGroupService(this.db).retryInTransaction(
+          client,
+          current.group_id,
+          userId,
+        );
+        await client.query(
+          `UPDATE ingest_items
+           SET stage_log=coalesce(stage_log,'[]'::jsonb) || jsonb_build_array(
+                 jsonb_build_object(
+                   'stage','identity-resolution','at',$2::text,'message',$3::text
+                 )
+               ),updated_at=now()
+           WHERE id=$1`,
+          [
+            itemId,
+            confirmedAt,
+            `User ${userId} confirmed ${workType} Work ${workId}`,
+          ],
+        );
+        result = (
+          await client.query<ReviewItem>(
+            `SELECT id,submitted_by_user_id,target_library_id,policy_snapshot,
+                    status,terminal_state,publication_state,identity_resolution,
+                    (SELECT group_id FROM ingestion_group_members WHERE item_id=$1 LIMIT 1) AS group_id
+             FROM ingest_items WHERE id=$1`,
+            [itemId],
+          )
+        ).rows[0]!;
+      } else {
+        const updated = await client.query<ReviewItem>(
+          `UPDATE ingest_items
          SET identity_resolution=$2::jsonb,
              status='queued',terminal_state=NULL,error=NULL,progress=0,
              claimed_at=NULL,claimed_by_worker=NULL,file_lifecycle='discovered',
@@ -207,18 +272,19 @@ export class IngestIdentityResolutionService {
          RETURNING id,submitted_by_user_id,target_library_id,policy_snapshot,status,
                    terminal_state,publication_state,identity_resolution,
                    (SELECT group_id FROM ingestion_group_members WHERE item_id=$1 LIMIT 1) AS group_id`,
-        [
-          itemId,
-          identityResolution,
-          generateId(),
-          confirmedAt,
-          `User ${userId} confirmed ${workType} Work ${workId}`,
-          userId,
-        ],
-      );
-      if (!updated.rowCount)
-        throw new ConflictError("Ingest item changed during review");
-      result = updated.rows[0]!;
+          [
+            itemId,
+            identityResolution,
+            generateId(),
+            confirmedAt,
+            `User ${userId} confirmed ${workType} Work ${workId}`,
+            userId,
+          ],
+        );
+        if (!updated.rowCount)
+          throw new ConflictError("Ingest item changed during review");
+        result = updated.rows[0]!;
+      }
       await client.query("COMMIT");
       return result;
     } catch (error) {
@@ -273,6 +339,7 @@ export class IngestIdentityResolutionService {
     workType: IdentityWorkType,
     title: string,
     isbn?: string,
+    groupWorkId?: string | null,
   ): Promise<IngestIdentityCandidate[]> {
     const table = workType === "book" ? "books" : "audiobooks";
     const authors = workType === "book" ? "book_authors" : "audiobook_authors";
@@ -302,8 +369,9 @@ export class IngestIdentityResolutionService {
             WHERE ie.work_type=$2 AND ie.work_id=w.id
               AND im.external_id_type='isbn' AND im.external_id=$4
           ))
-       GROUP BY w.id,w.title ORDER BY w.title,w.id LIMIT 51`,
-      [userId, workType, title, isbn ?? null],
+          OR ($5::varchar IS NOT NULL AND w.id=$5::varchar)
+       GROUP BY w.id,w.title ORDER BY CASE WHEN w.id=$5::varchar THEN 0 ELSE 1 END,w.title,w.id LIMIT 51`,
+      [userId, workType, title, isbn ?? null, groupWorkId ?? null],
     );
     return result.rows.slice(0, 50).map((row) => ({
       workId: row.work_id,

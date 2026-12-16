@@ -106,10 +106,7 @@ const id3Body = Buffer.concat([
   textFrame("TALB", "Alice's Adventures in Wonderland"),
   textFrame("TPE1", "Lewis Carroll"),
   textFrame("TCOM", "Microsoft Zira"),
-  textFrame(
-    "TXXX",
-    Buffer.from([0, ...Buffer.from("Narrator\0Microsoft Zira", "utf8")]),
-  ),
+  textFrame("TXXX", "Narrator\0Microsoft Zira"),
   apic,
 ]);
 const id3 = Buffer.concat([

@@ -1,4 +1,5 @@
 import { readFile, mkdir, open, rename, lstat } from "node:fs/promises";
+import { constants } from "node:fs";
 import assert from "node:assert/strict";
 import path from "node:path";
 import { randomUUID } from "node:crypto";
@@ -29,16 +30,17 @@ async function atomicWrite(file, bytes) {
 }
 
 async function readRegularFile(file) {
-  const before = await lstat(file);
-  assert.ok(
-    before.isFile() && !before.isSymbolicLink(),
-    "Expected a regular file",
-  );
-  const handle = await open(file, "r");
+  const noFollow = constants.O_NOFOLLOW ?? 0;
+  const handle = await open(file, constants.O_RDONLY | noFollow);
   try {
     const opened = await handle.stat();
+    const pathStat = await lstat(file);
     assert.ok(
-      opened.isFile() && before.dev === opened.dev && before.ino === opened.ino,
+      opened.isFile() &&
+        pathStat.isFile() &&
+        !pathStat.isSymbolicLink() &&
+        pathStat.dev === opened.dev &&
+        pathStat.ino === opened.ino,
       "File changed while opening",
     );
     return await handle.readFile();

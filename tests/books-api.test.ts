@@ -153,6 +153,7 @@ describe("Books API", () => {
     };
     for (const url of [
       `/api/v1/books/${bookSlug}`,
+      `/api/v1/books/${bookSlug}/shelves`,
       `/api/v1/books/${bookSlug}/bookmarks`,
       `/api/v1/books/${bookSlug}/annotations`,
       `/api/v1/books/${bookSlug}/journal-entries`,
@@ -210,6 +211,19 @@ describe("Books API", () => {
       format: "epub",
       domainModule: "books",
     });
+
+    const staleFavorite = await app.inject({
+      method: "PUT",
+      url: `/api/v1/books/${bookSlug}/favorite`,
+      headers: {
+        cookie,
+        origin: "http://localhost:5173",
+        "content-type": "application/json",
+        "x-feylore-expected-user-id": generateId(),
+      },
+      payload: { favorite: false },
+    });
+    expect(staleFavorite.statusCode).toBe(409);
 
     await app.inject({
       method: "PUT",

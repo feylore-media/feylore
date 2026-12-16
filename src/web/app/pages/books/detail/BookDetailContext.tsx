@@ -10,7 +10,7 @@ import {
 import { useParams } from "react-router";
 import type { BookDetail } from "@shared/books";
 import type { ShelfPublic } from "@shared/shelves";
-import { api } from "../../../api";
+import { useAccountApi } from "../../../useAccountApi";
 import { useBookDetail } from "../../../../hooks/books/useBookDetail";
 import {
   useBookMetadataFetch,
@@ -38,6 +38,7 @@ interface BookDetailContextValue {
 const BookDetailContext = createContext<BookDetailContextValue | null>(null);
 
 export function BookDetailProvider({ children }: { children: ReactNode }) {
+  const accountApi = useAccountApi();
   const { slug: slugParam } = useParams<{ slug: string }>();
   const slug = slugParam ?? "";
   const {
@@ -74,12 +75,12 @@ export function BookDetailProvider({ children }: { children: ReactNode }) {
   const toggleFavorite = useCallback(async () => {
     if (!book) return;
     const next = !book.userState.favorite;
-    await api(`/books/${book.slug}/favorite`, {
+    await accountApi(`/books/${book.slug}/favorite`, {
       method: "PUT",
       body: JSON.stringify({ favorite: next }),
     });
     updateUserState({ favorite: next });
-  }, [book, updateUserState]);
+  }, [accountApi, book, updateUserState]);
 
   const refreshPhysicalCopies = useCallback(() => {
     setPhysicalCopiesVersion((version) => version + 1);

@@ -5,7 +5,7 @@ import { NavBackLink } from "../../../components/icons/NavLinks";
 import { useTranslation } from "react-i18next";
 import type { MovieDetail } from "@shared/movies";
 import type { PlaybackManifest } from "@shared/playback";
-import { api } from "../../api";
+import { useAccountApi } from "../../useAccountApi";
 import { useMovieDetail } from "../../../hooks/movies/useMovieDetail";
 import { MovieCover } from "../../../components/movies/MovieCover";
 import { Button } from "../../../components/primitives";
@@ -41,6 +41,7 @@ function selectPrimaryRepresentationId(movie: MovieDetail): string | null {
 }
 
 export function MovieDetailPage() {
+  const accountApi = useAccountApi();
   const { t } = useTranslation("movies");
   const { t: td } = useTranslation("downloads");
   const { slug } = useParams<{ slug: string }>();
@@ -110,12 +111,12 @@ export function MovieDetailPage() {
     try {
       let manifest: PlaybackManifest;
       if (primaryRepresentationId) {
-        const manifestRes = await api<{ data: PlaybackManifest }>(
+        const manifestRes = await accountApi<{ data: PlaybackManifest }>(
           `/representations/${primaryRepresentationId}/playback`,
         );
         manifest = manifestRes.data;
       } else {
-        const manifestRes = await api<{ data: PlaybackManifest }>(
+        const manifestRes = await accountApi<{ data: PlaybackManifest }>(
           `/movies/${movie.slug}/playback`,
         );
         manifest = manifestRes.data;
@@ -128,6 +129,7 @@ export function MovieDetailPage() {
     }
   }, [
     isThisMovieActive,
+    accountApi,
     movie,
     pause,
     playManifest,
@@ -145,7 +147,7 @@ export function MovieDetailPage() {
 
   async function toggleFavorite() {
     const next = !movie!.userState.favorite;
-    await api(`/movies/${movie!.slug}/favorite`, {
+    await accountApi(`/movies/${movie!.slug}/favorite`, {
       method: "PUT",
       body: JSON.stringify({ favorite: next }),
     });
@@ -158,7 +160,7 @@ export function MovieDetailPage() {
   }
 
   async function setMovieRating(value: number) {
-    await api(`/movies/${movie!.slug}/rating`, {
+    await accountApi(`/movies/${movie!.slug}/rating`, {
       method: "PUT",
       body: JSON.stringify({ rating: value }),
     });
@@ -167,7 +169,7 @@ export function MovieDetailPage() {
   }
 
   async function clearMovieRating() {
-    await api(`/movies/${movie!.slug}/rating`, {
+    await accountApi(`/movies/${movie!.slug}/rating`, {
       method: "PUT",
       body: JSON.stringify({ rating: null }),
     });

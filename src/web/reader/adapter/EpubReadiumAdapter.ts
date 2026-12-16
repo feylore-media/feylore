@@ -426,6 +426,7 @@ export class EpubReadiumAdapter implements ReaderAdapter {
       return;
     }
     if (this.loadedSmilPath !== smilPath) {
+      this.loadedSmilPath = null;
       await this.overlay.loadSmil(this.overlayResourceBase, smilPath);
       this.loadedSmilPath = smilPath;
     }

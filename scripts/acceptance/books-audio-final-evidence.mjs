@@ -49,15 +49,30 @@ async function capture(route, name, viewport) {
     name,
   );
 }
+async function getAll(route) {
+  const results = [];
+  let cursor;
+  do {
+    const url = new URL(base + "/api/v1" + route);
+    if (cursor) url.searchParams.set("cursor", cursor);
+    const response = await page.request.get(url.toString());
+    assert.equal(response.status(), 200, route);
+    const payload = await response.json();
+    results.push(...payload.data);
+    cursor = payload.page?.nextCursor ?? null;
+  } while (cursor);
+  return results;
+}
 try {
   await page.goto(base + "/login");
   await page.locator("#email").fill(email);
   await page.locator("#password").fill(password);
   await page.locator("button[type=submit]").click();
   await page.waitForURL(base + "/");
-  const audio = (
-    await (await page.request.get(base + "/api/v1/audiobooks?limit=50")).json()
-  ).data.find((item) => item.title.startsWith("Frankenstein"));
+  const audio = (await getAll("/audiobooks?limit=50")).find((item) =>
+    item.title.startsWith("Frankenstein"),
+  );
+  assert.ok(audio, "Could not find the Frankenstein audiobook fixture");
   for (const appearance of ["dark", "light"]) {
     const r = await page.request.patch(base + "/api/v1/settings/appearance", {
       headers: { origin: base },
