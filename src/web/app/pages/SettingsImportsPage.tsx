@@ -11,7 +11,12 @@ import { api } from "../api";
 import { useJobPoll } from "../useJobPoll";
 import { usePermission } from "../auth-context";
 import { Button, Checkbox, Select } from "../../components/primitives";
-import { FileTriggerButton, FormField, FormSection } from "../../components/ui";
+import {
+  FileTriggerButton,
+  FormField,
+  FormSection,
+  Notice,
+} from "../../components/ui";
 import styles from "./pages.module.css";
 import {
   SettingsFeedbackBanner,
@@ -72,9 +77,7 @@ export function SettingsImportsPage() {
     <SettingsPageShell>
       <SettingsPageHeader title={t("imports")} description={t("importsHelp")} />
       {!canImport ? (
-        <p className={styles.settingsMessage} role="alert">
-          {t("importsPermissionHelp")}
-        </p>
+        <Notice tone="danger">{t("importsPermissionHelp")}</Notice>
       ) : (
         <form onSubmit={(event) => void submit(event)}>
           <FormSection title={t("goodreadsFile")}>

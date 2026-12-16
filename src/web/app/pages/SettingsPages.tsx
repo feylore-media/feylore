@@ -21,6 +21,8 @@ import { userProfilePath } from "../../routes/paths";
 import { Button, Input, Select, TextArea } from "../../components/primitives";
 import { EmptyState } from "../../components/states";
 import {
+  ConfirmDialog,
+  Disclosure,
   FileTriggerButton,
   FormField,
   FormSection,
@@ -549,6 +551,9 @@ function PersonalFontUploads() {
   >([]);
   const [message, setMessage] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const [confirmRemoveFontId, setConfirmRemoveFontId] = useState<string | null>(
+    null,
+  );
 
   const reload = useCallback(async () => {
     try {
@@ -584,7 +589,7 @@ function PersonalFontUploads() {
   }
 
   async function onRemove(id: string) {
-    if (!window.confirm(t("removeFontConfirm"))) return;
+    setConfirmRemoveFontId(null);
     setBusy(true);
     setMessage(null);
     try {
@@ -620,7 +625,7 @@ function PersonalFontUploads() {
               <Button
                 type="button"
                 disabled={busy}
-                onClick={() => void onRemove(item.id)}
+                onClick={() => setConfirmRemoveFontId(item.id)}
               >
                 {t("removeFont")}
               </Button>
@@ -629,6 +634,20 @@ function PersonalFontUploads() {
         </ul>
       )}
       {message && <SettingsFeedbackBanner message={message} />}
+      <ConfirmDialog
+        open={confirmRemoveFontId !== null}
+        onOpenChange={(open) => {
+          if (!open) setConfirmRemoveFontId(null);
+        }}
+        title={t("removeFont")}
+        description={t("removeFontConfirm")}
+        confirmLabel={t("removeFont")}
+        tone="danger"
+        busy={busy}
+        onConfirm={() => {
+          if (confirmRemoveFontId) void onRemove(confirmRemoveFontId);
+        }}
+      />
     </FormSection>
   );
 }
@@ -1429,13 +1448,13 @@ export function SettingsAccountPage() {
             ? user.roleNames.join(", ")
             : t("noRolesAssigned", { defaultValue: "None" })}
         </p>
-        <details className={styles.settingsDetails}>
-          <summary>
-            {t("effectivePermissionsCount", {
-              defaultValue: "View effective permissions ({{count}})",
-              count: user.permissions.length,
-            })}
-          </summary>
+        <Disclosure
+          title={t("effectivePermissionsCount", {
+            defaultValue: "View effective permissions ({{count}})",
+            count: user.permissions.length,
+          })}
+          className={styles.settingsDetails}
+        >
           <ul className={`${styles.list} ${styles.settingsDetailsList}`}>
             {Object.entries(groupedPermissions)
               .sort(([a], [b]) => a.localeCompare(b))
@@ -1445,7 +1464,7 @@ export function SettingsAccountPage() {
                 </li>
               ))}
           </ul>
-        </details>
+        </Disclosure>
         {canAdmin && (
           <p className={`${styles.lead} ${styles.settingsDetails}`}>
             <Link to="/admin/access/roles">
@@ -1731,24 +1750,14 @@ export function SettingsDevicesPage() {
     }
   }
 
+  const [confirmRevokeDeviceId, setConfirmRevokeDeviceId] = useState<
+    string | null
+  >(null);
+
   async function revokeDevice(id: string) {
+    setConfirmRevokeDeviceId(null);
     const currentSession = sessions?.find((s) => s.isCurrent);
     const affectsCurrentSession = currentSession?.deviceId === id;
-    if (
-      !window.confirm(
-        affectsCurrentSession
-          ? t("revokeCurrentDeviceConfirm", {
-              defaultValue:
-                "Revoking this device will sign you out of your current session immediately. Continue?",
-            })
-          : t("revokeDeviceConfirm", {
-              defaultValue:
-                "Revoke this device and sign out all sessions linked to it?",
-            }),
-      )
-    ) {
-      return;
-    }
     setMessage(null);
     try {
       await api(`/devices/${id}`, { method: "DELETE" });
@@ -1886,7 +1895,7 @@ export function SettingsDevicesPage() {
                         </Button>
                         <Button
                           type="button"
-                          onClick={() => void revokeDevice(device.id)}
+                          onClick={() => setConfirmRevokeDeviceId(device.id)}
                         >
                           {t("revokeDevice", { defaultValue: "Revoke" })}
                         </Button>
@@ -1929,6 +1938,29 @@ export function SettingsDevicesPage() {
           isError={message.isError}
         />
       )}
+      <ConfirmDialog
+        open={confirmRevokeDeviceId !== null}
+        onOpenChange={(open) => {
+          if (!open) setConfirmRevokeDeviceId(null);
+        }}
+        title={t("revokeDevice", { defaultValue: "Revoke device" })}
+        description={
+          sessions?.find((s) => s.isCurrent)?.deviceId === confirmRevokeDeviceId
+            ? t("revokeCurrentDeviceConfirm", {
+                defaultValue:
+                  "Revoking this device will sign you out of your current session immediately. Continue?",
+              })
+            : t("revokeDeviceConfirm", {
+                defaultValue:
+                  "Revoke this device and sign out all sessions linked to it?",
+              })
+        }
+        confirmLabel={t("revokeDevice", { defaultValue: "Revoke" })}
+        tone="danger"
+        onConfirm={() => {
+          if (confirmRevokeDeviceId) void revokeDevice(confirmRevokeDeviceId);
+        }}
+      />
     </SettingsPageShell>
   );
 }

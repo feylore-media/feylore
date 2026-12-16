@@ -1,4 +1,5 @@
 import { useTranslation } from "react-i18next";
+import { Button } from "./primitives";
 import styles from "./states.module.css";
 
 export function EmptyState({
@@ -62,9 +63,9 @@ export function ErrorState({
     <div className={styles.empty} role="alert">
       <h2 className={styles.title}>{message ?? t("error")}</h2>
       {onRetry && (
-        <button type="button" onClick={onRetry}>
+        <Button type="button" onClick={onRetry}>
           {t("retry")}
-        </button>
+        </Button>
       )}
     </div>
   );

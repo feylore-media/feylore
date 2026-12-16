@@ -19,12 +19,13 @@ import {
   notificationTypeName,
 } from "../../components/account/notification-display";
 import { Button, Checkbox } from "../../components/primitives";
-import { FormSection } from "../../components/ui";
+import { FormSection, Notice } from "../../components/ui";
 import styles from "./pages.module.css";
 import {
   SettingsFeedbackBanner,
   SettingsPageHeader,
   SettingsPageShell,
+  SettingsToggleRow,
 } from "../../components/settings/SettingsScaffold";
 
 export function SettingsNotificationsPage() {
@@ -132,20 +133,22 @@ export function SettingsNotificationsPage() {
             title={t("notifications:pauseNotifications")}
             description={t("notifications:pauseNotificationsHelp")}
           >
-            <Checkbox
-              isSelected={draft.paused}
-              isDisabled={saving}
+            <SettingsToggleRow
+              id="notifications-pause-all"
+              label={t("notifications:pauseNotifications")}
+              checked={draft.paused}
+              disabled={saving}
               onChange={() => togglePaused()}
-            >
-              {t("notifications:pauseNotifications")}
-            </Checkbox>
+            />
           </FormSection>
 
           {!draft.emailAvailable && (
-            <p className={styles.settingsUnavailableNotice} role="status">
-              <strong>{t("notifications:emailUnavailableTitle")}</strong>
-              <span>{t("notifications:emailUnavailableHelp")}</span>
-            </p>
+            <Notice
+              tone="info"
+              title={t("notifications:emailUnavailableTitle")}
+            >
+              {t("notifications:emailUnavailableHelp")}
+            </Notice>
           )}
 
           {groups.map(([category, definitions]) => (

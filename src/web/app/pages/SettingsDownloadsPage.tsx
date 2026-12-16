@@ -12,7 +12,7 @@ import {
 } from "../../downloads/offlineSession";
 import { DownloadManager } from "../../downloads/manager";
 import styles from "./pages.module.css";
-import { FormSection } from "../../components/ui";
+import { ConfirmDialog, FormSection, Notice } from "../../components/ui";
 import {
   SettingsFeedbackBanner,
   SettingsPageHeader,
@@ -112,17 +112,10 @@ export function SettingsDownloadsPage() {
     });
   }
 
+  const [confirmClearOpen, setConfirmClearOpen] = useState(false);
+
   async function clearLocalCache() {
-    if (
-      !window.confirm(
-        t("downloadsClearCacheConfirm", {
-          defaultValue:
-            "Remove all locally cached offline copies from this browser? Your library files on the server will not be affected.",
-        }),
-      )
-    ) {
-      return;
-    }
+    setConfirmClearOpen(false);
     setBusy(true);
     setMessage(null);
     try {
@@ -166,12 +159,12 @@ export function SettingsDownloadsPage() {
       />
 
       {!canDownload && (
-        <p role="status" className={styles.settingsMessage}>
+        <Notice tone="info">
           {t("downloadsPermissionNotice", {
             defaultValue:
               "Your account does not currently have download management permissions.",
           })}
-        </p>
+        </Notice>
       )}
 
       <FormSection
@@ -218,7 +211,7 @@ export function SettingsDownloadsPage() {
           <Button
             type="button"
             disabled={busy || storage.cachedDownloadsCount === 0}
-            onClick={() => void clearLocalCache()}
+            onClick={() => setConfirmClearOpen(true)}
           >
             {t("downloadsClearLocalCache", {
               defaultValue: "Clear local download cache",
@@ -254,6 +247,23 @@ export function SettingsDownloadsPage() {
           isError={message.isError}
         />
       )}
+      <ConfirmDialog
+        open={confirmClearOpen}
+        onOpenChange={setConfirmClearOpen}
+        title={t("downloadsClearCache", {
+          defaultValue: "Clear local download cache",
+        })}
+        description={t("downloadsClearCacheConfirm", {
+          defaultValue:
+            "Remove all locally cached offline copies from this browser? Your library files on the server will not be affected.",
+        })}
+        confirmLabel={t("downloadsClearCache", {
+          defaultValue: "Clear local download cache",
+        })}
+        tone="danger"
+        busy={busy}
+        onConfirm={clearLocalCache}
+      />
     </SettingsPageShell>
   );
 }

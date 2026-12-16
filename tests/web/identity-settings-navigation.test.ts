@@ -299,5 +299,40 @@ describe("Wave 4 grouped settings navigation", () => {
     expect(gallery).toContain("<TextArea");
     expect(gallery).toContain("<SegmentedControl");
     expect(gallery).toContain("<EmptyState");
+    expect(gallery).toContain("<ChoiceCardGroup");
+    expect(gallery).toContain("<ColorSwatchPicker");
+    expect(gallery).toContain("<ConfirmDialog");
+    expect(gallery).toContain("<Notice");
+    expect(gallery).toContain("<Tabs");
+  });
+
+  it("exports Wave 1 shared primitives and removes window.confirm() from settings pages", () => {
+    const uiIndex = fs.readFileSync(
+      path.resolve("src/web/components/ui/index.ts"),
+      "utf8",
+    );
+    expect(uiIndex).toContain("ChoiceCardGroup");
+    expect(uiIndex).toContain("ConfirmDialog");
+    expect(uiIndex).toContain("Notice");
+    expect(uiIndex).toContain("ColorSwatchPicker");
+    expect(uiIndex).toContain("Tabs");
+
+    for (const file of [
+      "src/web/app/pages/SettingsPages.tsx",
+      "src/web/app/pages/SettingsSecurityPage.tsx",
+      "src/web/app/pages/SettingsDownloadsPage.tsx",
+      "src/web/app/pages/SettingsConnectionsPage.tsx",
+    ]) {
+      const content = fs.readFileSync(path.resolve(file), "utf8");
+      expect(content).not.toContain("window.confirm(");
+      expect(content).toContain("<ConfirmDialog");
+    }
+
+    const avatarCrop = fs.readFileSync(
+      path.resolve("src/web/components/users/AvatarCropDialog.tsx"),
+      "utf8",
+    );
+    expect(avatarCrop).toContain("<Slider");
+    expect(avatarCrop).not.toContain('type="range"');
   });
 });

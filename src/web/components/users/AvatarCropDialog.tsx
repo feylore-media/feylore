@@ -8,7 +8,8 @@ import {
   DialogFooter,
   DialogHeader,
   DialogTitle,
-} from "../ui/Dialog";
+  Slider,
+} from "../ui";
 import { Button } from "../primitives";
 import {
   AVATAR_MAX_ZOOM,
@@ -340,22 +341,20 @@ export function AvatarCropDialog({
               </div>
               <div className={styles.controls}>
                 <div className={styles.zoomRow}>
-                  <label htmlFor="avatar-crop-zoom">
-                    {t("avatarZoom", { defaultValue: "Zoom" })}
-                  </label>
-                  <input
+                  <Slider
                     id="avatar-crop-zoom"
-                    type="range"
-                    min={AVATAR_MIN_ZOOM}
-                    max={AVATAR_MAX_ZOOM}
+                    label={t("avatarZoom", { defaultValue: "Zoom" })}
+                    minValue={AVATAR_MIN_ZOOM}
+                    maxValue={AVATAR_MAX_ZOOM}
                     step={0.05}
                     value={crop.zoom}
-                    disabled={!natural || busy}
+                    isDisabled={!natural || busy}
+                    formatValue={(v) => `${Math.round(v * 100)}%`}
                     className={styles.zoomSlider}
-                    onChange={(e) =>
+                    onChange={(zoom) =>
                       updateCrop((prev) => ({
                         ...prev,
-                        zoom: Number(e.target.value),
+                        zoom,
                       }))
                     }
                   />

@@ -1219,7 +1219,17 @@ Reuse canonical identity and library relationships. Do not fabricate library lin
 
 ### Settings and administration
 
-Organize settings by user intent using grouped navigation (Account & Access, Profile & Social, Appearance & Localization, Media & Sync, Notifications & Connections, Personal Data) while keeping personal `/settings` strictly separate from `/admin`. Compose forms with UI 1.0 `FormSection`, `FormField`, `Select`, `Input`, `TextArea`, `Checkbox`, `Switch`, `Slider`, `FileTriggerButton`, `SegmentedControl`, `EmptyState`, `StatusIndicator`, `SplitView` (for live profile/reader previews), and `Button` rather than bespoke wrappers or unstyled native controls. Keep color-mode preview swatches isolated from the active theme, clarify immediate-apply vs. explicit-submit save semantics, surface instance inheritance vs. personal overrides, explain destructive consequences with confirmation, and keep desktop, tablet, and mobile layouts free of horizontal overflow. See [SETTINGS.md](./SETTINGS.md) and [PROFILES.md](./PROFILES.md).
+Organize settings by user intent using grouped navigation while keeping personal `/settings` strictly separate from `/admin`. Compose forms with UI 1.0 `FormSection`, `FormField`, `Select`, `Input`, `TextArea`, `Checkbox`, `Switch`, `Slider`, `FileTriggerButton`, `SegmentedControl`, `ChoiceCardGroup`, `ColorSwatchPicker`, `Tabs`, `Disclosure`, `ConfirmDialog`, `Notice`, `EmptyState`, `LoadingState`, `StatusIndicator`, `SplitView` (for live profile/reader previews), and `Button` rather than bespoke wrappers, `window.confirm()`, or unstyled native controls.
+
+**Shared Settings Design Contract:**
+
+- **Typography:** Use `--font-display` for page headings (`SettingsPageHeader`) and `--font-ui` for navigation, section headings, labels, helper copy, and controls.
+- **Responsive layout & widths:** Treat standard settings widths (such as `44rem` reading columns and `SplitView` preview layouts) as responsive starting points rather than rigid constraints. Prefer horizontal `SettingsRow` / `SettingsToggleRow` alignment for simple preferences on desktop and natural vertical stacking on narrow screens, with zero horizontal overflow. Do not wrap individual preferences in decorative cards.
+- **WCAG contrast:** Evaluate contrast against actual rendered foreground/background combinations: `>= 4.5:1` for normal text, `>= 3.0:1` for large text and applicable non-text UI elements.
+- **Save semantics:** Simple preferences persist immediately with inline feedback (`SettingsFeedbackBanner`); multi-field forms, identity/password edits, and import executions use explicit submission; destructive actions require `ConfirmDialog`. Avoid mixing immediate and explicit controls in the same section without clear distinction.
+- **Inheritance & restrictions:** Surface inherited instance defaults vs. personal overrides with `SettingsInheritanceRow` and communicate administrator restrictions or missing permissions via `Notice`. Keep color-mode preview swatches isolated from the active theme.
+
+See [SETTINGS.md](./SETTINGS.md) and [PROFILES.md](./PROFILES.md).
 
 # 38. Documentation and Implementation References
 

@@ -6,7 +6,13 @@ import { usePermission } from "../auth-context";
 import { PERMISSIONS } from "@shared/permissions";
 import type { ExternalProviderInfo } from "@shared/ratings";
 import { Button, Input } from "../../components/primitives";
-import { FormField, FormSection, StatusIndicator } from "../../components/ui";
+import {
+  ConfirmDialog,
+  FormField,
+  FormSection,
+  StatusIndicator,
+} from "../../components/ui";
+import { LoadingState } from "../../components/states";
 import styles from "./pages.module.css";
 import {
   SettingsFeedbackBanner,
@@ -25,6 +31,7 @@ export function SettingsConnectionsPage() {
     isError: boolean;
   } | null>(null);
   const [busy, setBusy] = useState(false);
+  const [confirmRevokeKey, setConfirmRevokeKey] = useState<string | null>(null);
   const canWrite = usePermission(PERMISSIONS.BOOKS_WRITE);
 
   useEffect(() => {
@@ -47,7 +54,6 @@ export function SettingsConnectionsPage() {
   }, [t]);
 
   async function update(key: string, revoke: boolean) {
-    if (revoke && !window.confirm(t("admin:waveC.revokeConfirm"))) return;
     const providerToken = tokensByProvider[key] ?? "";
     setBusy(true);
     setFeedback(null);
@@ -99,7 +105,7 @@ export function SettingsConnectionsPage() {
         />
       )}
       {!data ? (
-        <p>{t("settings:loading")}</p>
+        <LoadingState />
       ) : (
         data.map((p) => {
           const token = tokensByProvider[p.key] ?? "";
@@ -160,7 +166,7 @@ export function SettingsConnectionsPage() {
                       <Button
                         type="button"
                         disabled={busy}
-                        onClick={() => void update(p.key, true)}
+                        onClick={() => setConfirmRevokeKey(p.key)}
                       >
                         {t("admin:waveC.revoke")}
                       </Button>
@@ -172,6 +178,23 @@ export function SettingsConnectionsPage() {
           );
         })
       )}
+      <ConfirmDialog
+        open={confirmRevokeKey !== null}
+        onOpenChange={(open) => {
+          if (!open) setConfirmRevokeKey(null);
+        }}
+        title={t("admin:waveC.revoke")}
+        description={t("admin:waveC.revokeConfirm")}
+        confirmLabel={t("admin:waveC.revoke")}
+        tone="danger"
+        busy={busy}
+        onConfirm={async () => {
+          if (!confirmRevokeKey) return;
+          const key = confirmRevokeKey;
+          setConfirmRevokeKey(null);
+          await update(key, true);
+        }}
+      />
     </SettingsPageShell>
   );
 }

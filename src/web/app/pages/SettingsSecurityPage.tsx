@@ -4,7 +4,13 @@ import { useTranslation } from "react-i18next";
 import { useAuth } from "../auth-context";
 import { api, formatApiError } from "../api";
 import { Button, Input } from "../../components/primitives";
-import { FormField, FormSection, StatusIndicator } from "../../components/ui";
+import {
+  ConfirmDialog,
+  Disclosure,
+  FormField,
+  FormSection,
+  StatusIndicator,
+} from "../../components/ui";
 import {
   SettingsFeedbackBanner,
   SettingsPageHeader,
@@ -258,17 +264,13 @@ export function SettingsSecurityPage() {
     }
   }
 
+  const [confirmUnlinkProvider, setConfirmUnlinkProvider] = useState<
+    string | null
+  >(null);
+  const [confirmRevokeOthersOpen, setConfirmRevokeOthersOpen] = useState(false);
+
   async function unlinkOidc(providerKey: string) {
-    if (
-      !window.confirm(
-        t("unlinkAccountConfirm", {
-          defaultValue:
-            "Unlink this sign-in provider from your Feylore account?",
-        }),
-      )
-    ) {
-      return;
-    }
+    setConfirmUnlinkProvider(null);
     setIdentityMessage(null);
     setSavingIdentity(true);
     try {
@@ -350,15 +352,7 @@ export function SettingsSecurityPage() {
   }
 
   async function revokeOtherSessions() {
-    if (
-      !window.confirm(
-        t("revokeOtherSessionsConfirm", {
-          defaultValue: "Sign out all other active sessions on your account?",
-        }),
-      )
-    ) {
-      return;
-    }
+    setConfirmRevokeOthersOpen(false);
     setSessionMessage(null);
     try {
       await api("/auth/sessions?others=true", { method: "DELETE" });
@@ -612,7 +606,9 @@ export function SettingsSecurityPage() {
                     <Button
                       type="button"
                       disabled={savingIdentity || soleAuthOidc}
-                      onClick={() => void unlinkOidc(identity.providerKey)}
+                      onClick={() =>
+                        setConfirmUnlinkProvider(identity.providerKey)
+                      }
                     >
                       {t("unlinkAccount", { defaultValue: "Unlink" })}
                     </Button>
@@ -737,14 +733,14 @@ export function SettingsSecurityPage() {
                     {session.ipAddress ? ` · ${session.ipAddress}` : ""}
                   </p>
                   {session.userAgent && (
-                    <details className={styles.settingsDetails}>
-                      <summary className={styles.lead}>
-                        {t("sessionTechnicalDetails", {
-                          defaultValue: "Browser details",
-                        })}
-                      </summary>
+                    <Disclosure
+                      title={t("sessionTechnicalDetails", {
+                        defaultValue: "Browser details",
+                      })}
+                      className={styles.settingsDetails}
+                    >
                       <p className={styles.lead}>{session.userAgent}</p>
-                    </details>
+                    </Disclosure>
                   )}
                   {!session.isCurrent && (
                     <div className={styles.settingsActionsRow}>
@@ -763,7 +759,7 @@ export function SettingsSecurityPage() {
               <div className={styles.settingsActionsRow}>
                 <Button
                   type="button"
-                  onClick={() => void revokeOtherSessions()}
+                  onClick={() => setConfirmRevokeOthersOpen(true)}
                 >
                   {t("revokeOtherSessions", {
                     defaultValue: "Sign out everywhere else",
@@ -786,6 +782,38 @@ export function SettingsSecurityPage() {
           />
         )}
       </FormSection>
+      <ConfirmDialog
+        open={confirmUnlinkProvider !== null}
+        onOpenChange={(open) => {
+          if (!open) setConfirmUnlinkProvider(null);
+        }}
+        title={t("unlinkAccount", { defaultValue: "Unlink sign-in provider" })}
+        description={t("unlinkAccountConfirm", {
+          defaultValue:
+            "Unlink this sign-in provider from your Feylore account?",
+        })}
+        confirmLabel={t("unlinkAccount", { defaultValue: "Unlink" })}
+        tone="danger"
+        busy={savingIdentity}
+        onConfirm={() => {
+          if (confirmUnlinkProvider) void unlinkOidc(confirmUnlinkProvider);
+        }}
+      />
+      <ConfirmDialog
+        open={confirmRevokeOthersOpen}
+        onOpenChange={setConfirmRevokeOthersOpen}
+        title={t("revokeOtherSessions", {
+          defaultValue: "Sign out everywhere else",
+        })}
+        description={t("revokeOtherSessionsConfirm", {
+          defaultValue: "Sign out all other active sessions on your account?",
+        })}
+        confirmLabel={t("revokeOtherSessions", {
+          defaultValue: "Sign out everywhere else",
+        })}
+        tone="danger"
+        onConfirm={revokeOtherSessions}
+      />
     </SettingsPageShell>
   );
 }
