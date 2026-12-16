@@ -10,6 +10,7 @@ import type { PlaybackManifest } from "@shared/playback";
 import { api } from "../../api";
 import { Button } from "../../../components/primitives";
 import { PodcastDescription } from "../../../components/podcasts/PodcastDescription";
+import { WorkShelfDiscovery } from "../../../components/work-detail/WorkShelfDiscovery";
 import {
   isActivePlaybackSubject,
   usePlayback,
@@ -160,6 +161,10 @@ export function PodcastEpisodePage() {
           type="podcast_episode"
           id={episode.id}
           title={episode.title}
+        />
+        <WorkShelfDiscovery
+          subjectType="podcast_episode"
+          subjectId={episode.id}
         />
 
         {episode.description ? (

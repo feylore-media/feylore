@@ -1403,3 +1403,65 @@ include Photo/TTRPG identity, saved-view filter parity, remaining domain
 bulk-action UI, basic Universe discovery and Wave E performance/release
 acceptance. Dedicated Universe image discovery, maps and lore resources remain
 outside Shelf Wave D4.
+
+## Shelf Wave D5 — basic Universe discovery and contextual integration
+
+The Universe directory now searches supported names and descriptions with a
+bounded keyset page, stable case-folded name/identity ordering and viewer-aware
+batched artwork. Existing create/convert/manage actions and collection layouts
+remain in place. A shared Work-detail component now shows accessible direct,
+dynamic and inherited Shelf/Universe membership and current resolved entries
+from Orders attached to those accessible collections. Order visibility and
+revision contracts remain unchanged; Order association does not grant media
+access, and Club schedule pins are untouched.
+
+Reverse subject discovery validates the domain's existing media-access and
+module contracts, reads indexed direct references, evaluates only the target
+subject against batched compiled dynamic expressions in groups of 250, then
+walks authorized ancestor paths. Each path enforces scope and local exclusions;
+valid alternate paths retain membership and provenance is deduplicated. Private
+and otherwise inaccessible Shelves and descendants are excluded before
+presentation. Candidate and path limits fail explicitly (2,000 accessible
+Shelf candidates and 5,000 traversal paths); discovery does not materialize full
+membership. Photo and TTRPG remain fail-closed because their owning domains do
+not provide safe canonical subject identity/access contracts.
+
+Additive migration `0101_shelf_reverse_discovery_indexes.sql` adds indexes for
+reverse direct Shelf references and resolved Order entries. The populated
+upgrade test preserves existing Shelf rows; the PostgreSQL integration harness
+also exercised fresh migrations. `node_modules/drizzle-kit/bin.cjs check` and
+`scripts/check-migrations.mjs` passed (102 journal entries).
+
+Validation evidence: `tests/shelves.test.ts` and
+`tests/shelf-reverse-discovery-migration.test.ts` passed 49/49 PostgreSQL API
+and migration tests, covering direct/dynamic/inherited consistency, viewer
+personal state, shared media access distinct from ownership, alternate paths
+with exclusions, inaccessible/private shelves, bounded batching, directory
+search and artwork, Orders and populated migration. Unit tests passed 19/19.
+Web and server typechecks, changed-file ESLint, Prettier, Vite production build
+and server production compile passed. The authenticated Edge smoke passed at
+1440px and 390px: Work membership and contextual Order entries rendered,
+Universe search returned the new collection, with no page errors or horizontal
+overflow. Script: `scripts/acceptance/shelf-d5-browser.mjs`.
+
+Preliminary plan and query measurements (fixture observations, not Wave E
+acceptance): direct subject lookup used `shelf_items_subject_shelf_idx` with an
+Index Only Scan (6 rows, 6 shared buffer hits, no temp I/O; about 0.03 ms
+execution). Reverse discovery with 1,001 accessible Books and 251 dynamic
+Shelves used 14 database calls, grouped into two target-evaluation batches
+rather than growing per Shelf. A Universe directory page with two automatic
+artwork records used 13 calls. Three matching resolved Order entries used 12
+calls; the Order subject lookup used `media_order_revision_entries_subject_idx`
+with an Index Only Scan (3 rows, 2 shared buffer hits, no temp I/O; about 0.04
+ms execution). Wave E still needs controlled plans and measurements for many
+S shelves, larger media sets, overlapping deep paths, exact counts, temp I/O,
+endpoint latency, memory and response sizes.
+
+Remaining V1 carry-forwards are Photo/TTRPG canonical identity and access,
+accurate saved-view filter parity, remaining domain bulk-action UI, and Wave E
+performance/release acceptance. Basic Universe discovery does not accept Shelf
+§4.5 or the dedicated Universe feature. Configurable presentation, metadata
+relationships, shared image discovery, static maps, lore resources, enhanced
+Orders, collaborative curation and Universe YAML remain in
+[todo_universes.md](./todo_universes.md). Fictional Shared Timelines and their
+dependent Club/TTRPG functionality remain V2.

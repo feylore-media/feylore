@@ -11,6 +11,7 @@ import { Button } from "../../../components/primitives";
 import { PodcastDescription } from "../../../components/podcasts/PodcastDescription";
 import { AudioItemRow } from "../../../components/ui/AudioItemRow";
 import { AudioArtwork } from "../../../components/ui/AudioArtwork";
+import { WorkShelfDiscovery } from "../../../components/work-detail/WorkShelfDiscovery";
 import { VirtualizedList } from "../../../components/ui/VirtualizedList";
 import styles from "../../../components/audiobooks/audiobooks.module.css";
 
@@ -64,6 +65,7 @@ export function PodcastShowPage({ slug }: { slug: string }) {
       <header className={styles.detailHero}>
         <h1>{show.title}</h1>
         <ItemTags type="podcast" id={show.id} title={show.title} />
+        <WorkShelfDiscovery subjectType="podcast" subjectId={show.id} />
 
         {show.author ? <p>{t("byAuthor", { author: show.author })}</p> : null}
         {show.description ? (

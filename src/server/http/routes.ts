@@ -25,7 +25,11 @@ import { registerAuthRoutes } from "./auth-routes.js";
 import { registerProfileRoutes } from "./profile-routes.js";
 import { registerProfilePlatformRoutes } from "./profile-platform-routes.js";
 import { registerStatsRoutes } from "./stats-routes.js";
-import { PERMISSIONS, ROLE_NAMES } from "../../shared/permissions.js";
+import {
+  PERMISSIONS,
+  ROLE_NAMES,
+  type Permission,
+} from "../../shared/permissions.js";
 import { usernameSchema } from "../../shared/username.js";
 import {
   ForbiddenError,
@@ -128,6 +132,8 @@ import {
   shelfEditorsSchema,
   shelfCloneOptionsSchema,
   shelfArtworkSelectionSchema,
+  shelfSubjectDiscoveryQuerySchema,
+  universeDirectoryQuerySchema,
 } from "../../shared/shelves.js";
 import {
   goalCreateSchema,
@@ -1765,6 +1771,64 @@ export async function registerRoutes(app: FastifyInstance, ctx: AppContext) {
       return { data: { ok: true } };
     },
   );
+
+  app.get("/api/v1/universes", async (request) => {
+    const user = requireAuth(request);
+    requireExpectedAccountMatch(request, user.id);
+    const query = universeDirectoryQuerySchema.parse(request.query);
+    return { data: await ctx.shelves.listUniverseDirectory(user, query) };
+  });
+
+  app.get("/api/v1/shelves/subject", async (request) => {
+    const user = requireAuth(request);
+    requireExpectedAccountMatch(request, user.id);
+    const query = shelfSubjectDiscoveryQuerySchema.parse(request.query);
+    const permissionByType: Record<string, Permission> = {
+      book: PERMISSIONS.BOOKS_READ,
+      audiobook: PERMISSIONS.AUDIOBOOKS_READ,
+      movie: PERMISSIONS.MOVIES_READ,
+      album: PERMISSIONS.MUSIC_READ,
+      track: PERMISSIONS.MUSIC_READ,
+      artist: PERMISSIONS.MUSIC_READ,
+      show: PERMISSIONS.TV_READ,
+      tv_episode: PERMISSIONS.TV_READ,
+      podcast: PERMISSIONS.AUDIOBOOKS_READ,
+      podcast_episode: PERMISSIONS.AUDIOBOOKS_READ,
+    };
+    const permission = permissionByType[query.subjectType];
+    if (!permission)
+      throw new ValidationError("Unsupported Shelf discovery subject");
+    ctx.authz.require(user, permission);
+    const scope =
+      query.scope && isShelfScopeId(query.scope) ? query.scope : undefined;
+    if (query.scope && !scope)
+      throw new ValidationError("Invalid Shelf discovery scope");
+    const shelves = await ctx.shelves.discoverShelvesForSubject(
+      user,
+      query.subjectType,
+      query.subjectId,
+      scope,
+    );
+    const orders = await ctx.orders.listContextualSubjectEntries(
+      query.subjectType,
+      query.subjectId,
+      shelves.map((item) => item.shelf.id),
+    );
+    return {
+      data: {
+        shelves,
+        orders: orders.map((entry) => ({
+          orderId: entry.order_id,
+          orderName: entry.order_name,
+          shelfId: entry.shelf_id,
+          shelfName: entry.shelf_name,
+          shelfKind: entry.shelf_kind,
+          position: entry.position,
+          entryTitle: entry.entry_title,
+        })),
+      },
+    };
+  });
 
   app.get("/api/v1/books/:slug/shelves", async (request) => {
     const user = requireAuth(request);

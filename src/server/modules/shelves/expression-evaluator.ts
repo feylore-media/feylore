@@ -18,6 +18,16 @@ export interface ShelfRuleSet {
   expression: ShelfExpression;
 }
 
+const SUBJECT_RULE_BATCH_SIZE = 250;
+
+function collectRuleFields(node: ShelfExpression, fields: Set<string>) {
+  if (node.type === "rule") {
+    fields.add(node.field);
+    return;
+  }
+  for (const child of node.children) collectRuleFields(child, fields);
+}
+
 export class ShelfExpressionEvaluator {
   constructor(private readonly db: Database) {}
 
@@ -67,6 +77,58 @@ export class ShelfExpressionEvaluator {
       });
     }
     return output;
+  }
+
+  /** Evaluate saved rules against one already-authorized identity, in bounded set batches. */
+  async evaluateForSubject(
+    userId: string,
+    subject: SubjectRef,
+    rules: ShelfRuleSet[],
+  ): Promise<Set<string>> {
+    const matched = new Set<string>();
+    for (
+      let offset = 0;
+      offset < rules.length;
+      offset += SUBJECT_RULE_BATCH_SIZE
+    ) {
+      const batch = rules.slice(offset, offset + SUBJECT_RULE_BATCH_SIZE);
+      const values: unknown[] = [
+        userId,
+        subject.subjectType,
+        subject.subjectId,
+      ];
+      const parameter = (value: unknown, cast?: string) => {
+        values.push(value);
+        return `$${values.length}${cast ? `::${cast}` : ""}`;
+      };
+      const requiredFields = new Set<string>();
+      for (const rule of batch)
+        collectRuleFields(rule.expression, requiredFields);
+      const unions = batch.map((rule) => {
+        const shelfId = parameter(rule.shelfId, "uuid");
+        let predicate = "FALSE";
+        try {
+          predicate = compileLibraryFilter(
+            rule.expression,
+            rule.scope,
+            parameter,
+          );
+        } catch {
+          // Unsupported persisted rules remain nonmatching.
+        }
+        return `SELECT ${shelfId} AS shelf_id FROM candidate_values candidate WHERE ${predicate}`;
+      });
+      const { rows } = await this.db.$client.query<{ shelf_id: string }>(
+        `WITH ${buildCandidateValuesCtes("$1", requiredFields, {
+          subjectTypeParam: "$2",
+          subjectIdParam: "$3",
+        })}, matches AS (${unions.join(" UNION ALL ")})
+         SELECT DISTINCT shelf_id FROM matches`,
+        values,
+      );
+      for (const row of rows) matched.add(row.shelf_id);
+    }
+    return matched;
   }
 
   async evaluateForUser(

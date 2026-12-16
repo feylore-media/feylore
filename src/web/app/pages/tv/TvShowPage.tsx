@@ -9,6 +9,7 @@ import { TvCover } from "../../../components/tv/TvCover";
 import { Button, ButtonLink } from "../../../components/primitives";
 import { ErrorState, LoadingState } from "../../../components/states";
 import { WorkIdentity } from "../../../components/work-detail/WorkIdentity";
+import { WorkShelfDiscovery } from "../../../components/work-detail/WorkShelfDiscovery";
 import { tvEpisodePath, tvSeasonPath } from "../../../routes/paths";
 import styles from "../../../components/tv/tv.module.css";
 
@@ -110,6 +111,7 @@ export function TvShowPage() {
           </Button>
         </div>
       </WorkIdentity>
+      <WorkShelfDiscovery subjectType="show" subjectId={show.id} />
 
       {show.description ? (
         <section className={styles.detailSection}>

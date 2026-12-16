@@ -1533,6 +1533,11 @@ export const shelfItems = pgTable(
       .defaultNow(),
   },
   (t) => [
+    index("shelf_items_subject_shelf_idx").on(
+      t.subjectType,
+      t.subjectId,
+      t.shelfId,
+    ),
     uniqueIndex("shelf_item_unique").on(t.shelfId, t.subjectType, t.subjectId),
   ],
 );
@@ -1756,6 +1761,9 @@ export const mediaOrderRevisionEntries = pgTable(
       t.orderEntryId,
     ),
     index("media_order_revision_entries_entry_idx").on(t.orderEntryId),
+    index("media_order_revision_entries_subject_idx")
+      .on(t.resolvedSubjectType, t.resolvedSubjectId, t.revisionId, t.position)
+      .where(sql`${t.resolution} = 'resolved'`),
   ],
 );
 

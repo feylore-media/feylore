@@ -11,6 +11,7 @@ import { MovieCover } from "../../../components/movies/MovieCover";
 import { Button } from "../../../components/primitives";
 import { ErrorState, LoadingState } from "../../../components/states";
 import { WorkIdentity } from "../../../components/work-detail/WorkIdentity";
+import { WorkShelfDiscovery } from "../../../components/work-detail/WorkShelfDiscovery";
 import { MediaProgress } from "../../../components/ui/MediaProgress";
 import { StatusIndicator } from "../../../components/ui";
 import {
@@ -324,6 +325,8 @@ export function MovieDetailPage() {
           </Button>
         </div>
       </WorkIdentity>
+
+      <WorkShelfDiscovery subjectType="movie" subjectId={movie.id} />
 
       {movie.description ? (
         <section className={styles.detailSection}>

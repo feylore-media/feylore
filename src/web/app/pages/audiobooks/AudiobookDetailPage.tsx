@@ -8,6 +8,7 @@ import { useAccountApi } from "../../useAccountApi";
 import { useAudiobookDetail } from "../../../hooks/audiobooks/useAudiobookDetail";
 import { AudiobookDetailHero } from "../../../components/audiobooks/AudiobookDetailHero";
 import { AudiobookDetailSections } from "../../../components/audiobooks/AudiobookDetailSections";
+import { WorkShelfDiscovery } from "../../../components/work-detail/WorkShelfDiscovery";
 import { EmptyState, LoadingState } from "../../../components/states";
 import { Button, ButtonLink } from "../../../components/primitives";
 import {
@@ -234,6 +235,7 @@ export function AudiobookDetailPage() {
       />
 
       <ItemTags type="audiobook" id={audiobook.id} title={audiobook.title} />
+      <WorkShelfDiscovery subjectType="audiobook" subjectId={audiobook.id} />
       <AudiobookDetailSections
         audiobook={audiobook}
         rating={rating}

@@ -147,6 +147,45 @@ export class OrderService {
     private readonly libraryMembership: LibraryMembershipService,
   ) {}
 
+  async listContextualSubjectEntries(
+    subjectType: string,
+    subjectId: string,
+    accessibleShelfIds: string[],
+  ) {
+    if (!accessibleShelfIds.length) return [];
+    const result = await this.db.$client.query<{
+      order_id: string;
+      order_name: string;
+      shelf_id: string;
+      shelf_name: string;
+      shelf_kind: string;
+      position: number;
+      entry_title: string | null;
+    }>(
+      `SELECT order_row.id AS order_id, revision.name AS order_name,
+         shelf.id AS shelf_id, shelf.name AS shelf_name, shelf.kind AS shelf_kind,
+         entry.position, entry.content->>'title' AS entry_title
+       FROM shelf_orders association
+       JOIN shelves shelf ON shelf.id=association.shelf_id
+       JOIN media_orders order_row ON order_row.id=association.order_id AND order_row.archived_at IS NULL
+       JOIN media_order_revisions revision
+         ON revision.order_id=order_row.id AND revision.revision_number=order_row.current_revision_number
+       JOIN media_order_revision_entries entry
+         ON entry.revision_id=revision.id AND entry.resolution='resolved'
+         AND entry.resolved_subject_type=$2::text AND entry.resolved_subject_id=$3::text
+       WHERE association.shelf_id=ANY($1::uuid[])
+       ORDER BY lower(revision.name), order_row.id, entry.position, shelf.id
+       LIMIT 101`,
+      [accessibleShelfIds, subjectType, subjectId],
+    );
+    if (result.rows.length > 100) {
+      throw new ValidationError(
+        "This work has more associated Order entries than contextual discovery supports",
+      );
+    }
+    return result.rows;
+  }
+
   async getOrder(orderId: string): Promise<OrderRow> {
     const order = await this.db.query.mediaOrders.findFirst({
       where: eq(schema.mediaOrders.id, orderId),

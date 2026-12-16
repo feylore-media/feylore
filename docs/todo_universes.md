@@ -59,6 +59,10 @@ foundations remain in their owning specifications and TODOs.
 ## Shared foundations — track in owning backlog
 
 - Shelf §4.5 functional completion and release acceptance: [todo.md](./todo.md).
+- Basic Universe directory and Work-detail Shelf/Order discovery are implemented
+  in Shelf Wave D5; see the D5 evidence in [universes.md](./universes.md).
+  This shared foundation does not complete the dedicated Universe roadmap or
+  Shelf §4.5 acceptance.
 - Shelf query and hierarchy architecture: [universes.md](./universes.md) and
   the Wave A–C evidence in [todo.md](./todo.md).
 - Shared Orders and portability: [orders.md](./orders.md).

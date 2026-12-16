@@ -708,6 +708,13 @@
       "when": 1797420274214,
       "tag": "0100_shelf_artwork",
       "breakpoints": true
+    },
+    {
+      "idx": 101,
+      "version": "7",
+      "when": 1797452000000,
+      "tag": "0101_shelf_reverse_discovery_indexes",
+      "breakpoints": true
     }
   ]
 }

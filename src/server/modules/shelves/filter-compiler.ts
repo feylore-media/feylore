@@ -225,6 +225,7 @@ function compileOperator(
 export function buildCandidateValuesCtes(
   userParam = "$1",
   requiredFields?: ReadonlySet<string>,
+  target?: { subjectTypeParam: string; subjectIdParam: string },
 ): string {
   const required = (field: string) =>
     !requiredFields || requiredFields.has(field);
@@ -244,6 +245,10 @@ export function buildCandidateValuesCtes(
     "onLoan",
     "signed",
   ].some(required);
+  const targetFilter = (typeExpression: string, idExpression: string) =>
+    target
+      ? ` AND ${typeExpression}::text=${target.subjectTypeParam}::text AND ${idExpression}::text=${target.subjectIdParam}::text`
+      : "";
   return `enabled_media_modules AS (
     SELECT coalesce(
       (SELECT value->'enabled' FROM system_settings WHERE key='modules.enabled'),
@@ -251,31 +256,34 @@ export function buildCandidateValuesCtes(
     ) AS ids
   ), candidate_refs AS (
     SELECT target_type::text AS subject_type, target_id::text AS subject_id, added_at, 0 AS source_order
-    FROM library_memberships WHERE user_id = ${userParam} AND target_type NOT IN ('track','artist')
+    FROM library_memberships WHERE user_id = ${userParam} AND target_type NOT IN ('track','artist')${targetFilter("target_type", "target_id")}
     UNION ALL
     SELECT 'book'::text, work_id::text, created_at, 1
-    FROM physical_holdings WHERE user_id = ${userParam} AND work_type = 'book'
+    FROM physical_holdings WHERE user_id = ${userParam} AND work_type = 'book'${targetFilter("work_type", "work_id")}
     UNION ALL
     SELECT 'track'::text, track.id::text, album_membership.added_at, 0
     FROM music_tracks track
     JOIN library_memberships album_membership
       ON album_membership.target_type='album' AND album_membership.target_id=track.album_id AND album_membership.user_id=${userParam}
+    WHERE ${target ? `${target.subjectTypeParam}::text='track' AND track.id::text=${target.subjectIdParam}::text` : "true"}
     UNION ALL
     SELECT 'artist'::text, association.artist_id::text, album_membership.added_at, 0
     FROM album_artists association
     JOIN library_memberships album_membership
       ON album_membership.target_type='album' AND album_membership.target_id=association.album_id AND album_membership.user_id=${userParam}
+    WHERE ${target ? `${target.subjectTypeParam}::text='artist' AND association.artist_id::text=${target.subjectIdParam}::text` : "true"}
     UNION ALL
     SELECT 'tv_episode'::text, episode.id::text, show_membership.added_at, 0
     FROM tv_episodes episode
     JOIN library_memberships show_membership
       ON show_membership.target_type='show' AND show_membership.target_id=episode.show_id AND show_membership.user_id=${userParam}
+    WHERE ${target ? `${target.subjectTypeParam}::text='tv_episode' AND episode.id::text=${target.subjectIdParam}::text` : "true"}
     UNION ALL
     SELECT 'podcast'::text, show.id::text, coalesce(subscription.subscribed_at, show.created_at), 0
     FROM podcast_shows show
     LEFT JOIN podcast_subscriptions subscription
       ON subscription.show_id=show.id AND subscription.user_id=${userParam}
-    WHERE show.local_owner_id IS NULL OR show.local_owner_id=${userParam}
+    WHERE (show.local_owner_id IS NULL OR show.local_owner_id=${userParam})${targetFilter("'podcast'", "show.id")}
     UNION ALL
     SELECT 'podcast_episode'::text, episode.id::text, coalesce(subscription.subscribed_at, show.created_at), 0
     FROM podcast_episodes episode
@@ -283,7 +291,7 @@ export function buildCandidateValuesCtes(
     LEFT JOIN podcast_subscriptions subscription
       ON subscription.show_id=show.id AND subscription.user_id=${userParam}
     WHERE episode.unavailable_at IS NULL
-      AND (show.local_owner_id IS NULL OR show.local_owner_id=${userParam})
+      AND (show.local_owner_id IS NULL OR show.local_owner_id=${userParam})${targetFilter("'podcast_episode'", "episode.id")}
   ), module_filtered_refs AS (
     SELECT reference.* FROM candidate_refs reference
     CROSS JOIN enabled_media_modules enabled
@@ -296,6 +304,8 @@ export function buildCandidateValuesCtes(
       WHEN 'movie' THEN enabled.ids ? 'video'
       WHEN 'show' THEN enabled.ids ? 'video'
       WHEN 'tv_episode' THEN enabled.ids ? 'video'
+      WHEN 'podcast' THEN enabled.ids ? 'audiobooks'
+      WHEN 'podcast_episode' THEN enabled.ids ? 'audiobooks'
       ELSE true
     END
   ), ranked_candidates AS (

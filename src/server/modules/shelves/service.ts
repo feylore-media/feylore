@@ -902,6 +902,90 @@ export class ShelfService {
     return shelves;
   }
 
+  async listUniverseDirectory(
+    user: AuthUser,
+    query: { q?: string; cursor?: string; limit: number },
+  ) {
+    let cursor: { name: string; id: string } | null = null;
+    if (query.cursor) {
+      try {
+        const parsed = JSON.parse(
+          Buffer.from(query.cursor, "base64url").toString("utf8"),
+        ) as unknown;
+        if (
+          typeof parsed !== "object" ||
+          parsed === null ||
+          !("name" in parsed) ||
+          !("id" in parsed) ||
+          typeof parsed.name !== "string" ||
+          typeof parsed.id !== "string" ||
+          !/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(
+            parsed.id,
+          )
+        )
+          throw new Error();
+        cursor = { name: parsed.name, id: parsed.id };
+      } catch {
+        throw new ValidationError("Invalid Universe directory cursor");
+      }
+    }
+    const result = await this.db
+      .select({
+        shelf: schema.shelves,
+        sortName: sql<string>`lower(${schema.shelves.name})`,
+      })
+      .from(schema.shelves)
+      .where(
+        and(
+          eq(schema.shelves.kind, "universe"),
+          or(
+            eq(schema.shelves.ownerUserId, user.id),
+            and(
+              or(
+                eq(schema.shelves.visibility, "shared"),
+                eq(schema.shelves.visibility, "collaborative"),
+              ),
+              sql`${user.permissions.has(PERMISSIONS.SHELVES_READ)}`,
+            ),
+            and(
+              eq(schema.shelves.visibility, "club"),
+              sql`exists (select 1 from club_members member where member.club_id=${schema.shelves.clubId} and member.user_id=${user.id}::uuid)`,
+            ),
+          ),
+          query.q
+            ? or(
+                ilike(schema.shelves.name, `%${query.q}%`),
+                ilike(schema.shelves.description, `%${query.q}%`),
+              )
+            : undefined,
+          cursor
+            ? sql`(lower(${schema.shelves.name}),${schema.shelves.id}) > (${cursor.name},${cursor.id}::uuid)`
+            : undefined,
+        ),
+      )
+      .orderBy(sql`lower(${schema.shelves.name})`, asc(schema.shelves.id))
+      .limit(query.limit + 1);
+    const hasMore = result.length > query.limit;
+    const rows = result.slice(0, query.limit);
+    const shelves = await this.toPublicMany(
+      user,
+      rows.map((row) => row.shelf),
+    );
+    const last = rows.at(-1);
+    return {
+      items: shelves,
+      nextCursor:
+        hasMore && last
+          ? Buffer.from(
+              JSON.stringify({
+                name: last.sortName,
+                id: last.shelf.id,
+              }),
+            ).toString("base64url")
+          : null,
+    };
+  }
+
   async canView(user: AuthUser, shelf: ShelfRow): Promise<boolean> {
     if (shelf.ownerUserId === user.id) return true;
 
@@ -2130,51 +2214,185 @@ export class ShelfService {
     subjectId: string,
     contextScope?: ShelfScopeId,
   ) {
-    const manualRows = await this.db
-      .select({ shelf: schema.shelves })
-      .from(schema.shelfItems)
-      .innerJoin(
-        schema.shelves,
-        eq(schema.shelfItems.shelfId, schema.shelves.id),
-      )
+    const result = await this.discoverShelvesForSubject(
+      user,
+      subjectType,
+      subjectId,
+      contextScope,
+    );
+    return result.map((item) => item.shelf);
+  }
+
+  async discoverShelvesForSubject(
+    user: AuthUser,
+    subjectType: string,
+    subjectId: string,
+    contextScope?: ShelfScopeId,
+  ): Promise<import("../../../shared/shelves.js").ShelfSubjectDiscoveryItem[]> {
+    const accessibleIds = await this.resolver.accessibleIdsForUser(
+      user.id,
+      subjectType,
+      [subjectId],
+    );
+    if (!accessibleIds.has(subjectId))
+      throw new NotFoundError("Work not found");
+
+    const candidates = await this.db
+      .select()
+      .from(schema.shelves)
       .where(
         and(
-          eq(schema.shelfItems.subjectType, subjectType),
-          eq(schema.shelfItems.subjectId, subjectId),
+          or(
+            eq(schema.shelves.ownerUserId, user.id),
+            and(
+              or(
+                eq(schema.shelves.visibility, "shared"),
+                eq(schema.shelves.visibility, "collaborative"),
+              ),
+              sql`${user.permissions.has(PERMISSIONS.SHELVES_READ)}`,
+            ),
+            and(
+              eq(schema.shelves.visibility, "club"),
+              sql`exists (select 1 from club_members member where member.club_id=${schema.shelves.clubId} and member.user_id=${user.id}::uuid)`,
+            ),
+          ),
+          contextScope
+            ? or(
+                eq(schema.shelves.scope, "global"),
+                eq(schema.shelves.scope, contextScope),
+              )
+            : undefined,
         ),
+      )
+      .orderBy(sql`lower(${schema.shelves.name})`, asc(schema.shelves.id))
+      .limit(2001);
+    if (candidates.length > 2000) {
+      throw new ValidationError(
+        "Shelf discovery exceeds the supported collection limit",
       );
-
-    const map = new Map<string, ShelfRow>();
-    for (const row of manualRows) {
-      if (await this.canView(user, row.shelf)) {
-        map.set(row.shelf.id, row.shelf);
-      }
     }
-
-    const accessible = await this.listAccessible(user, contextScope);
-    for (const shelf of accessible) {
-      if (map.has(shelf.id)) continue;
-      const members = await this.membership.getUnifiedMembership(
-        user.id,
-        shelf,
-      );
+    if (!candidates.length) return [];
+    const candidateIds = candidates.map((shelf) => shelf.id);
+    const directResult = await this.db.$client.query<{ shelf_id: string }>(
+      `SELECT shelf_id FROM shelf_items
+       WHERE shelf_id=ANY($1::uuid[]) AND subject_type=$2::text AND subject_id=$3::text`,
+      [candidateIds, subjectType, subjectId],
+    );
+    const directIds = new Set(directResult.rows.map((row) => row.shelf_id));
+    const ruleSets = candidates.flatMap((shelf) => {
       if (
-        members.some(
-          (m) => m.subjectType === subjectType && m.subjectId === subjectId,
-        )
-      ) {
-        map.set(shelf.id, shelf);
-      }
+        !shelf.membershipExpression ||
+        !isSubjectEligibleForScope(subjectType, shelf.scope as ShelfScopeId)
+      )
+        return [];
+      const parsed = shelfExpressionSchemaExport.safeParse(
+        shelf.membershipExpression,
+      );
+      return parsed.success
+        ? [
+            {
+              shelfId: shelf.id,
+              scope: shelf.scope as ShelfScopeId,
+              expression: parsed.data,
+            },
+          ]
+        : [];
+    });
+    const ruleIds = await this.evaluator.evaluateForSubject(
+      user.id,
+      { subjectType, subjectId },
+      ruleSets,
+    );
+    const candidateById = new Map(candidates.map((shelf) => [shelf.id, shelf]));
+    const matched = new Map<string, Set<"manual" | "rule">>();
+    for (const id of directIds) {
+      const shelf = candidateById.get(id);
+      if (
+        !shelf ||
+        !isSubjectEligibleForScope(subjectType, shelf.scope as ShelfScopeId)
+      )
+        continue;
+      matched.set(id, new Set(["manual"]));
     }
+    for (const id of ruleIds) {
+      const sources = matched.get(id) ?? new Set<"manual" | "rule">();
+      sources.add("rule");
+      matched.set(id, sources);
+    }
+    // Direct references are indexed; dynamic rules are compiled and evaluated in fixed-size batches.
+    if (!matched.size) return [];
 
-    let shelves = [...map.values()];
-    if (contextScope) {
-      shelves = shelves.filter((s) =>
-        isShelfVisibleInScope(s.scope as ShelfScopeId, contextScope),
+    const sourceIds = [...matched.keys()];
+    const pathResult = await this.db.$client.query<{
+      source_id: string;
+      shelf_id: string;
+      shelf_path: string[];
+      scope_path: string[];
+      depth: number;
+    }>(
+      `WITH RECURSIVE paths(source_id,shelf_id,shelf_path,scope_path,depth) AS (
+         SELECT shelf.id,shelf.id,ARRAY[shelf.id]::uuid[],ARRAY[shelf.scope]::text[],0
+         FROM shelves shelf WHERE shelf.id=ANY($1::uuid[])
+         UNION ALL
+         SELECT paths.source_id,parent.id,paths.shelf_path || parent.id,paths.scope_path || parent.scope,paths.depth+1
+         FROM paths
+         JOIN shelf_relationships relationship ON relationship.child_shelf_id=paths.shelf_id
+         JOIN shelves parent ON parent.id=relationship.parent_shelf_id
+         WHERE paths.depth<4 AND NOT parent.id=ANY(paths.shelf_path)
+           AND (parent.owner_user_id=$2::uuid
+             OR (parent.visibility IN ('shared','collaborative') AND $3::boolean)
+             OR (parent.visibility='club' AND EXISTS (
+               SELECT 1 FROM club_members member WHERE member.club_id=parent.club_id AND member.user_id=$2::uuid
+             )))
+       ) SELECT source_id,shelf_id,shelf_path,scope_path,depth FROM paths LIMIT 5001`,
+      [sourceIds, user.id, user.permissions.has(PERMISSIONS.SHELVES_READ)],
+    );
+    if (pathResult.rows.length > 5000) {
+      throw new ValidationError(
+        "Shelf hierarchy has too many overlapping paths for contextual discovery",
       );
     }
-
-    return this.toPublicMany(user, shelves);
+    const paths = pathResult.rows.filter((path) =>
+      path.scope_path.every((scope) =>
+        isSubjectEligibleForScope(subjectType, scope as ShelfScopeId),
+      ),
+    );
+    const pathShelfIds = [...new Set(paths.flatMap((path) => path.shelf_path))];
+    const exclusions = pathShelfIds.length
+      ? await this.db.$client.query<{ shelf_id: string }>(
+          `SELECT shelf_id FROM shelf_excluded_items WHERE shelf_id=ANY($1::uuid[])
+       AND subject_type=$2::text AND subject_id=$3::text`,
+          [pathShelfIds, subjectType, subjectId],
+        )
+      : { rows: [] as { shelf_id: string }[] };
+    const excluded = new Set(exclusions.rows.map((row) => row.shelf_id));
+    const effective = new Map<string, Set<"manual" | "rule" | "inherited">>();
+    for (const path of paths) {
+      if (path.shelf_path.some((id) => excluded.has(id))) continue;
+      const sources =
+        effective.get(path.shelf_id) ??
+        new Set<"manual" | "rule" | "inherited">();
+      if (path.depth === 0)
+        for (const source of matched.get(path.source_id) ?? [])
+          sources.add(source);
+      else sources.add("inherited");
+      effective.set(path.shelf_id, sources);
+    }
+    const shelfById = new Map(candidates.map((shelf) => [shelf.id, shelf]));
+    const matchingRows = [...effective.keys()]
+      .flatMap((id) => {
+        const shelf = shelfById.get(id);
+        return shelf ? [shelf] : [];
+      })
+      .sort((a, b) => a.name.localeCompare(b.name) || a.id.localeCompare(b.id));
+    const publicShelves = await this.toPublicMany(user, matchingRows);
+    const publicById = new Map(publicShelves.map((shelf) => [shelf.id, shelf]));
+    return matchingRows.flatMap((row) => {
+      const shelf = publicById.get(row.id);
+      return shelf
+        ? [{ shelf, membershipSources: [...(effective.get(row.id) ?? [])] }]
+        : [];
+    });
   }
 
   async listEditors(shelf: ShelfRow): Promise<ShelfEditorPublic[]> {

@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
-import { Link, useParams } from "react-router";
+import { Link, useParams, useSearchParams } from "react-router";
 import { useTranslation } from "react-i18next";
 import { Tab, TabList, TabPanel, Tabs } from "react-aria-components";
 import type { ShelfDetail, ShelfPublic } from "@shared/shelves";
@@ -23,11 +23,14 @@ import pageStyles from "./pages.module.css";
 
 export function ShelfDetailPage({ universe = false }: { universe?: boolean }) {
   const { id } = useParams<{ id: string }>();
+  const [searchParams] = useSearchParams();
   const { t } = useTranslation(["shelves", "books"]);
   const [detail, setDetail] = useState<ShelfDetail | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(false);
-  const [tab, setTab] = useState<"items" | "orders">("items");
+  const [tab, setTab] = useState<"items" | "orders">(
+    searchParams.get("tab") === "orders" ? "orders" : "items",
+  );
   const [layout, setLayout] = useState<"grid" | "list">("grid");
   const [membershipView, setMembershipView] = useState<"effective" | "direct">(
     "effective",

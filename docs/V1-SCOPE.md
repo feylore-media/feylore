@@ -234,6 +234,12 @@ Shelf foundation and basic Universe discovery under §4.5, then accept the
 dedicated Universe capabilities against their own backlog. Fictional Shared
 Timelines and dependent Club/TTRPG Timeline functionality are V2.
 
+Wave D5 provides the basic bounded Universe directory and reusable Work-detail
+discovery for accessible Shelf/Universe membership and current associated Order
+entries. This does not accept Shelf §4.5 or the dedicated Universe feature;
+Photo/TTRPG identity, saved-view filter parity, remaining domain bulk-action
+UI, and Wave E performance/release acceptance remain open.
+
 Shelf mirroring/synchronization is V2. V1 cloning does not create an ongoing
 relationship. Advanced rule capabilities beyond the shared V1 filtering
 contract remain outside V1.

@@ -86,6 +86,38 @@ export interface ShelfPublic {
   updatedAt: string;
 }
 
+export interface ShelfSubjectDiscoveryItem {
+  shelf: ShelfPublic;
+  membershipSources: ShelfMembershipSource[];
+}
+
+export interface ShelfSubjectOrderEntry {
+  orderId: string;
+  orderName: string;
+  shelfId: string;
+  shelfName: string;
+  shelfKind: ShelfKind;
+  position: number;
+  entryTitle: string | null;
+}
+
+export interface ShelfSubjectDiscovery {
+  shelves: ShelfSubjectDiscoveryItem[];
+  orders: ShelfSubjectOrderEntry[];
+}
+
+export const shelfSubjectDiscoveryQuerySchema = z.object({
+  subjectType: z.string().min(1).max(40),
+  subjectId: z.string().min(1).max(200),
+  scope: z.string().optional(),
+});
+
+export const universeDirectoryQuerySchema = z.object({
+  q: z.string().trim().max(120).optional(),
+  cursor: z.string().max(300).optional(),
+  limit: z.coerce.number().int().min(1).max(100).default(30),
+});
+
 export interface ShelfItemRef {
   subjectType: string;
   subjectId: string;

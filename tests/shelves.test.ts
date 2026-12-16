@@ -401,6 +401,14 @@ describe("Shelves API", () => {
     expect(page.json().data.nextCursor).toBeUndefined();
     expect(JSON.stringify(detail.json().data)).not.toContain(privateBookId);
     expect(JSON.stringify(items.json().data)).not.toContain(privateBookId);
+    const discovery = await app.inject({
+      method: "GET",
+      url: `/api/v1/shelves/subject?subjectType=book&subjectId=${privateBookId}&scope=books`,
+      remoteAddress: "192.0.3.1",
+      headers: { cookie: otherCookie },
+    });
+    expect(discovery.statusCode).toBe(404);
+    expect(JSON.stringify(discovery.json())).not.toContain(privateBookId);
   });
 
   it("treats a viewer's physical holding as Book access without sharing ownership", async () => {
@@ -455,6 +463,22 @@ describe("Shelves API", () => {
       .data.items.find((item: { subjectId: string }) => item.subjectId === id);
     expect(visible?.work.title).toBe("Physically accessible shared book");
     expect(visible.membershipSources).toEqual(["manual"]);
+    const sharedReverse = await app.inject({
+      method: "GET",
+      url: `/api/v1/shelves/subject?subjectType=book&subjectId=${id}&scope=books`,
+      remoteAddress: "192.0.2.255",
+      headers: { cookie: otherCookie },
+    });
+    expect(sharedReverse.statusCode).toBe(200);
+    expect(
+      sharedReverse
+        .json()
+        .data.shelves.some(
+          (item: { shelf: { id: string }; membershipSources: string[] }) =>
+            item.shelf.id === sharedShelfId &&
+            item.membershipSources.includes("manual"),
+        ),
+    ).toBe(true);
 
     const dynamic = await app.inject({
       method: "POST",
@@ -1110,6 +1134,20 @@ describe("Shelves API", () => {
           (item: { subjectId: string }) => item.subjectId === id,
         ),
     ).toBe(false);
+    const reverseBeforeFavorite = await app.inject({
+      method: "GET",
+      url: `/api/v1/shelves/subject?subjectType=book&subjectId=${id}&scope=books`,
+      remoteAddress: "192.0.2.252",
+      headers: { cookie: otherCookie },
+    });
+    expect(reverseBeforeFavorite.statusCode).toBe(200);
+    expect(
+      reverseBeforeFavorite
+        .json()
+        .data.shelves.some(
+          (item: { shelf: { id: string } }) => item.shelf.id === shelfId,
+        ),
+    ).toBe(false);
 
     await app.inject({
       method: "PUT",
@@ -1131,6 +1169,19 @@ describe("Shelves API", () => {
         .json()
         .data.items.some(
           (item: { subjectId: string }) => item.subjectId === id,
+        ),
+    ).toBe(true);
+    const reverseAfterFavorite = await app.inject({
+      method: "GET",
+      url: `/api/v1/shelves/subject?subjectType=book&subjectId=${id}&scope=books`,
+      remoteAddress: "192.0.2.253",
+      headers: { cookie: otherCookie },
+    });
+    expect(
+      reverseAfterFavorite
+        .json()
+        .data.shelves.some(
+          (item: { shelf: { id: string } }) => item.shelf.id === shelfId,
         ),
     ).toBe(true);
     await app.inject({
@@ -1759,6 +1810,20 @@ describe("Shelves API", () => {
       "manual",
       "inherited",
     ]);
+    const reverse = await app.inject({
+      method: "GET",
+      url: `/api/v1/shelves/subject?subjectType=book&subjectId=${bookId}&scope=books`,
+      remoteAddress: "192.0.2.254",
+      headers: { cookie: ownerCookie },
+    });
+    expect(reverse.statusCode).toBe(200);
+    expect(
+      reverse
+        .json()
+        .data.shelves.some(
+          (item: { shelf: { id: string } }) => item.shelf.id === rootId,
+        ),
+    ).toBe(true);
     const direct = await app.inject({
       method: "GET",
       url: `/api/v1/shelves/${rootId}?source=direct`,
@@ -1850,6 +1915,322 @@ describe("Shelves API", () => {
       payload: { childShelfId: childId },
     });
     expect(denied.statusCode).toBe(403);
+  });
+
+  it("discovers direct, dynamic and inherited Shelf membership without exposing private Shelves", async () => {
+    const childId = await createTestShelf("Reverse discovery child", {
+      scope: "books",
+      remoteAddress: "192.0.2.248",
+      membershipExpression: {
+        type: "rule",
+        field: "title",
+        operator: "eq",
+        value: "Shelf Test Book",
+      },
+    });
+    const rootId = await createTestShelf("Reverse discovery root", {
+      scope: "books",
+      remoteAddress: "192.0.2.249",
+    });
+    expect(
+      (await attachChild(rootId, childId, ownerCookie, "192.0.2.250"))
+        .statusCode,
+    ).toBe(201);
+
+    const response = await app.inject({
+      method: "GET",
+      url: `/api/v1/shelves/subject?subjectType=book&subjectId=${bookId}&scope=books`,
+      remoteAddress: "192.0.2.244",
+      headers: { cookie: ownerCookie },
+    });
+    expect(response.statusCode, response.body).toBe(200);
+    const discovered = response.json().data.shelves as Array<{
+      shelf: { id: string };
+      membershipSources: string[];
+    }>;
+    expect(
+      discovered.find((item) => item.shelf.id === childId)?.membershipSources,
+    ).toEqual(["rule"]);
+    expect(
+      discovered.find((item) => item.shelf.id === rootId)?.membershipSources,
+    ).toEqual(["inherited"]);
+
+    const other = await app.inject({
+      method: "GET",
+      url: `/api/v1/shelves/subject?subjectType=book&subjectId=${bookId}&scope=books`,
+      remoteAddress: "192.0.2.245",
+      headers: { cookie: otherCookie },
+    });
+    expect(other.statusCode).toBe(404);
+    expect(JSON.stringify(other.json())).not.toContain("Reverse discovery");
+  });
+
+  it("keeps reverse dynamic evaluation batched with a 1k-work and 251-Shelf fixture", async () => {
+    const workIds = Array.from(
+      { length: 1000 },
+      (_, index) => `x${String(index).padStart(5, "0")}`,
+    );
+    await pool.query(
+      `INSERT INTO books(id,slug,slug_status,title)
+       SELECT item.id,'d5-large-' || item.ordinality,'canonical','D5 large fixture ' || item.ordinality
+       FROM unnest($1::text[]) WITH ORDINALITY AS item(id,ordinality)`,
+      [workIds],
+    );
+    await pool.query(
+      `INSERT INTO library_memberships(user_id,target_type,target_id)
+       SELECT $1::uuid,'book',work_id FROM unnest($2::text[]) AS work_id`,
+      [ownerId, workIds],
+    );
+    await pool.query(
+      `INSERT INTO shelf_items(shelf_id,subject_type,subject_id,sort_order)
+       SELECT $1::uuid,'book',work_id,ordinality::bigint
+       FROM unnest($2::text[]) WITH ORDINALITY AS source(work_id,ordinality)
+       ON CONFLICT DO NOTHING`,
+      [shelfId, workIds],
+    );
+    const dynamicShelfIds = Array.from({ length: 251 }, () => generateId());
+    await pool.query(
+      `INSERT INTO shelves(id,owner_user_id,name,scope,membership_expression)
+       SELECT shelf_id,$2::uuid,'D5 many Shelf ' || ordinal::text,'books',$3::jsonb
+       FROM unnest($1::uuid[]) WITH ORDINALITY AS source(shelf_id,ordinal)`,
+      [
+        dynamicShelfIds,
+        ownerId,
+        JSON.stringify({
+          type: "rule",
+          field: "title",
+          operator: "eq",
+          value: "Shelf Test Book",
+        }),
+      ],
+    );
+
+    const explain = await pool.query(
+      `EXPLAIN (ANALYZE,BUFFERS,FORMAT JSON)
+       SELECT shelf_id FROM shelf_items WHERE subject_type='book' AND subject_id=$1`,
+      [bookId],
+    );
+    const plan = explain.rows[0]?.["QUERY PLAN"]?.[0];
+    console.info(
+      "D5 direct-reference plan",
+      JSON.stringify({
+        planningTime: plan?.["Planning Time"],
+        executionTime: plan?.["Execution Time"],
+        plan: plan?.Plan,
+      }),
+    );
+
+    const querySpy = vi.spyOn(pool, "query");
+    const response = await app.inject({
+      method: "GET",
+      url: `/api/v1/shelves/subject?subjectType=book&subjectId=${bookId}&scope=books`,
+      remoteAddress: "192.0.2.251",
+      headers: { cookie: ownerCookie },
+    });
+    const queryCount = querySpy.mock.calls.length;
+    querySpy.mockRestore();
+    expect(response.statusCode, response.body).toBe(200);
+    expect(response.json().data.shelves.length).toBeGreaterThanOrEqual(
+      dynamicShelfIds.length,
+    );
+    expect(queryCount).toBeLessThan(30);
+    console.info(
+      `D5 reverse discovery: 1,001 accessible books, 251 dynamic Shelves, ${queryCount} database queries`,
+    );
+  });
+
+  it("lists Universes with bounded searchable directory results", async () => {
+    const created = await app.inject({
+      method: "POST",
+      url: "/api/v1/shelves",
+      remoteAddress: "192.0.2.246",
+      headers: {
+        cookie: ownerCookie,
+        origin: "http://localhost:5173",
+        "content-type": "application/json",
+      },
+      payload: {
+        name: "Searchable D5 Universe A",
+        kind: "universe",
+        scope: "global",
+        visibility: "private",
+      },
+    });
+    expect(created.statusCode).toBe(200);
+    const second = await app.inject({
+      method: "POST",
+      url: "/api/v1/shelves",
+      remoteAddress: "192.0.2.248",
+      headers: {
+        cookie: ownerCookie,
+        origin: "http://localhost:5173",
+        "content-type": "application/json",
+      },
+      payload: {
+        name: "Searchable D5 Universe B",
+        kind: "universe",
+        scope: "global",
+        visibility: "private",
+      },
+    });
+    expect(second.statusCode).toBe(200);
+    const universeIds = [
+      created.json().data.id as string,
+      second.json().data.id as string,
+    ];
+    await pool.query(
+      "UPDATE shelves SET artwork_mode='automatic' WHERE id=ANY($1::uuid[])",
+      [universeIds],
+    );
+    await pool.query(
+      `INSERT INTO shelf_items(shelf_id,subject_type,subject_id,sort_order)
+       SELECT shelf_id,'book',$2::text,0 FROM unnest($1::uuid[]) AS shelf_id`,
+      [universeIds, bookId],
+    );
+    const artworkQuerySpy = vi.spyOn(pool, "query");
+    const artworkPage = await app.inject({
+      method: "GET",
+      url: "/api/v1/universes?q=Searchable%20D5&limit=10",
+      remoteAddress: "192.0.2.250",
+      headers: { cookie: ownerCookie },
+    });
+    const artworkQueryCount = artworkQuerySpy.mock.calls.length;
+    artworkQuerySpy.mockRestore();
+    expect(artworkPage.statusCode).toBe(200);
+    expect(artworkPage.json().data.items).toHaveLength(2);
+    expect(artworkQueryCount).toBeLessThan(30);
+    console.info(
+      `D5 Universe directory: 2 automatic-artwork Universes, ${artworkQueryCount} database queries`,
+    );
+    const response = await app.inject({
+      method: "GET",
+      url: "/api/v1/universes?q=Searchable%20D5&limit=1",
+      remoteAddress: "192.0.2.247",
+      headers: { cookie: ownerCookie },
+    });
+    expect(response.statusCode, response.body).toBe(200);
+    expect(response.json().data.items).toHaveLength(1);
+    expect(response.json().data.items[0].name).toBe("Searchable D5 Universe A");
+    expect(response.json().data.nextCursor).toBeTruthy();
+    const next = await app.inject({
+      method: "GET",
+      url: `/api/v1/universes?q=Searchable%20D5&limit=1&cursor=${encodeURIComponent(response.json().data.nextCursor)}`,
+      remoteAddress: "192.0.2.249",
+      headers: { cookie: ownerCookie },
+    });
+    expect(next.statusCode).toBe(200);
+    expect(next.json().data.items[0].name).toBe("Searchable D5 Universe B");
+    expect(next.json().data.nextCursor).toBeNull();
+  });
+
+  it("returns current resolved Order positions through accessible Shelf context", async () => {
+    const shelfForOrders = await createTestShelf("Order discovery shelf", {
+      scope: "books",
+      remoteAddress: "192.0.3.10",
+    });
+    const addToOrderShelf = await app.inject({
+      method: "POST",
+      url: `/api/v1/shelves/${shelfForOrders}/items`,
+      remoteAddress: "192.0.3.11",
+      headers: {
+        cookie: ownerCookie,
+        origin: "http://localhost:5173",
+        "content-type": "application/json",
+      },
+      payload: { subjectType: "book", subjectId: bookId },
+    });
+    expect(addToOrderShelf.statusCode).toBe(201);
+    const orderIds: string[] = [];
+    for (let index = 0; index < 3; index += 1) {
+      const remoteAddress = `192.0.3.${20 + index}`;
+      const created = await app.inject({
+        method: "POST",
+        url: "/api/v1/orders",
+        remoteAddress,
+        headers: {
+          cookie: ownerCookie,
+          origin: "http://localhost:5173",
+          "content-type": "application/json",
+        },
+        payload: {
+          name: `Context Work Order ${index}`,
+          shelfId: shelfForOrders,
+          entries: [{ title: "Shelf Test Book", domain: "book" }],
+        },
+      });
+      expect(created.statusCode).toBe(201);
+      const orderId = created.json().data.id as string;
+      orderIds.push(orderId);
+      const detail = await app.inject({
+        method: "GET",
+        url: `/api/v1/orders/${orderId}`,
+        remoteAddress,
+        headers: { cookie: ownerCookie },
+      });
+      const entryId = detail.json().data.entries[0].id as string;
+      const resolved = await app.inject({
+        method: "POST",
+        url: `/api/v1/orders/${orderId}/entries/${entryId}/resolve`,
+        remoteAddress,
+        headers: {
+          cookie: ownerCookie,
+          origin: "http://localhost:5173",
+          "content-type": "application/json",
+        },
+        payload: {
+          expectedRevision: 1,
+          subjectType: "book",
+          subjectId: bookId,
+        },
+      });
+      expect(resolved.statusCode).toBe(200);
+    }
+
+    const orderPlanResult = await pool.query(
+      `EXPLAIN (ANALYZE,BUFFERS,FORMAT JSON)
+       SELECT revision_id,position FROM media_order_revision_entries
+       WHERE resolution='resolved' AND resolved_subject_type='book' AND resolved_subject_id=$1`,
+      [bookId],
+    );
+    const orderPlan = orderPlanResult.rows[0]?.["QUERY PLAN"]?.[0];
+    console.info(
+      "D5 Order-reference plan",
+      JSON.stringify({
+        planningTime: orderPlan?.["Planning Time"],
+        executionTime: orderPlan?.["Execution Time"],
+        plan: orderPlan?.Plan,
+      }),
+    );
+
+    const querySpy = vi.spyOn(pool, "query");
+    const response = await app.inject({
+      method: "GET",
+      url: `/api/v1/shelves/subject?subjectType=book&subjectId=${bookId}&scope=books`,
+      remoteAddress: "192.0.3.30",
+      headers: { cookie: ownerCookie },
+    });
+    const queryCount = querySpy.mock.calls.length;
+    querySpy.mockRestore();
+    expect(response.statusCode).toBe(200);
+    expect(response.json().data.orders).toHaveLength(3);
+    expect(
+      response
+        .json()
+        .data.orders.map((entry: { orderId: string }) => entry.orderId)
+        .sort(),
+    ).toEqual(orderIds.sort());
+    expect(
+      response
+        .json()
+        .data.orders.every(
+          (entry: { position: number; shelfId: string }) =>
+            entry.position === 0 && entry.shelfId === shelfForOrders,
+        ),
+    ).toBe(true);
+    expect(queryCount).toBeLessThan(30);
+    console.info(
+      `D5 Work and Order discovery: 3 matching Orders in ${queryCount} database queries`,
+    );
   });
 
   it("enforces nesting bounds and cycles transactionally, including concurrent edge writes", async () => {
