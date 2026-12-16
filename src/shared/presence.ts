@@ -188,11 +188,19 @@ export const presencePreferencesSchema = z.object({
   readerEnabled: z.boolean(),
   playerEnabled: z.boolean(),
   clubEnabled: z.boolean().optional(),
+  showMediaTitle: z.boolean().optional(),
+  showArtwork: z.boolean().optional(),
+  showProgress: z.boolean().optional(),
+  showChapterDetail: z.boolean().optional(),
   externalBroadcastEnabled: z.boolean().optional(),
 });
 
 export type PresencePreferences = z.infer<typeof presencePreferencesSchema> & {
   clubEnabled: boolean;
+  showMediaTitle: boolean;
+  showArtwork: boolean;
+  showProgress: boolean;
+  showChapterDetail: boolean;
   externalBroadcastEnabled: boolean;
 };
 
@@ -202,6 +210,10 @@ export const DEFAULT_PRESENCE_PREFERENCES: PresencePreferences = {
   readerEnabled: true,
   playerEnabled: true,
   clubEnabled: true,
+  showMediaTitle: true,
+  showArtwork: true,
+  showProgress: true,
+  showChapterDetail: true,
   externalBroadcastEnabled: false,
 };
 

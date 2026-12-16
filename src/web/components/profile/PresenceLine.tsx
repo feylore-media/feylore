@@ -6,6 +6,7 @@ import { VideoFrameIcon } from "@solar-icons/react/outline/video-frame";
 import type { PresenceView } from "@shared/presence";
 import { useWatchedPresence } from "../../presence/useWatchedPresence";
 import { Icon } from "../icons/Icon";
+import { StatusIndicator } from "../ui";
 import styles from "./profile.module.css";
 
 function kindLabel(
@@ -79,6 +80,8 @@ export function PresenceLine({ username }: { username: string }) {
   if (!snapshot) return null;
 
   const presence = snapshot.primary;
+  const secondary =
+    snapshot.activities.length > 1 ? snapshot.activities[1] : null;
   const customStatus = snapshot.customStatus;
   const showAvailability = snapshot.availability !== "offline";
 
@@ -114,12 +117,23 @@ export function PresenceLine({ username }: { username: string }) {
     )
   ) : null;
 
+  const availabilityRole =
+    snapshot.availability === "online"
+      ? "success"
+      : snapshot.availability === "idle"
+        ? "warning"
+        : snapshot.availability === "dnd"
+          ? "danger"
+          : "neutral";
+
   return (
-    <p className={styles.presenceLine} aria-live="polite">
+    <div className={styles.presenceLine} aria-live="polite">
       {showAvailability && (
-        <span className={styles.presenceWhen}>
-          {availabilityLabel(snapshot.availability, tFn)}
-        </span>
+        <StatusIndicator
+          role={availabilityRole}
+          variant="dot"
+          label={availabilityLabel(snapshot.availability, tFn)}
+        />
       )}
       {customStatus && (
         <span className={styles.presenceDetail}>
@@ -150,6 +164,16 @@ export function PresenceLine({ username }: { username: string }) {
           </span>
         </>
       )}
-    </p>
+      {secondary && (
+        <span className={styles.presenceDetail}>
+          ·{" "}
+          {tFn("presenceAlso", {
+            defaultValue: "Also {{kind}}: {{title}}",
+            kind: kindLabel(secondary.kind, tFn).toLowerCase(),
+            title: secondary.title,
+          })}
+        </span>
+      )}
+    </div>
   );
 }

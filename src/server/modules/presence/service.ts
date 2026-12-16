@@ -428,6 +428,12 @@ export class PresenceService implements PresenceSnapshotResolver {
       playerEnabled:
         typeof p.playerEnabled === "boolean" ? p.playerEnabled : true,
       clubEnabled: typeof p.clubEnabled === "boolean" ? p.clubEnabled : true,
+      showMediaTitle:
+        typeof p.showMediaTitle === "boolean" ? p.showMediaTitle : true,
+      showArtwork: typeof p.showArtwork === "boolean" ? p.showArtwork : true,
+      showProgress: typeof p.showProgress === "boolean" ? p.showProgress : true,
+      showChapterDetail:
+        typeof p.showChapterDetail === "boolean" ? p.showChapterDetail : true,
       externalBroadcastEnabled:
         typeof p.externalBroadcastEnabled === "boolean"
           ? p.externalBroadcastEnabled
@@ -451,6 +457,10 @@ export class PresenceService implements PresenceSnapshotResolver {
       readerEnabled: patch.readerEnabled ?? current.readerEnabled,
       playerEnabled: patch.playerEnabled ?? current.playerEnabled,
       clubEnabled: patch.clubEnabled ?? current.clubEnabled,
+      showMediaTitle: patch.showMediaTitle ?? current.showMediaTitle,
+      showArtwork: patch.showArtwork ?? current.showArtwork,
+      showProgress: patch.showProgress ?? current.showProgress,
+      showChapterDetail: patch.showChapterDetail ?? current.showChapterDetail,
       externalBroadcastEnabled:
         patch.externalBroadcastEnabled ?? current.externalBroadcastEnabled,
     };
@@ -1022,24 +1032,75 @@ export class PresenceService implements PresenceSnapshotResolver {
     );
     const out: PresenceView[] = [];
 
+    const isOwner = viewerId === ownerId;
+    const redact = (v: PresenceView) =>
+      this.redactPresenceView(v, prefs, isOwner);
+
     const livePlayback = this.newestActivePlayback(eligible, policy, now);
     if (livePlayback) {
       const view = await this.toPresenceView(livePlayback, "live");
-      if (view) out.push(view);
+      if (view) out.push(redact(view));
     }
     const liveReading = this.newestLiveReading(eligible, policy, now);
     if (liveReading && liveReading.id !== livePlayback?.id) {
       const view = await this.toPresenceView(liveReading, "live");
-      if (view) out.push(view);
+      if (view) out.push(redact(view));
     }
     if (out.length === 0) {
       const recentReading = this.newestRecentReading(eligible, policy, now);
       if (recentReading) {
         const view = await this.toPresenceView(recentReading, "recent");
-        if (view) out.push(view);
+        if (view) out.push(redact(view));
       }
     }
     return out;
+  }
+
+  /**
+   * Server-side granular disclosure redaction applied before serialization,
+   * SSE delivery, and outbound projection. Suppresses workId/href when media
+   * identity/title is hidden.
+   */
+  redactPresenceView(
+    view: PresenceView,
+    prefs: PresencePreferences,
+    isOwner: boolean,
+  ): PresenceView {
+    if (isOwner) return view;
+    const hideTitle = !prefs.showMediaTitle;
+    const hideArtwork = hideTitle || !prefs.showArtwork;
+    const hideProgress = !prefs.showProgress;
+    const hideChapter = hideTitle || !prefs.showChapterDetail;
+
+    const nextMeta = view.metadata ? { ...view.metadata } : undefined;
+    if (nextMeta) {
+      if (hideProgress) {
+        delete nextMeta.progressPercent;
+        delete nextMeta.remainingSeconds;
+      }
+      if (hideChapter) {
+        delete nextMeta.chapterTitle;
+        delete nextMeta.locator;
+        delete nextMeta.episodeWorkId;
+      }
+    }
+
+    const genericLabel =
+      view.kind === "reading"
+        ? "Reading"
+        : view.kind === "listening"
+          ? "Listening"
+          : "Watching";
+
+    return {
+      ...view,
+      workId: hideTitle ? "" : view.workId,
+      title: hideTitle ? genericLabel : view.title,
+      subtitle: hideTitle ? null : view.subtitle,
+      href: hideTitle ? null : view.href,
+      coverUrl: hideArtwork ? null : view.coverUrl,
+      metadata: nextMeta,
+    };
   }
 
   private filterBySource(
@@ -1186,20 +1247,23 @@ export class PresenceService implements PresenceSnapshotResolver {
     if (!prefs.enabled || !prefs.externalBroadcastEnabled) return null;
     const snapshot = await this.resolveSnapshotForViewer(userId, userId);
     if (!snapshot || snapshot.availability === "offline") return null;
+    const redactedPrimary = snapshot.primary
+      ? this.redactPresenceView(snapshot.primary, prefs, false)
+      : null;
     return {
       userId,
       availability: snapshot.availability,
       customStatus: snapshot.customStatus,
-      primary: snapshot.primary
+      primary: redactedPrimary
         ? {
-            kind: snapshot.primary.kind,
-            workType: snapshot.primary.workType,
-            title: snapshot.primary.title,
-            subtitle: snapshot.primary.subtitle ?? null,
-            liveness: snapshot.primary.liveness,
-            paused: snapshot.primary.paused === true,
-            progressPercent: snapshot.primary.metadata?.progressPercent,
-            remainingSeconds: snapshot.primary.metadata?.remainingSeconds,
+            kind: redactedPrimary.kind,
+            workType: redactedPrimary.workType,
+            title: redactedPrimary.title,
+            subtitle: redactedPrimary.subtitle ?? null,
+            liveness: redactedPrimary.liveness,
+            paused: redactedPrimary.paused === true,
+            progressPercent: redactedPrimary.metadata?.progressPercent,
+            remainingSeconds: redactedPrimary.metadata?.remainingSeconds,
           }
         : null,
     };

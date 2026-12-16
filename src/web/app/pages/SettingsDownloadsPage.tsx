@@ -191,17 +191,22 @@ export function SettingsDownloadsPage() {
         title={t("downloadsLocalStorageHeading", {
           defaultValue: "Local cache & storage",
         })}
+        description={t("downloadsOriginStorageNote", {
+          defaultValue:
+            "Browser-origin storage is an estimate across offline downloads, cached artwork, fonts, and app state on this device.",
+        })}
       >
         <ul className={styles.list}>
           <li className={styles.listItem}>
             {t("downloadsCachedItemsCount", {
-              defaultValue: "Cached offline downloads: {{count}}",
+              defaultValue: "Downloaded offline media items: {{count}}",
               count: storage.cachedDownloadsCount,
             })}
           </li>
           <li className={styles.listItem}>
             {t("downloadsEstimatedUsage", {
-              defaultValue: "Browser storage used: {{used}} of {{quota}}",
+              defaultValue:
+                "Estimated browser-origin storage: {{used}} of {{quota}}",
               used: formatBytes(storage.usageBytes),
               quota: formatBytes(storage.quotaBytes),
             })}

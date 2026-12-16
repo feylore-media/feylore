@@ -1,21 +1,48 @@
 import { useCallback, useEffect, useState } from "react";
-import { Link, useSearchParams } from "react-router";
+import { useSearchParams } from "react-router";
 import { useTranslation } from "react-i18next";
 import { formatUserHandle } from "@shared/user-identity";
 import { api, formatApiError } from "../api";
 import { useAuth } from "../auth-context";
 import { useInstance } from "../instance-context";
-import { Button } from "../../components/primitives";
+import {
+  Button,
+  ButtonLink,
+  Input,
+  Select,
+  TextArea,
+} from "../../components/primitives";
+import {
+  ColorSwatchPicker,
+  Disclosure,
+  FileTriggerButton,
+  FormField,
+  FormSection,
+  SplitView,
+  Tab,
+  TabList,
+  TabPanel,
+  Tabs,
+} from "../../components/ui";
+import { LoadingState } from "../../components/states";
 import { UserAvatar } from "../../components/users";
+import { BannerCropDialog } from "../../components/users/BannerCropDialog";
 import { ProfileName } from "../../components/profile/ProfileName";
 import { PublicIdentitySection } from "../../components/profile/PublicIdentitySection";
-import { ARTIFACT_TYPE_LIST } from "../../components/profile/artifactRegistry";
+import { ProfilePreview } from "../../components/profile/ProfilePreview";
+import { ArtifactConfigForm } from "../../components/profile/ArtifactConfigForm";
+import {
+  ARTIFACT_REGISTRY,
+  ARTIFACT_TYPE_LIST,
+} from "../../components/profile/artifactRegistry";
+import { userProfilePath } from "../../routes/paths";
 import profileStyles from "../../components/profile/profile.module.css";
 import styles from "./pages.module.css";
 import {
   SettingsFeedbackBanner,
   SettingsPageHeader,
   SettingsPageShell,
+  SettingsToggleRow,
 } from "../../components/settings/SettingsScaffold";
 import {
   PROFILE_USERNAME_ACCENT_STYLES,
@@ -165,12 +192,19 @@ export function SettingsProfilePage() {
     }
   }
 
+  const { user, profile } = useAuth();
   const sectionLabels: Record<Section, string> = {
-    profile: t("profileTabProfile", { defaultValue: "Profile" }),
-    customize: t("profileTabCustomize", { defaultValue: "Customize" }),
+    profile: t("profileTabIdentity", { defaultValue: "Identity" }),
     appearance: t("profileTabAppearance", { defaultValue: "Appearance" }),
+    customize: t("profileTabFeaturedContent", {
+      defaultValue: "Featured content",
+    }),
     guestbook: t("profileTabGuestbook", { defaultValue: "Guestbook" }),
   };
+
+  const previewBannerUrl = extended?.bannerFileId
+    ? `/api/v1/profiles/me/banner?v=${encodeURIComponent(extended.bannerFileId)}`
+    : null;
 
   return (
     <SettingsPageShell wide>
@@ -178,27 +212,16 @@ export function SettingsProfilePage() {
         title={t("profileSettings", { defaultValue: "Profile" })}
         description={t("profilePageDescription", {
           defaultValue:
-            "Customize your public profile details, featured artifacts, appearance, and guestbook.",
+            "Customize your public identity, banner, profile appearance, featured artifacts, and guestbook.",
         })}
+        actions={
+          user?.username ? (
+            <ButtonLink to={userProfilePath(user.username)}>
+              {t("viewPublicProfile", { defaultValue: "View profile" })}
+            </ButtonLink>
+          ) : undefined
+        }
       />
-      <nav
-        aria-label={t("profileSectionsNav", {
-          defaultValue: "Profile sections",
-        })}
-        className={styles.settingsSectionTabs}
-      >
-        {SECTIONS.map((key) => (
-          <Button
-            key={key}
-            type="button"
-            variant={section === key ? "primary" : "default"}
-            onClick={() => selectSection(key)}
-            aria-pressed={section === key}
-          >
-            {sectionLabels[key]}
-          </Button>
-        ))}
-      </nav>
       {feedback && (
         <SettingsFeedbackBanner
           message={feedback.text}
@@ -206,42 +229,83 @@ export function SettingsProfilePage() {
         />
       )}
       {!extended ? (
-        <p>{t("loading", { defaultValue: "Loading…" })}</p>
+        <LoadingState />
       ) : (
-        <>
-          {section === "profile" && (
-            <ProfileSection
-              extended={extended}
-              links={links}
-              saving={saving}
-              onReload={() => void load()}
-              onSave={saveExtended}
-              onFeedback={setFeedback}
-            />
-          )}
-          {section === "customize" && (
-            <CustomizeSection
-              artifacts={artifacts}
-              onReload={() => void load()}
-              onFeedback={setFeedback}
-            />
-          )}
-          {section === "appearance" && (
-            <AppearanceSection
-              extended={extended}
-              saving={saving}
-              onSave={saveExtended}
-              customCssEnabled={customCssEnabled}
-            />
-          )}
-          {section === "guestbook" && (
-            <GuestbookPrefsSection
-              extended={extended}
-              saving={saving}
-              onSave={saveExtended}
-            />
-          )}
-        </>
+        <SplitView
+          primary={
+            <Tabs
+              selectedKey={section}
+              onSelectionChange={(key) => selectSection(String(key) as Section)}
+            >
+              <TabList
+                aria-label={t("profileSectionsNav", {
+                  defaultValue: "Profile sections",
+                })}
+              >
+                <Tab id="profile">{sectionLabels.profile}</Tab>
+                <Tab id="appearance">{sectionLabels.appearance}</Tab>
+                <Tab id="customize">{sectionLabels.customize}</Tab>
+                <Tab id="guestbook">{sectionLabels.guestbook}</Tab>
+              </TabList>
+              <TabPanel id="profile">
+                <ProfileSection
+                  extended={extended}
+                  links={links}
+                  saving={saving}
+                  onReload={() => void load()}
+                  onSave={saveExtended}
+                  onFeedback={setFeedback}
+                />
+              </TabPanel>
+              <TabPanel id="appearance">
+                <AppearanceSection
+                  extended={extended}
+                  saving={saving}
+                  onSave={saveExtended}
+                  customCssEnabled={customCssEnabled}
+                />
+              </TabPanel>
+              <TabPanel id="customize">
+                <CustomizeSection
+                  artifacts={artifacts}
+                  onReload={() => void load()}
+                  onFeedback={setFeedback}
+                />
+              </TabPanel>
+              <TabPanel id="guestbook">
+                <GuestbookPrefsSection
+                  extended={extended}
+                  saving={saving}
+                  onSave={saveExtended}
+                />
+              </TabPanel>
+            </Tabs>
+          }
+          secondary={
+            user ? (
+              <ProfilePreview
+                displayName={user.displayName}
+                username={user.username}
+                pronouns={extended.pronouns}
+                avatarUrl={profile?.avatarUrl ?? undefined}
+                bannerUrl={previewBannerUrl}
+                accent={extended.accent}
+                heroTreatment={extended.heroTreatment}
+                surfaceTreatment={extended.surfaceTreatment}
+                cardStyle={extended.cardStyle}
+                cosmetics={extended.cosmetics}
+                links={links}
+                visibleArtifactLabels={artifacts
+                  .filter((a) => a.isVisible)
+                  .map(
+                    (a) =>
+                      ARTIFACT_REGISTRY[a.artifactType]?.label ??
+                      a.artifactType,
+                  )}
+              />
+            ) : null
+          }
+        />
       )}
     </SettingsPageShell>
   );
@@ -419,26 +483,21 @@ function ProfileSection({
     }
   }
 
+  const [pendingBannerFile, setPendingBannerFile] = useState<File | null>(null);
+  const [bannerDialogError, setBannerDialogError] = useState<string | null>(
+    null,
+  );
+
   return (
-    <div>
+    <div style={{ display: "grid", gap: "var(--space-4)" }}>
       <PublicIdentitySection />
-      <p className={styles.lead}>
-        {t("profileAccountLinkHint", {
+      <FormSection
+        title={t("profileBanner", { defaultValue: "Profile banner" })}
+        description={t("profileBannerHelp", {
           defaultValue:
-            "Username and email are managed in Account settings, and profile visibility stays in Privacy settings.",
-        })}{" "}
-        <Link to="/settings/account">
-          {t("account", { defaultValue: "Account" })}
-        </Link>{" "}
-        ·{" "}
-        <Link to="/settings/privacy">
-          {t("privacy", { defaultValue: "Privacy" })}
-        </Link>
-      </p>
-      <div className={styles.settingsField}>
-        <label htmlFor="profile-banner">
-          {t("profileBanner", { defaultValue: "Profile banner" })}
-        </label>
+            "Frame a 3:1 banner for the top of your public profile. Metadata is stripped on upload.",
+        })}
+      >
         {bannerPreviewUrl && (
           <img
             src={bannerPreviewUrl}
@@ -447,15 +506,26 @@ function ProfileSection({
           />
         )}
         <div className={styles.settingsCompactRow}>
-          <input
+          <FileTriggerButton
             id="profile-banner"
-            type="file"
-            accept="image/jpeg,image/png,image/webp,image/gif"
-            disabled={bannerBusy}
-            onChange={(e) => {
-              const file = e.target.files?.[0];
-              e.target.value = "";
-              if (file) void uploadBanner(file);
+            label={
+              bannerPreviewUrl
+                ? t("changeBanner", { defaultValue: "Change banner" })
+                : t("uploadBanner", { defaultValue: "Upload banner" })
+            }
+            acceptedFileTypes={[
+              "image/jpeg",
+              "image/png",
+              "image/webp",
+              "image/gif",
+            ]}
+            isDisabled={bannerBusy}
+            onSelect={(files) => {
+              const file = files?.[0];
+              if (file) {
+                setBannerDialogError(null);
+                setPendingBannerFile(file);
+              }
             }}
           />
           {bannerPreviewUrl && (
@@ -468,18 +538,34 @@ function ProfileSection({
             </Button>
           )}
         </div>
-      </div>
-      <div className={styles.settingsField}>
-        <label htmlFor="profile-pronouns">
-          {t("pronouns", { defaultValue: "Pronouns" })}
-        </label>
-        <input
-          id="profile-pronouns"
-          value={pronouns}
-          maxLength={64}
-          onChange={(e) => setPronouns(e.target.value)}
-          placeholder="she/her"
-        />
+      </FormSection>
+      <BannerCropDialog
+        open={pendingBannerFile !== null}
+        file={pendingBannerFile}
+        saving={bannerBusy}
+        error={bannerDialogError}
+        onCancel={() => {
+          setPendingBannerFile(null);
+          setBannerDialogError(null);
+        }}
+        onConfirm={async (cropped) => {
+          await uploadBanner(cropped);
+          setPendingBannerFile(null);
+        }}
+      />
+      <FormSection title={t("pronouns", { defaultValue: "Pronouns" })}>
+        <FormField
+          label={t("pronouns", { defaultValue: "Pronouns" })}
+          htmlFor="profile-pronouns"
+        >
+          <Input
+            id="profile-pronouns"
+            value={pronouns}
+            maxLength={64}
+            onChange={(e) => setPronouns(e.target.value)}
+            placeholder="she/her"
+          />
+        </FormField>
         <Button
           type="button"
           variant="primary"
@@ -488,7 +574,7 @@ function ProfileSection({
         >
           {t("savePronouns", { defaultValue: "Save pronouns" })}
         </Button>
-      </div>
+      </FormSection>
       <section>
         <h3>{t("externalLinks", { defaultValue: "External links" })}</h3>
         <ul className={styles.list}>
@@ -666,36 +752,53 @@ function CustomizeSection({
         })}
       </p>
       <div className={styles.settingsControlsRow}>
-        <label>
-          {t("artifactTypeLabel", { defaultValue: "Artifact" })}{" "}
-          <select
+        <FormField
+          label={t("artifactTypeLabel", { defaultValue: "Artifact" })}
+          htmlFor="new-artifact-type"
+        >
+          <Select
+            id="new-artifact-type"
             value={newType}
-            onChange={(e) => setNewType(e.target.value as ProfileArtifactType)}
+            onChange={(e) => {
+              const nextType = e.target.value as ProfileArtifactType;
+              setNewType(nextType);
+              const allowed = ARTIFACT_REGISTRY[nextType]?.allowedSizes ?? [
+                "medium",
+              ];
+              if (!allowed.includes(newSize)) {
+                setNewSize(allowed[0]!);
+              }
+            }}
           >
             {ARTIFACT_TYPE_LIST.map((def) => (
               <option key={def.type} value={def.type}>
                 {def.label}
               </option>
             ))}
-          </select>
-        </label>
-        <label>
-          {t("artifactSizeLabel", { defaultValue: "Size" })}{" "}
-          <select
+          </Select>
+        </FormField>
+        <FormField
+          label={t("artifactSizeLabel", { defaultValue: "Size" })}
+          htmlFor="new-artifact-size"
+        >
+          <Select
+            id="new-artifact-size"
             value={newSize}
             onChange={(e) => setNewSize(e.target.value as ProfileArtifactSize)}
           >
-            <option value="small">
-              {t("sizeSmall", { defaultValue: "small" })}
-            </option>
-            <option value="medium">
-              {t("sizeMedium", { defaultValue: "medium" })}
-            </option>
-            <option value="wide">
-              {t("sizeWide", { defaultValue: "wide" })}
-            </option>
-          </select>
-        </label>
+            {(
+              ARTIFACT_REGISTRY[newType]?.allowedSizes ?? [
+                "small",
+                "medium",
+                "wide",
+              ]
+            ).map((size) => (
+              <option key={size} value={size}>
+                {size}
+              </option>
+            ))}
+          </Select>
+        </FormField>
         <Button
           type="button"
           variant="primary"
@@ -711,52 +814,56 @@ function CustomizeSection({
           defaultValue: "Artifact preview",
         })}
       >
-        {artifacts.map((row) => (
-          <div
-            key={row.id}
-            className={`${profileStyles.profileComposerItem} ${profileStyles[`profileArtifact--${row.size}`] ?? ""}`}
-          >
-            <strong>{row.artifactType}</strong>
-            <span>
-              {" "}
-              · {row.size} ·{" "}
-              {row.isVisible
-                ? t("visible", { defaultValue: "visible" })
-                : t("hidden", { defaultValue: "hidden" })}
-            </span>
-            <div className={styles.settingsCompactRow}>
-              <Button
-                type="button"
-                disabled={busy}
-                onClick={() => void toggleVisibility(row)}
-              >
+        {artifacts.map((row) => {
+          const allowedSizes = ARTIFACT_REGISTRY[row.artifactType]
+            ?.allowedSizes ?? ["small", "medium", "wide"];
+          return (
+            <div
+              key={row.id}
+              className={`${profileStyles.profileComposerItem} ${profileStyles[`profileArtifact--${row.size}`] ?? ""}`}
+            >
+              <strong>
+                {ARTIFACT_REGISTRY[row.artifactType]?.label ?? row.artifactType}
+              </strong>
+              <span>
+                {" "}
+                · {row.size} ·{" "}
                 {row.isVisible
-                  ? t("hide", { defaultValue: "Hide" })
-                  : t("show", { defaultValue: "Show" })}
-              </Button>
-              <Button
-                type="button"
-                disabled={busy}
-                onClick={() => void move(row, -1)}
-              >
-                {t("moveUp", { defaultValue: "Up" })}
-              </Button>
-              <Button
-                type="button"
-                disabled={busy}
-                onClick={() => void move(row, 1)}
-              >
-                {t("moveDown", { defaultValue: "Down" })}
-              </Button>
-              <Button
-                type="button"
-                disabled={busy}
-                onClick={() => void remove(row)}
-              >
-                {t("remove", { defaultValue: "Remove" })}
-              </Button>
-              {(["small", "medium", "wide"] as ProfileArtifactSize[]).map(
-                (size) => (
+                  ? t("visible", { defaultValue: "visible" })
+                  : t("hidden", { defaultValue: "hidden" })}
+              </span>
+              <div className={styles.settingsCompactRow}>
+                <Button
+                  type="button"
+                  disabled={busy}
+                  onClick={() => void toggleVisibility(row)}
+                >
+                  {row.isVisible
+                    ? t("hide", { defaultValue: "Hide" })
+                    : t("show", { defaultValue: "Show" })}
+                </Button>
+                <Button
+                  type="button"
+                  disabled={busy}
+                  onClick={() => void move(row, -1)}
+                >
+                  {t("moveUp", { defaultValue: "Up" })}
+                </Button>
+                <Button
+                  type="button"
+                  disabled={busy}
+                  onClick={() => void move(row, 1)}
+                >
+                  {t("moveDown", { defaultValue: "Down" })}
+                </Button>
+                <Button
+                  type="button"
+                  disabled={busy}
+                  onClick={() => void remove(row)}
+                >
+                  {t("remove", { defaultValue: "Remove" })}
+                </Button>
+                {allowedSizes.map((size) => (
                   <Button
                     key={size}
                     type="button"
@@ -765,12 +872,19 @@ function CustomizeSection({
                   >
                     {size}
                   </Button>
-                ),
-              )}
+                ))}
+              </div>
+              <ArtifactConfigForm
+                artifactId={row.id}
+                artifactType={row.artifactType}
+                initialConfig={row.config}
+                onSaved={async () => {
+                  onReload();
+                }}
+              />
             </div>
-            <ArtifactConfigEditor row={row} onReload={onReload} />
-          </div>
-        ))}
+          );
+        })}
       </div>
     </div>
   );
@@ -792,114 +906,6 @@ function defaultConfigFor(type: ProfileArtifactType): Record<string, unknown> {
     default:
       return {};
   }
-}
-
-function ArtifactConfigEditor({
-  row,
-  onReload,
-}: {
-  row: ArtifactRow;
-  onReload: () => void;
-}) {
-  const { t } = useTranslation("settings");
-  const [text, setText] = useState(() =>
-    JSON.stringify(row.config ?? {}, null, 2),
-  );
-  const [configError, setConfigError] = useState<string | null>(null);
-  const [configSaved, setConfigSaved] = useState(false);
-  const [saving, setSaving] = useState(false);
-  useEffect(() => {
-    setText(JSON.stringify(row.config ?? {}, null, 2));
-    setConfigError(null);
-    setConfigSaved(false);
-  }, [row.id, row.config]);
-
-  async function save() {
-    setConfigError(null);
-    setConfigSaved(false);
-    let parsed: unknown;
-    try {
-      parsed = JSON.parse(text);
-    } catch {
-      setConfigError(
-        t("artifactInvalidJson", {
-          defaultValue: "Configuration must be valid JSON.",
-        }),
-      );
-      return;
-    }
-    if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
-      setConfigError(
-        t("artifactConfigObject", {
-          defaultValue: "Configuration must be a JSON object.",
-        }),
-      );
-      return;
-    }
-    setSaving(true);
-    try {
-      await api(`/profiles/me/artifacts/${row.id}`, {
-        method: "PATCH",
-        body: JSON.stringify({ config: parsed }),
-      });
-      setConfigSaved(true);
-      onReload();
-    } catch (err) {
-      setConfigError(
-        formatApiError(
-          err,
-          t("artifactConfigSaveError", {
-            defaultValue: "Could not save artifact configuration.",
-          }),
-        ),
-      );
-    } finally {
-      setSaving(false);
-    }
-  }
-
-  if (
-    row.artifactType !== "favorite-quote" &&
-    row.artifactType !== "shelf" &&
-    row.artifactType !== "shelf-preview" &&
-    row.artifactType !== "club" &&
-    row.artifactType !== "favorite-person" &&
-    row.artifactType !== "favorites"
-  ) {
-    return null;
-  }
-
-  return (
-    <div className={styles.settingsDetails}>
-      <label htmlFor={`config-${row.id}`}>
-        {t("artifactConfigLabel", { defaultValue: "Configuration (JSON)" })}
-      </label>
-      <textarea
-        id={`config-${row.id}`}
-        rows={3}
-        value={text}
-        onChange={(e) => {
-          setText(e.target.value);
-          setConfigError(null);
-          setConfigSaved(false);
-        }}
-        className={styles.settingsFullWidth}
-      />
-      {configError && (
-        <p role="alert" className={styles.settingsMessage}>
-          {configError}
-        </p>
-      )}
-      {configSaved && (
-        <p role="status" className={styles.settingsMessage}>
-          {t("artifactConfigSaved", { defaultValue: "Configuration saved." })}
-        </p>
-      )}
-      <Button type="button" disabled={saving} onClick={() => void save()}>
-        {t("saveConfig", { defaultValue: "Save config" })}
-      </Button>
-    </div>
-  );
 }
 
 function AppearanceSection({
@@ -972,102 +978,155 @@ function AppearanceSection({
         <label htmlFor="profile-accent">
           {t("profileAccent", { defaultValue: "Accent" })}
         </label>
-        <input
+        <ColorSwatchPicker
           id="profile-accent"
+          label={t("profileAccent", { defaultValue: "Profile accent" })}
           value={accent}
-          onChange={(e) => setAccent(e.target.value)}
-          placeholder="#7c5cff"
+          onChange={setAccent}
+          swatches={[
+            { key: "", label: "Default", color: "var(--color-accent)" },
+            { key: "#7c5cff", label: "Violet", color: "#7c5cff" },
+            { key: "#c44569", label: "Rose", color: "#c44569" },
+            { key: "#2b7a78", label: "Teal", color: "#2b7a78" },
+            { key: "#b87333", label: "Amber", color: "#b87333" },
+          ]}
+          contrastTargets={[
+            { label: "Dark profile", backgroundHex: "#141318", minRatio: 3.0 },
+            { label: "Light profile", backgroundHex: "#f4f2f6", minRatio: 3.0 },
+          ]}
+          isDisabled={saving}
         />
       </div>
-      <div className={styles.settingsField}>
-        <label htmlFor="profile-card">
-          {t("profileCardStyle", { defaultValue: "Card style" })}
-        </label>
-        <select
+      <FormField
+        label={t("profileCardStyle", { defaultValue: "Card style" })}
+        htmlFor="profile-card"
+      >
+        <Select
           id="profile-card"
           value={cardStyle}
           onChange={(e) => setCardStyle(e.target.value)}
         >
-          <option value="flat">flat</option>
-          <option value="outlined">outlined</option>
-          <option value="soft">soft</option>
-        </select>
-      </div>
-      <div className={styles.settingsField}>
-        <label htmlFor="profile-hero">
-          {t("profileHeroTreatment", { defaultValue: "Hero treatment" })}
-        </label>
-        <select
+          <option value="flat">Flat</option>
+          <option value="outlined">Outlined</option>
+          <option value="soft">Soft</option>
+        </Select>
+      </FormField>
+      <FormField
+        label={t("profileHeroTreatment", { defaultValue: "Hero treatment" })}
+        htmlFor="profile-hero"
+      >
+        <Select
           id="profile-hero"
           value={heroTreatment}
           onChange={(e) => setHeroTreatment(e.target.value)}
         >
-          <option value="banner">banner</option>
-          <option value="minimal">minimal</option>
-          <option value="compact">compact</option>
-        </select>
-      </div>
-      <div className={styles.settingsField}>
-        <label htmlFor="profile-surface">
-          {t("profileSurfaceTreatment", { defaultValue: "Surface treatment" })}
-        </label>
-        <select
+          <option value="banner">Banner</option>
+          <option value="minimal">Minimal</option>
+          <option value="compact">Compact</option>
+        </Select>
+      </FormField>
+      <FormField
+        label={t("profileSurfaceTreatment", {
+          defaultValue: "Surface treatment",
+        })}
+        htmlFor="profile-surface"
+      >
+        <Select
           id="profile-surface"
           value={surfaceTreatment}
           onChange={(e) => setSurfaceTreatment(e.target.value)}
         >
-          <option value="default">default</option>
-          <option value="paper">paper</option>
-          <option value="contrast">contrast</option>
-        </select>
-      </div>
-      <Button
-        type="button"
-        variant="primary"
-        disabled={saving}
-        onClick={() =>
-          onSave({
-            accent: accent.trim() || null,
-            cardStyle,
-            heroTreatment,
-            surfaceTreatment,
-          })
-        }
-      >
-        {t("saveAppearance", { defaultValue: "Save appearance" })}
-      </Button>
-      {customCssEnabled && (
-        <div
-          className={`${styles.settingsField} ${styles.settingsFieldSpacing}`}
+          <option value="default">Default</option>
+          <option value="paper">Paper</option>
+          <option value="contrast">Contrast</option>
+        </Select>
+      </FormField>
+      <div className={styles.settingsActionsRow}>
+        <Button
+          type="button"
+          variant="primary"
+          disabled={saving}
+          onClick={() =>
+            onSave({
+              accent: accent.trim() || null,
+              cardStyle,
+              heroTreatment,
+              surfaceTreatment,
+            })
+          }
         >
-          <label htmlFor="profile-css">
-            {t("profileAdvancedCss", {
+          {t("saveAppearance", { defaultValue: "Save appearance" })}
+        </Button>
+        <Button
+          type="button"
+          disabled={saving}
+          onClick={() => {
+            setAccent("");
+            setCardStyle("flat");
+            setHeroTreatment("banner");
+            setSurfaceTreatment("default");
+            onSave({
+              accent: null,
+              cardStyle: "flat",
+              heroTreatment: "banner",
+              surfaceTreatment: "default",
+            });
+          }}
+        >
+          {t("resetAppearance", { defaultValue: "Reset appearance" })}
+        </Button>
+      </div>
+      {customCssEnabled && (
+        <Disclosure
+          title={t("profileAdvancedCss", {
+            defaultValue: "Advanced CSS (scoped to .profile)",
+          })}
+          className={styles.settingsFieldSpacing}
+        >
+          <FormField
+            label={t("profileAdvancedCss", {
               defaultValue: "Advanced CSS (scoped to .profile)",
             })}
-          </label>
-          <textarea
-            id="profile-css"
-            rows={10}
-            value={customCss}
-            onChange={(e) => setCustomCss(e.target.value)}
-            className={styles.settingsMonoTextarea}
-            placeholder={".profile {}\n.profile-hero {}\n.profile-artifact {}"}
-          />
-          <p className={styles.lead}>
-            {t("profileCssHint", {
+            htmlFor="profile-css"
+            description={t("profileCssHint", {
               defaultValue:
-                "Existing CSS keeps applying if this editor is disabled instance-wide. Allowed selectors: .profile, .profile-hero, .profile-identity, .profile-links, .profile-artifacts, .profile-artifact, .profile-artifact--obsessions, .profile-artifact--quote, .profile-artifact--favorites. External resources, fixed overlays, and app internals are stripped.",
+                "Allowed selectors: .profile, .profile-hero, .profile-identity, .profile-links, .profile-artifacts, .profile-artifact, .profile-artifact--obsessions, .profile-artifact--quote, .profile-artifact--favorites. External resources, fixed overlays, and app internals are stripped.",
             })}
-          </p>
-          <Button
-            type="button"
-            variant="primary"
-            disabled={saving}
-            onClick={() => onSave({ customCss: customCss.trim() || null })}
           >
-            {t("saveCss", { defaultValue: "Save CSS" })}
-          </Button>
-        </div>
+            <TextArea
+              id="profile-css"
+              rows={8}
+              value={customCss}
+              onChange={(e) => setCustomCss(e.target.value)}
+              className={styles.settingsMonoTextarea}
+              placeholder={
+                ".profile {}\n.profile-hero {}\n.profile-artifact {}"
+              }
+            />
+          </FormField>
+          <div className={styles.settingsActionsRow}>
+            <Button
+              type="button"
+              variant="primary"
+              disabled={saving}
+              onClick={() => onSave({ customCss: customCss.trim() || null })}
+            >
+              {t("saveCss", { defaultValue: "Save CSS" })}
+            </Button>
+            {customCss.trim() && (
+              <Button
+                type="button"
+                disabled={saving}
+                onClick={() => {
+                  setCustomCss("");
+                  onSave({ customCss: null });
+                }}
+              >
+                {t("resetCss", { defaultValue: "Reset CSS" })}
+              </Button>
+            )}
+          </div>
+        </Disclosure>
       )}
     </div>
   );
@@ -1325,22 +1384,20 @@ function GuestbookPrefsSection({
 }) {
   const { t } = useTranslation("settings");
   return (
-    <div>
-      <p className={styles.lead}>
-        {t("guestbookPrefsLead", {
-          defaultValue:
-            "Guestbook is deliberately simple: no threads, attachments, or reactions.",
-        })}
-      </p>
-      <label>
-        <input
-          type="checkbox"
-          checked={extended.guestbookEnabled}
-          disabled={saving}
-          onChange={(e) => onSave({ guestbookEnabled: e.target.checked })}
-        />{" "}
-        {t("enableGuestbook", { defaultValue: "Enable guestbook" })}
-      </label>
-    </div>
+    <FormSection
+      title={t("profileTabGuestbook", { defaultValue: "Guestbook" })}
+      description={t("guestbookPrefsLead", {
+        defaultValue:
+          "Guestbook is deliberately simple: no threads, attachments, or reactions.",
+      })}
+    >
+      <SettingsToggleRow
+        id="profile-guestbook-enabled"
+        label={t("enableGuestbook", { defaultValue: "Enable guestbook" })}
+        checked={extended.guestbookEnabled}
+        disabled={saving}
+        onChange={(checked) => onSave({ guestbookEnabled: checked })}
+      />
+    </FormSection>
   );
 }

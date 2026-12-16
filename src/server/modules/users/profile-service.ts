@@ -8,7 +8,10 @@ import {
   NotFoundError,
   ValidationError,
 } from "../../../shared/errors.js";
-import { validateImageUpload } from "../../security/image-upload.js";
+import {
+  stripRasterImageMetadata,
+  validateImageUpload,
+} from "../../security/image-upload.js";
 import {
   PROFILE_VISIBILITY,
   type ProfileVisibility,
@@ -264,10 +267,11 @@ export class ProfileService {
       `${generateId()}${validated.extension}`,
     );
 
+    const sanitizedData = stripRasterImageMetadata(data, validated.mediaType);
     const fileId = await this.files.storeDerivedFile({
       storageLocationId,
       relativePath,
-      data,
+      data: sanitizedData,
       mediaType: validated.mediaType,
     });
 

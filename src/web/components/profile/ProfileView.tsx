@@ -231,23 +231,18 @@ export function ProfileView({ username }: { username: string }) {
       )}
 
       <header className="profile-hero">
-        {heroTreatment !== "minimal" && (
+        {showBanner && (
           <div
-            aria-hidden={!showBanner}
             className={
               heroTreatment === "compact" ? styles.bannerCompact : styles.banner
             }
           >
-            {showBanner && <img src={profile.bannerUrl} alt="" />}
+            <img src={profile.bannerUrl} alt="" />
           </div>
         )}
         <div className="profile-identity">
           <span
-            className={
-              heroTreatment === "minimal"
-                ? styles.avatarFlat
-                : styles.avatarOverlap
-            }
+            className={showBanner ? styles.avatarOverlap : styles.avatarFlat}
           >
             <UserAvatar
               displayName={profile.displayName}
@@ -416,7 +411,9 @@ export function ProfileView({ username }: { username: string }) {
       {(showStatsTab || showGuestbookTab || showGoalsTab) && (
         <nav
           className={styles.profileTabs}
-          aria-label={t("profileSections", { defaultValue: "Profile sections" })}
+          aria-label={t("profileSections", {
+            defaultValue: "Profile sections",
+          })}
         >
           {showStatsTab && (
             <button

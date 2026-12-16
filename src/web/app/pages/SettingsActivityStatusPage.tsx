@@ -59,6 +59,11 @@ export function SettingsActivityStatusPage() {
     useState<ActivityLevel>("private");
   const [readerEnabled, setReaderEnabled] = useState(true);
   const [playerEnabled, setPlayerEnabled] = useState(true);
+  const [clubEnabled, setClubEnabled] = useState(true);
+  const [showMediaTitle, setShowMediaTitle] = useState(true);
+  const [showArtwork, setShowArtwork] = useState(true);
+  const [showProgress, setShowProgress] = useState(true);
+  const [showChapterDetail, setShowChapterDetail] = useState(true);
 
   const [message, setMessage] = useState<{
     text: string;
@@ -74,6 +79,11 @@ export function SettingsActivityStatusPage() {
           visibility: ActivityLevel;
           readerEnabled: boolean;
           playerEnabled: boolean;
+          clubEnabled?: boolean;
+          showMediaTitle?: boolean;
+          showArtwork?: boolean;
+          showProgress?: boolean;
+          showChapterDetail?: boolean;
           instanceEnabled?: boolean;
         };
       }>("/settings/presence"),
@@ -87,6 +97,11 @@ export function SettingsActivityStatusPage() {
         setPresenceVisibility(presenceRes.data.visibility);
         setReaderEnabled(presenceRes.data.readerEnabled);
         setPlayerEnabled(presenceRes.data.playerEnabled);
+        setClubEnabled(presenceRes.data.clubEnabled ?? true);
+        setShowMediaTitle(presenceRes.data.showMediaTitle ?? true);
+        setShowArtwork(presenceRes.data.showArtwork ?? true);
+        setShowProgress(presenceRes.data.showProgress ?? true);
+        setShowChapterDetail(presenceRes.data.showChapterDetail ?? true);
         setInstancePresenceEnabled(presenceRes.data.instanceEnabled ?? true);
         if (meRes.data.availabilityMode) {
           setAvailabilityMode(meRes.data.availabilityMode);
@@ -122,6 +137,11 @@ export function SettingsActivityStatusPage() {
       visibility?: ActivityLevel;
       readerEnabled?: boolean;
       playerEnabled?: boolean;
+      clubEnabled?: boolean;
+      showMediaTitle?: boolean;
+      showArtwork?: boolean;
+      showProgress?: boolean;
+      showChapterDetail?: boolean;
     },
     rollback: () => void,
   ) {
@@ -583,6 +603,95 @@ export function SettingsActivityStatusPage() {
             setPlayerEnabled(next);
             void savePresence({ playerEnabled: next }, () =>
               setPlayerEnabled(prev),
+            );
+          }}
+        />
+        <SettingsToggleRow
+          id="presence-club"
+          label={t("presenceClub", {
+            defaultValue: "Club reading rooms & social sessions",
+          })}
+          checked={clubEnabled}
+          disabled={saving || !presenceEnabled || !instancePresenceEnabled}
+          onChange={(next) => {
+            const prev = clubEnabled;
+            setClubEnabled(next);
+            void savePresence({ clubEnabled: next }, () =>
+              setClubEnabled(prev),
+            );
+          }}
+        />
+        <SettingsToggleRow
+          id="presence-show-title"
+          label={t("presenceShowTitle", {
+            defaultValue: "Share media title and link",
+          })}
+          description={t("presenceShowTitleHelp", {
+            defaultValue:
+              "When off, viewers only see that you are reading, listening, or watching without identifying the work.",
+          })}
+          checked={showMediaTitle}
+          disabled={saving || !presenceEnabled || !instancePresenceEnabled}
+          onChange={(next) => {
+            const prev = showMediaTitle;
+            setShowMediaTitle(next);
+            void savePresence({ showMediaTitle: next }, () =>
+              setShowMediaTitle(prev),
+            );
+          }}
+        />
+        <SettingsToggleRow
+          id="presence-show-artwork"
+          label={t("presenceShowArtwork", {
+            defaultValue: "Share cover artwork",
+          })}
+          checked={showArtwork && showMediaTitle}
+          disabled={
+            saving ||
+            !presenceEnabled ||
+            !instancePresenceEnabled ||
+            !showMediaTitle
+          }
+          onChange={(next) => {
+            const prev = showArtwork;
+            setShowArtwork(next);
+            void savePresence({ showArtwork: next }, () =>
+              setShowArtwork(prev),
+            );
+          }}
+        />
+        <SettingsToggleRow
+          id="presence-show-progress"
+          label={t("presenceShowProgress", {
+            defaultValue: "Share completion progress",
+          })}
+          checked={showProgress}
+          disabled={saving || !presenceEnabled || !instancePresenceEnabled}
+          onChange={(next) => {
+            const prev = showProgress;
+            setShowProgress(next);
+            void savePresence({ showProgress: next }, () =>
+              setShowProgress(prev),
+            );
+          }}
+        />
+        <SettingsToggleRow
+          id="presence-show-chapter"
+          label={t("presenceShowChapter", {
+            defaultValue: "Share chapter or episode detail",
+          })}
+          checked={showChapterDetail && showMediaTitle}
+          disabled={
+            saving ||
+            !presenceEnabled ||
+            !instancePresenceEnabled ||
+            !showMediaTitle
+          }
+          onChange={(next) => {
+            const prev = showChapterDetail;
+            setShowChapterDetail(next);
+            void savePresence({ showChapterDetail: next }, () =>
+              setShowChapterDetail(prev),
             );
           }}
         />

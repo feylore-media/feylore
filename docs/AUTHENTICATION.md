@@ -193,3 +193,13 @@ Before marking live external IdP/SMTP support complete, verify against real inst
   - `sanitizeReturnTo` rejects protocol-relative (`//`), backslash (`\`), and cross-origin `return_to` redirects.
   - OIDC link callbacks verify `request.user?.id` matches `oidc_auth_states.user_id` and preserve the active session (`preserveSessionOnLink: true`).
   - Live SMTP password reset acceptance: verify `requestReset`, single-use 1-hour expiry, token superseding/pruning, disabled-user rejection, and full session revocation on confirm against a real SMTP relay.
+
+### 6. Wave 6 Security & Migration Design Review (Independent V1 Track)
+
+Before implementing database-managed multi-provider OIDC (`oidc_providers`), the following security and migration contracts are mandatory:
+
+- **Precedence:** Environment-defined providers (such as `default`) are authoritative and read-only in the admin UI; DB-defined providers cannot collide with or override an active env `provider_key`.
+- **Secret encryption & rotation:** DB-stored client secrets are encrypted at rest with AES-256-GCM using the server master key (`FEYLORE_ENCRYPTION_KEY`) and versioned key IDs so key rotation re-wraps secrets without plaintext exposure in logs or API responses.
+- **Provider disable / delete semantics:** Disabling a provider blocks new logins and linking while preserving existing `user_oidc_identities` links for re-enablement; deleting a provider requires explicit confirmation, prevents orphaning passwordless-only accounts without recovery notice, and revokes pending `oidc_auth_states`.
+- **Group removal & role provenance:** Role assignments synced from OIDC carry `source = "oidc"` and `provider_key`. Removing a user from an IdP group revokes only externally assigned roles from that provider, never locally granted roles, and never demotes the final effective administrator.
+- **Mocked vs. Live Acceptance:** Unit and integration tests with mocked IdP endpoints validate protocol/SSRF/linking logic; release sign-off tracks live verified status separately per IdP (**Authentik**, **Authelia**, **Keycloak**, **Pocket ID**) and live SMTP relay.

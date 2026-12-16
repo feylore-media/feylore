@@ -6,7 +6,7 @@ import { PERMISSIONS } from "@shared/permissions";
 import { api } from "../api";
 import { usePermission } from "../auth-context";
 import { Button, Select } from "../../components/primitives";
-import { FormField, FormSection, SegmentedControl } from "../../components/ui";
+import { ChoiceCardGroup, FormSection } from "../../components/ui";
 import { LoadingState } from "../../components/states";
 import { PersonalMetadataSection } from "./SettingsMetadataPage";
 import styles from "./pages.module.css";
@@ -14,6 +14,7 @@ import {
   SettingsFeedbackBanner,
   SettingsPageHeader,
   SettingsPageShell,
+  SettingsRow,
   SettingsToggleRow,
 } from "../../components/settings/SettingsScaffold";
 
@@ -110,25 +111,36 @@ export function SettingsLibraryPage() {
             defaultValue: "Default presentation",
           })}
         >
-          <FormField label={t("libraryLayout")}>
-            <SegmentedControl
-              name="library-layout"
-              aria-label={t("libraryLayout")}
-              value={settings.libraryLayout}
-              options={[
-                { value: "grid", label: t("libraryLayoutGrid") },
-                { value: "list", label: t("libraryLayoutList") },
-              ]}
-              onChange={(layout: "grid" | "list") =>
-                setSettings((current) => ({
-                  ...current,
-                  libraryLayout: layout,
-                }))
-              }
-            />
-          </FormField>
+          <ChoiceCardGroup
+            label={t("libraryLayout")}
+            value={settings.libraryLayout}
+            columns={2}
+            isDisabled={saving}
+            onChange={(layout) =>
+              setSettings((current) => ({
+                ...current,
+                libraryLayout: layout as "grid" | "list",
+              }))
+            }
+            options={[
+              {
+                value: "grid",
+                label: t("libraryLayoutGrid"),
+                description: t("libraryLayoutGridHelp", {
+                  defaultValue: "Cover-focused visual shelves.",
+                }),
+              },
+              {
+                value: "list",
+                label: t("libraryLayoutList"),
+                description: t("libraryLayoutListHelp", {
+                  defaultValue: "Compact rows with metadata columns.",
+                }),
+              },
+            ]}
+          />
 
-          <FormField label={t("librarySort")} htmlFor="library-sort">
+          <SettingsRow label={t("librarySort")} htmlFor="library-sort">
             <Select
               id="library-sort"
               value={settings.librarySort}
@@ -145,9 +157,9 @@ export function SettingsLibraryPage() {
               <option value="addedAt">{t("librarySortAdded")}</option>
               <option value="updatedAt">{t("librarySortUpdated")}</option>
             </Select>
-          </FormField>
+          </SettingsRow>
 
-          <FormField
+          <SettingsRow
             label={t("defaultMediaAvailability")}
             htmlFor="default-media-availability"
           >
@@ -174,7 +186,7 @@ export function SettingsLibraryPage() {
               </option>
               <option value="all">{t("availabilityAllKnown")}</option>
             </Select>
-          </FormField>
+          </SettingsRow>
         </FormSection>
 
         <FormSection

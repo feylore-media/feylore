@@ -7,6 +7,7 @@ import { PERMISSIONS } from "@shared/permissions";
 import type { ExternalProviderInfo } from "@shared/ratings";
 import { Button, Input } from "../../components/primitives";
 import {
+  Badge,
   ConfirmDialog,
   FormField,
   FormSection,
@@ -112,6 +113,11 @@ export function SettingsConnectionsPage() {
           return (
             <FormSection key={p.key} title={p.label}>
               <div className={styles.settingsCompactRow}>
+                <Badge role="info">
+                  {t("connectionCapabilityPosting", {
+                    defaultValue: "Review posting",
+                  })}
+                </Badge>
                 <StatusIndicator
                   role={p.userAuthorized ? "success" : "neutral"}
                   variant="dot"

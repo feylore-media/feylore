@@ -1,8 +1,16 @@
 import { describe, it, expect } from "vitest";
 import {
   detectRasterImageMediaType,
+  stripRasterImageMetadata,
   validateImageUpload,
 } from "../src/server/security/image-upload.js";
+import {
+  extendedProfileUpdateSchema,
+  isAllowedArtifactSize,
+  profileArtifactInputSchema,
+} from "../src/shared/profile-platform.js";
+import { DEFAULT_PRESENCE_PREFERENCES } from "../src/shared/presence.js";
+import { PresenceService } from "../src/server/modules/presence/service.js";
 import { sanitizeReturnTo } from "../src/server/http/auth-routes.js";
 import { isPrivateIp } from "../src/server/modules/auth/oidc/issuer-fetch.js";
 import { usernameCandidates } from "../src/server/modules/auth/oidc/username.js";
@@ -196,5 +204,141 @@ describe("status errors and personal settings schemas", () => {
     expect(languageSettingsUpdateSchema.parse({ locale: null })).toEqual({
       locale: null,
     });
+  });
+
+  it("authoritatively strips EXIF/COM metadata from JPEG and eXIf/tEXt chunks from PNG", () => {
+    // Minimal JPEG with SOI + APP1 (EXIF) + COM + SOS + EOI
+    const app1Payload = Buffer.from("Exif\0\0GPS_SECRET", "ascii");
+    const app1 = Buffer.alloc(4 + app1Payload.length);
+    app1[0] = 0xff;
+    app1[1] = 0xe1;
+    app1.writeUInt16BE(2 + app1Payload.length, 2);
+    app1Payload.copy(app1, 4);
+    const jpegWithExif = Buffer.concat([
+      Buffer.from([0xff, 0xd8]),
+      app1,
+      Buffer.from([0xff, 0xda, 0x00, 0x02, 0xff, 0xd9]),
+    ]);
+    const strippedJpeg = stripRasterImageMetadata(jpegWithExif, "image/jpeg");
+    expect(strippedJpeg.includes(Buffer.from("GPS_SECRET"))).toBe(false);
+    expect(strippedJpeg[0]).toBe(0xff);
+    expect(strippedJpeg[1]).toBe(0xd8);
+
+    // Minimal PNG with signature + IHDR + tEXt + IEND
+    const sig = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
+    const ihdr = Buffer.alloc(25);
+    ihdr.writeUInt32BE(13, 0);
+    ihdr.write("IHDR", 4, "ascii");
+    ihdr.writeUInt32BE(16, 8);
+    ihdr.writeUInt32BE(16, 12);
+    const textPayload = Buffer.from("Author\0SecretName", "ascii");
+    const textChunk = Buffer.alloc(12 + textPayload.length);
+    textChunk.writeUInt32BE(textPayload.length, 0);
+    textChunk.write("tEXt", 4, "ascii");
+    textPayload.copy(textChunk, 8);
+    const iend = Buffer.alloc(12);
+    iend.writeUInt32BE(0, 0);
+    iend.write("IEND", 4, "ascii");
+    const pngWithText = Buffer.concat([sig, ihdr, textChunk, iend]);
+    const strippedPng = stripRasterImageMetadata(pngWithText, "image/png");
+    expect(strippedPng.includes(Buffer.from("SecretName"))).toBe(false);
+    expect(strippedPng.includes(Buffer.from("IHDR"))).toBe(true);
+    expect(strippedPng.includes(Buffer.from("IEND"))).toBe(true);
+  });
+
+  it("enforces WCAG contrast on profile accent and allowedSizes on profile artifacts", () => {
+    expect(
+      extendedProfileUpdateSchema.safeParse({ accent: "#7c5cff" }).success,
+    ).toBe(true);
+    expect(
+      extendedProfileUpdateSchema.safeParse({ accent: "#111111" }).success,
+    ).toBe(false);
+    expect(
+      extendedProfileUpdateSchema.safeParse({ accent: "not-a-color" }).success,
+    ).toBe(false);
+    expect(
+      extendedProfileUpdateSchema.safeParse({ accent: null }).success,
+    ).toBe(true);
+
+    expect(isAllowedArtifactSize("obsessions", "wide")).toBe(true);
+    expect(isAllowedArtifactSize("obsessions", "small")).toBe(false);
+    expect(
+      profileArtifactInputSchema.safeParse({
+        artifactType: "obsessions",
+        size: "small",
+      }).success,
+    ).toBe(false);
+    expect(
+      profileArtifactInputSchema.safeParse({
+        artifactType: "favorites",
+        size: "medium",
+      }).success,
+    ).toBe(true);
+  });
+
+  it("redacts presence details server-side according to granular disclosure preferences", () => {
+    const svc = Object.create(PresenceService.prototype) as PresenceService;
+    const baseView = {
+      kind: "reading" as const,
+      sessionId: "00000000-0000-4000-8000-000000000001",
+      workType: "book",
+      workId: "book-123",
+      title: "Piranesi",
+      subtitle: "Susanna Clarke",
+      href: "/books/book-123",
+      coverUrl: "/api/v1/files/cover-1",
+      liveness: "live" as const,
+      paused: false,
+      lastEngagedAt: new Date().toISOString(),
+      metadata: {
+        progressPercent: 42,
+        chapterTitle: "The First Day of the Fifth Month",
+        remainingSeconds: 1200,
+      },
+    };
+
+    // Owner always sees full view
+    const ownerView = svc.redactPresenceView(
+      baseView,
+      {
+        ...DEFAULT_PRESENCE_PREFERENCES,
+        showMediaTitle: false,
+        showProgress: false,
+      },
+      true,
+    );
+    expect(ownerView.title).toBe("Piranesi");
+    expect(ownerView.workId).toBe("book-123");
+
+    // Viewer with showMediaTitle: false gets generic label and suppressed identifiers/links/artwork/chapter
+    const hiddenTitleView = svc.redactPresenceView(
+      baseView,
+      { ...DEFAULT_PRESENCE_PREFERENCES, showMediaTitle: false },
+      false,
+    );
+    expect(hiddenTitleView.title).toBe("Reading");
+    expect(hiddenTitleView.workId).toBe("");
+    expect(hiddenTitleView.href).toBeNull();
+    expect(hiddenTitleView.subtitle).toBeNull();
+    expect(hiddenTitleView.coverUrl).toBeNull();
+    expect(hiddenTitleView.metadata?.chapterTitle).toBeUndefined();
+    expect(hiddenTitleView.metadata?.progressPercent).toBe(42);
+
+    // Viewer with showProgress: false and showArtwork: false
+    const redactedMetaView = svc.redactPresenceView(
+      baseView,
+      {
+        ...DEFAULT_PRESENCE_PREFERENCES,
+        showArtwork: false,
+        showProgress: false,
+        showChapterDetail: false,
+      },
+      false,
+    );
+    expect(redactedMetaView.title).toBe("Piranesi");
+    expect(redactedMetaView.coverUrl).toBeNull();
+    expect(redactedMetaView.metadata?.progressPercent).toBeUndefined();
+    expect(redactedMetaView.metadata?.remainingSeconds).toBeUndefined();
+    expect(redactedMetaView.metadata?.chapterTitle).toBeUndefined();
   });
 });

@@ -1,10 +1,7 @@
 import { ValidationError } from "../../shared/errors.js";
 
 export type SafeRasterImageMediaType =
-  | "image/jpeg"
-  | "image/png"
-  | "image/webp"
-  | "image/gif";
+  "image/jpeg" | "image/png" | "image/webp" | "image/gif";
 
 export interface ValidatedImageUpload {
   mediaType: SafeRasterImageMediaType;
@@ -71,7 +68,9 @@ export function detectRasterImageMediaType(
   return null;
 }
 
-function readPngDimensions(data: Buffer): { width: number; height: number } | null {
+function readPngDimensions(
+  data: Buffer,
+): { width: number; height: number } | null {
   if (data.length < 24) return null;
   if (data.toString("ascii", 12, 16) !== "IHDR") return null;
   const width = data.readUInt32BE(16);
@@ -79,14 +78,18 @@ function readPngDimensions(data: Buffer): { width: number; height: number } | nu
   return width > 0 && height > 0 ? { width, height } : null;
 }
 
-function readGifDimensions(data: Buffer): { width: number; height: number } | null {
+function readGifDimensions(
+  data: Buffer,
+): { width: number; height: number } | null {
   if (data.length < 10) return null;
   const width = data.readUInt16LE(6);
   const height = data.readUInt16LE(8);
   return width > 0 && height > 0 ? { width, height } : null;
 }
 
-function readJpegDimensions(data: Buffer): { width: number; height: number } | null {
+function readJpegDimensions(
+  data: Buffer,
+): { width: number; height: number } | null {
   let offset = 2;
   while (offset + 4 <= data.length) {
     if (data[offset] !== 0xff) return null;
@@ -123,7 +126,9 @@ function readJpegDimensions(data: Buffer): { width: number; height: number } | n
   return null;
 }
 
-function readWebpDimensions(data: Buffer): { width: number; height: number } | null {
+function readWebpDimensions(
+  data: Buffer,
+): { width: number; height: number } | null {
   if (data.length < 30) return null;
   const chunkType = data.toString("ascii", 12, 16);
   if (chunkType === "VP8X") {
@@ -223,4 +228,132 @@ export function validateImageUpload(
     width: dimensions.width,
     height: dimensions.height,
   };
+}
+
+function stripJpegMetadata(data: Buffer): Buffer {
+  if (data.length < 4 || data[0] !== 0xff || data[1] !== 0xd8) return data;
+  const parts: Buffer[] = [data.subarray(0, 2)];
+  let offset = 2;
+  while (offset + 2 <= data.length) {
+    if (data[offset] !== 0xff) {
+      parts.push(data.subarray(offset));
+      break;
+    }
+    const markerStart = offset;
+    while (offset < data.length && data[offset] === 0xff) offset++;
+    if (offset >= data.length) {
+      parts.push(data.subarray(markerStart));
+      break;
+    }
+    const marker = data[offset++]!;
+    // Start of Scan (0xDA) or End of Image (0xD9): copy remainder verbatim
+    if (marker === 0xda || marker === 0xd9) {
+      parts.push(data.subarray(markerStart));
+      break;
+    }
+    // Standalone markers without length
+    if (
+      marker === 0xd8 ||
+      marker === 0x01 ||
+      (marker >= 0xd0 && marker <= 0xd7)
+    ) {
+      parts.push(data.subarray(markerStart, offset));
+      continue;
+    }
+    if (offset + 2 > data.length) {
+      parts.push(data.subarray(markerStart));
+      break;
+    }
+    const length = data.readUInt16BE(offset);
+    if (length < 2 || offset + length > data.length) {
+      parts.push(data.subarray(markerStart));
+      break;
+    }
+    const segmentEnd = offset + length;
+    // Strip APP1..APP15 (EXIF/XMP/IPTC/ICC) and COM (0xFE) comments; keep APP0 (JFIF)
+    const isMetadataMarker =
+      (marker >= 0xe1 && marker <= 0xef) || marker === 0xfe;
+    if (!isMetadataMarker) {
+      parts.push(data.subarray(markerStart, segmentEnd));
+    }
+    offset = segmentEnd;
+  }
+  return Buffer.concat(parts);
+}
+
+const PNG_METADATA_CHUNKS = new Set(["eXIf", "tEXt", "iTXt", "zTXt", "tIME"]);
+
+function stripPngMetadata(data: Buffer): Buffer {
+  if (data.length < 8) return data;
+  const parts: Buffer[] = [data.subarray(0, 8)];
+  let offset = 8;
+  while (offset + 12 <= data.length) {
+    const length = data.readUInt32BE(offset);
+    const chunkType = data.toString("ascii", offset + 4, offset + 8);
+    const chunkEnd = offset + 12 + length;
+    if (chunkEnd > data.length) {
+      parts.push(data.subarray(offset));
+      break;
+    }
+    if (!PNG_METADATA_CHUNKS.has(chunkType)) {
+      parts.push(data.subarray(offset, chunkEnd));
+    }
+    offset = chunkEnd;
+  }
+  return Buffer.concat(parts);
+}
+
+function stripWebpMetadata(data: Buffer): Buffer {
+  if (data.length < 12) return data;
+  const chunks: Buffer[] = [];
+  let offset = 12;
+  let stripped = false;
+  while (offset + 8 <= data.length) {
+    const fourCc = data.toString("ascii", offset, offset + 4);
+    const size = data.readUInt32LE(offset + 4);
+    const paddedSize = size + (size % 2);
+    const chunkEnd = offset + 8 + paddedSize;
+    if (chunkEnd > data.length) {
+      chunks.push(data.subarray(offset));
+      break;
+    }
+    if (fourCc === "EXIF" || fourCc === "XMP ") {
+      stripped = true;
+    } else if (fourCc === "VP8X" && size >= 10) {
+      const copy = Buffer.from(data.subarray(offset, chunkEnd));
+      // Clear EXIF (0x08) and XMP (0x04) flags in VP8X payload byte 0
+      copy[8] = copy[8]! & ~0x0c;
+      chunks.push(copy);
+    } else {
+      chunks.push(data.subarray(offset, chunkEnd));
+    }
+    offset = chunkEnd;
+  }
+  if (!stripped) return data;
+  const body = Buffer.concat(chunks);
+  const header = Buffer.alloc(12);
+  header.write("RIFF", 0, "ascii");
+  header.writeUInt32LE(4 + body.length, 4);
+  header.write("WEBP", 8, "ascii");
+  return Buffer.concat([header, body]);
+}
+
+/**
+ * Authoritatively strips EXIF, XMP, and text/comment metadata chunks from
+ * validated raster image uploads (JPEG, PNG, WebP) on the server before storage.
+ */
+export function stripRasterImageMetadata(
+  data: Buffer,
+  mediaType: SafeRasterImageMediaType,
+): Buffer {
+  switch (mediaType) {
+    case "image/jpeg":
+      return stripJpegMetadata(data);
+    case "image/png":
+      return stripPngMetadata(data);
+    case "image/webp":
+      return stripWebpMetadata(data);
+    case "image/gif":
+      return data;
+  }
 }

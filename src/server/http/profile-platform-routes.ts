@@ -8,7 +8,10 @@ import {
   NotFoundError,
   ValidationError,
 } from "../../shared/errors.js";
-import { validateImageUpload } from "../security/image-upload.js";
+import {
+  stripRasterImageMetadata,
+  validateImageUpload,
+} from "../security/image-upload.js";
 import { generateId } from "../security/crypto.js";
 import path from "node:path";
 import {
@@ -425,10 +428,14 @@ export function registerProfilePlatformRoutes(
         viewer.id,
         `${generateId()}${validated.extension}`,
       );
+      const sanitizedBanner = stripRasterImageMetadata(
+        buffer,
+        validated.mediaType,
+      );
       const fileId = await ctx.files.storeDerivedFile({
         storageLocationId,
         relativePath,
-        data: buffer,
+        data: sanitizedBanner,
         mediaType: validated.mediaType,
       });
       await ctx.profilePlatform.updateExtendedProfile(viewer.id, {
