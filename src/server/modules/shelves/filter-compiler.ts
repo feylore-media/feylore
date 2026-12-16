@@ -11,6 +11,7 @@ import {
 import type { ShelfScopeId } from "../../../shared/shelf-scopes.js";
 import { ValidationError } from "../../../shared/errors.js";
 import { DEFAULT_ENABLED_MODULES } from "../../../shared/media-modules.js";
+import { subjectTypesForShelfScope } from "../../../shared/shelf-scopes.js";
 
 export type SqlParameter = (value: unknown, cast?: string) => string;
 
@@ -46,7 +47,8 @@ export function compileLibraryFilter(
   parameter: SqlParameter,
 ): string {
   validateLibraryFilter(expression, scope);
-  return compileNode(expression, parameter);
+  const applicable = parameter(subjectTypesForShelfScope(scope), "text[]");
+  return `(candidate.subject_type = ANY(${applicable}) AND ${compileNode(expression, parameter)})`;
 }
 
 function compileNode(node: ShelfExpression, parameter: SqlParameter): string {
@@ -79,6 +81,11 @@ function compileNode(node: ShelfExpression, parameter: SqlParameter): string {
   if (!field) return "FALSE";
   if (node.field === "inLibrary" && node.value !== true) return "FALSE";
 
+  if (PHYSICAL_COPY_FIELDS.has(node.field)) {
+    const applicable = parameter(field.applicableSubjectTypes, "text[]");
+    return `(candidate.subject_type = ANY(${applicable}) AND ${compilePhysicalCopyGroup([node], parameter)})`;
+  }
+
   const applicable = parameter(field.applicableSubjectTypes, "text[]");
   const value = node.value;
   const contextGuard = `candidate.subject_type = ANY(${applicable})`;
@@ -108,10 +115,6 @@ function compileNode(node: ShelfExpression, parameter: SqlParameter): string {
   if (node.field === "physicalOwned") {
     if (typeof value !== "boolean") return "FALSE";
     return `(${contextGuard} AND candidate.physical_owned = ${parameter(value, "boolean")})`;
-  }
-
-  if (PHYSICAL_COPY_FIELDS.has(node.field)) {
-    return compilePhysicalCopyGroup([node], parameter);
   }
 
   const column = VALUE_COLUMNS[node.field];
@@ -238,13 +241,14 @@ export function buildCandidateValuesCtes(
   const includeMovieCollections =
     includeCollections || includeMovieCollectionIds;
   const includeAvailability = required("availability");
-  const includePhysical = [
-    "physicalOwned",
-    "physicalFormat",
-    "physicalLocation",
-    "onLoan",
-    "signed",
-  ].some(required);
+  const includePhysical =
+    [
+      "physicalOwned",
+      "physicalFormat",
+      "physicalLocation",
+      "onLoan",
+      "signed",
+    ].some(required) || includeAvailability;
   const targetFilter = (typeExpression: string, idExpression: string) =>
     target
       ? ` AND ${typeExpression}::text=${target.subjectTypeParam}::text AND ${idExpression}::text=${target.subjectIdParam}::text`
@@ -322,7 +326,12 @@ export function buildCandidateValuesCtes(
       ${required("favorite") ? `EXISTS (SELECT 1 FROM user_favorites f WHERE f.user_id=${userParam} AND f.subject_type=c.subject_type AND f.subject_id=c.subject_id)` : "false"} AS favorite,
       ${
         required("status")
-          ? `CASE WHEN p.subject_id IS NULL THEN 'unread'
+          ? `CASE WHEN c.subject_type='book' THEN
+             CASE WHEN EXISTS (
+               SELECT 1 FROM reading_progress reading
+               WHERE reading.user_id=${userParam} AND reading.work_type='book' AND reading.work_id=c.subject_id
+             ) THEN 'in_progress' ELSE 'unread' END
+           WHEN p.subject_id IS NULL THEN 'unread'
            WHEN coalesce((p.locator_json->>'completed')::boolean, false) THEN 'completed'
            ELSE 'in_progress' END`
           : "NULL::text"
@@ -340,6 +349,12 @@ export function buildCandidateValuesCtes(
         JOIN representations representation ON representation.manifestation_id=manifestation.id
         JOIN representation_files representation_file ON representation_file.representation_id=representation.id
         WHERE e.work_type='book' AND e.work_id=c.subject_id AND representation.unavailable_at IS NULL
+          AND EXISTS (
+            SELECT 1 FROM library_memberships digital_membership
+            WHERE digital_membership.user_id=${userParam}
+              AND digital_membership.target_type='book'
+              AND digital_membership.target_id=c.subject_id
+          )
       )`
           : "false"
       } AS has_digital,

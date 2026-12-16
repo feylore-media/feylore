@@ -9328,13 +9328,13 @@
         "parent_shelf_id": {
           "name": "parent_shelf_id",
           "type": "uuid",
-          "primaryKey": true,
+          "primaryKey": false,
           "notNull": true
         },
         "child_shelf_id": {
           "name": "child_shelf_id",
           "type": "uuid",
-          "primaryKey": true,
+          "primaryKey": false,
           "notNull": true
         },
         "sort_order": {

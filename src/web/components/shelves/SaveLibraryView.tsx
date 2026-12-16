@@ -21,10 +21,12 @@ export function SaveLibraryView({
   scope,
   expression,
   sortLevels,
+  disabled = false,
 }: {
   scope: ShelfScopeId;
   expression: ShelfExpression;
   sortLevels: ShelfSortLevel[];
+  disabled?: boolean;
 }) {
   const { t } = useTranslation("shelves");
   const navigate = useNavigate();
@@ -89,68 +91,82 @@ export function SaveLibraryView({
   }
 
   return (
-    <Dialog
-      open={open}
-      onOpenChange={(next) => {
-        setOpen(next);
-        if (next) void preview();
-      }}
-    >
-      <DialogTrigger asChild>
-        <Button type="button" onClick={() => setTotal(null)}>
-          {t("saveView")}
-        </Button>
-      </DialogTrigger>
-      <DialogContent aria-label={t("saveViewTitle")}>
-        <DialogHeader>
-          <DialogTitle>{t("saveViewTitle")}</DialogTitle>
-        </DialogHeader>
-        <DialogDescription>{t("saveViewDescription")}</DialogDescription>
-        <DialogBody>
-          <label>
-            {t("saveViewName")}
-            <input
-              value={name}
-              maxLength={120}
-              onChange={(event) => setName(event.target.value)}
-            />
-          </label>
-          <label>
-            {t("saveViewMembership")}
-            <select
-              value={mode}
-              onChange={(event) => setMode(event.target.value as typeof mode)}
-            >
-              <option value="snapshot">{t("saveViewSnapshot")}</option>
-              <option value="dynamic">{t("saveViewDynamic")}</option>
-            </select>
-          </label>
-          <p>
-            {total === null
-              ? t("saveViewPreviewing")
-              : t("saveViewMatches", { count: total })}
-          </p>
-          {sample.length > 0 && (
-            <ul aria-label={t("saveViewPreviewLabel")}>
-              {sample.map((item, index) => (
-                <li key={`${item.subjectType}-${index}`}>
-                  {item.title ?? item.subjectType}
-                </li>
-              ))}
-            </ul>
-          )}
-          {error && <p role="alert">{error}</p>}
-        </DialogBody>
-        <DialogFooter>
+    <>
+      <Dialog
+        open={open}
+        onOpenChange={(next) => {
+          setOpen(next);
+          if (next) void preview();
+        }}
+      >
+        <DialogTrigger asChild>
           <Button
             type="button"
-            disabled={saving || !name.trim() || total === null}
-            onClick={() => void save()}
+            disabled={disabled}
+            onClick={() => setTotal(null)}
           >
-            {saving ? t("saving") : t("saveShelf")}
+            {t("saveView")}
           </Button>
-        </DialogFooter>
-      </DialogContent>
-    </Dialog>
+        </DialogTrigger>
+        <DialogContent aria-label={t("saveViewTitle")}>
+          <DialogHeader>
+            <DialogTitle>{t("saveViewTitle")}</DialogTitle>
+          </DialogHeader>
+          <DialogDescription>{t("saveViewDescription")}</DialogDescription>
+          <DialogBody>
+            <label>
+              {t("saveViewName")}
+              <input
+                value={name}
+                maxLength={120}
+                onChange={(event) => setName(event.target.value)}
+              />
+            </label>
+            <label>
+              {t("saveViewMembership")}
+              <select
+                value={mode}
+                onChange={(event) => setMode(event.target.value as typeof mode)}
+              >
+                <option value="snapshot">{t("saveViewSnapshot")}</option>
+                <option value="dynamic">{t("saveViewDynamic")}</option>
+              </select>
+            </label>
+            <p>
+              {total === null
+                ? t("saveViewPreviewing")
+                : t("saveViewMatches", { count: total })}
+            </p>
+            {sample.length > 0 && (
+              <ul aria-label={t("saveViewPreviewLabel")}>
+                {sample.map((item, index) => (
+                  <li key={`${item.subjectType}-${index}`}>
+                    {item.title ?? item.subjectType}
+                  </li>
+                ))}
+              </ul>
+            )}
+            {error && <p role="alert">{error}</p>}
+          </DialogBody>
+          <DialogFooter>
+            <Button
+              type="button"
+              disabled={saving || !name.trim() || total === null}
+              onClick={() => void save()}
+            >
+              {saving ? t("saving") : t("saveShelf")}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+      {disabled && (
+        <p role="status">
+          {t("saveViewSearchUnavailable", {
+            defaultValue:
+              "Clear full-text search before saving; saved rules cannot yet preserve all search matches.",
+          })}
+        </p>
+      )}
+    </>
   );
 }

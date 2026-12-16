@@ -116,6 +116,7 @@ export function MoviesBrowsePage({
           (!filters.collection || movieCollectionId !== null) ? (
             <SaveLibraryView
               scope="movies"
+              disabled={!!filters.q?.trim()}
               expression={moviesViewFilter({
                 ...filters,
                 collection: movieCollectionId ?? undefined,

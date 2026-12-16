@@ -308,6 +308,174 @@ describe("Shelves API", () => {
     expect(movieIds).toContain(sharedShelfId);
   });
 
+  it("returns later Shelf item pages after the first page", async () => {
+    const shelf = await createTestShelf(`Paged items ${generateId()}`, {
+      scope: "books",
+    });
+    const secondBook = await app.inject({
+      method: "POST",
+      url: "/api/v1/books",
+      headers: {
+        cookie: ownerCookie,
+        origin: "http://localhost:5173",
+        "content-type": "application/json",
+      },
+      payload: { title: `Second page ${generateId()}`, authors: [] },
+    });
+    const secondBookId = secondBook.json().data.id as string;
+    for (const subjectId of [bookId, secondBookId]) {
+      const added = await app.inject({
+        method: "POST",
+        url: `/api/v1/shelves/${shelf}/items`,
+        headers: {
+          cookie: ownerCookie,
+          origin: "http://localhost:5173",
+          "content-type": "application/json",
+        },
+        payload: { subjectType: "book", subjectId },
+      });
+      expect(added.statusCode).toBe(201);
+    }
+
+    const first = await app.inject({
+      method: "GET",
+      url: `/api/v1/shelves/${shelf}/items?limit=1`,
+      headers: { cookie: ownerCookie },
+    });
+    expect(first.json().data.items).toHaveLength(1);
+    expect(first.json().data.nextCursor).toBe("1");
+    const second = await app.inject({
+      method: "GET",
+      url: `/api/v1/shelves/${shelf}/items?limit=1&cursor=${first.json().data.nextCursor}`,
+      headers: { cookie: ownerCookie },
+    });
+    expect(second.statusCode).toBe(200);
+    expect(second.json().data.items).toHaveLength(1);
+    expect(second.json().data.items[0].subjectId).not.toBe(
+      first.json().data.items[0].subjectId,
+    );
+    expect(second.json().data.nextCursor).toBeUndefined();
+  });
+
+  it("rejects a scope change that makes a retained dynamic rule invalid", async () => {
+    const shelf = await createTestShelf(`Scoped rule ${generateId()}`, {
+      scope: "books",
+      membershipExpression: {
+        type: "rule",
+        field: "bookSeriesId",
+        operator: "eq",
+        value: "00000000-0000-4000-8000-000000000001",
+      },
+    });
+    const invalidChange = await app.inject({
+      method: "PATCH",
+      url: `/api/v1/shelves/${shelf}`,
+      headers: {
+        cookie: ownerCookie,
+        origin: "http://localhost:5173",
+        "content-type": "application/json",
+      },
+      payload: { scope: "movies" },
+    });
+    expect(invalidChange.statusCode).toBe(422);
+    expect(
+      (
+        await database.query.shelves.findFirst({
+          where: eq(schema.shelves.id, shelf),
+        })
+      )?.scope,
+    ).toBe("books");
+    const replaceAndChange = await app.inject({
+      method: "PATCH",
+      url: `/api/v1/shelves/${shelf}`,
+      headers: {
+        cookie: ownerCookie,
+        origin: "http://localhost:5173",
+        "content-type": "application/json",
+      },
+      payload: { scope: "movies", membershipExpression: null },
+    });
+    expect(replaceAndChange.statusCode).toBe(200);
+  });
+
+  it("does not persist inherited members when reordering a Shelf", async () => {
+    const parent = await createTestShelf(`Reorder parent ${generateId()}`, {
+      scope: "books",
+    });
+    const child = await createTestShelf(`Reorder child ${generateId()}`, {
+      scope: "books",
+    });
+    const ownBook = await app.inject({
+      method: "POST",
+      url: "/api/v1/books",
+      headers: {
+        cookie: ownerCookie,
+        origin: "http://localhost:5173",
+        "content-type": "application/json",
+      },
+      payload: { title: `Own reorder ${generateId()}`, authors: [] },
+    });
+    const ownBookId = ownBook.json().data.id as string;
+    for (const [shelfId, subjectId] of [
+      [child, bookId],
+      [parent, ownBookId],
+    ]) {
+      const added = await app.inject({
+        method: "POST",
+        url: `/api/v1/shelves/${shelfId}/items`,
+        headers: {
+          cookie: ownerCookie,
+          origin: "http://localhost:5173",
+          "content-type": "application/json",
+        },
+        payload: { subjectType: "book", subjectId },
+      });
+      expect(added.statusCode).toBe(201);
+    }
+    expect((await attachChild(parent, child)).statusCode).toBe(201);
+    const detail = await app.inject({
+      method: "GET",
+      url: `/api/v1/shelves/${parent}?limit=50`,
+      headers: { cookie: ownerCookie },
+    });
+    const inherited = detail
+      .json()
+      .data.items.find(
+        (item: { subjectId: string }) => item.subjectId === bookId,
+      );
+    expect(inherited).toBeTruthy();
+    const reorder = await app.inject({
+      method: "PATCH",
+      url: `/api/v1/shelves/${parent}/items/order`,
+      headers: {
+        cookie: ownerCookie,
+        origin: "http://localhost:5173",
+        "content-type": "application/json",
+      },
+      payload: {
+        items: [
+          { subjectType: "book", subjectId: ownBookId, sortOrder: 0 },
+          { subjectType: "book", subjectId: bookId, sortOrder: 1 },
+        ],
+      },
+    });
+    expect(reorder.statusCode).toBe(200);
+    expect(
+      await database.query.shelfItems.findFirst({
+        where: and(
+          eq(schema.shelfItems.shelfId, parent),
+          eq(schema.shelfItems.subjectId, bookId),
+        ),
+      }),
+    ).toBeUndefined();
+    const detached = await app.inject({
+      method: "DELETE",
+      url: `/api/v1/shelves/${parent}/children/${child}`,
+      headers: { cookie: ownerCookie, origin: "http://localhost:5173" },
+    });
+    expect(detached.statusCode).toBe(200);
+  });
+
   it("private shelf denied to non-owner", async () => {
     const res = await app.inject({
       method: "GET",
@@ -3107,6 +3275,24 @@ describe("Shelves API", () => {
     });
     expect(createShelf.statusCode).toBe(201);
     const clubShelfId = createShelf.json().data.id as string;
+    await database.insert(schema.clubShelves).values({
+      clubId,
+      shelfId: clubShelfId,
+      createdByUserId: adminId,
+    });
+    const clubShelfRows = await app.inject({
+      remoteAddress: "192.0.2.219",
+      method: "GET",
+      url: `/api/v1/clubs/${clubId}/shelves`,
+      headers: { cookie: adminCookie },
+    });
+    expect(
+      clubShelfRows
+        .json()
+        .data.find(
+          (row: { shelf: { id: string } }) => row.shelf.id === clubShelfId,
+        )?.clubScoped,
+    ).toBe(true);
 
     const memberView = await app.inject({
       remoteAddress: "192.0.2.219",
@@ -3348,6 +3534,49 @@ describe("Shelves API", () => {
       payload: { role: "moderator" },
     });
     expect(promoteForLink.statusCode).toBe(200);
+    const secondClub = await app.inject({
+      remoteAddress: "192.0.2.219",
+      method: "POST",
+      url: "/api/v1/clubs",
+      headers: adminHeaders,
+      payload: {
+        name: `D2 destination ${generateId()}`,
+        visibility: "public",
+        context: "general",
+      },
+    });
+    expect(secondClub.statusCode).toBe(201);
+    const secondClubId = secondClub.json().data.id as string;
+    const joinDestination = await app.inject({
+      remoteAddress: "192.0.2.219",
+      method: "POST",
+      url: `/api/v1/clubs/${secondClubId}/join`,
+      headers: { cookie: otherCookie, origin: "http://localhost:5173" },
+    });
+    expect(joinDestination.statusCode).toBe(200);
+    const promoteDestination = await app.inject({
+      remoteAddress: "192.0.2.219",
+      method: "PATCH",
+      url: `/api/v1/clubs/${secondClubId}/members/${otherId}`,
+      headers: adminHeaders,
+      payload: { role: "moderator" },
+    });
+    expect(promoteDestination.statusCode).toBe(200);
+    const unauthorizedTransfer = await app.inject({
+      remoteAddress: "192.0.2.219",
+      method: "PATCH",
+      url: `/api/v1/shelves/${clubShelfId}`,
+      headers: otherHeaders,
+      payload: { clubId: secondClubId },
+    });
+    expect(unauthorizedTransfer.statusCode).toBe(403);
+    expect(
+      (
+        await database.query.shelves.findFirst({
+          where: eq(schema.shelves.id, clubShelfId),
+        })
+      )?.clubId,
+    ).toBe(clubId);
     const privateIndependent = await app.inject({
       remoteAddress: "192.0.2.219",
       method: "POST",
@@ -4389,6 +4618,12 @@ describe("Shelves API", () => {
         })
       )?.id,
     ).toBe(fileId);
+    const orphanedUpload = await cloneInject({
+      method: "GET",
+      url: `/api/v1/files/${fileId}/content`,
+      headers: { cookie: otherCookie },
+    });
+    expect(orphanedUpload.statusCode).toBe(404);
   });
 
   it("uses accessible media and bounded batched member artwork for Shelf lists", async () => {

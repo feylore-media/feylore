@@ -86,6 +86,7 @@ function SortableShelfItem({
           ? albumPath(summary.slug!)
           : summary?.href;
   const sortId = `${item.subjectType}:${item.subjectId}`;
+  const canReorder = item.membershipSources.includes("manual");
 
   const {
     attributes,
@@ -96,7 +97,7 @@ function SortableShelfItem({
     isDragging,
   } = useSortable({
     id: sortId,
-    disabled: !canEdit || (!book && !movie && !summary),
+    disabled: !canEdit || !canReorder || (!book && !movie && !summary),
   });
 
   const style = {
@@ -131,7 +132,7 @@ function SortableShelfItem({
           {t("shelves:selectItem", { defaultValue: "Select" })}
         </label>
       )}
-      {canEdit && (
+      {canEdit && canReorder && (
         <button
           type="button"
           className={styles.dragHandle}
@@ -211,10 +212,18 @@ function SortableShelfItem({
           <Button type="button" onClick={onRemove}>
             {t("books:removeFromShelf")}
           </Button>
-          <Button type="button" disabled={isFirst} onClick={onMoveUp}>
+          <Button
+            type="button"
+            disabled={!canReorder || isFirst}
+            onClick={onMoveUp}
+          >
             {t("shelves:moveUp")}
           </Button>
-          <Button type="button" disabled={isLast} onClick={onMoveDown}>
+          <Button
+            type="button"
+            disabled={!canReorder || isLast}
+            onClick={onMoveDown}
+          >
             {t("shelves:moveDown")}
           </Button>
         </div>
@@ -260,11 +269,13 @@ export function SortableShelfGrid({
     await api(`/shelves/${shelfId}/items/order`, {
       method: "PATCH",
       body: JSON.stringify({
-        items: nextItems.map((item, index) => ({
-          subjectType: item.subjectType,
-          subjectId: item.subjectId,
-          sortOrder: index,
-        })),
+        items: nextItems
+          .filter((item) => item.membershipSources.includes("manual"))
+          .map((item, index) => ({
+            subjectType: item.subjectType,
+            subjectId: item.subjectId,
+            sortOrder: index,
+          })),
       }),
     });
     onChanged();

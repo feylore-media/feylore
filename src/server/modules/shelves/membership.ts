@@ -133,9 +133,18 @@ export class ShelfMembershipService {
       values.push(value);
       return `$${values.length}${cast ? `::${cast}` : ""}`;
     };
-    const pathValues = paths.map(
-      (path) =>
-        `(${parameter(path.root_id, "uuid")},${parameter(path.shelf_path, "uuid[]")},${parameter(path.allowedTypes, "text[]")},${parameter(path.pathRank, "int")})`,
+    const pathsParam = parameter(
+      JSON.stringify(
+        paths.map((path) => ({
+          root_id: path.root_id,
+          shelf_path: path.shelf_path,
+          scope_path: path.scope_path,
+          order_path: path.order_path,
+          path_rank: path.pathRank,
+          allowed_types: path.allowedTypes,
+        })),
+      ),
+      "jsonb",
     );
     const reachableParam = parameter(reachableIds, "uuid[]");
     const rules = shelfRows.flatMap((row) => {
@@ -143,18 +152,20 @@ export class ShelfMembershipService {
         row.membershipExpression,
       );
       if (!parsed.success) return [];
+      const parameterCount = values.length;
       try {
-        const shelfId = parameter(row.id, "uuid");
         const predicate = compileLibraryFilter(
           parsed.data,
           row.scope as ShelfScopeId,
           parameter,
         );
+        const shelfId = parameter(row.id, "uuid");
         return [
           `SELECT ${shelfId} AS shelf_id,candidate.subject_type,candidate.subject_id,candidate.added_at
            FROM candidate_sample candidate WHERE ${predicate}`,
         ];
       } catch {
+        values.length = parameterCount;
         return [];
       }
     });
@@ -169,7 +180,6 @@ export class ShelfMembershipService {
       ? `rule_refs AS (${rules.join(" UNION ALL ")})`
       : `rule_refs AS (SELECT NULL::uuid shelf_id,NULL::text subject_type,NULL::text subject_id,NULL::timestamptz added_at WHERE false)`;
     const limitParam = parameter(perShelfLimit, "int");
-    const candidateLimit = parameter(1000, "int");
     const candidateCtes = buildCandidateValuesCtes("$1", requiredFields);
     const result = await this.db.$client.query<{
       root_id: string;
@@ -179,9 +189,12 @@ export class ShelfMembershipService {
       added_at: Date;
     }>(
       `WITH ${candidateCtes}, candidate_sample AS (
-         SELECT * FROM candidate_values ORDER BY subject_type,subject_id LIMIT ${candidateLimit}
-       ), paths(root_id,shelf_path,allowed_types,path_rank) AS (
-         VALUES ${pathValues.join(",")}
+         SELECT * FROM candidate_values
+       ), paths AS (
+         SELECT * FROM jsonb_to_recordset(${pathsParam}) AS p(
+           root_id uuid, shelf_path uuid[], scope_path text[], order_path integer[],
+           path_rank integer, allowed_types text[]
+         )
        ), manual_refs AS (
          SELECT shelf_id,subject_type,subject_id,sort_order,added_at,'manual'::text source
          FROM shelf_items WHERE shelf_id=ANY(${reachableParam})
@@ -266,7 +279,7 @@ export class ShelfMembershipService {
       values.push(value);
       return `$${values.length}${cast ? `::${cast}` : ""}`;
     };
-    const pathValues = paths.map((path, pathRank) => {
+    const pathRows = paths.map((path, pathRank) => {
       const allowedTypes = path.scopes.reduce<string[]>(
         (allowed, scope) =>
           allowed.filter((type) =>
@@ -274,8 +287,14 @@ export class ShelfMembershipService {
           ),
         [...subjectTypesForShelfScope(path.scopes[0]!)],
       );
-      return `(${parameter(path.shelfIds, "uuid[]")}, ${parameter(allowedTypes, "text[]")}, ${parameter(path.order, "int[]")}, ${parameter(pathRank, "int")})`;
+      return {
+        shelf_path: path.shelfIds,
+        allowed_types: allowedTypes,
+        order_path: path.order,
+        path_rank: pathRank,
+      };
     });
+    const pathsParam = parameter(JSON.stringify(pathRows), "jsonb");
     const reachableIds = parameter(shelfIds, "uuid[]");
     const rootId = parameter(shelf.id, "uuid");
     const ruleSelects = rows.flatMap((row) => {
@@ -284,15 +303,17 @@ export class ShelfMembershipService {
       );
       if (!parsed.success) return [];
       const scope = row.scope as ShelfScopeId;
-      const shelfId = parameter(row.id, "uuid");
+      const parameterCount = values.length;
       try {
         const predicate = compileLibraryFilter(parsed.data, scope, parameter);
+        const shelfId = parameter(row.id, "uuid");
         return [
           `SELECT ${shelfId} AS shelf_id, candidate.subject_type,
           candidate.subject_id, candidate.added_at
           FROM candidate_values candidate WHERE ${predicate}`,
         ];
       } catch {
+        values.length = parameterCount;
         // Invalid legacy filters fail closed while direct membership remains usable.
         return [];
       }
@@ -349,8 +370,10 @@ export class ShelfMembershipService {
                       )}) AS selected(subject_type, subject_id)
         )`
       : "";
-    const membershipSql = `WITH ${candidateCtes}, paths(shelf_path, allowed_types, order_path, path_rank) AS (
-         VALUES ${pathValues.join(", ")}
+    const membershipSql = `WITH ${candidateCtes}, paths AS (
+         SELECT * FROM jsonb_to_recordset(${pathsParam}) AS p(
+           shelf_path uuid[], allowed_types text[], order_path integer[], path_rank integer
+         )
        ), manual_refs AS (
          SELECT shelf_id, subject_type, subject_id, sort_order, added_at, 'manual'::text AS source
          FROM shelf_items WHERE shelf_id = ANY(${reachableIds})
@@ -415,7 +438,7 @@ export class ShelfMembershipService {
            'addedAt', added_at,
            'membershipSources', CASE WHEN ${sourceFilterMode ? "true" : "false"}
              THEN array_remove(sources, 'inherited') ELSE sources END
-         ) ORDER BY page_order) FROM page_items WHERE page_order <= ${query.limit}), '[]'::jsonb) AS page_items`;
+          ) ORDER BY page_order) FROM page_items WHERE page_order <= ${offsetParam} + ${query.limit}), '[]'::jsonb) AS page_items`;
     const { rows: result } = await this.db.$client.query<{
       total: string;
       page_items: Array<{

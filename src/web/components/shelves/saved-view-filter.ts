@@ -26,7 +26,6 @@ function expression(rules: ShelfExpression[]): ShelfExpression {
 export function booksViewFilter(filters: BooksQueryFilters): ShelfExpression {
   const rules: ShelfExpression[] = [];
   if (filters.series) rules.push(rule("bookSeriesId", "eq", filters.series));
-  if (filters.q) rules.push(rule("title", "contains", filters.q));
   if (filters.author) rules.push(rule("creator", "contains", filters.author));
   if (filters.genre) rules.push(rule("genre", "contains", filters.genre));
   if (filters.favorite !== undefined)
@@ -62,7 +61,6 @@ export function booksViewSort(filters: BooksQueryFilters): ShelfSortLevel[] {
 
 export function moviesViewFilter(filters: MoviesQueryFilters): ShelfExpression {
   const rules: ShelfExpression[] = [];
-  if (filters.q) rules.push(rule("title", "contains", filters.q));
   if (filters.director)
     rules.push(rule("creator", "contains", filters.director));
   if (filters.genre) rules.push(rule("genre", "contains", filters.genre));

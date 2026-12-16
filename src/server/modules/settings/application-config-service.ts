@@ -96,8 +96,10 @@ export class ApplicationConfigService {
     private readonly files: FileService,
   ) {}
 
-  async getConfig(): Promise<ApplicationConfig> {
-    const row = await this.db.query.systemSettings.findFirst({
+  async getConfig(
+    queryDb: Pick<Database, "query"> = this.db,
+  ): Promise<ApplicationConfig> {
+    const row = await queryDb.query.systemSettings.findFirst({
       where: eq(schema.systemSettings.key, APPLICATION_KEY),
     });
     if (!row?.value) return { ...DEFAULT_APPLICATION_CONFIG };

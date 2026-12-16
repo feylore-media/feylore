@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { Link, useParams, useSearchParams } from "react-router";
 import { useTranslation } from "react-i18next";
 import { Tab, TabList, TabPanel, Tabs } from "react-aria-components";
@@ -41,25 +41,54 @@ export function ShelfDetailPage({ universe = false }: { universe?: boolean }) {
   const [hierarchyError, setHierarchyError] = useState(false);
   const [selectedItems, setSelectedItems] = useState<Set<string>>(new Set());
   const [bulkError, setBulkError] = useState(false);
+  const requestContext = useRef("");
+  const pageGeneration = useRef(0);
+  const pendingPages = useRef(new Set<string>());
+  requestContext.current = `${id ?? ""}:${membershipView}`;
 
   const load = useCallback(
     (cursor?: string) => {
       if (!id) return;
-      setLoading(!cursor);
+      const context = `${id}:${membershipView}`;
+      const generation = cursor
+        ? pageGeneration.current
+        : ++pageGeneration.current;
+      const pendingKey = `${context}:${generation}:${cursor ?? "first"}`;
+      if (pendingPages.current.has(pendingKey)) return;
+      pendingPages.current.add(pendingKey);
+      if (!cursor) setLoading(true);
       setError(false);
       const query = new URLSearchParams({ limit: "50" });
       if (membershipView === "direct") query.set("source", "direct");
       if (cursor) query.set("cursor", cursor);
       void api<{ data: ShelfDetail }>(`/shelves/${id}?${query}`)
-        .then((r) =>
+        .then((r) => {
+          if (
+            requestContext.current !== context ||
+            pageGeneration.current !== generation
+          )
+            return;
           setDetail((current) =>
             cursor && current
               ? { ...r.data, items: [...current.items, ...r.data.items] }
               : r.data,
-          ),
-        )
-        .catch(() => setError(true))
-        .finally(() => setLoading(false));
+          );
+        })
+        .catch(() => {
+          if (
+            requestContext.current === context &&
+            pageGeneration.current === generation
+          )
+            setError(true);
+        })
+        .finally(() => {
+          pendingPages.current.delete(pendingKey);
+          if (
+            requestContext.current === context &&
+            pageGeneration.current === generation
+          )
+            setLoading(false);
+        });
     },
     [id, membershipView],
   );

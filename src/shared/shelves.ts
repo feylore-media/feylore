@@ -114,7 +114,7 @@ export const shelfSubjectDiscoveryQuerySchema = z.object({
 
 export const universeDirectoryQuerySchema = z.object({
   q: z.string().trim().max(120).optional(),
-  cursor: z.string().max(300).optional(),
+  cursor: z.string().max(512).optional(),
   limit: z.coerce.number().int().min(1).max(100).default(30),
 });
 

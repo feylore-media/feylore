@@ -557,7 +557,12 @@ export class HomeService {
     const accessible = await this.shelves.listAccessible(user, "global");
     const globalOnly = accessible.filter((s) => s.scope === "global");
     const top = globalOnly.slice(0, HOME_LIMITS.shelves);
-    const publicShelves = await this.shelves.toPublicMany(user, top);
+    let publicShelves: ReturnType<ShelfService["toPublic"]>[];
+    try {
+      publicShelves = await this.shelves.toPublicMany(user, top);
+    } catch {
+      publicShelves = top.map((shelf) => this.shelves.toPublic(shelf, user.id));
+    }
     const publicShelfById = new Map(
       publicShelves.map((shelf) => [shelf.id, shelf]),
     );

@@ -166,6 +166,7 @@ export function BooksBrowsePage({
           canSaveShelf ? (
             <SaveLibraryView
               scope="books"
+              disabled={!!filters.q?.trim()}
               expression={booksViewFilter(filters)}
               sortLevels={booksViewSort(filters)}
             />

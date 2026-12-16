@@ -29,7 +29,10 @@ import {
 import { shelfMembershipExpressionSchema } from "../src/shared/shelf-expression.js";
 import { profileDisplayNameSchema } from "../src/shared/profile.js";
 import { validateShelfExpressionForScope } from "../src/shared/shelf-rule-fields.js";
-import { compileLibraryFilter } from "../src/server/modules/shelves/filter-compiler.js";
+import {
+  buildCandidateValuesCtes,
+  compileLibraryFilter,
+} from "../src/server/modules/shelves/filter-compiler.js";
 
 describe("Unified Shelf filter contract", () => {
   it("compiles nested expressions and parameterized relative dates", () => {
@@ -130,7 +133,9 @@ describe("Unified Shelf filter contract", () => {
     expect(collectionSql).toContain("candidate.movie_collection_ids @> ARRAY[");
     expect(values).toEqual([
       ["book"],
+      ["book"],
       "123e4567-e89b-42d3-a456-426614174000",
+      ["movie"],
       ["movie"],
       "abc123",
     ]);
@@ -145,6 +150,37 @@ describe("Unified Shelf filter contract", () => {
         "books",
       ),
     ).not.toEqual([]);
+  });
+
+  it("keeps Shelf predicates scoped and physical-rule parameters contiguous", () => {
+    const values: unknown[] = [];
+    const parameter = (value: unknown, cast?: string) => {
+      values.push(value);
+      return `$${values.length}${cast ? `::${cast}` : ""}`;
+    };
+    const sql = compileLibraryFilter(
+      {
+        type: "rule",
+        field: "signed",
+        operator: "eq",
+        value: true,
+      },
+      "books",
+      parameter,
+    );
+    expect(sql).toContain("candidate.subject_type = ANY($1::text[])");
+    expect(sql).toContain("candidate.subject_type = ANY($2::text[])");
+    expect(sql).toContain("= $3::boolean");
+    expect(values).toEqual([["book"], ["book"], true]);
+  });
+
+  it("projects physical ownership and reader progress for saved availability and Continue rules", () => {
+    const ctes = buildCandidateValuesCtes("$1", new Set(["availability"]));
+    expect(ctes).toContain("AS physical_owned");
+    expect(ctes).toContain("library_memberships digital_membership");
+    const progressCtes = buildCandidateValuesCtes("$1", new Set(["status"]));
+    expect(progressCtes).toContain("FROM reading_progress reading");
+    expect(progressCtes).toContain("reading.work_type='book'");
   });
 });
 
