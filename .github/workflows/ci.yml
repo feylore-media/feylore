@@ -30,7 +30,7 @@ env:
 jobs:
   select:
     name: Select checks
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 5
     outputs:
       jobs: ${{ steps.choose.outputs.jobs }}
@@ -101,7 +101,7 @@ jobs:
     name: Quality
     needs: select
     if: needs.select.outputs.quality == 'true'
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@v7
@@ -112,6 +112,9 @@ jobs:
       - uses: ./.github/actions/setup
         with:
           install-archive-reader: "false"
+
+      - name: Verify workflow invariants and script references
+        run: node scripts/ci/verify-workflows.mjs
 
       - run: pnpm lint
 
@@ -124,7 +127,7 @@ jobs:
     name: Frontend
     needs: select
     if: needs.select.outputs.frontend == 'true'
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@v7
@@ -148,7 +151,13 @@ jobs:
 
       - name: Write frontend unit summary
         if: always()
-        run: node scripts/write-test-summary.mjs .vitest-unit-web-results.json "Frontend unit tests"
+        shell: bash
+        run: |
+          if [ -f scripts/write-test-summary.mjs ]; then
+            node scripts/write-test-summary.mjs .vitest-unit-web-results.json "Frontend unit tests"
+          elif [ -n "${GITHUB_STEP_SUMMARY:-}" ]; then
+            printf '### Frontend unit tests\n\nSummary script unavailable (job failed before checkout).\n\n' >> "$GITHUB_STEP_SUMMARY"
+          fi
 
       - name: Upload frontend unit artifacts
         if: always()
@@ -167,21 +176,8 @@ jobs:
     name: Backend
     needs: select
     if: needs.select.outputs.backend == 'true'
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 60
-    services:
-      postgres:
-        image: postgres:16-alpine
-        env:
-          POSTGRES_USER: feylore
-          POSTGRES_PASSWORD: feylore
-          POSTGRES_DB: feylore_test
-        ports: ["5432:5432"]
-        options: >-
-          --health-cmd "pg_isready -U feylore -d feylore_test"
-          --health-interval 5s
-          --health-timeout 5s
-          --health-retries 20
     env:
       DATABASE_URL: postgresql://feylore:feylore@localhost:5432/feylore_test
       TEST_DATABASE_URL: postgresql://feylore:feylore@localhost:5432/feylore_test
@@ -191,18 +187,9 @@ jobs:
         with:
           ref: ${{ inputs.ref || github.sha }}
 
-      - uses: ./.github/actions/setup
+      - uses: ./.github/actions/setup-postgres
 
-      - name: Install PostgreSQL 16 client tools
-        run: |
-          # ubuntu-latest (26.04) ships client 18 only; backup eligibility requires 16.x.
-          sudo apt-get update
-          sudo apt-get install -y postgresql-common
-          sudo /usr/share/postgresql-common/pgdg/apt.postgresql.org.sh -y
-          sudo apt-get install -y postgresql-client-16
-          echo "/usr/lib/postgresql/16/bin" >> "$GITHUB_PATH"
-          pg_dump --version
-          pg_restore --version
+      - uses: ./.github/actions/setup
 
       - run: pnpm typecheck:server
 
@@ -217,7 +204,13 @@ jobs:
 
       - name: Write backend unit summary
         if: always()
-        run: node scripts/write-test-summary.mjs .vitest-unit-server-results.json "Backend unit tests"
+        shell: bash
+        run: |
+          if [ -f scripts/write-test-summary.mjs ]; then
+            node scripts/write-test-summary.mjs .vitest-unit-server-results.json "Backend unit tests"
+          elif [ -n "${GITHUB_STEP_SUMMARY:-}" ]; then
+            printf '### Backend unit tests\n\nSummary script unavailable (job failed before checkout).\n\n' >> "$GITHUB_STEP_SUMMARY"
+          fi
 
       - name: Backend integration tests
         run: >
@@ -240,7 +233,13 @@ jobs:
 
       - name: Write backend integration summary
         if: always()
-        run: node scripts/write-test-summary.mjs .vitest-integration-backend-results.json "Backend integration tests"
+        shell: bash
+        run: |
+          if [ -f scripts/write-test-summary.mjs ]; then
+            node scripts/write-test-summary.mjs .vitest-integration-backend-results.json "Backend integration tests"
+          elif [ -n "${GITHUB_STEP_SUMMARY:-}" ]; then
+            printf '### Backend integration tests\n\nSummary script unavailable (job failed before checkout).\n\n' >> "$GITHUB_STEP_SUMMARY"
+          fi
 
       - name: Upload backend test artifacts
         if: always()
@@ -259,21 +258,8 @@ jobs:
     name: API & Database
     needs: select
     if: needs.select.outputs.api == 'true'
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 60
-    services:
-      postgres:
-        image: postgres:16-alpine
-        env:
-          POSTGRES_USER: feylore
-          POSTGRES_PASSWORD: feylore
-          POSTGRES_DB: feylore_test
-        ports: ["5432:5432"]
-        options: >-
-          --health-cmd "pg_isready -U feylore -d feylore_test"
-          --health-interval 5s
-          --health-timeout 5s
-          --health-retries 20
     env:
       DATABASE_URL: postgresql://feylore:feylore@localhost:5432/feylore_test
       TEST_DATABASE_URL: postgresql://feylore:feylore@localhost:5432/feylore_test
@@ -284,18 +270,9 @@ jobs:
           fetch-depth: 0
           ref: ${{ inputs.ref || github.sha }}
 
-      - uses: ./.github/actions/setup
+      - uses: ./.github/actions/setup-postgres
 
-      - name: Install PostgreSQL 16 client tools
-        run: |
-          # ubuntu-latest (26.04) ships client 18 only; backup eligibility requires 16.x.
-          sudo apt-get update
-          sudo apt-get install -y postgresql-common
-          sudo /usr/share/postgresql-common/pgdg/apt.postgresql.org.sh -y
-          sudo apt-get install -y postgresql-client-16
-          echo "/usr/lib/postgresql/16/bin" >> "$GITHUB_PATH"
-          pg_dump --version
-          pg_restore --version
+      - uses: ./.github/actions/setup
 
       - run: pnpm db:check
 
@@ -318,7 +295,13 @@ jobs:
 
       - name: Write API integration summary
         if: always()
-        run: node scripts/write-test-summary.mjs .vitest-integration-api-results.json "API and database integration tests"
+        shell: bash
+        run: |
+          if [ -f scripts/write-test-summary.mjs ]; then
+            node scripts/write-test-summary.mjs .vitest-integration-api-results.json "API and database integration tests"
+          elif [ -n "${GITHUB_STEP_SUMMARY:-}" ]; then
+            printf '### API and database integration tests\n\nSummary script unavailable (job failed before checkout).\n\n' >> "$GITHUB_STEP_SUMMARY"
+          fi
 
       - name: Upload API and database artifacts
         if: always()
@@ -335,25 +318,14 @@ jobs:
     name: Docker
     needs: select
     if: needs.select.outputs.docker == 'true'
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 45
-    services:
-      postgres:
-        image: postgres:16-alpine
-        env:
-          POSTGRES_USER: feylore
-          POSTGRES_PASSWORD: feylore
-          POSTGRES_DB: feylore_test
-        ports: ["5432:5432"]
-        options: >-
-          --health-cmd "pg_isready -U feylore"
-          --health-interval 5s
-          --health-timeout 5s
-          --health-retries 20
     steps:
       - uses: actions/checkout@v7
         with:
           ref: ${{ inputs.ref || github.sha }}
+
+      - uses: ./.github/actions/setup-postgres
 
       - uses: docker/setup-buildx-action@v4
 
@@ -406,7 +378,7 @@ jobs:
     name: CI required
     needs: [select, quality, frontend, backend, api-database, docker]
     if: always()
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 5
     steps:
       - uses: actions/checkout@v7

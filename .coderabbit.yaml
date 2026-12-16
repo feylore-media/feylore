@@ -1,0 +1,44 @@
+# yaml-language-server: $schema=https://coderabbit.ai/integrations/schema.v2.json
+#
+# CodeRabbit PR review and automatic labeling configuration.
+#
+# IMPORTANT: Labels applied by CodeRabbit are informational and for PR triage only.
+# Deterministic change-aware CI selection in `src/shared/ci-select-checks.ts`
+# remains strictly authoritative and does not read PR labels.
+#
+# Every label listed below is reconciled with existing repository labels on
+# `feylore-media/feylore`.
+
+reviews:
+  suggested_labels: true
+  auto_apply_labels: true
+  labeling_instructions:
+    - label: "documentation"
+      instructions: >-
+        Apply when the PR adds or updates documentation files under `docs/`,
+        `README.md`, `AGENTS.md`, or other markdown guides.
+    - label: "accessibility"
+      instructions: >-
+        Apply when the PR modifies keyboard navigation, ARIA semantics,
+        focus management, reduced-motion support, contrast tokens, or
+        React Aria accessibility behavior in `src/web/`.
+    - label: "bug"
+      instructions: >-
+        Apply when the PR fixes a defect, regression, race condition,
+        security issue, or broken CI/test behavior.
+    - label: "enhancement"
+      instructions: >-
+        Apply when the PR introduces a new feature, capability, performance
+        improvement, or structural refactor.
+    - label: "dependencies"
+      instructions: >-
+        Apply when the PR updates `package.json`, `pnpm-lock.yaml`,
+        `.github/dependabot.yml`, or pinned tool versions.
+    - label: "github_actions"
+      instructions: >-
+        Apply when the PR modifies `.github/workflows/`, `.github/actions/`,
+        or CI orchestration scripts under `scripts/ci/`.
+    - label: "docker"
+      instructions: >-
+        Apply when the PR modifies `Dockerfile`, `compose.yaml`,
+        `.dockerignore`, or container image build/smoke-test configuration.
