@@ -17,12 +17,24 @@ import { normalizeProfileCosmetics } from "../../../shared/profile-cosmetics.js"
 import { truncateProfileCardBio } from "../../../shared/user-identity.js";
 import { NotFoundError } from "../../../shared/errors.js";
 
+import type { LibraryMembershipService } from "../library-membership/service.js";
+import type { SystemSettingsService } from "../settings/system-service.js";
+import {
+  canAccessAudience,
+  getOwnerDisclosureSettings,
+  isSubjectDisclosedToViewer,
+  type DisclosureDeps,
+  type OwnerDisclosureSettings,
+} from "./disclosure.js";
+
 interface ViewDeps {
   db: Database;
   profiles: ProfileService;
   platform: ProfilePlatformService;
   goals: GoalService;
   achievements: AchievementService;
+  libraryMembership?: LibraryMembershipService;
+  systemSettings?: SystemSettingsService;
 }
 
 function workHref(domain: string, slug: string): string {
@@ -298,6 +310,7 @@ export async function resolveObsessionView(
   viewerId: string,
   ownerId: string,
   row: typeof schema.profileObsessions.$inferSelect,
+  disclosureDeps: DisclosureDeps = {},
 ): Promise<ProfileObsessionView> {
   const base = {
     id: row.id,
@@ -358,6 +371,33 @@ export async function resolveObsessionView(
     // default: work (also supports bare ids across media domains)
     const resolved = await resolveWorkTarget(db, row.targetId);
     if (!resolved) throw new Error("missing");
+    if (viewerId !== ownerId) {
+      const colon = row.targetId.indexOf(":");
+      const domain = colon > 0 ? row.targetId.slice(0, colon) : "book";
+      const ref = colon > 0 ? row.targetId.slice(colon + 1) : row.targetId;
+      let workId = ref;
+      if (domain === "book") {
+        const b =
+          (await db.query.books.findFirst({
+            where: eq(schema.books.id, ref),
+            columns: { id: true },
+          })) ??
+          (await db.query.books.findFirst({
+            where: eq(schema.books.slug, ref),
+            columns: { id: true },
+          }));
+        if (b) workId = b.id;
+      }
+      const allowed = await isSubjectDisclosedToViewer(
+        db,
+        viewerId,
+        ownerId,
+        domain,
+        workId,
+        disclosureDeps,
+      );
+      if (!allowed) throw new Error("restricted");
+    }
     return {
       ...base,
       ...resolved,
@@ -379,8 +419,10 @@ export async function resolveObsessionView(
 
 async function resolveFavoriteItems(
   db: Database,
+  viewerId: string,
   ownerId: string,
   limit: number,
+  disclosureDeps: DisclosureDeps,
 ): Promise<
   Array<{
     subjectType: string;
@@ -404,9 +446,15 @@ async function resolveFavoriteItems(
     coverFileId: string | null;
   }> = [];
   for (const fav of rows) {
-    // Favorites reference canonical metadata, not viewer library membership.
-    // File/stream endpoints remain authorization-gated, so titles are safe
-    // to display whenever the profile itself is visible.
+    const allowed = await isSubjectDisclosedToViewer(
+      db,
+      viewerId,
+      ownerId,
+      fav.subjectType,
+      fav.subjectId,
+      disclosureDeps,
+    );
+    if (!allowed) continue;
     if (fav.subjectType === "book") {
       const book = await db.query.books.findFirst({
         where: eq(schema.books.id, fav.subjectId),
@@ -470,9 +518,21 @@ async function resolveFavoriteItems(
 
 async function resolveRecentFiveStar(
   db: Database,
+  deps: { profiles: ProfileService } & DisclosureDeps,
+  viewerId: string,
   ownerId: string,
   limit: number,
+  disclosure: OwnerDisclosureSettings,
+  sharedClubCache: Map<string, boolean>,
 ) {
+  const canSee = await canAccessAudience(
+    deps.profiles,
+    ownerId,
+    viewerId,
+    disclosure.ratingsVisibility,
+    sharedClubCache,
+  );
+  if (!canSee) return [];
   const rows = await db
     .select()
     .from(schema.userRatings)
@@ -480,9 +540,7 @@ async function resolveRecentFiveStar(
     .orderBy(desc(schema.userRatings.createdAt))
     .limit(50);
   // userRatings.rating is 1-10 scale; treat >=9 as five-star equivalent.
-  const top = rows
-    .filter((r) => r.rating >= 9)
-    .slice(0, Math.min(Math.max(limit, 1), 10));
+  const top = rows.filter((r) => r.rating >= 9);
   const items: Array<{
     subjectType: string;
     subjectId: string;
@@ -491,7 +549,18 @@ async function resolveRecentFiveStar(
     rating: number;
     coverFileId: string | null;
   }> = [];
+  const maxItems = Math.min(Math.max(limit, 1), 10);
   for (const rating of top) {
+    if (items.length >= maxItems) break;
+    const allowed = await isSubjectDisclosedToViewer(
+      db,
+      viewerId,
+      ownerId,
+      rating.subjectType,
+      rating.subjectId,
+      deps,
+    );
+    if (!allowed) continue;
     if (rating.subjectType === "book") {
       const book = await db.query.books.findFirst({
         where: eq(schema.books.id, rating.subjectId),
@@ -534,9 +603,21 @@ async function resolveRecentFiveStar(
 
 async function resolveCurrentlyReading(
   db: Database,
+  deps: { profiles: ProfileService } & DisclosureDeps,
+  viewerId: string,
   ownerId: string,
   limit: number,
+  disclosure: OwnerDisclosureSettings,
+  sharedClubCache: Map<string, boolean>,
 ) {
+  const canSee = await canAccessAudience(
+    deps.profiles,
+    ownerId,
+    viewerId,
+    disclosure.historyVisibility,
+    sharedClubCache,
+  );
+  if (!canSee) return [];
   const rows = await db
     .select()
     .from(schema.readingProgress)
@@ -552,6 +633,15 @@ async function resolveCurrentlyReading(
     progressPercent: number | null;
   }> = [];
   for (const row of rows) {
+    const allowed = await isSubjectDisclosedToViewer(
+      db,
+      viewerId,
+      ownerId,
+      row.workType,
+      row.workId,
+      deps,
+    );
+    if (!allowed) continue;
     if (row.workType === "book") {
       const book = await db.query.books.findFirst({
         where: eq(schema.books.id, row.workId),
@@ -585,6 +675,7 @@ async function resolveShelfPreview(
   viewerId: string,
   ownerId: string,
   config: Record<string, unknown>,
+  disclosureDeps: DisclosureDeps = {},
 ) {
   const shelfId = typeof config.shelfId === "string" ? config.shelfId : null;
   let shelf = null as null | typeof schema.shelves.$inferSelect;
@@ -627,6 +718,15 @@ async function resolveShelfPreview(
     coverFileId: string | null;
   }> = [];
   for (const row of rows) {
+    const allowed = await isSubjectDisclosedToViewer(
+      db,
+      viewerId,
+      ownerId,
+      row.subjectType,
+      row.subjectId,
+      disclosureDeps,
+    );
+    if (!allowed) continue;
     const resolved = await resolveShelfSubject(
       db,
       row.subjectType,
@@ -785,12 +885,22 @@ async function resolveClubArtifact(
 
 async function resolveRecentActivity(
   db: Database,
-  deps: { profiles: ProfileService },
+  deps: { profiles: ProfileService } & DisclosureDeps,
   viewerId: string,
   ownerId: string,
   limit: number,
+  disclosure: OwnerDisclosureSettings,
+  sharedClubCache: Map<string, boolean>,
 ) {
   const isOwner = viewerId === ownerId;
+  const audienceAllowed = await canAccessAudience(
+    deps.profiles,
+    ownerId,
+    viewerId,
+    disclosure.activityVisibility,
+    sharedClubCache,
+  );
+  if (!audienceAllowed) return [];
   const rows = await db
     .select()
     .from(schema.activityEvents)
@@ -799,28 +909,42 @@ async function resolveRecentActivity(
     .limit(20);
   const filtered = [];
   for (const event of rows) {
-    if (isOwner) {
-      filtered.push(event);
-      continue;
-    }
-    if (event.visibility === "public") {
-      filtered.push(event);
-      continue;
-    }
-    if (event.visibility === "friends") {
-      const owner = await db.query.users.findFirst({
-        where: eq(schema.users.id, ownerId),
-      });
-      if (owner && (await deps.profiles.usersShareClub(viewerId, ownerId))) {
-        void owner;
-        filtered.push(event);
+    if (!isOwner) {
+      if (event.visibility === "private") continue;
+      if (
+        event.visibility === "friends" &&
+        !(await canAccessAudience(
+          deps.profiles,
+          ownerId,
+          viewerId,
+          "members",
+          sharedClubCache,
+        ))
+      ) {
+        continue;
       }
-      continue;
+      if (event.subjectType && event.subjectId) {
+        const subjectOk = await isSubjectDisclosedToViewer(
+          db,
+          viewerId,
+          ownerId,
+          event.subjectType,
+          event.subjectId,
+          deps,
+        );
+        if (!subjectOk) continue;
+      }
     }
-    // private activity never leaks
+    filtered.push(event);
   }
   const sliced = filtered.slice(0, Math.min(Math.max(limit, 1), 8));
-  const subjects = await resolveActivitySubjects(db, sliced);
+  const subjects = await resolveActivitySubjects(
+    db,
+    viewerId,
+    ownerId,
+    sliced,
+    deps,
+  );
   return sliced.map((e, index) => ({
     id: e.id,
     type: e.type,
@@ -834,7 +958,10 @@ async function resolveRecentActivity(
 
 async function resolveActivitySubjects(
   db: Database,
+  viewerId: string,
+  ownerId: string,
   events: Array<{ subjectType: string | null; subjectId: string | null }>,
+  disclosureDeps: DisclosureDeps,
 ): Promise<Array<{ title: string | null; href: string | null }>> {
   const out: Array<{ title: string | null; href: string | null }> = [];
   for (const event of events) {
@@ -843,6 +970,18 @@ async function resolveActivitySubjects(
       continue;
     }
     try {
+      const allowed = await isSubjectDisclosedToViewer(
+        db,
+        viewerId,
+        ownerId,
+        event.subjectType,
+        event.subjectId,
+        disclosureDeps,
+      );
+      if (!allowed) {
+        out.push({ title: null, href: null });
+        continue;
+      }
       const resolved = await resolveShelfSubject(
         db,
         event.subjectType,
@@ -856,7 +995,10 @@ async function resolveActivitySubjects(
         const shelf = await db.query.shelves.findFirst({
           where: eq(schema.shelves.id, event.subjectId),
         });
-        if (shelf) {
+        if (
+          shelf &&
+          (shelf.visibility !== "private" || shelf.ownerUserId === viewerId)
+        ) {
           out.push({ title: shelf.name, href: `/shelves/${shelf.id}` });
           continue;
         }
@@ -878,18 +1020,45 @@ async function resolveActivitySubjects(
   return out;
 }
 
-async function resolveStats(db: Database, ownerId: string) {
-  const [favorites, ratings, shelves, follows] = await Promise.all([
+async function resolveStats(
+  db: Database,
+  deps: { profiles: ProfileService } & DisclosureDeps,
+  viewerId: string,
+  ownerId: string,
+  disclosure: OwnerDisclosureSettings,
+  sharedClubCache: Map<string, boolean>,
+) {
+  const isOwner = viewerId === ownerId;
+  const canSeeStats = await canAccessAudience(
+    deps.profiles,
+    ownerId,
+    viewerId,
+    disclosure.statsVisibility,
+    sharedClubCache,
+  );
+  if (!canSeeStats) {
+    return null;
+  }
+  const canSeeRatings = await canAccessAudience(
+    deps.profiles,
+    ownerId,
+    viewerId,
+    disclosure.ratingsVisibility,
+    sharedClubCache,
+  );
+  const [favorites, ratings, shelves, obsessions] = await Promise.all([
     db
       .select()
       .from(schema.userFavorites)
       .where(eq(schema.userFavorites.userId, ownerId))
       .limit(1000),
-    db
-      .select()
-      .from(schema.userRatings)
-      .where(eq(schema.userRatings.userId, ownerId))
-      .limit(1000),
+    canSeeRatings
+      ? db
+          .select()
+          .from(schema.userRatings)
+          .where(eq(schema.userRatings.userId, ownerId))
+          .limit(1000)
+      : Promise.resolve([]),
     db
       .select()
       .from(schema.shelves)
@@ -901,11 +1070,14 @@ async function resolveStats(db: Database, ownerId: string) {
       .where(eq(schema.profileObsessions.userId, ownerId))
       .limit(10),
   ]);
+  const visibleShelves = isOwner
+    ? shelves
+    : shelves.filter((s) => s.visibility !== "private");
   return {
     favorites: favorites.length,
     ratings: ratings.length,
-    shelves: shelves.length,
-    obsessions: follows.length,
+    shelves: visibleShelves.length,
+    obsessions: obsessions.length,
   };
 }
 
@@ -981,41 +1153,80 @@ async function resolveFavoritePerson(
 
 export async function resolveArtifactData(
   db: Database,
-  deps: { profiles: ProfileService },
+  deps: { profiles: ProfileService } & DisclosureDeps,
   viewerId: string,
   ownerId: string,
   artifactType: string,
   config: Record<string, unknown>,
   obsessions: ProfileObsessionView[],
+  disclosure: OwnerDisclosureSettings,
+  sharedClubCache: Map<string, boolean>,
 ): Promise<Record<string, unknown> | null> {
   const limit = typeof config.limit === "number" ? config.limit : 6;
   switch (artifactType) {
     case "obsessions":
       return { items: obsessions };
     case "favorites":
-      return { items: await resolveFavoriteItems(db, ownerId, limit) };
+      return {
+        items: await resolveFavoriteItems(db, viewerId, ownerId, limit, deps),
+      };
     case "favorite-quote":
       return {
         quote: typeof config.quote === "string" ? config.quote : null,
         source: typeof config.source === "string" ? config.source : null,
       };
     case "currently-reading":
-      return { items: await resolveCurrentlyReading(db, ownerId, limit) };
+      return {
+        items: await resolveCurrentlyReading(
+          db,
+          deps,
+          viewerId,
+          ownerId,
+          limit,
+          disclosure,
+          sharedClubCache,
+        ),
+      };
     case "recent-five-star":
-      return { items: await resolveRecentFiveStar(db, ownerId, limit) };
+      return {
+        items: await resolveRecentFiveStar(
+          db,
+          deps,
+          viewerId,
+          ownerId,
+          limit,
+          disclosure,
+          sharedClubCache,
+        ),
+      };
     case "favorite-person":
       return resolveFavoritePerson(db, ownerId, config);
     case "shelf":
     case "shelf-preview":
-      return resolveShelfPreview(db, viewerId, ownerId, config);
+      return resolveShelfPreview(db, viewerId, ownerId, config, deps);
     case "club":
       return resolveClubArtifact(db, viewerId, ownerId, config);
     case "recent-activity":
       return {
-        items: await resolveRecentActivity(db, deps, viewerId, ownerId, limit),
+        items: await resolveRecentActivity(
+          db,
+          deps,
+          viewerId,
+          ownerId,
+          limit,
+          disclosure,
+          sharedClubCache,
+        ),
       };
     case "stats":
-      return resolveStats(db, ownerId);
+      return resolveStats(
+        db,
+        deps,
+        viewerId,
+        ownerId,
+        disclosure,
+        sharedClubCache,
+      );
     default:
       return null;
   }
@@ -1026,7 +1237,16 @@ export async function buildViewerProfileView(
   username: string,
   viewer: AuthUser,
 ): Promise<ViewerProfileView> {
-  const { db, profiles, platform, goals, achievements } = deps;
+  const {
+    db,
+    profiles,
+    platform,
+    goals,
+    achievements,
+    libraryMembership,
+    systemSettings,
+  } = deps;
+  const disclosureDeps: DisclosureDeps = { libraryMembership, systemSettings };
   const viewerId = viewer.id;
   const user = await profiles.findByUsername(username);
   if (!user) throw new NotFoundError("Profile not found");
@@ -1034,18 +1254,28 @@ export async function buildViewerProfileView(
   const canView = await profiles.canViewProfileAsync(user, viewerId);
   if (!canView) throw new NotFoundError("Profile not found");
 
-  const [extended, links, followState, obsessionRows, artifactRows] =
-    await Promise.all([
-      platform.getProfileRow(user.id),
-      platform.listLinks(user.id),
-      platform.getFollowState(viewerId, user.id),
-      platform.listObsessions(user.id),
-      platform.listArtifacts(user.id),
-    ]);
+  const [
+    extended,
+    links,
+    followState,
+    obsessionRows,
+    artifactRows,
+    disclosure,
+  ] = await Promise.all([
+    platform.getProfileRow(user.id),
+    platform.listLinks(user.id),
+    platform.getFollowState(viewerId, user.id),
+    platform.listObsessions(user.id),
+    platform.listArtifacts(user.id),
+    getOwnerDisclosureSettings(db, user.id),
+  ]);
+  const sharedClubCache = new Map<string, boolean>();
 
   const obsessions: ProfileObsessionView[] = [];
   for (const row of obsessionRows) {
-    obsessions.push(await resolveObsessionView(db, viewerId, user.id, row));
+    obsessions.push(
+      await resolveObsessionView(db, viewerId, user.id, row, disclosureDeps),
+    );
   }
 
   const artifacts: ProfileArtifactView[] = [];
@@ -1053,12 +1283,14 @@ export async function buildViewerProfileView(
     if (!isOwner && !row.isVisible) continue;
     const data = await resolveArtifactData(
       db,
-      { profiles },
+      { profiles, ...disclosureDeps },
       viewerId,
       user.id,
       row.artifactType,
       (row.config ?? {}) as Record<string, unknown>,
       obsessions,
+      disclosure,
+      sharedClubCache,
     );
     artifacts.push({
       id: row.id,
@@ -1090,8 +1322,12 @@ export async function buildViewerProfileView(
     displayName: user.displayName,
     pronouns: extended.pronouns ?? null,
     bio: user.bio ?? null,
-    avatarUrl: profiles.avatarUrl(user.avatarFileId),
-    bannerUrl: platform.bannerUrl(extended.bannerFileId ?? null),
+    avatarUrl: isOwner
+      ? profiles.selfAvatarUrl(user.avatarFileId)
+      : profiles.avatarUrl(user.avatarFileId, user.username),
+    bannerUrl: isOwner
+      ? platform.selfBannerUrl(extended.bannerFileId ?? null)
+      : platform.bannerUrl(extended.bannerFileId ?? null, user.username),
     profileVisibility:
       user.profileVisibility as ViewerProfileView["profileVisibility"],
     isOwner,
@@ -1138,7 +1374,10 @@ export async function filterFollowListForViewer(
     visible.push({
       username: row.user.username,
       displayName: row.user.displayName,
-      avatarUrl: deps.profiles.avatarUrl(row.user.avatarFileId),
+      avatarUrl: deps.profiles.avatarUrl(
+        row.user.avatarFileId,
+        row.user.username,
+      ),
       cosmetics: normalizeProfileCosmetics(row.cosmetics),
     });
   }
@@ -1172,7 +1411,7 @@ export async function buildProfileCardView(
     userId: user.id,
     username: user.username,
     displayName: user.displayName,
-    avatarUrl: profiles.avatarUrl(user.avatarFileId),
+    avatarUrl: profiles.avatarUrl(user.avatarFileId, user.username),
     pronouns: extended.pronouns ?? null,
     bio: truncateProfileCardBio(user.bio),
     followerCount: followState.followers,

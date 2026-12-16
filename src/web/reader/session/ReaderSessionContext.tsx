@@ -11,6 +11,7 @@ import {
 import type { BookDetail, ReadingLocator } from "@shared/books";
 import type { ReaderSettings } from "@shared/settings";
 import { api } from "../../app/api";
+import { useAuth } from "../../app/auth-context";
 import { createEpubReader } from "../adapter/EpubReadiumAdapter";
 import { useReaderPresence } from "../../presence/useReaderPresence";
 import {
@@ -86,6 +87,8 @@ export function ReaderSessionProvider({
   containerRef,
   children,
 }: ReaderSessionProviderProps) {
+  const { user } = useAuth();
+  const userId = user?.id ?? null;
   const adapterRef = useRef<ReaderAdapter | null>(null);
   const progressTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const activityTimer = useRef<ReturnType<typeof setInterval> | null>(null);
@@ -103,7 +106,7 @@ export function ReaderSessionProvider({
     createInitialReaderState(
       book?.id ?? bookSlug,
       book?.title ?? "",
-      loadTypographyPreferences(),
+      loadTypographyPreferences(userId),
       true,
     ),
   );
@@ -302,7 +305,7 @@ export function ReaderSessionProvider({
     adapterRef.current = adapter;
     openedRepRef.current = representationId;
 
-    void syncTypographyFromServer().then((prefs) => {
+    void syncTypographyFromServer(userId).then((prefs) => {
       dispatch({ type: "SET_TYPOGRAPHY", typography: prefs });
       adapter.setTypography(prefs);
     });
@@ -442,6 +445,7 @@ export function ReaderSessionProvider({
     containerRef,
     saveProgress,
     flushActivity,
+    userId,
   ]);
 
   const goTo = useCallback(
@@ -483,8 +487,8 @@ export function ReaderSessionProvider({
       }
       const next = { ...state.typography, ...update };
       dispatch({ type: "SET_TYPOGRAPHY", typography: next });
-      saveTypographyPreferences(next);
-      persistTypographyToServer(next);
+      saveTypographyPreferences(next, userId);
+      persistTypographyToServer(next, userId);
       // Do not stop media overlays during typography relayout.
       adapterRef.current?.setTypography(next);
       const generation = relayoutGenerationRef.current;
@@ -498,7 +502,7 @@ export function ReaderSessionProvider({
         }
       }, 800);
     },
-    [state.typography],
+    [state.typography, userId],
   );
 
   const addBookmark = useCallback(async () => {

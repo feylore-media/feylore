@@ -1,0 +1,3 @@
+pglast==7.25
+sqlfluff==4.6.0
+squawk-cli==2.75.0

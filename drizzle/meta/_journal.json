@@ -692,28 +692,49 @@
       "idx": 98,
       "version": "7",
       "when": 1797400000000,
-      "tag": "0098_shelf_hierarchy",
+      "tag": "0098_presence_leases",
       "breakpoints": true
     },
     {
       "idx": 99,
       "version": "7",
-      "when": 1797400000001,
-      "tag": "0099_club_shelf_visibility",
+      "when": 1797500000000,
+      "tag": "0099_presence_wave2",
       "breakpoints": true
     },
     {
       "idx": 100,
       "version": "7",
-      "when": 1797420274214,
-      "tag": "0100_shelf_artwork",
+      "when": 1797600000000,
+      "tag": "0100_enable_personal_hardcover_default",
       "breakpoints": true
     },
     {
       "idx": 101,
       "version": "7",
-      "when": 1797452000000,
-      "tag": "0101_shelf_reverse_discovery_indexes",
+      "when": 1797600000001,
+      "tag": "0101_shelf_hierarchy",
+      "breakpoints": true
+    },
+    {
+      "idx": 102,
+      "version": "7",
+      "when": 1797600000002,
+      "tag": "0102_club_shelf_visibility",
+      "breakpoints": true
+    },
+    {
+      "idx": 103,
+      "version": "7",
+      "when": 1797600000003,
+      "tag": "0103_shelf_artwork",
+      "breakpoints": true
+    },
+    {
+      "idx": 104,
+      "version": "7",
+      "when": 1797600000004,
+      "tag": "0104_shelf_reverse_discovery_indexes",
       "breakpoints": true
     }
   ]

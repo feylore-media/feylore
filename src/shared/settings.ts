@@ -40,16 +40,29 @@ export type AppearanceSettingsUpdate = z.infer<
   typeof appearanceSettingsUpdateSchema
 >;
 
+export const audienceVisibilitySchema = z.enum([
+  "public",
+  "members",
+  "private",
+]);
+export type AudienceVisibility = z.infer<typeof audienceVisibilitySchema>;
+
 export const privacySettingsSchema = z.object({
   activityVisibility: activityVisibilitySchema,
-  profileVisibility: z.enum(["public", "members", "private"]),
+  profileVisibility: audienceVisibilitySchema,
+  ratingsVisibility: audienceVisibilitySchema.default("private"),
+  historyVisibility: audienceVisibilitySchema.default("private"),
+  statsVisibility: audienceVisibilitySchema.default("private"),
 });
 
 export type PrivacySettings = z.infer<typeof privacySettingsSchema>;
 
 export const privacySettingsUpdateSchema = z.object({
   activityVisibility: activityVisibilitySchema.optional(),
-  profileVisibility: z.enum(["public", "members", "private"]).optional(),
+  profileVisibility: audienceVisibilitySchema.optional(),
+  ratingsVisibility: audienceVisibilitySchema.optional(),
+  historyVisibility: audienceVisibilitySchema.optional(),
+  statsVisibility: audienceVisibilitySchema.optional(),
 });
 
 export type PrivacySettingsUpdate = z.infer<typeof privacySettingsUpdateSchema>;
@@ -68,16 +81,48 @@ export type ReaderSettingsUpdate = z.infer<typeof readerSettingsUpdateSchema>;
 
 export const playbackSettingsSchema = z.object({
   progressSyncEnabled: z.boolean(),
+  defaultSpokenSpeed: z.number().min(0.5).max(3).default(1),
+  defaultVolume: z.number().min(0).max(1).default(1),
+  gaplessPlayback: z.boolean().default(true),
+  autoplayNextEpisode: z.boolean().default(true),
+  captionsEnabledByDefault: z.boolean().default(false),
+  preferredCaptionLanguage: z.string().trim().max(16).nullable().default(null),
 });
 
 export type PlaybackSettings = z.infer<typeof playbackSettingsSchema>;
 
 export const playbackSettingsUpdateSchema = z.object({
   progressSyncEnabled: z.boolean().optional(),
+  defaultSpokenSpeed: z.number().min(0.5).max(3).optional(),
+  defaultVolume: z.number().min(0).max(1).optional(),
+  gaplessPlayback: z.boolean().optional(),
+  autoplayNextEpisode: z.boolean().optional(),
+  captionsEnabledByDefault: z.boolean().optional(),
+  preferredCaptionLanguage: z.string().trim().max(16).nullable().optional(),
 });
 
 export type PlaybackSettingsUpdate = z.infer<
   typeof playbackSettingsUpdateSchema
+>;
+
+export const supportedLocaleSchema = z.enum(["en", "en-GB", "fr", "de"]);
+export type SupportedLocale = z.infer<typeof supportedLocaleSchema>;
+
+export const languageSettingsSchema = z.object({
+  /** Chosen personal locale, or null to inherit the instance default locale. */
+  locale: supportedLocaleSchema.nullable(),
+  effectiveLocale: supportedLocaleSchema,
+  instanceDefaultLocale: supportedLocaleSchema,
+});
+
+export type LanguageSettings = z.infer<typeof languageSettingsSchema>;
+
+export const languageSettingsUpdateSchema = z.object({
+  locale: supportedLocaleSchema.nullable(),
+});
+
+export type LanguageSettingsUpdate = z.infer<
+  typeof languageSettingsUpdateSchema
 >;
 
 export const mediaAvailabilitySchema = z.enum([

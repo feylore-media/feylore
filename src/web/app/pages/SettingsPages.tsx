@@ -1,19 +1,57 @@
-import { NavLink, Outlet } from "react-router";
+import {
+  Navigate,
+  NavLink,
+  Outlet,
+  useLocation,
+  useNavigate,
+} from "react-router";
+import { useQueryClient } from "@tanstack/react-query";
 import { useTranslation } from "react-i18next";
 import { useThemeContext } from "../../theme/ThemeProvider";
 import { themeRegistry, resolveThemeIdentity } from "../../theme/registry";
+import {
+  clearCachedVisualThemeId,
+  setCachedVisualThemeId,
+} from "../../theme/appearanceCache";
+import { notifyApplicationFontChanged } from "../../fonts/font-events";
 import { useInstance } from "../instance-context";
-import { useEffect, useState, useCallback, useRef } from "react";
-import { api, fetchSelfProfile, type SelfUserProfile } from "../api";
+import { useEffect, useState, useCallback } from "react";
+import {
+  api,
+  fetchSelfProfile,
+  formatApiError,
+  type SelfUserProfile,
+} from "../api";
 import { Link } from "react-router";
 import { userProfilePath } from "../../routes/paths";
-import { PROFILE_VISIBILITY } from "@shared/profile";
-import { Button } from "../../components/primitives";
+import { Button, ButtonLink, Input, Select } from "../../components/primitives";
+import { EmptyState } from "../../components/states";
+import {
+  Badge,
+  ConfirmDialog,
+  Disclosure,
+  FileTriggerButton,
+  FormField,
+  FormSection,
+  StatusIndicator,
+} from "../../components/ui";
+import { UserAvatar } from "../../components/users";
+import { SETTINGS_NAV_GROUPS } from "../../components/settings/settings-nav";
+import {
+  SettingsDirectory,
+  SettingsFeedbackBanner,
+  SettingsInheritanceRow,
+  SettingsPageHeader,
+  SettingsPageShell,
+  SettingsRow,
+} from "../../components/settings/SettingsScaffold";
 import { FontPicker } from "../../fonts/FontPicker";
 import type { FontSelection } from "../../fonts/types";
 import styles from "./pages.module.css";
-import { useAuth, usePermission } from "../auth-context";
-import { PERMISSIONS } from "@shared/permissions";
+import settingsUiStyles from "../../components/settings/settings.module.css";
+import { useAuth, useAnyPermission, usePermission } from "../auth-context";
+import { ADMIN_AREA_PERMISSIONS, PERMISSIONS } from "@shared/permissions";
+import { normalizeUsername, validateUsername } from "@shared/username";
 import { useAnimationPolicy } from "../../animation/useAnimationPolicy";
 import type { AnimationPreference } from "@shared/settings";
 import {
@@ -22,22 +60,29 @@ import {
   setStoredDeviceId,
 } from "../device-storage";
 
+export function SettingsIndexRoute() {
+  const [isMobile, setIsMobile] = useState(() =>
+    typeof window !== "undefined"
+      ? window.matchMedia("(max-width: 767px)").matches
+      : false,
+  );
+
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    const mq = window.matchMedia("(max-width: 767px)");
+    const onChange = () => setIsMobile(mq.matches);
+    mq.addEventListener("change", onChange);
+    return () => mq.removeEventListener("change", onChange);
+  }, []);
+
+  if (isMobile) {
+    return <SettingsDirectory />;
+  }
+  return <Navigate to="/settings/account" replace />;
+}
+
 export function SettingsLayout() {
   const { t } = useTranslation(["settings", "common"]);
-  const links = [
-    ["account", "/settings/account"],
-    ["connections", "/settings/connections"],
-    ["profile", "/settings/profile"],
-    ["appearance", "/settings/appearance"],
-    ["language", "/settings/language"],
-    ["privacy", "/settings/privacy"],
-    ["notifications", "/settings/notifications"],
-    ["devices", "/settings/devices"],
-    ["reader", "/settings/reader"],
-    ["libraryView", "/settings/library"],
-    ["metadata", "/settings/metadata"],
-    ["imports", "/settings/imports"],
-  ] as const;
 
   return (
     <div className={styles.settingsShell}>
@@ -45,17 +90,24 @@ export function SettingsLayout() {
         <div className={styles.settingsSidebarTitle}>
           {t("common:settings")}
         </div>
-        {links.map(([key, to]) => (
-          <NavLink
-            key={key}
-            to={to}
-            end
-            className={({ isActive }) =>
-              isActive ? styles.settingsNavActive : undefined
-            }
-          >
-            {t(key)}
-          </NavLink>
+        {SETTINGS_NAV_GROUPS.map((group) => (
+          <div key={group.key} className={styles.settingsNavGroup}>
+            <h3 className={styles.settingsNavGroupTitle}>
+              {t(`settings:${group.key}`, { defaultValue: group.defaultLabel })}
+            </h3>
+            {group.items.map((item) => (
+              <NavLink
+                key={item.key}
+                to={item.to}
+                end
+                className={({ isActive }) =>
+                  isActive ? styles.settingsNavActive : undefined
+                }
+              >
+                {t(`settings:${item.key}`, { defaultValue: item.defaultLabel })}
+              </NavLink>
+            ))}
+          </div>
         ))}
       </nav>
       <div className={styles.settingsContent}>
@@ -70,14 +122,20 @@ export function SettingsAppearancePage() {
   const { preference, setPreference, setThemeId } = useThemeContext();
   const { animationPreference, animationPreferenceLoaded, setUserPreference } =
     useAnimationPolicy();
-  const { defaultThemeId } = useInstance();
+  const { defaultThemeId, defaultTheme, animationsEnabled } = useInstance();
   const [identity, setIdentity] = useState<string | null>(null);
   const [identityLoading, setIdentityLoading] = useState(true);
-  const { refresh } = useAuth();
+  const { user, refresh } = useAuth();
   const [saving, setSaving] = useState(false);
-  const [message, setMessage] = useState<string | null>(null);
+  const [message, setMessage] = useState<{
+    text: string;
+    isError: boolean;
+  } | null>(null);
   const [fontFamilyId, setFontFamilyId] = useState<string | null>(null);
-  const [fontMessage, setFontMessage] = useState<string | null>(null);
+  const [fontMessage, setFontMessage] = useState<{
+    text: string;
+    isError: boolean;
+  } | null>(null);
 
   useEffect(() => {
     let active = true;
@@ -91,7 +149,12 @@ export function SettingsAppearancePage() {
         }
       })
       .catch(() => {
-        if (active) setMessage(t("settings:appearanceSaveError"));
+        if (active) {
+          setMessage({
+            text: t("settings:appearanceSaveError"),
+            isError: true,
+          });
+        }
       })
       .finally(() => {
         if (active) setIdentityLoading(false);
@@ -110,16 +173,27 @@ export function SettingsAppearancePage() {
         { method: "PATCH", body: JSON.stringify({ themeId: next }) },
       );
       setIdentity(result.data.themeId);
+      if (user) {
+        if (result.data.themeId) {
+          setCachedVisualThemeId(user.id, result.data.themeId);
+        } else {
+          clearCachedVisualThemeId(user.id);
+        }
+      }
       setThemeId(resolveThemeIdentity(result.data.themeId, defaultThemeId).id);
-      setMessage(t("appearanceSaved"));
-    } catch {
-      setMessage(t("appearanceSaveError"));
+      setMessage({ text: t("appearanceSaved"), isError: false });
+    } catch (err) {
+      setMessage({
+        text: formatApiError(err, t("appearanceSaveError")),
+        isError: true,
+      });
     } finally {
       setSaving(false);
     }
   }
 
   async function onThemeChange(next: "light" | "dark" | "system") {
+    const previous = preference;
     setPreference(next);
     setSaving(true);
     setMessage(null);
@@ -129,15 +203,21 @@ export function SettingsAppearancePage() {
         body: JSON.stringify({ theme: next }),
       });
       await refresh();
-      setMessage(t("appearanceSaved", { defaultValue: "Appearance saved." }));
+      setMessage({
+        text: t("appearanceSaved", { defaultValue: "Appearance saved." }),
+        isError: false,
+      });
     } catch (err) {
-      setMessage(
-        err instanceof Error
-          ? err.message
-          : t("appearanceSaveError", {
-              defaultValue: "Could not save appearance.",
-            }),
-      );
+      setPreference(previous);
+      setMessage({
+        text: formatApiError(
+          err,
+          t("appearanceSaveError", {
+            defaultValue: "Could not save appearance.",
+          }),
+        ),
+        isError: true,
+      });
     } finally {
       setSaving(false);
     }
@@ -154,15 +234,19 @@ export function SettingsAppearancePage() {
         body: JSON.stringify({ animationPreference: next }),
       });
       setUserPreference(result.data.animationPreference);
-      setMessage(t("appearanceSaved"));
+      setMessage({ text: t("appearanceSaved"), isError: false });
     } catch (err) {
-      setMessage(err instanceof Error ? err.message : t("appearanceSaveError"));
+      setMessage({
+        text: formatApiError(err, t("appearanceSaveError")),
+        isError: true,
+      });
     } finally {
       setSaving(false);
     }
   }
 
   async function onFontChange(selection: FontSelection) {
+    const previous = fontFamilyId;
     setFontFamilyId(selection.familyId);
     setSaving(true);
     setFontMessage(null);
@@ -173,106 +257,413 @@ export function SettingsAppearancePage() {
           applicationFontFamilyId: selection.familyId,
         }),
       });
-      setFontMessage(t("fonts:fontSaved"));
-    } catch {
-      setFontMessage(t("fonts:fontSaveError"));
+      notifyApplicationFontChanged();
+      setFontMessage({ text: t("fonts:fontSaved"), isError: false });
+    } catch (err) {
+      setFontFamilyId(previous);
+      setFontMessage({
+        text: formatApiError(err, t("fonts:fontSaveError")),
+        isError: true,
+      });
     } finally {
       setSaving(false);
     }
   }
 
+  const resolvedInstanceThemeId = resolveThemeIdentity(null, defaultThemeId).id;
+  const instanceThemeName =
+    themeRegistry.find((entry) => entry.id === resolvedInstanceThemeId)?.name ??
+    resolvedInstanceThemeId;
+
   return (
-    <div>
-      <h2>{t("settings:appearance")}</h2>
-      <label htmlFor="visual-theme">
-        {t("visualTheme")}:{" "}
-        <select
-          id="visual-theme"
-          value={identity ?? ""}
+    <SettingsPageShell>
+      <SettingsPageHeader
+        title={t("settings:appearance")}
+        description={t("appearancePersonalScope", {
+          defaultValue:
+            "These appearance settings apply only to your account. Instance defaults are configured by an administrator ({{theme}}, {{mode}}).",
+          theme: instanceThemeName,
+          mode: defaultTheme,
+        })}
+      />
+      <FormSection
+        title={t("colorModeTitle", { defaultValue: "Color mode" })}
+        description={t("colorModeHelp", {
+          defaultValue:
+            "Choose light, dark, or match your device. Color mode applies independently of your visual theme.",
+        })}
+      >
+        <div
+          className={settingsUiStyles.choiceGrid}
+          role="group"
+          aria-label={t("theme")}
+        >
+          {(
+            [
+              {
+                value: "system",
+                label: t("themeSystem"),
+                meta: t("colorModeSystemMeta", {
+                  defaultValue: "Matches OS",
+                }),
+                swatchClass: settingsUiStyles.previewModeSystem,
+              },
+              {
+                value: "light",
+                label: t("themeLight"),
+                meta: t("colorModeLightMeta", { defaultValue: "Paper light" }),
+                swatchClass: settingsUiStyles.previewModeLight,
+              },
+              {
+                value: "dark",
+                label: t("themeDark"),
+                meta: t("colorModeDarkMeta", { defaultValue: "Dark-first" }),
+                swatchClass: settingsUiStyles.previewModeDark,
+              },
+            ] as const
+          ).map((opt) => {
+            const selected = preference === opt.value;
+            return (
+              <button
+                key={opt.value}
+                type="button"
+                data-color-mode={opt.value}
+                aria-pressed={selected}
+                disabled={saving}
+                className={`${settingsUiStyles.choiceCard} ${
+                  selected ? settingsUiStyles.choiceCardSelected : ""
+                }`}
+                onClick={() => void onThemeChange(opt.value)}
+              >
+                <div
+                  className={`${settingsUiStyles.themeSwatch} ${opt.swatchClass}`}
+                  aria-hidden="true"
+                >
+                  <span style={{ fontSize: "0.875rem", fontWeight: 600 }}>
+                    Aa
+                  </span>
+                  <span
+                    className={settingsUiStyles.themeSwatchAccent}
+                    style={{
+                      background: "var(--preview-accent, var(--color-accent))",
+                    }}
+                  />
+                </div>
+                <span className={settingsUiStyles.choiceLabel}>
+                  {opt.label}
+                </span>
+                <span className={settingsUiStyles.choiceMeta}>{opt.meta}</span>
+              </button>
+            );
+          })}
+        </div>
+      </FormSection>
+
+      <FormSection
+        title={t("visualTheme")}
+        description={t("visualThemeHelp", {
+          defaultValue: "Choose a palette or inherit the instance default.",
+        })}
+      >
+        <SettingsInheritanceRow
+          isOverridden={identity !== null && identity !== ""}
+          inheritedLabel={t("usingInstanceDefaultNamed", {
+            defaultValue: "Following instance default ({{theme}})",
+            theme: instanceThemeName,
+          })}
           disabled={saving || identityLoading}
-          onChange={(e) => void onIdentityChange(e.target.value || null)}
-        >
-          <option value="">{t("followInstanceTheme")}</option>
-          {themeRegistry.map((entry) => (
-            <option value={entry.id} key={entry.id}>
-              {entry.name}
-            </option>
-          ))}
-        </select>
-      </label>
-      <label htmlFor="app-theme">
-        {t("theme")}:{" "}
-        <select
-          id="app-theme"
-          value={preference}
-          disabled={saving}
-          onChange={(e) =>
-            void onThemeChange(e.target.value as "light" | "dark" | "system")
-          }
-        >
-          <option value="system">{t("themeSystem")}</option>
-          <option value="light">{t("themeLight")}</option>
-          <option value="dark">{t("themeDark")}</option>
-        </select>
-      </label>
-      <label htmlFor="animation-preference">
-        {t("animationPreference")}:{" "}
-        <select
-          id="animation-preference"
-          value={animationPreference}
-          disabled={saving || !animationPreferenceLoaded}
-          onChange={(e) => {
-            const value = e.target.value;
-            if (value === "follow-instance" || value === "reduced") {
-              void onAnimationPreferenceChange(value);
-            }
-          }}
-        >
-          <option value="follow-instance">
-            {t("animationPreferenceFollowInstance")}
-          </option>
-          <option value="reduced">{t("animationPreferenceReduced")}</option>
-        </select>
-      </label>
-      <p className={styles.lead}>{t("settings:animationPreferenceHelp")}</p>
-      {message && (
-        <p className={styles.settingsMessage} role="status">
-          {message}
-        </p>
-      )}
-      <h3>{t("fonts:fontSection")}</h3>
-      <p className={styles.lead}>{t("fonts:fontSectionHelp")}</p>
-      <div className={styles.settingsField}>
-        <label htmlFor="app-font">{t("fonts:applicationFont")}</label>
-        <FontPicker
-          id="app-font"
-          value={fontFamilyId}
-          onChange={(sel) => void onFontChange(sel)}
-          disabled={saving || identityLoading}
+          onReset={() => void onIdentityChange(null)}
         />
-      </div>
-      <div className={styles.settingsField}>
-        <Button
-          type="button"
-          disabled={saving || fontFamilyId === null}
-          onClick={() =>
+        <div
+          className={settingsUiStyles.choiceGrid}
+          role="group"
+          aria-label={t("visualTheme")}
+        >
+          <button
+            type="button"
+            data-visual-theme-id=""
+            aria-pressed={!identity}
+            disabled={saving || identityLoading}
+            className={`${settingsUiStyles.choiceCard} ${
+              !identity ? settingsUiStyles.choiceCardSelected : ""
+            }`}
+            onClick={() => void onIdentityChange(null)}
+          >
+            <div
+              className={settingsUiStyles.themeSwatch}
+              style={{
+                background: "var(--color-paper)",
+                color: "var(--color-text)",
+                borderColor: "var(--color-border)",
+                padding: 0,
+                overflow: "hidden",
+              }}
+              aria-hidden="true"
+            >
+              <span
+                style={{
+                  width: "26%",
+                  height: "100%",
+                  background: "var(--color-surface-muted)",
+                  borderRight: "1px solid var(--color-border)",
+                  display: "flex",
+                  flexDirection: "column",
+                  justifyContent: "center",
+                  gap: "3px",
+                  paddingInline: "4px",
+                }}
+              >
+                <span
+                  style={{
+                    height: "4px",
+                    borderRadius: "2px",
+                    background: "var(--color-accent)",
+                  }}
+                />
+                <span
+                  style={{
+                    height: "3px",
+                    width: "75%",
+                    borderRadius: "2px",
+                    background: "var(--color-text-muted)",
+                    opacity: 0.45,
+                  }}
+                />
+              </span>
+              <span
+                style={{
+                  flex: 1,
+                  display: "flex",
+                  alignItems: "center",
+                  justifyContent: "space-between",
+                  paddingInline: "var(--space-2)",
+                }}
+              >
+                <span style={{ fontSize: "0.875rem", fontWeight: 600 }}>
+                  Aa
+                </span>
+                <span
+                  className={settingsUiStyles.themeSwatchAccent}
+                  style={{ background: "var(--color-accent)" }}
+                />
+              </span>
+            </div>
+            <span className={settingsUiStyles.choiceLabel}>
+              {t("followInstanceTheme")}
+            </span>
+            <span className={settingsUiStyles.choiceMeta}>
+              {instanceThemeName}
+            </span>
+          </button>
+          {themeRegistry.map((entry) => {
+            const selected = identity === entry.id;
+            const paper = entry.tokens["--color-paper"] ?? "var(--color-paper)";
+            const surfaceMuted =
+              entry.tokens["--color-surface-muted"] ??
+              "var(--color-surface-muted)";
+            const border =
+              entry.tokens["--color-border"] ?? "var(--color-border)";
+            const text = entry.tokens["--color-text"] ?? "var(--color-text)";
+            const textMuted =
+              entry.tokens["--color-text-muted"] ?? "var(--color-text-muted)";
+            const accent =
+              entry.tokens["--color-accent"] ?? "var(--color-accent)";
+            return (
+              <button
+                key={entry.id}
+                type="button"
+                data-visual-theme-id={entry.id}
+                aria-pressed={selected}
+                disabled={saving || identityLoading}
+                className={`${settingsUiStyles.choiceCard} ${
+                  selected ? settingsUiStyles.choiceCardSelected : ""
+                }`}
+                onClick={() => void onIdentityChange(entry.id)}
+              >
+                <div
+                  className={settingsUiStyles.themeSwatch}
+                  style={{
+                    background: paper,
+                    color: text,
+                    borderColor: border,
+                    padding: 0,
+                    overflow: "hidden",
+                  }}
+                  aria-hidden="true"
+                >
+                  <span
+                    style={{
+                      width: "26%",
+                      height: "100%",
+                      background: surfaceMuted,
+                      borderRight: `1px solid ${border}`,
+                      display: "flex",
+                      flexDirection: "column",
+                      justifyContent: "center",
+                      gap: "3px",
+                      paddingInline: "4px",
+                    }}
+                  >
+                    <span
+                      style={{
+                        height: "4px",
+                        borderRadius: "2px",
+                        background: accent,
+                      }}
+                    />
+                    <span
+                      style={{
+                        height: "3px",
+                        width: "75%",
+                        borderRadius: "2px",
+                        background: textMuted,
+                        opacity: 0.45,
+                      }}
+                    />
+                  </span>
+                  <span
+                    style={{
+                      flex: 1,
+                      display: "flex",
+                      alignItems: "center",
+                      justifyContent: "space-between",
+                      paddingInline: "var(--space-2)",
+                    }}
+                  >
+                    <span style={{ fontSize: "0.875rem", fontWeight: 600 }}>
+                      Aa
+                    </span>
+                    <span
+                      style={{
+                        display: "inline-flex",
+                        alignItems: "center",
+                        gap: "3px",
+                      }}
+                    >
+                      <span
+                        className={settingsUiStyles.themeSwatchAccent}
+                        style={{
+                          background: surfaceMuted,
+                          border: `1px solid ${border}`,
+                        }}
+                      />
+                      <span
+                        className={settingsUiStyles.themeSwatchAccent}
+                        style={{ background: accent }}
+                      />
+                      <span
+                        className={settingsUiStyles.themeSwatchAccent}
+                        style={{ background: text }}
+                      />
+                    </span>
+                  </span>
+                </div>
+                <span className={settingsUiStyles.choiceLabel}>
+                  {entry.name}
+                </span>
+              </button>
+            );
+          })}
+        </div>
+      </FormSection>
+
+      <FormSection
+        title={t("motionAndInterfaceTitle", {
+          defaultValue: "Motion & interface",
+        })}
+        description={t("motionAndInterfaceHelp", {
+          defaultValue:
+            "Animation preference inherits from the instance and your system reduced-motion setting.",
+        })}
+      >
+        <SettingsInheritanceRow
+          isOverridden={animationPreference === "reduced"}
+          inheritedLabel={t("followingInstancePolicy", {
+            defaultValue: "Following instance policy",
+          })}
+          overrideLabel={t("reducedMotionOverride", {
+            defaultValue: "Reduced animations",
+          })}
+          disabled={saving || !animationPreferenceLoaded}
+          onReset={() => void onAnimationPreferenceChange("follow-instance")}
+        />
+        <FormField
+          label={t("animationPreference")}
+          htmlFor="animation-preference"
+          description={`${t("settings:animationPreferenceHelp")}${
+            !animationsEnabled
+              ? ` ${t("instanceAnimationsDisabledNote", {
+                  defaultValue:
+                    "Decorative animations are currently disabled instance-wide by an administrator.",
+                })}`
+              : ""
+          }`}
+        >
+          <Select
+            id="animation-preference"
+            value={animationPreference}
+            disabled={saving || !animationPreferenceLoaded}
+            onChange={(e) => {
+              const value = e.target.value;
+              if (value === "follow-instance" || value === "reduced") {
+                void onAnimationPreferenceChange(value);
+              }
+            }}
+          >
+            <option value="follow-instance">
+              {t("animationPreferenceFollowInstance")}
+            </option>
+            <option value="reduced">{t("animationPreferenceReduced")}</option>
+          </Select>
+        </FormField>
+        <p className={styles.lead}>
+          {t("libraryViewCrossLink", {
+            defaultValue:
+              "Library grid/list density and default sort order are under ",
+          })}
+          <Link to="/settings/library">{t("libraryView")}</Link>.
+        </p>
+        {message && (
+          <SettingsFeedbackBanner
+            message={message.text}
+            isError={message.isError}
+          />
+        )}
+      </FormSection>
+
+      <FormSection
+        title={t("fonts:fontSection")}
+        description={t("fonts:fontSectionHelp")}
+      >
+        <SettingsInheritanceRow
+          isOverridden={fontFamilyId !== null}
+          disabled={saving || identityLoading}
+          onReset={() =>
             void onFontChange({
               familyId: null,
               cssFamily: null,
               displayLabel: null,
             })
           }
-        >
-          {t("fonts:resetToDefault")}
-        </Button>
-      </div>
-      <PersonalFontUploads />
-      {fontMessage && (
-        <p className={styles.settingsMessage} role="status">
-          {fontMessage}
-        </p>
-      )}
-    </div>
+        />
+        <FormField label={t("fonts:applicationFont")} htmlFor="app-font">
+          <FontPicker
+            id="app-font"
+            value={fontFamilyId}
+            onChange={(sel) => void onFontChange(sel)}
+            disabled={saving || identityLoading}
+          />
+        </FormField>
+        <PersonalFontUploads />
+        {fontMessage && (
+          <SettingsFeedbackBanner
+            message={fontMessage.text}
+            isError={fontMessage.isError}
+          />
+        )}
+      </FormSection>
+      <LocalizationSection />
+    </SettingsPageShell>
   );
 }
 
@@ -280,12 +671,14 @@ function PersonalFontUploads() {
   const { t } = useTranslation("fonts");
   const canUpload = usePermission(PERMISSIONS.FONTS_UPLOAD);
   const canManage = usePermission(PERMISSIONS.FONTS_MANAGE);
-  const fileInputRef = useRef<HTMLInputElement>(null);
   const [contributions, setContributions] = useState<
     Array<{ id: string; faceId: string; createdAt: string }>
   >([]);
   const [message, setMessage] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const [confirmRemoveFontId, setConfirmRemoveFontId] = useState<string | null>(
+    null,
+  );
 
   const reload = useCallback(async () => {
     try {
@@ -321,7 +714,7 @@ function PersonalFontUploads() {
   }
 
   async function onRemove(id: string) {
-    if (!window.confirm(t("removeFontConfirm"))) return;
+    setConfirmRemoveFontId(null);
     setBusy(true);
     setMessage(null);
     try {
@@ -336,30 +729,19 @@ function PersonalFontUploads() {
   }
 
   return (
-    <section className={styles.settingsSection}>
-      <h3>{t("myUploads")}</h3>
-      <p className={styles.lead}>{t("uploadFontHelp")}</p>
+    <FormSection title={t("myUploads")} description={t("uploadFontHelp")}>
       <p className={styles.lead}>{t("licensingGuidance")}</p>
-      <input
-        ref={fileInputRef}
-        type="file"
-        accept=".woff2,.woff,.ttf,.otf"
-        multiple
-        hidden
-        onChange={(e) => {
-          if (e.target.files?.length) void onUpload(e.target.files);
-          e.target.value = "";
+      <FileTriggerButton
+        label={t("uploadFont")}
+        acceptedFileTypes={[".woff2", ".woff", ".ttf", ".otf"]}
+        allowsMultiple
+        isDisabled={busy}
+        onSelect={(files) => {
+          if (files?.length) void onUpload(files);
         }}
       />
-      <Button
-        type="button"
-        disabled={busy}
-        onClick={() => fileInputRef.current?.click()}
-      >
-        {t("uploadFont")}
-      </Button>
       {contributions.length === 0 ? (
-        <p className={styles.lead}>{t("noUploads")}</p>
+        <EmptyState compact title={t("noUploads")} />
       ) : (
         <ul>
           {contributions.map((item) => (
@@ -368,7 +750,7 @@ function PersonalFontUploads() {
               <Button
                 type="button"
                 disabled={busy}
-                onClick={() => void onRemove(item.id)}
+                onClick={() => setConfirmRemoveFontId(item.id)}
               >
                 {t("removeFont")}
               </Button>
@@ -376,139 +758,111 @@ function PersonalFontUploads() {
           ))}
         </ul>
       )}
-      {message && (
-        <p className={styles.settingsMessage} role="status">
-          {message}
-        </p>
-      )}
-    </section>
+      {message && <SettingsFeedbackBanner message={message} />}
+      <ConfirmDialog
+        open={confirmRemoveFontId !== null}
+        onOpenChange={(open) => {
+          if (!open) setConfirmRemoveFontId(null);
+        }}
+        title={t("removeFont")}
+        description={t("removeFontConfirm")}
+        confirmLabel={t("removeFont")}
+        tone="danger"
+        busy={busy}
+        onConfirm={() => {
+          if (confirmRemoveFontId) void onRemove(confirmRemoveFontId);
+        }}
+      />
+    </FormSection>
   );
 }
 
 export function SettingsPrivacyPage() {
   const { t } = useTranslation("settings");
-  const [activityVisibility, setActivityVisibility] = useState<
-    "private" | "friends" | "public"
-  >("private");
-  const [profileVisibility, setProfileVisibility] = useState<
-    "public" | "members" | "private"
-  >("public");
-  const [presenceEnabled, setPresenceEnabled] = useState(true);
-  const [presenceVisibility, setPresenceVisibility] = useState<
-    "private" | "friends" | "public"
-  >("private");
-  const [readerEnabled, setReaderEnabled] = useState(true);
-  const [playerEnabled, setPlayerEnabled] = useState(true);
+  const queryClient = useQueryClient();
+  type ActivityLevel = "private" | "friends" | "public";
+  type AudienceLevel = "public" | "members" | "private";
+  const [activityVisibility, setActivityVisibility] =
+    useState<ActivityLevel>("private");
+  const [profileVisibility, setProfileVisibility] =
+    useState<AudienceLevel>("public");
+  const [statsVisibility, setStatsVisibility] =
+    useState<AudienceLevel>("private");
+  const [ratingsVisibility, setRatingsVisibility] =
+    useState<AudienceLevel>("private");
+  const [historyVisibility, setHistoryVisibility] =
+    useState<AudienceLevel>("private");
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
-  const [message, setMessage] = useState<string | null>(null);
+  const [message, setMessage] = useState<{
+    text: string;
+    isError: boolean;
+  } | null>(null);
 
   useEffect(() => {
-    void Promise.all([
-      api<{
-        data: {
-          activityVisibility: "private" | "friends" | "public";
-          profileVisibility: "public" | "members" | "private";
-        };
-      }>("/settings/privacy"),
-      api<{
-        data: {
-          enabled: boolean;
-          visibility: "private" | "friends" | "public";
-          readerEnabled: boolean;
-          playerEnabled: boolean;
-        };
-      }>("/settings/presence"),
-    ])
-      .then(([privacyRes, presenceRes]) => {
+    void api<{
+      data: {
+        activityVisibility: ActivityLevel;
+        profileVisibility: AudienceLevel;
+        statsVisibility: AudienceLevel;
+        ratingsVisibility: AudienceLevel;
+        historyVisibility: AudienceLevel;
+      };
+    }>("/settings/privacy")
+      .then((privacyRes) => {
         setActivityVisibility(privacyRes.data.activityVisibility);
         setProfileVisibility(privacyRes.data.profileVisibility);
-        setPresenceEnabled(presenceRes.data.enabled);
-        setPresenceVisibility(presenceRes.data.visibility);
-        setReaderEnabled(presenceRes.data.readerEnabled);
-        setPlayerEnabled(presenceRes.data.playerEnabled);
+        setStatsVisibility(privacyRes.data.statsVisibility ?? "private");
+        setRatingsVisibility(privacyRes.data.ratingsVisibility ?? "private");
+        setHistoryVisibility(privacyRes.data.historyVisibility ?? "private");
       })
-      .catch(() => {
-        setActivityVisibility("private");
-        setProfileVisibility("public");
+      .catch((err) => {
+        setMessage({
+          text: formatApiError(
+            err,
+            t("privacyLoadError", {
+              defaultValue: "Could not load privacy settings.",
+            }),
+          ),
+          isError: true,
+        });
       })
       .finally(() => setLoading(false));
-  }, []);
+  }, [t]);
 
-  async function saveActivity(next: "private" | "friends" | "public") {
-    setActivityVisibility(next);
+  async function patchPrivacy(
+    patch: Partial<{
+      activityVisibility: ActivityLevel;
+      profileVisibility: AudienceLevel;
+      statsVisibility: AudienceLevel;
+      ratingsVisibility: AudienceLevel;
+      historyVisibility: AudienceLevel;
+    }>,
+    rollback: () => void,
+  ) {
     setSaving(true);
     setMessage(null);
     try {
       await api("/settings/privacy", {
-        method: "PATCH",
-        body: JSON.stringify({ activityVisibility: next }),
-      });
-      setMessage(
-        t("privacySaved", { defaultValue: "Privacy settings saved." }),
-      );
-    } catch (err) {
-      setMessage(
-        err instanceof Error
-          ? err.message
-          : t("privacySaveError", {
-              defaultValue: "Could not save privacy settings.",
-            }),
-      );
-    } finally {
-      setSaving(false);
-    }
-  }
-
-  async function saveProfileVisibility(next: "public" | "members" | "private") {
-    setProfileVisibility(next);
-    setSaving(true);
-    setMessage(null);
-    try {
-      await api("/settings/privacy", {
-        method: "PATCH",
-        body: JSON.stringify({ profileVisibility: next }),
-      });
-      setMessage(
-        t("privacySaved", { defaultValue: "Privacy settings saved." }),
-      );
-    } catch (err) {
-      setMessage(
-        err instanceof Error
-          ? err.message
-          : t("privacySaveError", {
-              defaultValue: "Could not save privacy settings.",
-            }),
-      );
-    } finally {
-      setSaving(false);
-    }
-  }
-
-  async function savePresence(patch: {
-    enabled?: boolean;
-    visibility?: "private" | "friends" | "public";
-    readerEnabled?: boolean;
-    playerEnabled?: boolean;
-  }) {
-    setSaving(true);
-    setMessage(null);
-    try {
-      await api("/settings/presence", {
         method: "PATCH",
         body: JSON.stringify(patch),
       });
-      setMessage(
-        t("privacySaved", { defaultValue: "Privacy settings saved." }),
-      );
+      void queryClient.invalidateQueries();
+      setMessage({
+        text: t("privacySaved", { defaultValue: "Privacy settings saved." }),
+        isError: false,
+      });
     } catch (err) {
-      setMessage(
-        err instanceof Error
-          ? err.message
-          : t("privacySaveError", {
-              defaultValue: "Could not save privacy settings.",
-            }),
-      );
+      rollback();
+      setMessage({
+        text: formatApiError(
+          err,
+          t("privacySaveError", {
+            defaultValue: "Could not save privacy settings.",
+          }),
+        ),
+        isError: true,
+      });
     } finally {
       setSaving(false);
     }
@@ -516,209 +870,235 @@ export function SettingsPrivacyPage() {
 
   if (loading) {
     return (
-      <div>
-        <h2>{t("privacy")}</h2>
+      <SettingsPageShell>
+        <SettingsPageHeader title={t("privacy")} />
         <p>{t("loading", { defaultValue: "Loading…" })}</p>
-      </div>
+      </SettingsPageShell>
     );
   }
 
   return (
-    <div>
-      <h2>{t("privacy")}</h2>
-      <p className={styles.lead}>
-        {t("privacyProfileHelp", {
+    <SettingsPageShell>
+      <SettingsPageHeader
+        title={t("privacy")}
+        description={t("privacyPageDescription", {
           defaultValue:
-            "Profile visibility is authoritative here. Public means any signed-in Feylore user; club members only means shared club members; private means only you.",
+            "Choose who on this Feylore instance can see your profile, statistics, ratings, and history.",
         })}
-      </p>
-      <div className={styles.settingsField}>
-        <label htmlFor="profile-visibility-authoritative">
-          {t("profileVisibility")}
-        </label>
-        <select
-          id="profile-visibility-authoritative"
-          value={profileVisibility}
-          disabled={saving}
-          onChange={(e) =>
-            void saveProfileVisibility(
-              e.target.value as "public" | "members" | "private",
-            )
-          }
-        >
-          <option value="public">
-            {t("visibilityPublic", { defaultValue: "Public" })}
-          </option>
-          <option value="members">
-            {t("visibilityMembers", { defaultValue: "Club members only" })}
-          </option>
-          <option value="private">
-            {t("visibilityPrivate", { defaultValue: "Private" })}
-          </option>
-        </select>
-      </div>
-      <p className={styles.lead}>{t("privacyActivityHelp")}</p>
-      <div className={styles.settingsField}>
-        <label htmlFor="activity-visibility">{t("activityVisibility")}</label>
-        <select
-          id="activity-visibility"
-          value={activityVisibility}
-          disabled={saving}
-          onChange={(e) =>
-            void saveActivity(
-              e.target.value as "private" | "friends" | "public",
-            )
-          }
-        >
-          <option value="private">{t("activityVisibilityPrivate")}</option>
-          <option value="friends">{t("activityVisibilityFriends")}</option>
-          <option value="public">{t("activityVisibilityPublic")}</option>
-        </select>
-      </div>
-      {message && (
-        <p className={styles.settingsMessage} role="status">
-          {message}
-        </p>
-      )}
-      <h3>{t("presenceTitle", { defaultValue: "Presence" })}</h3>
-      <p className={styles.lead}>
-        {t("presenceHelp", {
-          defaultValue:
-            "Show what you are reading, listening to, or watching on your profile. Enforced server-side.",
+      />
+      <FormSection
+        title={t("profileAndDisclosureTitle", {
+          defaultValue: "Profile & library visibility",
         })}
-      </p>
-      <div className={styles.settingsField}>
-        <label>
-          <input
-            type="checkbox"
-            checked={presenceEnabled}
+        description={t("privacyProfileHelp")}
+      >
+        <SettingsRow
+          label={t("profileVisibility")}
+          htmlFor="profile-visibility-authoritative"
+        >
+          <Select
+            id="profile-visibility-authoritative"
+            value={profileVisibility}
             disabled={saving}
             onChange={(e) => {
-              setPresenceEnabled(e.target.checked);
-              void savePresence({ enabled: e.target.checked });
+              const prev = profileVisibility;
+              const next = e.target.value as AudienceLevel;
+              setProfileVisibility(next);
+              void patchPrivacy({ profileVisibility: next }, () =>
+                setProfileVisibility(prev),
+              );
             }}
-          />{" "}
-          {t("presenceEnabled", { defaultValue: "Show my media activity" })}
-        </label>
-      </div>
-      <div className={styles.settingsField}>
-        <label htmlFor="presence-visibility">
-          {t("presenceVisibility", { defaultValue: "Visibility" })}
-        </label>
-        <select
-          id="presence-visibility"
-          value={presenceVisibility}
-          disabled={saving || !presenceEnabled}
-          onChange={(e) => {
-            const next = e.target.value as "private" | "friends" | "public";
-            setPresenceVisibility(next);
-            void savePresence({ visibility: next });
-          }}
+          >
+            <option value="public">
+              {t("audienceInstanceMembers", {
+                defaultValue: "Instance members",
+              })}
+            </option>
+            <option value="members">
+              {t("audienceSharedClubs", {
+                defaultValue: "Shared club members",
+              })}
+            </option>
+            <option value="private">
+              {t("audienceOnlyMe", { defaultValue: "Only me" })}
+            </option>
+          </Select>
+        </SettingsRow>
+        <SettingsRow
+          label={t("statsVisibility", {
+            defaultValue: "Statistics visibility",
+          })}
+          htmlFor="stats-visibility"
         >
-          <option value="private">{t("activityVisibilityPrivate")}</option>
-          <option value="friends">{t("activityVisibilityFriends")}</option>
-          <option value="public">{t("activityVisibilityPublic")}</option>
-        </select>
-      </div>
-      <div className={styles.settingsField}>
-        <label>
-          <input
-            type="checkbox"
-            checked={readerEnabled}
-            disabled={saving || !presenceEnabled}
+          <Select
+            id="stats-visibility"
+            value={statsVisibility}
+            disabled={saving}
             onChange={(e) => {
-              setReaderEnabled(e.target.checked);
-              void savePresence({ readerEnabled: e.target.checked });
+              const prev = statsVisibility;
+              const next = e.target.value as AudienceLevel;
+              setStatsVisibility(next);
+              void patchPrivacy({ statsVisibility: next }, () =>
+                setStatsVisibility(prev),
+              );
             }}
-          />{" "}
-          {t("presenceReader", { defaultValue: "Feylore Reader" })}
-        </label>
-      </div>
-      <div className={styles.settingsField}>
-        <label>
-          <input
-            type="checkbox"
-            checked={playerEnabled}
-            disabled={saving || !presenceEnabled}
+          >
+            <option value="public">
+              {t("audienceInstanceMembers", {
+                defaultValue: "Instance members",
+              })}
+            </option>
+            <option value="members">
+              {t("audienceSharedClubs", {
+                defaultValue: "Shared club members",
+              })}
+            </option>
+            <option value="private">
+              {t("audienceOnlyMe", { defaultValue: "Only me" })}
+            </option>
+          </Select>
+        </SettingsRow>
+        <SettingsRow
+          label={t("ratingsVisibility", {
+            defaultValue: "Ratings & reviews visibility",
+          })}
+          htmlFor="ratings-visibility"
+        >
+          <Select
+            id="ratings-visibility"
+            value={ratingsVisibility}
+            disabled={saving}
             onChange={(e) => {
-              setPlayerEnabled(e.target.checked);
-              void savePresence({ playerEnabled: e.target.checked });
+              const prev = ratingsVisibility;
+              const next = e.target.value as AudienceLevel;
+              setRatingsVisibility(next);
+              void patchPrivacy({ ratingsVisibility: next }, () =>
+                setRatingsVisibility(prev),
+              );
             }}
-          />{" "}
-          {t("presencePlayer", { defaultValue: "Feylore Player" })}
-        </label>
-      </div>
-    </div>
+          >
+            <option value="public">
+              {t("audienceInstanceMembers", {
+                defaultValue: "Instance members",
+              })}
+            </option>
+            <option value="members">
+              {t("audienceSharedClubs", {
+                defaultValue: "Shared club members",
+              })}
+            </option>
+            <option value="private">
+              {t("audienceOnlyMe", { defaultValue: "Only me" })}
+            </option>
+          </Select>
+        </SettingsRow>
+        <SettingsRow
+          label={t("historyVisibility", {
+            defaultValue: "Reading & playback history visibility",
+          })}
+          htmlFor="history-visibility"
+          description={t("privacyDisclosureHelp")}
+        >
+          <Select
+            id="history-visibility"
+            value={historyVisibility}
+            disabled={saving}
+            onChange={(e) => {
+              const prev = historyVisibility;
+              const next = e.target.value as AudienceLevel;
+              setHistoryVisibility(next);
+              void patchPrivacy({ historyVisibility: next }, () =>
+                setHistoryVisibility(prev),
+              );
+            }}
+          >
+            <option value="public">
+              {t("audienceInstanceMembers", {
+                defaultValue: "Instance members",
+              })}
+            </option>
+            <option value="members">
+              {t("audienceSharedClubs", {
+                defaultValue: "Shared club members",
+              })}
+            </option>
+            <option value="private">
+              {t("audienceOnlyMe", { defaultValue: "Only me" })}
+            </option>
+          </Select>
+        </SettingsRow>
+      </FormSection>
+
+      <FormSection
+        title={t("activityVisibility")}
+        description={t("privacyActivityHelp")}
+      >
+        <SettingsRow
+          label={t("activityVisibility")}
+          htmlFor="activity-visibility"
+        >
+          <Select
+            id="activity-visibility"
+            value={activityVisibility}
+            disabled={saving}
+            onChange={(e) => {
+              const prev = activityVisibility;
+              const next = e.target.value as ActivityLevel;
+              setActivityVisibility(next);
+              void patchPrivacy({ activityVisibility: next }, () =>
+                setActivityVisibility(prev),
+              );
+            }}
+          >
+            <option value="private">{t("activityVisibilityPrivate")}</option>
+            <option value="friends">{t("activityVisibilityFriends")}</option>
+            <option value="public">{t("activityVisibilityPublic")}</option>
+          </Select>
+        </SettingsRow>
+        <p className={styles.lead}>
+          {t("activityStatusCrossLink", {
+            defaultValue:
+              "Online availability, custom status, and live reading/playback presence are configured under ",
+          })}
+          <Link to="/settings/activity-status">
+            {t("activityStatus", { defaultValue: "Activity & Status" })}
+          </Link>
+          .
+        </p>
+      </FormSection>
+
+      {message && (
+        <SettingsFeedbackBanner
+          message={message.text}
+          isError={message.isError}
+        />
+      )}
+    </SettingsPageShell>
   );
 }
 
-export function SettingsPlaceholderPage({ title }: { title: string }) {
-  return <p>{title} settings are reserved for a future update.</p>;
+interface StatusFeedback {
+  text: string;
+  isError: boolean;
 }
 
 export function SettingsAccountPage() {
   const { t } = useTranslation(["settings", "auth"]);
   const { user, refresh } = useAuth();
+  const canAdmin = useAnyPermission(ADMIN_AREA_PERMISSIONS);
+
   const [profile, setProfile] = useState<SelfUserProfile | null>(null);
-  const [displayName, setDisplayName] = useState(user?.displayName ?? "");
   const [username, setUsername] = useState(user?.username ?? "");
-  const [bio, setBio] = useState("");
-  const [profileVisibility, setProfileVisibility] = useState<
-    SelfUserProfile["profileVisibility"]
-  >(PROFILE_VISIBILITY.PUBLIC);
-  const [avatarUrl, setAvatarUrl] = useState<string | undefined>();
-  const [currentPassword, setCurrentPassword] = useState("");
-  const [newPassword, setNewPassword] = useState("");
-  const [profileMessage, setProfileMessage] = useState<string | null>(null);
-  const [usernameMessage, setUsernameMessage] = useState<string | null>(null);
-  const [passwordMessage, setPasswordMessage] = useState<string | null>(null);
-  const [identityMessage, setIdentityMessage] = useState<string | null>(null);
+  const [usernameMessage, setUsernameMessage] = useState<StatusFeedback | null>(
+    null,
+  );
   const [profileLoading, setProfileLoading] = useState(true);
-  const [saving, setSaving] = useState(false);
-  const [methods, setMethods] = useState<{
-    internal: boolean;
-    oidc: boolean;
-    recovery?: boolean;
-    passwordReset?: boolean;
-  } | null>(null);
-  const [identities, setIdentities] = useState<
-    Array<{
-      id: string;
-      providerKey: string;
-      issuer: string;
-      email: string | null;
-      displayName: string | null;
-      linkedAt: string;
-      lastLoginAt: string | null;
-    }>
-  >([]);
+  const [savingUsername, setSavingUsername] = useState(false);
+  const [editingUsername, setEditingUsername] = useState(false);
 
   const applySelfProfile = useCallback((next: SelfUserProfile) => {
     setProfile(next);
-    setDisplayName(next.displayName);
     setUsername(next.username);
-    setBio(next.bio ?? "");
-    setProfileVisibility(next.profileVisibility);
-    setAvatarUrl(next.avatarUrl);
-  }, []);
-
-  const loadIdentities = useCallback(async () => {
-    try {
-      const res = await api<{
-        data: Array<{
-          id: string;
-          providerKey: string;
-          issuer: string;
-          email: string | null;
-          displayName: string | null;
-          linkedAt: string;
-          lastLoginAt: string | null;
-        }>;
-      }>("/auth/identities");
-      setIdentities(res.data);
-    } catch {
-      setIdentities([]);
-    }
   }, []);
 
   const loadProfile = useCallback(async () => {
@@ -727,11 +1107,13 @@ export function SettingsAccountPage() {
       applySelfProfile(res.data);
     } catch (err) {
       setProfile(null);
-      setProfileMessage(
-        err instanceof Error
-          ? err.message
-          : t("profileLoadError", { defaultValue: "Could not load profile." }),
-      );
+      setUsernameMessage({
+        text: formatApiError(
+          err,
+          t("profileLoadError", { defaultValue: "Could not load account." }),
+        ),
+        isError: true,
+      });
     } finally {
       setProfileLoading(false);
     }
@@ -741,468 +1123,281 @@ export function SettingsAccountPage() {
     void loadProfile();
   }, [loadProfile]);
 
-  useEffect(() => {
-    setDisplayName(user?.displayName ?? "");
-    setUsername(user?.username ?? "");
-  }, [user?.displayName, user?.username]);
-
-  useEffect(() => {
-    void api<{
-      data: {
-        internal: boolean;
-        oidc: boolean;
-        recovery?: boolean;
-        passwordReset?: boolean;
-      };
-    }>("/auth/methods")
-      .then((res) => setMethods(res.data))
-      .catch(() => setMethods({ internal: true, oidc: false }));
-    void loadIdentities();
-  }, [loadIdentities]);
-
-  async function saveProfile(e: React.FormEvent) {
-    e.preventDefault();
-    setSaving(true);
-    setProfileMessage(null);
-    try {
-      const res = await api<{
-        data: { profile: SelfUserProfile };
-      }>("/auth/me", {
-        method: "PATCH",
-        body: JSON.stringify({
-          displayName,
-          bio: bio.trim() || null,
-          profileVisibility,
-        }),
-      });
-      applySelfProfile(res.data.profile);
-      await refresh();
-      setProfileMessage(
-        t("profileSaved", { defaultValue: "Profile updated." }),
-      );
-    } catch (err) {
-      setProfileMessage(
-        err instanceof Error
-          ? err.message
-          : t("profileSaveError", { defaultValue: "Could not save profile." }),
-      );
-    } finally {
-      setSaving(false);
-    }
-  }
-
   async function saveUsername(e: React.FormEvent) {
     e.preventDefault();
-    setSaving(true);
+    const normalized = normalizeUsername(username);
+    const current = normalizeUsername(
+      profile?.username ?? user?.username ?? "",
+    );
+    if (normalized === current) {
+      setUsernameMessage({
+        text: t("usernameUnchanged", {
+          defaultValue: "That is already your current username.",
+        }),
+        isError: false,
+      });
+      return;
+    }
+    const validationError = validateUsername(normalized);
+    if (validationError) {
+      setUsernameMessage({ text: validationError, isError: true });
+      return;
+    }
+
+    setSavingUsername(true);
     setUsernameMessage(null);
     try {
       const res = await api<{
         data: { profile: SelfUserProfile };
       }>("/auth/me/username", {
         method: "PATCH",
-        body: JSON.stringify({ username }),
+        body: JSON.stringify({ username: normalized }),
       });
       applySelfProfile(res.data.profile);
       await refresh();
-      setUsernameMessage(
-        t("usernameSaved", { defaultValue: "Username updated." }),
-      );
+      setEditingUsername(false);
+      setUsernameMessage({
+        text: t("usernameSaved", { defaultValue: "Username updated." }),
+        isError: false,
+      });
     } catch (err) {
-      setUsernameMessage(
-        err instanceof Error
-          ? err.message
-          : t("usernameSaveError", {
-              defaultValue: "Could not update username.",
-            }),
-      );
+      setUsernameMessage({
+        text: formatApiError(
+          err,
+          t("usernameSaveError", {
+            defaultValue: "Could not update username.",
+          }),
+        ),
+        isError: true,
+      });
     } finally {
-      setSaving(false);
-    }
-  }
-
-  async function uploadAvatar(file: File) {
-    setSaving(true);
-    setProfileMessage(null);
-    try {
-      const form = new FormData();
-      form.append("file", file);
-      const res = await api<{
-        data: { avatarUrl?: string; profile: SelfUserProfile };
-      }>("/auth/me/avatar", { method: "POST", body: form });
-      applySelfProfile({
-        ...res.data.profile,
-        avatarUrl: res.data.avatarUrl ?? res.data.profile.avatarUrl,
-      });
-      setProfileMessage(t("avatarSaved", { defaultValue: "Avatar updated." }));
-    } catch (err) {
-      setProfileMessage(
-        err instanceof Error
-          ? err.message
-          : t("avatarSaveError", { defaultValue: "Could not upload avatar." }),
-      );
-    } finally {
-      setSaving(false);
-    }
-  }
-
-  async function changePassword(e: React.FormEvent) {
-    e.preventDefault();
-    setSaving(true);
-    setPasswordMessage(null);
-    try {
-      const body: { newPassword: string; currentPassword?: string } = {
-        newPassword,
-      };
-      if (user?.hasPassword) {
-        body.currentPassword = currentPassword;
-      }
-      await api("/auth/password", {
-        method: "POST",
-        body: JSON.stringify(body),
-      });
-      setCurrentPassword("");
-      setNewPassword("");
-      await refresh();
-      setPasswordMessage(
-        user?.hasPassword
-          ? t("passwordSaved", { defaultValue: "Password updated." })
-          : t("passwordSet", { defaultValue: "Password set." }),
-      );
-    } catch (err) {
-      setPasswordMessage(
-        err instanceof Error
-          ? err.message
-          : t("passwordSaveError", {
-              defaultValue: "Could not change password.",
-            }),
-      );
-    } finally {
-      setSaving(false);
-    }
-  }
-
-  async function linkOidc() {
-    setIdentityMessage(null);
-    try {
-      const res = await api<{ data: { url: string } }>("/auth/oidc/link", {
-        method: "POST",
-        body: JSON.stringify({}),
-      });
-      window.location.href = res.data.url;
-    } catch (err) {
-      setIdentityMessage(
-        err instanceof Error
-          ? err.message
-          : t("identityLinkError", {
-              defaultValue: "Could not start account linking.",
-            }),
-      );
-    }
-  }
-
-  async function unlinkOidc(providerKey: string) {
-    setIdentityMessage(null);
-    try {
-      await api("/auth/oidc/link", {
-        method: "DELETE",
-        body: JSON.stringify({ providerKey }),
-      });
-      await loadIdentities();
-      setIdentityMessage(
-        t("identityUnlinked", { defaultValue: "OIDC identity unlinked." }),
-      );
-    } catch (err) {
-      setIdentityMessage(
-        err instanceof Error
-          ? err.message
-          : t("identityUnlinkError", {
-              defaultValue: "Could not unlink identity.",
-            }),
-      );
+      setSavingUsername(false);
     }
   }
 
   if (!user) return null;
 
+  const groupedPermissions = user.permissions.reduce<Record<string, string[]>>(
+    (acc, perm) => {
+      const [group = "other"] = perm.split(".");
+      (acc[group] ??= []).push(perm);
+      return acc;
+    },
+    {},
+  );
+  const activeUsername = profile?.username ?? user.username;
+  const activeDisplayName =
+    profile?.displayName ?? user.displayName ?? activeUsername;
+
   return (
-    <div>
-      <h2>{t("account")}</h2>
-      <section className={styles.settingsSection}>
-        <form onSubmit={(e) => void saveProfile(e)}>
-          <div className={styles.settingsField}>
-            <label htmlFor="account-email">
-              {t("email", { defaultValue: "Email" })}
-            </label>
-            <input id="account-email" value={user.email} disabled />
-          </div>
-          <div className={styles.settingsField}>
-            <label htmlFor="account-username">
-              {t("username", { defaultValue: "Username" })}
-            </label>
-            <p className={styles.lead}>@{profile?.username ?? user.username}</p>
-            <p className={styles.profileUrlPreview}>
-              {t("profileUrl", { defaultValue: "Your profile" })}:{" "}
-              <Link to={userProfilePath(profile?.username ?? user.username)}>
-                {userProfilePath(profile?.username ?? user.username)}
-              </Link>{" "}
-              ·{" "}
-              <Link to="/settings/profile">
-                {t("editProfileLayout", { defaultValue: "Customize profile" })}
-              </Link>
-            </p>
-          </div>
-          <div className={styles.settingsField}>
-            <label htmlFor="account-avatar">
-              {t("avatar", { defaultValue: "Avatar" })}
-            </label>
-            {avatarUrl && (
-              <img src={avatarUrl} alt="" className={styles.avatarPreview} />
-            )}
-            <input
-              id="account-avatar"
-              type="file"
-              accept="image/jpeg,image/png,image/webp,image/gif"
-              disabled={profileLoading || !profile || saving}
-              onChange={(e) => {
-                const file = e.target.files?.[0];
-                if (file) void uploadAvatar(file);
-              }}
-            />
-          </div>
-          <div className={styles.settingsField}>
-            <label htmlFor="account-display-name">
-              {t("displayName", { defaultValue: "Display name" })}
-            </label>
-            <input
-              id="account-display-name"
-              value={displayName}
-              maxLength={100}
-              disabled={profileLoading || !profile || saving}
-              onChange={(e) => setDisplayName(e.target.value)}
-            />
-          </div>
-          <div className={styles.settingsField}>
-            <label htmlFor="account-bio">
-              {t("bio", { defaultValue: "Bio" })}
-            </label>
-            <textarea
-              id="account-bio"
-              value={bio}
-              rows={4}
-              maxLength={500}
-              disabled={profileLoading || !profile || saving}
-              onChange={(e) => setBio(e.target.value)}
-            />
-          </div>
-          <div className={styles.settingsField}>
-            <label htmlFor="profile-visibility">
-              {t("profileVisibility", { defaultValue: "Profile visibility" })}
-            </label>
-            <select
-              id="profile-visibility"
-              value={profileVisibility}
-              disabled={profileLoading || !profile || saving}
-              onChange={(e) =>
-                setProfileVisibility(
-                  e.target.value as SelfUserProfile["profileVisibility"],
-                )
-              }
-            >
-              <option value={PROFILE_VISIBILITY.PUBLIC}>
-                {t("visibilityPublic", { defaultValue: "Public" })}
-              </option>
-              <option value={PROFILE_VISIBILITY.MEMBERS}>
-                {t("visibilityMembers", { defaultValue: "Club members only" })}
-              </option>
-              <option value={PROFILE_VISIBILITY.PRIVATE}>
-                {t("visibilityPrivate", { defaultValue: "Private" })}
-              </option>
-            </select>
-          </div>
-          <Button
-            type="submit"
-            variant="primary"
-            disabled={saving || profileLoading || !profile}
+    <SettingsPageShell>
+      <SettingsPageHeader
+        title={t("account")}
+        description={t("accountPageDescription", {
+          defaultValue:
+            "Manage your email address, handle, and assigned roles.",
+        })}
+        actions={
+          <ButtonLink to="/settings/security">
+            {t("security", { defaultValue: "Security & Sign-in" })}
+          </ButtonLink>
+        }
+      />
+
+      <FormSection
+        title={t("accountInformation", { defaultValue: "Account" })}
+        description={t("accountProfileOwnershipHelp", {
+          defaultValue:
+            "Avatar, display name, and bio are edited under Profile settings.",
+        })}
+      >
+        <div
+          style={{
+            display: "flex",
+            flexWrap: "wrap",
+            alignItems: "center",
+            justifyContent: "space-between",
+            gap: "var(--space-3)",
+            paddingBottom: "var(--space-3)",
+            borderBottom: "1px solid var(--color-divider)",
+          }}
+        >
+          <Link
+            to={userProfilePath(activeUsername)}
+            style={{
+              display: "inline-flex",
+              alignItems: "center",
+              gap: "var(--space-3)",
+              textDecoration: "none",
+              color: "inherit",
+            }}
           >
-            {t("save")}
-          </Button>
-          {profileLoading && (
-            <p role="status">
-              {t("loading", { defaultValue: "Loading profile…" })}
-            </p>
+            <UserAvatar
+              displayName={activeDisplayName}
+              username={activeUsername}
+              avatarUrl={profile?.avatarUrl}
+              size="lg"
+            />
+            <span style={{ display: "grid", gap: "2px" }}>
+              <strong style={{ fontSize: "1rem" }}>{activeDisplayName}</strong>
+              <span
+                style={{
+                  fontSize: "var(--text-sm)",
+                  color: "var(--color-text-muted)",
+                }}
+              >
+                @{activeUsername}
+              </span>
+            </span>
+          </Link>
+          <div className={styles.settingsCompactRow}>
+            <ButtonLink to={userProfilePath(activeUsername)}>
+              {t("viewProfile", { defaultValue: "View profile" })}
+            </ButtonLink>
+            <ButtonLink to="/settings/profile">
+              {t("editProfile", { defaultValue: "Edit profile" })}
+            </ButtonLink>
+          </div>
+        </div>
+
+        <SettingsRow label={t("email", { defaultValue: "Email" })}>
+          <span>{user.email}</span>
+        </SettingsRow>
+        <SettingsRow
+          label={t("handle", { defaultValue: "Handle" })}
+          description={t("usernameCooldownShort", {
+            defaultValue: "Can be changed once every 30 days.",
+          })}
+        >
+          {!editingUsername && (
+            <Button
+              type="button"
+              disabled={profileLoading || !profile}
+              onClick={() => {
+                setUsername(activeUsername);
+                setUsernameMessage(null);
+                setEditingUsername(true);
+              }}
+            >
+              {t("changeUsername", { defaultValue: "Change username" })}
+            </Button>
           )}
-          {profileMessage && (
-            <p className={styles.settingsMessage} role="status">
-              {profileMessage}
-            </p>
-          )}
-          {!profileLoading && !profile && (
+        </SettingsRow>
+        {editingUsername && (
+          <form onSubmit={(e) => void saveUsername(e)}>
+            <FormField
+              label={t("newUsername", { defaultValue: "New username" })}
+              htmlFor="new-username"
+              description={t("usernameCooldownHelp", {
+                defaultValue:
+                  "Usernames must be 3–30 lowercase letters, numbers, underscores, or hyphens, and can only be changed once every 30 days.",
+              })}
+              required
+            >
+              <Input
+                id="new-username"
+                value={username}
+                required
+                minLength={3}
+                maxLength={30}
+                disabled={profileLoading || !profile || savingUsername}
+                onChange={(e) => setUsername(e.target.value)}
+                autoComplete="username"
+              />
+            </FormField>
+            <div className={styles.settingsActionsRow}>
+              <Button
+                type="submit"
+                variant="primary"
+                disabled={savingUsername || profileLoading || !profile}
+              >
+                {t("saveUsername", { defaultValue: "Save username" })}
+              </Button>
+              <Button
+                type="button"
+                disabled={savingUsername}
+                onClick={() => {
+                  setUsername(activeUsername);
+                  setUsernameMessage(null);
+                  setEditingUsername(false);
+                }}
+              >
+                {t("cancel", { defaultValue: "Cancel" })}
+              </Button>
+            </div>
+          </form>
+        )}
+        {!profileLoading && !profile && (
+          <div className={styles.settingsActionsRow}>
             <Button
               type="button"
               onClick={() => {
                 setProfileLoading(true);
-                setProfileMessage(null);
+                setUsernameMessage(null);
                 void loadProfile();
               }}
             >
               {t("retry", { defaultValue: "Retry" })}
             </Button>
-          )}
-        </form>
-      </section>
-      <section className={styles.settingsSection}>
-        <h3>{t("changeUsername", { defaultValue: "Change username" })}</h3>
-        <form onSubmit={(e) => void saveUsername(e)}>
-          <div className={styles.settingsField}>
-            <label htmlFor="new-username">
-              {t("username", { defaultValue: "Username" })}
-            </label>
-            <input
-              id="new-username"
-              value={username}
-              disabled={profileLoading || !profile || saving}
-              onChange={(e) => setUsername(e.target.value)}
-              autoComplete="username"
-            />
           </div>
-          <Button
-            type="submit"
-            variant="primary"
-            disabled={saving || profileLoading || !profile}
-          >
-            {t("saveUsername", { defaultValue: "Save username" })}
-          </Button>
-          {usernameMessage && (
-            <p className={styles.settingsMessage} role="status">
-              {usernameMessage}
-            </p>
-          )}
-        </form>
-      </section>
-      {methods?.oidc && (
-        <section className={styles.settingsSection}>
-          <h3>{t("linkedAccounts", { defaultValue: "Linked accounts" })}</h3>
-          {identities.length === 0 ? (
-            <p className={styles.lead}>
-              {t("noLinkedAccounts", {
-                defaultValue: "No OIDC identity is linked to this account.",
-              })}
-            </p>
-          ) : (
-            <ul className={styles.list}>
-              {identities.map((identity) => (
-                <li key={identity.id} className={styles.listItem}>
-                  <strong>
-                    {identity.displayName ?? identity.email ?? identity.issuer}
-                  </strong>
-                  <p className={styles.lead}>{identity.issuer}</p>
-                  <Button
-                    type="button"
-                    onClick={() => void unlinkOidc(identity.providerKey)}
-                  >
-                    {t("unlinkAccount", { defaultValue: "Unlink" })}
-                  </Button>
+        )}
+        {usernameMessage && (
+          <SettingsFeedbackBanner
+            message={usernameMessage.text}
+            isError={usernameMessage.isError}
+          />
+        )}
+      </FormSection>
+
+      <FormSection
+        title={t("rolesAndPermissions", {
+          defaultValue: "Roles & permissions",
+        })}
+        description={t("rolesAndPermissionsHelp", {
+          defaultValue:
+            "Your assigned roles determine what you can read, edit, and manage on this instance.",
+        })}
+      >
+        <SettingsRow label={t("assignedRoles", { defaultValue: "Roles" })}>
+          <div className={styles.settingsCompactRow}>
+            {user.roleNames.length > 0 ? (
+              user.roleNames.map((role) => (
+                <Badge key={role} role="accent">
+                  {role}
+                </Badge>
+              ))
+            ) : (
+              <Badge role="neutral">
+                {t("noRolesAssigned", { defaultValue: "None" })}
+              </Badge>
+            )}
+            {canAdmin && (
+              <ButtonLink to="/admin/access/roles">
+                {t("manageInstanceRoles", {
+                  defaultValue: "Manage roles",
+                })}
+              </ButtonLink>
+            )}
+          </div>
+        </SettingsRow>
+        <Disclosure
+          title={t("effectivePermissionsCount", {
+            defaultValue: "Effective permissions ({{count}})",
+            count: user.permissions.length,
+          })}
+        >
+          <ul className={`${styles.list} ${styles.settingsDetailsList}`}>
+            {Object.entries(groupedPermissions)
+              .sort(([a], [b]) => a.localeCompare(b))
+              .map(([group, perms]) => (
+                <li key={group} className={styles.listItem}>
+                  <strong>{group}</strong>: {perms.sort().join(", ")}
                 </li>
               ))}
-            </ul>
-          )}
-          {identities.length === 0 && (
-            <Button
-              type="button"
-              variant="primary"
-              onClick={() => void linkOidc()}
-            >
-              {t("linkOidc", { defaultValue: "Link OIDC account" })}
-            </Button>
-          )}
-          {identityMessage && (
-            <p className={styles.settingsMessage} role="status">
-              {identityMessage}
-            </p>
-          )}
-        </section>
-      )}
-      {(methods?.internal || user.hasPassword) && (
-        <section className={styles.settingsSection}>
-          <h3>
-            {user.hasPassword
-              ? t("changePassword", { defaultValue: "Change password" })
-              : t("setPassword", { defaultValue: "Set password" })}
-          </h3>
-          <form onSubmit={(e) => void changePassword(e)}>
-            {user.hasPassword && (
-              <div className={styles.settingsField}>
-                <label htmlFor="current-password">
-                  {t("currentPassword", { defaultValue: "Current password" })}
-                </label>
-                <input
-                  id="current-password"
-                  type="password"
-                  autoComplete="current-password"
-                  value={currentPassword}
-                  onChange={(e) => setCurrentPassword(e.target.value)}
-                />
-              </div>
-            )}
-            <div className={styles.settingsField}>
-              <label htmlFor="new-password">
-                {t("newPassword", { defaultValue: "New password" })}
-              </label>
-              <input
-                id="new-password"
-                type="password"
-                autoComplete="new-password"
-                value={newPassword}
-                onChange={(e) => setNewPassword(e.target.value)}
-              />
-            </div>
-            <Button type="submit" variant="primary" disabled={saving}>
-              {t("save")}
-            </Button>
-            {passwordMessage && (
-              <p className={styles.settingsMessage} role="status">
-                {passwordMessage}
-              </p>
-            )}
-          </form>
-        </section>
-      )}
-      {(methods?.oidc || methods?.passwordReset || methods?.recovery) && (
-        <section className={styles.settingsSection}>
-          <h3>{t("recoveryMethods", { defaultValue: "Account recovery" })}</h3>
-          <ul className={styles.list}>
-            {methods?.oidc && (
-              <li className={styles.listItem}>
-                {t("recoveryOidc", {
-                  defaultValue: "Sign in with your identity provider.",
-                })}
-              </li>
-            )}
-            {methods?.passwordReset && (
-              <li className={styles.listItem}>
-                {t("recoveryPasswordReset", {
-                  defaultValue:
-                    "Reset your password by email when SMTP is configured.",
-                })}{" "}
-                <Link to="/login">
-                  {t("auth:forgotPassword", {
-                    defaultValue: "Forgot password?",
-                  })}
-                </Link>
-              </li>
-            )}
-            {methods?.recovery && (
-              <li className={styles.listItem}>
-                {t("recoveryBreakGlass", {
-                  defaultValue:
-                    "Password sign-in remains available as a break-glass option when internal login is disabled.",
-                })}
-              </li>
-            )}
           </ul>
-        </section>
-      )}
-    </div>
+        </Disclosure>
+      </FormSection>
+    </SettingsPageShell>
   );
 }
 
@@ -1213,78 +1408,145 @@ const LOCALE_OPTIONS = [
   { value: "de", label: "Deutsch" },
 ] as const;
 
-export function SettingsLanguagePage() {
+function LocalizationSection() {
   const { t, i18n } = useTranslation("settings");
-  const { user, refresh } = useAuth();
-  const [locale, setLocale] = useState(user?.locale ?? i18n.language ?? "en");
-  const [message, setMessage] = useState<string | null>(null);
+  const { refresh } = useAuth();
+  const { hash } = useLocation();
+  const { defaultLocale } = useInstance();
+  const [locale, setLocale] = useState<string>("");
+  const [instanceDefault, setInstanceDefault] = useState<string>(defaultLocale);
+  const [loading, setLoading] = useState(true);
+  const [message, setMessage] = useState<StatusFeedback | null>(null);
   const [saving, setSaving] = useState(false);
 
   useEffect(() => {
-    if (user?.locale) setLocale(user.locale);
-  }, [user?.locale]);
+    if (hash === "#localization" && !loading) {
+      document
+        .getElementById("localization")
+        ?.scrollIntoView({ behavior: "smooth", block: "start" });
+    }
+  }, [hash, loading]);
 
-  async function save(nextLocale: string) {
+  useEffect(() => {
+    let active = true;
+    void api<{
+      data: {
+        locale: string | null;
+        effectiveLocale: string;
+        instanceDefaultLocale: string;
+      };
+    }>("/settings/language")
+      .then((res) => {
+        if (!active) return;
+        setLocale(res.data.locale ?? "");
+        setInstanceDefault(res.data.instanceDefaultLocale);
+      })
+      .catch(() => {
+        if (active) setLocale("");
+      })
+      .finally(() => {
+        if (active) setLoading(false);
+      });
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  async function save(nextValue: string) {
+    const nextLocale = nextValue === "" ? null : nextValue;
+    const prevLocale = locale;
+    setLocale(nextValue);
     setSaving(true);
     setMessage(null);
     try {
-      await i18n.changeLanguage(nextLocale);
-      await api("/auth/me", {
+      const res = await api<{
+        data: {
+          locale: string | null;
+          effectiveLocale: string;
+          instanceDefaultLocale: string;
+        };
+      }>("/settings/language", {
         method: "PATCH",
         body: JSON.stringify({ locale: nextLocale }),
       });
+      await i18n.changeLanguage(res.data.effectiveLocale);
       await refresh();
-      setMessage(
-        t("languageSaved", { defaultValue: "Language preference saved." }),
-      );
+      setMessage({
+        text: t("languageSaved", {
+          defaultValue: "Language preference saved.",
+        }),
+        isError: false,
+      });
     } catch (err) {
-      setMessage(
-        err instanceof Error
-          ? err.message
-          : t("languageSaveError", {
-              defaultValue: "Could not save language.",
-            }),
-      );
+      setLocale(prevLocale);
+      setMessage({
+        text: formatApiError(
+          err,
+          t("languageSaveError", {
+            defaultValue: "Could not save language.",
+          }),
+        ),
+        isError: true,
+      });
     } finally {
       setSaving(false);
     }
   }
 
+  const instanceLocaleLabel =
+    LOCALE_OPTIONS.find((o) => o.value === instanceDefault)?.label ??
+    instanceDefault;
+
   return (
-    <div>
-      <h2>{t("language")}</h2>
-      <p className={styles.lead}>
-        {t("languageIncompleteNote", {
+    <div id="localization">
+      <FormSection
+        title={t("localization", { defaultValue: "Localization" })}
+        description={`${t("languageInheritanceHelp", {
+          defaultValue:
+            "Use your instance's default language or set a personal override.",
+        })} ${t("languageIncompleteNote", {
           defaultValue:
             "French and German translations are not yet complete. English is used as fallback.",
-        })}
-      </p>
-      <div className={styles.settingsField}>
-        <label htmlFor="locale-select">{t("language")}</label>
-        <select
-          id="locale-select"
-          value={locale}
-          disabled={saving}
-          onChange={(e) => {
-            const next = e.target.value;
-            setLocale(next);
-            void save(next);
-          }}
-        >
-          {LOCALE_OPTIONS.map((opt) => (
-            <option key={opt.value} value={opt.value}>
-              {opt.label}
+        })}`}
+      >
+        <SettingsInheritanceRow
+          isOverridden={locale !== ""}
+          disabled={saving || loading}
+          onReset={() => void save("")}
+        />
+        <SettingsRow label={t("language")} htmlFor="locale-select">
+          <Select
+            id="locale-select"
+            value={locale}
+            disabled={saving || loading}
+            onChange={(e) => void save(e.target.value)}
+          >
+            <option value="">
+              {t("followInstanceLocale", {
+                defaultValue: "Follow instance default ({{locale}})",
+                locale: instanceLocaleLabel,
+              })}
             </option>
-          ))}
-        </select>
-      </div>
-      {message && (
-        <p className={styles.settingsMessage} role="status">
-          {message}
-        </p>
-      )}
+            {LOCALE_OPTIONS.map((opt) => (
+              <option key={opt.value} value={opt.value}>
+                {opt.label}
+              </option>
+            ))}
+          </Select>
+        </SettingsRow>
+        {message && (
+          <SettingsFeedbackBanner
+            message={message.text}
+            isError={message.isError}
+          />
+        )}
+      </FormSection>
     </div>
   );
+}
+
+export function SettingsLanguagePage() {
+  return <Navigate to="/settings/appearance#localization" replace />;
 }
 
 interface DeviceRow {
@@ -1309,29 +1571,41 @@ interface SessionRow {
 
 export function SettingsDevicesPage() {
   const { t } = useTranslation("settings");
+  const { setUser } = useAuth();
+  const canManageDevices = usePermission(PERMISSIONS.DEVICES_MANAGE);
+  const navigate = useNavigate();
   const [devices, setDevices] = useState<DeviceRow[] | null>(null);
   const [sessions, setSessions] = useState<SessionRow[] | null>(null);
   const [deviceName, setDeviceName] = useState("");
   const [editingNames, setEditingNames] = useState<Record<string, string>>({});
-  const [message, setMessage] = useState<string | null>(null);
+  const [message, setMessage] = useState<StatusFeedback | null>(null);
 
   const load = useCallback(async () => {
-    const [deviceRes, sessionRes] = await Promise.all([
-      api<{ data: DeviceRow[] }>("/devices"),
+    const [deviceResult, sessionResult] = await Promise.allSettled([
+      canManageDevices
+        ? api<{ data: DeviceRow[] }>("/devices")
+        : Promise.resolve({ data: [] as DeviceRow[] }),
       api<{ data: SessionRow[] }>("/auth/sessions"),
     ]);
-    setDevices(deviceRes.data);
-    setSessions(sessionRes.data);
-    setEditingNames(
-      Object.fromEntries(deviceRes.data.map((d) => [d.id, d.name])),
-    );
-  }, []);
+
+    if (deviceResult.status === "fulfilled") {
+      setDevices(deviceResult.value.data);
+      setEditingNames(
+        Object.fromEntries(deviceResult.value.data.map((d) => [d.id, d.name])),
+      );
+    } else {
+      setDevices([]);
+    }
+
+    if (sessionResult.status === "fulfilled") {
+      setSessions(sessionResult.value.data);
+    } else {
+      setSessions([]);
+    }
+  }, [canManageDevices]);
 
   useEffect(() => {
-    void load().catch(() => {
-      setDevices([]);
-      setSessions([]);
-    });
+    void load();
   }, [load]);
 
   async function registerDevice(e: React.FormEvent) {
@@ -1346,219 +1620,263 @@ export function SettingsDevicesPage() {
       setStoredDeviceId(res.data.id);
       setDeviceName("");
       await load();
-      setMessage(t("deviceRegistered", { defaultValue: "Device registered." }));
+      setMessage({
+        text: t("deviceRegistered", { defaultValue: "Device registered." }),
+        isError: false,
+      });
     } catch (err) {
-      setMessage(
-        err instanceof Error
-          ? err.message
-          : t("deviceError", { defaultValue: "Device action failed." }),
-      );
+      setMessage({
+        text: formatApiError(
+          err,
+          t("deviceError", { defaultValue: "Device action failed." }),
+        ),
+        isError: true,
+      });
     }
   }
 
-  async function renameDevice(id: string) {
-    const name = editingNames[id]?.trim();
+  async function saveDevice(
+    device: DeviceRow,
+    nextSettings?: Record<string, unknown>,
+  ) {
+    const name = editingNames[device.id]?.trim();
     if (!name) return;
     setMessage(null);
     try {
-      await api(`/devices/${id}`, {
+      await api(`/devices/${device.id}`, {
         method: "PATCH",
-        body: JSON.stringify({ name }),
+        body: JSON.stringify({
+          name,
+          ...(nextSettings ? { settingsJson: nextSettings } : {}),
+        }),
       });
       await load();
-      setMessage(t("deviceRenamed", { defaultValue: "Device updated." }));
+      setMessage({
+        text: t("deviceRenamed", { defaultValue: "Device updated." }),
+        isError: false,
+      });
     } catch (err) {
-      setMessage(
-        err instanceof Error
-          ? err.message
-          : t("deviceError", { defaultValue: "Device action failed." }),
-      );
+      setMessage({
+        text: formatApiError(
+          err,
+          t("deviceError", { defaultValue: "Device action failed." }),
+        ),
+        isError: true,
+      });
     }
   }
 
+  const [confirmRevokeDeviceId, setConfirmRevokeDeviceId] = useState<
+    string | null
+  >(null);
+
   async function revokeDevice(id: string) {
+    setConfirmRevokeDeviceId(null);
+    const currentSession = sessions?.find((s) => s.isCurrent);
+    const affectsCurrentSession = currentSession?.deviceId === id;
     setMessage(null);
     try {
       await api(`/devices/${id}`, { method: "DELETE" });
       if (getStoredDeviceId() === id) {
         clearStoredDeviceId();
       }
+      if (affectsCurrentSession) {
+        setUser(null);
+        navigate("/login");
+        return;
+      }
       await load();
-      setMessage(
-        t("deviceRevoked", {
+      setMessage({
+        text: t("deviceRevoked", {
           defaultValue:
             "Device revoked. Any sessions linked to it were signed out.",
         }),
-      );
+        isError: false,
+      });
     } catch (err) {
-      setMessage(
-        err instanceof Error
-          ? err.message
-          : t("deviceError", { defaultValue: "Device action failed." }),
-      );
+      setMessage({
+        text: formatApiError(
+          err,
+          t("deviceError", { defaultValue: "Device action failed." }),
+        ),
+        isError: true,
+      });
     }
   }
 
-  async function revokeSession(id: string) {
-    setMessage(null);
-    try {
-      await api(`/auth/sessions/${id}`, { method: "DELETE" });
-      await load();
-      setMessage(t("sessionRevoked", { defaultValue: "Session signed out." }));
-    } catch (err) {
-      setMessage(
-        err instanceof Error
-          ? err.message
-          : t("sessionError", { defaultValue: "Session action failed." }),
-      );
-    }
-  }
-
-  async function revokeOtherSessions() {
-    setMessage(null);
-    try {
-      await api("/auth/sessions?others=true", { method: "DELETE" });
-      await load();
-      setMessage(
-        t("sessionsRevoked", { defaultValue: "Other sessions signed out." }),
-      );
-    } catch (err) {
-      setMessage(
-        err instanceof Error
-          ? err.message
-          : t("sessionError", { defaultValue: "Session action failed." }),
-      );
-    }
-  }
+  const currentDeviceId = getStoredDeviceId();
 
   return (
-    <div>
-      <h2>{t("devices")}</h2>
-      <p className={styles.lead}>
-        {t("devicesHelp", {
+    <SettingsPageShell>
+      <SettingsPageHeader
+        title={t("devices")}
+        description={t("devicesHelp", {
           defaultValue:
-            "Device settings apply only to the selected device. Account-wide preferences are under Appearance, Reader, and other settings sections.",
+            "Device settings apply only to the selected device. Account-wide preferences live in Appearance, Playback, Reader, and other settings sections.",
         })}
-      </p>
-      <form
-        onSubmit={(e) => void registerDevice(e)}
-        className={styles.settingsSection}
-      >
-        <div className={styles.settingsField}>
-          <label htmlFor="device-name">
-            {t("deviceName", { defaultValue: "Device name" })}
-          </label>
-          <input
-            id="device-name"
-            value={deviceName}
-            onChange={(e) => setDeviceName(e.target.value)}
-          />
-        </div>
-        <Button type="submit" variant="primary">
-          {t("registerDevice", { defaultValue: "Register device" })}
-        </Button>
-      </form>
-      {devices === null ? (
-        <p>Loading…</p>
-      ) : (
-        <ul className={styles.list}>
-          {devices.map((device) => (
-            <li key={device.id} className={styles.listItem}>
-              <div className={styles.settingsField}>
-                <label htmlFor={`device-name-${device.id}`}>
-                  {t("deviceName", { defaultValue: "Device name" })}
-                </label>
-                <input
-                  id={`device-name-${device.id}`}
-                  value={editingNames[device.id] ?? device.name}
-                  onChange={(e) =>
-                    setEditingNames((prev) => ({
-                      ...prev,
-                      [device.id]: e.target.value,
-                    }))
-                  }
+        actions={
+          <Link to="/settings/downloads">
+            {t("manageDownloadPreferences", {
+              defaultValue: "Offline & downloads",
+            })}
+          </Link>
+        }
+      />
+      {canManageDevices ? (
+        <>
+          <FormSection
+            title={t("registerDevice", { defaultValue: "Register device" })}
+          >
+            <form onSubmit={(e) => void registerDevice(e)}>
+              <FormField
+                label={t("deviceName", { defaultValue: "Device name" })}
+                htmlFor="device-name"
+                required
+              >
+                <Input
+                  id="device-name"
+                  value={deviceName}
+                  required
+                  maxLength={100}
+                  onChange={(e) => setDeviceName(e.target.value)}
                 />
-              </div>
-              {device.userAgent && (
-                <p className={styles.lead}>{device.userAgent}</p>
-              )}
-              <p className={styles.lead}>
-                {t("lastSeen", { defaultValue: "Last seen" })}:{" "}
-                {new Date(device.lastSeenAt).toLocaleString()}
-              </p>
-              <div style={{ display: "flex", gap: "0.5rem", flexWrap: "wrap" }}>
-                <Button
-                  type="button"
-                  onClick={() => void renameDevice(device.id)}
-                >
-                  {t("saveDevice", { defaultValue: "Save device" })}
-                </Button>
-                <Button
-                  type="button"
-                  onClick={() => void revokeDevice(device.id)}
-                >
-                  {t("revokeDevice", { defaultValue: "Revoke" })}
-                </Button>
-              </div>
-            </li>
-          ))}
-        </ul>
-      )}
-      <section className={styles.settingsSection}>
-        <h3>{t("sessions")}</h3>
-        <p className={styles.lead}>{t("sessionsHelp")}</p>
-        {sessions === null ? (
-          <p>{t("loading", { defaultValue: "Loading…" })}</p>
-        ) : sessions.length === 0 ? (
-          <p className={styles.lead}>—</p>
-        ) : (
-          <>
-            <ul className={styles.list}>
-              {sessions.map((session) => (
-                <li key={session.id} className={styles.listItem}>
-                  <p>
-                    {session.deviceName ??
-                      session.userAgent ??
-                      t("sessions", { defaultValue: "Session" })}
-                    {session.isCurrent && (
-                      <>
-                        {" "}
-                        ({t("currentSession", { defaultValue: "This device" })})
-                      </>
-                    )}
-                  </p>
-                  {session.ipAddress && (
-                    <p className={styles.lead}>{session.ipAddress}</p>
-                  )}
-                  <p className={styles.lead}>
-                    {new Date(session.createdAt).toLocaleString()}
-                  </p>
-                  {!session.isCurrent && (
-                    <Button
-                      type="button"
-                      onClick={() => void revokeSession(session.id)}
-                    >
-                      {t("revokeSession", { defaultValue: "Sign out" })}
-                    </Button>
-                  )}
-                </li>
-              ))}
-            </ul>
-            {sessions.some((s) => !s.isCurrent) && (
-              <Button type="button" onClick={() => void revokeOtherSessions()}>
-                {t("revokeOtherSessions", {
-                  defaultValue: "Sign out everywhere else",
-                })}
+              </FormField>
+              <Button type="submit" variant="primary">
+                {t("registerDevice", { defaultValue: "Register device" })}
               </Button>
+            </form>
+          </FormSection>
+          <FormSection
+            title={t("registeredDevices", {
+              defaultValue: "Registered devices",
+            })}
+          >
+            {devices === null ? (
+              <p>{t("loading", { defaultValue: "Loading…" })}</p>
+            ) : devices.length === 0 ? (
+              <EmptyState
+                compact
+                title={t("noRegisteredDevices", {
+                  defaultValue: "No registered devices yet.",
+                })}
+                detail={t("noRegisteredDevicesDetail", {
+                  defaultValue:
+                    "Register a browser or device above to manage offline downloads.",
+                })}
+              />
+            ) : (
+              <ul className={styles.list}>
+                {devices.map((device) => {
+                  const isThisBrowser = currentDeviceId === device.id;
+                  return (
+                    <li key={device.id} className={styles.listItem}>
+                      <FormField
+                        label={t("deviceName", { defaultValue: "Device name" })}
+                        htmlFor={`device-name-${device.id}`}
+                      >
+                        <Input
+                          id={`device-name-${device.id}`}
+                          value={editingNames[device.id] ?? device.name}
+                          onChange={(e) =>
+                            setEditingNames((prev) => ({
+                              ...prev,
+                              [device.id]: e.target.value,
+                            }))
+                          }
+                        />
+                      </FormField>
+                      <div className={styles.settingsCompactRow}>
+                        {isThisBrowser && (
+                          <StatusIndicator
+                            role="accent"
+                            label={t("currentDevice", {
+                              defaultValue: "This browser",
+                            })}
+                          />
+                        )}
+                        <span className={styles.lead}>
+                          {t("lastSeen", { defaultValue: "Last seen" })}:{" "}
+                          {new Date(device.lastSeenAt).toLocaleString()}
+                        </span>
+                      </div>
+                      {device.userAgent && (
+                        <p className={styles.lead}>{device.userAgent}</p>
+                      )}
+                      <div className={styles.settingsCompactRow}>
+                        <Button
+                          type="button"
+                          onClick={() => void saveDevice(device)}
+                        >
+                          {t("saveDevice", { defaultValue: "Save device" })}
+                        </Button>
+                        <Button
+                          type="button"
+                          onClick={() => setConfirmRevokeDeviceId(device.id)}
+                        >
+                          {t("revokeDevice", { defaultValue: "Revoke" })}
+                        </Button>
+                      </div>
+                    </li>
+                  );
+                })}
+              </ul>
             )}
-          </>
-        )}
-      </section>
-      {message && (
-        <p className={styles.settingsMessage} role="status">
-          {message}
-        </p>
+          </FormSection>
+        </>
+      ) : (
+        <FormSection
+          title={t("registeredDevices", { defaultValue: "Registered devices" })}
+        >
+          <p className={styles.lead}>
+            {t("devicesPermissionNote", {
+              defaultValue:
+                "Device registration is managed by accounts with device permissions.",
+            })}
+          </p>
+        </FormSection>
       )}
-    </div>
+      <FormSection
+        title={t("sessions")}
+        description={t("devicesSessionsCrossLink", {
+          defaultValue:
+            "Active browser sign-in sessions are managed in Security & Sign-in.",
+        })}
+      >
+        <Link to="/settings/security">
+          {t("openSecuritySettings", {
+            defaultValue: "Open Security & Sign-in",
+          })}
+        </Link>
+      </FormSection>
+      {message && (
+        <SettingsFeedbackBanner
+          message={message.text}
+          isError={message.isError}
+        />
+      )}
+      <ConfirmDialog
+        open={confirmRevokeDeviceId !== null}
+        onOpenChange={(open) => {
+          if (!open) setConfirmRevokeDeviceId(null);
+        }}
+        title={t("revokeDevice", { defaultValue: "Revoke device" })}
+        description={
+          sessions?.find((s) => s.isCurrent)?.deviceId === confirmRevokeDeviceId
+            ? t("revokeCurrentDeviceConfirm", {
+                defaultValue:
+                  "Revoking this device will sign you out of your current session immediately. Continue?",
+              })
+            : t("revokeDeviceConfirm", {
+                defaultValue:
+                  "Revoke this device and sign out all sessions linked to it?",
+              })
+        }
+        confirmLabel={t("revokeDevice", { defaultValue: "Revoke" })}
+        tone="danger"
+        onConfirm={() => {
+          if (confirmRevokeDeviceId) void revokeDevice(confirmRevokeDeviceId);
+        }}
+      />
+    </SettingsPageShell>
   );
 }

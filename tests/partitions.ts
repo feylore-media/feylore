@@ -35,6 +35,8 @@ export const serverUnitTestFiles = [
   "tests/book-series-migration.test.ts",
   "tests/ci-aggregate-required.test.ts",
   "tests/ci-select-checks.test.ts",
+  "tests/harness-isolation.test.ts",
+  "tests/sql-lint.test.ts",
   "tests/challenges.test.ts",
   "tests/ingestion-concurrent-lock-order.test.ts",
   "tests/ingestion-failure-class.test.ts",
@@ -83,6 +85,7 @@ export const serverUnitTestFiles = [
   "tests/person-canonical-field-kinds.test.ts",
   "tests/plain-text.test.ts",
   "tests/playback-shared.test.ts",
+  "tests/presence-realtime.test.ts",
   "tests/podcasts-enclosure-validation.test.ts",
   "tests/podcasts-feed-parser.test.ts",
   "tests/podcasts-feed-sync.test.ts",
@@ -100,6 +103,7 @@ export const serverUnitTestFiles = [
   "tests/zod-v4-patch-schemas.test.ts",
   "tests/no-google-fonts.test.ts",
   "tests/username.test.ts",
+  "tests/identity-settings-security.test.ts",
   "tests/fonts-validation.test.ts",
   "tests/home-layout-contract.test.ts",
   "tests/shelf-artwork-validation.test.ts",
@@ -111,32 +115,116 @@ export function unitTestFiles(): string[] {
 }
 
 /**
- * Worker, jobs, ingestion and task-platform integration tests.
- * Runs under CI / Backend.
+ * Migration and upgrade-path integration tests.
+ * Runs under CI / Database migrations.
  */
-export const backendIntegrationTestFiles = [
+export const migrationIntegrationTestFiles = [
+  "tests/administration-migration.test.ts",
+  "tests/administration-wave-c-migration.test.ts",
+  "tests/administration-wave-d-migration.test.ts",
+  "tests/clubs-revision-migration.test.ts",
+  "tests/maintenance-migration.test.ts",
+  "tests/populated-migration-upgrade.test.ts",
+  "tests/reading-progress-migration.test.ts",
+  "tests/startup-migrations.test.ts",
+] as const;
+
+/**
+ * Media domain integration tests (books, audiobooks, music, movies, TV,
+ * podcasts, metadata, people, physical media, playback, shelves).
+ * Runs under CI / Media domain integration.
+ */
+export const mediaIntegrationTestFiles = [
+  "tests/audiobooks-api.test.ts",
+  "tests/audiobooks-import.test.ts",
+  "tests/audiobooks-media-model.test.ts",
+  "tests/audiobooks-playback-progress.test.ts",
+  "tests/audiobooks-relationships.test.ts",
+  "tests/audiobooks-search.test.ts",
+  "tests/books-api.test.ts",
+  "tests/books-detail.test.ts",
+  "tests/books-import.test.ts",
+  "tests/books-media-model.test.ts",
+  "tests/books-metadata-editor.test.ts",
+  "tests/books-reader-bookmarks.test.ts",
+  "tests/books-reader-progress.test.ts",
+  "tests/books-search.test.ts",
+  "tests/epub-publication.test.ts",
+  "tests/goodreads-import.test.ts",
+  "tests/ingest-identity-resolution.test.ts",
+  "tests/metadata-custom-fields.test.ts",
+  "tests/metadata-datasets.test.ts",
+  "tests/metadata-enrichment.test.ts",
+  "tests/metadata-formatting-service.test.ts",
+  "tests/metadata-ingest.test.ts",
+  "tests/metadata-policies.test.ts",
+  "tests/metadata-provider-infrastructure.test.ts",
+  "tests/metadata-providers.test.ts",
+  "tests/movies-api.test.ts",
+  "tests/music-api.test.ts",
+  "tests/music-ingest.test.ts",
+  "tests/music-media-model.test.ts",
+  "tests/music-playback.test.ts",
+  "tests/music-playlists.test.ts",
+  "tests/music-search.test.ts",
+  "tests/people-credits.test.ts",
+  "tests/people-metadata-edit.test.ts",
+  "tests/physical-holdings.test.ts",
+  "tests/physical-registration.test.ts",
+  "tests/playback-api.test.ts",
+  "tests/podcasts-api.test.ts",
+  "tests/podcasts-playback-progress.test.ts",
+  "tests/podcasts-prepare.test.ts",
+  "tests/shelves.test.ts",
+  "tests/tv-api.test.ts",
+] as const;
+
+/**
+ * User, social, reading-progress, clubs, ratings, stats, and profile integration tests.
+ * Runs under CI / User features integration.
+ */
+export const userIntegrationTestFiles = [
+  "tests/achievements.test.ts",
+  "tests/activity.test.ts",
+  "tests/calendar-api.test.ts",
+  "tests/challenges-social.test.ts",
+  "tests/club-check-ins.test.ts",
+  "tests/club-discussion-anchors-api.test.ts",
+  "tests/club-discussion.test.ts",
+  "tests/club-overview-api.test.ts",
+  "tests/club-presence-api.test.ts",
+  "tests/club-quotes-api.test.ts",
+  "tests/club-reading-room-api.test.ts",
+  "tests/club-schedules.test.ts",
+  "tests/club-works.test.ts",
+  "tests/clubs-revision-api.test.ts",
+  "tests/clubs.test.ts",
+  "tests/home-api.test.ts",
+  "tests/home-layout-api.test.ts",
+  "tests/presence.test.ts",
+  "tests/profile-platform.test.ts",
+  "tests/ratings-api.test.ts",
+  "tests/reading-activity-service.test.ts",
+  "tests/reading-progress-api.test.ts",
+  "tests/reading-progress-service.test.ts",
+  "tests/reading-progress-sync.test.ts",
+  "tests/reading-session-service.test.ts",
+  "tests/stats-api.test.ts",
+  "tests/theme-persistence.test.ts",
+  "tests/user-lifecycle.test.ts",
+  "tests/user-preference-json-atomicity.test.ts",
+  "tests/user-profiles.test.ts",
+] as const;
+
+/**
+ * Core ingestion, worker, jobs, and task-platform integration tests (shard 1).
+ * Runs under CI / Ingestion core & workers.
+ */
+export const ingestionCoreIntegrationTestFiles = [
   "tests/ingest-default-library.test.ts",
   "tests/ingest-duplicate.test.ts",
   "tests/ingest-failure.test.ts",
   "tests/ingest-filesystem.test.ts",
-  "tests/ingestion-audio-artwork.test.ts",
-  "tests/ingestion-automatic-groups.test.ts",
-  "tests/ingestion-conversion.test.ts",
-  "tests/ingestion-groups.test.ts",
-  "tests/ingestion-indexed-domains.test.ts",
-  "tests/ingestion-watched-media.test.ts",
-  "tests/ingestion-intake-safety.test.ts",
-  "tests/ingestion-local-domains.test.ts",
-  "tests/ingestion-module-eligibility.test.ts",
-  "tests/ingestion-native-archives.test.ts",
-  "tests/ingestion-profile-snapshot.test.ts",
-  "tests/ingestion-reporting.test.ts",
-  "tests/ingestion-state.test.ts",
-  "tests/ingestion-storage-independence.test.ts",
-  "tests/ingestion-storage-policies.test.ts",
-  "tests/ingestion-transfer-recovery.test.ts",
-  "tests/ingestion-transport.test.ts",
-  "tests/ingestion-video.test.ts",
   "tests/ingest-library-scan.test.ts",
   "tests/ingest-offline-source.test.ts",
   "tests/ingest-pipeline.test.ts",
@@ -144,9 +232,54 @@ export const backendIntegrationTestFiles = [
   "tests/ingest-storage-containment.test.ts",
   "tests/ingest-upload.test.ts",
   "tests/ingest-watcher.test.ts",
+  "tests/ingestion-intake-safety.test.ts",
+  "tests/ingestion-state.test.ts",
   "tests/job-execution.test.ts",
   "tests/jobs-handlers.test.ts",
   "tests/task-platform.test.ts",
+] as const;
+
+/**
+ * Heavy media/group/conversion/storage ingestion integration tests (shard 2).
+ * Runs under CI / Ingestion media & storage.
+ */
+export const ingestionMediaIntegrationTestFiles = [
+  "tests/ingestion-audio-artwork.test.ts",
+  "tests/ingestion-automatic-groups.test.ts",
+  "tests/ingestion-conversion.test.ts",
+  "tests/ingestion-groups.test.ts",
+  "tests/ingestion-indexed-domains.test.ts",
+  "tests/ingestion-local-domains.test.ts",
+  "tests/ingestion-module-eligibility.test.ts",
+  "tests/ingestion-native-archives.test.ts",
+  "tests/ingestion-profile-snapshot.test.ts",
+  "tests/ingestion-reporting.test.ts",
+  "tests/ingestion-storage-independence.test.ts",
+  "tests/ingestion-storage-policies.test.ts",
+  "tests/ingestion-transfer-recovery.test.ts",
+  "tests/ingestion-transport.test.ts",
+  "tests/ingestion-video.test.ts",
+  "tests/ingestion-watched-media.test.ts",
+] as const;
+
+/**
+ * Combined worker, jobs, ingestion and task-platform integration tests.
+ * Preserved as union for local `pnpm test:integration:backend`.
+ */
+export const backendIntegrationTestFiles = [
+  ...ingestionCoreIntegrationTestFiles,
+  ...ingestionMediaIntegrationTestFiles,
+] as const;
+
+/**
+ * Intentional production-timing reruns (`FEYLORE_JOB_TIMING=production`).
+ * Runs in the dedicated `integration-recovery` CI job so shortened test leases
+ * cannot mask stale-worker fencing or crash-recovery defects.
+ * Every entry MUST also belong to a primary integration partition.
+ */
+export const productionTimingRecoveryTestFiles = [
+  "tests/job-execution.test.ts",
+  "tests/ingest-recovery.test.ts",
 ] as const;
 
 /**
@@ -192,22 +325,51 @@ function listTestFiles(dir: string): string[] {
     .map((name) => `${dir}/${name}`.replaceAll("\\", "/"));
 }
 
-/** Integration files not claimed by the backend partition (CI / API & Database). */
-export function apiIntegrationTestFiles(): string[] {
-  const unit = new Set(unitTestFiles());
-  const backend = new Set<string>(backendIntegrationTestFiles);
-  const optInFiles = new Set<string>(optInTestFiles);
+/**
+ * Core backend integration tests (auth, RBAC, OIDC, admin, maintenance,
+ * downloads, notifications, fonts, privacy, settings, config, orders) plus
+ * any newly discovered integration test not explicitly claimed by another partition.
+ * Runs under CI / Backend core integration.
+ */
+export function coreIntegrationTestFiles(): string[] {
+  const claimed = new Set<string>([
+    ...unitTestFiles(),
+    ...migrationIntegrationTestFiles,
+    ...mediaIntegrationTestFiles,
+    ...userIntegrationTestFiles,
+    ...ingestionCoreIntegrationTestFiles,
+    ...ingestionMediaIntegrationTestFiles,
+    ...optInTestFiles,
+  ]);
   const optInPrefixes = optInTestDirectories.map((d) => `${d.directory}/`);
   return discoverTestFiles().filter((file) => {
-    if (unit.has(file)) return false;
-    if (backend.has(file)) return false;
-    if (optInFiles.has(file)) return false;
+    if (claimed.has(file)) return false;
     if (optInPrefixes.some((prefix) => file.startsWith(prefix))) return false;
     return true;
   });
 }
 
-/** All normal integration files (backend ∪ api). */
+/**
+ * Integration files outside the ingestion/worker partitions (preserved for
+ * backward-compatible `pnpm test:integration:api`).
+ */
+export function apiIntegrationTestFiles(): string[] {
+  return [
+    ...migrationIntegrationTestFiles,
+    ...coreIntegrationTestFiles(),
+    ...mediaIntegrationTestFiles,
+    ...userIntegrationTestFiles,
+  ].sort();
+}
+
+/** All normal integration files (union of every primary integration partition). */
 export function integrationTestFiles(): string[] {
-  return [...backendIntegrationTestFiles, ...apiIntegrationTestFiles()].sort();
+  return [
+    ...migrationIntegrationTestFiles,
+    ...coreIntegrationTestFiles(),
+    ...mediaIntegrationTestFiles,
+    ...userIntegrationTestFiles,
+    ...ingestionCoreIntegrationTestFiles,
+    ...ingestionMediaIntegrationTestFiles,
+  ].sort();
 }

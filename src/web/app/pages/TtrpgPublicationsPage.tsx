@@ -4,6 +4,7 @@ import { Link } from "react-router";
 import { useTranslation } from "react-i18next";
 import type { TtrpgPublication } from "@shared/ttrpg";
 import { api } from "../api";
+import { useLibraryLayoutPreference } from "../../hooks/useLibraryViewDefaults";
 import { BookCover } from "../../components/books/BookCover";
 import {
   Button,
@@ -35,7 +36,7 @@ export function TtrpgPublicationsPage() {
   const [next, setNext] = useState<string>();
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(false);
-  const [layout, setLayout] = useState<"grid" | "list">("grid");
+  const [layout, setLayout] = useLibraryLayoutPreference("grid");
 
   useEffect(() => {
     const controller = new AbortController();

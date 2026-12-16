@@ -39,6 +39,7 @@ seed_media/
 synthetic-workloads/
 benchmark-results/
 .cache/archive-reader/
+.cache/sql-venv/
 
 # Local browser acceptance artifacts
 .acceptance/

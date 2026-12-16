@@ -454,9 +454,19 @@ export function ReaderChrome(props: ReaderChromeProps) {
                     }
                   }}
                 >
-                  <option value="default">{t("readerSettings")}</option>
-                  <option value="publisher">{t("toc")}</option>
-                  <option value="family">{t("fontFamily")}</option>
+                  <option value="default">
+                    {t("readerDefault", {
+                      defaultValue: "Application default",
+                    })}
+                  </option>
+                  <option value="publisher">
+                    {t("publisherDefault", {
+                      defaultValue: "Publisher default",
+                    })}
+                  </option>
+                  <option value="family">
+                    {t("chooseFont", { defaultValue: "Choose font…" })}
+                  </option>
                 </select>
                 {props.typography.fontMode === "family" && (
                   <FontPicker
@@ -485,6 +495,23 @@ export function ReaderChrome(props: ReaderChromeProps) {
                   onChange={(e) =>
                     props.onTypographyChange({
                       fontSize: Number(e.target.value),
+                    })
+                  }
+                />
+                <label htmlFor="readerLineHeight">
+                  {t("lineHeight", { defaultValue: "Line height" })}:{" "}
+                  {(props.typography.lineHeight ?? 1.5).toFixed(1)}
+                </label>
+                <input
+                  id="readerLineHeight"
+                  type="range"
+                  min={1.1}
+                  max={2.4}
+                  step={0.1}
+                  value={props.typography.lineHeight ?? 1.5}
+                  onChange={(e) =>
+                    props.onTypographyChange({
+                      lineHeight: Number(e.target.value),
                     })
                   }
                 />

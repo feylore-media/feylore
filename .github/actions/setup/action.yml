@@ -19,11 +19,16 @@ runs:
 
     - name: Install dependencies
       shell: bash
-      run: pnpm install --frozen-lockfile
+      run: |
+        start_ts=$(date +%s)
+        pnpm install --frozen-lockfile
+        echo "pnpm install completed in $(( $(date +%s) - start_ts ))s."
 
     - name: Install pinned archive reader
       if: inputs.install-archive-reader == 'true'
       shell: bash
       run: |
+        start_ts=$(date +%s)
         node scripts/install-archive-reader.mjs .cache/archive-reader
         echo "ARCHIVE_READER_PATH=$GITHUB_WORKSPACE/.cache/archive-reader/7zz" >> "$GITHUB_ENV"
+        echo "archive reader setup completed in $(( $(date +%s) - start_ts ))s."

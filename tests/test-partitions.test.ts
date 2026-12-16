@@ -3,12 +3,19 @@ import { existsSync } from "node:fs";
 import {
   apiIntegrationTestFiles,
   backendIntegrationTestFiles,
+  coreIntegrationTestFiles,
   discoverTestFiles,
+  ingestionCoreIntegrationTestFiles,
+  ingestionMediaIntegrationTestFiles,
   integrationTestFiles,
+  mediaIntegrationTestFiles,
+  migrationIntegrationTestFiles,
   optInTestDirectories,
   optInTestFiles,
+  productionTimingRecoveryTestFiles,
   serverUnitTestFiles,
   unitTestFiles,
+  userIntegrationTestFiles,
   webUnitTestFiles,
 } from "./partitions.js";
 
@@ -17,9 +24,16 @@ describe("test partitions", () => {
   const web = webUnitTestFiles();
   const server = [...serverUnitTestFiles];
   const unit = unitTestFiles();
+  const migrations = [...migrationIntegrationTestFiles];
+  const core = coreIntegrationTestFiles();
+  const media = [...mediaIntegrationTestFiles];
+  const user = [...userIntegrationTestFiles];
+  const ingestionCore = [...ingestionCoreIntegrationTestFiles];
+  const ingestionMedia = [...ingestionMediaIntegrationTestFiles];
   const backend = [...backendIntegrationTestFiles];
   const api = apiIntegrationTestFiles();
   const integration = integrationTestFiles();
+  const recovery = [...productionTimingRecoveryTestFiles];
   const optInPrefixes = optInTestDirectories.map((d) => `${d.directory}/`);
   const optInFiles = new Set<string>(optInTestFiles);
 
@@ -31,7 +45,15 @@ describe("test partitions", () => {
   }
 
   it("lists only existing files in explicit partitions", () => {
-    for (const file of [...server, ...backend]) {
+    for (const file of [
+      ...server,
+      ...migrations,
+      ...media,
+      ...user,
+      ...ingestionCore,
+      ...ingestionMedia,
+      ...recovery,
+    ]) {
       expect(existsSync(file), `missing listed file: ${file}`).toBe(true);
     }
   });
@@ -44,7 +66,7 @@ describe("test partitions", () => {
     }
   });
 
-  it("assigns every discovered test to exactly one partition or opt-in directory", () => {
+  it("assigns every discovered test to exactly one primary partition or opt-in directory", () => {
     const owners = new Map<string, string[]>();
 
     const claim = (partition: string, files: string[]) => {
@@ -57,8 +79,12 @@ describe("test partitions", () => {
 
     claim("web-unit", web);
     claim("server-unit", server);
-    claim("backend-integration", backend);
-    claim("api-integration", api);
+    claim("integration-migrations", migrations);
+    claim("integration-core", core);
+    claim("integration-media", media);
+    claim("integration-user", user);
+    claim("integration-ingestion-core", ingestionCore);
+    claim("integration-ingestion-media", ingestionMedia);
 
     for (const file of discovered) {
       if (isOptIn(file)) {
@@ -77,6 +103,28 @@ describe("test partitions", () => {
     }
   });
 
+  it("explicitly accounts for intentional production-timing recovery reruns", () => {
+    expect(recovery.length).toBeGreaterThan(0);
+    const primaryIntegration = new Set(integration);
+    const uniqueRecovery = new Set(recovery);
+    expect(uniqueRecovery.size).toBe(recovery.length);
+    for (const file of recovery) {
+      expect(
+        primaryIntegration.has(file),
+        `production-timing rerun must also belong to a primary integration partition: ${file}`,
+      ).toBe(true);
+    }
+  });
+
+  it("keeps every primary integration partition non-empty", () => {
+    expect(migrations.length).toBeGreaterThan(0);
+    expect(core.length).toBeGreaterThan(0);
+    expect(media.length).toBeGreaterThan(0);
+    expect(user.length).toBeGreaterThan(0);
+    expect(ingestionCore.length).toBeGreaterThan(0);
+    expect(ingestionMedia.length).toBeGreaterThan(0);
+  });
+
   it("does not overlap unit and integration partitions", () => {
     const unitSet = new Set(unit);
     for (const file of integration) {
@@ -91,8 +139,18 @@ describe("test partitions", () => {
     expect(unit).toEqual([...web, ...server].sort());
   });
 
-  it("keeps combined integration selection as the backend ∪ api union", () => {
+  it("keeps combined integration selection as the union of all primary integration partitions", () => {
     expect(integration).toEqual([...backend, ...api].sort());
+    expect(integration).toEqual(
+      [
+        ...migrations,
+        ...core,
+        ...media,
+        ...user,
+        ...ingestionCore,
+        ...ingestionMedia,
+      ].sort(),
+    );
   });
 
   it("documents acceptance as an opt-in directory", () => {

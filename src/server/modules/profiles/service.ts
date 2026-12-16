@@ -8,7 +8,10 @@ import {
   ValidationError,
 } from "../../../shared/errors.js";
 import {
+  PROFILE_ARTIFACT_ALLOWED_SIZES,
   PROFILE_OBSESSION_MAX,
+  isAllowedArtifactSize,
+  normalizeProfileArtifactType,
   normalizeProfileCosmetics,
   recognizeProfileLinkProvider,
   type ExtendedProfileUpdate,
@@ -85,11 +88,14 @@ export class ProfilePlatformService {
     if (input.pronouns !== undefined) {
       updates.pronouns = input.pronouns?.trim() ? input.pronouns.trim() : null;
     }
-    if (input.bannerFileId !== undefined) updates.bannerFileId = input.bannerFileId;
+    if (input.bannerFileId !== undefined)
+      updates.bannerFileId = input.bannerFileId;
     if (input.accent !== undefined) updates.accent = input.accent;
     if (input.cardStyle !== undefined) updates.cardStyle = input.cardStyle;
-    if (input.heroTreatment !== undefined) updates.heroTreatment = input.heroTreatment;
-    if (input.surfaceTreatment !== undefined) updates.surfaceTreatment = input.surfaceTreatment;
+    if (input.heroTreatment !== undefined)
+      updates.heroTreatment = input.heroTreatment;
+    if (input.surfaceTreatment !== undefined)
+      updates.surfaceTreatment = input.surfaceTreatment;
     if (input.customCss !== undefined) {
       updates.customCss = input.customCss
         ? sanitizeProfileCss(input.customCss)
@@ -121,7 +127,10 @@ export class ProfilePlatformService {
       .select()
       .from(schema.userProfileLinks)
       .where(eq(schema.userProfileLinks.userId, userId))
-      .orderBy(asc(schema.userProfileLinks.sortOrder), asc(schema.userProfileLinks.createdAt));
+      .orderBy(
+        asc(schema.userProfileLinks.sortOrder),
+        asc(schema.userProfileLinks.createdAt),
+      );
     return rows.map((row) => {
       const recognized = recognizeProfileLinkProvider(row.url);
       return {
@@ -137,7 +146,9 @@ export class ProfilePlatformService {
 
   async addLink(userId: string, label: string, url: string) {
     const existing = await this.db
-      .select({ maxOrder: sql<number | null>`max(${schema.userProfileLinks.sortOrder})` })
+      .select({
+        maxOrder: sql<number | null>`max(${schema.userProfileLinks.sortOrder})`,
+      })
       .from(schema.userProfileLinks)
       .where(eq(schema.userProfileLinks.userId, userId));
     const nextOrder = (existing[0]?.maxOrder ?? -1) + 1;
@@ -189,8 +200,13 @@ export class ProfilePlatformService {
       .from(schema.userProfileLinks)
       .where(eq(schema.userProfileLinks.userId, userId));
     const owned = new Set(rows.map((r) => r.id));
-    if (orderedIds.length !== owned.size || !orderedIds.every((id) => owned.has(id))) {
-      throw new ValidationError("Reorder must include exactly the user's links");
+    if (
+      orderedIds.length !== owned.size ||
+      !orderedIds.every((id) => owned.has(id))
+    ) {
+      throw new ValidationError(
+        "Reorder must include exactly the user's links",
+      );
     }
     for (let i = 0; i < orderedIds.length; i++) {
       await this.db
@@ -270,8 +286,14 @@ export class ProfilePlatformService {
         createdAt: schema.userFollows.createdAt,
       })
       .from(schema.userFollows)
-      .innerJoin(schema.users, eq(schema.users.id, schema.userFollows.followerUserId))
-      .leftJoin(schema.userProfiles, eq(schema.userProfiles.userId, schema.users.id))
+      .innerJoin(
+        schema.users,
+        eq(schema.users.id, schema.userFollows.followerUserId),
+      )
+      .leftJoin(
+        schema.userProfiles,
+        eq(schema.userProfiles.userId, schema.users.id),
+      )
       .where(eq(schema.userFollows.followedUserId, userId))
       .orderBy(desc(schema.userFollows.createdAt))
       .limit(Math.min(limit, 100))
@@ -287,8 +309,14 @@ export class ProfilePlatformService {
         createdAt: schema.userFollows.createdAt,
       })
       .from(schema.userFollows)
-      .innerJoin(schema.users, eq(schema.users.id, schema.userFollows.followedUserId))
-      .leftJoin(schema.userProfiles, eq(schema.userProfiles.userId, schema.users.id))
+      .innerJoin(
+        schema.users,
+        eq(schema.users.id, schema.userFollows.followedUserId),
+      )
+      .leftJoin(
+        schema.userProfiles,
+        eq(schema.userProfiles.userId, schema.users.id),
+      )
       .where(eq(schema.userFollows.followerUserId, userId))
       .orderBy(desc(schema.userFollows.createdAt))
       .limit(Math.min(limit, 100))
@@ -377,7 +405,10 @@ export class ProfilePlatformService {
   async reorderObsessions(userId: string, orderedIds: string[]) {
     const rows = await this.listObsessions(userId);
     const owned = new Set(rows.map((r) => r.id));
-    if (orderedIds.length !== owned.size || !orderedIds.every((id) => owned.has(id))) {
+    if (
+      orderedIds.length !== owned.size ||
+      !orderedIds.every((id) => owned.has(id))
+    ) {
       throw new ValidationError("Reorder must include exactly your obsessions");
     }
     for (let i = 0; i < orderedIds.length; i++) {
@@ -408,7 +439,11 @@ export class ProfilePlatformService {
     isVisible: boolean,
   ) {
     const existing = await this.db
-      .select({ maxOrder: sql<number | null>`max(${schema.userProfileArtifacts.sortOrder})` })
+      .select({
+        maxOrder: sql<
+          number | null
+        >`max(${schema.userProfileArtifacts.sortOrder})`,
+      })
       .from(schema.userProfileArtifacts)
       .where(eq(schema.userProfileArtifacts.userId, userId));
     const nextOrder = (existing[0]?.maxOrder ?? -1) + 1;
@@ -449,7 +484,16 @@ export class ProfilePlatformService {
       updatedAt: new Date(),
     };
     if (patch.config !== undefined) updates.config = patch.config;
-    if (patch.size !== undefined) updates.size = patch.size;
+    if (patch.size !== undefined) {
+      const normalizedType = normalizeProfileArtifactType(row.artifactType);
+      if (!isAllowedArtifactSize(normalizedType, patch.size)) {
+        const allowed = PROFILE_ARTIFACT_ALLOWED_SIZES[normalizedType];
+        throw new ValidationError(
+          `Size "${patch.size}" is not allowed for ${normalizedType} (allowed: ${allowed.join(", ")}).`,
+        );
+      }
+      updates.size = patch.size;
+    }
     if (patch.isVisible !== undefined) updates.isVisible = patch.isVisible;
     if (patch.sortOrder !== undefined) updates.sortOrder = patch.sortOrder;
     await this.db
@@ -478,7 +522,10 @@ export class ProfilePlatformService {
       .from(schema.userProfileArtifacts)
       .where(eq(schema.userProfileArtifacts.userId, userId));
     const owned = new Set(rows.map((r) => r.id));
-    if (orderedIds.length !== owned.size || !orderedIds.every((id) => owned.has(id))) {
+    if (
+      orderedIds.length !== owned.size ||
+      !orderedIds.every((id) => owned.has(id))
+    ) {
       throw new ValidationError("Reorder must include exactly your artifacts");
     }
     for (let i = 0; i < orderedIds.length; i++) {
@@ -500,8 +547,14 @@ export class ProfilePlatformService {
         authorCosmetics: schema.userProfiles.cosmetics,
       })
       .from(schema.profileGuestbookEntries)
-      .innerJoin(schema.users, eq(schema.users.id, schema.profileGuestbookEntries.authorUserId))
-      .leftJoin(schema.userProfiles, eq(schema.userProfiles.userId, schema.users.id))
+      .innerJoin(
+        schema.users,
+        eq(schema.users.id, schema.profileGuestbookEntries.authorUserId),
+      )
+      .leftJoin(
+        schema.userProfiles,
+        eq(schema.userProfiles.userId, schema.users.id),
+      )
       .where(
         and(
           eq(schema.profileGuestbookEntries.profileUserId, profileUserId),
@@ -514,7 +567,11 @@ export class ProfilePlatformService {
     return rows;
   }
 
-  async postGuestbook(profileUserId: string, authorUserId: string, body: string) {
+  async postGuestbook(
+    profileUserId: string,
+    authorUserId: string,
+    body: string,
+  ) {
     const profile = await this.ensureUserProfile(profileUserId);
     if (!profile.guestbookEnabled && profileUserId !== authorUserId) {
       throw new ForbiddenError("Guestbook is disabled");
@@ -534,7 +591,11 @@ export class ProfilePlatformService {
     });
   }
 
-  async editGuestbookEntry(entryId: string, authorUserId: string, body: string) {
+  async editGuestbookEntry(
+    entryId: string,
+    authorUserId: string,
+    body: string,
+  ) {
     const row = await this.db.query.profileGuestbookEntries.findFirst({
       where: eq(schema.profileGuestbookEntries.id, entryId),
     });
@@ -569,8 +630,19 @@ export class ProfilePlatformService {
       .where(eq(schema.profileGuestbookEntries.id, entryId));
   }
 
-  bannerUrl(bannerFileId: string | null | undefined): string | undefined {
+  bannerUrl(
+    bannerFileId: string | null | undefined,
+    username?: string,
+  ): string | undefined {
     if (!bannerFileId) return undefined;
+    if (username) {
+      return `/api/v1/profiles/${encodeURIComponent(username)}/banner?v=${encodeURIComponent(bannerFileId)}`;
+    }
     return `/api/v1/files/${bannerFileId}/content`;
+  }
+
+  selfBannerUrl(bannerFileId: string | null | undefined): string | undefined {
+    if (!bannerFileId) return undefined;
+    return `/api/v1/profiles/me/banner?v=${encodeURIComponent(bannerFileId)}`;
   }
 }

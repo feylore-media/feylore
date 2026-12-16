@@ -1066,7 +1066,7 @@ parent/child key, parent-order index, and reverse child index. Each parent-child
 edge owns its ordering value. It has no relationship to Shelf ownership,
 visibility grants, membership storage, or Shared Orders. Deleting a Shelf
 cascades only its relationship edges; child Shelves and their memberships stay
-intact. Migration `0098_shelf_hierarchy.sql` adds the table without rewriting
+intact. Migration `0101_shelf_hierarchy.sql` adds the table without rewriting
 Shelf membership.
 
 Attach, detach, move and reorder operations check edit permission on the
@@ -1297,7 +1297,7 @@ association is removed. Existing `tests/clubs.test.ts`, `tests/orders.test.ts`
 and `tests/club-schedules.test.ts` continue to cover baseline Club roles,
 Order access and revision-pinned schedule behavior.
 
-Additive migration `0099_club_shelf_visibility.sql` adds the `club` visibility
+Additive migration `0102_club_shelf_visibility.sql` adds the `club` visibility
 enum value, nullable indexed `shelves.club_id`, and the independent
 `club_shelves` association table. Existing private/shared/collaborative rows
 remain unchanged; the new API validates Club association and visibility
@@ -1426,7 +1426,7 @@ Shelf candidates and 5,000 traversal paths); discovery does not materialize full
 membership. Photo and TTRPG remain fail-closed because their owning domains do
 not provide safe canonical subject identity/access contracts.
 
-Additive migration `0101_shelf_reverse_discovery_indexes.sql` adds indexes for
+Additive migration `0104_shelf_reverse_discovery_indexes.sql` adds indexes for
 reverse direct Shelf references and resolved Order entries. The populated
 upgrade test preserves existing Shelf rows; the PostgreSQL integration harness
 also exercised fresh migrations. `node_modules/drizzle-kit/bin.cjs check` and

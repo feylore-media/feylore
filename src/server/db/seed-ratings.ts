@@ -179,7 +179,7 @@ function seededSettings(): RatingSystemSettings {
       providers: [
         {
           key: "hardcover",
-          enabled: false,
+          enabled: true,
           label: "Hardcover",
           description:
             "Publish your final rating and review to your Hardcover profile.",
@@ -229,9 +229,7 @@ export async function seedRatings(db: Database): Promise<void> {
     .from(schema.metadataVocabularyTerms)
     .where(eq(schema.metadataVocabularyTerms.kind, "genre"));
 
-  const byNormalized = new Map(
-    terms.map((t) => [t.normalizedName, t]),
-  );
+  const byNormalized = new Map(terms.map((t) => [t.normalizedName, t]));
 
   const dimensionSets = {
     ...GENRE_DIMENSION_SETS,

@@ -25,6 +25,8 @@ import { MaximizeIcon } from "@solar-icons/react/outline/maximize";
 import { AltArrowDownIcon } from "@solar-icons/react/outline/alt-arrow-down";
 import { VolumeLoudIcon } from "@solar-icons/react/outline/volume-loud";
 import { VolumeCrossIcon } from "@solar-icons/react/outline/volume-cross";
+import { MonitorIcon } from "@solar-icons/react/outline/monitor";
+import { SmartphoneIcon } from "@solar-icons/react/outline/smartphone";
 
 export const UiAddIcon = AddIcon;
 export const UiBackIcon = AltArrowLeftIcon;
@@ -54,3 +56,5 @@ export const UiExpandIcon = MaximizeIcon;
 export const UiCollapseIcon = AltArrowDownIcon;
 export const UiVolumeIcon = VolumeLoudIcon;
 export const UiMutedIcon = VolumeCrossIcon;
+export const UiDesktopIcon = MonitorIcon;
+export const UiMobileIcon = SmartphoneIcon;

@@ -99,34 +99,54 @@
 
 .settingsShell {
   display: grid;
-  grid-template-columns: 12rem 1fr;
+  grid-template-columns: 14rem minmax(0, 1fr);
   gap: var(--space-6);
   min-width: 0;
+  align-items: start;
 }
 
 .settingsSidebar {
   display: flex;
   flex-direction: column;
-  gap: var(--space-1);
+  gap: var(--space-3);
   padding-right: var(--space-4);
   border-right: 1px solid var(--color-divider);
+  position: sticky;
+  top: var(--space-4);
+  max-height: calc(100vh - 5rem);
+  overflow-y: auto;
 }
 
 .settingsSidebarTitle {
   font-family: var(--font-display);
   font-size: 1.125rem;
   font-weight: 700;
-  padding: var(--space-2) var(--space-3);
-  margin-bottom: var(--space-2);
+  padding: var(--space-1) var(--space-3);
   color: var(--color-ink);
 }
 
+.settingsNavGroup {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.settingsNavGroupTitle {
+  margin: 0 0 2px;
+  padding: 0 var(--space-3);
+  font-family: var(--font-ui);
+  font-size: 0.75rem;
+  font-weight: 600;
+  color: var(--color-text-muted);
+}
+
 .settingsSidebar a {
-  padding: var(--space-2) var(--space-3);
+  padding: var(--space-1) var(--space-3);
   text-decoration: none;
   color: var(--color-ink-muted);
   border-radius: var(--radius-sm);
-  font-size: 0.9375rem;
+  font-family: var(--font-ui);
+  font-size: 0.875rem;
 }
 
 .settingsSidebar a:hover {
@@ -142,6 +162,7 @@
 
 .settingsContent {
   min-width: 0;
+  padding-bottom: var(--space-8);
 }
 
 .pageHeader {
@@ -205,7 +226,10 @@
   color: var(--color-ink-muted);
 }
 
-.settingsField input,
+.settingsField
+  input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not(
+    [type="file"]
+  ),
 .settingsField select {
   width: 100%;
   max-width: 24rem;
@@ -233,7 +257,9 @@
 /* ---- Settings: notifications ------------------------------------------ */
 
 .settingsForm {
-  max-width: 38rem;
+  display: grid;
+  gap: var(--settings-section-gap, var(--space-5));
+  width: 100%;
 }
 
 .settingsIntro {
@@ -587,30 +613,24 @@
   margin-bottom: var(--space-2);
 }
 
-@media (max-width: 768px) {
+@media (max-width: 1023px) {
   .settingsShell {
-    grid-template-columns: 1fr;
+    grid-template-columns: 12.25rem minmax(0, 1fr);
+    gap: var(--space-4);
+  }
+}
+
+@media (max-width: 767px) {
+  .settingsShell {
+    grid-template-columns: minmax(0, 1fr);
   }
 
   .settingsSidebar {
-    flex-direction: row;
-    flex-wrap: nowrap;
-    overflow-x: auto;
-    padding-right: 0;
-    padding-bottom: var(--space-2);
-    border-right: none;
-    border-bottom: 1px solid var(--color-border);
-    margin-bottom: var(--space-4);
-    -webkit-overflow-scrolling: touch;
-  }
-
-  .settingsSidebarTitle {
     display: none;
   }
 
-  .settingsSidebar a {
-    flex-shrink: 0;
-    white-space: nowrap;
+  .settingsContent {
+    padding-bottom: 5.5rem;
   }
 }
 
@@ -792,7 +812,10 @@
   color: var(--color-ink-muted);
 }
 
-.formField input,
+.formField
+  input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not(
+    [type="file"]
+  ),
 .formField select {
   padding: var(--space-2) var(--space-3);
   border: 1px solid var(--color-border);
@@ -875,4 +898,69 @@
   max-width: 100%;
   white-space: normal;
   overflow-wrap: anywhere;
+}
+
+.settingsActionsRow {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-3);
+  margin-top: var(--space-3);
+}
+
+.settingsCompactRow {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+  margin-top: var(--space-2);
+}
+
+.settingsControlsRow {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: var(--space-2);
+}
+
+.settingsSectionTabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2) var(--space-3);
+  margin-bottom: var(--space-4);
+}
+
+.settingsBannerPreview {
+  width: 100%;
+  max-width: 32rem;
+  height: 7.5rem;
+  object-fit: cover;
+  border-radius: var(--radius-md);
+  margin-bottom: var(--space-2);
+  display: block;
+}
+
+.settingsDetails {
+  margin-top: var(--space-2);
+}
+
+.settingsDetailsList {
+  margin-top: var(--space-2);
+}
+
+.settingsFieldSpacing {
+  margin-top: var(--space-3);
+}
+
+.settingsFullWidth {
+  width: 100%;
+}
+
+.settingsMonoTextarea {
+  width: 100%;
+  font-family: var(--font-mono, ui-monospace, monospace);
+}
+
+.settingsHexInput {
+  margin-top: var(--space-2);
 }

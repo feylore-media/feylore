@@ -10,6 +10,42 @@ import {
 } from "../../shared/profile.js";
 import { usernameSchema } from "../../shared/username.js";
 
+const AVATAR_UPLOAD_RATE_LIMIT = {
+  config: {
+    rateLimit: {
+      max: 20,
+      timeWindow: "5 minutes",
+    },
+  },
+};
+
+function serializeSessionUser(
+  sessionUser: Awaited<ReturnType<AppContext["auth"]["resolveSession"]>>,
+  hasPassword: boolean,
+  rawTheme?: string | null,
+) {
+  if (!sessionUser) return null;
+  const theme =
+    rawTheme === "light" || rawTheme === "dark" || rawTheme === "system"
+      ? rawTheme
+      : sessionUser.theme === "light" ||
+          sessionUser.theme === "dark" ||
+          sessionUser.theme === "system"
+        ? sessionUser.theme
+        : "system";
+  return {
+    id: sessionUser.id,
+    email: sessionUser.email,
+    username: sessionUser.username,
+    displayName: sessionUser.displayName,
+    locale: sessionUser.locale,
+    theme,
+    permissions: [...sessionUser.permissions],
+    roleNames: sessionUser.roleNames,
+    hasPassword,
+  };
+}
+
 export function registerProfileRoutes(app: FastifyInstance, ctx: AppContext) {
   app.get("/api/v1/profiles/:username", async (request) => {
     const { username } = z
@@ -23,6 +59,35 @@ export function registerProfileRoutes(app: FastifyInstance, ctx: AppContext) {
 
     const profile = await ctx.profiles.getPublicProfile(username, viewerId);
     return { data: profile };
+  });
+
+  app.get("/api/v1/profiles/:username/avatar", async (request, reply) => {
+    const viewer = requireAuth(request);
+    const { username } = z
+      .object({ username: z.string().min(1) })
+      .parse(request.params);
+
+    const subject = await ctx.profiles.findByUsername(username);
+    if (!subject || !subject.avatarFileId) {
+      return reply.status(404).send({
+        error: { code: "NOT_FOUND", message: "Avatar not found" },
+      });
+    }
+
+    const canView = await ctx.profiles.canViewProfileAsync(subject, viewer.id);
+    if (!canView) {
+      return reply.status(404).send({
+        error: { code: "NOT_FOUND", message: "Avatar not found" },
+      });
+    }
+
+    const file = await ctx.files.getFile(subject.avatarFileId);
+    const { stream } = await ctx.files.getStream(subject.avatarFileId);
+    reply.header("Content-Type", file.mediaType ?? "application/octet-stream");
+    reply.header("Content-Length", file.size);
+    reply.header("X-Content-Type-Options", "nosniff");
+    reply.header("Cache-Control", "private, max-age=300");
+    return reply.send(stream);
   });
 
   app.get("/api/v1/auth/me/profile", async (request) => {
@@ -56,7 +121,7 @@ export function registerProfileRoutes(app: FastifyInstance, ctx: AppContext) {
     const hasPassword = await ctx.auth.userHasPassword(user.id);
     return {
       data: {
-        user: sessionUser ? { ...sessionUser, hasPassword } : null,
+        user: serializeSessionUser(sessionUser, hasPassword, updated.theme),
         profile: await ctx.profiles.getSelfProfile(updated),
       },
     };
@@ -75,38 +140,59 @@ export function registerProfileRoutes(app: FastifyInstance, ctx: AppContext) {
     const hasPassword = await ctx.auth.userHasPassword(user.id);
     return {
       data: {
-        user: sessionUser ? { ...sessionUser, hasPassword } : null,
+        user: serializeSessionUser(sessionUser, hasPassword, updated.theme),
         profile: await ctx.profiles.getSelfProfile(updated),
       },
     };
   });
 
-  app.post("/api/v1/auth/me/avatar", async (request) => {
-    const user = requireAuth(request);
-    const file = await request.file();
-    if (!file) {
-      throw new ValidationError("Avatar file is required");
-    }
+  app.post(
+    "/api/v1/auth/me/avatar",
+    AVATAR_UPLOAD_RATE_LIMIT,
+    async (request) => {
+      const user = requireAuth(request);
+      const file = await request.file();
+      if (!file) {
+        throw new ValidationError("Avatar file is required");
+      }
 
-    const buffer = await file.toBuffer();
-    const fileId = await ctx.profiles.uploadAvatar(
-      user.id,
-      buffer,
-      file.mimetype,
-    );
-    const row = await ctx.db.query.users.findFirst({
-      where: (u, { eq: eqFn }) => eqFn(u.id, user.id),
-    });
-    if (!row) throw new UnauthorizedError("User not found");
+      const buffer = await file.toBuffer();
+      const fileId = await ctx.profiles.uploadAvatar(
+        user.id,
+        buffer,
+        file.mimetype,
+      );
+      const row = await ctx.db.query.users.findFirst({
+        where: (u, { eq: eqFn }) => eqFn(u.id, user.id),
+      });
+      if (!row) throw new UnauthorizedError("User not found");
 
-    return {
-      data: {
-        avatarFileId: fileId,
-        avatarUrl: ctx.profiles.selfAvatarUrl(fileId),
-        profile: await ctx.profiles.getSelfProfile(row),
-      },
-    };
-  });
+      return {
+        data: {
+          avatarFileId: fileId,
+          avatarUrl: ctx.profiles.selfAvatarUrl(fileId),
+          profile: await ctx.profiles.getSelfProfile(row),
+        },
+      };
+    },
+  );
+
+  app.delete(
+    "/api/v1/auth/me/avatar",
+    AVATAR_UPLOAD_RATE_LIMIT,
+    async (request) => {
+      const user = requireAuth(request);
+      const updated = await ctx.profiles.removeAvatar(user.id);
+      if (!updated) throw new UnauthorizedError("User not found");
+      return {
+        data: {
+          avatarFileId: null,
+          avatarUrl: null,
+          profile: await ctx.profiles.getSelfProfile(updated),
+        },
+      };
+    },
+  );
 
   app.get("/api/v1/auth/me/avatar", async (request, reply) => {
     const user = requireAuth(request);
@@ -123,6 +209,7 @@ export function registerProfileRoutes(app: FastifyInstance, ctx: AppContext) {
     const { stream } = await ctx.files.getStream(row.avatarFileId);
     reply.header("Content-Type", file.mediaType ?? "application/octet-stream");
     reply.header("Content-Length", file.size);
+    reply.header("X-Content-Type-Options", "nosniff");
     reply.header("Cache-Control", "private, max-age=300");
     return reply.send(stream);
   });

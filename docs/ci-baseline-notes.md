@@ -2,6 +2,33 @@
 
 Record before/after measurements for the CI efficiency work. Fill GitHub Actions run summaries when comparable PR runs exist. **Do not claim measured CI improvements from local timings alone.**
 
+## After Wave A–E restructuring (native PG 16 + 12-job parallel decomposition)
+
+> **Hosted GitHub Actions acceptance status:** Pending authorized push. Do not claim hosted CI speedups from local timings alone.
+
+### Cold-cache vs warm-cache GitHub Actions matrix (to fill after authorized push)
+
+| PR class | Jobs run | Cold wall-clock | Warm wall-clock | Total runner-min | Setup overhead |
+| --- | --- | --- | --- | --- | --- |
+| Documentation-only | `quality` | pending push | pending push | pending push | pending push |
+| Frontend-only | `quality`, `frontend` | pending push | pending push | pending push | pending push |
+| Media domain | `quality`, `sql`, `backend-unit`, `integration-media` | pending push | pending push | pending push | pending push |
+| Ingestion-focused | `quality`, `sql`, `backend-unit`, `integration-ingestion-{core,media}`, `integration-recovery` | pending push | pending push | pending push | pending push |
+| Shared infrastructure / `develop` push | Full 12-job matrix | pending push | pending push | pending push | pending push |
+
+### Harness concurrency benchmark (1 / 2 / 4 workers via `scripts/ci/benchmark-harness.mjs`)
+
+Default remains `fileParallelism: false` (`FEYLORE_TEST_WORKERS=1`) until benchmarked against native PostgreSQL 16:
+
+| Partition | 1 worker wall | 2 workers wall | 4 workers wall | Template migrate | Avg DB clone | Isolation verdict |
+| --- | --- | --- | --- | --- | --- | --- |
+| `integration-migrations` | pending PG 16 run | pending PG 16 run | pending PG 16 run | pending | pending | pending |
+| `integration-core` | pending PG 16 run | pending PG 16 run | pending PG 16 run | pending | pending | pending |
+| `integration-media` | pending PG 16 run | pending PG 16 run | pending PG 16 run | pending | pending | pending |
+| `integration-user` | pending PG 16 run | pending PG 16 run | pending PG 16 run | pending | pending | pending |
+| `integration-ingestion-core` | pending PG 16 run | pending PG 16 run | pending PG 16 run | pending | pending | pending |
+| `integration-ingestion-media` | pending PG 16 run | pending PG 16 run | pending PG 16 run | pending | pending | pending |
+
 ## Before (always-on five job matrix)
 
 | Job | Typical wall-clock (fill from Actions) | Notes |

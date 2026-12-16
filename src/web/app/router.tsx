@@ -15,6 +15,7 @@ import {
 } from "react-router";
 import { OfflineDownloads } from "./pages/DownloadsPage";
 import { AuthProvider } from "./AuthProvider";
+import { ModulesProvider } from "./ModulesProvider";
 import { useAuth } from "./auth-context";
 import { AnimationPolicyProvider } from "../animation/AnimationPolicy";
 import {
@@ -22,17 +23,15 @@ import {
   RequireAdminAccess,
   RequireAuth,
   RequireMetadataAccess,
+  RequireModuleEnabled,
 } from "./route-guards";
 import { ThemeSync } from "../theme/ThemeSync";
 import { FontSync } from "../fonts/FontSync";
 import { InstanceLocaleSync } from "./InstanceLocaleSync";
 import { AppShell } from "./shell";
 import { ShelfDnDProvider } from "../components/shelves/ShelfDnDProvider";
-import {
-  ErrorState,
-  LoadingState,
-  PlaceholderPage,
-} from "../components/states";
+import { LoadingState } from "../components/states";
+import { NotFoundPage, UnavailablePage } from "../components/StatusPage";
 import { useTranslation } from "react-i18next";
 import {
   bootstrapFailure,
@@ -49,15 +48,19 @@ import { ShelfEditorPage } from "./pages/ShelfEditorPage";
 import { UniverseDetailPage, UniversesPage } from "./pages/UniversePages";
 import {
   SettingsLayout,
+  SettingsIndexRoute,
   SettingsAppearancePage,
   SettingsAccountPage,
-  SettingsLanguagePage,
   SettingsPrivacyPage,
   SettingsDevicesPage,
 } from "./pages/SettingsPages";
+import { SettingsSecurityPage } from "./pages/SettingsSecurityPage";
+import { SettingsActivityStatusPage } from "./pages/SettingsActivityStatusPage";
 import { SettingsReaderPage } from "./pages/SettingsReaderPage";
+import { SettingsProgressSyncPage } from "./pages/SettingsProgressSyncPage";
+import { SettingsPlaybackPage } from "./pages/SettingsPlaybackPage";
+import { SettingsDownloadsPage } from "./pages/SettingsDownloadsPage";
 import { SettingsLibraryPage } from "./pages/SettingsLibraryPage";
-import { SettingsMetadataPage } from "./pages/SettingsMetadataPage";
 import { SettingsImportsPage } from "./pages/SettingsImportsPage";
 import { SettingsNotificationsPage } from "./pages/SettingsNotificationsPage";
 import { AddContentPage } from "./pages/AddContentPage";
@@ -303,8 +306,8 @@ function Bootstrap() {
   if (offline) return <OfflineDownloads />;
   if (setupError)
     return (
-      <ErrorState
-        message={t(`bootstrap.${setupError}`)}
+      <UnavailablePage
+        detail={t(`bootstrap.${setupError}`)}
         onRetry={refreshSetup}
       />
     );
@@ -330,7 +333,14 @@ function Bootstrap() {
         <Route path="shelves/:id" element={<ShelfDetailPage />} />
         <Route path="universes" element={<UniversesPage />} />
         <Route path="universes/:id" element={<UniverseDetailPage />} />
-        <Route path="books" element={<BooksLayout />}>
+        <Route
+          path="books"
+          element={
+            <RequireModuleEnabled moduleId="books">
+              <BooksLayout />
+            </RequireModuleEnabled>
+          }
+        >
           <Route index element={<BooksHomePage />} />
           <Route path="library" element={<BooksBrowsePage />} />
           <Route path="authors" element={<BooksAuthorsPage />} />
@@ -366,12 +376,21 @@ function Bootstrap() {
         <Route
           path="read/book/:slug"
           element={
-            <Suspense fallback={<LoadingState />}>
-              <BookReaderPage />
-            </Suspense>
+            <RequireModuleEnabled moduleId="books">
+              <Suspense fallback={<LoadingState />}>
+                <BookReaderPage />
+              </Suspense>
+            </RequireModuleEnabled>
           }
         />
-        <Route path="audiobooks" element={<AudiobooksLayout />}>
+        <Route
+          path="audiobooks"
+          element={
+            <RequireModuleEnabled moduleId="audiobooks">
+              <AudiobooksLayout />
+            </RequireModuleEnabled>
+          }
+        >
           <Route index element={<AudiobooksHomePage />} />
           <Route
             path="history"
@@ -414,7 +433,14 @@ function Bootstrap() {
             element={<Navigate to="/audiobooks/narrators" replace />}
           />
         </Route>
-        <Route path="music" element={<MusicLayout />}>
+        <Route
+          path="music"
+          element={
+            <RequireModuleEnabled moduleId="music">
+              <MusicLayout />
+            </RequireModuleEnabled>
+          }
+        >
           <Route index element={<MusicHomePage />} />
           <Route
             path="history"
@@ -437,7 +463,14 @@ function Bootstrap() {
             }
           />
         </Route>
-        <Route path="movies" element={<MoviesLayout />}>
+        <Route
+          path="movies"
+          element={
+            <RequireModuleEnabled moduleId="video">
+              <MoviesLayout />
+            </RequireModuleEnabled>
+          }
+        >
           <Route index element={<MoviesHomePage />} />
           <Route
             path="history"
@@ -474,7 +507,14 @@ function Bootstrap() {
           />
           <Route path=":slug" element={<MovieDetailPage />} />
         </Route>
-        <Route path="tv" element={<TvLayout />}>
+        <Route
+          path="tv"
+          element={
+            <RequireModuleEnabled moduleId="video">
+              <TvLayout />
+            </RequireModuleEnabled>
+          }
+        >
           <Route index element={<TvHomePage />} />
           <Route
             path="history"
@@ -502,8 +542,34 @@ function Bootstrap() {
             element={<TvEpisodePage />}
           />
         </Route>
-        <Route path="photos" element={<PlaceholderPage />} />
-        <Route path="ttrpg" element={<TtrpgPublicationsPage />} />
+        <Route
+          path="photos/*"
+          element={
+            <UnavailablePage
+              code="V2"
+              title="Photos is not available in V1"
+              detail="Photos is deferred from V1 and planned for a future release. Unfinished photo features are not exposed."
+            />
+          }
+        />
+        <Route
+          path="photos"
+          element={
+            <UnavailablePage
+              code="V2"
+              title="Photos is not available in V1"
+              detail="Photos is deferred from V1 and planned for a future release. Unfinished photo features are not exposed."
+            />
+          }
+        />
+        <Route
+          path="ttrpg"
+          element={
+            <RequireModuleEnabled moduleId="ttrpg">
+              <TtrpgPublicationsPage />
+            </RequireModuleEnabled>
+          }
+        />
         <Route path="add" element={<AddContentPage />} />
         <Route path="users/:username/stats/:domain" element={<StatsPage />} />
         <Route path="users/:username/stats" element={<StatsPage />} />
@@ -566,20 +632,66 @@ function Bootstrap() {
         <Route path="goals/new" element={<GoalBuilderPage />} />
         <Route path="goals/:id/edit" element={<GoalBuilderPage />} />
         <Route path="goals/:id" element={<GoalDetailPage />} />
-        <Route path="challenges" element={<ChallengesPage />} />
-        <Route path="challenges/new" element={<ChallengeBuilderPage />} />
-        <Route path="challenges/:id/edit" element={<ChallengeBuilderPage />} />
-        <Route path="challenges/:id" element={<ChallengeDetailPage />} />
+        <Route
+          path="challenges"
+          element={
+            <RequireModuleEnabled moduleId="challenges">
+              <ChallengesPage />
+            </RequireModuleEnabled>
+          }
+        />
+        <Route
+          path="challenges/new"
+          element={
+            <RequireModuleEnabled moduleId="challenges">
+              <ChallengeBuilderPage />
+            </RequireModuleEnabled>
+          }
+        />
+        <Route
+          path="challenges/:id/edit"
+          element={
+            <RequireModuleEnabled moduleId="challenges">
+              <ChallengeBuilderPage />
+            </RequireModuleEnabled>
+          }
+        />
+        <Route
+          path="challenges/:id"
+          element={
+            <RequireModuleEnabled moduleId="challenges">
+              <ChallengeDetailPage />
+            </RequireModuleEnabled>
+          }
+        />
         <Route path="calendar" element={<CalendarPage />} />
         <Route path="search" element={<SearchPage />} />
         <Route path="downloads" element={<DownloadsPage />} />
         <Route path="stats" element={<StatsRedirect />} />
         <Route
           path="people"
-          element={<ContextualPeoplePage endpoint="/people" title="People" />}
+          element={
+            <RequireModuleEnabled moduleId="people">
+              <ContextualPeoplePage endpoint="/people" title="People" />
+            </RequireModuleEnabled>
+          }
         />
-        <Route path="people/:slug/edit" element={<PeopleEditPage />} />
-        <Route path="people/:slug" element={<PeopleEntityPage />} />
+        <Route
+          path="people/:slug/edit"
+          element={
+            <RequireModuleEnabled moduleId="people">
+              <PeopleEditPage />
+            </RequireModuleEnabled>
+          }
+        />
+        <Route
+          path="people/:slug"
+          element={
+            <RequireModuleEnabled moduleId="people">
+              <PeopleEntityPage />
+            </RequireModuleEnabled>
+          }
+        />
         <Route
           path="dev/playback"
           element={
@@ -601,19 +713,36 @@ function Bootstrap() {
           />
         ) : null}
         <Route path="settings" element={<SettingsLayout />}>
-          <Route index element={<Navigate to="/settings/account" replace />} />
+          <Route index element={<SettingsIndexRoute />} />
           <Route path="account" element={<SettingsAccountPage />} />
+          <Route path="security" element={<SettingsSecurityPage />} />
           <Route path="connections" element={<SettingsConnectionsPage />} />
           <Route path="profile" element={<SettingsProfilePage />} />
           <Route path="appearance" element={<SettingsAppearancePage />} />
-          <Route path="language" element={<SettingsLanguagePage />} />
+          <Route
+            path="language"
+            element={
+              <Navigate to="/settings/appearance#localization" replace />
+            }
+          />
           <Route path="privacy" element={<SettingsPrivacyPage />} />
+          <Route
+            path="activity-status"
+            element={<SettingsActivityStatusPage />}
+          />
           <Route path="notifications" element={<SettingsNotificationsPage />} />
-          <Route path="devices" element={<SettingsDevicesPage />} />
+          <Route path="playback" element={<SettingsPlaybackPage />} />
           <Route path="reader" element={<SettingsReaderPage />} />
+          <Route path="downloads" element={<SettingsDownloadsPage />} />
+          <Route path="progress-sync" element={<SettingsProgressSyncPage />} />
+          <Route path="devices" element={<SettingsDevicesPage />} />
           <Route path="library" element={<SettingsLibraryPage />} />
-          <Route path="metadata" element={<SettingsMetadataPage />} />
+          <Route
+            path="metadata"
+            element={<Navigate to="/settings/library#metadata" replace />}
+          />
           <Route path="imports" element={<SettingsImportsPage />} />
+          <Route path="*" element={<NotFoundPage />} />
         </Route>
         <Route
           path="admin"
@@ -801,7 +930,7 @@ function Bootstrap() {
           <Route
             path="metadata/formatting"
             element={
-              <AdminSectionRoute sectionId="metadata-formatting">
+              <AdminSectionRoute sectionId="metadataFormatting">
                 <MetadataFormattingPage />
               </AdminSectionRoute>
             }
@@ -819,7 +948,7 @@ function Bootstrap() {
           <Route
             path="conversion"
             element={
-              <AdminSectionRoute sectionId="conversion">
+              <AdminSectionRoute sectionId="stage06">
                 <AdminConversionPage />
               </AdminSectionRoute>
             }
@@ -924,9 +1053,11 @@ function Bootstrap() {
             path="metadata/:moduleId"
             element={<LegacyMetadataRedirect />}
           />
+          <Route path="*" element={<NotFoundPage />} />
         </Route>
+        <Route path="*" element={<NotFoundPage />} />
       </Route>
-      <Route path="*" element={<Navigate to="/" replace />} />
+      <Route path="*" element={<NotFoundPage />} />
     </Routes>
   );
 }
@@ -937,12 +1068,14 @@ export function AppRouter() {
     <QueryClientProvider client={queryClient}>
       <BrowserRouter>
         <AuthProvider>
-          <AnimationPolicyProvider>
-            <ThemeSync />
-            <FontSync />
-            <InstanceLocaleSync />
-            <Bootstrap />
-          </AnimationPolicyProvider>
+          <ModulesProvider>
+            <AnimationPolicyProvider>
+              <ThemeSync />
+              <FontSync />
+              <InstanceLocaleSync />
+              <Bootstrap />
+            </AnimationPolicyProvider>
+          </ModulesProvider>
         </AuthProvider>
       </BrowserRouter>
     </QueryClientProvider>

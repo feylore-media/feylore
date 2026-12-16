@@ -1,0 +1,130 @@
+name: Setup Native PostgreSQL 16
+description: Provision and verify native PostgreSQL 16 server and client tools without pulling Docker images
+
+inputs:
+  database:
+    description: Database name to create and verify
+    required: false
+    default: "feylore_test"
+  user:
+    description: PostgreSQL role name
+    required: false
+    default: "feylore"
+  password:
+    description: PostgreSQL role password
+    required: false
+    default: "feylore"
+  tune-for-ci:
+    description: Apply disposable CI speed settings (fsync=off, synchronous_commit=off)
+    required: false
+    default: "true"
+
+runs:
+  using: composite
+  steps:
+    - name: Provision and verify native PostgreSQL 16
+      shell: bash
+      env:
+        PG_DB: ${{ inputs.database }}
+        PG_USER: ${{ inputs.user }}
+        PG_PASSWORD: ${{ inputs.password }}
+        TUNE_FOR_CI: ${{ inputs.tune-for-ci }}
+      run: |
+        set -euo pipefail
+        start_ts=$(date +%s)
+
+        if [ ! -x /usr/lib/postgresql/16/bin/postgres ] || [ ! -x /usr/lib/postgresql/16/bin/pg_dump ]; then
+          echo "Installing PostgreSQL 16 server and client from PGDG..."
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq postgresql-common ca-certificates curl
+          sudo /usr/share/postgresql-common/pgdg/apt.postgresql.org.sh -y
+          sudo apt-get install -y -qq postgresql-16 postgresql-client-16
+        else
+          echo "Using preinstalled native PostgreSQL 16."
+        fi
+
+        # Stop any non-16 PostgreSQL clusters so port 5432 is owned by PostgreSQL 16.
+        if command -v pg_lsclusters >/dev/null 2>&1; then
+          pg_lsclusters -h | while read -r ver cluster port status _rest; do
+            if [ "$ver" != "16" ] && [ "$status" = "online" ]; then
+              echo "Stopping PostgreSQL $ver/$cluster on port $port..."
+              sudo pg_ctlcluster "$ver" "$cluster" stop || true
+            fi
+          done
+        fi
+
+        # Ensure PostgreSQL 16 main cluster exists on port 5432.
+        if ! pg_lsclusters -h | awk '$1 == "16" && $2 == "main" { found=1 } END { exit !found }'; then
+          sudo pg_createcluster 16 main --port 5432
+        fi
+
+        sudo mkdir -p /etc/postgresql/16/main/conf.d
+        {
+          echo "port = 5432"
+          echo "listen_addresses = 'localhost'"
+          echo "max_connections = 200"
+          echo "shared_buffers = 256MB"
+          if [ "$TUNE_FOR_CI" = "true" ]; then
+            echo "fsync = off"
+            echo "synchronous_commit = off"
+            echo "full_page_writes = off"
+          fi
+        } | sudo tee /etc/postgresql/16/main/conf.d/99-feylore-ci.conf >/dev/null
+
+        sudo pg_ctlcluster 16 main restart
+
+        # Wait until PostgreSQL 16 accepts connections.
+        for attempt in $(seq 1 30); do
+          if /usr/lib/postgresql/16/bin/pg_isready -h 127.0.0.1 -p 5432 >/dev/null 2>&1; then
+            break
+          fi
+          if [ "$attempt" -eq 30 ]; then
+            echo "::error::Native PostgreSQL 16 failed to become ready on 127.0.0.1:5432"
+            sudo tail -n 50 /var/log/postgresql/postgresql-16-main.log || true
+            exit 1
+          fi
+          sleep 1
+        done
+
+        # Create role and database idempotently.
+        sudo -u postgres /usr/lib/postgresql/16/bin/psql -v ON_ERROR_STOP=1 -h 127.0.0.1 -p 5432 -d postgres <<SQL
+        DO \$\$
+        BEGIN
+          IF NOT EXISTS (SELECT FROM pg_roles WHERE rolname = '${PG_USER}') THEN
+            CREATE ROLE "${PG_USER}" WITH SUPERUSER CREATEDB LOGIN PASSWORD '${PG_PASSWORD}';
+          ELSE
+            ALTER ROLE "${PG_USER}" WITH SUPERUSER CREATEDB LOGIN PASSWORD '${PG_PASSWORD}';
+          END IF;
+        END
+        \$\$;
+        SQL
+
+        if [ "$PG_DB" != "postgres" ]; then
+          if ! sudo -u postgres /usr/lib/postgresql/16/bin/psql -h 127.0.0.1 -p 5432 -d postgres -tAc "SELECT 1 FROM pg_database WHERE datname = '${PG_DB}'" | grep -qx 1; then
+            sudo -u postgres /usr/lib/postgresql/16/bin/createdb -h 127.0.0.1 -p 5432 -O "${PG_USER}" "${PG_DB}"
+          fi
+        fi
+
+        echo "/usr/lib/postgresql/16/bin" >> "$GITHUB_PATH"
+        export PATH="/usr/lib/postgresql/16/bin:$PATH"
+
+        # Verify server and client major versions explicitly (backup eligibility requires 16.x).
+        for tool in psql pg_dump pg_restore; do
+          ver="$("$tool" --version)"
+          echo "$tool: $ver"
+          if ! printf '%s\n' "$ver" | grep -Eq 'PostgreSQL\) 16\.'; then
+            echo "::error::$tool is not PostgreSQL 16.x: $ver"
+            exit 1
+          fi
+        done
+
+        server_ver_num=$(PGPASSWORD="$PG_PASSWORD" psql -h 127.0.0.1 -p 5432 -U "$PG_USER" -d "$PG_DB" -tAc "SHOW server_version_num;")
+        server_ver=$(PGPASSWORD="$PG_PASSWORD" psql -h 127.0.0.1 -p 5432 -U "$PG_USER" -d "$PG_DB" -tAc "SHOW server_version;")
+        echo "PostgreSQL server: $server_ver (version_num=$server_ver_num)"
+        if [ "$server_ver_num" -lt 160000 ] || [ "$server_ver_num" -ge 170000 ]; then
+          echo "::error::Expected PostgreSQL 16.x server, got $server_ver ($server_ver_num)"
+          exit 1
+        fi
+
+        elapsed=$(( $(date +%s) - start_ts ))
+        echo "Native PostgreSQL 16 ready in ${elapsed}s."

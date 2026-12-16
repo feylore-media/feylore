@@ -26,19 +26,29 @@ permissions:
 env:
   NODE_ENV: test
   SESSION_SECRET: ci-session-secret-at-least-32-characters
+  DATABASE_URL: postgresql://feylore:feylore@localhost:5432/feylore_test
+  TEST_DATABASE_URL: postgresql://feylore:feylore@localhost:5432/feylore_test
+  FEYLORE_EXECUTION_TEST_URL: postgresql://feylore:feylore@localhost:5432/feylore_test
 
 jobs:
   select:
     name: Select checks
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 5
     outputs:
       jobs: ${{ steps.choose.outputs.jobs }}
       selection: ${{ steps.choose.outputs.selection }}
       quality: ${{ steps.choose.outputs.quality }}
+      sql: ${{ steps.choose.outputs.sql }}
       frontend: ${{ steps.choose.outputs.frontend }}
-      backend: ${{ steps.choose.outputs.backend }}
-      api: ${{ steps.choose.outputs.api }}
+      backend-unit: ${{ steps.choose.outputs.backend-unit }}
+      db-migrations: ${{ steps.choose.outputs.db-migrations }}
+      integration-core: ${{ steps.choose.outputs.integration-core }}
+      integration-media: ${{ steps.choose.outputs.integration-media }}
+      integration-user: ${{ steps.choose.outputs.integration-user }}
+      integration-ingestion-core: ${{ steps.choose.outputs.integration-ingestion-core }}
+      integration-ingestion-media: ${{ steps.choose.outputs.integration-ingestion-media }}
+      integration-recovery: ${{ steps.choose.outputs.integration-recovery }}
       docker: ${{ steps.choose.outputs.docker }}
     steps:
       - uses: actions/checkout@v7
@@ -60,14 +70,15 @@ jobs:
             HEAD="${{ github.event.pull_request.head.sha }}"
             # --no-renames: report moves as delete+add so both path classes select.
             git diff --name-only --no-renames "$BASE...$HEAD" > "$RUNNER_TEMP/changed.txt"
-          elif [ "${{ github.event_name }}" = "push" ] && [ -n "${{ github.event.before }}" ] && [ "${{ github.event.before }}" != "0000000000000000000000000000000000000000" ]; then
-            git diff --name-only --no-renames "${{ github.event.before }}...${{ github.sha }}" > "$RUNNER_TEMP/changed.txt" || true
+          elif [ "${{ github.event_name }}" = "push" ]; then
+            # Pushes to develop run full validation rather than narrowed PR selection.
+            : > "$RUNNER_TEMP/changed.txt"
           else
-            # workflow_dispatch / workflow_call / first push: broader coverage
+            # workflow_dispatch / workflow_call: broader coverage
             : > "$RUNNER_TEMP/changed.txt"
           fi
           if [ ! -s "$RUNNER_TEMP/changed.txt" ] && [ "${{ github.event_name }}" != "pull_request" ]; then
-            echo "(empty → conservative full suite)" 
+            echo "(empty → conservative full suite)"
           fi
           echo "path=$RUNNER_TEMP/changed.txt" >> "$GITHUB_OUTPUT"
           wc -l "$RUNNER_TEMP/changed.txt"
@@ -85,7 +96,7 @@ jobs:
             echo "EOF"
           } >> "$GITHUB_OUTPUT"
           echo "jobs=$(echo "$SELECTION" | node -e "let s='';process.stdin.on('data',d=>s+=d);process.stdin.on('end',()=>process.stdout.write(JSON.stringify(JSON.parse(s).jobs)))")" >> "$GITHUB_OUTPUT"
-          for job in quality frontend backend api docker; do
+          for job in quality sql frontend backend-unit db-migrations integration-core integration-media integration-user integration-ingestion-core integration-ingestion-media integration-recovery docker; do
             if echo "$SELECTION" | node -e "let s='';process.stdin.on('data',d=>s+=d);process.stdin.on('end',()=>{const j=JSON.parse(s).jobs;process.exit(j.includes(process.argv[1])?0:1)})" "$job"; then
               echo "$job=true" >> "$GITHUB_OUTPUT"
             else
@@ -101,8 +112,8 @@ jobs:
     name: Quality
     needs: select
     if: needs.select.outputs.quality == 'true'
-    runs-on: ubuntu-latest
-    timeout-minutes: 15
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@v7
         with:
@@ -113,6 +124,9 @@ jobs:
         with:
           install-archive-reader: "false"
 
+      - name: Verify workflow invariants and script references
+        run: node scripts/ci/verify-workflows.mjs
+
       - run: pnpm lint
 
       - name: Check formatting
@@ -120,12 +134,32 @@ jobs:
           GITHUB_EVENT_BEFORE: ${{ github.event.before }}
         run: pnpm format:check
 
+  sql-quality:
+    name: SQL quality
+    needs: select
+    if: needs.select.outputs.sql == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ inputs.ref || github.sha }}
+
+      - uses: ./.github/actions/setup
+        with:
+          install-archive-reader: "false"
+
+      - uses: ./.github/actions/setup-sql-tools
+
+      - name: Lint and validate PostgreSQL SQL
+        run: pnpm lint:sql
+
   frontend:
     name: Frontend
     needs: select
     if: needs.select.outputs.frontend == 'true'
-    runs-on: ubuntu-latest
-    timeout-minutes: 20
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@v7
         with:
@@ -148,7 +182,13 @@ jobs:
 
       - name: Write frontend unit summary
         if: always()
-        run: node scripts/write-test-summary.mjs .vitest-unit-web-results.json "Frontend unit tests"
+        shell: bash
+        run: |
+          if [ -f scripts/write-test-summary.mjs ]; then
+            node scripts/write-test-summary.mjs .vitest-unit-web-results.json "Frontend unit tests"
+          elif [ -n "${GITHUB_STEP_SUMMARY:-}" ]; then
+            printf '### Frontend unit tests\n\nSummary script unavailable (job failed before checkout).\n\n' >> "$GITHUB_STEP_SUMMARY"
+          fi
 
       - name: Upload frontend unit artifacts
         if: always()
@@ -163,46 +203,20 @@ jobs:
 
       - run: pnpm build:web
 
-  backend:
-    name: Backend
+  backend-unit:
+    name: Backend unit tests
     needs: select
-    if: needs.select.outputs.backend == 'true'
-    runs-on: ubuntu-latest
-    timeout-minutes: 60
-    services:
-      postgres:
-        image: postgres:16-alpine
-        env:
-          POSTGRES_USER: feylore
-          POSTGRES_PASSWORD: feylore
-          POSTGRES_DB: feylore_test
-        ports: ["5432:5432"]
-        options: >-
-          --health-cmd "pg_isready -U feylore -d feylore_test"
-          --health-interval 5s
-          --health-timeout 5s
-          --health-retries 20
-    env:
-      DATABASE_URL: postgresql://feylore:feylore@localhost:5432/feylore_test
-      TEST_DATABASE_URL: postgresql://feylore:feylore@localhost:5432/feylore_test
-      FEYLORE_EXECUTION_TEST_URL: postgresql://feylore:feylore@localhost:5432/feylore_test
+    if: needs.select.outputs.backend-unit == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@v7
         with:
           ref: ${{ inputs.ref || github.sha }}
 
       - uses: ./.github/actions/setup
-
-      - name: Install PostgreSQL 16 client tools
-        run: |
-          # ubuntu-latest (26.04) ships client 18 only; backup eligibility requires 16.x.
-          sudo apt-get update
-          sudo apt-get install -y postgresql-common
-          sudo /usr/share/postgresql-common/pgdg/apt.postgresql.org.sh -y
-          sudo apt-get install -y postgresql-client-16
-          echo "/usr/lib/postgresql/16/bin" >> "$GITHUB_PATH"
-          pg_dump --version
-          pg_restore --version
+        with:
+          install-archive-reader: "false"
 
       - run: pnpm typecheck:server
 
@@ -217,117 +231,352 @@ jobs:
 
       - name: Write backend unit summary
         if: always()
-        run: node scripts/write-test-summary.mjs .vitest-unit-server-results.json "Backend unit tests"
+        shell: bash
+        run: |
+          if [ -f scripts/write-test-summary.mjs ]; then
+            node scripts/write-test-summary.mjs .vitest-unit-server-results.json "Backend unit tests"
+          elif [ -n "${GITHUB_STEP_SUMMARY:-}" ]; then
+            printf '### Backend unit tests\n\nSummary script unavailable (job failed before checkout).\n\n' >> "$GITHUB_STEP_SUMMARY"
+          fi
 
-      - name: Backend integration tests
-        run: >
-          pnpm exec vitest run --config vitest.integration.backend.config.ts
-          --reporter=default --reporter=github-actions --reporter=json
-          --reporter=junit
-          --outputFile.json=.vitest-integration-backend-results.json
-          --outputFile.junit=.vitest-integration-backend-junit.xml
-          && node scripts/assert-no-skipped-tests.mjs .vitest-integration-backend-results.json
-
-      - name: Fence and recovery (production job timing)
-        env:
-          FEYLORE_JOB_TIMING: production
-        run: >
-          pnpm exec vitest run --config vitest.integration.backend.config.ts
-          tests/job-execution.test.ts tests/ingest-recovery.test.ts
-          --reporter=default --reporter=github-actions --reporter=json
-          --outputFile.json=.vitest-integration-recovery-results.json
-          && node scripts/assert-no-skipped-tests.mjs .vitest-integration-recovery-results.json
-
-      - name: Write backend integration summary
-        if: always()
-        run: node scripts/write-test-summary.mjs .vitest-integration-backend-results.json "Backend integration tests"
-
-      - name: Upload backend test artifacts
+      - name: Upload backend unit artifacts
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: backend-test-results
+          name: backend-unit-results
           path: |
             .vitest-unit-server-results.json
             .vitest-unit-server-junit.xml
-            .vitest-integration-backend-results.json
-            .vitest-integration-backend-junit.xml
           if-no-files-found: warn
           retention-days: 7
 
-  api-database:
-    name: API & Database
+  db-migrations:
+    name: Database migrations
     needs: select
-    if: needs.select.outputs.api == 'true'
-    runs-on: ubuntu-latest
-    timeout-minutes: 60
-    services:
-      postgres:
-        image: postgres:16-alpine
-        env:
-          POSTGRES_USER: feylore
-          POSTGRES_PASSWORD: feylore
-          POSTGRES_DB: feylore_test
-        ports: ["5432:5432"]
-        options: >-
-          --health-cmd "pg_isready -U feylore -d feylore_test"
-          --health-interval 5s
-          --health-timeout 5s
-          --health-retries 20
-    env:
-      DATABASE_URL: postgresql://feylore:feylore@localhost:5432/feylore_test
-      TEST_DATABASE_URL: postgresql://feylore:feylore@localhost:5432/feylore_test
-      FEYLORE_EXECUTION_TEST_URL: postgresql://feylore:feylore@localhost:5432/feylore_test
+    if: needs.select.outputs.db-migrations == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@v7
         with:
-          fetch-depth: 0
           ref: ${{ inputs.ref || github.sha }}
 
+      - uses: ./.github/actions/setup-postgres
+
       - uses: ./.github/actions/setup
+        with:
+          install-archive-reader: "false"
 
-      - name: Install PostgreSQL 16 client tools
+      - name: Validate fresh migrations and idempotency
         run: |
-          # ubuntu-latest (26.04) ships client 18 only; backup eligibility requires 16.x.
-          sudo apt-get update
-          sudo apt-get install -y postgresql-common
-          sudo /usr/share/postgresql-common/pgdg/apt.postgresql.org.sh -y
-          sudo apt-get install -y postgresql-client-16
-          echo "/usr/lib/postgresql/16/bin" >> "$GITHUB_PATH"
-          pg_dump --version
-          pg_restore --version
+          pnpm db:migrate
+          pnpm db:migrate
 
-      - run: pnpm db:check
-
-      - name: Install PostgreSQL SQL parser
-        run: python -m pip install pglast==7.25
-
-      - run: python scripts/check-postgres-sql.py
-
-      - name: Validate fresh migrations
-        run: pnpm db:migrate
-
-      - name: API and database integration tests
+      - name: Migration and populated upgrade tests
         run: >
-          pnpm exec vitest run --config vitest.integration.api.config.ts
+          pnpm exec vitest run --config vitest.integration.migrations.config.ts
           --reporter=default --reporter=github-actions --reporter=json
           --reporter=junit
-          --outputFile.json=.vitest-integration-api-results.json
-          --outputFile.junit=.vitest-integration-api-junit.xml
-          && node scripts/assert-no-skipped-tests.mjs .vitest-integration-api-results.json
+          --outputFile.json=.vitest-integration-migrations-results.json
+          --outputFile.junit=.vitest-integration-migrations-junit.xml
+          && node scripts/assert-no-skipped-tests.mjs .vitest-integration-migrations-results.json
 
-      - name: Write API integration summary
+      - name: Write migration summary
         if: always()
-        run: node scripts/write-test-summary.mjs .vitest-integration-api-results.json "API and database integration tests"
+        shell: bash
+        run: |
+          if [ -f scripts/write-test-summary.mjs ]; then
+            node scripts/write-test-summary.mjs .vitest-integration-migrations-results.json "Database migration tests"
+          elif [ -n "${GITHUB_STEP_SUMMARY:-}" ]; then
+            printf '### Database migration tests\n\nSummary script unavailable (job failed before checkout).\n\n' >> "$GITHUB_STEP_SUMMARY"
+          fi
 
-      - name: Upload API and database artifacts
+      - name: Upload migration artifacts
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: api-database-test-results
+          name: db-migrations-results
           path: |
-            .vitest-integration-api-results.json
-            .vitest-integration-api-junit.xml
+            .vitest-integration-migrations-results.json
+            .vitest-integration-migrations-junit.xml
+          if-no-files-found: warn
+          retention-days: 7
+
+  integration-core:
+    name: Backend core integration
+    needs: select
+    if: needs.select.outputs.integration-core == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ inputs.ref || github.sha }}
+
+      - uses: ./.github/actions/setup-postgres
+
+      - uses: ./.github/actions/setup
+        with:
+          install-archive-reader: "false"
+
+      - name: Backend core integration tests
+        run: >
+          pnpm exec vitest run --config vitest.integration.core.config.ts
+          --reporter=default --reporter=github-actions --reporter=json
+          --reporter=junit
+          --outputFile.json=.vitest-integration-core-results.json
+          --outputFile.junit=.vitest-integration-core-junit.xml
+          && node scripts/assert-no-skipped-tests.mjs .vitest-integration-core-results.json
+
+      - name: Write core integration summary
+        if: always()
+        shell: bash
+        run: |
+          if [ -f scripts/write-test-summary.mjs ]; then
+            node scripts/write-test-summary.mjs .vitest-integration-core-results.json "Backend core integration tests"
+          elif [ -n "${GITHUB_STEP_SUMMARY:-}" ]; then
+            printf '### Backend core integration tests\n\nSummary script unavailable (job failed before checkout).\n\n' >> "$GITHUB_STEP_SUMMARY"
+          fi
+
+      - name: Upload core integration artifacts
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: integration-core-results
+          path: |
+            .vitest-integration-core-results.json
+            .vitest-integration-core-junit.xml
+          if-no-files-found: warn
+          retention-days: 7
+
+  integration-media:
+    name: Media domain integration
+    needs: select
+    if: needs.select.outputs.integration-media == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ inputs.ref || github.sha }}
+
+      - uses: ./.github/actions/setup-postgres
+
+      - uses: ./.github/actions/setup
+
+      - name: Media domain integration tests
+        run: >
+          pnpm exec vitest run --config vitest.integration.media.config.ts
+          --reporter=default --reporter=github-actions --reporter=json
+          --reporter=junit
+          --outputFile.json=.vitest-integration-media-results.json
+          --outputFile.junit=.vitest-integration-media-junit.xml
+          && node scripts/assert-no-skipped-tests.mjs .vitest-integration-media-results.json
+
+      - name: Write media integration summary
+        if: always()
+        shell: bash
+        run: |
+          if [ -f scripts/write-test-summary.mjs ]; then
+            node scripts/write-test-summary.mjs .vitest-integration-media-results.json "Media domain integration tests"
+          elif [ -n "${GITHUB_STEP_SUMMARY:-}" ]; then
+            printf '### Media domain integration tests\n\nSummary script unavailable (job failed before checkout).\n\n' >> "$GITHUB_STEP_SUMMARY"
+          fi
+
+      - name: Upload media integration artifacts
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: integration-media-results
+          path: |
+            .vitest-integration-media-results.json
+            .vitest-integration-media-junit.xml
+          if-no-files-found: warn
+          retention-days: 7
+
+  integration-user:
+    name: User features integration
+    needs: select
+    if: needs.select.outputs.integration-user == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ inputs.ref || github.sha }}
+
+      - uses: ./.github/actions/setup-postgres
+
+      - uses: ./.github/actions/setup
+        with:
+          install-archive-reader: "false"
+
+      - name: User features integration tests
+        run: >
+          pnpm exec vitest run --config vitest.integration.user.config.ts
+          --reporter=default --reporter=github-actions --reporter=json
+          --reporter=junit
+          --outputFile.json=.vitest-integration-user-results.json
+          --outputFile.junit=.vitest-integration-user-junit.xml
+          && node scripts/assert-no-skipped-tests.mjs .vitest-integration-user-results.json
+
+      - name: Write user integration summary
+        if: always()
+        shell: bash
+        run: |
+          if [ -f scripts/write-test-summary.mjs ]; then
+            node scripts/write-test-summary.mjs .vitest-integration-user-results.json "User features integration tests"
+          elif [ -n "${GITHUB_STEP_SUMMARY:-}" ]; then
+            printf '### User features integration tests\n\nSummary script unavailable (job failed before checkout).\n\n' >> "$GITHUB_STEP_SUMMARY"
+          fi
+
+      - name: Upload user integration artifacts
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: integration-user-results
+          path: |
+            .vitest-integration-user-results.json
+            .vitest-integration-user-junit.xml
+          if-no-files-found: warn
+          retention-days: 7
+
+  integration-ingestion-core:
+    name: Ingestion core & workers
+    needs: select
+    if: needs.select.outputs.integration-ingestion-core == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ inputs.ref || github.sha }}
+
+      - uses: ./.github/actions/setup-postgres
+
+      - uses: ./.github/actions/setup
+
+      - name: Ingestion core and worker integration tests
+        run: >
+          pnpm exec vitest run --config vitest.integration.ingestion-core.config.ts
+          --reporter=default --reporter=github-actions --reporter=json
+          --reporter=junit
+          --outputFile.json=.vitest-integration-ingestion-core-results.json
+          --outputFile.junit=.vitest-integration-ingestion-core-junit.xml
+          && node scripts/assert-no-skipped-tests.mjs .vitest-integration-ingestion-core-results.json
+
+      - name: Write ingestion core summary
+        if: always()
+        shell: bash
+        run: |
+          if [ -f scripts/write-test-summary.mjs ]; then
+            node scripts/write-test-summary.mjs .vitest-integration-ingestion-core-results.json "Ingestion core & workers"
+          elif [ -n "${GITHUB_STEP_SUMMARY:-}" ]; then
+            printf '### Ingestion core & workers\n\nSummary script unavailable (job failed before checkout).\n\n' >> "$GITHUB_STEP_SUMMARY"
+          fi
+
+      - name: Upload ingestion core artifacts
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: integration-ingestion-core-results
+          path: |
+            .vitest-integration-ingestion-core-results.json
+            .vitest-integration-ingestion-core-junit.xml
+          if-no-files-found: warn
+          retention-days: 7
+
+  integration-ingestion-media:
+    name: Ingestion media & storage
+    needs: select
+    if: needs.select.outputs.integration-ingestion-media == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ inputs.ref || github.sha }}
+
+      - uses: ./.github/actions/setup-postgres
+
+      - uses: ./.github/actions/setup
+
+      - name: Ingestion media and storage integration tests
+        run: >
+          pnpm exec vitest run --config vitest.integration.ingestion-media.config.ts
+          --reporter=default --reporter=github-actions --reporter=json
+          --reporter=junit
+          --outputFile.json=.vitest-integration-ingestion-media-results.json
+          --outputFile.junit=.vitest-integration-ingestion-media-junit.xml
+          && node scripts/assert-no-skipped-tests.mjs .vitest-integration-ingestion-media-results.json
+
+      - name: Write ingestion media summary
+        if: always()
+        shell: bash
+        run: |
+          if [ -f scripts/write-test-summary.mjs ]; then
+            node scripts/write-test-summary.mjs .vitest-integration-ingestion-media-results.json "Ingestion media & storage"
+          elif [ -n "${GITHUB_STEP_SUMMARY:-}" ]; then
+            printf '### Ingestion media & storage\n\nSummary script unavailable (job failed before checkout).\n\n' >> "$GITHUB_STEP_SUMMARY"
+          fi
+
+      - name: Upload ingestion media artifacts
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: integration-ingestion-media-results
+          path: |
+            .vitest-integration-ingestion-media-results.json
+            .vitest-integration-ingestion-media-junit.xml
+          if-no-files-found: warn
+          retention-days: 7
+
+  integration-recovery:
+    name: Recovery (production timing)
+    needs: select
+    if: needs.select.outputs.integration-recovery == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    env:
+      FEYLORE_JOB_TIMING: production
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ inputs.ref || github.sha }}
+
+      - uses: ./.github/actions/setup-postgres
+
+      - uses: ./.github/actions/setup
+        with:
+          install-archive-reader: "false"
+
+      - name: Fence and recovery tests (production timing)
+        run: >
+          pnpm exec vitest run --config vitest.integration.recovery.config.ts
+          --reporter=default --reporter=github-actions --reporter=json
+          --reporter=junit
+          --outputFile.json=.vitest-integration-recovery-results.json
+          --outputFile.junit=.vitest-integration-recovery-junit.xml
+          && node scripts/assert-no-skipped-tests.mjs .vitest-integration-recovery-results.json
+
+      - name: Write recovery summary
+        if: always()
+        shell: bash
+        run: |
+          if [ -f scripts/write-test-summary.mjs ]; then
+            node scripts/write-test-summary.mjs .vitest-integration-recovery-results.json "Recovery (production timing)"
+          elif [ -n "${GITHUB_STEP_SUMMARY:-}" ]; then
+            printf '### Recovery (production timing)\n\nSummary script unavailable (job failed before checkout).\n\n' >> "$GITHUB_STEP_SUMMARY"
+          fi
+
+      - name: Upload recovery artifacts
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: integration-recovery-results
+          path: |
+            .vitest-integration-recovery-results.json
+            .vitest-integration-recovery-junit.xml
           if-no-files-found: warn
           retention-days: 7
 
@@ -335,25 +584,14 @@ jobs:
     name: Docker
     needs: select
     if: needs.select.outputs.docker == 'true'
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 45
-    services:
-      postgres:
-        image: postgres:16-alpine
-        env:
-          POSTGRES_USER: feylore
-          POSTGRES_PASSWORD: feylore
-          POSTGRES_DB: feylore_test
-        ports: ["5432:5432"]
-        options: >-
-          --health-cmd "pg_isready -U feylore"
-          --health-interval 5s
-          --health-timeout 5s
-          --health-retries 20
     steps:
       - uses: actions/checkout@v7
         with:
           ref: ${{ inputs.ref || github.sha }}
+
+      - uses: ./.github/actions/setup-postgres
 
       - uses: docker/setup-buildx-action@v4
 
@@ -404,9 +642,22 @@ jobs:
   # Stable required check for branch protection. Always runs.
   ci-required:
     name: CI required
-    needs: [select, quality, frontend, backend, api-database, docker]
+    needs:
+      - select
+      - quality
+      - sql-quality
+      - frontend
+      - backend-unit
+      - db-migrations
+      - integration-core
+      - integration-media
+      - integration-user
+      - integration-ingestion-core
+      - integration-ingestion-media
+      - integration-recovery
+      - docker
     if: always()
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 5
     steps:
       - uses: actions/checkout@v7
@@ -418,8 +669,15 @@ jobs:
           SELECTION_JSON: ${{ needs.select.outputs.selection }}
           RESULT_SELECT: ${{ needs.select.result }}
           RESULT_QUALITY: ${{ needs.quality.result }}
+          RESULT_SQL: ${{ needs.sql-quality.result }}
           RESULT_FRONTEND: ${{ needs.frontend.result }}
-          RESULT_BACKEND: ${{ needs.backend.result }}
-          RESULT_API: ${{ needs.api-database.result }}
+          RESULT_BACKEND_UNIT: ${{ needs.backend-unit.result }}
+          RESULT_DB_MIGRATIONS: ${{ needs.db-migrations.result }}
+          RESULT_INTEGRATION_CORE: ${{ needs.integration-core.result }}
+          RESULT_INTEGRATION_MEDIA: ${{ needs.integration-media.result }}
+          RESULT_INTEGRATION_USER: ${{ needs.integration-user.result }}
+          RESULT_INTEGRATION_INGESTION_CORE: ${{ needs.integration-ingestion-core.result }}
+          RESULT_INTEGRATION_INGESTION_MEDIA: ${{ needs.integration-ingestion-media.result }}
+          RESULT_INTEGRATION_RECOVERY: ${{ needs.integration-recovery.result }}
           RESULT_DOCKER: ${{ needs.docker.result }}
         run: node scripts/ci/aggregate-required.mjs

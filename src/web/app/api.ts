@@ -2,6 +2,46 @@ import type { ProfileCosmetics } from "@shared/profile-platform";
 
 const API_BASE = "/api/v1";
 
+export interface ApiErrorDetails {
+  formErrors?: string[];
+  fieldErrors?: Record<string, string[] | undefined>;
+  [key: string]: unknown;
+}
+
+export interface ApiError extends Error {
+  status?: number;
+  code?: string;
+  details?: ApiErrorDetails;
+  retryAt?: number;
+}
+
+export function formatApiError(err: unknown, fallback: string): string {
+  if (!(err instanceof Error)) return fallback;
+  const apiErr = err as ApiError;
+  const details = apiErr.details;
+  if (details && typeof details === "object") {
+    const fieldErrors = details.fieldErrors;
+    if (fieldErrors && typeof fieldErrors === "object") {
+      const parts: string[] = [];
+      for (const [field, messages] of Object.entries(fieldErrors)) {
+        if (Array.isArray(messages) && messages.length > 0 && messages[0]) {
+          const label = field
+            .replace(/([A-Z])/g, " $1")
+            .replace(/^./, (c) => c.toUpperCase())
+            .trim();
+          parts.push(`${label}: ${messages[0]}`);
+        }
+      }
+      if (parts.length > 0) return parts.join(" · ");
+    }
+    const formErrors = details.formErrors;
+    if (Array.isArray(formErrors) && formErrors.length > 0 && formErrors[0]) {
+      return formErrors[0];
+    }
+  }
+  return err.message || fallback;
+}
+
 export async function api<T>(
   path: string,
   options: RequestInit = {},
@@ -31,10 +71,20 @@ export async function api<T>(
         : /^\d+(?:\.\d+)?$/.test(retryAfter)
           ? Date.now() + Number(retryAfter) * 1000
           : Date.parse(retryAfter);
-    throw Object.assign(new Error(json.error?.message ?? "Request failed"), {
-      status: res.status,
-      retryAt: Number.isFinite(retryAt) ? retryAt : undefined,
-    });
+    const err: ApiError = Object.assign(
+      new Error(json.error?.message ?? "Request failed"),
+      {
+        status: res.status,
+        code:
+          typeof json.error?.code === "string" ? json.error.code : undefined,
+        details:
+          json.error?.details && typeof json.error.details === "object"
+            ? (json.error.details as ApiErrorDetails)
+            : undefined,
+        retryAt: Number.isFinite(retryAt) ? retryAt : undefined,
+      },
+    );
+    throw err;
   }
   return json as T;
 }

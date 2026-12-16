@@ -74,7 +74,14 @@ export class HomeService {
     private readonly tv?: TvService,
   ) {}
 
-  async getHome(user: AuthUser): Promise<HomeResponse> {
+  async getHome(
+    user: AuthUser,
+    enabledModules?: readonly string[],
+  ): Promise<HomeResponse> {
+    const enabled = enabledModules ? new Set(enabledModules) : null;
+    const isEnabled = (moduleId: string) =>
+      enabled === null || enabled.has(moduleId);
+
     const [
       continueReading,
       continueListening,
@@ -88,11 +95,21 @@ export class HomeService {
       shelves,
       shortcuts,
     ] = await Promise.all([
-      this.loadContinueReading(user.id),
-      this.loadContinueListening(user.id),
-      this.loadContinueWatching(user.id),
-      this.loadRecentlyPlayedMusic(user.id),
-      this.loadRecentlyAddedAlbums(user.id),
+      isEnabled("books")
+        ? this.loadContinueReading(user.id)
+        : Promise.resolve([]),
+      isEnabled("audiobooks")
+        ? this.loadContinueListening(user.id)
+        : Promise.resolve([]),
+      isEnabled("video")
+        ? this.loadContinueWatching(user.id)
+        : Promise.resolve([]),
+      isEnabled("music")
+        ? this.loadRecentlyPlayedMusic(user.id)
+        : Promise.resolve([]),
+      isEnabled("music")
+        ? this.loadRecentlyAddedAlbums(user.id)
+        : Promise.resolve([]),
       this.loadRecentlyAdded(user.id),
       this.loadRecentlyFinished(user.id),
       this.loadFavorites(user.id),
@@ -101,18 +118,43 @@ export class HomeService {
       this.loadShortcuts(user.id),
     ]);
 
+    const itemAllowed = (entry: HomeLibraryItem) => {
+      if (enabled === null) return true;
+      if (entry.domain === "book") return enabled.has("books");
+      if (entry.domain === "audiobook") return enabled.has("audiobooks");
+      return true;
+    };
+
+    const filteredRecentlyAdded = recentlyAdded.filter(itemAllowed);
+    const filteredRecentlyFinished = recentlyFinished.filter(itemAllowed);
+    const filteredFavorites = favorites.filter(itemAllowed);
+    const filteredShortcuts = shortcuts.filter((shortcut) => {
+      if (enabled === null) return true;
+      if (shortcut.href.startsWith("/books")) return enabled.has("books");
+      if (shortcut.href.startsWith("/audiobooks"))
+        return enabled.has("audiobooks");
+      if (shortcut.href.startsWith("/music")) return enabled.has("music");
+      if (
+        shortcut.href.startsWith("/movies") ||
+        shortcut.href.startsWith("/tv")
+      ) {
+        return enabled.has("video");
+      }
+      return true;
+    });
+
     const sections: HomeSections = {
       continueReading,
       continueListening,
       continueWatching,
       recentlyPlayedMusic,
       recentlyAddedAlbums,
-      recentlyAdded,
-      recentlyFinished,
-      favorites,
+      recentlyAdded: filteredRecentlyAdded,
+      recentlyFinished: filteredRecentlyFinished,
+      favorites: filteredFavorites,
       recentActivity,
       shelves,
-      shortcuts,
+      shortcuts: filteredShortcuts,
       recommendations: [],
     };
 
@@ -122,9 +164,9 @@ export class HomeService {
       continueWatching.length === 0 &&
       recentlyPlayedMusic.length === 0 &&
       recentlyAddedAlbums.length === 0 &&
-      recentlyAdded.length === 0 &&
-      recentlyFinished.length === 0 &&
-      favorites.length === 0 &&
+      filteredRecentlyAdded.length === 0 &&
+      filteredRecentlyFinished.length === 0 &&
+      filteredFavorites.length === 0 &&
       recentActivity.length === 0 &&
       shelves.filter((s) => s.shelf.ownerUserId === user.id).length === 0;
 

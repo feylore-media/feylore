@@ -1,5 +1,5 @@
 import { hash, verify } from "@node-rs/argon2";
-import { eq, count, and, ne, gt, desc } from "drizzle-orm";
+import { eq, count, and, ne, gt, desc, sql } from "drizzle-orm";
 import type { Database } from "../../db/client.js";
 import * as schema from "../../db/schema.js";
 import {
@@ -47,12 +47,13 @@ export class AuthService {
 
     await bootstrapRbac(this.db);
 
+    const normalizedEmail = input.email.trim().toLowerCase();
     const passwordHash = await hash(input.password);
     const userId = generateId();
 
     await this.db.insert(schema.users).values({
       id: userId,
-      email: input.email,
+      email: normalizedEmail,
       username: input.username,
       displayName: input.displayName,
       passwordHash,
@@ -80,8 +81,9 @@ export class AuthService {
     password: string,
     meta?: { userAgent?: string; ip?: string; deviceId?: string },
   ) {
+    const normalizedEmail = email.trim().toLowerCase();
     const user = await this.db.query.users.findFirst({
-      where: eq(schema.users.email, email),
+      where: sql`lower(${schema.users.email}) = ${normalizedEmail}`,
     });
     if (!user || !user.passwordHash) {
       throw new UnauthorizedError("Invalid credentials");
@@ -184,6 +186,7 @@ export class AuthService {
     userId: string,
     currentPassword: string | undefined,
     newPassword: string,
+    currentSessionId?: string,
   ) {
     const user = await this.db.query.users.findFirst({
       where: eq(schema.users.id, userId),
@@ -203,6 +206,10 @@ export class AuthService {
       .update(schema.users)
       .set({ passwordHash, updatedAt: new Date() })
       .where(eq(schema.users.id, userId));
+
+    if (currentSessionId) {
+      await this.revokeOtherSessions(userId, currentSessionId);
+    }
   }
 
   async userHasPassword(userId: string): Promise<boolean> {

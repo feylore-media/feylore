@@ -67,23 +67,29 @@ describe("system module settings", () => {
     const list = await systemSettings.listModulesWithState();
     const achievements = list.find((m) => m.id === "achievements");
     const challenges = list.find((m) => m.id === "challenges");
+    const ttrpg = list.find((m) => m.id === "ttrpg");
+    const photos = list.find((m) => m.id === ("photos" as never));
     expect(achievements?.kind).toBe("feature");
     expect(challenges?.kind).toBe("feature");
+    expect(ttrpg?.kind).toBe("feature");
+    expect(photos).toBeUndefined();
     expect(list.filter((m) => m.kind === "media").length).toBeGreaterThan(0);
   });
 
-  it("returns default enabled feature modules when unset", async () => {
+  it("returns default enabled feature modules when unset (TTRPG disabled by default)", async () => {
     await db
       .delete(schema.systemSettings)
       .where(eq(schema.systemSettings.key, "feature_modules.enabled"));
     const enabled = await systemSettings.getEnabledFeatureModules();
     expect(enabled).toEqual(DEFAULT_ENABLED_FEATURE_MODULES);
+    expect(enabled).not.toContain("ttrpg");
   });
 
-  it("persists feature module enable/disable independently of media modules", async () => {
-    await systemSettings.setEnabledFeatureModules(["challenges"]);
+  it("persists opt-in TTRPG and feature module toggles independently of media modules", async () => {
+    await systemSettings.setEnabledFeatureModules(["challenges", "ttrpg"]);
     expect(await systemSettings.getEnabledFeatureModules()).toEqual([
       "challenges",
+      "ttrpg",
     ]);
     // Media module state is untouched by the feature toggle.
     expect(await systemSettings.getEnabledModules()).toEqual([
@@ -94,6 +100,7 @@ describe("system module settings", () => {
     const list = await systemSettings.listModulesWithState();
     expect(list.find((m) => m.id === "achievements")?.enabled).toBe(false);
     expect(list.find((m) => m.id === "challenges")?.enabled).toBe(true);
+    expect(list.find((m) => m.id === "ttrpg")?.enabled).toBe(true);
 
     await systemSettings.setEnabledFeatureModules([
       "achievements",

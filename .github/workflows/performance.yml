@@ -39,36 +39,25 @@ permissions:
 jobs:
   benchmark:
     name: Benchmark
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     # Refuse privileged self-hosted escalation from untrusted fork automation.
     if: github.event_name == 'workflow_dispatch'
     timeout-minutes: 360
-    services:
-      postgres:
-        image: postgres:16-alpine
-        env:
-          POSTGRES_USER: feylore
-          POSTGRES_PASSWORD: feylore
-          POSTGRES_DB: postgres
-        ports: ["5432:5432"]
-        options: >-
-          --health-cmd "pg_isready -U feylore"
-          --health-interval 5s
-          --health-timeout 5s
-          --health-retries 20
     env:
       SESSION_SECRET: ci-session-secret-at-least-32-characters
       NODE_ENV: test
       FEYLORE_BENCH_DEPLOYMENT: github-actions
-      FEYLORE_BENCH_RESOURCE_LIMITS: github-hosted-ubuntu-latest
+      FEYLORE_BENCH_RESOURCE_LIMITS: github-hosted-ubuntu-24.04
       FEYLORE_BENCH_PRESET: ${{ inputs.preset }}
     steps:
       - uses: actions/checkout@v7
 
-      - uses: ./.github/actions/setup
+      - uses: ./.github/actions/setup-postgres
+        with:
+          database: postgres
+          tune-for-ci: "false"
 
-      - name: Install PostgreSQL client
-        run: sudo apt-get update && sudo apt-get install -y postgresql-client
+      - uses: ./.github/actions/setup
 
       - name: Prepare workspace
         run: |

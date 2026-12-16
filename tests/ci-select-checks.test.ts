@@ -1,21 +1,29 @@
 import { describe, expect, it } from "vitest";
 import { selectRoutineChecks } from "../src/shared/ci-select-checks.js";
 
+const ALL_JOBS = [
+  "quality",
+  "sql",
+  "frontend",
+  "backend-unit",
+  "db-migrations",
+  "integration-core",
+  "integration-media",
+  "integration-user",
+  "integration-ingestion-core",
+  "integration-ingestion-media",
+  "integration-recovery",
+  "docker",
+];
+
 describe("CI change-aware selection", () => {
   it("falls back broadly for empty and unknown paths", () => {
     expect(selectRoutineChecks([]).conservative).toBe(true);
-    expect(selectRoutineChecks([]).jobs).toEqual([
-      "quality",
-      "frontend",
-      "backend",
-      "api",
-      "docker",
-    ]);
+    expect(selectRoutineChecks([]).jobs).toEqual(ALL_JOBS);
     const unknown = selectRoutineChecks(["random/bin/tool.exe"]);
     expect(unknown.changeClass).toBe("unknown");
     expect(unknown.conservative).toBe(true);
-    expect(unknown.jobs).toContain("backend");
-    expect(unknown.jobs).toContain("api");
+    expect(unknown.jobs).toEqual(ALL_JOBS);
   });
 
   it("selects frontend-only for web changes", () => {
@@ -29,33 +37,41 @@ describe("CI change-aware selection", () => {
     expect(result.conservative).toBe(false);
   });
 
-  it("selects quality-only for documentation", () => {
+  it("selects quality-only for documentation and CodeRabbit config", () => {
     const result = selectRoutineChecks([
       "docs/INGESTION.md",
       "docs/todo.md",
       "AGENTS.md",
+      ".coderabbit.yaml",
     ]);
     expect(result.changeClass).toBe("documentation");
     expect(result.jobs).toEqual(["quality"]);
   });
 
-  it("selects backend for ingestion-focused changes", () => {
+  it("selects ingestion and recovery jobs for ingestion-focused changes", () => {
     const result = selectRoutineChecks([
       "src/server/modules/ingest/pipeline.ts",
       "tests/ingestion-automatic-groups.test.ts",
       "docs/INGESTION-CROSS-MODULE.md",
     ]);
     expect(result.changeClass).toBe("ingestion");
-    expect(result.jobs).toContain("quality");
-    expect(result.jobs).toContain("backend");
+    expect(result.jobs).toEqual([
+      "quality",
+      "sql",
+      "backend-unit",
+      "integration-ingestion-core",
+      "integration-ingestion-media",
+      "integration-recovery",
+    ]);
     expect(result.jobs).not.toContain("docker");
   });
 
   it("selects frontend for shared modules used by web", () => {
     const result = selectRoutineChecks(["src/shared/ratings.ts"]);
     expect(result.jobs).toContain("quality");
+    expect(result.jobs).toContain("sql");
     expect(result.jobs).toContain("frontend");
-    expect(result.jobs).toContain("backend");
+    expect(result.jobs).toContain("backend-unit");
   });
 
   it("selects frontend on ingestion-focused shared module changes", () => {
@@ -64,42 +80,70 @@ describe("CI change-aware selection", () => {
       "docs/INGESTION.md",
     ]);
     expect(result.changeClass).toBe("ingestion");
-    expect(result.jobs).toContain("backend");
+    expect(result.jobs).toContain("integration-ingestion-core");
+    expect(result.jobs).toContain("integration-ingestion-media");
+    expect(result.jobs).toContain("integration-recovery");
     expect(result.jobs).toContain("frontend");
     expect(result.jobs).not.toContain("docker");
   });
 
-  it("selects api for music/metadata ingest API partition tests", () => {
-    const music = selectRoutineChecks(["tests/music-ingest.test.ts"]);
-    expect(music.jobs).toContain("api");
-    expect(music.jobs).toContain("backend");
-    const metadata = selectRoutineChecks(["tests/metadata-ingest.test.ts"]);
-    expect(metadata.jobs).toContain("api");
+  it("selects media integration for books, music, and metadata domain changes", () => {
+    const result = selectRoutineChecks([
+      "src/server/modules/books/service.ts",
+      "tests/music-ingest.test.ts",
+      "tests/metadata-ingest.test.ts",
+    ]);
+    expect(result.jobs).toEqual([
+      "quality",
+      "sql",
+      "backend-unit",
+      "integration-media",
+    ]);
+    expect(result.jobs).not.toContain("docker");
   });
 
-  it("broadens for shared infrastructure", () => {
+  it("selects user integration for clubs and reading-progress changes", () => {
     const result = selectRoutineChecks([
+      "src/server/modules/clubs/service.ts",
+      "tests/reading-progress-api.test.ts",
+    ]);
+    expect(result.jobs).toEqual([
+      "quality",
+      "sql",
+      "backend-unit",
+      "integration-user",
+    ]);
+  });
+
+  it("selects core integration for http and admin changes", () => {
+    const result = selectRoutineChecks([
+      "src/server/http/ingest-routes.ts",
+      "tests/admin-users-roles.test.ts",
+    ]);
+    expect(result.jobs).toEqual([
+      "quality",
+      "sql",
+      "backend-unit",
+      "integration-core",
+    ]);
+  });
+
+  it("broadens for shared infrastructure and drizzle migrations", () => {
+    const infra = selectRoutineChecks([
       "src/server/modules/jobs/execution.ts",
       "package.json",
     ]);
-    expect(result.changeClass).toBe("shared-infrastructure");
-    expect(result.conservative).toBe(true);
-    expect(result.jobs).toEqual([
-      "quality",
-      "frontend",
-      "backend",
-      "api",
-      "docker",
-    ]);
-  });
+    expect(infra.changeClass).toBe("shared-infrastructure");
+    expect(infra.conservative).toBe(true);
+    expect(infra.jobs).toEqual(ALL_JOBS);
 
-  it("runs api for http and drizzle changes", () => {
-    const result = selectRoutineChecks([
-      "src/server/http/ingest-routes.ts",
-      "drizzle/0085_ingestion_reporting.sql",
+    const migration = selectRoutineChecks([
+      "drizzle/0100_enable_personal_hardcover_default.sql",
     ]);
-    expect(result.jobs).toContain("api");
-    expect(result.jobs).toContain("quality");
+    expect(migration.changeClass).toBe("shared-infrastructure");
+    expect(migration.jobs).toContain("sql");
+    expect(migration.jobs).toContain("db-migrations");
+    expect(migration.jobs).toContain("integration-recovery");
   });
 
   it("evaluates the complete file set rather than a single path", () => {
@@ -109,17 +153,8 @@ describe("CI change-aware selection", () => {
       "src/server/modules/books/service.ts",
     ]);
     expect(result.jobs).toContain("frontend");
-    expect(result.jobs).toContain("backend");
-  });
-
-  it("selects domain backend without forcing docker", () => {
-    const result = selectRoutineChecks([
-      "src/server/modules/books/service.ts",
-      "tests/books-identity.test.ts",
-    ]);
-    expect(result.jobs).toContain("quality");
-    expect(result.jobs).toContain("backend");
-    expect(result.jobs).not.toContain("docker");
+    expect(result.jobs).toContain("backend-unit");
+    expect(result.jobs).toContain("integration-media");
   });
 
   it("broadens for dependency lockfile changes", () => {
@@ -141,7 +176,8 @@ describe("CI change-aware selection", () => {
       "src/server/modules/books/legacy-service.ts",
       "src/server/modules/books/service.ts",
     ]);
-    expect(renamed.jobs).toContain("backend");
+    expect(renamed.jobs).toContain("backend-unit");
+    expect(renamed.jobs).toContain("integration-media");
   });
 
   it("falls back for unknown paths mixed with docs", () => {
@@ -151,12 +187,6 @@ describe("CI change-aware selection", () => {
     ]);
     expect(result.changeClass).toBe("unknown");
     expect(result.conservative).toBe(true);
-    expect(result.jobs).toEqual([
-      "quality",
-      "frontend",
-      "backend",
-      "api",
-      "docker",
-    ]);
+    expect(result.jobs).toEqual(ALL_JOBS);
   });
 });

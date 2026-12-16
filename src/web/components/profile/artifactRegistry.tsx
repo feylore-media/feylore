@@ -29,9 +29,7 @@ function asItems(
 ): Array<Record<string, unknown>> {
   if (!data) return [];
   const items = data[key];
-  return Array.isArray(items)
-    ? (items as Array<Record<string, unknown>>)
-    : [];
+  return Array.isArray(items) ? (items as Array<Record<string, unknown>>) : [];
 }
 
 function str(value: unknown, fallback = ""): string {
@@ -83,8 +81,7 @@ function ObsessionsRenderer({ data }: ArtifactRendererProps) {
             : null;
         const link = href(item.href);
         const restricted = item.restricted === true;
-        const imageKind =
-          item.imageKind === "portrait" ? "portrait" : "cover";
+        const imageKind = item.imageKind === "portrait" ? "portrait" : "cover";
         const art = fileId(item.coverFileId);
         return (
           <li key={id} className={styles.obsessionCard}>
@@ -275,10 +272,7 @@ function FavoritePersonRenderer({ data }: ArtifactRendererProps) {
   return (
     <div className={styles.personCard}>
       <MediaLink to={link} label={name}>
-        <ProfilePortrait
-          photoFileId={fileId(person.photoFileId)}
-          name={name}
-        />
+        <ProfilePortrait photoFileId={fileId(person.photoFileId)} name={name} />
       </MediaLink>
       <p className={styles.personName}>
         {link ? <Link to={link}>{name}</Link> : <span>{name}</span>}
@@ -352,7 +346,12 @@ function ClubRenderer({ data }: ArtifactRendererProps) {
         const id = str(club.id, name);
         return (
           <li key={id} className={styles.clubBadge}>
-            <Link to={`/clubs/${id}`} className={styles.clubMedallion} aria-hidden tabIndex={-1}>
+            <Link
+              to={`/clubs/${id}`}
+              className={styles.clubMedallion}
+              aria-hidden
+              tabIndex={-1}
+            >
               {name.trim().charAt(0).toUpperCase() || "C"}
             </Link>
             <Link to={`/clubs/${id}`} className={styles.clubName}>
@@ -497,7 +496,10 @@ const shelfArtifact: ArtifactDefinition = {
   configHint: "Optional shelfId; respects shelf visibility.",
 };
 
-export const ARTIFACT_REGISTRY: Record<ProfileArtifactType, ArtifactDefinition> = {
+export const ARTIFACT_REGISTRY: Record<
+  ProfileArtifactType,
+  ArtifactDefinition
+> = {
   obsessions: {
     type: "obsessions",
     label: "Currently obsessed with",
@@ -565,4 +567,6 @@ export const ARTIFACT_REGISTRY: Record<ProfileArtifactType, ArtifactDefinition> 
   },
 };
 
-export const ARTIFACT_TYPE_LIST = Object.values(ARTIFACT_REGISTRY);
+export const ARTIFACT_TYPE_LIST = Object.entries(ARTIFACT_REGISTRY)
+  .filter(([key]) => key !== "shelf-preview")
+  .map(([, def]) => def);

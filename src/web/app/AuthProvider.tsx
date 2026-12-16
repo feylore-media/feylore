@@ -1,4 +1,5 @@
 import { AuthContext } from "./auth-context";
+import { clearReaderPreferenceSession } from "../reader/preferences/readerPreferences";
 import {
   setDownloadAccount,
   currentDownloadMarker,
@@ -46,6 +47,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         next?.permissions.includes(PERMISSIONS.FILES_STREAM) &&
         next.permissions.includes(PERMISSIONS.DOWNLOADS_MANAGE);
       setDownloadAccount(next && permitted ? next.id : null);
+      if (userRef.current?.id !== next?.id) {
+        clearReaderPreferenceSession();
+      }
       setOffline(false);
       setUserState(next);
       // A newly supplied account must never retain the previous profile. A

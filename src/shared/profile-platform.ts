@@ -1,6 +1,7 @@
 import { z } from "zod";
 import {
   cosmeticsUpdateSchema,
+  profileColorContrastError,
   type ProfileCosmetics,
 } from "./profile-cosmetics.js";
 export * from "./profile-cosmetics.js";
@@ -150,12 +151,52 @@ export const profileArtifactConfigSchema = z
     }
   }, "Artifact config is too large");
 
-export const profileArtifactInputSchema = z.object({
-  artifactType: z.enum(profileArtifactTypes),
-  config: profileArtifactConfigSchema.default({}),
-  size: z.enum(profileArtifactSizes).default("medium"),
-  isVisible: z.boolean().default(true),
-});
+export const PROFILE_ARTIFACT_ALLOWED_SIZES: Record<
+  ProfileArtifactType,
+  readonly ProfileArtifactSize[]
+> = {
+  obsessions: ["wide"],
+  favorites: ["small", "medium"],
+  "favorite-quote": ["small", "medium"],
+  "currently-reading": ["medium", "wide"],
+  "recent-five-star": ["small", "medium"],
+  "favorite-person": ["small", "medium"],
+  shelf: ["medium", "wide"],
+  "shelf-preview": ["medium", "wide"],
+  club: ["small", "medium"],
+  "recent-activity": ["medium", "wide"],
+  stats: ["small", "medium"],
+};
+
+export function isAllowedArtifactSize(
+  artifactType: ProfileArtifactType,
+  size: ProfileArtifactSize,
+): boolean {
+  const allowed =
+    PROFILE_ARTIFACT_ALLOWED_SIZES[normalizeProfileArtifactType(artifactType)];
+  return allowed.includes(size);
+}
+
+export const profileArtifactInputSchema = z
+  .object({
+    artifactType: z.enum(profileArtifactTypes),
+    config: profileArtifactConfigSchema.default({}),
+    size: z.enum(profileArtifactSizes).default("medium"),
+    isVisible: z.boolean().default(true),
+  })
+  .superRefine((val, ctx) => {
+    if (!isAllowedArtifactSize(val.artifactType, val.size)) {
+      const allowed =
+        PROFILE_ARTIFACT_ALLOWED_SIZES[
+          normalizeProfileArtifactType(val.artifactType)
+        ];
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ["size"],
+        message: `Size "${val.size}" is not allowed for ${val.artifactType} (allowed: ${allowed.join(", ")}).`,
+      });
+    }
+  });
 
 export const profileArtifactPatchSchema = z.object({
   config: profileArtifactConfigSchema.optional(),
@@ -172,10 +213,37 @@ export const guestbookEntryInputSchema = z.object({
   body: z.string().min(1).max(PROFILE_GUESTBOOK_BODY_MAX),
 });
 
+const PROFILE_ACCENT_HEX_RE = /^#[0-9a-fA-F]{3}([0-9a-fA-F]{3})?$/;
+
+const profileAccentSchema = z
+  .string()
+  .trim()
+  .max(32)
+  .nullable()
+  .optional()
+  .superRefine((val, ctx) => {
+    if (val === undefined || val === null || val === "") return;
+    if (!PROFILE_ACCENT_HEX_RE.test(val)) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        message:
+          "Profile accent must be a valid hex color (for example #6b4f8a).",
+      });
+      return;
+    }
+    const err = profileColorContrastError(val);
+    if (err) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        message: err,
+      });
+    }
+  });
+
 export const extendedProfileUpdateSchema = z.object({
   pronouns: pronounsSchema,
   bannerFileId: z.string().uuid().nullable().optional(),
-  accent: z.string().max(32).nullable().optional(),
+  accent: profileAccentSchema,
   cardStyle: z.enum(["flat", "outlined", "soft"]).nullable().optional(),
   heroTreatment: z.enum(["banner", "minimal", "compact"]).nullable().optional(),
   surfaceTreatment: z

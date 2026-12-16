@@ -18,6 +18,7 @@ export default async function requireTestDatabase() {
   } finally {
     await admin.end();
   }
+  const templateStart = Date.now();
   const templateUrl = new URL(raw);
   templateUrl.pathname = "/" + templateName;
   const template = createPool(templateUrl.toString());
@@ -34,6 +35,11 @@ export default async function requireTestDatabase() {
     throw error;
   }
   await template.end();
+  if (process.env.FEYLORE_TEST_TIMING_LOG === "1") {
+    console.log(
+      `[test-timing] migrated template ${templateName} in ${Date.now() - templateStart}ms`,
+    );
+  }
   process.env.FEYLORE_TEST_ADMIN_URL = raw;
   process.env.FEYLORE_TEST_TEMPLATE_URL = templateUrl.toString();
   process.env.FEYLORE_TEST_DATABASE_PREFIX = prefix;
@@ -95,6 +101,12 @@ export default async function requireTestDatabase() {
           [datname],
         );
         await cleanup.query(`DROP DATABASE "${datname}" WITH (FORCE)`);
+        await fs
+          .rm(path.join(os.tmpdir(), `feylore-worker-${datname}`), {
+            recursive: true,
+            force: true,
+          })
+          .catch(() => {});
       }
     } finally {
       await cleanup.end().catch(() => {});

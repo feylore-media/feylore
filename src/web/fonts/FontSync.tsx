@@ -1,4 +1,4 @@
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useAuth } from "../app/auth-context";
 import { useInstance } from "../app/instance-context";
 import { api } from "../app/api";
@@ -6,8 +6,10 @@ import { loadFontFamily } from "./loadFontFamily";
 import {
   getCachedFontDescriptor,
   setCachedFontDescriptor,
+  clearCachedFontDescriptor,
   clearAllFontCaches,
 } from "./fontCache";
+import { APPLICATION_FONT_CHANGE_EVENT } from "./font-events";
 import type { FontFamilyResponse } from "@shared/fonts";
 import type { CachedFontDescriptor } from "./types";
 
@@ -46,6 +48,17 @@ export function FontSync() {
   const { user, loading } = useAuth();
   const { defaultApplicationFontFamilyId } = useInstance();
   const appliedRef = useRef<string | null>(null);
+  const [reloadNonce, setReloadNonce] = useState(0);
+
+  useEffect(() => {
+    const onChanged = () => {
+      appliedRef.current = null;
+      setReloadNonce((n) => n + 1);
+    };
+    window.addEventListener(APPLICATION_FONT_CHANGE_EVENT, onChanged);
+    return () =>
+      window.removeEventListener(APPLICATION_FONT_CHANGE_EVENT, onChanged);
+  }, []);
 
   useEffect(() => {
     if (loading) return;
@@ -60,11 +73,9 @@ export function FontSync() {
     const cached = getCachedFontDescriptor(user.id);
     if (cached) {
       applyFontVariables(cached.cssFamily, cached.category);
-      void loadFontFamily(
-        cached.cssFamily,
-        cached.faces,
-        { credentials: cached.group !== "built_in" },
-      );
+      void loadFontFamily(cached.cssFamily, cached.faces, {
+        credentials: cached.group !== "built_in",
+      });
       appliedRef.current = cached.familyId;
     }
 
@@ -82,6 +93,7 @@ export function FontSync() {
           null;
 
         if (!familyId) {
+          clearCachedFontDescriptor();
           clearFontVariables();
           appliedRef.current = null;
           return;
@@ -136,7 +148,7 @@ export function FontSync() {
     return () => {
       active = false;
     };
-  }, [user, loading, defaultApplicationFontFamilyId]);
+  }, [user, loading, defaultApplicationFontFamilyId, reloadNonce]);
 
   useEffect(() => {
     if (!loading && !user) {

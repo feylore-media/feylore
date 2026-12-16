@@ -2,14 +2,48 @@ import { useCallback, useEffect, useState } from "react";
 import { useSearchParams } from "react-router";
 import { useTranslation } from "react-i18next";
 import { formatUserHandle } from "@shared/user-identity";
-import { api } from "../api";
+import { api, formatApiError } from "../api";
 import { useAuth } from "../auth-context";
 import { useInstance } from "../instance-context";
+import {
+  Button,
+  ButtonLink,
+  Input,
+  Select,
+  TextArea,
+} from "../../components/primitives";
+import {
+  ColorSwatchPicker,
+  Disclosure,
+  FileTriggerButton,
+  FormField,
+  FormSection,
+  SplitView,
+  Tab,
+  TabList,
+  TabPanel,
+  Tabs,
+} from "../../components/ui";
+import { LoadingState } from "../../components/states";
 import { UserAvatar } from "../../components/users";
+import { BannerCropDialog } from "../../components/users/BannerCropDialog";
 import { ProfileName } from "../../components/profile/ProfileName";
-import { ARTIFACT_TYPE_LIST } from "../../components/profile/artifactRegistry";
+import { PublicIdentitySection } from "../../components/profile/PublicIdentitySection";
+import { ProfilePreview } from "../../components/profile/ProfilePreview";
+import { ArtifactConfigForm } from "../../components/profile/ArtifactConfigForm";
+import {
+  ARTIFACT_REGISTRY,
+  ARTIFACT_TYPE_LIST,
+} from "../../components/profile/artifactRegistry";
+import { userProfilePath } from "../../routes/paths";
 import profileStyles from "../../components/profile/profile.module.css";
 import styles from "./pages.module.css";
+import {
+  SettingsFeedbackBanner,
+  SettingsPageHeader,
+  SettingsPageShell,
+  SettingsToggleRow,
+} from "../../components/settings/SettingsScaffold";
 import {
   PROFILE_USERNAME_ACCENT_STYLES,
   PROFILE_USERNAME_PALETTE,
@@ -17,8 +51,10 @@ import {
   profileColorContrastError,
   type ProfileArtifactSize,
   type ProfileArtifactType,
+  type ProfileArtifactView,
   type ProfileCosmetics,
   type ProfileUsernameStyle,
+  type ViewerProfileView,
 } from "@shared/profile-platform";
 
 type Section = "profile" | "customize" | "appearance" | "guestbook";
@@ -65,139 +101,374 @@ export function SettingsProfilePage() {
   const [searchParams, setSearchParams] = useSearchParams();
   const [section, setSection] = useState<Section>(() => {
     const next = searchParams.get("section");
-    return next && (SECTIONS as string[]).includes(next) ? (next as Section) : "profile";
+    return next && (SECTIONS as string[]).includes(next)
+      ? (next as Section)
+      : "profile";
   });
   const [extended, setExtended] = useState<ExtendedRow | null>(null);
   const [links, setLinks] = useState<LinkRow[]>([]);
   const [artifacts, setArtifacts] = useState<ArtifactRow[]>([]);
-  const [message, setMessage] = useState<string | null>(null);
+  const [previewArtifacts, setPreviewArtifacts] = useState<
+    ProfileArtifactView[]
+  >([]);
+  const [feedback, setFeedback] = useState<{
+    text: string;
+    isError: boolean;
+  } | null>(null);
+  const [saving, setSaving] = useState(false);
 
   useEffect(() => {
     const next = searchParams.get("section");
-    if (next && (SECTIONS as string[]).includes(next)) setSection(next as Section);
+    if (next && (SECTIONS as string[]).includes(next))
+      setSection(next as Section);
   }, [searchParams]);
 
   const selectSection = (key: Section) => {
     setSection(key);
+    setFeedback(null);
     setSearchParams(key === "profile" ? {} : { section: key });
   };
 
+  const { user, profile } = useAuth();
   const load = useCallback(async () => {
-    const res = await api<{
-      data: {
-        profile: ExtendedRow;
-        links: LinkRow[];
-        artifacts: ArtifactRow[];
-      };
-    }>("/profiles/me/extended");
+    const [res, fullRes] = await Promise.all([
+      api<{
+        data: {
+          profile: ExtendedRow;
+          links: LinkRow[];
+          artifacts: ArtifactRow[];
+        };
+      }>("/profiles/me/extended"),
+      user?.username
+        ? api<{ data: ViewerProfileView }>(
+            `/profiles/${encodeURIComponent(user.username)}/full`,
+          ).catch(() => null)
+        : Promise.resolve(null),
+    ]);
     setExtended(res.data.profile);
     setLinks(res.data.links);
-    setArtifacts(res.data.artifacts.slice().sort((a, b) => a.sortOrder - b.sortOrder));
-  }, []);
+    setArtifacts(
+      res.data.artifacts.slice().sort((a, b) => a.sortOrder - b.sortOrder),
+    );
+    if (fullRes?.data?.artifacts) {
+      setPreviewArtifacts(fullRes.data.artifacts);
+    }
+  }, [user?.username]);
 
   useEffect(() => {
-    void load().catch(() => setMessage("Could not load profile."));
-  }, [load]);
+    void load().catch((err) =>
+      setFeedback({
+        text: formatApiError(
+          err,
+          t("profileLoadError", { defaultValue: "Could not load profile." }),
+        ),
+        isError: true,
+      }),
+    );
+  }, [load, t]);
 
   async function saveExtended(patch: Partial<ExtendedRow>) {
-    setMessage(null);
+    setFeedback(null);
+    setSaving(true);
     try {
+      // Preserve explicit `null` values so users can clear pronouns, accent, or CSS.
+      const payload: Record<string, unknown> = {};
+      if ("pronouns" in patch) payload.pronouns = patch.pronouns;
+      if ("accent" in patch) payload.accent = patch.accent;
+      if ("cardStyle" in patch) payload.cardStyle = patch.cardStyle;
+      if ("heroTreatment" in patch) payload.heroTreatment = patch.heroTreatment;
+      if ("surfaceTreatment" in patch) {
+        payload.surfaceTreatment = patch.surfaceTreatment;
+      }
+      if ("customCss" in patch) payload.customCss = patch.customCss;
+      if ("cosmetics" in patch) payload.cosmetics = patch.cosmetics;
+      if ("guestbookEnabled" in patch) {
+        payload.guestbookEnabled = patch.guestbookEnabled;
+      }
+
       const res = await api<{ data: ExtendedRow }>("/profiles/me", {
         method: "PATCH",
-        body: JSON.stringify({
-          pronouns: patch.pronouns ?? undefined,
-          accent: patch.accent ?? undefined,
-          cardStyle: patch.cardStyle ?? undefined,
-          heroTreatment: patch.heroTreatment ?? undefined,
-          surfaceTreatment: patch.surfaceTreatment ?? undefined,
-          customCss: patch.customCss ?? undefined,
-          cosmetics: patch.cosmetics ?? undefined,
-          guestbookEnabled: patch.guestbookEnabled,
-        }),
+        body: JSON.stringify(payload),
       });
       setExtended(res.data);
-      setMessage(t("profileSaved", { defaultValue: "Profile updated." }));
+      setFeedback({
+        text: t("profileSaved", { defaultValue: "Profile updated." }),
+        isError: false,
+      });
     } catch (err) {
-      setMessage(err instanceof Error ? err.message : "Could not save profile.");
+      setFeedback({
+        text: formatApiError(
+          err,
+          t("profileSaveError", { defaultValue: "Could not save profile." }),
+        ),
+        isError: true,
+      });
+    } finally {
+      setSaving(false);
     }
   }
 
+  const sectionLabels: Record<Section, string> = {
+    profile: t("profileTabIdentity", { defaultValue: "Identity" }),
+    appearance: t("profileTabAppearance", { defaultValue: "Appearance" }),
+    customize: t("profileTabFeaturedContent", {
+      defaultValue: "Featured content",
+    }),
+    guestbook: t("profileTabGuestbook", { defaultValue: "Guestbook" }),
+  };
+
+  const previewBannerUrl = extended?.bannerFileId
+    ? `/api/v1/profiles/me/banner?v=${encodeURIComponent(extended.bannerFileId)}`
+    : null;
+
   return (
-    <div>
-      <h2>{t("profileSettings", { defaultValue: "Profile" })}</h2>
-      <nav aria-label="Profile sections" style={{ display: "flex", gap: "1rem", marginBottom: "1rem" }}>
-        {SECTIONS.map((key) => (
-          <button
-            key={key}
-            type="button"
-            onClick={() => selectSection(key)}
-            aria-pressed={section === key}
-            style={{ fontWeight: section === key ? 700 : 400 }}
-          >
-            {key}
-          </button>
-        ))}
-      </nav>
-      {message && (
-        <p role="status" className={styles.settingsMessage}>
-          {message}
-        </p>
+    <SettingsPageShell wide>
+      <SettingsPageHeader
+        title={t("profileSettings", { defaultValue: "Profile" })}
+        description={t("profilePageDescription", {
+          defaultValue:
+            "Customize your public identity, banner, profile appearance, featured artifacts, and guestbook.",
+        })}
+        actions={
+          user?.username ? (
+            <ButtonLink to={userProfilePath(user.username)}>
+              {t("viewPublicProfile", { defaultValue: "View profile" })}
+            </ButtonLink>
+          ) : undefined
+        }
+      />
+      {feedback && (
+        <SettingsFeedbackBanner
+          message={feedback.text}
+          isError={feedback.isError}
+        />
       )}
       {!extended ? (
-        <p>Loading…</p>
+        <LoadingState />
       ) : (
-        <>
-          {section === "profile" && (
-            <ProfileSection extended={extended} links={links} onReload={() => void load()} onSave={saveExtended} />
-          )}
-          {section === "customize" && (
-            <CustomizeSection artifacts={artifacts} onReload={() => void load()} />
-          )}
-          {section === "appearance" && (
-            <AppearanceSection
-              extended={extended}
-              onSave={saveExtended}
-              customCssEnabled={customCssEnabled}
-            />
-          )}
-          {section === "guestbook" && (
-            <GuestbookPrefsSection extended={extended} onSave={saveExtended} />
-          )}
-        </>
+        <SplitView
+          primary={
+            <Tabs
+              selectedKey={section}
+              onSelectionChange={(key) => selectSection(String(key) as Section)}
+            >
+              <TabList
+                aria-label={t("profileSectionsNav", {
+                  defaultValue: "Profile sections",
+                })}
+              >
+                <Tab id="profile">{sectionLabels.profile}</Tab>
+                <Tab id="appearance">{sectionLabels.appearance}</Tab>
+                <Tab id="customize">{sectionLabels.customize}</Tab>
+                <Tab id="guestbook">{sectionLabels.guestbook}</Tab>
+              </TabList>
+              <TabPanel id="profile">
+                <ProfileSection
+                  extended={extended}
+                  links={links}
+                  saving={saving}
+                  onReload={() => void load()}
+                  onSave={saveExtended}
+                  onFeedback={setFeedback}
+                />
+              </TabPanel>
+              <TabPanel id="appearance">
+                <AppearanceSection
+                  extended={extended}
+                  saving={saving}
+                  onSave={saveExtended}
+                  customCssEnabled={customCssEnabled}
+                />
+              </TabPanel>
+              <TabPanel id="customize">
+                <CustomizeSection
+                  artifacts={artifacts}
+                  onReload={() => void load()}
+                  onFeedback={setFeedback}
+                />
+              </TabPanel>
+              <TabPanel id="guestbook">
+                <GuestbookPrefsSection
+                  extended={extended}
+                  saving={saving}
+                  onSave={saveExtended}
+                />
+              </TabPanel>
+            </Tabs>
+          }
+          secondary={
+            user ? (
+              <ProfilePreview
+                displayName={profile?.displayName ?? user.displayName}
+                username={user.username}
+                pronouns={extended.pronouns}
+                bio={profile?.bio ?? null}
+                avatarUrl={profile?.avatarUrl ?? undefined}
+                bannerUrl={previewBannerUrl}
+                accent={extended.accent}
+                heroTreatment={extended.heroTreatment}
+                surfaceTreatment={extended.surfaceTreatment}
+                cardStyle={extended.cardStyle}
+                cosmetics={extended.cosmetics}
+                links={links}
+                renderedArtifacts={previewArtifacts}
+                visibleArtifactLabels={artifacts
+                  .filter((a) => a.isVisible)
+                  .map(
+                    (a) =>
+                      ARTIFACT_REGISTRY[a.artifactType]?.label ??
+                      a.artifactType,
+                  )}
+              />
+            ) : null
+          }
+        />
       )}
-    </div>
+    </SettingsPageShell>
   );
 }
 
 function ProfileSection({
   extended,
   links,
+  saving,
   onReload,
   onSave,
+  onFeedback,
 }: {
   extended: ExtendedRow;
   links: LinkRow[];
+  saving: boolean;
   onReload: () => void;
-  onSave: (patch: Partial<ExtendedRow>) => void;
+  onSave: (patch: Partial<ExtendedRow>) => Promise<void>;
+  onFeedback: (msg: { text: string; isError: boolean } | null) => void;
 }) {
+  const { t } = useTranslation("settings");
   const [pronouns, setPronouns] = useState(extended.pronouns ?? "");
   const [label, setLabel] = useState("");
   const [url, setUrl] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [bannerBusy, setBannerBusy] = useState(false);
+
+  useEffect(() => {
+    setPronouns(extended.pronouns ?? "");
+  }, [extended.pronouns]);
+
+  const bannerPreviewUrl = extended.bannerFileId
+    ? `/api/v1/profiles/me/banner?v=${encodeURIComponent(extended.bannerFileId)}`
+    : null;
+
+  async function uploadBanner(file: File) {
+    if (file.size > 4 * 1024 * 1024) {
+      onFeedback({
+        text: t("bannerTooLarge", {
+          defaultValue: "Banner must be 4 MB or smaller.",
+        }),
+        isError: true,
+      });
+      return;
+    }
+    setBannerBusy(true);
+    onFeedback(null);
+    try {
+      const form = new FormData();
+      form.append("file", file);
+      await api("/profiles/me/banner", { method: "POST", body: form });
+      onReload();
+      onFeedback({
+        text: t("bannerSaved", { defaultValue: "Profile banner updated." }),
+        isError: false,
+      });
+    } catch (err) {
+      onFeedback({
+        text: formatApiError(
+          err,
+          t("bannerSaveError", {
+            defaultValue: "Could not upload profile banner.",
+          }),
+        ),
+        isError: true,
+      });
+    } finally {
+      setBannerBusy(false);
+    }
+  }
+
+  async function removeBanner() {
+    setBannerBusy(true);
+    onFeedback(null);
+    try {
+      await api("/profiles/me/banner", { method: "DELETE" });
+      onReload();
+      onFeedback({
+        text: t("bannerRemoved", { defaultValue: "Profile banner removed." }),
+        isError: false,
+      });
+    } catch (err) {
+      onFeedback({
+        text: formatApiError(
+          err,
+          t("bannerRemoveError", {
+            defaultValue: "Could not remove profile banner.",
+          }),
+        ),
+        isError: true,
+      });
+    } finally {
+      setBannerBusy(false);
+    }
+  }
 
   async function addLink(e: React.FormEvent) {
     e.preventDefault();
-    await api("/profiles/me/links", {
-      method: "POST",
-      body: JSON.stringify({ label: label.trim(), url: url.trim() }),
-    });
-    setLabel("");
-    setUrl("");
-    onReload();
+    setBusy(true);
+    onFeedback(null);
+    try {
+      await api("/profiles/me/links", {
+        method: "POST",
+        body: JSON.stringify({ label: label.trim(), url: url.trim() }),
+      });
+      setLabel("");
+      setUrl("");
+      onReload();
+      onFeedback({
+        text: t("linkAdded", { defaultValue: "Link added." }),
+        isError: false,
+      });
+    } catch (err) {
+      onFeedback({
+        text: formatApiError(
+          err,
+          t("linkSaveError", { defaultValue: "Could not add link." }),
+        ),
+        isError: true,
+      });
+    } finally {
+      setBusy(false);
+    }
   }
 
   async function deleteLink(id: string) {
-    await api(`/profiles/me/links/${id}`, { method: "DELETE" });
-    onReload();
+    setBusy(true);
+    onFeedback(null);
+    try {
+      await api(`/profiles/me/links/${id}`, { method: "DELETE" });
+      onReload();
+      onFeedback({
+        text: t("linkRemoved", { defaultValue: "Link removed." }),
+        isError: false,
+      });
+    } catch (err) {
+      onFeedback({
+        text: formatApiError(
+          err,
+          t("linkDeleteError", { defaultValue: "Could not remove link." }),
+        ),
+        isError: true,
+      });
+    } finally {
+      setBusy(false);
+    }
   }
 
   async function moveLink(id: string, direction: -1 | 1) {
@@ -208,97 +479,252 @@ function ProfileSection({
     const next = ordered.slice();
     const [moved] = next.splice(index, 1);
     next.splice(swapIndex, 0, moved!);
-    await api("/profiles/me/links/reorder", {
-      method: "PUT",
-      body: JSON.stringify({ orderedIds: next.map((l) => l.id) }),
-    });
-    onReload();
+    setBusy(true);
+    onFeedback(null);
+    try {
+      await api("/profiles/me/links/reorder", {
+        method: "PUT",
+        body: JSON.stringify({ orderedIds: next.map((l) => l.id) }),
+      });
+      onReload();
+    } catch (err) {
+      onFeedback({
+        text: formatApiError(
+          err,
+          t("linkReorderError", { defaultValue: "Could not reorder links." }),
+        ),
+        isError: true,
+      });
+    } finally {
+      setBusy(false);
+    }
   }
 
+  const [pendingBannerFile, setPendingBannerFile] = useState<File | null>(null);
+  const [bannerDialogError, setBannerDialogError] = useState<string | null>(
+    null,
+  );
+
   return (
-    <div>
-      <p className={styles.lead}>
-        Avatar, banner, display name, username, and bio live in account settings and privacy stays authoritative under
-        privacy settings. This section holds pronouns and external links.
-      </p>
-      <div className={styles.settingsField}>
-        <label htmlFor="profile-pronouns">Pronouns</label>
-        <input
-          id="profile-pronouns"
-          value={pronouns}
-          maxLength={64}
-          onChange={(e) => setPronouns(e.target.value)}
-          placeholder="she/her"
-        />
-        <button type="button" onClick={() => onSave({ pronouns: pronouns.trim() || null })}>
-          Save pronouns
-        </button>
-      </div>
+    <div style={{ display: "grid", gap: "var(--space-4)" }}>
+      <PublicIdentitySection />
+      <FormSection
+        title={t("profileBanner", { defaultValue: "Profile banner" })}
+        description={t("profileBannerHelp", {
+          defaultValue:
+            "Frame a 3:1 banner for the top of your public profile. Metadata is stripped on upload.",
+        })}
+      >
+        {bannerPreviewUrl && (
+          <img
+            src={bannerPreviewUrl}
+            alt=""
+            className={styles.settingsBannerPreview}
+          />
+        )}
+        <div className={styles.settingsCompactRow}>
+          <FileTriggerButton
+            id="profile-banner"
+            label={
+              bannerPreviewUrl
+                ? t("changeBanner", { defaultValue: "Change banner" })
+                : t("uploadBanner", { defaultValue: "Upload banner" })
+            }
+            acceptedFileTypes={[
+              "image/jpeg",
+              "image/png",
+              "image/webp",
+              "image/gif",
+            ]}
+            isDisabled={bannerBusy}
+            onSelect={(files) => {
+              const file = files?.[0];
+              if (file) {
+                setBannerDialogError(null);
+                setPendingBannerFile(file);
+              }
+            }}
+          />
+          {bannerPreviewUrl && (
+            <Button
+              type="button"
+              disabled={bannerBusy}
+              onClick={() => void removeBanner()}
+            >
+              {t("removeBanner", { defaultValue: "Remove banner" })}
+            </Button>
+          )}
+        </div>
+      </FormSection>
+      <BannerCropDialog
+        open={pendingBannerFile !== null}
+        file={pendingBannerFile}
+        saving={bannerBusy}
+        error={bannerDialogError}
+        onCancel={() => {
+          setPendingBannerFile(null);
+          setBannerDialogError(null);
+        }}
+        onConfirm={async (cropped) => {
+          await uploadBanner(cropped);
+          setPendingBannerFile(null);
+        }}
+      />
+      <FormSection title={t("pronouns", { defaultValue: "Pronouns" })}>
+        <FormField
+          label={t("pronouns", { defaultValue: "Pronouns" })}
+          htmlFor="profile-pronouns"
+        >
+          <Input
+            id="profile-pronouns"
+            value={pronouns}
+            maxLength={64}
+            onChange={(e) => setPronouns(e.target.value)}
+            placeholder="she/her"
+          />
+        </FormField>
+        <Button
+          type="button"
+          variant="primary"
+          disabled={saving}
+          onClick={() => void onSave({ pronouns: pronouns.trim() || null })}
+        >
+          {t("savePronouns", { defaultValue: "Save pronouns" })}
+        </Button>
+      </FormSection>
       <section>
-        <h3>External links</h3>
+        <h3>{t("externalLinks", { defaultValue: "External links" })}</h3>
         <ul className={styles.list}>
-          {links.map((link) => (
+          {links.map((link, index) => (
             <li key={link.id} className={styles.listItem}>
               <strong>{link.label}</strong> · {link.url}
-              <div style={{ display: "flex", gap: "0.5rem", marginTop: "0.25rem" }}>
-                <button type="button" onClick={() => void moveLink(link.id, -1)}>
-                  Up
-                </button>
-                <button type="button" onClick={() => void moveLink(link.id, 1)}>
-                  Down
-                </button>
-                <button type="button" onClick={() => void deleteLink(link.id)}>
-                  Remove
-                </button>
+              <div className={styles.settingsCompactRow}>
+                <Button
+                  type="button"
+                  disabled={busy || index === 0}
+                  onClick={() => void moveLink(link.id, -1)}
+                >
+                  {t("moveUp", { defaultValue: "Up" })}
+                </Button>
+                <Button
+                  type="button"
+                  disabled={busy || index === links.length - 1}
+                  onClick={() => void moveLink(link.id, 1)}
+                >
+                  {t("moveDown", { defaultValue: "Down" })}
+                </Button>
+                <Button
+                  type="button"
+                  disabled={busy}
+                  onClick={() => void deleteLink(link.id)}
+                >
+                  {t("remove", { defaultValue: "Remove" })}
+                </Button>
               </div>
             </li>
           ))}
         </ul>
         <form onSubmit={(e) => void addLink(e)}>
           <div className={styles.settingsField}>
-            <label htmlFor="link-label">Label</label>
-            <input id="link-label" value={label} onChange={(e) => setLabel(e.target.value)} required maxLength={60} />
+            <label htmlFor="link-label">
+              {t("linkLabel", { defaultValue: "Label" })}
+            </label>
+            <input
+              id="link-label"
+              value={label}
+              onChange={(e) => setLabel(e.target.value)}
+              required
+              maxLength={60}
+            />
           </div>
           <div className={styles.settingsField}>
-            <label htmlFor="link-url">URL (https)</label>
+            <label htmlFor="link-url">
+              {t("linkUrl", { defaultValue: "URL (https)" })}
+            </label>
             <input
               id="link-url"
+              type="url"
               value={url}
               onChange={(e) => setUrl(e.target.value)}
               required
               placeholder="https://example.com"
             />
           </div>
-          <button type="submit">Add link</button>
+          <Button type="submit" variant="primary" disabled={busy}>
+            {t("addLink", { defaultValue: "Add link" })}
+          </Button>
         </form>
       </section>
     </div>
   );
 }
 
-function CustomizeSection({ artifacts, onReload }: { artifacts: ArtifactRow[]; onReload: () => void }) {
+function CustomizeSection({
+  artifacts,
+  onReload,
+  onFeedback,
+}: {
+  artifacts: ArtifactRow[];
+  onReload: () => void;
+  onFeedback: (msg: { text: string; isError: boolean } | null) => void;
+}) {
+  const { t } = useTranslation("settings");
   const [newType, setNewType] = useState<ProfileArtifactType>("favorites");
   const [newSize, setNewSize] = useState<ProfileArtifactSize>("medium");
+  const [busy, setBusy] = useState(false);
+
+  async function runArtifactAction(
+    action: () => Promise<void>,
+    fallback: string,
+  ) {
+    setBusy(true);
+    onFeedback(null);
+    try {
+      await action();
+      onReload();
+    } catch (err) {
+      onFeedback({ text: formatApiError(err, fallback), isError: true });
+    } finally {
+      setBusy(false);
+    }
+  }
 
   async function addArtifact() {
-    await api("/profiles/me/artifacts", {
-      method: "POST",
-      body: JSON.stringify({ artifactType: newType, size: newSize, config: defaultConfigFor(newType), isVisible: true }),
-    });
-    onReload();
+    await runArtifactAction(
+      async () => {
+        await api("/profiles/me/artifacts", {
+          method: "POST",
+          body: JSON.stringify({
+            artifactType: newType,
+            size: newSize,
+            config: defaultConfigFor(newType),
+            isVisible: true,
+          }),
+        });
+      },
+      t("artifactAddError", { defaultValue: "Could not add artifact." }),
+    );
   }
 
   async function toggleVisibility(row: ArtifactRow) {
-    await api(`/profiles/me/artifacts/${row.id}`, {
-      method: "PATCH",
-      body: JSON.stringify({ isVisible: !row.isVisible }),
-    });
-    onReload();
+    await runArtifactAction(
+      async () => {
+        await api(`/profiles/me/artifacts/${row.id}`, {
+          method: "PATCH",
+          body: JSON.stringify({ isVisible: !row.isVisible }),
+        });
+      },
+      t("artifactUpdateError", { defaultValue: "Could not update artifact." }),
+    );
   }
 
   async function remove(row: ArtifactRow) {
-    await api(`/profiles/me/artifacts/${row.id}`, { method: "DELETE" });
-    onReload();
+    await runArtifactAction(
+      async () => {
+        await api(`/profiles/me/artifacts/${row.id}`, { method: "DELETE" });
+      },
+      t("artifactDeleteError", { defaultValue: "Could not remove artifact." }),
+    );
   }
 
   async function move(row: ArtifactRow, direction: -1 | 1) {
@@ -309,80 +735,173 @@ function CustomizeSection({ artifacts, onReload }: { artifacts: ArtifactRow[]; o
     const next = ordered.slice();
     const [moved] = next.splice(index, 1);
     next.splice(swapIndex, 0, moved!);
-    await api("/profiles/me/artifacts/reorder", {
-      method: "PUT",
-      body: JSON.stringify({ orderedIds: next.map((a) => a.id) }),
-    });
-    onReload();
+    await runArtifactAction(
+      async () => {
+        await api("/profiles/me/artifacts/reorder", {
+          method: "PUT",
+          body: JSON.stringify({ orderedIds: next.map((a) => a.id) }),
+        });
+      },
+      t("artifactReorderError", {
+        defaultValue: "Could not reorder artifacts.",
+      }),
+    );
   }
 
   async function changeSize(row: ArtifactRow, size: ProfileArtifactSize) {
-    await api(`/profiles/me/artifacts/${row.id}`, {
-      method: "PATCH",
-      body: JSON.stringify({ size }),
-    });
-    onReload();
+    await runArtifactAction(
+      async () => {
+        await api(`/profiles/me/artifacts/${row.id}`, {
+          method: "PATCH",
+          body: JSON.stringify({ size }),
+        });
+      },
+      t("artifactUpdateError", { defaultValue: "Could not update artifact." }),
+    );
   }
 
   return (
     <div>
       <p className={styles.lead}>
-        Preview resembles the actual profile. Add, hide, reorder, resize, and configure artifacts. Mobile collapses by
-        artifact order.
+        {t("customizeProfileLead", {
+          defaultValue:
+            "Preview resembles the actual profile. Add, hide, reorder, resize, and configure artifacts. Mobile collapses by artifact order.",
+        })}
       </p>
-      <div style={{ display: "flex", gap: "0.5rem", flexWrap: "wrap", alignItems: "end" }}>
-        <label>
-          Artifact{" "}
-          <select value={newType} onChange={(e) => setNewType(e.target.value as ProfileArtifactType)}>
+      <div className={styles.settingsControlsRow}>
+        <FormField
+          label={t("artifactTypeLabel", { defaultValue: "Artifact" })}
+          htmlFor="new-artifact-type"
+        >
+          <Select
+            id="new-artifact-type"
+            value={newType}
+            onChange={(e) => {
+              const nextType = e.target.value as ProfileArtifactType;
+              setNewType(nextType);
+              const allowed = ARTIFACT_REGISTRY[nextType]?.allowedSizes ?? [
+                "medium",
+              ];
+              if (!allowed.includes(newSize)) {
+                setNewSize(allowed[0]!);
+              }
+            }}
+          >
             {ARTIFACT_TYPE_LIST.map((def) => (
               <option key={def.type} value={def.type}>
                 {def.label}
               </option>
             ))}
-          </select>
-        </label>
-        <label>
-          Size{" "}
-          <select value={newSize} onChange={(e) => setNewSize(e.target.value as ProfileArtifactSize)}>
-            <option value="small">small</option>
-            <option value="medium">medium</option>
-            <option value="wide">wide</option>
-          </select>
-        </label>
-        <button type="button" onClick={() => void addArtifact()}>
-          Add artifact
-        </button>
-      </div>
-      <div className={profileStyles.profileComposerGrid} aria-label="Artifact preview">
-        {artifacts.map((row) => (
-          <div
-            key={row.id}
-            className={`${profileStyles.profileComposerItem} ${profileStyles[`profile-artifact--${row.size}`] ?? ""}`}
+          </Select>
+        </FormField>
+        <FormField
+          label={t("artifactSizeLabel", { defaultValue: "Size" })}
+          htmlFor="new-artifact-size"
+        >
+          <Select
+            id="new-artifact-size"
+            value={newSize}
+            onChange={(e) => setNewSize(e.target.value as ProfileArtifactSize)}
           >
-            <strong>{row.artifactType}</strong>
-            <span> · {row.size} · {row.isVisible ? "visible" : "hidden"}</span>
-            <div style={{ display: "flex", gap: "0.25rem", flexWrap: "wrap", marginTop: "0.5rem" }}>
-              <button type="button" onClick={() => void toggleVisibility(row)}>
-                {row.isVisible ? "Hide" : "Show"}
-              </button>
-              <button type="button" onClick={() => void move(row, -1)}>
-                Up
-              </button>
-              <button type="button" onClick={() => void move(row, 1)}>
-                Down
-              </button>
-              <button type="button" onClick={() => void remove(row)}>
-                Remove
-              </button>
-              {(["small", "medium", "wide"] as ProfileArtifactSize[]).map((size) => (
-                <button key={size} type="button" onClick={() => void changeSize(row, size)} disabled={row.size === size}>
-                  {size}
-                </button>
-              ))}
+            {(
+              ARTIFACT_REGISTRY[newType]?.allowedSizes ?? [
+                "small",
+                "medium",
+                "wide",
+              ]
+            ).map((size) => (
+              <option key={size} value={size}>
+                {size}
+              </option>
+            ))}
+          </Select>
+        </FormField>
+        <Button
+          type="button"
+          variant="primary"
+          disabled={busy}
+          onClick={() => void addArtifact()}
+        >
+          {t("addArtifact", { defaultValue: "Add artifact" })}
+        </Button>
+      </div>
+      <div
+        className={profileStyles.profileComposerGrid}
+        aria-label={t("artifactPreviewAria", {
+          defaultValue: "Artifact preview",
+        })}
+      >
+        {artifacts.map((row) => {
+          const allowedSizes = ARTIFACT_REGISTRY[row.artifactType]
+            ?.allowedSizes ?? ["small", "medium", "wide"];
+          return (
+            <div
+              key={row.id}
+              className={`${profileStyles.profileComposerItem} ${profileStyles[`profileArtifact--${row.size}`] ?? ""}`}
+            >
+              <strong>
+                {ARTIFACT_REGISTRY[row.artifactType]?.label ?? row.artifactType}
+              </strong>
+              <span>
+                {" "}
+                · {row.size} ·{" "}
+                {row.isVisible
+                  ? t("visible", { defaultValue: "visible" })
+                  : t("hidden", { defaultValue: "hidden" })}
+              </span>
+              <div className={styles.settingsCompactRow}>
+                <Button
+                  type="button"
+                  disabled={busy}
+                  onClick={() => void toggleVisibility(row)}
+                >
+                  {row.isVisible
+                    ? t("hide", { defaultValue: "Hide" })
+                    : t("show", { defaultValue: "Show" })}
+                </Button>
+                <Button
+                  type="button"
+                  disabled={busy}
+                  onClick={() => void move(row, -1)}
+                >
+                  {t("moveUp", { defaultValue: "Up" })}
+                </Button>
+                <Button
+                  type="button"
+                  disabled={busy}
+                  onClick={() => void move(row, 1)}
+                >
+                  {t("moveDown", { defaultValue: "Down" })}
+                </Button>
+                <Button
+                  type="button"
+                  disabled={busy}
+                  onClick={() => void remove(row)}
+                >
+                  {t("remove", { defaultValue: "Remove" })}
+                </Button>
+                {allowedSizes.map((size) => (
+                  <Button
+                    key={size}
+                    type="button"
+                    onClick={() => void changeSize(row, size)}
+                    disabled={busy || row.size === size}
+                  >
+                    {size}
+                  </Button>
+                ))}
+              </div>
+              <ArtifactConfigForm
+                artifactId={row.id}
+                artifactType={row.artifactType}
+                initialConfig={row.config}
+                onSaved={async () => {
+                  onReload();
+                }}
+              />
             </div>
-            <ArtifactConfigEditor row={row} onReload={onReload} />
-          </div>
-        ))}
+          );
+        })}
       </div>
     </div>
   );
@@ -406,53 +925,18 @@ function defaultConfigFor(type: ProfileArtifactType): Record<string, unknown> {
   }
 }
 
-function ArtifactConfigEditor({ row, onReload }: { row: ArtifactRow; onReload: () => void }) {
-  const [text, setText] = useState(() => JSON.stringify(row.config ?? {}, null, 2));
-  useEffect(() => setText(JSON.stringify(row.config ?? {}, null, 2)), [row.id, row.config]);
-
-  async function save() {
-    try {
-      const parsed = JSON.parse(text) as Record<string, unknown>;
-      await api(`/profiles/me/artifacts/${row.id}`, {
-        method: "PATCH",
-        body: JSON.stringify({ config: parsed }),
-      });
-      onReload();
-    } catch {
-      // Invalid JSON: ignore; user can correct.
-    }
-  }
-
-  if (row.artifactType !== "favorite-quote" && row.artifactType !== "shelf" && row.artifactType !== "shelf-preview" && row.artifactType !== "club" && row.artifactType !== "favorite-person" && row.artifactType !== "favorites") {
-    return null;
-  }
-
-  return (
-    <div style={{ marginTop: "0.5rem" }}>
-      <label htmlFor={`config-${row.id}`}>Configuration (JSON)</label>
-      <textarea
-        id={`config-${row.id}`}
-        rows={3}
-        value={text}
-        onChange={(e) => setText(e.target.value)}
-        style={{ width: "100%" }}
-      />
-      <button type="button" onClick={() => void save()}>
-        Save config
-      </button>
-    </div>
-  );
-}
-
 function AppearanceSection({
   extended,
+  saving,
   onSave,
   customCssEnabled,
 }: {
   extended: ExtendedRow;
+  saving: boolean;
   onSave: (patch: Partial<ExtendedRow>) => void;
   customCssEnabled: boolean;
 }) {
+  const { t } = useTranslation("settings");
   const { user, profile } = useAuth();
   const [theme, setTheme] = useState<"dark" | "light">("dark");
   const [cosmetics, setCosmetics] = useState<ProfileCosmetics>(() => ({
@@ -462,15 +946,34 @@ function AppearanceSection({
   }));
   const [accent, setAccent] = useState(extended.accent ?? "");
   const [cardStyle, setCardStyle] = useState(extended.cardStyle ?? "flat");
-  const [heroTreatment, setHeroTreatment] = useState(extended.heroTreatment ?? "banner");
-  const [surfaceTreatment, setSurfaceTreatment] = useState(extended.surfaceTreatment ?? "default");
+  const [heroTreatment, setHeroTreatment] = useState(
+    extended.heroTreatment ?? "banner",
+  );
+  const [surfaceTreatment, setSurfaceTreatment] = useState(
+    extended.surfaceTreatment ?? "default",
+  );
   const [customCss, setCustomCss] = useState(extended.customCss ?? "");
+
+  useEffect(() => {
+    setCosmetics({
+      usernameStyle: extended.cosmetics.usernameStyle,
+      usernameColor: extended.cosmetics.usernameColor ?? null,
+      usernameAccentColor: extended.cosmetics.usernameAccentColor ?? null,
+    });
+    setAccent(extended.accent ?? "");
+    setCardStyle(extended.cardStyle ?? "flat");
+    setHeroTreatment(extended.heroTreatment ?? "banner");
+    setSurfaceTreatment(extended.surfaceTreatment ?? "default");
+    setCustomCss(extended.customCss ?? "");
+  }, [extended]);
 
   return (
     <div>
       <p className={styles.lead}>
-        Accent, card style, hero, and surface use theme tokens. Advanced CSS is scoped to the profile content root and
-        sanitized.
+        {t("profileAppearanceLead", {
+          defaultValue:
+            "Accent, card style, hero, and surface use theme tokens. Advanced CSS is scoped to the profile content root and sanitized.",
+        })}
       </p>
       <NameStylePreview
         user={{
@@ -483,69 +986,164 @@ function AppearanceSection({
         theme={theme}
         onThemeChange={setTheme}
       />
-      <NameStyleEditor cosmetics={cosmetics} onChange={setCosmetics} onSave={onSave} />
+      <NameStyleEditor
+        cosmetics={cosmetics}
+        onChange={setCosmetics}
+        onSave={onSave}
+      />
       <div className={styles.settingsField}>
-        <label htmlFor="profile-accent">Accent</label>
-        <input id="profile-accent" value={accent} onChange={(e) => setAccent(e.target.value)} placeholder="#7c5cff" />
+        <label htmlFor="profile-accent">
+          {t("profileAccent", { defaultValue: "Accent" })}
+        </label>
+        <ColorSwatchPicker
+          id="profile-accent"
+          label={t("profileAccent", { defaultValue: "Profile accent" })}
+          value={accent}
+          onChange={setAccent}
+          swatches={[
+            { key: "", label: "Default", color: "var(--color-accent)" },
+            { key: "#7c5cff", label: "Violet", color: "#7c5cff" },
+            { key: "#c44569", label: "Rose", color: "#c44569" },
+            { key: "#2b7a78", label: "Teal", color: "#2b7a78" },
+            { key: "#b87333", label: "Amber", color: "#b87333" },
+          ]}
+          contrastTargets={[
+            { label: "Dark profile", backgroundHex: "#141318", minRatio: 3.0 },
+            { label: "Light profile", backgroundHex: "#f4f2f6", minRatio: 3.0 },
+          ]}
+          isDisabled={saving}
+        />
       </div>
-      <div className={styles.settingsField}>
-        <label htmlFor="profile-card">Card style</label>
-        <select id="profile-card" value={cardStyle} onChange={(e) => setCardStyle(e.target.value)}>
-          <option value="flat">flat</option>
-          <option value="outlined">outlined</option>
-          <option value="soft">soft</option>
-        </select>
-      </div>
-      <div className={styles.settingsField}>
-        <label htmlFor="profile-hero">Hero treatment</label>
-        <select id="profile-hero" value={heroTreatment} onChange={(e) => setHeroTreatment(e.target.value)}>
-          <option value="banner">banner</option>
-          <option value="minimal">minimal</option>
-          <option value="compact">compact</option>
-        </select>
-      </div>
-      <div className={styles.settingsField}>
-        <label htmlFor="profile-surface">Surface treatment</label>
-        <select id="profile-surface" value={surfaceTreatment} onChange={(e) => setSurfaceTreatment(e.target.value)}>
-          <option value="default">default</option>
-          <option value="paper">paper</option>
-          <option value="contrast">contrast</option>
-        </select>
-      </div>
-      <button
-        type="button"
-        onClick={() =>
-          onSave({
-            accent: accent.trim() || null,
-            cardStyle,
-            heroTreatment,
-            surfaceTreatment,
-          })
-        }
+      <FormField
+        label={t("profileCardStyle", { defaultValue: "Card style" })}
+        htmlFor="profile-card"
       >
-        Save appearance
-      </button>
+        <Select
+          id="profile-card"
+          value={cardStyle}
+          onChange={(e) => setCardStyle(e.target.value)}
+        >
+          <option value="flat">Flat</option>
+          <option value="outlined">Outlined</option>
+          <option value="soft">Soft</option>
+        </Select>
+      </FormField>
+      <FormField
+        label={t("profileHeroTreatment", { defaultValue: "Hero treatment" })}
+        htmlFor="profile-hero"
+      >
+        <Select
+          id="profile-hero"
+          value={heroTreatment}
+          onChange={(e) => setHeroTreatment(e.target.value)}
+        >
+          <option value="banner">Banner</option>
+          <option value="minimal">Minimal</option>
+          <option value="compact">Compact</option>
+        </Select>
+      </FormField>
+      <FormField
+        label={t("profileSurfaceTreatment", {
+          defaultValue: "Surface treatment",
+        })}
+        htmlFor="profile-surface"
+      >
+        <Select
+          id="profile-surface"
+          value={surfaceTreatment}
+          onChange={(e) => setSurfaceTreatment(e.target.value)}
+        >
+          <option value="default">Default</option>
+          <option value="paper">Paper</option>
+          <option value="contrast">Contrast</option>
+        </Select>
+      </FormField>
+      <div className={styles.settingsActionsRow}>
+        <Button
+          type="button"
+          variant="primary"
+          disabled={saving}
+          onClick={() =>
+            onSave({
+              accent: accent.trim() || null,
+              cardStyle,
+              heroTreatment,
+              surfaceTreatment,
+            })
+          }
+        >
+          {t("saveAppearance", { defaultValue: "Save appearance" })}
+        </Button>
+        <Button
+          type="button"
+          disabled={saving}
+          onClick={() => {
+            setAccent("");
+            setCardStyle("flat");
+            setHeroTreatment("banner");
+            setSurfaceTreatment("default");
+            onSave({
+              accent: null,
+              cardStyle: "flat",
+              heroTreatment: "banner",
+              surfaceTreatment: "default",
+            });
+          }}
+        >
+          {t("resetAppearance", { defaultValue: "Reset appearance" })}
+        </Button>
+      </div>
       {customCssEnabled && (
-        <div className={styles.settingsField} style={{ marginTop: "1rem" }}>
-          <label htmlFor="profile-css">Advanced CSS (scoped to .profile)</label>
-          <textarea
-            id="profile-css"
-            rows={10}
-            value={customCss}
-            onChange={(e) => setCustomCss(e.target.value)}
-            style={{ width: "100%", fontFamily: "monospace" }}
-            placeholder={".profile {}\n.profile-hero {}\n.profile-artifact {}"}
-          />
-          <p className={styles.lead}>
-            Existing CSS keeps applying if this editor is disabled instance-wide. Allowed selectors: .profile,
-            .profile-hero, .profile-identity, .profile-links, .profile-artifacts, .profile-artifact,
-            .profile-artifact--obsessions, .profile-artifact--quote, .profile-artifact--favorites. External resources,
-            fixed overlays, and app internals are stripped.
-          </p>
-          <button type="button" onClick={() => onSave({ customCss: customCss.trim() || null })}>
-            Save CSS
-          </button>
-        </div>
+        <Disclosure
+          title={t("profileAdvancedCss", {
+            defaultValue: "Advanced CSS (scoped to .profile)",
+          })}
+          className={styles.settingsFieldSpacing}
+        >
+          <FormField
+            label={t("profileAdvancedCss", {
+              defaultValue: "Advanced CSS (scoped to .profile)",
+            })}
+            htmlFor="profile-css"
+            description={t("profileCssHint", {
+              defaultValue:
+                "Allowed selectors: .profile, .profile-hero, .profile-identity, .profile-links, .profile-artifacts, .profile-artifact, .profile-artifact--obsessions, .profile-artifact--quote, .profile-artifact--favorites. External resources, fixed overlays, and app internals are stripped.",
+            })}
+          >
+            <TextArea
+              id="profile-css"
+              rows={8}
+              value={customCss}
+              onChange={(e) => setCustomCss(e.target.value)}
+              className={styles.settingsMonoTextarea}
+              placeholder={
+                ".profile {}\n.profile-hero {}\n.profile-artifact {}"
+              }
+            />
+          </FormField>
+          <div className={styles.settingsActionsRow}>
+            <Button
+              type="button"
+              variant="primary"
+              disabled={saving}
+              onClick={() => onSave({ customCss: customCss.trim() || null })}
+            >
+              {t("saveCss", { defaultValue: "Save CSS" })}
+            </Button>
+            {customCss.trim() && (
+              <Button
+                type="button"
+                disabled={saving}
+                onClick={() => {
+                  setCustomCss("");
+                  onSave({ customCss: null });
+                }}
+              >
+                {t("resetCss", { defaultValue: "Reset CSS" })}
+              </Button>
+            )}
+          </div>
+        </Disclosure>
       )}
     </div>
   );
@@ -558,7 +1156,11 @@ function NameStylePreview({
   theme,
   onThemeChange,
 }: {
-  user: { username: string; displayName: string | null; avatarUrl: string | null };
+  user: {
+    username: string;
+    displayName: string | null;
+    avatarUrl: string | null;
+  };
   pronouns: string | null;
   cosmetics: ProfileCosmetics;
   theme: "dark" | "light";
@@ -569,24 +1171,33 @@ function NameStylePreview({
     defaultValue: "Currently reading · The Left Hand of Darkness",
   });
   return (
-    <section aria-label="Display name preview" className={styles.nameStylePreviewWrap}>
+    <section
+      aria-label="Display name preview"
+      className={styles.nameStylePreviewWrap}
+    >
       <div className={styles.themeToggleRow}>
         <span>{t("nameStylePreview", { defaultValue: "Preview" })}</span>
-        <div role="group" aria-label="Preview theme">
-          <button
+        <div
+          role="group"
+          aria-label="Preview theme"
+          className={styles.settingsCompactRow}
+        >
+          <Button
             type="button"
+            variant={theme === "dark" ? "primary" : "default"}
             aria-pressed={theme === "dark"}
             onClick={() => onThemeChange("dark")}
           >
             {t("themeDark", { defaultValue: "Dark" })}
-          </button>
-          <button
+          </Button>
+          <Button
             type="button"
+            variant={theme === "light" ? "primary" : "default"}
             aria-pressed={theme === "light"}
             onClick={() => onThemeChange("light")}
           >
             {t("themeLight", { defaultValue: "Light" })}
-          </button>
+          </Button>
         </div>
       </div>
       <div className={styles.nameStylePreview} data-theme={theme}>
@@ -600,14 +1211,20 @@ function NameStylePreview({
           <span className={styles.nameStylePreviewText}>
             <span className={styles.nameStylePreviewName}>
               <ProfileName
-                user={{ username: user.username, displayName: user.displayName, cosmetics }}
+                user={{
+                  username: user.username,
+                  displayName: user.displayName,
+                  cosmetics,
+                }}
                 size="lg"
               />
               {pronouns && (
                 <span className={styles.nameStylePronouns}> {pronouns}</span>
               )}
             </span>
-            <span className={styles.nameStyleHandle}>{formatUserHandle(user.username)}</span>
+            <span className={styles.nameStyleHandle}>
+              {formatUserHandle(user.username)}
+            </span>
             <span className={styles.nameStylePresence}>
               <span className={styles.nameStylePresenceDot} aria-hidden />
               {presence}
@@ -628,9 +1245,13 @@ function NameStyleEditor({
   onChange: (next: ProfileCosmetics) => void;
   onSave: (patch: Partial<ExtendedRow>) => void;
 }) {
-  const [style, setStyle] = useState<ProfileUsernameStyle>(cosmetics.usernameStyle);
+  const [style, setStyle] = useState<ProfileUsernameStyle>(
+    cosmetics.usernameStyle,
+  );
   const [colorHex, setColorHex] = useState(cosmetics.usernameColor ?? "");
-  const [accentHex, setAccentHex] = useState(cosmetics.usernameAccentColor ?? "");
+  const [accentHex, setAccentHex] = useState(
+    cosmetics.usernameAccentColor ?? "",
+  );
 
   useEffect(() => {
     setStyle(cosmetics.usernameStyle);
@@ -641,8 +1262,12 @@ function NameStyleEditor({
   const showAccent = PROFILE_USERNAME_ACCENT_STYLES.has(style);
   const color = cosmetics.usernameColor ?? COLOR_DEFAULT;
   const accentColor = cosmetics.usernameAccentColor ?? COLOR_DEFAULT;
-  const colorWarning = isHexColor(color) ? profileColorContrastError(color) : null;
-  const accentWarning = isHexColor(accentColor) ? profileColorContrastError(accentColor) : null;
+  const colorWarning = isHexColor(color)
+    ? profileColorContrastError(color)
+    : null;
+  const accentWarning = isHexColor(accentColor)
+    ? profileColorContrastError(accentColor)
+    : null;
 
   const selectColor = (value: string) =>
     onChange({
@@ -661,8 +1286,8 @@ function NameStyleEditor({
     <section>
       <h3>Display name</h3>
       <p className={styles.lead}>
-        Style the display name shown at the top of your profile. The @username, pronouns, and other mentions are never
-        restyled.
+        Style the display name shown at the top of your profile. The @username,
+        pronouns, and other mentions are never restyled.
       </p>
       <div className={styles.settingsField}>
         <label>Style</label>
@@ -691,7 +1316,11 @@ function NameStyleEditor({
               aria-label={option.key}
               aria-pressed={color === option.key}
               className={`${styles.swatch} ${option.token ? "" : styles.swatchDefault}`}
-              style={option.token ? { background: `var(${option.token})` } : undefined}
+              style={
+                option.token
+                  ? { background: `var(${option.token})` }
+                  : undefined
+              }
               onClick={() => selectColor(option.key)}
             />
           ))}
@@ -701,14 +1330,16 @@ function NameStyleEditor({
           value={colorHex}
           maxLength={9}
           placeholder="#aabbcc"
-          style={{ marginTop: "var(--space-2)" }}
+          className={styles.settingsHexInput}
           onChange={(e) => {
             const value = e.target.value;
             setColorHex(value);
             if (isHexColor(value)) selectColor(value);
           }}
         />
-        {colorWarning && <p className={styles.contrastWarning}>{colorWarning}</p>}
+        {colorWarning && (
+          <p className={styles.contrastWarning}>{colorWarning}</p>
+        )}
       </div>
       {showAccent && (
         <div className={styles.settingsField}>
@@ -722,7 +1353,11 @@ function NameStyleEditor({
                 aria-label={option.key}
                 aria-pressed={accentColor === option.key}
                 className={`${styles.swatch} ${option.token ? "" : styles.swatchDefault}`}
-                style={option.token ? { background: `var(${option.token})` } : undefined}
+                style={
+                  option.token
+                    ? { background: `var(${option.token})` }
+                    : undefined
+                }
                 onClick={() => selectAccent(option.key)}
               />
             ))}
@@ -732,41 +1367,54 @@ function NameStyleEditor({
             value={accentHex}
             maxLength={9}
             placeholder="#aabbcc"
-            style={{ marginTop: "var(--space-2)" }}
+            className={styles.settingsHexInput}
             onChange={(e) => {
               const value = e.target.value;
               setAccentHex(value);
               if (isHexColor(value)) selectAccent(value);
             }}
           />
-          {accentWarning && <p className={styles.contrastWarning}>{accentWarning}</p>}
+          {accentWarning && (
+            <p className={styles.contrastWarning}>{accentWarning}</p>
+          )}
         </div>
       )}
-      <button type="button" onClick={() => onSave({ cosmetics })}>
+      <Button
+        type="button"
+        variant="primary"
+        onClick={() => onSave({ cosmetics })}
+      >
         Save name style
-      </button>
+      </Button>
     </section>
   );
 }
 
 function GuestbookPrefsSection({
   extended,
+  saving,
   onSave,
 }: {
   extended: ExtendedRow;
+  saving: boolean;
   onSave: (patch: Partial<ExtendedRow>) => void;
 }) {
+  const { t } = useTranslation("settings");
   return (
-    <div>
-      <p className={styles.lead}>Guestbook is deliberately simple: no threads, attachments, or reactions.</p>
-      <label>
-        <input
-          type="checkbox"
-          checked={extended.guestbookEnabled}
-          onChange={(e) => onSave({ guestbookEnabled: e.target.checked })}
-        />{" "}
-        Enable guestbook
-      </label>
-    </div>
+    <FormSection
+      title={t("profileTabGuestbook", { defaultValue: "Guestbook" })}
+      description={t("guestbookPrefsLead", {
+        defaultValue:
+          "Guestbook is deliberately simple: no threads, attachments, or reactions.",
+      })}
+    >
+      <SettingsToggleRow
+        id="profile-guestbook-enabled"
+        label={t("enableGuestbook", { defaultValue: "Enable guestbook" })}
+        checked={extended.guestbookEnabled}
+        disabled={saving}
+        onChange={(checked) => onSave({ guestbookEnabled: checked })}
+      />
+    </FormSection>
   );
 }

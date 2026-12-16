@@ -131,7 +131,7 @@ export async function registerRatingsRoutes(
     "/api/v1/books/:slug/review/external/:providerKey",
     async (request) => {
       const user = requireAuth(request);
-      ctx.authz.require(user, PERMISSIONS.BOOKS_WRITE);
+      ctx.authz.require(user, PERMISSIONS.BOOKS_READ);
       const { slug, providerKey } = request.params as {
         slug: string;
         providerKey: string;
@@ -197,7 +197,6 @@ export async function registerRatingsRoutes(
 
   app.post("/api/v1/reviews/external/credentials", async (request) => {
     const user = requireAuth(request);
-    ctx.authz.require(user, PERMISSIONS.BOOKS_WRITE);
     const body = externalPostCredentialSchema.parse(request.body);
     await ctx.externalPosting.setCredential(
       user.id,
@@ -211,7 +210,6 @@ export async function registerRatingsRoutes(
     "/api/v1/reviews/external/credentials/:providerKey",
     async (request) => {
       const user = requireAuth(request);
-      ctx.authz.require(user, PERMISSIONS.BOOKS_WRITE);
       const { providerKey } = request.params as { providerKey: string };
       await ctx.externalPosting.removeCredential(user.id, providerKey);
       return { data: { removed: true } };

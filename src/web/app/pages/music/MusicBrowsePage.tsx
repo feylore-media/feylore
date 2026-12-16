@@ -1,6 +1,6 @@
-import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useAlbumsQuery } from "../../../hooks/music/useAlbumsQuery";
+import { useLibraryLayoutPreference } from "../../../hooks/useLibraryViewDefaults";
 import { AlbumCard } from "../../../components/music/AlbumCard";
 import { AlbumGridSkeleton } from "../../../components/music/AlbumGrid";
 import { AlbumListRow } from "../../../components/music/AlbumListRow";
@@ -22,7 +22,7 @@ export function MusicBrowsePage({
   titleKey,
 }: MusicBrowsePageProps) {
   const { t } = useTranslation("music");
-  const [layout, setLayout] = useState<"grid" | "list">("grid");
+  const [layout, setLayout] = useLibraryLayoutPreference("grid");
 
   const {
     albums,

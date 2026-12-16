@@ -155,6 +155,7 @@ export function registerAdministrationRoutes(
     await ctx.audit.log(user.id, "system.modules.updated", {
       enabled: body.enabled,
     });
+    await ctx.presenceRealtime.publishAllWatched("module_disabled");
     return { data: await ctx.systemSettings.listModulesWithState() };
   });
   app.put("/api/v1/ingest/upload-limits", async (request) => {

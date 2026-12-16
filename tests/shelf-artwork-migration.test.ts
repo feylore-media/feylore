@@ -27,7 +27,7 @@ it("adds Shelf artwork to a populated pre-D4 database without changing existing 
       await fs.readFile("drizzle/meta/_journal.json", "utf8"),
     );
     journal.entries = journal.entries.filter(
-      (entry: { idx: number }) => entry.idx <= 99,
+      (entry: { idx: number }) => entry.idx <= 102,
     );
     await fs.mkdir(path.join(migrationsFolder, "meta"));
     await fs.writeFile(

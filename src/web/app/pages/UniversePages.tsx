@@ -4,6 +4,7 @@ import { useQuery } from "@tanstack/react-query";
 import { useTranslation } from "react-i18next";
 import { Button, Input } from "../../components/primitives";
 import { EmptyState, LoadingState } from "../../components/states";
+import { useLibraryLayoutPreference } from "../../hooks/useLibraryViewDefaults";
 import { ShelvesList } from "../../components/shelves/ShelvesList";
 import {
   LibraryLayoutControl,
@@ -21,7 +22,7 @@ export function UniversesPage() {
   const { t } = useTranslation("shelves");
   const { user, loading: authLoading } = useAuth();
   const api = useAccountApi();
-  const [layout, setLayout] = useState<"grid" | "list">("grid");
+  const [layout, setLayout] = useLibraryLayoutPreference("grid");
   const [search, setSearch] = useState("");
   const [cursor, setCursor] = useState<string | undefined>();
   const [cursorHistory, setCursorHistory] = useState<Array<string | undefined>>(
