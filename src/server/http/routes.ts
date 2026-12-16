@@ -126,6 +126,7 @@ import {
   saveLibraryViewSchema,
   updateShelfSchema,
   shelfEditorsSchema,
+  shelfCloneOptionsSchema,
 } from "../../shared/shelves.js";
 import {
   goalCreateSchema,
@@ -3584,6 +3585,26 @@ export async function registerRoutes(app: FastifyInstance, ctx: AppContext) {
     await ctx.shelves.requireView(user, id);
     const incompatible = await ctx.shelves.previewScopeChange(id, scope);
     return { data: { incompatibleItems: incompatible } };
+  });
+
+  app.post("/api/v1/shelves/:id/clone/preview", async (request) => {
+    const user = requireAuth(request);
+    requireExpectedAccountMatch(request, user.id);
+    ctx.authz.require(user, PERMISSIONS.SHELVES_WRITE);
+    const { id } = request.params as { id: string };
+    const options = shelfCloneOptionsSchema.parse(request.body ?? {});
+    return { data: await ctx.shelves.previewClone(user, id, options) };
+  });
+
+  app.post("/api/v1/shelves/:id/clone", async (request, reply) => {
+    const user = requireAuth(request);
+    requireExpectedAccountMatch(request, user.id);
+    ctx.authz.require(user, PERMISSIONS.SHELVES_WRITE);
+    const { id } = request.params as { id: string };
+    const options = shelfCloneOptionsSchema.parse(request.body ?? {});
+    const clone = await ctx.shelves.clone(user, id, options);
+    reply.status(201);
+    return { data: clone };
   });
 
   app.delete("/api/v1/shelves/:id", async (request) => {

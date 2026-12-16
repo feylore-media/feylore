@@ -39,7 +39,11 @@ import { generateId } from "../../security/crypto.js";
 
 type OrderRow = typeof schema.mediaOrders.$inferSelect;
 type RevisionRow = typeof schema.mediaOrderRevisions.$inferSelect;
+type OrderTransaction = Parameters<Parameters<Database["transaction"]>[0]>[0];
 type AssociationInput = { shelfId?: string; clubId?: string };
+
+const MAX_CLONED_ORDERS = 50;
+const MAX_CLONED_ORDER_ENTRIES = 10_000;
 
 function parseEntryDraft(entry: OrderEntryInput | OrderEntry): OrderEntryDraft {
   return orderEntrySchema.parse({
@@ -677,6 +681,166 @@ export class OrderService {
       }
     });
     return orderId;
+  }
+
+  /** Copies only Order associations attached to Shelves in the clone map. */
+  async cloneShelfOrdersInTransaction(
+    tx: OrderTransaction,
+    user: AuthUser,
+    sourceToTargetShelfIds: ReadonlyMap<string, string>,
+  ): Promise<number> {
+    const sourceShelfIds = [...sourceToTargetShelfIds.keys()];
+    if (sourceShelfIds.length === 0) return 0;
+    const associations = await tx
+      .select({
+        shelfId: schema.shelfOrders.shelfId,
+        orderId: schema.shelfOrders.orderId,
+        order: schema.mediaOrders,
+      })
+      .from(schema.shelfOrders)
+      .innerJoin(
+        schema.mediaOrders,
+        eq(schema.mediaOrders.id, schema.shelfOrders.orderId),
+      )
+      .where(inArray(schema.shelfOrders.shelfId, sourceShelfIds));
+    const orders = new Map<string, OrderRow>();
+    for (const { order } of associations) orders.set(order.id, order);
+    if (orders.size > MAX_CLONED_ORDERS) {
+      throw new ValidationError(
+        "This Shelf hierarchy has more associated Orders than one clone can copy",
+      );
+    }
+
+    const orderIds = [...orders.keys()];
+    const revisions = await tx
+      .select()
+      .from(schema.mediaOrderRevisions)
+      .where(inArray(schema.mediaOrderRevisions.orderId, orderIds));
+    const currentRevisionByOrderId = new Map(
+      revisions
+        .filter(
+          (revision) =>
+            orders.get(revision.orderId)?.currentRevisionNumber ===
+            revision.revisionNumber,
+        )
+        .map((revision) => [revision.orderId, revision]),
+    );
+    if (currentRevisionByOrderId.size !== orders.size) {
+      throw new NotFoundError("Current Order revision not found");
+    }
+    const revisionIdToOrderId = new Map(
+      [...currentRevisionByOrderId].map(([orderId, revision]) => [
+        revision.id,
+        orderId,
+      ]),
+    );
+    const storedEntriesByOrderId = new Map(
+      orderIds.map((orderId) => [orderId, [] as OrderEntry[]]),
+    );
+    const revisionIds = [...revisionIdToOrderId.keys()];
+    const entryRows = revisionIds.length
+      ? await tx
+          .select({
+            revisionId: schema.mediaOrderRevisionEntries.revisionId,
+            stableId: schema.mediaOrderEntries.stableId,
+            entry: schema.mediaOrderRevisionEntries,
+          })
+          .from(schema.mediaOrderRevisionEntries)
+          .innerJoin(
+            schema.mediaOrderEntries,
+            eq(
+              schema.mediaOrderRevisionEntries.orderEntryId,
+              schema.mediaOrderEntries.id,
+            ),
+          )
+          .where(
+            inArray(schema.mediaOrderRevisionEntries.revisionId, revisionIds),
+          )
+          .orderBy(asc(schema.mediaOrderRevisionEntries.position))
+      : [];
+    if (entryRows.length > MAX_CLONED_ORDER_ENTRIES) {
+      throw new ValidationError(
+        "Associated Orders exceed the entry limit for one clone",
+      );
+    }
+    for (const { revisionId, stableId, entry } of entryRows) {
+      const orderId = revisionIdToOrderId.get(revisionId);
+      if (!orderId) continue;
+      storedEntriesByOrderId.get(orderId)!.push({
+        ...orderEntrySchema.parse(entry.content),
+        id: stableId,
+        position: entry.position,
+        resolution: {
+          state: entry.resolution,
+          subjectType: entry.resolvedSubjectType,
+          subjectId: entry.resolvedSubjectId,
+        },
+      });
+    }
+    const flatEntries = [...storedEntriesByOrderId.values()].flat();
+    const viewerEntries = await this.forViewer(user.id, flatEntries);
+    let viewerEntryOffset = 0;
+    const copiedOrderIds = new Map<string, string>();
+    for (const sourceOrder of orders.values()) {
+      const revision = currentRevisionByOrderId.get(sourceOrder.id)!;
+      const storedEntries = storedEntriesByOrderId.get(sourceOrder.id)!;
+      // Redact local identity fields for media the cloning user cannot access;
+      // portable descriptions and advanced entry fields remain available.
+      const entries = viewerEntries.slice(
+        viewerEntryOffset,
+        viewerEntryOffset + storedEntries.length,
+      );
+      viewerEntryOffset += storedEntries.length;
+      const orderId = generateId();
+      const revisionId = generateId();
+      const now = new Date();
+      const name = `${revision.name} (copy)`.slice(0, 200);
+      await tx.insert(schema.mediaOrders).values({
+        id: orderId,
+        portableId: makePortableId(name),
+        ownerUserId: user.id,
+        currentRevisionNumber: 1,
+        createdAt: now,
+        updatedAt: now,
+      });
+      await tx.insert(schema.mediaOrderRevisions).values({
+        id: revisionId,
+        orderId,
+        revisionNumber: 1,
+        name,
+        description: revision.description,
+        type: revision.type,
+        source: revision.source,
+        continuity: revision.continuity,
+        createdByUserId: user.id,
+        createdAt: now,
+      });
+      await this.insertRevisionEntries(
+        tx,
+        orderId,
+        revisionId,
+        entries,
+        entries,
+      );
+      copiedOrderIds.set(sourceOrder.id, orderId);
+    }
+
+    const copiedAssociations = associations.flatMap(({ shelfId, orderId }) => {
+      const targetShelfId = sourceToTargetShelfIds.get(shelfId);
+      const targetOrderId = copiedOrderIds.get(orderId);
+      return targetShelfId && targetOrderId
+        ? [{ shelfId: targetShelfId, orderId: targetOrderId }]
+        : [];
+    });
+    if (copiedAssociations.length) {
+      await tx.insert(schema.shelfOrders).values(
+        copiedAssociations.map((association) => ({
+          ...association,
+          createdByUserId: user.id,
+        })),
+      );
+    }
+    return orders.size;
   }
 
   async update(

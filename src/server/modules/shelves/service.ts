@@ -26,10 +26,14 @@ import type {
   ShelfVisibility,
   ShelfMembershipFilter,
   ShelfHierarchy,
+  ShelfClonePreview,
 } from "../../../shared/shelves.js";
 import type { ShelfSortLevel } from "../../../shared/shelf-sort.js";
 import type { ShelfExpression } from "../../../shared/shelf-expression.js";
-import { isShelfExpression } from "../../../shared/shelf-expression.js";
+import {
+  isShelfExpression,
+  shelfExpressionSchemaExport,
+} from "../../../shared/shelf-expression.js";
 import { normalizeProfileCosmetics } from "../../../shared/profile-cosmetics.js";
 import type { ShelfScopeId } from "../../../shared/shelf-scopes.js";
 import {
@@ -47,13 +51,34 @@ import type { ApplicationConfigService } from "../settings/application-config-se
 import type { SystemSettingsService } from "../settings/system-service.js";
 import type { ClubService } from "../clubs/service.js";
 import { validateLibraryFilter } from "./filter-compiler.js";
+import { shelfCloneOptionsSchema } from "../../../shared/shelves.js";
 
 type ShelfRow = typeof schema.shelves.$inferSelect;
+type ShelfTransaction = Parameters<Parameters<Database["transaction"]>[0]>[0];
+type ShelfCloneEdge = {
+  parentShelfId: string;
+  childShelfId: string;
+  sortOrder: number;
+};
+
+interface ShelfOrderCloner {
+  cloneShelfOrdersInTransaction(
+    tx: ShelfTransaction,
+    user: AuthUser,
+    sourceToTargetShelfIds: ReadonlyMap<string, string>,
+  ): Promise<number>;
+}
+
+const MAX_CLONE_SHELVES = 100;
+const MAX_CLONE_EDGES = 500;
+const MAX_CLONE_MEMBERSHIP_REFS = 10_000;
+const CLONE_TRAVERSAL_DEPTH = 4;
 
 export class ShelfService {
   private readonly evaluator: ShelfExpressionEvaluator;
   private readonly membership: ShelfMembershipService;
   private readonly resolver: ShelfItemResolver;
+  private orderCloner: ShelfOrderCloner | null = null;
 
   constructor(
     private readonly db: Database,
@@ -85,6 +110,481 @@ export class ShelfService {
       this.evaluator,
       this.resolver,
     );
+  }
+
+  setOrderCloner(orderCloner: ShelfOrderCloner) {
+    this.orderCloner = orderCloner;
+  }
+
+  async previewClone(
+    user: AuthUser,
+    shelfId: string,
+    rawOptions: unknown,
+  ): Promise<ShelfClonePreview> {
+    const options = shelfCloneOptionsSchema.parse(rawOptions);
+    return this.db.transaction(async (tx) => {
+      await lockShelfHierarchy(tx);
+      const source = await this.getShelf(shelfId);
+      if (!(await this.canView(user, source))) throw new ForbiddenError();
+      const plan = await this.buildClonePlan(tx, user, source, options);
+      const orderCount = options.copyOrders
+        ? await this.countCloneOrders(tx, plan.sourceToTargetShelfIds.keys())
+        : 0;
+      return {
+        name: options.name ?? this.defaultCloneName(source.name),
+        kind: source.kind === "universe" ? "universe" : "basic",
+        descendantCount: plan.shelves.length - 1,
+        directItemCount: plan.items.length,
+        exclusionCount: plan.exclusions.length,
+        orderCount,
+      };
+    });
+  }
+
+  async clone(
+    user: AuthUser,
+    shelfId: string,
+    rawOptions: unknown,
+  ): Promise<{
+    id: string;
+    kind: "basic" | "universe";
+    shelfCount: number;
+    orderCount: number;
+  }> {
+    const options = shelfCloneOptionsSchema.parse(rawOptions);
+    return this.db.transaction(async (tx) => {
+      await lockShelfHierarchy(tx);
+      const source = await this.getShelf(shelfId);
+      if (!(await this.canView(user, source))) throw new ForbiddenError();
+      const plan = await this.buildClonePlan(tx, user, source, options);
+      if (options.copyOrders && !this.orderCloner) {
+        throw new ValidationError("Order cloning is unavailable");
+      }
+
+      const now = new Date();
+      const cloneRows = plan.shelves.map((shelf) => {
+        const id = plan.sourceToTargetShelfIds.get(shelf.id)!;
+        const isRoot = shelf.id === source.id;
+        const name = isRoot
+          ? (options.name ?? this.defaultCloneName(shelf.name))
+          : this.defaultCloneName(shelf.name);
+        const expression = plan.membershipExpressions.get(shelf.id) ?? null;
+        return {
+          id,
+          ownerUserId: user.id,
+          name,
+          description: shelf.description,
+          kind: shelf.kind,
+          scope: shelf.scope,
+          icon: options.preserveAppearance ? shelf.icon : "books",
+          visibility: "private" as const,
+          clubId: null,
+          rules: shelf.rules,
+          membershipExpression: expression,
+          sortLevels: shelf.sortLevels,
+          createdAt: now,
+          updatedAt: now,
+        };
+      });
+      await tx.insert(schema.shelves).values(cloneRows);
+      if (plan.edges.length) {
+        await tx.insert(schema.shelfRelationships).values(
+          plan.edges.map((edge) => ({
+            parentShelfId: plan.sourceToTargetShelfIds.get(edge.parentShelfId)!,
+            childShelfId: plan.sourceToTargetShelfIds.get(edge.childShelfId)!,
+            sortOrder: edge.sortOrder,
+          })),
+        );
+      }
+      if (plan.items.length) {
+        await tx.insert(schema.shelfItems).values(
+          plan.items.map((item) => ({
+            shelfId: plan.sourceToTargetShelfIds.get(item.shelfId)!,
+            subjectType: item.subjectType,
+            subjectId: item.subjectId,
+            sortOrder: item.sortOrder,
+            addedAt: now,
+          })),
+        );
+      }
+      if (plan.exclusions.length) {
+        await tx.insert(schema.shelfExcludedItems).values(
+          plan.exclusions.map((item) => ({
+            shelfId: plan.sourceToTargetShelfIds.get(item.shelfId)!,
+            subjectType: item.subjectType,
+            subjectId: item.subjectId,
+          })),
+        );
+      }
+      const orderCount = options.copyOrders
+        ? await this.orderCloner!.cloneShelfOrdersInTransaction(
+            tx,
+            user,
+            plan.sourceToTargetShelfIds,
+          )
+        : 0;
+      return {
+        id: plan.sourceToTargetShelfIds.get(source.id)!,
+        kind: source.kind === "universe" ? "universe" : "basic",
+        shelfCount: plan.shelves.length,
+        orderCount,
+      };
+    });
+  }
+
+  private defaultCloneName(name: string): string {
+    return `${name} (copy)`.slice(0, 120);
+  }
+
+  private async buildClonePlan(
+    tx: ShelfTransaction,
+    user: AuthUser,
+    source: ShelfRow,
+    options: ReturnType<typeof shelfCloneOptionsSchema.parse>,
+  ) {
+    let shelves = [source];
+    let edges: ShelfCloneEdge[] = [];
+    if (options.includeDescendants) {
+      const result = await tx.execute(sql`
+        WITH RECURSIVE visible_shelves(shelf_id, depth, path) AS (
+          SELECT ${source.id}::uuid, 0, ARRAY[${source.id}::uuid]
+          UNION ALL
+          SELECT child.id, visible_shelves.depth + 1,
+                 visible_shelves.path || child.id
+          FROM visible_shelves
+          JOIN shelf_relationships AS relationship
+            ON relationship.parent_shelf_id = visible_shelves.shelf_id
+          JOIN shelves AS child ON child.id = relationship.child_shelf_id
+          WHERE visible_shelves.depth < ${CLONE_TRAVERSAL_DEPTH + 1}
+            AND NOT child.id = ANY(visible_shelves.path)
+            AND (
+              child.owner_user_id = ${user.id}::uuid
+              OR (
+                child.visibility IN ('shared', 'collaborative')
+                AND ${user.permissions.has(PERMISSIONS.SHELVES_READ)}
+              )
+              OR (
+                child.visibility = 'club'
+                AND EXISTS (
+                  SELECT 1 FROM club_members member
+                  WHERE member.club_id = child.club_id
+                    AND member.user_id = ${user.id}::uuid
+                )
+              )
+              OR (
+                child.visibility = 'collaborative'
+                AND EXISTS (
+                  SELECT 1 FROM shelf_grants grant_row
+                  WHERE grant_row.shelf_id = child.id
+                    AND grant_row.user_id = ${user.id}::uuid
+                )
+              )
+            )
+        )
+        SELECT DISTINCT shelf_id AS "shelfId" FROM visible_shelves
+        LIMIT ${MAX_CLONE_SHELVES + 1}
+      `);
+      const reached = result.rows as Array<{ shelfId: string }>;
+      if (reached.length > MAX_CLONE_SHELVES) {
+        throw new ValidationError(
+          "This accessible Shelf hierarchy exceeds the clone limit",
+        );
+      }
+      const reachedIds = [...new Set(reached.map((row) => row.shelfId))];
+      if (reachedIds.length > 1) {
+        const rows = await tx
+          .select()
+          .from(schema.shelves)
+          .where(inArray(schema.shelves.id, reachedIds));
+        const byId = new Map(rows.map((row) => [row.id, row]));
+        const relationshipRows = await tx
+          .select()
+          .from(schema.shelfRelationships)
+          .where(
+            and(
+              inArray(schema.shelfRelationships.parentShelfId, reachedIds),
+              inArray(schema.shelfRelationships.childShelfId, reachedIds),
+            ),
+          )
+          .limit(MAX_CLONE_EDGES + 1);
+        const visible = new Set(reachedIds);
+        const visibleEdges = relationshipRows.filter(
+          (edge) =>
+            visible.has(edge.parentShelfId) && visible.has(edge.childShelfId),
+        );
+        if (visibleEdges.length > MAX_CLONE_EDGES) {
+          throw new ValidationError(
+            "This accessible Shelf hierarchy exceeds the relationship clone limit",
+          );
+        }
+        shelves = reachedIds.map((id) => byId.get(id)!).filter(Boolean);
+        edges = visibleEdges.map((edge) => ({
+          parentShelfId: edge.parentShelfId,
+          childShelfId: edge.childShelfId,
+          sortOrder: edge.sortOrder,
+        }));
+      }
+    }
+    if (shelves.length > MAX_CLONE_SHELVES) {
+      throw new ValidationError("This Shelf hierarchy exceeds the clone limit");
+    }
+    const shelfIds = shelves.map((shelf) => shelf.id);
+    const maximumDepth = (await this.applicationConfig.getConfig()).general
+      .shelfNestingLimit;
+    this.assertCloneHierarchyDepth(source.id, shelves, edges, maximumDepth);
+    const membershipExpressions = await this.cloneMembershipExpressions(
+      tx,
+      user.id,
+      shelves,
+    );
+
+    const [manualRows, exclusionRows] = await Promise.all([
+      tx
+        .select()
+        .from(schema.shelfItems)
+        .where(inArray(schema.shelfItems.shelfId, shelfIds))
+        .limit(MAX_CLONE_MEMBERSHIP_REFS + 1),
+      tx
+        .select()
+        .from(schema.shelfExcludedItems)
+        .where(inArray(schema.shelfExcludedItems.shelfId, shelfIds))
+        .limit(MAX_CLONE_MEMBERSHIP_REFS + 1),
+    ]);
+    if (manualRows.length + exclusionRows.length > MAX_CLONE_MEMBERSHIP_REFS) {
+      throw new ValidationError(
+        "Shelf memberships exceed the direct-reference clone limit",
+      );
+    }
+    const scopeByShelfId = new Map(
+      shelves.map((shelf) => [shelf.id, shelf.scope as ShelfScopeId]),
+    );
+    const eligibleItems = manualRows.filter((row) =>
+      isSubjectEligibleForScope(
+        row.subjectType,
+        scopeByShelfId.get(row.shelfId)!,
+      ),
+    );
+    const eligibleExclusions = exclusionRows.filter((row) =>
+      isSubjectEligibleForScope(
+        row.subjectType,
+        scopeByShelfId.get(row.shelfId)!,
+      ),
+    );
+    const [items, exclusions] = await Promise.all([
+      this.accessibleCloneRefs(user.id, eligibleItems),
+      this.accessibleCloneRefs(user.id, eligibleExclusions),
+    ]);
+    const sourceToTargetShelfIds = new Map(
+      shelves.map((shelf) => [shelf.id, generateId()]),
+    );
+    return {
+      shelves,
+      edges,
+      items,
+      exclusions,
+      membershipExpressions,
+      sourceToTargetShelfIds,
+    };
+  }
+
+  private async cloneMembershipExpressions(
+    tx: ShelfTransaction,
+    userId: string,
+    shelves: ShelfRow[],
+  ): Promise<Map<string, ShelfExpression>> {
+    const expressions = new Map<string, ShelfExpression>();
+    const referencedIds = new Map<string, Set<string>>([
+      ["bookSeriesId", new Set()],
+      ["movieCollectionId", new Set()],
+    ]);
+    const collect = (node: ShelfExpression) => {
+      if (node.type === "group") {
+        node.children.forEach(collect);
+      } else if (referencedIds.has(node.field)) {
+        const ids = referencedIds.get(node.field)!;
+        if (typeof node.value === "string") ids.add(node.value);
+        else if (Array.isArray(node.value))
+          node.value.forEach((id) => ids.add(id));
+      }
+    };
+    for (const shelf of shelves) {
+      if (shelf.membershipExpression === null) continue;
+      const parsed = shelfExpressionSchemaExport.safeParse(
+        shelf.membershipExpression,
+      );
+      if (!parsed.success) {
+        throw new ValidationError(
+          "A saved Shelf rule is invalid and cannot be cloned safely",
+        );
+      }
+      validateLibraryFilter(parsed.data, shelf.scope as ShelfScopeId);
+      expressions.set(shelf.id, parsed.data);
+      collect(parsed.data);
+    }
+    const totalReferences = [...referencedIds.values()].reduce(
+      (total, ids) => total + ids.size,
+      0,
+    );
+    if (totalReferences > MAX_CLONE_MEMBERSHIP_REFS) {
+      throw new ValidationError(
+        "Shelf rules exceed the identifier reference clone limit",
+      );
+    }
+    const seriesIds = [...referencedIds.get("bookSeriesId")!];
+    const collectionIds = [...referencedIds.get("movieCollectionId")!];
+    const [seriesMembers, collectionMembers] = await Promise.all([
+      seriesIds.length
+        ? tx
+            .select({
+              seriesId: schema.bookSeriesMembers.seriesId,
+              bookId: schema.bookSeriesMembers.bookId,
+            })
+            .from(schema.bookSeriesMembers)
+            .where(inArray(schema.bookSeriesMembers.seriesId, seriesIds))
+        : Promise.resolve([]),
+      collectionIds.length
+        ? tx
+            .select({
+              collectionId: schema.movieCollectionItems.collectionId,
+              movieId: schema.movieCollectionItems.movieId,
+            })
+            .from(schema.movieCollectionItems)
+            .where(
+              inArray(schema.movieCollectionItems.collectionId, collectionIds),
+            )
+        : Promise.resolve([]),
+    ]);
+    const [accessibleBooks, accessibleMovies] = await Promise.all([
+      this.books.accessibleBookIdsForUser(userId, [
+        ...new Set(seriesMembers.map(({ bookId }) => bookId)),
+      ]),
+      this.libraryMembership.accessibleIdsForUser(userId, "movie", [
+        ...new Set(collectionMembers.map(({ movieId }) => movieId)),
+      ]),
+    ]);
+    const visibleSeries = new Set(
+      seriesMembers
+        .filter(({ bookId }) => accessibleBooks.includes(bookId))
+        .map(({ seriesId }) => seriesId),
+    );
+    const visibleCollections = new Set(
+      collectionMembers
+        .filter(({ movieId }) => accessibleMovies.has(movieId))
+        .map(({ collectionId }) => collectionId),
+    );
+    const sanitize = (node: ShelfExpression): ShelfExpression => {
+      if (node.type === "group") {
+        return { ...node, children: node.children.map(sanitize) };
+      }
+      const visibleIds =
+        node.field === "bookSeriesId"
+          ? visibleSeries
+          : node.field === "movieCollectionId"
+            ? visibleCollections
+            : null;
+      if (!visibleIds) return node;
+      if (typeof node.value === "string") {
+        return visibleIds.has(node.value)
+          ? node
+          : { type: "rule", field: "inLibrary", operator: "eq", value: false };
+      }
+      if (Array.isArray(node.value)) {
+        const safeIds = node.value.filter((id) => visibleIds.has(id));
+        return safeIds.length
+          ? { ...node, value: safeIds }
+          : { type: "rule", field: "inLibrary", operator: "eq", value: false };
+      }
+      return node;
+    };
+    for (const [shelfId, expression] of expressions) {
+      expressions.set(shelfId, sanitize(expression));
+    }
+    return expressions;
+  }
+
+  private async accessibleCloneRefs<
+    T extends { subjectType: string; subjectId: string },
+  >(userId: string, refs: T[]): Promise<T[]> {
+    const idsByType = new Map<string, Set<string>>();
+    for (const ref of refs) {
+      const ids = idsByType.get(ref.subjectType) ?? new Set<string>();
+      ids.add(ref.subjectId);
+      idsByType.set(ref.subjectType, ids);
+    }
+    const accessible = new Map(
+      await Promise.all(
+        [...idsByType].map(
+          async ([subjectType, ids]) =>
+            [
+              subjectType,
+              await this.resolver.accessibleIdsForUser(userId, subjectType, [
+                ...ids,
+              ]),
+            ] as const,
+        ),
+      ),
+    );
+    return refs.filter((ref) =>
+      accessible.get(ref.subjectType)?.has(ref.subjectId),
+    );
+  }
+
+  private assertCloneHierarchyDepth(
+    rootId: string,
+    shelves: ShelfRow[],
+    edges: ShelfCloneEdge[],
+    maximumDepth: number,
+  ) {
+    const children = new Map<string, string[]>();
+    for (const edge of edges) {
+      const list = children.get(edge.parentShelfId) ?? [];
+      list.push(edge.childShelfId);
+      children.set(edge.parentShelfId, list);
+    }
+    const visiting = new Set<string>();
+    const depthById = new Map<string, number>();
+    const depthFrom = (id: string): number => {
+      if (visiting.has(id))
+        throw new ValidationError("Shelf hierarchy cannot be cloned safely");
+      const cached = depthById.get(id);
+      if (cached !== undefined) return cached;
+      visiting.add(id);
+      const depth = Math.max(
+        0,
+        ...(children.get(id) ?? []).map((childId) => depthFrom(childId) + 1),
+      );
+      visiting.delete(id);
+      depthById.set(id, depth);
+      return depth;
+    };
+    const depth = depthFrom(rootId);
+    if (depth > maximumDepth) {
+      throw new ValidationError(
+        "The accessible Shelf hierarchy exceeds the current nesting limit",
+        { maximumDepth },
+      );
+    }
+    if (depthById.size !== shelves.length) {
+      throw new ValidationError("Shelf hierarchy cannot be cloned safely");
+    }
+  }
+
+  private async countCloneOrders(
+    tx: ShelfTransaction,
+    sourceShelfIds: Iterable<string>,
+  ) {
+    const ids = [...sourceShelfIds];
+    if (!ids.length) return 0;
+    const rows = await tx
+      .selectDistinct({ orderId: schema.shelfOrders.orderId })
+      .from(schema.shelfOrders)
+      .where(inArray(schema.shelfOrders.shelfId, ids));
+    if (rows.length > 50) {
+      throw new ValidationError(
+        "This Shelf hierarchy has more associated Orders than one clone can copy",
+      );
+    }
+    return rows.length;
   }
 
   async listAccessible(user: AuthUser, contextScope?: ShelfScopeId) {

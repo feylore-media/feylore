@@ -12,6 +12,7 @@ import { ShelfVisibilityIndicator } from "../../components/shelves/ShelfVisibili
 import { ShelfOrdersPanel } from "../components/shelves/ShelfOrdersPanel";
 import { ShelfIcon } from "../../components/icons/ShelfIcon";
 import { Button } from "../../components/primitives";
+import { ShelfCloneDialog } from "../../components/shelves/ShelfCloneDialog";
 import {
   LibraryLayoutControl,
   LibraryToolbar,
@@ -166,13 +167,14 @@ export function ShelfDetailPage({ universe = false }: { universe?: boolean }) {
         })}{" "}
         · {t(`shelves:scopes.${detail.shelf.scope}`)}
       </p>
-      {detail.canEdit && (
-        <p>
+      <div className={pageStyles.shelfActions}>
+        {detail.canEdit && (
           <Link to={`/shelves/${id}/edit`}>
             <Button>{t("shelves:editShelf")}</Button>
           </Link>
-        </p>
-      )}
+        )}
+        <ShelfCloneDialog shelfId={id} shelfName={detail.shelf.name} />
+      </div>
 
       <section aria-labelledby="shelf-hierarchy-title">
         <h2 id="shelf-hierarchy-title">

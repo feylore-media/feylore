@@ -77,6 +77,7 @@ function compileNode(node: ShelfExpression, parameter: SqlParameter): string {
 
   const field = getShelfRuleField(node.field);
   if (!field) return "FALSE";
+  if (node.field === "inLibrary" && node.value !== true) return "FALSE";
 
   const applicable = parameter(field.applicableSubjectTypes, "text[]");
   const value = node.value;

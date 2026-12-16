@@ -1,7 +1,8 @@
 import { testDatabaseUrl } from "./helpers/test-database.js";
 import { describe, it, expect, beforeAll, afterAll } from "vitest";
+import type { InjectOptions } from "light-my-request";
 import { hash } from "@node-rs/argon2";
-import { eq } from "drizzle-orm";
+import { and, eq } from "drizzle-orm";
 import fs from "node:fs/promises";
 import path from "node:path";
 import os from "node:os";
@@ -266,8 +267,10 @@ describe("Shelves API", () => {
     parentShelfId: string,
     childShelfId: string,
     cookie = ownerCookie,
+    remoteAddress?: string,
   ) {
     return app.inject({
+      remoteAddress,
       method: "POST",
       url: `/api/v1/shelves/${parentShelfId}/children`,
       headers: {
@@ -277,6 +280,10 @@ describe("Shelves API", () => {
       },
       payload: { childShelfId },
     });
+  }
+
+  async function cloneInject(options: InjectOptions) {
+    return app.inject({ ...options, remoteAddress: "192.0.2.231" });
   }
 
   it("lists shelves with scope filter", async () => {
@@ -3075,5 +3082,714 @@ describe("Shelves API", () => {
     });
     expect(orderAfterClubDeletion.statusCode).toBe(200);
     expect(orderAfterClubDeletion.json().data.revision.number).toBe(1);
+  });
+
+  it("clones dynamic Universe definitions, direct inclusions and local exclusions without materializing rule matches", async () => {
+    const manualBook = await cloneInject({
+      method: "POST",
+      url: "/api/v1/books",
+      headers: {
+        cookie: ownerCookie,
+        origin: "http://localhost:5173",
+        "content-type": "application/json",
+      },
+      payload: { title: `Manual clone inclusion ${generateId()}` },
+    });
+    expect(manualBook.statusCode).toBe(201);
+    const manualBookId = manualBook.json().data.id as string;
+    const hiddenSeriesBook = await cloneInject({
+      method: "POST",
+      url: "/api/v1/books",
+      headers: {
+        cookie: otherCookie,
+        origin: "http://localhost:5173",
+        "content-type": "application/json",
+      },
+      payload: { title: `Hidden series member ${generateId()}` },
+    });
+    expect(hiddenSeriesBook.statusCode).toBe(201);
+    const hiddenBookId = hiddenSeriesBook.json().data.id as string;
+    const hiddenSeriesId = generateId();
+    await database.insert(schema.bookSeries).values({
+      id: hiddenSeriesId,
+      name: `Private series ${generateId()}`,
+    });
+    await database.insert(schema.bookSeriesMembers).values({
+      id: generateId(),
+      seriesId: hiddenSeriesId,
+      bookId: hiddenBookId,
+    });
+    const expression = {
+      type: "group",
+      operator: "or",
+      children: [
+        {
+          type: "group",
+          operator: "and",
+          children: [
+            {
+              type: "rule",
+              field: "title",
+              operator: "eq",
+              value: "Shelf Test Book",
+            },
+            {
+              type: "rule",
+              field: "addedAt",
+              operator: "gte",
+              value: { type: "relative", amount: 365, unit: "day" },
+            },
+          ],
+        },
+        {
+          type: "rule",
+          field: "bookSeriesId",
+          operator: "eq",
+          value: hiddenSeriesId,
+        },
+      ],
+    };
+    const created = await cloneInject({
+      method: "POST",
+      url: "/api/v1/shelves",
+      headers: {
+        cookie: ownerCookie,
+        origin: "http://localhost:5173",
+        "content-type": "application/json",
+      },
+      payload: {
+        kind: "universe",
+        name: `Dynamic Universe ${generateId()}`,
+        description: "Universe clone description",
+        icon: "books",
+        scope: "books",
+        visibility: "private",
+        membershipExpression: expression,
+        sortLevels: [{ field: "title", order: "desc" }],
+      },
+    });
+    expect(created.statusCode, JSON.stringify(created.json())).toBe(200);
+    const sourceId = created.json().data.id as string;
+    await database.insert(schema.shelfItems).values({
+      shelfId: sourceId,
+      subjectType: "book",
+      subjectId: hiddenBookId,
+      sortOrder: 99,
+    });
+    const deniedPreview = await cloneInject({
+      method: "POST",
+      url: `/api/v1/shelves/${sourceId}/clone/preview`,
+      headers: { cookie: otherCookie, origin: "http://localhost:5173" },
+      payload: {},
+    });
+    expect(deniedPreview.statusCode).toBe(403);
+    expect(
+      (
+        await cloneInject({
+          method: "POST",
+          url: `/api/v1/shelves/${sourceId}/items`,
+          headers: { cookie: ownerCookie, origin: "http://localhost:5173" },
+          payload: { subjectType: "book", subjectId: manualBookId },
+        })
+      ).statusCode,
+    ).toBe(201);
+    expect(
+      (
+        await cloneInject({
+          method: "DELETE",
+          url: `/api/v1/shelves/${sourceId}/items`,
+          headers: { cookie: ownerCookie, origin: "http://localhost:5173" },
+          payload: { subjectType: "book", subjectId: bookId },
+        })
+      ).statusCode,
+    ).toBe(200);
+
+    const preview = await cloneInject({
+      method: "POST",
+      url: `/api/v1/shelves/${sourceId}/clone/preview`,
+      headers: { cookie: ownerCookie, origin: "http://localhost:5173" },
+      payload: { name: "Private Universe copy" },
+    });
+    expect(preview.statusCode).toBe(200);
+    expect(preview.json().data).toMatchObject({
+      name: "Private Universe copy",
+      kind: "universe",
+      descendantCount: 0,
+      directItemCount: 1,
+      exclusionCount: 1,
+      orderCount: 0,
+    });
+    expect(JSON.stringify(preview.json())).not.toContain(hiddenBookId);
+    const cloned = await cloneInject({
+      method: "POST",
+      url: `/api/v1/shelves/${sourceId}/clone`,
+      headers: {
+        cookie: ownerCookie,
+        origin: "http://localhost:5173",
+        "content-type": "application/json",
+      },
+      payload: { name: "Private Universe copy" },
+    });
+    expect(cloned.statusCode).toBe(201);
+    expect(cloned.json().data).toMatchObject({
+      kind: "universe",
+      shelfCount: 1,
+      orderCount: 0,
+    });
+    const cloneId = cloned.json().data.id as string;
+    const detail = await cloneInject({
+      method: "GET",
+      url: `/api/v1/shelves/${cloneId}`,
+      headers: { cookie: ownerCookie },
+    });
+    expect(detail.statusCode, JSON.stringify(detail.json())).toBe(200);
+    expect(detail.json().data.shelf).toMatchObject({
+      name: "Private Universe copy",
+      description: "Universe clone description",
+      kind: "universe",
+      visibility: "private",
+      ownerUserId: ownerId,
+      sortLevels: [{ field: "title", order: "desc" }],
+    });
+    expect(
+      JSON.stringify(detail.json().data.shelf.membershipExpression),
+    ).not.toContain(hiddenSeriesId);
+    expect(
+      JSON.stringify(detail.json().data.shelf.membershipExpression),
+    ).toContain('"field":"inLibrary"');
+    expect(detail.json().data.shelf.membershipExpression.children[0]).toEqual(
+      expression.children[0],
+    );
+    expect(
+      detail
+        .json()
+        .data.items.map((item: { subjectId: string }) => item.subjectId),
+    ).toEqual([manualBookId]);
+    const counts = await pool.query(
+      `SELECT
+        (SELECT count(*)::int FROM shelf_items WHERE shelf_id=$1) AS direct_count,
+        (SELECT count(*)::int FROM shelf_excluded_items WHERE shelf_id=$1) AS exclusion_count`,
+      [cloneId],
+    );
+    expect(counts.rows[0]).toEqual({ direct_count: 1, exclusion_count: 1 });
+    const sourceEdit = await cloneInject({
+      method: "PATCH",
+      url: `/api/v1/shelves/${sourceId}`,
+      headers: { cookie: ownerCookie, origin: "http://localhost:5173" },
+      payload: { name: "Changed source" },
+    });
+    expect(sourceEdit.statusCode).toBe(200);
+    const unchangedClone = await cloneInject({
+      method: "GET",
+      url: `/api/v1/shelves/${cloneId}`,
+      headers: { cookie: ownerCookie },
+    });
+    expect(unchangedClone.json().data.shelf.name).toBe("Private Universe copy");
+  });
+
+  it("recursively clones accessible descendants once, preserves multi-parent ordering, omits private descendants and rolls back depth violations", async () => {
+    const rootId = await createTestShelf(`Clone hierarchy ${generateId()}`, {
+      remoteAddress: "192.0.2.231",
+    });
+    const childId = await createTestShelf(`Clone child ${generateId()}`, {
+      remoteAddress: "192.0.2.231",
+    });
+    const leafId = await createTestShelf(`Clone leaf ${generateId()}`, {
+      remoteAddress: "192.0.2.231",
+    });
+    const hiddenId = await createTestShelf(
+      `Secret clone child ${generateId()}`,
+      {
+        cookie: otherCookie,
+        remoteAddress: "192.0.2.231",
+      },
+    );
+    expect(
+      (await attachChild(rootId, childId, ownerCookie, "192.0.2.231"))
+        .statusCode,
+    ).toBe(201);
+    expect(
+      (await attachChild(rootId, leafId, ownerCookie, "192.0.2.231"))
+        .statusCode,
+    ).toBe(201);
+    expect(
+      (await attachChild(childId, leafId, ownerCookie, "192.0.2.231"))
+        .statusCode,
+    ).toBe(201);
+    await database.insert(schema.shelfRelationships).values({
+      parentShelfId: rootId,
+      childShelfId: hiddenId,
+      sortOrder: 99,
+    });
+    await database
+      .update(schema.shelfRelationships)
+      .set({ sortOrder: 7 })
+      .where(eq(schema.shelfRelationships.childShelfId, childId));
+    await database
+      .update(schema.shelfRelationships)
+      .set({ sortOrder: 3 })
+      .where(eq(schema.shelfRelationships.parentShelfId, rootId));
+    await database
+      .update(schema.shelfRelationships)
+      .set({ sortOrder: 7 })
+      .where(
+        and(
+          eq(schema.shelfRelationships.parentShelfId, childId),
+          eq(schema.shelfRelationships.childShelfId, leafId),
+        ),
+      );
+
+    const preview = await cloneInject({
+      method: "POST",
+      url: `/api/v1/shelves/${rootId}/clone/preview`,
+      headers: { cookie: ownerCookie, origin: "http://localhost:5173" },
+      payload: { includeDescendants: true },
+    });
+    expect(preview.statusCode).toBe(200);
+    expect(preview.json().data.descendantCount).toBe(2);
+    expect(JSON.stringify(preview.json())).not.toContain(hiddenId);
+    expect(JSON.stringify(preview.json())).not.toContain("Secret clone child");
+    const cloned = await cloneInject({
+      method: "POST",
+      url: `/api/v1/shelves/${rootId}/clone`,
+      headers: {
+        cookie: ownerCookie,
+        origin: "http://localhost:5173",
+        "content-type": "application/json",
+      },
+      payload: { includeDescendants: true },
+    });
+    expect(cloned.statusCode).toBe(201);
+    expect(cloned.json().data.shelfCount).toBe(3);
+    const cloneRootId = cloned.json().data.id as string;
+    const rootHierarchy = await cloneInject({
+      method: "GET",
+      url: `/api/v1/shelves/${cloneRootId}/hierarchy`,
+      headers: { cookie: ownerCookie },
+    });
+    const clonedChildId = rootHierarchy
+      .json()
+      .data.children.find((entry: { shelf: { name: string } }) =>
+        entry.shelf.name.startsWith("Clone child"),
+      ).shelf.id as string;
+    const clonedLeafId = rootHierarchy
+      .json()
+      .data.children.find((entry: { shelf: { name: string } }) =>
+        entry.shelf.name.startsWith("Clone leaf"),
+      ).shelf.id as string;
+    expect(clonedChildId).not.toBe(childId);
+    expect(clonedLeafId).not.toBe(leafId);
+    const childHierarchy = await cloneInject({
+      method: "GET",
+      url: `/api/v1/shelves/${clonedChildId}/hierarchy`,
+      headers: { cookie: ownerCookie },
+    });
+    expect(
+      childHierarchy
+        .json()
+        .data.children.map(
+          (entry: { shelf: { id: string } }) => entry.shelf.id,
+        ),
+    ).toEqual([clonedLeafId]);
+    const cloneEdges = await pool.query(
+      `SELECT parent_shelf_id, child_shelf_id, sort_order FROM shelf_relationships
+       WHERE parent_shelf_id = ANY($1::uuid[])
+       ORDER BY parent_shelf_id, child_shelf_id`,
+      [[cloneRootId, clonedChildId, clonedLeafId]],
+    );
+    expect(cloneEdges.rows).toHaveLength(3);
+    expect(
+      cloneEdges.rows.map((row) => row.sort_order).sort((a, b) => a - b),
+    ).toEqual([3, 3, 7]);
+
+    const deepIds = [0, 1, 2, 3].map((i) => `Depth clone ${i} ${generateId()}`);
+    const createdDeep = await Promise.all(
+      deepIds.map((name) =>
+        createTestShelf(name, { remoteAddress: "192.0.2.231" }),
+      ),
+    );
+    await database.insert(schema.shelfRelationships).values([
+      {
+        parentShelfId: createdDeep[0]!,
+        childShelfId: createdDeep[1]!,
+        sortOrder: 0,
+      },
+      {
+        parentShelfId: createdDeep[1]!,
+        childShelfId: createdDeep[2]!,
+        sortOrder: 0,
+      },
+      {
+        parentShelfId: createdDeep[2]!,
+        childShelfId: createdDeep[3]!,
+        sortOrder: 0,
+      },
+    ]);
+    const before = await pool.query(
+      "SELECT count(*)::int AS total FROM shelves WHERE owner_user_id=$1",
+      [ownerId],
+    );
+    const rejected = await cloneInject({
+      method: "POST",
+      url: `/api/v1/shelves/${createdDeep[0]}/clone`,
+      headers: {
+        cookie: ownerCookie,
+        origin: "http://localhost:5173",
+        "content-type": "application/json",
+      },
+      payload: { includeDescendants: true },
+    });
+    expect(rejected.statusCode).toBe(422);
+    const after = await pool.query(
+      "SELECT count(*)::int AS total FROM shelves WHERE owner_user_id=$1",
+      [ownerId],
+    );
+    expect(after.rows[0]?.total).toBe(before.rows[0]?.total);
+
+    const cyclicA = await createTestShelf(`Cycle clone A ${generateId()}`, {
+      remoteAddress: "192.0.2.231",
+    });
+    const cyclicB = await createTestShelf(`Cycle clone B ${generateId()}`, {
+      remoteAddress: "192.0.2.231",
+    });
+    await database.insert(schema.shelfRelationships).values([
+      { parentShelfId: cyclicA, childShelfId: cyclicB, sortOrder: 0 },
+      { parentShelfId: cyclicB, childShelfId: cyclicA, sortOrder: 0 },
+    ]);
+    const cyclicClone = await cloneInject({
+      method: "POST",
+      url: `/api/v1/shelves/${cyclicA}/clone`,
+      headers: {
+        cookie: ownerCookie,
+        origin: "http://localhost:5173",
+        "content-type": "application/json",
+      },
+      payload: { includeDescendants: true },
+    });
+    expect(cyclicClone.statusCode).toBe(422);
+
+    const oversizedRoot = await createTestShelf(
+      `Oversized clone ${generateId()}`,
+      { remoteAddress: "192.0.2.231" },
+    );
+    const oversizedChildIds = Array.from({ length: 100 }, () => generateId());
+    await database.insert(schema.shelves).values(
+      oversizedChildIds.map((id) => ({
+        id,
+        ownerUserId: ownerId,
+        name: `Oversized child ${id}`,
+        description: null,
+        kind: "basic" as const,
+        scope: "global",
+        icon: "books",
+        visibility: "private" as const,
+        clubId: null,
+        rules: null,
+        membershipExpression: null,
+        sortLevels: [],
+      })),
+    );
+    await database.insert(schema.shelfRelationships).values(
+      oversizedChildIds.map((childShelfId, sortOrder) => ({
+        parentShelfId: oversizedRoot,
+        childShelfId,
+        sortOrder,
+      })),
+    );
+    const oversizedClone = await cloneInject({
+      method: "POST",
+      url: `/api/v1/shelves/${oversizedRoot}/clone`,
+      headers: {
+        cookie: ownerCookie,
+        origin: "http://localhost:5173",
+        "content-type": "application/json",
+      },
+      payload: { includeDescendants: true },
+    });
+    expect(oversizedClone.statusCode).toBe(422);
+  });
+
+  it("copies authorized associated Orders independently and redacts inaccessible local references", async () => {
+    const sourceShelfId = await createTestShelf(
+      `Order clone source ${generateId()}`,
+      { remoteAddress: "192.0.2.231" },
+    );
+    const privateBook = await cloneInject({
+      method: "POST",
+      url: "/api/v1/books",
+      headers: {
+        cookie: otherCookie,
+        origin: "http://localhost:5173",
+        "content-type": "application/json",
+      },
+      payload: { title: `Private order reference ${generateId()}` },
+    });
+    expect(privateBook.statusCode).toBe(201);
+    const privateBookId = privateBook.json().data.id as string;
+    const order = await cloneInject({
+      method: "POST",
+      url: "/api/v1/orders",
+      headers: {
+        cookie: ownerCookie,
+        origin: "http://localhost:5173",
+        "content-type": "application/json",
+      },
+      payload: {
+        name: `Clone Order ${generateId()}`,
+        type: "custom",
+        shelfId: sourceShelfId,
+        entries: [
+          {
+            id: "accessible-book",
+            title: "Shelf Test Book",
+            domain: "book",
+            note: "Keep advanced notes",
+            optional: true,
+            alternatives: [{ title: "Alternate title", domain: "book" }],
+            group: { id: "clone-group", name: "Part one", mode: "parallel" },
+          },
+          {
+            id: "private-book",
+            title: "Private referenced book",
+            domain: "book",
+          },
+          {
+            id: "unresolved-reference",
+            title: "Portable unresolved reference",
+            domain: "book",
+            note: "Keep unresolved portable entries",
+          },
+        ],
+      },
+    });
+    expect(order.statusCode).toBe(201);
+    const sourceOrderId = order.json().data.id as string;
+    const sourceDetail = await cloneInject({
+      method: "GET",
+      url: `/api/v1/orders/${sourceOrderId}`,
+      headers: { cookie: ownerCookie },
+    });
+    expect(sourceDetail.statusCode).toBe(200);
+    const visibleEntry = sourceDetail
+      .json()
+      .data.entries.find(
+        (entry: { id: string }) => entry.id === "accessible-book",
+      );
+    const resolveVisible = await cloneInject({
+      method: "POST",
+      url: `/api/v1/orders/${sourceOrderId}/entries/accessible-book/resolve`,
+      headers: { cookie: ownerCookie, origin: "http://localhost:5173" },
+      payload: {
+        expectedRevision: 1,
+        subjectType: "book",
+        subjectId: bookId,
+      },
+    });
+    expect(resolveVisible.statusCode).toBe(200);
+    const currentRevision = await database.query.mediaOrderRevisions.findFirst({
+      where: eq(schema.mediaOrderRevisions.orderId, sourceOrderId),
+      orderBy: (revisions, { desc }) => [desc(revisions.revisionNumber)],
+    });
+    const privateEntryIdentity =
+      await database.query.mediaOrderEntries.findFirst({
+        where: eq(schema.mediaOrderEntries.stableId, "private-book"),
+      });
+    expect(currentRevision).toBeTruthy();
+    expect(privateEntryIdentity).toBeTruthy();
+    await database
+      .update(schema.mediaOrderRevisionEntries)
+      .set({
+        resolution: "resolved",
+        resolvedSubjectType: "book",
+        resolvedSubjectId: privateBookId,
+      })
+      .where(
+        and(
+          eq(schema.mediaOrderRevisionEntries.revisionId, currentRevision!.id),
+          eq(
+            schema.mediaOrderRevisionEntries.orderEntryId,
+            privateEntryIdentity!.id,
+          ),
+        ),
+      );
+
+    const clonePreview = await cloneInject({
+      method: "POST",
+      url: `/api/v1/shelves/${sourceShelfId}/clone/preview`,
+      headers: { cookie: ownerCookie, origin: "http://localhost:5173" },
+      payload: { copyOrders: true },
+    });
+    expect(clonePreview.statusCode).toBe(200);
+    expect(clonePreview.json().data.orderCount).toBe(1);
+    const cloned = await cloneInject({
+      method: "POST",
+      url: `/api/v1/shelves/${sourceShelfId}/clone`,
+      headers: {
+        cookie: ownerCookie,
+        origin: "http://localhost:5173",
+        "content-type": "application/json",
+      },
+      payload: { copyOrders: true },
+    });
+    expect(cloned.statusCode).toBe(201);
+    const cloneId = cloned.json().data.id as string;
+    const cloneOrderAssociation = await database.query.shelfOrders.findFirst({
+      where: eq(schema.shelfOrders.shelfId, cloneId),
+    });
+    expect(cloneOrderAssociation).toBeTruthy();
+    const copiedDetail = await cloneInject({
+      method: "GET",
+      url: `/api/v1/orders/${cloneOrderAssociation!.orderId}`,
+      headers: { cookie: ownerCookie },
+    });
+    expect(copiedDetail.statusCode).toBe(200);
+    const copiedEntries = copiedDetail.json().data.entries;
+    expect(copiedEntries).toHaveLength(3);
+    expect(copiedEntries[0]).toMatchObject({
+      id: "accessible-book",
+      note: "Keep advanced notes",
+      optional: true,
+      group: { id: "clone-group", mode: "parallel" },
+      resolution: { state: "resolved", subjectType: "book", subjectId: bookId },
+    });
+    expect(copiedEntries[0].alternatives[0].title).toBe("Alternate title");
+    expect(copiedEntries[1].resolution).toMatchObject({
+      state: "unavailable",
+      subjectType: null,
+      subjectId: null,
+    });
+    expect(copiedEntries[2]).toMatchObject({
+      id: "unresolved-reference",
+      title: "Portable unresolved reference",
+      note: "Keep unresolved portable entries",
+      resolution: { state: "unresolved", subjectType: null, subjectId: null },
+    });
+    expect(JSON.stringify(copiedDetail.json())).not.toContain(privateBookId);
+    const cloneOrder = await database.query.mediaOrders.findFirst({
+      where: eq(schema.mediaOrders.id, cloneOrderAssociation!.orderId),
+    });
+    expect(cloneOrder?.ownerUserId).toBe(ownerId);
+    expect(cloneOrder?.currentRevisionNumber).toBe(1);
+    const grants = await database.query.mediaOrderGrants.findMany({
+      where: eq(
+        schema.mediaOrderGrants.orderId,
+        cloneOrderAssociation!.orderId,
+      ),
+    });
+    expect(grants).toHaveLength(0);
+    const sourceAfter = await database.query.mediaOrders.findFirst({
+      where: eq(schema.mediaOrders.id, sourceOrderId),
+    });
+    expect(sourceAfter?.currentRevisionNumber).toBe(2);
+    const sourceRevisionCount =
+      await database.query.mediaOrderRevisions.findMany({
+        where: eq(schema.mediaOrderRevisions.orderId, sourceOrderId),
+      });
+    expect(sourceRevisionCount).toHaveLength(2);
+    const editCopy = await cloneInject({
+      method: "PATCH",
+      url: `/api/v1/orders/${cloneOrderAssociation!.orderId}`,
+      headers: { cookie: ownerCookie, origin: "http://localhost:5173" },
+      payload: { expectedRevision: 1, name: "Edited copy" },
+    });
+    expect(editCopy.statusCode).toBe(200);
+    const independent = await database.query.mediaOrders.findFirst({
+      where: eq(schema.mediaOrders.id, sourceOrderId),
+    });
+    expect(independent?.currentRevisionNumber).toBe(2);
+    expect(visibleEntry?.resolution.state).toBe("unresolved");
+  });
+
+  it("allows read-only Club members to make private copies and preserves D2 deletion ownership fallback", async () => {
+    const club = await cloneInject({
+      method: "POST",
+      url: "/api/v1/clubs",
+      headers: {
+        cookie: adminCookie,
+        origin: "http://localhost:5173",
+        "content-type": "application/json",
+      },
+      payload: { name: `Clone Club ${generateId()}`, visibility: "private" },
+    });
+    expect(club.statusCode).toBe(201);
+    const clubId = club.json().data.id as string;
+    const member = await cloneInject({
+      method: "POST",
+      url: `/api/v1/clubs/${clubId}/invites`,
+      headers: { cookie: adminCookie, origin: "http://localhost:5173" },
+      payload: { username: "shelfowner" },
+    });
+    expect(member.statusCode).toBe(201);
+    const invite = await database.query.clubInvites.findFirst({
+      where: eq(schema.clubInvites.clubId, clubId),
+    });
+    expect(invite).toBeTruthy();
+    const join = await cloneInject({
+      method: "POST",
+      url: `/api/v1/clubs/invites/${invite!.token}/accept`,
+      headers: { cookie: ownerCookie, origin: "http://localhost:5173" },
+    });
+    expect(join.statusCode).toBe(200);
+    const source = await cloneInject({
+      method: "POST",
+      url: `/api/v1/clubs/${clubId}/shelves`,
+      headers: {
+        cookie: adminCookie,
+        origin: "http://localhost:5173",
+        "content-type": "application/json",
+      },
+      payload: { name: `Club source ${generateId()}`, scope: "global" },
+    });
+    expect(source.statusCode).toBe(201);
+    const sourceId = source.json().data.id as string;
+    const clone = await cloneInject({
+      method: "POST",
+      url: `/api/v1/shelves/${sourceId}/clone`,
+      headers: {
+        cookie: ownerCookie,
+        origin: "http://localhost:5173",
+        "content-type": "application/json",
+      },
+      payload: {},
+    });
+    expect(clone.statusCode).toBe(201);
+    const cloneRow = await database.query.shelves.findFirst({
+      where: eq(schema.shelves.id, clone.json().data.id),
+    });
+    expect(cloneRow).toMatchObject({
+      ownerUserId: ownerId,
+      visibility: "private",
+      clubId: null,
+    });
+
+    const deleteClub = await cloneInject({
+      method: "DELETE",
+      url: `/api/v1/clubs/${clubId}`,
+      headers: { cookie: adminCookie, origin: "http://localhost:5173" },
+    });
+    expect(deleteClub.statusCode).toBe(200);
+    const fallbackSource = await database.query.shelves.findFirst({
+      where: eq(schema.shelves.id, sourceId),
+    });
+    expect(fallbackSource).toMatchObject({
+      ownerUserId: adminId,
+      visibility: "private",
+      clubId: null,
+    });
+    const fallbackClone = await cloneInject({
+      method: "POST",
+      url: `/api/v1/shelves/${sourceId}/clone`,
+      headers: {
+        cookie: adminCookie,
+        origin: "http://localhost:5173",
+        "content-type": "application/json",
+      },
+      payload: {},
+    });
+    expect(fallbackClone.statusCode).toBe(201);
+    const fallbackCloneRow = await database.query.shelves.findFirst({
+      where: eq(schema.shelves.id, fallbackClone.json().data.id),
+    });
+    expect(fallbackCloneRow?.ownerUserId).toBe(adminId);
   });
 });

@@ -1320,5 +1320,40 @@ blockers are recorded under their owning domain backlogs in [todo.md](./todo.md)
 and cross-linked from Shelf §4.5; no Shelf-specific substitute identities are
 introduced. Saved-view filter parity beyond accurately supported fields and
 remaining domain bulk-action UI remain V1. Cross-domain support is not accepted
-as complete. Custom artwork, cloning, and basic Universe discovery remain
-later Wave D requirements; Wave E performance and broader release acceptance remain open.
+as complete. Cloning is implemented in Wave D3. Custom artwork and basic
+Universe discovery remain Wave D requirements; Wave E performance and broader
+release acceptance remain open.
+
+## Shelf Wave D3 — independent cloning
+
+The Shelf clone preview and clone operation use the existing Shelf services and
+authorization contracts. They create a private Shelf identity owned by the
+viewer, retaining basic or Universe presentation kind. The bounded transaction
+copies supported configuration, dynamic definitions without evaluating them,
+accessible direct inclusions and exclusions, and optionally the accessible
+descendant graph and authorized associated Orders. It does not copy inherited
+membership, external parent relationships, grants, Club associations, personal
+activity or synchronization dependencies. Inaccessible descendants are omitted
+without exposing their names or counts; inaccessible instance-local subject
+references are omitted or made safely nonmatching in portable rules. Clone
+limits are explicit and validation failures roll back the operation.
+
+Order copies receive a new owner and revision identity. Portable and unresolved
+references and advanced entry properties are retained, inaccessible local
+resolutions/private annotations and permissions are excluded, and source Orders
+and pinned Club schedule revisions remain unchanged. Appearance configuration
+is copied where supported; uploaded artwork asset copying remains Wave D4.
+
+Regression evidence: `tests/shelves.test.ts` passed all 42 PostgreSQL tests,
+including dynamic Universe definition cloning, direct inclusions/exclusions,
+independent edits, recursive multi-parent deduplication/order, inaccessible
+descendants and media, depth/cycle/size rollback, independent Order copies,
+and private cloning of collaborative/Club-governed sources. The clone dialog and
+browser acceptance harness are implemented in the existing Shelf action UI;
+authenticated Edge desktop/mobile acceptance passed for regular and Universe
+clone flows, including preview, descendant, Order and appearance options.
+Server/web typechecks, targeted lint, formatting, production build and migration
+journal validation passed. No schema migration was required. Photo/TTRPG identity,
+broader filter parity, remaining domain bulk-action UI, custom artwork, basic
+Universe discovery and Wave E performance acceptance remain outstanding V1
+requirements.

@@ -342,5 +342,17 @@
     "tv_episode": "TV episode",
     "photo": "Photo",
     "ttrpg": "TTRPG"
-  }
+  },
+  "cloneShelf": "Clone",
+  "cloneShelfTitle": "Clone Shelf",
+  "cloneShelfDescription": "Create a private, independent copy. Later edits to either Shelf will not change the other.",
+  "cloneShelfName": "Name",
+  "cloneShelfDescendants": "Include accessible child Shelves",
+  "cloneShelfOrders": "Copy associated Orders independently",
+  "cloneShelfAppearance": "Keep the current icon",
+  "cloneShelfPreviewing": "Checking what can be copied…",
+  "cloneShelfPreview": "{{descendants}} child Shelves, {{items}} direct items, {{exclusions}} exclusions, {{orders}} Orders",
+  "cloneShelfConfirm": "Create private copy",
+  "cloneShelfWorking": "Creating copy…",
+  "cloneShelfFailed": "Could not preview or clone this Shelf. Check your access and try again."
 }

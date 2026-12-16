@@ -162,6 +162,23 @@ export const shelfChildOrderSchema = z.object({
     .min(1),
 });
 
+export const shelfCloneOptionsSchema = z.object({
+  name: z.string().trim().min(1).max(120).optional(),
+  includeDescendants: z.boolean().default(false),
+  copyOrders: z.boolean().default(false),
+  preserveAppearance: z.boolean().default(true),
+});
+export type ShelfCloneOptions = z.infer<typeof shelfCloneOptionsSchema>;
+
+export interface ShelfClonePreview {
+  name: string;
+  kind: ShelfKind;
+  descendantCount: number;
+  directItemCount: number;
+  exclusionCount: number;
+  orderCount: number;
+}
+
 export const shelfAttachChildSchema = z.object({
   childShelfId: z.string().uuid(),
 });

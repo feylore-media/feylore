@@ -464,6 +464,7 @@ export function createContext(config: AppConfig, db: Database): AppContext {
     search,
     libraryMembership,
   );
+  shelves.setOrderCloner(orders);
   challenges.setClubService(clubs);
   const clubDiscussion = new ClubDiscussionService(db, clubs, userState, tv);
   clubDiscussion.setDomainEvents(domainEvents);
