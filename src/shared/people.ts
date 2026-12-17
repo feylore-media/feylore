@@ -72,6 +72,8 @@ export interface PeopleEntityProfile {
   links: PersonLink[];
   credits: PeopleCreditItem[];
   relationships: PeopleRelationshipItem[];
+  favorite?: boolean;
+  tracked?: boolean;
 }
 
 export interface PersonLink {

@@ -17,7 +17,7 @@
   border: 1px solid var(--color-border);
   border-radius: var(--radius-sm);
   background: var(--color-surface);
-  color: var(--color-ink);
+  color: var(--color-text);
   font-size: 0.9375rem;
   width: 12rem;
 }
@@ -110,7 +110,7 @@
   gap: var(--space-1) var(--space-2);
   margin-top: var(--space-1);
   color: var(--color-text-muted);
-  font-size: var(--text-xs);
+  font-size: 0.75rem;
   line-height: 1.35;
 }
 
@@ -167,7 +167,7 @@
   border: none;
   padding: var(--space-1) var(--space-2);
   font-size: 0.875rem;
-  color: var(--color-ink-muted);
+  color: var(--color-text-muted);
   cursor: pointer;
   border-radius: var(--radius-sm);
   font-family: inherit;
@@ -175,7 +175,7 @@
 
 .alphabetNav button:hover {
   background: var(--color-surface-muted);
-  color: var(--color-ink);
+  color: var(--color-text);
 }
 
 .alphabetNavActive {
@@ -202,7 +202,7 @@
   border: 1px solid var(--color-border);
   padding: var(--space-1) var(--space-3);
   border-radius: var(--radius-sm);
-  color: var(--color-ink);
+  color: var(--color-text);
   cursor: pointer;
   font-family: inherit;
   font-size: 0.875rem;
@@ -214,17 +214,17 @@
 
 .paginationActive {
   background: var(--color-accent) !important;
-  color: white !important;
+  color: var(--color-paper);
   border-color: var(--color-accent) !important;
 }
 
 .empty {
-  color: var(--color-ink-muted);
+  color: var(--color-text-muted);
   font-size: 0.9375rem;
 }
 
 .loading {
-  color: var(--color-ink-muted);
+  color: var(--color-text-muted);
   font-size: 0.9375rem;
 }
 
@@ -255,7 +255,7 @@
   align-items: center;
   justify-content: center;
   font-size: 3rem;
-  color: var(--color-ink-faint);
+  color: var(--color-text-muted);
   flex-shrink: 0;
 }
 
@@ -272,13 +272,13 @@
 
 .profilePronouns {
   font-size: 0.9375rem;
-  color: var(--color-ink-muted);
+  color: var(--color-text-muted);
   margin-top: var(--space-1);
 }
 
 .profileRoles {
   font-size: 0.9375rem;
-  color: var(--color-ink-muted);
+  color: var(--color-text-muted);
   margin-top: var(--space-1);
 }
 
@@ -310,7 +310,7 @@
 }
 
 .profileBio {
-  color: var(--color-ink-muted);
+  color: var(--color-text-muted);
   font-size: 0.9375rem;
   line-height: 1.6;
 }
@@ -328,7 +328,7 @@
   border: none;
   padding: var(--space-1) var(--space-2);
   font-size: 0.875rem;
-  color: var(--color-ink-muted);
+  color: var(--color-text-muted);
   cursor: pointer;
   border-radius: var(--radius-sm);
   font-family: inherit;
@@ -336,7 +336,7 @@
 
 .mediaTab:hover {
   background: var(--color-surface-muted);
-  color: var(--color-ink);
+  color: var(--color-text);
 }
 
 .mediaTabActive {
@@ -359,7 +359,7 @@
 }
 
 .creditRow a {
-  color: var(--color-ink);
+  color: var(--color-text);
   text-decoration: none;
   font-weight: 500;
 }
@@ -370,7 +370,7 @@
 
 .creditRole {
   font-size: 0.875rem;
-  color: var(--color-ink-muted);
+  color: var(--color-text-muted);
 }
 
 .relationshipList {
@@ -387,7 +387,7 @@
 }
 
 .relationshipRow a {
-  color: var(--color-ink);
+  color: var(--color-text);
   text-decoration: none;
   font-weight: 500;
 }
@@ -398,7 +398,7 @@
 
 .relationshipType {
   font-size: 0.8125rem;
-  color: var(--color-ink-muted);
+  color: var(--color-text-muted);
 }
 
 .profileEditLink {
@@ -419,6 +419,7 @@
 
 .profileTopActions {
   display: flex;
+  flex-wrap: wrap;
   gap: var(--space-2);
   justify-content: flex-end;
   margin-bottom: var(--space-4);
@@ -461,7 +462,7 @@
   font-weight: 700;
   text-transform: uppercase;
   letter-spacing: 0.06em;
-  color: var(--color-ink-muted);
+  color: var(--color-text-muted);
   margin: 0 0 var(--space-2);
 }
 
@@ -554,13 +555,13 @@
   align-items: center;
   justify-content: center;
   font-size: 2rem;
-  color: var(--color-ink-faint);
+  color: var(--color-text-muted);
 }
 
 .workTitle {
   font-size: 0.875rem;
   font-weight: 500;
-  color: var(--color-ink);
+  color: var(--color-text);
   text-decoration: none;
   margin-top: var(--space-2);
   line-height: 1.3;
@@ -576,7 +577,7 @@ a.workTitle:hover {
 .workRole,
 .workDate {
   font-size: 0.8125rem;
-  color: var(--color-ink-muted);
+  color: var(--color-text-muted);
   margin-top: var(--space-1);
 }
 
@@ -609,12 +610,12 @@ a.workTitle:hover {
 .identityRowTitle {
   font-size: 0.875rem;
   font-weight: 500;
-  color: var(--color-ink);
+  color: var(--color-text);
 }
 
 .identityRowUrl {
   font-size: 0.8125rem;
-  color: var(--color-ink-muted);
+  color: var(--color-text-muted);
   text-decoration: none;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -631,7 +632,7 @@ a.workTitle:hover {
   font-weight: 600;
   text-transform: uppercase;
   letter-spacing: 0.04em;
-  color: var(--color-ink-muted);
+  color: var(--color-text-muted);
   background: var(--color-surface-muted);
   border-radius: var(--radius-sm);
   padding: 2px var(--space-2);
@@ -639,7 +640,7 @@ a.workTitle:hover {
 
 .sourceBadge {
   font-size: 0.6875rem;
-  color: var(--color-ink-muted);
+  color: var(--color-text-muted);
 }
 
 .identityActions {
@@ -670,7 +671,7 @@ a.workTitle:hover {
 
 .identityFieldLabel {
   font-size: 0.8125rem;
-  color: var(--color-ink-muted);
+  color: var(--color-text-muted);
 }
 
 .identityFieldInput {
@@ -678,7 +679,7 @@ a.workTitle:hover {
   border: 1px solid var(--color-border);
   border-radius: var(--radius-sm);
   background: var(--color-surface);
-  color: var(--color-ink);
+  color: var(--color-text);
   font-size: 0.875rem;
   font-family: inherit;
 }
@@ -698,4 +699,40 @@ a.workTitle:hover {
   font-size: 0.875rem;
   color: var(--color-danger);
   margin: 0;
+}
+
+@media (max-width: 768px) {
+  .profileHeader {
+    flex-direction: column;
+    gap: var(--space-4);
+    margin-bottom: var(--space-6);
+  }
+
+  .profilePhoto,
+  .profilePhotoPlaceholder {
+    width: 5.5rem;
+    height: 7.33rem;
+  }
+
+  .profileInfo {
+    width: 100%;
+  }
+
+  .profileTopActions {
+    justify-content: flex-start;
+    margin-bottom: var(--space-3);
+  }
+
+  .profileName {
+    font-size: 1.375rem;
+  }
+
+  .profileLinksColumn {
+    max-width: 100%;
+    width: 100%;
+    padding-left: 0;
+    border-left: none;
+    border-top: 1px solid var(--color-border);
+    padding-top: var(--space-3);
+  }
 }

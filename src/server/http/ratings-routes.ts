@@ -62,7 +62,7 @@ export async function registerRatingsRoutes(
 
   app.put("/api/v1/books/:slug/review", async (request) => {
     const user = requireAuth(request);
-    ctx.authz.require(user, PERMISSIONS.BOOKS_WRITE);
+    ctx.authz.require(user, PERMISSIONS.BOOKS_READ);
     const { slug } = request.params as { slug: string };
     const book = await bookFromSlug(user.id, slug);
     const body = bookReviewDraftSchema.parse(request.body);
@@ -80,7 +80,7 @@ export async function registerRatingsRoutes(
 
   app.put("/api/v1/books/:slug/review/finalize", async (request) => {
     const user = requireAuth(request);
-    ctx.authz.require(user, PERMISSIONS.BOOKS_WRITE);
+    ctx.authz.require(user, PERMISSIONS.BOOKS_READ);
     const { slug } = request.params as { slug: string };
     const book = await bookFromSlug(user.id, slug);
     const body = bookReviewFinalizeSchema.parse(request.body);
@@ -115,7 +115,7 @@ export async function registerRatingsRoutes(
 
   app.delete("/api/v1/books/:slug/review", async (request) => {
     const user = requireAuth(request);
-    ctx.authz.require(user, PERMISSIONS.BOOKS_WRITE);
+    ctx.authz.require(user, PERMISSIONS.BOOKS_READ);
     const { slug } = request.params as { slug: string };
     const book = await bookFromSlug(user.id, slug);
     await ctx.reviews.removeReview(user.id, book.id);

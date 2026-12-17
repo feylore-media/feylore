@@ -10,7 +10,9 @@ export function useBookCustomFieldsEditor(slug: string | undefined) {
   const load = useCallback(() => {
     if (!slug) return;
     setLoading(true);
-    void api<{ data: CustomFieldValueDto[] }>(`/books/${slug}/custom-fields`)
+    void api<{ data: CustomFieldValueDto[] }>(
+      `/books/${slug}/custom-fields?includeUnset=true`,
+    )
       .then((r) => {
         setFields(r.data);
         setEditedValues({});

@@ -263,6 +263,11 @@ The library-management model remains **distinct** from bibliographic Work → Ex
 
 A download is a user/device-local cache of a file. It is not ownership of the file and not a separate library representation. Removing a download removes the local copy only.
 
+## Edition metadata & historical representation lifecycle
+
+- **Shared Edition (`manifestation`) metadata:** Editions reuse `metadata_records`, `field_overrides`, `metadata_field_provenance`, `creative_work_identifiers`, `person_credits`, `creative_work_manifestations.cover_file_id`, and `entityType = "edition"` custom metadata fields. Resolution applies field-specific `Manifestation → Expression → Work` inheritance (`explicit | inherited | missing`) for shareable bibliographic fields (`title`, `subtitle`, `language`, `cover`, `contributors`) and **never** fabricates Edition-scoped identifiers (`ISBN`, `ASIN`), `publisher`, `publicationDate`, `pageCount`, or technical facts from Work values.
+- **Historical representation preservation:** Active digital representations carry `status = 'active'`. Removing a representation soft-retires it (`status = 'removed'`, `removed_at`, `historical_snapshot_json`) and detaches its `representation_files` links without deleting the parent Work, Edition, unrelated representations, physical holdings, or historical reading progress/sessions/bookmarks/annotations/journal entries. Replacing a representation creates a new `active` representation and marks the previous row `status = 'superseded'` with `replaced_by_representation_id`; locators (Readium / Storyteller URI fragments) are **never** silently migrated across representations, even for same-format replacements. Optional physical file deletion requires `storage.write` authorization and skips shared or read-only files.
+
 ## Foundation scope
 
 Foundation establishes these contracts and platform tables. Domain entities (Book, Album, Show, etc.) are implemented in subsequent module passes.

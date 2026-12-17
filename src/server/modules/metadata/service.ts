@@ -31,6 +31,9 @@ import type {
 
 export class MetadataService {
   enrichment?: MetadataEnrichmentService;
+  getDb() {
+    return this.db;
+  }
   async permitsRemoteArtwork(sourceKey: string | undefined) {
     if (!sourceKey || !this.registry.get(sourceKey)) return false;
     return (

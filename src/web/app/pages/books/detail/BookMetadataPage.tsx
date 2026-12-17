@@ -7,11 +7,11 @@ import {
   type MetadataFieldGroup,
 } from "@shared/metadata-fields";
 import { getBookEditorFieldGroups } from "@shared/book-metadata-field-kinds";
-import { useBookDetailContext } from "./BookDetailContext";
-import { ManifestationPanel } from "../../../../components/work-detail/ManifestationPanel";
 import { MetadataFieldGrid } from "../../../../components/work-detail/MetadataFieldGrid";
 import { WorkDetailSection } from "../../../../components/work-detail/WorkDetailSection";
-import { bookEditPath } from "../../../../routes/paths";
+import { ButtonLink } from "../../../../components/primitives";
+import { useBookDetailContext } from "./BookDetailContext";
+import { bookEditPath, bookEditionsPath } from "../../../../routes/paths";
 import { usePermission } from "../../../auth-context";
 import { PERMISSIONS } from "@shared/permissions";
 import styles from "../../../../components/work-detail/work-detail.module.css";
@@ -82,7 +82,26 @@ export function BookMetadataPage() {
         </WorkDetailSection>
       )}
 
-      <ManifestationPanel book={book} />
+      <WorkDetailSection
+        label={t("tabFilesEditions", { defaultValue: "Files & Editions" })}
+        rule
+      >
+        <p className={styles.readingStateMeta}>
+          {t("filesEditionsMovedNotice", {
+            defaultValue:
+              "{{editions}} edition(s) and {{reps}} active digital representation(s) are managed in the Files & Editions tab.",
+            editions: book.manifestations.length,
+            reps: book.representations.length,
+          })}
+        </p>
+        <div>
+          <ButtonLink to={bookEditionsPath(book.slug)}>
+            {t("openFilesAndEditions", {
+              defaultValue: "Open Files & Editions",
+            })}
+          </ButtonLink>
+        </div>
+      </WorkDetailSection>
     </>
   );
 }

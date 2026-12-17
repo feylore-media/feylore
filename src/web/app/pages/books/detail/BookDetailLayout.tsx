@@ -1,4 +1,3 @@
-import { ItemTags } from "../../ItemTags";
 import { Outlet } from "react-router";
 import { NavBackLink } from "../../../../components/icons/NavLinks";
 import { useTranslation } from "react-i18next";
@@ -55,7 +54,6 @@ function BookDetailLayoutContent() {
         onPhysicalChange={refreshPhysicalCopies}
       />
 
-      <ItemTags type="book" id={book.id} title={book.title} />
       <BookDetailNavigation />
 
       <Outlet />

@@ -536,20 +536,36 @@ export class PeopleService {
     mediaType: string,
     query: PeopleListQuery,
     role?: string,
+    userId?: string,
   ): Promise<PeoplePaginatedResponse> {
     const roles = role ? [role] : (TARGET_TYPE_ROLES[mediaType] ?? []);
 
-    const creditedPeopleIds = this.db
-      .selectDistinct({ peopleId: schema.personCredits.peopleId })
-      .from(schema.personCredits)
-      .where(
-        roles.length > 0
-          ? and(
-              eq(schema.personCredits.targetType, mediaType),
-              inArray(schema.personCredits.role, roles),
+    const baseCreditPred =
+      roles.length > 0
+        ? and(
+            eq(schema.personCredits.targetType, mediaType),
+            inArray(schema.personCredits.role, roles),
+          )
+        : eq(schema.personCredits.targetType, mediaType);
+
+    const creditedPeopleIds =
+      userId && mediaType === "book"
+        ? this.db
+            .selectDistinct({ peopleId: schema.personCredits.peopleId })
+            .from(schema.personCredits)
+            .where(
+              and(
+                baseCreditPred,
+                sql`(
+                  EXISTS (SELECT 1 FROM library_memberships lm WHERE lm.user_id = ${userId} AND lm.target_type = 'book' AND lm.target_id = ${schema.personCredits.targetId})
+                  OR EXISTS (SELECT 1 FROM physical_holdings ph WHERE ph.user_id = ${userId} AND ph.work_type = 'book' AND ph.work_id = ${schema.personCredits.targetId})
+                )`,
+              ),
             )
-          : eq(schema.personCredits.targetType, mediaType),
-      );
+        : this.db
+            .selectDistinct({ peopleId: schema.personCredits.peopleId })
+            .from(schema.personCredits)
+            .where(baseCreditPred);
 
     const { page, size, sort, letter, entityType } = query;
     const where = and(
@@ -579,6 +595,7 @@ export class PeopleService {
         sort === "az"
           ? asc(schema.people.sortName)
           : sql`${schema.people.sortName} DESC`,
+        asc(schema.people.id),
       )
       .limit(size)
       .offset((page - 1) * size);

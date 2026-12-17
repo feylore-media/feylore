@@ -1,4 +1,5 @@
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { useSearchParams } from "react-router";
 import { useTranslation } from "react-i18next";
 import { useBooksQuery } from "../../../hooks/books/useBooksQuery";
 import { api } from "../../api";
@@ -7,8 +8,7 @@ import { BookListRow } from "../../../components/books/BookListRow";
 import { BookGrid, BookGridSkeleton } from "../../../components/books/BookGrid";
 import { BooksFilterBar } from "../../../components/books/BooksFilterBar";
 import { BooksSelectionBar } from "../../../components/books/BooksSelectionBar";
-import { VirtualizedGrid } from "../../../components/ui/VirtualizedGrid";
-import { VirtualizedList } from "../../../components/ui/VirtualizedList";
+import { Pagination, type CollectionDensity } from "../../../components/ui";
 import {
   DraggableBookCard,
   DraggableBookListRow,
@@ -48,10 +48,22 @@ export function BooksBrowsePage({
   const canWrite = usePermission(PERMISSIONS.BOOKS_WRITE);
   const canSaveShelf = usePermission(PERMISSIONS.SHELVES_WRITE);
   const canManagePhysical = usePermission(PERMISSIONS.MEDIA_PHYSICAL_MANAGE);
-  const [layout, setLayout] = useState<"grid" | "list">("grid");
+  const [searchParams, setSearchParams] = useSearchParams();
   const [librarySettings, setLibrarySettings] =
     useState<LibrarySettings | null>(null);
   const [librarySettingsLoaded, setLibrarySettingsLoaded] = useState(false);
+  const [density, setDensityState] = useState<CollectionDensity>(() =>
+    typeof document !== "undefined" &&
+    document.documentElement.dataset.density === "compact"
+      ? "compact"
+      : "comfortable",
+  );
+  const setDensity = (next: CollectionDensity) => {
+    setDensityState(next);
+    if (typeof document !== "undefined") {
+      document.documentElement.dataset.density = next;
+    }
+  };
   const [selectionMode, setSelectionMode] = useState(false);
   const [selected, setSelected] = useState<Set<string>>(new Set());
 
@@ -61,7 +73,6 @@ export function BooksBrowsePage({
       .then(({ data }) => {
         if (!active) return;
         setLibrarySettings(data);
-        setLayout(data.libraryLayout);
       })
       .catch(() => {
         if (active) setLibrarySettings(null);
@@ -74,16 +85,50 @@ export function BooksBrowsePage({
     };
   }, []);
 
+  // Apply density attribute cleanly for compact/comfortable browsing
+  useEffect(() => {
+    const prev = document.documentElement.getAttribute("data-density");
+    if (density === "compact") {
+      document.documentElement.setAttribute("data-density", "compact");
+    } else {
+      document.documentElement.removeAttribute("data-density");
+    }
+    return () => {
+      if (prev) document.documentElement.setAttribute("data-density", prev);
+      else document.documentElement.removeAttribute("data-density");
+    };
+  }, [density]);
+
+  const layoutParam = searchParams.get("layout");
+  const layout: "grid" | "list" =
+    layoutParam === "list" || layoutParam === "grid"
+      ? layoutParam
+      : (librarySettings?.libraryLayout ?? "grid");
+
+  function setLayout(nextLayout: "grid" | "list") {
+    setSearchParams(
+      (prev) => {
+        const next = new URLSearchParams(prev);
+        next.set("layout", nextLayout);
+        return next;
+      },
+      { replace: true },
+    );
+  }
+
   const {
     books,
     loading,
-    loadingMore,
+    fetching,
     error,
-    nextCursor,
+    page,
+    pageSize,
+    total,
+    totalPages,
     filters,
     rawQ,
-    total,
-    loadMore,
+    setPage,
+    setPageSize,
     reload,
     setFilter,
     clearFilters,
@@ -98,6 +143,16 @@ export function BooksBrowsePage({
     enabled: librarySettingsLoaded,
     debounceSearch: true,
   });
+
+  // Clear selection when filter criteria change (keep selection across page turns)
+  const filterKey = useMemo(() => JSON.stringify(filters), [filters]);
+  const prevFilterKeyRef = useRef(filterKey);
+  useEffect(() => {
+    if (prevFilterKeyRef.current !== filterKey) {
+      prevFilterKeyRef.current = filterKey;
+      setSelected(new Set());
+    }
+  }, [filterKey]);
 
   const pageTitleKey =
     titleKey ??
@@ -121,6 +176,14 @@ export function BooksBrowsePage({
     });
   }
 
+  function selectCurrentPage() {
+    setSelected((prev) => {
+      const next = new Set(prev);
+      for (const b of books) next.add(b.id);
+      return next;
+    });
+  }
+
   const showEmptyLibrary =
     !loading &&
     books.length === 0 &&
@@ -129,21 +192,23 @@ export function BooksBrowsePage({
     !defaultFavorite;
 
   return (
-    <div
-      className={
-        selectionMode && selected.size > 0
-          ? styles.browseWithSelection
-          : undefined
-      }
-    >
-      <h1 className={styles.pageTitle}>
-        {collectionLabel}
-        {!loading && !error && (
-          <span className={styles.pageCount}>
-            {t("bookCount", { count: total })}
+    <div className={selectionMode ? styles.browseWithSelection : undefined}>
+      <div className={styles.pageHeaderRow}>
+        <h1 className={styles.pageTitle}>
+          {collectionLabel}
+          {!loading && !error && (
+            <span className={styles.pageCount}>
+              {t("bookCount", { count: total })}
+            </span>
+          )}
+        </h1>
+        {fetching && !loading && (
+          <span className={styles.updatingHint} role="status">
+            {t("updating", { defaultValue: "Updating…" })}
           </span>
         )}
-      </h1>
+      </div>
+
       <BooksFilterBar
         rawQ={rawQ}
         filters={filters}
@@ -152,11 +217,17 @@ export function BooksBrowsePage({
         onClearFilters={clearFilters}
         layout={layout}
         onLayoutChange={setLayout}
-        selectionMode={selectionMode}
-        onToggleSelectionMode={() => {
-          setSelectionMode((m) => !m);
-          setSelected(new Set());
-        }}
+        density={density}
+        onDensityChange={setDensity}
+        selectionMode={canSaveShelf && selectionMode}
+        onToggleSelectionMode={
+          canSaveShelf
+            ? () => {
+                setSelectionMode((m) => !m);
+                setSelected(new Set());
+              }
+            : undefined
+        }
         lockView={lockView}
         showPhysicalFilters={
           canManagePhysical &&
@@ -200,7 +271,7 @@ export function BooksBrowsePage({
               </Button>
             )}
             {canWrite && (
-              <ButtonLink to="/books/import" variant="primary">
+              <ButtonLink to="/add" variant="primary">
                 {t("import")}
               </ButtonLink>
             )}
@@ -210,107 +281,68 @@ export function BooksBrowsePage({
           </div>
         </div>
       ) : layout === "grid" ? (
-        books.length > 100 ? (
-          <VirtualizedGrid
-            items={books}
-            label={collectionLabel}
-            getItemKey={(book) => book.id}
-            resetKey={JSON.stringify(filters)}
-            minItemWidth={152}
-            gap={16}
-            renderItem={(book) =>
-              selectionMode ? (
-                <BookCard
-                  book={book}
-                  selected={selected.has(book.id)}
-                  onToggleSelect={toggleSelect}
-                  selectionMode={selectionMode}
-                />
-              ) : (
-                <DraggableBookCard book={book} />
-              )
-            }
-          />
-        ) : (
-          <BookGrid>
-            {books.map((book) =>
-              selectionMode ? (
-                <BookCard
-                  key={book.id}
-                  book={book}
-                  selected={selected.has(book.id)}
-                  onToggleSelect={toggleSelect}
-                  selectionMode={selectionMode}
-                />
-              ) : (
-                <DraggableBookCard key={book.id} book={book} />
-              ),
-            )}
-          </BookGrid>
-        )
-      ) : books.length > 100 ? (
-        <VirtualizedList
-          items={books}
-          label={collectionLabel}
-          className={styles.list}
-          resetKey={JSON.stringify(filters)}
-          estimateSize={96}
-          renderItem={(book, index, layout) => (
-            <li
-              key={book.id}
-              data-virtual-index={index}
-              ref={layout.measureRef}
-              style={layout.style}
-            >
+        <BookGrid>
+          {books.map((book) =>
+            selectionMode ? (
+              <BookCard
+                key={book.id}
+                book={book}
+                selected={selected.has(book.id)}
+                onToggleSelect={toggleSelect}
+                selectionMode={selectionMode}
+              />
+            ) : (
+              <DraggableBookCard key={book.id} book={book} />
+            ),
+          )}
+        </BookGrid>
+      ) : (
+        <ul className={styles.list}>
+          {books.map((book) => (
+            <li key={book.id}>
               {selectionMode ? (
                 <BookListRow
                   book={book}
-                  selectionMode={selectionMode}
                   selected={selected.has(book.id)}
                   onToggleSelect={toggleSelect}
+                  selectionMode={selectionMode}
                 />
               ) : (
                 <DraggableBookListRow book={book} />
               )}
             </li>
-          )}
+          ))}
+        </ul>
+      )}
+
+      {!loading && books.length > 0 && (
+        <Pagination
+          page={page}
+          totalPages={totalPages}
+          totalItems={total}
+          pageSize={pageSize}
+          onPageChange={(nextPage) => {
+            setPage(nextPage);
+            window.scrollTo({ top: 0, behavior: "smooth" });
+          }}
+          pageSizeOptions={[12, 24, 48, 96]}
+          onPageSizeChange={setPageSize}
         />
-      ) : (
-        <div className={styles.list}>
-          {books.map((book) =>
-            selectionMode ? (
-              <BookListRow
-                key={book.id}
-                book={book}
-                selectionMode={selectionMode}
-                selected={selected.has(book.id)}
-                onToggleSelect={toggleSelect}
-              />
-            ) : (
-              <DraggableBookListRow key={book.id} book={book} />
-            ),
-          )}
-        </div>
       )}
 
-      {nextCursor !== null && (
-        <div className={styles.loadMore}>
-          <Button type="button" disabled={loadingMore} onClick={loadMore}>
-            {loadingMore ? t("loadingMore") : t("loadMore")}
-          </Button>
-        </div>
-      )}
-
-      {selectionMode && selected.size > 0 && (
+      {selectionMode && (
         <BooksSelectionBar
-          bookIds={[...selected]}
+          bookIds={Array.from(selected)}
+          currentPageBookIds={books.map((b) => b.id)}
+          onSelectPage={selectCurrentPage}
+          onClearSelection={() => setSelected(new Set())}
           onCancel={() => {
-            setSelected(new Set());
             setSelectionMode(false);
+            setSelected(new Set());
           }}
           onDone={() => {
-            setSelected(new Set());
             setSelectionMode(false);
+            setSelected(new Set());
           }}
         />
       )}

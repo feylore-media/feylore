@@ -38,11 +38,20 @@ export const BOOK_SORT_FIELDS = [
 
 export type BookSortField = (typeof BOOK_SORT_FIELDS)[number];
 
+export const BOOK_READING_STATUS_FILTER = [
+  "to_read",
+  "reading",
+  "paused",
+  "finished",
+  "abandoned",
+] as const;
+
 export const bookListQuerySchema = z.object({
   q: z.string().optional(),
   author: z.string().optional(),
   series: z.string().uuid().optional(),
   genre: z.string().optional(),
+  readingStatus: z.enum(BOOK_READING_STATUS_FILTER).optional(),
   favorite: z
     .enum(["true", "false"])
     .optional()
@@ -69,8 +78,88 @@ export const bookListQuerySchema = z.object({
   view: z.enum(["all", "continue", "recent"]).optional(),
   sort: z.enum(BOOK_SORT_FIELDS).optional(),
   order: z.enum(["asc", "desc"]).default("asc"),
-  cursor: z.string().optional(),
-  limit: z.coerce.number().min(1).max(100).default(50),
+  cursor: z
+    .string()
+    .regex(/^\d+$/, "Cursor must be a non-negative integer offset")
+    .optional(),
+  page: z.coerce.number().int().min(1).max(100000).optional(),
+  limit: z.coerce.number().int().min(1).max(100).default(50),
+});
+
+export const seriesListQuerySchema = z.object({
+  q: z.string().optional(),
+  status: z
+    .enum(["all", "in_progress", "completed", "unread", "favorites", "tracked"])
+    .default("all"),
+  sort: z.enum(["name", "bookCount", "progress"]).default("name"),
+  order: z.enum(["asc", "desc"]).default("asc"),
+  cursor: z
+    .string()
+    .regex(/^\d+$/, "Cursor must be a non-negative integer offset")
+    .optional(),
+  page: z.coerce.number().int().min(1).max(100000).optional(),
+  limit: z.coerce.number().int().min(1).max(100).default(24),
+});
+
+export const seriesUpdateSchema = z.object({
+  name: z.string().trim().min(1).max(200).optional(),
+  description: z.string().max(4000).nullable().optional(),
+});
+
+export const trackUpdateSchema = z.object({
+  tracked: z.boolean(),
+});
+
+export const editionPatchSchema = z.object({
+  label: z.string().trim().max(200).nullable().optional(),
+  expressionId: z.string().uuid().optional(),
+  expressionLabel: z.string().trim().max(200).optional(),
+  title: z.string().trim().max(300).nullable().optional(),
+  subtitle: z.string().trim().max(300).nullable().optional(),
+  publisher: z.string().trim().max(200).nullable().optional(),
+  publicationDate: z.string().trim().max(64).nullable().optional(),
+  language: z.string().trim().max(32).nullable().optional(),
+  editionStatement: z.string().trim().max(200).nullable().optional(),
+  physicalFormat: z.string().trim().max(80).nullable().optional(),
+  pageCount: z.coerce
+    .number()
+    .int()
+    .positive()
+    .max(100000)
+    .nullable()
+    .optional(),
+  coverFileId: z.string().uuid().nullable().optional(),
+  identifiers: z
+    .array(
+      z.object({
+        type: z.string().trim().min(1).max(40),
+        value: z.string().trim().min(1).max(128),
+      }),
+    )
+    .max(32)
+    .optional(),
+  contributors: z
+    .array(
+      z.object({
+        name: z.string().trim().min(1).max(200),
+        role: z.string().trim().min(1).max(64),
+        peopleId: z.string().min(1).max(16).nullable().optional(),
+      }),
+    )
+    .max(32)
+    .optional(),
+});
+
+export const representationRemoveSchema = z.object({
+  deleteUnderlyingFiles: z.boolean().default(false),
+});
+
+export const genresListQuerySchema = z.object({
+  q: z.string().optional(),
+  sort: z.enum(["name", "count"]).default("count"),
+  order: z.enum(["asc", "desc"]).default("desc"),
+  page: z.coerce.number().int().min(1).max(100000).optional(),
+  limit: z.coerce.number().int().min(1).max(100).default(48),
 });
 
 export type BookListQuery = z.infer<typeof bookListQuerySchema>;
@@ -171,9 +260,12 @@ export interface BookListItem extends BookPublic {
   favorite: boolean;
   rating: number | null;
   progress: ReadingLocator | null;
+  readingStatus?: ReadingStatus | null;
   addedAt: string | null;
   representationFormats: string[];
   hasAccessibleDigital?: boolean;
+  hasPhysicalCopy?: boolean;
+  hasUnavailableRepresentation?: boolean;
 }
 
 export interface BookMetadataField {
@@ -210,11 +302,62 @@ export interface SeriesMember {
   readingState?: SeriesMemberReadingState;
 }
 
-export interface BookSeriesDetail {
+export interface BookSeriesActionBook {
+  id: string;
+  slug: string;
+  title: string;
+  coverFileId: string | null;
+  position: number | null;
+  progressPercent: number | null;
+  canReadInApp: boolean;
+}
+
+export interface BookSeriesSummary {
   id: string;
   name: string;
   description: string | null;
+  authors: Array<{ name: string; peopleSlug: string | null }>;
+  /** Up to 5 bounded cover file IDs in series reading order for fanned/stacked cover artwork. */
+  coverFileIds: string[];
+  /** Total known books registered in this series in the instance catalog. */
+  knownBooksCount: number;
+  /** Books accessible to the viewer (digital membership or physical holding). */
+  accessibleBooksCount: number;
+  /** Books with physical ownership or digital access owned by viewer. */
+  ownedBooksCount: number;
+  completedBooksCount: number;
+  readingBooksCount: number;
+  completionPercent: number;
+  favorite: boolean;
+  tracked: boolean;
+  continueBook: BookSeriesActionBook | null;
+  nextBook: BookSeriesActionBook | null;
+}
+
+export interface BookSeriesDetail extends BookSeriesSummary {
+  genres: string[];
+  publishers: string[];
+  publicationSpan: { startYear: number | null; endYear: number | null };
+  totalPages: number | null;
+  formats: string[];
+  languages: string[];
+  averagePersonalRating: number | null;
+  customFields: BookCustomField[];
   members: SeriesMember[];
+  membersPage?: {
+    total: number;
+    page: number;
+    limit: number;
+    totalPages: number;
+    nextCursor: string | null;
+    prevCursor: string | null;
+  };
+}
+
+export interface BookGenreSummary {
+  name: string;
+  bookCount: number;
+  coverFileIds: string[];
 }
 
 export interface JournalSummaryItem {
@@ -267,6 +410,29 @@ export interface EpubTechnicalSummary {
   fileSize?: number;
   checksum?: string;
   mediaType?: string | null;
+  pageCount?: number;
+  durationSeconds?: number;
+  pdfVersion?: string;
+  imageCount?: number;
+  inAppReaderSupported?: boolean;
+  mediaOverlaysSupported?: boolean;
+  downloadOnlyReason?: string;
+}
+
+export interface BookRepresentationFileDetail {
+  id: string;
+  displayName?: string;
+  mediaType: string | null;
+  size: number;
+  role: string | null;
+  checksum?: string | null;
+  missingAt?: string | null;
+  customFields?: BookCustomField[];
+  /** Storage-read authorized fields only (never returned to standard members/kids). */
+  storageLocationName?: string;
+  storageKind?: string;
+  storageReadOnly?: boolean;
+  relativePath?: string;
 }
 
 export interface BookRepresentationDetail {
@@ -274,18 +440,25 @@ export interface BookRepresentationDetail {
   manifestationId: string | null;
   format: string;
   domainModule: string;
+  status?: "active" | "superseded" | "removed";
   unavailableAt: string | null;
+  removedAt?: string | null;
+  replacedByRepresentationId?: string | null;
+  historicalSnapshot?: {
+    format: string;
+    manifestationId: string | null;
+    displayName?: string | null;
+    mediaType?: string | null;
+    size?: number | null;
+    checksum?: string | null;
+    retiredAt: string;
+    reason: "removed" | "replaced";
+  } | null;
   createdAt: string;
   updatedAt: string;
   capabilities?: RepresentationCapabilities;
   technical?: EpubTechnicalSummary;
-  files: Array<{
-    id: string;
-    mediaType: string | null;
-    size: number;
-    role: string | null;
-    checksum?: string | null;
-  }>;
+  files: BookRepresentationFileDetail[];
 }
 
 export interface BookRelationshipDetail {
@@ -297,6 +470,11 @@ export interface BookRelationshipDetail {
   targetTitle?: string;
   targetSlug?: string;
   targetHref?: string;
+  targetCoverFileId?: string | null;
+  targetCreators?: string[];
+  targetNarrators?: string[];
+  targetDurationSeconds?: number | null;
+  targetHasAccessibleMedia?: boolean;
 }
 
 export interface PhysicalHoldingPublic {
@@ -372,20 +550,88 @@ export interface BookDeletionPreview {
   relationships: number;
 }
 
+export interface ResolvedEditionFieldDto<T = string | number | null> {
+  value: T | null;
+  source: "explicit" | "inherited" | "missing";
+  inheritedFrom?: "expression" | "work";
+}
+
+export interface BookManifestationDetail {
+  id: string;
+  expressionId: string;
+  expressionLabel?: string | null;
+  label: string | null;
+  externalIdType: string | null;
+  externalId: string | null;
+  coverFileId?: string | null;
+  resolvedCoverFileId?: string | null;
+  coverSource?: "explicit" | "inherited" | "missing";
+  createdAt: string;
+  bibliographic?: {
+    title: ResolvedEditionFieldDto<string>;
+    subtitle: ResolvedEditionFieldDto<string>;
+    publisher: ResolvedEditionFieldDto<string>;
+    publicationDate: ResolvedEditionFieldDto<string>;
+    language: ResolvedEditionFieldDto<string>;
+    editionStatement: ResolvedEditionFieldDto<string>;
+    physicalFormat: ResolvedEditionFieldDto<string>;
+    pageCount: ResolvedEditionFieldDto<number>;
+  };
+  identifiers?: Array<{
+    id?: string;
+    type: string;
+    value: string;
+    source: string;
+  }>;
+  contributors?: Array<{
+    name: string;
+    role: string;
+    peopleId: string | null;
+    peopleSlug: string | null;
+    source: "explicit" | "inherited";
+  }>;
+  narrators?: Array<{
+    name: string;
+    role: string;
+    peopleId: string | null;
+    peopleSlug: string | null;
+    source: "explicit" | "inherited";
+  }>;
+  customFields?: BookCustomField[];
+}
+
+export interface BookReadingAnalytics {
+  totalActiveSeconds: number;
+  qualifiedSessionsCount: number;
+  totalSessionsCount: number;
+  averageSessionSeconds: number | null;
+  longestSessionSeconds: number | null;
+  activeDaysCount: number;
+  firstSessionAt: string | null;
+  lastSessionAt: string | null;
+  sessions: Array<{
+    id: string;
+    representationId: string;
+    representationFormat: string | null;
+    representationStatus: string | null;
+    startedAt: string;
+    endedAt: string | null;
+    activeDuration: number;
+    status: string;
+    startProgression: number | null;
+    endProgression: number | null;
+  }>;
+}
+
 export interface BookDetail extends BookPublic {
   authors: BookAuthorPublic[];
   genres: string[];
+  tags?: string[];
   series: BookSeriesPublic | null;
   expressions: Array<{ id: string; label: string | null; createdAt: string }>;
-  manifestations: Array<{
-    id: string;
-    expressionId: string;
-    label: string | null;
-    externalIdType: string | null;
-    externalId: string | null;
-    createdAt: string;
-  }>;
+  manifestations: BookManifestationDetail[];
   representations: BookRepresentationDetail[];
+  historicalRepresentations?: BookRepresentationDetail[];
   relationships: BookRelationshipDetail[];
   userState: {
     favorite: boolean;
@@ -401,6 +647,7 @@ export interface BookDetail extends BookPublic {
   seriesBooks: SeriesMember[];
   journalSummary: BookJournalSummary;
   readingState: BookReadingStateDetail;
+  readingAnalytics?: BookReadingAnalytics;
 }
 
 export interface BookBookmarkPublic {

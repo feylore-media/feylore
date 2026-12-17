@@ -28,6 +28,9 @@
 }
 
 .label {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3em;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;

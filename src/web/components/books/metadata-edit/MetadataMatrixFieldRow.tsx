@@ -6,6 +6,12 @@ import type {
 } from "@shared/book-metadata-editor";
 import type { CanonicalFieldId } from "@shared/metadata-fields";
 import { getBookFieldKind } from "@shared/book-metadata-field-kinds";
+import { Icon } from "../../icons/Icon";
+import {
+  UiArrowLeftIcon,
+  UiLockIcon,
+  UiUnlockIcon,
+} from "../../icons/ui-icons";
 import { MetadataSourceActionBox } from "./MetadataSourceActionBox";
 import { MetadataSourceCell } from "./MetadataSourceCell";
 import { MetadataFieldInput } from "./MetadataFieldInput";
@@ -70,7 +76,7 @@ export function MetadataMatrixFieldRow({
           }
           onClick={onToggleLock}
         >
-          {field.isLocked ? "🔒" : "○"}
+          <Icon icon={field.isLocked ? UiLockIcon : UiUnlockIcon} size="sm" />
         </MetadataSourceActionBox>
         <div className={styles.feyloreValueBlock}>
           {kind === "cover" ? (
@@ -100,7 +106,11 @@ export function MetadataMatrixFieldRow({
         if (kind === "cover") {
           const hasCover = !cell.gap && !!cell.value;
           return (
-            <div key={column.key} className={styles.providerCell}>
+            <div
+              key={column.key}
+              className={styles.providerCell}
+              data-source={column.label}
+            >
               {hasCover ? (
                 <MetadataSourceActionBox
                   label={t("metadataAdoptValue")}
@@ -108,7 +118,7 @@ export function MetadataMatrixFieldRow({
                     if (cell.value) onAdopt(field.id, column.key, cell.value);
                   }}
                 >
-                  ←
+                  <Icon icon={UiArrowLeftIcon} size="sm" />
                 </MetadataSourceActionBox>
               ) : (
                 <div className={styles.actionBox} aria-hidden />
@@ -122,13 +132,18 @@ export function MetadataMatrixFieldRow({
           );
         }
         return (
-          <MetadataSourceCell
+          <div
             key={column.key}
-            cell={cell}
-            onAdopt={() => {
-              if (cell.value) onAdopt(field.id, column.key, cell.value);
-            }}
-          />
+            className={styles.providerCellWrap}
+            data-source={column.label}
+          >
+            <MetadataSourceCell
+              cell={cell}
+              onAdopt={() => {
+                if (cell.value) onAdopt(field.id, column.key, cell.value);
+              }}
+            />
+          </div>
         );
       })}
     </div>

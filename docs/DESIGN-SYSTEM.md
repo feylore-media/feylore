@@ -1035,6 +1035,8 @@ Establish advanced patterns so features do not independently invent tables, edit
 | CollectionGrid | Artwork, selection, density, virtualization |
 | CollectionList | Dense browsing, keyboard navigation, contextual actions |
 | CollectionTree | Hierarchy, expansion, selection, reordering |
+| Pagination | Numbered server-side page navigation, bounded summary, page-size selector, keyboard/ARIA current-page state |
+| CoverStack | Bounded fanned/stacked cover artwork (1–5 covers) for Series, Genres, and collection cards with reduced-motion fallback |
 | FormField | Labels, validation, descriptions, errors |
 | FormSection | Grouping, conditional fields, progressive disclosure |
 | RepeatableField | Editable lists, adding/removing/reordering entries |

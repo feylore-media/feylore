@@ -1,4 +1,5 @@
 import type { ReactNode } from "react";
+import { Disclosure } from "../../ui";
 import styles from "./metadata-edit.module.css";
 
 interface MetadataEditCollapsibleSectionProps {
@@ -13,12 +14,12 @@ export function MetadataEditCollapsibleSection({
   children,
 }: MetadataEditCollapsibleSectionProps) {
   return (
-    <details
+    <Disclosure
+      title={title}
+      defaultExpanded={defaultOpen}
       className={styles.editCollapsible}
-      open={defaultOpen || undefined}
     >
-      <summary className={styles.editCollapsibleSummary}>{title}</summary>
       <div className={styles.editCollapsibleBody}>{children}</div>
-    </details>
+    </Disclosure>
   );
 }

@@ -52,3 +52,6 @@ export { PropertyEditor, type PropertyEditorItem } from "./PropertyEditor";
 export { CollectionTree, type CollectionTreeNode } from "./CollectionTree";
 export { Disclosure } from "./Disclosure";
 export { DateField } from "./DateField";
+export { Pagination, type PaginationProps } from "./Pagination";
+export { CoverStack, type CoverStackProps } from "./CoverStack";
+export { LibraryToolbar } from "./LibraryToolbar";

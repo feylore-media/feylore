@@ -2,6 +2,9 @@ import { useState } from "react";
 import { Link } from "react-router";
 import { useTranslation } from "react-i18next";
 import type { ShelfPublic } from "@shared/shelves";
+import { PERMISSIONS } from "@shared/permissions";
+import { usePermission } from "../../../../app/auth-context";
+import { Button } from "../../../primitives";
 import { AddToShelfMenu } from "../../AddToShelfMenu";
 import { WorkDetailSection } from "../../../work-detail/WorkDetailSection";
 import { WorkShelfDiscovery } from "../../../work-detail/WorkShelfDiscovery";
@@ -19,15 +22,18 @@ export function OverviewShelvesSection({
   onShelfChange,
 }: OverviewShelvesSectionProps) {
   const { t } = useTranslation("books");
+  const canManageShelves = usePermission(PERMISSIONS.SHELVES_WRITE);
 
   return (
     <WorkDetailSection label={t("yourLibrary")} rule>
       <WorkShelfDiscovery subjectType="book" subjectId={bookId} embedded />
-      <AddToShelfMenu
-        bookId={bookId}
-        memberShelfIds={shelves.map((s) => s.id)}
-        onAdded={onShelfChange}
-      />
+      {canManageShelves && (
+        <AddToShelfMenu
+          bookId={bookId}
+          memberShelfIds={shelves.map((s) => s.id)}
+          onAdded={onShelfChange}
+        />
+      )}
     </WorkDetailSection>
   );
 }
@@ -54,13 +60,11 @@ export function OverviewAboutSection({
         {description}
       </p>
       {long && (
-        <button
-          type="button"
-          className={styles.expandBtn}
-          onClick={() => setExpanded((e) => !e)}
-        >
-          {expanded ? t("showLess") : t("showMore")}
-        </button>
+        <div>
+          <Button type="button" onClick={() => setExpanded((e) => !e)}>
+            {expanded ? t("showLess") : t("showMore")}
+          </Button>
+        </div>
       )}
     </WorkDetailSection>
   );

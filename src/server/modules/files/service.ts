@@ -84,48 +84,143 @@ export class FileService {
     ).rowCount;
   }
 
-  async requireLibraryAccess(userId: string, fileId: string) {
+  async requireLibraryAccess(
+    userId: string,
+    fileId: string,
+    options?: { allowStorageRead?: boolean },
+  ) {
+    // 1. Private user profile avatars/banners must never bypass profile privacy via /files/:id*
+    const profileAsset = await this.db.$client.query(
+      `SELECT id AS owner_user_id FROM users WHERE avatar_file_id = $1
+       UNION ALL
+       SELECT user_id AS owner_user_id FROM user_profiles WHERE banner_file_id = $1`,
+      [fileId],
+    );
+    if (profileAsset.rows.length > 0) {
+      if (profileAsset.rows.some((row) => row.owner_user_id === userId)) {
+        return;
+      }
+      throw new ForbiddenError("Profile asset is not accessible");
+    }
+
+    // 2. Local podcast ownership check
     const local = await this.db.$client.query(
       "SELECT sh.local_owner_id FROM representation_files rf JOIN representations r ON r.id=rf.representation_id JOIN creative_work_manifestations m ON m.id=r.manifestation_id JOIN creative_work_expressions e ON e.id=m.expression_id AND e.work_type='podcast_episode' JOIN podcast_episodes ep ON ep.id::text=e.work_id JOIN podcast_shows sh ON sh.id=ep.show_id WHERE rf.file_id=$1 AND sh.local_owner_id IS NOT NULL",
       [fileId],
     );
     if (local.rows.some((row) => row.local_owner_id !== userId))
       throw new ForbiddenError("Local podcast is not in your library");
-    // A general streaming permission does not grant another user's holdings.
-    // Non-library files (avatars, artwork, staging) retain their owning route's policy.
+
+    // 3. Check representation holdings, work covers, and shared authenticated assets (fail closed)
     const result = await this.db.$client.query(
       `WITH holdings AS (
-        SELECT CASE WHEN e.work_type='tv_episode' THEN 'show' ELSE e.work_type END target_type,
-          CASE WHEN e.work_type='tv_episode' THEN episode.show_id ELSE e.work_id END target_id
-        FROM representation_files rf JOIN representations r ON r.id=rf.representation_id
+        SELECT CASE WHEN e.work_type='tv_episode' THEN 'show' ELSE e.work_type END AS target_type,
+          (CASE WHEN e.work_type='tv_episode' THEN episode.show_id::text ELSE e.work_id::text END) AS target_id
+        FROM representation_files rf
+        JOIN representations r ON r.id=rf.representation_id
         JOIN creative_work_manifestations m ON m.id=r.manifestation_id
         JOIN creative_work_expressions e ON e.id=m.expression_id
-        LEFT JOIN tv_episodes episode ON e.work_type='tv_episode' AND episode.id=e.work_id
+        LEFT JOIN tv_episodes episode ON e.work_type='tv_episode' AND episode.id::text=e.work_id
         WHERE rf.file_id=$1 AND (e.work_type<>'podcast_episode' OR NOT EXISTS(SELECT 1 FROM podcast_episodes ep JOIN podcast_shows sh ON sh.id=ep.show_id WHERE ep.id::text=e.work_id AND sh.local_owner_id IS NULL))
         UNION ALL
-        SELECT 'album',t.album_id FROM representation_files rf
+        SELECT 'album'::text, t.album_id::text FROM representation_files rf
         JOIN representations r ON r.id=rf.representation_id AND r.domain_module='music' AND r.manifestation_id IS NULL
         JOIN music_tracks t ON t.representation_id=r.id WHERE rf.file_id=$1
-      ) SELECT EXISTS(SELECT 1 FROM holdings) protected,
-        EXISTS(SELECT 1 FROM holdings h JOIN library_memberships lm
-          ON lm.target_type=h.target_type AND lm.target_id=h.target_id WHERE lm.user_id=$2) allowed`,
+        UNION ALL
+        SELECT 'book'::text, b.id::text FROM books b WHERE b.cover_file_id=$1
+        UNION ALL
+        SELECT e.work_type::text, e.work_id::text FROM creative_work_manifestations m
+        JOIN creative_work_expressions e ON e.id=m.expression_id
+        WHERE m.cover_file_id=$1
+        UNION ALL
+        SELECT 'audiobook'::text, a.id::text FROM audiobooks a WHERE a.cover_file_id=$1
+        UNION ALL
+        SELECT 'movie'::text, mv.id::text FROM movies mv WHERE mv.cover_file_id=$1
+        UNION ALL
+        SELECT 'show'::text, ts.id::text FROM tv_shows ts WHERE ts.cover_file_id=$1
+        UNION ALL
+        SELECT 'album'::text, ma.id::text FROM albums ma WHERE ma.cover_file_id=$1
+        UNION ALL
+        SELECT 'show'::text, s.show_id::text FROM tv_seasons s WHERE s.cover_file_id=$1
+        UNION ALL
+        SELECT 'show'::text, ep.show_id::text FROM tv_episodes ep WHERE ep.cover_file_id=$1
+      ),
+      shared_assets AS (
+        SELECT 1 FROM people WHERE photo_file_id=$1
+        UNION ALL
+        SELECT 1 FROM shelves WHERE artwork_file_id=$1
+        UNION ALL
+        SELECT 1 FROM podcast_shows WHERE cover_file_id=$1 AND local_owner_id IS NULL
+        UNION ALL
+        SELECT 1 FROM podcast_episodes ep JOIN podcast_shows sh ON sh.id=ep.show_id WHERE ep.cover_file_id=$1 AND sh.local_owner_id IS NULL
+        UNION ALL
+        SELECT 1 FROM representation_files rf
+        JOIN representations r ON r.id=rf.representation_id
+        JOIN creative_work_manifestations m ON m.id=r.manifestation_id
+        JOIN creative_work_expressions e ON e.id=m.expression_id AND e.work_type='podcast_episode'
+        JOIN podcast_episodes ep ON ep.id::text=e.work_id
+        JOIN podcast_shows sh ON sh.id=ep.show_id
+        WHERE rf.file_id=$1 AND sh.local_owner_id IS NULL
+      )
+      SELECT
+        EXISTS(SELECT 1 FROM holdings) AS has_holdings,
+        EXISTS(
+          SELECT 1 FROM holdings h
+          LEFT JOIN library_memberships lm
+            ON lm.target_type=h.target_type AND lm.target_id=h.target_id AND lm.user_id=$2
+          LEFT JOIN physical_holdings ph
+            ON h.target_type='book' AND ph.work_type='book' AND ph.work_id=h.target_id AND ph.user_id=$2
+          WHERE lm.user_id IS NOT NULL OR ph.user_id IS NOT NULL
+        ) AS holding_allowed,
+        EXISTS(SELECT 1 FROM shared_assets) AS is_shared_asset`,
       [fileId, userId],
     );
-    if (result.rows[0].protected && !result.rows[0].allowed)
-      throw new ForbiddenError("Library membership required");
+
+    const row = result.rows[0];
+    if (row.has_holdings) {
+      if (!row.holding_allowed) {
+        throw new ForbiddenError("Library membership required");
+      }
+      return;
+    }
+    if (row.is_shared_asset) {
+      return;
+    }
+    if (options?.allowStorageRead) {
+      return;
+    }
+    throw new ForbiddenError("Library membership required");
   }
 
   toPublic(file: typeof schema.files.$inferSelect) {
+    const normalized = file.relativePath.replaceAll("\\", "/");
     return {
       id: file.id,
-      storageLocationId: file.storageLocationId,
-      relativePath: file.relativePath,
+      displayName: path.posix.basename(normalized),
       size: file.size,
       mediaType: file.mediaType,
       checksum: file.checksum,
       mtime: file.mtime?.toISOString() ?? null,
       missingAt: file.missingAt?.toISOString() ?? null,
       createdAt: file.createdAt.toISOString(),
+    };
+  }
+
+  toStoragePublic(
+    file: typeof schema.files.$inferSelect,
+    location?: { name: string; kind: string; readOnly?: boolean },
+  ) {
+    return {
+      ...this.toPublic(file),
+      storageLocationId: file.storageLocationId,
+      relativePath: file.relativePath,
+      ...(location
+        ? {
+            storageLocationName: location.name,
+            storageKind: location.kind,
+            storageReadOnly: location.readOnly ?? location.kind === "read_only",
+          }
+        : {}),
     };
   }
 
@@ -356,6 +451,29 @@ export class FileService {
     const adapter = this.storage.getAdapter(file.storageLocationId);
     const stream = await adapter.createReadStream(file.relativePath, range);
     return { file, stream };
+  }
+
+  async readBuffer(
+    fileId: string,
+    maxBytes = 64 * 1024 * 1024,
+  ): Promise<Buffer> {
+    const file = await this.getFile(fileId);
+    if (file.size > maxBytes) {
+      throw new Error(`File exceeds readBuffer limit (${maxBytes} bytes)`);
+    }
+    const adapter = this.storage.getAdapter(file.storageLocationId);
+    const stream = await adapter.createReadStream(file.relativePath);
+    const chunks: Buffer[] = [];
+    let total = 0;
+    for await (const chunk of stream) {
+      const buf = Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk);
+      total += buf.length;
+      if (total > maxBytes) {
+        throw new Error(`File exceeds readBuffer limit (${maxBytes} bytes)`);
+      }
+      chunks.push(buf);
+    }
+    return Buffer.concat(chunks);
   }
 
   async findByRelativePath(storageLocationId: string, relativePath: string) {

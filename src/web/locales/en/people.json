@@ -75,5 +75,9 @@
   "identifierValuePlaceholder": "e.g. Q42",
   "deleteIdentifier": "Remove",
   "identifierSaveError": "Could not add the identifier.",
-  "identifierDeleteError": "Could not remove the identifier."
+  "identifierDeleteError": "Could not remove the identifier.",
+  "favorite": "Favorite",
+  "favorited": "Favorited",
+  "trackReleases": "Track releases",
+  "trackingReleases": "Tracking releases"
 }

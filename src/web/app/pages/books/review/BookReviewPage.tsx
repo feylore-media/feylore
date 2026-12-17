@@ -1,8 +1,15 @@
-import { useEffect, useState, useRef, type CSSProperties } from "react";
+import { useEffect, useState, useRef } from "react";
 import { useNavigate, useParams } from "react-router";
 import { useTranslation } from "react-i18next";
 import { api } from "../../../api";
-import { Button } from "../../../../components/primitives";
+import { Button, TextArea } from "../../../../components/primitives";
+import {
+  ChoiceCardGroup,
+  ConfirmDialog,
+  Slider,
+} from "../../../../components/ui";
+import { Icon } from "../../../../components/icons/Icon";
+import { UiCloseIcon } from "../../../../components/icons/ui-icons";
 import {
   calculateSuggestedRating,
   ratingStep,
@@ -59,8 +66,6 @@ export function RatingDimensionInput({
   const { t } = useTranslation("books");
   const step = ratingStep(max === 10 ? 10 : 5, allowHalfStars);
   const descriptionId = description ? `${id}-description` : undefined;
-  const percent = value == null ? 0 : ((value - 1) / (max - 1)) * 100;
-  const railStyle = { "--rating-progress": `${percent}%` } as CSSProperties;
   return (
     <div className={flow.dimension} data-rating-dimension>
       <div className={flow.dimensionHeading}>
@@ -81,41 +86,20 @@ export function RatingDimensionInput({
       </div>
       <div className={flow.railRow}>
         <div className={flow.railWrap}>
-          <input
-            className={`${flow.ratingRail} ${value == null ? flow.ratingRailUnrated : ""}`}
-            style={railStyle}
-            type="range"
+          <Slider
             id={id}
-            min={1}
-            max={max}
+            aria-label={label}
+            minValue={1}
+            maxValue={max}
             step={step}
             value={value ?? 1}
-            disabled={disabled}
-            aria-describedby={descriptionId}
-            aria-valuetext={
+            isDisabled={disabled}
+            formatValue={(v) =>
               value == null
                 ? t("reviewUnrated")
-                : t("reviewRatingValue", { value, max })
+                : t("reviewRatingValue", { value: v, max })
             }
-            onKeyDown={(event) => {
-              if (value != null) return;
-              if (
-                [
-                  "ArrowLeft",
-                  "ArrowDown",
-                  "ArrowRight",
-                  "ArrowUp",
-                  "Home",
-                ].includes(event.key)
-              ) {
-                event.preventDefault();
-                onChange?.(1);
-              } else if (event.key === "End") {
-                event.preventDefault();
-                onChange?.(max);
-              }
-            }}
-            onChange={(event) => onChange?.(Number(event.currentTarget.value))}
+            onChange={(next) => onChange?.(next)}
           />
           <div className={flow.ratingStops} aria-hidden="true">
             {Array.from({ length: max }, (_, index) => (
@@ -127,14 +111,13 @@ export function RatingDimensionInput({
           </div>
         </div>
         {value != null && (
-          <button
-            className={flow.clearRating}
+          <Button
             type="button"
             disabled={disabled}
             onClick={() => onChange?.(null)}
           >
             {t("clearRating")}
-          </button>
+          </Button>
         )}
       </div>
     </div>
@@ -155,7 +138,7 @@ export function BookReviewPage() {
   const { t } = useTranslation("books");
   const { slug } = useParams<{ slug: string }>();
   const navigate = useNavigate();
-  const canWrite = usePermission(PERMISSIONS.BOOKS_WRITE);
+  const canWrite = usePermission(PERMISSIONS.BOOKS_READ);
   const [config, setConfig] = useState<RatingSystemConfig | null>(null);
   const [review, setReview] = useState<BookReview | null>(null);
   const [draft, setDraft] = useState<BookReviewDraftInput>(emptyDraft);
@@ -168,6 +151,7 @@ export function BookReviewPage() {
   const heading = useRef<HTMLHeadingElement>(null);
   const [loading, setLoading] = useState(true);
   const [reloadKey, setReloadKey] = useState(0);
+  const [discardConfirmOpen, setDiscardConfirmOpen] = useState(false);
   const scale = config?.settings.scale ?? 5;
   const allowHalf = config?.settings.allowHalfStars ?? true;
   const suggestedRating = config
@@ -279,17 +263,22 @@ export function BookReviewPage() {
     }
   }
 
+  function performClose() {
+    navigate(bookPath(slug!), { replace: true });
+    requestAnimationFrame(() => {
+      requestAnimationFrame(() =>
+        document.getElementById("book-review-opener")?.focus(),
+      );
+    });
+  }
+
   function close() {
     if (busy) return;
-    void run(async () => {
-      if (dirty && !window.confirm(t("reviewDiscardChanges"))) return;
-      navigate(bookPath(slug!), { replace: true });
-      requestAnimationFrame(() => {
-        requestAnimationFrame(() =>
-          document.getElementById("book-review-opener")?.focus(),
-        );
-      });
-    });
+    if (dirty) {
+      setDiscardConfirmOpen(true);
+      return;
+    }
+    performClose();
   }
 
   function move(next: number) {
@@ -352,7 +341,7 @@ export function BookReviewPage() {
               onClick={close}
               aria-label={t("reviewClose")}
             >
-              <span aria-hidden="true">×</span>
+              <Icon icon={UiCloseIcon} size="sm" />
             </Button>
           </div>
           <DialogBody>
@@ -436,26 +425,30 @@ export function BookReviewPage() {
                         scale={scale}
                         allowHalfStars={allowHalf}
                       />
-                      <fieldset className={flow.recommendation}>
-                        <legend>{t("reviewRecommendation")}</legend>
-                        {(["yes", "no", null] as const).map((value) => (
-                          <label key={String(value)}>
-                            <input
-                              type="radio"
-                              name="recommendation"
-                              checked={draft.recommendation === value}
-                              onChange={() => change({ recommendation: value })}
-                            />
-                            {t(
-                              value === "yes"
-                                ? "reviewRecommendationYes"
-                                : value === "no"
-                                  ? "reviewRecommendationNo"
-                                  : "reviewUnanswered",
-                            )}
-                          </label>
-                        ))}
-                      </fieldset>
+                      <ChoiceCardGroup
+                        label={t("reviewRecommendation")}
+                        value={draft.recommendation ?? "none"}
+                        onChange={(next) =>
+                          change({
+                            recommendation:
+                              next === "yes" || next === "no" ? next : null,
+                          })
+                        }
+                        options={[
+                          {
+                            value: "yes",
+                            label: t("reviewRecommendationYes"),
+                          },
+                          {
+                            value: "no",
+                            label: t("reviewRecommendationNo"),
+                          },
+                          {
+                            value: "none",
+                            label: t("reviewUnanswered"),
+                          },
+                        ]}
+                      />
                     </>
                   )}
                   {step === 3 && (
@@ -509,7 +502,7 @@ export function BookReviewPage() {
                       </p>
                       <div className={styles.formField}>
                         <label htmlFor="review-body">{t("reviewBody")}</label>
-                        <textarea
+                        <TextArea
                           id="review-body"
                           rows={6}
                           maxLength={50000}
@@ -568,6 +561,18 @@ export function BookReviewPage() {
           </DialogFooter>
         </DialogContent>
       </Dialog>
+      <ConfirmDialog
+        open={discardConfirmOpen}
+        onOpenChange={setDiscardConfirmOpen}
+        title={t("reviewClose")}
+        description={t("reviewDiscardChanges")}
+        confirmLabel={t("discard", { defaultValue: "Discard changes" })}
+        tone="danger"
+        onConfirm={() => {
+          setDiscardConfirmOpen(false);
+          performClose();
+        }}
+      />
     </>
   );
 }

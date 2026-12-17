@@ -28,6 +28,7 @@ import {
   DialogTitle,
   DialogTrigger,
 } from "../ui/Dialog";
+import { Disclosure } from "../ui";
 import { PhysicalCopyFields } from "./PhysicalCopyFields";
 
 const Scanner = lazy(() => import("../scanner/IdentifierScanner"));
@@ -37,11 +38,13 @@ export function PhysicalRegistrationDialog({
   onOpenChange,
   initial,
   onRegistered,
+  hideTrigger = false,
 }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   initial?: PhysicalCandidate;
   onRegistered?: () => void;
+  hideTrigger?: boolean;
 }) {
   const { t } = useTranslation("books");
   const navigate = useNavigate();
@@ -194,9 +197,11 @@ export function PhysicalRegistrationDialog({
         }
       }}
     >
-      <DialogTrigger asChild>
-        <Button type="button">{t("registerPhysicalCopy")}</Button>
-      </DialogTrigger>
+      {!hideTrigger && (
+        <DialogTrigger asChild>
+          <Button type="button">{t("registerPhysicalCopy")}</Button>
+        </DialogTrigger>
+      )}
       <DialogContent aria-label={t("registerPhysicalCopy")}>
         <DialogHeader>
           <DialogTitle>{t("registerPhysicalCopy")}</DialogTitle>
@@ -406,15 +411,14 @@ export function PhysicalRegistrationDialog({
                       </label>
                     </>
                   )}
-                  <details>
-                    <summary>{t("registrationCopyDetails")}</summary>
+                  <Disclosure title={t("registrationCopyDetails")}>
                     <PhysicalCopyFields
                       value={copy}
                       onChange={setCopy}
                       locations={locations}
                       disabled={busy}
                     />
-                  </details>
+                  </Disclosure>
                   {!initial && (
                     <Button
                       type="button"

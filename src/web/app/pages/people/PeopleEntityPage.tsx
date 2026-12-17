@@ -6,8 +6,21 @@ import type {
   PeopleEntityProfile,
   PeopleEntityType,
 } from "@shared/people";
+import { PERMISSIONS } from "@shared/permissions";
 import { api } from "../../api";
+import { usePermission } from "../../auth-context";
 import { LoadingState } from "../../../components/states";
+import { Button, ButtonLink } from "../../../components/primitives";
+import { Notice } from "../../../components/ui";
+import { Icon } from "../../../components/icons/Icon";
+import {
+  UiBellFilledIcon,
+  UiBellIcon,
+  UiHeartFilledIcon,
+  UiHeartIcon,
+  UiPenIcon,
+  UiRefreshIcon,
+} from "../../../components/icons/ui-icons";
 import {
   albumPath,
   audiobookPath,
@@ -66,13 +79,15 @@ function mediaPath(targetType: string, slug: string): string | null {
   }
 }
 
-function roleLabelsFor(creditCounts: Record<string, number>, t: (k: string) => string): string[] {
+function roleLabelsFor(
+  creditCounts: Record<string, number>,
+  t: (k: string) => string,
+): string[] {
   const labels: string[] = [];
   if ((creditCounts["book"] ?? 0) > 0) labels.push(t("roleLabel_author"));
-  if ((creditCounts["audiobook"] ?? 0) > 0) labels.push(t("roleLabel_narrator"));
-  if (
-    (creditCounts["movie"] ?? 0) + (creditCounts["tvShow"] ?? 0) > 0
-  ) {
+  if ((creditCounts["audiobook"] ?? 0) > 0)
+    labels.push(t("roleLabel_narrator"));
+  if ((creditCounts["movie"] ?? 0) + (creditCounts["tvShow"] ?? 0) > 0) {
     labels.push(t("roleLabel_actor"));
   }
   if ((creditCounts["album"] ?? 0) > 0) labels.push(t("roleLabel_artist"));
@@ -81,20 +96,22 @@ function roleLabelsFor(creditCounts: Record<string, number>, t: (k: string) => s
 }
 
 function formatReleaseDate(date: string): string {
-  const [y, m, d] = date.split("-");
-  const months = [
-    "Jan", "Feb", "Mar", "Apr", "May", "Jun",
-    "Jul", "Aug", "Sep", "Oct", "Nov", "Dec",
-  ];
-  const month = months[Number(m) - 1] ?? "";
-  return `${month} ${Number(d)} ${y}`;
+  const parsed = new Date(`${date}T00:00:00Z`);
+  if (Number.isNaN(parsed.getTime())) return date;
+  return new Intl.DateTimeFormat(undefined, {
+    year: "numeric",
+    month: "short",
+    day: "numeric",
+    timeZone: "UTC",
+  }).format(parsed);
 }
 
 function CreditCover({ credit }: { credit: PeopleCreditItem }) {
   return credit.targetCoverFileId ? (
     <img
-      src={`/api/v1/files/${credit.targetCoverFileId}`}
+      src={`/api/v1/files/${credit.targetCoverFileId}/content`}
       alt={credit.targetTitle}
+      loading="lazy"
       className={styles.workCover}
     />
   ) : (
@@ -184,14 +201,16 @@ function WorksSection({
 export function PeopleEntityPage() {
   const { t } = useTranslation("people");
   const { slug } = useParams<{ slug: string }>();
+  const canEditPeople = usePermission(PERMISSIONS.PEOPLE_WRITE);
   const [profile, setProfile] = useState<PeopleEntityProfile | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [activeTab, setActiveTab] = useState<string | null>(null);
   const [bioExpanded, setBioExpanded] = useState(false);
-  const [fetchStatus, setFetchStatus] = useState<
-    "idle" | "fetching" | "done"
-  >("idle");
+  const [fetchStatus, setFetchStatus] = useState<"idle" | "fetching" | "done">(
+    "idle",
+  );
+  const [prefBusy, setPrefBusy] = useState(false);
 
   useEffect(() => {
     if (!slug) return;
@@ -202,9 +221,7 @@ export function PeopleEntityPage() {
         setProfile(r.data);
         const keys = Object.keys(r.data.creditCounts);
         if (keys.length > 0) {
-          const ordered = TAB_ORDER.filter((key) =>
-            keys.includes(key),
-          );
+          const ordered = TAB_ORDER.filter((key) => keys.includes(key));
           setActiveTab(ordered[0] ?? keys[0]!);
         }
       })
@@ -249,19 +266,19 @@ export function PeopleEntityPage() {
 
   const lastPublished = activeCredits
     .filter((c) => c.releaseDate !== null)
-    .sort((a, b) =>
-      (b.releaseDate ?? "").localeCompare(a.releaseDate ?? ""),
-    )
+    .sort((a, b) => (b.releaseDate ?? "").localeCompare(a.releaseDate ?? ""))
     .slice(0, 10);
 
-  const seriesGroups = activeCredits
-    .reduce<Map<string, PeopleCreditItem[]>>((map, credit) => {
+  const seriesGroups = activeCredits.reduce<Map<string, PeopleCreditItem[]>>(
+    (map, credit) => {
       if (!credit.seriesName) return map;
       const list = map.get(credit.seriesName) ?? [];
       list.push(credit);
       map.set(credit.seriesName, list);
       return map;
-    }, new Map());
+    },
+    new Map(),
+  );
   const seriesGroupsSorted = [...seriesGroups.entries()]
     .map(([name, list]) => ({
       name,
@@ -279,7 +296,7 @@ export function PeopleEntityPage() {
 
   if (loading) return <LoadingState />;
   if (!slug || error || !profile) {
-    return <p className={styles.empty}>{error ?? "Not found."}</p>;
+    return <Notice tone="danger">{error ?? "Not found."}</Notice>;
   }
 
   const roleLabels = roleLabelsFor(profile.creditCounts, t);
@@ -299,13 +316,44 @@ export function PeopleEntityPage() {
       .catch(() => setFetchStatus("idle"));
   }
 
+  async function toggleFavorite() {
+    if (!slug || !profile || prefBusy) return;
+    setPrefBusy(true);
+    const next = !profile.favorite;
+    try {
+      await api(`/people/${encodeURIComponent(slug)}/favorite`, {
+        method: "PUT",
+        body: JSON.stringify({ favorite: next }),
+      });
+      setProfile((prev) => (prev ? { ...prev, favorite: next } : prev));
+    } finally {
+      setPrefBusy(false);
+    }
+  }
+
+  async function toggleTracked() {
+    if (!slug || !profile || prefBusy) return;
+    setPrefBusy(true);
+    const next = !profile.tracked;
+    try {
+      await api(`/people/${encodeURIComponent(slug)}/track`, {
+        method: "PUT",
+        body: JSON.stringify({ tracked: next }),
+      });
+      setProfile((prev) => (prev ? { ...prev, tracked: next } : prev));
+    } finally {
+      setPrefBusy(false);
+    }
+  }
+
   return (
     <div>
       <header className={styles.profileHeader}>
         {profile.photoFileId ? (
           <img
-            src={`/api/v1/files/${profile.photoFileId}`}
+            src={`/api/v1/files/${profile.photoFileId}/content`}
             alt={profile.name}
+            loading="lazy"
             className={styles.profilePhoto}
           />
         ) : (
@@ -315,17 +363,55 @@ export function PeopleEntityPage() {
         )}
         <div className={styles.profileInfo}>
           <div className={styles.profileTopActions}>
-            <Link to={peopleEditPath(slug)} className={styles.profileAction}>
-              {t("editMetadata")} ↗
-            </Link>
-            <button
+            <Button
               type="button"
-              className={styles.profileAction}
-              onClick={triggerFetch}
-              disabled={fetchStatus === "fetching"}
+              onClick={() => void toggleFavorite()}
+              aria-pressed={Boolean(profile.favorite)}
+              disabled={prefBusy}
             >
-              {t("fetchMetadata")} ↻
-            </button>
+              <Icon
+                icon={profile.favorite ? UiHeartFilledIcon : UiHeartIcon}
+                size="sm"
+              />
+              <span>
+                {profile.favorite
+                  ? t("favorited", { defaultValue: "Favorited" })
+                  : t("favorite", { defaultValue: "Favorite" })}
+              </span>
+            </Button>
+            <Button
+              type="button"
+              variant={profile.tracked ? "primary" : "default"}
+              onClick={() => void toggleTracked()}
+              aria-pressed={Boolean(profile.tracked)}
+              disabled={prefBusy}
+            >
+              <Icon
+                icon={profile.tracked ? UiBellFilledIcon : UiBellIcon}
+                size="sm"
+              />
+              <span>
+                {profile.tracked
+                  ? t("trackingReleases", { defaultValue: "Tracking releases" })
+                  : t("trackReleases", { defaultValue: "Track releases" })}
+              </span>
+            </Button>
+            {canEditPeople && (
+              <>
+                <ButtonLink to={peopleEditPath(slug)}>
+                  <Icon icon={UiPenIcon} size="sm" />
+                  <span>{t("editMetadata")}</span>
+                </ButtonLink>
+                <Button
+                  type="button"
+                  onClick={triggerFetch}
+                  disabled={fetchStatus === "fetching"}
+                >
+                  <Icon icon={UiRefreshIcon} size="sm" />
+                  <span>{t("fetchMetadata")}</span>
+                </Button>
+              </>
+            )}
           </div>
           <h1 className={styles.profileName}>
             {profile.name}
@@ -344,13 +430,9 @@ export function PeopleEntityPage() {
             <div className={styles.profileBioWrap}>
               <p className={styles.profileBio}>{bioTruncated}</p>
               {profile.bio.length > 240 && (
-                <button
-                  type="button"
-                  className={styles.profileBioToggle}
-                  onClick={() => setBioExpanded((v) => !v)}
-                >
+                <Button type="button" onClick={() => setBioExpanded((v) => !v)}>
                   {bioExpanded ? t("bioLess") : t("bioMore")}
-                </button>
+                </Button>
               )}
             </div>
           )}
@@ -372,11 +454,7 @@ export function PeopleEntityPage() {
               )}
               {linkRows.map((link) => (
                 <li key={link.id}>
-                  <a
-                    href={link.url}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                  >
+                  <a href={link.url} target="_blank" rel="noopener noreferrer">
                     {link.label || link.kind} ↗
                   </a>
                 </li>
@@ -392,9 +470,7 @@ export function PeopleEntityPage() {
           <ul className={styles.relationshipList}>
             {profile.relationships.map((rel) => (
               <li key={rel.relatedPeopleId} className={styles.relationshipRow}>
-                <Link to={`/people/${rel.relatedSlug}`}>
-                  {rel.relatedName}
-                </Link>
+                <Link to={`/people/${rel.relatedSlug}`}>{rel.relatedName}</Link>
                 <span className={styles.relationshipType}>
                   {rel.relationshipType.replace(/_/g, " ")}
                 </span>

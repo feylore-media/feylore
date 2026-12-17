@@ -47,6 +47,8 @@ The browser script was narrowed to a production-built shell/Home smoke; it is no
 
 
 - [ ] Establish a real Books vertical slice: install → import or catalog physical book → browse/search → open EPUB → read → resume → history.
+  - [ ] Reader CSP security review (`NODE_ENV=production`): `productionContentSecurityPolicy` (`script-src 'self'` / `base-uri 'self'`) currently blocks Readium Web's `blob:` navigator script inside `readium-navigator-iframe`, keeping `/read/book/:slug` on `"Opening book..."` in production builds; design a scoped sandbox/origin strategy without weakening application-wide `script-src 'self'`.
+  - [ ] User-facing documentation updates in the separate documentation repository (Files & Editions, edition bibliographic inheritance, representation lifecycle, Series & Release Tracking, History analytics).
 
 - [ ] Complete shared pipeline, reader, account fixes and operational visibility before treating UI polish as release readiness.
 

@@ -1,4 +1,5 @@
 export const bookPath = (slug: string) => `/books/${slug}`;
+export const bookEditionsPath = (slug: string) => `/books/${slug}/editions`;
 export const bookMetadataPath = (slug: string) => `/books/${slug}/metadata`;
 export const bookJournalPath = (slug: string) => `/books/${slug}/journal`;
 export const bookDnaPath = (slug: string) => `/books/${slug}/dna`;
@@ -6,6 +7,8 @@ export const bookHistoryPath = (slug: string) => `/books/${slug}/history`;
 export const bookEditPath = (slug: string) => `/books/${slug}/edit`;
 export const bookReviewPath = (slug: string) => `/books/${slug}/review`;
 export const bookReaderPath = (slug: string) => `/read/book/${slug}`;
+export const bookSeriesPath = (id: string) => `/books/series/${id}`;
+export const bookGenresPath = () => `/books/genres`;
 export const bookAuthorsPeoplePath = () => `/books/authors/people`;
 
 export const audiobookPath = (slug: string) => `/audiobooks/${slug}`;

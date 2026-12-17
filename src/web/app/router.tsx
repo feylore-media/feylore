@@ -83,8 +83,11 @@ import { BooksHomePage } from "./pages/books/BooksHomePage";
 import { BooksBrowsePage } from "./pages/books/BooksBrowsePage";
 import { BooksAuthorsPage } from "./pages/books/BooksAuthorsPage";
 import { BooksSeriesPage } from "./pages/books/BooksSeriesPage";
+import { BookSeriesDetailPage } from "./pages/books/BookSeriesDetailPage";
+import { BooksGenresPage } from "./pages/books/BooksGenresPage";
 import { BookDetailLayout } from "./pages/books/detail/BookDetailLayout";
 import { BookOverviewPage } from "./pages/books/detail/BookOverviewPage";
+import { BookFilesEditionsPage } from "./pages/books/detail/BookFilesEditionsPage";
 import { BookMetadataPage } from "./pages/books/detail/BookMetadataPage";
 import { BookDNAPage } from "./pages/books/detail/BookDNAPage";
 import { BookHistoryPage } from "./pages/books/detail/BookHistoryPage";
@@ -345,6 +348,8 @@ function Bootstrap() {
           <Route path="library" element={<BooksBrowsePage />} />
           <Route path="authors" element={<BooksAuthorsPage />} />
           <Route path="series" element={<BooksSeriesPage />} />
+          <Route path="series/:id" element={<BookSeriesDetailPage />} />
+          <Route path="genres" element={<BooksGenresPage />} />
           <Route
             path="continue"
             element={<BooksBrowsePage defaultView="continue" lockView />}
@@ -362,6 +367,7 @@ function Bootstrap() {
           <Route path=":slug/edit" element={<BookMetadataEditPage />} />
           <Route path=":slug" element={<BookDetailLayout />}>
             <Route index element={<BookOverviewPage />} />
+            <Route path="editions" element={<BookFilesEditionsPage />} />
             <Route path="metadata" element={<BookMetadataPage />} />
             <Route path="journal" element={<BookJournalPage />} />
             <Route path="dna" element={<BookDNAPage />} />

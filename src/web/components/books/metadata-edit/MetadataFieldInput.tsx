@@ -1,6 +1,7 @@
 import { useTranslation } from "react-i18next";
 import type { CanonicalFieldId } from "@shared/metadata-fields";
 import { getBookFieldKind } from "@shared/book-metadata-field-kinds";
+import { Input, TextArea } from "../../primitives";
 import styles from "./metadata-edit.module.css";
 
 interface MetadataFieldInputProps {
@@ -26,11 +27,13 @@ export function MetadataFieldInput({
     ? kindOf(fieldId)
     : getBookFieldKind(fieldId as CanonicalFieldId);
   const inputClass = compact ? styles.matrixInput : styles.canonicalInput;
-  const textareaClass = compact ? styles.matrixTextarea : styles.canonicalTextarea;
+  const textareaClass = compact
+    ? styles.matrixTextarea
+    : styles.canonicalTextarea;
 
   if (kind === "textarea") {
     return (
-      <textarea
+      <TextArea
         id={inputId}
         className={textareaClass}
         value={value}
@@ -43,7 +46,7 @@ export function MetadataFieldInput({
 
   if (kind === "identifiers") {
     return (
-      <textarea
+      <TextArea
         id={inputId}
         className={textareaClass}
         value={value}
@@ -56,7 +59,7 @@ export function MetadataFieldInput({
   }
 
   return (
-    <input
+    <Input
       id={inputId}
       className={inputClass}
       type={kind === "number" ? "number" : "text"}
