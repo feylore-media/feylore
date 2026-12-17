@@ -50,7 +50,7 @@ export function AddMediaDialog({
   return (
     <>
       <Dialog open={open} onOpenChange={onOpenChange}>
-        <DialogContent size="wide" aria-label={t("addContentTitle")}>
+        <DialogContent size="compactWide" aria-label={t("addContentTitle")}>
           <DialogHeader>
             <DialogTitle>{t("addContentTitle")}</DialogTitle>
           </DialogHeader>

@@ -15,6 +15,7 @@
   "quickImportDescription": "Quick Import runs the required safety and registration steps. Optional enhancements are skipped.",
   "dropFilesTitle": "Drag and drop your files here",
   "dropFilesDescription": "Books, audiobooks, music, video and other supported media",
+  "addMoreFiles": "Add more files",
   "browseFiles": "Browse files",
   "addToLibrary": "Add to library",
   "destinationInferred": "{{destination}}",

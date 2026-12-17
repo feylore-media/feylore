@@ -13,6 +13,14 @@
   color: var(--color-text);
   text-align: center;
 }
+.dropZoneFull {
+  display: grid;
+  justify-items: center;
+  gap: var(--space-2);
+}
+.dropZoneCompact {
+  display: none;
+}
 .dropZoneActive {
   border-color: var(--color-accent);
   background: var(--color-surface-raised, var(--color-surface));
@@ -45,9 +53,24 @@
   padding-block: var(--space-3);
   border-bottom: 1px solid var(--color-divider);
 }
+.fileTypeIcon {
+  flex: 0 0 auto;
+  color: var(--color-text-muted);
+}
 .uploadFileDetails {
   display: grid;
+  flex: 1 1 auto;
   min-width: 0;
+  gap: var(--space-1);
+}
+.destinationCheck {
+  margin-inline-end: var(--space-1);
+  color: var(--color-text-muted);
+  vertical-align: -0.2em;
+}
+.destinationFieldLabel {
+  display: inline-flex;
+  align-items: center;
   gap: var(--space-1);
 }
 .uploadFileDetails strong {
@@ -63,11 +86,16 @@
 }
 .presetField {
   display: grid;
-  grid-template-columns: minmax(7rem, 0.4fr) minmax(0, 1fr);
+  grid-template-columns: auto minmax(0, 18rem);
   align-items: center;
-  gap: var(--space-3);
+  gap: var(--space-2);
+  width: fit-content;
+  max-width: 100%;
   padding-block: var(--space-2);
   border-bottom: 1px solid var(--color-divider);
+}
+.presetField select {
+  width: 100%;
 }
 .uploadActions {
   display: flex;
@@ -153,12 +181,17 @@
 @media (max-width: 640px) {
   .uploadFileRow {
     display: grid;
-    grid-template-columns: minmax(0, 1fr) auto;
+    grid-template-columns: auto minmax(0, 1fr) auto;
     align-items: center;
   }
 
-  .uploadFileDetails {
+  .fileTypeIcon {
     grid-column: 1;
+    grid-row: 1;
+  }
+
+  .uploadFileDetails {
+    grid-column: 2;
     grid-row: 1;
   }
 
@@ -167,25 +200,60 @@
   }
 
   .destinationField {
-    grid-column: 1 / -1;
+    grid-column: 2 / -1;
     grid-row: 2;
     width: 100%;
     max-width: none;
   }
 
   .removeFileButton {
-    grid-column: 2;
+    grid-column: 3;
     grid-row: 1;
+  }
+
+  .dropZoneHasFiles {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: var(--space-2) var(--space-3);
+    text-align: start;
+  }
+
+  .dropZoneHasFiles .dropZoneFull {
+    display: none;
+  }
+
+  .dropZoneHasFiles .dropZoneCompact {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    width: 100%;
+    gap: var(--space-2);
+  }
+
+  .uploadFileList {
+    max-height: min(34vh, 18rem);
+    overflow-y: auto;
+    overscroll-behavior: contain;
   }
 
   .presetField {
     grid-template-columns: 1fr;
     gap: var(--space-1);
+    width: 100%;
   }
 
   .uploadActions {
+    position: sticky;
+    bottom: 0;
+    z-index: 2;
     align-items: stretch;
     flex-direction: column;
+    margin-top: auto;
+    padding-block: var(--space-3);
+    padding-bottom: max(var(--space-3), env(safe-area-inset-bottom));
+    border-top: 1px solid var(--color-divider);
+    background: var(--color-surface);
   }
 }
 

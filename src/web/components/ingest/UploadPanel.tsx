@@ -5,7 +5,16 @@ import { api } from "../../app/api";
 import { Button, ProgressBar, Select } from "../primitives";
 import { FileTriggerButton } from "../ui/FileTriggerButton";
 import { Icon } from "../icons/Icon";
-import { UiCloudUploadIcon, UiCloseIcon } from "../icons/ui-icons";
+import {
+  UiAudioMediaIcon,
+  UiBookMediaIcon,
+  UiCloudUploadIcon,
+  UiFileMediaIcon,
+  UiMusicMediaIcon,
+  UiSelectedIcon,
+  UiVideoMediaIcon,
+  UiCloseIcon,
+} from "../icons/ui-icons";
 import styles from "./ingest.module.css";
 
 interface UploadLimits {
@@ -46,6 +55,40 @@ function inferredDestinationLabel(module: string, name: string): string {
   return module.toLocaleLowerCase() === name.toLocaleLowerCase()
     ? module
     : `${module} · ${name}`;
+}
+
+function fileTypeIcon(file: File, module?: string) {
+  switch (module) {
+    case "books":
+    case "comics":
+    case "ttrpg":
+      return UiBookMediaIcon;
+    case "audiobooks":
+    case "podcasts":
+      return UiAudioMediaIcon;
+    case "music":
+      return UiMusicMediaIcon;
+    case "movies":
+    case "tv":
+      return UiVideoMediaIcon;
+  }
+
+  const extension = file.name.split(".").at(-1)?.toLowerCase();
+  if (
+    ["epub", "pdf", "mobi", "azw", "azw3", "fb2", "cbz", "cbr"].includes(
+      extension ?? "",
+    )
+  )
+    return UiBookMediaIcon;
+  if (
+    ["mp3", "m4a", "m4b", "flac", "wav", "ogg", "opus"].includes(
+      extension ?? "",
+    )
+  )
+    return UiAudioMediaIcon;
+  if (["avi", "mkv", "mp4", "mov", "m4v", "wmv"].includes(extension ?? ""))
+    return UiVideoMediaIcon;
+  return UiFileMediaIcon;
 }
 
 function workHref(item: ImportedItem): string | null {
@@ -292,7 +335,7 @@ export function UploadPanel({ onNavigate }: { onNavigate?: () => void }) {
   return (
     <div className={styles.uploadPanel}>
       <div
-        className={`${styles.dropZone} ${dragging ? styles.dropZoneActive : ""}`}
+        className={`${styles.dropZone} ${selection.length > 0 ? styles.dropZoneHasFiles : ""} ${dragging ? styles.dropZoneActive : ""}`}
         onDragEnter={(event) => {
           event.preventDefault();
           setDragging(true);
@@ -308,15 +351,32 @@ export function UploadPanel({ onNavigate }: { onNavigate?: () => void }) {
           void chooseFiles(event.dataTransfer.files);
         }}
       >
-        <Icon icon={UiCloudUploadIcon} size={32} className={styles.dropIcon} />
-        <strong>{t("dropFilesTitle")}</strong>
-        <span>{t("dropFilesDescription")}</span>
-        <FileTriggerButton
-          label={t("browseFiles")}
-          allowsMultiple
-          isDisabled={uploading}
-          onSelect={(files) => void chooseFiles(files)}
-        />
+        <div className={styles.dropZoneFull}>
+          <Icon
+            icon={UiCloudUploadIcon}
+            size={32}
+            className={styles.dropIcon}
+          />
+          <strong>{t("dropFilesTitle")}</strong>
+          <span>{t("dropFilesDescription")}</span>
+          <FileTriggerButton
+            label={t("browseFiles")}
+            allowsMultiple
+            isDisabled={uploading}
+            onSelect={(files) => void chooseFiles(files)}
+          />
+        </div>
+        {selection.length > 0 ? (
+          <div className={styles.dropZoneCompact}>
+            <strong>{t("addMoreFiles")}</strong>
+            <FileTriggerButton
+              label={t("browseFiles")}
+              allowsMultiple
+              isDisabled={uploading}
+              onSelect={(files) => void chooseFiles(files)}
+            />
+          </div>
+        ) : null}
       </div>
       {selection.length > 0 ? (
         <ul className={styles.uploadFileList}>
@@ -325,22 +385,41 @@ export function UploadPanel({ onNavigate }: { onNavigate?: () => void }) {
               key={`${entry.file.name}:${entry.file.lastModified}:${index}`}
               className={styles.uploadFileRow}
             >
+              <Icon
+                icon={fileTypeIcon(
+                  entry.file,
+                  entry.destinations.find(
+                    (destination) => destination.id === entry.destinationId,
+                  )?.module,
+                )}
+                size="md"
+                className={styles.fileTypeIcon}
+              />
               <div className={styles.uploadFileDetails}>
                 <strong className={styles.activityFilename}>
                   {entry.file.name}
                 </strong>
                 <span className={styles.activityMeta}>
                   {entry.file.name.split(".").at(-1)?.toUpperCase()} ·{" "}
-                  {entry.destinations.length === 1
-                    ? t("destinationInferred", {
+                  {entry.destinations.length === 1 ? (
+                    <>
+                      <Icon
+                        icon={UiSelectedIcon}
+                        size="sm"
+                        className={styles.destinationCheck}
+                      />
+                      {t("destinationInferred", {
                         destination: inferredDestinationLabel(
                           t(`module_${entry.destinations[0]!.module}`, {
                             defaultValue: entry.destinations[0]!.module,
                           }),
                           entry.destinations[0]!.name,
                         ),
-                      })
-                    : formatBytes(entry.file.size)}
+                      })}
+                    </>
+                  ) : (
+                    formatBytes(entry.file.size)
+                  )}
                   {entry.destinations.length === 1
                     ? ` · ${formatBytes(entry.file.size)}`
                     : ""}
@@ -354,7 +433,12 @@ export function UploadPanel({ onNavigate }: { onNavigate?: () => void }) {
               <div className={styles.uploadFileControls}>
                 {entry.destinations.length > 1 ? (
                   <label className={styles.destinationField}>
-                    <span>{t("chooseDestination")}</span>
+                    <span className={styles.destinationFieldLabel}>
+                      {entry.destinationId ? (
+                        <Icon icon={UiSelectedIcon} size="sm" />
+                      ) : null}
+                      {t("chooseDestination")}
+                    </span>
                     <Select
                       aria-label={t("destinationForFile", {
                         filename: entry.file.name,

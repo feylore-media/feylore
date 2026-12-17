@@ -153,6 +153,12 @@ it.runIf(process.env.FEYLORE_QUICK_IMPORT_BROWSER === "true")(
         ) as HTMLSelectElement | null;
         return !!preset && !preset.disabled;
       });
+      const desktopDialogBounds = await dialog.boundingBox();
+      assert(desktopDialogBounds);
+      assert(
+        desktopDialogBounds.width >= 720 && desktopDialogBounds.width <= 760,
+        `desktop dialog width is ${desktopDialogBounds.width}px`,
+      );
       await page.screenshot({
         path: path.join(screenshots, "add-media-desktop-dark.png"),
         fullPage: true,
@@ -241,6 +247,23 @@ it.runIf(process.env.FEYLORE_QUICK_IMPORT_BROWSER === "true")(
         ) as HTMLSelectElement | null;
         return !!preset && !preset.disabled;
       });
+      assert.match(await dialog.innerText(), /Add more files/);
+      const fileList = dialog.locator("ul").first();
+      assert.equal(
+        await fileList.evaluate((element) =>
+          ["auto", "scroll"].includes(getComputedStyle(element).overflowY),
+        ),
+        true,
+        "mobile selected-file list remains independently scrollable",
+      );
+      const primaryActionBounds = await dialog
+        .getByRole("button", { name: "Add to library" })
+        .boundingBox();
+      assert(primaryActionBounds);
+      assert(
+        primaryActionBounds.y + primaryActionBounds.height <= 844,
+        "mobile primary action stays in the viewport",
+      );
       assert.equal(
         await page.evaluate(
           () => document.documentElement.scrollWidth <= window.innerWidth,
