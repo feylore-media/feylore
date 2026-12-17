@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { useTranslation } from "react-i18next";
 import { api } from "../../app/api";
-import { Button } from "../primitives";
+import { Button, Input } from "../primitives";
 import {
   CompactMenuAnchor,
   CompactMenuDivider,
@@ -136,7 +136,7 @@ export function AddToShelfMenu({
           <CompactMenuDivider />
           {creating ? (
             <form className={menuStyles.create} onSubmit={createAndAdd}>
-              <input
+              <Input
                 value={newName}
                 onChange={(e) => setNewName(e.target.value)}
                 placeholder={t("newShelfName")}
@@ -159,12 +159,4 @@ export function AddToShelfMenu({
       )}
     </CompactMenuAnchor>
   );
-}
-
-/** @deprecated Use BooksSelectionBar instead */
-export function BulkAddToShelf(_props: {
-  bookIds: string[];
-  onDone?: () => void;
-}) {
-  return null;
 }

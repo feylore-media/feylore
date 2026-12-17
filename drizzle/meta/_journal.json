@@ -736,6 +736,13 @@
       "when": 1797600000004,
       "tag": "0104_shelf_reverse_discovery_indexes",
       "breakpoints": true
+    },
+    {
+      "idx": 105,
+      "version": "7",
+      "when": 1797600000005,
+      "tag": "0105_books_editions_representations_tracking",
+      "breakpoints": true
     }
   ]
 }

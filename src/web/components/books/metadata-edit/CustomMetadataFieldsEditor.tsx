@@ -1,11 +1,13 @@
 import { useTranslation } from "react-i18next";
 import type { CustomFieldValueDto } from "@shared/custom-metadata-fields";
+import { Checkbox, Input, Select } from "../../primitives";
 import styles from "./metadata-edit.module.css";
 
 interface CustomMetadataFieldsEditorProps {
   fields: CustomFieldValueDto[];
   getFieldValue: (key: string) => unknown;
   onFieldChange: (key: string, value: unknown) => void;
+  disabled?: boolean;
 }
 
 function formatValueForInput(
@@ -23,6 +25,7 @@ export function CustomMetadataFieldsEditor({
   fields,
   getFieldValue,
   onFieldChange,
+  disabled = false,
 }: CustomMetadataFieldsEditorProps) {
   const { t } = useTranslation("books");
 
@@ -35,6 +38,7 @@ export function CustomMetadataFieldsEditor({
       {fields.map((field) => {
         const value = getFieldValue(field.key);
         const inputId = `custom-field-${field.key}`;
+        const options = field.options ?? [];
 
         return (
           <div key={field.key} className={styles.customFieldRow}>
@@ -43,41 +47,90 @@ export function CustomMetadataFieldsEditor({
             </label>
 
             {field.type === "boolean" ? (
-              <input
+              <Checkbox
                 id={inputId}
-                type="checkbox"
-                checked={value === true}
-                onChange={(e) => onFieldChange(field.key, e.target.checked)}
-              />
+                isSelected={value === true}
+                isDisabled={disabled}
+                onChange={(selected) => onFieldChange(field.key, selected)}
+              >
+                {value === true
+                  ? t("yes", { defaultValue: "Yes" })
+                  : t("no", { defaultValue: "No" })}
+              </Checkbox>
+            ) : field.type === "select" && options.length > 0 ? (
+              <Select
+                id={inputId}
+                value={typeof value === "string" ? value : ""}
+                disabled={disabled}
+                onChange={(e) =>
+                  onFieldChange(field.key, e.target.value || null)
+                }
+              >
+                <option value="">
+                  {t("unsetOption", { defaultValue: "— Not set —" })}
+                </option>
+                {options.map((opt) => (
+                  <option key={opt.key} value={opt.key}>
+                    {opt.label}
+                  </option>
+                ))}
+              </Select>
+            ) : field.type === "multi_select" && options.length > 0 ? (
+              <div
+                style={{
+                  display: "flex",
+                  flexWrap: "wrap",
+                  gap: "var(--space-2)",
+                }}
+              >
+                {options.map((opt) => {
+                  const selectedArr = Array.isArray(value)
+                    ? (value as string[])
+                    : [];
+                  const isChecked = selectedArr.includes(opt.key);
+                  return (
+                    <Checkbox
+                      key={opt.key}
+                      isSelected={isChecked}
+                      isDisabled={disabled}
+                      onChange={(selected) => {
+                        const next = selected
+                          ? [...selectedArr, opt.key]
+                          : selectedArr.filter((k) => k !== opt.key);
+                        onFieldChange(field.key, next.length ? next : null);
+                      }}
+                    >
+                      {opt.label}
+                    </Checkbox>
+                  );
+                })}
+              </div>
             ) : field.type === "number" ? (
-              <input
+              <Input
                 id={inputId}
-                className={styles.canonicalInput}
                 type="number"
+                disabled={disabled}
                 value={formatValueForInput(value, field.type)}
                 onChange={(e) => {
                   const raw = e.target.value.trim();
-                  onFieldChange(
-                    field.key,
-                    raw === "" ? null : Number(raw),
-                  );
+                  onFieldChange(field.key, raw === "" ? null : Number(raw));
                 }}
               />
             ) : field.type === "date" ? (
-              <input
+              <Input
                 id={inputId}
-                className={styles.canonicalInput}
                 type="date"
+                disabled={disabled}
                 value={formatValueForInput(value, field.type)}
                 onChange={(e) =>
                   onFieldChange(field.key, e.target.value || null)
                 }
               />
             ) : field.type === "multi_select" ? (
-              <input
+              <Input
                 id={inputId}
-                className={styles.canonicalInput}
                 type="text"
+                disabled={disabled}
                 value={formatValueForInput(value, field.type)}
                 placeholder={t("metadataCustomFieldMultiPlaceholder")}
                 onChange={(e) => {
@@ -89,10 +142,10 @@ export function CustomMetadataFieldsEditor({
                 }}
               />
             ) : (
-              <input
+              <Input
                 id={inputId}
-                className={styles.canonicalInput}
                 type="text"
+                disabled={disabled}
                 value={formatValueForInput(value, field.type)}
                 onChange={(e) =>
                   onFieldChange(field.key, e.target.value || null)

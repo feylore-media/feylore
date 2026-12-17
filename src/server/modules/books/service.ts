@@ -1,4 +1,4 @@
-import { eq, and, inArray, ilike, asc, isNull, sql } from "drizzle-orm";
+import { eq, and, inArray, asc, isNull, sql } from "drizzle-orm";
 import type { Database } from "../../db/client.js";
 import * as schema from "../../db/schema.js";
 import { generateId } from "../../security/crypto.js";
@@ -51,6 +51,17 @@ import type {
 import { resolveBookMetadataFields } from "../metadata/book-detail-metadata.js";
 import { parseCombinedSeriesValue } from "../../../shared/series-normalization.js";
 import { resolveEpubRepresentationDetails } from "./epub-representation-details.js";
+import { SharedEditionMetadataService } from "../metadata/editions.js";
+import { ReleaseTrackService } from "../user-state/release-tracks.js";
+import {
+  buildBookReadingAnalytics,
+  enrichBookListItemsBatch,
+  listBooksSql,
+  listGenresSql,
+  listSeriesSql,
+  type GenresListQueryInput,
+  type SeriesListQueryInput,
+} from "./queries.js";
 import type { EpubOpfBibliographic } from "../metadata/extractors/epub-opf.js";
 import { detectIsbn } from "../metadata/extractors/epub-opf.js";
 import {
@@ -77,6 +88,9 @@ export class BooksService {
   private readingJournal?: ReadingJournalService;
   private physicalHoldings?: PhysicalHoldingService;
 
+  private readonly editions: SharedEditionMetadataService;
+  private readonly releaseTracks: ReleaseTrackService;
+
   constructor(
     private readonly db: Database,
     private readonly representations: RepresentationService,
@@ -90,7 +104,12 @@ export class BooksService {
     private readonly relationships: RelationshipService,
     private readonly search: PostgresSearchIndex,
     private readonly people: PeopleService,
-  ) {}
+    editions?: SharedEditionMetadataService,
+    releaseTracks?: ReleaseTrackService,
+  ) {
+    this.editions = editions ?? new SharedEditionMetadataService(db);
+    this.releaseTracks = releaseTracks ?? new ReleaseTrackService(db);
+  }
 
   setPhysicalHoldingService(service: PhysicalHoldingService) {
     this.physicalHoldings = service;
@@ -484,242 +503,7 @@ export class BooksService {
     userId: string,
     query: BookListQuery = {} as BookListQuery,
   ) {
-    const memberships = await this.libraryMembership.listForUser(
-      userId,
-      "book",
-    );
-    const membershipMap = new Map(
-      memberships.map((m) => [m.targetId, m.addedAt]),
-    );
-    const membershipIds = memberships.map((m) => m.targetId);
-    const legacyPhysicalOnly =
-      query.physicalOwned === true || query.physicalWithoutDigital === true;
-    const availability = legacyPhysicalOnly
-      ? "physical-only"
-      : (query.availability ?? "accessible-digital");
-    const physicalFilters = {
-      format: query.physicalFormat,
-      location: query.physicalLocation,
-      onLoan: query.onLoan,
-      signed: query.signed,
-    };
-    const hasPhysicalFilters = Object.values(physicalFilters).some(
-      (value) => value !== undefined,
-    );
-    const needsPhysicalIds =
-      availability !== "accessible-digital" ||
-      hasPhysicalFilters ||
-      query.physicalOwned === false;
-    const physicalIds =
-      this.physicalHoldings && needsPhysicalIds
-        ? await this.physicalHoldings.listMatchingWorkIds(
-            userId,
-            physicalFilters,
-          )
-        : [];
-    const physicalIdSet = new Set(physicalIds);
-
-    let bookIds: string[];
-    if (availability === "physical-only") {
-      bookIds = physicalIds;
-    } else if (availability === "all") {
-      bookIds = [...new Set([...membershipIds, ...physicalIds])];
-    } else {
-      const digitalIds = this.physicalHoldings
-        ? await this.physicalHoldings.workIdsWithDigitalRepresentation(
-            membershipIds,
-          )
-        : new Set<string>();
-      bookIds =
-        availability === "accessible-digital-and-physical"
-          ? [...new Set([...digitalIds, ...physicalIds])]
-          : [...digitalIds];
-    }
-
-    if (hasPhysicalFilters) {
-      bookIds = bookIds.filter((id) => physicalIdSet.has(id));
-    }
-    if (query.physicalOwned === false) {
-      bookIds = bookIds.filter((id) => !physicalIdSet.has(id));
-    }
-    if (query.physicalWithoutDigital === true) {
-      const digitalIds = this.physicalHoldings
-        ? await this.physicalHoldings.workIdsWithDigitalRepresentation(bookIds)
-        : new Set<string>();
-      bookIds = bookIds.filter((id) => !digitalIds.has(id));
-    }
-
-    if (query.q) {
-      const searchResults = await this.search.query({
-        userId,
-        q: query.q,
-        types: ["book"],
-        limit: 200,
-      });
-      const searchedIds = new Set(searchResults.results.map((r) => r.id));
-      if (searchedIds.size > 0) {
-        bookIds = bookIds.filter((id) => searchedIds.has(id));
-      } else {
-        bookIds = await this.search.searchBooksByTitle(
-          this.db,
-          bookIds,
-          query.q,
-        );
-      }
-    }
-
-    if (query.author) {
-      const authorRows = await this.db
-        .select({ bookId: schema.bookAuthors.bookId })
-        .from(schema.bookAuthors)
-        .where(ilike(schema.bookAuthors.name, `%${query.author}%`));
-      const authorBookIds = new Set(authorRows.map((r) => r.bookId));
-      bookIds = bookIds.filter((id) => authorBookIds.has(id));
-    }
-
-    if (query.genre) {
-      const genreRows = await this.db
-        .select({ bookId: schema.bookGenres.bookId })
-        .from(schema.bookGenres)
-        .where(ilike(schema.bookGenres.name, `%${query.genre}%`));
-      const genreBookIds = new Set(genreRows.map((r) => r.bookId));
-      bookIds = bookIds.filter((id) => genreBookIds.has(id));
-    }
-
-    if (query.series) {
-      const seriesRows = await this.db
-        .select({ bookId: schema.bookSeriesMembers.bookId })
-        .from(schema.bookSeriesMembers)
-        .where(eq(schema.bookSeriesMembers.seriesId, query.series));
-      const seriesBookIds = new Set(seriesRows.map((r) => r.bookId));
-      bookIds = bookIds.filter((id) => seriesBookIds.has(id));
-    }
-
-    if (query.favorite === true) {
-      const favRows = await this.db
-        .select({ subjectId: schema.userFavorites.subjectId })
-        .from(schema.userFavorites)
-        .where(
-          and(
-            eq(schema.userFavorites.userId, userId),
-            eq(schema.userFavorites.subjectType, "book"),
-          ),
-        );
-      const favIds = new Set(favRows.map((r) => r.subjectId));
-      bookIds = bookIds.filter((id) => favIds.has(id));
-    } else if (query.favorite === false) {
-      const favRows = await this.db
-        .select({ subjectId: schema.userFavorites.subjectId })
-        .from(schema.userFavorites)
-        .where(
-          and(
-            eq(schema.userFavorites.userId, userId),
-            eq(schema.userFavorites.subjectType, "book"),
-          ),
-        );
-      const favIds = new Set(favRows.map((r) => r.subjectId));
-      bookIds = bookIds.filter((id) => !favIds.has(id));
-    }
-
-    let progressUpdatedMap: Map<string, Date> | undefined;
-    if (query.view === "continue") {
-      if (this.readingProgress) {
-        progressUpdatedMap = await this.readingProgress.listWorkIdsWithProgress(
-          userId,
-          "book",
-        );
-      } else {
-        const progressRows = await this.db
-          .select({
-            subjectId: schema.userProgress.subjectId,
-            updatedAt: schema.userProgress.updatedAt,
-          })
-          .from(schema.userProgress)
-          .where(
-            and(
-              eq(schema.userProgress.userId, userId),
-              eq(schema.userProgress.subjectType, "book"),
-            ),
-          );
-        progressUpdatedMap = new Map(
-          progressRows.map((r) => [r.subjectId, r.updatedAt]),
-        );
-      }
-      const progressIds = new Set(progressUpdatedMap.keys());
-      bookIds = bookIds.filter((id) => progressIds.has(id));
-    }
-
-    if (bookIds.length === 0) {
-      return {
-        items: [] as BookListItem[],
-        nextCursor: undefined,
-        total: 0,
-      };
-    }
-
-    const books = await this.db
-      .select()
-      .from(schema.books)
-      .where(inArray(schema.books.id, bookIds));
-
-    const sortField = query.sort ?? "title";
-    const sortOrder = query.order ?? "asc";
-    books.sort((a, b) => {
-      let cmp = 0;
-      if (sortField === "title") {
-        cmp = a.title.localeCompare(b.title);
-      } else if (sortField === "updatedAt") {
-        cmp = a.updatedAt.getTime() - b.updatedAt.getTime();
-      } else if (sortField === "addedAt") {
-        const aAdded = membershipMap.get(a.id)?.getTime() ?? 0;
-        const bAdded = membershipMap.get(b.id)?.getTime() ?? 0;
-        cmp = aAdded - bAdded;
-      }
-      return sortOrder === "desc" ? -cmp : cmp;
-    });
-
-    if (query.view === "continue" && progressUpdatedMap) {
-      books.sort((a, b) => {
-        const aTime = progressUpdatedMap!.get(a.id)?.getTime() ?? 0;
-        const bTime = progressUpdatedMap!.get(b.id)?.getTime() ?? 0;
-        return bTime - aTime;
-      });
-    } else if (query.view === "recent") {
-      books.sort((a, b) => {
-        const aAdded = membershipMap.get(a.id)?.getTime() ?? 0;
-        const bAdded = membershipMap.get(b.id)?.getTime() ?? 0;
-        return bAdded - aAdded;
-      });
-    }
-
-    const limit = query.limit ?? 50;
-    const offset = query.cursor ? parseInt(query.cursor, 10) : 0;
-    const page = books.slice(offset, offset + limit + 1);
-    const total = books.length;
-    const hasMore = page.length > limit;
-    const pageBooks = hasMore ? page.slice(0, limit) : page;
-    const accessibleDigitalIds = this.physicalHoldings
-      ? await this.physicalHoldings.workIdsWithDigitalRepresentation(
-          pageBooks.map((book) => book.id),
-        )
-      : new Set<string>();
-
-    const items = await Promise.all(
-      pageBooks.map((book) =>
-        this.toListItem(
-          book,
-          userId,
-          membershipMap.get(book.id),
-          accessibleDigitalIds,
-        ),
-      ),
-    );
-
-    return {
-      items,
-      nextCursor: hasMore ? String(offset + limit) : undefined,
-      total,
-    };
+    return listBooksSql(this.db, userId, query);
   }
 
   async listBooksByIdsForUser(
@@ -728,43 +512,43 @@ export class BooksService {
   ): Promise<BookListItem[]> {
     if (bookIds.length === 0) return [];
 
-    const memberships = await this.libraryMembership.listForUser(
-      userId,
-      "book",
-    );
-    const membershipMap = new Map(
-      memberships.map((m) => [m.targetId, m.addedAt]),
-    );
-
     const accessibleIds = await this.accessibleBookIdsForUser(userId, bookIds);
     if (accessibleIds.length === 0) return [];
 
-    const books = await this.db
-      .select()
-      .from(schema.books)
-      .where(inArray(schema.books.id, accessibleIds));
-    const bookById = new Map(books.map((b) => [b.id, b]));
-
-    const items: BookListItem[] = [];
-    const digitalIds = this.physicalHoldings
-      ? await this.physicalHoldings.workIdsWithDigitalRepresentation(
-          accessibleIds,
-        )
-      : new Set<string>();
-    for (const id of bookIds) {
-      const book = bookById.get(id);
-      if (book) {
-        items.push(
-          await this.toListItem(
-            book,
-            userId,
-            membershipMap.get(id),
-            digitalIds,
+    const [books, membershipRows] = await Promise.all([
+      this.db
+        .select()
+        .from(schema.books)
+        .where(inArray(schema.books.id, accessibleIds)),
+      this.db
+        .select({
+          targetId: schema.libraryMemberships.targetId,
+          addedAt: schema.libraryMemberships.addedAt,
+        })
+        .from(schema.libraryMemberships)
+        .where(
+          and(
+            eq(schema.libraryMemberships.userId, userId),
+            eq(schema.libraryMemberships.targetType, "book"),
+            inArray(schema.libraryMemberships.targetId, accessibleIds),
           ),
-        );
-      }
-    }
-    return items;
+        ),
+    ]);
+
+    const membershipMap = new Map(
+      membershipRows.map((m) => [m.targetId, m.addedAt]),
+    );
+    const bookById = new Map(books.map((b) => [b.id, b]));
+    const orderedBooks = bookIds
+      .map((id) => bookById.get(id))
+      .filter((b): b is typeof schema.books.$inferSelect => Boolean(b));
+
+    return enrichBookListItemsBatch(
+      this.db,
+      orderedBooks,
+      userId,
+      membershipMap,
+    );
   }
 
   async listShelfArtworkSummariesForUser(userId: string, bookIds: string[]) {
@@ -862,106 +646,266 @@ export class BooksService {
     };
   }
 
-  async getBookDetail(bookId: string, userId?: string): Promise<BookDetail> {
+  async getBookDetail(
+    bookId: string,
+    userId?: string,
+    options?: { canReadStorage?: boolean },
+  ): Promise<BookDetail> {
     const book = await this.getBook(bookId);
-    const expressions = await this.db
-      .select()
-      .from(schema.creativeWorkExpressions)
-      .where(
-        and(
-          eq(schema.creativeWorkExpressions.workType, "book"),
-          eq(schema.creativeWorkExpressions.workId, bookId),
-        ),
-      );
+    const [
+      authors,
+      genres,
+      contributors,
+      tags,
+      series,
+      rels,
+      overrides,
+      allReps,
+    ] = await Promise.all([
+      this.db
+        .select({
+          id: schema.bookAuthors.id,
+          name: schema.bookAuthors.name,
+          sortOrder: schema.bookAuthors.sortOrder,
+          peopleId: schema.bookAuthors.peopleId,
+          peopleSlug: schema.people.slug,
+        })
+        .from(schema.bookAuthors)
+        .leftJoin(
+          schema.people,
+          eq(schema.bookAuthors.peopleId, schema.people.id),
+        )
+        .where(eq(schema.bookAuthors.bookId, bookId))
+        .orderBy(asc(schema.bookAuthors.sortOrder)),
+      this.getGenreNames(bookId),
+      this.getContributorNames(bookId),
+      this.getTagNames(bookId),
+      this.getSeriesForBook(bookId),
+      this.relationships.listForSource("book", bookId),
+      this.metadata.getOverrides("book", bookId),
+      this.representationsForBook(bookId, { includeHistorical: true }),
+    ]);
 
-    const expressionIds = expressions.map((e) => e.id);
-    const manifestations =
-      expressionIds.length > 0
+    const overrideMap: Record<string, unknown> = {};
+    for (const o of overrides) {
+      overrideMap[o.field] = o.value;
+    }
+    const effective = this.applyOverrides(book, overrideMap);
+
+    // Resolve shared Expression/Manifestation bibliographic fields with explicit vs inherited provenance
+    const workLanguage =
+      typeof overrideMap.language === "string" ? overrideMap.language : null;
+    const { expressions, editions } =
+      await this.editions.resolveEditionsForWork("book", bookId, {
+        title: effective.title,
+        subtitle: effective.subtitle,
+        coverFileId: effective.coverFileId,
+        language: workLanguage,
+        contributors: [
+          ...authors.map((a) => ({
+            name: a.name,
+            role: "author",
+            peopleId: a.peopleId,
+            peopleSlug: a.peopleSlug ?? null,
+          })),
+          ...contributors.map((name) => ({
+            name,
+            role: "contributor",
+            peopleId: null,
+            peopleSlug: null,
+          })),
+        ],
+      });
+
+    // Attach edition-scoped custom fields
+    const manifestationsWithCustomFields = await Promise.all(
+      editions.map(async (ed) => ({
+        ...ed,
+        customFields: await this.customFields.getValuesForSubject(
+          "books",
+          "edition",
+          ed.id,
+        ),
+      })),
+    );
+
+    const activeReps = allReps.filter((r) => r.status === "active");
+    const historicalReps = allReps.filter((r) => r.status !== "active");
+
+    // Batch-load representation_files, files, and storage locations
+    const activeRepIds = activeReps.map((r) => r.id);
+    const allFileLinks =
+      await this.representations.listFilesForRepresentations(activeRepIds);
+    const uniqueFileIds = [...new Set(allFileLinks.map((l) => l.fileId))];
+    const fileRows =
+      uniqueFileIds.length > 0
         ? await this.db
             .select()
-            .from(schema.creativeWorkManifestations)
-            .where(
-              inArray(
-                schema.creativeWorkManifestations.expressionId,
-                expressionIds,
-              ),
-            )
+            .from(schema.files)
+            .where(inArray(schema.files.id, uniqueFileIds))
         : [];
+    const fileMap = new Map(fileRows.map((f) => [f.id, f]));
 
-    const reps = await this.representationsForBook(bookId);
+    const storageLocationsMap = new Map<
+      string,
+      { name: string; kind: string; readOnly: boolean }
+    >();
+    if (options?.canReadStorage && fileRows.length > 0) {
+      const locIds = [...new Set(fileRows.map((f) => f.storageLocationId))];
+      const locs = await this.db
+        .select()
+        .from(schema.storageLocations)
+        .where(inArray(schema.storageLocations.id, locIds));
+      for (const loc of locs) {
+        storageLocationsMap.set(loc.id, {
+          name: loc.name,
+          kind: loc.kind,
+          readOnly: loc.kind === "read_only" || !loc.operations?.delete,
+        });
+      }
+    }
+
+    const linksByRep = new Map<string, typeof allFileLinks>();
+    for (const l of allFileLinks) {
+      const arr = linksByRep.get(l.representationId) ?? [];
+      arr.push(l);
+      linksByRep.set(l.representationId, arr);
+    }
 
     const representationsWithFiles = await Promise.all(
-      reps.map(async (rep) => {
-        const fileLinks = await this.representations.listFilesForRepresentation(
-          rep.id,
-        );
-        const files = await Promise.all(
-          fileLinks.map(async (link) => {
-            const file = await this.files.getFile(link.fileId);
+      activeReps.map(async (rep) => {
+        const links = linksByRep.get(rep.id) ?? [];
+        const fileDetails = await Promise.all(
+          links.map(async (link) => {
+            const file = fileMap.get(link.fileId);
+            if (!file) return null;
+            const loc = options?.canReadStorage
+              ? storageLocationsMap.get(file.storageLocationId)
+              : undefined;
+            const pub = options?.canReadStorage
+              ? this.files.toStoragePublic(file, loc)
+              : this.files.toPublic(file);
+            const fileCustomFields =
+              await this.customFields.getValuesForSubject(
+                "books",
+                "file",
+                file.id,
+              );
             return {
-              ...this.files.toPublic(file),
+              id: pub.id,
+              displayName: pub.displayName,
+              mediaType: pub.mediaType,
+              size: pub.size,
               role: link.role,
+              missingAt: pub.missingAt,
+              customFields: fileCustomFields,
+              ...(options?.canReadStorage
+                ? {
+                    checksum: pub.checksum,
+                    ...("relativePath" in pub &&
+                    typeof pub.relativePath === "string"
+                      ? {
+                          relativePath: pub.relativePath,
+                          storageLocationName: loc?.name,
+                          storageKind: loc?.kind,
+                          storageReadOnly: loc?.readOnly,
+                        }
+                      : {}),
+                  }
+                : {}),
             };
           }),
         );
-
+        const files = fileDetails.filter((f): f is NonNullable<typeof f> =>
+          Boolean(f),
+        );
         const contentFile = files.find((f) => f.role === "content") ?? files[0];
         let capabilities;
         let technical;
-        if (rep.format === "epub" && contentFile) {
-          const epubDetails = await resolveEpubRepresentationDetails(
+        if (contentFile) {
+          const details = await resolveEpubRepresentationDetails(
             this.db,
             this.files,
             contentFile.id,
             {
               size: contentFile.size,
-              checksum: contentFile.checksum,
+              checksum: options?.canReadStorage
+                ? (contentFile.checksum ?? null)
+                : null,
               mediaType: contentFile.mediaType,
+              format: rep.format,
+              unavailable: Boolean(rep.unavailableAt),
+              missingAt: contentFile.missingAt,
             },
           );
-          if (epubDetails) {
-            capabilities = epubDetails.capabilities;
-            technical = epubDetails.technical;
+          if (details) {
+            capabilities = details.capabilities;
+            technical = details.technical;
           }
         }
-
         return {
           ...this.representations.toPublic(rep),
           capabilities,
           technical,
-          files: files.map((f) => ({
-            id: f.id,
-            mediaType: f.mediaType,
-            size: f.size,
-            role: f.role,
-            checksum: f.checksum,
-          })),
+          files,
         };
       }),
     );
 
-    const authors = await this.db
-      .select({
-        id: schema.bookAuthors.id,
-        name: schema.bookAuthors.name,
-        sortOrder: schema.bookAuthors.sortOrder,
-        peopleId: schema.bookAuthors.peopleId,
-        peopleSlug: schema.people.slug,
-      })
-      .from(schema.bookAuthors)
-      .leftJoin(
-        schema.people,
-        eq(schema.bookAuthors.peopleId, schema.people.id),
-      )
-      .where(eq(schema.bookAuthors.bookId, bookId))
-      .orderBy(asc(schema.bookAuthors.sortOrder));
+    const historicalRepresentations = historicalReps.map((rep) => ({
+      ...this.representations.toPublic(rep),
+      files: [],
+    }));
 
-    const genres = await this.getGenreNames(bookId);
-    const contributors = await this.getContributorNames(bookId);
-    const tags = await this.getTagNames(bookId);
-    const series = await this.getSeriesForBook(bookId);
-    const rels = await this.relationships.listForSource("book", bookId);
-    const overrides = await this.metadata.getOverrides("book", bookId);
+    // Enrich related works (especially related audiobooks and books)
+    const enrichedRelationships = await Promise.all(
+      rels.map(async (r) => {
+        const base = this.relationships.toPublic(r);
+        if (r.targetType === "audiobook") {
+          const ab = await this.db.query.audiobooks.findFirst({
+            where: eq(schema.audiobooks.id, r.targetId),
+          });
+          if (ab) {
+            const [abAuthors, abNarrators] = await Promise.all([
+              this.db
+                .select({ name: schema.audiobookAuthors.name })
+                .from(schema.audiobookAuthors)
+                .where(eq(schema.audiobookAuthors.audiobookId, ab.id))
+                .orderBy(asc(schema.audiobookAuthors.sortOrder)),
+              this.db
+                .select({ name: schema.audiobookNarrators.name })
+                .from(schema.audiobookNarrators)
+                .where(eq(schema.audiobookNarrators.audiobookId, ab.id))
+                .orderBy(asc(schema.audiobookNarrators.sortOrder)),
+            ]);
+            return {
+              ...base,
+              targetTitle: ab.title,
+              targetSlug: ab.slug,
+              targetHref: `/audiobooks/${ab.slug}`,
+              targetCoverFileId: ab.coverFileId,
+              targetCreators: abAuthors.map((a) => a.name),
+              targetNarrators: abNarrators.map((n) => n.name),
+              targetHasAccessibleMedia: true,
+            };
+          }
+        } else if (r.targetType === "book") {
+          const relatedBook = await this.db.query.books.findFirst({
+            where: eq(schema.books.id, r.targetId),
+          });
+          if (relatedBook) {
+            return {
+              ...base,
+              targetTitle: relatedBook.title,
+              targetSlug: relatedBook.slug,
+              targetHref: `/books/${relatedBook.slug}`,
+              targetCoverFileId: relatedBook.coverFileId,
+            };
+          }
+        }
+        return base;
+      }),
+    );
 
     let userState = {
       favorite: false,
@@ -987,61 +931,54 @@ export class BooksService {
     }
 
     const progressUpdatedAt = progressRecord?.updatedAt ?? null;
-
-    const overrideMap: Record<string, unknown> = {};
-    for (const o of overrides) {
-      overrideMap[o.field] = o.value;
-    }
-
-    const effective = this.applyOverrides(book, overrideMap);
-
-    const manifestationIsbn = manifestations.find(
+    const manifestationIsbn = manifestationsWithCustomFields.find(
       (m) =>
         m.externalId &&
         (m.externalIdType === "isbn13" || m.externalIdType === "isbn"),
     )?.externalId;
 
-    const metadataFields = await resolveBookMetadataFields(
-      this.db,
-      this.metadata,
-      this.metadataPolicy,
-      this.metadataProvenance,
-      bookId,
-      {
-        title: effective.title,
-        subtitle: effective.subtitle,
-        description: effective.description,
-        authors: authors.map((a) => a.name),
-        genres,
-        contributors,
-        tags,
-        seriesName: series?.name,
-        seriesPosition: series?.position,
-        coverFileId: book.coverFileId,
-        manifestationIsbn: manifestationIsbn ?? null,
-      },
-    );
-
-    const customFields = await this.customFields.getValuesForSubjectWithGlobal(
-      "books",
-      "item",
-      bookId,
-    );
-
-    const seriesBooks =
+    const [
+      metadataFields,
+      customFields,
+      seriesBooks,
+      journalSummary,
+      physicalHolding,
+      readingAnalytics,
+    ] = await Promise.all([
+      resolveBookMetadataFields(
+        this.db,
+        this.metadata,
+        this.metadataPolicy,
+        this.metadataProvenance,
+        bookId,
+        {
+          title: effective.title,
+          subtitle: effective.subtitle,
+          description: effective.description,
+          authors: authors.map((a) => a.name),
+          genres,
+          contributors,
+          tags,
+          seriesName: series?.name,
+          seriesPosition: series?.position,
+          coverFileId: book.coverFileId,
+          manifestationIsbn: manifestationIsbn ?? null,
+        },
+      ),
+      this.customFields.getValuesForSubjectWithGlobal("books", "item", bookId),
       userId && series
-        ? await this.listSeriesMembers(userId, series.id, book.slug)
-        : [];
-
-    const journalSummary =
+        ? this.listSeriesMembers(userId, series.id, book.slug)
+        : Promise.resolve([]),
       userId != null
-        ? await this.buildJournalSummary(userId, bookId)
-        : this.emptyJournalSummary();
-
-    const physicalHolding =
+        ? this.buildJournalSummary(userId, bookId)
+        : Promise.resolve(this.emptyJournalSummary()),
       userId != null
-        ? await this.getPhysicalHoldingForBook(userId, bookId)
-        : null;
+        ? this.getPhysicalHoldingForBook(userId, bookId)
+        : Promise.resolve(null),
+      userId != null
+        ? buildBookReadingAnalytics(this.db, userId, bookId)
+        : Promise.resolve(undefined),
+    ]);
 
     const readingState = this.buildReadingStateDetail(
       userState.progress,
@@ -1049,7 +986,7 @@ export class BooksService {
       progressUpdatedAt,
       readingStatus,
       representationsWithFiles,
-      manifestations,
+      manifestationsWithCustomFields,
     );
 
     return {
@@ -1062,22 +999,13 @@ export class BooksService {
         peopleSlug: a.peopleSlug ?? null,
       })),
       genres,
+      tags,
       series,
-      expressions: expressions.map((e) => ({
-        id: e.id,
-        label: e.label,
-        createdAt: e.createdAt.toISOString(),
-      })),
-      manifestations: manifestations.map((m) => ({
-        id: m.id,
-        expressionId: m.expressionId,
-        label: m.label,
-        externalIdType: m.externalIdType,
-        externalId: m.externalId,
-        createdAt: m.createdAt.toISOString(),
-      })),
+      expressions,
+      manifestations: manifestationsWithCustomFields,
       representations: representationsWithFiles,
-      relationships: rels.map((r) => this.relationships.toPublic(r)),
+      historicalRepresentations,
+      relationships: enrichedRelationships,
       userState,
       overrides: overrideMap,
       physicalHolding,
@@ -1086,25 +1014,264 @@ export class BooksService {
       seriesBooks,
       journalSummary,
       readingState,
+      readingAnalytics,
     };
+  }
+
+  async ensureSeriesAccess(
+    userId: string,
+    seriesId: string,
+    options?: { allowElevated?: boolean },
+  ) {
+    const series = await this.db.query.bookSeries.findFirst({
+      where: eq(schema.bookSeries.id, seriesId),
+    });
+    if (!series) throw new NotFoundError("Series not found");
+    if (options?.allowElevated) return series;
+
+    const access = await this.db.$client.query(
+      `SELECT 1 FROM book_series_members bsm
+       WHERE bsm.series_id = $1
+         AND (
+           EXISTS (SELECT 1 FROM library_memberships lm WHERE lm.user_id = $2 AND lm.target_type = 'book' AND lm.target_id = bsm.book_id)
+           OR EXISTS (SELECT 1 FROM physical_holdings ph WHERE ph.user_id = $2 AND ph.work_type = 'book' AND ph.work_id = bsm.book_id)
+         )
+       LIMIT 1`,
+      [seriesId, userId],
+    );
+    if (access.rows.length === 0) {
+      throw new ForbiddenError("Series is not in your library");
+    }
+    return series;
   }
 
   async getSeriesDetail(
     seriesId: string,
     userId: string,
     currentSlug?: string,
+    pagination?: { page?: number; limit?: number },
   ): Promise<BookSeriesDetail> {
     const series = await this.db.query.bookSeries.findFirst({
       where: eq(schema.bookSeries.id, seriesId),
     });
     if (!series) throw new NotFoundError("Series not found");
 
+    const allMembers = await this.listSeriesMembers(
+      userId,
+      seriesId,
+      currentSlug,
+    );
+
+    // Authoritative known books in series vs viewer-accessible books
+    const [{ knownCount }] = await this.db
+      .select({ knownCount: sql<number>`count(*)::int` })
+      .from(schema.bookSeriesMembers)
+      .where(eq(schema.bookSeriesMembers.seriesId, seriesId));
+
+    const accessibleBookIds = allMembers.map((m) => m.work.id);
+    const [favorite, tracked, customFields, metaRecords, authorRows] =
+      await Promise.all([
+        this.userState.getFavorite(userId, "book_series", seriesId),
+        this.releaseTracks.isTracked(userId, "book_series", seriesId),
+        this.customFields.getValuesForSubject("books", "series", seriesId),
+        accessibleBookIds.length > 0
+          ? this.db
+              .select({
+                subjectId: schema.metadataRecords.subjectId,
+                payload: schema.metadataRecords.payload,
+              })
+              .from(schema.metadataRecords)
+              .where(
+                and(
+                  eq(schema.metadataRecords.subjectType, "book"),
+                  inArray(schema.metadataRecords.subjectId, accessibleBookIds),
+                ),
+              )
+          : Promise.resolve([]),
+        accessibleBookIds.length > 0
+          ? this.db
+              .select({
+                name: schema.bookAuthors.name,
+                peopleSlug: schema.people.slug,
+              })
+              .from(schema.bookAuthors)
+              .leftJoin(
+                schema.people,
+                eq(schema.bookAuthors.peopleId, schema.people.id),
+              )
+              .where(inArray(schema.bookAuthors.bookId, accessibleBookIds))
+              .orderBy(asc(schema.bookAuthors.sortOrder))
+          : Promise.resolve([]),
+      ]);
+
+    const authors: Array<{ name: string; peopleSlug: string | null }> = [];
+    for (const a of authorRows) {
+      if (!authors.some((x) => x.name === a.name)) {
+        authors.push({ name: a.name, peopleSlug: a.peopleSlug ?? null });
+      }
+    }
+
+    const genresSet = new Set<string>();
+    const formatsSet = new Set<string>();
+    const publishersSet = new Set<string>();
+    const languagesSet = new Set<string>();
+    const years: number[] = [];
+    let totalPages = 0;
+    let hasPageCount = false;
+
+    for (const m of allMembers) {
+      for (const g of m.work.genres) genresSet.add(g);
+      for (const f of m.work.representationFormats) formatsSet.add(f);
+      if (m.work.hasPhysicalCopy) formatsSet.add("physical");
+    }
+
+    const seenPageBook = new Set<string>();
+    for (const rec of metaRecords) {
+      const p = rec.payload ?? {};
+      if (typeof p.publisher === "string" && p.publisher.trim()) {
+        publishersSet.add(p.publisher.trim());
+      }
+      if (typeof p.language === "string" && p.language.trim()) {
+        languagesSet.add(p.language.trim());
+      }
+      if (typeof p.publicationDate === "string") {
+        const y = parseInt(p.publicationDate.slice(0, 4), 10);
+        if (Number.isFinite(y) && y > 1000 && y < 3000) years.push(y);
+      }
+      if (
+        rec.subjectId &&
+        !seenPageBook.has(rec.subjectId) &&
+        typeof p.pageCount === "number" &&
+        p.pageCount > 0
+      ) {
+        seenPageBook.add(rec.subjectId);
+        totalPages += p.pageCount;
+        hasPageCount = true;
+      }
+    }
+
+    const ownedBooksCount = allMembers.filter(
+      (m) => m.work.hasAccessibleDigital || m.work.hasPhysicalCopy,
+    ).length;
+    const completedBooksCount = allMembers.filter(
+      (m) => m.work.readingStatus === "finished" || m.readingState?.finished,
+    ).length;
+    const readingBooksCount = allMembers.filter(
+      (m) => m.work.readingStatus === "reading",
+    ).length;
+    const ratings = allMembers
+      .map((m) => m.work.rating)
+      .filter((r): r is number => typeof r === "number");
+    const averagePersonalRating =
+      ratings.length > 0
+        ? Math.round(
+            (ratings.reduce((a, b) => a + b, 0) / ratings.length) * 10,
+          ) / 10
+        : null;
+
+    const toActionBook = (m: SeriesMember) => {
+      const prog =
+        m.work.progress?.totalProgression ??
+        m.work.progress?.progression ??
+        null;
+      return {
+        id: m.work.id,
+        slug: m.work.slug,
+        title: m.work.title,
+        coverFileId: m.work.coverFileId,
+        position: m.position,
+        progressPercent: prog != null ? Math.round(prog * 100) : null,
+        canReadInApp:
+          Boolean(m.work.hasAccessibleDigital) &&
+          m.work.representationFormats.includes("epub"),
+      };
+    };
+
+    const readingMember = allMembers.find(
+      (m) => m.work.readingStatus === "reading",
+    );
+    const nextUnreadMember = allMembers.find(
+      (m) =>
+        m.work.readingStatus !== "finished" &&
+        m.work.readingStatus !== "reading" &&
+        m.work.readingStatus !== "abandoned" &&
+        !m.readingState?.finished,
+    );
+
+    const limit = Math.min(Math.max(pagination?.limit ?? 50, 1), 100);
+    const page = Math.max(pagination?.page ?? 1, 1);
+    const total = allMembers.length;
+    const totalPagesCount = total === 0 ? 0 : Math.ceil(total / limit);
+    const offset = (page - 1) * limit;
+    const pagedMembers = allMembers.slice(offset, offset + limit);
+
     return {
       id: series.id,
       name: series.name,
       description: series.description,
-      members: await this.listSeriesMembers(userId, seriesId, currentSlug),
+      authors,
+      coverFileIds: allMembers
+        .map((m) => m.work.coverFileId)
+        .filter((id): id is string => Boolean(id))
+        .slice(0, 5),
+      knownBooksCount: Number(knownCount ?? allMembers.length),
+      accessibleBooksCount: allMembers.length,
+      ownedBooksCount,
+      completedBooksCount,
+      readingBooksCount,
+      completionPercent:
+        allMembers.length > 0
+          ? Math.round((completedBooksCount / allMembers.length) * 100)
+          : 0,
+      favorite,
+      tracked,
+      continueBook: readingMember ? toActionBook(readingMember) : null,
+      nextBook: nextUnreadMember ? toActionBook(nextUnreadMember) : null,
+      genres: [...genresSet].sort(),
+      publishers: [...publishersSet].sort(),
+      publicationSpan: {
+        startYear: years.length > 0 ? Math.min(...years) : null,
+        endYear: years.length > 0 ? Math.max(...years) : null,
+      },
+      totalPages: hasPageCount ? totalPages : null,
+      formats: [...formatsSet].sort(),
+      languages: [...languagesSet].sort(),
+      averagePersonalRating,
+      customFields,
+      members: pagedMembers,
+      membersPage: {
+        total,
+        page,
+        limit,
+        totalPages: totalPagesCount,
+        nextCursor:
+          offset + pagedMembers.length < total ? String(offset + limit) : null,
+        prevCursor: offset > 0 ? String(Math.max(0, offset - limit)) : null,
+      },
     };
+  }
+
+  async updateSeries(
+    seriesId: string,
+    patch: { name?: string; description?: string | null },
+  ) {
+    const existing = await this.db.query.bookSeries.findFirst({
+      where: eq(schema.bookSeries.id, seriesId),
+    });
+    if (!existing) throw new NotFoundError("Series not found");
+    const updateValues: Partial<typeof schema.bookSeries.$inferInsert> = {};
+    if (patch.name !== undefined) updateValues.name = patch.name;
+    if (patch.description !== undefined)
+      updateValues.description = patch.description;
+    if (Object.keys(updateValues).length > 0) {
+      await this.db
+        .update(schema.bookSeries)
+        .set(updateValues)
+        .where(eq(schema.bookSeries.id, seriesId));
+    }
+    return this.db.query.bookSeries.findFirst({
+      where: eq(schema.bookSeries.id, seriesId),
+    });
   }
 
   async listSeriesMembers(
@@ -1112,14 +1279,6 @@ export class BooksService {
     seriesId: string,
     currentSlug?: string,
   ): Promise<SeriesMember[]> {
-    const memberships = await this.libraryMembership.listForUser(
-      userId,
-      "book",
-    );
-    const membershipMap = new Map(
-      memberships.map((m) => [m.targetId, m.addedAt]),
-    );
-
     const members = await this.db
       .select({
         bookId: schema.bookSeriesMembers.bookId,
@@ -1127,32 +1286,67 @@ export class BooksService {
       })
       .from(schema.bookSeriesMembers)
       .where(eq(schema.bookSeriesMembers.seriesId, seriesId))
-      .orderBy(asc(schema.bookSeriesMembers.position));
+      .orderBy(
+        asc(schema.bookSeriesMembers.position),
+        asc(schema.bookSeriesMembers.bookId),
+      );
+
+    if (members.length === 0) return [];
+    const memberBookIds = members.map((m) => m.bookId);
+    const accessibleIds = await this.accessibleBookIdsForUser(
+      userId,
+      memberBookIds,
+    );
+    if (accessibleIds.length === 0) return [];
+
+    const accessibleSet = new Set(accessibleIds);
+    const [bookRows, membershipRows] = await Promise.all([
+      this.db
+        .select()
+        .from(schema.books)
+        .where(inArray(schema.books.id, accessibleIds)),
+      this.db
+        .select({
+          targetId: schema.libraryMemberships.targetId,
+          addedAt: schema.libraryMemberships.addedAt,
+        })
+        .from(schema.libraryMemberships)
+        .where(
+          and(
+            eq(schema.libraryMemberships.userId, userId),
+            eq(schema.libraryMemberships.targetType, "book"),
+            inArray(schema.libraryMemberships.targetId, accessibleIds),
+          ),
+        ),
+    ]);
+
+    const addedAtMap = new Map(
+      membershipRows.map((m) => [m.targetId, m.addedAt]),
+    );
+    const enriched = await enrichBookListItemsBatch(
+      this.db,
+      bookRows,
+      userId,
+      addedAtMap,
+    );
+    const enrichedById = new Map(enriched.map((item) => [item.id, item]));
 
     const result: SeriesMember[] = [];
     for (const member of members) {
-      if (!membershipMap.has(member.bookId)) continue;
-      const book = await this.getBook(member.bookId);
-      const work = await this.toListItem(
-        book,
-        userId,
-        membershipMap.get(member.bookId),
-      );
-      const progress = await this.getReadingProgressForBook(
-        userId,
-        member.bookId,
-      );
-      const locator = progress?.locator ?? null;
+      if (!accessibleSet.has(member.bookId)) continue;
+      const work = enrichedById.get(member.bookId);
+      if (!work) continue;
+      const locator = work.progress ?? null;
       const progression =
         locator?.totalProgression ?? locator?.progression ?? 0;
       result.push({
         work,
         position: member.position,
-        current: currentSlug != null && book.slug === currentSlug,
+        current: currentSlug != null && work.slug === currentSlug,
         readingState: {
           progress: locator,
-          finished: progress?.status
-            ? progress.status === "finished"
+          finished: work.readingStatus
+            ? work.readingStatus === "finished"
             : progression >= 0.99,
         },
       });
@@ -1558,11 +1752,19 @@ export class BooksService {
     }
   }
 
+  async listSeriesForUser(userId: string, query: SeriesListQueryInput = {}) {
+    return listSeriesSql(this.db, userId, query);
+  }
+
   async listSeries() {
     return this.db
       .select()
       .from(schema.bookSeries)
       .orderBy(asc(schema.bookSeries.name));
+  }
+
+  async listGenresForUser(userId: string, query: GenresListQueryInput = {}) {
+    return listGenresSql(this.db, userId, query);
   }
 
   async listAuthorsForUser(userId: string) {
@@ -1859,7 +2061,10 @@ export class BooksService {
     };
   }
 
-  private async representationsForBook(bookId: string) {
+  private async representationsForBook(
+    bookId: string,
+    options?: { includeHistorical?: boolean },
+  ) {
     const expressions = await this.db
       .select({ id: schema.creativeWorkExpressions.id })
       .from(schema.creativeWorkExpressions)
@@ -1889,7 +2094,14 @@ export class BooksService {
     return this.db
       .select()
       .from(schema.representations)
-      .where(inArray(schema.representations.manifestationId, manifestationIds));
+      .where(
+        options?.includeHistorical
+          ? inArray(schema.representations.manifestationId, manifestationIds)
+          : and(
+              inArray(schema.representations.manifestationId, manifestationIds),
+              eq(schema.representations.status, "active"),
+            ),
+      );
   }
 
   toPublic(book: typeof schema.books.$inferSelect) {

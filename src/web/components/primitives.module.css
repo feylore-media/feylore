@@ -1,4 +1,5 @@
-.button {
+.button,
+button.button {
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -34,6 +35,10 @@
   background: var(--color-text);
   color: var(--color-paper);
   border-color: var(--color-text);
+}
+
+.buttonPrimary svg {
+  color: currentColor;
 }
 
 .buttonPrimary:hover {

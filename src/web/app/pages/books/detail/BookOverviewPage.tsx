@@ -24,7 +24,11 @@ export function BookOverviewPage() {
       <MyRatingSection slug={slug} />
       <OverviewAboutSection description={book.description} />
       {book.series && book.seriesBooks.length > 0 && (
-        <SeriesStrip seriesName={book.series.name} members={book.seriesBooks} />
+        <SeriesStrip
+          seriesId={book.series.id}
+          seriesName={book.series.name}
+          members={book.seriesBooks}
+        />
       )}
       <OverviewShelvesSection
         bookId={book.id}

@@ -148,7 +148,7 @@ export interface MovieDetail extends MoviePublic {
     runtimeSeconds: number | null;
     files: Array<{
       id: string;
-      relativePath: string;
+      displayName?: string;
       mediaType: string | null;
       size: number;
       role: string;

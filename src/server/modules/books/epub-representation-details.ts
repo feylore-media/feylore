@@ -6,32 +6,26 @@ import type {
   EpubTechnicalSummary,
   RepresentationCapabilities,
 } from "../../../shared/books.js";
+import { EXTRACTOR_EPUB_OPF } from "../metadata/extractors/epub-opf.js";
 import {
-  EXTRACTOR_EPUB_OPF,
-  extractEpubOpfFromFile,
-  readEpubContainer,
-  parseOpf,
-} from "../metadata/extractors/epub-opf.js";
+  EXTRACTOR_BOOK_TECHNICAL,
+  buildTechnicalSummaryFromCachedPayload,
+  extractAndCacheBookTechnicalMetadata,
+  type BookTechnicalProperties,
+} from "./technical-metadata.js";
 
 export interface EpubRepresentationDetails {
   capabilities: RepresentationCapabilities;
   technical: EpubTechnicalSummary;
+  properties: BookTechnicalProperties;
 }
 
-function layoutFromReadingOrder(
-  readingOrder: Array<{ properties?: string[] }>,
-): "fixed" | "reflowable" | undefined {
-  const isFixed = readingOrder.some((item) =>
-    item.properties?.includes("rendition:layout-pre-paginated"),
-  );
-  return isFixed ? "fixed" : "reflowable";
-}
-
-function epubVersionFromOpfXml(opfXml: string): string | undefined {
-  const match = opfXml.match(/<package[^>]*\bversion="([^"]+)"/i);
-  return match?.[1];
-}
-
+/**
+ * Resolves cached technical metadata for any book representation format
+ * (EPUB, PDF, CBZ, CBR, MOBI, AZW3). Reads `file_technical_metadata` without
+ * repeatedly inspecting archives on every detail request. Only performs a
+ * one-time backfill extraction if no complete cached record exists yet.
+ */
 export async function resolveEpubRepresentationDetails(
   db: Database,
   files: FileService,
@@ -40,73 +34,71 @@ export async function resolveEpubRepresentationDetails(
     size: number;
     checksum: string | null;
     mediaType: string | null;
+    format?: string;
+    unavailable?: boolean;
+    missingAt?: string | null;
   },
 ): Promise<EpubRepresentationDetails | null> {
+  const format = (fileMeta.format ?? "epub").toLowerCase();
+  const extractor =
+    format === "epub" ? EXTRACTOR_EPUB_OPF : EXTRACTOR_BOOK_TECHNICAL;
+
   const stored = await db.query.fileTechnicalMetadata.findFirst({
     where: and(
       eq(schema.fileTechnicalMetadata.fileId, fileId),
-      eq(schema.fileTechnicalMetadata.extractor, EXTRACTOR_EPUB_OPF),
+      eq(schema.fileTechnicalMetadata.extractor, extractor),
     ),
   });
 
-  let language: string | undefined;
-  let mediaOverlays: boolean | undefined;
-  let layout: "fixed" | "reflowable" | undefined;
-  let hasNavigation: boolean | undefined;
-  let epubVersion: string | undefined;
+  let payload = stored?.payload ?? null;
+  const isComplete =
+    payload !== null &&
+    (payload.parseFailed === true ||
+      (format === "epub"
+        ? typeof payload.epubVersion === "string" &&
+          typeof payload.layout === "string" &&
+          (typeof payload.mediaOverlays === "boolean" ||
+            payload.mediaOverlayMeta !== undefined)
+        : typeof payload.format === "string"));
 
-  if (stored?.payload) {
-    const payload = stored.payload;
-    if (typeof payload.language === "string") language = payload.language;
-    if (payload.mediaOverlayMeta) mediaOverlays = true;
-    if (typeof payload.navHref === "string") hasNavigation = true;
-    if (payload.layout === "fixed" || payload.layout === "reflowable") {
-      layout = payload.layout;
-    }
-    if (typeof payload.epubVersion === "string") epubVersion = payload.epubVersion;
+  if (!isComplete && !fileMeta.unavailable && !fileMeta.missingAt) {
+    payload = await extractAndCacheBookTechnicalMetadata(
+      db,
+      files,
+      fileId,
+      format,
+    );
   }
 
-  if (
-    mediaOverlays === undefined ||
-    layout === undefined ||
-    epubVersion === undefined
-  ) {
-    try {
-      const { zip } = await extractEpubOpfFromFile(files, fileId);
-      const { opfDir, opfXml } = await readEpubContainer(zip);
-      const parsed = parseOpf(opfXml, opfDir);
-
-      if (language === undefined && parsed.language) language = parsed.language;
-      if (mediaOverlays === undefined) {
-        mediaOverlays = !!parsed.mediaOverlayMeta;
-      }
-      if (layout === undefined) {
-        layout = layoutFromReadingOrder(parsed.readingOrder);
-      }
-      if (hasNavigation === undefined) {
-        hasNavigation = !!parsed.navHref;
-      }
-      if (epubVersion === undefined) {
-        epubVersion = epubVersionFromOpfXml(opfXml);
-      }
-    } catch {
-      // Use only stored metadata when live parse fails.
-    }
-  }
+  const properties = buildTechnicalSummaryFromCachedPayload(
+    format,
+    fileMeta,
+    payload,
+  );
 
   const capabilities: RepresentationCapabilities = {};
-  if (epubVersion) capabilities.epubVersion = epubVersion;
-  if (mediaOverlays === true) capabilities.mediaOverlays = true;
-  if (layout) capabilities.layout = layout;
+  if (properties.epubVersion) capabilities.epubVersion = properties.epubVersion;
+  if (properties.mediaOverlays === true) capabilities.mediaOverlays = true;
+  if (properties.layout) capabilities.layout = properties.layout;
 
   const technical: EpubTechnicalSummary = {
     ...capabilities,
-    language,
-    hasNavigation,
-    fileSize: fileMeta.size,
-    checksum: fileMeta.checksum ?? undefined,
-    mediaType: fileMeta.mediaType,
+    readingDirection: properties.readingDirection,
+    language: properties.language,
+    hasNavigation: properties.hasNavigation,
+    fileSize: properties.fileSize,
+    checksum: properties.checksum,
+    mediaType: properties.mediaType,
+    validationStatus: properties.validationStatus,
+    drmStatus: properties.drmStatus,
+    pageCount: properties.pageCount,
+    durationSeconds: properties.durationSeconds,
+    pdfVersion: properties.pdfVersion,
+    imageCount: properties.imageCount,
+    inAppReaderSupported: properties.inAppReaderSupported,
+    mediaOverlaysSupported: properties.mediaOverlaysSupported,
+    downloadOnlyReason: properties.downloadOnlyReason,
   };
 
-  return { capabilities, technical };
+  return { capabilities, technical, properties };
 }

@@ -26,6 +26,7 @@ import {
   ComparisonView,
   ConfirmDialog,
   Counter,
+  CoverStack,
   DataTable,
   DateField,
   Disclosure,
@@ -36,6 +37,7 @@ import {
   Menu,
   Notice,
   NumberField,
+  Pagination,
   Popover,
   PropertyEditor,
   RepeatableField,
@@ -727,6 +729,30 @@ export function UiPreviewPage() {
             <strong>Reveal</strong>
             <span>{motionPresets["dialog.enter"].durationMs}ms enter</span>
           </MotionSurface>
+        </div>
+      </section>
+
+      <section id="pagination-coverstack" className={previewStyles.panel}>
+        <h2>Pagination &amp; CoverStack</h2>
+        <div
+          style={{
+            display: "flex",
+            flexDirection: "column",
+            gap: "var(--space-4)",
+          }}
+        >
+          <CoverStack
+            coverFileIds={[]}
+            title="The Lantern Chronicles"
+            size="md"
+          />
+          <Pagination
+            page={2}
+            totalPages={8}
+            totalItems={384}
+            pageSize={48}
+            onPageChange={() => {}}
+          />
         </div>
       </section>
 

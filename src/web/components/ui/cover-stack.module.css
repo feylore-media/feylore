@@ -1,0 +1,193 @@
+.stackStage {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  aspect-ratio: 16 / 11;
+  padding: var(--space-3) var(--space-4);
+  background: radial-gradient(
+    ellipse at 50% 60%,
+    var(--color-accent-subtle),
+    var(--color-surface-muted) 75%
+  );
+  border-radius: var(--radius-md);
+  overflow: hidden;
+  isolation: isolate;
+}
+
+.stackStageSm {
+  aspect-ratio: 16 / 10;
+  padding: var(--space-2) var(--space-3);
+}
+
+.stackStageLg {
+  aspect-ratio: 4 / 3;
+  padding: var(--space-4) var(--space-5);
+}
+
+.fan {
+  position: relative;
+  height: 100%;
+  aspect-ratio: 2 / 3;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.coverSlot {
+  position: absolute;
+  inset: 0;
+  border-radius: var(--cover-radius);
+  overflow: hidden;
+  border: 1px solid var(--color-border);
+  background: var(--color-surface-raised);
+  box-shadow: 0 6px 18px rgb(0 0 0 / 28%);
+  transition: transform var(--motion-duration-normal)
+    var(--motion-ease-standard);
+}
+
+.coverImg {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+
+/* Single cover */
+.count1 .slot0 {
+  z-index: 3;
+  transform: translateX(0) rotate(0deg) scale(1);
+}
+
+/* 2 covers */
+.count2 .slot0 {
+  z-index: 2;
+  transform: translateX(-28%) rotate(-6deg) scale(0.92);
+}
+
+.count2 .slot1 {
+  z-index: 3;
+  transform: translateX(18%) rotate(3deg) scale(0.98);
+}
+
+/* 3 covers */
+.count3 .slot0 {
+  z-index: 1;
+  transform: translateX(-48%) rotate(-9deg) scale(0.86);
+}
+
+.count3 .slot1 {
+  z-index: 3;
+  transform: translateX(0) rotate(0deg) scale(1);
+}
+
+.count3 .slot2 {
+  z-index: 2;
+  transform: translateX(48%) rotate(9deg) scale(0.86);
+}
+
+/* 4 covers */
+.count4 .slot0 {
+  z-index: 1;
+  transform: translateX(-64%) rotate(-12deg) scale(0.82);
+}
+
+.count4 .slot1 {
+  z-index: 3;
+  transform: translateX(-20%) rotate(-3deg) scale(0.96);
+}
+
+.count4 .slot2 {
+  z-index: 4;
+  transform: translateX(20%) rotate(3deg) scale(0.98);
+}
+
+.count4 .slot3 {
+  z-index: 2;
+  transform: translateX(64%) rotate(12deg) scale(0.82);
+}
+
+/* 5 covers (fanned arc with center cover foregrounded) */
+.count5 .slot0 {
+  z-index: 1;
+  transform: translateX(-82%) rotate(-14deg) scale(0.78);
+}
+
+.count5 .slot1 {
+  z-index: 2;
+  transform: translateX(-44%) rotate(-7deg) scale(0.88);
+}
+
+.count5 .slot2 {
+  z-index: 5;
+  transform: translateX(0) rotate(0deg) scale(1);
+}
+
+.count5 .slot3 {
+  z-index: 3;
+  transform: translateX(44%) rotate(7deg) scale(0.88);
+}
+
+.count5 .slot4 {
+  z-index: 1;
+  transform: translateX(82%) rotate(14deg) scale(0.78);
+}
+
+/* Subtle interactive fan spread on hover when motion is enabled */
+@media (hover: hover) {
+  .stackStage:hover .count3 .slot0 {
+    transform: translateX(-56%) rotate(-11deg) scale(0.88);
+  }
+  .stackStage:hover .count3 .slot2 {
+    transform: translateX(56%) rotate(11deg) scale(0.88);
+  }
+  .stackStage:hover .count5 .slot0 {
+    transform: translateX(-92%) rotate(-16deg) scale(0.8);
+  }
+  .stackStage:hover .count5 .slot4 {
+    transform: translateX(92%) rotate(16deg) scale(0.8);
+  }
+}
+
+.fallbackPlate {
+  width: 100%;
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-2);
+  padding: var(--space-3);
+  border: 1px solid var(--color-border);
+  border-radius: var(--cover-radius);
+  background: var(--color-surface);
+  color: var(--color-accent);
+  text-align: center;
+}
+
+.fallbackMonogram {
+  font-family: var(--font-display);
+  font-size: 1.75rem;
+  font-weight: 700;
+  line-height: 1;
+}
+
+.fallbackTitle {
+  font-size: 0.72rem;
+  color: var(--color-text-muted);
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
+html[data-decorative-motion="disabled"] .coverSlot {
+  transition: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .coverSlot {
+    transition: none;
+  }
+}

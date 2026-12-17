@@ -25,6 +25,8 @@ import { MetadataPolicyService } from "./modules/metadata/policy.js";
 import { MetadataProvenanceService } from "./modules/metadata/provenance.js";
 import { MetadataCanonicalService } from "./modules/metadata/canonical.js";
 import { CustomFieldService } from "./modules/metadata/custom-fields.js";
+import { SharedEditionMetadataService } from "./modules/metadata/editions.js";
+import { ReleaseTrackService } from "./modules/user-state/release-tracks.js";
 import { MetadataFormattingService } from "./modules/metadata/formatting.js";
 import { bootstrapMetadataProviders } from "./modules/metadata/bootstrap.js";
 import { getConfigEncryptionSecret } from "./security/secrets.js";
@@ -145,6 +147,8 @@ export interface AppContext {
   metadataProvenance: MetadataProvenanceService;
   metadataCanonical: MetadataCanonicalService;
   customFields: CustomFieldService;
+  editions: SharedEditionMetadataService;
+  releaseTracks: ReleaseTrackService;
   metadataFormatting: MetadataFormattingService;
   systemSettings: SystemSettingsService;
   metadataPersistence: MetadataPersistenceService;
@@ -274,6 +278,8 @@ export function createContext(config: AppConfig, db: Database): AppContext {
   const metadata = new MetadataService(db, metadataRegistry, encryptionSecret);
   const metadataPolicy = new MetadataPolicyService(db, metadataRegistry);
   const customFields = new CustomFieldService(db);
+  const editions = new SharedEditionMetadataService(db);
+  const releaseTracks = new ReleaseTrackService(db);
   const metadataFormatting = new MetadataFormattingService(db);
   const metadataProvenance = new MetadataProvenanceService(db);
   const systemSettings = new SystemSettingsService(db);
@@ -334,6 +340,8 @@ export function createContext(config: AppConfig, db: Database): AppContext {
     relationships,
     search,
     people,
+    editions,
+    releaseTracks,
   );
   const metadataPersistenceSync = new MetadataPersistenceSyncService(
     db,
@@ -698,6 +706,8 @@ export function createContext(config: AppConfig, db: Database): AppContext {
     metadataProvenance,
     metadataCanonical,
     customFields,
+    editions,
+    releaseTracks,
     metadataFormatting,
     systemSettings,
     metadataPersistence,

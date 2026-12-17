@@ -2,7 +2,7 @@ import styles from "./physical-media.module.css";
 import { useId } from "react";
 import { useTranslation } from "react-i18next";
 import type { PhysicalCopyDetails } from "@shared/physical-registration";
-import { Input } from "../primitives";
+import { Checkbox, Input } from "../primitives";
 
 export function PhysicalCopyFields({
   value,
@@ -47,15 +47,13 @@ export function PhysicalCopyFields({
           <option key={location} value={location} />
         ))}
       </datalist>
-      <label>
-        <input
-          type="checkbox"
-          checked={value.isSigned ?? false}
-          disabled={disabled}
-          onChange={(e) => onChange({ ...value, isSigned: e.target.checked })}
-        />{" "}
+      <Checkbox
+        isSelected={value.isSigned ?? false}
+        isDisabled={disabled}
+        onChange={(selected) => onChange({ ...value, isSigned: selected })}
+      >
         {t("physicalSignedLabel")}
-      </label>
+      </Checkbox>
       <label htmlFor={`${id}-number`}>
         {t("physicalCopyNumberLabel")}
         <Input

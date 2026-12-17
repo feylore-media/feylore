@@ -4,6 +4,9 @@ export interface PaginatedResponse<T> {
     nextCursor: string | null;
     prevCursor: string | null;
     total?: number;
+    page?: number;
+    limit?: number;
+    totalPages?: number;
   };
 }
 

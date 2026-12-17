@@ -36,7 +36,7 @@ export async function registerReadingHistoryRoutes(
   app.put("/api/v1/books/:slug/reading-status", async (request) => {
     const user = requireAuth(request);
     requireExpectedAccountMatch(request, user.id);
-    ctx.authz.require(user, PERMISSIONS.BOOKS_WRITE);
+    ctx.authz.require(user, PERMISSIONS.BOOKS_READ);
     const { slug } = request.params as { slug: string };
     const book = await bookForUser(ctx, user.id, slug);
     const body = readingStatusUpdateSchema.parse(request.body);
@@ -57,7 +57,7 @@ export async function registerReadingHistoryRoutes(
     async (request, reply) => {
       const user = requireAuth(request);
       requireExpectedAccountMatch(request, user.id);
-      ctx.authz.require(user, PERMISSIONS.BOOKS_WRITE);
+      ctx.authz.require(user, PERMISSIONS.BOOKS_READ);
       const { slug } = request.params as { slug: string };
       const book = await bookForUser(ctx, user.id, slug);
       const body = readingOccurrenceCreateSchema.parse(request.body);
@@ -74,7 +74,7 @@ export async function registerReadingHistoryRoutes(
   app.post("/api/v1/books/:slug/reading-positions", async (request) => {
     const user = requireAuth(request);
     requireExpectedAccountMatch(request, user.id);
-    ctx.authz.require(user, PERMISSIONS.BOOKS_WRITE);
+    ctx.authz.require(user, PERMISSIONS.BOOKS_READ);
     const { slug } = request.params as { slug: string };
     const book = await bookForUser(ctx, user.id, slug);
     const body = manualReadingPositionSchema.parse(request.body);
@@ -104,7 +104,7 @@ export async function registerReadingHistoryRoutes(
   app.post("/api/v1/books/:slug/journal-entries", async (request, reply) => {
     const user = requireAuth(request);
     requireExpectedAccountMatch(request, user.id);
-    ctx.authz.require(user, PERMISSIONS.BOOKS_WRITE);
+    ctx.authz.require(user, PERMISSIONS.BOOKS_READ);
     const { slug } = request.params as { slug: string };
     const book = await bookForUser(ctx, user.id, slug);
     const body = readingJournalEntryCreateSchema.parse(request.body);
@@ -120,7 +120,7 @@ export async function registerReadingHistoryRoutes(
   app.patch("/api/v1/books/:slug/journal-entries/:entryId", async (request) => {
     const user = requireAuth(request);
     requireExpectedAccountMatch(request, user.id);
-    ctx.authz.require(user, PERMISSIONS.BOOKS_WRITE);
+    ctx.authz.require(user, PERMISSIONS.BOOKS_READ);
     const { slug, entryId } = request.params as {
       slug: string;
       entryId: string;
@@ -142,7 +142,7 @@ export async function registerReadingHistoryRoutes(
     async (request) => {
       const user = requireAuth(request);
       requireExpectedAccountMatch(request, user.id);
-      ctx.authz.require(user, PERMISSIONS.BOOKS_WRITE);
+      ctx.authz.require(user, PERMISSIONS.BOOKS_READ);
       const { slug, entryId } = request.params as {
         slug: string;
         entryId: string;

@@ -14,10 +14,14 @@ import {
 export const CUSTOM_FIELD_GLOBAL_MODULE = "global" as const;
 
 export type CustomFieldMediaModule =
-  | typeof CUSTOM_FIELD_GLOBAL_MODULE
-  | MediaModuleId;
+  typeof CUSTOM_FIELD_GLOBAL_MODULE | MediaModuleId;
 
-export const CUSTOM_FIELD_ENTITY_TYPES = ["item", "series", "file"] as const;
+export const CUSTOM_FIELD_ENTITY_TYPES = [
+  "item",
+  "edition",
+  "series",
+  "file",
+] as const;
 
 export type CustomFieldEntityType = (typeof CUSTOM_FIELD_ENTITY_TYPES)[number];
 
@@ -33,9 +37,9 @@ const ENTITY_TYPES_BY_MODULE: Record<
   readonly CustomFieldEntityType[]
 > = {
   global: ["item"],
-  books: ["item", "series", "file"],
-  comics: ["item", "series", "file"],
-  audiobooks: ["item", "series"],
+  books: ["item", "edition", "series", "file"],
+  comics: ["item", "edition", "series", "file"],
+  audiobooks: ["item", "edition", "series"],
   music: ["item"],
   video: ["item"],
   people: ["item"],
@@ -69,11 +73,9 @@ export const customFieldKeySchema = z
   .min(1)
   .max(64)
   .regex(CUSTOM_FIELD_KEY_REGEX)
-  .refine(
-    (key) =>
-      !(CANONICAL_FIELD_IDS as readonly string[]).includes(key),
-    { message: "Key conflicts with a canonical metadata field" },
-  );
+  .refine((key) => !(CANONICAL_FIELD_IDS as readonly string[]).includes(key), {
+    message: "Key conflicts with a canonical metadata field",
+  });
 
 export const customFieldOptionSchema = z.object({
   key: z
@@ -111,8 +113,7 @@ export const createCustomFieldSchema = z
         path: ["entityType"],
       });
     }
-    const needsOptions =
-      data.type === "select" || data.type === "multi_select";
+    const needsOptions = data.type === "select" || data.type === "multi_select";
     if (needsOptions && (!data.options || data.options.length === 0)) {
       ctx.addIssue({
         code: z.ZodIssueCode.custom,
@@ -193,6 +194,7 @@ export interface CustomFieldValueDto {
   type: CustomFieldType;
   value: unknown;
   displayValue: string | null;
+  options?: CustomFieldOption[];
 }
 
 export function validateCustomFieldValue(
@@ -275,7 +277,9 @@ export function formatCustomFieldDisplayValue(
       return typeof value === "string" ? labelFor(value) : null;
     case "multi_select":
       return Array.isArray(value)
-        ? value.map((v) => (typeof v === "string" ? labelFor(v) : String(v))).join(", ")
+        ? value
+            .map((v) => (typeof v === "string" ? labelFor(v) : String(v)))
+            .join(", ")
         : null;
     default:
       return null;
@@ -287,11 +291,18 @@ export function validateEntityValues(
   entityType: CustomFieldEntityType,
   partialValues: Record<string, unknown>,
   definitions: CustomFieldDefinitionDto[],
-): { ok: true; validated: Record<string, unknown | null> } | { ok: false; errors: Record<string, string> } {
-  const errors: Record<string, string> = {};
-  const validated: Record<string, unknown | null> = {};
+):
+  | { ok: true; validated: Record<string, unknown | null> }
+  | { ok: false; errors: Record<string, string> } {
+  const errors = new Map<string, string>();
+  const validated = new Map<string, unknown | null>();
+  const forbiddenKeys = new Set(["__proto__", "constructor", "prototype"]);
 
   for (const [key, value] of Object.entries(partialValues)) {
+    if (forbiddenKeys.has(key)) {
+      errors.set(key, "Unknown custom field for this scope");
+      continue;
+    }
     const def = definitions.find(
       (d) =>
         d.key === key &&
@@ -299,25 +310,25 @@ export function validateEntityValues(
         d.entityType === entityType,
     );
     if (!def) {
-      errors[key] = "Unknown custom field for this scope";
+      errors.set(key, "Unknown custom field for this scope");
       continue;
     }
     if (value === null) {
-      validated[key] = null;
+      validated.set(key, null);
       continue;
     }
     const result = validateCustomFieldValue(def.type, value, def.options);
     if (!result.ok) {
-      errors[key] = result.error;
+      errors.set(key, result.error);
     } else {
-      validated[key] = result.value;
+      validated.set(key, result.value);
     }
   }
 
-  if (Object.keys(errors).length > 0) {
-    return { ok: false, errors };
+  if (errors.size > 0) {
+    return { ok: false, errors: Object.fromEntries(errors) };
   }
-  return { ok: true, validated };
+  return { ok: true, validated: Object.fromEntries(validated) };
 }
 
 /** Returns true if a key is reserved for canonical metadata (not custom fields). */

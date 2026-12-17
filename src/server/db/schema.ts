@@ -2575,6 +2575,17 @@ export const creativeWorkExpressions = pgTable(
   (t) => [index("expressions_work_idx").on(t.workType, t.workId)],
 );
 
+export interface RepresentationHistoricalSnapshot {
+  format: string;
+  manifestationId: string | null;
+  displayName?: string | null;
+  mediaType?: string | null;
+  size?: number | null;
+  checksum?: string | null;
+  retiredAt: string;
+  reason: "removed" | "replaced";
+}
+
 export const creativeWorkManifestations = pgTable(
   "creative_work_manifestations",
   {
@@ -2585,6 +2596,9 @@ export const creativeWorkManifestations = pgTable(
     label: text("label"),
     externalIdType: text("external_id_type"),
     externalId: text("external_id"),
+    coverFileId: uuid("cover_file_id").references(() => files.id, {
+      onDelete: "set null",
+    }),
     createdAt: timestamp("created_at", { withTimezone: true })
       .notNull()
       .defaultNow(),
@@ -2592,6 +2606,35 @@ export const creativeWorkManifestations = pgTable(
   (t) => [
     index("manifestations_expression_idx").on(t.expressionId),
     index("manifestations_external_idx").on(t.externalIdType, t.externalId),
+    index("manifestations_cover_file_idx").on(t.coverFileId),
+  ],
+);
+
+export const creativeWorkIdentifiers = pgTable(
+  "creative_work_identifiers",
+  {
+    id: uuid("id").primaryKey(),
+    subjectType: text("subject_type").notNull(),
+    subjectId: text("subject_id").notNull(),
+    identifierType: text("identifier_type").notNull(),
+    value: text("value").notNull(),
+    source: text("source").notNull().default("manual"),
+    createdAt: timestamp("created_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+  },
+  (t) => [
+    uniqueIndex("creative_work_identifiers_unique").on(
+      t.subjectType,
+      t.subjectId,
+      t.identifierType,
+      t.value,
+    ),
+    index("creative_work_identifiers_subject_idx").on(
+      t.subjectType,
+      t.subjectId,
+    ),
+    index("creative_work_identifiers_lookup_idx").on(t.identifierType, t.value),
   ],
 );
 
@@ -2605,7 +2648,13 @@ export const representations = pgTable(
     ),
     format: text("format").notNull(),
     domainModule: text("domain_module").notNull(),
+    status: text("status").notNull().default("active"),
     unavailableAt: timestamp("unavailable_at", { withTimezone: true }),
+    removedAt: timestamp("removed_at", { withTimezone: true }),
+    replacedByRepresentationId: uuid("replaced_by_representation_id"),
+    historicalSnapshotJson: jsonb(
+      "historical_snapshot_json",
+    ).$type<RepresentationHistoricalSnapshot | null>(),
     createdAt: timestamp("created_at", { withTimezone: true })
       .notNull()
       .defaultNow(),
@@ -2616,6 +2665,11 @@ export const representations = pgTable(
   (t) => [
     index("representations_manifestation_idx").on(t.manifestationId),
     index("representations_domain_idx").on(t.domainModule),
+    index("representations_status_idx").on(t.domainModule, t.status),
+    check(
+      "representations_status_check",
+      sql`${t.status} IN ('active', 'superseded', 'removed')`,
+    ),
   ],
 );
 
@@ -2660,6 +2714,12 @@ export const libraryMemberships = pgTable(
       t.targetId,
     ),
     index("library_memberships_target_idx").on(t.targetType, t.targetId),
+    index("library_memberships_user_type_added_idx").on(
+      t.userId,
+      t.targetType,
+      t.addedAt,
+      t.targetId,
+    ),
   ],
 );
 
@@ -2814,6 +2874,8 @@ export const books = pgTable(
       "books_slug_status_check",
       sql`${t.slugStatus} IN ('pending', 'canonical')`,
     ),
+    index("books_lower_title_id_idx").on(sql`lower(${t.title})`, t.id),
+    index("books_updated_id_idx").on(t.updatedAt, t.id),
   ],
 );
 
@@ -2833,6 +2895,7 @@ export const bookAuthors = pgTable(
   (t) => [
     index("book_authors_book_idx").on(t.bookId),
     index("book_authors_people_idx").on(t.peopleId),
+    index("book_authors_book_sort_idx").on(t.bookId, t.sortOrder),
   ],
 );
 
@@ -2860,6 +2923,11 @@ export const bookSeriesMembers = pgTable(
   (t) => [
     uniqueIndex("book_series_member_unique").on(t.seriesId, t.bookId),
     index("book_series_members_book_idx").on(t.bookId),
+    index("book_series_members_series_pos_idx").on(
+      t.seriesId,
+      t.position,
+      t.bookId,
+    ),
   ],
 );
 
@@ -2875,6 +2943,10 @@ export const bookGenres = pgTable(
   (t) => [
     uniqueIndex("book_genre_unique").on(t.bookId, t.name),
     index("book_genres_book_idx").on(t.bookId),
+    index("book_genres_lower_name_book_idx").on(
+      sql`lower(${t.name})`,
+      t.bookId,
+    ),
   ],
 );
 
@@ -3774,6 +3846,37 @@ export const userFavorites = pgTable(
       t.userId,
       t.subjectType,
       t.subjectId,
+    ),
+  ],
+);
+
+/**
+ * Independent user-scoped release tracking for canonical People and Series.
+ * Separate from user_favorites — favoriting never auto-subscribes to release tracking.
+ */
+export const userReleaseTracks = pgTable(
+  "user_release_tracks",
+  {
+    id: uuid("id").primaryKey(),
+    userId: uuid("user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    subjectType: text("subject_type").notNull(),
+    subjectId: text("subject_id").notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+  },
+  (t) => [
+    uniqueIndex("user_release_track_unique").on(
+      t.userId,
+      t.subjectType,
+      t.subjectId,
+    ),
+    index("user_release_tracks_subject_idx").on(t.subjectType, t.subjectId),
+    check(
+      "user_release_tracks_subject_type_check",
+      sql`${t.subjectType} IN ('person', 'book_series', 'audiobook_series')`,
     ),
   ],
 );

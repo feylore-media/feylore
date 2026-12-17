@@ -3,13 +3,14 @@ import { useTranslation } from "react-i18next";
 import styles from "../../../components/books/books.module.css";
 
 const SUBNAV = [
-  { to: "/books", end: true, key: "home" },
-  { to: "/books/library", key: "library" },
-  { to: "/books/continue", key: "continue" },
-  { to: "/books/recent", key: "recent" },
-  { to: "/books/favorites", key: "favorites" },
-  { to: "/books/authors", key: "authors" },
-  { to: "/books/series", key: "series" },
+  { to: "/books", end: true, key: "home", fallback: "Home" },
+  { to: "/books/library", key: "library", fallback: "Library" },
+  { to: "/books/continue", key: "continue", fallback: "Continue Reading" },
+  { to: "/books/recent", key: "recent", fallback: "Recently Added" },
+  { to: "/books/favorites", key: "favorites", fallback: "Favorites" },
+  { to: "/books/authors", key: "authors", fallback: "Authors" },
+  { to: "/books/series", key: "series", fallback: "Series" },
+  { to: "/books/genres", key: "genres", fallback: "Genres" },
 ] as const;
 
 export function BooksLayout() {
@@ -28,7 +29,7 @@ export function BooksLayout() {
               isActive ? styles.moduleSubnavActive : undefined
             }
           >
-            {t(link.key)}
+            {t(link.key, { defaultValue: link.fallback })}
           </NavLink>
         ))}
       </nav>

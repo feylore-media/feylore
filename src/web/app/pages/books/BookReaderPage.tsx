@@ -144,6 +144,7 @@ function ReaderContent({
 export function BookReaderPage() {
   const { t } = useTranslation("books");
   const { slug } = useParams<{ slug: string }>();
+  const navigate = useNavigate();
   const [searchParams] = useSearchParams();
   const containerRef = useRef<HTMLDivElement>(null);
   const [book, setBook] = useState<BookDetail | null>(null);
@@ -158,14 +159,16 @@ export function BookReaderPage() {
 
   if (!book || !slug) return <p role="status">{t("readerLoading")}</p>;
 
-  const epubReps = book.representations.filter((r) => r.format === "epub");
+  const epubReps = book.representations.filter(
+    (r) => r.format === "epub" && !r.unavailableAt,
+  );
 
   if (epubReps.length === 0) {
     return (
       <div className={styles.readerShell}>
         <ReaderErrorState
           code="unsupported_format"
-          onBack={() => window.history.back()}
+          onBack={() => navigate(bookPath(slug))}
         />
       </div>
     );
@@ -189,10 +192,18 @@ export function BookReaderPage() {
               key={rep.id}
               type="button"
               onClick={() => {
-                window.location.href = `${bookReaderPath(slug)}?rep=${rep.id}`;
+                navigate(
+                  `${bookReaderPath(slug)}?rep=${encodeURIComponent(rep.id)}`,
+                  {
+                    replace: true,
+                  },
+                );
               }}
             >
-              EPUB · {rep.files.length} file(s)
+              {t("readerRepOption", {
+                defaultValue: "EPUB · {{count}} file(s)",
+                count: rep.files.length,
+              })}
             </Button>
           ))}
         </div>

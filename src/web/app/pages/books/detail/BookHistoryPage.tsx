@@ -1,17 +1,31 @@
 import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import type { TFunction } from "i18next";
+import { PERMISSIONS } from "@shared/permissions";
+import { usePermission } from "../../../auth-context";
 import { useBookDetailContext } from "./BookDetailContext";
 import { useBookHistory } from "../../../../hooks/books/useBookHistory";
 import { useBookReadingHistory } from "../../../../hooks/books/useBookReadingHistory";
 import { WorkDetailSection } from "../../../../components/work-detail/WorkDetailSection";
 import { LoadingState } from "../../../../components/states";
-import { Button } from "../../../../components/primitives";
+import { Button, Input, Select } from "../../../../components/primitives";
+import { Badge, FormField, Notice, Tag } from "../../../../components/ui";
+import { Icon } from "../../../../components/icons/Icon";
+import { UiStarFilledIcon } from "../../../../components/icons/ui-icons";
 import type { ReadingStatus } from "@shared/reading-history";
 import type { ReadingPositionAnchor } from "@shared/reading-position";
 import styles from "../../../../components/work-detail/work-detail.module.css";
 
 type ManualPositionKind = "page" | "chapter" | "percentage";
+
+function formatDuration(seconds: number): string {
+  if (seconds < 60) return `${Math.max(0, Math.round(seconds))}s`;
+  const mins = Math.floor(seconds / 60);
+  const hrs = Math.floor(mins / 60);
+  const remMins = mins % 60;
+  if (hrs > 0) return `${hrs}h ${remMins}m`;
+  return `${mins}m`;
+}
 
 function formatPosition(position: ReadingPositionAnchor, t: TFunction): string {
   switch (position.kind) {
@@ -63,7 +77,8 @@ function progressPercent(
 
 export function BookHistoryPage() {
   const { t } = useTranslation("books");
-  const { book, rating, slug } = useBookDetailContext();
+  const canWrite = usePermission(PERMISSIONS.BOOKS_READ);
+  const { book, rating, slug, reload } = useBookDetailContext();
   const { events, loading } = useBookHistory(book?.slug);
   const {
     history,
@@ -97,18 +112,22 @@ export function BookHistoryPage() {
   const statusLabel =
     status === "finished"
       ? t("readingFinished")
-      : status === "reading" || status === "paused"
+      : status === "reading"
         ? t("readingInProgress")
-        : status === "abandoned"
-          ? t("readingAbandoned")
-          : t("readingUnread");
+        : status === "paused"
+          ? t("readingPaused")
+          : status === "abandoned"
+            ? t("readingAbandoned")
+            : t("readingUnread");
   const currentOccurrence = history?.record?.currentOccurrence ?? null;
+  const analytics = book.readingAnalytics;
 
   async function saveStatus() {
     setSaving(true);
     setActionError(null);
     try {
       await setStatus(selectedStatus);
+      reload();
     } catch (error) {
       setActionError(
         error instanceof Error ? error.message : t("historySaveError"),
@@ -154,6 +173,7 @@ export function BookHistoryPage() {
         mappingQuality: "independent",
       });
       setPositionValue("");
+      reload();
     } catch (error) {
       setActionError(
         error instanceof Error ? error.message : t("historySaveError"),
@@ -164,21 +184,175 @@ export function BookHistoryPage() {
   }
 
   return (
-    <>
-      {actionError && (
-        <p className={styles.journalCounts} role="alert">
-          {actionError}
-        </p>
-      )}
-      {historyError && (
-        <p className={styles.journalCounts} role="alert">
-          {t("historyLoadError")}
-        </p>
-      )}
+    <div className={styles.section}>
+      {actionError && <Notice tone="danger">{actionError}</Notice>}
+      {historyError && <Notice tone="danger">{t("historyLoadError")}</Notice>}
+
+      {/* KOInsight / KOReader-inspired Reading Analytics (strictly over real recorded data) */}
+      <WorkDetailSection
+        title={t("readingAnalyticsTitle", {
+          defaultValue: "Reading sessions & analytics",
+        })}
+        rule
+      >
+        {analytics && analytics.totalSessionsCount > 0 ? (
+          <>
+            <div className={styles.analyticsGrid}>
+              <div className={styles.analyticsStatCard}>
+                <span className={styles.analyticsStatLabel}>
+                  {t("analyticsTotalTime", {
+                    defaultValue: "Active reading time",
+                  })}
+                </span>
+                <span className={styles.analyticsStatValue}>
+                  {formatDuration(analytics.totalActiveSeconds)}
+                </span>
+                <span className={styles.analyticsStatSub}>
+                  {t("analyticsActiveDays", {
+                    defaultValue: "Across {{count}} active day(s)",
+                    count: analytics.activeDaysCount,
+                  })}
+                </span>
+              </div>
+
+              <div className={styles.analyticsStatCard}>
+                <span className={styles.analyticsStatLabel}>
+                  {t("analyticsSessions", { defaultValue: "Reading sessions" })}
+                </span>
+                <span className={styles.analyticsStatValue}>
+                  {analytics.qualifiedSessionsCount}
+                </span>
+                <span className={styles.analyticsStatSub}>
+                  {t("analyticsTotalRecorded", {
+                    defaultValue: "{{count}} total recorded",
+                    count: analytics.totalSessionsCount,
+                  })}
+                </span>
+              </div>
+
+              <div className={styles.analyticsStatCard}>
+                <span className={styles.analyticsStatLabel}>
+                  {t("analyticsAvgSession", {
+                    defaultValue: "Average session",
+                  })}
+                </span>
+                <span className={styles.analyticsStatValue}>
+                  {analytics.averageSessionSeconds != null
+                    ? formatDuration(analytics.averageSessionSeconds)
+                    : "—"}
+                </span>
+                {analytics.longestSessionSeconds != null && (
+                  <span className={styles.analyticsStatSub}>
+                    {t("analyticsLongest", {
+                      defaultValue: "Longest: {{duration}}",
+                      duration: formatDuration(analytics.longestSessionSeconds),
+                    })}
+                  </span>
+                )}
+              </div>
+
+              <div className={styles.analyticsStatCard}>
+                <span className={styles.analyticsStatLabel}>
+                  {t("analyticsCurrentState", {
+                    defaultValue: "Current progress",
+                  })}
+                </span>
+                <span className={styles.analyticsStatValue}>
+                  {pct != null ? `${pct}%` : statusLabel}
+                </span>
+                <span className={styles.analyticsStatSub}>
+                  {book.readingState.activeRepresentationLabel ?? statusLabel}
+                </span>
+              </div>
+            </div>
+
+            <ul className={styles.sessionList}>
+              {analytics.sessions.map((session) => {
+                const startPct =
+                  session.startProgression != null
+                    ? Math.round(session.startProgression * 100)
+                    : null;
+                const endPct =
+                  session.endProgression != null
+                    ? Math.round(session.endProgression * 100)
+                    : null;
+                const deltaPct =
+                  startPct != null && endPct != null ? endPct - startPct : null;
+                const isHistorical =
+                  session.representationStatus != null &&
+                  session.representationStatus !== "active";
+
+                return (
+                  <li key={session.id} className={styles.sessionCard}>
+                    <div className={styles.sessionCardHeader}>
+                      <strong>
+                        {new Date(session.startedAt).toLocaleString()}
+                      </strong>
+                      <div className={styles.repCardTitleGroup}>
+                        {session.representationFormat && (
+                          <Badge role="accent" variant="soft">
+                            {session.representationFormat.toUpperCase()}
+                          </Badge>
+                        )}
+                        {isHistorical && (
+                          <Tag role="warning" variant="soft">
+                            {session.representationStatus}
+                          </Tag>
+                        )}
+                        <Tag role="neutral" variant="outline">
+                          {formatDuration(session.activeDuration)}
+                        </Tag>
+                      </div>
+                    </div>
+                    <div className={styles.sessionCardMeta}>
+                      <span>{session.status}</span>
+                      {startPct != null && endPct != null && (
+                        <span>
+                          {startPct}% → {endPct}%
+                          {deltaPct != null && deltaPct > 0
+                            ? ` (+${deltaPct}%)`
+                            : ""}
+                        </span>
+                      )}
+                    </div>
+                  </li>
+                );
+              })}
+            </ul>
+          </>
+        ) : (
+          <Notice
+            tone="info"
+            title={t("analyticsNoSessionsTitle", {
+              defaultValue: "No reading sessions recorded yet",
+            })}
+          >
+            {t("analyticsNoSessionsBody", {
+              defaultValue:
+                "Reading time, session duration, and progression pace appear here once you read this book in the reader or log reading occurrences.",
+            })}
+          </Notice>
+        )}
+      </WorkDetailSection>
+
       <WorkDetailSection label={t("tabHistory")} rule>
         <dl className={styles.metadataPrimary}>
           <dt>{t("rate")}</dt>
-          <dd>{rating != null ? "★".repeat(rating) : "—"}</dd>
+          <dd>
+            {rating != null ? (
+              <span
+                style={{
+                  display: "inline-flex",
+                  alignItems: "center",
+                  gap: "0.25rem",
+                }}
+              >
+                <Icon icon={UiStarFilledIcon} size="sm" /> {rating} / 5
+              </span>
+            ) : (
+              "—"
+            )}
+          </dd>
           <dt>{t("filterReadingState")}</dt>
           <dd>{statusLabel}</dd>
           <dt>{t("progress")}</dt>
@@ -200,32 +374,39 @@ export function BookHistoryPage() {
       </WorkDetailSection>
 
       <WorkDetailSection label={t("readingHistory")} rule>
-        <form
-          className={styles.readingState}
-          onSubmit={(event) => {
-            event.preventDefault();
-            void saveStatus();
-          }}
-        >
-          <label>
-            {t("filterReadingState")}
-            <select
-              value={selectedStatus}
-              onChange={(event) =>
-                setSelectedStatus(event.target.value as ReadingStatus)
-              }
+        {canWrite && (
+          <form
+            className={styles.readingState}
+            onSubmit={(event) => {
+              event.preventDefault();
+              void saveStatus();
+            }}
+          >
+            <FormField
+              label={t("filterReadingState")}
+              htmlFor="history-reading-status"
             >
-              <option value="to_read">{t("readingUnread")}</option>
-              <option value="reading">{t("readingInProgress")}</option>
-              <option value="paused">{t("readingPaused")}</option>
-              <option value="finished">{t("readingFinished")}</option>
-              <option value="abandoned">{t("readingAbandoned")}</option>
-            </select>
-          </label>
-          <Button type="submit" variant="primary" disabled={saving}>
-            {t("save")}
-          </Button>
-        </form>
+              <Select
+                id="history-reading-status"
+                value={selectedStatus}
+                onChange={(event) =>
+                  setSelectedStatus(event.target.value as ReadingStatus)
+                }
+              >
+                <option value="to_read">{t("readingUnread")}</option>
+                <option value="reading">{t("readingInProgress")}</option>
+                <option value="paused">{t("readingPaused")}</option>
+                <option value="finished">{t("readingFinished")}</option>
+                <option value="abandoned">{t("readingAbandoned")}</option>
+              </Select>
+            </FormField>
+            <div>
+              <Button type="submit" variant="primary" disabled={saving}>
+                {t("save")}
+              </Button>
+            </div>
+          </form>
+        )}
 
         <h3 className={styles.sectionTitle}>{t("currentReadingOccurrence")}</h3>
         {currentOccurrence ? (
@@ -242,96 +423,140 @@ export function BookHistoryPage() {
           <p className={styles.journalCounts}>{t("noCurrentOccurrence")}</p>
         )}
 
-        <form className={styles.readingState} onSubmit={savePosition}>
-          <h3 className={styles.sectionTitle}>{t("manualProgress")}</h3>
-          <label>
-            {t("manualPositionKind")}
-            <select
-              value={positionKind}
-              onChange={(event) =>
-                setPositionKind(event.target.value as ManualPositionKind)
-              }
+        {canWrite && (
+          <form
+            className={styles.readingState}
+            onSubmit={(e) => void savePosition(e)}
+          >
+            <h3 className={styles.sectionTitle}>{t("manualProgress")}</h3>
+            <div
+              style={{
+                display: "grid",
+                gridTemplateColumns: "repeat(auto-fit, minmax(12rem, 1fr))",
+                gap: "var(--space-3)",
+              }}
             >
-              <option value="page">{t("manualPage")}</option>
-              <option value="chapter">{t("manualChapter")}</option>
-              <option value="percentage">{t("manualPercentage")}</option>
-            </select>
-          </label>
-          {positionKind === "page" && (
-            <label>
-              {t("manualPage")}
-              <input
-                type="number"
-                min="1"
-                value={positionValue}
-                onChange={(event) => setPositionValue(event.target.value)}
-                required
-              />
-            </label>
-          )}
-          {positionKind === "page" && (
-            <label>
-              {t("manualTotalPages")}
-              <input
-                type="number"
-                min="1"
-                value={totalPages}
-                onChange={(event) => setTotalPages(event.target.value)}
-              />
-            </label>
-          )}
-          {positionKind === "chapter" && (
-            <label>
-              {t("manualChapter")}
-              <input
-                value={positionValue}
-                onChange={(event) => setPositionValue(event.target.value)}
-                required
-              />
-            </label>
-          )}
-          {positionKind === "percentage" && (
-            <label>
-              {t("manualPercentage")}
-              <input
-                type="number"
-                min="0"
-                max="100"
-                step="any"
-                value={positionValue}
-                onChange={(event) => setPositionValue(event.target.value)}
-                required
-              />
-            </label>
-          )}
-          {book.manifestations.length > 0 && (
-            <label>
-              {t("physicalManifestation")}
-              <select
-                value={manifestationId}
-                onChange={(event) => setManifestationId(event.target.value)}
+              <FormField
+                label={t("manualPositionKind")}
+                htmlFor="manual-pos-kind"
               >
-                <option value="">{t("editionUnknown")}</option>
-                {book.manifestations.map((manifestation) => (
-                  <option key={manifestation.id} value={manifestation.id}>
-                    {manifestation.label || t("editionUnknown")}
-                  </option>
-                ))}
-              </select>
-            </label>
-          )}
-          <label>
-            {t("manualSourceKey")}
-            <input
-              value={positionSourceKey}
-              onChange={(event) => setPositionSourceKey(event.target.value)}
-              maxLength={256}
-            />
-          </label>
-          <Button type="submit" variant="primary" disabled={saving}>
-            {t("savePosition")}
-          </Button>
-        </form>
+                <Select
+                  id="manual-pos-kind"
+                  value={positionKind}
+                  onChange={(event) =>
+                    setPositionKind(event.target.value as ManualPositionKind)
+                  }
+                >
+                  <option value="page">{t("manualPage")}</option>
+                  <option value="chapter">{t("manualChapter")}</option>
+                  <option value="percentage">{t("manualPercentage")}</option>
+                </Select>
+              </FormField>
+
+              {positionKind === "page" && (
+                <>
+                  <FormField
+                    label={t("manualPage")}
+                    htmlFor="manual-pos-page"
+                    required
+                  >
+                    <Input
+                      id="manual-pos-page"
+                      type="number"
+                      min={1}
+                      value={positionValue}
+                      onChange={(event) => setPositionValue(event.target.value)}
+                      required
+                    />
+                  </FormField>
+                  <FormField
+                    label={t("manualTotalPages")}
+                    htmlFor="manual-pos-total-pages"
+                  >
+                    <Input
+                      id="manual-pos-total-pages"
+                      type="number"
+                      min={1}
+                      value={totalPages}
+                      onChange={(event) => setTotalPages(event.target.value)}
+                    />
+                  </FormField>
+                </>
+              )}
+
+              {positionKind === "chapter" && (
+                <FormField
+                  label={t("manualChapter")}
+                  htmlFor="manual-pos-chapter"
+                  required
+                >
+                  <Input
+                    id="manual-pos-chapter"
+                    value={positionValue}
+                    onChange={(event) => setPositionValue(event.target.value)}
+                    required
+                  />
+                </FormField>
+              )}
+
+              {positionKind === "percentage" && (
+                <FormField
+                  label={t("manualPercentage")}
+                  htmlFor="manual-pos-pct"
+                  required
+                >
+                  <Input
+                    id="manual-pos-pct"
+                    type="number"
+                    min={0}
+                    max={100}
+                    step="any"
+                    value={positionValue}
+                    onChange={(event) => setPositionValue(event.target.value)}
+                    required
+                  />
+                </FormField>
+              )}
+
+              {book.manifestations.length > 0 && (
+                <FormField
+                  label={t("physicalManifestation")}
+                  htmlFor="manual-pos-edition"
+                >
+                  <Select
+                    id="manual-pos-edition"
+                    value={manifestationId}
+                    onChange={(event) => setManifestationId(event.target.value)}
+                  >
+                    <option value="">{t("editionUnknown")}</option>
+                    {book.manifestations.map((manifestation) => (
+                      <option key={manifestation.id} value={manifestation.id}>
+                        {manifestation.label || t("editionUnknown")}
+                      </option>
+                    ))}
+                  </Select>
+                </FormField>
+              )}
+
+              <FormField
+                label={t("manualSourceKey")}
+                htmlFor="manual-pos-source"
+              >
+                <Input
+                  id="manual-pos-source"
+                  value={positionSourceKey}
+                  onChange={(event) => setPositionSourceKey(event.target.value)}
+                  maxLength={256}
+                />
+              </FormField>
+            </div>
+            <div>
+              <Button type="submit" variant="primary" disabled={saving}>
+                {t("savePosition")}
+              </Button>
+            </div>
+          </form>
+        )}
 
         {history?.occurrences.length ? (
           <ul className={styles.journalList}>
@@ -383,10 +608,6 @@ export function BookHistoryPage() {
           </ul>
         </WorkDetailSection>
       )}
-
-      {events.length === 0 && (
-        <p className={styles.journalCounts}>{t("historyEmpty")}</p>
-      )}
-    </>
+    </div>
   );
 }

@@ -1,6 +1,7 @@
 import { useTranslation } from "react-i18next";
 import type { BookDetail } from "@shared/books";
 import { WorkDetailSection } from "../../../work-detail/WorkDetailSection";
+import { MediaProgress } from "../../../ui/MediaProgress";
 import styles from "../../../work-detail/work-detail.module.css";
 
 interface YourReadingSectionProps {
@@ -50,9 +51,12 @@ export function YourReadingSection({ book }: YourReadingSectionProps) {
         <p className={styles.readingStateMeta}>{metaParts.join(" · ")}</p>
       )}
       {!readingState.finished && pct != null && (
-        <div className={styles.progressBar} aria-hidden>
-          <div className={styles.progressFill} style={{ width: `${pct}%` }} />
-        </div>
+        <MediaProgress
+          fraction={pct / 100}
+          label={t("progressPercent", { percent: pct })}
+          className={styles.progressBar}
+          fillClassName={styles.progressFill}
+        />
       )}
     </WorkDetailSection>
   );

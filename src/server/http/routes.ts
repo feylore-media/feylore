@@ -65,7 +65,15 @@ import {
   physicalHoldingIdentifySchema,
   physicalHoldingIsbnSchema,
   physicalHoldingsQuerySchema,
+  seriesListQuerySchema,
+  seriesUpdateSchema,
+  trackUpdateSchema,
+  editionPatchSchema,
+  representationRemoveSchema,
+  genresListQuerySchema,
 } from "../../shared/books.js";
+import { extractAndCacheBookTechnicalMetadata } from "../modules/books/technical-metadata.js";
+import { inferFormatFromPath } from "../../shared/subject.js";
 import {
   audiobookListQuerySchema,
   createAudiobookSchema,
@@ -813,8 +821,11 @@ export async function registerRoutes(app: FastifyInstance, ctx: AppContext) {
       data: result.items,
       page: {
         nextCursor: result.nextCursor ?? null,
-        prevCursor: null,
+        prevCursor: result.prevCursor ?? null,
         total: result.total,
+        page: result.page,
+        limit: result.limit,
+        totalPages: result.totalPages,
       },
     };
   });
@@ -843,16 +854,39 @@ export async function registerRoutes(app: FastifyInstance, ctx: AppContext) {
     return { data: authors };
   });
 
+  app.get("/api/v1/books/genres", async (request) => {
+    const user = requireAuth(request);
+    ctx.authz.require(user, PERMISSIONS.BOOKS_READ);
+    const query = genresListQuerySchema.parse(request.query);
+    const result = await ctx.books.listGenresForUser(user.id, query);
+    return {
+      data: result.items,
+      page: {
+        nextCursor: result.nextCursor ?? null,
+        prevCursor: result.prevCursor ?? null,
+        total: result.total,
+        page: result.page,
+        limit: result.limit,
+        totalPages: result.totalPages,
+      },
+    };
+  });
+
   app.get("/api/v1/books/series", async (request) => {
     const user = requireAuth(request);
     ctx.authz.require(user, PERMISSIONS.BOOKS_READ);
-    const series = await ctx.books.listSeries();
+    const query = seriesListQuerySchema.parse(request.query);
+    const result = await ctx.books.listSeriesForUser(user.id, query);
     return {
-      data: series.map((s) => ({
-        id: s.id,
-        name: s.name,
-        description: s.description,
-      })),
+      data: result.items,
+      page: {
+        nextCursor: result.nextCursor ?? null,
+        prevCursor: result.prevCursor ?? null,
+        total: result.total,
+        page: result.page,
+        limit: result.limit,
+        totalPages: result.totalPages,
+      },
     };
   });
 
@@ -860,9 +894,59 @@ export async function registerRoutes(app: FastifyInstance, ctx: AppContext) {
     const user = requireAuth(request);
     ctx.authz.require(user, PERMISSIONS.BOOKS_READ);
     const { id } = request.params as { id: string };
-    const currentSlug = (request.query as { current?: string }).current;
-    const detail = await ctx.books.getSeriesDetail(id, user.id, currentSlug);
+    const q = z
+      .object({
+        current: z.string().optional(),
+        page: z.coerce.number().int().min(1).max(100000).optional(),
+        limit: z.coerce.number().int().min(1).max(100).optional(),
+      })
+      .parse(request.query);
+    const detail = await ctx.books.getSeriesDetail(id, user.id, q.current, {
+      page: q.page,
+      limit: q.limit,
+    });
     return { data: detail };
+  });
+
+  app.patch("/api/v1/books/series/:id", async (request) => {
+    const user = requireAuth(request);
+    ctx.authz.require(user, PERMISSIONS.BOOKS_WRITE);
+    const { id } = request.params as { id: string };
+    await ctx.books.ensureSeriesAccess(user.id, id, {
+      allowElevated: ctx.authz.can(user, PERMISSIONS.STORAGE_WRITE),
+    });
+    const body = seriesUpdateSchema.parse(request.body);
+    const updated = await ctx.books.updateSeries(id, body);
+    return { data: updated };
+  });
+
+  app.put("/api/v1/books/series/:id/favorite", async (request) => {
+    const user = requireAuth(request);
+    ctx.authz.require(user, PERMISSIONS.BOOKS_READ);
+    const { id } = request.params as { id: string };
+    await ctx.books.ensureSeriesAccess(user.id, id, {
+      allowElevated: ctx.authz.can(user, PERMISSIONS.STORAGE_WRITE),
+    });
+    const body = favoriteUpdateSchema.parse(request.body);
+    await ctx.userState.setFavorite(user.id, "book_series", id, body.favorite);
+    return { data: { favorite: body.favorite } };
+  });
+
+  app.put("/api/v1/books/series/:id/track", async (request) => {
+    const user = requireAuth(request);
+    ctx.authz.require(user, PERMISSIONS.BOOKS_READ);
+    const { id } = request.params as { id: string };
+    await ctx.books.ensureSeriesAccess(user.id, id, {
+      allowElevated: ctx.authz.can(user, PERMISSIONS.STORAGE_WRITE),
+    });
+    const body = trackUpdateSchema.parse(request.body);
+    const tracked = await ctx.releaseTracks.setTracked(
+      user.id,
+      "book_series",
+      id,
+      body.tracked,
+    );
+    return { data: { tracked } };
   });
 
   app.get("/api/v1/books/physical-holdings", async (request) => {
@@ -917,7 +1001,9 @@ export async function registerRoutes(app: FastifyInstance, ctx: AppContext) {
     ctx.authz.require(user, PERMISSIONS.BOOKS_READ);
     const { slug } = request.params as { slug: string };
     const book = await bookFromSlug(user.id, slug);
-    const detail = await ctx.books.getBookDetail(book.id, user.id);
+    const detail = await ctx.books.getBookDetail(book.id, user.id, {
+      canReadStorage: ctx.authz.can(user, PERMISSIONS.STORAGE_READ),
+    });
     const related = await ctx.relationships.getRelated(
       user.id,
       { type: "book", id: book.id },
@@ -935,17 +1021,330 @@ export async function registerRoutes(app: FastifyInstance, ctx: AppContext) {
         href: string;
       }>;
     };
-    const relationships = semantic.items.map((item) => ({
-      id: item.relationshipId,
-      targetType: item.type,
-      targetId: item.id,
-      relationshipType: item.relationshipType,
-      targetTitle: item.title,
-      targetSlug: item.slug,
-      targetHref: item.href,
-    }));
+    const enrichedByKey = new Map(
+      detail.relationships.map((r) => [`${r.targetType}:${r.targetId}`, r]),
+    );
+    const relationships = semantic.items.map((item) => {
+      const enriched = enrichedByKey.get(`${item.type}:${item.id}`);
+      return {
+        ...enriched,
+        id: item.relationshipId,
+        targetType: item.type,
+        targetId: item.id,
+        relationshipType: item.relationshipType,
+        targetTitle: enriched?.targetTitle ?? item.title,
+        targetSlug: enriched?.targetSlug ?? item.slug,
+        targetHref: enriched?.targetHref ?? item.href,
+      };
+    });
     return { data: { ...detail, relationships } };
   });
+
+  // --- Editions (Manifestations) CRUD & custom metadata ---
+
+  app.post("/api/v1/books/:slug/editions", async (request, reply) => {
+    const user = requireAuth(request);
+    ctx.authz.require(user, PERMISSIONS.BOOKS_WRITE);
+    const { slug } = request.params as { slug: string };
+    const book = await bookFromSlug(user.id, slug);
+    const body = editionPatchSchema.parse(request.body);
+    const id = await ctx.editions.createEdition("book", book.id, user.id, body);
+    reply.status(201);
+    return { data: { id } };
+  });
+
+  app.patch("/api/v1/books/:slug/editions/:editionId", async (request) => {
+    const user = requireAuth(request);
+    ctx.authz.require(user, PERMISSIONS.BOOKS_WRITE);
+    const { slug, editionId } = request.params as {
+      slug: string;
+      editionId: string;
+    };
+    const book = await bookFromSlug(user.id, slug);
+    const body = editionPatchSchema.parse(request.body);
+    await ctx.editions.updateEdition("book", book.id, editionId, user.id, body);
+    return { data: { ok: true } };
+  });
+
+  app.delete("/api/v1/books/:slug/editions/:editionId", async (request) => {
+    const user = requireAuth(request);
+    ctx.authz.require(user, PERMISSIONS.BOOKS_WRITE);
+    const { slug, editionId } = request.params as {
+      slug: string;
+      editionId: string;
+    };
+    const book = await bookFromSlug(user.id, slug);
+    await ctx.editions.deleteEdition("book", book.id, editionId);
+    return { data: { ok: true } };
+  });
+
+  app.get(
+    "/api/v1/books/:slug/editions/:editionId/custom-fields",
+    async (request) => {
+      const user = requireAuth(request);
+      ctx.authz.require(user, PERMISSIONS.BOOKS_READ);
+      const { slug, editionId } = request.params as {
+        slug: string;
+        editionId: string;
+      };
+      const book = await bookFromSlug(user.id, slug);
+      await ctx.editions.ensureManifestationBelongsToWork(
+        "book",
+        book.id,
+        editionId,
+      );
+      const includeUnset =
+        (request.query as Record<string, string | undefined>).includeUnset ===
+        "true";
+      const values = await ctx.customFields.getValuesForSubject(
+        "books",
+        "edition",
+        editionId,
+        { includeUnset },
+      );
+      return { data: values };
+    },
+  );
+
+  app.patch(
+    "/api/v1/books/:slug/editions/:editionId/custom-fields",
+    async (request) => {
+      const user = requireAuth(request);
+      ctx.authz.require(user, PERMISSIONS.BOOKS_WRITE);
+      const { slug, editionId } = request.params as {
+        slug: string;
+        editionId: string;
+      };
+      const book = await bookFromSlug(user.id, slug);
+      await ctx.editions.ensureManifestationBelongsToWork(
+        "book",
+        book.id,
+        editionId,
+      );
+      const body = setCustomFieldValuesSchema.parse(request.body);
+      const values = await ctx.customFields.patchValues(
+        "books",
+        "edition",
+        editionId,
+        body.values,
+        user.id,
+      );
+      return { data: values };
+    },
+  );
+
+  // --- Shared Representation Lifecycle (Books contextual routes) ---
+
+  app.get(
+    "/api/v1/books/:slug/representations/:repId/impact",
+    async (request) => {
+      const user = requireAuth(request);
+      ctx.authz.require(user, PERMISSIONS.BOOKS_WRITE);
+      const { slug, repId } = request.params as {
+        slug: string;
+        repId: string;
+      };
+      const book = await bookFromSlug(user.id, slug);
+      const repBookId = await ctx.books.findBookIdForRepresentation(repId);
+      if (repBookId !== book.id) {
+        throw new NotFoundError("Representation does not belong to this book");
+      }
+      const impact = await ctx.representations.previewRemovalImpact({
+        representationId: repId,
+        requestingUserId: user.id,
+        workType: "book",
+        workId: book.id,
+        canDeleteUnderlyingFiles: ctx.authz.can(
+          user,
+          PERMISSIONS.STORAGE_WRITE,
+        ),
+      });
+      return { data: impact };
+    },
+  );
+
+  app.delete("/api/v1/books/:slug/representations/:repId", async (request) => {
+    const user = requireAuth(request);
+    ctx.authz.require(user, PERMISSIONS.BOOKS_WRITE);
+    const { slug, repId } = request.params as {
+      slug: string;
+      repId: string;
+    };
+    const book = await bookFromSlug(user.id, slug);
+    const repBookId = await ctx.books.findBookIdForRepresentation(repId);
+    if (repBookId !== book.id) {
+      throw new NotFoundError("Representation does not belong to this book");
+    }
+    const body = representationRemoveSchema.parse(
+      request.body && typeof request.body === "object" ? request.body : {},
+    );
+    const canDeleteFiles = ctx.authz.can(user, PERMISSIONS.STORAGE_WRITE);
+    const result = await ctx.representations.removeRepresentation({
+      representationId: repId,
+      fileService: ctx.files,
+      deleteUnderlyingFiles: body.deleteUnderlyingFiles,
+      canDeleteUnderlyingFiles: canDeleteFiles,
+      onFileDeleted: async (fileId) => {
+        await ctx.customFields.deleteValuesForSubject(fileId);
+      },
+    });
+    await ctx.audit.log(
+      user.id,
+      "representation.removed",
+      {
+        bookId: book.id,
+        deleteUnderlyingFiles: body.deleteUnderlyingFiles,
+        deletedFileCount: result.deletedFileIds.length,
+      },
+      request.ip,
+      "representation",
+      repId,
+    );
+    return { data: result };
+  });
+
+  app.post(
+    "/api/v1/books/:slug/representations/:repId/replace",
+    async (request) => {
+      const user = requireAuth(request);
+      ctx.authz.require(user, PERMISSIONS.BOOKS_WRITE);
+      ctx.authz.require(user, PERMISSIONS.INGEST_WRITE);
+      const { slug, repId } = request.params as {
+        slug: string;
+        repId: string;
+      };
+      const book = await bookFromSlug(user.id, slug);
+      const repBookId = await ctx.books.findBookIdForRepresentation(repId);
+      if (repBookId !== book.id) {
+        throw new NotFoundError("Representation does not belong to this book");
+      }
+
+      const ALLOWED_BOOK_EXTS = new Map<string, string>([
+        ["epub", "application/epub+zip"],
+        ["pdf", "application/pdf"],
+        ["cbz", "application/vnd.comicbook+zip"],
+        ["cbr", "application/vnd.comicbook-rar"],
+        ["mobi", "application/x-mobipocket-ebook"],
+        ["azw3", "application/vnd.amazon.ebook"],
+      ]);
+
+      let newFileId: string;
+      let newFormat: string;
+      let deletePreviousFiles = false;
+
+      if (request.isMultipart()) {
+        const parts = request.parts();
+        let fileBuf: Buffer | null = null;
+        let originalFilename = "";
+        for await (const part of parts) {
+          if (part.type === "file") {
+            originalFilename = part.filename ?? "";
+            fileBuf = await part.toBuffer();
+          } else if (part.fieldname === "deletePreviousFiles") {
+            deletePreviousFiles = String(part.value) === "true";
+          }
+        }
+        if (!fileBuf || fileBuf.length === 0) {
+          throw new ValidationError("Replacement file is required");
+        }
+        if (fileBuf.length > ctx.config.MAX_UPLOAD_BYTES) {
+          throw new ValidationError("File exceeds maximum upload size");
+        }
+        const ext = originalFilename.split(".").pop()?.toLowerCase() ?? "";
+        const expectedMime = ALLOWED_BOOK_EXTS.get(ext);
+        if (!expectedMime) {
+          throw new ValidationError(
+            `Unsupported book format ".${ext || "unknown"}". Allowed: epub, pdf, cbz, cbr, mobi, azw3.`,
+          );
+        }
+        // Validate magic signature for ZIP-based (EPUB/CBZ) and PDF formats
+        if (
+          (ext === "epub" || ext === "cbz") &&
+          !(fileBuf[0] === 0x50 && fileBuf[1] === 0x4b)
+        ) {
+          throw new ValidationError(
+            `File signature does not match ${ext.toUpperCase()} archive container`,
+          );
+        }
+        if (
+          ext === "pdf" &&
+          fileBuf.subarray(0, 5).toString("latin1") !== "%PDF-"
+        ) {
+          throw new ValidationError("File signature does not match PDF header");
+        }
+
+        const storageId = await ctx.files.getManagedStorageLocationId();
+        if (!storageId) {
+          throw new ValidationError("No managed storage location configured");
+        }
+        const safeName = `books/${book.id}/replacements/${generateId()}.${ext}`;
+        newFileId = await ctx.files.storeDerivedFile({
+          storageLocationId: storageId,
+          relativePath: safeName,
+          data: fileBuf,
+          mediaType: expectedMime,
+        });
+        newFormat = ext;
+      } else {
+        const body = z
+          .object({
+            fileId: z.string().uuid(),
+            deletePreviousFiles: z.boolean().default(false),
+          })
+          .parse(request.body);
+        deletePreviousFiles = body.deletePreviousFiles;
+        await ctx.files.requireLibraryAccess(user.id, body.fileId, {
+          allowStorageRead: ctx.authz.can(user, PERMISSIONS.STORAGE_READ),
+        });
+        const existingFile = await ctx.files.getFile(body.fileId);
+        const inferred = inferFormatFromPath(existingFile.relativePath);
+        if (!ALLOWED_BOOK_EXTS.has(inferred)) {
+          throw new ValidationError(
+            `Unsupported replacement book format "${inferred}"`,
+          );
+        }
+        newFileId = existingFile.id;
+        newFormat = inferred;
+      }
+
+      const canDeleteFiles = ctx.authz.can(user, PERMISSIONS.STORAGE_WRITE);
+      const result = await ctx.representations.replaceRepresentation({
+        representationId: repId,
+        newFileId,
+        newFormat,
+        fileService: ctx.files,
+        deletePreviousFiles,
+        canDeletePreviousFiles: canDeleteFiles,
+        onFileDeleted: async (fileId) => {
+          await ctx.customFields.deleteValuesForSubject(fileId);
+        },
+      });
+
+      // Extract & cache technical metadata once on replacement
+      await extractAndCacheBookTechnicalMetadata(
+        ctx.db,
+        ctx.files,
+        newFileId,
+        newFormat,
+      );
+
+      await ctx.audit.log(
+        user.id,
+        "representation.replaced",
+        {
+          bookId: book.id,
+          newRepresentationId: result.newRepresentationId,
+          sameFormat: result.sameFormat,
+          deletePreviousFiles,
+        },
+        request.ip,
+        "representation",
+        repId,
+      );
+
+      return { data: result };
+    },
+  );
 
   app.patch("/api/v1/books/:slug", async (request) => {
     const user = requireAuth(request);
@@ -1435,10 +1834,14 @@ export async function registerRoutes(app: FastifyInstance, ctx: AppContext) {
     ctx.authz.require(user, PERMISSIONS.BOOKS_READ);
     const { slug } = request.params as { slug: string };
     const book = await bookFromSlug(user.id, slug);
+    const includeUnset =
+      (request.query as Record<string, string | undefined>).includeUnset ===
+      "true";
     const values = await ctx.customFields.getValuesForSubjectWithGlobal(
       "books",
       "item",
       book.id,
+      { includeUnset },
     );
     return { data: values };
   });
@@ -1449,7 +1852,7 @@ export async function registerRoutes(app: FastifyInstance, ctx: AppContext) {
     const { slug } = request.params as { slug: string };
     const book = await bookFromSlug(user.id, slug);
     const body = setCustomFieldValuesSchema.parse(request.body);
-    const values = await ctx.customFields.patchValues(
+    const values = await ctx.customFields.patchValuesWithGlobal(
       "books",
       "item",
       book.id,
@@ -1463,6 +1866,9 @@ export async function registerRoutes(app: FastifyInstance, ctx: AppContext) {
     const user = requireAuth(request);
     ctx.authz.require(user, PERMISSIONS.BOOKS_READ);
     const { id } = request.params as { id: string };
+    await ctx.books.ensureSeriesAccess(user.id, id, {
+      allowElevated: ctx.authz.can(user, PERMISSIONS.STORAGE_WRITE),
+    });
     const values = await ctx.customFields.getValuesForSubject(
       "books",
       "series",
@@ -1475,6 +1881,9 @@ export async function registerRoutes(app: FastifyInstance, ctx: AppContext) {
     const user = requireAuth(request);
     ctx.authz.require(user, PERMISSIONS.BOOKS_WRITE);
     const { id } = request.params as { id: string };
+    await ctx.books.ensureSeriesAccess(user.id, id, {
+      allowElevated: ctx.authz.can(user, PERMISSIONS.STORAGE_WRITE),
+    });
     const body = setCustomFieldValuesSchema.parse(request.body);
     const values = await ctx.customFields.patchValues(
       "books",
@@ -1552,7 +1961,7 @@ export async function registerRoutes(app: FastifyInstance, ctx: AppContext) {
   app.put("/api/v1/books/:slug/favorite", async (request) => {
     const user = requireAuth(request);
     requireExpectedAccountMatch(request, user.id);
-    ctx.authz.require(user, PERMISSIONS.BOOKS_WRITE);
+    ctx.authz.require(user, PERMISSIONS.BOOKS_READ);
     const { slug } = request.params as { slug: string };
     const book = await bookFromSlug(user.id, slug);
     const body = favoriteUpdateSchema.parse(request.body);
@@ -1582,7 +1991,7 @@ export async function registerRoutes(app: FastifyInstance, ctx: AppContext) {
 
   app.put("/api/v1/books/:slug/rating", async (request) => {
     const user = requireAuth(request);
-    ctx.authz.require(user, PERMISSIONS.BOOKS_WRITE);
+    ctx.authz.require(user, PERMISSIONS.BOOKS_READ);
     const { slug } = request.params as { slug: string };
     const book = await bookFromSlug(user.id, slug);
     const body = ratingUpdateSchema.parse(request.body);
@@ -1623,7 +2032,7 @@ export async function registerRoutes(app: FastifyInstance, ctx: AppContext) {
 
   app.put("/api/v1/books/:slug/progress", async (request) => {
     const user = requireAuth(request);
-    ctx.authz.require(user, PERMISSIONS.BOOKS_WRITE);
+    ctx.authz.require(user, PERMISSIONS.BOOKS_READ);
     await ensureProgressSyncEnabled(ctx.db, user.id);
     const { slug } = request.params as { slug: string };
     const book = await bookFromSlug(user.id, slug);
@@ -1718,7 +2127,7 @@ export async function registerRoutes(app: FastifyInstance, ctx: AppContext) {
   app.post("/api/v1/books/:slug/bookmarks", async (request, reply) => {
     const user = requireAuth(request);
     requireExpectedAccountMatch(request, user.id);
-    ctx.authz.require(user, PERMISSIONS.BOOKS_WRITE);
+    ctx.authz.require(user, PERMISSIONS.BOOKS_READ);
     const { slug } = request.params as { slug: string };
     const book = await bookFromSlug(user.id, slug);
     const body = bookmarkCreateSchema.parse(request.body);
@@ -1735,7 +2144,7 @@ export async function registerRoutes(app: FastifyInstance, ctx: AppContext) {
   app.delete("/api/v1/books/:slug/bookmarks/:bookmarkId", async (request) => {
     const user = requireAuth(request);
     requireExpectedAccountMatch(request, user.id);
-    ctx.authz.require(user, PERMISSIONS.BOOKS_WRITE);
+    ctx.authz.require(user, PERMISSIONS.BOOKS_READ);
     const { slug, bookmarkId } = request.params as {
       slug: string;
       bookmarkId: string;
@@ -1762,7 +2171,7 @@ export async function registerRoutes(app: FastifyInstance, ctx: AppContext) {
   app.post("/api/v1/books/:slug/annotations", async (request, reply) => {
     const user = requireAuth(request);
     requireExpectedAccountMatch(request, user.id);
-    ctx.authz.require(user, PERMISSIONS.BOOKS_WRITE);
+    ctx.authz.require(user, PERMISSIONS.BOOKS_READ);
     const { slug } = request.params as { slug: string };
     const book = await bookFromSlug(user.id, slug);
     const body = annotationCreateSchema.parse(request.body);
@@ -1781,7 +2190,7 @@ export async function registerRoutes(app: FastifyInstance, ctx: AppContext) {
     async (request) => {
       const user = requireAuth(request);
       requireExpectedAccountMatch(request, user.id);
-      ctx.authz.require(user, PERMISSIONS.BOOKS_WRITE);
+      ctx.authz.require(user, PERMISSIONS.BOOKS_READ);
       const { slug, annotationId } = request.params as {
         slug: string;
         annotationId: string;
@@ -1802,7 +2211,7 @@ export async function registerRoutes(app: FastifyInstance, ctx: AppContext) {
     async (request) => {
       const user = requireAuth(request);
       requireExpectedAccountMatch(request, user.id);
-      ctx.authz.require(user, PERMISSIONS.BOOKS_WRITE);
+      ctx.authz.require(user, PERMISSIONS.BOOKS_READ);
       const { slug, annotationId } = request.params as {
         slug: string;
         annotationId: string;
@@ -3307,7 +3716,7 @@ export async function registerRoutes(app: FastifyInstance, ctx: AppContext) {
     const allFiles = await ctx.db.select().from(schema.files).limit(200);
     const unassociated = allFiles.filter((f) => !linkedIds.has(f.id));
     return {
-      data: unassociated.map((f) => ctx.files.toPublic(f)),
+      data: unassociated.map((f) => ctx.files.toStoragePublic(f)),
     };
   });
 
@@ -3315,16 +3724,28 @@ export async function registerRoutes(app: FastifyInstance, ctx: AppContext) {
     const user = requireAuth(request);
     ctx.authz.require(user, PERMISSIONS.FILES_READ);
     const { id } = request.params as { id: string };
+    const canReadStorage = ctx.authz.can(user, PERMISSIONS.STORAGE_READ);
     await ctx.shelves.requireUploadedArtworkAccess(user, id);
+    await ctx.files.requireLibraryAccess(user.id, id, {
+      allowStorageRead: canReadStorage,
+    });
     const file = await ctx.files.getFile(id);
-    return { data: ctx.files.toPublic(file) };
+    return {
+      data: canReadStorage
+        ? ctx.files.toStoragePublic(file)
+        : ctx.files.toPublic(file),
+    };
   });
 
   app.get("/api/v1/files/:id/custom-fields", async (request) => {
     const user = requireAuth(request);
     ctx.authz.require(user, PERMISSIONS.FILES_READ);
     const { id } = request.params as { id: string };
+    const canReadStorage = ctx.authz.can(user, PERMISSIONS.STORAGE_READ);
     await ctx.shelves.requireUploadedArtworkAccess(user, id);
+    await ctx.files.requireLibraryAccess(user.id, id, {
+      allowStorageRead: canReadStorage,
+    });
     await ctx.files.getFile(id);
     const values = await ctx.customFields.getValuesForSubject(
       "books",
@@ -3336,9 +3757,15 @@ export async function registerRoutes(app: FastifyInstance, ctx: AppContext) {
 
   app.patch("/api/v1/files/:id/custom-fields", async (request) => {
     const user = requireAuth(request);
-    ctx.authz.require(user, PERMISSIONS.STORAGE_WRITE);
+    const canWriteStorage = ctx.authz.can(user, PERMISSIONS.STORAGE_WRITE);
+    if (!canWriteStorage) {
+      ctx.authz.require(user, PERMISSIONS.BOOKS_WRITE);
+    }
     const { id } = request.params as { id: string };
     await ctx.shelves.requireUploadedArtworkAccess(user, id);
+    await ctx.files.requireLibraryAccess(user.id, id, {
+      allowStorageRead: canWriteStorage,
+    });
     await ctx.files.getFile(id);
     const body = setCustomFieldValuesSchema.parse(request.body);
     const values = await ctx.customFields.patchValues(
@@ -3356,12 +3783,16 @@ export async function registerRoutes(app: FastifyInstance, ctx: AppContext) {
     ctx.authz.require(user, PERMISSIONS.FILES_STREAM);
     const { id } = request.params as { id: string };
     await ctx.shelves.requireUploadedArtworkAccess(user, id);
-    await ctx.files.requireLibraryAccess(user.id, id);
+    await ctx.files.requireLibraryAccess(user.id, id, {
+      allowStorageRead: ctx.authz.can(user, PERMISSIONS.STORAGE_READ),
+    });
     const file = await ctx.files.getFile(id);
+    const etag = `"${file.checksum ?? file.id}"`;
     reply.header("Accept-Ranges", "bytes");
     reply.header("Content-Type", file.mediaType ?? "application/octet-stream");
     reply.header("Content-Length", file.size);
-    reply.header("ETag", `"${file.checksum ?? file.id}"`);
+    reply.header("ETag", etag);
+    reply.header("Cache-Control", "private, max-age=3600, must-revalidate");
     return reply.send();
   });
 
@@ -3370,13 +3801,21 @@ export async function registerRoutes(app: FastifyInstance, ctx: AppContext) {
     ctx.authz.require(user, PERMISSIONS.FILES_STREAM);
     const { id } = request.params as { id: string };
     await ctx.shelves.requireUploadedArtworkAccess(user, id);
-    await ctx.files.requireLibraryAccess(user.id, id);
+    await ctx.files.requireLibraryAccess(user.id, id, {
+      allowStorageRead: ctx.authz.can(user, PERMISSIONS.STORAGE_READ),
+    });
     const file = await ctx.files.getFile(id);
+    const etag = `"${file.checksum ?? file.id}"`;
 
-    const rangeHeader = request.headers.range;
     reply.header("Accept-Ranges", "bytes");
     reply.header("Content-Type", file.mediaType ?? "application/octet-stream");
-    reply.header("ETag", `"${file.checksum ?? file.id}"`);
+    reply.header("ETag", etag);
+    reply.header("Cache-Control", "private, max-age=3600, must-revalidate");
+
+    const rangeHeader = request.headers.range;
+    if (!rangeHeader && request.headers["if-none-match"] === etag) {
+      return reply.status(304).send();
+    }
 
     if (rangeHeader) {
       const match = /bytes=(\d+)-(\d*)/.exec(rangeHeader);
@@ -4123,6 +4562,10 @@ export async function registerRoutes(app: FastifyInstance, ctx: AppContext) {
         else await ctx.playback.ensureRepresentationAccess(user.id, bookRep.id);
       } else {
         ctx.authz.require(user, PERMISSIONS.FILES_STREAM);
+        await ctx.shelves.requireUploadedArtworkAccess(user, body.fileId);
+        await ctx.files.requireLibraryAccess(user.id, body.fileId, {
+          allowStorageRead: ctx.authz.can(user, PERMISSIONS.STORAGE_READ),
+        });
       }
     }
 
@@ -4232,10 +4675,43 @@ export async function registerRoutes(app: FastifyInstance, ctx: AppContext) {
     return { data: { ok: true } };
   });
 
+  const PERSONAL_TAG_READ_PERMISSIONS: Permission[] = [
+    PERMISSIONS.FILES_READ,
+    PERMISSIONS.BOOKS_READ,
+    PERMISSIONS.AUDIOBOOKS_READ,
+    PERMISSIONS.PODCASTS_READ,
+    PERMISSIONS.MUSIC_READ,
+    PERMISSIONS.MOVIES_READ,
+    PERMISSIONS.TV_READ,
+  ];
+  const PERSONAL_TAG_SUBJECT_PERMISSIONS: Record<string, Permission> = {
+    book: PERMISSIONS.BOOKS_READ,
+    audiobook: PERMISSIONS.AUDIOBOOKS_READ,
+    podcast: PERMISSIONS.PODCASTS_READ,
+    album: PERMISSIONS.MUSIC_READ,
+    track: PERMISSIONS.MUSIC_READ,
+    movie: PERMISSIONS.MOVIES_READ,
+    show: PERMISSIONS.TV_READ,
+    episode: PERMISSIONS.TV_READ,
+  };
+  const requirePersonalTagsAccess = (
+    user: Parameters<typeof ctx.authz.require>[0],
+    subjectType?: string,
+  ) => {
+    if (ctx.authz.can(user, PERMISSIONS.FILES_READ)) return;
+    if (subjectType && PERSONAL_TAG_SUBJECT_PERMISSIONS[subjectType]) {
+      ctx.authz.require(user, PERSONAL_TAG_SUBJECT_PERMISSIONS[subjectType]);
+      return;
+    }
+    if (PERSONAL_TAG_READ_PERMISSIONS.some((p) => ctx.authz.can(user, p))) {
+      return;
+    }
+    ctx.authz.require(user, PERMISSIONS.BOOKS_READ);
+  };
+
   app.get("/api/v1/search/tags", async (request) => {
     const user = requireAuth(request);
     requireExpectedAccountMatch(request, user.id);
-    ctx.authz.require(user, PERMISSIONS.FILES_READ);
     const query = z
       .union([
         z
@@ -4249,6 +4725,7 @@ export async function registerRoutes(app: FastifyInstance, ctx: AppContext) {
           .strict(),
       ])
       .parse(request.query);
+    requirePersonalTagsAccess(user, "type" in query ? query.type : undefined);
     return {
       data:
         "type" in query
@@ -4267,7 +4744,6 @@ export async function registerRoutes(app: FastifyInstance, ctx: AppContext) {
   app.patch("/api/v1/search/tags", async (request) => {
     const user = requireAuth(request);
     requireExpectedAccountMatch(request, user.id);
-    ctx.authz.require(user, PERMISSIONS.FILES_READ);
     const body = z
       .union([
         z
@@ -4295,13 +4771,19 @@ export async function registerRoutes(app: FastifyInstance, ctx: AppContext) {
           .strict(),
       ])
       .parse(request.body);
+    if ("items" in body) {
+      for (const item of body.items) {
+        requirePersonalTagsAccess(user, item.type);
+      }
+    } else {
+      requirePersonalTagsAccess(user);
+    }
     return { data: await ctx.search.changePersonalTags(user.id, body) };
   });
 
   app.put("/api/v1/search/tags", async (request) => {
     const user = requireAuth(request);
     requireExpectedAccountMatch(request, user.id);
-    ctx.authz.require(user, PERMISSIONS.FILES_READ);
     const body = z
       .object({
         type: z.string().min(1).max(40),
@@ -4309,6 +4791,7 @@ export async function registerRoutes(app: FastifyInstance, ctx: AppContext) {
         tags: z.array(personalTag).max(32),
       })
       .parse(request.body);
+    requirePersonalTagsAccess(user, body.type);
     const tags = await ctx.search.setPersonalTags(
       user.id,
       body.type,
@@ -5038,7 +5521,41 @@ export async function registerRoutes(app: FastifyInstance, ctx: AppContext) {
     const { slug } = request.params as { slug: string };
     const profile = await ctx.people.getProfile(slug);
     if (!profile) throw new NotFoundError("People entity not found");
-    return { data: profile };
+    const [favorite, tracked] = await Promise.all([
+      ctx.userState.getFavorite(user.id, "person", profile.id),
+      ctx.releaseTracks.isTracked(user.id, "person", profile.id),
+    ]);
+    return { data: { ...profile, favorite, tracked } };
+  });
+
+  app.put("/api/v1/people/:slug/favorite", async (request) => {
+    const user = requireAuth(request);
+    ctx.authz.require(user, PERMISSIONS.BOOKS_READ);
+    const { slug } = request.params as { slug: string };
+    const person = await getPeopleBySlug(ctx.db, slug);
+    const body = favoriteUpdateSchema.parse(request.body);
+    await ctx.userState.setFavorite(
+      user.id,
+      "person",
+      person.id,
+      body.favorite,
+    );
+    return { data: { favorite: body.favorite } };
+  });
+
+  app.put("/api/v1/people/:slug/track", async (request) => {
+    const user = requireAuth(request);
+    ctx.authz.require(user, PERMISSIONS.BOOKS_READ);
+    const { slug } = request.params as { slug: string };
+    const person = await getPeopleBySlug(ctx.db, slug);
+    const body = trackUpdateSchema.parse(request.body);
+    const tracked = await ctx.releaseTracks.setTracked(
+      user.id,
+      "person",
+      person.id,
+      body.tracked,
+    );
+    return { data: { tracked } };
   });
 
   app.get("/api/v1/people/:slug/metadata/editor", async (request) => {
@@ -5363,6 +5880,7 @@ export async function registerRoutes(app: FastifyInstance, ctx: AppContext) {
     ctx.authz.require(user, PERMISSIONS.BOOKS_READ);
     const query = z
       .object({
+        q: z.string().optional(),
         page: z.coerce.number().min(1).default(1),
         size: z.coerce.number().min(1).max(100).default(42),
         sort: z.enum(["az", "za"]).default("az"),
@@ -5374,6 +5892,7 @@ export async function registerRoutes(app: FastifyInstance, ctx: AppContext) {
       "book",
       query,
       "author",
+      user.id,
     );
     return { data: result };
   });

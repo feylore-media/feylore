@@ -118,6 +118,30 @@ The endpoint requires `authenticated` user. Library providers project only
 from the requesting user's own memberships; club events are limited to clubs
 the user belongs to. File covers go through the file service's authorization.
 
+## V2 Integration Contract — Series & Author Release Tracking
+
+Independent release-tracking preferences are stored in `user_release_tracks`
+(`user_id`, `subject_type` in `book_series | person`, `subject_id`), completely
+separate from `user_favorites`. Favoriting a Series or Author never subscribes
+the user to release notifications.
+
+When V2 external release discovery feeds `Calendar`:
+
+1. **Source projection:** Tracked series (`book_series`) and tracked creators
+   (`person`, using canonical `people` entities rather than domain-local author
+   copies) emit candidate `UpcomingEvent` records with `source: "tracked"` and
+   explicit `reasons` entries (`{ kind: "tracked_series", id }` and/or
+   `{ kind: "tracked_person", id }`).
+2. **Deterministic deduplication:** Because a user may track both a Series and
+   its Author, Calendar merges duplicate candidate events sharing the same
+   canonical `(workType, canonicalWorkId_or_externalId, releaseBucket)` into a
+   single `UpcomingEvent` while preserving **all** matching `reasons` entries on
+   that event.
+3. **V1 boundary:** Automated external release discovery and release-driven
+   Calendar notifications remain in V2 scope; V1 provides only the user-scoped
+   tracking preferences and APIs (`PUT /api/v1/books/series/:id/track`,
+   `PUT /api/v1/people/:slug/track`).
+
 ## Critical invariants (tests)
 
 - Deleting one representation must not delete unrelated representations; event

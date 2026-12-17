@@ -477,11 +477,12 @@ export class MoviesService {
             const durationSeconds = await this.getFileDurationSeconds(
               link.fileId,
             );
+            const pub = this.files.toPublic(file);
             return {
-              id: file.id,
-              relativePath: file.relativePath,
-              mediaType: file.mediaType,
-              size: file.size,
+              id: pub.id,
+              displayName: pub.displayName,
+              mediaType: pub.mediaType,
+              size: pub.size,
               role: link.role ?? "content",
               sortOrder: link.sortOrder,
               durationSeconds,

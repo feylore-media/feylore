@@ -2,7 +2,7 @@ import { Link } from "react-router";
 import { useTranslation } from "react-i18next";
 import type { BookDetail } from "@shared/books";
 import { WorkDetailSection } from "../../../work-detail/WorkDetailSection";
-import { bookMetadataPath } from "../../../../routes/paths";
+import { bookEditionsPath } from "../../../../routes/paths";
 import styles from "../../../work-detail/work-detail.module.css";
 
 interface FormatsSummarySectionProps {
@@ -39,8 +39,8 @@ export function FormatsSummarySection({ book }: FormatsSummarySectionProps) {
           );
         })}
       </ul>
-      <Link to={bookMetadataPath(book.slug)} className={styles.journalLink}>
-        {t("viewAllMetadata")}
+      <Link to={bookEditionsPath(book.slug)} className={styles.journalLink}>
+        {t("manageFilesEditions", { defaultValue: "Manage Files & Editions" })}
       </Link>
     </WorkDetailSection>
   );

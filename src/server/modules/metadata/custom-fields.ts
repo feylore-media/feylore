@@ -79,9 +79,7 @@ export class CustomFieldService {
       .orderBy(asc(schema.metadataCustomFields.sortOrder));
 
     const optionsMap = await this.loadOptionsForFields(fields.map((f) => f.id));
-    return fields.map((f) =>
-      this.mapDefinition(f, optionsMap.get(f.id) ?? []),
-    );
+    return fields.map((f) => this.mapDefinition(f, optionsMap.get(f.id) ?? []));
   }
 
   async getById(id: string): Promise<CustomFieldDefinitionDto | null> {
@@ -104,7 +102,9 @@ export class CustomFieldService {
     options?: CustomFieldOption[];
   }): Promise<string> {
     if (!isEntityTypeValidForModule(input.mediaModule, input.entityType)) {
-      throw new ValidationError("Entity type is not valid for this media module");
+      throw new ValidationError(
+        "Entity type is not valid for this media module",
+      );
     }
 
     const existing = await this.db.query.metadataCustomFields.findFirst({
@@ -115,10 +115,15 @@ export class CustomFieldService {
       ),
     });
     if (existing) {
-      throw new ValidationError("A custom field with this key already exists in this scope");
+      throw new ValidationError(
+        "A custom field with this key already exists in this scope",
+      );
     }
 
-    const scopeFields = await this.listByScope(input.mediaModule, input.entityType);
+    const scopeFields = await this.listByScope(
+      input.mediaModule,
+      input.entityType,
+    );
     const sortOrder = input.sortOrder ?? scopeFields.length;
 
     const id = generateId();
@@ -216,7 +221,9 @@ export class CustomFieldService {
       }
     }
     if (orderedIds.length !== fields.length) {
-      throw new ValidationError("Reorder list must include all fields in scope");
+      throw new ValidationError(
+        "Reorder list must include all fields in scope",
+      );
     }
 
     for (let i = 0; i < orderedIds.length; i++) {
@@ -231,6 +238,7 @@ export class CustomFieldService {
     mediaModule: CustomFieldMediaModule,
     entityType: CustomFieldEntityType,
     subjectId: string,
+    options?: { includeUnset?: boolean },
   ): Promise<CustomFieldValueDto[]> {
     const definitions = await this.listByScope(mediaModule, entityType);
     if (definitions.length === 0) return [];
@@ -251,13 +259,17 @@ export class CustomFieldService {
 
     for (const def of definitions) {
       const value = valueByFieldId.get(def.id);
-      if (value === undefined) continue;
+      if (value === undefined && !options?.includeUnset) continue;
       result.push({
         key: def.key,
         displayName: def.displayName,
         type: def.type,
-        value,
-        displayValue: formatCustomFieldDisplayValue(def.type, value, def.options),
+        value: value ?? null,
+        displayValue:
+          value === undefined
+            ? null
+            : formatCustomFieldDisplayValue(def.type, value, def.options),
+        options: def.options,
       });
     }
 
@@ -268,11 +280,13 @@ export class CustomFieldService {
     mediaModule: CustomFieldMediaModule,
     entityType: CustomFieldEntityType,
     subjectId: string,
+    options?: { includeUnset?: boolean },
   ): Promise<CustomFieldValueDto[]> {
     const moduleValues = await this.getValuesForSubject(
       mediaModule,
       entityType,
       subjectId,
+      options,
     );
     if (mediaModule === "global") return moduleValues;
 
@@ -280,6 +294,7 @@ export class CustomFieldService {
       "global",
       "item",
       subjectId,
+      options,
     );
     return [...moduleValues, ...globalValues];
   }
@@ -300,7 +315,9 @@ export class CustomFieldService {
     );
     if (!validation.ok) {
       const firstError = Object.entries(validation.errors)[0];
-      throw new ValidationError(firstError?.[1] ?? "Invalid custom field values");
+      throw new ValidationError(
+        firstError?.[1] ?? "Invalid custom field values",
+      );
     }
 
     for (const [key, value] of Object.entries(validation.validated)) {
@@ -343,5 +360,71 @@ export class CustomFieldService {
     }
 
     return this.getValuesForSubject(mediaModule, entityType, subjectId);
+  }
+
+  async patchValuesWithGlobal(
+    mediaModule: CustomFieldMediaModule,
+    entityType: CustomFieldEntityType,
+    subjectId: string,
+    partialValues: Record<string, unknown>,
+    userId: string,
+  ): Promise<CustomFieldValueDto[]> {
+    if (mediaModule === "global" || entityType !== "item") {
+      return this.patchValues(
+        mediaModule,
+        entityType,
+        subjectId,
+        partialValues,
+        userId,
+      );
+    }
+
+    const moduleDefs = await this.listByScope(mediaModule, entityType);
+    const globalDefs = await this.listByScope("global", "item");
+    const moduleKeys = new Set(moduleDefs.map((d) => d.key));
+    const globalKeys = new Set(globalDefs.map((d) => d.key));
+
+    const modulePartial: Record<string, unknown> = {};
+    const globalPartial: Record<string, unknown> = {};
+    for (const [key, val] of Object.entries(partialValues)) {
+      if (moduleKeys.has(key)) {
+        modulePartial[key] = val;
+      } else if (globalKeys.has(key)) {
+        globalPartial[key] = val;
+      } else {
+        throw new ValidationError(`Unknown custom field: ${key}`);
+      }
+    }
+
+    if (Object.keys(modulePartial).length > 0) {
+      await this.patchValues(
+        mediaModule,
+        entityType,
+        subjectId,
+        modulePartial,
+        userId,
+      );
+    }
+    if (Object.keys(globalPartial).length > 0) {
+      await this.patchValues(
+        "global",
+        "item",
+        subjectId,
+        globalPartial,
+        userId,
+      );
+    }
+
+    return this.getValuesForSubjectWithGlobal(
+      mediaModule,
+      entityType,
+      subjectId,
+    );
+  }
+
+  async deleteValuesForSubject(subjectId: string): Promise<void> {
+    await this.db
+      .delete(schema.customFieldValues)
+      .where(eq(schema.customFieldValues.subjectId, subjectId));
   }
 }

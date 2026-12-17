@@ -18,6 +18,7 @@ import {
   EXTRACTOR_FILENAME,
   extractFilenameMetadata,
 } from "./extractors/filename.js";
+import { extractAndCacheBookTechnicalMetadata } from "../books/technical-metadata.js";
 import { opfToPayload, filenameToPayload } from "./merge.js";
 import { resolveSourceCategory } from "./source-category.js";
 import type { CanonicalFieldId } from "../../../shared/metadata-fields.js";
@@ -138,6 +139,12 @@ export async function runBookMetadataResolution(
           EXTRACTOR_EPUB_OPF,
           opfData as unknown as Record<string, unknown>,
         );
+        await extractAndCacheBookTechnicalMetadata(
+          metadata.getDb(),
+          files,
+          fileId,
+          "epub",
+        );
         await metadata.storeExtractorRecord({
           providerKey: EXTRACTOR_EPUB_OPF,
           subjectType: "book",
@@ -149,6 +156,16 @@ export async function runBookMetadataResolution(
         if (input.capabilities) throw err;
         log.push(
           `opf-failed:${err instanceof Error ? err.message : "unknown"}`,
+        );
+      }
+    } else if (file) {
+      const ext = file.relativePath.split(".").pop()?.toLowerCase() ?? "";
+      if (["pdf", "cbz", "cbr", "mobi", "azw3", "azw"].includes(ext)) {
+        await extractAndCacheBookTechnicalMetadata(
+          metadata.getDb(),
+          files,
+          fileId,
+          ext,
         );
       }
     }

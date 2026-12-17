@@ -830,7 +830,9 @@ export class IngestService {
     // Validate all source authorities before dispatching any part of this request.
     for (const id of fileIds) {
       const file = await this.files.getFile(id);
-      await this.files.requireLibraryAccess(ownerId, id);
+      await this.files.requireLibraryAccess(ownerId, id, {
+        allowStorageRead: true,
+      });
       const root = roots.find(
         (r) =>
           r.enabled &&
