@@ -25,7 +25,17 @@ async function until(check: () => Promise<boolean>) {
     if (await check()) return;
     await delay(100);
   }
-  throw new Error("Storage workflow timed out");
+  const [items, runs] = await Promise.all([
+    test.pool.query(
+      "SELECT id,status,execution_state,terminal_state,error FROM ingest_items ORDER BY created_at DESC LIMIT 5",
+    ),
+    test.pool.query(
+      "SELECT type,status,outcome,error FROM job_runs ORDER BY created_at DESC LIMIT 8",
+    ),
+  ]);
+  throw new Error(
+    `Storage workflow timed out: ${JSON.stringify({ items: items.rows, runs: runs.rows })}`,
+  );
 }
 beforeAll(async () => {
   test = await createIngestTestContext(

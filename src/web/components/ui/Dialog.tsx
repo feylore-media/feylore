@@ -139,7 +139,7 @@ export function DialogContent({
   isDismissable = true,
 }: {
   children: ReactNode;
-  size?: "default" | "wide";
+  size?: "default" | "wide" | "compactWide";
   "aria-label"?: string;
   isDismissable?: boolean;
 }) {
@@ -152,7 +152,15 @@ export function DialogContent({
       isDismissable={isDismissable}
       className={styles.overlay}
     >
-      <Modal className={size === "wide" ? styles.contentWide : styles.content}>
+      <Modal
+        className={
+          size === "wide"
+            ? styles.contentWide
+            : size === "compactWide"
+              ? styles.contentCompactWide
+              : styles.content
+        }
+      >
         <AriaDialog className={styles.dialog} aria-label={ariaLabel}>
           {children}
         </AriaDialog>

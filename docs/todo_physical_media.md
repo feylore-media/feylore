@@ -35,6 +35,10 @@ Wave B is accepted at `2eb6084d81a735cf80ba9b8f02360682a5eb869b`. Wave C impleme
 - [x] Persistent copy UUID retry protection, transactional creation/rollback, and concurrent submission coverage.
 - [x] No unfinished import action or TTRPG expansion.
 
+### Add Media scanning follow-up
+
+- [ ] Integrate barcode and QR scanning through an Add Media Scan code tab, connecting decoded identifiers to existing physical registration and metadata identification. Keep the tab hidden until the complete flow is available; existing scanner foundation does not satisfy this integration requirement.
+
 ### Scanner
 
 - [x] Independent lazy scanner; native detection with dynamically imported ZXing fallback.

@@ -2,6 +2,7 @@ import {
   Button,
   Checkbox,
   Input,
+  ProgressBar,
   Select,
   Switch,
   TextArea,
@@ -448,6 +449,9 @@ export function UiPreviewPage() {
             step={5}
             formatValue={(v) => `${v}%`}
           />
+          <FormField label="Upload progress">
+            <ProgressBar value={68} label="Upload progress" />
+          </FormField>
           <FormField label="Attachment">
             <FileTriggerButton
               label="Choose file"

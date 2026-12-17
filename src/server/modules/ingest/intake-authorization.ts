@@ -197,7 +197,11 @@ export async function authorizeIntake(
   const destination = await db.query.storageLocations.findFirst({
     where: eq(schema.storageLocations.id, library.storageLocationId),
   });
-  if (!destination || !destination.processingEnabled)
+  if (
+    !destination ||
+    !destination.processingEnabled ||
+    !destination.operations.write
+  )
     throw new ForbiddenError("Enabled destination storage required");
   return library;
 }

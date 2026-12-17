@@ -181,7 +181,7 @@ The final separate `pnpm vitest run tests/ingestion-transfer-recovery.test.ts` p
 - [ ] **ING-04.05** Include stage enablement, implementations and hook ordering
 - [ ] **ING-04.06** Include metadata strategy, providers and writeback
 - [ ] **ING-04.07** Include conversion, enhancement, hashing and duplicate policy
-- [ ] **ING-04.08** Include original retention, naming pattern and destination routing
+- [ ] **ING-04.08** Include original retention, naming pattern and destination routing (profile-level naming and routing remain open; Quick Import per-file destination selection is implemented separately)
 - [ ] **ING-04.09** Include failure, review and notification policy
 - [ ] **ING-04.10** Validate profile against mount permissions (save checks named mounts and preview reports constraints; broader live permission coverage remains)
 - [x] **ING-04.11** Persist effective policy snapshot
@@ -593,6 +593,14 @@ The regression evidence is recorded in [cross-module implementation evidence](IN
 - [ ] **ING-23.14** Test concurrent user edits and alias changes
 - [ ] **ING-23.15** Test plugin replacement, hook ordering and incompatible dependencies
 - [ ] **ING-23.16** Record reproducible benchmarks and release thresholds
+- [ ] **ING-23.17** Run Quick Import, Import Activity, watched-folder and administrative-ingestion regression acceptance with an isolated PostgreSQL database and browser
+
+- [ ] **ING-23.18** Define and validate a configurable Add Media batch-file limit, proposed default ten files, independently of byte-size and worker batch limits.
+- [ ] **ING-23.19** Add the Scan code tab to Add Media only when barcode/QR scanning is integrated with physical registration and metadata identification; see [physical-media follow-up](todo_physical_media.md#add-media-scanning-follow-up).
+
+Quick Import, Import Activity and Add Media preset implementation and acceptance evidence are recorded in [the implementation and acceptance report](completed/quick-import-activity.md). On 2026-12-16, acceptance used a disposable PostgreSQL 16 database and Edge desktop/mobile runs. Mixed EPUB, audiobook, music and video publication, per-file routing, authorized profile selection and snapshots, Quick Import skipped-enhancement evidence, routing ambiguity, unavailable storage, Import Activity access/recovery, reporting pagination/statuses, watched-folder, physical-copy, administration-policy and transfer/storage regressions passed. Typechecks, lint, changed-file formatting, migration consistency and production frontend build passed. The full repository Prettier check reports 1,303 files needing formatting. `ING-23.17` remains open because the supplied request described the original EPUB errors as illustrative and included no original EPUBs or correlated logs from which to identify the actual failed operation. SQL lint's PostgreSQL parser was also unavailable (`pglast` is not installed); fresh-database migration application and Drizzle consistency checks passed. The new UI-specific batch limit and Scan code integration remain open as `ING-23.18` and `ING-23.19`.
+
+The 2026-12-16 review reconciliation added a version-2 upload handshake with preflighted bounded manifests and durable per-file receipts; exact group-member authorization; exact profile revision snapshots; Quick Import preservation on both browser contracts; system-wide report-detail reads with viewer-scoped canonical-data withholding; and recovery/cancellation/reporting corrections. Targeted coverage passed for upload (9/9), report security/pagination (10/10), group-member recovery (1/1), cancellation lease recovery (1/1), optional artwork failure (10/10 unit tests), physical registration (11/11), web unit (185/185) and desktop/mobile Edge acceptance (1/1). The broader media partition also exposed a Windows cleanup failure: media published and its processing run succeeded, but the separate cleanup job failed with `authorization_blocked:pg:EPERM`; this and unavailable RAR/7z reader coverage remain acceptance blockers under `ING-23.17`. See the review reconciliation section in the [implementation report](completed/quick-import-activity.md). Do not mark this requirement complete until these blockers and original EPUB diagnosis are resolved or explicitly dispositioned with evidence.
 
 **Acceptance:** No data loss, duplicate publication or uncontrolled API traffic; resource ceilings and recovery demonstrated.
 

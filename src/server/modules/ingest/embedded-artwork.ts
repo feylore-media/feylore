@@ -20,6 +20,10 @@ export async function registerEmbeddedArtwork(
   },
   artists: string[],
 ) {
+  if (artists.some((artist) => artist.length > 200))
+    throw new ValidationError(
+      "Embedded artwork artist metadata exceeds the supported length",
+    );
   const table =
       refs.workType === "album"
         ? "albums"

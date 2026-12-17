@@ -14,7 +14,11 @@ import * as schema from "../../db/schema.js";
 import type { AppConfig } from "../../config.js";
 import type { JobService } from "../jobs/service.js";
 import { generateId } from "../../security/crypto.js";
-import { NotFoundError, ValidationError } from "../../../shared/errors.js";
+import {
+  ConflictError,
+  NotFoundError,
+  ValidationError,
+} from "../../../shared/errors.js";
 import { authorizeIntake } from "./intake-authorization.js";
 import { isPathContainedInRoot } from "../../security/paths.js";
 import {
@@ -39,8 +43,9 @@ import {
 } from "./automatic-groups.js";
 import type { GroupDefinition } from "../../../shared/ingestion-groups.js";
 import { IngestionStateService } from "./state-service.js";
-import type { AuthorizedBatchOverride } from "../../../shared/ingestion-profiles.js";
 import {
+  eligibleFormat,
+  formatCandidate,
   libraryFormatModule,
   MEDIA_FORMAT_POLICY_VERSION,
   type FormatModule,
@@ -392,16 +397,20 @@ export class IngestService {
       item.originalFilename,
       item.sourceStorageLocationId,
     );
-    const policy = recorded.processingPolicy ?? selected.policy;
+    const hasRecordedPolicy = Object.hasOwn(recorded, "processingPolicy");
+    const policy = hasRecordedPolicy
+      ? recorded.processingPolicy
+      : selected.policy;
     await this.db.$client.query(
       "UPDATE ingestion_artifacts SET evidence=evidence||$2::jsonb WHERE item_id=$1 AND artifact_key='intake-source'",
       [
         item.id,
         {
           processingPolicy: policy,
-          profile: recorded.profile ?? selected.profile,
-          enrichmentOverride:
-            recorded.enrichmentOverride ?? selected.enrichment,
+          profile: hasRecordedPolicy ? recorded.profile : selected.profile,
+          enrichmentOverride: hasRecordedPolicy
+            ? recorded.enrichmentOverride
+            : selected.enrichment,
         },
       ],
     );
@@ -602,14 +611,19 @@ export class IngestService {
         [item.id],
       )
     ).rows[0]?.evidence;
+    const hasRecordedPolicy = Object.hasOwn(
+      intakeEvidence ?? {},
+      "processingPolicy",
+    );
     const selectedPolicy =
       await this.processingPolicyResolver.getEffectivePolicy(
         module,
         item.originalFilename,
         item.sourceStorageLocationId,
       );
-    const processing =
-      intakeEvidence?.processingPolicy ?? selectedPolicy.policy;
+    const processing = hasRecordedPolicy
+      ? intakeEvidence?.processingPolicy
+      : selectedPolicy.policy;
     const destinationId =
       processing.storage?.destinationStorageLocationId ??
       library?.storageLocationId;
@@ -717,8 +731,9 @@ export class IngestService {
     const enrichmentModule = (
       library?.intendedDomain === "ttrpg" ? "ttrpg" : module
     ) as EnrichmentModule;
-    const enrichmentOverride =
-      intakeEvidence?.enrichmentOverride ?? selectedPolicy.enrichment;
+    const enrichmentOverride = hasRecordedPolicy
+      ? intakeEvidence?.enrichmentOverride
+      : selectedPolicy.enrichment;
     const enrichmentDefaults = enrichmentOverride
       ? (await this.metadata.enrichment?.settings())?.modules[enrichmentModule]
       : undefined;
@@ -759,7 +774,9 @@ export class IngestService {
         sourceRetention: retention,
         destinationLibraryId: item.targetLibraryId,
         processing,
-        profile: intakeEvidence?.profile ?? selectedPolicy.profile,
+        profile: hasRecordedPolicy
+          ? intakeEvidence?.profile
+          : selectedPolicy.profile,
         authorization: {
           ownerId: item.submittedByUserId,
           libraryId: item.targetLibraryId,
@@ -1107,15 +1124,58 @@ export class IngestService {
     checksum: string;
     userId?: string;
     targetLibraryId?: string;
+    presetId?: string;
+    quickImport?: boolean;
+    clientFileId?: string;
+    expectedPolicyRevision?: { id: string; version: number } | null;
+    resolvedPolicy?: Awaited<
+      ReturnType<ProcessingPolicyResolver["getEffectivePolicy"]>
+    >;
     groupId?: string;
     memberName?: string;
-    authorizedOverride?: AuthorizedBatchOverride;
   }) {
     const sourceIdentity = this.items.buildSourceIdentity({
       sourceKind: "upload",
       uploadId: params.uploadId,
-      relativePath: params.relativePath,
+      relativePath: params.clientFileId
+        ? `client:${params.clientFileId}`
+        : params.relativePath,
     });
+
+    if (params.clientFileId) {
+      const prior = await this.db.$client.query<{
+        id: string;
+        submitted_by_user_id: string;
+        target_library_id: string | null;
+        source_checksum: string | null;
+        profile: { id?: string; version?: number } | null;
+      }>(
+        `SELECT i.id,i.submitted_by_user_id,i.target_library_id,i.source_checksum,
+          a.evidence->'profile' AS profile
+        FROM ingest_items i LEFT JOIN ingestion_artifacts a
+          ON a.item_id=i.id AND a.artifact_key='intake-source'
+        WHERE i.source_identity=$1 LIMIT 1`,
+        [sourceIdentity],
+      );
+      if (prior.rowCount) {
+        const existing = prior.rows[0]!;
+        if (
+          existing.submitted_by_user_id !== params.userId ||
+          existing.target_library_id !== params.targetLibraryId ||
+          existing.source_checksum !== params.checksum ||
+          (existing.profile?.id ?? null) !==
+            (params.expectedPolicyRevision?.id ?? null) ||
+          (existing.profile?.version ?? null) !==
+            (params.expectedPolicyRevision?.version ?? null)
+        )
+          throw new ConflictError(
+            "Upload retry identity conflicts with an earlier file submission",
+          );
+        const item = await this.items.getById(existing.id);
+        if (!item) throw new Error("Existing upload item disappeared");
+        return { item, created: false, enqueued: false };
+      }
+    }
 
     const group = params.groupId
       ? await new IngestionGroupService(this.db).read(
@@ -1155,27 +1215,81 @@ export class IngestService {
     const routeModule = defaultLibrary
       ? libraryFormatModule(defaultLibrary)
       : null;
-    if (params.authorizedOverride && !routeModule)
-      throw new ValidationError("Batch override requires a selected library");
-    const selectedPolicy = routeModule
-      ? await this.processingPolicyResolver.getEffectivePolicy(
-          routeModule === "ttrpg" ? "books" : routeModule,
-          params.originalFilename,
-          params.storageLocationId,
-        )
+    const processingModule = routeModule === "ttrpg" ? "books" : routeModule;
+    const selectedPolicy = processingModule
+      ? (params.resolvedPolicy ??
+        (params.presetId
+          ? await this.processingPolicyResolver.getEffectivePolicy(
+              processingModule,
+              params.originalFilename,
+              params.storageLocationId,
+              params.presetId,
+            )
+          : {
+              policy:
+                await this.processingPolicyResolver.getPolicyForModule(
+                  processingModule,
+                ),
+              profile: null,
+              enrichment: null,
+            }))
       : null;
-    const processingPolicy =
-      selectedPolicy && params.authorizedOverride?.processing
-        ? this.processingPolicyResolver.applyAuthorizedOverride(
-            routeModule === "ttrpg" ? "books" : routeModule!,
-            selectedPolicy.policy,
-            params.authorizedOverride.processing,
-          )
-        : selectedPolicy?.policy;
-    const enrichmentOverride = {
-      ...(selectedPolicy?.enrichment ?? {}),
-      ...(params.authorizedOverride?.enrichment ?? {}),
-    };
+    const quickImport = params.quickImport ?? false;
+    const processingPolicy = selectedPolicy
+      ? {
+          ...selectedPolicy.policy,
+          ...(quickImport
+            ? {
+                metadataProcessingEnabled: true,
+                conversion: { enabled: false, target: null },
+                readAlong: {
+                  ...selectedPolicy.policy.readAlong,
+                  enabled: false,
+                },
+                originalRetention: {
+                  enabled: false,
+                  archiveFormat: "tar.gz" as const,
+                  archiveDestinationIntent: null,
+                },
+                ...(selectedPolicy.policy.storage
+                  ? {
+                      storage: {
+                        ...selectedPolicy.policy.storage,
+                        operation:
+                          selectedPolicy.policy.storage.operation === "move"
+                            ? ("copy" as const)
+                            : selectedPolicy.policy.storage.operation,
+                        retention: {
+                          ...selectedPolicy.policy.storage.retention,
+                          mode: "preserve" as const,
+                        },
+                      },
+                    }
+                  : {}),
+                sourceRetirement: "preserve" as const,
+              }
+            : {}),
+        }
+      : undefined;
+    const enrichmentModule = (
+      defaultLibrary?.intendedDomain === "ttrpg" ? "ttrpg" : routeModule
+    ) as EnrichmentModule | null;
+    const enrichmentSettings = await this.metadata.enrichment?.settings();
+    const configuredEnrichment = enrichmentModule
+      ? (selectedPolicy?.enrichment ??
+        enrichmentSettings?.modules[enrichmentModule])
+      : undefined;
+    const enrichmentOverride = quickImport
+      ? {
+          ...(configuredEnrichment ?? {
+            bulkThreshold: 500,
+            requiredIdentity: ["title"] as string[],
+            desiredFields: [] as string[],
+          }),
+          mode: "embedded-only" as const,
+          bulkMode: "embedded-only" as const,
+        }
+      : configuredEnrichment;
 
     const client = await this.db.$client.connect();
     let result: Awaited<ReturnType<IngestItemService["reconcileDiscovered"]>>;
@@ -1208,9 +1322,6 @@ export class IngestService {
                 processingPolicy,
                 profile: selectedPolicy?.profile,
                 enrichmentOverride,
-                batchOverride: params.authorizedOverride
-                  ? { authorized: true, version: 1 }
-                  : undefined,
               }
             : {}),
           ...(params.groupId
@@ -1240,7 +1351,7 @@ export class IngestService {
           params.userId!,
           params.memberName ?? params.originalFilename,
         );
-      } catch (error) {
+      } catch {
         await this.items.update(result.item.id, {
           terminalState: "needs_attention",
           error: "Group membership requires review",
@@ -1249,15 +1360,133 @@ export class IngestService {
           .update(schema.ingestItems)
           .set({ executionState: "settled" })
           .where(eq(schema.ingestItems.id, result.item.id));
-        throw error;
+        result.enqueued = false;
       }
     }
 
     if (result.enqueued) {
-      await this.enqueueProcess(result.item.id);
+      try {
+        await this.enqueueProcess(result.item.id);
+      } catch {
+        // The committed intake is durable; startup reconciliation retries dispatch.
+        void this.jobs.execution.logs.record(
+          "error",
+          "ingestion",
+          "ingest.dispatch.enqueue-failed",
+          { ingestItemId: result.item.id },
+        );
+      }
     }
 
     return result;
+  }
+
+  async uploadDestinations(
+    filename: string,
+    userId: string,
+    groupId?: string,
+    memberName?: string,
+  ) {
+    const candidate = formatCandidate(filename);
+    const group = groupId
+      ? await new IngestionGroupService(this.db).read(groupId, userId)
+      : null;
+    const groupDefinition = group?.definition as GroupDefinition | undefined;
+    const requestedMemberName = (memberName ?? filename)
+      .replaceAll("\\", "/")
+      .replace(/^\.\//, "")
+      .toLowerCase();
+    const declaredMembers =
+      groupDefinition?.members.filter(
+        (member) =>
+          member.name
+            .replaceAll("\\", "/")
+            .replace(/^\.\//, "")
+            .toLowerCase() === requestedMemberName,
+      ) ?? [];
+    const declaredMember =
+      declaredMembers.length === 1 ? declaredMembers[0] : undefined;
+    const libraries = await this.libraries.list();
+    const destinations = [];
+    for (const library of libraries) {
+      if (!library.enabled || !library.storageLocationId) continue;
+      const module = libraryFormatModule(library);
+      if (!module) continue;
+      if (group) {
+        if (library.id !== group.library_id) continue;
+        if (!candidate || !declaredMember) continue;
+        if (declaredMember.role === "content") {
+          if (
+            candidate.role !== "media" ||
+            !eligibleFormat(filename, group.module as FormatModule)
+          )
+            continue;
+        } else if (
+          declaredMember.role === "asset"
+            ? !(
+                eligibleFormat(filename, group.module as FormatModule) ||
+                candidate.role === "artwork"
+              )
+            : candidate.role !== declaredMember.role
+        )
+          continue;
+      } else if (
+        !candidate ||
+        !["media", "transport"].includes(candidate.role) ||
+        (candidate.role === "media" &&
+          (!candidate.modules.includes(module as never) ||
+            !eligibleFormat(filename, module)))
+      )
+        continue;
+      try {
+        const authorized = await authorizeIntake(this.db, userId, library.id);
+        const storage = await this.db.query.storageLocations.findFirst({
+          where: eq(schema.storageLocations.id, authorized.storageLocationId!),
+        });
+        if (
+          !storage ||
+          storage.kind !== "managed" ||
+          !storage.processingEnabled ||
+          !storage.operations.write
+        )
+          continue;
+        destinations.push({ id: library.id, name: library.name, module });
+      } catch {
+        // Only destinations the current submitter can actually use are returned.
+      }
+    }
+    return destinations;
+  }
+
+  async uploadRetryState(
+    uploadId: string,
+    clientFileId: string,
+    userId: string,
+  ) {
+    const sourceIdentity = this.items.buildSourceIdentity({
+      sourceKind: "upload",
+      uploadId,
+      relativePath: `client:${clientFileId}`,
+    });
+    const result = await this.db.$client.query<{
+      id: string;
+      submitted_by_user_id: string;
+      target_library_id: string | null;
+      original_filename: string;
+      profile: { id?: string; version?: number } | null;
+    }>(
+      `SELECT i.id,i.submitted_by_user_id,i.target_library_id,i.original_filename,
+        a.evidence->'profile' AS profile
+      FROM ingest_items i LEFT JOIN ingestion_artifacts a
+        ON a.item_id=i.id AND a.artifact_key='intake-source'
+      WHERE i.source_identity=$1 LIMIT 1`,
+      [sourceIdentity],
+    );
+    const retry = result.rows[0];
+    if (!retry) return null;
+    if (retry.submitted_by_user_id !== userId)
+      throw new ConflictError("Upload retry identity is unavailable");
+    return retry;
   }
 
   getUploadStagingDir(uploadId: string): string {
@@ -1322,6 +1551,18 @@ export class IngestService {
     }
     await file.close();
     return { relativePath, checksum: hash.digest("hex"), size, safeName };
+  }
+
+  async discardUploadFile(storageLocationId: string, relativePath: string) {
+    const adapter = this.files
+      .getStorageService()
+      .getAdapter(storageLocationId);
+    const full = await adapter.resolve(relativePath);
+    try {
+      await fs.unlink(full);
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error;
+    }
   }
 
   async startWorkerSideEffects() {
