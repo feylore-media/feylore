@@ -12,6 +12,8 @@ import { Link, type LinkProps } from "react-router";
 import { Icon } from "./icons/Icon";
 import { UiCloseIcon, UiSearchIcon } from "./icons/ui-icons";
 import styles from "./primitives.module.css";
+export { ProgressBar } from "./ui/ProgressBar";
+export { SegmentedControl } from "./ui/SegmentedControl";
 
 type NativeClick = React.MouseEventHandler<HTMLButtonElement>;
 

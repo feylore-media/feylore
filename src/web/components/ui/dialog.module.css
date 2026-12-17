@@ -36,6 +36,11 @@
   width: min(52rem, 100%);
 }
 
+.contentCompactWide {
+  composes: content;
+  width: min(46rem, 100%);
+}
+
 @keyframes dialog-enter {
   from {
     opacity: 0;
@@ -48,7 +53,8 @@
 }
 
 html[data-decorative-motion="disabled"] .content,
-html[data-decorative-motion="disabled"] .contentWide {
+html[data-decorative-motion="disabled"] .contentWide,
+html[data-decorative-motion="disabled"] .contentCompactWide {
   animation: none;
 }
 
@@ -146,7 +152,8 @@ html[data-decorative-motion="disabled"] .contentWide {
   }
 
   .content,
-  .contentWide {
+  .contentWide,
+  .contentCompactWide {
     width: 100%;
     max-height: none;
     height: 100%;

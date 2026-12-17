@@ -83,6 +83,9 @@ beforeAll(async () => {
     result: { outcome: "fallback" },
   });
   await stage(ids[3]!, "identification", "needs-review", "identity_ambiguous");
+  await stage(ids[6]!, "publication", "failed", "stage_failed", {
+    timing: { failureClass: "internal_failure" },
+  });
 });
 afterAll(async () => {
   if (!test) return;
@@ -140,6 +143,76 @@ it("projects all outcomes and policy skips without conflating fallback failures"
     reason: "identity_ambiguous",
     count: 1,
   });
+  const identityReview = (
+    await reports.items(test.userId, {
+      itemId: ids[3],
+      canRetry: true,
+      canResolveIdentity: true,
+    })
+  ).items[0]!;
+  expect(identityReview.availableActions).toContain("resolve_identity");
+  expect(identityReview.availableActions).not.toContain("retry");
+  expect(r.items.find((i) => i.id === ids[6])?.issue).toMatchObject({
+    code: "stage_failed",
+    failureClass: "internal_failure",
+    causeUndetermined: false,
+  });
+});
+it("uses the latest attempt per stage when projecting failure classifications", async () => {
+  await stage(ids[6]!, "publication", "completed", "registered");
+  await test.pool.query(
+    "UPDATE ingestion_stage_attempts SET started_at=now()+interval '1 second',finished_at=now()+interval '1 second' WHERE item_id=$1 AND stage='publication' AND outcome='completed'",
+    [ids[6]],
+  );
+  const item = (
+    await reports.items(test.userId, { itemId: ids[6], canRetry: true })
+  ).items[0]!;
+  expect(item.issue?.failureClass).toBeNull();
+  expect(item.issue?.causeUndetermined).toBe(true);
+});
+it("serves dedicated owner-scoped activity with separate status dimensions", async () => {
+  const response = await get("/api/v1/ingest/activity?status=all&limit=100");
+  expect(response.statusCode).toBe(200);
+  const activity = response.json().data.items as Array<Record<string, unknown>>;
+  const available = activity.find((item) => item.id === ids[0]);
+  const blocked = activity.find((item) => item.id === ids[3]);
+  expect(available).toMatchObject({
+    userStatus: "available",
+    executionState: "settled",
+    issueResolution: "none",
+    mediaAvailable: true,
+    playbackCompatibility: "unknown",
+  });
+  expect(blocked).toMatchObject({
+    userStatus: "needs_attention",
+    issueResolution: "open",
+    mediaAvailable: false,
+  });
+  expect(
+    (await get("/api/v1/ingest/activity?limit=10", "invalid")).statusCode,
+  ).toBe(401);
+  const availablePage = await get(
+    "/api/v1/ingest/activity?status=available&limit=1",
+  );
+  expect(availablePage.statusCode).toBe(200);
+  expect(availablePage.json().data.items).toHaveLength(1);
+  expect(availablePage.json().data.items[0].mediaAvailable).toBe(true);
+  expect(availablePage.json().data.nextCursor).toBeTruthy();
+  const nextPage = await get(
+    `/api/v1/ingest/activity?status=available&limit=1&cursor=${availablePage.json().data.nextCursor}`,
+  );
+  expect(nextPage.json().data.items[0].id).not.toBe(
+    availablePage.json().data.items[0].id,
+  );
+  const issuePage = await get(
+    "/api/v1/ingest/activity?status=issues&limit=100",
+  );
+  expect(issuePage.statusCode).toBe(200);
+  expect(
+    issuePage
+      .json()
+      .data.items.some((item: { id: string }) => item.id === ids[3]),
+  ).toBe(true);
 });
 it("settles independently of deferred enrichment and optional derived publication", async () => {
   const child = randomUUID();
@@ -214,16 +287,64 @@ it("requires ownership on reports, exports, legacy items, retry and bulk acknowl
     false,
   );
   try {
+    const curatorRole = await other.pool.query(
+      "SELECT id FROM roles WHERE name='curator' LIMIT 1",
+    );
+    await other.pool.query("DELETE FROM user_roles WHERE user_id=$1", [
+      other.userId,
+    ]);
+    await other.pool.query(
+      "INSERT INTO user_roles(user_id,role_id) VALUES($1,$2)",
+      [other.userId, curatorRole.rows[0]!.id],
+    );
     for (const url of [
       `/api/v1/ingest/reports/${batch}`,
       `/api/v1/ingest/reports/${batch}/export`,
       `/api/v1/ingest/items/${ids[0]}`,
-      `/api/v1/ingest/items/${ids[0]}/report`,
-      `/api/v1/ingest/items/${ids[0]}/attempts`,
-      `/api/v1/ingest/items/${ids[0]}/destinations`,
       `/api/v1/ingest/batches/${batch}`,
     ])
-      expect((await get(url, other.cookie)).statusCode).toBe(404);
+      expect((await get(url, other.cookie)).statusCode, url).toBe(404);
+    expect(
+      (await get(`/api/v1/ingest/items/${ids[0]}/destinations`, other.cookie))
+        .statusCode,
+    ).toBe(403);
+    expect(
+      (await get(`/api/v1/ingest/items/${ids[0]}/diagnostics`, other.cookie))
+        .statusCode,
+    ).toBe(403);
+    const systemActivity = await get(
+      "/api/v1/ingest/activity?limit=100",
+      other.cookie,
+    );
+    expect(systemActivity.statusCode).toBe(200);
+    const visibleOtherItem = systemActivity
+      .json()
+      .data.items.find((item: { id: string }) => item.id === ids[0]);
+    expect(visibleOtherItem).toMatchObject({
+      id: ids[0],
+      mediaAvailable: true,
+    });
+    expect(visibleOtherItem.availableActions).toEqual([]);
+    const visibleReport = await get(
+      `/api/v1/ingest/items/${ids[0]}/report`,
+      other.cookie,
+    );
+    expect(visibleReport.statusCode).toBe(200);
+    expect(visibleReport.json().data).toMatchObject({
+      id: ids[0],
+      workType: null,
+      workId: null,
+      mediaUrl: null,
+      policy: {
+        destinationStorageId: null,
+        derivativeStorageId: null,
+      },
+      availableActions: [],
+    });
+    expect(
+      (await get(`/api/v1/ingest/items/${ids[0]}/attempts`, other.cookie))
+        .statusCode,
+    ).toBe(200);
     expect((await get(`/api/v1/ingest/reports/${batch}`, "")).statusCode).toBe(
       401,
     );
@@ -232,6 +353,16 @@ it("requires ownership on reports, exports, legacy items, retry and bulk acknowl
         await test.app.inject({
           method: "POST",
           url: `/api/v1/ingest/items/${ids[6]}/retry`,
+          headers: { cookie: other.cookie },
+          payload: {},
+        })
+      ).statusCode,
+    ).toBe(404);
+    expect(
+      (
+        await test.app.inject({
+          method: "POST",
+          url: `/api/v1/ingest/items/${ids[0]}/cancel`,
           headers: { cookie: other.cookie },
           payload: {},
         })

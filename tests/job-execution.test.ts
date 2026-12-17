@@ -233,6 +233,59 @@ describe("shared execution with independent pg-boss workers", () => {
     ]);
   });
 
+  it("preserves accepted ingestion cancellation through expired-lease recovery", async () => {
+    const itemId = randomUUID(),
+      storageId = randomUUID();
+    await pool.query(
+      "INSERT INTO storage_locations(id,name,root_path) VALUES($1,'Cancellation recovery fixture','unused')",
+      [storageId],
+    );
+    await pool.query(
+      `INSERT INTO ingest_items(id,source_kind,source_identity,source_path,source_storage_location_id,original_filename)
+       VALUES($1::uuid,'upload',$1::text,'cancelled-source.epub',$2,'cancelled-source.epub')`,
+      [itemId, storageId],
+    );
+    const item = (
+      await pool.query("SELECT dispatch_key FROM ingest_items WHERE id=$1", [
+        itemId,
+      ])
+    ).rows[0];
+    const runId = randomUUID();
+    const executionId = randomUUID();
+    await pool.query(
+      `INSERT INTO job_runs(id,type,task_key,operation_key,correlation_id,resource,priority,status,execution_id,attempt_count,lease_until,cancel_requested_at)
+       VALUES($1,'ingest.process','ingest.process',$2,$3,'ingest','interactive','running',$4,1,now()-interval '1 second',now())`,
+      [runId, String(item.dispatch_key), itemId, executionId],
+    );
+    await pool.query(
+      `INSERT INTO job_execution_attempts(id,run_id,worker_id)
+       VALUES($1,$2,$3)`,
+      [executionId, runId, randomUUID()],
+    );
+
+    await jobs.execution.register("ingest.process", async () => {});
+    await jobs.execution.reconcile();
+
+    expect((await jobs.getJob(runId))?.status).toBe("cancelled");
+    expect(
+      (
+        await pool.query(
+          "SELECT outcome,reason FROM job_execution_attempts WHERE id=$1",
+          [executionId],
+        )
+      ).rows[0],
+    ).toEqual({ outcome: "cancelled", reason: "cancel_requested" });
+    expect(
+      (
+        await pool.query("SELECT status,error FROM ingest_items WHERE id=$1", [
+          itemId,
+        ])
+      ).rows[0],
+    ).toEqual({ status: "completed", error: "cancel_requested" });
+    await pool.query("DELETE FROM ingest_items WHERE id=$1", [itemId]);
+    await pool.query("DELETE FROM storage_locations WHERE id=$1", [storageId]);
+  });
+
   it("bounds admission across processes, rejects duplicate deliveries and fences cancelled writes", async () => {
     await start();
     const a = await jobs.enqueue(task, { mode: "hold" });

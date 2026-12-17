@@ -73,11 +73,13 @@ export class ProcessingPolicyResolver {
     moduleId: ProcessingModuleId,
     filename: string,
     mountId?: string,
+    selectedProfileId?: string,
   ) {
     return this.policies.resolveEffectivePolicy(
       moduleId,
       path.extname(filename).slice(1).toLowerCase(),
       mountId,
+      selectedProfileId,
     );
   }
 

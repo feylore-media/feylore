@@ -5,6 +5,26 @@
   overflow: hidden;
 }
 
+.inlineForm {
+  display: grid;
+  gap: var(--space-4);
+  min-width: 0;
+  padding-block: var(--space-2);
+}
+
+.inlineForm .fields {
+  gap: var(--space-3);
+  min-height: 10rem;
+}
+
+.inlineFooter {
+  display: flex;
+  justify-content: flex-end;
+  gap: var(--space-3);
+  padding-top: var(--space-3);
+  border-top: 1px solid var(--color-divider);
+}
+
 .fields {
   display: grid;
   gap: var(--space-4);

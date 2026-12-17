@@ -1,7 +1,122 @@
 .uploadPanel {
   display: flex;
   flex-direction: column;
-  gap: 0.75rem;
+  gap: var(--space-3);
+}
+.indexedImportLink {
+  align-self: flex-start;
+  color: var(--color-accent);
+  font-size: var(--text-sm);
+}
+.dropZone {
+  display: grid;
+  justify-items: center;
+  gap: var(--space-2);
+  padding: var(--space-6) var(--space-4);
+  border: 1px dashed var(--color-border-strong, var(--color-border));
+  border-radius: var(--radius-md);
+  color: var(--color-text);
+  text-align: center;
+}
+.dropZoneFull {
+  display: grid;
+  justify-items: center;
+  gap: var(--space-2);
+}
+.dropZoneCompact {
+  display: none;
+}
+.dropZoneActive {
+  border-color: var(--color-accent);
+  background: var(--color-surface-raised, var(--color-surface));
+}
+.dropIcon {
+  color: var(--color-text-muted);
+}
+.removeFileButton {
+  flex: 0 0 auto;
+  padding: var(--space-2);
+}
+.destinationField {
+  display: grid;
+  min-width: min(15rem, 45vw);
+  max-width: 22rem;
+  gap: var(--space-1);
+  color: var(--color-text-muted);
+  font-size: var(--text-xs);
+}
+.uploadFileList {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.uploadFileRow {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+  padding-block: var(--space-3);
+  border-bottom: 1px solid var(--color-divider);
+}
+.fileTypeIcon {
+  flex: 0 0 auto;
+  color: var(--color-text-muted);
+}
+.uploadFileDetails {
+  display: grid;
+  flex: 1 1 auto;
+  min-width: 0;
+  gap: var(--space-1);
+}
+.destinationCheck {
+  margin-inline-end: var(--space-1);
+  color: var(--color-text-muted);
+  vertical-align: -0.2em;
+}
+.destinationFieldLabel {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+}
+.uploadFileDetails strong {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.uploadFileControls {
+  display: flex;
+  flex-shrink: 0;
+  align-items: center;
+  gap: var(--space-2);
+}
+.presetField {
+  display: grid;
+  grid-template-columns: auto minmax(0, 18rem);
+  align-items: center;
+  gap: var(--space-2);
+  width: fit-content;
+  max-width: 100%;
+  padding-block: var(--space-2);
+  border-bottom: 1px solid var(--color-divider);
+}
+.presetField select {
+  width: 100%;
+}
+.uploadActions {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+  padding-top: var(--space-2);
+}
+.uploadActions > span {
+  color: var(--color-text-muted);
+  font-size: var(--text-sm);
+}
+.transferProgress {
+  display: grid;
+  gap: var(--space-2);
+  color: var(--color-text-muted);
 }
 .uploadOverrides {
   max-width: 30rem;
@@ -68,6 +183,85 @@
   color: var(--color-danger);
 }
 
+@media (max-width: 640px) {
+  .uploadFileRow {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr) auto;
+    align-items: center;
+  }
+
+  .fileTypeIcon {
+    grid-column: 1;
+    grid-row: 1;
+  }
+
+  .uploadFileDetails {
+    grid-column: 2;
+    grid-row: 1;
+  }
+
+  .uploadFileControls {
+    display: contents;
+  }
+
+  .destinationField {
+    grid-column: 2 / -1;
+    grid-row: 2;
+    width: 100%;
+    max-width: none;
+  }
+
+  .removeFileButton {
+    grid-column: 3;
+    grid-row: 1;
+  }
+
+  .dropZoneHasFiles {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: var(--space-2) var(--space-3);
+    text-align: start;
+  }
+
+  .dropZoneHasFiles .dropZoneFull {
+    display: none;
+  }
+
+  .dropZoneHasFiles .dropZoneCompact {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    width: 100%;
+    gap: var(--space-2);
+  }
+
+  .uploadFileList {
+    max-height: min(34vh, 18rem);
+    overflow-y: auto;
+    overscroll-behavior: contain;
+  }
+
+  .presetField {
+    grid-template-columns: 1fr;
+    gap: var(--space-1);
+    width: 100%;
+  }
+
+  .uploadActions {
+    position: sticky;
+    bottom: 0;
+    z-index: 2;
+    align-items: stretch;
+    flex-direction: column;
+    margin-top: auto;
+    padding-block: var(--space-3);
+    padding-bottom: max(var(--space-3), env(safe-area-inset-bottom));
+    border-top: 1px solid var(--color-divider);
+    background: var(--color-surface);
+  }
+}
+
 .addSection {
   padding: 1.25rem 0;
   border-bottom: 1px solid var(--color-border);
@@ -128,6 +322,19 @@
   justify-content: space-between;
   gap: 1rem;
   align-items: baseline;
+}
+.activityItemIdentity {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  gap: var(--space-2);
+}
+.issueSummary {
+  max-width: 52rem;
+  margin-block: var(--space-2);
+}
+.issueSummary p {
+  margin-block: var(--space-1);
 }
 
 .activityFilename {
