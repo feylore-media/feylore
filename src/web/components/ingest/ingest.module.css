@@ -3,6 +3,31 @@
   flex-direction: column;
   gap: 0.75rem;
 }
+.dropZone {
+  display: grid;
+  justify-items: center;
+  gap: var(--space-2);
+  padding: var(--space-5);
+  border: 1px dashed var(--color-border-strong, var(--color-border));
+  border-radius: var(--radius-md);
+  color: var(--color-text);
+  text-align: center;
+}
+.dropZoneActive {
+  border-color: var(--color-accent);
+  background: var(--color-surface-raised, var(--color-surface));
+}
+.destinationField {
+  display: grid;
+  max-width: 28rem;
+  gap: var(--space-1);
+  margin-top: var(--space-2);
+}
+.transferProgress {
+  display: grid;
+  gap: var(--space-2);
+  color: var(--color-text-muted);
+}
 .uploadOverrides {
   max-width: 30rem;
   padding: var(--space-3);
@@ -128,6 +153,19 @@
   justify-content: space-between;
   gap: 1rem;
   align-items: baseline;
+}
+.activityItemIdentity {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  gap: var(--space-2);
+}
+.issueSummary {
+  max-width: 52rem;
+  margin-block: var(--space-2);
+}
+.issueSummary p {
+  margin-block: var(--space-1);
 }
 
 .activityFilename {

@@ -11,6 +11,40 @@ export const INGESTION_OUTCOMES = [
   "cancelled",
 ] as const;
 export type IngestionOutcome = (typeof INGESTION_OUTCOMES)[number];
+export const USER_INGEST_STATUSES = [
+  "uploading",
+  "processing",
+  "available",
+  "available_with_warnings",
+  "needs_attention",
+  "waiting_for_administrator",
+  "waiting_to_retry",
+  "failed",
+  "duplicate",
+  "unsupported",
+  "cancelled",
+] as const;
+export type UserIngestStatus = (typeof USER_INGEST_STATUSES)[number];
+export type IngestionIssueAction =
+  | "retry"
+  | "cancel"
+  | "resolve_identity"
+  | "choose_destination"
+  | "view_details";
+export interface IngestionIssue {
+  code: string;
+  stage: string | null;
+  message: string;
+  severity: "warning" | "recoverable" | "blocking";
+  owner: "user" | "administrator" | "system";
+  retryEligible: boolean;
+  actions: IngestionIssueAction[];
+  mediaAvailable: boolean;
+  sourceRetained: boolean;
+  diagnosticReference: string | null;
+  causeUndetermined: boolean;
+  failureClass: string | null;
+}
 export const ingestionReportQuery = z.object({
   cursor: z.uuid().optional(),
   limit: z.coerce.number().int().min(1).max(100).default(50),
@@ -64,6 +98,15 @@ export interface IngestionReportItem {
   policy: Record<string, unknown>;
   representations: { id: string; storageId: string }[];
   groups: { id: string; state: string }[];
+  userStatus: UserIngestStatus;
+  executionState: string;
+  issueResolution: "open" | "none";
+  mediaAvailable: boolean;
+  playbackCompatibility:
+    "available" | "requires_conversion" | "unknown" | "unavailable";
+  issue: IngestionIssue | null;
+  availableActions: IngestionIssueAction[];
+  submittedBy?: { id: string; displayName: string } | null;
 }
 export interface IngestionBatchReport {
   id: string;

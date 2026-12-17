@@ -83,6 +83,9 @@ beforeAll(async () => {
     result: { outcome: "fallback" },
   });
   await stage(ids[3]!, "identification", "needs-review", "identity_ambiguous");
+  await stage(ids[6]!, "publication", "failed", "stage_failed", {
+    timing: { failureClass: "internal_failure" },
+  });
 });
 afterAll(async () => {
   if (!test) return;
@@ -140,6 +143,42 @@ it("projects all outcomes and policy skips without conflating fallback failures"
     reason: "identity_ambiguous",
     count: 1,
   });
+  const identityReview = (
+    await reports.items(test.userId, {
+      itemId: ids[3],
+      canRetry: true,
+      canResolveIdentity: true,
+    })
+  ).items[0]!;
+  expect(identityReview.availableActions).toContain("resolve_identity");
+  expect(identityReview.availableActions).not.toContain("retry");
+  expect(r.items.find((i) => i.id === ids[6])?.issue).toMatchObject({
+    code: "stage_failed",
+    failureClass: "internal_failure",
+    causeUndetermined: false,
+  });
+});
+it("serves dedicated owner-scoped activity with separate status dimensions", async () => {
+  const response = await get("/api/v1/ingest/activity?status=all&limit=100");
+  expect(response.statusCode).toBe(200);
+  const activity = response.json().data.items as Array<Record<string, unknown>>;
+  const available = activity.find((item) => item.id === ids[0]);
+  const blocked = activity.find((item) => item.id === ids[3]);
+  expect(available).toMatchObject({
+    userStatus: "available",
+    executionState: "settled",
+    issueResolution: "none",
+    mediaAvailable: true,
+    playbackCompatibility: "unknown",
+  });
+  expect(blocked).toMatchObject({
+    userStatus: "needs_attention",
+    issueResolution: "open",
+    mediaAvailable: false,
+  });
+  expect(
+    (await get("/api/v1/ingest/activity?limit=10", "invalid")).statusCode,
+  ).toBe(401);
 });
 it("settles independently of deferred enrichment and optional derived publication", async () => {
   const child = randomUUID();

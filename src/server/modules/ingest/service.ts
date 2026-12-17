@@ -39,8 +39,9 @@ import {
 } from "./automatic-groups.js";
 import type { GroupDefinition } from "../../../shared/ingestion-groups.js";
 import { IngestionStateService } from "./state-service.js";
-import type { AuthorizedBatchOverride } from "../../../shared/ingestion-profiles.js";
 import {
+  eligibleFormat,
+  formatCandidate,
   libraryFormatModule,
   MEDIA_FORMAT_POLICY_VERSION,
   type FormatModule,
@@ -1109,7 +1110,6 @@ export class IngestService {
     targetLibraryId?: string;
     groupId?: string;
     memberName?: string;
-    authorizedOverride?: AuthorizedBatchOverride;
   }) {
     const sourceIdentity = this.items.buildSourceIdentity({
       sourceKind: "upload",
@@ -1155,8 +1155,6 @@ export class IngestService {
     const routeModule = defaultLibrary
       ? libraryFormatModule(defaultLibrary)
       : null;
-    if (params.authorizedOverride && !routeModule)
-      throw new ValidationError("Batch override requires a selected library");
     const selectedPolicy = routeModule
       ? await this.processingPolicyResolver.getEffectivePolicy(
           routeModule === "ttrpg" ? "books" : routeModule,
@@ -1164,17 +1162,36 @@ export class IngestService {
           params.storageLocationId,
         )
       : null;
-    const processingPolicy =
-      selectedPolicy && params.authorizedOverride?.processing
-        ? this.processingPolicyResolver.applyAuthorizedOverride(
-            routeModule === "ttrpg" ? "books" : routeModule!,
-            selectedPolicy.policy,
-            params.authorizedOverride.processing,
-          )
-        : selectedPolicy?.policy;
+    const processingPolicy = selectedPolicy
+      ? {
+          ...selectedPolicy.policy,
+          metadataProcessingEnabled: true,
+          conversion: { enabled: false, target: null },
+          readAlong: { ...selectedPolicy.policy.readAlong, enabled: false },
+          originalRetention: {
+            enabled: false,
+            archiveFormat: "tar.gz" as const,
+            archiveDestinationIntent: null,
+          },
+          sourceRetirement: "preserve" as const,
+        }
+      : undefined;
+    const enrichmentModule = (
+      defaultLibrary?.intendedDomain === "ttrpg" ? "ttrpg" : routeModule
+    ) as EnrichmentModule | null;
+    const enrichmentSettings = await this.metadata.enrichment?.settings();
+    const configuredEnrichment = enrichmentModule
+      ? (selectedPolicy?.enrichment ??
+        enrichmentSettings?.modules[enrichmentModule])
+      : undefined;
     const enrichmentOverride = {
-      ...(selectedPolicy?.enrichment ?? {}),
-      ...(params.authorizedOverride?.enrichment ?? {}),
+      ...(configuredEnrichment ?? {
+        bulkThreshold: 500,
+        requiredIdentity: ["title"] as string[],
+        desiredFields: [] as string[],
+      }),
+      mode: "embedded-only" as const,
+      bulkMode: "embedded-only" as const,
     };
 
     const client = await this.db.$client.connect();
@@ -1208,9 +1225,6 @@ export class IngestService {
                 processingPolicy,
                 profile: selectedPolicy?.profile,
                 enrichmentOverride,
-                batchOverride: params.authorizedOverride
-                  ? { authorized: true, version: 1 }
-                  : undefined,
               }
             : {}),
           ...(params.groupId
@@ -1258,6 +1272,31 @@ export class IngestService {
     }
 
     return result;
+  }
+
+  async uploadDestinations(filename: string, userId: string) {
+    const candidate = formatCandidate(filename);
+    const modules = candidate?.modules ?? [];
+    const libraries = await this.libraries.list();
+    const destinations = [];
+    for (const library of libraries) {
+      if (!library.enabled || !library.storageLocationId) continue;
+      const module = libraryFormatModule(library);
+      if (!module) continue;
+      if (candidate && !modules.includes(module)) continue;
+      if (candidate && !eligibleFormat(filename, module)) continue;
+      try {
+        const authorized = await authorizeIntake(this.db, userId, library.id);
+        const storage = await this.db.query.storageLocations.findFirst({
+          where: eq(schema.storageLocations.id, authorized.storageLocationId!),
+        });
+        if (!storage || storage.kind !== "managed") continue;
+        destinations.push({ id: library.id, name: library.name, module });
+      } catch {
+        // Only destinations the current submitter can actually use are returned.
+      }
+    }
+    return destinations;
   }
 
   getUploadStagingDir(uploadId: string): string {

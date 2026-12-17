@@ -181,7 +181,7 @@ The final separate `pnpm vitest run tests/ingestion-transfer-recovery.test.ts` p
 - [ ] **ING-04.05** Include stage enablement, implementations and hook ordering
 - [ ] **ING-04.06** Include metadata strategy, providers and writeback
 - [ ] **ING-04.07** Include conversion, enhancement, hashing and duplicate policy
-- [ ] **ING-04.08** Include original retention, naming pattern and destination routing
+- [ ] **ING-04.08** Include original retention, naming pattern and destination routing (profile-level naming and routing remain open; Quick Import per-file destination selection is implemented separately)
 - [ ] **ING-04.09** Include failure, review and notification policy
 - [ ] **ING-04.10** Validate profile against mount permissions (save checks named mounts and preview reports constraints; broader live permission coverage remains)
 - [x] **ING-04.11** Persist effective policy snapshot
@@ -593,6 +593,9 @@ The regression evidence is recorded in [cross-module implementation evidence](IN
 - [ ] **ING-23.14** Test concurrent user edits and alias changes
 - [ ] **ING-23.15** Test plugin replacement, hook ordering and incompatible dependencies
 - [ ] **ING-23.16** Record reproducible benchmarks and release thresholds
+- [ ] **ING-23.17** Run Quick Import, Import Activity, watched-folder and administrative-ingestion regression acceptance with an isolated PostgreSQL database and browser
+
+Quick Import and Import Activity implementation is recorded in [the implementation report](completed/quick-import-activity.md). Focused upload/reporting integration tests were added but could not run in the implementation environment because `TEST_DATABASE_URL` was unset; browser checks and watched/admin regression acceptance remain open.
 
 **Acceptance:** No data loss, duplicate publication or uncontrolled API traffic; resource ceilings and recovery demonstrated.
 

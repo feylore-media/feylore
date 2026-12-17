@@ -23,7 +23,6 @@ import { IngestionStateService } from "../modules/ingest/state-service.js";
 import { IngestionGroupService } from "../modules/ingest/group-service.js";
 import { IngestIdentityResolutionService } from "../modules/ingest/identity-resolution.js";
 import { ingestionGroupDefinition } from "../../shared/ingestion-groups.js";
-import { authorizedBatchOverrideSchema } from "../../shared/ingestion-profiles.js";
 import { ctcPolicySchema } from "../../shared/storyteller-ctc.js";
 import {
   patchProcessingPolicySchema,
@@ -256,6 +255,15 @@ export async function registerIngestRoutes(
     data: await ctx.ingest.getUploadLimits(),
   }));
 
+  app.get("/api/v1/ingest/upload-destinations", async (request) => {
+    const user = requireAuth(request);
+    ctx.authz.require(user, PERMISSIONS.INGEST_WRITE);
+    const { filename } = z
+      .object({ filename: z.string().min(1).max(1024) })
+      .parse(request.query);
+    return { data: await ctx.ingest.uploadDestinations(filename, user.id) };
+  });
+
   app.get("/api/v1/ingest/items", async (request) => {
     const user = requireAuth(request);
     ctx.authz.require(user, PERMISSIONS.INGEST_READ);
@@ -278,7 +286,11 @@ export async function registerIngestRoutes(
     const user = requireAuth(request);
     ctx.authz.require(user, PERMISSIONS.INGEST_READ);
     const { id } = z.object({ id: z.string().uuid() }).parse(request.params);
-    await new IngestionReportingService(ctx.db).requireItem(id, user.id);
+    await new IngestionReportingService(ctx.db).requireItem(
+      id,
+      user.id,
+      user.roleNames.includes("admin"),
+    );
     const item = await ctx.ingest.items.getById(id);
     if (!item) throw new NotFoundError("Ingest item not found");
     return { data: toIngestItemDetail(item) };
@@ -288,7 +300,14 @@ export async function registerIngestRoutes(
     const user = requireAuth(request);
     ctx.authz.require(user, PERMISSIONS.INGEST_RETRY);
     const { id } = z.object({ id: z.string().uuid() }).parse(request.params);
-    await new IngestionReportingService(ctx.db).requireItem(id, user.id);
+    const admin = user.roleNames.includes("admin");
+    await new IngestionReportingService(ctx.db).requireItem(id, user.id, admin);
+    const current = await ctx.ingest.items.getById(id);
+    if (!current) throw new NotFoundError("Ingest item not found");
+    if (!current.terminalState && current.status !== "completed") {
+      reply.status(202);
+      return { data: { id: current.id, alreadyQueued: true } };
+    }
     const item = await ctx.ingest.items.retry(id);
     if (!item) throw new NotFoundError("Ingest item cannot be retried");
     await ctx.ingest.enqueueProcess(item.id);
@@ -296,14 +315,58 @@ export async function registerIngestRoutes(
     return { data: { id: item.id } };
   });
 
+  app.post("/api/v1/ingest/items/:id/cancel", async (request) => {
+    const user = requireAuth(request);
+    ctx.authz.require(user, PERMISSIONS.INGEST_RETRY);
+    const { id } = z.object({ id: z.uuid() }).parse(request.params);
+    const admin = user.roleNames.includes("admin");
+    await new IngestionReportingService(ctx.db).requireItem(id, user.id, admin);
+    const item = await ctx.ingest.items.getById(id);
+    if (!item) throw new NotFoundError("Ingest item not found");
+    if (item.publicationState === "published")
+      throw new AppError(
+        "INGEST_ALREADY_AVAILABLE",
+        "Published media cannot be cancelled or removed by import cancellation",
+        409,
+      );
+    if (item.error === "cancel_requested" || item.error === "batch_cancelled")
+      return { data: { id, accepted: true, alreadyCancelled: true } };
+    const runs = await ctx.db.$client.query(
+      `SELECT id FROM job_runs WHERE correlation_id=$1 AND type IN ('ingest.process','ingest.convert')
+        AND status IN ('queued','running') ORDER BY created_at DESC LIMIT 4`,
+      [id],
+    );
+    let accepted = false;
+    for (const run of runs.rows)
+      accepted = (await ctx.jobs.cancel(run.id)) || accepted;
+    if (!accepted)
+      throw new AppError(
+        "INGEST_CANCELLATION_UNAVAILABLE",
+        "This import cannot be cancelled in its current state",
+        409,
+      );
+    return { data: { id, accepted: true, alreadyCancelled: false } };
+  });
+
   app.get("/api/v1/ingest/items/:id/identity-candidates", async (request) => {
     const user = requireAuth(request);
     ctx.authz.require(user, PERMISSIONS.INGEST_READ);
     const { id } = z.object({ id: z.string().uuid() }).parse(request.params);
+    const admin = user.roleNames.includes("admin");
+    await new IngestionReportingService(ctx.db).requireItem(id, user.id, admin);
+    const ownerId = admin
+      ? (
+          await ctx.db.$client.query(
+            "SELECT submitted_by_user_id FROM ingest_items WHERE id=$1",
+            [id],
+          )
+        ).rows[0]?.submitted_by_user_id
+      : user.id;
+    if (!ownerId) throw new NotFoundError("Ingest item not found");
     return {
       data: await new IngestIdentityResolutionService(ctx.db).candidates(
         id,
-        user.id,
+        ownerId,
       ),
     };
   });
@@ -316,12 +379,28 @@ export async function registerIngestRoutes(
       ctx.authz.require(user, PERMISSIONS.INGEST_RETRY);
       ctx.authz.require(user, PERMISSIONS.INGEST_WRITE);
       const { id } = z.object({ id: z.string().uuid() }).parse(request.params);
+      const admin = user.roleNames.includes("admin");
+      await new IngestionReportingService(ctx.db).requireItem(
+        id,
+        user.id,
+        admin,
+      );
+      const ownerId = admin
+        ? (
+            await ctx.db.$client.query(
+              "SELECT submitted_by_user_id FROM ingest_items WHERE id=$1",
+              [id],
+            )
+          ).rows[0]?.submitted_by_user_id
+        : user.id;
+      if (!ownerId) throw new NotFoundError("Ingest item not found");
       const body = resolveIngestIdentitySchema.parse(request.body);
       const item = await new IngestIdentityResolutionService(ctx.db).resolve(
         id,
-        user.id,
+        ownerId,
         body.workType,
         body.workId,
+        user.id,
       );
       const retryRecordedDecision =
         item.status === "completed" &&
@@ -336,7 +415,7 @@ export async function registerIngestRoutes(
           // identity decision. Only wake the worker after that transaction.
           const group = await new IngestionGroupService(ctx.db).read(
             item.group_id,
-            user.id,
+            ownerId,
           );
           if (["ready", "publishing"].includes(group.state))
             await ctx.jobs.execution.replenishIngestion();
@@ -353,25 +432,46 @@ export async function registerIngestRoutes(
   app.post("/api/v1/ingest/upload", async (request, reply) => {
     const user = requireAuth(request);
     ctx.authz.require(user, PERMISSIONS.INGEST_WRITE);
-    const { targetLibraryId, groupId, memberName, policyOverride } = z
+    const {
+      targetLibraryId,
+      destinationLibraryIds,
+      groupId,
+      memberName,
+      policyOverride,
+    } = z
       .object({
         targetLibraryId: z.string().uuid().optional(),
+        destinationLibraryIds: z.string().max(2048).optional(),
         groupId: z.string().uuid().optional(),
         memberName: z.string().min(1).max(1024).optional(),
         policyOverride: z.string().max(4096).optional(),
       })
       .parse(request.query);
-    let authorizedOverride;
     if (policyOverride) {
-      ctx.authz.require(user, PERMISSIONS.SYSTEM_SETTINGS_WRITE);
+      throw new AppError(
+        "QUICK_IMPORT_POLICY_FIXED",
+        "Browser uploads use the fixed Quick Import policy",
+        400,
+      );
+    }
+    if (targetLibraryId && destinationLibraryIds)
+      throw new AppError(
+        "VALIDATION_ERROR",
+        "Choose either one destination or per-file destinations",
+        400,
+      );
+    let perFileDestinations: string[] | undefined;
+    if (destinationLibraryIds) {
       try {
-        authorizedOverride = authorizedBatchOverrideSchema.parse(
-          JSON.parse(policyOverride),
-        );
+        perFileDestinations = z
+          .array(z.string().uuid())
+          .min(1)
+          .max(50)
+          .parse(JSON.parse(destinationLibraryIds));
       } catch {
         throw new AppError(
           "VALIDATION_ERROR",
-          "Invalid batch policy override",
+          "Invalid per-file destinations",
           400,
         );
       }
@@ -424,6 +524,39 @@ export async function registerIngestRoutes(
           );
         }
 
+        let fileTargetLibraryId =
+          perFileDestinations?.[fileCount - 1] ?? targetLibraryId;
+        if (perFileDestinations && fileCount > perFileDestinations.length)
+          throw new AppError(
+            "VALIDATION_ERROR",
+            "A destination is required for every uploaded file",
+            400,
+          );
+        const candidates = await ctx.ingest.uploadDestinations(
+          part.filename,
+          user.id,
+        );
+        if (!fileTargetLibraryId) {
+          if (candidates.length === 1) fileTargetLibraryId = candidates[0]!.id;
+          else
+            throw new AppError(
+              "UPLOAD_DESTINATION_REQUIRED",
+              "Choose an authorized library destination for this file before uploading",
+              409,
+              { destinations: candidates },
+            );
+        }
+        if (
+          !candidates.some(
+            (destination) => destination.id === fileTargetLibraryId,
+          )
+        )
+          throw new AppError(
+            "UPLOAD_DESTINATION_INVALID",
+            "Choose an authorized destination that supports this file type",
+            422,
+          );
+
         const stored = await ctx.ingest.storeUploadFile({
           uploadId,
           filename: part.filename,
@@ -439,13 +572,18 @@ export async function registerIngestRoutes(
           size: stored.size,
           checksum: stored.checksum,
           userId: user.id,
-          targetLibraryId,
+          targetLibraryId: fileTargetLibraryId,
           groupId,
           memberName,
-          authorizedOverride,
         });
         itemIds.push(result.item.id);
       }
+      if (perFileDestinations && fileCount !== perFileDestinations.length)
+        throw new AppError(
+          "VALIDATION_ERROR",
+          "A destination is required for every uploaded file",
+          400,
+        );
     } catch (error) {
       const code = (error as { code?: string }).code ?? "";
       if (

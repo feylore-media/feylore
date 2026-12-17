@@ -80,6 +80,38 @@ describe("Ingest upload", () => {
     expect(item?.status).toBe("completed");
     expect(item?.terminalState).toBeNull();
   });
+
+  it("offers logical upload destinations and rejects client policy overrides", async () => {
+    const destinations = await testCtx.app.inject({
+      method: "GET",
+      url: "/api/v1/ingest/upload-destinations?filename=destination-check.epub",
+      headers: { cookie: testCtx.cookie },
+    });
+
+    expect(destinations.statusCode).toBe(200);
+    const choices = destinations.json() as {
+      data: Array<Record<string, unknown>>;
+    };
+    expect(choices.data.length).toBeGreaterThan(0);
+    expect(choices.data.some((choice) => choice.id === testCtx.libraryId)).toBe(
+      true,
+    );
+    expect(JSON.stringify(choices.data)).not.toMatch(
+      /rootPath|filesystemPath|\/tmp|[A-Z]:\\/i,
+    );
+
+    const override = await testCtx.app.inject({
+      method: "POST",
+      url: "/api/v1/ingest/upload?policyOverride=%7B%22conversionEnabled%22%3Atrue%7D",
+      headers: {
+        cookie: testCtx.cookie,
+        "content-type": "multipart/form-data; boundary=----feylore-empty",
+      },
+      payload: "------feylore-empty--\r\n",
+    });
+    expect(override.statusCode).toBe(400);
+    expect(override.json().error.code).toBe("QUICK_IMPORT_POLICY_FIXED");
+  });
 });
 
 async function waitForCompletion(testCtx: IngestTestContext, id: string) {

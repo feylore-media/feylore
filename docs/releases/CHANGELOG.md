@@ -4,6 +4,14 @@ Completed implementation passes and verification notes moved from the active bac
 
 ## Unreleased — completed passes
 
+### Quick Import and Import Activity
+
+- Added a global Add Media dialog with per-file logical destination routing, file transfer progress, durable follow-up activity links, and the existing physical-copy registration flow.
+- Fixed browser imports to the server-enforced Quick Import policy while retaining the existing durable ingestion pipeline; policy overrides are rejected.
+- Added Import Activity with system-wide visibility under the existing `ingest.read` permission, server-advertised owner/admin recovery actions, distinct execution, issue, availability and compatibility fields, and separate administrator diagnostics.
+- Preserved unresolved intake issues, surfaced durable failure classifications, prevented optional embedded-artwork registration failures from rolling back published media, and added targeted API/reporting tests.
+- Typecheck, scoped lint and whitespace/locale checks pass. Database-backed tests and browser/watched-folder/admin regression acceptance remain open because this environment has no explicit disposable `TEST_DATABASE_URL` and Vite process spawning is blocked; see [implementation evidence](../completed/quick-import-activity.md).
+
 ### Themes foundation
 
 - Reconciled appearance persistence with the authoritative contract, including animation preference and application font family identity.

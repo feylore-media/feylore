@@ -35,11 +35,13 @@ const Scanner = lazy(() => import("../scanner/IdentifierScanner"));
 export function PhysicalRegistrationDialog({
   open,
   onOpenChange,
+  showTrigger = true,
   initial,
   onRegistered,
 }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
+  showTrigger?: boolean;
   initial?: PhysicalCandidate;
   onRegistered?: () => void;
 }) {
@@ -194,9 +196,11 @@ export function PhysicalRegistrationDialog({
         }
       }}
     >
-      <DialogTrigger asChild>
-        <Button type="button">{t("registerPhysicalCopy")}</Button>
-      </DialogTrigger>
+      {showTrigger ? (
+        <DialogTrigger asChild>
+          <Button type="button">{t("registerPhysicalCopy")}</Button>
+        </DialogTrigger>
+      ) : null}
       <DialogContent aria-label={t("registerPhysicalCopy")}>
         <DialogHeader>
           <DialogTitle>{t("registerPhysicalCopy")}</DialogTitle>

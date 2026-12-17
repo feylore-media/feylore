@@ -1,4 +1,4 @@
-import type { ModuleProcessingPolicy } from "../../../shared/processing-policy.js";
+﻿import type { ModuleProcessingPolicy } from "../../../shared/processing-policy.js";
 import { PublicationAlignment } from "./alignment-task.js";
 import { archiveOriginalToTarGz } from "./original-retention.js";
 import { reprocessingTaskSchema } from "../../../shared/ingestion-reprocessing.js";
@@ -92,7 +92,11 @@ import {
   conversionFormats,
   conversionPolicySchema,
 } from "../../../shared/publication-conversion.js";
-import { ForbiddenError } from "../../../shared/errors.js";
+import {
+  ForbiddenError,
+  NotFoundError,
+  ValidationError,
+} from "../../../shared/errors.js";
 import {
   classifyIngestionFailure,
   RESOURCE_DEFER_SECONDS,
@@ -114,6 +118,43 @@ import {
   formatCapabilities,
   MEDIA_FORMAT_POLICY_VERSION,
 } from "../../../shared/media-formats.js";
+
+async function registerOptionalEmbeddedArtwork(
+  client: pg.PoolClient,
+  itemId: string,
+  artifactId: string,
+  refs: Parameters<typeof registerEmbeddedArtwork>[3],
+  artists: string[],
+) {
+  try {
+    return await registerEmbeddedArtwork(
+      client,
+      itemId,
+      artifactId,
+      refs,
+      artists,
+    );
+  } catch (error) {
+    if (!(error instanceof NotFoundError || error instanceof ValidationError))
+      throw error;
+    const execution = executionScope.getStore();
+    await client.query(
+      `INSERT INTO ingestion_stage_attempts
+       (id,item_id,operation_key,stage,implementation,implementation_version,contract_version,configuration_version,run_id,execution_id,outcome,checkpoint,reason,finished_at)
+       VALUES($1,$2,$3,'enhancement','feylore.embedded-artwork-registration','1','1','1',$4,$5,'failed',$6,'embedded_artwork_failed',now())
+       ON CONFLICT(item_id,operation_key,execution_id) DO UPDATE SET outcome='failed',checkpoint=excluded.checkpoint,reason=excluded.reason,finished_at=now()`,
+      [
+        randomUUID(),
+        itemId,
+        `embedded-artwork-registration:${itemId}:${artifactId}`,
+        execution?.runId ?? null,
+        execution?.attemptId ?? null,
+        { optional: true, failureClass: classifyIngestionFailure(error) },
+      ],
+    );
+    return { outcome: "unavailable", reason: "embedded_artwork_failed" };
+  }
+}
 
 class ClassificationReviewError extends IdentityReviewError {
   constructor(
@@ -3246,7 +3287,7 @@ export class IngestPipelineService {
           workType === "podcast_episode") &&
         embedded?.artwork?.artifactId
       )
-        artwork = await registerEmbeddedArtwork(
+        artwork = await registerOptionalEmbeddedArtwork(
           client,
           id,
           embedded.artwork.artifactId,
@@ -4275,7 +4316,7 @@ export class IngestPipelineService {
         const embedded = values.metadata!.artwork as
           { artifactId?: string } | undefined;
         if (embedded?.artifactId && (!group || group.role === "content"))
-          await registerEmbeddedArtwork(
+          await registerOptionalEmbeddedArtwork(
             client,
             id,
             embedded.artifactId,
@@ -4628,7 +4669,7 @@ export class IngestPipelineService {
         embedded?.artifactId &&
         (!group || group.role === "content")
       )
-        artwork = await registerEmbeddedArtwork(
+        artwork = await registerOptionalEmbeddedArtwork(
           client,
           id,
           embedded.artifactId,

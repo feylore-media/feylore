@@ -10,6 +10,14 @@ Ingestion turns incoming media into usable, correctly identified, safely stored 
 
 This document defines required behavior, not a claim that the current repository implements it. MUST denotes a required invariant; SHOULD denotes a preferred default or implementation approach. Existing services and schemas must be audited and reused before introducing replacements.
 
+## Quick Import and user activity
+
+Quick Import is the fixed browser-upload policy. The browser may choose files and authorized logical library destinations, but cannot choose processing presets or override stage behavior. The server resolves policy and routes each file independently from detected type and authorized destination; when more than one destination is valid, the user chooses from logical library names. Physical paths are never destination choices. Uploads continue through the existing manifest, execution stages, storage routing, policy resolution and publication flow.
+
+Each accepted file is durable independently of the Add Media dialog. Publication is independent per ready file and is not held by another file in the batch. Optional metadata and artwork failures do not revoke otherwise valid media. A policy-disabled stage is recorded as skipped, separately from failed, deferred and pending work; skipped enhancements are not scheduled after publication.
+
+Import Activity is the user-facing view of existing ingestion evidence. Callers with `ingest.read` can view system-wide activity; administrative diagnostics remain administrator-only. Recovery controls are exposed for an item's owner or an administrator only when the server reports that action as available. Execution state, issue resolution, media availability and playback compatibility are distinct fields. Cancellation never removes published media or unrelated library content.
+
 V1 targets supported formats across enabled media modules, including books, audiobooks, music, movies and television. Other modules participate through registered capabilities. See the [V1 scope](V1-SCOPE.md#ingestion-across-enabled-media-modules) and [audited module and format matrix](todo_ingestion.md#module-and-format-matrix). Reader and player support have separate acceptance criteria.
 
 ### Ownership of related specifications

@@ -36,7 +36,7 @@ async function waitForSnapshot(id: string) {
   throw new Error("Timed out waiting for intake policy snapshot");
 }
 
-it("freezes selected profile version and authorized batch override before worker admission", async () => {
+it("freezes profile provenance while enforcing the fixed Quick Import policy", async () => {
   const prior = await test.ctx.processing.getProfiles();
   const profileId = `snapshot-${Date.now()}`;
   const document = await test.ctx.processing.putProfiles({
@@ -102,12 +102,14 @@ it("freezes selected profile version and authorized batch override before worker
     const frozen = await waitForSnapshot(first.item.id);
     expect(frozen.profile).toEqual({ id: profileId, version: 1 });
     expect(frozen.processing).toMatchObject({
-      readAlong: { ctc: { mode: "precomputed", automatic: false } },
+      readAlong: { enabled: false, ctc: { mode: "precomputed" } },
+      conversion: { enabled: false, target: null },
+      sourceRetirement: "preserve",
     });
     expect(
       (frozen.processing as { metadataProcessingEnabled: boolean })
         .metadataProcessingEnabled,
-    ).toBe(false);
+    ).toBe(true);
 
     const secondUpload = randomUUID();
     const secondStored = await test.ctx.ingest.storeUploadFile({
@@ -125,17 +127,18 @@ it("freezes selected profile version and authorized batch override before worker
       checksum: secondStored.checksum,
       userId: test.userId,
       targetLibraryId: test.libraryId,
-      authorizedOverride: { processing: { metadataProcessingEnabled: false } },
     });
     const overridden = await waitForSnapshot(second.item.id);
     expect(overridden.profile).toEqual({ id: profileId, version: 2 });
     expect(overridden.processing).toMatchObject({
-      readAlong: { ctc: { mode: "remote", automatic: false } },
+      readAlong: { enabled: false, ctc: { mode: "remote", automatic: false } },
+      conversion: { enabled: false, target: null },
+      sourceRetirement: "preserve",
     });
     expect(
       (overridden.processing as { metadataProcessingEnabled: boolean })
         .metadataProcessingEnabled,
-    ).toBe(false);
+    ).toBe(true);
   } finally {
     const current = await test.ctx.processing.getProfiles();
     await test.ctx.processing.putProfiles({
