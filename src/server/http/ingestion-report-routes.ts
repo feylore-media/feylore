@@ -79,7 +79,7 @@ export function registerIngestionReportRoutes(
     const user = requireAuth(request);
     ctx.authz.require(user, PERMISSIONS.INGEST_READ);
     const { id } = z.object({ id: z.uuid() }).parse(request.params);
-    await reports.requireItem(id, user.id, isSystemAdministrator(user));
+    await reports.requireItem(id, user.id, true);
     const { cursor, limit } = ingestionReportQuery.parse(request.query);
     const rows = await ctx.db.$client.query(
       `SELECT id,stage,outcome,reason,run_id AS "runId",execution_id AS "executionId",started_at AS "startedAt",finished_at AS "finishedAt",
@@ -139,12 +139,14 @@ export function registerIngestionReportRoutes(
     ctx.authz.require(user, PERMISSIONS.INGEST_READ);
     const { id } = z.object({ id: z.uuid() }).parse(request.params);
     const admin = isSystemAdministrator(user);
-    await reports.requireItem(id, user.id, admin);
+    await reports.requireItem(id, user.id, true);
     return {
       data: (
-        await reports.items(admin ? null : user.id, {
+        await reports.items(null, {
           itemId: id,
-          systemWide: admin,
+          systemWide: true,
+          actorUserId: user.id,
+          canManageOthers: admin,
           canRetry: user.permissions.has(PERMISSIONS.INGEST_RETRY),
           canCancel: user.permissions.has(PERMISSIONS.INGEST_RETRY),
           canResolveIdentity:

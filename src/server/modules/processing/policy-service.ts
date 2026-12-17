@@ -323,6 +323,7 @@ export class ProcessingPolicyService {
       enrichment: profile?.enrichment ?? null,
       constraints,
       profile: profile ? { id: profile.id, version: profile.version } : null,
+      profileSelections: profile?.overrides.operationSelections ?? {},
       sources: profile
         ? ["module", `profile:${profile.id}@${profile.version}`]
         : ["module"],

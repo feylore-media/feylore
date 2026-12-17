@@ -245,7 +245,7 @@ export class IngestIdentityResolutionService {
           [
             itemId,
             confirmedAt,
-            `User ${userId} confirmed ${workType} Work ${workId}`,
+            `${actorId === userId ? "User" : "Administrator"} ${actorId} confirmed ${workType} Work ${workId}`,
           ],
         );
         result = (
@@ -278,7 +278,7 @@ export class IngestIdentityResolutionService {
             identityResolution,
             generateId(),
             confirmedAt,
-            `User ${userId} confirmed ${workType} Work ${workId}`,
+            `${actorId === userId ? "User" : "Administrator"} ${actorId} confirmed ${workType} Work ${workId}`,
             userId,
           ],
         );

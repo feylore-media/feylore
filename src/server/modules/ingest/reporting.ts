@@ -21,6 +21,7 @@ function userStatus(
   reason: string | null,
   failureClass: string | null,
 ): UserIngestStatus {
+  if (row.pending_cancellation === true) return "cancellation_pending";
   if (
     ["cancel_requested", "batch_cancelled", "cancelled"].includes(
       String(row.error),
@@ -120,6 +121,12 @@ function issueFor(
   if (
     canResolveIdentity &&
     owner === "user" &&
+    stages.some(
+      (entry) =>
+        entry.stage === "identification" &&
+        entry.outcome === "needs-review" &&
+        entry.reason === "identity_ambiguous",
+    ) &&
     /identity/i.test(`${reason} ${itemError}`)
   )
     actions.push("resolve_identity");
@@ -211,23 +218,34 @@ export class IngestionReportingService {
       `SELECT r.*, ack.revision=r.report_revision acknowledged,
       t.retirement_state,t.cleanup_state,t.cleanup_reason,
       (SELECT jsonb_agg(g) FROM (SELECT g.id,g.state FROM ingestion_group_members gm JOIN ingestion_groups g ON g.id=gm.group_id WHERE gm.item_id=r.id LIMIT 16) g) groups,
-      EXISTS(SELECT 1 FROM library_memberships lm WHERE lm.user_id=coalesce($1,r.submitted_by_user_id) AND lm.target_type=r.work_type AND lm.target_id=r.work_id) accessible,
+      ($10::uuid IS NOT NULL AND EXISTS(SELECT 1 FROM library_memberships lm WHERE lm.user_id=coalesce($10,$1) AND lm.target_type=r.work_type AND lm.target_id=r.work_id)) accessible,
+      CASE r.work_type
+        WHEN 'book' THEN (SELECT slug FROM books WHERE id=r.work_id)
+        WHEN 'audiobook' THEN (SELECT slug FROM audiobooks WHERE id=r.work_id)
+        WHEN 'album' THEN (SELECT slug FROM albums WHERE id=r.work_id)
+        WHEN 'movie' THEN (SELECT slug FROM movies WHERE id=r.work_id)
+        ELSE NULL
+      END AS media_slug,
       (SELECT jsonb_agg(ref) FROM (SELECT DISTINCT rf.representation_id id,f.storage_location_id AS "storageId"
         FROM representation_files rf JOIN files f ON f.id=rf.file_id WHERE rf.file_id=r.file_id LIMIT 100) ref) representations,
       EXISTS(SELECT 1 FROM job_runs active WHERE active.correlation_id=r.id AND active.type IN ('ingest.process','ingest.convert') AND active.status IN ('queued','running')) has_active_execution,
+      EXISTS(SELECT 1 FROM job_runs pending WHERE pending.correlation_id=r.id AND pending.type IN ('ingest.process','ingest.convert') AND pending.status IN ('queued','running') AND pending.cancel_requested_at IS NOT NULL) pending_cancellation,
       u.display_name AS submitter_display_name,
       failure.failure_class
       FROM ingestion_item_reports r LEFT JOIN ingestion_exception_acknowledgements ack ON ack.item_id=r.id
       LEFT JOIN ingestion_transfer_intents t ON t.item_id=r.id
       LEFT JOIN users u ON u.id=r.submitted_by_user_id
       LEFT JOIN LATERAL (
-        SELECT coalesce(
-          a.checkpoint->'timing'->>'failureClass',
-          a.checkpoint->>'failureClass'
-        ) AS failure_class
-        FROM ingestion_stage_attempts a
-        WHERE a.item_id=r.id AND a.outcome IN ('failed','blocked','needs-review')
-        ORDER BY a.started_at DESC,a.id DESC LIMIT 1
+        SELECT latest.checkpoint_failure AS failure_class
+        FROM (
+          SELECT DISTINCT ON (a.stage) a.stage,a.outcome,
+            coalesce(a.checkpoint->'timing'->>'failureClass',a.checkpoint->>'failureClass') AS checkpoint_failure,
+            a.started_at,a.id
+          FROM ingestion_stage_attempts a WHERE a.item_id=r.id
+          ORDER BY a.stage,a.started_at DESC,a.id DESC
+        ) latest
+        WHERE latest.outcome IN ('failed','blocked','needs-review')
+        ORDER BY latest.started_at DESC,latest.id DESC LIMIT 1
       ) failure ON true
       WHERE ($8::boolean=true OR r.submitted_by_user_id=$1) AND ($2::uuid IS NULL OR r.batch_id=$2) AND ($3::uuid IS NULL OR r.id=$3)
       AND ($4::uuid IS NULL OR (r.created_at,r.id) ${cursorOperator} (SELECT created_at,id FROM ingest_items WHERE id=$4 AND ($8::boolean=true OR submitted_by_user_id=$1) AND ($2::uuid IS NULL OR batch_id=$2)))
@@ -248,6 +266,7 @@ export class IngestionReportingService {
         options.reason ?? null,
         options.systemWide === true,
         options.activityStatus ?? null,
+        options.actorUserId ?? userId,
       ],
     );
     const items: IngestionReportItem[] = result.rows
@@ -292,6 +311,7 @@ export class IngestionReportingService {
           options.canCancel &&
           canActOnItem &&
           r.has_active_execution &&
+          !r.pending_cancellation &&
           !mediaAvailable &&
           !availableActions.includes("cancel")
         )
@@ -312,6 +332,18 @@ export class IngestionReportingService {
           acknowledged: !!r.acknowledged,
           workType: r.accessible ? r.work_type : null,
           workId: r.accessible ? r.work_id : null,
+          mediaUrl:
+            r.accessible && r.media_slug
+              ? r.work_type === "book"
+                ? `/books/${encodeURIComponent(r.media_slug)}`
+                : r.work_type === "audiobook"
+                  ? `/audiobooks/${encodeURIComponent(r.media_slug)}`
+                  : r.work_type === "album"
+                    ? `/music/albums/${encodeURIComponent(r.media_slug)}`
+                    : r.work_type === "movie"
+                      ? `/movies/${encodeURIComponent(r.media_slug)}`
+                      : null
+              : null,
           libraryId: r.target_library_id,
           startedAt: r.created_at.toISOString(),
           completedAt: r.completed_at?.toISOString() ?? null,
@@ -341,12 +373,12 @@ export class IngestionReportingService {
                 }
               : null,
             storageMode: reportReason(r.policy_snapshot?.storageMode),
-            destinationStorageId: reportReason(
-              r.policy_snapshot?.destinationStorageId,
-            ),
-            derivativeStorageId: reportReason(
-              r.policy_snapshot?.derivativeStorageId,
-            ),
+            destinationStorageId: r.accessible
+              ? reportReason(r.policy_snapshot?.destinationStorageId)
+              : null,
+            derivativeStorageId: r.accessible
+              ? reportReason(r.policy_snapshot?.derivativeStorageId)
+              : null,
             retainOriginal: r.policy_snapshot?.retainOriginal === true,
             profile: r.policy_snapshot?.profile
               ? {
@@ -359,6 +391,7 @@ export class IngestionReportingService {
           representations: r.accessible ? (r.representations ?? []) : [],
           groups: r.groups ?? [],
           userStatus: status,
+          cancellationPending: r.pending_cancellation === true,
           executionState: String(r.execution_state ?? r.status ?? "unknown"),
           issueResolution: issue ? "open" : "none",
           mediaAvailable,

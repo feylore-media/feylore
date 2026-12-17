@@ -158,6 +158,18 @@ it("projects all outcomes and policy skips without conflating fallback failures"
     causeUndetermined: false,
   });
 });
+it("uses the latest attempt per stage when projecting failure classifications", async () => {
+  await stage(ids[6]!, "publication", "completed", "registered");
+  await test.pool.query(
+    "UPDATE ingestion_stage_attempts SET started_at=now()+interval '1 second',finished_at=now()+interval '1 second' WHERE item_id=$1 AND stage='publication' AND outcome='completed'",
+    [ids[6]],
+  );
+  const item = (
+    await reports.items(test.userId, { itemId: ids[6], canRetry: true })
+  ).items[0]!;
+  expect(item.issue?.failureClass).toBeNull();
+  expect(item.issue?.causeUndetermined).toBe(true);
+});
 it("serves dedicated owner-scoped activity with separate status dimensions", async () => {
   const response = await get("/api/v1/ingest/activity?status=all&limit=100");
   expect(response.statusCode).toBe(200);
@@ -289,8 +301,6 @@ it("requires ownership on reports, exports, legacy items, retry and bulk acknowl
       `/api/v1/ingest/reports/${batch}`,
       `/api/v1/ingest/reports/${batch}/export`,
       `/api/v1/ingest/items/${ids[0]}`,
-      `/api/v1/ingest/items/${ids[0]}/report`,
-      `/api/v1/ingest/items/${ids[0]}/attempts`,
       `/api/v1/ingest/batches/${batch}`,
     ])
       expect((await get(url, other.cookie)).statusCode, url).toBe(404);
@@ -315,6 +325,26 @@ it("requires ownership on reports, exports, legacy items, retry and bulk acknowl
       mediaAvailable: true,
     });
     expect(visibleOtherItem.availableActions).toEqual([]);
+    const visibleReport = await get(
+      `/api/v1/ingest/items/${ids[0]}/report`,
+      other.cookie,
+    );
+    expect(visibleReport.statusCode).toBe(200);
+    expect(visibleReport.json().data).toMatchObject({
+      id: ids[0],
+      workType: null,
+      workId: null,
+      mediaUrl: null,
+      policy: {
+        destinationStorageId: null,
+        derivativeStorageId: null,
+      },
+      availableActions: [],
+    });
+    expect(
+      (await get(`/api/v1/ingest/items/${ids[0]}/attempts`, other.cookie))
+        .statusCode,
+    ).toBe(200);
     expect((await get(`/api/v1/ingest/reports/${batch}`, "")).statusCode).toBe(
       401,
     );

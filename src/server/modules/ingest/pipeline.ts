@@ -119,7 +119,7 @@ import {
   MEDIA_FORMAT_POLICY_VERSION,
 } from "../../../shared/media-formats.js";
 
-async function registerOptionalEmbeddedArtwork(
+export async function registerOptionalEmbeddedArtwork(
   client: pg.PoolClient,
   itemId: string,
   artifactId: string,

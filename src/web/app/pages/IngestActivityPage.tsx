@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Link } from "react-router";
 import { useTranslation } from "react-i18next";
 import type { IngestionReportItem } from "@shared/ingestion-reporting";
@@ -33,19 +33,7 @@ interface AdminDiagnostics {
 }
 
 function mediaHref(item: IngestionReportItem): string | null {
-  if (!item.workId) return null;
-  switch (item.workType) {
-    case "book":
-      return `/books/${encodeURIComponent(item.workId)}`;
-    case "audiobook":
-      return `/audiobooks/${encodeURIComponent(item.workId)}`;
-    case "album":
-      return `/music/albums/${encodeURIComponent(item.workId)}`;
-    case "movie":
-      return `/movies/${encodeURIComponent(item.workId)}`;
-    default:
-      return null;
-  }
+  return item.mediaUrl;
 }
 
 export function IngestActivityPage() {
@@ -67,20 +55,28 @@ export function IngestActivityPage() {
   const [diagnostics, setDiagnostics] = useState<
     Record<string, AdminDiagnostics>
   >({});
+  const queryGeneration = useRef(0);
+  const queryRef = useRef({ filter, cursor });
+  queryRef.current = { filter, cursor };
 
   const load = useCallback(async () => {
-    const query = new URLSearchParams({ status: filter, limit: "50" });
-    if (cursor) query.set("cursor", cursor);
+    const generation = queryGeneration.current;
+    const current = queryRef.current;
+    const query = new URLSearchParams({ status: current.filter, limit: "50" });
+    if (current.cursor) query.set("cursor", current.cursor);
     const response = await api<{ data: ActivityPage }>(
       `/ingest/activity?${query}`,
     );
+    if (generation !== queryGeneration.current) return;
     setPage(response.data);
     setSelected([]);
     setError("");
-  }, [cursor, filter]);
+  }, []);
 
   useEffect(() => {
+    const generation = ++queryGeneration.current;
     let active = true;
+    setSelected([]);
     const refresh = async () => {
       try {
         const query = new URLSearchParams({ status: filter, limit: "50" });
@@ -88,12 +84,13 @@ export function IngestActivityPage() {
         const response = await api<{ data: ActivityPage }>(
           `/ingest/activity?${query}`,
         );
-        if (active) {
+        if (active && generation === queryGeneration.current) {
           setPage(response.data);
           setError("");
         }
       } catch {
-        if (active) setError(t("activityLoadError"));
+        if (active && generation === queryGeneration.current)
+          setError(t("activityLoadError"));
       }
     };
     void refresh();
@@ -120,11 +117,18 @@ export function IngestActivityPage() {
     selectedItems.every((item) => item.availableActions.includes("cancel"));
 
   async function runBulkAction(action: "retry" | "cancel", ids: string[]) {
+    const validatedIds = page.items
+      .filter(
+        (item) =>
+          ids.includes(item.id) && item.availableActions.includes(action),
+      )
+      .map((item) => item.id);
+    if (validatedIds.length !== ids.length || !validatedIds.length) return;
     setBusy(true);
     setActionSummary("");
     try {
       const results = await Promise.allSettled(
-        ids.map((id) =>
+        validatedIds.map((id) =>
           api(`/ingest/items/${id}/${action}`, { method: "POST" }),
         ),
       );
@@ -132,7 +136,7 @@ export function IngestActivityPage() {
         (result) => result.status === "fulfilled",
       ).length;
       setActionSummary(
-        t("bulkActionSummary", { succeeded, total: ids.length }),
+        t("bulkActionSummary", { succeeded, total: validatedIds.length }),
       );
       await load();
     } catch {
@@ -174,6 +178,7 @@ export function IngestActivityPage() {
           label: t(`activityFilter_${key}`),
         }))}
         onChange={(value) => {
+          setSelected([]);
           setFilter(value);
           setCursor(undefined);
           setHistory([]);
@@ -186,7 +191,12 @@ export function IngestActivityPage() {
           {bulkRetry ? (
             <Button
               disabled={busy}
-              onClick={() => void runBulkAction("retry", selected)}
+              onClick={() =>
+                void runBulkAction(
+                  "retry",
+                  selectedItems.map((item) => item.id),
+                )
+              }
             >
               {t("retrySelected")}
             </Button>
@@ -194,7 +204,12 @@ export function IngestActivityPage() {
           {bulkCancel ? (
             <Button
               disabled={busy}
-              onClick={() => void runBulkAction("cancel", selected)}
+              onClick={() =>
+                void runBulkAction(
+                  "cancel",
+                  selectedItems.map((item) => item.id),
+                )
+              }
             >
               {t("cancelSelected")}
             </Button>
@@ -381,6 +396,7 @@ export function IngestActivityPage() {
           <Button
             disabled={busy}
             onClick={() => {
+              setSelected([]);
               const previous = history.at(-1);
               setHistory((current) => current.slice(0, -1));
               setCursor(previous);
@@ -393,6 +409,7 @@ export function IngestActivityPage() {
           <Button
             disabled={busy}
             onClick={() => {
+              setSelected([]);
               setHistory((current) => [...current, cursor]);
               setCursor(page.nextCursor ?? undefined);
             }}

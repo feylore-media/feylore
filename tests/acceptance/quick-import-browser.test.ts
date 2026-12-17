@@ -282,12 +282,12 @@ it.runIf(process.env.FEYLORE_QUICK_IMPORT_BROWSER === "true")(
       let acceptedAt: number | undefined;
       page.on("response", (response) => {
         if (
-          response.url().includes("/api/v1/ingest/upload?") &&
+          response.url().includes("/api/v1/ingest/upload") &&
           response.status() === 202
         )
           acceptedAt = Date.now();
       });
-      await page.route("**/api/v1/ingest/upload?*", async (route) => {
+      await page.route("**/api/v1/ingest/upload", async (route) => {
         const response = await route.fetch();
         await delay(300);
         await route.fulfill({ response });
@@ -349,9 +349,13 @@ it.runIf(process.env.FEYLORE_QUICK_IMPORT_BROWSER === "true")(
         `Add Media acceptance-to-availability: ${availabilityLatencyMs}ms`,
       );
       assert(availabilityLatencyMs < 10_000);
-      const open = page
-        .getByRole("link", { name: "Open", exact: true })
-        .first();
+      const epubActivity = dialog
+        .locator("li")
+        .filter({ hasText: "quick-import-browser.epub" });
+      const open = epubActivity.getByRole("link", {
+        name: "Open",
+        exact: true,
+      });
       await open.click();
       await page.waitForURL(/\/books\//);
       await dialog.waitFor({ state: "hidden" });

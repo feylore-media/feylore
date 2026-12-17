@@ -14,6 +14,7 @@ export type IngestionOutcome = (typeof INGESTION_OUTCOMES)[number];
 export const USER_INGEST_STATUSES = [
   "uploading",
   "processing",
+  "cancellation_pending",
   "available",
   "available_with_warnings",
   "needs_attention",
@@ -72,6 +73,7 @@ export interface IngestionReportItem {
   acknowledged: boolean;
   workType: string | null;
   workId: string | null;
+  mediaUrl: string | null;
   libraryId: string | null;
   startedAt: string;
   completedAt: string | null;
@@ -99,6 +101,7 @@ export interface IngestionReportItem {
   representations: { id: string; storageId: string }[];
   groups: { id: string; state: string }[];
   userStatus: UserIngestStatus;
+  cancellationPending: boolean;
   executionState: string;
   issueResolution: "open" | "none";
   mediaAvailable: boolean;

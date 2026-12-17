@@ -28,6 +28,8 @@ export function AddMediaDialog({
   const canReadBooks = usePermission(PERMISSIONS.BOOKS_READ);
   const [physicalEnabled, setPhysicalEnabled] = useState(false);
   const [activeTab, setActiveTab] = useState("upload");
+  const [registrationBusy, setRegistrationBusy] = useState(false);
+  const effectiveTab = canUpload ? activeTab : "physical";
 
   useEffect(() => {
     if (!canPhysical || !canReadBooks) return;
@@ -49,7 +51,12 @@ export function AddMediaDialog({
 
   return (
     <>
-      <Dialog open={open} onOpenChange={onOpenChange}>
+      <Dialog
+        open={open}
+        onOpenChange={(nextOpen) => {
+          if (!registrationBusy) onOpenChange(nextOpen);
+        }}
+      >
         <DialogContent size="compactWide" aria-label={t("addContentTitle")}>
           <DialogHeader>
             <DialogTitle>{t("addContentTitle")}</DialogTitle>
@@ -57,8 +64,10 @@ export function AddMediaDialog({
           <DialogBody>
             <div className={styles.compactBody}>
               <Tabs
-                selectedKey={canUpload ? activeTab : "physical"}
-                onSelectionChange={(key) => setActiveTab(String(key))}
+                selectedKey={effectiveTab}
+                onSelectionChange={(key) => {
+                  if (!registrationBusy) setActiveTab(String(key));
+                }}
                 className={styles.tabs}
               >
                 <TabList
@@ -80,8 +89,9 @@ export function AddMediaDialog({
                 {canPhysical && canReadBooks && physicalEnabled ? (
                   <TabPanel id="physical">
                     <PhysicalRegistrationDialog
-                      open={open && activeTab === "physical"}
+                      open={open && effectiveTab === "physical"}
                       onOpenChange={onOpenChange}
+                      onRegistrationBusyChange={setRegistrationBusy}
                       showTrigger={false}
                       embedded
                     />

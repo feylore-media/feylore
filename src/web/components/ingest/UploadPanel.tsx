@@ -2,9 +2,12 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Link } from "react-router";
 import { useTranslation } from "react-i18next";
 import { api } from "../../app/api";
+import { PERMISSIONS } from "@shared/permissions";
+import { usePermission } from "../../app/auth-context";
 import { Button, ProgressBar, Select } from "../primitives";
 import { FileTriggerButton } from "../ui/FileTriggerButton";
 import { Icon } from "../icons/Icon";
+import { uuidv7 } from "uuidv7";
 import {
   UiAudioMediaIcon,
   UiBookMediaIcon,
@@ -20,6 +23,7 @@ import styles from "./ingest.module.css";
 interface UploadLimits {
   maxUploadBytes: number;
   maxUploadFiles: number;
+  uploadContractVersion?: number;
 }
 interface Destination {
   id: string;
@@ -32,6 +36,7 @@ interface IngestionPreset {
   version: number;
 }
 interface SelectedFile {
+  id: string;
   file: File;
   destinations: Destination[];
   destinationId: string;
@@ -43,7 +48,28 @@ interface ImportedItem {
   outcome: string | null;
   workType: string | null;
   workId: string | null;
+  mediaUrl: string | null;
   issue?: { message: string; actions: string[] } | null;
+}
+interface UploadManifest {
+  version: 2;
+  uploadId: string;
+  presetId: string;
+  presetVersion?: number;
+  files: {
+    clientFileId: string;
+    filename: string;
+    destinationLibraryId: string;
+  }[];
+}
+interface UploadReceipt {
+  clientFileId: string;
+  filename: string;
+  status: "accepted" | "rejected";
+  ingestItemId?: string;
+  destinationLibraryId: string;
+  policyRevision: { id: string; version: number } | null;
+  reason?: string;
 }
 
 function formatBytes(bytes: number): string {
@@ -92,34 +118,18 @@ function fileTypeIcon(file: File, module?: string) {
 }
 
 function workHref(item: ImportedItem): string | null {
-  if (!item.workId) return null;
-  switch (item.workType) {
-    case "book":
-      return `/books/${encodeURIComponent(item.workId)}`;
-    case "audiobook":
-      return `/audiobooks/${encodeURIComponent(item.workId)}`;
-    case "album":
-      return `/music/albums/${encodeURIComponent(item.workId)}`;
-    case "movie":
-      return `/movies/${encodeURIComponent(item.workId)}`;
-    default:
-      return null;
-  }
+  return item.mediaUrl;
 }
 
 function uploadWithProgress(
   form: FormData,
-  destinations: string[],
-  presetId: string,
+  manifest: UploadManifest,
   onProgress: (percent: number) => void,
-): Promise<{ uploadId: string; ingestItemIds: string[] }> {
+): Promise<{ uploadId: string; items: UploadReceipt[] }> {
   return new Promise((resolve, reject) => {
-    const query = new URLSearchParams({
-      destinationLibraryIds: JSON.stringify(destinations),
-      presetId,
-    });
     const request = new XMLHttpRequest();
-    request.open("POST", `/api/v1/ingest/upload?${query}`);
+    request.open("POST", "/api/v1/ingest/upload");
+    request.setRequestHeader("X-Feylore-Upload-Contract", "2");
     request.withCredentials = true;
     request.upload.onprogress = (event) => {
       if (event.lengthComputable)
@@ -131,7 +141,11 @@ function uploadWithProgress(
     request.onabort = () => reject(new Error("uploadFailed"));
     request.onload = () => {
       let body: {
-        data?: { uploadId?: string; ingestItemIds?: string[] };
+        data?: {
+          contractVersion?: number;
+          uploadId?: string;
+          items?: UploadReceipt[];
+        };
         error?: { message?: string };
       };
       try {
@@ -144,11 +158,15 @@ function uploadWithProgress(
         reject(new Error(body.error?.message || "uploadFailed"));
         return;
       }
-      if (!body.data?.uploadId || !body.data.ingestItemIds) {
+      if (
+        body.data?.contractVersion !== 2 ||
+        !body.data.uploadId ||
+        !body.data.items
+      ) {
         reject(new Error("uploadFailed"));
         return;
       }
-      resolve(body.data as { uploadId: string; ingestItemIds: string[] });
+      resolve(body.data as { uploadId: string; items: UploadReceipt[] });
     };
     request.send(form);
   });
@@ -156,6 +174,9 @@ function uploadWithProgress(
 
 export function UploadPanel({ onNavigate }: { onNavigate?: () => void }) {
   const { t } = useTranslation("ingest");
+  const canReadIngest = usePermission(PERMISSIONS.INGEST_READ);
+  const canReadStorage = usePermission(PERMISSIONS.STORAGE_READ);
+  const canImportIndexed = canReadIngest && canReadStorage;
   const [limits, setLimits] = useState<UploadLimits | null>(null);
   const [selection, setSelection] = useState<SelectedFile[]>([]);
   const [uploading, setUploading] = useState(false);
@@ -168,20 +189,32 @@ export function UploadPanel({ onNavigate }: { onNavigate?: () => void }) {
   const itemsRef = useRef(items);
   itemsRef.current = items;
   const [dragging, setDragging] = useState(false);
+  const [batchGeneration, setBatchGeneration] = useState(0);
+  const batchGenerationRef = useRef(0);
+  const pendingBatch = useRef<{
+    uploadId: string;
+    fileIds: string[];
+    presetId: string;
+    presetVersion?: number;
+  } | null>(null);
 
   const loadLimits = useCallback(async () => {
     if (limits) return limits;
     const response = await api<{ data: UploadLimits }>("/ingest/upload-limits");
+    if (response.data.uploadContractVersion !== 2)
+      throw new Error(t("uploadServerUpgradeRequired"));
     setLimits(response.data);
     return response.data;
-  }, [limits]);
+  }, [limits, t]);
 
   useEffect(() => {
     let active = true;
+    const generation = batchGenerationRef.current;
     const refresh = async () => {
       if (!itemsRef.current.length || document.hidden) return;
+      const currentItems = itemsRef.current;
       const reports = await Promise.all(
-        itemsRef.current.map(async (item) => {
+        currentItems.map(async (item) => {
           try {
             const result = await api<{ data: ImportedItem }>(
               `/ingest/items/${item.id}/report`,
@@ -192,7 +225,13 @@ export function UploadPanel({ onNavigate }: { onNavigate?: () => void }) {
           }
         }),
       );
-      if (active) setItems(reports);
+      const sameBatch =
+        currentItems.length === itemsRef.current.length &&
+        currentItems.every(
+          (item, index) => item.id === itemsRef.current[index]?.id,
+        );
+      if (active && generation === batchGenerationRef.current && sameBatch)
+        setItems(reports);
     };
     void refresh();
     const timer = setInterval(() => void refresh(), 4000);
@@ -200,7 +239,7 @@ export function UploadPanel({ onNavigate }: { onNavigate?: () => void }) {
       active = false;
       clearInterval(timer);
     };
-  }, [items.length]);
+  }, [batchGeneration]);
 
   useEffect(() => {
     if (!selection.length || selection.some((entry) => !entry.destinationId)) {
@@ -255,6 +294,7 @@ export function UploadPanel({ onNavigate }: { onNavigate?: () => void }) {
             `/ingest/upload-destinations?${new URLSearchParams({ filename: file.name })}`,
           );
           return {
+            id: uuidv7(),
             file,
             destinations: response.data,
             destinationId:
@@ -264,8 +304,8 @@ export function UploadPanel({ onNavigate }: { onNavigate?: () => void }) {
       );
       setSelection((current) => [...current, ...next]);
       await loadLimits();
-    } catch {
-      setError(t("uploadFailed"));
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : t("uploadFailed"));
     }
   }
 
@@ -300,26 +340,83 @@ export function UploadPanel({ onNavigate }: { onNavigate?: () => void }) {
         );
         return;
       }
+      const selectedIds = pendingBatch.current?.fileIds ?? [];
+      const pendingIds = new Set(selectedIds);
+      const submitted = pendingBatch.current
+        ? selection.filter((entry) => pendingIds.has(entry.id))
+        : selection;
+      if (!submitted.length) {
+        pendingBatch.current = null;
+        return;
+      }
+      if (!pendingBatch.current)
+        pendingBatch.current = {
+          uploadId: uuidv7(),
+          fileIds: submitted.map((entry) => entry.id),
+          presetId,
+          presetVersion: presets.find((preset) => preset.id === presetId)
+            ?.version,
+        };
+      const currentBatch = pendingBatch.current;
+      const manifest: UploadManifest = {
+        version: 2,
+        uploadId: currentBatch.uploadId,
+        presetId: currentBatch.presetId,
+        ...(currentBatch.presetVersion === undefined
+          ? {}
+          : { presetVersion: currentBatch.presetVersion }),
+        files: submitted.map((entry) => ({
+          clientFileId: entry.id,
+          filename: entry.file.name,
+          destinationLibraryId: entry.destinationId,
+        })),
+      };
       const form = new FormData();
-      selection.forEach(({ file }) => form.append("files", file, file.name));
-      const result = await uploadWithProgress(
-        form,
-        selection.map((entry) => entry.destinationId),
-        presetId,
-        setProgress,
+      form.append("manifest", JSON.stringify(manifest));
+      submitted.forEach(({ file }) => form.append("files", file, file.name));
+      const result = await uploadWithProgress(form, manifest, setProgress);
+      if (result.uploadId !== manifest.uploadId)
+        throw new Error(t("uploadReceiptIncomplete"));
+      const receipts = new Map(
+        result.items.map((receipt) => [receipt.clientFileId, receipt]),
       );
-      setItems(
-        result.ingestItemIds.map((id, index) => ({
-          id,
-          filename: selection[index]?.file.name ?? id,
+      if (submitted.some((entry) => !receipts.has(entry.id)))
+        throw new Error(t("uploadReceiptIncomplete"));
+      const accepted = result.items.filter(
+        (receipt) => receipt.status === "accepted" && receipt.ingestItemId,
+      );
+      const rejected = result.items.filter(
+        (receipt) => receipt.status === "rejected",
+      );
+      if (accepted.length) {
+        const nextItems = accepted.map((receipt) => ({
+          id: receipt.ingestItemId!,
+          filename: receipt.filename,
           userStatus: "processing",
           outcome: null,
           workType: null,
           workId: null,
+          mediaUrl: null,
           issue: null,
-        })),
+        }));
+        batchGenerationRef.current += 1;
+        setBatchGeneration(batchGenerationRef.current);
+        setItems((current) => [...current, ...nextItems]);
+      }
+      const acceptedIds = new Set(
+        accepted.map((receipt) => receipt.clientFileId),
       );
-      setSelection([]);
+      setSelection((current) =>
+        current.filter((entry) => !acceptedIds.has(entry.id)),
+      );
+      pendingBatch.current = null;
+      if (rejected.length)
+        setError(
+          t("uploadSomeRejected", {
+            count: rejected.length,
+            reason: rejected[0]?.reason ?? t("uploadFailed"),
+          }),
+        );
       setProgress(100);
     } catch (cause) {
       setError(
@@ -378,13 +475,19 @@ export function UploadPanel({ onNavigate }: { onNavigate?: () => void }) {
           </div>
         ) : null}
       </div>
+      {canImportIndexed ? (
+        <Link
+          to="/add"
+          className={styles.indexedImportLink}
+          onClick={onNavigate}
+        >
+          {t("importFromStorage")}
+        </Link>
+      ) : null}
       {selection.length > 0 ? (
         <ul className={styles.uploadFileList}>
           {selection.map((entry, index) => (
-            <li
-              key={`${entry.file.name}:${entry.file.lastModified}:${index}`}
-              className={styles.uploadFileRow}
-            >
+            <li key={entry.id} className={styles.uploadFileRow}>
               <Icon
                 icon={fileTypeIcon(
                   entry.file,

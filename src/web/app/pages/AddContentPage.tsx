@@ -1,6 +1,19 @@
-import { Navigate } from "react-router";
+import { useTranslation } from "react-i18next";
+import { PERMISSIONS } from "@shared/permissions";
+import { usePermission } from "../auth-context";
+import { IndexedImport } from "../../components/ingest/IndexedImport";
 
-/** Compatibility route: Add Media is opened from the global shell button. */
 export function AddContentPage() {
-  return <Navigate to="/" replace />;
+  const { t } = useTranslation("ingest");
+  const canWrite = usePermission(PERMISSIONS.INGEST_WRITE);
+  const canRead = usePermission(PERMISSIONS.INGEST_READ);
+  const canReadStorage = usePermission(PERMISSIONS.STORAGE_READ);
+  const canImport = canWrite && canRead && canReadStorage;
+  if (!canImport) return null;
+  return (
+    <main>
+      <h1>{t("indexedTitle")}</h1>
+      <IndexedImport />
+    </main>
+  );
 }

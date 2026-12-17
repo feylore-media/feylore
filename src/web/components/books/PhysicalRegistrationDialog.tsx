@@ -39,6 +39,7 @@ export function PhysicalRegistrationDialog({
   embedded = false,
   initial,
   onRegistered,
+  onRegistrationBusyChange,
 }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
@@ -46,6 +47,7 @@ export function PhysicalRegistrationDialog({
   embedded?: boolean;
   initial?: PhysicalCandidate;
   onRegistered?: () => void;
+  onRegistrationBusyChange?: (busy: boolean) => void;
 }) {
   const { t } = useTranslation("books");
   const navigate = useNavigate();
@@ -61,6 +63,7 @@ export function PhysicalRegistrationDialog({
   const [busy, setBusy] = useState(false);
   const busyRef = useRef(false);
   const retryId = useRef("");
+  const sessionGeneration = useRef(0);
   const [error, setError] = useState<string | null>(null);
   const [copy, setCopy] = useState<PhysicalCopyDetails>({});
   const [locations, setLocations] = useState<string[]>([]);
@@ -70,6 +73,7 @@ export function PhysicalRegistrationDialog({
 
   useEffect(() => {
     if (!open) return;
+    sessionGeneration.current += 1;
     // randomUUID is unavailable on unsecured LAN origins; getRandomValues-backed
     // UUID generation still permits manual registration there.
     retryId.current = uuidv7();
@@ -94,6 +98,7 @@ export function PhysicalRegistrationDialog({
         if (active) setLocations([]);
       });
     return () => {
+      sessionGeneration.current += 1;
       active = false;
     };
   }, [open, initial]);
@@ -146,7 +151,9 @@ export function PhysicalRegistrationDialog({
     event.preventDefault();
     if (!selected || busyRef.current) return;
     busyRef.current = true;
+    const registrationSession = sessionGeneration.current;
     setBusy(true);
+    onRegistrationBusyChange?.(true);
     setError(null);
     try {
       const result = await api<{ data: { slug: string } }>(
@@ -175,6 +182,7 @@ export function PhysicalRegistrationDialog({
           }),
         },
       );
+      if (registrationSession !== sessionGeneration.current) return;
       onOpenChange(false);
       onRegistered?.();
       if (!initial) navigate(`/books/${result.data.slug}`);
@@ -185,6 +193,7 @@ export function PhysicalRegistrationDialog({
     } finally {
       busyRef.current = false;
       setBusy(false);
+      onRegistrationBusyChange?.(false);
     }
   }
 

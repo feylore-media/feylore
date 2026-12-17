@@ -1,5 +1,5 @@
 import { registerIndexedImport } from "./indexed-import.js";
-import type { FastifyInstance } from "fastify";
+import type { FastifyInstance, FastifyReply, FastifyRequest } from "fastify";
 import { registerIngestionReportRoutes } from "./ingestion-report-routes.js";
 import { IngestionReportingService } from "../modules/ingest/reporting.js";
 import { z } from "zod";
@@ -18,7 +18,11 @@ import {
   toIngestItemSummary,
 } from "../modules/ingest/item-service.js";
 import { generateId } from "../security/crypto.js";
-import { NotFoundError, AppError } from "../../shared/errors.js";
+import {
+  NotFoundError,
+  AppError,
+  ForbiddenError,
+} from "../../shared/errors.js";
 import { IngestionStateService } from "../modules/ingest/state-service.js";
 import { IngestionGroupService } from "../modules/ingest/group-service.js";
 import { IngestIdentityResolutionService } from "../modules/ingest/identity-resolution.js";
@@ -33,6 +37,329 @@ import { profileMatches } from "../../shared/ingestion-profiles.js";
 import { libraryFormatModule } from "../../shared/media-formats.js";
 import type { Permission } from "../../shared/permissions.js";
 
+const uploadManifestSchema = z
+  .object({
+    version: z.literal(2),
+    uploadId: z.uuid(),
+    presetId: z.string().min(1).max(80),
+    presetVersion: z.number().int().positive().optional(),
+    groupId: z.uuid().optional(),
+    files: z
+      .array(
+        z
+          .object({
+            clientFileId: z.uuid(),
+            filename: z.string().min(1).max(1024),
+            destinationLibraryId: z.uuid(),
+            memberName: z.string().min(1).max(1024).optional(),
+          })
+          .strict(),
+      )
+      .min(1),
+  })
+  .strict();
+
+async function handleVersionedUpload(
+  request: FastifyRequest,
+  reply: FastifyReply,
+  ctx: AppContext,
+  user: ReturnType<typeof requireAuth>,
+) {
+  const limits = await ctx.ingest.getUploadLimits();
+  const storageLocationId = await ctx.ingest.getUploadStorageLocationId();
+  if (!storageLocationId)
+    throw new AppError(
+      "STORAGE_NOT_CONFIGURED",
+      "No managed upload storage is configured.",
+      503,
+    );
+  const parts = request.parts({
+    limits: {
+      files: limits.maxUploadFiles,
+      fileSize: limits.maxUploadBytes,
+      fields: 1,
+      fieldSize: 2 * 1024 * 1024,
+      parts: limits.maxUploadFiles + 1,
+    },
+  });
+  const iterator = parts[Symbol.asyncIterator]();
+  const first = await iterator.next();
+  const manifestText =
+    !first.done && first.value.type === "field" ? first.value.value : null;
+  if (
+    first.done ||
+    first.value.type !== "field" ||
+    first.value.fieldname !== "manifest" ||
+    typeof manifestText !== "string" ||
+    manifestText.length > 2 * 1024 * 1024
+  )
+    throw new AppError(
+      "UPLOAD_CONTRACT_INVALID",
+      "Upload manifest must be the first multipart field.",
+      400,
+    );
+  let manifest: z.infer<typeof uploadManifestSchema>;
+  try {
+    manifest = uploadManifestSchema
+      .extend({
+        files: uploadManifestSchema.shape.files.max(limits.maxUploadFiles),
+      })
+      .parse(JSON.parse(manifestText));
+  } catch {
+    throw new AppError(
+      "UPLOAD_CONTRACT_INVALID",
+      "Upload manifest is invalid for the current upload limits.",
+      400,
+    );
+  }
+  if (
+    new Set(manifest.files.map((file) => file.clientFileId)).size !==
+      manifest.files.length ||
+    (manifest.presetId === "quick-import") !==
+      (manifest.presetVersion === undefined)
+  )
+    throw new AppError(
+      "UPLOAD_CONTRACT_INVALID",
+      "Upload manifest identities or preset revision are invalid.",
+      400,
+    );
+
+  const selectedProfileId =
+    manifest.presetId === "quick-import"
+      ? undefined
+      : /^profile:([a-z0-9][a-z0-9-]{0,63})$/.exec(manifest.presetId)?.[1];
+  if (manifest.presetId !== "quick-import" && !selectedProfileId)
+    throw new AppError(
+      "INGEST_PRESET_UNAVAILABLE",
+      "Preset is unavailable.",
+      422,
+    );
+
+  const group = manifest.groupId
+    ? await new IngestionGroupService(ctx.db).read(manifest.groupId, user.id)
+    : null;
+  const effective = [] as {
+    file: (typeof manifest.files)[number];
+    module: string;
+    policy: Awaited<
+      ReturnType<typeof ctx.processing.resolveEffectivePolicy>
+    > | null;
+    revision: { id: string; version: number } | null;
+  }[];
+  for (const file of manifest.files) {
+    const destination = (
+      await ctx.ingest.uploadDestinations(
+        file.filename,
+        user.id,
+        manifest.groupId,
+        file.memberName,
+      )
+    ).find((candidate) => candidate.id === file.destinationLibraryId);
+    if (!destination || (group && destination.id !== group.library_id))
+      throw new AppError(
+        "UPLOAD_DESTINATION_INVALID",
+        "Choose an authorized writable destination for every file.",
+        422,
+      );
+    const prior = await ctx.ingest.uploadRetryState(
+      manifest.uploadId,
+      file.clientFileId,
+      user.id,
+    );
+    if (prior) {
+      const profileRevision = prior.profile
+        ? { id: prior.profile.id!, version: prior.profile.version! }
+        : null;
+      if (
+        prior.target_library_id !== file.destinationLibraryId ||
+        prior.original_filename !==
+          file.filename.replaceAll("\\", "/").split("/").at(-1) ||
+        profileRevision?.id !== selectedProfileId ||
+        profileRevision?.version !== manifest.presetVersion
+      )
+        throw new AppError(
+          "UPLOAD_IDEMPOTENCY_CONFLICT",
+          "This upload identity was already used for a different file or policy.",
+          409,
+        );
+      effective.push({
+        file,
+        module: destination.module,
+        policy: null,
+        revision: profileRevision,
+      });
+      continue;
+    }
+    const module =
+      destination.module === "ttrpg" ? "books" : destination.module;
+    let policy: Awaited<
+      ReturnType<typeof ctx.processing.resolveEffectivePolicy>
+    > | null = null;
+    if (selectedProfileId) {
+      if (!PROCESSING_MODULE_IDS.includes(module as ProcessingModuleId))
+        throw new AppError(
+          "INGEST_PRESET_UNAVAILABLE",
+          "This preset is not compatible with every uploaded file.",
+          422,
+        );
+      policy = await ctx.processing.resolveEffectivePolicy(
+        module as ProcessingModuleId,
+        file.filename.split(".").at(-1)?.toLowerCase() ?? "",
+        storageLocationId,
+        selectedProfileId,
+      );
+      if (
+        policy.profile?.id !== selectedProfileId ||
+        policy.profile.version !== manifest.presetVersion
+      )
+        throw new AppError(
+          "INGEST_PRESET_CHANGED",
+          "The selected preset changed. Refresh preset choices and try again.",
+          409,
+        );
+      for (const selection of Object.values(policy.profileSelections))
+        for (const capabilityId of [
+          ...selection.before,
+          selection.primary,
+          ...selection.after,
+        ]) {
+          const capability = ctx.ingest.capabilities
+            .list()
+            .find((candidate) => candidate.id === capabilityId);
+          if (!capability?.available)
+            throw new AppError(
+              "INGEST_PRESET_UNAVAILABLE",
+              "A required preset operation is unavailable.",
+              409,
+            );
+          for (const permission of capability.permissions)
+            ctx.authz.require(user, permission as Permission);
+        }
+    }
+    effective.push({ file, module, policy, revision: policy?.profile ?? null });
+  }
+
+  const staged: {
+    manifestFile: (typeof manifest.files)[number];
+    stored: Awaited<ReturnType<typeof ctx.ingest.storeUploadFile>>;
+  }[] = [];
+  try {
+    let fileIndex = 0;
+    for await (const part of { [Symbol.asyncIterator]: () => iterator }) {
+      if (part.type !== "file")
+        throw new AppError(
+          "UPLOAD_CONTRACT_INVALID",
+          "Only the upload manifest may precede the file list.",
+          400,
+        );
+      const expected = manifest.files[fileIndex];
+      if (!expected || part.filename !== expected.filename)
+        throw new AppError(
+          "UPLOAD_MANIFEST_MISMATCH",
+          "Uploaded files do not match the validated manifest.",
+          400,
+        );
+      const stored = await ctx.ingest.storeUploadFile({
+        uploadId: manifest.uploadId,
+        filename: part.filename,
+        stream: part.file,
+        storageLocationId,
+      });
+      staged.push({ manifestFile: expected, stored });
+      fileIndex++;
+    }
+    if (fileIndex !== manifest.files.length)
+      throw new AppError(
+        "UPLOAD_MANIFEST_MISMATCH",
+        "Every manifest file must be included in the upload.",
+        400,
+      );
+  } catch (error) {
+    await Promise.allSettled(
+      staged.map(({ stored }) =>
+        ctx.ingest.discardUploadFile(storageLocationId, stored.relativePath),
+      ),
+    );
+    throw error;
+  }
+
+  const receipts = [] as {
+    clientFileId: string;
+    filename: string;
+    status: "accepted" | "rejected";
+    ingestItemId?: string;
+    destinationLibraryId: string;
+    policyRevision: { id: string; version: number } | null;
+    reason?: string;
+  }[];
+  try {
+    for (const [index, entry] of effective.entries()) {
+      const stagedFile = staged[index]!;
+      try {
+        const result = await ctx.ingest.reconcileUpload({
+          uploadId: manifest.uploadId,
+          clientFileId: entry.file.clientFileId,
+          storageLocationId,
+          relativePath: stagedFile.stored.relativePath,
+          originalFilename: stagedFile.stored.safeName,
+          size: stagedFile.stored.size,
+          checksum: stagedFile.stored.checksum,
+          userId: user.id,
+          targetLibraryId: entry.file.destinationLibraryId,
+          presetId: selectedProfileId,
+          quickImport: manifest.presetId === "quick-import",
+          resolvedPolicy: entry.policy ?? undefined,
+          expectedPolicyRevision: entry.revision,
+          groupId: manifest.groupId,
+          memberName: entry.file.memberName ?? entry.file.filename,
+        });
+        if (!result.created)
+          await ctx.ingest.discardUploadFile(
+            storageLocationId,
+            stagedFile.stored.relativePath,
+          );
+        receipts.push({
+          clientFileId: entry.file.clientFileId,
+          filename: stagedFile.stored.safeName,
+          status: "accepted",
+          ingestItemId: result.item.id,
+          destinationLibraryId:
+            result.item.targetLibraryId ?? entry.file.destinationLibraryId,
+          policyRevision: entry.revision,
+        });
+      } catch (error) {
+        await ctx.ingest.discardUploadFile(
+          storageLocationId,
+          stagedFile.stored.relativePath,
+        );
+        receipts.push({
+          clientFileId: entry.file.clientFileId,
+          filename: entry.file.filename,
+          status: "rejected",
+          destinationLibraryId: entry.file.destinationLibraryId,
+          policyRevision: entry.revision,
+          reason:
+            error instanceof Error
+              ? error.message
+                  .replace(/[A-Za-z]:\\[^\s]*/g, "[storage]")
+                  .slice(0, 240)
+              : "The file could not be accepted. Review Import Activity for details.",
+        });
+      }
+    }
+  } finally {
+    await new IngestionStateService(ctx.db).closeBatch(manifest.uploadId);
+  }
+  reply.status(202);
+  return {
+    data: {
+      contractVersion: 2,
+      uploadId: manifest.uploadId,
+      items: receipts,
+    },
+  };
+}
+
 export async function registerIngestRoutes(
   app: FastifyInstance,
   ctx: AppContext,
@@ -43,6 +370,7 @@ export async function registerIngestRoutes(
   app.post("/api/v1/ingest/upload-presets", async (request) => {
     const user = requireAuth(request);
     ctx.authz.require(user, PERMISSIONS.INGEST_WRITE);
+    const limits = await ctx.ingest.getUploadLimits();
     const { files } = z
       .object({
         files: z
@@ -53,7 +381,7 @@ export async function registerIngestRoutes(
             }),
           )
           .min(1)
-          .max(50),
+          .max(limits.maxUploadFiles),
       })
       .strict()
       .parse(request.body);
@@ -66,11 +394,14 @@ export async function registerIngestRoutes(
       const destination = (
         await ctx.ingest.uploadDestinations(file.filename, user.id)
       ).find((candidate) => candidate.id === file.destinationLibraryId);
-      const processingModule = PROCESSING_MODULE_IDS.includes(
-        destination?.module as ProcessingModuleId,
-      )
-        ? (destination!.module as ProcessingModuleId)
-        : null;
+      const processingModule =
+        destination?.module === "ttrpg"
+          ? "books"
+          : PROCESSING_MODULE_IDS.includes(
+                destination?.module as ProcessingModuleId,
+              )
+            ? (destination!.module as ProcessingModuleId)
+            : null;
       const format = file.filename.split(".").at(-1)?.toLowerCase() ?? "";
       if (!destination || !processingModule || !/^[a-z0-9]{1,16}$/.test(format))
         throw new AppError(
@@ -365,7 +696,7 @@ export async function registerIngestRoutes(
     return { data: ctx.ingest.capabilities.list() };
   });
   app.get("/api/v1/ingest/upload-limits", async () => ({
-    data: await ctx.ingest.getUploadLimits(),
+    data: { ...(await ctx.ingest.getUploadLimits()), uploadContractVersion: 2 },
   }));
 
   app.get("/api/v1/ingest/upload-destinations", async (request) => {
@@ -374,7 +705,12 @@ export async function registerIngestRoutes(
     const { filename } = z
       .object({ filename: z.string().min(1).max(1024) })
       .parse(request.query);
-    return { data: await ctx.ingest.uploadDestinations(filename, user.id) };
+    const { groupId } = z
+      .object({ groupId: z.uuid().optional() })
+      .parse(request.query);
+    return {
+      data: await ctx.ingest.uploadDestinations(filename, user.id, groupId),
+    };
   });
 
   app.get("/api/v1/ingest/items", async (request) => {
@@ -445,10 +781,12 @@ export async function registerIngestRoutes(
     if (item.error === "cancel_requested" || item.error === "batch_cancelled")
       return { data: { id, accepted: true, alreadyCancelled: true } };
     const runs = await ctx.db.$client.query(
-      `SELECT id FROM job_runs WHERE correlation_id=$1 AND type IN ('ingest.process','ingest.convert')
+      `SELECT id,cancel_requested_at FROM job_runs WHERE correlation_id=$1 AND type IN ('ingest.process','ingest.convert')
         AND status IN ('queued','running') ORDER BY created_at DESC LIMIT 4`,
       [id],
     );
+    if (runs.rows.some((run) => run.cancel_requested_at))
+      return { data: { id, accepted: true, alreadyCancelled: true } };
     let accepted = false;
     for (const run of runs.rows)
       accepted = (await ctx.jobs.cancel(run.id)) || accepted;
@@ -545,6 +883,15 @@ export async function registerIngestRoutes(
   app.post("/api/v1/ingest/upload", async (request, reply) => {
     const user = requireAuth(request);
     ctx.authz.require(user, PERMISSIONS.INGEST_WRITE);
+    const uploadContract = request.headers["x-feylore-upload-contract"];
+    if (uploadContract !== undefined && uploadContract !== "2")
+      throw new AppError(
+        "UPLOAD_CONTRACT_UNSUPPORTED",
+        "This upload contract version is unsupported.",
+        426,
+      );
+    if (uploadContract === "2")
+      return handleVersionedUpload(request, reply, ctx, user);
     const {
       targetLibraryId,
       destinationLibraryIds,
@@ -613,6 +960,28 @@ export async function registerIngestRoutes(
       );
 
     const limits = await ctx.ingest.getUploadLimits();
+    if (
+      perFileDestinations &&
+      perFileDestinations.length > limits.maxUploadFiles
+    )
+      throw new AppError(
+        "UPLOAD_LIMIT_EXCEEDED",
+        `Upload permits at most ${limits.maxUploadFiles} files per request`,
+        413,
+      );
+    const uploadGroup = groupId
+      ? await new IngestionGroupService(ctx.db).read(groupId, user.id)
+      : null;
+    if (
+      uploadGroup &&
+      ((targetLibraryId && targetLibraryId !== uploadGroup.library_id) ||
+        perFileDestinations?.some((id) => id !== uploadGroup.library_id))
+    )
+      throw new AppError(
+        "UPLOAD_DESTINATION_INVALID",
+        "The selected destination conflicts with the authorized group library.",
+        422,
+      );
     const parts = request.parts({
       limits: {
         files: limits.maxUploadFiles,
@@ -654,7 +1023,9 @@ export async function registerIngestRoutes(
         }
 
         let fileTargetLibraryId =
-          perFileDestinations?.[fileCount - 1] ?? targetLibraryId;
+          uploadGroup?.library_id ??
+          perFileDestinations?.[fileCount - 1] ??
+          targetLibraryId;
         if (perFileDestinations && fileCount > perFileDestinations.length)
           throw new AppError(
             "VALIDATION_ERROR",
@@ -664,6 +1035,8 @@ export async function registerIngestRoutes(
         const candidates = await ctx.ingest.uploadDestinations(
           part.filename,
           user.id,
+          groupId,
+          fileCount === 1 ? memberName : undefined,
         );
         if (!fileTargetLibraryId) {
           if (candidates.length === 1) fileTargetLibraryId = candidates[0]!.id;
@@ -680,12 +1053,19 @@ export async function registerIngestRoutes(
             (destination) => destination.id === fileTargetLibraryId,
           )
         )
-          throw new AppError(
-            "UPLOAD_DESTINATION_INVALID",
-            "Choose an authorized destination that supports this file type",
-            422,
-          );
+          throw groupId
+            ? new ForbiddenError(
+                "The uploaded file is not a declared group member",
+              )
+            : new AppError(
+                "UPLOAD_DESTINATION_INVALID",
+                "Choose an authorized destination that supports this file type",
+                422,
+              );
 
+        let resolvedPolicy:
+          | Awaited<ReturnType<typeof ctx.processing.resolveEffectivePolicy>>
+          | undefined;
         if (selectedProfileId) {
           const destination = await ctx.libraries.getById(fileTargetLibraryId);
           const module = destination ? libraryFormatModule(destination) : null;
@@ -703,18 +1083,14 @@ export async function registerIngestRoutes(
             storageLocationId,
             selectedProfileId,
           );
-          const selected = (await ctx.processing.getProfiles()).profiles.find(
-            (profile) => profile.id === selectedProfileId,
-          );
-          if (!selected || policy.profile?.id !== selectedProfileId)
+          if (policy.profile?.id !== selectedProfileId)
             throw new AppError(
               "INGEST_PRESET_UNAVAILABLE",
               "This preset is no longer available for every selected file",
               409,
             );
-          for (const selection of Object.values(
-            selected.overrides.operationSelections ?? {},
-          ))
+          resolvedPolicy = policy;
+          for (const selection of Object.values(policy.profileSelections))
             for (const capabilityId of [
               ...selection.before,
               selection.primary,
@@ -751,6 +1127,8 @@ export async function registerIngestRoutes(
           userId: user.id,
           targetLibraryId: fileTargetLibraryId,
           presetId: selectedProfileId,
+          quickImport: !selectedProfileId,
+          resolvedPolicy,
           groupId,
           memberName,
         });
