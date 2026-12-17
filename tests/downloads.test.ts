@@ -131,13 +131,50 @@ describe("Downloads API", () => {
     );
 
     fileId = generateId();
-    await createDb(pool).insert(schema.files).values({
+    const bookId = `dl${generateId().slice(0, 4)}`;
+    const exprId = generateId();
+    const manId = generateId();
+    const repId = generateId();
+    const dlDb = createDb(pool);
+    await dlDb.insert(schema.files).values({
       id: fileId,
       storageLocationId: storageId,
       relativePath: "book.txt",
       size: 20,
       mediaType: "text/plain",
       checksum: "bbb",
+    });
+    await dlDb.insert(schema.books).values({
+      id: bookId,
+      slug: `dl-book-${bookId}`,
+      slugStatus: "canonical",
+      title: "Downloads Test Book",
+    });
+    await dlDb.insert(schema.creativeWorkExpressions).values({
+      id: exprId,
+      workType: "book",
+      workId: bookId,
+    });
+    await dlDb.insert(schema.creativeWorkManifestations).values({
+      id: manId,
+      expressionId: exprId,
+    });
+    await dlDb.insert(schema.representations).values({
+      id: repId,
+      manifestationId: manId,
+      domainModule: "books",
+      format: "txt",
+    });
+    await dlDb.insert(schema.representationFiles).values({
+      representationId: repId,
+      fileId,
+      role: "primary",
+      sortOrder: 0,
+    });
+    await dlDb.insert(schema.libraryMemberships).values({
+      userId,
+      targetType: "book",
+      targetId: bookId,
     });
   }, 60000);
 

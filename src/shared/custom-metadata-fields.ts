@@ -294,10 +294,15 @@ export function validateEntityValues(
 ):
   | { ok: true; validated: Record<string, unknown | null> }
   | { ok: false; errors: Record<string, string> } {
-  const errors: Record<string, string> = {};
-  const validated: Record<string, unknown | null> = {};
+  const errors = new Map<string, string>();
+  const validated = new Map<string, unknown | null>();
+  const forbiddenKeys = new Set(["__proto__", "constructor", "prototype"]);
 
   for (const [key, value] of Object.entries(partialValues)) {
+    if (forbiddenKeys.has(key)) {
+      errors.set(key, "Unknown custom field for this scope");
+      continue;
+    }
     const def = definitions.find(
       (d) =>
         d.key === key &&
@@ -305,25 +310,25 @@ export function validateEntityValues(
         d.entityType === entityType,
     );
     if (!def) {
-      errors[key] = "Unknown custom field for this scope";
+      errors.set(key, "Unknown custom field for this scope");
       continue;
     }
     if (value === null) {
-      validated[key] = null;
+      validated.set(key, null);
       continue;
     }
     const result = validateCustomFieldValue(def.type, value, def.options);
     if (!result.ok) {
-      errors[key] = result.error;
+      errors.set(key, result.error);
     } else {
-      validated[key] = result.value;
+      validated.set(key, result.value);
     }
   }
 
-  if (Object.keys(errors).length > 0) {
-    return { ok: false, errors };
+  if (errors.size > 0) {
+    return { ok: false, errors: Object.fromEntries(errors) };
   }
-  return { ok: true, validated };
+  return { ok: true, validated: Object.fromEntries(validated) };
 }
 
 /** Returns true if a key is reserved for canonical metadata (not custom fields). */

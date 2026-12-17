@@ -126,6 +126,47 @@ describe("Feylore foundation integration", () => {
         checksum: "aaa",
       },
     ]);
+    const memberUser = await db2.query.users.findFirst({
+      where: eq(schema.users.email, "member@test.local"),
+    });
+    if (memberUser) {
+      const fBookId = `fd${generateId().slice(0, 4)}`;
+      const fExprId = generateId();
+      const fManId = generateId();
+      const fRepId = generateId();
+      await db2.insert(schema.books).values({
+        id: fBookId,
+        slug: `foundation-book-${fBookId}`,
+        slugStatus: "canonical",
+        title: "Foundation Test Book",
+      });
+      await db2.insert(schema.creativeWorkExpressions).values({
+        id: fExprId,
+        workType: "book",
+        workId: fBookId,
+      });
+      await db2.insert(schema.creativeWorkManifestations).values({
+        id: fManId,
+        expressionId: fExprId,
+      });
+      await db2.insert(schema.representations).values({
+        id: fRepId,
+        manifestationId: fManId,
+        domainModule: "books",
+        format: "txt",
+      });
+      await db2.insert(schema.representationFiles).values({
+        representationId: fRepId,
+        fileId: fileA,
+        role: "primary",
+        sortOrder: 0,
+      });
+      await db2.insert(schema.libraryMemberships).values({
+        userId: memberUser.id,
+        targetType: "book",
+        targetId: fBookId,
+      });
+    }
   }, 60000);
 
   afterAll(async () => {
