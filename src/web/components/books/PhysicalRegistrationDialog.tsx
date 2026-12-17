@@ -36,12 +36,16 @@ const Scanner = lazy(() => import("../scanner/IdentifierScanner"));
 export function PhysicalRegistrationDialog({
   open,
   onOpenChange,
+  showTrigger = true,
+  embedded = false,
   initial,
   onRegistered,
   hideTrigger = false,
 }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
+  showTrigger?: boolean;
+  embedded?: boolean;
   initial?: PhysicalCandidate;
   onRegistered?: () => void;
   hideTrigger?: boolean;
@@ -60,6 +64,7 @@ export function PhysicalRegistrationDialog({
   const [busy, setBusy] = useState(false);
   const busyRef = useRef(false);
   const retryId = useRef("");
+  const sessionGeneration = useRef(0);
   const [error, setError] = useState<string | null>(null);
   const [copy, setCopy] = useState<PhysicalCopyDetails>({});
   const [locations, setLocations] = useState<string[]>([]);
@@ -69,6 +74,7 @@ export function PhysicalRegistrationDialog({
 
   useEffect(() => {
     if (!open) return;
+    sessionGeneration.current += 1;
     // randomUUID is unavailable on unsecured LAN origins; getRandomValues-backed
     // UUID generation still permits manual registration there.
     retryId.current = uuidv7();
@@ -93,6 +99,7 @@ export function PhysicalRegistrationDialog({
         if (active) setLocations([]);
       });
     return () => {
+      sessionGeneration.current += 1;
       active = false;
     };
   }, [open, initial]);
@@ -145,7 +152,9 @@ export function PhysicalRegistrationDialog({
     event.preventDefault();
     if (!selected || busyRef.current) return;
     busyRef.current = true;
+    const registrationSession = sessionGeneration.current;
     setBusy(true);
+    onRegistrationBusyChange?.(true);
     setError(null);
     try {
       const result = await api<{ data: { slug: string } }>(
@@ -174,6 +183,7 @@ export function PhysicalRegistrationDialog({
           }),
         },
       );
+      if (registrationSession !== sessionGeneration.current) return;
       onOpenChange(false);
       onRegistered?.();
       if (!initial) navigate(`/books/${result.data.slug}`);
@@ -184,6 +194,7 @@ export function PhysicalRegistrationDialog({
     } finally {
       busyRef.current = false;
       setBusy(false);
+      onRegistrationBusyChange?.(false);
     }
   }
 
@@ -422,36 +433,210 @@ export function PhysicalRegistrationDialog({
                   {!initial && (
                     <Button
                       type="button"
-                      disabled={busy}
+                      disabled={busy || (!candidate.workId && !canReference)}
                       onClick={() => {
-                        setSelected(null);
+                        setSelected(candidate);
                         setNewEdition(false);
-                        setCopy({});
+                        setEditionLabel(candidate.edition ?? "");
+                        setEditionIsbn(candidate.isbn ?? "");
                       }}
                     >
-                      {t("registrationChooseAgain")}
+                      {candidate.title} — {candidate.authors.join(", ")} (
+                      {candidate.source})
+                      {[candidate.isbn, candidate.edition].filter(Boolean)
+                        .length > 0 && (
+                        <span>
+                          {" "}
+                          ·{" "}
+                          {[candidate.isbn, candidate.edition]
+                            .filter(Boolean)
+                            .join(" · ")}
+                        </span>
+                      )}
                     </Button>
-                  )}
-                </>
-              )}
-            </div>
-          </DialogBody>
-          <DialogFooter>
-            {selected && (
-              <Button type="submit" variant="primary" disabled={busy}>
-                {t("registerPhysicalCopy")}
+                  </li>
+                ))}
+              </ul>
+              <Button
+                type="button"
+                disabled={busy}
+                onClick={() => void search(true)}
+              >
+                {t("registrationSearchProviders")}
               </Button>
+            </>
+          )}
+          {canReference && (
+            <Button
+              type="button"
+              disabled={busy || !title.trim()}
+              onClick={() =>
+                setSelected({
+                  title: title.trim(),
+                  authors: author.trim() ? [author.trim()] : [],
+                  source: "manual",
+                  manifestations: [],
+                })
+              }
+            >
+              {t("registrationManual")}
+            </Button>
+          )}
+          {!canReference && <p>{t("registrationReferencePermission")}</p>}
+        </>
+      ) : (
+        <>
+          <p>{t("registrationConfirm")}</p>
+          <p>
+            {selected.title} — {selected.authors.join(", ")}
+          </p>
+          {(selected.isbn || selected.edition) && (
+            <p>
+              {[selected.isbn, selected.edition].filter(Boolean).join(" · ")}
+            </p>
+          )}
+          <label htmlFor="register-manifestation">
+            {t("physicalManifestation")}
+          </label>
+          <Select
+            id="register-manifestation"
+            value={newEdition ? "new" : (copy.manifestationId ?? "")}
+            disabled={busy}
+            onChange={(e) => {
+              setNewEdition(e.target.value === "new");
+              setCopy({
+                ...copy,
+                manifestationId:
+                  e.target.value && e.target.value !== "new"
+                    ? e.target.value
+                    : null,
+              });
+            }}
+          >
+            <option value="">{t("physicalEditionUnknown")}</option>
+            {selected.manifestations.map((m) => (
+              <option key={m.id} value={m.id}>
+                {[m.label, m.externalId].filter(Boolean).join(" · ") ||
+                  t("physicalEditionUnknown")}
+              </option>
+            ))}
+            {canEdition && (
+              <option value="new">{t("registrationNewEdition")}</option>
             )}
+          </Select>
+          {newEdition && (
+            <>
+              <label>
+                {t("registrationEditionLabel")}
+                <Input
+                  required
+                  maxLength={250}
+                  value={editionLabel}
+                  disabled={busy}
+                  onChange={(e) => setEditionLabel(e.target.value)}
+                />
+              </label>
+              <label>
+                {t("registrationIsbn")}
+                <Input
+                  value={editionIsbn}
+                  maxLength={80}
+                  disabled={busy}
+                  onChange={(e) => setEditionIsbn(e.target.value)}
+                />
+              </label>
+            </>
+          )}
+          <details>
+            <summary>{t("registrationCopyDetails")}</summary>
+            <PhysicalCopyFields
+              value={copy}
+              onChange={setCopy}
+              locations={locations}
+              disabled={busy}
+            />
+          </details>
+          {!initial && (
             <Button
               type="button"
               disabled={busy}
-              onClick={() => onOpenChange(false)}
+              onClick={() => {
+                setSelected(null);
+                setNewEdition(false);
+                setCopy({});
+              }}
             >
-              {t("cancel")}
+              {t("registrationChooseAgain")}
             </Button>
-          </DialogFooter>
-        </form>
-      </DialogContent>
+          )}
+        </>
+      )}
+    </div>
+  );
+  const registrationActions = (
+    <>
+      {selected && (
+        <Button type="submit" variant="primary" disabled={busy}>
+          {t("registerPhysicalCopy")}
+        </Button>
+      )}
+      <Button type="button" disabled={busy} onClick={() => onOpenChange(false)}>
+        {t("cancel")}
+      </Button>
+    </>
+  );
+  const submitForm = (inline: boolean) => (
+    <form
+      className={inline ? styles.inlineForm : styles.form}
+      onSubmit={
+        selected
+          ? (event) => void register(event)
+          : (event) => {
+              event.preventDefault();
+              void search(false);
+            }
+      }
+    >
+      {inline ? (
+        registrationFields
+      ) : (
+        <DialogBody>{registrationFields}</DialogBody>
+      )}
+      {inline ? (
+        <div className={styles.inlineFooter}>{registrationActions}</div>
+      ) : (
+        <DialogFooter>{registrationActions}</DialogFooter>
+      )}
+    </form>
+  );
+
+  return (
+    <Dialog
+      open={embedded ? false : open}
+      onOpenChange={(value) => {
+        if (!busy) {
+          setScanning(false);
+          onOpenChange(value);
+        }
+      }}
+    >
+      {!embedded && showTrigger ? (
+        <DialogTrigger asChild>
+          <Button type="button">{t("registerPhysicalCopy")}</Button>
+        </DialogTrigger>
+      ) : null}
+      {embedded ? (
+        open ? (
+          submitForm(true)
+        ) : null
+      ) : (
+        <DialogContent aria-label={t("registerPhysicalCopy")}>
+          <DialogHeader>
+            <DialogTitle>{t("registerPhysicalCopy")}</DialogTitle>
+          </DialogHeader>
+          {submitForm(false)}
+        </DialogContent>
+      )}
     </Dialog>
   );
 }

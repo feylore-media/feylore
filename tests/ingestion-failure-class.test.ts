@@ -1,6 +1,8 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
+import type pg from "pg";
 import { ForbiddenError, ValidationError } from "../src/shared/errors.js";
 import { IdentityReviewError } from "../src/server/modules/ingest/identity.js";
+import { registerOptionalEmbeddedArtwork } from "../src/server/modules/ingest/pipeline.js";
 import {
   PG_DEADLOCK,
   classifyIngestionFailure,
@@ -12,6 +14,29 @@ import {
 } from "../src/shared/ingestion-failure.js";
 
 describe("ingestion failure classification", () => {
+  it("turns invalid optional embedded-artwork metadata into an observable warning", async () => {
+    const query = vi.fn().mockResolvedValue({ rows: [], rowCount: 1 });
+    const result = await registerOptionalEmbeddedArtwork(
+      { query } as unknown as pg.PoolClient,
+      crypto.randomUUID(),
+      crypto.randomUUID(),
+      {
+        workType: "album",
+        workId: crypto.randomUUID(),
+        expressionId: crypto.randomUUID(),
+        manifestationId: crypto.randomUUID(),
+        representationId: crypto.randomUUID(),
+      },
+      ["A".repeat(201)],
+    );
+    expect(result).toEqual({
+      outcome: "unavailable",
+      reason: "embedded_artwork_failed",
+    });
+    expect(query).toHaveBeenCalledTimes(1);
+    expect(query.mock.calls[0]?.[0]).toContain("'enhancement'");
+  });
+
   it("classifies authorization revocation as non-retrying blocked", () => {
     const err = new ForbiddenError("Intake authorization revoked");
     expect(classifyIngestionFailure(err)).toBe("authorization_blocked");

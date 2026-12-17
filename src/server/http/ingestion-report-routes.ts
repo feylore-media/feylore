@@ -3,6 +3,7 @@ import type { FastifyInstance } from "fastify";
 import type { AppContext } from "../context.js";
 import { requireAuth } from "./auth-hooks.js";
 import { PERMISSIONS } from "../../shared/permissions.js";
+import { ForbiddenError } from "../../shared/errors.js";
 import {
   ingestionReportQuery,
   ingestionReportCsv,
@@ -17,12 +18,54 @@ export function registerIngestionReportRoutes(
   ctx: AppContext,
 ) {
   const reports = new IngestionReportingService(ctx.db);
+  const isSystemAdministrator = (user: ReturnType<typeof requireAuth>) =>
+    user.roleNames.includes("admin");
+  const safeDiagnosticText = (value: unknown): string | null => {
+    if (typeof value !== "string" || !value) return null;
+    return value
+      .slice(0, 4000)
+      .replace(/(authorization\s*[:=]\s*bearer\s+)[^\s,;]+/gi, "$1[redacted]")
+      .replace(
+        /((?:token|password|secret|api[_-]?key)\s*[:=]\s*)[^\s,;]+/gi,
+        "$1[redacted]",
+      );
+  };
+  app.get("/api/v1/ingest/activity", async (request) => {
+    const user = requireAuth(request);
+    ctx.authz.require(user, PERMISSIONS.INGEST_READ);
+    const query = z
+      .object({
+        status: z
+          .enum(["all", "processing", "available", "issues"])
+          .default("all"),
+        cursor: z.uuid().optional(),
+        limit: z.coerce.number().int().min(1).max(100).default(50),
+      })
+      .parse(request.query);
+    const admin = isSystemAdministrator(user);
+    return {
+      data: await reports.activity(user.id, {
+        systemWide: true,
+        actorUserId: user.id,
+        canManageOthers: admin,
+        includeSubmitter: admin,
+        status: query.status,
+        cursor: query.cursor,
+        limit: query.limit,
+        canRetry: user.permissions.has(PERMISSIONS.INGEST_RETRY),
+        canCancel: user.permissions.has(PERMISSIONS.INGEST_RETRY),
+        canResolveIdentity:
+          user.permissions.has(PERMISSIONS.INGEST_RETRY) &&
+          user.permissions.has(PERMISSIONS.INGEST_WRITE),
+      }),
+    };
+  });
   app.get("/api/v1/ingest/items/:id/destinations", async (request) => {
     const user = requireAuth(request);
     ctx.authz.require(user, PERMISSIONS.SYSTEM_SETTINGS_READ);
     ctx.authz.require(user, PERMISSIONS.INGEST_READ);
     const { id } = z.object({ id: z.uuid() }).parse(request.params);
-    await reports.requireItem(id, user.id);
+    await reports.requireItem(id, user.id, isSystemAdministrator(user));
     const rows = await ctx.db.$client.query(
       `SELECT s.id,s.name FROM ingest_items i JOIN libraries l ON l.id=i.target_library_id
       JOIN storage_locations s ON (s.id=l.storage_location_id OR s.id::text=l.organization_policy->>'derivativeStorageLocationId'
@@ -36,7 +79,7 @@ export function registerIngestionReportRoutes(
     const user = requireAuth(request);
     ctx.authz.require(user, PERMISSIONS.INGEST_READ);
     const { id } = z.object({ id: z.uuid() }).parse(request.params);
-    await reports.requireItem(id, user.id);
+    await reports.requireItem(id, user.id, true);
     const { cursor, limit } = ingestionReportQuery.parse(request.query);
     const rows = await ctx.db.$client.query(
       `SELECT id,stage,outcome,reason,run_id AS "runId",execution_id AS "executionId",started_at AS "startedAt",finished_at AS "finishedAt",
@@ -95,8 +138,54 @@ export function registerIngestionReportRoutes(
     const user = requireAuth(request);
     ctx.authz.require(user, PERMISSIONS.INGEST_READ);
     const { id } = z.object({ id: z.uuid() }).parse(request.params);
-    await reports.requireItem(id, user.id);
-    return { data: (await reports.items(user.id, { itemId: id })).items[0] };
+    const admin = isSystemAdministrator(user);
+    await reports.requireItem(id, user.id, true);
+    return {
+      data: (
+        await reports.items(null, {
+          itemId: id,
+          systemWide: true,
+          actorUserId: user.id,
+          canManageOthers: admin,
+          canRetry: user.permissions.has(PERMISSIONS.INGEST_RETRY),
+          canCancel: user.permissions.has(PERMISSIONS.INGEST_RETRY),
+          canResolveIdentity:
+            user.permissions.has(PERMISSIONS.INGEST_RETRY) &&
+            user.permissions.has(PERMISSIONS.INGEST_WRITE),
+        })
+      ).items[0],
+    };
+  });
+  app.get("/api/v1/ingest/items/:id/diagnostics", async (request) => {
+    const user = requireAuth(request);
+    ctx.authz.require(user, PERMISSIONS.INGEST_READ);
+    if (!isSystemAdministrator(user)) throw new ForbiddenError();
+    const { id } = z.object({ id: z.uuid() }).parse(request.params);
+    await reports.requireItem(id, user.id, true);
+    const item = await ctx.db.$client.query(
+      `SELECT i.source_path AS "sourcePath",src.root_path AS "sourceStoragePath",
+        tr.destination_path AS "destinationPath"
+       FROM ingest_items i
+       LEFT JOIN storage_locations src ON src.id=i.source_storage_location_id
+       LEFT JOIN ingestion_transfer_intents tr ON tr.item_id=i.id
+       WHERE i.id=$1`,
+      [id],
+    );
+    const jobs = await ctx.db.$client.query(
+      `SELECT id,type,status,error,log_excerpt AS "logExcerpt" FROM job_runs
+       WHERE correlation_id=$1 ORDER BY created_at DESC,id DESC LIMIT 20`,
+      [id],
+    );
+    return {
+      data: {
+        ...item.rows[0],
+        jobs: jobs.rows.map((job) => ({
+          ...job,
+          error: safeDiagnosticText(job.error),
+          logExcerpt: safeDiagnosticText(job.logExcerpt),
+        })),
+      },
+    };
   });
   app.post("/api/v1/ingest/exceptions/acknowledge", async (request) => {
     const user = requireAuth(request);

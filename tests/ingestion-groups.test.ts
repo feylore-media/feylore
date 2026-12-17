@@ -603,6 +603,32 @@ it("stabilizes browser groups and publishes incremental late tracks without repl
   });
   expect(response.statusCode).toBe(200);
   const group = response.json().data;
+  const groupDestinations = await ctx.app.inject({
+    method: "GET",
+    url: `/api/v1/ingest/upload-destinations?filename=one.mp3&groupId=${group.id}`,
+    headers: { cookie: ctx.cookie },
+  });
+  expect(groupDestinations.statusCode).toBe(200);
+  expect(groupDestinations.json().data).toEqual([
+    expect.objectContaining({ id: ctx.libraryId, module: "music" }),
+  ]);
+  const conflictingLibrary = await ctx.ctx.libraries.create({
+    name: "Conflicting group destination " + randomUUID(),
+    contentType: "music",
+    storageLocationId: ctx.libraryStorageId,
+  });
+  const conflictBoundary = "conflict-" + randomUUID();
+  const conflict = await ctx.app.inject({
+    method: "POST",
+    url: `/api/v1/ingest/upload?groupId=${group.id}&targetLibraryId=${conflictingLibrary}`,
+    headers: {
+      cookie: ctx.cookie,
+      "content-type": `multipart/form-data; boundary=${conflictBoundary}`,
+    },
+    payload: `--${conflictBoundary}--\r\n`,
+  });
+  expect(conflict.statusCode).toBe(422);
+  expect(conflict.json().error.code).toBe("UPLOAD_DESTINATION_INVALID");
   async function upload(name: string) {
     const boundary = "test-" + randomUUID(),
       bytes = buildTaggedMp3(name + title, {
@@ -823,37 +849,32 @@ it("recovers a killed intake worker from its durable group request and corrects 
     ]),
   });
   expect(invalid.statusCode).toBe(403);
-  const rejected = (
-    await ctx.pool.query(
-      "SELECT i.id FROM ingest_items i JOIN ingestion_artifacts a ON a.item_id=i.id AND a.artifact_key='intake-source' WHERE a.evidence->'group'->>'id'=$1 AND a.evidence->'group'->>'name'='01.mp3'",
-      [group.id],
-    )
-  ).rows[0].id;
-  expect(
-    (
-      await ctx.app.inject({
-        method: "POST",
-        url: `/api/v1/ingest/items/${rejected}/retry`,
-        headers: { cookie: ctx.cookie },
-      })
-    ).statusCode,
-  ).toBe(403);
   expect(
     (
       await ctx.pool.query(
-        "SELECT 1 FROM job_runs WHERE type='ingest.process' AND correlation_id=$1",
-        [rejected],
+        "SELECT 1 FROM ingestion_artifacts WHERE artifact_key='intake-source' AND evidence->'group'->>'id'=$1 AND evidence->'group'->>'name'='01.mp3'",
+        [group.id],
       )
     ).rowCount,
   ).toBe(0);
-  const corrected = await ctx.app.inject({
+  const explicit = await ctx.app.inject({
     method: "POST",
-    url: `/api/v1/ingest/groups/${group.id}/members`,
-    headers: { cookie: ctx.cookie },
-    payload: { itemId: rejected, memberName: names[1] },
+    url: `/api/v1/ingest/upload?groupId=${group.id}&memberName=${encodeURIComponent(names[1]!)}`,
+    headers: {
+      cookie: ctx.cookie,
+      "content-type": `multipart/form-data; boundary=${boundary}`,
+    },
+    payload: Buffer.concat([
+      Buffer.from(
+        `--${boundary}\r\nContent-Disposition: form-data; name="file"; filename="01.mp3"\r\nContent-Type: audio/mpeg\r\n\r\n`,
+      ),
+      bytes,
+      Buffer.from(`\r\n--${boundary}--\r\n`),
+    ]),
   });
-  expect(corrected.statusCode, corrected.body).toBe(200);
-  const items = await Promise.all([first.id, rejected].map(settled));
+  expect(explicit.statusCode, explicit.body).toBe(202);
+  const explicitId = explicit.json().data.ingestItemIds[0] as string;
+  const items = await Promise.all([first.id, explicitId].map(settled));
   for (const item of items) {
     expect(item.publicationState, item.error ?? "").toBe("published");
     await cleanup(item.id);
