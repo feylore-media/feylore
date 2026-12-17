@@ -1621,10 +1621,7 @@ export class IngestService {
     ).rows[0]?.value;
     return {
       maxUploadBytes: this.config.MAX_UPLOAD_BYTES,
-      maxUploadFiles: Math.min(
-        value?.maxUploadFiles ?? this.config.MAX_UPLOAD_FILES,
-        this.config.MAX_UPLOAD_FILES,
-      ),
+      maxUploadFiles: value?.maxUploadFiles ?? this.config.MAX_UPLOAD_FILES,
     };
   }
 }
