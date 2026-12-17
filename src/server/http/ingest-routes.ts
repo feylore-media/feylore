@@ -25,9 +25,13 @@ import { IngestIdentityResolutionService } from "../modules/ingest/identity-reso
 import { ingestionGroupDefinition } from "../../shared/ingestion-groups.js";
 import { ctcPolicySchema } from "../../shared/storyteller-ctc.js";
 import {
+  PROCESSING_MODULE_IDS,
   patchProcessingPolicySchema,
   type ProcessingModuleId,
 } from "../../shared/processing-policy.js";
+import { profileMatches } from "../../shared/ingestion-profiles.js";
+import { libraryFormatModule } from "../../shared/media-formats.js";
+import type { Permission } from "../../shared/permissions.js";
 
 export async function registerIngestRoutes(
   app: FastifyInstance,
@@ -35,6 +39,115 @@ export async function registerIngestRoutes(
 ) {
   registerIngestionReportRoutes(app, ctx);
   registerIndexedImport(app, ctx);
+
+  app.post("/api/v1/ingest/upload-presets", async (request) => {
+    const user = requireAuth(request);
+    ctx.authz.require(user, PERMISSIONS.INGEST_WRITE);
+    const { files } = z
+      .object({
+        files: z
+          .array(
+            z.object({
+              filename: z.string().min(1).max(1024),
+              destinationLibraryId: z.uuid(),
+            }),
+          )
+          .min(1)
+          .max(50),
+      })
+      .strict()
+      .parse(request.body);
+    const eligible: {
+      filename: string;
+      format: string;
+      module: ProcessingModuleId;
+    }[] = [];
+    for (const file of files) {
+      const destination = (
+        await ctx.ingest.uploadDestinations(file.filename, user.id)
+      ).find((candidate) => candidate.id === file.destinationLibraryId);
+      const processingModule = PROCESSING_MODULE_IDS.includes(
+        destination?.module as ProcessingModuleId,
+      )
+        ? (destination!.module as ProcessingModuleId)
+        : null;
+      const format = file.filename.split(".").at(-1)?.toLowerCase() ?? "";
+      if (!destination || !processingModule || !/^[a-z0-9]{1,16}$/.test(format))
+        throw new AppError(
+          "UPLOAD_DESTINATION_INVALID",
+          "Choose an authorized destination that supports every file",
+          422,
+        );
+      eligible.push({
+        filename: file.filename,
+        format,
+        module: processingModule as ProcessingModuleId,
+      });
+    }
+    const sourceStorageId = await ctx.ingest.getUploadStorageLocationId();
+    const capabilities = ctx.ingest.capabilities.list();
+    const profiles = (await ctx.processing.getProfiles()).profiles;
+    const compatible = [];
+    for (const profile of profiles) {
+      if (!profile.enabled || profile.id === "quick-import") continue;
+      const fits = eligible.every((file) =>
+        profileMatches(
+          profile,
+          file.module,
+          file.format,
+          sourceStorageId ?? undefined,
+        ),
+      );
+      if (!fits) continue;
+      let authorized = true;
+      for (const selection of Object.values(
+        profile.overrides.operationSelections ?? {},
+      )) {
+        for (const capabilityId of [
+          ...selection.before,
+          selection.primary,
+          ...selection.after,
+        ]) {
+          const capability = capabilities.find(
+            (candidate) => candidate.id === capabilityId && candidate.available,
+          );
+          if (
+            !capability ||
+            capability.permissions.some(
+              (permission) => !user.permissions.has(permission as Permission),
+            )
+          ) {
+            authorized = false;
+            break;
+          }
+        }
+        if (!authorized) break;
+      }
+      if (!authorized) continue;
+      try {
+        for (const file of eligible)
+          await ctx.processing.previewEffectivePolicy(
+            file.module,
+            file.format,
+            sourceStorageId ?? undefined,
+            {
+              schemaVersion: 1,
+              revision: 0,
+              profiles: [profile],
+            },
+          );
+        compatible.push({
+          id: `profile:${profile.id}`,
+          name: profile.name,
+          version: profile.version,
+        });
+      } catch {
+        // Expose only presets that remain compatible with the current pipeline.
+      }
+    }
+    return { data: { presets: compatible } };
+  });
+
   app.post("/api/v1/ingest/items/:id/reprocess", async (request, reply) => {
     const user = requireAuth(request);
     ctx.authz.require(user, PERMISSIONS.INGEST_RETRY);
@@ -435,6 +548,7 @@ export async function registerIngestRoutes(
     const {
       targetLibraryId,
       destinationLibraryIds,
+      presetId,
       groupId,
       memberName,
       policyOverride,
@@ -442,6 +556,7 @@ export async function registerIngestRoutes(
       .object({
         targetLibraryId: z.string().uuid().optional(),
         destinationLibraryIds: z.string().max(2048).optional(),
+        presetId: z.string().max(80).optional(),
         groupId: z.string().uuid().optional(),
         memberName: z.string().min(1).max(1024).optional(),
         policyOverride: z.string().max(4096).optional(),
@@ -449,11 +564,25 @@ export async function registerIngestRoutes(
       .parse(request.query);
     if (policyOverride) {
       throw new AppError(
-        "QUICK_IMPORT_POLICY_FIXED",
-        "Browser uploads use the fixed Quick Import policy",
+        "INGEST_POLICY_OVERRIDE_UNSUPPORTED",
+        "Choose an available ingestion preset; ad hoc policy overrides are not supported",
         400,
       );
     }
+    const selectedProfileId =
+      presetId === undefined || presetId === "quick-import"
+        ? undefined
+        : /^profile:([a-z0-9][a-z0-9-]{0,63})$/.exec(presetId)?.[1];
+    if (
+      presetId !== undefined &&
+      presetId !== "quick-import" &&
+      !selectedProfileId
+    )
+      throw new AppError(
+        "VALIDATION_ERROR",
+        "Choose an available ingestion preset",
+        400,
+      );
     if (targetLibraryId && destinationLibraryIds)
       throw new AppError(
         "VALIDATION_ERROR",
@@ -557,6 +686,54 @@ export async function registerIngestRoutes(
             422,
           );
 
+        if (selectedProfileId) {
+          const destination = await ctx.libraries.getById(fileTargetLibraryId);
+          const module = destination ? libraryFormatModule(destination) : null;
+          if (!module)
+            throw new AppError(
+              "UPLOAD_DESTINATION_INVALID",
+              "Choose an authorized destination that supports this file type",
+              422,
+            );
+          const processingModule =
+            module === "ttrpg" ? "books" : (module as ProcessingModuleId);
+          const policy = await ctx.processing.resolveEffectivePolicy(
+            processingModule,
+            part.filename.split(".").at(-1)?.toLowerCase() ?? "",
+            storageLocationId,
+            selectedProfileId,
+          );
+          const selected = (await ctx.processing.getProfiles()).profiles.find(
+            (profile) => profile.id === selectedProfileId,
+          );
+          if (!selected || policy.profile?.id !== selectedProfileId)
+            throw new AppError(
+              "INGEST_PRESET_UNAVAILABLE",
+              "This preset is no longer available for every selected file",
+              409,
+            );
+          for (const selection of Object.values(
+            selected.overrides.operationSelections ?? {},
+          ))
+            for (const capabilityId of [
+              ...selection.before,
+              selection.primary,
+              ...selection.after,
+            ]) {
+              const capability = ctx.ingest.capabilities
+                .list()
+                .find((candidate) => candidate.id === capabilityId);
+              if (!capability?.available)
+                throw new AppError(
+                  "INGEST_PRESET_UNAVAILABLE",
+                  "A required preset operation is unavailable",
+                  409,
+                );
+              for (const permission of capability.permissions)
+                ctx.authz.require(user, permission as Permission);
+            }
+        }
+
         const stored = await ctx.ingest.storeUploadFile({
           uploadId,
           filename: part.filename,
@@ -573,6 +750,7 @@ export async function registerIngestRoutes(
           checksum: stored.checksum,
           userId: user.id,
           targetLibraryId: fileTargetLibraryId,
+          presetId: selectedProfileId,
           groupId,
           memberName,
         });

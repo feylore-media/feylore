@@ -27,6 +27,7 @@ import { VolumeLoudIcon } from "@solar-icons/react/outline/volume-loud";
 import { VolumeCrossIcon } from "@solar-icons/react/outline/volume-cross";
 import { MonitorIcon } from "@solar-icons/react/outline/monitor";
 import { SmartphoneIcon } from "@solar-icons/react/outline/smartphone";
+import { CloudUploadIcon } from "@solar-icons/react/outline/cloud-upload";
 
 export const UiAddIcon = AddIcon;
 export const UiBackIcon = AltArrowLeftIcon;
@@ -58,3 +59,4 @@ export const UiVolumeIcon = VolumeLoudIcon;
 export const UiMutedIcon = VolumeCrossIcon;
 export const UiDesktopIcon = MonitorIcon;
 export const UiMobileIcon = SmartphoneIcon;
+export const UiCloudUploadIcon = CloudUploadIcon;

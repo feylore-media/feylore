@@ -1,0 +1,15 @@
+.compactBody {
+  margin: calc(-1 * var(--space-6));
+  padding: var(--space-3);
+}
+
+.tabs {
+  gap: var(--space-3);
+}
+
+.tabList {
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+}

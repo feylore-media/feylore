@@ -393,16 +393,20 @@ export class IngestService {
       item.originalFilename,
       item.sourceStorageLocationId,
     );
-    const policy = recorded.processingPolicy ?? selected.policy;
+    const hasRecordedPolicy = Object.hasOwn(recorded, "processingPolicy");
+    const policy = hasRecordedPolicy
+      ? recorded.processingPolicy
+      : selected.policy;
     await this.db.$client.query(
       "UPDATE ingestion_artifacts SET evidence=evidence||$2::jsonb WHERE item_id=$1 AND artifact_key='intake-source'",
       [
         item.id,
         {
           processingPolicy: policy,
-          profile: recorded.profile ?? selected.profile,
-          enrichmentOverride:
-            recorded.enrichmentOverride ?? selected.enrichment,
+          profile: hasRecordedPolicy ? recorded.profile : selected.profile,
+          enrichmentOverride: hasRecordedPolicy
+            ? recorded.enrichmentOverride
+            : selected.enrichment,
         },
       ],
     );
@@ -603,14 +607,19 @@ export class IngestService {
         [item.id],
       )
     ).rows[0]?.evidence;
+    const hasRecordedPolicy = Object.hasOwn(
+      intakeEvidence ?? {},
+      "processingPolicy",
+    );
     const selectedPolicy =
       await this.processingPolicyResolver.getEffectivePolicy(
         module,
         item.originalFilename,
         item.sourceStorageLocationId,
       );
-    const processing =
-      intakeEvidence?.processingPolicy ?? selectedPolicy.policy;
+    const processing = hasRecordedPolicy
+      ? intakeEvidence?.processingPolicy
+      : selectedPolicy.policy;
     const destinationId =
       processing.storage?.destinationStorageLocationId ??
       library?.storageLocationId;
@@ -718,8 +727,9 @@ export class IngestService {
     const enrichmentModule = (
       library?.intendedDomain === "ttrpg" ? "ttrpg" : module
     ) as EnrichmentModule;
-    const enrichmentOverride =
-      intakeEvidence?.enrichmentOverride ?? selectedPolicy.enrichment;
+    const enrichmentOverride = hasRecordedPolicy
+      ? intakeEvidence?.enrichmentOverride
+      : selectedPolicy.enrichment;
     const enrichmentDefaults = enrichmentOverride
       ? (await this.metadata.enrichment?.settings())?.modules[enrichmentModule]
       : undefined;
@@ -760,7 +770,9 @@ export class IngestService {
         sourceRetention: retention,
         destinationLibraryId: item.targetLibraryId,
         processing,
-        profile: intakeEvidence?.profile ?? selectedPolicy.profile,
+        profile: hasRecordedPolicy
+          ? intakeEvidence?.profile
+          : selectedPolicy.profile,
         authorization: {
           ownerId: item.submittedByUserId,
           libraryId: item.targetLibraryId,
@@ -1108,6 +1120,7 @@ export class IngestService {
     checksum: string;
     userId?: string;
     targetLibraryId?: string;
+    presetId?: string;
     groupId?: string;
     memberName?: string;
   }) {
@@ -1155,25 +1168,44 @@ export class IngestService {
     const routeModule = defaultLibrary
       ? libraryFormatModule(defaultLibrary)
       : null;
-    const selectedPolicy = routeModule
-      ? await this.processingPolicyResolver.getEffectivePolicy(
-          routeModule === "ttrpg" ? "books" : routeModule,
-          params.originalFilename,
-          params.storageLocationId,
-        )
+    const processingModule = routeModule === "ttrpg" ? "books" : routeModule;
+    const selectedPolicy = processingModule
+      ? params.presetId
+        ? await this.processingPolicyResolver.getEffectivePolicy(
+            processingModule,
+            params.originalFilename,
+            params.storageLocationId,
+            params.presetId,
+          )
+        : {
+            policy:
+              await this.processingPolicyResolver.getPolicyForModule(
+                processingModule,
+              ),
+            profile: null,
+            enrichment: null,
+          }
       : null;
+    const quickImport = !params.presetId;
     const processingPolicy = selectedPolicy
       ? {
           ...selectedPolicy.policy,
-          metadataProcessingEnabled: true,
-          conversion: { enabled: false, target: null },
-          readAlong: { ...selectedPolicy.policy.readAlong, enabled: false },
-          originalRetention: {
-            enabled: false,
-            archiveFormat: "tar.gz" as const,
-            archiveDestinationIntent: null,
-          },
-          sourceRetirement: "preserve" as const,
+          ...(quickImport
+            ? {
+                metadataProcessingEnabled: true,
+                conversion: { enabled: false, target: null },
+                readAlong: {
+                  ...selectedPolicy.policy.readAlong,
+                  enabled: false,
+                },
+                originalRetention: {
+                  enabled: false,
+                  archiveFormat: "tar.gz" as const,
+                  archiveDestinationIntent: null,
+                },
+                sourceRetirement: "preserve" as const,
+              }
+            : {}),
         }
       : undefined;
     const enrichmentModule = (
@@ -1184,15 +1216,17 @@ export class IngestService {
       ? (selectedPolicy?.enrichment ??
         enrichmentSettings?.modules[enrichmentModule])
       : undefined;
-    const enrichmentOverride = {
-      ...(configuredEnrichment ?? {
-        bulkThreshold: 500,
-        requiredIdentity: ["title"] as string[],
-        desiredFields: [] as string[],
-      }),
-      mode: "embedded-only" as const,
-      bulkMode: "embedded-only" as const,
-    };
+    const enrichmentOverride = quickImport
+      ? {
+          ...(configuredEnrichment ?? {
+            bulkThreshold: 500,
+            requiredIdentity: ["title"] as string[],
+            desiredFields: [] as string[],
+          }),
+          mode: "embedded-only" as const,
+          bulkMode: "embedded-only" as const,
+        }
+      : configuredEnrichment;
 
     const client = await this.db.$client.connect();
     let result: Awaited<ReturnType<IngestItemService["reconcileDiscovered"]>>;

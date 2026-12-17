@@ -179,6 +179,28 @@ it("serves dedicated owner-scoped activity with separate status dimensions", asy
   expect(
     (await get("/api/v1/ingest/activity?limit=10", "invalid")).statusCode,
   ).toBe(401);
+  const availablePage = await get(
+    "/api/v1/ingest/activity?status=available&limit=1",
+  );
+  expect(availablePage.statusCode).toBe(200);
+  expect(availablePage.json().data.items).toHaveLength(1);
+  expect(availablePage.json().data.items[0].mediaAvailable).toBe(true);
+  expect(availablePage.json().data.nextCursor).toBeTruthy();
+  const nextPage = await get(
+    `/api/v1/ingest/activity?status=available&limit=1&cursor=${availablePage.json().data.nextCursor}`,
+  );
+  expect(nextPage.json().data.items[0].id).not.toBe(
+    availablePage.json().data.items[0].id,
+  );
+  const issuePage = await get(
+    "/api/v1/ingest/activity?status=issues&limit=100",
+  );
+  expect(issuePage.statusCode).toBe(200);
+  expect(
+    issuePage
+      .json()
+      .data.items.some((item: { id: string }) => item.id === ids[3]),
+  ).toBe(true);
 });
 it("settles independently of deferred enrichment and optional derived publication", async () => {
   const child = randomUUID();
@@ -253,16 +275,46 @@ it("requires ownership on reports, exports, legacy items, retry and bulk acknowl
     false,
   );
   try {
+    const curatorRole = await other.pool.query(
+      "SELECT id FROM roles WHERE name='curator' LIMIT 1",
+    );
+    await other.pool.query("DELETE FROM user_roles WHERE user_id=$1", [
+      other.userId,
+    ]);
+    await other.pool.query(
+      "INSERT INTO user_roles(user_id,role_id) VALUES($1,$2)",
+      [other.userId, curatorRole.rows[0]!.id],
+    );
     for (const url of [
       `/api/v1/ingest/reports/${batch}`,
       `/api/v1/ingest/reports/${batch}/export`,
       `/api/v1/ingest/items/${ids[0]}`,
       `/api/v1/ingest/items/${ids[0]}/report`,
       `/api/v1/ingest/items/${ids[0]}/attempts`,
-      `/api/v1/ingest/items/${ids[0]}/destinations`,
       `/api/v1/ingest/batches/${batch}`,
     ])
-      expect((await get(url, other.cookie)).statusCode).toBe(404);
+      expect((await get(url, other.cookie)).statusCode, url).toBe(404);
+    expect(
+      (await get(`/api/v1/ingest/items/${ids[0]}/destinations`, other.cookie))
+        .statusCode,
+    ).toBe(403);
+    expect(
+      (await get(`/api/v1/ingest/items/${ids[0]}/diagnostics`, other.cookie))
+        .statusCode,
+    ).toBe(403);
+    const systemActivity = await get(
+      "/api/v1/ingest/activity?limit=100",
+      other.cookie,
+    );
+    expect(systemActivity.statusCode).toBe(200);
+    const visibleOtherItem = systemActivity
+      .json()
+      .data.items.find((item: { id: string }) => item.id === ids[0]);
+    expect(visibleOtherItem).toMatchObject({
+      id: ids[0],
+      mediaAvailable: true,
+    });
+    expect(visibleOtherItem.availableActions).toEqual([]);
     expect((await get(`/api/v1/ingest/reports/${batch}`, "")).statusCode).toBe(
       401,
     );
@@ -271,6 +323,16 @@ it("requires ownership on reports, exports, legacy items, retry and bulk acknowl
         await test.app.inject({
           method: "POST",
           url: `/api/v1/ingest/items/${ids[6]}/retry`,
+          headers: { cookie: other.cookie },
+          payload: {},
+        })
+      ).statusCode,
+    ).toBe(404);
+    expect(
+      (
+        await test.app.inject({
+          method: "POST",
+          url: `/api/v1/ingest/items/${ids[0]}/cancel`,
           headers: { cookie: other.cookie },
           payload: {},
         })

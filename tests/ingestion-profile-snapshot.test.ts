@@ -36,7 +36,7 @@ async function waitForSnapshot(id: string) {
   throw new Error("Timed out waiting for intake policy snapshot");
 }
 
-it("freezes profile provenance while enforcing the fixed Quick Import policy", async () => {
+it("keeps Quick Import as the default and freezes an explicitly selected profile", async () => {
   const prior = await test.ctx.processing.getProfiles();
   const profileId = `snapshot-${Date.now()}`;
   const document = await test.ctx.processing.putProfiles({
@@ -64,6 +64,31 @@ it("freezes profile provenance while enforcing the fixed Quick Import policy", a
   });
   try {
     const bytes = await buildMinimalEpub({ title: "Frozen policy" });
+    const quickUpload = randomUUID();
+    const quickStored = await test.ctx.ingest.storeUploadFile({
+      uploadId: quickUpload,
+      filename: "quick-default.epub",
+      data: bytes,
+      storageLocationId: test.ingestStorageId,
+    });
+    const quick = await test.ctx.ingest.reconcileUpload({
+      uploadId: quickUpload,
+      storageLocationId: test.ingestStorageId,
+      relativePath: quickStored.relativePath,
+      originalFilename: quickStored.safeName,
+      size: quickStored.size,
+      checksum: quickStored.checksum,
+      userId: test.userId,
+      targetLibraryId: test.libraryId,
+    });
+    const defaultSnapshot = await waitForSnapshot(quick.item.id);
+    expect(defaultSnapshot.profile ?? null).toBeNull();
+    expect(defaultSnapshot.processing).toMatchObject({
+      metadataProcessingEnabled: true,
+      conversion: { enabled: false, target: null },
+      sourceRetirement: "preserve",
+    });
+
     const uploadId = randomUUID();
     const stored = await test.ctx.ingest.storeUploadFile({
       uploadId,
@@ -80,6 +105,7 @@ it("freezes profile provenance while enforcing the fixed Quick Import policy", a
       checksum: stored.checksum,
       userId: test.userId,
       targetLibraryId: test.libraryId,
+      presetId: profileId,
     });
     await test.ctx.processing.putProfiles({
       ...document,
@@ -102,14 +128,14 @@ it("freezes profile provenance while enforcing the fixed Quick Import policy", a
     const frozen = await waitForSnapshot(first.item.id);
     expect(frozen.profile).toEqual({ id: profileId, version: 1 });
     expect(frozen.processing).toMatchObject({
-      readAlong: { enabled: false, ctc: { mode: "precomputed" } },
+      readAlong: { enabled: true, ctc: { mode: "precomputed" } },
       conversion: { enabled: false, target: null },
       sourceRetirement: "preserve",
     });
     expect(
       (frozen.processing as { metadataProcessingEnabled: boolean })
         .metadataProcessingEnabled,
-    ).toBe(true);
+    ).toBe(false);
 
     const secondUpload = randomUUID();
     const secondStored = await test.ctx.ingest.storeUploadFile({
@@ -127,18 +153,16 @@ it("freezes profile provenance while enforcing the fixed Quick Import policy", a
       checksum: secondStored.checksum,
       userId: test.userId,
       targetLibraryId: test.libraryId,
+      presetId: profileId,
     });
     const overridden = await waitForSnapshot(second.item.id);
     expect(overridden.profile).toEqual({ id: profileId, version: 2 });
     expect(overridden.processing).toMatchObject({
-      readAlong: { enabled: false, ctc: { mode: "remote", automatic: false } },
+      metadataProcessingEnabled: true,
+      readAlong: { enabled: true, ctc: { mode: "remote", automatic: false } },
       conversion: { enabled: false, target: null },
       sourceRetirement: "preserve",
     });
-    expect(
-      (overridden.processing as { metadataProcessingEnabled: boolean })
-        .metadataProcessingEnabled,
-    ).toBe(true);
   } finally {
     const current = await test.ctx.processing.getProfiles();
     await test.ctx.processing.putProfiles({

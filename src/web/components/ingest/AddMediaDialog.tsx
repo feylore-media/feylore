@@ -3,18 +3,17 @@ import { useTranslation } from "react-i18next";
 import { PERMISSIONS } from "@shared/permissions";
 import { usePermission } from "../../app/auth-context";
 import { api } from "../../app/api";
-import { Button } from "../primitives";
+import { Tab, TabList, TabPanel, Tabs } from "../ui/Tabs";
 import {
   Dialog,
   DialogBody,
   DialogContent,
-  DialogDescription,
-  DialogFooter,
   DialogHeader,
   DialogTitle,
 } from "../ui/Dialog";
 import { PhysicalRegistrationDialog } from "../books/PhysicalRegistrationDialog";
 import { UploadPanel } from "./UploadPanel";
+import styles from "./add-media-dialog.module.css";
 
 export function AddMediaDialog({
   open,
@@ -27,8 +26,8 @@ export function AddMediaDialog({
   const canUpload = usePermission(PERMISSIONS.INGEST_WRITE);
   const canPhysical = usePermission(PERMISSIONS.MEDIA_PHYSICAL_MANAGE);
   const canReadBooks = usePermission(PERMISSIONS.BOOKS_READ);
-  const [physicalOpen, setPhysicalOpen] = useState(false);
   const [physicalEnabled, setPhysicalEnabled] = useState(false);
+  const [activeTab, setActiveTab] = useState("upload");
 
   useEffect(() => {
     if (!canPhysical || !canReadBooks) return;
@@ -51,41 +50,48 @@ export function AddMediaDialog({
   return (
     <>
       <Dialog open={open} onOpenChange={onOpenChange}>
-        <DialogContent aria-label={t("addContentTitle")}>
+        <DialogContent size="wide" aria-label={t("addContentTitle")}>
           <DialogHeader>
             <DialogTitle>{t("addContentTitle")}</DialogTitle>
           </DialogHeader>
           <DialogBody>
-            <DialogDescription>{t("addMediaDescription")}</DialogDescription>
-            {canUpload ? <UploadPanel /> : null}
-            {canPhysical && canReadBooks && physicalEnabled ? (
-              <section>
-                <h3>{t("physicalCopyTitle")}</h3>
-                <p>{t("physicalCopyDescription")}</p>
-                <Button
-                  type="button"
-                  onClick={() => {
-                    onOpenChange(false);
-                    setPhysicalOpen(true);
-                  }}
+            <div className={styles.compactBody}>
+              <Tabs
+                selectedKey={canUpload ? activeTab : "physical"}
+                onSelectionChange={(key) => setActiveTab(String(key))}
+                className={styles.tabs}
+              >
+                <TabList
+                  aria-label={t("addMediaTabs")}
+                  className={styles.tabList}
                 >
-                  {t("physicalCopyAction")}
-                </Button>
-              </section>
-            ) : null}
+                  {canUpload ? (
+                    <Tab id="upload">{t("uploadFilesTab")}</Tab>
+                  ) : null}
+                  {canPhysical && canReadBooks && physicalEnabled ? (
+                    <Tab id="physical">{t("physicalCopyTab")}</Tab>
+                  ) : null}
+                </TabList>
+                {canUpload ? (
+                  <TabPanel id="upload">
+                    <UploadPanel onNavigate={() => onOpenChange(false)} />
+                  </TabPanel>
+                ) : null}
+                {canPhysical && canReadBooks && physicalEnabled ? (
+                  <TabPanel id="physical">
+                    <PhysicalRegistrationDialog
+                      open={open && activeTab === "physical"}
+                      onOpenChange={onOpenChange}
+                      showTrigger={false}
+                      embedded
+                    />
+                  </TabPanel>
+                ) : null}
+              </Tabs>
+            </div>
           </DialogBody>
-          <DialogFooter>
-            <Button type="button" onClick={() => onOpenChange(false)}>
-              {t("done")}
-            </Button>
-          </DialogFooter>
         </DialogContent>
       </Dialog>
-      <PhysicalRegistrationDialog
-        open={physicalOpen}
-        onOpenChange={setPhysicalOpen}
-        showTrigger={false}
-      />
     </>
   );
 }

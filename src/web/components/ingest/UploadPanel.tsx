@@ -4,6 +4,8 @@ import { useTranslation } from "react-i18next";
 import { api } from "../../app/api";
 import { Button, ProgressBar, Select } from "../primitives";
 import { FileTriggerButton } from "../ui/FileTriggerButton";
+import { Icon } from "../icons/Icon";
+import { UiCloudUploadIcon, UiCloseIcon } from "../icons/ui-icons";
 import styles from "./ingest.module.css";
 
 interface UploadLimits {
@@ -14,6 +16,11 @@ interface Destination {
   id: string;
   name: string;
   module: string;
+}
+interface IngestionPreset {
+  id: string;
+  name: string;
+  version: number;
 }
 interface SelectedFile {
   file: File;
@@ -35,6 +42,12 @@ function formatBytes(bytes: number): string {
   return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
 }
 
+function inferredDestinationLabel(module: string, name: string): string {
+  return module.toLocaleLowerCase() === name.toLocaleLowerCase()
+    ? module
+    : `${module} · ${name}`;
+}
+
 function workHref(item: ImportedItem): string | null {
   if (!item.workId) return null;
   switch (item.workType) {
@@ -54,11 +67,13 @@ function workHref(item: ImportedItem): string | null {
 function uploadWithProgress(
   form: FormData,
   destinations: string[],
+  presetId: string,
   onProgress: (percent: number) => void,
 ): Promise<{ uploadId: string; ingestItemIds: string[] }> {
   return new Promise((resolve, reject) => {
     const query = new URLSearchParams({
       destinationLibraryIds: JSON.stringify(destinations),
+      presetId,
     });
     const request = new XMLHttpRequest();
     request.open("POST", `/api/v1/ingest/upload?${query}`);
@@ -96,7 +111,7 @@ function uploadWithProgress(
   });
 }
 
-export function UploadPanel() {
+export function UploadPanel({ onNavigate }: { onNavigate?: () => void }) {
   const { t } = useTranslation("ingest");
   const [limits, setLimits] = useState<UploadLimits | null>(null);
   const [selection, setSelection] = useState<SelectedFile[]>([]);
@@ -104,6 +119,9 @@ export function UploadPanel() {
   const [progress, setProgress] = useState(0);
   const [error, setError] = useState<string | null>(null);
   const [items, setItems] = useState<ImportedItem[]>([]);
+  const [presetId, setPresetId] = useState("quick-import");
+  const [presets, setPresets] = useState<IngestionPreset[]>([]);
+  const [loadingPresets, setLoadingPresets] = useState(false);
   const itemsRef = useRef(items);
   itemsRef.current = items;
   const [dragging, setDragging] = useState(false);
@@ -141,6 +159,49 @@ export function UploadPanel() {
     };
   }, [items.length]);
 
+  useEffect(() => {
+    if (!selection.length || selection.some((entry) => !entry.destinationId)) {
+      setPresets([]);
+      setLoadingPresets(false);
+      return;
+    }
+    let active = true;
+    setLoadingPresets(true);
+    void api<{ data: { presets: IngestionPreset[] } }>(
+      "/ingest/upload-presets",
+      {
+        method: "POST",
+        body: JSON.stringify({
+          files: selection.map((entry) => ({
+            filename: entry.file.name,
+            destinationLibraryId: entry.destinationId,
+          })),
+        }),
+      },
+    )
+      .then((response) => {
+        if (!active) return;
+        setPresets(response.data.presets);
+        if (
+          presetId !== "quick-import" &&
+          !response.data.presets.some((preset) => preset.id === presetId)
+        )
+          setPresetId("quick-import");
+      })
+      .catch(() => {
+        if (active) {
+          setPresets([]);
+          setPresetId("quick-import");
+        }
+      })
+      .finally(() => {
+        if (active) setLoadingPresets(false);
+      });
+    return () => {
+      active = false;
+    };
+  }, [selection, presetId]);
+
   async function chooseFiles(files: FileList | File[] | null) {
     if (!files?.length) return;
     setError(null);
@@ -168,12 +229,13 @@ export function UploadPanel() {
   const ready = useMemo(
     () =>
       selection.length > 0 &&
+      !(presetId !== "quick-import" && loadingPresets) &&
       selection.every((entry) =>
         entry.destinations.some(
           (destination) => destination.id === entry.destinationId,
         ),
       ),
-    [selection],
+    [selection, loadingPresets, presetId],
   );
 
   async function submit() {
@@ -200,6 +262,7 @@ export function UploadPanel() {
       const result = await uploadWithProgress(
         form,
         selection.map((entry) => entry.destinationId),
+        presetId,
         setProgress,
       );
       setItems(
@@ -228,7 +291,6 @@ export function UploadPanel() {
 
   return (
     <div className={styles.uploadPanel}>
-      <p className={styles.hint}>{t("quickImportDescription")}</p>
       <div
         className={`${styles.dropZone} ${dragging ? styles.dropZoneActive : ""}`}
         onDragEnter={(event) => {
@@ -246,6 +308,7 @@ export function UploadPanel() {
           void chooseFiles(event.dataTransfer.files);
         }}
       >
+        <Icon icon={UiCloudUploadIcon} size={32} className={styles.dropIcon} />
         <strong>{t("dropFilesTitle")}</strong>
         <span>{t("dropFilesDescription")}</span>
         <FileTriggerButton
@@ -255,82 +318,111 @@ export function UploadPanel() {
           onSelect={(files) => void chooseFiles(files)}
         />
       </div>
-      {limits ? (
-        <p className={styles.limits}>
-          {t("uploadLimits", {
-            files: limits.maxUploadFiles,
-            size: formatBytes(limits.maxUploadBytes),
-          })}
-        </p>
-      ) : null}
       {selection.length > 0 ? (
-        <ul className={styles.activityList}>
+        <ul className={styles.uploadFileList}>
           {selection.map((entry, index) => (
             <li
               key={`${entry.file.name}:${entry.file.lastModified}:${index}`}
-              className={styles.activityItem}
+              className={styles.uploadFileRow}
             >
-              <div className={styles.activityItemHeader}>
+              <div className={styles.uploadFileDetails}>
                 <strong className={styles.activityFilename}>
                   {entry.file.name}
                 </strong>
                 <span className={styles.activityMeta}>
-                  {formatBytes(entry.file.size)}
-                </span>
-              </div>
-              {entry.destinations.length === 1 ? (
-                <p className={styles.activityMeta}>
-                  {t("destinationInferred", {
-                    module: entry.destinations[0]!.module,
-                    name: entry.destinations[0]!.name,
-                  })}
-                </p>
-              ) : entry.destinations.length > 1 ? (
-                <label className={styles.destinationField}>
-                  {t("chooseDestination")}
-                  <Select
-                    value={entry.destinationId}
-                    onChange={(event) =>
-                      setSelection((current) =>
-                        current.map((value, selectedIndex) =>
-                          selectedIndex === index
-                            ? { ...value, destinationId: event.target.value }
-                            : value,
+                  {entry.file.name.split(".").at(-1)?.toUpperCase()} ·{" "}
+                  {entry.destinations.length === 1
+                    ? t("destinationInferred", {
+                        destination: inferredDestinationLabel(
+                          t(`module_${entry.destinations[0]!.module}`, {
+                            defaultValue: entry.destinations[0]!.module,
+                          }),
+                          entry.destinations[0]!.name,
                         ),
-                      )
-                    }
-                  >
-                    <option value="">
-                      {t("chooseDestinationPlaceholder")}
-                    </option>
-                    {entry.destinations.map((destination) => (
-                      <option key={destination.id} value={destination.id}>
-                        {destination.name} · {destination.module}
+                      })
+                    : formatBytes(entry.file.size)}
+                  {entry.destinations.length === 1
+                    ? ` · ${formatBytes(entry.file.size)}`
+                    : ""}
+                </span>
+                {entry.destinations.length === 0 ? (
+                  <span className={styles.error} role="status">
+                    {t("noUploadDestination", { filename: entry.file.name })}
+                  </span>
+                ) : null}
+              </div>
+              <div className={styles.uploadFileControls}>
+                {entry.destinations.length > 1 ? (
+                  <label className={styles.destinationField}>
+                    <span>{t("chooseDestination")}</span>
+                    <Select
+                      aria-label={t("destinationForFile", {
+                        filename: entry.file.name,
+                      })}
+                      value={entry.destinationId}
+                      onChange={(event) =>
+                        setSelection((current) =>
+                          current.map((value, selectedIndex) =>
+                            selectedIndex === index
+                              ? { ...value, destinationId: event.target.value }
+                              : value,
+                          ),
+                        )
+                      }
+                    >
+                      <option value="">
+                        {t("chooseDestinationPlaceholder")}
                       </option>
-                    ))}
-                  </Select>
-                </label>
-              ) : (
-                <p className={styles.error} role="status">
-                  {t("noUploadDestination", { filename: entry.file.name })}
-                </p>
-              )}
-              <Button
-                type="button"
-                disabled={uploading}
-                onClick={() =>
-                  setSelection((current) =>
-                    current.filter(
-                      (_, selectedIndex) => selectedIndex !== index,
-                    ),
-                  )
-                }
-              >
-                {t("removeFile")}
-              </Button>
+                      {entry.destinations.map((destination) => (
+                        <option key={destination.id} value={destination.id}>
+                          {inferredDestinationLabel(
+                            t(`module_${destination.module}`, {
+                              defaultValue: destination.module,
+                            }),
+                            destination.name,
+                          )}
+                        </option>
+                      ))}
+                    </Select>
+                  </label>
+                ) : null}
+                <Button
+                  type="button"
+                  disabled={uploading}
+                  aria-label={t("removeFile")}
+                  className={styles.removeFileButton}
+                  onClick={() =>
+                    setSelection((current) =>
+                      current.filter(
+                        (_, selectedIndex) => selectedIndex !== index,
+                      ),
+                    )
+                  }
+                >
+                  <Icon icon={UiCloseIcon} size="sm" />
+                </Button>
+              </div>
             </li>
           ))}
         </ul>
+      ) : null}
+      {selection.length > 0 ? (
+        <div className={styles.presetField}>
+          <label htmlFor="quick-import-preset">{t("processingPreset")}</label>
+          <Select
+            id="quick-import-preset"
+            value={presetId}
+            disabled={uploading || loadingPresets}
+            onChange={(event) => setPresetId(event.target.value)}
+          >
+            <option value="quick-import">{t("quickImportPreset")}</option>
+            {presets.map((preset) => (
+              <option key={preset.id} value={preset.id}>
+                {preset.name}
+              </option>
+            ))}
+          </Select>
+        </div>
       ) : null}
       {uploading ? (
         <div
@@ -343,14 +435,17 @@ export function UploadPanel() {
         </div>
       ) : null}
       {selection.length > 0 ? (
-        <Button
-          type="button"
-          variant="primary"
-          disabled={!ready || uploading}
-          onClick={() => void submit()}
-        >
-          {uploading ? t("transferring", { progress }) : t("addToLibrary")}
-        </Button>
+        <div className={styles.uploadActions}>
+          <span>{t("mediaAvailableAfterImport")}</span>
+          <Button
+            type="button"
+            variant="primary"
+            disabled={!ready || uploading}
+            onClick={() => void submit()}
+          >
+            {uploading ? t("transferring", { progress }) : t("addToLibrary")}
+          </Button>
+        </div>
       ) : null}
       {items.length > 0 ? (
         <section aria-labelledby="quick-import-results-title">
@@ -372,13 +467,17 @@ export function UploadPanel() {
                   </div>
                   {item.issue ? <p>{item.issue.message}</p> : null}
                   {href ? (
-                    <Link to={href}>{t("openImportedMedia")}</Link>
+                    <Link to={href} onClick={onNavigate}>
+                      {t("openImportedMedia")}
+                    </Link>
                   ) : null}
                 </li>
               );
             })}
           </ul>
-          <Link to="/activity/ingest">{t("viewActivity")}</Link>
+          <Link to="/activity/ingest" onClick={onNavigate}>
+            {t("viewActivity")}
+          </Link>
         </section>
       ) : null}
       {error ? (

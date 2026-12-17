@@ -1,28 +1,41 @@
-# Quick Import and Import Activity implementation
+# Quick Import, Import Activity and Add Media preset reconciliation
 
-**Implementation date:** 2026-12-16  
-**Status:** Implementation complete; database/browser/regression acceptance remains open in `ING-23.17`.
+**Implementation date:** 2026-12-16
+**Acceptance run:** 2026-12-16
+**Status:** Add Media UI/preset reconciliation and its feature-specific acceptance are complete. `ING-23.17` remains open for repository-wide formatting and diagnosis of the original EPUB failures if their source files or diagnostic records can be supplied.
 
 ## Delivered
 
-- Replaced the Add page navigation entry with a global Add Media dialog. It reuses the existing upload pipeline and physical-copy registration dialog.
-- Added per-file authorized logical destination choices, transfer progress, and links into Import Activity. The server rejects browser policy overrides and snapshots the fixed Quick Import behavior into existing ingestion records.
-- Added Import Activity for callers with `ingest.read`, using that existing permission for system-wide activity visibility. Recovery remains limited to the item owner or administrator; the separate administrator diagnostics endpoint returns bounded job evidence and redacts common credential forms.
-- Added distinct user status, issue ownership/action, availability, compatibility, retention and failure-class projections. Actions are returned only when the server considers them currently valid. Issues remain visible until their durable evidence is resolved.
-- Added retry idempotency for already-active items and cancellation for active unpublished work. Cancellation rejects published items and delegates to existing job cancellation.
-- Optional typed embedded-artwork registration failures now add a failed attempt to the existing enhancement stage and allow the publication transaction to complete. Unexpected database/storage errors still fail the transaction.
-- Updated ingestion and reporting specifications; preserved unresolved profile-level routing and stress-test requirements. Added focused upload and activity/reporting integration cases.
+- Add Media uses Upload files and Physical copy tabs with the shared Feylore dialog, tabs, buttons, file trigger, progress and theme tokens. The existing physical registration form is embedded in its tab and keeps its current registration services and permissions. The Scan code tab remains hidden until its flow is complete.
+- Uploads expose authorized logical libraries, automatically route when the detected file type has one destination, and require a choice when multiple destinations apply. Quick Import is the default fixed server-enforced policy. The selector offers only existing enabled profiles compatible with every selected file and destination; submission revalidates authorization and compatibility, snapshots the chosen profile version, and rejects arbitrary policy overrides.
+- The preset endpoint checks destination authorization, all selected modules/formats, processor availability and permissions. Quick Import preserves required safety, duplicate detection, registration and publication, records disabled enhancement as skipped, and does not enqueue alignment jobs.
+- Import Activity separates media availability, playback compatibility, execution state and issue resolution. `ingest.read` grants system-wide activity visibility; recovery remains owner scoped except for administrators. Diagnostics are admin only.
+- Retry and cancellation remain capability driven. Cancellation does not remove published media. Optional embedded-artwork registration failures are recorded as enhancement warnings without rolling back media publication.
+- Acceptance found and fixed an Add Media dialog defect: following Open or View Activity left the modal mounted over the destination page.
+- Investigated the translucent reference captures: they occurred during the shared dialog's entry animation. Acceptance waits for the dialog animation to settle; shared Dialog behavior was not changed.
 
 ## Validation evidence
 
-- `pnpm typecheck` — passed (both web/shared and server TypeScript projects).
-- Scoped ESLint over the changed TypeScript/TSX and tests — passed with zero warnings/errors after fixing the polling dependency.
-- `git diff --check` — passed. Locale JSON parsed successfully.
-- `pnpm exec prettier --write ...` could not start because the global pnpm store lock was denied. The checked-in Prettier binary was used to format all changed source/test files directly.
-- Focused Vitest unit runs and Vite frontend build were attempted with their local Node entry points; Vite config loading failed with `spawn EPERM` in this environment.
-- Integration cases were not run because `TEST_DATABASE_URL` was not configured. Repository test setup requires an explicitly named disposable PostgreSQL database and does not fall back to `DATABASE_URL`.
-- Browser visual/accessibility checks and watched-folder/administrative ingestion regression runs remain unverified. No database migration was required.
+All database-backed tests used the isolated disposable PostgreSQL 16 container `feylore-ing23-17-acceptance` at `127.0.0.1:55432`. Test setup created uniquely prefixed databases from a fresh migration template. No development or production database was used.
 
-## Remaining acceptance
+- `vitest.integration.ingestion-core.config.ts tests/ingest-upload.test.ts`: **4 passed**. Representative EPUB, audiobook MP3, music MP3 and AVI files published individually and in one mixed batch. The check covered unique video auto-routing, ambiguous MP3 destinations, unavailable destination storage, and per-file destination routing. Individual acceptance-to-availability samples were 1,657 ms, 1,686 ms, 1,645 ms and 1,188 ms; the four-file mixed batch became fully available in 3,987 ms.
+- `vitest.integration.ingestion-media.config.ts` media/storage/reporting suite: **122 passed across seven files after correcting the ownership fixture**. The old test had created its “other” account as an administrator. It now uses a curator. The final full `ingestion-reporting.test.ts` rerun passed **10/10**, including cross-user activity under `ingest.read`, owner-only reports/retry/cancel, admin-only diagnostics, cursor paging and status filters.
+- Targeted upload, intake-safety, watched-folder, ingestion-state/reporting, physical-registration and physical-holdings run: **109 passed**. This includes publication/duplicate cases, watched-folder recovery, and physical-copy access and permissions.
+- Administration configuration, processing-policy API and reporting run: **22 passed**. Profile snapshot, media domain, storage independence, video and transfer-recovery coverage also passed in the media/storage run.
+- Edge desktop-dark and mobile-light browser acceptance: **1 passed**. It verified Add Media, physical-copy registration, excluded administrative controls, transfer-progress announcement, available EPUB and direct Open navigation, modal dismissal, persisted activity after reload, Escape dismissal and focus restoration. EPUB acceptance-to-availability measured **4,449 ms** in the final browser run.
+- Screenshots: [desktop dark](assets/quick-import-desktop-dark.png) and [mobile light](assets/quick-import-mobile-light.png).
+- Add Media UI and preset screenshots: [desktop dark, settled with an EPUB selected](assets/add-media/add-media-desktop-dark.png) and [mobile light, settled with an ambiguous MP3 destination selected](assets/add-media/add-media-mobile-light.png).
+- The follow-up Add Media browser acceptance passed in Edge at 1440×900 dark and 390×844 light. It verified manual physical-copy registration through the embedded form in a single dialog, withheld Scan code/Done/admin controls, ready preset choices, mixed EPUB/MP3 destination assignment, explicit compatible profile selection and per-item profile snapshots, transfer processing, independent publication, Open navigation, continued activity after refresh, and focus restoration. Final acceptance-to-availability measured **4,331 ms**.
+- Preset API and Quick Import upload tests: **5 passed**. Covered compatible profile discovery, rejection from mixed-incompatible choices, anonymous 401 and restricted-role 403, selected profile application, unsupported ad-hoc override rejection, Quick Import's `skipped/policy_disabled` enhancement evidence, and absence of alignment jobs.
+- Profile snapshot and Import Activity/reporting regression: **11 passed**. Watched-folder, processing-policy API and physical-registration regressions: **23 passed**.
+- Full frontend/server typechecks passed. Production frontend build passed with the existing ineffective dynamic-import and large-chunk warnings. Vite's Windows `spawn EPERM` was traced to its `net use` child-process helper being denied inside the restricted sandbox; running the installed Vitest/Vite commands with process access resolved the environment blocker. `pnpm` itself could not open the global store operation lock, so the repository-local executables were used.
+- Full frontend and server TypeScript checks passed. Repository ESLint passed with **0 errors and 15 warnings** (Fast Refresh export and unused-disable warnings in unrelated files). Changed-file Prettier check passed. The full repository Prettier check failed on **1,303 files**; no repository-wide reformat was applied. Production Vite build passed, with dynamic-import and large-chunk warnings.
+- `drizzle-kit check` and `scripts/check-migrations.mjs` passed; the test harness applied all **105 migration journal entries** to the fresh isolated template. `scripts/lint-sql.mjs --all` could not complete its SQLFluff/Squawk stage because Python package `pglast` is not installed.
 
-Run the focused upload/reporting integration cases against isolated PostgreSQL, then inspect desktop/mobile behavior and validate watched-folder and administrative ingestion. Track that work under `ING-23.17`; do not close broader profile, stress, performance or filesystem requirements based on this implementation.
+## Original EPUB failure artifacts
+
+The supplied text describes the screenshots' examples as illustrative rather than diagnoses. It contains no original EPUBs, screenshots or failure logs. No matching original source files were found in the provided attachment or the repository's acceptance fixtures. Synthetic EPUB imports succeed through the existing pipeline, but that does not identify the operation behind the user's original failures. Do not infer a cause from the illustrative scenarios; repeat that diagnosis when the original files or correlated logs are available.
+
+## Remaining scope
+
+`ING-23.17` remains active for the repository-wide formatting gate and for reproducing and identifying the original EPUB failure operation if source evidence becomes available. The SQL migration consistency and fresh-database application gates passed; SQL lint remains an environment limitation due to the missing parser dependency. Add Media's separately configurable batch-file limit (proposed default ten) remains **ING-23.18**; Scan code integration with physical registration and metadata identification remains **ING-23.19** and is tracked in the physical-media backlog. Broader profile, performance, stress and filesystem acceptance requirements remain in their owning active backlog.

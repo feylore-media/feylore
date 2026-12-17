@@ -32,6 +32,7 @@ import {
   EMPTY_INGESTION_PROFILES,
   INGESTION_PROFILES_KEY,
   ingestionProfilesDocumentSchema,
+  profileMatches,
   selectIngestionProfile,
   type IngestionProfilesDocument,
 } from "../../../shared/ingestion-profiles.js";
@@ -290,14 +291,22 @@ export class ProcessingPolicyService {
     moduleId: ProcessingModuleId,
     format: string,
     mountId?: string,
+    selectedProfileId?: string,
   ) {
     const base = await this.getPolicy(moduleId);
-    const profile = selectIngestionProfile(
-      (await this.getProfiles()).profiles,
-      moduleId,
-      format,
-      mountId,
-    );
+    const profiles = (await this.getProfiles()).profiles;
+    const profile = selectedProfileId
+      ? profiles.find(
+          (candidate) =>
+            candidate.id === selectedProfileId &&
+            profileMatches(candidate, moduleId, format, mountId),
+        )
+      : selectIngestionProfile(profiles, moduleId, format, mountId);
+    if (selectedProfileId && !profile)
+      throw new ValidationError(
+        "Selected ingestion preset is unavailable for this file and destination",
+      );
+    if (profile) this.validatePolicyPatch(moduleId, profile.overrides);
     const policy = profile
       ? normalizePolicy(moduleId, {
           ...base,
