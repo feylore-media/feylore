@@ -13,6 +13,13 @@ const perf = fs.readFileSync(
   "utf8",
 );
 const nightly = fs.readFileSync(path.join(workflowsDir, "nightly.yml"), "utf8");
+const release = fs.readFileSync(path.join(workflowsDir, "release.yml"), "utf8");
+const changedFiles = fs.readFileSync(
+  "scripts/ci/resolve-changed-files.mjs",
+  "utf8",
+);
+const developRulesetPath = ".github/rulesets/develop-required-ci.json";
+const developRuleset = JSON.parse(fs.readFileSync(developRulesetPath, "utf8"));
 const nightlyCandidateJob =
   nightly.split("  image-candidate:")[1]?.split("\n  publish:")[0] ?? "";
 const workflowFiles = fs
@@ -77,6 +84,15 @@ const checks = [
     /ci-required:/.test(ci) && /name:\s*CI required/.test(ci),
   ],
   [
+    "ci supports explicit full validation and conservatively resolves changed ranges",
+    /full_validation:/.test(ci) &&
+      /FORCE_FULL_VALIDATION/.test(ci) &&
+      /before\}\.\./.test(changedFiles) &&
+      /--no-renames/.test(changedFiles) &&
+      /git diff failed; using full validation/.test(changedFiles) &&
+      /pull request comparison range unavailable/.test(changedFiles),
+  ],
+  [
     "ci filters docker from both selected jobs and aggregate input",
     /DOCKER_INPUT/.test(ci) &&
       /x\.jobs=x\.jobs\.filter\(j=>j!==\x27docker\x27\)/.test(ci),
@@ -115,6 +131,12 @@ const checks = [
   [
     "nightly does not require performance",
     !/performance\.yml/.test(nightly) && !/ingest:benchmark/.test(nightly),
+  ],
+  [
+    "nightly explicitly requests full validation and summarizes failures",
+    /full_validation:\s*true/.test(nightly) &&
+      /nightly-result:[\s\S]*?if:\s*always\(\)/.test(nightly) &&
+      /Nightly validation incomplete/.test(nightly),
   ],
   [
     "nightly image build and validation run independently",
@@ -191,6 +213,37 @@ const checks = [
         nightly,
       ) &&
       !/continue-on-error:\s*true/.test(nightly),
+  ],
+  [
+    "develop ruleset requires pull requests and the stable CI aggregate",
+    developRuleset.enforcement === "active" &&
+      developRuleset.conditions.ref_name.include.includes(
+        "refs/heads/develop",
+      ) &&
+      developRuleset.rules.some((rule) => rule.type === "pull_request") &&
+      developRuleset.rules.some(
+        (rule) =>
+          rule.type === "required_status_checks" &&
+          rule.parameters.required_status_checks.some(
+            (check) => check.context === "CI / CI required",
+          ),
+      ),
+  ],
+  [
+    "stable release builds, scans, smoke-tests and promotes one multi-platform candidate",
+    (release.match(/docker\/build-push-action@/g) ?? []).length === 1 &&
+      /platforms:\s*linux\/amd64,linux\/arm64/.test(release) &&
+      /outputs:\s*type=oci,dest=\/tmp\/feylore-release\.oci\.tar/.test(
+        release,
+      ) &&
+      /Smoke test both candidate architectures/.test(release) &&
+      /Scan AMD64 candidate vulnerabilities/.test(release) &&
+      /Scan ARM64 candidate vulnerabilities/.test(release) &&
+      /Scan AMD64 candidate for secrets/.test(release) &&
+      /Scan ARM64 candidate for secrets/.test(release) &&
+      /skopeo copy --all --preserve-digests/.test(release) &&
+      /steps\.candidate\.outputs\.digest/.test(release) &&
+      !/push:\s*true/.test(release),
   ],
 ];
 

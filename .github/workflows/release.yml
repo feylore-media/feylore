@@ -119,7 +119,7 @@ jobs:
       - run: pnpm build
 
   image:
-    name: Build, scan, and smoke-test image
+    name: Build, validate, scan, and promote multi-platform candidate
     needs: validate
     runs-on: ubuntu-latest
     permissions:
@@ -160,12 +160,14 @@ jobs:
             type=semver,pattern={{major}}.{{minor}}
             type=raw,value=latest
 
-      - name: Build image for scanning
+      - name: Build tested multi-platform OCI candidate
+        id: candidate
         uses: docker/build-push-action@v7
         with:
           context: .
-          load: true
-          tags: feylore:scan
+          platforms: linux/amd64,linux/arm64
+          outputs: type=oci,dest=/tmp/feylore-release.oci.tar
+          tags: ghcr.io/feylore-media/feylore:release-candidate
           build-args: |
             VERSION=${{ steps.metadata.outputs.version }}
             REVISION=${{ github.sha }}
@@ -173,45 +175,89 @@ jobs:
             CHANNEL=stable
           cache-from: type=gha
           cache-to: type=gha,mode=max
+          sbom: true
+          provenance: mode=max
 
-      - name: Smoke test application image
+      - name: Install OCI image tools
+        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends skopeo
+
+      - name: Smoke test both candidate architectures
         shell: bash
         run: |
           set -euo pipefail
-          trap 'docker rm -f feylore-smoke >/dev/null 2>&1 || true' EXIT
-          docker run --rm --entrypoint node feylore:scan -e "require('@node-rs/argon2').hash('test').then(() => process.exit(0))"
-          docker run -d --name feylore-smoke --network host \
-            -e DATABASE_URL=postgresql://feylore:feylore@localhost:5432/feylore_test \
-            -e SESSION_SECRET=ci-session-secret-at-least-32-characters \
-            -e APP_URL=http://localhost:3000 feylore:scan
-          for port in 3000 3001; do
-            ready=false
-            for attempt in {1..60}; do
-              if curl --fail --silent "http://127.0.0.1:$port/health/ready" >/dev/null; then
-                ready=true
-                break
+          for arch in amd64 arm64; do
+            skopeo copy --override-os linux --override-arch "$arch" \
+              oci-archive:/tmp/feylore-release.oci.tar \
+              "docker-daemon:feylore:release-$arch"
+            image="feylore:release-$arch"
+            docker run --rm --platform "linux/$arch" --entrypoint node "$image" \
+              -e "require('@node-rs/argon2').hash('test').then(() => process.exit(0))"
+            container="feylore-smoke-$arch"
+            cleanup() { docker rm -f "$container" >/dev/null 2>&1 || true; }
+            trap cleanup EXIT
+            docker run -d --platform "linux/$arch" --name "$container" --network host \
+              -e DATABASE_URL=postgresql://feylore:feylore@localhost:5432/feylore_test \
+              -e SESSION_SECRET=ci-session-secret-at-least-32-characters \
+              -e APP_URL=http://localhost:3000 "$image"
+            for port in 3000 3001; do
+              ready=false
+              for attempt in {1..90}; do
+                if curl --fail --silent "http://127.0.0.1:$port/health/ready" >/dev/null; then
+                  ready=true
+                  break
+                fi
+                sleep 2
+              done
+              if [ "$ready" != true ]; then
+                echo "::error::linux/$arch candidate did not become ready on port $port"
+                docker logs "$container"
+                exit 1
               fi
-              sleep 2
             done
-            if [ "$ready" != true ]; then
-              docker logs feylore-smoke
-              exit 1
-            fi
+            docker exec "$container" node -e "const {Pool}=require('pg');const {entries}=require('./drizzle/meta/_journal.json');const p=new Pool({connectionString:process.env.DATABASE_URL});p.query('SELECT count(*)::int AS n FROM drizzle.__drizzle_migrations').then(r=>{if(r.rows[0].n!==entries.length)throw Error('Container migrations incomplete');console.log('Container migrations:',r.rows[0].n)}).finally(()=>p.end()).catch(e=>{console.error(e);process.exitCode=1})"
+            cleanup
+            trap - EXIT
           done
-          docker exec feylore-smoke node -e "const {Pool}=require('pg');const {entries}=require('./drizzle/meta/_journal.json');const p=new Pool({connectionString:process.env.DATABASE_URL});p.query('SELECT count(*)::int AS n FROM drizzle.__drizzle_migrations').then(r=>{if(r.rows[0].n!==entries.length)throw Error('Container migrations incomplete');console.log('Container migrations:',r.rows[0].n)}).finally(()=>p.end()).catch(e=>{console.error(e);process.exitCode=1})"
-      - name: Scan image vulnerabilities
+
+      - name: Load candidate architectures for scanning
+        shell: bash
+        run: |
+          set -euo pipefail
+          for arch in amd64 arm64; do
+            skopeo copy --override-os linux --override-arch "$arch" \
+              oci-archive:/tmp/feylore-release.oci.tar \
+              "docker-daemon:feylore:release-$arch"
+          done
+
+      - name: Scan AMD64 candidate vulnerabilities
         uses: aquasecurity/trivy-action@v0.36.0
         with:
-          image-ref: feylore:scan
+          image-ref: feylore:release-amd64
           scanners: vuln
           exit-code: "1"
           severity: CRITICAL,HIGH
           ignore-unfixed: true
 
-      - name: Scan image for secrets
+      - name: Scan ARM64 candidate vulnerabilities
         uses: aquasecurity/trivy-action@v0.36.0
         with:
-          image-ref: feylore:scan
+          image-ref: feylore:release-arm64
+          scanners: vuln
+          exit-code: "1"
+          severity: CRITICAL,HIGH
+          ignore-unfixed: true
+
+      - name: Scan AMD64 candidate for secrets
+        uses: aquasecurity/trivy-action@v0.36.0
+        with:
+          image-ref: feylore:release-amd64
+          scanners: secret
+          exit-code: "1"
+
+      - name: Scan ARM64 candidate for secrets
+        uses: aquasecurity/trivy-action@v0.36.0
+        with:
+          image-ref: feylore:release-arm64
           scanners: secret
           exit-code: "1"
 
@@ -223,24 +269,46 @@ jobs:
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
 
-      - name: Publish multi-architecture image
+      - name: Promote the exact tested OCI candidate to stable tags
         if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
-        uses: docker/build-push-action@v7
-        with:
-          context: .
-          platforms: linux/amd64,linux/arm64
-          push: true
-          tags: ${{ steps.metadata.outputs.tags }}
-          labels: ${{ steps.metadata.outputs.labels }}
-          build-args: |
-            VERSION=${{ steps.metadata.outputs.version }}
-            REVISION=${{ github.sha }}
-            BUILD_DATE=${{ steps.date.outputs.value }}
-            CHANNEL=stable
-          cache-from: type=gha
-          cache-to: type=gha,mode=max
-          sbom: true
-          provenance: mode=max
+        env:
+          IMAGE: ghcr.io/feylore-media/feylore
+          DIGEST: ${{ steps.candidate.outputs.digest }}
+          TAGS: ${{ steps.metadata.outputs.tags }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          while IFS= read -r image_tag; do
+            [ -n "$image_tag" ] || continue
+            tag=${image_tag##*:}
+            skopeo copy --all --preserve-digests \
+              oci-archive:/tmp/feylore-release.oci.tar "docker://$IMAGE:$tag"
+            actual=$(skopeo inspect --raw "docker://$IMAGE:$tag" | sha256sum | cut -d' ' -f1)
+            expected=${DIGEST#sha256:}
+            if [ "$actual" != "$expected" ]; then
+              echo "::error::Published tag $tag resolves to $actual, expected $expected"
+              exit 1
+            fi
+          done <<< "$TAGS"
+          for platform in linux/amd64 linux/arm64; do
+            arch=${platform#linux/}
+            docker buildx imagetools inspect "$IMAGE@$DIGEST" \
+              --format "{{ json (index .SBOM \"$platform\").SPDX }}" \
+              > "/tmp/release-sbom-$arch.json"
+            jq -e 'has("SPDXID") and ((.packages // []) | length > 0)' \
+              "/tmp/release-sbom-$arch.json" >/dev/null
+          done
+          docker buildx imagetools inspect "$IMAGE@$DIGEST" \
+            --format '{{ json .Provenance }}' > /tmp/release-provenance.json
+          jq -e '[.. | objects | select(has("buildDefinition") and has("runDetails"))] | length > 0' \
+            /tmp/release-provenance.json >/dev/null
+          {
+            echo "### Stable image promoted"
+            echo
+            echo "- Tested multi-platform digest: ${DIGEST}"
+            echo "- Published tags: ${TAGS//$'\n'/, }"
+            echo "- AMD64/ARM64 SBOM and SLSA provenance retrieved from the promoted digest."
+          } >> "$GITHUB_STEP_SUMMARY"
 
   release:
     name: Publish GitHub release

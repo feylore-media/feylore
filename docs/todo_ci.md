@@ -127,7 +127,7 @@ gh api "repos/feylore-media/feylore/code-scanning/analyses?ref=refs/pull/N/merge
 1. Green run on the restructure PR (source-changing).
 2. Green run on one compatible Dependabot PR rebased onto the restructure branch.
 3. Throwaway branch: intentional failing test in each partition (web unit, server unit, backend integration, API integration); only the matching job fails; discard the branch.
-4. Require on `develop`: **`CI / CI required`** (stable aggregate) and `CodeQL / Analyze`. Do **not** require individual optional jobs or Performance. See [CI-EFFICIENCY.md](CI-EFFICIENCY.md).
+4. Apply [the `develop` required-CI ruleset](../.github/rulesets/develop-required-ci.json) so merges require pull requests and **`CI / CI required`**. Do **not** require individual optional jobs or Performance. See [CI-EFFICIENCY.md](CI-EFFICIENCY.md). The ruleset is prepared; GitHub administrator authentication is still needed to activate it.
 
 ## Wave G — Performance (2026-12-11)
 

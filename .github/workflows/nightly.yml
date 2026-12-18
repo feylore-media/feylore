@@ -36,6 +36,7 @@ jobs:
     with:
       ref: ${{ needs.select-commit.outputs.sha }}
       docker: false
+      full_validation: true
 
   image-candidate:
     name: Build and verify multi-platform image
@@ -226,3 +227,35 @@ jobs:
             echo "- Tags: nightly, sha-${SHA}"
             echo "- Both platform SBOMs and SLSA provenance were retrieved from the published digest."
           } >> "$GITHUB_STEP_SUMMARY"
+
+  nightly-result:
+    name: Nightly result summary
+    if: always()
+    needs: [select-commit, validate, image-candidate, publish]
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Report validation and publication outcome
+        env:
+          SELECT_RESULT: ${{ needs.select-commit.result }}
+          VALIDATION_RESULT: ${{ needs.validate.result }}
+          CANDIDATE_RESULT: ${{ needs.image-candidate.result }}
+          PUBLISH_RESULT: ${{ needs.publish.result }}
+          SHA: ${{ needs.select-commit.outputs.sha }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          {
+            echo "## Nightly validation result"
+            echo
+            echo "- Commit: `${SHA:-unresolved}`"
+            echo "- Run: ${RUN_URL}"
+            echo "- Commit selection: ${SELECT_RESULT}"
+            echo "- Full validation matrix: ${VALIDATION_RESULT}"
+            echo "- AMD64/ARM64 candidate validation and scans: ${CANDIDATE_RESULT}"
+            echo "- Candidate publication: ${PUBLISH_RESULT}"
+            echo "- Failed-run test diagnostics are attached to the corresponding validation job artifacts when available."
+          } >> "$GITHUB_STEP_SUMMARY"
+          if [[ "$SELECT_RESULT" != success || "$VALIDATION_RESULT" != success || \
+                "$CANDIDATE_RESULT" != success || "$PUBLISH_RESULT" != success ]]; then
+            echo "::error title=Nightly validation incomplete::Inspect the linked run and failed job artifacts."
+            exit 1
+          fi

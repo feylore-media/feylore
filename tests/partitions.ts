@@ -34,6 +34,7 @@ export const serverUnitTestFiles = [
   "tests/book-canonical-fields.test.ts",
   "tests/book-series-migration.test.ts",
   "tests/ci-aggregate-required.test.ts",
+  "tests/ci-changed-files.test.ts",
   "tests/ci-select-checks.test.ts",
   "tests/harness-isolation.test.ts",
   "tests/sql-lint.test.ts",

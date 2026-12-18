@@ -6,6 +6,12 @@ on:
   push:
     branches: [develop]
   workflow_dispatch:
+    inputs:
+      full_validation:
+        description: Run every validation job, regardless of changed paths
+        required: false
+        default: false
+        type: boolean
   workflow_call:
     inputs:
       ref:
@@ -15,6 +21,10 @@ on:
         type: boolean
         required: false
         default: true
+      full_validation:
+        type: boolean
+        required: false
+        default: false
 
 concurrency:
   group: ci-${{ github.event.pull_request.number || github.run_id }}
@@ -63,23 +73,12 @@ jobs:
       - name: Resolve changed files
         id: files
         shell: bash
+        env:
+          FORCE_FULL_VALIDATION: ${{ inputs.full_validation }}
         run: |
           set -euo pipefail
-          if [ "${{ github.event_name }}" = "pull_request" ]; then
-            BASE="${{ github.event.pull_request.base.sha }}"
-            HEAD="${{ github.event.pull_request.head.sha }}"
-            # --no-renames: report moves as delete+add so both path classes select.
-            git diff --name-only --no-renames "$BASE...$HEAD" > "$RUNNER_TEMP/changed.txt"
-          elif [ "${{ github.event_name }}" = "push" ]; then
-            # Pushes to develop run full validation rather than narrowed PR selection.
-            : > "$RUNNER_TEMP/changed.txt"
-          else
-            # workflow_dispatch / workflow_call: broader coverage
-            : > "$RUNNER_TEMP/changed.txt"
-          fi
-          if [ ! -s "$RUNNER_TEMP/changed.txt" ] && [ "${{ github.event_name }}" != "pull_request" ]; then
-            echo "(empty → conservative full suite)"
-          fi
+          CHANGED_FILES_OUTPUT="$RUNNER_TEMP/changed.txt" \
+            node scripts/ci/resolve-changed-files.mjs
           echo "path=$RUNNER_TEMP/changed.txt" >> "$GITHUB_OUTPUT"
           wc -l "$RUNNER_TEMP/changed.txt"
 
