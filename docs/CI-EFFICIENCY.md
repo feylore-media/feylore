@@ -1,4 +1,4 @@
-# CI efficiency and architecture
+﻿# CI efficiency and architecture
 
 Primary objective: provide fast dependency-aware PR and develop feedback while running comprehensive functional, media-compatibility, and recovery coverage nightly. Stable releases retain full validation and promote the exact tested multi-platform candidate. Preserve SQL quality, migration integrity, PostgreSQL isolation, and failure visibility.
 
@@ -9,11 +9,15 @@ Production ingestion throughput investigation remains a **separate**, measuremen
 - **Stable aggregate required check:** job `CI required` (`ci-required`) always runs and validates all 12 routine jobs via [`scripts/ci/aggregate-required.mjs`](../scripts/ci/aggregate-required.mjs). Any applicable failed, cancelled, or unexpectedly skipped job fails the aggregate.
 - **Cancel superseded PR runs:** `concurrency.cancel-in-progress` on pull requests in [`ci.yml`](../.github/workflows/ci.yml).
 - **Complete changed-range selection:** [`scripts/ci/resolve-changed-files.mjs`](../scripts/ci/resolve-changed-files.mjs) compares the PR merge base to the full PR head and the pushed `before` tree to the final `after` tree. Multi-commit pushes are evaluated as one range; `--no-renames` reports both deleted and added paths. Missing SHAs, zero-SHA first pushes, failed diffs, non-PR/push events, and explicit full-validation requests use the full matrix. Path-to-job selection remains centralized in [`src/shared/ci-select-checks.ts`](../src/shared/ci-select-checks.ts), with coverage in [`tests/ci-select-checks.test.ts`](../tests/ci-select-checks.test.ts) and [`tests/ci-changed-files.test.ts`](../tests/ci-changed-files.test.ts).
-- **CodeRabbit automatic PR labeling (`.coderabbit.yaml`):** Reconciled with existing repository labels (`documentation`, `accessibility`, `bug`, `enhancement`, `dependencies`, `github_actions`, `docker`). Labels are **informational/triage only** — deterministic path-based selection remains strictly authoritative.
+- **CodeRabbit automatic PR labeling (`.coderabbit.yaml`):** Reconciled with existing repository labels (`documentation`, `accessibility`, `bug`, `enhancement`, `dependencies`, `github_actions`, `docker`). Labels are **informational/triage only** â€” deterministic path-based selection remains strictly authoritative.
 - **Conservative fallback:** unknown paths and shared infrastructure (jobs, db, auth, lockfile, workflows, harness, migrations) select the full routine matrix. Develop pushes use the same dependency-aware selection as PRs. Manual runs expose a `full_validation` override; Nightly always enables it.
 - **Zero PostgreSQL Docker Hub pulls in CI, Nightly, and Performance:** Standard jobs pin `ubuntu-24.04` and provision native PostgreSQL 16 server + client tools (`psql`, `pg_dump`, `pg_restore` 16.x) via [`.github/actions/setup-postgres/action.yml`](../.github/actions/setup-postgres/action.yml) with explicit version verification.
 - **Resilient reporting and workflow preflight:** Every `write-test-summary.mjs` call is guarded against pre-checkout failures so reporting never throws `MODULE_NOT_FOUND` or masks the original failure. Test artifact uploads include hidden files because Vitest JSON/JUnit reports use dotfile names. [`scripts/ci/verify-workflows.mjs`](../scripts/ci/verify-workflows.mjs) runs in `Quality` to verify all workflow script/action references and invariants.
 - **Optional validation independence:** [`performance.yml`](../.github/workflows/performance.yml) is `workflow_dispatch` only (no schedule, no PR trigger, `contents: read`). Browser acceptance (`tests/acceptance`) and `tests/ingestion-workload.test.ts` remain opt-in.
+
+## Test audit and acceptance tracking
+
+The full 257-file test inventory, hosted per-file counts/durations, resource flags and proposed dispositions are in [CI-TEST-INVENTORY.json](CI-TEST-INVENTORY.json) and [CI-TEST-INVENTORY.csv](CI-TEST-INVENTORY.csv). The guarantee-by-guarantee analysis and remaining hosted measurements are in [CI-TEST-ARCHITECTURE-REVIEW.md](CI-TEST-ARCHITECTURE-REVIEW.md). Current branch implementation is pushed as `ci/layered-validation-release-integrity`; its PR and hosted acceptance remain pending GitHub API authentication. Earlier PR #77/nightly evidence documents the prior stabilization state only.
 
 ## Routine CI jobs
 

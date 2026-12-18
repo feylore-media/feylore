@@ -128,3 +128,17 @@ Durations include failures that hit ~30s timeouts. Dominant cost remains multi-m
 - Unknown paths fall back to broader coverage.
 - Expensive validation remains dispatch-only / unscheduled.
 - Full integration run completed for this change (local disposable DB). Comparable **GitHub Actions** wall-clock/runner-minute deltas remain **pending** first PR with the new aggregate check.
+
+## Architecture audit supplemental measurements — 2026-12-18
+
+A disposable local Docker Desktop PostgreSQL 16 instance was used for a diagnostic run on Windows. This does not replace hosted Linux measurements.
+
+| Measurement | Result |
+| --- | --- |
+| Migrated template initialization (migration partition) | 2.105s / 2.120s / 2.097s at 1 / 2 / 4 workers |
+| Average database clone | 80ms / 98ms / 164ms at 1 / 2 / 4 workers |
+| Migration partition | 35.02s / 23.06s / 17.37s; 12/12 pass per setting |
+| Ingestion media/storage | 38m31s; 277/279 pass, two local timeouts; hosted successful baseline 26m17s Vitest / 26m49s job |
+| Runner CPU-minutes and teardown/app/worker/fixture attribution | Not captured locally; collect on hosted Linux before worker-count changes |
+
+The complete hosted per-file inventory and separate local supplementary metrics are in [CI-TEST-INVENTORY.json](CI-TEST-INVENTORY.json). Exact local timeout names and their hosted successes are recorded in [CI-TEST-ARCHITECTURE-REVIEW.md](CI-TEST-ARCHITECTURE-REVIEW.md). The architecture implementation branch remains unhosted until its PR is created and required checks run.
