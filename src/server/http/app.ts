@@ -22,7 +22,7 @@ import type { PoolClient } from "pg";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 
-export async function buildApp() {
+export async function buildApp(options: { rateLimitMax?: number } = {}) {
   const config = loadConfig();
   const pool = createPool(config.DATABASE_URL);
   const db = createDb(pool);
@@ -70,7 +70,9 @@ export async function buildApp() {
   });
   await app.register(cookie);
   await app.register(rateLimit, {
-    max: 200,
+    // Integration suites may use a larger budget to exercise many routes in
+    // one process. Never allow that test seam to change production limits.
+    max: config.NODE_ENV === "test" ? (options.rateLimitMax ?? 200) : 200,
     timeWindow: "1 minute",
     // The global budget protects API work. Built assets, SPA navigation and
     // health probes must not consume it or strand the client before API use.

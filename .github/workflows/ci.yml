@@ -86,9 +86,16 @@ jobs:
       - name: Select routine jobs
         id: choose
         shell: bash
+        env:
+          DOCKER_INPUT: ${{ inputs.docker }}
         run: |
           set -euo pipefail
           SELECTION=$(pnpm exec tsx scripts/ci/select-checks.ts --stdin < "${{ steps.files.outputs.path }}")
+          # The reusable workflow inherits the caller's event name, so use the
+          # input's presence to distinguish a call from direct CI triggers.
+          if [ -n "$DOCKER_INPUT" ] && [ "$DOCKER_INPUT" != "true" ]; then
+            SELECTION=$(printf '%s' "$SELECTION" | node -e "let s='';process.stdin.on('data',d=>s+=d);process.stdin.on('end',()=>{const x=JSON.parse(s);x.jobs=x.jobs.filter(j=>j!=='docker');x.reasons.push('docker disabled by reusable workflow input');process.stdout.write(JSON.stringify(x))})")
+          fi
           echo "$SELECTION"
           {
             echo "selection<<EOF"
@@ -103,10 +110,6 @@ jobs:
               echo "$job=false" >> "$GITHUB_OUTPUT"
             fi
           done
-          # workflow_call may disable docker explicitly
-          if [ "${{ github.event_name }}" = "workflow_call" ] && [ "${{ inputs.docker }}" != "true" ]; then
-            echo "docker=false" >> "$GITHUB_OUTPUT"
-          fi
 
   quality:
     name: Quality
@@ -192,8 +195,9 @@ jobs:
 
       - name: Upload frontend unit artifacts
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
+          include-hidden-files: true
           name: frontend-unit-results
           path: |
             .vitest-unit-web-results.json
@@ -241,8 +245,9 @@ jobs:
 
       - name: Upload backend unit artifacts
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
+          include-hidden-files: true
           name: backend-unit-results
           path: |
             .vitest-unit-server-results.json
@@ -293,8 +298,9 @@ jobs:
 
       - name: Upload migration artifacts
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
+          include-hidden-files: true
           name: db-migrations-results
           path: |
             .vitest-integration-migrations-results.json
@@ -340,8 +346,9 @@ jobs:
 
       - name: Upload core integration artifacts
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
+          include-hidden-files: true
           name: integration-core-results
           path: |
             .vitest-integration-core-results.json
@@ -385,8 +392,9 @@ jobs:
 
       - name: Upload media integration artifacts
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
+          include-hidden-files: true
           name: integration-media-results
           path: |
             .vitest-integration-media-results.json
@@ -432,8 +440,9 @@ jobs:
 
       - name: Upload user integration artifacts
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
+          include-hidden-files: true
           name: integration-user-results
           path: |
             .vitest-integration-user-results.json
@@ -477,8 +486,9 @@ jobs:
 
       - name: Upload ingestion core artifacts
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
+          include-hidden-files: true
           name: integration-ingestion-core-results
           path: |
             .vitest-integration-ingestion-core-results.json
@@ -491,7 +501,9 @@ jobs:
     needs: select
     if: needs.select.outputs.integration-ingestion-media == 'true'
     runs-on: ubuntu-24.04
-    timeout-minutes: 30
+    # Temporary diagnostic headroom: the suite timed out before reporting test
+    # results. The bounded test command leaves time for summaries/artifact upload.
+    timeout-minutes: 50
     steps:
       - uses: actions/checkout@v7
         with:
@@ -502,13 +514,7 @@ jobs:
       - uses: ./.github/actions/setup
 
       - name: Ingestion media and storage integration tests
-        run: >
-          pnpm exec vitest run --config vitest.integration.ingestion-media.config.ts
-          --reporter=default --reporter=github-actions --reporter=json
-          --reporter=junit
-          --outputFile.json=.vitest-integration-ingestion-media-results.json
-          --outputFile.junit=.vitest-integration-ingestion-media-junit.xml
-          && node scripts/assert-no-skipped-tests.mjs .vitest-integration-ingestion-media-results.json
+        run: bash scripts/ci/run-ingestion-media-tests.sh
 
       - name: Write ingestion media summary
         if: always()
@@ -519,15 +525,21 @@ jobs:
           elif [ -n "${GITHUB_STEP_SUMMARY:-}" ]; then
             printf '### Ingestion media & storage\n\nSummary script unavailable (job failed before checkout).\n\n' >> "$GITHUB_STEP_SUMMARY"
           fi
+          if [ -n "${GITHUB_STEP_SUMMARY:-}" ] && { [ ! -f .vitest-integration-ingestion-media-results.json ] || [ ! -f .vitest-integration-ingestion-media-junit.xml ]; }; then
+            printf 'Test process ended before writing JSON/JUnit reports. Partial verbose output and PostgreSQL/process diagnostics are attached as workflow artifacts.\n\n' >> "$GITHUB_STEP_SUMMARY"
+          fi
 
       - name: Upload ingestion media artifacts
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
+          include-hidden-files: true
           name: integration-ingestion-media-results
           path: |
             .vitest-integration-ingestion-media-results.json
             .vitest-integration-ingestion-media-junit.xml
+            .vitest-integration-ingestion-media.log
+            .vitest-integration-ingestion-media-diagnostics.log
           if-no-files-found: warn
           retention-days: 7
 
@@ -571,8 +583,9 @@ jobs:
 
       - name: Upload recovery artifacts
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
+          include-hidden-files: true
           name: integration-recovery-results
           path: |
             .vitest-integration-recovery-results.json
@@ -600,7 +613,7 @@ jobs:
         run: echo "value=$(date -u +%Y-%m-%dT%H:%M:%SZ)" >> "$GITHUB_OUTPUT"
 
       - name: Build production image
-        uses: docker/build-push-action@v6
+        uses: docker/build-push-action@v7
         with:
           context: .
           load: true

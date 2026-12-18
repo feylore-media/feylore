@@ -40,6 +40,7 @@ export function PhysicalRegistrationDialog({
   embedded = false,
   initial,
   onRegistered,
+  onRegistrationBusyChange,
   hideTrigger = false,
 }: {
   open: boolean;
@@ -48,6 +49,7 @@ export function PhysicalRegistrationDialog({
   embedded?: boolean;
   initial?: PhysicalCandidate;
   onRegistered?: () => void;
+  onRegistrationBusyChange?: (busy: boolean) => void;
   hideTrigger?: boolean;
 }) {
   const { t } = useTranslation("books");
@@ -198,239 +200,77 @@ export function PhysicalRegistrationDialog({
     }
   }
 
-  return (
-    <Dialog
-      open={open}
-      onOpenChange={(value) => {
-        if (!busy) {
-          setScanning(false);
-          onOpenChange(value);
-        }
-      }}
-    >
-      {!hideTrigger && (
-        <DialogTrigger asChild>
-          <Button type="button">{t("registerPhysicalCopy")}</Button>
-        </DialogTrigger>
-      )}
-      <DialogContent aria-label={t("registerPhysicalCopy")}>
-        <DialogHeader>
-          <DialogTitle>{t("registerPhysicalCopy")}</DialogTitle>
-        </DialogHeader>
-        <form
-          className={styles.form}
-          onSubmit={
-            selected
-              ? (event) => void register(event)
-              : (event) => {
-                  event.preventDefault();
-                  void search(false);
-                }
-          }
-        >
-          <DialogBody>
-            <div className={styles.fields}>
-              {error && <p role="alert">{error}</p>}
-              {!selected ? (
-                <>
-                  <label htmlFor="physical-isbn">
-                    {t("registrationIsbn")}
-                    <Input
-                      id="physical-isbn"
-                      value={isbn}
-                      maxLength={80}
-                      disabled={busy}
-                      onChange={(e) => setIsbn(e.target.value)}
-                    />
-                  </label>
-                  <Button
-                    type="button"
-                    disabled={busy}
-                    onClick={() => setScanning(!scanning)}
-                  >
-                    {t("scannerOpen")}
-                  </Button>
-                  {scanning && (
-                    <Suspense fallback={<p>{t("loading")}</p>}>
-                      <Scanner
-                        onClose={() => setScanning(false)}
-                        onDetected={(raw) => {
-                          setScanning(false);
-                          const value = normalizeBookIsbn(raw);
-                          if (value) {
-                            setIsbn(value);
-                            setError(null);
-                          } else setError(t("registrationInvalidIsbn"));
-                        }}
-                      />
-                    </Suspense>
-                  )}
-                  <label htmlFor="physical-title">
-                    {t("registrationTitle")}
-                    <Input
-                      id="physical-title"
-                      value={title}
-                      maxLength={250}
-                      disabled={busy}
-                      onChange={(e) => setTitle(e.target.value)}
-                    />
-                  </label>
-                  <label htmlFor="physical-author">
-                    {t("registrationAuthor")}
-                    <Input
-                      id="physical-author"
-                      value={author}
-                      maxLength={250}
-                      disabled={busy}
-                      onChange={(e) => setAuthor(e.target.value)}
-                    />
-                  </label>
-                  <Button
-                    type="submit"
-                    disabled={busy || (!isbn && title.trim().length < 2)}
-                  >
-                    {t("registrationSearchLocal")}
-                  </Button>
-                  {searched && (
-                    <>
-                      <p role="status">
-                        {t("registrationResults", { count: candidates.length })}
-                      </p>
-                      <ul className={styles.candidates}>
-                        {candidates.map((candidate, i) => (
-                          <li key={i}>
-                            <Button
-                              type="button"
-                              disabled={
-                                busy || (!candidate.workId && !canReference)
-                              }
-                              onClick={() => {
-                                setSelected(candidate);
-                                setNewEdition(false);
-                                setEditionLabel(candidate.edition ?? "");
-                                setEditionIsbn(candidate.isbn ?? "");
-                              }}
-                            >
-                              {candidate.title} — {candidate.authors.join(", ")}{" "}
-                              ({candidate.source})
-                              {[candidate.isbn, candidate.edition].filter(
-                                Boolean,
-                              ).length > 0 && (
-                                <span>
-                                  {" "}
-                                  ·{" "}
-                                  {[candidate.isbn, candidate.edition]
-                                    .filter(Boolean)
-                                    .join(" · ")}
-                                </span>
-                              )}
-                            </Button>
-                          </li>
-                        ))}
-                      </ul>
-                      <Button
-                        type="button"
-                        disabled={busy}
-                        onClick={() => void search(true)}
-                      >
-                        {t("registrationSearchProviders")}
-                      </Button>
-                    </>
-                  )}
-                  {canReference && (
-                    <Button
-                      type="button"
-                      disabled={busy || !title.trim()}
-                      onClick={() =>
-                        setSelected({
-                          title: title.trim(),
-                          authors: author.trim() ? [author.trim()] : [],
-                          source: "manual",
-                          manifestations: [],
-                        })
-                      }
-                    >
-                      {t("registrationManual")}
-                    </Button>
-                  )}
-                  {!canReference && (
-                    <p>{t("registrationReferencePermission")}</p>
-                  )}
-                </>
-              ) : (
-                <>
-                  <p>{t("registrationConfirm")}</p>
-                  <p>
-                    {selected.title} — {selected.authors.join(", ")}
-                  </p>
-                  {(selected.isbn || selected.edition) && (
-                    <p>
-                      {[selected.isbn, selected.edition]
-                        .filter(Boolean)
-                        .join(" · ")}
-                    </p>
-                  )}
-                  <label htmlFor="register-manifestation">
-                    {t("physicalManifestation")}
-                  </label>
-                  <Select
-                    id="register-manifestation"
-                    value={newEdition ? "new" : (copy.manifestationId ?? "")}
-                    disabled={busy}
-                    onChange={(e) => {
-                      setNewEdition(e.target.value === "new");
-                      setCopy({
-                        ...copy,
-                        manifestationId:
-                          e.target.value && e.target.value !== "new"
-                            ? e.target.value
-                            : null,
-                      });
-                    }}
-                  >
-                    <option value="">{t("physicalEditionUnknown")}</option>
-                    {selected.manifestations.map((m) => (
-                      <option key={m.id} value={m.id}>
-                        {[m.label, m.externalId].filter(Boolean).join(" · ") ||
-                          t("physicalEditionUnknown")}
-                      </option>
-                    ))}
-                    {canEdition && (
-                      <option value="new">{t("registrationNewEdition")}</option>
-                    )}
-                  </Select>
-                  {newEdition && (
-                    <>
-                      <label>
-                        {t("registrationEditionLabel")}
-                        <Input
-                          required
-                          maxLength={250}
-                          value={editionLabel}
-                          disabled={busy}
-                          onChange={(e) => setEditionLabel(e.target.value)}
-                        />
-                      </label>
-                      <label>
-                        {t("registrationIsbn")}
-                        <Input
-                          value={editionIsbn}
-                          maxLength={80}
-                          disabled={busy}
-                          onChange={(e) => setEditionIsbn(e.target.value)}
-                        />
-                      </label>
-                    </>
-                  )}
-                  <Disclosure title={t("registrationCopyDetails")}>
-                    <PhysicalCopyFields
-                      value={copy}
-                      onChange={setCopy}
-                      locations={locations}
-                      disabled={busy}
-                    />
-                  </Disclosure>
-                  {!initial && (
+  const registrationFields = (
+    <div className={styles.fields}>
+      {error && <p role="alert">{error}</p>}
+      {!selected ? (
+        <>
+          <label htmlFor="physical-isbn">
+            {t("registrationIsbn")}
+            <Input
+              id="physical-isbn"
+              value={isbn}
+              maxLength={80}
+              disabled={busy}
+              onChange={(e) => setIsbn(e.target.value)}
+            />
+          </label>
+          <Button
+            type="button"
+            disabled={busy}
+            onClick={() => setScanning(!scanning)}
+          >
+            {t("scannerOpen")}
+          </Button>
+          {scanning && (
+            <Suspense fallback={<p>{t("loading")}</p>}>
+              <Scanner
+                onClose={() => setScanning(false)}
+                onDetected={(raw) => {
+                  setScanning(false);
+                  const value = normalizeBookIsbn(raw);
+                  if (value) {
+                    setIsbn(value);
+                    setError(null);
+                  } else setError(t("registrationInvalidIsbn"));
+                }}
+              />
+            </Suspense>
+          )}
+          <label htmlFor="physical-title">
+            {t("registrationTitle")}
+            <Input
+              id="physical-title"
+              value={title}
+              maxLength={250}
+              disabled={busy}
+              onChange={(e) => setTitle(e.target.value)}
+            />
+          </label>
+          <label htmlFor="physical-author">
+            {t("registrationAuthor")}
+            <Input
+              id="physical-author"
+              value={author}
+              maxLength={250}
+              disabled={busy}
+              onChange={(e) => setAuthor(e.target.value)}
+            />
+          </label>
+          <Button
+            type="submit"
+            disabled={busy || (!isbn && title.trim().length < 2)}
+          >
+            {t("registrationSearchLocal")}
+          </Button>
+          {searched && (
+            <>
+              <p role="status">
+                {t("registrationResults", { count: candidates.length })}
+              </p>
+              <ul className={styles.candidates}>
+                {candidates.map((candidate, i) => (
+                  <li key={i}>
                     <Button
                       type="button"
                       disabled={busy || (!candidate.workId && !canReference)}
@@ -547,15 +387,14 @@ export function PhysicalRegistrationDialog({
               </label>
             </>
           )}
-          <details>
-            <summary>{t("registrationCopyDetails")}</summary>
+          <Disclosure title={t("registrationCopyDetails")}>
             <PhysicalCopyFields
               value={copy}
               onChange={setCopy}
               locations={locations}
               disabled={busy}
             />
-          </details>
+          </Disclosure>
           {!initial && (
             <Button
               type="button"
@@ -620,7 +459,7 @@ export function PhysicalRegistrationDialog({
         }
       }}
     >
-      {!embedded && showTrigger ? (
+      {!embedded && showTrigger && !hideTrigger ? (
         <DialogTrigger asChild>
           <Button type="button">{t("registerPhysicalCopy")}</Button>
         </DialogTrigger>

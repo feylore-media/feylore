@@ -101,6 +101,11 @@
     "drizzle/0097_ingest_identity_resolution.sql": "ba6e3cdf59ca351f67b138f01cf744cd7e9f9e48045d7932434d56105bd528ab",
     "drizzle/0098_presence_leases.sql": "9524f71fa7de1c51b6e976de8b76559a374fd9e66168cd9668bcbfea3b616698",
     "drizzle/0099_presence_wave2.sql": "f8fd533b0e16f2b807346a36acd9796a28af9600a25075539bff7f74cc1c4753",
-    "drizzle/0100_enable_personal_hardcover_default.sql": "8031b7b20dbde5f9fcc99b2ef3f8bdb9643b5cd1f1d417c4efab82a15af61dd7"
+    "drizzle/0100_enable_personal_hardcover_default.sql": "8031b7b20dbde5f9fcc99b2ef3f8bdb9643b5cd1f1d417c4efab82a15af61dd7",
+    "drizzle/0101_shelf_hierarchy.sql": "7fd11c58742b7be850f286a03dcf8722ce0358c16764a89aa91718452becc45b",
+    "drizzle/0102_club_shelf_visibility.sql": "6947b256b27326189d2fd6a21d927eff24034a35a3fc996f3c2364aa689a8f40",
+    "drizzle/0103_shelf_artwork.sql": "940139a6b2517b0e2fe99df7eb00f20b36e3071a590fcd128dd52e46a2714757",
+    "drizzle/0104_shelf_reverse_discovery_indexes.sql": "7c54a8ca65e010ad3b5f5c493ad4fe3820d4d03f12e50ae9a6c6acae501429a2",
+    "drizzle/0105_books_editions_representations_tracking.sql": "03a414595339ad42aeb96d574d920cc7f3026c5e90fcfdcc8427b1ee39393be2"
   }
 }
