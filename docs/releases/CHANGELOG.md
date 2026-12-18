@@ -4,11 +4,11 @@ Completed implementation passes and verification notes moved from the active bac
 
 ## Unreleased — completed passes
 
-### CI stabilization — hosted validation passed; final follow-up open
+### CI stabilization — hosted acceptance complete
 
 - Fixed reported JSX, SQL lint baseline, UUID fixture and shelf-test rate-limit failures; added bounded ingestion media/storage diagnostics and hidden-file test artifact uploads.
 - Nightly now runs the full non-Docker CI matrix and independently builds/tests an AMD64+ARM64 OCI candidate. Vulnerability findings are informational; secret findings and scanner errors block publication. After successful validation, the same digest-preserved artifact is published without rebuilding, with both tags, SBOMs and SLSA provenance checked.
-- Updated GitHub Actions to Node 24-capable releases. PR #76 passed the full hosted matrix, including SQL lint, populated migration upgrades, shelves, and all 279 ingestion media/storage tests. The post-merge nightly passed all 11 applicable non-Docker checks, validated both image architectures and published candidate digest `sha256:afe9a81172e6d9f8fb844f6086812e2f6c50547871ae1218bc4d597820ac2e56` with both tags, platform SBOMs, and SLSA provenance. Vulnerability findings remain informational (18 Critical findings per architecture); secret scans passed. A follow-up PR will correct workflow summary quoting and improve PostgreSQL session sampling before final acceptance. See [CI stabilization acceptance report](../ci-stabilization-acceptance.md).
+- Updated GitHub Actions to Node 24-capable releases. PR #77 passed the full hosted matrix, including SQL lint, populated migration upgrades, shelf/media integration, and all 279 ingestion media/storage tests. Final nightly [run 50226832618](https://github.com/feylore-media/feylore/actions/runs/50226832618) passed all 11 applicable non-Docker checks and published the validated AMD64/ARM64 OCI candidate from `c7870243dded91ca42c95b5fa180d0deb2f545d3`, digest `sha256:60b6fcbd068332fd79b844b48b7a5b3b3b850ce8a9e03d46119a907e5e891a14`. Both tags, platform SBOMs and SLSA provenance were verified. Vulnerability findings remain informational; secret scans passed. The historical Nightly #23 timeout root cause remains unknown. See [CI stabilization acceptance report](../ci-stabilization-acceptance.md).
 
 ### Books Module — Functional Completion & Design System Acceptance
 

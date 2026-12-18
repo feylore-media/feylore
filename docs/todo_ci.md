@@ -1,13 +1,13 @@
 # CI infrastructure backlog
 
-## CI stabilization hosted acceptance — OPEN
+## CI stabilization hosted acceptance — COMPLETE
 
 - [x] Submit and merge [PR #76](https://github.com/feylore-media/feylore/pull/76) through the normal PR path after all checks passed.
 - [x] Pass the complete PR matrix, including SQL lint, populated migration upgrade, shelf integration, and ingestion media/storage (279/279 tests).
-- [x] Run nightly on merged `develop` commit `e717ee060940065987672749f96335accce220a3`; reusable CI and independent image candidate both passed, then publication succeeded.
-- [x] Verify AMD64/ARM64 readiness on ports 3000/3001, informational vulnerability reports, successful secret scans, stale-SHA preflight, exact digest promotion to both tags, SBOM/provenance inspection, and failed-run report artifacts.
-- [x] Record current ingestion durations and diagnostics. Historical Nightly #23 predates PRs #74/#75 and remains unexplained; current workload duration is not asserted as its definitive cause.
-- [ ] Merge the follow-up fixes for shell summary quoting and all-database PostgreSQL activity sampling. Repeat the full hosted matrix and post-merge nightly on the final combined `develop` SHA, then append those run links and evidence to the [acceptance report](ci-stabilization-acceptance.md).
+- [x] Run final nightly on merged `develop` commit `c7870243dded91ca42c95b5fa180d0deb2f545d3`; all 11 applicable non-Docker checks and the independent image candidate passed, then publication succeeded.
+- [x] Verify AMD64/ARM64 readiness on ports 3000/3001, informational vulnerability reports, successful secret scans, stale-SHA preflight, exact digest promotion to both tags, SBOM/provenance inspection, and retained test-report/diagnostic artifacts.
+- [x] Correct workflow summary quoting and sample PostgreSQL activity across isolated test databases in PR #77; its complete hosted CI matrix passed before merge.
+- [x] Record final ingestion duration and diagnostics. Historical Nightly #23 predates PRs #74/#75 and remains unexplained; current workload duration is not asserted as its definitive cause.
 
 See [CI stabilization acceptance report](ci-stabilization-acceptance.md). Do not mark this backlog item complete from local static checks.
 
