@@ -1,5 +1,16 @@
 # CI infrastructure backlog
 
+## CI stabilization hosted acceptance — OPEN
+
+- [ ] Restore GitHub CLI/API access, inspect branch protection, and submit the stabilization branch through the normal PR checks.
+- [ ] Pass the complete required non-Docker CI matrix, including SQL lint, populated migration upgrade, shelf integration, and ingestion media/storage tests.
+- [ ] Use retained logs and PostgreSQL/process snapshots to report the current ingestion suite's duration and evidence. The timeout in historical Nightly #23 predates PRs #74/#75; its root cause remains unknown and must not be presented as a current reproduction.
+- [ ] Merge only after required checks pass, then run nightly against the combined `develop` SHA.
+- [ ] Verify both platforms/ports, blocking scanner execution and secret failures, informational vulnerability findings, stale-run protection, exact candidate digest promotion, both tags, SBOM/provenance retrieval, Node 20 warning removal, and failure artifacts.
+- [ ] Record hosted run links, test counts, durations, digests, artifact evidence, and remaining limitations in [CI stabilization acceptance report](ci-stabilization-acceptance.md).
+
+See [CI stabilization acceptance report](ci-stabilization-acceptance.md). Do not mark this backlog item complete from local static checks.
+
 Authoritative product scope remains in [V1-SCOPE.md](V1-SCOPE.md). This document tracks the CI checks restructure initiative.
 
 ## Waves and acceptance
@@ -146,7 +157,7 @@ Implemented and committed independently across five waves (local validation comp
   - Enabled CodeRabbit automatic PR labeling in [`.coderabbit.yaml`](../.coderabbit.yaml) reconciled with existing repository labels; deterministic CI selection remains authoritative.
 - **Wave B — PostgreSQL SQL quality (`pnpm lint:sql`):**
   - Pinned and cached `pglast==7.25`, `sqlfluff==4.6.0`, and `squawk-cli==2.75.0` via [`scripts/ci/requirements-sql.txt`](../scripts/ci/requirements-sql.txt) and [`.github/actions/setup-sql-tools/action.yml`](../.github/actions/setup-sql-tools/action.yml).
-  - Added `.sqlfluff` (`dialect = postgres`), `.squawk.toml` (`pg_version = "16.0"`), SHA-256 historical migration baseline (`scripts/sql-lint-baseline.json` for 101 historical migrations), extended `scripts/check-postgres-sql.py` for static TS SQL, and added `sql-quality` CI job + `tests/sql-lint.test.ts`.
+  - Added `.sqlfluff` (`dialect = postgres`), `.squawk.toml` (`pg_version = "16.0"`), SHA-256 historical migration baseline (`scripts/sql-lint-baseline.json` for committed migrations), extended `scripts/check-postgres-sql.py` for static TS SQL, and added `sql-quality` CI job + `tests/sql-lint.test.ts`.
 - **Wave C — Backend CI decomposition:**
   - Split backend checks into parallel jobs: `backend-unit`, `db-migrations`, `integration-core`, `integration-media`, `integration-user`, `integration-ingestion-core`, `integration-ingestion-media`, and dedicated `integration-recovery` (`FEYLORE_JOB_TIMING=production`).
   - Added fresh + idempotent migration validation and populated snapshot-to-head upgrade test ([`tests/populated-migration-upgrade.test.ts`](../tests/populated-migration-upgrade.test.ts)).

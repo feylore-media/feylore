@@ -4,6 +4,12 @@ Completed implementation passes and verification notes moved from the active bac
 
 ## Unreleased — completed passes
 
+### CI stabilization — hosted acceptance open
+
+- Fixed reported JSX, SQL lint baseline, UUID fixture and shelf-test rate-limit failures; added bounded ingestion media/storage diagnostics and hidden-file test artifact uploads.
+- Nightly now runs the full non-Docker CI matrix and independently builds/tests an AMD64+ARM64 OCI candidate. Vulnerability findings are informational; secret findings and scanner errors block publication. After successful validation, the same digest-preserved artifact is published without rebuilding, with both tags, SBOMs and SLSA provenance checked.
+- Updated GitHub Actions to Node 24-capable releases. Hosted CI and post-merge nightly acceptance remain pending; no hosted test counts, durations, image digests, or timeout cause are claimed. See [CI stabilization acceptance report](../ci-stabilization-acceptance.md).
+
 ### Books Module — Functional Completion & Design System Acceptance
 
 - Hardened file-access authorization (`FileService.requireLibraryAccess`, `toPublic()` vs `toStoragePublic()`) across file metadata, content streaming (with private ETag caching), custom metadata, downloads, Movies, and TV; added regression tests (`tests/file-access-security.test.ts`).

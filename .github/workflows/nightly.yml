@@ -5,7 +5,6 @@ on:
   workflow_dispatch:
 permissions:
   contents: read
-  packages: write
 concurrency:
   group: nightly-develop
   cancel-in-progress: false
@@ -30,15 +29,20 @@ jobs:
             sha="$GITHUB_SHA"
           fi
           echo "sha=$sha" >> "$GITHUB_OUTPUT"
+
   validate:
     needs: select-commit
     uses: ./.github/workflows/ci.yml
     with:
       ref: ${{ needs.select-commit.outputs.sha }}
       docker: false
-  image:
-    needs: [select-commit, validate]
+
+  image-candidate:
+    name: Build and verify multi-platform image
+    needs: select-commit
     runs-on: ubuntu-24.04
+    outputs:
+      digest: ${{ steps.build.outputs.digest }}
     steps:
       - uses: actions/checkout@v7
         with:
@@ -46,78 +50,19 @@ jobs:
       - uses: ./.github/actions/setup-postgres
         with:
           database: feylore
-      - uses: docker/setup-qemu-action@v3
+      - uses: docker/setup-qemu-action@v4
       - uses: docker/setup-buildx-action@v4
       - name: Build date
         id: date
         run: echo "value=$(date -u +%Y-%m-%dT%H:%M:%SZ)" >> "$GITHUB_OUTPUT"
-      - uses: docker/metadata-action@v5
-        id: metadata
-        with:
-          images: ghcr.io/feylore-media/feylore
-          tags: |
-            type=raw,value=nightly
-            type=raw,value=sha-${{ needs.select-commit.outputs.sha }}
-      - uses: docker/build-push-action@v6
-        with:
-          context: .
-          load: true
-          tags: feylore:scan
-          build-args: |
-            VERSION=develop
-            REVISION=${{ needs.select-commit.outputs.sha }}
-            BUILD_DATE=${{ steps.date.outputs.value }}
-            CHANNEL=nightly
-          cache-from: type=gha
-          cache-to: type=gha,mode=max
-      - name: Smoke test application image
-        shell: bash
-        run: |
-          set -euo pipefail
-          trap 'docker rm -f feylore-smoke >/dev/null 2>&1 || true' EXIT
-          docker run --rm --entrypoint node feylore:scan -e "require('@node-rs/argon2').hash('test').then(() => process.exit(0))"
-          docker run -d --name feylore-smoke --network host \
-            -e DATABASE_URL=postgresql://feylore:feylore@localhost:5432/feylore \
-            -e SESSION_SECRET=ci-session-secret-at-least-32-characters \
-            -e APP_URL=http://localhost:3000 feylore:scan
-          for port in 3000 3001; do
-            ready=false
-            for attempt in {1..60}; do
-              if curl --fail --silent "http://127.0.0.1:$port/health/ready" >/dev/null; then
-                ready=true
-                break
-              fi
-              sleep 2
-            done
-            if [ "$ready" != true ]; then
-              docker logs feylore-smoke
-              exit 1
-            fi
-          done
-      - uses: aquasecurity/trivy-action@v0.36.0
-        with:
-          image-ref: feylore:scan
-          exit-code: '0'
-          severity: CRITICAL,HIGH
-          ignore-unfixed: true
-      - name: Scan image layers for secrets
-        uses: aquasecurity/trivy-action@v0.36.0
-        with:
-          image-ref: feylore:scan
-          scanners: secret
-          exit-code: '1'
-      - uses: docker/login-action@v3
-        with:
-          registry: ghcr.io
-          username: ${{ github.actor }}
-          password: ${{ secrets.GITHUB_TOKEN }}
-      - uses: docker/build-push-action@v6
+      - name: Build multi-platform OCI candidate
+        id: build
+        uses: docker/build-push-action@v7
         with:
           context: .
           platforms: linux/amd64,linux/arm64
-          push: true
-          tags: ${{ steps.metadata.outputs.tags }}
-          labels: ${{ steps.metadata.outputs.labels }}
+          outputs: type=oci,dest=/tmp/feylore-nightly.oci.tar
+          tags: ghcr.io/feylore-media/feylore:nightly
           build-args: |
             VERSION=develop
             REVISION=${{ needs.select-commit.outputs.sha }}
@@ -127,3 +72,157 @@ jobs:
           cache-to: type=gha,mode=max
           sbom: true
           provenance: mode=max
+      - name: Install OCI image tools
+        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends skopeo
+      - name: Load and smoke test both architectures
+        shell: bash
+        run: |
+          set -euo pipefail
+          for arch in amd64 arm64; do
+            skopeo copy --override-os linux --override-arch "$arch" \
+              oci-archive:/tmp/feylore-nightly.oci.tar \
+              "docker-daemon:feylore:nightly-$arch"
+            image="feylore:nightly-$arch"
+            docker run --rm --platform "linux/$arch" --entrypoint node "$image" \
+              -e "require('@node-rs/argon2').hash('test').then(() => process.exit(0))"
+            container="feylore-smoke-$arch"
+            docker run -d --platform "linux/$arch" --name "$container" --network host \
+              -e DATABASE_URL=postgresql://feylore:feylore@localhost:5432/feylore \
+              -e SESSION_SECRET=ci-session-secret-at-least-32-characters \
+              -e APP_URL=http://localhost:3000 "$image"
+            for port in 3000 3001; do
+              ready=false
+              for attempt in {1..90}; do
+                if curl --fail --silent "http://127.0.0.1:$port/health/ready" >/dev/null; then
+                  ready=true
+                  break
+                fi
+                sleep 2
+              done
+              if [ "$ready" != true ]; then
+                echo "::error::linux/$arch image did not become ready on port $port"
+                docker logs "$container"
+                exit 1
+              fi
+            done
+            docker rm -f "$container" >/dev/null
+          done
+      - name: Report AMD64 vulnerability findings (informational)
+        uses: aquasecurity/trivy-action@v0.36.0
+        with:
+          image-ref: feylore:nightly-amd64
+          scanners: vuln
+          severity: UNKNOWN,LOW,MEDIUM,HIGH,CRITICAL
+          ignore-unfixed: "false"
+          exit-code: "0"
+      - name: Report ARM64 vulnerability findings (informational)
+        uses: aquasecurity/trivy-action@v0.36.0
+        with:
+          image-ref: feylore:nightly-arm64
+          scanners: vuln
+          severity: UNKNOWN,LOW,MEDIUM,HIGH,CRITICAL
+          ignore-unfixed: "false"
+          exit-code: "0"
+      - name: Scan AMD64 image layers for secrets
+        uses: aquasecurity/trivy-action@v0.36.0
+        with:
+          image-ref: feylore:nightly-amd64
+          scanners: secret
+          exit-code: "1"
+      - name: Scan ARM64 image layers for secrets
+        uses: aquasecurity/trivy-action@v0.36.0
+        with:
+          image-ref: feylore:nightly-arm64
+          scanners: secret
+          exit-code: "1"
+      - name: Upload unpublished multi-platform OCI candidate
+        uses: actions/upload-artifact@v7
+        with:
+          name: nightly-image-${{ needs.select-commit.outputs.sha }}
+          path: /tmp/feylore-nightly.oci.tar
+          if-no-files-found: error
+          retention-days: 1
+      - name: Write candidate verification summary
+        if: always()
+        env:
+          DIGEST: ${{ steps.build.outputs.digest }}
+        run: |
+          {
+            echo "### Nightly image candidate"
+            echo
+            echo "- Candidate digest: `$DIGEST`"
+            echo "- AMD64 and ARM64 readiness checks are blocking."
+            echo "- Vulnerability findings are informational; secret findings are blocking."
+            echo "- Candidate is held as a short-lived workflow artifact until validation passes."
+          } >> "$GITHUB_STEP_SUMMARY"
+
+  publish:
+    name: Publish validated nightly image
+    needs: [select-commit, validate, image-candidate]
+    if: ${{ always() && needs.validate.result == 'success' && needs.image-candidate.result == 'success' }}
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: actions/download-artifact@v7
+        with:
+          name: nightly-image-${{ needs.select-commit.outputs.sha }}
+          path: /tmp
+      - name: Install OCI image tools
+        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends skopeo
+      - uses: docker/setup-buildx-action@v4
+      - uses: docker/login-action@v4
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - name: Confirm candidate is still the develop head
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SHA: ${{ needs.select-commit.outputs.sha }}
+        run: |
+          set -euo pipefail
+          current=$(gh api "repos/$GITHUB_REPOSITORY/commits/develop" --jq .sha)
+          if [ "$current" != "$SHA" ]; then
+            echo "::error::Refusing stale nightly candidate $SHA; develop is now $current"
+            exit 1
+          fi
+      - name: Publish the validated multi-platform image
+        env:
+          IMAGE: ghcr.io/feylore-media/feylore
+          SHA: ${{ needs.select-commit.outputs.sha }}
+          DIGEST: ${{ needs.image-candidate.outputs.digest }}
+        run: |
+          set -euo pipefail
+          archive=/tmp/feylore-nightly.oci.tar
+          skopeo copy --all --preserve-digests "oci-archive:$archive" "docker://$IMAGE:nightly"
+          skopeo copy --all --preserve-digests "oci-archive:$archive" "docker://$IMAGE:sha-$SHA"
+          for tag in nightly "sha-$SHA"; do
+            actual=$(skopeo inspect --raw "docker://$IMAGE:$tag" | sha256sum | cut -d' ' -f1)
+            expected=${DIGEST#sha256:}
+            if [ "$actual" != "$expected" ]; then
+              echo "::error::Published tag $tag resolves to $actual, expected $expected"
+              exit 1
+            fi
+          done
+          for platform in linux/amd64 linux/arm64; do
+            arch=${platform#linux/}
+            docker buildx imagetools inspect "$IMAGE@$DIGEST" \
+              --format "{{ json (index .SBOM \"$platform\").SPDX }}" \
+              > "/tmp/sbom-$arch.json"
+            jq -e 'has("SPDXID") and ((.packages // []) | length > 0)' \
+              "/tmp/sbom-$arch.json" >/dev/null
+          done
+          docker buildx imagetools inspect "$IMAGE@$DIGEST" \
+            --format '{{ json .Provenance }}' > /tmp/provenance.json
+          jq -e '[.. | objects | select(has("buildDefinition") and has("runDetails"))] | length > 0' \
+            /tmp/provenance.json >/dev/null
+          {
+            echo "### Nightly image published"
+            echo
+            echo "- Commit: `$SHA`"
+            echo "- Validated multi-platform digest: `$DIGEST`"
+            echo "- Tags: `nightly`, `sha-$SHA`"
+            echo "- Both platform SBOMs and SLSA provenance were retrieved from the published digest."
+          } >> "$GITHUB_STEP_SUMMARY"

@@ -53,7 +53,7 @@ describe("Shelves API", () => {
     await migrate(db, { migrationsFolder: "./drizzle" });
     await seed(db);
 
-    const built = await buildApp();
+    const built = await buildApp({ rateLimitMax: 10_000 });
     app = built.app;
     ctx = built.ctx;
     tvService = built.ctx.tv;

@@ -12,7 +12,7 @@ Production ingestion throughput investigation remains a **separate**, measuremen
 - **CodeRabbit automatic PR labeling (`.coderabbit.yaml`):** Reconciled with existing repository labels (`documentation`, `accessibility`, `bug`, `enhancement`, `dependencies`, `github_actions`, `docker`). Labels are **informational/triage only** — deterministic path-based selection remains strictly authoritative.
 - **Conservative fallback:** unknown paths, shared infrastructure (jobs, db, auth, lockfile, workflows, harness, migrations), and pushes to `develop` select the full routine matrix.
 - **Zero PostgreSQL Docker Hub pulls in CI, Nightly, and Performance:** Standard jobs pin `ubuntu-24.04` and provision native PostgreSQL 16 server + client tools (`psql`, `pg_dump`, `pg_restore` 16.x) via [`.github/actions/setup-postgres/action.yml`](../.github/actions/setup-postgres/action.yml) with explicit version verification.
-- **Resilient reporting and workflow preflight:** Every `write-test-summary.mjs` call is guarded against pre-checkout failures so reporting never throws `MODULE_NOT_FOUND` or masks the original failure. [`scripts/ci/verify-workflows.mjs`](../scripts/ci/verify-workflows.mjs) runs in `Quality` to verify all workflow script/action references and invariants.
+- **Resilient reporting and workflow preflight:** Every `write-test-summary.mjs` call is guarded against pre-checkout failures so reporting never throws `MODULE_NOT_FOUND` or masks the original failure. Test artifact uploads include hidden files because Vitest JSON/JUnit reports use dotfile names. [`scripts/ci/verify-workflows.mjs`](../scripts/ci/verify-workflows.mjs) runs in `Quality` to verify all workflow script/action references and invariants.
 - **Optional validation independence:** [`performance.yml`](../.github/workflows/performance.yml) is `workflow_dispatch` only (no schedule, no PR trigger, `contents: read`). Browser acceptance (`tests/acceptance`) and `tests/ingestion-workload.test.ts` remain opt-in.
 
 ## Routine CI jobs
@@ -37,7 +37,7 @@ Production ingestion throughput investigation remains a **separate**, measuremen
 Pinned and cached via [`.github/actions/setup-sql-tools/action.yml`](../.github/actions/setup-sql-tools/action.yml) and [`scripts/ci/requirements-sql.txt`](../scripts/ci/requirements-sql.txt) (`pglast==7.25`, `sqlfluff==4.6.0`, `squawk-cli==2.75.0`):
 
 - **`pnpm db:check`:** Drizzle snapshot and migration journal ordering/timestamp checks.
-- **Historical baseline ([`scripts/sql-lint-baseline.json`](../scripts/sql-lint-baseline.json)):** SHA-256 hashes for all 101 historical migrations prevent accidental reformatting or post-commit edits that would break Drizzle checksums.
+- **Historical baseline ([`scripts/sql-lint-baseline.json`](../scripts/sql-lint-baseline.json)):** SHA-256 hashes for all 106 committed migrations prevent accidental reformatting or post-commit edits that would break Drizzle checksums. Future migrations remain strictly linted.
 - **`pglast` (`libpg_query`):** Parses every migration in `drizzle/*.sql` and static non-interpolated SQL literals in `src/server/**/*.ts`.
 - **SQLFluff (`.sqlfluff`, `dialect = postgres`) & Squawk (`.squawk.toml`, `pg_version = "16.0"`):** Strictly enforced on all new/unbaselined migrations.
 
@@ -68,6 +68,16 @@ Do not raise the default worker count until 1/2/4-worker benchmarks confirm zero
 ## Measuring improvement
 
 Record cold-cache and warm-cache wall-clock duration, total runner-minutes, setup overhead, and slowest test files in [ci-baseline-notes.md](ci-baseline-notes.md). Hosted GitHub Actions acceptance remains pending until a push is authorized.
+
+## Nightly image and timeout diagnostics
+
+- Nightly runs all routine validation checks except the reusable CI Docker job. Its independent candidate build performs image validation, avoiding the duplicate Docker build. Publishing waits for the full validation matrix and image checks.
+- The multi-platform candidate is checked on AMD64 and ARM64, including readiness on ports 3000 and 3001, before the exact OCI artifact is promoted to `nightly` and the commit-SHA tag. Vulnerability reports are informational; secret scan results, scanner execution errors, and routine CI failures block promotion.
+- The candidate is stored as a one-day workflow artifact and is not pushed to GHCR before validation succeeds. The same built artifact is published with digest preservation, without rebuilding. Publication verifies both tags resolve to the candidate digest and retrieves each platform SBOM plus SLSA provenance from that digest.
+- Nightly workflow concurrency serializes publication, and the publish job refuses to publish if `develop` has advanced beyond the selected candidate SHA. The candidate itself never creates a public staging tag; the short-lived workflow artifact expires after one day.
+- The ingestion media/storage job temporarily allows a 45-minute test command within a 50-minute job. It records verbose test output and PostgreSQL/process snapshots and uploads them even when the command times out. This is diagnostic headroom, not acceptance that a longer timeout alone resolves the failure.
+
+Hosted acceptance remains **open** until the required PR matrix and a post-merge nightly both pass. Record run links, job/test counts, durations, image digests, SBOM/provenance retrieval, and diagnostics disposition in [CI stabilization acceptance](ci-stabilization-acceptance.md). The historical Nightly #23 timeout predates PRs #74 and #75 and has no confirmed root cause; do not conflate it with failures reproduced by the corrected workflow.
 
 ## Branch protection
 

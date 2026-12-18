@@ -4,6 +4,7 @@ import { readMigrationFiles } from "drizzle-orm/migrator";
 import pg from "pg";
 import { createPool } from "../src/server/db/client.js";
 import { applyStartupMigrations } from "../src/server/db/startup-migrations.js";
+import { generateId } from "../src/server/security/crypto.js";
 import { testDatabaseUrl } from "./helpers/test-database.js";
 
 const databaseUrl = testDatabaseUrl();
@@ -77,7 +78,7 @@ describe("populated snapshot-to-head migration upgrade", () => {
     expect(beforeCount).toBe(snapshotCount);
 
     // Populate realistic user and system settings state at the historical snapshot.
-    const userId = `usr_upgrade_${randomBytes(6).toString("hex")}`;
+    const userId = generateId();
     await pool.query(
       `INSERT INTO "users" ("id", "email", "username", "display_name", "password_hash")
        VALUES ($1, $2, $3, $4, $5)`,

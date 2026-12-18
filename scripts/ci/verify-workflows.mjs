@@ -3,11 +3,14 @@ import path from "node:path";
 
 const workflowsDir = ".github/workflows";
 const ci = fs.readFileSync(path.join(workflowsDir, "ci.yml"), "utf8");
+const app = fs.readFileSync("src/server/http/app.ts", "utf8");
 const perf = fs.readFileSync(
   path.join(workflowsDir, "performance.yml"),
   "utf8",
 );
 const nightly = fs.readFileSync(path.join(workflowsDir, "nightly.yml"), "utf8");
+const nightlyCandidateJob =
+  nightly.split("  image-candidate:")[1]?.split("\n  publish:")[0] ?? "";
 const workflowFiles = fs
   .readdirSync(workflowsDir)
   .filter((f) => f.endsWith(".yml") || f.endsWith(".yaml"))
@@ -44,6 +47,13 @@ const summaryCallLines = ci
 const summaryGuardCount = (
   ci.match(/\[ -f scripts\/write-test-summary\.mjs \]/g) ?? []
 ).length;
+const ciArtifactCount = (ci.match(/uses:\s*actions\/upload-artifact@/g) ?? [])
+  .length;
+const ciHiddenArtifactCount = (
+  ci.match(
+    /uses:\s*actions\/upload-artifact@[\s\S]*?include-hidden-files:\s*true/g,
+  ) ?? []
+).length;
 
 const coderabbitPath = ".coderabbit.yaml";
 const coderabbitExists = fs.existsSync(coderabbitPath);
@@ -61,6 +71,11 @@ const checks = [
   [
     "ci has aggregate required job",
     /ci-required:/.test(ci) && /name:\s*CI required/.test(ci),
+  ],
+  [
+    "ci filters docker from both selected jobs and aggregate input",
+    /DOCKER_INPUT/.test(ci) &&
+      /x\.jobs=x\.jobs\.filter\(j=>j!==\x27docker\x27\)/.test(ci),
   ],
   ["ci does not pull postgres Docker images", !/image:\s*postgres:/i.test(ci)],
   [
@@ -80,6 +95,10 @@ const checks = [
     summaryCallLines.length > 0 && summaryGuardCount >= summaryCallLines.length,
   ],
   [
+    "ci uploads hidden Vitest report files",
+    ciArtifactCount > 0 && ciHiddenArtifactCount === ciArtifactCount,
+  ],
+  [
     "coderabbit auto_apply_labels enabled",
     coderabbitExists && /auto_apply_labels:\s*true/.test(coderabbitContent),
   ],
@@ -92,6 +111,72 @@ const checks = [
   [
     "nightly does not require performance",
     !/performance\.yml/.test(nightly) && !/ingest:benchmark/.test(nightly),
+  ],
+  [
+    "nightly image build and validation run independently",
+    /needs:\s*select-commit/.test(nightlyCandidateJob) &&
+      !/needs:\s*\[[^\]]*validate/.test(nightlyCandidateJob),
+  ],
+  [
+    "nightly publishes only after validation and image checks succeed",
+    /publish:[\s\S]*?needs:\s*\[select-commit, validate, image-candidate\]/.test(
+      nightly,
+    ) &&
+      /needs\.validate\.result == 'success'[\s\S]*?needs\.image-candidate\.result == 'success'/.test(
+        nightly,
+      ),
+  ],
+  [
+    "test rate-limit override cannot change production limits",
+    /config\.NODE_ENV === "test"\s*\? \(options\.rateLimitMax \?\? 200\) : 200/.test(
+      app,
+    ),
+  ],
+  [
+    "nightly serializes runs and rejects stale candidates before publishing",
+    /group:\s*nightly-develop[\s\S]*?cancel-in-progress:\s*false/.test(
+      nightly,
+    ) &&
+      /Confirm candidate is still the develop head[\s\S]*?Refusing stale nightly candidate/.test(
+        nightly,
+      ),
+  ],
+  [
+    "nightly builds one unpublished multi-platform OCI artifact and promotes it",
+    (nightly.match(/docker\/build-push-action@/g) ?? []).length === 1 &&
+      /platforms:\s*linux\/amd64,linux\/arm64/.test(nightly) &&
+      /outputs:\s*type=oci,dest=\/tmp\/feylore-nightly\.oci\.tar/.test(
+        nightly,
+      ) &&
+      /Upload unpublished multi-platform OCI candidate/.test(nightly) &&
+      /skopeo copy --all --preserve-digests/.test(nightly) &&
+      /retention-days:\s*1/.test(nightly) &&
+      !/docker\/build-push-action@[\s\S]*?publish:[\s\S]*?docker\/build-push-action@/.test(
+        nightly,
+      ) &&
+      !/push:\s*true/.test(nightly),
+  ],
+  [
+    "nightly checks both architectures and keeps vulnerability findings informational",
+    /--platform "linux\/\$arch"/.test(nightly) &&
+      /skopeo copy --override-os linux --override-arch "\$arch"/.test(
+        nightly,
+      ) &&
+      /feylore:nightly-amd64/.test(nightly) &&
+      /feylore:nightly-arm64/.test(nightly) &&
+      /for port in 3000 3001/.test(nightly) &&
+      /Report AMD64 vulnerability findings[\s\S]*?exit-code: "0"/.test(
+        nightly,
+      ) &&
+      /Report ARM64 vulnerability findings[\s\S]*?exit-code: "0"/.test(nightly),
+  ],
+  [
+    "nightly blocks secret findings on both architectures",
+    /Scan AMD64 image layers for secrets[\s\S]*?exit-code: "1"/.test(nightly) &&
+      /Scan ARM64 image layers for secrets[\s\S]*?exit-code: "1"/.test(
+        nightly,
+      ) &&
+      !/continue-on-error:\s*true/.test(nightly),
   ],
 ];
 

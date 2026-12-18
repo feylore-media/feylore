@@ -9,13 +9,13 @@ import { FileTriggerButton } from "../ui/FileTriggerButton";
 import { Icon } from "../icons/Icon";
 import { uuidv7 } from "uuidv7";
 import {
-  UiAudioMediaIcon,
-  UiBookMediaIcon,
-  UiCloudUploadIcon,
-  UiFileMediaIcon,
-  UiMusicMediaIcon,
+  UiHeadphonesIcon,
+  UiBookIcon,
+  UiUploadIcon,
+  UiDocumentIcon,
+  UiMusicPlaceholderIcon,
   UiSelectedIcon,
-  UiVideoMediaIcon,
+  UiDesktopIcon,
   UiCloseIcon,
 } from "../icons/ui-icons";
 import styles from "./ingest.module.css";
@@ -88,15 +88,15 @@ function fileTypeIcon(file: File, module?: string) {
     case "books":
     case "comics":
     case "ttrpg":
-      return UiBookMediaIcon;
+      return UiBookIcon;
     case "audiobooks":
     case "podcasts":
-      return UiAudioMediaIcon;
+      return UiHeadphonesIcon;
     case "music":
-      return UiMusicMediaIcon;
+      return UiMusicPlaceholderIcon;
     case "movies":
     case "tv":
-      return UiVideoMediaIcon;
+      return UiDesktopIcon;
   }
 
   const extension = file.name.split(".").at(-1)?.toLowerCase();
@@ -105,16 +105,16 @@ function fileTypeIcon(file: File, module?: string) {
       extension ?? "",
     )
   )
-    return UiBookMediaIcon;
+    return UiBookIcon;
   if (
     ["mp3", "m4a", "m4b", "flac", "wav", "ogg", "opus"].includes(
       extension ?? "",
     )
   )
-    return UiAudioMediaIcon;
+    return UiHeadphonesIcon;
   if (["avi", "mkv", "mp4", "mov", "m4v", "wmv"].includes(extension ?? ""))
-    return UiVideoMediaIcon;
-  return UiFileMediaIcon;
+    return UiDesktopIcon;
+  return UiDocumentIcon;
 }
 
 function workHref(item: ImportedItem): string | null {
@@ -449,11 +449,7 @@ export function UploadPanel({ onNavigate }: { onNavigate?: () => void }) {
         }}
       >
         <div className={styles.dropZoneFull}>
-          <Icon
-            icon={UiCloudUploadIcon}
-            size={32}
-            className={styles.dropIcon}
-          />
+          <Icon icon={UiUploadIcon} size={32} className={styles.dropIcon} />
           <strong>{t("dropFilesTitle")}</strong>
           <span>{t("dropFilesDescription")}</span>
           <FileTriggerButton
