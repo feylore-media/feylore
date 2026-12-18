@@ -4,9 +4,11 @@
   "hostedBaseline": {
     "run": "50217851681",
     "result": "success",
-    "tests": 1915,
-    "passed": 1915,
+    "tests": 1905,
+    "passed": 1905,
     "failed": 0,
+    "additionalRecoveryRerunTests": 10,
+    "totalTestExecutions": 1915,
     "environment": "GitHub-hosted Linux / PostgreSQL 16"
   },
   "localSupplemental": {
@@ -3741,7 +3743,7 @@
       "declaredBehaviors": [
         "preserves in-flight state during dispatch reconciliation"
       ],
-      "durationMs": 2041,
+      "durationMs": 2044,
       "databaseRequired": true,
       "filesystemRequired": true,
       "workerOrSubprocess": false,
@@ -3753,7 +3755,7 @@
       "durationEvidence": "Vitest file wall time from hosted nightly run 50217851681",
       "hostedEvidence": {
         "run": "50217851681",
-        "report": ".vitest-integration-recovery-results.json",
+        "report": ".vitest-integration-ingestion-core-results.json",
         "status": "passed"
       }
     },
@@ -3925,7 +3927,7 @@
         "admits aged bulk work before new interactive work and retains its idempotency after success",
         "elects one owner when two processes claim the same queued delivery"
       ],
-      "durationMs": 33706,
+      "durationMs": 19449,
       "databaseRequired": true,
       "filesystemRequired": true,
       "workerOrSubprocess": true,
@@ -3937,7 +3939,7 @@
       "durationEvidence": "Vitest file wall time from hosted nightly run 50217851681",
       "hostedEvidence": {
         "run": "50217851681",
-        "report": ".vitest-integration-recovery-results.json",
+        "report": ".vitest-integration-ingestion-core-results.json",
         "status": "passed"
       }
     },
