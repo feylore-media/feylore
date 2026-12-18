@@ -2,12 +2,12 @@
 
 ## CI stabilization hosted acceptance — OPEN
 
-- [ ] Restore GitHub CLI/API access, inspect branch protection, and submit the stabilization branch through the normal PR checks.
-- [ ] Pass the complete required non-Docker CI matrix, including SQL lint, populated migration upgrade, shelf integration, and ingestion media/storage tests.
-- [ ] Use retained logs and PostgreSQL/process snapshots to report the current ingestion suite's duration and evidence. The timeout in historical Nightly #23 predates PRs #74/#75; its root cause remains unknown and must not be presented as a current reproduction.
-- [ ] Merge only after required checks pass, then run nightly against the combined `develop` SHA.
-- [ ] Verify both platforms/ports, blocking scanner execution and secret failures, informational vulnerability findings, stale-run protection, exact candidate digest promotion, both tags, SBOM/provenance retrieval, Node 20 warning removal, and failure artifacts.
-- [ ] Record hosted run links, test counts, durations, digests, artifact evidence, and remaining limitations in [CI stabilization acceptance report](ci-stabilization-acceptance.md).
+- [x] Submit and merge [PR #76](https://github.com/feylore-media/feylore/pull/76) through the normal PR path after all checks passed.
+- [x] Pass the complete PR matrix, including SQL lint, populated migration upgrade, shelf integration, and ingestion media/storage (279/279 tests).
+- [x] Run nightly on merged `develop` commit `e717ee060940065987672749f96335accce220a3`; reusable CI and independent image candidate both passed, then publication succeeded.
+- [x] Verify AMD64/ARM64 readiness on ports 3000/3001, informational vulnerability reports, successful secret scans, stale-SHA preflight, exact digest promotion to both tags, SBOM/provenance inspection, and failed-run report artifacts.
+- [x] Record current ingestion durations and diagnostics. Historical Nightly #23 predates PRs #74/#75 and remains unexplained; current workload duration is not asserted as its definitive cause.
+- [ ] Merge the follow-up fixes for shell summary quoting and all-database PostgreSQL activity sampling. Repeat the full hosted matrix and post-merge nightly on the final combined `develop` SHA, then append those run links and evidence to the [acceptance report](ci-stabilization-acceptance.md).
 
 See [CI stabilization acceptance report](ci-stabilization-acceptance.md). Do not mark this backlog item complete from local static checks.
 

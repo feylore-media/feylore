@@ -4,6 +4,10 @@ import path from "node:path";
 const workflowsDir = ".github/workflows";
 const ci = fs.readFileSync(path.join(workflowsDir, "ci.yml"), "utf8");
 const app = fs.readFileSync("src/server/http/app.ts", "utf8");
+const ingestionDiagnostics = fs.readFileSync(
+  "scripts/ci/run-ingestion-media-tests.sh",
+  "utf8",
+);
 const perf = fs.readFileSync(
   path.join(workflowsDir, "performance.yml"),
   "utf8",
@@ -140,6 +144,16 @@ const checks = [
       /Confirm candidate is still the develop head[\s\S]*?Refusing stale nightly candidate/.test(
         nightly,
       ),
+  ],
+  [
+    "nightly summary values do not trigger shell command substitution",
+    !/echo\s+"[^\n]*`(?:\$DIGEST|\$SHA|nightly)/.test(nightly),
+  ],
+  [
+    "ingestion diagnostics sample sessions across isolated test databases",
+    /SELECT clock_timestamp\(\), datname, pid/.test(ingestionDiagnostics) &&
+      /WHERE datname IS NOT NULL/.test(ingestionDiagnostics) &&
+      !/datname = current_database\(\)/.test(ingestionDiagnostics),
   ],
   [
     "nightly builds one unpublished multi-platform OCI artifact and promotes it",

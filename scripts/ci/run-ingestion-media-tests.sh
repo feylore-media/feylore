@@ -15,12 +15,12 @@ sample_runtime_state() {
       printf '\n=== Runtime snapshot %s ===\n' "$(date -u +%Y-%m-%dT%H:%M:%SZ)"
       if [ -n "${DATABASE_URL:-}" ]; then
         psql "$DATABASE_URL" -X -A -t -F '|' -c "
-          SELECT clock_timestamp(), pid, coalesce(application_name, ''), state,
+          SELECT clock_timestamp(), datname, pid, coalesce(application_name, ''), state,
                  coalesce(wait_event_type, ''), coalesce(wait_event, ''),
                  coalesce((clock_timestamp() - query_start)::text, ''),
                  pg_blocking_pids(pid)
           FROM pg_stat_activity
-          WHERE datname = current_database()
+          WHERE datname IS NOT NULL
             AND pid <> pg_backend_pid()
             AND backend_type = 'client backend'
           ORDER BY query_start NULLS LAST;

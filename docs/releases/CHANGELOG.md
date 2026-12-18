@@ -4,11 +4,11 @@ Completed implementation passes and verification notes moved from the active bac
 
 ## Unreleased — completed passes
 
-### CI stabilization — hosted acceptance open
+### CI stabilization — hosted validation passed; final follow-up open
 
 - Fixed reported JSX, SQL lint baseline, UUID fixture and shelf-test rate-limit failures; added bounded ingestion media/storage diagnostics and hidden-file test artifact uploads.
 - Nightly now runs the full non-Docker CI matrix and independently builds/tests an AMD64+ARM64 OCI candidate. Vulnerability findings are informational; secret findings and scanner errors block publication. After successful validation, the same digest-preserved artifact is published without rebuilding, with both tags, SBOMs and SLSA provenance checked.
-- Updated GitHub Actions to Node 24-capable releases. Hosted CI and post-merge nightly acceptance remain pending; no hosted test counts, durations, image digests, or timeout cause are claimed. See [CI stabilization acceptance report](../ci-stabilization-acceptance.md).
+- Updated GitHub Actions to Node 24-capable releases. PR #76 passed the full hosted matrix, including SQL lint, populated migration upgrades, shelves, and all 279 ingestion media/storage tests. The post-merge nightly passed all 11 applicable non-Docker checks, validated both image architectures and published candidate digest `sha256:afe9a81172e6d9f8fb844f6086812e2f6c50547871ae1218bc4d597820ac2e56` with both tags, platform SBOMs, and SLSA provenance. Vulnerability findings remain informational (18 Critical findings per architecture); secret scans passed. A follow-up PR will correct workflow summary quoting and improve PostgreSQL session sampling before final acceptance. See [CI stabilization acceptance report](../ci-stabilization-acceptance.md).
 
 ### Books Module — Functional Completion & Design System Acceptance
 

@@ -501,8 +501,8 @@ jobs:
     needs: select
     if: needs.select.outputs.integration-ingestion-media == 'true'
     runs-on: ubuntu-24.04
-    # Temporary diagnostic headroom: the suite timed out before reporting test
-    # results. The bounded test command leaves time for summaries/artifact upload.
+    # Nightly #23 ended without reports; its historical cause is unknown. Keep a
+    # bounded diagnostic window with time remaining for summaries and artifacts.
     timeout-minutes: 50
     steps:
       - uses: actions/checkout@v7
