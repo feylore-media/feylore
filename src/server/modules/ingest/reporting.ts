@@ -101,6 +101,7 @@ function issueFor(
     "operation_failed",
     "stage_failed",
     "cause_undetermined",
+    "failed",
   ].includes(reason);
   const causeUndetermined = genericFailure && !failureClass;
   const message = causeUndetermined
