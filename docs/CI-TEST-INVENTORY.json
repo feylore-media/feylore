@@ -50,6 +50,12 @@
       "overlappingCoverage": "Not verified across layers; candidate review must compare named assertions before consolidation",
       "disposition": "Retain unchanged",
       "rationale": "No evidence in this review establishes that this file is redundant; preserve its current guarantee pending assertion-level hosted profile.",
+      "workerRequired": false,
+      "subprocessRequired": false,
+      "processRequirementEvidence": {
+        "worker": null,
+        "subprocess": null
+      },
       "durationEvidence": "Vitest file wall time from hosted nightly run 50217851681",
       "hostedEvidence": {
         "run": "50217851681",
@@ -77,6 +83,12 @@
       "overlappingCoverage": "Not verified across layers; candidate review must compare named assertions before consolidation",
       "disposition": "Retain unchanged",
       "rationale": "No evidence in this review establishes that this file is redundant; preserve its current guarantee pending assertion-level hosted profile.",
+      "workerRequired": false,
+      "subprocessRequired": false,
+      "processRequirementEvidence": {
+        "worker": null,
+        "subprocess": null
+      },
       "durationEvidence": "Vitest file wall time from hosted nightly run 50217851681",
       "hostedEvidence": {
         "run": "50217851681",
@@ -104,6 +116,12 @@
       "overlappingCoverage": "Not verified across layers; candidate review must compare named assertions before consolidation",
       "disposition": "Retain unchanged",
       "rationale": "No evidence in this review establishes that this file is redundant; preserve its current guarantee pending assertion-level hosted profile.",
+      "workerRequired": false,
+      "subprocessRequired": false,
+      "processRequirementEvidence": {
+        "worker": null,
+        "subprocess": null
+      },
       "durationEvidence": "Vitest file wall time from hosted nightly run 50217851681",
       "hostedEvidence": {
         "run": "50217851681",
@@ -129,6 +147,12 @@
       "overlappingCoverage": "Not verified across layers; candidate review must compare named assertions before consolidation",
       "disposition": "Retain unchanged",
       "rationale": "No evidence in this review establishes that this file is redundant; preserve its current guarantee pending assertion-level hosted profile.",
+      "workerRequired": false,
+      "subprocessRequired": false,
+      "processRequirementEvidence": {
+        "worker": null,
+        "subprocess": null
+      },
       "durationEvidence": "Vitest file wall time from hosted nightly run 50217851681",
       "hostedEvidence": {
         "run": "50217851681",
@@ -162,6 +186,12 @@
       "overlappingCoverage": "Not verified across layers; candidate review must compare named assertions before consolidation",
       "disposition": "Retain unchanged",
       "rationale": "No evidence in this review establishes that this file is redundant; preserve its current guarantee pending assertion-level hosted profile.",
+      "workerRequired": false,
+      "subprocessRequired": false,
+      "processRequirementEvidence": {
+        "worker": null,
+        "subprocess": null
+      },
       "durationEvidence": "Vitest file wall time from hosted nightly run 50217851681",
       "hostedEvidence": {
         "run": "50217851681",
@@ -194,6 +224,12 @@
       "overlappingCoverage": "Not verified across layers; candidate review must compare named assertions before consolidation",
       "disposition": "Retain unchanged",
       "rationale": "No evidence in this review establishes that this file is redundant; preserve its current guarantee pending assertion-level hosted profile.",
+      "workerRequired": false,
+      "subprocessRequired": false,
+      "processRequirementEvidence": {
+        "worker": null,
+        "subprocess": null
+      },
       "durationEvidence": "Vitest file wall time from hosted nightly run 50217851681",
       "hostedEvidence": {
         "run": "50217851681",
@@ -230,6 +266,12 @@
       "overlappingCoverage": "Not verified across layers; candidate review must compare named assertions before consolidation",
       "disposition": "Retain unchanged",
       "rationale": "No evidence in this review establishes that this file is redundant; preserve its current guarantee pending assertion-level hosted profile.",
+      "workerRequired": false,
+      "subprocessRequired": false,
+      "processRequirementEvidence": {
+        "worker": null,
+        "subprocess": null
+      },
       "durationEvidence": "Vitest file wall time from hosted nightly run 50217851681",
       "hostedEvidence": {
         "run": "50217851681",
@@ -255,6 +297,12 @@
       "overlappingCoverage": "Not verified across layers; candidate review must compare named assertions before consolidation",
       "disposition": "Retain unchanged",
       "rationale": "No evidence in this review establishes that this file is redundant; preserve its current guarantee pending assertion-level hosted profile.",
+      "workerRequired": false,
+      "subprocessRequired": false,
+      "processRequirementEvidence": {
+        "worker": null,
+        "subprocess": null
+      },
       "durationEvidence": "Vitest file wall time from hosted nightly run 50217851681",
       "hostedEvidence": {
         "run": "50217851681",
@@ -291,6 +339,12 @@
       "overlappingCoverage": "Not verified across layers; candidate review must compare named assertions before consolidation",
       "disposition": "Retain unchanged",
       "rationale": "No evidence in this review establishes that this file is redundant; preserve its current guarantee pending assertion-level hosted profile.",
+      "workerRequired": false,
+      "subprocessRequired": false,
+      "processRequirementEvidence": {
+        "worker": null,
+        "subprocess": null
+      },
       "durationEvidence": "Vitest file wall time from hosted nightly run 50217851681",
       "hostedEvidence": {
         "run": "50217851681",
@@ -316,6 +370,12 @@
       "overlappingCoverage": "Not verified across layers; candidate review must compare named assertions before consolidation",
       "disposition": "Retain unchanged",
       "rationale": "No evidence in this review establishes that this file is redundant; preserve its current guarantee pending assertion-level hosted profile.",
+      "workerRequired": false,
+      "subprocessRequired": false,
+      "processRequirementEvidence": {
+        "worker": null,
+        "subprocess": null
+      },
       "durationEvidence": "Vitest file wall time from hosted nightly run 50217851681",
       "hostedEvidence": {
         "run": "50217851681",
@@ -344,6 +404,12 @@
       "overlappingCoverage": "Not verified across layers; candidate review must compare named assertions before consolidation",
       "disposition": "Retain unchanged",
       "rationale": "No evidence in this review establishes that this file is redundant; preserve its current guarantee pending assertion-level hosted profile.",
+      "workerRequired": false,
+      "subprocessRequired": false,
+      "processRequirementEvidence": {
+        "worker": null,
+        "subprocess": null
+      },
       "durationEvidence": "Vitest file wall time from hosted nightly run 50217851681",
       "hostedEvidence": {
         "run": "50217851681",
@@ -373,6 +439,12 @@
       "overlappingCoverage": "Not verified across layers; candidate review must compare named assertions before consolidation",
       "disposition": "Retain unchanged",
       "rationale": "No evidence in this review establishes that this file is redundant; preserve its current guarantee pending assertion-level hosted profile.",
+      "workerRequired": false,
+      "subprocessRequired": false,
+      "processRequirementEvidence": {
+        "worker": null,
+        "subprocess": null
+      },
       "durationEvidence": "Vitest file wall time from hosted nightly run 50217851681",
       "hostedEvidence": {
         "run": "50217851681",
@@ -405,6 +477,12 @@
       "overlappingCoverage": "Not verified across layers; candidate review must compare named assertions before consolidation",
       "disposition": "Retain unchanged",
       "rationale": "No evidence in this review establishes that this file is redundant; preserve its current guarantee pending assertion-level hosted profile.",
+      "workerRequired": false,
+      "subprocessRequired": false,
+      "processRequirementEvidence": {
+        "worker": null,
+        "subprocess": null
+      },
       "durationEvidence": "Vitest file wall time from hosted nightly run 50217851681",
       "hostedEvidence": {
         "run": "50217851681",
@@ -438,6 +516,12 @@
       "overlappingCoverage": "Not verified across layers; candidate review must compare named assertions before consolidation",
       "disposition": "Retain unchanged",
       "rationale": "No evidence in this review establishes that this file is redundant; preserve its current guarantee pending assertion-level hosted profile.",
+      "workerRequired": false,
+      "subprocessRequired": false,
+      "processRequirementEvidence": {
+        "worker": null,
+        "subprocess": null
+      },
       "durationEvidence": "Vitest file wall time from hosted nightly run 50217851681",
       "hostedEvidence": {
         "run": "50217851681",
@@ -474,6 +558,12 @@
       "overlappingCoverage": "Not verified across layers; candidate review must compare named assertions before consolidation",
       "disposition": "Retain unchanged",
       "rationale": "No evidence in this review establishes that this file is redundant; preserve its current guarantee pending assertion-level hosted profile.",
+      "workerRequired": false,
+      "subprocessRequired": false,
+      "processRequirementEvidence": {
+        "worker": null,
+        "subprocess": null
+      },
       "durationEvidence": "Vitest file wall time from hosted nightly run 50217851681",
       "hostedEvidence": {
         "run": "50217851681",
@@ -504,6 +594,12 @@
       "overlappingCoverage": "Not verified across layers; candidate review must compare named assertions before consolidation",
       "disposition": "Retain unchanged",
       "rationale": "No evidence in this review establishes that this file is redundant; preserve its current guarantee pending assertion-level hosted profile.",
+      "workerRequired": false,
+      "subprocessRequired": false,
+      "processRequirementEvidence": {
+        "worker": null,
+        "subprocess": null
+      },
       "durationEvidence": "Vitest file wall time from hosted nightly run 50217851681",
       "hostedEvidence": {
         "run": "50217851681",
@@ -535,6 +631,12 @@
       "overlappingCoverage": "Not verified across layers; candidate review must compare named assertions before consolidation",
       "disposition": "Retain unchanged",
       "rationale": "No evidence in this review establishes that this file is redundant; preserve its current guarantee pending assertion-level hosted profile.",
+      "workerRequired": false,
+      "subprocessRequired": false,
+      "processRequirementEvidence": {
+        "worker": null,
+        "subprocess": null
+      },
       "durationEvidence": "Vitest file wall time from hosted nightly run 50217851681",
       "hostedEvidence": {
         "run": "50217851681",
@@ -564,6 +666,12 @@
       "overlappingCoverage": "Not verified across layers; candidate review must compare named assertions before consolidation",
       "disposition": "Retain unchanged",
       "rationale": "No evidence in this review establishes that this file is redundant; preserve its current guarantee pending assertion-level hosted profile.",
+      "workerRequired": false,
+      "subprocessRequired": false,
+      "processRequirementEvidence": {
+        "worker": null,
+        "subprocess": null
+      },
       "durationEvidence": "Vitest file wall time from hosted nightly run 50217851681",
       "hostedEvidence": {
         "run": "50217851681",
@@ -591,6 +699,12 @@
       "overlappingCoverage": "Not verified across layers; candidate review must compare named assertions before consolidation",
       "disposition": "Retain unchanged",
       "rationale": "No evidence in this review establishes that this file is redundant; preserve its current guarantee pending assertion-level hosted profile.",
+      "workerRequired": false,
+      "subprocessRequired": false,
+      "processRequirementEvidence": {
+        "worker": null,
+        "subprocess": null
+      },
       "durationEvidence": "Vitest file wall time from hosted nightly run 50217851681",
       "hostedEvidence": {
         "run": "50217851681",
@@ -617,6 +731,12 @@
       "overlappingCoverage": "Not verified across layers; candidate review must compare named assertions before consolidation",
       "disposition": "Retain unchanged",
       "rationale": "No evidence in this review establishes that this file is redundant; preserve its current guarantee pending assertion-level hosted profile.",
+      "workerRequired": false,
+      "subprocessRequired": false,
+      "processRequirementEvidence": {
+        "worker": null,
+        "subprocess": null
+      },
       "durationEvidence": "Vitest file wall time from hosted nightly run 50217851681",
       "hostedEvidence": {
         "run": "50217851681",
@@ -648,6 +768,12 @@
       "overlappingCoverage": "Not verified across layers; candidate review must compare named assertions before consolidation",
       "disposition": "Retain unchanged",
       "rationale": "No evidence in this review establishes that this file is redundant; preserve its current guarantee pending assertion-level hosted profile.",
+      "workerRequired": false,
+      "subprocessRequired": false,
+      "processRequirementEvidence": {
+        "worker": null,
+        "subprocess": null
+      },
       "durationEvidence": "Vitest file wall time from hosted nightly run 50217851681",
       "hostedEvidence": {
         "run": "50217851681",
@@ -682,6 +808,12 @@
       "overlappingCoverage": "Not verified across layers; candidate review must compare named assertions before consolidation",
       "disposition": "Retain unchanged",
       "rationale": "No evidence in this review establishes that this file is redundant; preserve its current guarantee pending assertion-level hosted profile.",
+      "workerRequired": false,
+      "subprocessRequired": false,
+      "processRequirementEvidence": {
+        "worker": null,
+        "subprocess": null
+      },
       "durationEvidence": "Vitest file wall time from hosted nightly run 50217851681",
       "hostedEvidence": {
         "run": "50217851681",
@@ -713,6 +845,12 @@
       "overlappingCoverage": "Not verified across layers; candidate review must compare named assertions before consolidation",
       "disposition": "Retain unchanged",
       "rationale": "No evidence in this review establishes that this file is redundant; preserve its current guarantee pending assertion-level hosted profile.",
+      "workerRequired": false,
+      "subprocessRequired": false,
+      "processRequirementEvidence": {
+        "worker": null,
+        "subprocess": null
+      },
       "durationEvidence": "Vitest file wall time from hosted nightly run 50217851681",
       "hostedEvidence": {
         "run": "50217851681",
@@ -743,6 +881,12 @@
       "overlappingCoverage": "Not verified across layers; candidate review must compare named assertions before consolidation",
       "disposition": "Retain unchanged",
       "rationale": "No evidence in this review establishes that this file is redundant; preserve its current guarantee pending assertion-level hosted profile.",
+      "workerRequired": false,
+      "subprocessRequired": false,
+      "processRequirementEvidence": {
+        "worker": null,
+        "subprocess": null
+      },
       "durationEvidence": "Vitest file wall time from hosted nightly run 50217851681",
       "hostedEvidence": {
         "run": "50217851681",
@@ -768,6 +912,12 @@
       "overlappingCoverage": "Not verified across layers; candidate review must compare named assertions before consolidation",
       "disposition": "Retain unchanged",
       "rationale": "No evidence in this review establishes that this file is redundant; preserve its current guarantee pending assertion-level hosted profile.",
+      "workerRequired": false,
+      "subprocessRequired": false,
+      "processRequirementEvidence": {
+        "worker": null,
+        "subprocess": null
+      },
       "durationEvidence": "Vitest file wall time from hosted nightly run 50217851681",
       "hostedEvidence": {
         "run": "50217851681",
@@ -797,6 +947,12 @@
       "overlappingCoverage": "Not verified across layers; candidate review must compare named assertions before consolidation",
       "disposition": "Retain unchanged",
       "rationale": "No evidence in this review establishes that this file is redundant; preserve its current guarantee pending assertion-level hosted profile.",
+      "workerRequired": false,
+      "subprocessRequired": false,
+      "processRequirementEvidence": {
+        "worker": null,
+        "subprocess": null
+      },
       "durationEvidence": "Vitest file wall time from hosted nightly run 50217851681",
       "hostedEvidence": {
         "run": "50217851681",
@@ -825,6 +981,12 @@
       "overlappingCoverage": "Not verified across layers; candidate review must compare named assertions before consolidation",
       "disposition": "Retain unchanged",
       "rationale": "No evidence in this review establishes that this file is redundant; preserve its current guarantee pending assertion-level hosted profile.",
+      "workerRequired": false,
+      "subprocessRequired": false,
+      "processRequirementEvidence": {
+        "worker": null,
+        "subprocess": null
+      },
       "durationEvidence": "Vitest file wall time from hosted nightly run 50217851681",
       "hostedEvidence": {
         "run": "50217851681",
@@ -858,6 +1020,12 @@
       "overlappingCoverage": "Not verified across layers; candidate review must compare named assertions before consolidation",
       "disposition": "Retain unchanged",
       "rationale": "No evidence in this review establishes that this file is redundant; preserve its current guarantee pending assertion-level hosted profile.",
+      "workerRequired": false,
+      "subprocessRequired": false,
+      "processRequirementEvidence": {
+        "worker": null,
+        "subprocess": null
+      },
       "durationEvidence": "Vitest file wall time from hosted nightly run 50217851681",
       "hostedEvidence": {
         "run": "50217851681",
@@ -888,6 +1056,12 @@
       "overlappingCoverage": "Not verified across layers; candidate review must compare named assertions before consolidation",
       "disposition": "Retain unchanged",
       "rationale": "No evidence in this review establishes that this file is redundant; preserve its current guarantee pending assertion-level hosted profile.",
+      "workerRequired": false,
+      "subprocessRequired": false,
+      "processRequirementEvidence": {
+        "worker": null,
+        "subprocess": null
+      },
       "durationEvidence": "Vitest file wall time from hosted nightly run 50217851681",
       "hostedEvidence": {
         "run": "50217851681",
@@ -921,6 +1095,12 @@
       "overlappingCoverage": "Not verified across layers; candidate review must compare named assertions before consolidation",
       "disposition": "Retain unchanged",
       "rationale": "No evidence in this review establishes that this file is redundant; preserve its current guarantee pending assertion-level hosted profile.",
+      "workerRequired": false,
+      "subprocessRequired": false,
+      "processRequirementEvidence": {
+        "worker": null,
+        "subprocess": null
+      },
       "durationEvidence": "Vitest file wall time from hosted nightly run 50217851681",
       "hostedEvidence": {
         "run": "50217851681",
@@ -947,6 +1127,12 @@
       "overlappingCoverage": "Not verified across layers; candidate review must compare named assertions before consolidation",
       "disposition": "Retain unchanged",
       "rationale": "No evidence in this review establishes that this file is redundant; preserve its current guarantee pending assertion-level hosted profile.",
+      "workerRequired": false,
+      "subprocessRequired": false,
+      "processRequirementEvidence": {
+        "worker": null,
+        "subprocess": null
+      },
       "durationEvidence": "Vitest file wall time from hosted nightly run 50217851681",
       "hostedEvidence": {
         "run": "50217851681",
@@ -974,6 +1160,12 @@
       "overlappingCoverage": "Not verified across layers; candidate review must compare named assertions before consolidation",
       "disposition": "Retain unchanged",
       "rationale": "No evidence in this review establishes that this file is redundant; preserve its current guarantee pending assertion-level hosted profile.",
+      "workerRequired": false,
+      "subprocessRequired": false,
+      "processRequirementEvidence": {
+        "worker": null,
+        "subprocess": null
+      },
       "durationEvidence": "Vitest file wall time from hosted nightly run 50217851681",
       "hostedEvidence": {
         "run": "50217851681",
@@ -1007,6 +1199,12 @@
       "overlappingCoverage": "Not verified across layers; candidate review must compare named assertions before consolidation",
       "disposition": "Retain unchanged",
       "rationale": "No evidence in this review establishes that this file is redundant; preserve its current guarantee pending assertion-level hosted profile.",
+      "workerRequired": false,
+      "subprocessRequired": false,
+      "processRequirementEvidence": {
+        "worker": null,
+        "subprocess": null
+      },
       "durationEvidence": "Vitest file wall time from hosted nightly run 50217851681",
       "hostedEvidence": {
         "run": "50217851681",
@@ -1041,6 +1239,12 @@
       "overlappingCoverage": "Not verified across layers; candidate review must compare named assertions before consolidation",
       "disposition": "Retain unchanged",
       "rationale": "No evidence in this review establishes that this file is redundant; preserve its current guarantee pending assertion-level hosted profile.",
+      "workerRequired": false,
+      "subprocessRequired": false,
+      "processRequirementEvidence": {
+        "worker": null,
+        "subprocess": null
+      },
       "durationEvidence": "Vitest file wall time from hosted nightly run 50217851681",
       "hostedEvidence": {
         "run": "50217851681",
@@ -1096,6 +1300,12 @@
       "overlappingCoverage": "Not verified across layers; candidate review must compare named assertions before consolidation",
       "disposition": "Retain unchanged",
       "rationale": "No evidence in this review establishes that this file is redundant; preserve its current guarantee pending assertion-level hosted profile.",
+      "workerRequired": false,
+      "subprocessRequired": false,
+      "processRequirementEvidence": {
+        "worker": null,
+        "subprocess": null
+      },
       "durationEvidence": "Vitest file wall time from hosted nightly run 50217851681",
       "hostedEvidence": {
         "run": "50217851681",
@@ -1122,6 +1332,12 @@
       "overlappingCoverage": "Not verified across layers; candidate review must compare named assertions before consolidation",
       "disposition": "Retain unchanged",
       "rationale": "No evidence in this review establishes that this file is redundant; preserve its current guarantee pending assertion-level hosted profile.",
+      "workerRequired": false,
+      "subprocessRequired": false,
+      "processRequirementEvidence": {
+        "worker": null,
+        "subprocess": null
+      },
       "durationEvidence": "Vitest file wall time from hosted nightly run 50217851681",
       "hostedEvidence": {
         "run": "50217851681",
@@ -1153,6 +1369,12 @@
       "overlappingCoverage": "Not verified across layers; candidate review must compare named assertions before consolidation",
       "disposition": "Retain unchanged",
       "rationale": "No evidence in this review establishes that this file is redundant; preserve its current guarantee pending assertion-level hosted profile.",
+      "workerRequired": false,
+      "subprocessRequired": true,
+      "processRequirementEvidence": {
+        "worker": null,
+        "subprocess": "node:child_process fork/exec/spawn is directly used in this test file; mocked imports are excluded"
+      },
       "durationEvidence": "Vitest file wall time from hosted nightly run 50217851681",
       "hostedEvidence": {
         "run": "50217851681",
@@ -1191,6 +1413,12 @@
       "overlappingCoverage": "Not verified across layers; candidate review must compare named assertions before consolidation",
       "disposition": "Retain unchanged",
       "rationale": "No evidence in this review establishes that this file is redundant; preserve its current guarantee pending assertion-level hosted profile.",
+      "workerRequired": false,
+      "subprocessRequired": false,
+      "processRequirementEvidence": {
+        "worker": null,
+        "subprocess": null
+      },
       "durationEvidence": "Vitest file wall time from hosted nightly run 50217851681",
       "hostedEvidence": {
         "run": "50217851681",
@@ -1218,6 +1446,12 @@
       "overlappingCoverage": "Not verified across layers; candidate review must compare named assertions before consolidation",
       "disposition": "Retain unchanged",
       "rationale": "No evidence in this review establishes that this file is redundant; preserve its current guarantee pending assertion-level hosted profile.",
+      "workerRequired": false,
+      "subprocessRequired": false,
+      "processRequirementEvidence": {
+        "worker": null,
+        "subprocess": null
+      },
       "durationEvidence": "Vitest file wall time from hosted nightly run 50217851681",
       "hostedEvidence": {
         "run": "50217851681",
@@ -1254,6 +1488,12 @@
       "overlappingCoverage": "Not verified across layers; candidate review must compare named assertions before consolidation",
       "disposition": "Retain unchanged",
       "rationale": "No evidence in this review establishes that this file is redundant; preserve its current guarantee pending assertion-level hosted profile.",
+      "workerRequired": false,
+      "subprocessRequired": false,
+      "processRequirementEvidence": {
+        "worker": null,
+        "subprocess": null
+      },
       "durationEvidence": "Vitest file wall time from hosted nightly run 50217851681",
       "hostedEvidence": {
         "run": "50217851681",
@@ -1281,6 +1521,12 @@
       "overlappingCoverage": "Not verified across layers; candidate review must compare named assertions before consolidation",
       "disposition": "Retain unchanged",
       "rationale": "No evidence in this review establishes that this file is redundant; preserve its current guarantee pending assertion-level hosted profile.",
+      "workerRequired": false,
+      "subprocessRequired": false,
+      "processRequirementEvidence": {
+        "worker": null,
+        "subprocess": null
+      },
       "durationEvidence": "Vitest file wall time from hosted nightly run 50217851681",
       "hostedEvidence": {
         "run": "50217851681",
@@ -1307,6 +1553,12 @@
       "overlappingCoverage": "Not verified across layers; candidate review must compare named assertions before consolidation",
       "disposition": "Retain unchanged",
       "rationale": "No evidence in this review establishes that this file is redundant; preserve its current guarantee pending assertion-level hosted profile.",
+      "workerRequired": false,
+      "subprocessRequired": false,
+      "processRequirementEvidence": {
+        "worker": null,
+        "subprocess": null
+      },
       "durationEvidence": "Vitest file wall time from hosted nightly run 50217851681",
       "hostedEvidence": {
         "run": "50217851681",
@@ -1333,6 +1585,12 @@
       "overlappingCoverage": "Not verified across layers; candidate review must compare named assertions before consolidation",
       "disposition": "Retain unchanged",
       "rationale": "No evidence in this review establishes that this file is redundant; preserve its current guarantee pending assertion-level hosted profile.",
+      "workerRequired": false,
+      "subprocessRequired": false,
+      "processRequirementEvidence": {
+        "worker": null,
+        "subprocess": null
+      },
       "durationEvidence": "Vitest file wall time from hosted nightly run 50217851681",
       "hostedEvidence": {
         "run": "50217851681",
@@ -1360,6 +1618,12 @@
       "overlappingCoverage": "Not verified across layers; candidate review must compare named assertions before consolidation",
       "disposition": "Retain unchanged",
       "rationale": "No evidence in this review establishes that this file is redundant; preserve its current guarantee pending assertion-level hosted profile.",
+      "workerRequired": false,
+      "subprocessRequired": false,
+      "processRequirementEvidence": {
+        "worker": null,
+        "subprocess": null
+      },
       "durationEvidence": "Vitest file wall time from hosted nightly run 50217851681",
       "hostedEvidence": {
         "run": "50217851681",
@@ -1387,6 +1651,12 @@
       "overlappingCoverage": "Not verified across layers; candidate review must compare named assertions before consolidation",
       "disposition": "Retain unchanged",
       "rationale": "No evidence in this review establishes that this file is redundant; preserve its current guarantee pending assertion-level hosted profile.",
+      "workerRequired": false,
+      "subprocessRequired": false,
+      "processRequirementEvidence": {
+        "worker": null,
+        "subprocess": null
+      },
       "durationEvidence": "Vitest file wall time from hosted nightly run 50217851681",
       "hostedEvidence": {
         "run": "50217851681",
@@ -1418,6 +1688,12 @@
       "overlappingCoverage": "Not verified across layers; candidate review must compare named assertions before consolidation",
       "disposition": "Retain unchanged",
       "rationale": "No evidence in this review establishes that this file is redundant; preserve its current guarantee pending assertion-level hosted profile.",
+      "workerRequired": false,
+      "subprocessRequired": false,
+      "processRequirementEvidence": {
+        "worker": null,
+        "subprocess": null
+      },
       "durationEvidence": "Vitest file wall time from hosted nightly run 50217851681",
       "hostedEvidence": {
         "run": "50217851681",
@@ -1445,6 +1721,12 @@
       "overlappingCoverage": "Not verified across layers; candidate review must compare named assertions before consolidation",
       "disposition": "Retain unchanged",
       "rationale": "No evidence in this review establishes that this file is redundant; preserve its current guarantee pending assertion-level hosted profile.",
+      "workerRequired": false,
+      "subprocessRequired": false,
+      "processRequirementEvidence": {
+        "worker": null,
+        "subprocess": null
+      },
       "durationEvidence": "Vitest file wall time from hosted nightly run 50217851681",
       "hostedEvidence": {
         "run": "50217851681",
@@ -1472,6 +1754,12 @@
       "overlappingCoverage": "Not verified across layers; candidate review must compare named assertions before consolidation",
       "disposition": "Retain unchanged",
       "rationale": "No evidence in this review establishes that this file is redundant; preserve its current guarantee pending assertion-level hosted profile.",
+      "workerRequired": false,
+      "subprocessRequired": false,
+      "processRequirementEvidence": {
+        "worker": null,
+        "subprocess": null
+      },
       "durationEvidence": "Vitest file wall time from hosted nightly run 50217851681",
       "hostedEvidence": {
         "run": "50217851681",
@@ -1498,6 +1786,12 @@
       "overlappingCoverage": "Not verified across layers; candidate review must compare named assertions before consolidation",
       "disposition": "Retain unchanged",
       "rationale": "No evidence in this review establishes that this file is redundant; preserve its current guarantee pending assertion-level hosted profile.",
+      "workerRequired": false,
+      "subprocessRequired": false,
+      "processRequirementEvidence": {
+        "worker": null,
+        "subprocess": null
+      },
       "durationEvidence": "Vitest file wall time from hosted nightly run 50217851681",
       "hostedEvidence": {
         "run": "50217851681",
@@ -1528,6 +1822,12 @@
       "overlappingCoverage": "Not verified across layers; candidate review must compare named assertions before consolidation",
       "disposition": "Retain unchanged",
       "rationale": "No evidence in this review establishes that this file is redundant; preserve its current guarantee pending assertion-level hosted profile.",
+      "workerRequired": false,
+      "subprocessRequired": false,
+      "processRequirementEvidence": {
+        "worker": null,
+        "subprocess": null
+      },
       "durationEvidence": "Vitest file wall time from hosted nightly run 50217851681",
       "hostedEvidence": {
         "run": "50217851681",
@@ -1564,6 +1864,12 @@
       "overlappingCoverage": "Not verified across layers; candidate review must compare named assertions before consolidation",
       "disposition": "Retain unchanged",
       "rationale": "No evidence in this review establishes that this file is redundant; preserve its current guarantee pending assertion-level hosted profile.",
+      "workerRequired": false,
+      "subprocessRequired": false,
+      "processRequirementEvidence": {
+        "worker": null,
+        "subprocess": null
+      },
       "durationEvidence": "Vitest file wall time from hosted nightly run 50217851681",
       "hostedEvidence": {
         "run": "50217851681",
@@ -1591,6 +1897,12 @@
       "overlappingCoverage": "Not verified across layers; candidate review must compare named assertions before consolidation",
       "disposition": "Retain unchanged",
       "rationale": "No evidence in this review establishes that this file is redundant; preserve its current guarantee pending assertion-level hosted profile.",
+      "workerRequired": false,
+      "subprocessRequired": false,
+      "processRequirementEvidence": {
+        "worker": null,
+        "subprocess": null
+      },
       "durationEvidence": "Vitest file wall time from hosted nightly run 50217851681",
       "hostedEvidence": {
         "run": "50217851681",
@@ -1620,6 +1932,12 @@
       "overlappingCoverage": "Not verified across layers; candidate review must compare named assertions before consolidation",
       "disposition": "Retain unchanged",
       "rationale": "No evidence in this review establishes that this file is redundant; preserve its current guarantee pending assertion-level hosted profile.",
+      "workerRequired": false,
+      "subprocessRequired": false,
+      "processRequirementEvidence": {
+        "worker": null,
+        "subprocess": null
+      },
       "durationEvidence": "Vitest file wall time from hosted nightly run 50217851681",
       "hostedEvidence": {
         "run": "50217851681",
@@ -1652,6 +1970,12 @@
       "overlappingCoverage": "Not verified across layers; candidate review must compare named assertions before consolidation",
       "disposition": "Retain unchanged",
       "rationale": "No evidence in this review establishes that this file is redundant; preserve its current guarantee pending assertion-level hosted profile.",
+      "workerRequired": false,
+      "subprocessRequired": false,
+      "processRequirementEvidence": {
+        "worker": null,
+        "subprocess": null
+      },
       "durationEvidence": "Vitest file wall time from hosted nightly run 50217851681",
       "hostedEvidence": {
         "run": "50217851681",
@@ -1686,6 +2010,12 @@
       "overlappingCoverage": "Not verified across layers; candidate review must compare named assertions before consolidation",
       "disposition": "Retain unchanged",
       "rationale": "No evidence in this review establishes that this file is redundant; preserve its current guarantee pending assertion-level hosted profile.",
+      "workerRequired": false,
+      "subprocessRequired": false,
+      "processRequirementEvidence": {
+        "worker": null,
+        "subprocess": null
+      },
       "durationEvidence": "Vitest file wall time from hosted nightly run 50217851681",
       "hostedEvidence": {
         "run": "50217851681",
@@ -1711,6 +2041,12 @@
       "overlappingCoverage": "Not verified across layers; candidate review must compare named assertions before consolidation",
       "disposition": "Retain unchanged",
       "rationale": "No evidence in this review establishes that this file is redundant; preserve its current guarantee pending assertion-level hosted profile.",
+      "workerRequired": false,
+      "subprocessRequired": false,
+      "processRequirementEvidence": {
+        "worker": null,
+        "subprocess": null
+      },
       "durationEvidence": "Vitest file wall time from hosted nightly run 50217851681",
       "hostedEvidence": {
         "run": "50217851681",
@@ -1739,6 +2075,12 @@
       "overlappingCoverage": "Not verified across layers; candidate review must compare named assertions before consolidation",
       "disposition": "Retain unchanged",
       "rationale": "No evidence in this review establishes that this file is redundant; preserve its current guarantee pending assertion-level hosted profile.",
+      "workerRequired": false,
+      "subprocessRequired": false,
+      "processRequirementEvidence": {
+        "worker": null,
+        "subprocess": null
+      },
       "durationEvidence": "Vitest file wall time from hosted nightly run 50217851681",
       "hostedEvidence": {
         "run": "50217851681",
@@ -1767,6 +2109,12 @@
       "overlappingCoverage": "Not verified across layers; candidate review must compare named assertions before consolidation",
       "disposition": "Retain unchanged",
       "rationale": "No evidence in this review establishes that this file is redundant; preserve its current guarantee pending assertion-level hosted profile.",
+      "workerRequired": false,
+      "subprocessRequired": false,
+      "processRequirementEvidence": {
+        "worker": null,
+        "subprocess": null
+      },
       "durationEvidence": "Vitest file wall time from hosted nightly run 50217851681",
       "hostedEvidence": {
         "run": "50217851681",
@@ -1803,6 +2151,12 @@
       "overlappingCoverage": "Not verified across layers; candidate review must compare named assertions before consolidation",
       "disposition": "Retain unchanged",
       "rationale": "No evidence in this review establishes that this file is redundant; preserve its current guarantee pending assertion-level hosted profile.",
+      "workerRequired": false,
+      "subprocessRequired": false,
+      "processRequirementEvidence": {
+        "worker": null,
+        "subprocess": null
+      },
       "durationEvidence": "Vitest file wall time from hosted nightly run 50217851681",
       "hostedEvidence": {
         "run": "50217851681",
@@ -1829,6 +2183,12 @@
       "overlappingCoverage": "Not verified across layers; candidate review must compare named assertions before consolidation",
       "disposition": "Retain unchanged",
       "rationale": "No evidence in this review establishes that this file is redundant; preserve its current guarantee pending assertion-level hosted profile.",
+      "workerRequired": false,
+      "subprocessRequired": false,
+      "processRequirementEvidence": {
+        "worker": null,
+        "subprocess": null
+      },
       "durationEvidence": "Vitest file wall time from hosted nightly run 50217851681",
       "hostedEvidence": {
         "run": "50217851681",
@@ -1854,6 +2214,12 @@
       "overlappingCoverage": "Not verified across layers; candidate review must compare named assertions before consolidation",
       "disposition": "Retain unchanged",
       "rationale": "No evidence in this review establishes that this file is redundant; preserve its current guarantee pending assertion-level hosted profile.",
+      "workerRequired": false,
+      "subprocessRequired": false,
+      "processRequirementEvidence": {
+        "worker": null,
+        "subprocess": null
+      },
       "durationEvidence": "Vitest file wall time from hosted nightly run 50217851681",
       "hostedEvidence": {
         "run": "50217851681",
@@ -1883,6 +2249,12 @@
       "overlappingCoverage": "Not verified across layers; candidate review must compare named assertions before consolidation",
       "disposition": "Retain unchanged",
       "rationale": "No evidence in this review establishes that this file is redundant; preserve its current guarantee pending assertion-level hosted profile.",
+      "workerRequired": false,
+      "subprocessRequired": false,
+      "processRequirementEvidence": {
+        "worker": null,
+        "subprocess": null
+      },
       "durationEvidence": "Vitest file wall time from hosted nightly run 50217851681",
       "hostedEvidence": {
         "run": "50217851681",
@@ -1911,6 +2283,12 @@
       "overlappingCoverage": "Not verified across layers; candidate review must compare named assertions before consolidation",
       "disposition": "Retain unchanged",
       "rationale": "No evidence in this review establishes that this file is redundant; preserve its current guarantee pending assertion-level hosted profile.",
+      "workerRequired": false,
+      "subprocessRequired": false,
+      "processRequirementEvidence": {
+        "worker": null,
+        "subprocess": null
+      },
       "durationEvidence": "Vitest file wall time from hosted nightly run 50217851681",
       "hostedEvidence": {
         "run": "50217851681",
@@ -1943,6 +2321,12 @@
       "overlappingCoverage": "Not verified across layers; candidate review must compare named assertions before consolidation",
       "disposition": "Retain unchanged",
       "rationale": "No evidence in this review establishes that this file is redundant; preserve its current guarantee pending assertion-level hosted profile.",
+      "workerRequired": false,
+      "subprocessRequired": false,
+      "processRequirementEvidence": {
+        "worker": null,
+        "subprocess": null
+      },
       "durationEvidence": "Vitest file wall time from hosted nightly run 50217851681",
       "hostedEvidence": {
         "run": "50217851681",
@@ -1968,6 +2352,12 @@
       "overlappingCoverage": "Not verified across layers; candidate review must compare named assertions before consolidation",
       "disposition": "Retain unchanged",
       "rationale": "No evidence in this review establishes that this file is redundant; preserve its current guarantee pending assertion-level hosted profile.",
+      "workerRequired": false,
+      "subprocessRequired": false,
+      "processRequirementEvidence": {
+        "worker": null,
+        "subprocess": null
+      },
       "durationEvidence": "Vitest file wall time from hosted nightly run 50217851681",
       "hostedEvidence": {
         "run": "50217851681",
@@ -1998,6 +2388,12 @@
       "overlappingCoverage": "Not verified across layers; candidate review must compare named assertions before consolidation",
       "disposition": "Retain unchanged",
       "rationale": "No evidence in this review establishes that this file is redundant; preserve its current guarantee pending assertion-level hosted profile.",
+      "workerRequired": false,
+      "subprocessRequired": false,
+      "processRequirementEvidence": {
+        "worker": null,
+        "subprocess": null
+      },
       "durationEvidence": "Vitest file wall time from hosted nightly run 50217851681",
       "hostedEvidence": {
         "run": "50217851681",
@@ -2025,6 +2421,12 @@
       "overlappingCoverage": "Not verified across layers; candidate review must compare named assertions before consolidation",
       "disposition": "Retain unchanged",
       "rationale": "No evidence in this review establishes that this file is redundant; preserve its current guarantee pending assertion-level hosted profile.",
+      "workerRequired": false,
+      "subprocessRequired": false,
+      "processRequirementEvidence": {
+        "worker": null,
+        "subprocess": null
+      },
       "durationEvidence": "Vitest file wall time from hosted nightly run 50217851681",
       "hostedEvidence": {
         "run": "50217851681",
@@ -2056,6 +2458,12 @@
       "overlappingCoverage": "Not verified across layers; candidate review must compare named assertions before consolidation",
       "disposition": "Retain unchanged",
       "rationale": "No evidence in this review establishes that this file is redundant; preserve its current guarantee pending assertion-level hosted profile.",
+      "workerRequired": false,
+      "subprocessRequired": false,
+      "processRequirementEvidence": {
+        "worker": null,
+        "subprocess": null
+      },
       "durationEvidence": "Vitest file wall time from hosted nightly run 50217851681",
       "hostedEvidence": {
         "run": "50217851681",
@@ -2087,6 +2495,12 @@
       "overlappingCoverage": "Not verified across layers; candidate review must compare named assertions before consolidation",
       "disposition": "Retain unchanged",
       "rationale": "No evidence in this review establishes that this file is redundant; preserve its current guarantee pending assertion-level hosted profile.",
+      "workerRequired": false,
+      "subprocessRequired": false,
+      "processRequirementEvidence": {
+        "worker": null,
+        "subprocess": null
+      },
       "durationEvidence": "Vitest file wall time from hosted nightly run 50217851681",
       "hostedEvidence": {
         "run": "50217851681",
@@ -2127,6 +2541,12 @@
       "overlappingCoverage": "Not verified across layers; candidate review must compare named assertions before consolidation",
       "disposition": "Retain unchanged",
       "rationale": "No evidence in this review establishes that this file is redundant; preserve its current guarantee pending assertion-level hosted profile.",
+      "workerRequired": false,
+      "subprocessRequired": false,
+      "processRequirementEvidence": {
+        "worker": null,
+        "subprocess": null
+      },
       "durationEvidence": "Vitest file wall time from hosted nightly run 50217851681",
       "hostedEvidence": {
         "run": "50217851681",
@@ -2163,6 +2583,12 @@
       "overlappingCoverage": "Not verified across layers; candidate review must compare named assertions before consolidation",
       "disposition": "Retain unchanged",
       "rationale": "No evidence in this review establishes that this file is redundant; preserve its current guarantee pending assertion-level hosted profile.",
+      "workerRequired": false,
+      "subprocessRequired": false,
+      "processRequirementEvidence": {
+        "worker": null,
+        "subprocess": null
+      },
       "durationEvidence": "Vitest file wall time from hosted nightly run 50217851681",
       "hostedEvidence": {
         "run": "50217851681",
@@ -2192,6 +2618,12 @@
       "overlappingCoverage": "Not verified across layers; candidate review must compare named assertions before consolidation",
       "disposition": "Retain unchanged",
       "rationale": "No evidence in this review establishes that this file is redundant; preserve its current guarantee pending assertion-level hosted profile.",
+      "workerRequired": false,
+      "subprocessRequired": false,
+      "processRequirementEvidence": {
+        "worker": null,
+        "subprocess": null
+      },
       "durationEvidence": "Vitest file wall time from hosted nightly run 50217851681",
       "hostedEvidence": {
         "run": "50217851681",
@@ -2219,6 +2651,12 @@
       "overlappingCoverage": "Not verified across layers; candidate review must compare named assertions before consolidation",
       "disposition": "Retain unchanged",
       "rationale": "No evidence in this review establishes that this file is redundant; preserve its current guarantee pending assertion-level hosted profile.",
+      "workerRequired": false,
+      "subprocessRequired": false,
+      "processRequirementEvidence": {
+        "worker": null,
+        "subprocess": null
+      },
       "durationEvidence": "Vitest file wall time from hosted nightly run 50217851681",
       "hostedEvidence": {
         "run": "50217851681",
@@ -2247,6 +2685,12 @@
       "overlappingCoverage": "Not verified across layers; candidate review must compare named assertions before consolidation",
       "disposition": "Retain unchanged",
       "rationale": "No evidence in this review establishes that this file is redundant; preserve its current guarantee pending assertion-level hosted profile.",
+      "workerRequired": false,
+      "subprocessRequired": false,
+      "processRequirementEvidence": {
+        "worker": null,
+        "subprocess": null
+      },
       "durationEvidence": "Vitest file wall time from hosted nightly run 50217851681",
       "hostedEvidence": {
         "run": "50217851681",
@@ -2274,6 +2718,12 @@
       "overlappingCoverage": "Not verified across layers; candidate review must compare named assertions before consolidation",
       "disposition": "Retain unchanged",
       "rationale": "No evidence in this review establishes that this file is redundant; preserve its current guarantee pending assertion-level hosted profile.",
+      "workerRequired": false,
+      "subprocessRequired": false,
+      "processRequirementEvidence": {
+        "worker": null,
+        "subprocess": null
+      },
       "durationEvidence": "Vitest file wall time from hosted nightly run 50217851681",
       "hostedEvidence": {
         "run": "50217851681",
@@ -2303,6 +2753,12 @@
       "overlappingCoverage": "Not verified across layers; candidate review must compare named assertions before consolidation",
       "disposition": "Retain unchanged",
       "rationale": "No evidence in this review establishes that this file is redundant; preserve its current guarantee pending assertion-level hosted profile.",
+      "workerRequired": false,
+      "subprocessRequired": false,
+      "processRequirementEvidence": {
+        "worker": null,
+        "subprocess": null
+      },
       "durationEvidence": "Vitest file wall time from hosted nightly run 50217851681",
       "hostedEvidence": {
         "run": "50217851681",
@@ -2333,6 +2789,12 @@
       "overlappingCoverage": "Not verified across layers; candidate review must compare named assertions before consolidation",
       "disposition": "Retain unchanged",
       "rationale": "No evidence in this review establishes that this file is redundant; preserve its current guarantee pending assertion-level hosted profile.",
+      "workerRequired": false,
+      "subprocessRequired": false,
+      "processRequirementEvidence": {
+        "worker": null,
+        "subprocess": null
+      },
       "durationEvidence": "Vitest file wall time from hosted nightly run 50217851681",
       "hostedEvidence": {
         "run": "50217851681",
@@ -2374,6 +2836,12 @@
       "overlappingCoverage": "Not verified across layers; candidate review must compare named assertions before consolidation",
       "disposition": "Retain unchanged",
       "rationale": "No evidence in this review establishes that this file is redundant; preserve its current guarantee pending assertion-level hosted profile.",
+      "workerRequired": false,
+      "subprocessRequired": false,
+      "processRequirementEvidence": {
+        "worker": null,
+        "subprocess": null
+      },
       "durationEvidence": "Vitest file wall time from hosted nightly run 50217851681",
       "hostedEvidence": {
         "run": "50217851681",
@@ -2401,6 +2869,12 @@
       "overlappingCoverage": "Not verified across layers; candidate review must compare named assertions before consolidation",
       "disposition": "Retain unchanged",
       "rationale": "No evidence in this review establishes that this file is redundant; preserve its current guarantee pending assertion-level hosted profile.",
+      "workerRequired": false,
+      "subprocessRequired": false,
+      "processRequirementEvidence": {
+        "worker": null,
+        "subprocess": null
+      },
       "durationEvidence": "Vitest file wall time from hosted nightly run 50217851681",
       "hostedEvidence": {
         "run": "50217851681",
@@ -2433,6 +2907,12 @@
       "overlappingCoverage": "Not verified across layers; candidate review must compare named assertions before consolidation",
       "disposition": "Retain unchanged",
       "rationale": "No evidence in this review establishes that this file is redundant; preserve its current guarantee pending assertion-level hosted profile.",
+      "workerRequired": false,
+      "subprocessRequired": false,
+      "processRequirementEvidence": {
+        "worker": null,
+        "subprocess": null
+      },
       "durationEvidence": "Vitest file wall time from hosted nightly run 50217851681",
       "hostedEvidence": {
         "run": "50217851681",
@@ -2462,6 +2942,12 @@
       "overlappingCoverage": "Not verified across layers; candidate review must compare named assertions before consolidation",
       "disposition": "Retain unchanged",
       "rationale": "No evidence in this review establishes that this file is redundant; preserve its current guarantee pending assertion-level hosted profile.",
+      "workerRequired": false,
+      "subprocessRequired": false,
+      "processRequirementEvidence": {
+        "worker": null,
+        "subprocess": null
+      },
       "durationEvidence": "Vitest file wall time from hosted nightly run 50217851681",
       "hostedEvidence": {
         "run": "50217851681",
@@ -2488,6 +2974,12 @@
       "overlappingCoverage": "Not verified across layers; candidate review must compare named assertions before consolidation",
       "disposition": "Retain unchanged",
       "rationale": "No evidence in this review establishes that this file is redundant; preserve its current guarantee pending assertion-level hosted profile.",
+      "workerRequired": false,
+      "subprocessRequired": false,
+      "processRequirementEvidence": {
+        "worker": null,
+        "subprocess": null
+      },
       "durationEvidence": "Vitest file wall time from hosted nightly run 50217851681",
       "hostedEvidence": {
         "run": "50217851681",
@@ -2524,6 +3016,12 @@
       "overlappingCoverage": "Not verified across layers; candidate review must compare named assertions before consolidation",
       "disposition": "Retain unchanged",
       "rationale": "No evidence in this review establishes that this file is redundant; preserve its current guarantee pending assertion-level hosted profile.",
+      "workerRequired": false,
+      "subprocessRequired": false,
+      "processRequirementEvidence": {
+        "worker": null,
+        "subprocess": null
+      },
       "durationEvidence": "Vitest file wall time from hosted nightly run 50217851681",
       "hostedEvidence": {
         "run": "50217851681",
@@ -2549,6 +3047,12 @@
       "overlappingCoverage": "Not verified across layers; candidate review must compare named assertions before consolidation",
       "disposition": "Optimize",
       "rationale": "Ingestion partitions dominate runtime. Profile setup versus behavior; retain domain-specific recovery, durability, ownership and real-format guarantees.",
+      "workerRequired": true,
+      "subprocessRequired": false,
+      "processRequirementEvidence": {
+        "worker": "ingestion partitions exercise background processing; job-execution.test.ts directly exercises worker ownership and recovery",
+        "subprocess": null
+      },
       "durationEvidence": "Vitest file wall time from hosted nightly run 50217851681",
       "hostedEvidence": {
         "run": "50217851681",
@@ -2574,6 +3078,12 @@
       "overlappingCoverage": "Not verified across layers; candidate review must compare named assertions before consolidation",
       "disposition": "Optimize",
       "rationale": "Ingestion partitions dominate runtime. Profile setup versus behavior; retain domain-specific recovery, durability, ownership and real-format guarantees.",
+      "workerRequired": true,
+      "subprocessRequired": false,
+      "processRequirementEvidence": {
+        "worker": "ingestion partitions exercise background processing; job-execution.test.ts directly exercises worker ownership and recovery",
+        "subprocess": null
+      },
       "durationEvidence": "Vitest file wall time from hosted nightly run 50217851681",
       "hostedEvidence": {
         "run": "50217851681",
@@ -2599,6 +3109,12 @@
       "overlappingCoverage": "Not verified across layers; candidate review must compare named assertions before consolidation",
       "disposition": "Optimize",
       "rationale": "Ingestion partitions dominate runtime. Profile setup versus behavior; retain domain-specific recovery, durability, ownership and real-format guarantees.",
+      "workerRequired": true,
+      "subprocessRequired": false,
+      "processRequirementEvidence": {
+        "worker": "ingestion partitions exercise background processing; job-execution.test.ts directly exercises worker ownership and recovery",
+        "subprocess": null
+      },
       "durationEvidence": "Vitest file wall time from hosted nightly run 50217851681",
       "hostedEvidence": {
         "run": "50217851681",
@@ -2626,6 +3142,12 @@
       "overlappingCoverage": "Not verified across layers; candidate review must compare named assertions before consolidation",
       "disposition": "Optimize",
       "rationale": "Ingestion partitions dominate runtime. Profile setup versus behavior; retain domain-specific recovery, durability, ownership and real-format guarantees.",
+      "workerRequired": true,
+      "subprocessRequired": false,
+      "processRequirementEvidence": {
+        "worker": "ingestion partitions exercise background processing; job-execution.test.ts directly exercises worker ownership and recovery",
+        "subprocess": null
+      },
       "durationEvidence": "Vitest file wall time from hosted nightly run 50217851681",
       "hostedEvidence": {
         "run": "50217851681",
@@ -2651,6 +3173,12 @@
       "overlappingCoverage": "Not verified across layers; candidate review must compare named assertions before consolidation",
       "disposition": "Retain unchanged",
       "rationale": "No evidence in this review establishes that this file is redundant; preserve its current guarantee pending assertion-level hosted profile.",
+      "workerRequired": false,
+      "subprocessRequired": false,
+      "processRequirementEvidence": {
+        "worker": null,
+        "subprocess": null
+      },
       "durationEvidence": "Vitest file wall time from hosted nightly run 50217851681",
       "hostedEvidence": {
         "run": "50217851681",
@@ -2682,6 +3210,12 @@
       "overlappingCoverage": "Not verified across layers; candidate review must compare named assertions before consolidation",
       "disposition": "Optimize",
       "rationale": "Ingestion partitions dominate runtime. Profile setup versus behavior; retain domain-specific recovery, durability, ownership and real-format guarantees.",
+      "workerRequired": true,
+      "subprocessRequired": true,
+      "processRequirementEvidence": {
+        "worker": "ingestion partitions exercise background processing; job-execution.test.ts directly exercises worker ownership and recovery",
+        "subprocess": "node:child_process fork/exec/spawn is directly used in this test file; mocked imports are excluded"
+      },
       "durationEvidence": "Vitest file wall time from hosted nightly run 50217851681",
       "hostedEvidence": {
         "run": "50217851681",
@@ -2738,6 +3272,12 @@
       "overlappingCoverage": "Specific layer overlap is not established as equivalent; see retained-guarantee mapping in CI-TEST-ARCHITECTURE-REVIEW.md.",
       "disposition": "Optimize",
       "rationale": "Review common setup and publication cost across automatic grouping cases. Retain distinct media-family identity, concurrent duplicate reconciliation, ownership and crash-window guarantees; no deletion or schedule move proposed yet.",
+      "workerRequired": true,
+      "subprocessRequired": true,
+      "processRequirementEvidence": {
+        "worker": "ingestion partitions exercise background processing; job-execution.test.ts directly exercises worker ownership and recovery",
+        "subprocess": "node:child_process fork/exec/spawn is directly used in this test file; mocked imports are excluded"
+      },
       "durationEvidence": "Vitest file wall time from hosted nightly run 50217851681",
       "hostedEvidence": {
         "run": "50217851681",
@@ -2774,6 +3314,12 @@
       "overlappingCoverage": "Not verified across layers; candidate review must compare named assertions before consolidation",
       "disposition": "Retain unchanged",
       "rationale": "No evidence in this review establishes that this file is redundant; preserve its current guarantee pending assertion-level hosted profile.",
+      "workerRequired": false,
+      "subprocessRequired": false,
+      "processRequirementEvidence": {
+        "worker": null,
+        "subprocess": null
+      },
       "durationEvidence": "Vitest file wall time from hosted nightly run 50217851681",
       "hostedEvidence": {
         "run": "50217851681",
@@ -2800,6 +3346,12 @@
       "overlappingCoverage": "Not verified across layers; candidate review must compare named assertions before consolidation",
       "disposition": "Retain unchanged",
       "rationale": "No evidence in this review establishes that this file is redundant; preserve its current guarantee pending assertion-level hosted profile.",
+      "workerRequired": false,
+      "subprocessRequired": false,
+      "processRequirementEvidence": {
+        "worker": null,
+        "subprocess": null
+      },
       "durationEvidence": "Vitest file wall time from hosted nightly run 50217851681",
       "hostedEvidence": {
         "run": "50217851681",
@@ -2835,6 +3387,12 @@
       "overlappingCoverage": "Specific layer overlap is not established as equivalent; see retained-guarantee mapping in CI-TEST-ARCHITECTURE-REVIEW.md.",
       "disposition": "Optimize",
       "rationale": "Keep actual EPUB conversion and epubcheck acceptance, Media Overlay/resource preservation, source retention, invalid-output rejection, optional/required failure, cancellation/timeout and killed-owner recovery. Candidate cheaper-layer replacements apply only to deterministic policy decisions after matching service/contract assertions exist.",
+      "workerRequired": true,
+      "subprocessRequired": true,
+      "processRequirementEvidence": {
+        "worker": "ingestion partitions exercise background processing; job-execution.test.ts directly exercises worker ownership and recovery",
+        "subprocess": "node:child_process fork/exec/spawn is directly used in this test file; mocked imports are excluded"
+      },
       "durationEvidence": "Vitest file wall time from hosted nightly run 50217851681",
       "hostedEvidence": {
         "run": "50217851681",
@@ -2877,6 +3435,12 @@
       "overlappingCoverage": "Not verified across layers; candidate review must compare named assertions before consolidation",
       "disposition": "Retain unchanged",
       "rationale": "No evidence in this review establishes that this file is redundant; preserve its current guarantee pending assertion-level hosted profile.",
+      "workerRequired": false,
+      "subprocessRequired": false,
+      "processRequirementEvidence": {
+        "worker": null,
+        "subprocess": null
+      },
       "durationEvidence": "Vitest file wall time from hosted nightly run 50217851681",
       "hostedEvidence": {
         "run": "50217851681",
@@ -2905,6 +3469,12 @@
       "overlappingCoverage": "Not verified across layers; candidate review must compare named assertions before consolidation",
       "disposition": "Retain unchanged",
       "rationale": "No evidence in this review establishes that this file is redundant; preserve its current guarantee pending assertion-level hosted profile.",
+      "workerRequired": false,
+      "subprocessRequired": false,
+      "processRequirementEvidence": {
+        "worker": null,
+        "subprocess": null
+      },
       "durationEvidence": "Vitest file wall time from hosted nightly run 50217851681",
       "hostedEvidence": {
         "run": "50217851681",
@@ -2944,6 +3514,12 @@
       "overlappingCoverage": "Specific layer overlap is not established as equivalent; see retained-guarantee mapping in CI-TEST-ARCHITECTURE-REVIEW.md.",
       "disposition": "Optimize",
       "rationale": "Profile repeated full-pipeline setup and queue polling in the audiobook/music group cases. Preserve both domain-specific metadata/order assertions, duplicate reconciliation, late companions, and each distinct recovery boundary; do not combine cases until assertion mapping proves equivalent coverage.",
+      "workerRequired": true,
+      "subprocessRequired": true,
+      "processRequirementEvidence": {
+        "worker": "ingestion partitions exercise background processing; job-execution.test.ts directly exercises worker ownership and recovery",
+        "subprocess": "node:child_process fork/exec/spawn is directly used in this test file; mocked imports are excluded"
+      },
       "durationEvidence": "Vitest file wall time from hosted nightly run 50217851681",
       "hostedEvidence": {
         "run": "50217851681",
@@ -2989,6 +3565,12 @@
       "overlappingCoverage": "Not verified across layers; candidate review must compare named assertions before consolidation",
       "disposition": "Optimize",
       "rationale": "Ingestion partitions dominate runtime. Profile setup versus behavior; retain domain-specific recovery, durability, ownership and real-format guarantees.",
+      "workerRequired": true,
+      "subprocessRequired": false,
+      "processRequirementEvidence": {
+        "worker": "ingestion partitions exercise background processing; job-execution.test.ts directly exercises worker ownership and recovery",
+        "subprocess": null
+      },
       "durationEvidence": "Vitest file wall time from hosted nightly run 50217851681",
       "hostedEvidence": {
         "run": "50217851681",
@@ -3033,6 +3615,12 @@
       "overlappingCoverage": "Specific layer overlap is not established as equivalent; see retained-guarantee mapping in CI-TEST-ARCHITECTURE-REVIEW.md.",
       "disposition": "Optimize",
       "rationale": "Retain security-boundary negatives in routine PR validation. Measure fixture generation and parser/process cost per assertion; optimize only setup or replace behavior with cheaper focused tests when traversal, limits, ownership and cleanup guarantees remain explicit.",
+      "workerRequired": true,
+      "subprocessRequired": true,
+      "processRequirementEvidence": {
+        "worker": "ingestion partitions exercise background processing; job-execution.test.ts directly exercises worker ownership and recovery",
+        "subprocess": "node:child_process fork/exec/spawn is directly used in this test file; mocked imports are excluded"
+      },
       "durationEvidence": "Vitest file wall time from hosted nightly run 50217851681",
       "hostedEvidence": {
         "run": "50217851681",
@@ -3077,6 +3665,12 @@
       "overlappingCoverage": "Not verified across layers; candidate review must compare named assertions before consolidation",
       "disposition": "Optimize",
       "rationale": "Ingestion partitions dominate runtime. Profile setup versus behavior; retain domain-specific recovery, durability, ownership and real-format guarantees.",
+      "workerRequired": true,
+      "subprocessRequired": true,
+      "processRequirementEvidence": {
+        "worker": "ingestion partitions exercise background processing; job-execution.test.ts directly exercises worker ownership and recovery",
+        "subprocess": "node:child_process fork/exec/spawn is directly used in this test file; mocked imports are excluded"
+      },
       "durationEvidence": "Vitest file wall time from hosted nightly run 50217851681",
       "hostedEvidence": {
         "run": "50217851681",
@@ -3111,6 +3705,12 @@
       "overlappingCoverage": "Not verified across layers; candidate review must compare named assertions before consolidation",
       "disposition": "Retain unchanged",
       "rationale": "No evidence in this review establishes that this file is redundant; preserve its current guarantee pending assertion-level hosted profile.",
+      "workerRequired": false,
+      "subprocessRequired": false,
+      "processRequirementEvidence": {
+        "worker": null,
+        "subprocess": null
+      },
       "durationEvidence": "Vitest file wall time from hosted nightly run 50217851681",
       "hostedEvidence": {
         "run": "50217851681",
@@ -3139,6 +3739,12 @@
       "overlappingCoverage": "Not verified across layers; candidate review must compare named assertions before consolidation",
       "disposition": "Optimize",
       "rationale": "Ingestion partitions dominate runtime. Profile setup versus behavior; retain domain-specific recovery, durability, ownership and real-format guarantees.",
+      "workerRequired": true,
+      "subprocessRequired": false,
+      "processRequirementEvidence": {
+        "worker": "ingestion partitions exercise background processing; job-execution.test.ts directly exercises worker ownership and recovery",
+        "subprocess": null
+      },
       "durationEvidence": "Vitest file wall time from hosted nightly run 50217851681",
       "hostedEvidence": {
         "run": "50217851681",
@@ -3213,6 +3819,12 @@
       "overlappingCoverage": "Specific layer overlap is not established as equivalent; see retained-guarantee mapping in CI-TEST-ARCHITECTURE-REVIEW.md.",
       "disposition": "Optimize",
       "rationale": "Retain malformed/encrypted/traversal/multivolume, resource-bound, cancellation and worker-termination cases in PR validation. Before moving successful format permutations to nightly, build an explicit format-by-family assertion map; share expensive fixture/setup only when each security and recovery guarantee remains.",
+      "workerRequired": true,
+      "subprocessRequired": true,
+      "processRequirementEvidence": {
+        "worker": "ingestion partitions exercise background processing; job-execution.test.ts directly exercises worker ownership and recovery",
+        "subprocess": "node:child_process fork/exec/spawn is directly used in this test file; mocked imports are excluded"
+      },
       "durationEvidence": "Vitest file wall time from hosted nightly run 50217851681",
       "hostedEvidence": {
         "run": "50217851681",
@@ -3246,6 +3858,12 @@
       "overlappingCoverage": "Not verified across layers; candidate review must compare named assertions before consolidation",
       "disposition": "Optimize",
       "rationale": "Ingestion partitions dominate runtime. Profile setup versus behavior; retain domain-specific recovery, durability, ownership and real-format guarantees.",
+      "workerRequired": true,
+      "subprocessRequired": false,
+      "processRequirementEvidence": {
+        "worker": "ingestion partitions exercise background processing; job-execution.test.ts directly exercises worker ownership and recovery",
+        "subprocess": null
+      },
       "durationEvidence": "Vitest file wall time from hosted nightly run 50217851681",
       "hostedEvidence": {
         "run": "50217851681",
@@ -3289,6 +3907,12 @@
       "overlappingCoverage": "Not verified across layers; candidate review must compare named assertions before consolidation",
       "disposition": "Optimize",
       "rationale": "Ingestion partitions dominate runtime. Profile setup versus behavior; retain domain-specific recovery, durability, ownership and real-format guarantees.",
+      "workerRequired": true,
+      "subprocessRequired": false,
+      "processRequirementEvidence": {
+        "worker": "ingestion partitions exercise background processing; job-execution.test.ts directly exercises worker ownership and recovery",
+        "subprocess": null
+      },
       "durationEvidence": "Vitest file wall time from hosted nightly run 50217851681",
       "hostedEvidence": {
         "run": "50217851681",
@@ -3325,6 +3949,12 @@
       "overlappingCoverage": "Not verified across layers; candidate review must compare named assertions before consolidation",
       "disposition": "Optimize",
       "rationale": "Ingestion partitions dominate runtime. Profile setup versus behavior; retain domain-specific recovery, durability, ownership and real-format guarantees.",
+      "workerRequired": true,
+      "subprocessRequired": false,
+      "processRequirementEvidence": {
+        "worker": "ingestion partitions exercise background processing; job-execution.test.ts directly exercises worker ownership and recovery",
+        "subprocess": null
+      },
       "durationEvidence": "Vitest file wall time from hosted nightly run 50217851681",
       "hostedEvidence": {
         "run": "50217851681",
@@ -3384,6 +4014,12 @@
       "overlappingCoverage": "Specific layer overlap is not established as equivalent; see retained-guarantee mapping in CI-TEST-ARCHITECTURE-REVIEW.md.",
       "disposition": "Optimize",
       "rationale": "Retain storage ownership, authorization revocation, collision/disk exhaustion, user progress, concurrency and five copy/retirement recovery points. Optimize repeated setup only after preserving each boundary assertion.",
+      "workerRequired": true,
+      "subprocessRequired": true,
+      "processRequirementEvidence": {
+        "worker": "ingestion partitions exercise background processing; job-execution.test.ts directly exercises worker ownership and recovery",
+        "subprocess": "node:child_process fork/exec/spawn is directly used in this test file; mocked imports are excluded"
+      },
       "durationEvidence": "Vitest file wall time from hosted nightly run 50217851681",
       "hostedEvidence": {
         "run": "50217851681",
@@ -3426,6 +4062,12 @@
       "overlappingCoverage": "Not verified across layers; candidate review must compare named assertions before consolidation",
       "disposition": "Optimize",
       "rationale": "Ingestion partitions dominate runtime. Profile setup versus behavior; retain domain-specific recovery, durability, ownership and real-format guarantees.",
+      "workerRequired": true,
+      "subprocessRequired": false,
+      "processRequirementEvidence": {
+        "worker": "ingestion partitions exercise background processing; job-execution.test.ts directly exercises worker ownership and recovery",
+        "subprocess": null
+      },
       "durationEvidence": "Vitest file wall time from hosted nightly run 50217851681",
       "hostedEvidence": {
         "run": "50217851681",
@@ -3479,6 +4121,12 @@
       "overlappingCoverage": "Not verified across layers; candidate review must compare named assertions before consolidation",
       "disposition": "Optimize",
       "rationale": "Ingestion partitions dominate runtime. Profile setup versus behavior; retain domain-specific recovery, durability, ownership and real-format guarantees.",
+      "workerRequired": true,
+      "subprocessRequired": true,
+      "processRequirementEvidence": {
+        "worker": "ingestion partitions exercise background processing; job-execution.test.ts directly exercises worker ownership and recovery",
+        "subprocess": "node:child_process fork/exec/spawn is directly used in this test file; mocked imports are excluded"
+      },
       "durationEvidence": "Vitest file wall time from hosted nightly run 50217851681",
       "hostedEvidence": {
         "run": "50217851681",
@@ -3520,6 +4168,12 @@
       "overlappingCoverage": "Not verified across layers; candidate review must compare named assertions before consolidation",
       "disposition": "Optimize",
       "rationale": "Ingestion partitions dominate runtime. Profile setup versus behavior; retain domain-specific recovery, durability, ownership and real-format guarantees.",
+      "workerRequired": true,
+      "subprocessRequired": true,
+      "processRequirementEvidence": {
+        "worker": "ingestion partitions exercise background processing; job-execution.test.ts directly exercises worker ownership and recovery",
+        "subprocess": "node:child_process fork/exec/spawn is directly used in this test file; mocked imports are excluded"
+      },
       "durationEvidence": "Vitest file wall time from hosted nightly run 50217851681",
       "hostedEvidence": {
         "run": "50217851681",
@@ -3580,6 +4234,12 @@
       "overlappingCoverage": "Not verified across layers; candidate review must compare named assertions before consolidation",
       "disposition": "Optimize",
       "rationale": "Ingestion partitions dominate runtime. Profile setup versus behavior; retain domain-specific recovery, durability, ownership and real-format guarantees.",
+      "workerRequired": true,
+      "subprocessRequired": true,
+      "processRequirementEvidence": {
+        "worker": "ingestion partitions exercise background processing; job-execution.test.ts directly exercises worker ownership and recovery",
+        "subprocess": "node:child_process fork/exec/spawn is directly used in this test file; mocked imports are excluded"
+      },
       "durationEvidence": "Vitest file wall time from hosted nightly run 50217851681",
       "hostedEvidence": {
         "run": "50217851681",
@@ -3640,6 +4300,12 @@
       "overlappingCoverage": "Specific layer overlap is not established as equivalent; see retained-guarantee mapping in CI-TEST-ARCHITECTURE-REVIEW.md.",
       "disposition": "Move to scheduled validation",
       "rationale": "This 28-case watch/ZIP/RAR/7z and media-family cross-product is compatibility coverage; retain all combinations nightly. Keep representative direct-watch and archive paths plus all security-negative archive tests in routine PR validation. No assertion is deleted.",
+      "workerRequired": true,
+      "subprocessRequired": false,
+      "processRequirementEvidence": {
+        "worker": "ingestion partitions exercise background processing; job-execution.test.ts directly exercises worker ownership and recovery",
+        "subprocess": null
+      },
       "durationEvidence": "Vitest file wall time from hosted nightly run 50217851681",
       "hostedEvidence": {
         "run": "50217851681",
@@ -3673,6 +4339,12 @@
       "overlappingCoverage": "Not verified across layers; candidate review must compare named assertions before consolidation",
       "disposition": "Optimize",
       "rationale": "Ingestion partitions dominate runtime. Profile setup versus behavior; retain domain-specific recovery, durability, ownership and real-format guarantees.",
+      "workerRequired": true,
+      "subprocessRequired": false,
+      "processRequirementEvidence": {
+        "worker": "ingestion partitions exercise background processing; job-execution.test.ts directly exercises worker ownership and recovery",
+        "subprocess": null
+      },
       "durationEvidence": "Vitest file wall time from hosted nightly run 50217851681",
       "hostedEvidence": {
         "run": "50217851681",
@@ -3699,6 +4371,12 @@
       "overlappingCoverage": "Not verified across layers; candidate review must compare named assertions before consolidation",
       "disposition": "Optimize",
       "rationale": "Ingestion partitions dominate runtime. Profile setup versus behavior; retain domain-specific recovery, durability, ownership and real-format guarantees.",
+      "workerRequired": true,
+      "subprocessRequired": false,
+      "processRequirementEvidence": {
+        "worker": "ingestion partitions exercise background processing; job-execution.test.ts directly exercises worker ownership and recovery",
+        "subprocess": null
+      },
       "durationEvidence": "Vitest file wall time from hosted nightly run 50217851681",
       "hostedEvidence": {
         "run": "50217851681",
@@ -3727,6 +4405,12 @@
       "overlappingCoverage": "Not verified across layers; candidate review must compare named assertions before consolidation",
       "disposition": "Optimize",
       "rationale": "Ingestion partitions dominate runtime. Profile setup versus behavior; retain domain-specific recovery, durability, ownership and real-format guarantees.",
+      "workerRequired": true,
+      "subprocessRequired": false,
+      "processRequirementEvidence": {
+        "worker": "ingestion partitions exercise background processing; job-execution.test.ts directly exercises worker ownership and recovery",
+        "subprocess": null
+      },
       "durationEvidence": "Vitest file wall time from hosted nightly run 50217851681",
       "hostedEvidence": {
         "run": "50217851681",
@@ -3752,6 +4436,12 @@
       "overlappingCoverage": "Not verified across layers; candidate review must compare named assertions before consolidation",
       "disposition": "Optimize",
       "rationale": "Ingestion partitions dominate runtime. Profile setup versus behavior; retain domain-specific recovery, durability, ownership and real-format guarantees.",
+      "workerRequired": true,
+      "subprocessRequired": false,
+      "processRequirementEvidence": {
+        "worker": "ingestion partitions exercise background processing; job-execution.test.ts directly exercises worker ownership and recovery",
+        "subprocess": null
+      },
       "durationEvidence": "Vitest file wall time from hosted nightly run 50217851681",
       "hostedEvidence": {
         "run": "50217851681",
@@ -3779,6 +4469,12 @@
       "overlappingCoverage": "Not verified across layers; candidate review must compare named assertions before consolidation",
       "disposition": "Optimize",
       "rationale": "Ingestion partitions dominate runtime. Profile setup versus behavior; retain domain-specific recovery, durability, ownership and real-format guarantees.",
+      "workerRequired": true,
+      "subprocessRequired": false,
+      "processRequirementEvidence": {
+        "worker": "ingestion partitions exercise background processing; job-execution.test.ts directly exercises worker ownership and recovery",
+        "subprocess": null
+      },
       "durationEvidence": "Vitest file wall time from hosted nightly run 50217851681",
       "hostedEvidence": {
         "run": "50217851681",
@@ -3812,6 +4508,12 @@
       "overlappingCoverage": "Not verified across layers; candidate review must compare named assertions before consolidation",
       "disposition": "Optimize",
       "rationale": "Ingestion partitions dominate runtime. Profile setup versus behavior; retain domain-specific recovery, durability, ownership and real-format guarantees.",
+      "workerRequired": true,
+      "subprocessRequired": false,
+      "processRequirementEvidence": {
+        "worker": "ingestion partitions exercise background processing; job-execution.test.ts directly exercises worker ownership and recovery",
+        "subprocess": null
+      },
       "durationEvidence": "Vitest file wall time from hosted nightly run 50217851681",
       "hostedEvidence": {
         "run": "50217851681",
@@ -3839,6 +4541,12 @@
       "overlappingCoverage": "Not verified across layers; candidate review must compare named assertions before consolidation",
       "disposition": "Optimize",
       "rationale": "Ingestion partitions dominate runtime. Profile setup versus behavior; retain domain-specific recovery, durability, ownership and real-format guarantees.",
+      "workerRequired": true,
+      "subprocessRequired": false,
+      "processRequirementEvidence": {
+        "worker": "ingestion partitions exercise background processing; job-execution.test.ts directly exercises worker ownership and recovery",
+        "subprocess": null
+      },
       "durationEvidence": "Vitest file wall time from hosted nightly run 50217851681",
       "hostedEvidence": {
         "run": "50217851681",
@@ -3878,6 +4586,12 @@
       "overlappingCoverage": "Not verified across layers; candidate review must compare named assertions before consolidation",
       "disposition": "Retain unchanged",
       "rationale": "No evidence in this review establishes that this file is redundant; preserve its current guarantee pending assertion-level hosted profile.",
+      "workerRequired": false,
+      "subprocessRequired": false,
+      "processRequirementEvidence": {
+        "worker": null,
+        "subprocess": null
+      },
       "durationEvidence": "Vitest file wall time from hosted nightly run 50217851681",
       "hostedEvidence": {
         "run": "50217851681",
@@ -3905,6 +4619,12 @@
       "overlappingCoverage": "Not verified across layers; candidate review must compare named assertions before consolidation",
       "disposition": "Retain unchanged",
       "rationale": "No evidence in this review establishes that this file is redundant; preserve its current guarantee pending assertion-level hosted profile.",
+      "workerRequired": false,
+      "subprocessRequired": false,
+      "processRequirementEvidence": {
+        "worker": null,
+        "subprocess": null
+      },
       "durationEvidence": "Vitest file wall time from hosted nightly run 50217851681",
       "hostedEvidence": {
         "run": "50217851681",
@@ -3936,6 +4656,12 @@
       "overlappingCoverage": "Not verified across layers; candidate review must compare named assertions before consolidation",
       "disposition": "Optimize",
       "rationale": "Ingestion partitions dominate runtime. Profile setup versus behavior; retain domain-specific recovery, durability, ownership and real-format guarantees.",
+      "workerRequired": true,
+      "subprocessRequired": true,
+      "processRequirementEvidence": {
+        "worker": "ingestion partitions exercise background processing; job-execution.test.ts directly exercises worker ownership and recovery",
+        "subprocess": "node:child_process fork/exec/spawn is directly used in this test file; mocked imports are excluded"
+      },
       "durationEvidence": "Vitest file wall time from hosted nightly run 50217851681",
       "hostedEvidence": {
         "run": "50217851681",
@@ -3963,6 +4689,12 @@
       "overlappingCoverage": "Not verified across layers; candidate review must compare named assertions before consolidation",
       "disposition": "Optimize",
       "rationale": "Ingestion partitions dominate runtime. Profile setup versus behavior; retain domain-specific recovery, durability, ownership and real-format guarantees.",
+      "workerRequired": true,
+      "subprocessRequired": false,
+      "processRequirementEvidence": {
+        "worker": "ingestion partitions exercise background processing; job-execution.test.ts directly exercises worker ownership and recovery",
+        "subprocess": null
+      },
       "durationEvidence": "Vitest file wall time from hosted nightly run 50217851681",
       "hostedEvidence": {
         "run": "50217851681",
@@ -3989,6 +4721,12 @@
       "overlappingCoverage": "Not verified across layers; candidate review must compare named assertions before consolidation",
       "disposition": "Retain unchanged",
       "rationale": "No evidence in this review establishes that this file is redundant; preserve its current guarantee pending assertion-level hosted profile.",
+      "workerRequired": false,
+      "subprocessRequired": false,
+      "processRequirementEvidence": {
+        "worker": null,
+        "subprocess": null
+      },
       "durationEvidence": "Vitest file wall time from hosted nightly run 50217851681",
       "hostedEvidence": {
         "run": "50217851681",
@@ -4017,6 +4755,12 @@
       "overlappingCoverage": "Not verified across layers; candidate review must compare named assertions before consolidation",
       "disposition": "Retain unchanged",
       "rationale": "No evidence in this review establishes that this file is redundant; preserve its current guarantee pending assertion-level hosted profile.",
+      "workerRequired": false,
+      "subprocessRequired": false,
+      "processRequirementEvidence": {
+        "worker": null,
+        "subprocess": null
+      },
       "durationEvidence": "Vitest file wall time from hosted nightly run 50217851681",
       "hostedEvidence": {
         "run": "50217851681",
@@ -4042,6 +4786,12 @@
       "overlappingCoverage": "Not verified across layers; candidate review must compare named assertions before consolidation",
       "disposition": "Retain unchanged",
       "rationale": "No evidence in this review establishes that this file is redundant; preserve its current guarantee pending assertion-level hosted profile.",
+      "workerRequired": false,
+      "subprocessRequired": false,
+      "processRequirementEvidence": {
+        "worker": null,
+        "subprocess": null
+      },
       "durationEvidence": "Vitest file wall time from hosted nightly run 50217851681",
       "hostedEvidence": {
         "run": "50217851681",
@@ -4078,6 +4828,12 @@
       "overlappingCoverage": "Not verified across layers; candidate review must compare named assertions before consolidation",
       "disposition": "Retain unchanged",
       "rationale": "No evidence in this review establishes that this file is redundant; preserve its current guarantee pending assertion-level hosted profile.",
+      "workerRequired": false,
+      "subprocessRequired": true,
+      "processRequirementEvidence": {
+        "worker": null,
+        "subprocess": "node:child_process fork/exec/spawn is directly used in this test file; mocked imports are excluded"
+      },
       "durationEvidence": "Vitest file wall time from hosted nightly run 50217851681",
       "hostedEvidence": {
         "run": "50217851681",
@@ -4103,6 +4859,12 @@
       "overlappingCoverage": "Not verified across layers; candidate review must compare named assertions before consolidation",
       "disposition": "Retain unchanged",
       "rationale": "No evidence in this review establishes that this file is redundant; preserve its current guarantee pending assertion-level hosted profile.",
+      "workerRequired": false,
+      "subprocessRequired": false,
+      "processRequirementEvidence": {
+        "worker": null,
+        "subprocess": null
+      },
       "durationEvidence": "Vitest file wall time from hosted nightly run 50217851681",
       "hostedEvidence": {
         "run": "50217851681",
@@ -4128,6 +4890,12 @@
       "overlappingCoverage": "Not verified across layers; candidate review must compare named assertions before consolidation",
       "disposition": "Retain unchanged",
       "rationale": "No evidence in this review establishes that this file is redundant; preserve its current guarantee pending assertion-level hosted profile.",
+      "workerRequired": false,
+      "subprocessRequired": true,
+      "processRequirementEvidence": {
+        "worker": null,
+        "subprocess": "node:child_process fork/exec/spawn is directly used in this test file; mocked imports are excluded"
+      },
       "durationEvidence": "Vitest file wall time from hosted nightly run 50217851681",
       "hostedEvidence": {
         "run": "50217851681",
@@ -4161,6 +4929,12 @@
       "overlappingCoverage": "Not verified across layers; candidate review must compare named assertions before consolidation",
       "disposition": "Retain unchanged",
       "rationale": "No evidence in this review establishes that this file is redundant; preserve its current guarantee pending assertion-level hosted profile.",
+      "workerRequired": false,
+      "subprocessRequired": false,
+      "processRequirementEvidence": {
+        "worker": null,
+        "subprocess": null
+      },
       "durationEvidence": "Vitest file wall time from hosted nightly run 50217851681",
       "hostedEvidence": {
         "run": "50217851681",
@@ -4188,6 +4962,12 @@
       "overlappingCoverage": "Not verified across layers; candidate review must compare named assertions before consolidation",
       "disposition": "Retain unchanged",
       "rationale": "No evidence in this review establishes that this file is redundant; preserve its current guarantee pending assertion-level hosted profile.",
+      "workerRequired": false,
+      "subprocessRequired": false,
+      "processRequirementEvidence": {
+        "worker": null,
+        "subprocess": null
+      },
       "durationEvidence": "Vitest file wall time from hosted nightly run 50217851681",
       "hostedEvidence": {
         "run": "50217851681",
@@ -4224,6 +5004,12 @@
       "overlappingCoverage": "Not verified across layers; candidate review must compare named assertions before consolidation",
       "disposition": "Retain unchanged",
       "rationale": "No evidence in this review establishes that this file is redundant; preserve its current guarantee pending assertion-level hosted profile.",
+      "workerRequired": false,
+      "subprocessRequired": false,
+      "processRequirementEvidence": {
+        "worker": null,
+        "subprocess": null
+      },
       "durationEvidence": "Vitest file wall time from hosted nightly run 50217851681",
       "hostedEvidence": {
         "run": "50217851681",
@@ -4258,6 +5044,12 @@
       "overlappingCoverage": "Not verified across layers; candidate review must compare named assertions before consolidation",
       "disposition": "Retain unchanged",
       "rationale": "No evidence in this review establishes that this file is redundant; preserve its current guarantee pending assertion-level hosted profile.",
+      "workerRequired": false,
+      "subprocessRequired": true,
+      "processRequirementEvidence": {
+        "worker": null,
+        "subprocess": "node:child_process fork/exec/spawn is directly used in this test file; mocked imports are excluded"
+      },
       "durationEvidence": "Vitest file wall time from hosted nightly run 50217851681",
       "hostedEvidence": {
         "run": "50217851681",
@@ -4288,6 +5080,12 @@
       "overlappingCoverage": "Not verified across layers; candidate review must compare named assertions before consolidation",
       "disposition": "Retain unchanged",
       "rationale": "No evidence in this review establishes that this file is redundant; preserve its current guarantee pending assertion-level hosted profile.",
+      "workerRequired": false,
+      "subprocessRequired": false,
+      "processRequirementEvidence": {
+        "worker": null,
+        "subprocess": null
+      },
       "durationEvidence": "Vitest file wall time from hosted nightly run 50217851681",
       "hostedEvidence": {
         "run": "50217851681",
@@ -4324,6 +5122,12 @@
       "overlappingCoverage": "Not verified across layers; candidate review must compare named assertions before consolidation",
       "disposition": "Retain unchanged",
       "rationale": "No evidence in this review establishes that this file is redundant; preserve its current guarantee pending assertion-level hosted profile.",
+      "workerRequired": false,
+      "subprocessRequired": true,
+      "processRequirementEvidence": {
+        "worker": null,
+        "subprocess": "node:child_process fork/exec/spawn is directly used in this test file; mocked imports are excluded"
+      },
       "durationEvidence": "Vitest file wall time from hosted nightly run 50217851681",
       "hostedEvidence": {
         "run": "50217851681",
@@ -4358,6 +5162,12 @@
       "overlappingCoverage": "Not verified across layers; candidate review must compare named assertions before consolidation",
       "disposition": "Retain unchanged",
       "rationale": "No evidence in this review establishes that this file is redundant; preserve its current guarantee pending assertion-level hosted profile.",
+      "workerRequired": false,
+      "subprocessRequired": false,
+      "processRequirementEvidence": {
+        "worker": null,
+        "subprocess": null
+      },
       "durationEvidence": "Vitest file wall time from hosted nightly run 50217851681",
       "hostedEvidence": {
         "run": "50217851681",
@@ -4387,6 +5197,12 @@
       "overlappingCoverage": "Not verified across layers; candidate review must compare named assertions before consolidation",
       "disposition": "Retain unchanged",
       "rationale": "No evidence in this review establishes that this file is redundant; preserve its current guarantee pending assertion-level hosted profile.",
+      "workerRequired": false,
+      "subprocessRequired": false,
+      "processRequirementEvidence": {
+        "worker": null,
+        "subprocess": null
+      },
       "durationEvidence": "Vitest file wall time from hosted nightly run 50217851681",
       "hostedEvidence": {
         "run": "50217851681",
@@ -4416,6 +5232,12 @@
       "overlappingCoverage": "Not verified across layers; candidate review must compare named assertions before consolidation",
       "disposition": "Retain unchanged",
       "rationale": "No evidence in this review establishes that this file is redundant; preserve its current guarantee pending assertion-level hosted profile.",
+      "workerRequired": false,
+      "subprocessRequired": false,
+      "processRequirementEvidence": {
+        "worker": null,
+        "subprocess": null
+      },
       "durationEvidence": "Vitest file wall time from hosted nightly run 50217851681",
       "hostedEvidence": {
         "run": "50217851681",
@@ -4441,6 +5263,12 @@
       "overlappingCoverage": "Not verified across layers; candidate review must compare named assertions before consolidation",
       "disposition": "Retain unchanged",
       "rationale": "No evidence in this review establishes that this file is redundant; preserve its current guarantee pending assertion-level hosted profile.",
+      "workerRequired": false,
+      "subprocessRequired": false,
+      "processRequirementEvidence": {
+        "worker": null,
+        "subprocess": null
+      },
       "durationEvidence": "Vitest file wall time from hosted nightly run 50217851681",
       "hostedEvidence": {
         "run": "50217851681",
@@ -4467,6 +5295,12 @@
       "overlappingCoverage": "Not verified across layers; candidate review must compare named assertions before consolidation",
       "disposition": "Retain unchanged",
       "rationale": "No evidence in this review establishes that this file is redundant; preserve its current guarantee pending assertion-level hosted profile.",
+      "workerRequired": false,
+      "subprocessRequired": false,
+      "processRequirementEvidence": {
+        "worker": null,
+        "subprocess": null
+      },
       "durationEvidence": "Vitest file wall time from hosted nightly run 50217851681",
       "hostedEvidence": {
         "run": "50217851681",
@@ -4508,6 +5342,12 @@
       "overlappingCoverage": "Not verified across layers; candidate review must compare named assertions before consolidation",
       "disposition": "Retain unchanged",
       "rationale": "No evidence in this review establishes that this file is redundant; preserve its current guarantee pending assertion-level hosted profile.",
+      "workerRequired": false,
+      "subprocessRequired": false,
+      "processRequirementEvidence": {
+        "worker": null,
+        "subprocess": null
+      },
       "durationEvidence": "Vitest file wall time from hosted nightly run 50217851681",
       "hostedEvidence": {
         "run": "50217851681",
@@ -4537,6 +5377,12 @@
       "overlappingCoverage": "Not verified across layers; candidate review must compare named assertions before consolidation",
       "disposition": "Retain unchanged",
       "rationale": "No evidence in this review establishes that this file is redundant; preserve its current guarantee pending assertion-level hosted profile.",
+      "workerRequired": false,
+      "subprocessRequired": false,
+      "processRequirementEvidence": {
+        "worker": null,
+        "subprocess": null
+      },
       "durationEvidence": "Vitest file wall time from hosted nightly run 50217851681",
       "hostedEvidence": {
         "run": "50217851681",
@@ -4573,6 +5419,12 @@
       "overlappingCoverage": "Not verified across layers; candidate review must compare named assertions before consolidation",
       "disposition": "Retain unchanged",
       "rationale": "No evidence in this review establishes that this file is redundant; preserve its current guarantee pending assertion-level hosted profile.",
+      "workerRequired": false,
+      "subprocessRequired": true,
+      "processRequirementEvidence": {
+        "worker": null,
+        "subprocess": "node:child_process fork/exec/spawn is directly used in this test file; mocked imports are excluded"
+      },
       "durationEvidence": "Vitest file wall time from hosted nightly run 50217851681",
       "hostedEvidence": {
         "run": "50217851681",
@@ -4608,6 +5460,12 @@
       "overlappingCoverage": "Not verified across layers; candidate review must compare named assertions before consolidation",
       "disposition": "Retain unchanged",
       "rationale": "No evidence in this review establishes that this file is redundant; preserve its current guarantee pending assertion-level hosted profile.",
+      "workerRequired": false,
+      "subprocessRequired": false,
+      "processRequirementEvidence": {
+        "worker": null,
+        "subprocess": null
+      },
       "durationEvidence": "Vitest file wall time from hosted nightly run 50217851681",
       "hostedEvidence": {
         "run": "50217851681",
@@ -4643,6 +5501,12 @@
       "overlappingCoverage": "Not verified across layers; candidate review must compare named assertions before consolidation",
       "disposition": "Retain unchanged",
       "rationale": "No evidence in this review establishes that this file is redundant; preserve its current guarantee pending assertion-level hosted profile.",
+      "workerRequired": false,
+      "subprocessRequired": false,
+      "processRequirementEvidence": {
+        "worker": null,
+        "subprocess": null
+      },
       "durationEvidence": "Vitest file wall time from hosted nightly run 50217851681",
       "hostedEvidence": {
         "run": "50217851681",
@@ -4670,6 +5534,12 @@
       "overlappingCoverage": "Not verified across layers; candidate review must compare named assertions before consolidation",
       "disposition": "Retain unchanged",
       "rationale": "No evidence in this review establishes that this file is redundant; preserve its current guarantee pending assertion-level hosted profile.",
+      "workerRequired": false,
+      "subprocessRequired": false,
+      "processRequirementEvidence": {
+        "worker": null,
+        "subprocess": null
+      },
       "durationEvidence": "Vitest file wall time from hosted nightly run 50217851681",
       "hostedEvidence": {
         "run": "50217851681",
@@ -4698,6 +5568,12 @@
       "overlappingCoverage": "Not verified across layers; candidate review must compare named assertions before consolidation",
       "disposition": "Retain unchanged",
       "rationale": "No evidence in this review establishes that this file is redundant; preserve its current guarantee pending assertion-level hosted profile.",
+      "workerRequired": false,
+      "subprocessRequired": false,
+      "processRequirementEvidence": {
+        "worker": null,
+        "subprocess": null
+      },
       "durationEvidence": "Vitest file wall time from hosted nightly run 50217851681",
       "hostedEvidence": {
         "run": "50217851681",
@@ -4725,6 +5601,12 @@
       "overlappingCoverage": "Not verified across layers; candidate review must compare named assertions before consolidation",
       "disposition": "Retain unchanged",
       "rationale": "No evidence in this review establishes that this file is redundant; preserve its current guarantee pending assertion-level hosted profile.",
+      "workerRequired": false,
+      "subprocessRequired": false,
+      "processRequirementEvidence": {
+        "worker": null,
+        "subprocess": null
+      },
       "durationEvidence": "Vitest file wall time from hosted nightly run 50217851681",
       "hostedEvidence": {
         "run": "50217851681",
@@ -4752,6 +5634,12 @@
       "overlappingCoverage": "Not verified across layers; candidate review must compare named assertions before consolidation",
       "disposition": "Retain unchanged",
       "rationale": "No evidence in this review establishes that this file is redundant; preserve its current guarantee pending assertion-level hosted profile.",
+      "workerRequired": false,
+      "subprocessRequired": false,
+      "processRequirementEvidence": {
+        "worker": null,
+        "subprocess": null
+      },
       "durationEvidence": "Vitest file wall time from hosted nightly run 50217851681",
       "hostedEvidence": {
         "run": "50217851681",
@@ -4778,6 +5666,12 @@
       "overlappingCoverage": "Not verified across layers; candidate review must compare named assertions before consolidation",
       "disposition": "Retain unchanged",
       "rationale": "No evidence in this review establishes that this file is redundant; preserve its current guarantee pending assertion-level hosted profile.",
+      "workerRequired": false,
+      "subprocessRequired": false,
+      "processRequirementEvidence": {
+        "worker": null,
+        "subprocess": null
+      },
       "durationEvidence": "Vitest file wall time from hosted nightly run 50217851681",
       "hostedEvidence": {
         "run": "50217851681",
@@ -4809,6 +5703,12 @@
       "overlappingCoverage": "Not verified across layers; candidate review must compare named assertions before consolidation",
       "disposition": "Retain unchanged",
       "rationale": "No evidence in this review establishes that this file is redundant; preserve its current guarantee pending assertion-level hosted profile.",
+      "workerRequired": false,
+      "subprocessRequired": false,
+      "processRequirementEvidence": {
+        "worker": null,
+        "subprocess": null
+      },
       "durationEvidence": "Vitest file wall time from hosted nightly run 50217851681",
       "hostedEvidence": {
         "run": "50217851681",
@@ -4838,6 +5738,12 @@
       "overlappingCoverage": "Not verified across layers; candidate review must compare named assertions before consolidation",
       "disposition": "Retain unchanged",
       "rationale": "No evidence in this review establishes that this file is redundant; preserve its current guarantee pending assertion-level hosted profile.",
+      "workerRequired": false,
+      "subprocessRequired": false,
+      "processRequirementEvidence": {
+        "worker": null,
+        "subprocess": null
+      },
       "durationEvidence": "Vitest file wall time from hosted nightly run 50217851681",
       "hostedEvidence": {
         "run": "50217851681",
@@ -4864,6 +5770,12 @@
       "overlappingCoverage": "Not verified across layers; candidate review must compare named assertions before consolidation",
       "disposition": "Retain unchanged",
       "rationale": "No evidence in this review establishes that this file is redundant; preserve its current guarantee pending assertion-level hosted profile.",
+      "workerRequired": false,
+      "subprocessRequired": false,
+      "processRequirementEvidence": {
+        "worker": null,
+        "subprocess": null
+      },
       "durationEvidence": "Vitest file wall time from hosted nightly run 50217851681",
       "hostedEvidence": {
         "run": "50217851681",
@@ -4891,6 +5803,12 @@
       "overlappingCoverage": "Not verified across layers; candidate review must compare named assertions before consolidation",
       "disposition": "Retain unchanged",
       "rationale": "No evidence in this review establishes that this file is redundant; preserve its current guarantee pending assertion-level hosted profile.",
+      "workerRequired": false,
+      "subprocessRequired": false,
+      "processRequirementEvidence": {
+        "worker": null,
+        "subprocess": null
+      },
       "durationEvidence": "Vitest file wall time from hosted nightly run 50217851681",
       "hostedEvidence": {
         "run": "50217851681",
@@ -4921,6 +5839,12 @@
       "overlappingCoverage": "Not verified across layers; candidate review must compare named assertions before consolidation",
       "disposition": "Retain unchanged",
       "rationale": "No evidence in this review establishes that this file is redundant; preserve its current guarantee pending assertion-level hosted profile.",
+      "workerRequired": false,
+      "subprocessRequired": false,
+      "processRequirementEvidence": {
+        "worker": null,
+        "subprocess": null
+      },
       "durationEvidence": "Vitest file wall time from hosted nightly run 50217851681",
       "hostedEvidence": {
         "run": "50217851681",
@@ -4953,6 +5877,12 @@
       "overlappingCoverage": "Not verified across layers; candidate review must compare named assertions before consolidation",
       "disposition": "Retain unchanged",
       "rationale": "No evidence in this review establishes that this file is redundant; preserve its current guarantee pending assertion-level hosted profile.",
+      "workerRequired": false,
+      "subprocessRequired": false,
+      "processRequirementEvidence": {
+        "worker": null,
+        "subprocess": null
+      },
       "durationEvidence": "Vitest file wall time from hosted nightly run 50217851681",
       "hostedEvidence": {
         "run": "50217851681",
@@ -4979,6 +5909,12 @@
       "overlappingCoverage": "Not verified across layers; candidate review must compare named assertions before consolidation",
       "disposition": "Retain unchanged",
       "rationale": "No evidence in this review establishes that this file is redundant; preserve its current guarantee pending assertion-level hosted profile.",
+      "workerRequired": false,
+      "subprocessRequired": false,
+      "processRequirementEvidence": {
+        "worker": null,
+        "subprocess": null
+      },
       "durationEvidence": "Vitest file wall time from hosted nightly run 50217851681",
       "hostedEvidence": {
         "run": "50217851681",
@@ -5011,6 +5947,12 @@
       "overlappingCoverage": "Not verified across layers; candidate review must compare named assertions before consolidation",
       "disposition": "Retain unchanged",
       "rationale": "No evidence in this review establishes that this file is redundant; preserve its current guarantee pending assertion-level hosted profile.",
+      "workerRequired": false,
+      "subprocessRequired": false,
+      "processRequirementEvidence": {
+        "worker": null,
+        "subprocess": null
+      },
       "durationEvidence": "Vitest file wall time from hosted nightly run 50217851681",
       "hostedEvidence": {
         "run": "50217851681",
@@ -5047,6 +5989,12 @@
       "overlappingCoverage": "Not verified across layers; candidate review must compare named assertions before consolidation",
       "disposition": "Retain unchanged",
       "rationale": "No evidence in this review establishes that this file is redundant; preserve its current guarantee pending assertion-level hosted profile.",
+      "workerRequired": false,
+      "subprocessRequired": false,
+      "processRequirementEvidence": {
+        "worker": null,
+        "subprocess": null
+      },
       "durationEvidence": "Vitest file wall time from hosted nightly run 50217851681",
       "hostedEvidence": {
         "run": "50217851681",
@@ -5080,6 +6028,12 @@
       "overlappingCoverage": "Not verified across layers; candidate review must compare named assertions before consolidation",
       "disposition": "Retain unchanged",
       "rationale": "No evidence in this review establishes that this file is redundant; preserve its current guarantee pending assertion-level hosted profile.",
+      "workerRequired": false,
+      "subprocessRequired": false,
+      "processRequirementEvidence": {
+        "worker": null,
+        "subprocess": null
+      },
       "durationEvidence": "Vitest file wall time from hosted nightly run 50217851681",
       "hostedEvidence": {
         "run": "50217851681",
@@ -5113,6 +6067,12 @@
       "overlappingCoverage": "Not verified across layers; candidate review must compare named assertions before consolidation",
       "disposition": "Retain unchanged",
       "rationale": "No evidence in this review establishes that this file is redundant; preserve its current guarantee pending assertion-level hosted profile.",
+      "workerRequired": false,
+      "subprocessRequired": false,
+      "processRequirementEvidence": {
+        "worker": null,
+        "subprocess": null
+      },
       "durationEvidence": "Vitest file wall time from hosted nightly run 50217851681",
       "hostedEvidence": {
         "run": "50217851681",
@@ -5150,6 +6110,12 @@
       "overlappingCoverage": "Not verified across layers; candidate review must compare named assertions before consolidation",
       "disposition": "Retain unchanged",
       "rationale": "No evidence in this review establishes that this file is redundant; preserve its current guarantee pending assertion-level hosted profile.",
+      "workerRequired": false,
+      "subprocessRequired": false,
+      "processRequirementEvidence": {
+        "worker": null,
+        "subprocess": null
+      },
       "durationEvidence": "Vitest file wall time from hosted nightly run 50217851681",
       "hostedEvidence": {
         "run": "50217851681",
@@ -5181,6 +6147,12 @@
       "overlappingCoverage": "Not verified across layers; candidate review must compare named assertions before consolidation",
       "disposition": "Retain unchanged",
       "rationale": "No evidence in this review establishes that this file is redundant; preserve its current guarantee pending assertion-level hosted profile.",
+      "workerRequired": false,
+      "subprocessRequired": false,
+      "processRequirementEvidence": {
+        "worker": null,
+        "subprocess": null
+      },
       "durationEvidence": "Vitest file wall time from hosted nightly run 50217851681",
       "hostedEvidence": {
         "run": "50217851681",
@@ -5211,6 +6183,12 @@
       "overlappingCoverage": "Not verified across layers; candidate review must compare named assertions before consolidation",
       "disposition": "Retain unchanged",
       "rationale": "No evidence in this review establishes that this file is redundant; preserve its current guarantee pending assertion-level hosted profile.",
+      "workerRequired": false,
+      "subprocessRequired": false,
+      "processRequirementEvidence": {
+        "worker": null,
+        "subprocess": null
+      },
       "durationEvidence": "Vitest file wall time from hosted nightly run 50217851681",
       "hostedEvidence": {
         "run": "50217851681",
@@ -5241,6 +6219,12 @@
       "overlappingCoverage": "Not verified across layers; candidate review must compare named assertions before consolidation",
       "disposition": "Retain unchanged",
       "rationale": "No evidence in this review establishes that this file is redundant; preserve its current guarantee pending assertion-level hosted profile.",
+      "workerRequired": false,
+      "subprocessRequired": false,
+      "processRequirementEvidence": {
+        "worker": null,
+        "subprocess": null
+      },
       "durationEvidence": "Vitest file wall time from hosted nightly run 50217851681",
       "hostedEvidence": {
         "run": "50217851681",
@@ -5279,6 +6263,12 @@
       "overlappingCoverage": "Not verified across layers; candidate review must compare named assertions before consolidation",
       "disposition": "Retain unchanged",
       "rationale": "No evidence in this review establishes that this file is redundant; preserve its current guarantee pending assertion-level hosted profile.",
+      "workerRequired": false,
+      "subprocessRequired": false,
+      "processRequirementEvidence": {
+        "worker": null,
+        "subprocess": null
+      },
       "durationEvidence": "Vitest file wall time from hosted nightly run 50217851681",
       "hostedEvidence": {
         "run": "50217851681",
@@ -5312,6 +6302,12 @@
       "overlappingCoverage": "Not verified across layers; candidate review must compare named assertions before consolidation",
       "disposition": "Retain unchanged",
       "rationale": "No evidence in this review establishes that this file is redundant; preserve its current guarantee pending assertion-level hosted profile.",
+      "workerRequired": false,
+      "subprocessRequired": false,
+      "processRequirementEvidence": {
+        "worker": null,
+        "subprocess": null
+      },
       "durationEvidence": "Vitest file wall time from hosted nightly run 50217851681",
       "hostedEvidence": {
         "run": "50217851681",
@@ -5345,6 +6341,12 @@
       "overlappingCoverage": "Not verified across layers; candidate review must compare named assertions before consolidation",
       "disposition": "Retain unchanged",
       "rationale": "No evidence in this review establishes that this file is redundant; preserve its current guarantee pending assertion-level hosted profile.",
+      "workerRequired": false,
+      "subprocessRequired": false,
+      "processRequirementEvidence": {
+        "worker": null,
+        "subprocess": null
+      },
       "durationEvidence": "Vitest file wall time from hosted nightly run 50217851681",
       "hostedEvidence": {
         "run": "50217851681",
@@ -5375,6 +6377,12 @@
       "overlappingCoverage": "Not verified across layers; candidate review must compare named assertions before consolidation",
       "disposition": "Retain unchanged",
       "rationale": "No evidence in this review establishes that this file is redundant; preserve its current guarantee pending assertion-level hosted profile.",
+      "workerRequired": false,
+      "subprocessRequired": false,
+      "processRequirementEvidence": {
+        "worker": null,
+        "subprocess": null
+      },
       "durationEvidence": "Vitest file wall time from hosted nightly run 50217851681",
       "hostedEvidence": {
         "run": "50217851681",
@@ -5411,6 +6419,12 @@
       "overlappingCoverage": "Not verified across layers; candidate review must compare named assertions before consolidation",
       "disposition": "Retain unchanged",
       "rationale": "No evidence in this review establishes that this file is redundant; preserve its current guarantee pending assertion-level hosted profile.",
+      "workerRequired": false,
+      "subprocessRequired": false,
+      "processRequirementEvidence": {
+        "worker": null,
+        "subprocess": null
+      },
       "durationEvidence": "Vitest file wall time from hosted nightly run 50217851681",
       "hostedEvidence": {
         "run": "50217851681",
@@ -5446,6 +6460,12 @@
       "overlappingCoverage": "Not verified across layers; candidate review must compare named assertions before consolidation",
       "disposition": "Retain unchanged",
       "rationale": "No evidence in this review establishes that this file is redundant; preserve its current guarantee pending assertion-level hosted profile.",
+      "workerRequired": false,
+      "subprocessRequired": false,
+      "processRequirementEvidence": {
+        "worker": null,
+        "subprocess": null
+      },
       "durationEvidence": "Vitest file wall time from hosted nightly run 50217851681",
       "hostedEvidence": {
         "run": "50217851681",
@@ -5473,6 +6493,12 @@
       "overlappingCoverage": "Not verified across layers; candidate review must compare named assertions before consolidation",
       "disposition": "Retain unchanged",
       "rationale": "No evidence in this review establishes that this file is redundant; preserve its current guarantee pending assertion-level hosted profile.",
+      "workerRequired": false,
+      "subprocessRequired": false,
+      "processRequirementEvidence": {
+        "worker": null,
+        "subprocess": null
+      },
       "durationEvidence": "Vitest file wall time from hosted nightly run 50217851681",
       "hostedEvidence": {
         "run": "50217851681",
@@ -5504,6 +6530,12 @@
       "overlappingCoverage": "Not verified across layers; candidate review must compare named assertions before consolidation",
       "disposition": "Retain unchanged",
       "rationale": "No evidence in this review establishes that this file is redundant; preserve its current guarantee pending assertion-level hosted profile.",
+      "workerRequired": false,
+      "subprocessRequired": false,
+      "processRequirementEvidence": {
+        "worker": null,
+        "subprocess": null
+      },
       "durationEvidence": "Vitest file wall time from hosted nightly run 50217851681",
       "hostedEvidence": {
         "run": "50217851681",
@@ -5534,6 +6566,12 @@
       "overlappingCoverage": "Not verified across layers; candidate review must compare named assertions before consolidation",
       "disposition": "Retain unchanged",
       "rationale": "No evidence in this review establishes that this file is redundant; preserve its current guarantee pending assertion-level hosted profile.",
+      "workerRequired": false,
+      "subprocessRequired": false,
+      "processRequirementEvidence": {
+        "worker": null,
+        "subprocess": null
+      },
       "durationEvidence": "Vitest file wall time from hosted nightly run 50217851681",
       "hostedEvidence": {
         "run": "50217851681",
@@ -5560,6 +6598,12 @@
       "overlappingCoverage": "Not verified across layers; candidate review must compare named assertions before consolidation",
       "disposition": "Retain unchanged",
       "rationale": "No evidence in this review establishes that this file is redundant; preserve its current guarantee pending assertion-level hosted profile.",
+      "workerRequired": false,
+      "subprocessRequired": false,
+      "processRequirementEvidence": {
+        "worker": null,
+        "subprocess": null
+      },
       "durationEvidence": "Vitest file wall time from hosted nightly run 50217851681",
       "hostedEvidence": {
         "run": "50217851681",
@@ -5586,6 +6630,12 @@
       "overlappingCoverage": "Not verified across layers; candidate review must compare named assertions before consolidation",
       "disposition": "Retain unchanged",
       "rationale": "No evidence in this review establishes that this file is redundant; preserve its current guarantee pending assertion-level hosted profile.",
+      "workerRequired": false,
+      "subprocessRequired": false,
+      "processRequirementEvidence": {
+        "worker": null,
+        "subprocess": null
+      },
       "durationEvidence": "Vitest file wall time from hosted nightly run 50217851681",
       "hostedEvidence": {
         "run": "50217851681",
@@ -5611,6 +6661,12 @@
       "overlappingCoverage": "Not verified across layers; candidate review must compare named assertions before consolidation",
       "disposition": "Retain unchanged",
       "rationale": "No evidence in this review establishes that this file is redundant; preserve its current guarantee pending assertion-level hosted profile.",
+      "workerRequired": false,
+      "subprocessRequired": false,
+      "processRequirementEvidence": {
+        "worker": null,
+        "subprocess": null
+      },
       "durationEvidence": "Vitest file wall time from hosted nightly run 50217851681",
       "hostedEvidence": {
         "run": "50217851681",
@@ -5638,6 +6694,12 @@
       "overlappingCoverage": "Not verified across layers; candidate review must compare named assertions before consolidation",
       "disposition": "Retain unchanged",
       "rationale": "No evidence in this review establishes that this file is redundant; preserve its current guarantee pending assertion-level hosted profile.",
+      "workerRequired": false,
+      "subprocessRequired": false,
+      "processRequirementEvidence": {
+        "worker": null,
+        "subprocess": null
+      },
       "durationEvidence": "Vitest file wall time from hosted nightly run 50217851681",
       "hostedEvidence": {
         "run": "50217851681",
@@ -5664,6 +6726,12 @@
       "overlappingCoverage": "Not verified across layers; candidate review must compare named assertions before consolidation",
       "disposition": "Retain unchanged",
       "rationale": "No evidence in this review establishes that this file is redundant; preserve its current guarantee pending assertion-level hosted profile.",
+      "workerRequired": false,
+      "subprocessRequired": false,
+      "processRequirementEvidence": {
+        "worker": null,
+        "subprocess": null
+      },
       "durationEvidence": "Vitest file wall time from hosted nightly run 50217851681",
       "hostedEvidence": {
         "run": "50217851681",
@@ -5691,6 +6759,12 @@
       "overlappingCoverage": "Not verified across layers; candidate review must compare named assertions before consolidation",
       "disposition": "Retain unchanged",
       "rationale": "No evidence in this review establishes that this file is redundant; preserve its current guarantee pending assertion-level hosted profile.",
+      "workerRequired": false,
+      "subprocessRequired": false,
+      "processRequirementEvidence": {
+        "worker": null,
+        "subprocess": null
+      },
       "durationEvidence": "Vitest file wall time from hosted nightly run 50217851681",
       "hostedEvidence": {
         "run": "50217851681",
@@ -5716,6 +6790,12 @@
       "overlappingCoverage": "Not verified across layers; candidate review must compare named assertions before consolidation",
       "disposition": "Retain unchanged",
       "rationale": "No evidence in this review establishes that this file is redundant; preserve its current guarantee pending assertion-level hosted profile.",
+      "workerRequired": false,
+      "subprocessRequired": false,
+      "processRequirementEvidence": {
+        "worker": null,
+        "subprocess": null
+      },
       "durationEvidence": "Vitest file wall time from hosted nightly run 50217851681",
       "hostedEvidence": {
         "run": "50217851681",
@@ -5752,6 +6832,12 @@
       "overlappingCoverage": "Not verified across layers; candidate review must compare named assertions before consolidation",
       "disposition": "Retain unchanged",
       "rationale": "No evidence in this review establishes that this file is redundant; preserve its current guarantee pending assertion-level hosted profile.",
+      "workerRequired": false,
+      "subprocessRequired": false,
+      "processRequirementEvidence": {
+        "worker": null,
+        "subprocess": null
+      },
       "durationEvidence": "Vitest file wall time from hosted nightly run 50217851681",
       "hostedEvidence": {
         "run": "50217851681",
@@ -5780,6 +6866,12 @@
       "overlappingCoverage": "Not verified across layers; candidate review must compare named assertions before consolidation",
       "disposition": "Retain unchanged",
       "rationale": "No evidence in this review establishes that this file is redundant; preserve its current guarantee pending assertion-level hosted profile.",
+      "workerRequired": false,
+      "subprocessRequired": false,
+      "processRequirementEvidence": {
+        "worker": null,
+        "subprocess": null
+      },
       "durationEvidence": "Vitest file wall time from hosted nightly run 50217851681",
       "hostedEvidence": {
         "run": "50217851681",
@@ -5808,6 +6900,12 @@
       "overlappingCoverage": "Not verified across layers; candidate review must compare named assertions before consolidation",
       "disposition": "Retain unchanged",
       "rationale": "No evidence in this review establishes that this file is redundant; preserve its current guarantee pending assertion-level hosted profile.",
+      "workerRequired": false,
+      "subprocessRequired": false,
+      "processRequirementEvidence": {
+        "worker": null,
+        "subprocess": null
+      },
       "durationEvidence": "Vitest file wall time from hosted nightly run 50217851681",
       "hostedEvidence": {
         "run": "50217851681",
@@ -5841,6 +6939,12 @@
       "overlappingCoverage": "Not verified across layers; candidate review must compare named assertions before consolidation",
       "disposition": "Retain unchanged",
       "rationale": "No evidence in this review establishes that this file is redundant; preserve its current guarantee pending assertion-level hosted profile.",
+      "workerRequired": false,
+      "subprocessRequired": false,
+      "processRequirementEvidence": {
+        "worker": null,
+        "subprocess": null
+      },
       "durationEvidence": "Vitest file wall time from hosted nightly run 50217851681",
       "hostedEvidence": {
         "run": "50217851681",
@@ -5872,6 +6976,12 @@
       "overlappingCoverage": "Not verified across layers; candidate review must compare named assertions before consolidation",
       "disposition": "Retain unchanged",
       "rationale": "No evidence in this review establishes that this file is redundant; preserve its current guarantee pending assertion-level hosted profile.",
+      "workerRequired": false,
+      "subprocessRequired": false,
+      "processRequirementEvidence": {
+        "worker": null,
+        "subprocess": null
+      },
       "durationEvidence": "Vitest file wall time from hosted nightly run 50217851681",
       "hostedEvidence": {
         "run": "50217851681",
@@ -5900,6 +7010,12 @@
       "overlappingCoverage": "Not verified across layers; candidate review must compare named assertions before consolidation",
       "disposition": "Retain unchanged",
       "rationale": "No evidence in this review establishes that this file is redundant; preserve its current guarantee pending assertion-level hosted profile.",
+      "workerRequired": false,
+      "subprocessRequired": false,
+      "processRequirementEvidence": {
+        "worker": null,
+        "subprocess": null
+      },
       "durationEvidence": "Vitest file wall time from hosted nightly run 50217851681",
       "hostedEvidence": {
         "run": "50217851681",
@@ -5936,6 +7052,12 @@
       "overlappingCoverage": "Not verified across layers; candidate review must compare named assertions before consolidation",
       "disposition": "Retain unchanged",
       "rationale": "No evidence in this review establishes that this file is redundant; preserve its current guarantee pending assertion-level hosted profile.",
+      "workerRequired": false,
+      "subprocessRequired": false,
+      "processRequirementEvidence": {
+        "worker": null,
+        "subprocess": null
+      },
       "durationEvidence": "Vitest file wall time from hosted nightly run 50217851681",
       "hostedEvidence": {
         "run": "50217851681",
@@ -5963,6 +7085,12 @@
       "overlappingCoverage": "Not verified across layers; candidate review must compare named assertions before consolidation",
       "disposition": "Retain unchanged",
       "rationale": "No evidence in this review establishes that this file is redundant; preserve its current guarantee pending assertion-level hosted profile.",
+      "workerRequired": false,
+      "subprocessRequired": false,
+      "processRequirementEvidence": {
+        "worker": null,
+        "subprocess": null
+      },
       "durationEvidence": "Vitest file wall time from hosted nightly run 50217851681",
       "hostedEvidence": {
         "run": "50217851681",
@@ -5990,6 +7118,12 @@
       "overlappingCoverage": "Not verified across layers; candidate review must compare named assertions before consolidation",
       "disposition": "Retain unchanged",
       "rationale": "No evidence in this review establishes that this file is redundant; preserve its current guarantee pending assertion-level hosted profile.",
+      "workerRequired": false,
+      "subprocessRequired": false,
+      "processRequirementEvidence": {
+        "worker": null,
+        "subprocess": null
+      },
       "durationEvidence": "Vitest file wall time from hosted nightly run 50217851681",
       "hostedEvidence": {
         "run": "50217851681",
@@ -6016,6 +7150,12 @@
       "overlappingCoverage": "Not verified across layers; candidate review must compare named assertions before consolidation",
       "disposition": "Retain unchanged",
       "rationale": "No evidence in this review establishes that this file is redundant; preserve its current guarantee pending assertion-level hosted profile.",
+      "workerRequired": false,
+      "subprocessRequired": false,
+      "processRequirementEvidence": {
+        "worker": null,
+        "subprocess": null
+      },
       "durationEvidence": "Vitest file wall time from hosted nightly run 50217851681",
       "hostedEvidence": {
         "run": "50217851681",
@@ -6052,6 +7192,12 @@
       "overlappingCoverage": "Not verified across layers; candidate review must compare named assertions before consolidation",
       "disposition": "Retain unchanged",
       "rationale": "No evidence in this review establishes that this file is redundant; preserve its current guarantee pending assertion-level hosted profile.",
+      "workerRequired": false,
+      "subprocessRequired": false,
+      "processRequirementEvidence": {
+        "worker": null,
+        "subprocess": null
+      },
       "durationEvidence": "Vitest file wall time from hosted nightly run 50217851681",
       "hostedEvidence": {
         "run": "50217851681",
@@ -6095,6 +7241,12 @@
       "overlappingCoverage": "Not verified across layers; candidate review must compare named assertions before consolidation",
       "disposition": "Retain unchanged",
       "rationale": "No evidence in this review establishes that this file is redundant; preserve its current guarantee pending assertion-level hosted profile.",
+      "workerRequired": false,
+      "subprocessRequired": false,
+      "processRequirementEvidence": {
+        "worker": null,
+        "subprocess": null
+      },
       "durationEvidence": "Vitest file wall time from hosted nightly run 50217851681",
       "hostedEvidence": {
         "run": "50217851681",
@@ -6127,6 +7279,12 @@
       "overlappingCoverage": "Not verified across layers; candidate review must compare named assertions before consolidation",
       "disposition": "Retain unchanged",
       "rationale": "No evidence in this review establishes that this file is redundant; preserve its current guarantee pending assertion-level hosted profile.",
+      "workerRequired": false,
+      "subprocessRequired": false,
+      "processRequirementEvidence": {
+        "worker": null,
+        "subprocess": null
+      },
       "durationEvidence": "Vitest file wall time from hosted nightly run 50217851681",
       "hostedEvidence": {
         "run": "50217851681",
@@ -6153,6 +7311,12 @@
       "overlappingCoverage": "Not verified across layers; candidate review must compare named assertions before consolidation",
       "disposition": "Retain unchanged",
       "rationale": "No evidence in this review establishes that this file is redundant; preserve its current guarantee pending assertion-level hosted profile.",
+      "workerRequired": false,
+      "subprocessRequired": false,
+      "processRequirementEvidence": {
+        "worker": null,
+        "subprocess": null
+      },
       "durationEvidence": "Vitest file wall time from hosted nightly run 50217851681",
       "hostedEvidence": {
         "run": "50217851681",
@@ -6178,6 +7342,12 @@
       "overlappingCoverage": "Not verified across layers; candidate review must compare named assertions before consolidation",
       "disposition": "Retain unchanged",
       "rationale": "No evidence in this review establishes that this file is redundant; preserve its current guarantee pending assertion-level hosted profile.",
+      "workerRequired": false,
+      "subprocessRequired": false,
+      "processRequirementEvidence": {
+        "worker": null,
+        "subprocess": null
+      },
       "durationEvidence": "Vitest file wall time from hosted nightly run 50217851681",
       "hostedEvidence": {
         "run": "50217851681",
@@ -6206,6 +7376,12 @@
       "overlappingCoverage": "Not verified across layers; candidate review must compare named assertions before consolidation",
       "disposition": "Retain unchanged",
       "rationale": "No evidence in this review establishes that this file is redundant; preserve its current guarantee pending assertion-level hosted profile.",
+      "workerRequired": false,
+      "subprocessRequired": false,
+      "processRequirementEvidence": {
+        "worker": null,
+        "subprocess": null
+      },
       "durationEvidence": "Vitest file wall time from hosted nightly run 50217851681",
       "hostedEvidence": {
         "run": "50217851681",
@@ -6233,6 +7409,12 @@
       "overlappingCoverage": "Not verified across layers; candidate review must compare named assertions before consolidation",
       "disposition": "Retain unchanged",
       "rationale": "No evidence in this review establishes that this file is redundant; preserve its current guarantee pending assertion-level hosted profile.",
+      "workerRequired": false,
+      "subprocessRequired": false,
+      "processRequirementEvidence": {
+        "worker": null,
+        "subprocess": null
+      },
       "durationEvidence": "Vitest file wall time from hosted nightly run 50217851681",
       "hostedEvidence": {
         "run": "50217851681",
@@ -6260,6 +7442,12 @@
       "overlappingCoverage": "Not verified across layers; candidate review must compare named assertions before consolidation",
       "disposition": "Retain unchanged",
       "rationale": "No evidence in this review establishes that this file is redundant; preserve its current guarantee pending assertion-level hosted profile.",
+      "workerRequired": false,
+      "subprocessRequired": false,
+      "processRequirementEvidence": {
+        "worker": null,
+        "subprocess": null
+      },
       "durationEvidence": "Vitest file wall time from hosted nightly run 50217851681",
       "hostedEvidence": {
         "run": "50217851681",
@@ -6286,6 +7474,12 @@
       "overlappingCoverage": "Not verified across layers; candidate review must compare named assertions before consolidation",
       "disposition": "Retain unchanged",
       "rationale": "No evidence in this review establishes that this file is redundant; preserve its current guarantee pending assertion-level hosted profile.",
+      "workerRequired": false,
+      "subprocessRequired": false,
+      "processRequirementEvidence": {
+        "worker": null,
+        "subprocess": null
+      },
       "durationEvidence": "Vitest file wall time from hosted nightly run 50217851681",
       "hostedEvidence": {
         "run": "50217851681",
@@ -6318,6 +7512,12 @@
       "overlappingCoverage": "Not verified across layers; candidate review must compare named assertions before consolidation",
       "disposition": "Retain unchanged",
       "rationale": "No evidence in this review establishes that this file is redundant; preserve its current guarantee pending assertion-level hosted profile.",
+      "workerRequired": false,
+      "subprocessRequired": false,
+      "processRequirementEvidence": {
+        "worker": null,
+        "subprocess": null
+      },
       "durationEvidence": "Vitest file wall time from hosted nightly run 50217851681",
       "hostedEvidence": {
         "run": "50217851681",
@@ -6346,6 +7546,12 @@
       "overlappingCoverage": "Not verified across layers; candidate review must compare named assertions before consolidation",
       "disposition": "Retain unchanged",
       "rationale": "No evidence in this review establishes that this file is redundant; preserve its current guarantee pending assertion-level hosted profile.",
+      "workerRequired": false,
+      "subprocessRequired": false,
+      "processRequirementEvidence": {
+        "worker": null,
+        "subprocess": null
+      },
       "durationEvidence": "Vitest file wall time from hosted nightly run 50217851681",
       "hostedEvidence": {
         "run": "50217851681",
@@ -6374,6 +7580,12 @@
       "overlappingCoverage": "Not verified across layers; candidate review must compare named assertions before consolidation",
       "disposition": "Retain unchanged",
       "rationale": "No evidence in this review establishes that this file is redundant; preserve its current guarantee pending assertion-level hosted profile.",
+      "workerRequired": false,
+      "subprocessRequired": false,
+      "processRequirementEvidence": {
+        "worker": null,
+        "subprocess": null
+      },
       "durationEvidence": "Vitest file wall time from hosted nightly run 50217851681",
       "hostedEvidence": {
         "run": "50217851681",
@@ -6399,6 +7611,12 @@
       "overlappingCoverage": "Not verified across layers; candidate review must compare named assertions before consolidation",
       "disposition": "Retain unchanged",
       "rationale": "No evidence in this review establishes that this file is redundant; preserve its current guarantee pending assertion-level hosted profile.",
+      "workerRequired": false,
+      "subprocessRequired": false,
+      "processRequirementEvidence": {
+        "worker": null,
+        "subprocess": null
+      },
       "durationEvidence": "Vitest file wall time from hosted nightly run 50217851681",
       "hostedEvidence": {
         "run": "50217851681",
@@ -6425,6 +7643,12 @@
       "overlappingCoverage": "Not verified across layers; candidate review must compare named assertions before consolidation",
       "disposition": "Retain unchanged",
       "rationale": "No evidence in this review establishes that this file is redundant; preserve its current guarantee pending assertion-level hosted profile.",
+      "workerRequired": false,
+      "subprocessRequired": false,
+      "processRequirementEvidence": {
+        "worker": null,
+        "subprocess": null
+      },
       "durationEvidence": "Vitest file wall time from hosted nightly run 50217851681",
       "hostedEvidence": {
         "run": "50217851681",
@@ -6450,6 +7674,12 @@
       "overlappingCoverage": "Not verified across layers; candidate review must compare named assertions before consolidation",
       "disposition": "Retain unchanged",
       "rationale": "No evidence in this review establishes that this file is redundant; preserve its current guarantee pending assertion-level hosted profile.",
+      "workerRequired": false,
+      "subprocessRequired": false,
+      "processRequirementEvidence": {
+        "worker": null,
+        "subprocess": null
+      },
       "durationEvidence": "Vitest file wall time from hosted nightly run 50217851681",
       "hostedEvidence": {
         "run": "50217851681",
@@ -6486,6 +7716,12 @@
       "overlappingCoverage": "Not verified across layers; candidate review must compare named assertions before consolidation",
       "disposition": "Retain unchanged",
       "rationale": "No evidence in this review establishes that this file is redundant; preserve its current guarantee pending assertion-level hosted profile.",
+      "workerRequired": false,
+      "subprocessRequired": false,
+      "processRequirementEvidence": {
+        "worker": null,
+        "subprocess": null
+      },
       "durationEvidence": "Vitest file wall time from hosted nightly run 50217851681",
       "hostedEvidence": {
         "run": "50217851681",
@@ -6514,6 +7750,12 @@
       "overlappingCoverage": "Not verified across layers; candidate review must compare named assertions before consolidation",
       "disposition": "Retain unchanged",
       "rationale": "No evidence in this review establishes that this file is redundant; preserve its current guarantee pending assertion-level hosted profile.",
+      "workerRequired": false,
+      "subprocessRequired": false,
+      "processRequirementEvidence": {
+        "worker": null,
+        "subprocess": null
+      },
       "durationEvidence": "Vitest file wall time from hosted nightly run 50217851681",
       "hostedEvidence": {
         "run": "50217851681",
@@ -6542,6 +7784,12 @@
       "overlappingCoverage": "Not verified across layers; candidate review must compare named assertions before consolidation",
       "disposition": "Retain unchanged",
       "rationale": "No evidence in this review establishes that this file is redundant; preserve its current guarantee pending assertion-level hosted profile.",
+      "workerRequired": false,
+      "subprocessRequired": false,
+      "processRequirementEvidence": {
+        "worker": null,
+        "subprocess": null
+      },
       "durationEvidence": "Vitest file wall time from hosted nightly run 50217851681",
       "hostedEvidence": {
         "run": "50217851681",
@@ -6575,6 +7823,12 @@
       "overlappingCoverage": "Not verified across layers; candidate review must compare named assertions before consolidation",
       "disposition": "Retain unchanged",
       "rationale": "No evidence in this review establishes that this file is redundant; preserve its current guarantee pending assertion-level hosted profile.",
+      "workerRequired": false,
+      "subprocessRequired": false,
+      "processRequirementEvidence": {
+        "worker": null,
+        "subprocess": null
+      },
       "durationEvidence": "Vitest file wall time from hosted nightly run 50217851681",
       "hostedEvidence": {
         "run": "50217851681",
@@ -6607,6 +7861,12 @@
       "overlappingCoverage": "Not verified across layers; candidate review must compare named assertions before consolidation",
       "disposition": "Retain unchanged",
       "rationale": "No evidence in this review establishes that this file is redundant; preserve its current guarantee pending assertion-level hosted profile.",
+      "workerRequired": false,
+      "subprocessRequired": false,
+      "processRequirementEvidence": {
+        "worker": null,
+        "subprocess": null
+      },
       "durationEvidence": "Vitest file wall time from hosted nightly run 50217851681",
       "hostedEvidence": {
         "run": "50217851681",
@@ -6647,6 +7907,12 @@
       "overlappingCoverage": "Not verified across layers; candidate review must compare named assertions before consolidation",
       "disposition": "Retain unchanged",
       "rationale": "No evidence in this review establishes that this file is redundant; preserve its current guarantee pending assertion-level hosted profile.",
+      "workerRequired": false,
+      "subprocessRequired": false,
+      "processRequirementEvidence": {
+        "worker": null,
+        "subprocess": null
+      },
       "durationEvidence": "Vitest file wall time from hosted nightly run 50217851681",
       "hostedEvidence": {
         "run": "50217851681",
@@ -6672,6 +7938,12 @@
       "overlappingCoverage": "Not verified across layers; candidate review must compare named assertions before consolidation",
       "disposition": "Retain unchanged",
       "rationale": "No evidence in this review establishes that this file is redundant; preserve its current guarantee pending assertion-level hosted profile.",
+      "workerRequired": false,
+      "subprocessRequired": false,
+      "processRequirementEvidence": {
+        "worker": null,
+        "subprocess": null
+      },
       "durationEvidence": "Vitest file wall time from hosted nightly run 50217851681",
       "hostedEvidence": {
         "run": "50217851681",
@@ -6703,6 +7975,12 @@
       "overlappingCoverage": "Not verified across layers; candidate review must compare named assertions before consolidation",
       "disposition": "Retain unchanged",
       "rationale": "No evidence in this review establishes that this file is redundant; preserve its current guarantee pending assertion-level hosted profile.",
+      "workerRequired": false,
+      "subprocessRequired": false,
+      "processRequirementEvidence": {
+        "worker": null,
+        "subprocess": null
+      },
       "durationEvidence": "Vitest file wall time from hosted nightly run 50217851681",
       "hostedEvidence": {
         "run": "50217851681",
@@ -6738,6 +8016,12 @@
       "overlappingCoverage": "Not verified across layers; candidate review must compare named assertions before consolidation",
       "disposition": "Retain unchanged",
       "rationale": "No evidence in this review establishes that this file is redundant; preserve its current guarantee pending assertion-level hosted profile.",
+      "workerRequired": false,
+      "subprocessRequired": false,
+      "processRequirementEvidence": {
+        "worker": null,
+        "subprocess": null
+      },
       "durationEvidence": "Vitest file wall time from hosted nightly run 50217851681",
       "hostedEvidence": {
         "run": "50217851681",
@@ -6771,6 +8055,12 @@
       "overlappingCoverage": "Not verified across layers; candidate review must compare named assertions before consolidation",
       "disposition": "Optimize",
       "rationale": "Ingestion partitions dominate runtime. Profile setup versus behavior; retain domain-specific recovery, durability, ownership and real-format guarantees.",
+      "workerRequired": true,
+      "subprocessRequired": false,
+      "processRequirementEvidence": {
+        "worker": "ingestion partitions exercise background processing; job-execution.test.ts directly exercises worker ownership and recovery",
+        "subprocess": null
+      },
       "durationEvidence": "Vitest file wall time from hosted nightly run 50217851681",
       "hostedEvidence": {
         "run": "50217851681",
@@ -6799,6 +8089,12 @@
       "overlappingCoverage": "Not verified across layers; candidate review must compare named assertions before consolidation",
       "disposition": "Retain unchanged",
       "rationale": "No evidence in this review establishes that this file is redundant; preserve its current guarantee pending assertion-level hosted profile.",
+      "workerRequired": false,
+      "subprocessRequired": false,
+      "processRequirementEvidence": {
+        "worker": null,
+        "subprocess": null
+      },
       "durationEvidence": "Vitest file wall time from hosted nightly run 50217851681",
       "hostedEvidence": {
         "run": "50217851681",
@@ -6825,6 +8121,12 @@
       "overlappingCoverage": "Not verified across layers; candidate review must compare named assertions before consolidation",
       "disposition": "Retain unchanged",
       "rationale": "No evidence in this review establishes that this file is redundant; preserve its current guarantee pending assertion-level hosted profile.",
+      "workerRequired": false,
+      "subprocessRequired": false,
+      "processRequirementEvidence": {
+        "worker": null,
+        "subprocess": null
+      },
       "durationEvidence": "Vitest file wall time from hosted nightly run 50217851681",
       "hostedEvidence": {
         "run": "50217851681",
@@ -6859,6 +8161,12 @@
       "overlappingCoverage": "Not verified across layers; candidate review must compare named assertions before consolidation",
       "disposition": "Retain unchanged",
       "rationale": "No evidence in this review establishes that this file is redundant; preserve its current guarantee pending assertion-level hosted profile.",
+      "workerRequired": false,
+      "subprocessRequired": false,
+      "processRequirementEvidence": {
+        "worker": null,
+        "subprocess": null
+      },
       "durationEvidence": "Vitest file wall time from hosted nightly run 50217851681",
       "hostedEvidence": {
         "run": "50217851681",
@@ -6884,6 +8192,12 @@
       "overlappingCoverage": "Not verified across layers; candidate review must compare named assertions before consolidation",
       "disposition": "Retain unchanged",
       "rationale": "No evidence in this review establishes that this file is redundant; preserve its current guarantee pending assertion-level hosted profile.",
+      "workerRequired": false,
+      "subprocessRequired": false,
+      "processRequirementEvidence": {
+        "worker": null,
+        "subprocess": null
+      },
       "durationEvidence": "Vitest file wall time from hosted nightly run 50217851681",
       "hostedEvidence": {
         "run": "50217851681",
@@ -6912,6 +8226,12 @@
       "overlappingCoverage": "Not verified across layers; candidate review must compare named assertions before consolidation",
       "disposition": "Retain unchanged",
       "rationale": "No evidence in this review establishes that this file is redundant; preserve its current guarantee pending assertion-level hosted profile.",
+      "workerRequired": false,
+      "subprocessRequired": false,
+      "processRequirementEvidence": {
+        "worker": null,
+        "subprocess": null
+      },
       "durationEvidence": "Vitest file wall time from hosted nightly run 50217851681",
       "hostedEvidence": {
         "run": "50217851681",
@@ -6942,6 +8262,12 @@
       "overlappingCoverage": "Not verified across layers; candidate review must compare named assertions before consolidation",
       "disposition": "Retain unchanged",
       "rationale": "No evidence in this review establishes that this file is redundant; preserve its current guarantee pending assertion-level hosted profile.",
+      "workerRequired": false,
+      "subprocessRequired": false,
+      "processRequirementEvidence": {
+        "worker": null,
+        "subprocess": null
+      },
       "durationEvidence": "Vitest file wall time from hosted nightly run 50217851681",
       "hostedEvidence": {
         "run": "50217851681",
@@ -6969,6 +8295,12 @@
       "overlappingCoverage": "Not verified across layers; candidate review must compare named assertions before consolidation",
       "disposition": "Retain unchanged",
       "rationale": "No evidence in this review establishes that this file is redundant; preserve its current guarantee pending assertion-level hosted profile.",
+      "workerRequired": false,
+      "subprocessRequired": false,
+      "processRequirementEvidence": {
+        "worker": null,
+        "subprocess": null
+      },
       "durationEvidence": "Vitest file wall time from hosted nightly run 50217851681",
       "hostedEvidence": {
         "run": "50217851681",
@@ -7012,6 +8344,12 @@
       "overlappingCoverage": "Not verified across layers; candidate review must compare named assertions before consolidation",
       "disposition": "Retain unchanged",
       "rationale": "No evidence in this review establishes that this file is redundant; preserve its current guarantee pending assertion-level hosted profile.",
+      "workerRequired": false,
+      "subprocessRequired": false,
+      "processRequirementEvidence": {
+        "worker": null,
+        "subprocess": null
+      },
       "durationEvidence": "Vitest file wall time from hosted nightly run 50217851681",
       "hostedEvidence": {
         "run": "50217851681",
@@ -7045,6 +8383,12 @@
       "overlappingCoverage": "Not verified across layers; candidate review must compare named assertions before consolidation",
       "disposition": "Retain unchanged",
       "rationale": "No evidence in this review establishes that this file is redundant; preserve its current guarantee pending assertion-level hosted profile.",
+      "workerRequired": false,
+      "subprocessRequired": false,
+      "processRequirementEvidence": {
+        "worker": null,
+        "subprocess": null
+      },
       "durationEvidence": "Vitest file wall time from hosted nightly run 50217851681",
       "hostedEvidence": {
         "run": "50217851681",
@@ -7074,6 +8418,12 @@
       "overlappingCoverage": "Not verified across layers; candidate review must compare named assertions before consolidation",
       "disposition": "Retain unchanged",
       "rationale": "No evidence in this review establishes that this file is redundant; preserve its current guarantee pending assertion-level hosted profile.",
+      "workerRequired": false,
+      "subprocessRequired": false,
+      "processRequirementEvidence": {
+        "worker": null,
+        "subprocess": null
+      },
       "durationEvidence": "Vitest file wall time from hosted nightly run 50217851681",
       "hostedEvidence": {
         "run": "50217851681",
@@ -7105,6 +8455,12 @@
       "overlappingCoverage": "Not verified across layers; candidate review must compare named assertions before consolidation",
       "disposition": "Retain unchanged",
       "rationale": "No evidence in this review establishes that this file is redundant; preserve its current guarantee pending assertion-level hosted profile.",
+      "workerRequired": false,
+      "subprocessRequired": false,
+      "processRequirementEvidence": {
+        "worker": null,
+        "subprocess": null
+      },
       "durationEvidence": "Vitest file wall time from hosted nightly run 50217851681",
       "hostedEvidence": {
         "run": "50217851681",
@@ -7134,6 +8490,12 @@
       "overlappingCoverage": "Not verified across layers; candidate review must compare named assertions before consolidation",
       "disposition": "Retain unchanged",
       "rationale": "No evidence in this review establishes that this file is redundant; preserve its current guarantee pending assertion-level hosted profile.",
+      "workerRequired": false,
+      "subprocessRequired": false,
+      "processRequirementEvidence": {
+        "worker": null,
+        "subprocess": null
+      },
       "durationEvidence": "Vitest file wall time from hosted nightly run 50217851681",
       "hostedEvidence": {
         "run": "50217851681",
@@ -7159,6 +8521,12 @@
       "overlappingCoverage": "Not verified across layers; candidate review must compare named assertions before consolidation",
       "disposition": "Retain unchanged",
       "rationale": "No evidence in this review establishes that this file is redundant; preserve its current guarantee pending assertion-level hosted profile.",
+      "workerRequired": false,
+      "subprocessRequired": false,
+      "processRequirementEvidence": {
+        "worker": null,
+        "subprocess": null
+      },
       "durationEvidence": "Vitest file wall time from hosted nightly run 50217851681",
       "hostedEvidence": {
         "run": "50217851681",
@@ -7188,6 +8556,12 @@
       "overlappingCoverage": "Not verified across layers; candidate review must compare named assertions before consolidation",
       "disposition": "Retain unchanged",
       "rationale": "No evidence in this review establishes that this file is redundant; preserve its current guarantee pending assertion-level hosted profile.",
+      "workerRequired": false,
+      "subprocessRequired": false,
+      "processRequirementEvidence": {
+        "worker": null,
+        "subprocess": null
+      },
       "durationEvidence": "Vitest file wall time from hosted nightly run 50217851681",
       "hostedEvidence": {
         "run": "50217851681",
@@ -7216,6 +8590,12 @@
       "overlappingCoverage": "Not verified across layers; candidate review must compare named assertions before consolidation",
       "disposition": "Retain unchanged",
       "rationale": "No evidence in this review establishes that this file is redundant; preserve its current guarantee pending assertion-level hosted profile.",
+      "workerRequired": false,
+      "subprocessRequired": false,
+      "processRequirementEvidence": {
+        "worker": null,
+        "subprocess": null
+      },
       "durationEvidence": "Vitest file wall time from hosted nightly run 50217851681",
       "hostedEvidence": {
         "run": "50217851681",
@@ -7241,6 +8621,12 @@
       "overlappingCoverage": "Not verified across layers; candidate review must compare named assertions before consolidation",
       "disposition": "Retain unchanged",
       "rationale": "No evidence in this review establishes that this file is redundant; preserve its current guarantee pending assertion-level hosted profile.",
+      "workerRequired": false,
+      "subprocessRequired": false,
+      "processRequirementEvidence": {
+        "worker": null,
+        "subprocess": null
+      },
       "durationEvidence": "Vitest file wall time from hosted nightly run 50217851681",
       "hostedEvidence": {
         "run": "50217851681",
@@ -7271,6 +8657,12 @@
       "overlappingCoverage": "Not verified across layers; candidate review must compare named assertions before consolidation",
       "disposition": "Retain unchanged",
       "rationale": "No evidence in this review establishes that this file is redundant; preserve its current guarantee pending assertion-level hosted profile.",
+      "workerRequired": false,
+      "subprocessRequired": false,
+      "processRequirementEvidence": {
+        "worker": null,
+        "subprocess": null
+      },
       "durationEvidence": "Vitest file wall time from hosted nightly run 50217851681",
       "hostedEvidence": {
         "run": "50217851681",
@@ -7301,6 +8693,12 @@
       "overlappingCoverage": "Not verified across layers; candidate review must compare named assertions before consolidation",
       "disposition": "Retain unchanged",
       "rationale": "No evidence in this review establishes that this file is redundant; preserve its current guarantee pending assertion-level hosted profile.",
+      "workerRequired": false,
+      "subprocessRequired": false,
+      "processRequirementEvidence": {
+        "worker": null,
+        "subprocess": null
+      },
       "durationEvidence": "Vitest file wall time from hosted nightly run 50217851681",
       "hostedEvidence": {
         "run": "50217851681",
@@ -7330,6 +8728,12 @@
       "overlappingCoverage": "Not verified across layers; candidate review must compare named assertions before consolidation",
       "disposition": "Retain unchanged",
       "rationale": "No evidence in this review establishes that this file is redundant; preserve its current guarantee pending assertion-level hosted profile.",
+      "workerRequired": false,
+      "subprocessRequired": false,
+      "processRequirementEvidence": {
+        "worker": null,
+        "subprocess": null
+      },
       "durationEvidence": "Vitest file wall time from hosted nightly run 50217851681",
       "hostedEvidence": {
         "run": "50217851681",
@@ -7360,6 +8764,12 @@
       "overlappingCoverage": "Not verified across layers; candidate review must compare named assertions before consolidation",
       "disposition": "Retain unchanged",
       "rationale": "No evidence in this review establishes that this file is redundant; preserve its current guarantee pending assertion-level hosted profile.",
+      "workerRequired": false,
+      "subprocessRequired": false,
+      "processRequirementEvidence": {
+        "worker": null,
+        "subprocess": null
+      },
       "durationEvidence": "Vitest file wall time from hosted nightly run 50217851681",
       "hostedEvidence": {
         "run": "50217851681",
@@ -7397,6 +8807,12 @@
       "overlappingCoverage": "Not verified across layers; candidate review must compare named assertions before consolidation",
       "disposition": "Retain unchanged",
       "rationale": "No evidence in this review establishes that this file is redundant; preserve its current guarantee pending assertion-level hosted profile.",
+      "workerRequired": false,
+      "subprocessRequired": false,
+      "processRequirementEvidence": {
+        "worker": null,
+        "subprocess": null
+      },
       "durationEvidence": "Vitest file wall time from hosted nightly run 50217851681",
       "hostedEvidence": {
         "run": "50217851681",
@@ -7438,6 +8854,12 @@
       "overlappingCoverage": "Not verified across layers; candidate review must compare named assertions before consolidation",
       "disposition": "Retain unchanged",
       "rationale": "No evidence in this review establishes that this file is redundant; preserve its current guarantee pending assertion-level hosted profile.",
+      "workerRequired": false,
+      "subprocessRequired": false,
+      "processRequirementEvidence": {
+        "worker": null,
+        "subprocess": null
+      },
       "durationEvidence": "Vitest file wall time from hosted nightly run 50217851681",
       "hostedEvidence": {
         "run": "50217851681",
@@ -7467,6 +8889,12 @@
       "overlappingCoverage": "Not verified across layers; candidate review must compare named assertions before consolidation",
       "disposition": "Retain unchanged",
       "rationale": "No evidence in this review establishes that this file is redundant; preserve its current guarantee pending assertion-level hosted profile.",
+      "workerRequired": false,
+      "subprocessRequired": false,
+      "processRequirementEvidence": {
+        "worker": null,
+        "subprocess": null
+      },
       "durationEvidence": "Vitest file wall time from hosted nightly run 50217851681",
       "hostedEvidence": {
         "run": "50217851681",
@@ -7492,6 +8920,12 @@
       "overlappingCoverage": "Not verified across layers; candidate review must compare named assertions before consolidation",
       "disposition": "Retain unchanged",
       "rationale": "No evidence in this review establishes that this file is redundant; preserve its current guarantee pending assertion-level hosted profile.",
+      "workerRequired": false,
+      "subprocessRequired": false,
+      "processRequirementEvidence": {
+        "worker": null,
+        "subprocess": null
+      },
       "durationEvidence": "Vitest file wall time from hosted nightly run 50217851681",
       "hostedEvidence": {
         "run": "50217851681",
@@ -7528,6 +8962,12 @@
       "overlappingCoverage": "Not verified across layers; candidate review must compare named assertions before consolidation",
       "disposition": "Retain unchanged",
       "rationale": "No evidence in this review establishes that this file is redundant; preserve its current guarantee pending assertion-level hosted profile.",
+      "workerRequired": false,
+      "subprocessRequired": false,
+      "processRequirementEvidence": {
+        "worker": null,
+        "subprocess": null
+      },
       "durationEvidence": "Vitest file wall time from hosted nightly run 50217851681",
       "hostedEvidence": {
         "run": "50217851681",
@@ -7563,6 +9003,12 @@
       "overlappingCoverage": "Not verified across layers; candidate review must compare named assertions before consolidation",
       "disposition": "Retain unchanged",
       "rationale": "No evidence in this review establishes that this file is redundant; preserve its current guarantee pending assertion-level hosted profile.",
+      "workerRequired": false,
+      "subprocessRequired": false,
+      "processRequirementEvidence": {
+        "worker": null,
+        "subprocess": null
+      },
       "durationEvidence": "Vitest file wall time from hosted nightly run 50217851681",
       "hostedEvidence": {
         "run": "50217851681",
@@ -7596,6 +9042,12 @@
       "overlappingCoverage": "Not verified across layers; candidate review must compare named assertions before consolidation",
       "disposition": "Retain unchanged",
       "rationale": "No evidence in this review establishes that this file is redundant; preserve its current guarantee pending assertion-level hosted profile.",
+      "workerRequired": false,
+      "subprocessRequired": false,
+      "processRequirementEvidence": {
+        "worker": null,
+        "subprocess": null
+      },
       "durationEvidence": "Vitest file wall time from hosted nightly run 50217851681",
       "hostedEvidence": {
         "run": "50217851681",
@@ -7632,6 +9084,12 @@
       "overlappingCoverage": "Not verified across layers; candidate review must compare named assertions before consolidation",
       "disposition": "Retain unchanged",
       "rationale": "No evidence in this review establishes that this file is redundant; preserve its current guarantee pending assertion-level hosted profile.",
+      "workerRequired": false,
+      "subprocessRequired": false,
+      "processRequirementEvidence": {
+        "worker": null,
+        "subprocess": null
+      },
       "durationEvidence": "Vitest file wall time from hosted nightly run 50217851681",
       "hostedEvidence": {
         "run": "50217851681",
@@ -7659,6 +9117,12 @@
       "overlappingCoverage": "Not verified across layers; candidate review must compare named assertions before consolidation",
       "disposition": "Retain unchanged",
       "rationale": "No evidence in this review establishes that this file is redundant; preserve its current guarantee pending assertion-level hosted profile.",
+      "workerRequired": false,
+      "subprocessRequired": false,
+      "processRequirementEvidence": {
+        "worker": null,
+        "subprocess": null
+      },
       "durationEvidence": "Vitest file wall time from hosted nightly run 50217851681",
       "hostedEvidence": {
         "run": "50217851681",
@@ -7685,6 +9149,12 @@
       "overlappingCoverage": "Not verified across layers; candidate review must compare named assertions before consolidation",
       "disposition": "Retain unchanged",
       "rationale": "No evidence in this review establishes that this file is redundant; preserve its current guarantee pending assertion-level hosted profile.",
+      "workerRequired": false,
+      "subprocessRequired": false,
+      "processRequirementEvidence": {
+        "worker": null,
+        "subprocess": null
+      },
       "durationEvidence": "Vitest file wall time from hosted nightly run 50217851681",
       "hostedEvidence": {
         "run": "50217851681",
@@ -7714,6 +9184,12 @@
       "overlappingCoverage": "Not verified across layers; candidate review must compare named assertions before consolidation",
       "disposition": "Retain unchanged",
       "rationale": "No evidence in this review establishes that this file is redundant; preserve its current guarantee pending assertion-level hosted profile.",
+      "workerRequired": false,
+      "subprocessRequired": false,
+      "processRequirementEvidence": {
+        "worker": null,
+        "subprocess": null
+      },
       "durationEvidence": "Vitest file wall time from hosted nightly run 50217851681",
       "hostedEvidence": {
         "run": "50217851681",
@@ -7749,6 +9225,12 @@
       "overlappingCoverage": "Not verified across layers; candidate review must compare named assertions before consolidation",
       "disposition": "Retain unchanged",
       "rationale": "No evidence in this review establishes that this file is redundant; preserve its current guarantee pending assertion-level hosted profile.",
+      "workerRequired": false,
+      "subprocessRequired": false,
+      "processRequirementEvidence": {
+        "worker": null,
+        "subprocess": null
+      },
       "durationEvidence": "Vitest file wall time from hosted nightly run 50217851681",
       "hostedEvidence": {
         "run": "50217851681",
@@ -7775,6 +9257,12 @@
       "overlappingCoverage": "Not verified across layers; candidate review must compare named assertions before consolidation",
       "disposition": "Retain unchanged",
       "rationale": "No evidence in this review establishes that this file is redundant; preserve its current guarantee pending assertion-level hosted profile.",
+      "workerRequired": false,
+      "subprocessRequired": false,
+      "processRequirementEvidence": {
+        "worker": null,
+        "subprocess": null
+      },
       "durationEvidence": "Vitest file wall time from hosted nightly run 50217851681",
       "hostedEvidence": {
         "run": "50217851681",
@@ -7801,6 +9289,12 @@
       "overlappingCoverage": "Not verified across layers; candidate review must compare named assertions before consolidation",
       "disposition": "Retain unchanged",
       "rationale": "No evidence in this review establishes that this file is redundant; preserve its current guarantee pending assertion-level hosted profile.",
+      "workerRequired": false,
+      "subprocessRequired": false,
+      "processRequirementEvidence": {
+        "worker": null,
+        "subprocess": null
+      },
       "durationEvidence": "Vitest file wall time from hosted nightly run 50217851681",
       "hostedEvidence": {
         "run": "50217851681",
@@ -7830,6 +9324,12 @@
       "overlappingCoverage": "Not verified across layers; candidate review must compare named assertions before consolidation",
       "disposition": "Retain unchanged",
       "rationale": "No evidence in this review establishes that this file is redundant; preserve its current guarantee pending assertion-level hosted profile.",
+      "workerRequired": false,
+      "subprocessRequired": false,
+      "processRequirementEvidence": {
+        "worker": null,
+        "subprocess": null
+      },
       "durationEvidence": "Vitest file wall time from hosted nightly run 50217851681",
       "hostedEvidence": {
         "run": "50217851681",
@@ -7858,6 +9358,12 @@
       "overlappingCoverage": "Not verified across layers; candidate review must compare named assertions before consolidation",
       "disposition": "Retain unchanged",
       "rationale": "No evidence in this review establishes that this file is redundant; preserve its current guarantee pending assertion-level hosted profile.",
+      "workerRequired": false,
+      "subprocessRequired": false,
+      "processRequirementEvidence": {
+        "worker": null,
+        "subprocess": null
+      },
       "durationEvidence": "Vitest file wall time from hosted nightly run 50217851681",
       "hostedEvidence": {
         "run": "50217851681",
@@ -7886,6 +9392,12 @@
       "overlappingCoverage": "Not verified across layers; candidate review must compare named assertions before consolidation",
       "disposition": "Retain unchanged",
       "rationale": "No evidence in this review establishes that this file is redundant; preserve its current guarantee pending assertion-level hosted profile.",
+      "workerRequired": false,
+      "subprocessRequired": false,
+      "processRequirementEvidence": {
+        "worker": null,
+        "subprocess": null
+      },
       "durationEvidence": "Vitest file wall time from hosted nightly run 50217851681",
       "hostedEvidence": {
         "run": "50217851681",
@@ -7918,6 +9430,12 @@
       "overlappingCoverage": "Not verified across layers; candidate review must compare named assertions before consolidation",
       "disposition": "Retain unchanged",
       "rationale": "No evidence in this review establishes that this file is redundant; preserve its current guarantee pending assertion-level hosted profile.",
+      "workerRequired": false,
+      "subprocessRequired": false,
+      "processRequirementEvidence": {
+        "worker": null,
+        "subprocess": null
+      },
       "durationEvidence": "Vitest file wall time from hosted nightly run 50217851681",
       "hostedEvidence": {
         "run": "50217851681",
@@ -7945,6 +9463,12 @@
       "overlappingCoverage": "Not verified across layers; candidate review must compare named assertions before consolidation",
       "disposition": "Retain unchanged",
       "rationale": "No evidence in this review establishes that this file is redundant; preserve its current guarantee pending assertion-level hosted profile.",
+      "workerRequired": false,
+      "subprocessRequired": false,
+      "processRequirementEvidence": {
+        "worker": null,
+        "subprocess": null
+      },
       "durationEvidence": "Vitest file wall time from hosted nightly run 50217851681",
       "hostedEvidence": {
         "run": "50217851681",
@@ -7973,6 +9497,12 @@
       "overlappingCoverage": "Not verified across layers; candidate review must compare named assertions before consolidation",
       "disposition": "Retain unchanged",
       "rationale": "No evidence in this review establishes that this file is redundant; preserve its current guarantee pending assertion-level hosted profile.",
+      "workerRequired": false,
+      "subprocessRequired": false,
+      "processRequirementEvidence": {
+        "worker": null,
+        "subprocess": null
+      },
       "durationEvidence": "Vitest file wall time from hosted nightly run 50217851681",
       "hostedEvidence": {
         "run": "50217851681",
@@ -8015,6 +9545,12 @@
       "overlappingCoverage": "Not verified across layers; candidate review must compare named assertions before consolidation",
       "disposition": "Retain unchanged",
       "rationale": "No evidence in this review establishes that this file is redundant; preserve its current guarantee pending assertion-level hosted profile.",
+      "workerRequired": false,
+      "subprocessRequired": false,
+      "processRequirementEvidence": {
+        "worker": null,
+        "subprocess": null
+      },
       "durationEvidence": "Vitest file wall time from hosted nightly run 50217851681",
       "hostedEvidence": {
         "run": "50217851681",
@@ -8041,6 +9577,12 @@
       "overlappingCoverage": "Not verified across layers; candidate review must compare named assertions before consolidation",
       "disposition": "Retain unchanged",
       "rationale": "No evidence in this review establishes that this file is redundant; preserve its current guarantee pending assertion-level hosted profile.",
+      "workerRequired": false,
+      "subprocessRequired": false,
+      "processRequirementEvidence": {
+        "worker": null,
+        "subprocess": null
+      },
       "durationEvidence": "Vitest file wall time from hosted nightly run 50217851681",
       "hostedEvidence": {
         "run": "50217851681",
