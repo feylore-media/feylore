@@ -150,7 +150,7 @@ jobs:
           {
             echo "### Nightly image candidate"
             echo
-            echo "- Candidate digest: `$DIGEST`"
+            echo "- Candidate digest: ${DIGEST}"
             echo "- AMD64 and ARM64 readiness checks are blocking."
             echo "- Vulnerability findings are informational; secret findings are blocking."
             echo "- Candidate is held as a short-lived workflow artifact until validation passes."
@@ -221,8 +221,8 @@ jobs:
           {
             echo "### Nightly image published"
             echo
-            echo "- Commit: `$SHA`"
-            echo "- Validated multi-platform digest: `$DIGEST`"
-            echo "- Tags: `nightly`, `sha-$SHA`"
+            echo "- Commit: ${SHA}"
+            echo "- Validated multi-platform digest: ${DIGEST}"
+            echo "- Tags: nightly, sha-${SHA}"
             echo "- Both platform SBOMs and SLSA provenance were retrieved from the published digest."
           } >> "$GITHUB_STEP_SUMMARY"
