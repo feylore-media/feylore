@@ -4,7 +4,6 @@ import styles from "../../../components/audiobooks/audiobooks.module.css";
 
 const SUBNAV = [
   { to: "/audiobooks", end: true, key: "home" },
-  { to: "/audiobooks/podcasts", key: "podcasts" },
   { to: "/audiobooks/library", key: "library" },
   { to: "/audiobooks/continue", key: "continue" },
   { to: "/audiobooks/recent", key: "recent" },
@@ -13,7 +12,6 @@ const SUBNAV = [
   { to: "/audiobooks/narrators", key: "narrators" },
   { to: "/audiobooks/series", key: "series" },
   { to: "/audiobooks/history", key: "playbackHistory" },
-  { to: "/audiobooks/podcast-history", key: "podcastHistory" },
 ] as const;
 
 export function AudiobooksLayout() {

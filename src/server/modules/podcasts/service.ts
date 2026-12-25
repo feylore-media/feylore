@@ -1,4 +1,4 @@
-import { eq, and, desc, asc, ilike, inArray, isNull, or } from "drizzle-orm";
+import { eq, and, desc, asc, ilike, inArray, isNull } from "drizzle-orm";
 import type { Database } from "../../db/client.js";
 import * as schema from "../../db/schema.js";
 import {
@@ -31,6 +31,7 @@ import { plainTextFromHtml } from "../../../shared/plain-text.js";
 import { parsePodcastFeed } from "./feed-parser.js";
 import {
   findOrCreateShowForFeedUrl,
+  listDueSubscribedFeeds,
   MAX_FEED_BYTES,
   runPodcastFeedSync,
 } from "./feed-sync.js";
@@ -81,6 +82,7 @@ async function fetchPodcastFeed(feedUrl: string) {
 export class PodcastsService {
   private jobs: JobService | undefined;
   private coverPipeline: CoverPipeline | undefined;
+  private encryptionSecret: string | undefined;
 
   constructor(
     private readonly db: Database,
@@ -95,6 +97,10 @@ export class PodcastsService {
 
   setCoverPipeline(cover: CoverPipeline) {
     this.coverPipeline = cover;
+  }
+
+  setEncryptionSecret(secret: string) {
+    this.encryptionSecret = secret;
   }
 
   async getShow(id: string) {
@@ -165,8 +171,8 @@ export class PodcastsService {
     show: typeof schema.podcastShows.$inferSelect,
     userId?: string,
   ) {
-    if (show.localOwnerId && show.localOwnerId !== userId)
-      throw new ForbiddenError("Local podcast is not in your library");
+    if ((show.localOwnerId || show.isPrivate) && show.localOwnerId !== userId)
+      throw new ForbiddenError("Private or local podcast is not in your library");
   }
   async getShowByRef(ref: string, userId?: string) {
     const show = await getPodcastShowBySlug(this.db, ref);
@@ -214,40 +220,88 @@ export class PodcastsService {
   private toShowListItem(
     show: typeof schema.podcastShows.$inferSelect,
     subscribed: boolean,
-    extras?: { episodeCount?: number; latestEpisodeAt?: Date },
+    extras?: {
+      episodeCount?: number;
+      unplayedCount?: number;
+      latestEpisodeAt?: Date;
+      favorite?: boolean;
+      hasLiveEpisode?: boolean;
+    },
   ): PodcastShowListItem {
     return {
       id: show.id,
       slug: show.slug,
       slugStatus: show.slugStatus as PodcastShowListItem["slugStatus"],
+      podcastGuid: show.podcastGuid ?? null,
       title: show.title,
       description: plainTextFromHtml(show.description ?? undefined),
       author: show.author ?? undefined,
+      showType: (show.showType as PodcastShowListItem["showType"]) ?? "episodic",
+      language: show.language ?? null,
+      explicit: show.explicit,
+      categories: show.categoriesJson ?? [],
       coverFileId: show.coverFileId ?? undefined,
       subscribed,
-      local: !!show.localOwnerId,
+      local: !!show.localOwnerId && !show.isPrivate,
+      isPrivate: show.isPrivate,
+      isArchived: show.isArchived,
+      favorite: extras?.favorite,
       episodeCount: extras?.episodeCount,
+      unplayedCount: extras?.unplayedCount,
       latestEpisodeAt: extras?.latestEpisodeAt?.toISOString(),
+      hasLiveEpisode: extras?.hasLiveEpisode,
     };
   }
 
   private toEpisodeListItem(
     episode: typeof schema.podcastEpisodes.$inferSelect,
+    extras?: {
+      showSlug?: string;
+      showTitle?: string;
+      showCoverFileId?: string | null;
+      inboxStatus?: PodcastEpisodeListItem["inboxStatus"];
+      saved?: boolean;
+      favorite?: boolean;
+      positionSeconds?: number;
+      playCount?: number;
+    },
   ): PodcastEpisodeListItem {
     return {
       id: episode.id,
+      showId: episode.showId,
+      showSlug: extras?.showSlug,
+      showTitle: extras?.showTitle,
       slug: episode.slug,
       title: episode.title,
-      coverFileId: episode.coverFileId ?? undefined,
+      coverFileId:
+        episode.coverFileId ?? extras?.showCoverFileId ?? undefined,
       description: plainTextFromHtml(episode.description ?? undefined),
       publishedAt: episode.publishedAt?.toISOString(),
       durationSeconds: episode.durationSeconds ?? undefined,
       episodeNumber: episode.episodeNumber ?? undefined,
       seasonNumber: episode.seasonNumber ?? undefined,
+      episodeType:
+        (episode.episodeType as PodcastEpisodeListItem["episodeType"]) ?? "full",
+      mediaStorageKind:
+        (episode.mediaStorageKind as PodcastEpisodeListItem["mediaStorageKind"]) ??
+        "remote",
       prepareStatus:
         episode.prepareStatus as PodcastEpisodeListItem["prepareStatus"],
       representationId: episode.representationId ?? undefined,
       unavailable: episode.unavailableAt != null,
+      hasChapters: Boolean(
+        episode.chaptersUrl || (episode.chaptersJson?.length ?? 0) > 0,
+      ),
+      hasTranscript: Boolean(
+        (episode.transcriptsJson?.length ?? 0) > 0 || episode.transcriptText,
+      ),
+      liveStatus:
+        (episode.liveStatus as PodcastEpisodeListItem["liveStatus"]) ?? "none",
+      inboxStatus: extras?.inboxStatus,
+      saved: extras?.saved,
+      favorite: extras?.favorite,
+      positionSeconds: extras?.positionSeconds,
+      playCount: extras?.playCount,
     };
   }
 
@@ -338,11 +392,10 @@ export class PodcastsService {
   }
 
   async listDiscoverShows(userId: string, query: PodcastListQuery) {
+    // Private feeds are NEVER surfaced in instance discovery
     const conditions = [
-      or(
-        isNull(schema.podcastShows.localOwnerId),
-        eq(schema.podcastShows.localOwnerId, userId),
-      ),
+      eq(schema.podcastShows.isPrivate, false),
+      isNull(schema.podcastShows.localOwnerId),
     ];
     if (query.q) {
       conditions.push(ilike(schema.podcastShows.title, `%${query.q}%`));
@@ -351,7 +404,7 @@ export class PodcastsService {
     const shows = await this.db
       .select()
       .from(schema.podcastShows)
-      .where(conditions.length > 0 ? and(...conditions) : undefined)
+      .where(and(...conditions))
       .orderBy(asc(schema.podcastShows.title))
       .limit(query.limit ?? 50);
 
@@ -363,16 +416,51 @@ export class PodcastsService {
     return { items, nextCursor: undefined };
   }
 
+  async getShowDetailById(
+    showId: string,
+    userId: string,
+  ): Promise<PodcastShowDetail> {
+    const show = await this.getShow(showId);
+    return this.buildShowDetail(show, userId);
+  }
+
   async getShowDetail(
     userId: string,
     showRef: string,
   ): Promise<PodcastShowDetail> {
     const show = await getPodcastShowBySlug(this.db, showRef);
+    return this.buildShowDetail(show, userId);
+  }
+
+  private async buildShowDetail(
+    show: typeof schema.podcastShows.$inferSelect,
+    userId: string,
+  ): Promise<PodcastShowDetail> {
     this.requireShowAccess(show, userId);
-    const feed = await this.db.query.podcastFeeds.findFirst({
-      where: eq(schema.podcastFeeds.showId, show.id),
-    });
-    const subscribed = await this.isSubscribed(userId, show.id);
+    const [feed, sub, favRow] = await Promise.all([
+      this.db.query.podcastFeeds.findFirst({
+        where: eq(schema.podcastFeeds.showId, show.id),
+      }),
+      this.db.query.podcastSubscriptions.findFirst({
+        where: and(
+          eq(schema.podcastSubscriptions.userId, userId),
+          eq(schema.podcastSubscriptions.showId, show.id),
+        ),
+      }),
+      this.db.query.userFavorites.findFirst({
+        where: and(
+          eq(schema.userFavorites.userId, userId),
+          eq(schema.userFavorites.subjectType, "podcast"),
+          eq(schema.userFavorites.subjectId, show.id),
+        ),
+      }),
+    ]);
+
+    const orderDir =
+      sub?.customSortOrder === "oldest" ||
+      (!sub?.customSortOrder && show.showType === "serial")
+        ? "oldest"
+        : "newest";
 
     const recentEpisodes = await this.db
       .select()
@@ -383,13 +471,70 @@ export class PodcastsService {
           isNull(schema.podcastEpisodes.unavailableAt),
         ),
       )
-      .orderBy(desc(schema.podcastEpisodes.publishedAt))
-      .limit(10);
+      .orderBy(
+        orderDir === "oldest"
+          ? asc(schema.podcastEpisodes.publishedAt)
+          : desc(schema.podcastEpisodes.publishedAt),
+      )
+      .limit(12);
+
+    const epIds = recentEpisodes.map((e) => e.id);
+    const states =
+      epIds.length > 0
+        ? await this.db
+            .select()
+            .from(schema.podcastEpisodeUserState)
+            .where(
+              and(
+                eq(schema.podcastEpisodeUserState.userId, userId),
+                inArray(schema.podcastEpisodeUserState.episodeId, epIds),
+              ),
+            )
+        : [];
+    const stateMap = new Map(states.map((s) => [s.episodeId, s]));
 
     return {
-      ...this.toShowListItem(show, subscribed),
-      feedUrl: feed?.feedUrl,
-      recentEpisodes: recentEpisodes.map((e) => this.toEpisodeListItem(e)),
+      ...this.toShowListItem(show, sub != null, { favorite: favRow != null }),
+      feedUrl: show.isPrivate ? undefined : feed?.feedUrl,
+      websiteUrl: show.websiteUrl ?? null,
+      funding: show.fundingJson ?? [],
+      persons: show.personsJson ?? [],
+      feedHealth: feed
+        ? {
+            lastFetchedAt: feed.lastFetchedAt?.toISOString() ?? null,
+            lastError: feed.lastError ?? null,
+            lastHttpStatus: feed.lastHttpStatus ?? null,
+            consecutiveFailures: feed.consecutiveFailures,
+            nextFetchAt: feed.nextFetchAt?.toISOString() ?? null,
+            refreshIntervalMinutes: feed.refreshIntervalMinutes,
+            authType: feed.authType as "none" | "basic" | "bearer",
+            locked: feed.locked,
+          }
+        : null,
+      subscriptionPreferences: sub
+        ? {
+            autoDownloadMode:
+              sub.autoDownloadMode as "off" | "latest_n" | "all_new",
+            keepLatestCount: sub.keepLatestCount,
+            deleteAfterPlayed: sub.deleteAfterPlayed,
+            autoQueue: sub.autoQueue,
+            playbackSpeedOverride: sub.playbackSpeedOverride ?? null,
+            customSortOrder:
+              (sub.customSortOrder as "newest" | "oldest" | null) ?? null,
+          }
+        : null,
+      recentEpisodes: recentEpisodes.map((e) => {
+        const st = stateMap.get(e.id);
+        return this.toEpisodeListItem(e, {
+          showSlug: show.slug,
+          showTitle: show.title,
+          showCoverFileId: show.coverFileId,
+          inboxStatus:
+            (st?.inboxStatus as PodcastEpisodeListItem["inboxStatus"]) ?? "new",
+          saved: Boolean(st?.saved),
+          playCount: st?.playCount ?? 0,
+        });
+      }),
     };
   }
 
@@ -403,6 +548,20 @@ export class PodcastsService {
     const limit = query.limit ?? 50;
     const offset = query.cursor ? parseInt(query.cursor, 10) : 0;
 
+    let sortDir: "newest" | "oldest" =
+      query.sort ?? (show.showType === "serial" ? "oldest" : "newest");
+    if (!query.sort && userId) {
+      const sub = await this.db.query.podcastSubscriptions.findFirst({
+        where: and(
+          eq(schema.podcastSubscriptions.userId, userId),
+          eq(schema.podcastSubscriptions.showId, show.id),
+        ),
+      });
+      if (sub?.customSortOrder === "newest" || sub?.customSortOrder === "oldest") {
+        sortDir = sub.customSortOrder;
+      }
+    }
+
     const rows = await this.db
       .select()
       .from(schema.podcastEpisodes)
@@ -413,19 +572,65 @@ export class PodcastsService {
         ),
       )
       .orderBy(
-        desc(schema.podcastEpisodes.publishedAt),
-        desc(schema.podcastEpisodes.seasonNumber),
-        desc(schema.podcastEpisodes.episodeNumber),
+        sortDir === "oldest"
+          ? asc(schema.podcastEpisodes.publishedAt)
+          : desc(schema.podcastEpisodes.publishedAt),
+        sortDir === "oldest"
+          ? asc(schema.podcastEpisodes.seasonNumber)
+          : desc(schema.podcastEpisodes.seasonNumber),
+        sortDir === "oldest"
+          ? asc(schema.podcastEpisodes.episodeNumber)
+          : desc(schema.podcastEpisodes.episodeNumber),
         asc(schema.podcastEpisodes.id),
-      )
-      .limit(limit + 1)
-      .offset(offset);
+      );
 
-    const hasMore = rows.length > limit;
-    const page = hasMore ? rows.slice(0, limit) : rows;
+    const states =
+      userId && rows.length > 0
+        ? await this.db
+            .select()
+            .from(schema.podcastEpisodeUserState)
+            .where(
+              and(
+                eq(schema.podcastEpisodeUserState.userId, userId),
+                inArray(
+                  schema.podcastEpisodeUserState.episodeId,
+                  rows.map((r) => r.id),
+                ),
+              ),
+            )
+        : [];
+    const stateMap = new Map(states.map((s) => [s.episodeId, s]));
+
+    const filtered = rows.filter((ep) => {
+      if (!query.filter || query.filter === "all") return true;
+      const st = stateMap.get(ep.id);
+      const status = st?.inboxStatus ?? "new";
+      if (query.filter === "unplayed") return status === "new";
+      if (query.filter === "in_progress") return status === "in_progress";
+      if (query.filter === "played") return status === "played";
+      if (query.filter === "archived") return status === "archived";
+      if (query.filter === "saved") return Boolean(st?.saved);
+      if (query.filter === "downloaded") return ep.prepareStatus === "ready";
+      return true;
+    });
+
+    const slice = filtered.slice(offset, offset + limit + 1);
+    const hasMore = slice.length > limit;
+    const page = hasMore ? slice.slice(0, limit) : slice;
 
     return {
-      items: page.map((e) => this.toEpisodeListItem(e)),
+      items: page.map((e) => {
+        const st = stateMap.get(e.id);
+        return this.toEpisodeListItem(e, {
+          showSlug: show.slug,
+          showTitle: show.title,
+          showCoverFileId: show.coverFileId,
+          inboxStatus:
+            (st?.inboxStatus as PodcastEpisodeListItem["inboxStatus"]) ?? "new",
+          saved: Boolean(st?.saved),
+          playCount: st?.playCount ?? 0,
+        });
+      }),
       nextCursor: hasMore ? String(offset + limit) : undefined,
     };
   }
@@ -439,13 +644,59 @@ export class PodcastsService {
     this.requireShowAccess(show, userId);
     const episode = await this.getEpisode(show.id, episodeRef);
 
+    const [st, favRow] = userId
+      ? await Promise.all([
+          this.db.query.podcastEpisodeUserState.findFirst({
+            where: and(
+              eq(schema.podcastEpisodeUserState.userId, userId),
+              eq(schema.podcastEpisodeUserState.episodeId, episode.id),
+            ),
+          }),
+          this.db.query.userFavorites.findFirst({
+            where: and(
+              eq(schema.userFavorites.userId, userId),
+              eq(schema.userFavorites.subjectType, "podcast_episode"),
+              eq(schema.userFavorites.subjectId, episode.id),
+            ),
+          }),
+        ])
+      : [undefined, undefined];
+
     return {
-      ...this.toEpisodeListItem(episode),
+      ...this.toEpisodeListItem(episode, {
+        showSlug: show.slug,
+        showTitle: show.title,
+        showCoverFileId: show.coverFileId,
+        inboxStatus:
+          (st?.inboxStatus as PodcastEpisodeListItem["inboxStatus"]) ?? "new",
+        saved: Boolean(st?.saved),
+        favorite: favRow != null,
+        playCount: st?.playCount ?? 0,
+      }),
       showId: show.id,
       showSlug: show.slug,
       showTitle: show.title,
       guid: episode.guid,
       prepareError: episode.prepareError ?? undefined,
+      enclosureUrl: show.isPrivate ? null : episode.enclosureUrl,
+      enclosureMime: episode.enclosureMime ?? null,
+      enclosureBytes: episode.enclosureBytes ?? null,
+      chaptersUrl: episode.chaptersUrl ?? null,
+      chapters: episode.chaptersJson ?? [],
+      transcripts: episode.transcriptsJson ?? [],
+      transcriptCues: episode.transcriptCuesJson ?? [],
+      transcriptText: episode.transcriptText ?? null,
+      persons: episode.personsJson ?? [],
+      alternateEnclosures: show.isPrivate
+        ? []
+        : (episode.alternateEnclosuresJson ?? []),
+      funding:
+        (episode.fundingJson?.length ?? 0) > 0
+          ? episode.fundingJson
+          : (show.fundingJson ?? []),
+      soundbites: episode.soundbitesJson ?? [],
+      liveStartAt: episode.liveStartAt?.toISOString() ?? null,
+      liveEndAt: episode.liveEndAt?.toISOString() ?? null,
     };
   }
 
@@ -490,6 +741,7 @@ export class PodcastsService {
         feedId,
         this.search,
         this.coverPipeline,
+        this.encryptionSecret,
       );
       return;
     }
@@ -500,9 +752,12 @@ export class PodcastsService {
     );
   }
 
-  async runEnclosureFetch(episodeId: string): Promise<void> {
+  async runEnclosureFetch(
+    episodeId: string,
+    enclosureUrlOverride?: string,
+  ): Promise<void> {
     const existing = prepareWaiters.get(episodeId);
-    if (existing) {
+    if (existing && !enclosureUrlOverride) {
       await existing;
       return;
     }
@@ -513,6 +768,10 @@ export class PodcastsService {
       this.representations,
       this.jobs,
       episodeId,
+      {
+        enclosureUrlOverride,
+        encryptionSecret: this.encryptionSecret,
+      },
     ).finally(() => {
       prepareWaiters.delete(episodeId);
     });
@@ -611,8 +870,10 @@ export class PodcastsService {
     });
     if (!episode) throw new NotFoundError("Episode not found");
     const show = await this.getShow(episode.showId);
-    if (show.localOwnerId) {
+    if (show.localOwnerId || show.isPrivate) {
       this.requireShowAccess(show, userId);
+    }
+    if (show.localOwnerId && !episode.enclosureUrl) {
       const links = episode.representationId
         ? await this.representations.listFilesForRepresentation(
             episode.representationId,
@@ -729,18 +990,15 @@ export class PodcastsService {
     return rows.map((r) => r.id);
   }
 
-  async syncFeedsWithSubscribers() {
-    const feeds = await this.db
-      .select({ feedId: schema.podcastFeeds.id })
-      .from(schema.podcastFeeds)
-      .innerJoin(
-        schema.podcastSubscriptions,
-        eq(schema.podcastSubscriptions.showId, schema.podcastFeeds.showId),
-      )
-      .groupBy(schema.podcastFeeds.id);
-
-    for (const { feedId } of feeds) {
+  async syncDueSubscribedFeeds(limit = 20): Promise<number> {
+    const due = await listDueSubscribedFeeds(this.db, limit);
+    for (const { id: feedId } of due) {
       await this.enqueueFeedSync(feedId);
     }
+    return due.length;
+  }
+
+  async syncFeedsWithSubscribers() {
+    return this.syncDueSubscribedFeeds(50);
   }
 }

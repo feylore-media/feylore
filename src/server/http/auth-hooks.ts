@@ -37,7 +37,7 @@ export function registerAuthHooks(
   });
 
   app.addHook("preHandler", async (request) => {
-    if (request.url.startsWith("/api/")) {
+    if (request.url.startsWith("/api/v1/")) {
       validateCsrfOrigin(request, config.APP_URL);
     }
   });

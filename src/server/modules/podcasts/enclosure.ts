@@ -10,6 +10,7 @@ import type { RepresentationService } from "../representations/service.js";
 import type { JobService } from "../jobs/service.js";
 import { outboundFetchBuffer, OutboundFetchError } from "../metadata/outbound-fetch.js";
 import { validateEnclosureAudio } from "./enclosure-validation.js";
+import { buildFeedAuthHeaders } from "./feed-sync.js";
 
 export const MAX_ENCLOSURE_BYTES = 500 * 1024 * 1024;
 
@@ -69,6 +70,7 @@ export async function runPodcastEnclosureFetch(
   representations: RepresentationService,
   jobs: JobService | undefined,
   episodeId: string,
+  options?: { enclosureUrlOverride?: string; encryptionSecret?: string },
 ): Promise<void> {
   const episode = await db.query.podcastEpisodes.findFirst({
     where: eq(schema.podcastEpisodes.id, episodeId),
@@ -82,7 +84,8 @@ export async function runPodcastEnclosureFetch(
     if (links.length > 0) return;
   }
 
-  if (!episode.enclosureUrl) {
+  const targetUrl = options?.enclosureUrlOverride ?? episode.enclosureUrl;
+  if (!targetUrl) {
     await db
       .update(schema.podcastEpisodes)
       .set({
@@ -94,6 +97,18 @@ export async function runPodcastEnclosureFetch(
     throw new Error("Episode has no enclosure URL");
   }
 
+  const feed = await db.query.podcastFeeds.findFirst({
+    where: eq(schema.podcastFeeds.showId, episode.showId),
+  });
+  const authHeaders =
+    feed && options?.encryptionSecret
+      ? buildFeedAuthHeaders(
+          feed.authType,
+          feed.encryptedAuthSecret,
+          options.encryptionSecret,
+        )
+      : {};
+
   await db
     .update(schema.podcastEpisodes)
     .set({
@@ -104,9 +119,10 @@ export async function runPodcastEnclosureFetch(
     .where(eq(schema.podcastEpisodes.id, episodeId));
 
   try {
-    const { data, mediaType } = await outboundFetchBuffer(episode.enclosureUrl, {
+    const { data, mediaType } = await outboundFetchBuffer(targetUrl, {
       maxBytes: MAX_ENCLOSURE_BYTES,
       timeoutMs: 120_000,
+      headers: authHeaders,
     });
 
     if (!isAudioMime(mediaType)) {
@@ -121,7 +137,7 @@ export async function runPodcastEnclosureFetch(
     }
 
     const checksum = createHash("sha256").update(data).digest("hex");
-    const ext = extForMime(mediaType, episode.enclosureUrl);
+    const ext = extForMime(mediaType, targetUrl);
     const relativePath = normalizeRelativePath(
       path.posix.join(
         "podcasts",
@@ -170,6 +186,11 @@ export async function runPodcastEnclosureFetch(
       .update(schema.podcastEpisodes)
       .set({
         representationId,
+        mediaStorageKind:
+          episode.mediaStorageKind === "local" ||
+          episode.mediaStorageKind === "managed"
+            ? episode.mediaStorageKind
+            : "cached",
         prepareStatus: "ready",
         prepareError: null,
         durationSeconds: durationSeconds ?? episode.durationSeconds,

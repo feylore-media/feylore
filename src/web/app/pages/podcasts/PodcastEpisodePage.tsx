@@ -1,37 +1,66 @@
-import { ItemTags } from "../ItemTags";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { Link, useParams } from "react-router";
-import { useTranslation } from "react-i18next";
+import type {
+  PodcastBookmarkPublic,
+  PodcastChapter,
+  PodcastTranscriptCue,
+} from "@shared/podcast-domain";
 import type {
   PodcastEpisodeDetail,
   PodcastPrepareResult,
 } from "@shared/podcasts";
 import type { PlaybackManifest } from "@shared/playback";
 import { api } from "../../api";
-import { Button } from "../../../components/primitives";
+import { ItemTags } from "../ItemTags";
 import { PodcastDescription } from "../../../components/podcasts/PodcastDescription";
 import { WorkShelfDiscovery } from "../../../components/work-detail/WorkShelfDiscovery";
+import { SubjectRatingControl } from "../../../components/ratings/SubjectRatingControl";
+import { AlbumCover } from "../../../components/music/AlbumCover";
+import { Button, Input } from "../../../components/primitives";
+import { LoadingState } from "../../../components/states";
+import { Icon } from "../../../components/icons/Icon";
+import {
+  UiBookmarkIcon,
+  UiDownloadIcon,
+  UiHeartIcon,
+  UiPauseIcon,
+  UiPlayIcon,
+  UiQueueIcon,
+  UiTrashIcon,
+} from "../../../components/icons/ui-icons";
 import {
   isActivePlaybackSubject,
   usePlayback,
 } from "../../../playback/context/PlaybackContext";
 import { useDownloads } from "../../../downloads/useDownloads";
-import styles from "../../../components/audiobooks/audiobooks.module.css";
+import { podcastShowPath } from "../../../routes/paths";
+import mx from "../../../components/music/music-experience.module.css";
+
+type EpisodeTab = "notes" | "chapters" | "transcript" | "bookmarks";
+
+function formatTime(seconds: number): string {
+  const s = Math.max(0, Math.floor(seconds));
+  const h = Math.floor(s / 3600);
+  const m = Math.floor((s % 3600) / 60);
+  const sec = s % 60;
+  if (h > 0) {
+    return `${h}:${String(m).padStart(2, "0")}:${String(sec).padStart(2, "0")}`;
+  }
+  return `${m}:${String(sec).padStart(2, "0")}`;
+}
 
 async function prepareEpisode(
   showSlug: string,
   episodeSlug: string,
 ): Promise<PodcastPrepareResult> {
   const res = await api<{ data: PodcastPrepareResult }>(
-    `/podcasts/${showSlug}/episodes/${episodeSlug}/prepare`,
+    `/podcasts/${encodeURIComponent(showSlug)}/episodes/${encodeURIComponent(episodeSlug)}/prepare`,
     { method: "POST" },
   );
   return res.data;
 }
 
 export function PodcastEpisodePage() {
-  const { t } = useTranslation("podcasts");
-  const { t: td } = useTranslation("downloads");
   const { slug: showSlug, episodeSlug } = useParams<{
     slug: string;
     episodeSlug: string;
@@ -39,28 +68,78 @@ export function PodcastEpisodePage() {
   const [episode, setEpisode] = useState<PodcastEpisodeDetail | null>(null);
   const [loading, setLoading] = useState(true);
   const [preparing, setPreparing] = useState(false);
-  const [playError, setPlayError] = useState<string | null>(null);
-  const { playManifest, state: playbackState, pause, resume } = usePlayback();
+  const [statusMsg, setStatusMsg] = useState<string | null>(null);
+  const [tab, setTab] = useState<EpisodeTab>("notes");
+
+  // Lazy Podcasting 2.0 & Bookmarks state
+  const [chapters, setChapters] = useState<PodcastChapter[]>([]);
+  const [transcriptCues, setTranscriptCues] = useState<PodcastTranscriptCue[]>(
+    [],
+  );
+  const [transcriptQuery, setTranscriptQuery] = useState("");
+  const [bookmarks, setBookmarks] = useState<PodcastBookmarkPublic[]>([]);
+  const [bookmarkTitle, setBookmarkTitle] = useState("");
+  const [bookmarkNote, setBookmarkNote] = useState("");
+
+  const {
+    playManifest,
+    state: playbackState,
+    pause,
+    resume,
+    seek,
+  } = usePlayback();
   const { startDownload } = useDownloads();
 
   const load = useCallback(
-    (options?: { silent?: boolean }) => {
+    async (options?: { silent?: boolean }) => {
       if (!showSlug || !episodeSlug) return;
       if (!options?.silent) setLoading(true);
-      void api<{ data: PodcastEpisodeDetail }>(
-        `/podcasts/${showSlug}/episodes/${episodeSlug}`,
-      )
-        .then((r) => setEpisode(r.data))
-        .finally(() => {
-          if (!options?.silent) setLoading(false);
-        });
+      try {
+        const res = await api<{ data: PodcastEpisodeDetail }>(
+          `/podcasts/${encodeURIComponent(showSlug)}/episodes/${encodeURIComponent(episodeSlug)}`,
+        );
+        setEpisode(res.data);
+        setChapters(res.data.chapters ?? []);
+        setTranscriptCues(res.data.transcriptCues ?? []);
+      } finally {
+        if (!options?.silent) setLoading(false);
+      }
     },
     [showSlug, episodeSlug],
   );
 
   useEffect(() => {
-    load();
+    void load();
   }, [load]);
+
+  useEffect(() => {
+    if (!episode) return;
+    if (tab === "chapters" && chapters.length === 0 && episode.hasChapters) {
+      void api<{ data: PodcastChapter[] }>(
+        `/podcasts/episodes/${episode.id}/chapters`,
+      )
+        .then((r) => setChapters(r.data ?? []))
+        .catch(() => {});
+    }
+    if (
+      tab === "transcript" &&
+      transcriptCues.length === 0 &&
+      episode.hasTranscript
+    ) {
+      void api<{ data: { cues: PodcastTranscriptCue[] } }>(
+        `/podcasts/episodes/${episode.id}/transcript`,
+      )
+        .then((r) => setTranscriptCues(r.data?.cues ?? []))
+        .catch(() => {});
+    }
+    if (tab === "bookmarks") {
+      void api<{ data: PodcastBookmarkPublic[] }>(
+        `/podcasts/episodes/${episode.id}/bookmarks`,
+      )
+        .then((r) => setBookmarks(r.data ?? []))
+        .catch(() => {});
+    }
+  }, [tab, episode, chapters.length, transcriptCues.length]);
 
   const isThisEpisodeActive = useMemo(
     () =>
@@ -80,58 +159,65 @@ export function PodcastEpisodePage() {
       return episode.representationId;
     }
     setPreparing(true);
-    setPlayError(null);
+    setStatusMsg(null);
     try {
       const result = await prepareEpisode(showSlug, episodeSlug);
       if (result.prepareStatus !== "ready" || !result.representationId) {
         throw new Error(
-          result.prepareError ??
-            (result.prepareStatus === "pending"
-              ? t("prepareTimeout")
-              : t("prepareFailed")),
+          result.prepareError ?? "Could not prepare episode audio.",
         );
       }
-      load({ silent: true });
+      await load({ silent: true });
       return result.representationId;
-    } catch (err) {
-      load({ silent: true });
-      throw err;
     } finally {
       setPreparing(false);
     }
-  }, [showSlug, episodeSlug, episode, load, t]);
+  }, [showSlug, episodeSlug, episode, load]);
 
-  const handlePlay = useCallback(async () => {
-    if (!episode) return;
-    if (isThisEpisodeActive && playbackState.status === "paused") {
-      resume();
-      return;
-    }
-    if (isPlaying) {
-      pause();
-      return;
-    }
-    setPlayError(null);
-    try {
-      const representationId = await ensurePrepared();
-      const manifestRes = await api<{ data: PlaybackManifest }>(
-        `/representations/${representationId}/playback`,
-      );
-      await playManifest(manifestRes.data);
-    } catch (err) {
-      setPlayError(err instanceof Error ? err.message : t("prepareFailed"));
-    }
-  }, [
-    episode,
-    isThisEpisodeActive,
-    isPlaying,
-    playbackState.status,
-    ensurePrepared,
-    playManifest,
-    pause,
-    resume,
-    t,
-  ]);
+  const playOrSeek = useCallback(
+    async (seekSeconds?: number) => {
+      if (!episode) return;
+      if (isThisEpisodeActive) {
+        if (seekSeconds !== undefined) {
+          seek(seekSeconds);
+          if (playbackState.status === "paused") resume();
+          return;
+        }
+        if (isPlaying) {
+          pause();
+          return;
+        }
+        if (playbackState.status === "paused") {
+          resume();
+          return;
+        }
+      }
+      setStatusMsg(null);
+      try {
+        const representationId = await ensurePrepared();
+        const manifestRes = await api<{ data: PlaybackManifest }>(
+          `/representations/${representationId}/playback`,
+        );
+        await playManifest({ ...manifestRes.data, sessionMode: "persistent" });
+        if (seekSeconds !== undefined) {
+          setTimeout(() => seek(seekSeconds), 250);
+        }
+      } catch (err) {
+        setStatusMsg(err instanceof Error ? err.message : "Playback failed");
+      }
+    },
+    [
+      episode,
+      isThisEpisodeActive,
+      isPlaying,
+      playbackState.status,
+      ensurePrepared,
+      playManifest,
+      pause,
+      resume,
+      seek,
+    ],
+  );
 
   const handleDownload = useCallback(async () => {
     if (!episode) return;
@@ -141,73 +227,483 @@ export function PodcastEpisodePage() {
         `/representations/${representationId}/playback`,
       );
       const fileId = manifestRes.data.sources[0]?.fileId;
-      if (!fileId) throw new Error(t("prepareFailed"));
+      if (!fileId) throw new Error("No downloadable audio file found");
       await startDownload(fileId, representationId);
+      setStatusMsg("Offline download started.");
     } catch (err) {
-      setPlayError(err instanceof Error ? err.message : t("prepareFailed"));
+      setStatusMsg(err instanceof Error ? err.message : "Download failed");
     }
-  }, [episode, ensurePrepared, startDownload, t]);
+  }, [episode, ensurePrepared, startDownload]);
 
-  if (loading || !episode || !showSlug) return <p>…</p>;
+  async function enqueue(placement: "next" | "end") {
+    if (!episode) return;
+    await api("/podcasts/queue", {
+      method: "POST",
+      body: JSON.stringify({ episodeId: episode.id, placement }),
+    });
+    setStatusMsg(
+      placement === "next"
+        ? "Added to top of Up Next queue."
+        : "Added to end of Up Next queue.",
+    );
+  }
+
+  async function toggleFavorite() {
+    if (!episode) return;
+    const next = !episode.favorite;
+    await api(`/podcasts/episodes/${episode.id}/favorite`, {
+      method: "PUT",
+      body: JSON.stringify({ favorite: next }),
+    });
+    setEpisode({ ...episode, favorite: next });
+  }
+
+  async function updateState(patch: {
+    saved?: boolean;
+    markCompleted?: boolean;
+    inboxStatus?: "new" | "archived";
+  }) {
+    if (!episode) return;
+    await api(`/podcasts/episodes/${episode.id}/state`, {
+      method: "PUT",
+      body: JSON.stringify(patch),
+    });
+    await load({ silent: true });
+    setStatusMsg("Updated episode status.");
+  }
+
+  async function addBookmark(e: React.FormEvent) {
+    e.preventDefault();
+    if (!episode) return;
+    const pos = isThisEpisodeActive
+      ? Math.floor(playbackState.positionSeconds)
+      : Math.floor(episode.positionSeconds ?? 0);
+    await api(`/podcasts/episodes/${episode.id}/bookmarks`, {
+      method: "POST",
+      body: JSON.stringify({
+        positionSeconds: pos,
+        title: bookmarkTitle.trim() || `Bookmark at ${formatTime(pos)}`,
+        note: bookmarkNote.trim() || undefined,
+      }),
+    });
+    setBookmarkTitle("");
+    setBookmarkNote("");
+    const res = await api<{ data: PodcastBookmarkPublic[] }>(
+      `/podcasts/episodes/${episode.id}/bookmarks`,
+    );
+    setBookmarks(res.data ?? []);
+    setStatusMsg(`Saved bookmark at ${formatTime(pos)}.`);
+  }
+
+  async function deleteBookmark(bookmarkId: string) {
+    await api(`/podcasts/bookmarks/${bookmarkId}`, { method: "DELETE" });
+    setBookmarks((prev) => prev.filter((b) => b.id !== bookmarkId));
+  }
+
+  const filteredCues = useMemo(() => {
+    const q = transcriptQuery.trim().toLowerCase();
+    if (!q) return transcriptCues;
+    return transcriptCues.filter(
+      (c) =>
+        c.text.toLowerCase().includes(q) ||
+        (c.speaker ?? "").toLowerCase().includes(q),
+    );
+  }, [transcriptCues, transcriptQuery]);
+
+  if (loading || !episode || !showSlug) return <LoadingState />;
 
   return (
-    <div className={styles.detailPage}>
-      <nav>
-        <Link to={`/audiobooks/podcasts/${showSlug}`}>{episode.showTitle}</Link>
-      </nav>
-      <header className={styles.detailHero}>
-        <h1>{episode.title}</h1>
-        <ItemTags
-          type="podcast_episode"
-          id={episode.id}
-          title={episode.title}
-        />
-        <WorkShelfDiscovery
-          subjectType="podcast_episode"
-          subjectId={episode.id}
-        />
+    <div className={mx.page}>
+      <section className={mx.heroCard}>
+        <div className={mx.breadcrumbRow}>
+          <Link to={podcastShowPath(showSlug)} className={mx.breadcrumbLink}>
+            ← {episode.showTitle}
+          </Link>
+          <div className={mx.badgeRow}>
+            {episode.liveStatus === "live" && (
+              <span className={`${mx.pill} ${mx.pillAccent}`}>LIVE</span>
+            )}
+            {episode.episodeType && episode.episodeType !== "full" && (
+              <span className={mx.pill}>{episode.episodeType}</span>
+            )}
+            {episode.mediaStorageKind && (
+              <span className={mx.pill}>
+                {episode.mediaStorageKind.toUpperCase()}
+              </span>
+            )}
+            {episode.inboxStatus === "played" && (
+              <span className={mx.pill}>Played</span>
+            )}
+          </div>
+        </div>
 
-        {episode.description ? (
-          <PodcastDescription text={episode.description} />
-        ) : null}
-        {episode.publishedAt ? (
-          <p className={styles.cardMeta}>
-            {new Date(episode.publishedAt).toLocaleString()}
-          </p>
-        ) : null}
-      </header>
+        <div className={mx.heroGrid}>
+          <div className={mx.artworkBox}>
+            <AlbumCover
+              coverFileId={episode.coverFileId ?? null}
+              title={episode.title}
+            />
+          </div>
 
-      <div className={styles.emptyInlineActions}>
-        <Button
+          <div className={mx.heroMeta}>
+            <h1 className={mx.title}>{episode.title}</h1>
+            <p className={mx.artistLine}>
+              <Link to={podcastShowPath(showSlug)}>{episode.showTitle}</Link>
+            </p>
+            <div className={mx.factStrip}>
+              {episode.publishedAt && (
+                <span className={mx.factItem}>
+                  {new Date(episode.publishedAt).toLocaleDateString()}
+                </span>
+              )}
+              {episode.durationSeconds ? (
+                <span className={mx.factItem}>
+                  {formatTime(episode.durationSeconds)}
+                </span>
+              ) : null}
+              {episode.seasonNumber ? (
+                <span className={mx.factItem}>
+                  Season {episode.seasonNumber}
+                  {episode.episodeNumber
+                    ? `, Episode ${episode.episodeNumber}`
+                    : ""}
+                </span>
+              ) : episode.episodeNumber ? (
+                <span className={mx.factItem}>
+                  Episode {episode.episodeNumber}
+                </span>
+              ) : null}
+            </div>
+
+            <div style={{ display: "flex", flexWrap: "wrap", gap: "8px", alignItems: "center" }}>
+              <ItemTags
+                type="podcast_episode"
+                id={episode.id}
+                title={episode.title}
+              />
+              <WorkShelfDiscovery
+                subjectType="podcast_episode"
+                subjectId={episode.id}
+              />
+            </div>
+          </div>
+
+          <div className={mx.actionBar}>
+            <Button
+              type="button"
+              variant="primary"
+              size="sm"
+              disabled={preparing}
+              onClick={() => void playOrSeek()}
+            >
+              <Icon icon={isPlaying ? UiPauseIcon : UiPlayIcon} size="sm" />
+              {preparing ? "Preparing…" : isPlaying ? "Pause" : "Play"}
+            </Button>
+            <Button
+              type="button"
+              variant="subtle"
+              size="sm"
+              onClick={() => void enqueue("next")}
+            >
+              <Icon icon={UiQueueIcon} size="sm" />
+              Play Next
+            </Button>
+            <Button
+              type="button"
+              variant="subtle"
+              size="sm"
+              disabled={preparing}
+              onClick={() => void handleDownload()}
+            >
+              <Icon icon={UiDownloadIcon} size="sm" />
+              Download
+            </Button>
+            <Button
+              type="button"
+              variant={episode.saved ? "primary" : "subtle"}
+              size="sm"
+              onClick={() => void updateState({ saved: !episode.saved })}
+            >
+              <Icon icon={UiBookmarkIcon} size="sm" />
+              {episode.saved ? "Saved" : "Save"}
+            </Button>
+            <Button
+              type="button"
+              variant={episode.favorite ? "primary" : "subtle"}
+              size="sm"
+              aria-pressed={Boolean(episode.favorite)}
+              onClick={() => void toggleFavorite()}
+            >
+              <Icon icon={UiHeartIcon} size="sm" />
+              {episode.favorite ? "Favorited" : "Favorite"}
+            </Button>
+            {episode.inboxStatus !== "played" && (
+              <Button
+                type="button"
+                variant="subtle"
+                size="sm"
+                onClick={() => void updateState({ markCompleted: true })}
+              >
+                Mark Played
+              </Button>
+            )}
+          </div>
+        </div>
+
+        <div style={{ paddingTop: "var(--space-2)", borderTop: "1px solid var(--color-border)" }}>
+          <SubjectRatingControl
+            subjectType="podcast_episode"
+            subjectId={episode.id}
+            moduleId="podcasts"
+          />
+        </div>
+      </section>
+
+      {statusMsg && (
+        <div className={mx.statusToast} role="status">
+          {statusMsg}
+        </div>
+      )}
+
+      <div className={mx.tabStrip} role="tablist" aria-label="Episode details">
+        <button
           type="button"
-          variant="primary"
-          onClick={() => void handlePlay()}
-          disabled={preparing}
+          role="tab"
+          aria-selected={tab === "notes"}
+          className={`${mx.tabBtn} ${tab === "notes" ? mx.tabBtnActive : ""}`}
+          onClick={() => setTab("notes")}
         >
-          {preparing
-            ? t("preparing")
-            : isPlaying
-              ? t("play")
-              : isThisEpisodeActive && playbackState.status === "paused"
-                ? t("play")
-                : t("play")}
-        </Button>
-        <Button
+          Show Notes
+        </button>
+        <button
           type="button"
-          onClick={() => void handleDownload()}
-          disabled={preparing}
+          role="tab"
+          aria-selected={tab === "chapters"}
+          className={`${mx.tabBtn} ${tab === "chapters" ? mx.tabBtnActive : ""}`}
+          onClick={() => setTab("chapters")}
         >
-          {td("download")}
-        </Button>
+          Chapters {chapters.length > 0 ? `(${chapters.length})` : ""}
+        </button>
+        <button
+          type="button"
+          role="tab"
+          aria-selected={tab === "transcript"}
+          className={`${mx.tabBtn} ${tab === "transcript" ? mx.tabBtnActive : ""}`}
+          onClick={() => setTab("transcript")}
+        >
+          Transcript{" "}
+          {transcriptCues.length > 0 ? `(${transcriptCues.length})` : ""}
+        </button>
+        <button
+          type="button"
+          role="tab"
+          aria-selected={tab === "bookmarks"}
+          className={`${mx.tabBtn} ${tab === "bookmarks" ? mx.tabBtnActive : ""}`}
+          onClick={() => setTab("bookmarks")}
+        >
+          Bookmarks
+        </button>
       </div>
 
-      {playError ? <p className={styles.errorText}>{playError}</p> : null}
-      {!playError &&
-      episode.prepareError &&
-      episode.prepareStatus === "failed" ? (
-        <p className={styles.errorText}>{episode.prepareError}</p>
-      ) : null}
-      {preparing ? <p>{t("preparing")}</p> : null}
+      {tab === "notes" && (
+        <section className={mx.section}>
+          {episode.description ? (
+            <div className={mx.heroCard}>
+              <PodcastDescription text={episode.description} />
+            </div>
+          ) : (
+            <p className={mx.itemCardSub}>No show notes provided.</p>
+          )}
+
+          {episode.persons && episode.persons.length > 0 && (
+            <div className={mx.heroCard}>
+              <h2 className={mx.sectionTitle}>Hosts &amp; Guests</h2>
+              <div className={mx.badgeRow}>
+                {episode.persons.map((p, i) => (
+                  <span key={`${p.name}-${i}`} className={mx.pill}>
+                    {p.name}
+                    {p.role ? ` · ${p.role}` : ""}
+                  </span>
+                ))}
+              </div>
+            </div>
+          )}
+
+          {episode.alternateEnclosures &&
+            episode.alternateEnclosures.length > 0 && (
+              <div className={mx.heroCard}>
+                <h2 className={mx.sectionTitle}>Alternate Enclosures</h2>
+                <div className={mx.cardList}>
+                  {episode.alternateEnclosures.map((alt, i) => (
+                    <div key={`${alt.url}-${i}`} className={mx.itemCard}>
+                      <div className={mx.itemCardMain}>
+                        <span className={mx.itemCardTitle}>
+                          {alt.title || alt.type}
+                        </span>
+                        <span className={mx.itemCardSub}>
+                          {[
+                            alt.type,
+                            alt.bitrate ? `${Math.round(alt.bitrate / 1000)} kbps` : null,
+                            alt.isDefault ? "Default" : null,
+                          ]
+                            .filter(Boolean)
+                            .join(" · ")}
+                        </span>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            )}
+        </section>
+      )}
+
+      {tab === "chapters" && (
+        <section className={mx.section}>
+          {chapters.length === 0 ? (
+            <p className={mx.itemCardSub}>
+              No Podcasting 2.0 chapters available for this episode.
+            </p>
+          ) : (
+            <ol className={mx.trackList}>
+              {chapters.map((ch, idx) => (
+                <li key={`${ch.startTime}-${idx}`} className={mx.trackRow}>
+                  <span className={mx.trackNum}>{idx + 1}</span>
+                  <div className={mx.trackMain}>
+                    <span className={mx.trackTitle}>{ch.title}</span>
+                    <span className={mx.trackSub}>
+                      Starts at {formatTime(ch.startTime)}
+                    </span>
+                  </div>
+                  <span className={mx.trackDuration}>
+                    {formatTime(ch.startTime)}
+                  </span>
+                  <div className={mx.trackActions}>
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant="subtle"
+                      onClick={() => void playOrSeek(ch.startTime)}
+                    >
+                      Jump
+                    </Button>
+                  </div>
+                </li>
+              ))}
+            </ol>
+          )}
+        </section>
+      )}
+
+      {tab === "transcript" && (
+        <section className={mx.section}>
+          <Input
+            type="search"
+            placeholder="Search transcript cues or speaker…"
+            aria-label="Search transcript"
+            value={transcriptQuery}
+            onChange={(e) => setTranscriptQuery(e.target.value)}
+          />
+          {filteredCues.length === 0 ? (
+            <p className={mx.itemCardSub}>
+              {episode.hasTranscript
+                ? "No transcript lines match your search."
+                : "No Podcasting 2.0 transcript available for this episode."}
+            </p>
+          ) : (
+            <ol className={mx.trackList}>
+              {filteredCues.slice(0, 200).map((cue, idx) => (
+                <li
+                  key={`${cue.startSeconds}-${idx}`}
+                  className={mx.trackRow}
+                >
+                  <span className={mx.trackNum}>
+                    {formatTime(cue.startSeconds)}
+                  </span>
+                  <div className={mx.trackMain}>
+                    {cue.speaker && (
+                      <span className={mx.trackSub}>{cue.speaker}</span>
+                    )}
+                    <span style={{ fontSize: "0.875rem", color: "var(--color-text)" }}>
+                      {cue.text}
+                    </span>
+                  </div>
+                  <div className={mx.trackActions}>
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant="subtle"
+                      onClick={() => void playOrSeek(cue.startSeconds)}
+                    >
+                      Seek
+                    </Button>
+                  </div>
+                </li>
+              ))}
+            </ol>
+          )}
+        </section>
+      )}
+
+      {tab === "bookmarks" && (
+        <section className={mx.section}>
+          <form onSubmit={addBookmark} className={mx.inlineForm}>
+            <Input
+              placeholder="Bookmark title (optional)"
+              value={bookmarkTitle}
+              onChange={(e) => setBookmarkTitle(e.target.value)}
+            />
+            <Input
+              placeholder="Note (optional)"
+              value={bookmarkNote}
+              onChange={(e) => setBookmarkNote(e.target.value)}
+            />
+            <Button type="submit" variant="primary" size="sm">
+              + Add Bookmark at Current Position
+            </Button>
+          </form>
+
+          {bookmarks.length === 0 ? (
+            <p className={mx.itemCardSub}>No bookmarks on this episode yet.</p>
+          ) : (
+            <ol className={mx.trackList}>
+              {bookmarks.map((bm) => (
+                <li key={bm.id} className={mx.trackRow}>
+                  <span className={mx.trackNum}>
+                    {formatTime(bm.positionSeconds)}
+                  </span>
+                  <div className={mx.trackMain}>
+                    <span className={mx.trackTitle}>
+                      {bm.title || "Bookmark"}
+                    </span>
+                    {bm.note && <span className={mx.trackSub}>{bm.note}</span>}
+                  </div>
+                  <div className={mx.trackActions}>
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant="subtle"
+                      onClick={() => void playOrSeek(bm.positionSeconds)}
+                    >
+                      Jump
+                    </Button>
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant="subtle"
+                      iconOnly
+                      aria-label="Delete bookmark"
+                      onClick={() => void deleteBookmark(bm.id)}
+                    >
+                      <Icon icon={UiTrashIcon} size="sm" />
+                    </Button>
+                  </div>
+                </li>
+              ))}
+            </ol>
+          )}
+        </section>
+      )}
     </div>
   );
 }

@@ -43,6 +43,13 @@
       "when": 1798159000000,
       "tag": "0005_music_maturity",
       "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "7",
+      "when": 1798160000000,
+      "tag": "0006_podcasts_maturity",
+      "breakpoints": true
     }
   ]
 }

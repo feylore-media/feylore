@@ -42,6 +42,7 @@ export function isMediaModuleId(value: string): value is MediaModuleId {
 export const SHELL_NAV_TO_MEDIA_MODULE: Record<string, MediaModuleId | null> = {
   books: "books",
   audiobooks: "audiobooks",
+  podcasts: null,
   music: "music",
   movies: "video",
   tv: "video",

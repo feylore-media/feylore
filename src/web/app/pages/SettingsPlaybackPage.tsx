@@ -33,6 +33,9 @@ interface Feedback {
 const DEFAULT_PLAYBACK_SETTINGS: PlaybackSettings = {
   progressSyncEnabled: true,
   defaultSpokenSpeed: 1,
+  skipBackwardSeconds: 15,
+  skipForwardSeconds: 30,
+  silenceSkippingEnabled: false,
   defaultVolume: 1,
   gaplessPlayback: true,
   replayGainMode: "off",
@@ -170,6 +173,67 @@ export function SettingsPlaybackPage() {
             ))}
           </Select>
         </SettingsRow>
+
+        <SettingsRow
+          label={t("skipBackwardSeconds", {
+            defaultValue: "Spoken skip back interval",
+          })}
+          htmlFor="playback-skip-back"
+        >
+          <Select
+            id="playback-skip-back"
+            value={String(settings.skipBackwardSeconds)}
+            disabled={saving}
+            onChange={(e) =>
+              void patchPlayback({
+                skipBackwardSeconds: Number(e.target.value),
+              })
+            }
+          >
+            {[5, 10, 15, 20, 30, 45, 60].map((sec) => (
+              <option key={sec} value={String(sec)}>
+                −{sec}s
+              </option>
+            ))}
+          </Select>
+        </SettingsRow>
+
+        <SettingsRow
+          label={t("skipForwardSeconds", {
+            defaultValue: "Spoken skip forward interval",
+          })}
+          htmlFor="playback-skip-forward"
+        >
+          <Select
+            id="playback-skip-forward"
+            value={String(settings.skipForwardSeconds)}
+            disabled={saving}
+            onChange={(e) =>
+              void patchPlayback({
+                skipForwardSeconds: Number(e.target.value),
+              })
+            }
+          >
+            {[10, 15, 30, 45, 60, 90].map((sec) => (
+              <option key={sec} value={String(sec)}>
+                +{sec}s
+              </option>
+            ))}
+          </Select>
+        </SettingsRow>
+
+        <SettingsToggleRow
+          id="playback-silence-skip"
+          label={t("silenceSkippingEnabled", {
+            defaultValue:
+              "Skip silences during podcast & audiobook playback (streaming)",
+          })}
+          checked={settings.silenceSkippingEnabled}
+          disabled={saving}
+          onChange={(checked) =>
+            void patchPlayback({ silenceSkippingEnabled: checked })
+          }
+        />
 
         <Slider
           id="playback-default-volume"

@@ -62,9 +62,10 @@ export function moduleForSubjectType(subjectType: string): {
     case "book":
       return { kind: "media", id: "books" };
     case "audiobook":
+      return { kind: "media", id: "audiobooks" };
     case "podcast":
     case "podcast_episode":
-      return { kind: "media", id: "audiobooks" };
+      return { kind: "core", id: "podcasts" };
     case "album":
     case "track":
       return { kind: "media", id: "music" };
@@ -231,28 +232,32 @@ export async function isSubjectDisclosedToViewer(
         )
       );
     }
+    if (subjectType === "podcast") {
+      const show = await db.query.podcastShows.findFirst({
+        where: eq(schema.podcastShows.id, subjectId),
+        columns: { id: true, isPrivate: true, localOwnerId: true },
+      });
+      if (!show) return false;
+      if (show.isPrivate || show.localOwnerId) {
+        return show.localOwnerId === viewerId;
+      }
+      return true;
+    }
     if (subjectType === "podcast_episode") {
       const ep = await db.query.podcastEpisodes.findFirst({
         where: eq(schema.podcastEpisodes.id, subjectId),
         columns: { id: true, showId: true },
       });
       if (!ep) return false;
-      return (
-        (await hasLibraryMembership(
-          db,
-          viewerId,
-          "podcast_episode",
-          ep.id,
-          deps.libraryMembership,
-        )) ||
-        hasLibraryMembership(
-          db,
-          viewerId,
-          "podcast",
-          ep.showId,
-          deps.libraryMembership,
-        )
-      );
+      const show = await db.query.podcastShows.findFirst({
+        where: eq(schema.podcastShows.id, ep.showId),
+        columns: { id: true, isPrivate: true, localOwnerId: true },
+      });
+      if (!show) return false;
+      if (show.isPrivate || show.localOwnerId) {
+        return show.localOwnerId === viewerId;
+      }
+      return true;
     }
     if (subjectType === "shelf") {
       const shelf = await db.query.shelves.findFirst({

@@ -82,6 +82,9 @@ export type ReaderSettingsUpdate = z.infer<typeof readerSettingsUpdateSchema>;
 export const playbackSettingsSchema = z.object({
   progressSyncEnabled: z.boolean(),
   defaultSpokenSpeed: z.number().min(0.5).max(3).default(1),
+  skipBackwardSeconds: z.number().int().min(5).max(60).default(15),
+  skipForwardSeconds: z.number().int().min(5).max(120).default(30),
+  silenceSkippingEnabled: z.boolean().default(false),
   defaultVolume: z.number().min(0).max(1).default(1),
   gaplessPlayback: z.boolean().default(true),
   replayGainMode: z.enum(["off", "track", "album"]).default("off"),
@@ -97,6 +100,9 @@ export type PlaybackSettings = z.infer<typeof playbackSettingsSchema>;
 export const playbackSettingsUpdateSchema = z.object({
   progressSyncEnabled: z.boolean().optional(),
   defaultSpokenSpeed: z.number().min(0.5).max(3).optional(),
+  skipBackwardSeconds: z.number().int().min(5).max(60).optional(),
+  skipForwardSeconds: z.number().int().min(5).max(120).optional(),
+  silenceSkippingEnabled: z.boolean().optional(),
   defaultVolume: z.number().min(0).max(1).optional(),
   gaplessPlayback: z.boolean().optional(),
   replayGainMode: z.enum(["off", "track", "album"]).optional(),

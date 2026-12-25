@@ -3,6 +3,7 @@ import {
   canSchedule,
   ScheduledSong,
 } from "../engine/ScheduledSong";
+import { AudioEngine } from "../engine/AudioEngine";
 import { afterTrack, shuffleUpcoming, type RepeatMode } from "../queue";
 import {
   useContext,
@@ -66,6 +67,9 @@ const FINISHED_AUTO_DISMISS_MS = 8000;
 const DEFAULT_PLAYBACK_PREFERENCES: PlaybackSettings = {
   progressSyncEnabled: true,
   defaultSpokenSpeed: 1,
+  skipBackwardSeconds: 15,
+  skipForwardSeconds: 30,
+  silenceSkippingEnabled: false,
   defaultVolume: 1,
   gaplessPlayback: true,
   replayGainMode: "off",
@@ -627,6 +631,11 @@ export function PlaybackProvider({
       if (!engine) {
         dispatch({ type: "SET_ERROR", error: "Unsupported media kind" });
         return;
+      }
+      if (engine instanceof AudioEngine) {
+        engine.setSilenceSkipping(
+          preferences.silenceSkippingEnabled && isSpoken(item),
+        );
       }
       engineRef.current = engine;
       if (isSpoken(item)) engine.setPlaybackRate?.(speedRef.current);

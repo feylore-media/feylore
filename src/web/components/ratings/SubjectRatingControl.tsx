@@ -23,7 +23,9 @@ interface SubjectRatingControlProps {
     | "book"
     | "audiobook"
     | "album"
-    | "track";
+    | "track"
+    | "podcast"
+    | "podcast_episode";
   subjectId: string;
   moduleId: RatingModuleId;
 }

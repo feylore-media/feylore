@@ -9,6 +9,7 @@ const CONTEXT_TYPES: Record<ClubContext, string[]> = {
   book: ["book"],
   video: ["show", "movie"],
   music: ["album", "track"],
+  podcast: ["podcast", "podcast_episode"],
   ttrpg: [],
 };
 

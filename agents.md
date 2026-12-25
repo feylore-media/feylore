@@ -346,7 +346,7 @@ Navigation reflects meaningful user tasks and library contexts, not database tab
 
 Inspect the current navigation and route definitions before adding destinations. Do not create a top-level navigation item merely because a feature exists.
 
-Live TV belongs with TV; podcasts belong within the audio experience unless an approved product decision changes that organization.
+Live TV belongs with TV. Podcasts is a first-class standalone Library module at `/podcasts/*` alongside Books, Audiobooks, Music, Movies, and Television (sharing audio infrastructure without being modeled as a subtype of Audiobooks or Music).
 
 Keep personal settings separate from instance administration. Permission-filter navigation without relying on it as an authorization boundary.
 
@@ -378,7 +378,7 @@ These may be related when metadata indicates they represent the same underlying 
 
 Do not create a hierarchy where deleting the EPUB deletes the book Work or deleting the audiobook deletes the underlying literary work.
 
-Podcasts are initially part of the audiobook/audio experience rather than a separate primary sidebar module.
+Podcasts is a first-class standalone subscription-driven audio module alongside Audiobooks and Music rather than nested under Audiobooks.
 
 ---
 

@@ -245,7 +245,7 @@ export async function registerLocalPodcastFile(
     }
 
     await client.query(
-      "UPDATE podcast_episodes SET representation_id = $2, prepare_status = 'ready', prepare_error = NULL, unavailable_at = NULL WHERE id = $1",
+      "UPDATE podcast_episodes SET representation_id = $2, media_storage_kind = 'local', prepare_status = 'ready', prepare_error = NULL, unavailable_at = NULL WHERE id = $1",
       [episodeId, representationId],
     );
 

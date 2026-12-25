@@ -157,7 +157,7 @@ export class ClubService {
       name: string;
       description?: string;
       visibility: "private" | "public";
-      context: "general" | "book" | "video" | "music" | "ttrpg";
+      context: "general" | "book" | "video" | "music" | "podcast" | "ttrpg";
     },
   ) {
     if (
@@ -193,7 +193,7 @@ export class ClubService {
       name: string;
       description: string | null;
       visibility: "private" | "public";
-      context: "general" | "book" | "video" | "music" | "ttrpg";
+      context: "general" | "book" | "video" | "music" | "podcast" | "ttrpg";
       coverFileId: string | null;
     }>,
   ) {

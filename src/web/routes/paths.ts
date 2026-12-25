@@ -17,6 +17,9 @@ export const audiobookNarratorsPeoplePath = () =>
   `/audiobooks/narrators/people`;
 
 export const albumPath = (slug: string) => `/music/albums/${slug}`;
+export const podcastShowPath = (slug: string) => `/podcasts/${slug}`;
+export const podcastEpisodePath = (showSlug: string, episodeSlug: string) =>
+  `/podcasts/${showSlug}/${episodeSlug}`;
 export const artistPath = (slug: string) => `/music/artists/${slug}`;
 export const playlistPath = (slug: string) => `/music/playlists/${slug}`;
 export const musicArtistsPeoplePath = () => `/music/artists/people`;

@@ -68,6 +68,76 @@ export function FullPlayer() {
   const [savingPlaylist, setSavingPlaylist] = useState(false);
   const [queueMsg, setQueueMsg] = useState<string | null>(null);
 
+  // Podcasting 2.0 transcript, chapters & quick bookmark state
+  const [podcastTranscript, setPodcastTranscript] = useState<{
+    episodeId: string;
+    cues: Array<{ startSeconds: number; endSeconds?: number; speaker?: string; text: string }>;
+    plainText: string | null;
+  } | null>(null);
+  const [podcastChapters, setPodcastChapters] = useState<{
+    episodeId: string;
+    chapters: Array<{ startTime: number; title: string; img?: string; url?: string }>;
+  } | null>(null);
+  const [transcriptQuery, setTranscriptQuery] = useState("");
+  const [bookmarkStatus, setBookmarkStatus] = useState<string | null>(null);
+
+  const activePodcastEpId =
+    state.expanded && state.currentItem?.subject.type === "podcast_episode"
+      ? state.currentItem.subject.id
+      : null;
+
+  useEffect(() => {
+    if (!activePodcastEpId) return;
+    let active = true;
+    void Promise.all([
+      api<{
+        data: {
+          cues: Array<{ startSeconds: number; endSeconds?: number; speaker?: string; text: string }>;
+          plainText: string | null;
+        };
+      }>(`/podcasts/episodes/${activePodcastEpId}/transcript`).catch(() => ({
+        data: { cues: [], plainText: null },
+      })),
+      api<{
+        data: Array<{ startTime: number; title: string; img?: string; url?: string }>;
+      }>(`/podcasts/episodes/${activePodcastEpId}/chapters`).catch(() => ({
+        data: [],
+      })),
+    ]).then(([trRes, chRes]) => {
+      if (!active) return;
+      setPodcastTranscript({
+        episodeId: activePodcastEpId,
+        cues: trRes.data.cues ?? [],
+        plainText: trRes.data.plainText ?? null,
+      });
+      setPodcastChapters({
+        episodeId: activePodcastEpId,
+        chapters: chRes.data ?? [],
+      });
+    });
+    return () => {
+      active = false;
+    };
+  }, [activePodcastEpId]);
+
+  async function addPodcastBookmark() {
+    if (!activePodcastEpId) return;
+    setBookmarkStatus(null);
+    const pos = Math.max(0, Math.floor(state.positionSeconds));
+    try {
+      await api(`/podcasts/episodes/${activePodcastEpId}/bookmarks`, {
+        method: "POST",
+        body: JSON.stringify({
+          positionSeconds: pos,
+          title: `Bookmark at ${formatPlaybackTime(pos)}`,
+        }),
+      });
+      setBookmarkStatus(`Saved bookmark at ${formatPlaybackTime(pos)}.`);
+    } catch {
+      setBookmarkStatus("Could not save bookmark.");
+    }
+  }
+
   const activeTrackId =
     state.expanded && state.currentItem?.subject.type === "track"
       ? state.currentItem.subject.id
@@ -276,6 +346,23 @@ export function FullPlayer() {
                   .join(" · ")}
               </p>
             )}
+            {state.currentItem.subject.type === "podcast_episode" && (
+              <p
+                style={{
+                  fontSize: "0.75rem",
+                  color: "var(--color-text-muted)",
+                  marginTop: "var(--space-1)",
+                }}
+              >
+                {[
+                  `${playbackRate}× speed`,
+                  `Skip −${preferences.skipBackwardSeconds}s / +${preferences.skipForwardSeconds}s`,
+                  preferences.silenceSkippingEnabled
+                    ? "Silence Skip: On"
+                    : "Silence Skip: Off",
+                ].join(" · ")}
+              </p>
+            )}
           </div>
 
           {(stops.length > 0 || storageKey) && (
@@ -351,21 +438,41 @@ export function FullPlayer() {
           </div>
 
           <div className={styles.fullPlayerControls}>
-            <button
-              type="button"
-              className={styles.playerButton}
-              onClick={() => {
-                const stop = stops[active - 1];
-                if (chapterNavigation) {
-                  if (stop) seek(stop.seconds, stop.index);
-                } else previous();
-              }}
-              disabled={chapterNavigation && active <= 0}
-              aria-label={t(chapterNavigation ? "previousChapter" : "previous")}
-              title={t(chapterNavigation ? "previousChapter" : "previous")}
-            >
-              <Icon icon={UiPreviousIcon} aria-hidden />
-            </button>
+            {isSpoken(state.currentItem) ? (
+              <button
+                type="button"
+                className={styles.playerButton}
+                onClick={() =>
+                  seek(
+                    Math.max(
+                      0,
+                      state.positionSeconds -
+                        (preferences.skipBackwardSeconds || 15),
+                    ),
+                  )
+                }
+                aria-label={`Skip back ${preferences.skipBackwardSeconds || 15} seconds`}
+                style={{ fontSize: "0.8rem", fontWeight: 600 }}
+              >
+                −{preferences.skipBackwardSeconds || 15}s
+              </button>
+            ) : (
+              <button
+                type="button"
+                className={styles.playerButton}
+                onClick={() => {
+                  const stop = stops[active - 1];
+                  if (chapterNavigation) {
+                    if (stop) seek(stop.seconds, stop.index);
+                  } else previous();
+                }}
+                disabled={chapterNavigation && active <= 0}
+                aria-label={t(chapterNavigation ? "previousChapter" : "previous")}
+                title={t(chapterNavigation ? "previousChapter" : "previous")}
+              >
+                <Icon icon={UiPreviousIcon} aria-hidden />
+              </button>
+            )}
             <button
               type="button"
               className={`${styles.playerButton} ${styles.primaryPlayback}`}
@@ -379,26 +486,72 @@ export function FullPlayer() {
                 aria-hidden
               />
             </button>
-            <button
-              type="button"
-              className={styles.playerButton}
-              onClick={() => {
-                const stop = stops[active + 1];
-                if (chapterNavigation) {
-                  if (stop) seek(stop.seconds, stop.index);
-                } else next();
-              }}
-              disabled={
-                chapterNavigation
-                  ? active >= stops.length - 1
-                  : state.queueIndex >= state.queue.length - 1
-              }
-              aria-label={t(chapterNavigation ? "nextChapter" : "next")}
-              title={t(chapterNavigation ? "nextChapter" : "next")}
-            >
-              <Icon icon={UiNextIcon} aria-hidden />
-            </button>
+            {isSpoken(state.currentItem) ? (
+              <button
+                type="button"
+                className={styles.playerButton}
+                onClick={() => {
+                  const fwd = preferences.skipForwardSeconds || 30;
+                  seek(
+                    duration > 0
+                      ? Math.min(duration, state.positionSeconds + fwd)
+                      : state.positionSeconds + fwd,
+                  );
+                }}
+                aria-label={`Skip forward ${preferences.skipForwardSeconds || 30} seconds`}
+                style={{ fontSize: "0.8rem", fontWeight: 600 }}
+              >
+                +{preferences.skipForwardSeconds || 30}s
+              </button>
+            ) : (
+              <button
+                type="button"
+                className={styles.playerButton}
+                onClick={() => {
+                  const stop = stops[active + 1];
+                  if (chapterNavigation) {
+                    if (stop) seek(stop.seconds, stop.index);
+                  } else next();
+                }}
+                disabled={
+                  chapterNavigation
+                    ? active >= stops.length - 1
+                    : state.queueIndex >= state.queue.length - 1
+                }
+                aria-label={t(chapterNavigation ? "nextChapter" : "next")}
+                title={t(chapterNavigation ? "nextChapter" : "next")}
+              >
+                <Icon icon={UiNextIcon} aria-hidden />
+              </button>
+            )}
           </div>
+
+          {state.currentItem.subject.type === "podcast_episode" && (
+            <div
+              style={{
+                display: "flex",
+                alignItems: "center",
+                justifyContent: "center",
+                gap: "var(--space-2)",
+              }}
+            >
+              <button
+                type="button"
+                className={styles.playerButton}
+                onClick={() => void addPodcastBookmark()}
+              >
+                + Bookmark ({formatPlaybackTime(state.positionSeconds)})
+              </button>
+              {bookmarkStatus && (
+                <span
+                  style={{ fontSize: "0.75rem", color: "var(--color-text-muted)" }}
+                  role="status"
+                >
+                  {bookmarkStatus}
+                </span>
+              )}
+            </div>
+          )}
 
           <div className={styles.playerSecondary}>
             <Disclosure title={t("playbackOptions")}>
@@ -519,6 +672,137 @@ export function FullPlayer() {
               </button>
             </div>
           ) : null}
+
+          {state.currentItem.subject.type === "podcast_episode" &&
+            podcastChapters?.episodeId === state.currentItem.subject.id &&
+            podcastChapters.chapters.length > 0 && (
+              <div className={styles.playerSecondary}>
+                <Disclosure title={`Podcast Chapters (${podcastChapters.chapters.length})`}>
+                  <div style={{ display: "grid", gap: "4px", maxHeight: "160px", overflowY: "auto" }}>
+                    {podcastChapters.chapters.map((ch, i) => (
+                      <button
+                        key={`${ch.startTime}-${i}`}
+                        type="button"
+                        className={styles.playerButton}
+                        style={{ justifyContent: "space-between", width: "100%" }}
+                        onClick={() => seek(ch.startTime)}
+                      >
+                        <span>{ch.title}</span>
+                        <span style={{ color: "var(--color-text-muted)" }}>
+                          {formatPlaybackTime(ch.startTime)}
+                        </span>
+                      </button>
+                    ))}
+                  </div>
+                </Disclosure>
+              </div>
+            )}
+
+          {state.currentItem.subject.type === "podcast_episode" &&
+            podcastTranscript?.episodeId === state.currentItem.subject.id &&
+            (podcastTranscript.cues.length > 0 || podcastTranscript.plainText) && (
+              <div className={styles.playerSecondary}>
+                <Disclosure title="Transcript" defaultExpanded>
+                  {podcastTranscript.cues.length > 0 ? (
+                    <div style={{ display: "grid", gap: "6px" }}>
+                      <input
+                        type="search"
+                        aria-label="Search transcript"
+                        placeholder="Search transcript…"
+                        value={transcriptQuery}
+                        onChange={(e) => setTranscriptQuery(e.target.value)}
+                        style={{
+                          padding: "6px 10px",
+                          borderRadius: "var(--radius-sm)",
+                          border: "1px solid var(--color-border)",
+                          background: "var(--color-surface)",
+                          color: "var(--color-text)",
+                          fontSize: "0.85rem",
+                        }}
+                      />
+                      <div
+                        style={{
+                          display: "flex",
+                          flexDirection: "column",
+                          gap: "4px",
+                          maxHeight: "200px",
+                          overflowY: "auto",
+                        }}
+                      >
+                        {podcastTranscript.cues
+                          .filter(
+                            (c) =>
+                              !transcriptQuery.trim() ||
+                              c.text
+                                .toLowerCase()
+                                .includes(transcriptQuery.trim().toLowerCase()) ||
+                              (c.speaker ?? "")
+                                .toLowerCase()
+                                .includes(transcriptQuery.trim().toLowerCase()),
+                          )
+                          .slice(0, 200)
+                          .map((cue, idx) => {
+                            const nextCue = podcastTranscript.cues[idx + 1];
+                            const isCurrent =
+                              !transcriptQuery.trim() &&
+                              state.positionSeconds >= cue.startSeconds &&
+                              (!nextCue ||
+                                state.positionSeconds < nextCue.startSeconds);
+                            return (
+                              <button
+                                key={`${cue.startSeconds}-${idx}`}
+                                type="button"
+                                onClick={() => seek(cue.startSeconds)}
+                                style={{
+                                  textAlign: "left",
+                                  background: isCurrent
+                                    ? "var(--color-accent-subtle)"
+                                    : "transparent",
+                                  border: "none",
+                                  borderRadius: "var(--radius-sm)",
+                                  padding: "4px 6px",
+                                  cursor: "pointer",
+                                  color: isCurrent
+                                    ? "var(--color-accent)"
+                                    : "var(--color-text)",
+                                  fontWeight: isCurrent ? 600 : 400,
+                                  fontSize: "0.85rem",
+                                }}
+                              >
+                                <span
+                                  style={{
+                                    fontSize: "0.75rem",
+                                    color: "var(--color-text-muted)",
+                                    marginRight: "8px",
+                                    fontVariantNumeric: "tabular-nums",
+                                  }}
+                                >
+                                  {formatPlaybackTime(cue.startSeconds)}
+                                </span>
+                                {cue.speaker ? <strong>{cue.speaker}: </strong> : null}
+                                {cue.text}
+                              </button>
+                            );
+                          })}
+                      </div>
+                    </div>
+                  ) : (
+                    <pre
+                      style={{
+                        whiteSpace: "pre-wrap",
+                        fontFamily: "inherit",
+                        fontSize: "0.85rem",
+                        maxHeight: "180px",
+                        overflowY: "auto",
+                        margin: 0,
+                      }}
+                    >
+                      {podcastTranscript.plainText}
+                    </pre>
+                  )}
+                </Disclosure>
+              </div>
+            )}
 
           {state.currentItem.subject.type === "track" &&
             lyricsData?.trackId === state.currentItem.subject.id &&

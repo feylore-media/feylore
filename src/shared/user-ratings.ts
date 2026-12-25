@@ -331,4 +331,17 @@ export const BUILTIN_RATING_TEMPLATES: Array<{
       { key: "replay", name: "Replay Value", description: "Desire to revisit and return to tracks", weight: 1, minScore: 1, maxScore: 10, displayOrder: 5 },
     ],
   },
+  {
+    moduleId: "podcasts",
+    name: "Podcast Breakdown (CAWPILE-Inspired)",
+    description:
+      "Optional multidimensional podcast rubric covering hosts & chemistry, research & depth, storytelling, audio production, pacing, and replayability.",
+    criteria: [
+      { key: "hosts", name: "Hosts & Delivery", description: "Voice, chemistry, interviewing, and clarity", weight: 1, minScore: 1, maxScore: 10, displayOrder: 0 },
+      { key: "depth", name: "Research & Insight", description: "Depth, accuracy, and substance of discussion", weight: 1, minScore: 1, maxScore: 10, displayOrder: 1 },
+      { key: "storytelling", name: "Structure & Storytelling", description: "Narrative flow, framing, and cohesion", weight: 1, minScore: 1, maxScore: 10, displayOrder: 2 },
+      { key: "production", name: "Audio Production", description: "Sound quality, editing, and sound design", weight: 1, minScore: 1, maxScore: 10, displayOrder: 3 },
+      { key: "engagement", name: "Engagement & Value", description: "Overall enjoyment and takeaway", weight: 1, minScore: 1, maxScore: 10, displayOrder: 4 },
+    ],
+  },
 ];

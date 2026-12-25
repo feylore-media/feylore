@@ -611,9 +611,20 @@ export class HomeService {
   }
 
   private async loadShortcuts(userId: string): Promise<HomeShortcut[]> {
-    const memberships = await this.libraryMembership.listForUser(userId);
+    const [memberships, podcastSub, localPodcast] = await Promise.all([
+      this.libraryMembership.listForUser(userId),
+      this.db.query.podcastSubscriptions.findFirst({
+        where: eq(schema.podcastSubscriptions.userId, userId),
+        columns: { showId: true },
+      }),
+      this.db.query.podcastShows.findFirst({
+        where: eq(schema.podcastShows.localOwnerId, userId),
+        columns: { id: true },
+      }),
+    ]);
     const hasBooks = memberships.some((m) => m.targetType === "book");
     const hasAudiobooks = memberships.some((m) => m.targetType === "audiobook");
+    const hasPodcasts = Boolean(podcastSub || localPodcast);
     const hasMusic = memberships.some((m) => m.targetType === "album");
     const hasMovies = memberships.some((m) => m.targetType === "movie");
     const hasShows = memberships.some((m) => m.targetType === "show");
@@ -622,6 +633,7 @@ export class HomeService {
     if (hasBooks) shortcuts.push({ key: "books", href: "/books" });
     if (hasAudiobooks)
       shortcuts.push({ key: "audiobooks", href: "/audiobooks" });
+    if (hasPodcasts) shortcuts.push({ key: "podcasts", href: "/podcasts" });
     if (hasMusic) shortcuts.push({ key: "music", href: "/music" });
     if (hasMovies) shortcuts.push({ key: "movies", href: "/movies" });
     if (hasShows) shortcuts.push({ key: "tv", href: "/tv" });

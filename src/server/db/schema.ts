@@ -169,6 +169,7 @@ export const clubContextEnum = pgEnum("club_context", [
   "book",
   "video",
   "music",
+  "podcast",
   "ttrpg",
 ]);
 export const clubMemberRoleEnum = pgEnum("club_member_role", [
@@ -3057,9 +3058,37 @@ export const podcastShows = pgTable(
     localOwnerId: uuid("local_owner_id").references(() => users.id, {
       onDelete: "cascade",
     }),
+    podcastGuid: text("podcast_guid"),
     title: text("title").notNull(),
     description: text("description"),
     author: text("author"),
+    showType: text("show_type").notNull().default("episodic"),
+    language: text("language"),
+    explicit: boolean("explicit").notNull().default(false),
+    categoriesJson: jsonb("categories_json")
+      .$type<string[]>()
+      .notNull()
+      .default([]),
+    fundingJson: jsonb("funding_json")
+      .$type<Array<{ url: string; label: string }>>()
+      .notNull()
+      .default([]),
+    personsJson: jsonb("persons_json")
+      .$type<
+        Array<{
+          name: string;
+          role?: string;
+          group?: string;
+          img?: string;
+          href?: string;
+        }>
+      >()
+      .notNull()
+      .default([]),
+    websiteUrl: text("website_url"),
+    isPrivate: boolean("is_private").notNull().default(false),
+    isArchived: boolean("is_archived").notNull().default(false),
+    extensionsJson: jsonb("extensions_json").$type<Record<string, unknown>>(),
     coverFileId: uuid("cover_file_id").references(() => files.id, {
       onDelete: "set null",
     }),
@@ -3089,11 +3118,23 @@ export const podcastFeeds = pgTable(
     showId: varchar("show_id", { length: 6 })
       .notNull()
       .references(() => podcastShows.id, { onDelete: "cascade" }),
-    feedUrl: text("feed_url").notNull().unique(),
+    ownerUserId: uuid("owner_user_id").references(() => users.id, {
+      onDelete: "cascade",
+    }),
+    feedUrl: text("feed_url").notNull(),
+    authType: text("auth_type").notNull().default("none"),
+    encryptedAuthSecret: text("encrypted_auth_secret"),
     etag: text("etag"),
     lastModified: text("last_modified"),
     lastFetchedAt: timestamp("last_fetched_at", { withTimezone: true }),
     lastError: text("last_error"),
+    lastHttpStatus: integer("last_http_status"),
+    refreshIntervalMinutes: integer("refresh_interval_minutes")
+      .notNull()
+      .default(360),
+    consecutiveFailures: integer("consecutive_failures").notNull().default(0),
+    nextFetchAt: timestamp("next_fetch_at", { withTimezone: true }),
+    locked: boolean("locked").notNull().default(false),
     syncInProgress: boolean("sync_in_progress").notNull().default(false),
     createdAt: timestamp("created_at", { withTimezone: true })
       .notNull()
@@ -3102,7 +3143,18 @@ export const podcastFeeds = pgTable(
       .notNull()
       .defaultNow(),
   },
-  (t) => [index("podcast_feeds_show_idx").on(t.showId)],
+  (t) => [
+    index("podcast_feeds_show_idx").on(t.showId),
+    uniqueIndex("podcast_feeds_public_url_unique")
+      .on(t.feedUrl)
+      .where(sql`${t.ownerUserId} IS NULL`),
+    uniqueIndex("podcast_feeds_private_owner_url_unique")
+      .on(t.ownerUserId, t.feedUrl)
+      .where(sql`${t.ownerUserId} IS NOT NULL`),
+    index("podcast_feeds_due_idx")
+      .on(t.nextFetchAt)
+      .where(sql`${t.syncInProgress} = false`),
+  ],
 );
 
 export const podcastEpisodes = pgTable(
@@ -3116,6 +3168,8 @@ export const podcastEpisodes = pgTable(
     title: text("title").notNull(),
     description: text("description"),
     guid: text("guid").notNull(),
+    episodeType: text("episode_type").notNull().default("full"),
+    mediaStorageKind: text("media_storage_kind").notNull().default("remote"),
     publishedAt: timestamp("published_at", { withTimezone: true }),
     durationSeconds: integer("duration_seconds"),
     episodeNumber: integer("episode_number"),
@@ -3123,6 +3177,69 @@ export const podcastEpisodes = pgTable(
     enclosureUrl: text("enclosure_url"),
     enclosureMime: text("enclosure_mime"),
     enclosureBytes: bigint("enclosure_bytes", { mode: "number" }),
+    chaptersUrl: text("chapters_url"),
+    chaptersJson: jsonb("chapters_json").$type<
+      Array<{
+        startTime: number;
+        endTime?: number;
+        title: string;
+        img?: string;
+        url?: string;
+        toc?: boolean;
+      }>
+    >(),
+    transcriptsJson: jsonb("transcripts_json")
+      .$type<
+        Array<{ url: string; type: string; language?: string; rel?: string }>
+      >()
+      .notNull()
+      .default([]),
+    transcriptCuesJson: jsonb("transcript_cues_json").$type<
+      Array<{
+        startSeconds: number;
+        endSeconds?: number;
+        speaker?: string;
+        text: string;
+      }>
+    >(),
+    transcriptText: text("transcript_text"),
+    personsJson: jsonb("persons_json")
+      .$type<
+        Array<{
+          name: string;
+          role?: string;
+          group?: string;
+          img?: string;
+          href?: string;
+        }>
+      >()
+      .notNull()
+      .default([]),
+    alternateEnclosuresJson: jsonb("alternate_enclosures_json")
+      .$type<
+        Array<{
+          type: string;
+          url: string;
+          length?: number;
+          bitrate?: number;
+          title?: string;
+          isDefault?: boolean;
+        }>
+      >()
+      .notNull()
+      .default([]),
+    fundingJson: jsonb("funding_json")
+      .$type<Array<{ url: string; label: string }>>()
+      .notNull()
+      .default([]),
+    soundbitesJson: jsonb("soundbites_json")
+      .$type<Array<{ startTime: number; duration: number; title?: string }>>()
+      .notNull()
+      .default([]),
+    liveStatus: text("live_status").notNull().default("none"),
+    liveStartAt: timestamp("live_start_at", { withTimezone: true }),
+    liveEndAt: timestamp("live_end_at", { withTimezone: true }),
+    extensionsJson: jsonb("extensions_json").$type<Record<string, unknown>>(),
     coverFileId: uuid("cover_file_id").references(() => files.id, {
       onDelete: "set null",
     }),
@@ -3161,6 +3278,12 @@ export const podcastSubscriptions = pgTable(
     showId: varchar("show_id", { length: 6 })
       .notNull()
       .references(() => podcastShows.id, { onDelete: "cascade" }),
+    autoDownloadMode: text("auto_download_mode").notNull().default("off"),
+    keepLatestCount: integer("keep_latest_count").notNull().default(3),
+    deleteAfterPlayed: boolean("delete_after_played").notNull().default(true),
+    autoQueue: boolean("auto_queue").notNull().default(false),
+    playbackSpeedOverride: real("playback_speed_override"),
+    customSortOrder: text("custom_sort_order"),
     subscribedAt: timestamp("subscribed_at", { withTimezone: true })
       .notNull()
       .defaultNow(),
@@ -3168,6 +3291,124 @@ export const podcastSubscriptions = pgTable(
   (t) => [
     uniqueIndex("podcast_subscriptions_pkey").on(t.userId, t.showId),
     index("podcast_subscriptions_show_idx").on(t.showId),
+  ],
+);
+
+export const podcastEpisodeUserState = pgTable(
+  "podcast_episode_user_state",
+  {
+    userId: uuid("user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    episodeId: uuid("episode_id")
+      .notNull()
+      .references(() => podcastEpisodes.id, { onDelete: "cascade" }),
+    inboxStatus: text("inbox_status").notNull().default("new"),
+    saved: boolean("saved").notNull().default(false),
+    manualCompletedAt: timestamp("manual_completed_at", { withTimezone: true }),
+    archivedAt: timestamp("archived_at", { withTimezone: true }),
+    playCount: integer("play_count").notNull().default(0),
+    lastPlayedAt: timestamp("last_played_at", { withTimezone: true }),
+    updatedAt: timestamp("updated_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+  },
+  (t) => [
+    primaryKey({ columns: [t.userId, t.episodeId] }),
+    index("podcast_episode_user_state_user_status_idx").on(
+      t.userId,
+      t.inboxStatus,
+    ),
+    check(
+      "podcast_episode_user_state_status_check",
+      sql`${t.inboxStatus} IN ('new', 'in_progress', 'played', 'archived')`,
+    ),
+  ],
+);
+
+export const podcastListeningEvents = pgTable(
+  "podcast_listening_events",
+  {
+    id: uuid("id").primaryKey(),
+    userId: uuid("user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    showId: varchar("show_id", { length: 6 })
+      .notNull()
+      .references(() => podcastShows.id, { onDelete: "cascade" }),
+    episodeId: uuid("episode_id")
+      .notNull()
+      .references(() => podcastEpisodes.id, { onDelete: "cascade" }),
+    playedAt: timestamp("played_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+    actualListenedSeconds: integer("actual_listened_seconds")
+      .notNull()
+      .default(0),
+    mediaPositionSeconds: integer("media_position_seconds")
+      .notNull()
+      .default(0),
+    durationSeconds: integer("duration_seconds"),
+    completed: boolean("completed").notNull().default(false),
+    source: text("source").notNull().default("web"),
+    actionType: text("action_type").notNull().default("play"),
+    clientActionId: text("client_action_id"),
+    createdAt: timestamp("created_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+  },
+  (t) => [
+    index("podcast_listening_events_user_played_idx").on(t.userId, t.playedAt),
+    uniqueIndex("podcast_listening_events_client_action_unique")
+      .on(t.userId, t.clientActionId)
+      .where(sql`${t.clientActionId} IS NOT NULL`),
+  ],
+);
+
+export const podcastBookmarks = pgTable(
+  "podcast_bookmarks",
+  {
+    id: uuid("id").primaryKey(),
+    userId: uuid("user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    episodeId: uuid("episode_id")
+      .notNull()
+      .references(() => podcastEpisodes.id, { onDelete: "cascade" }),
+    positionSeconds: integer("position_seconds").notNull(),
+    title: text("title"),
+    note: text("note"),
+    createdAt: timestamp("created_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+  },
+  (t) => [
+    index("podcast_bookmarks_user_ep_idx").on(
+      t.userId,
+      t.episodeId,
+      t.positionSeconds,
+    ),
+  ],
+);
+
+export const podcastQueueItems = pgTable(
+  "podcast_queue_items",
+  {
+    id: uuid("id").primaryKey(),
+    userId: uuid("user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    episodeId: uuid("episode_id")
+      .notNull()
+      .references(() => podcastEpisodes.id, { onDelete: "cascade" }),
+    position: integer("position").notNull(),
+    addedAt: timestamp("added_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+  },
+  (t) => [
+    index("podcast_queue_items_user_pos_idx").on(t.userId, t.position),
+    uniqueIndex("podcast_queue_items_user_ep_unique").on(t.userId, t.episodeId),
   ],
 );
 

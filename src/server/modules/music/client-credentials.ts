@@ -177,4 +177,49 @@ export class ClientAppCredentialsService {
 
     return null;
   }
+
+  /**
+   * Verifies HTTP Basic client credentials for external sync protocols such as
+   * gPodder API v2 (`clientType: "gpodder"`). Primary account passwords are
+   * never accepted here.
+   */
+  async verifyClientPassword(
+    clientType: "opensubsonic" | "gpodder",
+    username: string,
+    password: string,
+  ): Promise<{ userId: string; credentialId: string } | null> {
+    const cleanUser = username.trim();
+    if (!cleanUser || !password) return null;
+
+    const candidates = await this.db
+      .select()
+      .from(schema.clientAppCredentials)
+      .where(
+        and(
+          eq(schema.clientAppCredentials.clientType, clientType),
+          eq(schema.clientAppCredentials.username, cleanUser),
+          isNull(schema.clientAppCredentials.revokedAt),
+        ),
+      );
+
+    for (const row of candidates) {
+      const decrypted = decryptConfig(
+        this.encryptionSecret,
+        row.encryptedSecret,
+      );
+      const secret = typeof decrypted.secret === "string" ? decrypted.secret : "";
+      if (!secret) continue;
+      const a = Buffer.from(secret, "utf8");
+      const b = Buffer.from(password, "utf8");
+      if (a.length === b.length && timingSafeEqual(a, b)) {
+        await this.db
+          .update(schema.clientAppCredentials)
+          .set({ lastUsedAt: new Date() })
+          .where(eq(schema.clientAppCredentials.id, row.id));
+        return { userId: row.userId, credentialId: row.id };
+      }
+    }
+
+    return null;
+  }
 }

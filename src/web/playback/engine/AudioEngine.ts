@@ -51,6 +51,12 @@ export class AudioEngine implements PlaybackEngine {
   }
   private rate = 1;
   private volume = readStoredVolume();
+  private silenceSkipping = false;
+  private silenceCtx: AudioContext | null = null;
+  private silenceAnalyser: AnalyserNode | null = null;
+  private silenceTimer: ReturnType<typeof setInterval> | null = null;
+  private silenceScratch: Float32Array<ArrayBuffer> | null = null;
+  private silentFrames = 0;
   private listeners = new Set<(state: EngineState) => void>();
   private boundHandlers: {
     timeupdate: () => void;
@@ -81,7 +87,90 @@ export class AudioEngine implements PlaybackEngine {
     };
   }
 
+  private teardownSilenceMonitor() {
+    if (this.silenceTimer) {
+      clearInterval(this.silenceTimer);
+      this.silenceTimer = null;
+    }
+    this.silentFrames = 0;
+    this.silenceAnalyser = null;
+    this.silenceScratch = null;
+    if (this.silenceCtx) {
+      void this.silenceCtx.close().catch(() => {});
+      this.silenceCtx = null;
+    }
+  }
+
+  /**
+   * Bounded streaming silence skipping using a live MediaElementAudioSourceNode
+   * + 2048-sample AnalyserNode (~8 KB scratch buffer, never decoding the full
+   * audio file into memory). Gracefully falls back to normal playback when
+   * Web Audio or CORS is unavailable.
+   */
+  setSilenceSkipping(enabled: boolean) {
+    this.silenceSkipping = enabled;
+    if (!enabled) {
+      this.teardownSilenceMonitor();
+      if (this.audio) this.audio.playbackRate = this.rate;
+      return;
+    }
+    this.startSilenceMonitorIfPossible();
+  }
+
+  private startSilenceMonitorIfPossible() {
+    if (
+      !this.silenceSkipping ||
+      !this.audio ||
+      this.silenceTimer ||
+      typeof AudioContext === "undefined"
+    ) {
+      return;
+    }
+    try {
+      const ctx = new AudioContext();
+      const source = ctx.createMediaElementSource(this.audio);
+      const analyser = ctx.createAnalyser();
+      analyser.fftSize = 2048;
+      source.connect(analyser);
+      analyser.connect(ctx.destination);
+      const buf = new Float32Array(new ArrayBuffer(analyser.fftSize * 4));
+      this.silenceCtx = ctx;
+      this.silenceAnalyser = analyser;
+      this.silenceScratch = buf;
+      this.silenceTimer = setInterval(() => {
+        if (!this.audio || this.audio.paused || !this.silenceAnalyser || !this.silenceScratch) {
+          return;
+        }
+        this.silenceAnalyser.getFloatTimeDomainData(this.silenceScratch);
+        let sumSq = 0;
+        for (let i = 0; i < this.silenceScratch.length; i++) {
+          const s = this.silenceScratch[i]!;
+          sumSq += s * s;
+        }
+        const rms = Math.sqrt(sumSq / this.silenceScratch.length);
+        if (rms < 0.008) {
+          this.silentFrames++;
+          if (this.silentFrames >= 3) {
+            const boosted = Math.min(3, Math.round(this.rate * 1.65 * 100) / 100);
+            if (Math.abs(this.audio.playbackRate - boosted) > 0.01) {
+              this.audio.playbackRate = boosted;
+            }
+          }
+        } else {
+          this.silentFrames = 0;
+          if (Math.abs(this.audio.playbackRate - this.rate) > 0.01) {
+            this.audio.playbackRate = this.rate;
+          }
+        }
+      }, 90);
+    } catch {
+      // Graceful fallback: continue normal streaming playback
+      this.teardownSilenceMonitor();
+    }
+  }
+
   private detachAudio() {
+    this.teardownSilenceMonitor();
     if (!this.audio || !this.boundHandlers) return;
     this.audio.removeEventListener("timeupdate", this.boundHandlers.timeupdate);
     this.audio.removeEventListener("ended", this.boundHandlers.ended);

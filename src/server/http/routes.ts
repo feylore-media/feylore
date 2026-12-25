@@ -235,6 +235,8 @@ import { registerVideoRoutes } from "./video-routes.js";
 import { registerVideoDomainRoutes } from "./video-domain-routes.js";
 import { registerMusicDomainRoutes } from "./music-domain-routes.js";
 import { registerOpenSubsonicRoutes } from "./opensubsonic-routes.js";
+import { registerPodcastDomainRoutes } from "./podcast-domain-routes.js";
+import { registerGpodderRoutes } from "./gpodder-routes.js";
 import { registerConnectedAccountsRoutes } from "./connected-accounts-routes.js";
 import { registerUserRatingRoutes } from "./user-rating-routes.js";
 import { ensureProgressSyncEnabled } from "../modules/reading-progress/sync-preference.js";
@@ -248,6 +250,8 @@ export async function registerRoutes(app: FastifyInstance, ctx: AppContext) {
   registerVideoDomainRoutes(app, ctx);
   registerMusicDomainRoutes(app, ctx);
   registerOpenSubsonicRoutes(app, ctx);
+  registerPodcastDomainRoutes(app, ctx);
+  registerGpodderRoutes(app, ctx);
   registerConnectedAccountsRoutes(app, ctx);
   registerUserRatingRoutes(app, ctx);
   await registerMetadataDatasetRoutes(app, ctx);

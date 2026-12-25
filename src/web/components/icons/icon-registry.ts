@@ -4,6 +4,7 @@ import { WidgetIcon as WidgetOutlineIcon } from "@solar-icons/react/outline/widg
 import { PlanetIcon as PlanetOutlineIcon } from "@solar-icons/react/outline/planet";
 import { BookIcon as BookOutlineIcon } from "@solar-icons/react/outline/book";
 import { HeadphonesRoundIcon as HeadphonesOutlineIcon } from "@solar-icons/react/outline/headphones-round";
+import { PodcastIcon as PodcastOutlineIcon } from "@solar-icons/react/outline/podcast";
 import { MusicNoteIcon as MusicNoteOutlineIcon } from "@solar-icons/react/outline/music-note";
 import { VideoFrameIcon as VideoFrameOutlineIcon } from "@solar-icons/react/outline/video-frame";
 import { TvIcon as TvOutlineIcon } from "@solar-icons/react/outline/tv";
@@ -19,6 +20,7 @@ import { WidgetIcon as WidgetDuotoneIcon } from "@solar-icons/react/line-duotone
 import { PlanetIcon as PlanetDuotoneIcon } from "@solar-icons/react/line-duotone/planet";
 import { BookIcon as BookDuotoneIcon } from "@solar-icons/react/line-duotone/book";
 import { HeadphonesRoundIcon as HeadphonesDuotoneIcon } from "@solar-icons/react/line-duotone/headphones-round";
+import { PodcastIcon as PodcastDuotoneIcon } from "@solar-icons/react/line-duotone/podcast";
 import { MusicNoteIcon as MusicNoteDuotoneIcon } from "@solar-icons/react/line-duotone/music-note";
 import { VideoFrameIcon as VideoFrameDuotoneIcon } from "@solar-icons/react/line-duotone/video-frame";
 import { TvIcon as TvDuotoneIcon } from "@solar-icons/react/line-duotone/tv";
@@ -36,6 +38,7 @@ export type NavIconName =
   | "universes"
   | "books"
   | "audiobooks"
+  | "podcasts"
   | "music"
   | "movies"
   | "tv"
@@ -59,6 +62,7 @@ export const NAV_ICONS: Record<NavIconName, IconPair> = {
   universes: { outline: PlanetOutlineIcon, identity: PlanetDuotoneIcon },
   books: { outline: BookOutlineIcon, identity: BookDuotoneIcon },
   audiobooks: { outline: HeadphonesOutlineIcon, identity: HeadphonesDuotoneIcon },
+  podcasts: { outline: PodcastOutlineIcon, identity: PodcastDuotoneIcon },
   music: { outline: MusicNoteOutlineIcon, identity: MusicNoteDuotoneIcon },
   movies: { outline: VideoFrameOutlineIcon, identity: VideoFrameDuotoneIcon },
   tv: { outline: TvOutlineIcon, identity: TvDuotoneIcon },

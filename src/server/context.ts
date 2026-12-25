@@ -134,6 +134,7 @@ import { ReaderTypographyService } from "./modules/fonts/reader-typography.js";
 import { VideoTranscodeService } from "./modules/video/transcode.js";
 import { VideoDomainService } from "./modules/video/domain-service.js";
 import { MusicDomainService } from "./modules/music/music-domain-service.js";
+import { PodcastDomainService } from "./modules/podcasts/podcast-domain-service.js";
 import { ClientAppCredentialsService } from "./modules/music/client-credentials.js";
 import { PersonalScrobbleService } from "./modules/connected-accounts/scrobbling.js";
 import { ConnectedAccountsService } from "./modules/connected-accounts/service.js";
@@ -239,6 +240,7 @@ export interface AppContext {
   videoTranscode: VideoTranscodeService;
   videoDomain: VideoDomainService;
   musicDomain: MusicDomainService;
+  podcastDomain: PodcastDomainService;
   clientCredentials: ClientAppCredentialsService;
   scrobbling: PersonalScrobbleService;
   connectedAccounts: ConnectedAccountsService;
@@ -538,6 +540,7 @@ export function createContext(config: AppConfig, db: Database): AppContext {
   movies.setJobService(jobs);
   podcasts.setJobService(jobs);
   podcasts.setCoverPipeline(coverPipeline);
+  podcasts.setEncryptionSecret(encryptionSecret);
 
   registerMediaProcessor(createAudiobooksMediaProcessor(files));
   registerMediaProcessor(createPodcastsMediaProcessor(files));
@@ -690,6 +693,15 @@ export function createContext(config: AppConfig, db: Database): AppContext {
   const videoTranscode = new VideoTranscodeService(db);
   const videoDomain = new VideoDomainService(db);
   const musicDomain = new MusicDomainService(db);
+  const podcastDomain = new PodcastDomainService(
+    db,
+    podcasts,
+    files,
+    representations,
+    search,
+    encryptionSecret,
+    coverPipeline,
+  );
   const connectedAccounts = new ConnectedAccountsService(db, encryptionSecret);
   const clientCredentials = new ClientAppCredentialsService(
     db,
@@ -798,6 +810,7 @@ export function createContext(config: AppConfig, db: Database): AppContext {
     videoTranscode,
     videoDomain,
     musicDomain,
+    podcastDomain,
     clientCredentials,
     scrobbling,
     connectedAccounts,

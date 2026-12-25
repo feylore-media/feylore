@@ -168,6 +168,56 @@ type CompletedPlaybackDomain = {
   title: string;
 };
 
+export function createPodcastListeningProvider(
+  db: Database,
+): GoalCandidateProvider {
+  return {
+    id: "podcast-listening",
+    domains: ["podcasts"],
+    activities: ["completed", "consumed"],
+    async getCandidates({ userId, period }) {
+      const [events, episodes, shows] = await Promise.all([
+        db
+          .select()
+          .from(schema.podcastListeningEvents)
+          .where(eq(schema.podcastListeningEvents.userId, userId)),
+        db.select().from(schema.podcastEpisodes),
+        db.select().from(schema.podcastShows),
+      ]);
+
+      const epMap = new Map(episodes.map((e) => [e.id, e]));
+      const showMap = new Map(shows.map((s) => [s.id, s]));
+      const candidates: GoalCandidate[] = [];
+
+      for (const ev of events) {
+        if (!inPeriod(ev.playedAt, period)) continue;
+        const ep = epMap.get(ev.episodeId);
+        const show = showMap.get(ev.showId);
+        const actualMinutes = ev.actualListenedSeconds / 60;
+
+        candidates.push({
+          workType: "podcast_episode",
+          workId: ev.episodeId,
+          occurredAt: ev.playedAt,
+          distinctKey: ev.completed
+            ? `podcast_episode:${ev.episodeId}`
+            : `podcast_listen:${ev.id}`,
+          attributes: {
+            mediaType: "podcast_episode",
+            finished: ev.completed,
+            title: ep?.title ?? "Untitled episode",
+            genre: show?.categoriesJson ?? [],
+            creator: show?.author ? [show.author] : show ? [show.title] : [],
+            consumedDurationMinutes: actualMinutes > 0 ? actualMinutes : null,
+          },
+        });
+      }
+
+      return candidates;
+    },
+  };
+}
+
 export function createMusicListeningProvider(
   db: Database,
 ): GoalCandidateProvider {

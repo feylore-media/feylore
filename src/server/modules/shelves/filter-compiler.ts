@@ -287,7 +287,8 @@ export function buildCandidateValuesCtes(
     FROM podcast_shows show
     LEFT JOIN podcast_subscriptions subscription
       ON subscription.show_id=show.id AND subscription.user_id=${userParam}
-    WHERE (show.local_owner_id IS NULL OR show.local_owner_id=${userParam})${targetFilter("'podcast'", "show.id")}
+    WHERE (show.is_private = false OR show.local_owner_id=${userParam})
+      AND (show.local_owner_id IS NULL OR show.local_owner_id=${userParam})${targetFilter("'podcast'", "show.id")}
     UNION ALL
     SELECT 'podcast_episode'::text, episode.id::text, coalesce(subscription.subscribed_at, show.created_at), 0
     FROM podcast_episodes episode
@@ -295,6 +296,7 @@ export function buildCandidateValuesCtes(
     LEFT JOIN podcast_subscriptions subscription
       ON subscription.show_id=show.id AND subscription.user_id=${userParam}
     WHERE episode.unavailable_at IS NULL
+      AND (show.is_private = false OR show.local_owner_id=${userParam})
       AND (show.local_owner_id IS NULL OR show.local_owner_id=${userParam})${targetFilter("'podcast_episode'", "episode.id")}
   ), module_filtered_refs AS (
     SELECT reference.* FROM candidate_refs reference
@@ -308,8 +310,8 @@ export function buildCandidateValuesCtes(
       WHEN 'movie' THEN enabled.ids ? 'video'
       WHEN 'show' THEN enabled.ids ? 'video'
       WHEN 'tv_episode' THEN enabled.ids ? 'video'
-      WHEN 'podcast' THEN enabled.ids ? 'audiobooks'
-      WHEN 'podcast_episode' THEN enabled.ids ? 'audiobooks'
+      WHEN 'podcast' THEN true
+      WHEN 'podcast_episode' THEN true
       ELSE true
     END
   ), ranked_candidates AS (
@@ -321,8 +323,8 @@ export function buildCandidateValuesCtes(
   ), candidate_values AS (
     SELECT c.subject_type, c.subject_id, c.added_at,
       ${required("title") ? "CASE c.subject_type WHEN 'book' THEN b.title WHEN 'movie' THEN m.title WHEN 'album' THEN album.title WHEN 'track' THEN track.title WHEN 'artist' THEN artist.name WHEN 'show' THEN tv_show.title WHEN 'tv_episode' THEN tv_episode.title WHEN 'podcast' THEN podcast_show.title WHEN 'podcast_episode' THEN podcast_episode.title ELSE NULL END" : "NULL::text"} AS title,
-      ${includeAuthors ? "CASE c.subject_type WHEN 'book' THEN ba.names WHEN 'movie' THEN md.names WHEN 'album' THEN aa.names WHEN 'track' THEN aa.names WHEN 'show' THEN tvc.names WHEN 'tv_episode' THEN tvc.names ELSE NULL END" : "NULL::text"} AS creator,
-      ${includeGenres ? "CASE c.subject_type WHEN 'book' THEN bg.names WHEN 'movie' THEN mg.names WHEN 'album' THEN ag.names WHEN 'track' THEN ag.names WHEN 'show' THEN tvg.names WHEN 'tv_episode' THEN tvg.names ELSE NULL END" : "NULL::text[]"} AS genre,
+      ${includeAuthors ? "CASE c.subject_type WHEN 'book' THEN ba.names WHEN 'movie' THEN md.names WHEN 'album' THEN aa.names WHEN 'track' THEN aa.names WHEN 'show' THEN tvc.names WHEN 'tv_episode' THEN tvc.names WHEN 'podcast' THEN podcast_show.author WHEN 'podcast_episode' THEN podcast_ep_show.author ELSE NULL END" : "NULL::text"} AS creator,
+      ${includeGenres ? "CASE c.subject_type WHEN 'book' THEN bg.names WHEN 'movie' THEN mg.names WHEN 'album' THEN ag.names WHEN 'track' THEN ag.names WHEN 'show' THEN tvg.names WHEN 'tv_episode' THEN tvg.names WHEN 'podcast' THEN ARRAY(SELECT jsonb_array_elements_text(coalesce(podcast_show.categories_json, '[]'::jsonb))) WHEN 'podcast_episode' THEN ARRAY(SELECT jsonb_array_elements_text(coalesce(podcast_ep_show.categories_json, '[]'::jsonb))) ELSE NULL END" : "NULL::text[]"} AS genre,
       ${required("favorite") ? `EXISTS (SELECT 1 FROM user_favorites f WHERE f.user_id=${userParam} AND f.subject_type=c.subject_type AND f.subject_id=c.subject_id)` : "false"} AS favorite,
       ${
         required("status")
@@ -370,6 +372,7 @@ export function buildCandidateValuesCtes(
     LEFT JOIN tv_episodes tv_episode ON c.subject_type='tv_episode' AND tv_episode.id=c.subject_id
     LEFT JOIN podcast_shows podcast_show ON c.subject_type='podcast' AND podcast_show.id=c.subject_id
     LEFT JOIN podcast_episodes podcast_episode ON c.subject_type='podcast_episode' AND podcast_episode.id::text=c.subject_id
+    LEFT JOIN podcast_shows podcast_ep_show ON c.subject_type='podcast_episode' AND podcast_ep_show.id=podcast_episode.show_id
     ${
       includeAuthors
         ? `LEFT JOIN LATERAL (

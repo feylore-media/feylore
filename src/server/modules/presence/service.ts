@@ -110,8 +110,9 @@ export class PresenceService implements PresenceSnapshotResolver {
       case "book":
         return { kind: "media", id: "books" };
       case "audiobook":
-      case "podcast_episode":
         return { kind: "media", id: "audiobooks" };
+      case "podcast_episode":
+        return { kind: "core", id: "podcasts" };
       case "album":
       case "track":
         return { kind: "media", id: "music" };
@@ -277,10 +278,15 @@ export class PresenceService implements PresenceSnapshotResolver {
           columns: { id: true, showId: true },
         });
         if (!ep) return false;
-        return (
-          (await this.hasMembership(userId, "podcast_episode", ep.id)) ||
-          this.hasMembership(userId, "podcast", ep.showId)
-        );
+        const show = await this.db.query.podcastShows.findFirst({
+          where: eq(schema.podcastShows.id, ep.showId),
+          columns: { id: true, isPrivate: true, localOwnerId: true },
+        });
+        if (!show) return false;
+        if (show.isPrivate || show.localOwnerId) {
+          return show.localOwnerId === userId;
+        }
+        return true;
       }
       if (workType === "live_tv_channel") {
         const ch = await this.db.query.liveTvChannels.findFirst({
@@ -1583,8 +1589,8 @@ export class PresenceService implements PresenceSnapshotResolver {
         return {
           title: episode.title,
           subtitle: show?.title,
-          href: show ? `/audiobooks/podcasts/${show.slug}` : undefined,
-          coverUrl: coverUrl(show?.coverFileId),
+          href: show ? `/podcasts/${show.slug}/${episode.slug}` : undefined,
+          coverUrl: coverUrl(episode.coverFileId ?? show?.coverFileId),
         };
       }
       if (workType === "live_tv_channel") {

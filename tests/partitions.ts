@@ -150,6 +150,7 @@ export const mediaIntegrationTestFiles = [
   "tests/physical-registration.test.ts",
   "tests/playback-api.test.ts",
   "tests/podcasts-api.test.ts",
+  "tests/podcasts-maturity.test.ts",
   "tests/podcasts-playback-progress.test.ts",
   "tests/podcasts-prepare.test.ts",
   "tests/shelves.test.ts",

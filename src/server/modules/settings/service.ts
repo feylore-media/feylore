@@ -99,6 +99,22 @@ export class SettingsService {
       json.crossfadeSeconds <= 12
         ? json.crossfadeSeconds
         : 0;
+    const skipBackwardSeconds =
+      typeof json.skipBackwardSeconds === "number" &&
+      json.skipBackwardSeconds >= 5 &&
+      json.skipBackwardSeconds <= 60
+        ? Math.round(json.skipBackwardSeconds)
+        : 15;
+    const skipForwardSeconds =
+      typeof json.skipForwardSeconds === "number" &&
+      json.skipForwardSeconds >= 5 &&
+      json.skipForwardSeconds <= 120
+        ? Math.round(json.skipForwardSeconds)
+        : 30;
+    const silenceSkippingEnabled =
+      typeof json.silenceSkippingEnabled === "boolean"
+        ? json.silenceSkippingEnabled
+        : false;
     const autoplayNextEpisode =
       typeof json.autoplayNextEpisode === "boolean"
         ? json.autoplayNextEpisode
@@ -116,6 +132,9 @@ export class SettingsService {
     return {
       progressSyncEnabled,
       defaultSpokenSpeed,
+      skipBackwardSeconds,
+      skipForwardSeconds,
+      silenceSkippingEnabled,
       defaultVolume,
       gaplessPlayback,
       replayGainMode,
@@ -169,6 +188,30 @@ export class SettingsService {
         userId,
         "crossfadeSeconds",
         update.crossfadeSeconds,
+      );
+    }
+    if (update.skipBackwardSeconds !== undefined) {
+      await setUserPreferenceJsonKey(
+        this.db,
+        userId,
+        "skipBackwardSeconds",
+        update.skipBackwardSeconds,
+      );
+    }
+    if (update.skipForwardSeconds !== undefined) {
+      await setUserPreferenceJsonKey(
+        this.db,
+        userId,
+        "skipForwardSeconds",
+        update.skipForwardSeconds,
+      );
+    }
+    if (update.silenceSkippingEnabled !== undefined) {
+      await setUserPreferenceJsonKey(
+        this.db,
+        userId,
+        "silenceSkippingEnabled",
+        update.silenceSkippingEnabled,
       );
     }
     if (update.defaultVolume !== undefined) {

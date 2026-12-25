@@ -57,6 +57,7 @@ function candidateDomains(workType: string): string[] {
     track: "music",
     album: "music",
     podcast: "podcasts",
+    podcast_episode: "podcasts",
   };
   return [workType, aliases[workType] ?? workType];
 }

@@ -36,6 +36,7 @@ export function MiniPlayer() {
     replay,
     setVolume,
     volume,
+    preferences,
   } = usePlayback();
 
   const handleToggle = useCallback(() => {
@@ -59,6 +60,11 @@ export function MiniPlayer() {
   const duration = state.durationSeconds ?? 0;
   const playing = isPlayToggleActive(state.status);
   const statusText = playbackStatusLabel(state.status, t);
+  const isSpokenMedia =
+    state.currentItem.subject.type === "podcast_episode" ||
+    state.currentItem.subject.type === "audiobook";
+  const skipBack = preferences.skipBackwardSeconds || 15;
+  const skipFwd = preferences.skipForwardSeconds || 30;
 
   return (
     <div
@@ -98,15 +104,28 @@ export function MiniPlayer() {
       </div>
 
       <div className={styles.controls}>
-        {state.queue.length > 1 && (
+        {isSpokenMedia ? (
           <button
             type="button"
             className={`${styles.playerButton} ${styles.desktopControl}`}
-            onClick={previous}
-            aria-label={t("previous")}
+            onClick={() => seek(Math.max(0, state.positionSeconds - skipBack))}
+            aria-label={`Skip back ${skipBack} seconds`}
+            title={`−${skipBack}s`}
+            style={{ fontSize: "0.7rem", fontWeight: 600 }}
           >
-            <Icon icon={UiPreviousIcon} aria-hidden />
+            −{skipBack}
           </button>
+        ) : (
+          state.queue.length > 1 && (
+            <button
+              type="button"
+              className={`${styles.playerButton} ${styles.desktopControl}`}
+              onClick={previous}
+              aria-label={t("previous")}
+            >
+              <Icon icon={UiPreviousIcon} aria-hidden />
+            </button>
+          )
         )}
         <button
           type="button"
@@ -117,16 +136,35 @@ export function MiniPlayer() {
         >
           <Icon icon={playing ? UiPauseIcon : UiPlayIcon} aria-hidden />
         </button>
-        {state.queue.length > 1 && (
+        {isSpokenMedia ? (
           <button
             type="button"
             className={`${styles.playerButton} ${styles.desktopControl}`}
-            onClick={next}
-            disabled={state.queueIndex >= state.queue.length - 1}
-            aria-label={t("next")}
+            onClick={() =>
+              seek(
+                duration > 0
+                  ? Math.min(duration, state.positionSeconds + skipFwd)
+                  : state.positionSeconds + skipFwd,
+              )
+            }
+            aria-label={`Skip forward ${skipFwd} seconds`}
+            title={`+${skipFwd}s`}
+            style={{ fontSize: "0.7rem", fontWeight: 600 }}
           >
-            <Icon icon={UiNextIcon} aria-hidden />
+            +{skipFwd}
           </button>
+        ) : (
+          state.queue.length > 1 && (
+            <button
+              type="button"
+              className={`${styles.playerButton} ${styles.desktopControl}`}
+              onClick={next}
+              disabled={state.queueIndex >= state.queue.length - 1}
+              aria-label={t("next")}
+            >
+              <Icon icon={UiNextIcon} aria-hidden />
+            </button>
+          )
         )}
         <div className={styles.desktopControl}>
           <VolumeControl volume={volume} onVolumeChange={setVolume} compact />

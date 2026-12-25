@@ -136,8 +136,12 @@ export function PersonalSyncAccountsSection() {
 
   const [appCreds, setAppCreds] = useState<ClientAppCredentialItem[]>([]);
   const [newCredLabel, setNewCredLabel] = useState("");
+  const [newCredType, setNewCredType] = useState<"opensubsonic" | "gpodder">(
+    "opensubsonic",
+  );
   const [createdSecret, setCreatedSecret] = useState<{
     label: string;
+    clientType: string;
     username: string;
     appPassword: string;
   } | null>(null);
@@ -162,19 +166,20 @@ export function PersonalSyncAccountsSection() {
     }
   }, []);
 
-  const createOpenSubsonicCred = async () => {
+  const createClientCred = async (clientType: "opensubsonic" | "gpodder") => {
     const label = newCredLabel.trim();
     if (!label) return;
-    setBusyKey("opensubsonic");
+    setBusyKey("client-creds");
     try {
       const res = await api<{
         data: ClientAppCredentialItem & { appPassword: string };
       }>("/account/client-credentials", {
         method: "POST",
-        body: JSON.stringify({ label, clientType: "opensubsonic" }),
+        body: JSON.stringify({ label, clientType }),
       });
       setCreatedSecret({
         label: res.data.label,
+        clientType: res.data.clientType,
         username: res.data.username,
         appPassword: res.data.appPassword,
       });
@@ -185,8 +190,8 @@ export function PersonalSyncAccountsSection() {
     }
   };
 
-  const revokeOpenSubsonicCred = async (id: string) => {
-    setBusyKey("opensubsonic");
+  const revokeClientCred = async (id: string) => {
+    setBusyKey("client-creds");
     try {
       await api(`/account/client-credentials/${id}`, { method: "DELETE" });
       await load();
@@ -500,14 +505,30 @@ export function PersonalSyncAccountsSection() {
       })}
 
       <FormSection
-        title="OpenSubsonic External Music Players"
-        description="Generate revocable app passwords for native music clients (such as Symfonium, Amperfy, Feishin, or Supersonic) connecting to /rest. Primary account passwords are never accepted by OpenSubsonic."
+        title="External Client App Passwords (OpenSubsonic & gPodder)"
+        description="Generate revocable, protocol-scoped app passwords for native music players (OpenSubsonic at /rest: Symfonium, Amperfy, Feishin, Supersonic) and podcast apps (gPodder API v2 at /api/2: AntennaPod, Kasts, gPodder). Primary account passwords are never accepted, and private podcast feeds are never exported over gPodder."
       >
         <div style={{ display: "flex", flexWrap: "wrap", gap: "var(--space-2)", alignItems: "end" }}>
+          <FormField label="Protocol" htmlFor="client-cred-type">
+            <Select
+              id="client-cred-type"
+              value={newCredType}
+              onChange={(e) =>
+                setNewCredType(e.target.value as "opensubsonic" | "gpodder")
+              }
+            >
+              <option value="opensubsonic">OpenSubsonic (Music · /rest)</option>
+              <option value="gpodder">gPodder v2 (Podcasts · /api/2)</option>
+            </Select>
+          </FormField>
           <FormField label="Client Label" htmlFor="opensubsonic-cred-label">
             <Input
               id="opensubsonic-cred-label"
-              placeholder="e.g. Symfonium on Phone"
+              placeholder={
+                newCredType === "gpodder"
+                  ? "e.g. AntennaPod on Pixel"
+                  : "e.g. Symfonium on Phone"
+              }
               value={newCredLabel}
               onChange={(e) => setNewCredLabel(e.target.value)}
             />
@@ -515,8 +536,8 @@ export function PersonalSyncAccountsSection() {
           <Button
             type="button"
             variant="primary"
-            disabled={busyKey === "opensubsonic" || !newCredLabel.trim()}
-            onClick={() => void createOpenSubsonicCred()}
+            disabled={busyKey === "client-creds" || !newCredLabel.trim()}
+            onClick={() => void createClientCred(newCredType)}
           >
             Generate App Password
           </Button>
@@ -525,7 +546,7 @@ export function PersonalSyncAccountsSection() {
         {createdSecret && (
           <Notice
             tone="warning"
-            title={`App password created for ${createdSecret.label} (shown once)`}
+            title={`${createdSecret.clientType === "gpodder" ? "gPodder" : "OpenSubsonic"} app password created for ${createdSecret.label} (shown once)`}
           >
             Username: <code>{createdSecret.username}</code> · App Password:{" "}
             <code>{createdSecret.appPassword}</code>
@@ -549,6 +570,9 @@ export function PersonalSyncAccountsSection() {
                 }}
               >
                 <div>
+                  <Badge role="info">
+                    {cred.clientType === "gpodder" ? "gPodder" : "OpenSubsonic"}
+                  </Badge>{" "}
                   <strong>{cred.label}</strong>{" "}
                   <span style={{ fontSize: "0.8125rem", color: "var(--color-text-muted)" }}>
                     ({cred.username})
@@ -560,8 +584,8 @@ export function PersonalSyncAccountsSection() {
                 <Button
                   type="button"
                   size="sm"
-                  disabled={busyKey === "opensubsonic"}
-                  onClick={() => void revokeOpenSubsonicCred(cred.id)}
+                  disabled={busyKey === "client-creds"}
+                  onClick={() => void revokeClientCred(cred.id)}
                 >
                   Revoke
                 </Button>

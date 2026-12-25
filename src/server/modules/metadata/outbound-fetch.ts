@@ -76,6 +76,8 @@ async function outboundFetchResponse(
   ]);
 
   let currentUrl = urlString;
+  let initialOrigin: string | null = null;
+  let activeHeaders = options.headers ? { ...options.headers } : undefined;
   let redirectsFollowed = 0;
 
   try {
@@ -91,6 +93,24 @@ async function outboundFetchResponse(
         }
         throw err;
       }
+      if (initialOrigin === null) {
+        initialOrigin = url.origin;
+      } else if (url.origin !== initialOrigin && activeHeaders) {
+        // Never forward credentials across unrelated redirect origins.
+        const stripped: Record<string, string> = {};
+        for (const [k, v] of Object.entries(activeHeaders)) {
+          const lower = k.toLowerCase();
+          if (
+            lower === "authorization" ||
+            lower === "cookie" ||
+            lower === "proxy-authorization"
+          ) {
+            continue;
+          }
+          stripped[k] = v;
+        }
+        activeHeaders = stripped;
+      }
       const controls = providerRequestControls.getStore();
       const admission = await controls?.acquire(signal);
       const requestSignal = admission?.signal ?? signal;
@@ -99,7 +119,7 @@ async function outboundFetchResponse(
       try {
         const response = await pinnedFetch(url, resolvedAddresses, {
           method: options.method ?? "GET",
-          headers: options.headers,
+          headers: activeHeaders,
           body: options.body,
           signal: requestSignal,
         });

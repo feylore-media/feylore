@@ -35,6 +35,7 @@ const PRIMARY_NAV: NavItem[] = [
 const MEDIA_NAV: NavItem[] = [
   { to: "/books", key: "books", icon: "books" },
   { to: "/audiobooks", key: "audiobooks", icon: "audiobooks" },
+  { to: "/podcasts", key: "podcasts", icon: "podcasts" },
   { to: "/music", key: "music", icon: "music" },
   { to: "/movies", key: "movies", icon: "movies" },
   { to: "/tv", key: "tv", icon: "tv" },

@@ -102,7 +102,11 @@ import { AudiobooksAuthorsPage } from "./pages/audiobooks/AudiobooksAuthorsPage"
 import { AudiobooksNarratorsPage } from "./pages/audiobooks/AudiobooksNarratorsPage";
 import { AudiobooksSeriesPage } from "./pages/audiobooks/AudiobooksSeriesPage";
 import { AudiobookDetailPage } from "./pages/audiobooks/AudiobookDetailPage";
+import { PodcastsLayout } from "./pages/podcasts/PodcastsLayout";
 import { PodcastsHomePage } from "./pages/podcasts/PodcastsHomePage";
+import { PodcastInboxPage } from "./pages/podcasts/PodcastInboxPage";
+import { PodcastShowsPage } from "./pages/podcasts/PodcastShowsPage";
+import { PodcastDownloadsPage } from "./pages/podcasts/PodcastDownloadsPage";
 import { PodcastDiscoverPage } from "./pages/podcasts/PodcastShowPage";
 import { PodcastShowRoutePage } from "./pages/podcasts/PodcastShowRoutePage";
 import { PodcastEpisodePage } from "./pages/podcasts/PodcastEpisodePage";
@@ -402,10 +406,6 @@ function Bootstrap() {
               <PlaybackHistoryPage key="audiobooks" domain="audiobooks" />
             }
           />
-          <Route
-            path="podcast-history"
-            element={<PlaybackHistoryPage key="podcasts" domain="podcasts" />}
-          />
           <Route path="library" element={<AudiobooksBrowsePage />} />
           <Route path="authors" element={<AudiobooksAuthorsPage />} />
           <Route path="narrators" element={<AudiobooksNarratorsPage />} />
@@ -423,19 +423,25 @@ function Bootstrap() {
             element={<AudiobooksBrowsePage defaultFavorite lockView />}
           />
           <Route path="new" element={<AudiobookEditPage />} />
-          <Route path="podcasts" element={<PodcastsHomePage />} />
-          <Route path="podcasts/discover" element={<PodcastDiscoverPage />} />
-          <Route path="podcasts/:slug" element={<PodcastShowRoutePage />} />
-          <Route
-            path="podcasts/:slug/:episodeSlug"
-            element={<PodcastEpisodePage />}
-          />
           <Route path=":slug" element={<AudiobookDetailPage />} />
           <Route path=":slug/edit" element={<AudiobookEditPage />} />
           <Route
             path="narrators/people"
             element={<Navigate to="/audiobooks/narrators" replace />}
           />
+        </Route>
+        <Route path="podcasts" element={<PodcastsLayout />}>
+          <Route index element={<PodcastsHomePage />} />
+          <Route path="inbox" element={<PodcastInboxPage />} />
+          <Route path="shows" element={<PodcastShowsPage />} />
+          <Route path="discover" element={<PodcastDiscoverPage />} />
+          <Route path="downloads" element={<PodcastDownloadsPage />} />
+          <Route
+            path="history"
+            element={<PlaybackHistoryPage key="podcasts" domain="podcasts" />}
+          />
+          <Route path=":slug" element={<PodcastShowRoutePage />} />
+          <Route path=":slug/:episodeSlug" element={<PodcastEpisodePage />} />
         </Route>
         <Route
           path="music"

@@ -69,6 +69,8 @@ const COMPILED_TEXT_TYPES: WorkSubjectType[] = [
   "tv_episode",
   "album",
   "track",
+  "podcast",
+  "podcast_episode",
 ];
 
 export const SHELF_RULE_FIELDS: ShelfRuleFieldDefinition[] = [
@@ -82,14 +84,32 @@ export const SHELF_RULE_FIELDS: ShelfRuleFieldDefinition[] = [
   {
     id: "creator",
     label: "Creator",
-    applicableSubjectTypes: ["book", "movie", "show", "tv_episode", "album", "track"],
+    applicableSubjectTypes: [
+      "book",
+      "movie",
+      "show",
+      "tv_episode",
+      "album",
+      "track",
+      "podcast",
+      "podcast_episode",
+    ],
     operators: TEXT_OPS,
     context: "media_metadata",
   },
   {
     id: "genre",
     label: "Genre",
-    applicableSubjectTypes: ["book", "movie", "show", "tv_episode", "album", "track"],
+    applicableSubjectTypes: [
+      "book",
+      "movie",
+      "show",
+      "tv_episode",
+      "album",
+      "track",
+      "podcast",
+      "podcast_episode",
+    ],
     operators: ["eq", "contains", "in"],
     context: "media_metadata",
   },
