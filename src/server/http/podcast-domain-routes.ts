@@ -22,6 +22,7 @@ import {
   searchPodcastIndex,
 } from "../modules/podcasts/discovery.js";
 import { runPodcastFeedSync } from "../modules/podcasts/feed-sync.js";
+import { outboundFetchBuffer } from "../modules/metadata/outbound-fetch.js";
 import { getConfigEncryptionSecret } from "../security/secrets.js";
 import { ValidationError } from "../../shared/errors.js";
 
@@ -124,8 +125,13 @@ export function registerPodcastDomainRoutes(
         const subSlug = item.feedUrl
           ? subscribedByUrl.get(item.feedUrl.toLowerCase())
           : undefined;
+        const safeArtwork =
+          item.artworkUrl && item.artworkUrl.startsWith("https://")
+            ? `/api/v1/podcasts/discover/artwork?url=${encodeURIComponent(item.artworkUrl)}`
+            : item.artworkUrl;
         return {
           ...item,
+          artworkUrl: safeArtwork,
           subscribed: Boolean(subSlug),
           localShowSlug: subSlug ?? null,
         };
@@ -160,6 +166,40 @@ export function registerPodcastDomainRoutes(
         },
       },
     };
+  });
+
+  // --- SSRF-safe Discovery Artwork Proxy (preserves strict img-src 'self' CSP) ---
+
+  app.get("/api/v1/podcasts/discover/artwork", async (request, reply) => {
+    const user = requireAuth(request);
+    ctx.authz.require(user, PERMISSIONS.PODCASTS_READ);
+    const { url } = z
+      .object({
+        url: z
+          .string()
+          .url()
+          .max(2048)
+          .refine((u) => u.startsWith("https://"), "HTTPS URL required"),
+      })
+      .parse(request.query);
+    try {
+      const res = await outboundFetchBuffer(url, {
+        maxBytes: 1_500_000,
+        timeoutMs: 8_000,
+        headers: { accept: "image/avif,image/webp,image/png,image/jpeg,*/*;q=0.5" },
+      });
+      const ct = (res.mediaType ?? "").toLowerCase();
+      if (!ct.startsWith("image/")) {
+        return reply.status(404).send();
+      }
+      return reply
+        .header("content-type", ct.split(";")[0]!)
+        .header("cache-control", "private, max-age=86400")
+        .header("x-content-type-options", "nosniff")
+        .send(res.data);
+    } catch {
+      return reply.status(404).send();
+    }
   });
 
   // --- OPML 2.0 Import & Export ---

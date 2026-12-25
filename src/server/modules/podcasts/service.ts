@@ -381,7 +381,11 @@ export class PodcastsService {
         continue;
 
       items.push({
-        ...this.toEpisodeListItem(episode),
+        ...this.toEpisodeListItem(episode, {
+          showSlug: show.slug,
+          showTitle: show.title,
+          showCoverFileId: show.coverFileId,
+        }),
         showSlug: show.slug,
         showTitle: show.title,
         positionSeconds: row.locatorJson.positionSeconds,

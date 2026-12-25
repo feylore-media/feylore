@@ -45,6 +45,7 @@ export interface PlaybackContextValue {
   setRepeat: (mode: RepeatMode) => void;
   shuffle: () => void;
   setSpokenSpeed: (rate: number) => void;
+  toggleSilenceSkipping: () => void;
   preferences: PlaybackSettings;
 }
 

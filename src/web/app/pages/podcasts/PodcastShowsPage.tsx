@@ -3,7 +3,7 @@ import { Link } from "react-router";
 import type { PodcastShowListItem } from "@shared/podcasts";
 import { api, formatApiError } from "../../api";
 import { AlbumCover } from "../../../components/music/AlbumCover";
-import { Button, Input, Select } from "../../../components/primitives";
+import { Button, Checkbox, Input, Select } from "../../../components/primitives";
 import { LoadingState } from "../../../components/states";
 import { podcastShowPath } from "../../../routes/paths";
 import mx from "../../../components/music/music-experience.module.css";
@@ -170,14 +170,12 @@ export function PodcastShowsPage() {
               onChange={(e) => setAuthSecret(e.target.value)}
             />
           )}
-          <label style={{ display: "inline-flex", alignItems: "center", gap: "6px", fontSize: "0.85rem" }}>
-            <input
-              type="checkbox"
-              checked={isPrivate || authType !== "none"}
-              onChange={(e) => setIsPrivate(e.target.checked)}
-            />
+          <Checkbox
+            isSelected={isPrivate || authType !== "none"}
+            onChange={(checked) => setIsPrivate(checked)}
+          >
             Private feed (isolated to your account)
-          </label>
+          </Checkbox>
           <Button type="submit" variant="primary" disabled={busy}>
             {busy ? "Subscribing…" : "Subscribe"}
           </Button>

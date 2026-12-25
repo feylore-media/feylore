@@ -127,12 +127,12 @@
 }
 
 .fullPlayerOverlay {
-  overflow-y: auto;
-  min-height: 0;
-  background: var(--color-surface);
   display: flex;
   flex-direction: column;
-  padding: var(--space-4) var(--space-6);
+  min-height: 0;
+  max-height: min(88vh, 48rem);
+  background: var(--color-surface);
+  overflow: hidden;
 }
 
 .fullPlayerOverlay:focus-visible {
@@ -140,39 +140,152 @@
 }
 
 .fullPlayerHeader {
+  flex-shrink: 0;
   display: flex;
   justify-content: space-between;
   align-items: center;
-  margin-bottom: var(--space-3);
+  gap: var(--space-3);
+  padding: var(--space-3) var(--space-4);
+  border-bottom: 1px solid var(--color-divider, var(--color-border));
+}
+
+.fullPlayerHeaderTitle {
+  font-size: 0.8125rem;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--color-text-muted);
+}
+
+.fullPlayerBody {
+  display: grid;
+  grid-template-columns: minmax(17rem, 1fr) minmax(17rem, 1.05fr);
+  gap: var(--space-5);
+  padding: var(--space-4) var(--space-5) var(--space-5);
+  min-height: 0;
+  flex: 1;
+  overflow-y: auto;
+}
+
+.fullPlayerBodySingle {
+  grid-template-columns: minmax(0, 26rem);
+  justify-content: center;
+}
+
+.fullPlayerPrimary {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--space-3);
+  min-width: 0;
+}
+
+.fullPlayerSecondaryPane {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  min-width: 0;
+  min-height: 0;
+  border-left: 1px solid var(--color-divider, var(--color-border));
+  padding-left: var(--space-5);
+}
+
+.fullPlayerTabs {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1);
+  border-bottom: 1px solid var(--color-border);
+  flex-shrink: 0;
+}
+
+.fullPlayerTab {
+  padding: var(--space-2) var(--space-3);
+  border: 0;
+  border-bottom: 2px solid transparent;
+  background: transparent;
+  color: var(--color-text-muted);
+  font: inherit;
+  font-size: 0.85rem;
+  font-weight: 500;
+  cursor: pointer;
+}
+
+.fullPlayerTabActive {
+  color: var(--color-accent);
+  border-bottom-color: var(--color-accent);
+  font-weight: 600;
+}
+
+.fullPlayerTabPanel {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  min-height: 0;
+  max-height: 24rem;
+  overflow-y: auto;
+  padding-right: 2px;
+}
+
+.fullPlayerQuickRow {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-2);
+  width: 100%;
+}
+
+.fullPlayerChipSelect {
+  height: 2rem;
+  padding: 0 var(--space-2);
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--color-border);
+  background: var(--color-bg);
+  color: var(--color-text);
+  font: inherit;
+  font-size: 0.8rem;
 }
 
 .fullPlayerArtwork {
-  width: min(13rem, 42vw);
+  width: min(13.5rem, 48vw);
   aspect-ratio: 1;
-  margin: 0 auto var(--space-3);
   background: var(--color-surface-muted);
-  border-radius: var(--radius-sm);
+  border-radius: var(--radius-md);
   overflow: hidden;
   border: 1px solid var(--color-border);
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.14);
   display: flex;
   align-items: center;
   justify-content: center;
   color: var(--color-text-muted);
   font-size: 3rem;
+  flex-shrink: 0;
+}
+
+.fullPlayerArtwork img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
 }
 
 .fullPlayerMeta {
   text-align: center;
-  margin-bottom: var(--space-3);
+  width: 100%;
+  min-width: 0;
 }
 
 .fullPlayerMeta h2 {
   margin: 0 0 var(--space-1);
-  font-size: 1.25rem;
+  font-family: var(--font-display);
+  font-size: 1.15rem;
+  line-height: 1.25;
+  color: var(--color-text);
 }
 
 .fullPlayerMeta p {
   margin: 0;
+  font-size: 0.85rem;
   color: var(--color-text-muted);
 }
 
@@ -181,8 +294,44 @@
   justify-content: center;
   align-items: center;
   flex-wrap: wrap;
-  gap: var(--space-4);
-  margin-block: var(--space-3);
+  gap: var(--space-3);
+}
+
+.fullPlayerLiveBar {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-2);
+  width: 100%;
+  padding: var(--space-2) var(--space-3);
+  border-radius: var(--radius-sm);
+  background: var(--color-accent-subtle, var(--color-surface-muted));
+  color: var(--color-accent);
+  font-size: 0.8125rem;
+  font-weight: 600;
+}
+
+@media (max-width: 767px) {
+  .fullPlayerBody {
+    grid-template-columns: 1fr;
+    padding: var(--space-3);
+    gap: var(--space-4);
+  }
+
+  .fullPlayerSecondaryPane {
+    border-left: 0;
+    border-top: 1px solid var(--color-divider, var(--color-border));
+    padding-left: 0;
+    padding-top: var(--space-3);
+  }
+
+  .fullPlayerArtwork {
+    width: 9.5rem;
+  }
+
+  .fullPlayerTabPanel {
+    max-height: 15rem;
+  }
 }
 
 .finishedActions {

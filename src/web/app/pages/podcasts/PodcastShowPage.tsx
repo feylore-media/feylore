@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { Link } from "react-router";
 import type {
   PodcastDiscoveryResult,
@@ -22,61 +22,85 @@ import { PodcastDescription } from "../../../components/podcasts/PodcastDescript
 import { WorkShelfDiscovery } from "../../../components/work-detail/WorkShelfDiscovery";
 import { SubjectRatingControl } from "../../../components/ratings/SubjectRatingControl";
 import { AlbumCover } from "../../../components/music/AlbumCover";
-import { Button, Input, Select } from "../../../components/primitives";
+import {
+  Button,
+  Checkbox,
+  Input,
+  Select,
+  TextArea,
+} from "../../../components/primitives";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogHeader,
+  DialogTitle,
+} from "../../../components/ui/Dialog";
 import { LoadingState } from "../../../components/states";
 import { Icon } from "../../../components/icons/Icon";
 import {
+  UiBookmarkIcon,
   UiHeartIcon,
   UiPauseIcon,
   UiPlayIcon,
   UiQueueIcon,
   UiRefreshIcon,
+  UiSelectedIcon,
+  UiSettingsIcon,
 } from "../../../components/icons/ui-icons";
+import {
+  formatPodcastDuration,
+  formatPodcastRemaining,
+  progressPercent,
+} from "../../../components/podcasts/podcast-format";
 import { podcastEpisodePath, podcastShowPath } from "../../../routes/paths";
 import mx from "../../../components/music/music-experience.module.css";
-
-function formatDuration(seconds: number | undefined): string {
-  if (!seconds || seconds <= 0) return "";
-  const h = Math.floor(seconds / 3600);
-  const m = Math.floor((seconds % 3600) / 60);
-  if (h > 0) return `${h}h ${m}m`;
-  return `${Math.max(1, m)} min`;
-}
+import px from "../../../components/podcasts/podcasts-experience.module.css";
 
 export function PodcastDiscoverPage() {
   const [query, setQuery] = useState("");
+  const [activeQueryLabel, setActiveQueryLabel] = useState("Popular & Featured");
   const [categories, setCategories] = useState<string[]>([]);
   const [results, setResults] = useState<PodcastDiscoveryResult[]>([]);
   const [providers, setProviders] = useState<{
     apple: boolean;
     podcastIndexConfigured: boolean;
   } | null>(null);
-  const [searching, setSearching] = useState(false);
+  const [searching, setSearching] = useState(true);
   const [subscribingUrl, setSubscribingUrl] = useState<string | null>(null);
   const [statusMsg, setStatusMsg] = useState<string | null>(null);
 
-  // OPML import/export state
+  // Dialogs: OPML portability & custom RSS/private feed
+  const [opmlDialogOpen, setOpmlDialogOpen] = useState(false);
+  const [feedDialogOpen, setFeedDialogOpen] = useState(false);
+
   const [opmlContent, setOpmlContent] = useState("");
   const [opmlImportPrivate, setOpmlImportPrivate] = useState(false);
   const [opmlExportPrivate, setOpmlExportPrivate] = useState(false);
   const [opmlBusy, setOpmlBusy] = useState(false);
 
-  useEffect(() => {
-    void api<{ data: string[] }>("/podcasts/discover/categories")
-      .then((r) => setCategories(r.data ?? []))
-      .catch(() => {});
-  }, []);
+  const [feedUrl, setFeedUrl] = useState("");
+  const [feedPrivate, setFeedPrivate] = useState(false);
+  const [feedAuthType, setFeedAuthType] = useState<"none" | "basic" | "bearer">(
+    "none",
+  );
+  const [feedAuthUsername, setFeedAuthUsername] = useState("");
+  const [feedAuthSecret, setFeedAuthSecret] = useState("");
+  const [feedBusy, setFeedBusy] = useState(false);
 
-  const runSearch = useCallback(async (term: string) => {
+  const runSearch = useCallback(async (term: string, label?: string) => {
     const trimmed = term.trim();
     if (!trimmed) return;
     setSearching(true);
     setStatusMsg(null);
+    if (label) setActiveQueryLabel(label);
     try {
       const res = await api<{
         data: PodcastDiscoveryResult[];
-        meta?: { providers: { apple: boolean; podcastIndexConfigured: boolean } };
-      }>(`/podcasts/discover/search?q=${encodeURIComponent(trimmed)}&limit=24`);
+        meta?: {
+          providers: { apple: boolean; podcastIndexConfigured: boolean };
+        };
+      }>(`/podcasts/discover/search?q=${encodeURIComponent(trimmed)}&limit=18`);
       setResults(res.data ?? []);
       if (res.meta?.providers) setProviders(res.meta.providers);
     } catch (err) {
@@ -85,6 +109,14 @@ export function PodcastDiscoverPage() {
       setSearching(false);
     }
   }, []);
+
+  useEffect(() => {
+    void api<{ data: string[] }>("/podcasts/discover/categories")
+      .then((r) => setCategories(r.data ?? []))
+      .catch(() => {});
+    // Populate initial discovery catalog (local + Apple Podcasts / Podcast Index)
+    void runSearch("technology", "Popular & Featured");
+  }, [runSearch]);
 
   async function subscribeFromDiscovery(item: PodcastDiscoveryResult) {
     if (!item.feedUrl) return;
@@ -108,10 +140,32 @@ export function PodcastDiscoverPage() {
     }
   }
 
-  async function handleOpmlFile(file: File | undefined) {
-    if (!file) return;
-    const text = await file.text();
-    setOpmlContent(text);
+  async function submitCustomFeed(e: React.FormEvent) {
+    e.preventDefault();
+    if (!feedUrl.trim()) return;
+    setFeedBusy(true);
+    setStatusMsg(null);
+    try {
+      await api("/podcasts/subscribe-feed", {
+        method: "POST",
+        body: JSON.stringify({
+          feedUrl: feedUrl.trim(),
+          isPrivate: feedPrivate || feedAuthType !== "none",
+          authType: feedAuthType,
+          authUsername: feedAuthUsername.trim() || undefined,
+          authSecret: feedAuthSecret.trim() || undefined,
+        }),
+      });
+      setFeedUrl("");
+      setFeedAuthUsername("");
+      setFeedAuthSecret("");
+      setFeedDialogOpen(false);
+      setStatusMsg("Subscribed to custom podcast feed.");
+    } catch (err) {
+      setStatusMsg(formatApiError(err, "Could not subscribe to feed"));
+    } finally {
+      setFeedBusy(false);
+    }
   }
 
   async function submitOpmlImport(e: React.FormEvent) {
@@ -136,6 +190,7 @@ export function PodcastDiscoverPage() {
       });
       const d = res.data;
       setOpmlContent("");
+      setOpmlDialogOpen(false);
       setStatusMsg(
         `OPML import complete: ${d.subscribedCount} subscribed, ${d.skippedCount} skipped, ${d.failed.length} failed (out of ${d.totalParsed} feeds).`,
       );
@@ -182,34 +237,59 @@ export function PodcastDiscoverPage() {
     <div className={mx.page}>
       <section className={mx.section} aria-label="Discover podcasts">
         <div className={mx.sectionHeader}>
-          <h1 className={mx.sectionTitle}>Discover Podcasts</h1>
-          {providers && (
-            <span className={mx.itemCardSub}>
-              Sources: Apple Podcasts
-              {providers.podcastIndexConfigured
-                ? " + Podcast Index"
-                : " (Podcast Index not configured)"}
-            </span>
-          )}
+          <div>
+            <h1 className={mx.sectionTitle}>Discover Podcasts</h1>
+            {providers && (
+              <span className={mx.itemCardSub}>
+                Directory: Apple Podcasts
+                {providers.podcastIndexConfigured
+                  ? " + Podcast Index"
+                  : ""}
+                {" · Local catalog"}
+              </span>
+            )}
+          </div>
+          <div className={mx.trackActions}>
+            <Button
+              type="button"
+              size="sm"
+              variant="subtle"
+              onClick={() => setFeedDialogOpen(true)}
+            >
+              + Add RSS / Private Feed
+            </Button>
+            <Button
+              type="button"
+              size="sm"
+              variant="subtle"
+              onClick={() => setOpmlDialogOpen(true)}
+            >
+              Import / Export OPML
+            </Button>
+          </div>
         </div>
 
         <form
           onSubmit={(e) => {
             e.preventDefault();
-            void runSearch(query);
+            void runSearch(query, `Results for "${query.trim()}"`);
           }}
-          className={mx.inlineForm}
+          className={px.searchBar}
         >
-          <Input
-            type="search"
-            placeholder="Search shows by title, host, or topic…"
-            aria-label="Search podcasts"
-            value={query}
-            onChange={(e) => setQuery(e.target.value)}
-          />
-          <Button type="submit" variant="primary" disabled={searching}>
-            {searching ? "Searching…" : "Search"}
-          </Button>
+          <div className={px.searchBarInput}>
+            <Input
+              type="search"
+              placeholder="Search shows by title, host, or topic…"
+              aria-label="Search podcasts"
+              value={query}
+              onChange={(e) => setQuery(e.target.value)}
+            />
+          </div>
+          <div className={px.searchBarBtn}>
+            <Button type="submit" variant="primary" disabled={searching}>
+              {searching ? "Searching…" : "Search"}
+            </Button>
+          </div>
         </form>
 
         {categories.length > 0 && (
@@ -222,7 +302,7 @@ export function PodcastDiscoverPage() {
                 variant="subtle"
                 onClick={() => {
                   setQuery(cat);
-                  void runSearch(cat);
+                  void runSearch(cat, cat);
                 }}
               >
                 {cat}
@@ -237,191 +317,256 @@ export function PodcastDiscoverPage() {
           </div>
         )}
 
+        <div className={mx.sectionHeader}>
+          <h2 className={mx.sectionTitle}>{activeQueryLabel}</h2>
+        </div>
+
         {searching ? (
           <LoadingState />
-        ) : results.length > 0 ? (
-          <div className={mx.cardList}>
+        ) : results.length === 0 ? (
+          <p className={mx.itemCardSub}>
+            No podcasts found. Try another topic or subscribe directly via RSS
+            feed URL.
+          </p>
+        ) : (
+          <div className={px.discoverGrid}>
             {results.map((item, idx) => (
               <div
                 key={`${item.feedUrl ?? item.title}-${idx}`}
-                className={mx.itemCard}
+                className={px.discoverCard}
               >
-                <div style={{ display: "flex", gap: "12px", alignItems: "center", minWidth: 0, flex: 1 }}>
-                  {item.artworkUrl ? (
-                    <img
-                      src={item.artworkUrl}
-                      alt=""
-                      width={56}
-                      height={56}
-                      style={{
-                        borderRadius: "var(--radius-sm)",
-                        objectFit: "cover",
-                        flexShrink: 0,
-                      }}
-                    />
-                  ) : null}
-                  <div className={mx.itemCardMain}>
-                    <div className={mx.badgeRow}>
-                      <span className={mx.itemCardTitle}>
-                        {item.localShowSlug ? (
-                          <Link
-                            to={podcastShowPath(item.localShowSlug)}
-                            style={{ color: "inherit", textDecoration: "none" }}
-                          >
-                            {item.title}
-                          </Link>
-                        ) : (
-                          item.title
-                        )}
-                      </span>
-                      <span className={mx.pill}>
-                        {item.source === "apple"
-                          ? "Apple Podcasts"
-                          : item.source === "podcastindex"
-                            ? "Podcast Index"
-                            : "In Library"}
-                      </span>
-                    </div>
-                    <span className={mx.itemCardSub}>
-                      {[item.author, ...item.categories.slice(0, 2)]
-                        .filter(Boolean)
-                        .join(" · ")}
-                    </span>
+                {item.artworkUrl ? (
+                  <img
+                    src={item.artworkUrl}
+                    alt=""
+                    className={px.discoverArt}
+                  />
+                ) : (
+                  <div className={px.discoverArt}>
+                    <AlbumCover coverFileId={null} title={item.title} />
                   </div>
-                </div>
-                <div className={mx.trackActions}>
-                  {item.subscribed && item.localShowSlug ? (
-                    <Link
-                      to={podcastShowPath(item.localShowSlug)}
-                      className={mx.breadcrumbLink}
-                    >
-                      Open Show
-                    </Link>
-                  ) : item.subscribed ? (
-                    <span className={`${mx.pill} ${mx.pillAccent}`}>
-                      Subscribed
+                )}
+                <div className={px.discoverCardBody}>
+                  <span className={mx.itemCardTitle}>
+                    {item.localShowSlug ? (
+                      <Link
+                        to={podcastShowPath(item.localShowSlug)}
+                        style={{ color: "inherit", textDecoration: "none" }}
+                      >
+                        {item.title}
+                      </Link>
+                    ) : (
+                      item.title
+                    )}
+                  </span>
+                  <span className={mx.itemCardSub}>
+                    {[item.author, ...item.categories.slice(0, 2)]
+                      .filter(Boolean)
+                      .join(" · ")}
+                  </span>
+                  <div className={mx.badgeRow} style={{ marginTop: "4px" }}>
+                    <span className={mx.pill}>
+                      {item.source === "apple"
+                        ? "Apple Podcasts"
+                        : item.source === "podcastindex"
+                          ? "Podcast Index"
+                          : "In Library"}
                     </span>
-                  ) : item.feedUrl ? (
-                    <Button
-                      type="button"
-                      variant="primary"
-                      size="sm"
-                      disabled={subscribingUrl === item.feedUrl}
-                      onClick={() => void subscribeFromDiscovery(item)}
-                    >
-                      {subscribingUrl === item.feedUrl
-                        ? "Subscribing…"
-                        : "Subscribe"}
-                    </Button>
-                  ) : null}
+                    {item.subscribed && item.localShowSlug ? (
+                      <Link
+                        to={podcastShowPath(item.localShowSlug)}
+                        className={mx.breadcrumbLink}
+                      >
+                        Open Show →
+                      </Link>
+                    ) : item.subscribed ? (
+                      <span className={`${mx.pill} ${mx.pillAccent}`}>
+                        Subscribed
+                      </span>
+                    ) : item.feedUrl ? (
+                      <Button
+                        type="button"
+                        variant="primary"
+                        size="sm"
+                        disabled={subscribingUrl === item.feedUrl}
+                        onClick={() => void subscribeFromDiscovery(item)}
+                      >
+                        {subscribingUrl === item.feedUrl
+                          ? "Subscribing…"
+                          : "Subscribe"}
+                      </Button>
+                    ) : null}
+                  </div>
                 </div>
               </div>
             ))}
           </div>
-        ) : null}
+        )}
       </section>
 
-      <section className={mx.section} aria-label="OPML import and export">
-        <div className={mx.sectionHeader}>
-          <h2 className={mx.sectionTitle}>OPML Subscriptions Portability</h2>
-        </div>
-
-        <div className={mx.twoCol}>
-          <form onSubmit={submitOpmlImport} className={mx.heroCard}>
-            <h3 className={mx.sectionTitle}>Import OPML 2.0</h3>
-            <p className={mx.itemCardSub}>
-              Upload an `.opml` / `.xml` file or paste OPML markup to subscribe
-              to feeds in bulk.
-            </p>
-            <input
-              type="file"
-              accept=".opml,.xml,text/xml,text/x-opml"
-              onChange={(e) => void handleOpmlFile(e.target.files?.[0])}
+      {/* Custom RSS / Private Feed Subscription Dialog */}
+      <Dialog open={feedDialogOpen} onOpenChange={setFeedDialogOpen}>
+        <DialogContent aria-label="Subscribe to RSS or Private Feed">
+          <DialogHeader>
+            <DialogTitle>Add RSS or Private Feed</DialogTitle>
+            <DialogDescription>
+              Subscribe to any public RSS/Atom feed or authenticated private patron feed.
+            </DialogDescription>
+          </DialogHeader>
+          <form
+            onSubmit={submitCustomFeed}
+            style={{
+              padding: "var(--space-4)",
+              display: "flex",
+              flexDirection: "column",
+              gap: "var(--space-3)",
+            }}
+          >
+            <Input
+              type="url"
+              required
+              placeholder="https://example.com/feed.xml"
+              aria-label="Podcast RSS feed URL"
+              value={feedUrl}
+              onChange={(e) => setFeedUrl(e.target.value)}
             />
-            <textarea
-              rows={4}
-              placeholder="Paste OPML XML here…"
-              value={opmlContent}
-              onChange={(e) => setOpmlContent(e.target.value)}
-              style={{
-                width: "100%",
-                padding: "8px",
-                borderRadius: "var(--radius-sm)",
-                border: "1px solid var(--color-border)",
-                background: "var(--color-bg)",
-                color: "var(--color-text)",
-                fontFamily: "var(--font-mono, monospace)",
-                fontSize: "0.8rem",
-              }}
-            />
-            <label
-              style={{
-                display: "inline-flex",
-                alignItems: "center",
-                gap: "8px",
-                fontSize: "0.85rem",
+            <Select
+              aria-label="Feed authentication"
+              value={feedAuthType}
+              onChange={(e) => {
+                const v = e.target.value as "none" | "basic" | "bearer";
+                setFeedAuthType(v);
+                if (v !== "none") setFeedPrivate(true);
               }}
             >
-              <input
-                type="checkbox"
-                checked={opmlImportPrivate}
-                onChange={(e) => setOpmlImportPrivate(e.target.checked)}
+              <option value="none">Public / URL-Token Feed</option>
+              <option value="basic">Private · HTTP Basic Auth</option>
+              <option value="bearer">Private · Bearer Token</option>
+            </Select>
+            {feedAuthType === "basic" && (
+              <Input
+                placeholder="Username"
+                value={feedAuthUsername}
+                onChange={(e) => setFeedAuthUsername(e.target.value)}
               />
-              Import these feeds as private (isolated to your account)
-            </label>
-            <div>
+            )}
+            {feedAuthType !== "none" && (
+              <Input
+                type="password"
+                placeholder={
+                  feedAuthType === "basic" ? "Password" : "Bearer token"
+                }
+                value={feedAuthSecret}
+                onChange={(e) => setFeedAuthSecret(e.target.value)}
+              />
+            )}
+            <Checkbox
+              isSelected={feedPrivate || feedAuthType !== "none"}
+              onChange={(checked) => setFeedPrivate(checked)}
+            >
+              Private feed (isolated strictly to your account)
+            </Checkbox>
+            <div style={{ display: "flex", justifyContent: "flex-end", gap: "var(--space-2)" }}>
               <Button
-                type="submit"
-                variant="primary"
-                size="sm"
-                disabled={opmlBusy || !opmlContent.trim()}
+                type="button"
+                variant="subtle"
+                onClick={() => setFeedDialogOpen(false)}
               >
-                {opmlBusy ? "Importing…" : "Import OPML"}
+                Cancel
+              </Button>
+              <Button type="submit" variant="primary" disabled={feedBusy}>
+                {feedBusy ? "Subscribing…" : "Subscribe"}
               </Button>
             </div>
           </form>
+        </DialogContent>
+      </Dialog>
 
-          <div className={mx.heroCard}>
-            <h3 className={mx.sectionTitle}>Export OPML 2.0</h3>
-            <p className={mx.itemCardSub}>
-              Export your subscribed podcast feeds for use in other podcast
-              apps. Private feeds are excluded by default to protect
-              secret-bearing URLs.
-            </p>
-            <label
+      {/* OPML 2.0 Import / Export Portability Dialog */}
+      <Dialog open={opmlDialogOpen} onOpenChange={setOpmlDialogOpen}>
+        <DialogContent size="wide" aria-label="OPML Subscriptions Portability">
+          <DialogHeader>
+            <DialogTitle>OPML 2.0 Subscriptions Portability</DialogTitle>
+            <DialogDescription>
+              Import subscriptions from another podcast app or export your subscribed feeds.
+            </DialogDescription>
+          </DialogHeader>
+          <div
+            style={{
+              padding: "var(--space-4)",
+              display: "grid",
+              gap: "var(--space-4)",
+            }}
+          >
+            <form
+              onSubmit={submitOpmlImport}
               style={{
-                display: "inline-flex",
-                alignItems: "flex-start",
-                gap: "8px",
-                fontSize: "0.85rem",
+                display: "flex",
+                flexDirection: "column",
+                gap: "var(--space-2)",
               }}
             >
-              <input
-                type="checkbox"
-                checked={opmlExportPrivate}
-                onChange={(e) => setOpmlExportPrivate(e.target.checked)}
+              <h3 className={mx.sectionTitle}>Import OPML 2.0</h3>
+              <TextArea
+                rows={4}
+                placeholder="Paste OPML XML markup here…"
+                aria-label="OPML XML content"
+                value={opmlContent}
+                onChange={(e) => setOpmlContent(e.target.value)}
               />
-              <span>
-                Include private feeds in export{" "}
-                <strong>
-                  (Warning: private feed URLs may contain personal tokens or
-                  credentials—store the exported file securely)
-                </strong>
-              </span>
-            </label>
-            <div>
-              <Button
-                type="button"
-                size="sm"
-                disabled={opmlBusy}
-                onClick={() => void triggerOpmlExport()}
+              <Checkbox
+                isSelected={opmlImportPrivate}
+                onChange={(checked) => setOpmlImportPrivate(checked)}
               >
-                {opmlBusy ? "Exporting…" : "Download OPML"}
-              </Button>
+                Import these feeds as private (isolated to your account)
+              </Checkbox>
+              <div>
+                <Button
+                  type="submit"
+                  variant="primary"
+                  size="sm"
+                  disabled={opmlBusy || !opmlContent.trim()}
+                >
+                  {opmlBusy ? "Importing…" : "Import OPML"}
+                </Button>
+              </div>
+            </form>
+
+            <div
+              style={{
+                paddingTop: "var(--space-3)",
+                borderTop: "1px solid var(--color-border)",
+                display: "flex",
+                flexDirection: "column",
+                gap: "var(--space-2)",
+              }}
+            >
+              <h3 className={mx.sectionTitle}>Export OPML 2.0</h3>
+              <p className={mx.itemCardSub}>
+                Private feeds are excluded by default to protect secret-bearing
+                URLs.
+              </p>
+              <Checkbox
+                isSelected={opmlExportPrivate}
+                onChange={(checked) => setOpmlExportPrivate(checked)}
+              >
+                Include private feeds in export (Warning: private feed URLs may
+                contain personal tokens or credentials—store securely)
+              </Checkbox>
+              <div>
+                <Button
+                  type="button"
+                  size="sm"
+                  disabled={opmlBusy}
+                  onClick={() => void triggerOpmlExport()}
+                >
+                  {opmlBusy ? "Exporting…" : "Download OPML"}
+                </Button>
+              </div>
             </div>
           </div>
-        </div>
-      </section>
+        </DialogContent>
+      </Dialog>
     </div>
   );
 }
@@ -436,19 +581,24 @@ type EpisodeFilter =
 
 export function PodcastShowPage({ slug }: { slug: string }) {
   const { user } = useAuth();
-  const { playManifest, state: playbackState, pause, resume } = usePlayback();
+  const {
+    playManifest,
+    state: playbackState,
+    pause,
+    resume,
+    setSpokenSpeed,
+  } = usePlayback();
   const [show, setShow] = useState<PodcastShowDetail | null>(null);
   const [episodes, setEpisodes] = useState<PodcastEpisodeListItem[]>([]);
   const [loading, setLoading] = useState(true);
   const [epLoading, setEpLoading] = useState(false);
   const [filter, setFilter] = useState<EpisodeFilter>("all");
   const [sort, setSort] = useState<"newest" | "oldest">("newest");
-  const [showPrefs, setShowPrefs] = useState(false);
+  const [prefsDialogOpen, setPrefsDialogOpen] = useState(false);
   const [busy, setBusy] = useState(false);
   const [busyEpId, setBusyEpId] = useState<string | null>(null);
   const [statusMsg, setStatusMsg] = useState<string | null>(null);
 
-  // Per-show preferences form state
   const [prefs, setPrefs] = useState<PodcastSubscriptionPreferences>({
     autoDownloadMode: "off",
     keepLatestCount: 3,
@@ -500,6 +650,40 @@ export function PodcastShowPage({ slug }: { slug: string }) {
     if (!show) return;
     void loadEpisodes(filter, sort);
   }, [show, filter, sort, loadEpisodes]);
+
+  // Pick primary CTA episode: Continue Series (first unplayed/in-progress) for serial, or Play Latest for episodic
+  const primaryEpisode = useMemo(() => {
+    const playable = episodes.filter((e) => e.liveStatus !== "live");
+    if (playable.length === 0) return episodes[0] ?? null;
+    if (show?.showType === "serial") {
+      return (
+        playable.find((e) => e.inboxStatus === "in_progress") ??
+        playable.find((e) => e.inboxStatus !== "played") ??
+        playable[0]!
+      );
+    }
+    return (
+      playable.find((e) => e.inboxStatus === "in_progress") ?? playable[0]!
+    );
+  }, [episodes, show?.showType]);
+
+  // Group episodes by season when season metadata is present
+  const seasonGroups = useMemo(() => {
+    const hasSeasons = episodes.some((e) => e.seasonNumber != null);
+    if (!hasSeasons) return [{ label: null as string | null, items: episodes }];
+    const groups: Array<{ label: string | null; items: PodcastEpisodeListItem[] }> = [];
+    for (const ep of episodes) {
+      const label =
+        ep.seasonNumber != null ? `Season ${ep.seasonNumber}` : "Episodes";
+      const last = groups[groups.length - 1];
+      if (last && last.label === label) {
+        last.items.push(ep);
+      } else {
+        groups.push({ label, items: [ep] });
+      }
+    }
+    return groups;
+  }, [episodes]);
 
   async function toggleFavorite() {
     if (!show) return;
@@ -572,6 +756,7 @@ export function PodcastShowPage({ slug }: { slug: string }) {
         body: JSON.stringify(prefs),
       });
       setStatusMsg("Saved per-show playback and retention preferences.");
+      setPrefsDialogOpen(false);
       await loadShow();
     } catch (err) {
       setStatusMsg(formatApiError(err, "Could not save preferences"));
@@ -584,11 +769,10 @@ export function PodcastShowPage({ slug }: { slug: string }) {
     if (!show) return;
     setBusy(true);
     try {
-      const res = await api<{
-        data: { trimmedCount: number };
-      }>(`/podcasts/${encodeURIComponent(show.slug)}/retention`, {
-        method: "POST",
-      });
+      const res = await api<{ data: { trimmedCount: number } }>(
+        `/podcasts/${encodeURIComponent(show.slug)}/retention`,
+        { method: "POST" },
+      );
       setStatusMsg(
         `Retention complete: ${res.data.trimmedCount} cached enclosure${res.data.trimmedCount === 1 ? "" : "s"} trimmed (saved, local, and in-progress episodes protected).`,
       );
@@ -621,9 +805,10 @@ export function PodcastShowPage({ slug }: { slug: string }) {
       if (!repId) {
         const prep = await api<{
           data: { representationId?: string; prepareError?: string };
-        }>(`/podcasts/${encodeURIComponent(slug)}/episodes/${ep.slug}/prepare`, {
-          method: "POST",
-        });
+        }>(
+          `/podcasts/${encodeURIComponent(slug)}/episodes/${ep.slug}/prepare`,
+          { method: "POST" },
+        );
         repId = prep.data.representationId;
         if (!repId) {
           setStatusMsg(prep.data.prepareError ?? "Could not prepare episode");
@@ -633,6 +818,9 @@ export function PodcastShowPage({ slug }: { slug: string }) {
       const mf = await api<{ data: PlaybackManifest }>(
         `/representations/${repId}/playback`,
       );
+      if (show?.subscriptionPreferences?.playbackSpeedOverride) {
+        setSpokenSpeed(show.subscriptionPreferences.playbackSpeedOverride);
+      }
       await playManifest({ ...mf.data, sessionMode: "persistent" });
     } catch (err) {
       setStatusMsg(err instanceof Error ? err.message : "Playback failed");
@@ -651,7 +839,11 @@ export function PodcastShowPage({ slug }: { slug: string }) {
 
   async function updateEpisodeState(
     epId: string,
-    patch: { saved?: boolean; markCompleted?: boolean; inboxStatus?: "archived" | "new" },
+    patch: {
+      saved?: boolean;
+      markCompleted?: boolean;
+      inboxStatus?: "archived" | "new";
+    },
   ) {
     await api(`/podcasts/episodes/${epId}/state`, {
       method: "PUT",
@@ -684,7 +876,10 @@ export function PodcastShowPage({ slug }: { slug: string }) {
 
         <div className={mx.heroGrid}>
           <div className={mx.artworkBox}>
-            <AlbumCover coverFileId={show.coverFileId ?? null} title={show.title} />
+            <AlbumCover
+              coverFileId={show.coverFileId ?? null}
+              title={show.title}
+            />
           </div>
 
           <div className={mx.heroMeta}>
@@ -699,7 +894,7 @@ export function PodcastShowPage({ slug }: { slug: string }) {
               )}
               {show.language && (
                 <span className={mx.factItem}>
-                  Language: {show.language.toUpperCase()}
+                  {show.language.toUpperCase()}
                 </span>
               )}
               {show.websiteUrl && (
@@ -714,14 +909,12 @@ export function PodcastShowPage({ slug }: { slug: string }) {
               )}
             </div>
 
-            {show.description && <PodcastDescription text={show.description} />}
-
             {show.persons && show.persons.length > 0 && (
               <div className={mx.badgeRow}>
                 {show.persons.slice(0, 6).map((p, i) => (
                   <span key={`${p.name}-${i}`} className={mx.pill}>
                     {p.name}
-                    {p.role ? ` (${p.role})` : ""}
+                    {p.role ? ` · ${p.role}` : ""}
                   </span>
                 ))}
               </div>
@@ -742,14 +935,25 @@ export function PodcastShowPage({ slug }: { slug: string }) {
                 ))}
               </div>
             )}
-
-            <div style={{ display: "flex", flexWrap: "wrap", gap: "8px", alignItems: "center" }}>
-              <ItemTags type="podcast" id={show.id} title={show.title} />
-              <WorkShelfDiscovery subjectType="podcast" subjectId={show.id} />
-            </div>
           </div>
 
           <div className={mx.actionBar}>
+            {primaryEpisode && (
+              <Button
+                type="button"
+                variant="primary"
+                size="sm"
+                disabled={busyEpId === primaryEpisode.id}
+                onClick={() => void playEpisode(primaryEpisode)}
+              >
+                <Icon icon={UiPlayIcon} size="sm" />
+                {show.showType === "serial"
+                  ? "Continue Series"
+                  : primaryEpisode.inboxStatus === "in_progress"
+                    ? "Resume Episode"
+                    : "Play Latest"}
+              </Button>
+            )}
             {!show.local && (
               <Button
                 type="button"
@@ -776,11 +980,13 @@ export function PodcastShowPage({ slug }: { slug: string }) {
                 type="button"
                 variant="subtle"
                 size="sm"
+                iconOnly
                 disabled={busy}
+                aria-label="Refresh feed"
+                title="Refresh feed"
                 onClick={() => void refreshNow()}
               >
                 <Icon icon={UiRefreshIcon} size="sm" />
-                Refresh Feed
               </Button>
             )}
             {show.subscribed && (
@@ -788,15 +994,37 @@ export function PodcastShowPage({ slug }: { slug: string }) {
                 type="button"
                 variant="subtle"
                 size="sm"
-                onClick={() => setShowPrefs((v) => !v)}
+                iconOnly
+                aria-label="Show settings and feed health"
+                title="Show settings and feed health"
+                onClick={() => setPrefsDialogOpen(true)}
               >
-                {showPrefs ? "Hide Settings & Health" : "Settings & Feed Health"}
+                <Icon icon={UiSettingsIcon} size="sm" />
               </Button>
             )}
           </div>
         </div>
 
-        <div style={{ paddingTop: "var(--space-2)", borderTop: "1px solid var(--color-border)" }}>
+        {/* Full-width description flows cleanly beneath artwork on mobile & desktop */}
+        {show.description && (
+          <div className={px.heroDescription}>
+            <PodcastDescription text={show.description} />
+          </div>
+        )}
+
+        <div
+          style={{
+            display: "flex",
+            flexWrap: "wrap",
+            gap: "8px",
+            alignItems: "center",
+          }}
+        >
+          <ItemTags type="podcast" id={show.id} title={show.title} />
+          <WorkShelfDiscovery subjectType="podcast" subjectId={show.id} />
+        </div>
+
+        <div className={px.compactRatingRow}>
           <SubjectRatingControl
             subjectType="podcast"
             subjectId={show.id}
@@ -809,166 +1037,6 @@ export function PodcastShowPage({ slug }: { slug: string }) {
         <div className={mx.statusToast} role="status">
           {statusMsg}
         </div>
-      )}
-
-      {showPrefs && (
-        <section className={mx.twoCol} aria-label="Show preferences and feed health">
-          <form onSubmit={savePreferences} className={mx.heroCard}>
-            <h2 className={mx.sectionTitle}>Per-Show Playback &amp; Retention</h2>
-            <div className={mx.inlineForm} style={{ border: 0, padding: 0 }}>
-              <label style={{ display: "flex", flexDirection: "column", gap: "4px", fontSize: "0.8rem" }}>
-                Auto-Cache Policy
-                <Select
-                  value={prefs.autoDownloadMode}
-                  onChange={(e) =>
-                    setPrefs({
-                      ...prefs,
-                      autoDownloadMode: e.target.value as PodcastSubscriptionPreferences["autoDownloadMode"],
-                    })
-                  }
-                >
-                  <option value="off">Off (stream on demand)</option>
-                  <option value="latest_n">Keep latest N episodes</option>
-                  <option value="all_new">Cache all new episodes</option>
-                </Select>
-              </label>
-
-              <label style={{ display: "flex", flexDirection: "column", gap: "4px", fontSize: "0.8rem" }}>
-                Keep Latest Count
-                <Input
-                  type="number"
-                  min={0}
-                  max={100}
-                  value={prefs.keepLatestCount}
-                  onChange={(e) =>
-                    setPrefs({
-                      ...prefs,
-                      keepLatestCount: Number(e.target.value) || 0,
-                    })
-                  }
-                />
-              </label>
-
-              <label style={{ display: "flex", flexDirection: "column", gap: "4px", fontSize: "0.8rem" }}>
-                Playback Speed Override
-                <Select
-                  value={prefs.playbackSpeedOverride?.toString() ?? ""}
-                  onChange={(e) =>
-                    setPrefs({
-                      ...prefs,
-                      playbackSpeedOverride: e.target.value
-                        ? Number(e.target.value)
-                        : null,
-                    })
-                  }
-                >
-                  <option value="">Use Global Default</option>
-                  <option value="0.75">0.75×</option>
-                  <option value="1">1.0×</option>
-                  <option value="1.25">1.25×</option>
-                  <option value="1.5">1.5×</option>
-                  <option value="1.75">1.75×</option>
-                  <option value="2">2.0×</option>
-                </Select>
-              </label>
-
-              <label style={{ display: "flex", flexDirection: "column", gap: "4px", fontSize: "0.8rem" }}>
-                Episode Order Override
-                <Select
-                  value={prefs.customSortOrder ?? ""}
-                  onChange={(e) =>
-                    setPrefs({
-                      ...prefs,
-                      customSortOrder: (e.target.value || null) as
-                        | "newest"
-                        | "oldest"
-                        | null,
-                    })
-                  }
-                >
-                  <option value="">
-                    Show Default ({show.showType === "serial" ? "Oldest First" : "Newest First"})
-                  </option>
-                  <option value="newest">Newest First</option>
-                  <option value="oldest">Oldest First (Serial)</option>
-                </Select>
-              </label>
-            </div>
-
-            <div className={mx.badgeRow}>
-              <label style={{ display: "inline-flex", gap: "6px", fontSize: "0.85rem" }}>
-                <input
-                  type="checkbox"
-                  checked={prefs.deleteAfterPlayed}
-                  onChange={(e) =>
-                    setPrefs({ ...prefs, deleteAfterPlayed: e.target.checked })
-                  }
-                />
-                Prune temporary server cache after played (never deletes saved or local files)
-              </label>
-              <label style={{ display: "inline-flex", gap: "6px", fontSize: "0.85rem" }}>
-                <input
-                  type="checkbox"
-                  checked={prefs.autoQueue}
-                  onChange={(e) =>
-                    setPrefs({ ...prefs, autoQueue: e.target.checked })
-                  }
-                />
-                Auto-add new episodes to Up Next
-              </label>
-            </div>
-
-            <div className={mx.trackActions}>
-              <Button type="submit" variant="primary" size="sm" disabled={busy}>
-                Save Preferences
-              </Button>
-              <Button
-                type="button"
-                variant="subtle"
-                size="sm"
-                disabled={busy}
-                onClick={() => void runRetentionNow()}
-              >
-                Run Cache Retention Now
-              </Button>
-            </div>
-          </form>
-
-          {show.feedHealth && (
-            <div className={mx.heroCard}>
-              <h2 className={mx.sectionTitle}>Feed Health</h2>
-              <div className={mx.itemCardMain}>
-                <span className={mx.itemCardSub}>
-                  Last HTTP Status: {show.feedHealth.lastHttpStatus ?? "—"}
-                </span>
-                <span className={mx.itemCardSub}>
-                  Last Fetched:{" "}
-                  {show.feedHealth.lastFetchedAt
-                    ? new Date(show.feedHealth.lastFetchedAt).toLocaleString()
-                    : "Never"}
-                </span>
-                <span className={mx.itemCardSub}>
-                  Next Due Sync:{" "}
-                  {show.feedHealth.nextFetchAt
-                    ? new Date(show.feedHealth.nextFetchAt).toLocaleString()
-                    : "Scheduled"}
-                </span>
-                <span className={mx.itemCardSub}>
-                  Consecutive Failures: {show.feedHealth.consecutiveFailures}
-                </span>
-                <span className={mx.itemCardSub}>
-                  Auth: {show.feedHealth.authType.toUpperCase()}
-                  {show.feedHealth.locked ? " · podcast:locked" : ""}
-                </span>
-                {show.feedHealth.lastError && (
-                  <p style={{ color: "var(--color-danger, #ef4444)", fontSize: "0.82rem", margin: "4px 0 0" }}>
-                    Last Error: {show.feedHealth.lastError}
-                  </p>
-                )}
-              </div>
-            </div>
-          )}
-        </section>
       )}
 
       {show.subscribed &&
@@ -984,8 +1052,12 @@ export function PodcastShowPage({ slug }: { slug: string }) {
         )}
 
       <section className={mx.section} aria-label="Episodes">
-        <div className={mx.sectionHeader}>
-          <div className={mx.tabStrip} role="tablist" aria-label="Filter episodes">
+        <div className={px.filterToolbar}>
+          <div
+            className={mx.tabStrip}
+            role="tablist"
+            aria-label="Filter episodes"
+          >
             {(
               [
                 { id: "all", label: "All" },
@@ -1024,117 +1096,382 @@ export function PodcastShowPage({ slug }: { slug: string }) {
         ) : episodes.length === 0 ? (
           <p className={mx.itemCardSub}>No episodes match this filter.</p>
         ) : (
-          <ol className={mx.trackList}>
-            {episodes.map((ep, idx) => {
-              const isPlaying =
-                isActivePlaybackSubject(
-                  playbackState,
-                  "podcast_episode",
-                  ep.id,
-                ) && playbackState.status === "playing";
-              return (
-                <li
-                  key={ep.id}
-                  className={`${mx.trackRow} ${isPlaying ? mx.trackRowActive : ""}`}
-                >
-                  <span className={mx.trackNum}>
-                    {ep.episodeNumber ?? idx + 1}
-                  </span>
-                  <div className={mx.trackMain}>
-                    <div className={mx.badgeRow}>
-                      <Link
-                        to={podcastEpisodePath(slug, ep.slug)}
-                        className={mx.trackTitle}
-                        style={{ textDecoration: "none" }}
-                      >
-                        {ep.title}
-                      </Link>
-                      {ep.liveStatus === "live" && (
-                        <span className={`${mx.pill} ${mx.pillAccent}`}>LIVE</span>
-                      )}
-                      {ep.episodeType && ep.episodeType !== "full" && (
-                        <span className={mx.pill}>{ep.episodeType}</span>
-                      )}
-                      {ep.inboxStatus === "played" && (
-                        <span className={mx.pill}>Played</span>
-                      )}
-                    </div>
-                    <span className={mx.trackSub}>
-                      {[
-                        ep.publishedAt?.slice(0, 10),
-                        ep.seasonNumber ? `S${ep.seasonNumber}` : null,
-                        ep.hasChapters ? "Chapters" : null,
-                        ep.hasTranscript ? "Transcript" : null,
-                        ep.mediaStorageKind && ep.mediaStorageKind !== "remote"
-                          ? ep.mediaStorageKind.toUpperCase()
-                          : null,
-                      ]
-                        .filter(Boolean)
-                        .join(" · ")}
+          <div style={{ display: "flex", flexDirection: "column", gap: "var(--space-3)" }}>
+            {seasonGroups.map((group, gIdx) => (
+              <div
+                key={`${group.label ?? "all"}-${gIdx}`}
+                style={{ display: "flex", flexDirection: "column", gap: "var(--space-2)" }}
+              >
+                {group.label && (
+                  <div className={px.seasonHeader}>
+                    <span>{group.label}</span>
+                    <span>
+                      {group.items.length} episode
+                      {group.items.length === 1 ? "" : "s"}
                     </span>
                   </div>
-                  <span className={mx.trackDuration}>
-                    {formatDuration(ep.durationSeconds)}
-                  </span>
-                  <div className={mx.trackActions}>
-                    <Button
-                      type="button"
-                      size="sm"
-                      variant={isPlaying ? "primary" : "default"}
-                      iconOnly
-                      disabled={busyEpId === ep.id}
-                      aria-label={
-                        isPlaying ? `Pause ${ep.title}` : `Play ${ep.title}`
-                      }
-                      onClick={() => void playEpisode(ep)}
-                    >
-                      <Icon
-                        icon={isPlaying ? UiPauseIcon : UiPlayIcon}
-                        size="sm"
-                      />
-                    </Button>
-                    <Button
-                      type="button"
-                      size="sm"
-                      variant="subtle"
-                      iconOnly
-                      aria-label={`Play ${ep.title} next`}
-                      title="Play Next"
-                      onClick={() => void playNext(ep.id)}
-                    >
-                      <Icon icon={UiQueueIcon} size="sm" />
-                    </Button>
-                    <Button
-                      type="button"
-                      size="sm"
-                      variant={ep.saved ? "primary" : "subtle"}
-                      onClick={() =>
-                        void updateEpisodeState(ep.id, { saved: !ep.saved })
-                      }
-                    >
-                      {ep.saved ? "Saved" : "Save"}
-                    </Button>
-                    {ep.inboxStatus !== "played" && (
-                      <Button
-                        type="button"
-                        size="sm"
-                        variant="subtle"
-                        onClick={() =>
-                          void updateEpisodeState(ep.id, {
-                            markCompleted: true,
-                          })
-                        }
+                )}
+                <ul className={px.epList}>
+                  {group.items.map((ep) => {
+                    const isPlaying =
+                      isActivePlaybackSubject(
+                        playbackState,
+                        "podcast_episode",
+                        ep.id,
+                      ) && playbackState.status === "playing";
+                    const pct = progressPercent(
+                      ep.positionSeconds,
+                      ep.durationSeconds,
+                    );
+                    const durationLabel =
+                      ep.positionSeconds && ep.positionSeconds > 0
+                        ? formatPodcastRemaining(
+                            ep.durationSeconds,
+                            ep.positionSeconds,
+                          )
+                        : formatPodcastDuration(ep.durationSeconds);
+                    return (
+                      <li
+                        key={ep.id}
+                        className={`${px.epRow} ${isPlaying ? px.epRowActive : ""}`}
                       >
-                        Played
-                      </Button>
-                    )}
-                  </div>
-                </li>
-              );
-            })}
-          </ol>
+                        <div className={px.epThumb}>
+                          <AlbumCover
+                            coverFileId={ep.coverFileId ?? show.coverFileId ?? null}
+                            title={ep.title}
+                          />
+                        </div>
+                        <div className={px.epMain}>
+                          <div className={mx.badgeRow}>
+                            <Link
+                              to={podcastEpisodePath(slug, ep.slug)}
+                              className={px.epTitle}
+                            >
+                              {ep.title}
+                            </Link>
+                            {ep.liveStatus === "live" && (
+                              <span className={`${mx.pill} ${mx.pillAccent}`}>
+                                LIVE
+                              </span>
+                            )}
+                            {ep.episodeType && ep.episodeType !== "full" && (
+                              <span className={mx.pill}>{ep.episodeType}</span>
+                            )}
+                            {ep.inboxStatus === "played" && (
+                              <span className={mx.pill}>Played</span>
+                            )}
+                          </div>
+                          <span className={px.epSub}>
+                            {ep.publishedAt && (
+                              <span>{ep.publishedAt.slice(0, 10)}</span>
+                            )}
+                            {durationLabel && <span>· {durationLabel}</span>}
+                            {ep.hasChapters && <span>· Chapters</span>}
+                            {ep.hasTranscript && <span>· Transcript</span>}
+                            {ep.mediaStorageKind &&
+                              ep.mediaStorageKind !== "remote" && (
+                                <span>· {ep.mediaStorageKind.toUpperCase()}</span>
+                              )}
+                          </span>
+                          {pct > 0 && pct < 100 && (
+                            <div className={px.progressBarTrack} aria-hidden>
+                              <div
+                                className={px.progressBarFill}
+                                style={{ width: `${pct}%` }}
+                              />
+                            </div>
+                          )}
+                        </div>
+                        <div className={px.epActions}>
+                          <Button
+                            type="button"
+                            size="sm"
+                            variant={isPlaying ? "primary" : "subtle"}
+                            iconOnly
+                            disabled={busyEpId === ep.id}
+                            aria-label={
+                              isPlaying
+                                ? `Pause ${ep.title}`
+                                : `Play ${ep.title}`
+                            }
+                            onClick={() => void playEpisode(ep)}
+                          >
+                            <Icon
+                              icon={isPlaying ? UiPauseIcon : UiPlayIcon}
+                              size="sm"
+                            />
+                          </Button>
+                          <Button
+                            type="button"
+                            size="sm"
+                            variant="subtle"
+                            iconOnly
+                            aria-label={`Play ${ep.title} next`}
+                            title="Play Next"
+                            onClick={() => void playNext(ep.id)}
+                          >
+                            <Icon icon={UiQueueIcon} size="sm" />
+                          </Button>
+                          <Button
+                            type="button"
+                            size="sm"
+                            variant={ep.saved ? "primary" : "subtle"}
+                            iconOnly
+                            aria-label={
+                              ep.saved
+                                ? `Unsave ${ep.title}`
+                                : `Save ${ep.title}`
+                            }
+                            title={ep.saved ? "Saved" : "Save"}
+                            onClick={() =>
+                              void updateEpisodeState(ep.id, {
+                                saved: !ep.saved,
+                              })
+                            }
+                          >
+                            <Icon icon={UiBookmarkIcon} size="sm" />
+                          </Button>
+                          {ep.inboxStatus !== "played" && (
+                            <Button
+                              type="button"
+                              size="sm"
+                              variant="subtle"
+                              iconOnly
+                              aria-label={`Mark ${ep.title} played`}
+                              title="Mark Played"
+                              onClick={() =>
+                                void updateEpisodeState(ep.id, {
+                                  markCompleted: true,
+                                })
+                              }
+                            >
+                              <Icon icon={UiSelectedIcon} size="sm" />
+                            </Button>
+                          )}
+                        </div>
+                      </li>
+                    );
+                  })}
+                </ul>
+              </div>
+            ))}
+          </div>
         )}
       </section>
+
+      {/* Contextual Per-Show Preferences & Feed Health Dialog */}
+      <Dialog open={prefsDialogOpen} onOpenChange={setPrefsDialogOpen}>
+        <DialogContent size="wide" aria-label="Show Settings and Feed Health">
+          <DialogHeader>
+            <DialogTitle>{show.title} — Settings &amp; Feed Health</DialogTitle>
+            <DialogDescription>
+              Configure per-show playback speed, server cache retention, and inspect RSS sync health.
+            </DialogDescription>
+          </DialogHeader>
+          <div
+            style={{
+              padding: "var(--space-4)",
+              display: "grid",
+              gap: "var(--space-4)",
+            }}
+          >
+            <form
+              onSubmit={savePreferences}
+              style={{
+                display: "flex",
+                flexDirection: "column",
+                gap: "var(--space-3)",
+              }}
+            >
+              <div className={mx.inlineForm} style={{ border: 0, padding: 0 }}>
+                <label
+                  style={{
+                    display: "flex",
+                    flexDirection: "column",
+                    gap: "4px",
+                    fontSize: "0.8rem",
+                  }}
+                >
+                  Auto-Cache Policy
+                  <Select
+                    value={prefs.autoDownloadMode}
+                    onChange={(e) =>
+                      setPrefs({
+                        ...prefs,
+                        autoDownloadMode: e.target
+                          .value as PodcastSubscriptionPreferences["autoDownloadMode"],
+                      })
+                    }
+                  >
+                    <option value="off">Off (stream on demand)</option>
+                    <option value="latest_n">Keep latest N episodes</option>
+                    <option value="all_new">Cache all new episodes</option>
+                  </Select>
+                </label>
+
+                <label
+                  style={{
+                    display: "flex",
+                    flexDirection: "column",
+                    gap: "4px",
+                    fontSize: "0.8rem",
+                  }}
+                >
+                  Keep Latest Count
+                  <Input
+                    type="number"
+                    min={0}
+                    max={100}
+                    value={prefs.keepLatestCount}
+                    onChange={(e) =>
+                      setPrefs({
+                        ...prefs,
+                        keepLatestCount: Number(e.target.value) || 0,
+                      })
+                    }
+                  />
+                </label>
+
+                <label
+                  style={{
+                    display: "flex",
+                    flexDirection: "column",
+                    gap: "4px",
+                    fontSize: "0.8rem",
+                  }}
+                >
+                  Playback Speed Override
+                  <Select
+                    value={prefs.playbackSpeedOverride?.toString() ?? ""}
+                    onChange={(e) =>
+                      setPrefs({
+                        ...prefs,
+                        playbackSpeedOverride: e.target.value
+                          ? Number(e.target.value)
+                          : null,
+                      })
+                    }
+                  >
+                    <option value="">Use Global Default</option>
+                    <option value="0.75">0.75×</option>
+                    <option value="1">1.0×</option>
+                    <option value="1.25">1.25×</option>
+                    <option value="1.5">1.5×</option>
+                    <option value="1.75">1.75×</option>
+                    <option value="2">2.0×</option>
+                  </Select>
+                </label>
+
+                <label
+                  style={{
+                    display: "flex",
+                    flexDirection: "column",
+                    gap: "4px",
+                    fontSize: "0.8rem",
+                  }}
+                >
+                  Episode Order Override
+                  <Select
+                    value={prefs.customSortOrder ?? ""}
+                    onChange={(e) =>
+                      setPrefs({
+                        ...prefs,
+                        customSortOrder: (e.target.value || null) as
+                          | "newest"
+                          | "oldest"
+                          | null,
+                      })
+                    }
+                  >
+                    <option value="">
+                      Show Default (
+                      {show.showType === "serial"
+                        ? "Oldest First"
+                        : "Newest First"}
+                      )
+                    </option>
+                    <option value="newest">Newest First</option>
+                    <option value="oldest">Oldest First (Serial)</option>
+                  </Select>
+                </label>
+              </div>
+
+              <Checkbox
+                isSelected={prefs.deleteAfterPlayed}
+                onChange={(checked) =>
+                  setPrefs({ ...prefs, deleteAfterPlayed: checked })
+                }
+              >
+                Prune temporary server cache after played (protects saved,
+                queued, and local files)
+              </Checkbox>
+              <Checkbox
+                isSelected={prefs.autoQueue}
+                onChange={(checked) => setPrefs({ ...prefs, autoQueue: checked })}
+              >
+                Auto-add new episodes to Up Next
+              </Checkbox>
+
+              <div className={mx.trackActions}>
+                <Button type="submit" variant="primary" size="sm" disabled={busy}>
+                  Save Preferences
+                </Button>
+                <Button
+                  type="button"
+                  variant="subtle"
+                  size="sm"
+                  disabled={busy}
+                  onClick={() => void runRetentionNow()}
+                >
+                  Run Cache Retention Now
+                </Button>
+              </div>
+            </form>
+
+            {show.feedHealth && (
+              <div
+                style={{
+                  paddingTop: "var(--space-3)",
+                  borderTop: "1px solid var(--color-border)",
+                  display: "grid",
+                  gap: "4px",
+                }}
+              >
+                <h3 className={mx.sectionTitle}>Feed Health</h3>
+                <span className={mx.itemCardSub}>
+                  Last HTTP Status: {show.feedHealth.lastHttpStatus ?? "—"} ·
+                  Auth: {show.feedHealth.authType.toUpperCase()}
+                  {show.feedHealth.locked ? " · podcast:locked" : ""}
+                </span>
+                <span className={mx.itemCardSub}>
+                  Last Fetched:{" "}
+                  {show.feedHealth.lastFetchedAt
+                    ? new Date(show.feedHealth.lastFetchedAt).toLocaleString()
+                    : "Never"}{" "}
+                  · Next Due:{" "}
+                  {show.feedHealth.nextFetchAt
+                    ? new Date(show.feedHealth.nextFetchAt).toLocaleString()
+                    : "Scheduled"}
+                </span>
+                <span className={mx.itemCardSub}>
+                  Consecutive Failures: {show.feedHealth.consecutiveFailures}
+                </span>
+                {show.feedHealth.lastError && (
+                  <p
+                    style={{
+                      color: "var(--color-danger, #ef4444)",
+                      fontSize: "0.82rem",
+                      margin: "4px 0 0",
+                    }}
+                  >
+                    Last Error: {show.feedHealth.lastError}
+                  </p>
+                )}
+              </div>
+            )}
+          </div>
+        </DialogContent>
+      </Dialog>
     </div>
   );
 }

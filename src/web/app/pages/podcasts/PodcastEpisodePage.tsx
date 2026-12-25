@@ -26,6 +26,7 @@ import {
   UiPauseIcon,
   UiPlayIcon,
   UiQueueIcon,
+  UiSelectedIcon,
   UiTrashIcon,
 } from "../../../components/icons/ui-icons";
 import {
@@ -33,21 +34,15 @@ import {
   usePlayback,
 } from "../../../playback/context/PlaybackContext";
 import { useDownloads } from "../../../downloads/useDownloads";
+import {
+  formatPodcastDuration,
+  formatPodcastTimestamp,
+} from "../../../components/podcasts/podcast-format";
 import { podcastShowPath } from "../../../routes/paths";
 import mx from "../../../components/music/music-experience.module.css";
+import px from "../../../components/podcasts/podcasts-experience.module.css";
 
 type EpisodeTab = "notes" | "chapters" | "transcript" | "bookmarks";
-
-function formatTime(seconds: number): string {
-  const s = Math.max(0, Math.floor(seconds));
-  const h = Math.floor(s / 3600);
-  const m = Math.floor((s % 3600) / 60);
-  const sec = s % 60;
-  if (h > 0) {
-    return `${h}:${String(m).padStart(2, "0")}:${String(sec).padStart(2, "0")}`;
-  }
-  return `${m}:${String(sec).padStart(2, "0")}`;
-}
 
 async function prepareEpisode(
   showSlug: string,
@@ -71,7 +66,6 @@ export function PodcastEpisodePage() {
   const [statusMsg, setStatusMsg] = useState<string | null>(null);
   const [tab, setTab] = useState<EpisodeTab>("notes");
 
-  // Lazy Podcasting 2.0 & Bookmarks state
   const [chapters, setChapters] = useState<PodcastChapter[]>([]);
   const [transcriptCues, setTranscriptCues] = useState<PodcastTranscriptCue[]>(
     [],
@@ -282,7 +276,8 @@ export function PodcastEpisodePage() {
       method: "POST",
       body: JSON.stringify({
         positionSeconds: pos,
-        title: bookmarkTitle.trim() || `Bookmark at ${formatTime(pos)}`,
+        title:
+          bookmarkTitle.trim() || `Bookmark at ${formatPodcastTimestamp(pos)}`,
         note: bookmarkNote.trim() || undefined,
       }),
     });
@@ -292,7 +287,7 @@ export function PodcastEpisodePage() {
       `/podcasts/episodes/${episode.id}/bookmarks`,
     );
     setBookmarks(res.data ?? []);
-    setStatusMsg(`Saved bookmark at ${formatTime(pos)}.`);
+    setStatusMsg(`Saved bookmark at ${formatPodcastTimestamp(pos)}.`);
   }
 
   async function deleteBookmark(bookmarkId: string) {
@@ -312,6 +307,8 @@ export function PodcastEpisodePage() {
 
   if (loading || !episode || !showSlug) return <LoadingState />;
 
+  const isLive = episode.liveStatus === "live";
+
   return (
     <div className={mx.page}>
       <section className={mx.heroCard}>
@@ -320,7 +317,7 @@ export function PodcastEpisodePage() {
             ← {episode.showTitle}
           </Link>
           <div className={mx.badgeRow}>
-            {episode.liveStatus === "live" && (
+            {isLive && (
               <span className={`${mx.pill} ${mx.pillAccent}`}>LIVE</span>
             )}
             {episode.episodeType && episode.episodeType !== "full" && (
@@ -358,7 +355,7 @@ export function PodcastEpisodePage() {
               )}
               {episode.durationSeconds ? (
                 <span className={mx.factItem}>
-                  {formatTime(episode.durationSeconds)}
+                  {formatPodcastDuration(episode.durationSeconds)}
                 </span>
               ) : null}
               {episode.seasonNumber ? (
@@ -375,7 +372,14 @@ export function PodcastEpisodePage() {
               ) : null}
             </div>
 
-            <div style={{ display: "flex", flexWrap: "wrap", gap: "8px", alignItems: "center" }}>
+            <div
+              style={{
+                display: "flex",
+                flexWrap: "wrap",
+                gap: "8px",
+                alignItems: "center",
+              }}
+            >
               <ItemTags
                 type="podcast_episode"
                 id={episode.id}
@@ -397,60 +401,81 @@ export function PodcastEpisodePage() {
               onClick={() => void playOrSeek()}
             >
               <Icon icon={isPlaying ? UiPauseIcon : UiPlayIcon} size="sm" />
-              {preparing ? "Preparing…" : isPlaying ? "Pause" : "Play"}
+              {preparing
+                ? "Preparing…"
+                : isPlaying
+                  ? "Pause"
+                  : isLive
+                    ? "Listen Live"
+                    : "Play"}
             </Button>
-            <Button
-              type="button"
-              variant="subtle"
-              size="sm"
-              onClick={() => void enqueue("next")}
-            >
-              <Icon icon={UiQueueIcon} size="sm" />
-              Play Next
-            </Button>
-            <Button
-              type="button"
-              variant="subtle"
-              size="sm"
-              disabled={preparing}
-              onClick={() => void handleDownload()}
-            >
-              <Icon icon={UiDownloadIcon} size="sm" />
-              Download
-            </Button>
+            {!isLive && (
+              <>
+                <Button
+                  type="button"
+                  variant="subtle"
+                  size="sm"
+                  iconOnly
+                  aria-label="Play Next"
+                  title="Play Next"
+                  onClick={() => void enqueue("next")}
+                >
+                  <Icon icon={UiQueueIcon} size="sm" />
+                </Button>
+                <Button
+                  type="button"
+                  variant="subtle"
+                  size="sm"
+                  iconOnly
+                  disabled={preparing}
+                  aria-label="Download offline"
+                  title="Download offline"
+                  onClick={() => void handleDownload()}
+                >
+                  <Icon icon={UiDownloadIcon} size="sm" />
+                </Button>
+              </>
+            )}
             <Button
               type="button"
               variant={episode.saved ? "primary" : "subtle"}
               size="sm"
+              iconOnly
+              aria-label={episode.saved ? "Unsave episode" : "Save episode"}
+              title={episode.saved ? "Saved" : "Save"}
               onClick={() => void updateState({ saved: !episode.saved })}
             >
               <Icon icon={UiBookmarkIcon} size="sm" />
-              {episode.saved ? "Saved" : "Save"}
             </Button>
             <Button
               type="button"
               variant={episode.favorite ? "primary" : "subtle"}
               size="sm"
+              iconOnly
               aria-pressed={Boolean(episode.favorite)}
+              aria-label={episode.favorite ? "Unfavorite" : "Favorite"}
+              title={episode.favorite ? "Favorited" : "Favorite"}
               onClick={() => void toggleFavorite()}
             >
               <Icon icon={UiHeartIcon} size="sm" />
-              {episode.favorite ? "Favorited" : "Favorite"}
             </Button>
             {episode.inboxStatus !== "played" && (
               <Button
                 type="button"
                 variant="subtle"
                 size="sm"
+                iconOnly
+                aria-label="Mark Played"
+                title="Mark Played"
                 onClick={() => void updateState({ markCompleted: true })}
               >
-                Mark Played
+                <Icon icon={UiSelectedIcon} size="sm" />
               </Button>
             )}
           </div>
         </div>
 
-        <div style={{ paddingTop: "var(--space-2)", borderTop: "1px solid var(--color-border)" }}>
+        <div className={px.compactRatingRow}>
           <SubjectRatingControl
             subjectType="podcast_episode"
             subjectId={episode.id}
@@ -543,13 +568,23 @@ export function PodcastEpisodePage() {
                         <span className={mx.itemCardSub}>
                           {[
                             alt.type,
-                            alt.bitrate ? `${Math.round(alt.bitrate / 1000)} kbps` : null,
+                            alt.bitrate
+                              ? `${Math.round(alt.bitrate / 1000)} kbps`
+                              : null,
                             alt.isDefault ? "Default" : null,
                           ]
                             .filter(Boolean)
                             .join(" · ")}
                         </span>
                       </div>
+                      <a
+                        href={alt.url}
+                        target="_blank"
+                        rel="noreferrer"
+                        className={mx.breadcrumbLink}
+                      >
+                        Source URL ↗
+                      </a>
                     </div>
                   ))}
                 </div>
@@ -565,20 +600,24 @@ export function PodcastEpisodePage() {
               No Podcasting 2.0 chapters available for this episode.
             </p>
           ) : (
-            <ol className={mx.trackList}>
+            <ul className={px.epList}>
               {chapters.map((ch, idx) => (
-                <li key={`${ch.startTime}-${idx}`} className={mx.trackRow}>
-                  <span className={mx.trackNum}>{idx + 1}</span>
-                  <div className={mx.trackMain}>
-                    <span className={mx.trackTitle}>{ch.title}</span>
-                    <span className={mx.trackSub}>
-                      Starts at {formatTime(ch.startTime)}
+                <li key={`${ch.startTime}-${idx}`} className={px.epRow}>
+                  {ch.img && (
+                    <img
+                      src={ch.img}
+                      alt=""
+                      className={px.epThumb}
+                      style={{ objectFit: "cover" }}
+                    />
+                  )}
+                  <div className={px.epMain}>
+                    <span className={px.epTitle}>{ch.title}</span>
+                    <span className={px.epSub}>
+                      Starts at {formatPodcastTimestamp(ch.startTime)}
                     </span>
                   </div>
-                  <span className={mx.trackDuration}>
-                    {formatTime(ch.startTime)}
-                  </span>
-                  <div className={mx.trackActions}>
+                  <div className={px.epActions}>
                     <Button
                       type="button"
                       size="sm"
@@ -590,7 +629,7 @@ export function PodcastEpisodePage() {
                   </div>
                 </li>
               ))}
-            </ol>
+            </ul>
           )}
         </section>
       )}
@@ -611,24 +650,34 @@ export function PodcastEpisodePage() {
                 : "No Podcasting 2.0 transcript available for this episode."}
             </p>
           ) : (
-            <ol className={mx.trackList}>
+            <ul className={px.epList}>
               {filteredCues.slice(0, 200).map((cue, idx) => (
-                <li
-                  key={`${cue.startSeconds}-${idx}`}
-                  className={mx.trackRow}
-                >
-                  <span className={mx.trackNum}>
-                    {formatTime(cue.startSeconds)}
+                <li key={`${cue.startSeconds}-${idx}`} className={px.epRow}>
+                  <span
+                    style={{
+                      fontSize: "0.78rem",
+                      color: "var(--color-text-muted)",
+                      fontVariantNumeric: "tabular-nums",
+                      flexShrink: 0,
+                      width: "3.25rem",
+                    }}
+                  >
+                    {formatPodcastTimestamp(cue.startSeconds)}
                   </span>
-                  <div className={mx.trackMain}>
+                  <div className={px.epMain}>
                     {cue.speaker && (
-                      <span className={mx.trackSub}>{cue.speaker}</span>
+                      <span className={px.epSub}>{cue.speaker}</span>
                     )}
-                    <span style={{ fontSize: "0.875rem", color: "var(--color-text)" }}>
+                    <span
+                      style={{
+                        fontSize: "0.875rem",
+                        color: "var(--color-text)",
+                      }}
+                    >
                       {cue.text}
                     </span>
                   </div>
-                  <div className={mx.trackActions}>
+                  <div className={px.epActions}>
                     <Button
                       type="button"
                       size="sm"
@@ -640,7 +689,7 @@ export function PodcastEpisodePage() {
                   </div>
                 </li>
               ))}
-            </ol>
+            </ul>
           )}
         </section>
       )}
@@ -666,19 +715,27 @@ export function PodcastEpisodePage() {
           {bookmarks.length === 0 ? (
             <p className={mx.itemCardSub}>No bookmarks on this episode yet.</p>
           ) : (
-            <ol className={mx.trackList}>
+            <ul className={px.epList}>
               {bookmarks.map((bm) => (
-                <li key={bm.id} className={mx.trackRow}>
-                  <span className={mx.trackNum}>
-                    {formatTime(bm.positionSeconds)}
+                <li key={bm.id} className={px.epRow}>
+                  <span
+                    style={{
+                      fontSize: "0.78rem",
+                      color: "var(--color-text-muted)",
+                      fontVariantNumeric: "tabular-nums",
+                      flexShrink: 0,
+                      width: "3.25rem",
+                    }}
+                  >
+                    {formatPodcastTimestamp(bm.positionSeconds)}
                   </span>
-                  <div className={mx.trackMain}>
-                    <span className={mx.trackTitle}>
+                  <div className={px.epMain}>
+                    <span className={px.epTitle}>
                       {bm.title || "Bookmark"}
                     </span>
-                    {bm.note && <span className={mx.trackSub}>{bm.note}</span>}
+                    {bm.note && <span className={px.epSub}>{bm.note}</span>}
                   </div>
-                  <div className={mx.trackActions}>
+                  <div className={px.epActions}>
                     <Button
                       type="button"
                       size="sm"
@@ -700,7 +757,7 @@ export function PodcastEpisodePage() {
                   </div>
                 </li>
               ))}
-            </ol>
+            </ul>
           )}
         </section>
       )}

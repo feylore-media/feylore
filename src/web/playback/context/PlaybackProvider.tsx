@@ -879,6 +879,19 @@ export function PlaybackProvider({
     [setVolumeState, userId],
   );
 
+  const toggleSilenceSkipping = useCallback(() => {
+    setPreferences((prev) => {
+      const nextEnabled = !prev.silenceSkippingEnabled;
+      const engine = engineRef.current;
+      if (engine instanceof AudioEngine) {
+        engine.setSilenceSkipping(
+          nextEnabled && isSpoken(stateRef.current.currentItem),
+        );
+      }
+      return { ...prev, silenceSkippingEnabled: nextEnabled };
+    });
+  }, []);
+
   const value = useMemo<PlaybackContextValue>(
     () => ({
       state,
@@ -909,6 +922,7 @@ export function PlaybackProvider({
       setRepeat,
       shuffle,
       setSpokenSpeed,
+      toggleSilenceSkipping,
       preferences,
     }),
     [
@@ -938,6 +952,7 @@ export function PlaybackProvider({
       setRepeat,
       shuffle,
       setSpokenSpeed,
+      toggleSilenceSkipping,
       preferences,
     ],
   );
