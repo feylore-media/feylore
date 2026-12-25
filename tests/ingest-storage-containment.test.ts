@@ -12,30 +12,31 @@ import {
   FileReferenceRegistry,
 } from "../src/server/modules/files/service.js";
 import { RepresentationService } from "../src/server/modules/representations/service.js";
-import { SystemSettingsService } from "../src/server/modules/settings/system-service.js";
-import { ProcessingPolicyService } from "../src/server/modules/processing/policy-service.js";
-import { ProcessingPolicyResolver } from "../src/server/modules/processing/policy-resolver.js";
-import { organizeIngestFile } from "../src/server/modules/ingest/processors/processing-organize.js";
-import { IngestFileLifecycle } from "../src/server/modules/ingest/file-lifecycle.js";
+import { MediaOrganizationService } from "../src/server/modules/media-processing/organization.js";
+import {
+  hashFileOnce,
+  placeManagedFile,
+} from "../src/server/modules/intake/storage-placement.js";
 import { buildMinimalEpub } from "./fixtures/epub/build-minimal-epub.js";
+import { testDatabaseUrl } from "./helpers/test-database.js";
 
-const url = process.env.FEYLORE_EXECUTION_TEST_URL;
 describe("managed storage containment", () => {
-  const pool = createPool(url!);
+  const url = testDatabaseUrl();
+  const pool = createPool(url);
   const db = createDb(pool);
   const storage = new StorageService();
   const files = new FileService(db, storage, new FileReferenceRegistry());
   const representations = new RepresentationService(db);
-  const resolver = new ProcessingPolicyResolver(
-    new ProcessingPolicyService(db, new SystemSettingsService(db)),
-  );
-  const source = randomUUID(),
-    destination = randomUUID();
-  let root: string, fileId: string, representationId: string, bytes: Buffer;
+  const organization = new MediaOrganizationService(db, files);
+  const source = randomUUID();
+  const destination = randomUUID();
+  let root: string;
+  let fileId: string;
+  let representationId: string;
+  let bytes: Buffer;
   const filename = "original.epub";
+
   beforeAll(async () => {
-    if (!new URL(url!).pathname.includes("test"))
-      throw new Error("An isolated test database is required");
     root = await fs.mkdtemp(path.join(os.tmpdir(), "feylore-containment-"));
     for (const id of [source, destination]) await fs.mkdir(path.join(root, id));
     const row = {
@@ -59,45 +60,20 @@ describe("managed storage containment", () => {
     });
     await representations.linkFile(representationId, fileId, "content");
   });
+
   afterAll(async () => {
-    if (representationId)
+    if (representationId) {
       await db
         .delete(schema.representations)
         .where(eq(schema.representations.id, representationId));
+    }
     await db
       .delete(schema.storageLocations)
       .where(inArray(schema.storageLocations.id, [source, destination]));
     await pool.end();
     if (root) await fs.rm(root, { recursive: true, force: true });
   });
-  function organize() {
-    return organizeIngestFile({
-      ctx: {
-        fileId,
-        representationId,
-        sourceChecksum: null,
-        ingestItemId: randomUUID(),
-        sourceStorageLocationId: source,
-        sourcePath: filename,
-        sourceSize: bytes.length,
-        originalFilename: filename,
-        targetLibraryId: null,
-        userId: null,
-        workType: "book",
-        workId: null,
-        manifestationId: null,
-        metadata: {},
-      },
-      moduleId: "books",
-      processingPolicyResolver: resolver,
-      files,
-      representations,
-      fileLifecycle: new IngestFileLifecycle(),
-      libraryStorageLocationId: destination,
-      metadata: { title: "Original" },
-      originalFilename: filename,
-    });
-  }
+
   it("rejects read-only destinations before writing", async () => {
     storage.register({
       id: destination,
@@ -105,38 +81,58 @@ describe("managed storage containment", () => {
       name: "Destination",
       rootPath: path.join(root, destination),
     });
-    await expect(organize()).rejects.toThrow();
+    await expect(
+      organization.organizeRepresentation({
+        representationId,
+        destinationStorageId: destination,
+        template: "{title}.{ext}",
+      }),
+    ).rejects.toThrow(/read-only|managed/i);
     expect(await fs.readdir(path.join(root, destination))).toEqual([]);
     expect(await fs.readFile(path.join(root, source, filename))).toEqual(bytes);
   });
-  it("preserves the source bytes and canonical link when destination registration fails", async () => {
-    // The adapter exists but its location has no database row. The actual FK rejects registration.
-    storage.register({
-      id: destination,
-      kind: "managed",
-      name: "Destination",
-      rootPath: path.join(root, destination),
-    });
-    await expect(organize()).rejects.toThrow(/foreign key|insert into/i);
-    expect(await fs.readFile(path.join(root, source, filename))).toEqual(bytes);
-    expect(
-      (await representations.findByFileId(fileId)).map((rep) => rep.id),
-    ).toContain(representationId);
-    await expect(organize()).rejects.toThrow(/EEXIST/);
-  });
-  it("retains a changed source on failed verification, including on the same volume", async () => {
+
+  it("blocks path traversal escapes in managed placement", async () => {
     const adapter = storage.getAdapter(source);
+    const full = await adapter.resolve(filename);
+    const hashed = await hashFileOnce(full);
     await expect(
-      new IngestFileLifecycle().copyToDestination(
-        adapter,
-        adapter,
-        filename,
-        "copy.epub",
-        bytes.length,
-        "outdated-checksum",
-      ),
-    ).rejects.toThrow("Source file checksum changed");
-    expect(await adapter.exists("copy.epub")).toBe(false);
+      placeManagedFile({
+        sourceFullPath: full,
+        sourceSize: hashed.size,
+        sourceChecksum: hashed.checksum,
+        destAdapter: adapter,
+        destStorageLocationId: source,
+        targetRelativePath: "../../escape.epub",
+      }),
+    ).rejects.toThrow();
     expect(await fs.readFile(path.join(root, source, filename))).toEqual(bytes);
+  });
+
+  it("never modifies read-only source files during single-pass hashing or placement", async () => {
+    const roId = randomUUID();
+    const roDir = path.join(root, roId);
+    await fs.mkdir(roDir, { recursive: true });
+    await fs.writeFile(path.join(roDir, "ro.epub"), bytes);
+    storage.register({
+      id: roId,
+      kind: "read_only",
+      name: "ReadOnly",
+      rootPath: roDir,
+    });
+    const roAdapter = storage.getAdapter(roId);
+    const destAdapter = storage.getAdapter(source);
+    const hashed = await hashFileOnce(await roAdapter.resolve("ro.epub"));
+    const placed = await placeManagedFile({
+      sourceFullPath: await roAdapter.resolve("ro.epub"),
+      sourceSize: hashed.size,
+      sourceChecksum: hashed.checksum,
+      destAdapter,
+      destStorageLocationId: source,
+      targetRelativePath: "placed/ro.epub",
+      verifyManagedCopy: true,
+    });
+    expect(placed.checksum).toBe(hashed.checksum);
+    expect(await fs.readFile(path.join(roDir, "ro.epub"))).toEqual(bytes);
   });
 });

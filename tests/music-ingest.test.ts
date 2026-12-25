@@ -2,7 +2,6 @@ import { describe, it, expect, beforeAll, afterAll } from "vitest";
 import { randomUUID } from "node:crypto";
 import fs from "node:fs/promises";
 import path from "node:path";
-import { setTimeout as delay } from "node:timers/promises";
 import {
   createIngestTestContext,
   type IngestTestContext,
@@ -56,10 +55,6 @@ describe("Music ingest", () => {
         { mode: "managed", template: "{artist}/{album}/{title}" },
       ],
     );
-    await test.pool.query(
-      "UPDATE ingest_roots SET content_type_hint='music' WHERE id=$1",
-      [test.ingestRootId],
-    );
     mp3FileId = await indexed(
       "Ingest Artist/" + associationAlbum + "/song.mp3",
       buildTaggedMp3("Song", {
@@ -90,7 +85,7 @@ describe("Music ingest", () => {
       await test.ctx.music.associateFile(mp3FileId, test.userId),
     ).toMatchObject({ skipped: true, reason: "already_associated" });
   });
-  it("imports an authorized indexed Music source through the API and registered worker, preserving its source", async () => {
+  it("imports an authorized indexed Music source through the API, preserving its source", async () => {
     const bytes = buildTaggedMp3("API Song", {
         album: title,
         artist: "API Artist",
@@ -98,24 +93,17 @@ describe("Music ingest", () => {
       relativePath = "API Artist/" + title + "/song.mp3",
       file = await indexed(relativePath, bytes);
     const response = await request([file]);
-    expect(response.statusCode, response.body).toBe(202);
-    expect(response.json().data.ingestItemIds).toHaveLength(1);
-    const id = response.json().data.ingestItemIds[0];
-    let item = await test.ctx.ingest.items.getById(id);
-    for (
-      let n = 0;
-      n < 250 && item?.status !== "completed" && !item?.terminalState;
-      n++
-    ) {
-      await delay(100);
-      item = await test.ctx.ingest.items.getById(id);
-    }
-    expect(item?.status, item?.error ?? "Item missing").toBe("completed");
-    expect(item?.publicationState).toBe("published");
-    expect(item?.sourceIngestRootId).toBe(test.ingestRootId);
-    expect(item?.workType).toBe("album");
+    expect(response.statusCode, response.body).toBe(200);
+    const items = response.json().data.items as Array<{
+      outcome: string;
+      workType?: string;
+      workId?: string;
+    }>;
+    expect(items).toHaveLength(1);
+    expect(items[0]!.outcome).toBe("registered");
+    expect(items[0]!.workType).toBe("album");
     const album = await test.ctx.music.getAlbumDetail(
-      item!.workId!,
+      items[0]!.workId!,
       test.userId,
     );
     expect(album.title).toBe(title);
@@ -127,7 +115,7 @@ describe("Music ingest", () => {
       (
         await test.pool.query(
           "SELECT 1 FROM library_memberships WHERE user_id=$1 AND target_type='album' AND target_id=$2",
-          [test.userId, item!.workId],
+          [test.userId, items[0]!.workId],
         )
       ).rowCount,
     ).toBe(1);
@@ -145,12 +133,12 @@ describe("Music ingest", () => {
     });
     expect(login.statusCode, login.body).toBe(200);
     const cookie = String(login.headers["set-cookie"]).split(";")[0],
-      before = (await test.pool.query("SELECT count(*) FROM ingest_items"))
+      before = (await test.pool.query("SELECT count(*) FROM import_activity"))
         .rows[0].count;
     expect((await request([mp3FileId], cookie)).statusCode).toBe(403);
     expect((await request([mp3FileId], "")).statusCode).toBe(401);
     expect(
-      (await test.pool.query("SELECT count(*) FROM ingest_items")).rows[0]
+      (await test.pool.query("SELECT count(*) FROM import_activity")).rows[0]
         .count,
     ).toBe(before);
   });
@@ -165,11 +153,11 @@ describe("Music ingest", () => {
         test.libraryStorageId,
         test.libraryRoot,
       ),
-      before = (await test.pool.query("SELECT count(*) FROM ingest_items"))
+      before = (await test.pool.query("SELECT count(*) FROM import_activity"))
         .rows[0].count;
     expect((await request([good, outside])).statusCode).toBe(422);
     expect(
-      (await test.pool.query("SELECT count(*) FROM ingest_items")).rows[0]
+      (await test.pool.query("SELECT count(*) FROM import_activity")).rows[0]
         .count,
     ).toBe(before);
   });

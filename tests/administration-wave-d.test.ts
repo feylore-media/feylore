@@ -73,8 +73,8 @@ afterAll(async () => {
   await test.pool.query(
     "DELETE FROM system_settings WHERE key LIKE 'system.updates.%'",
   );
-  await test.pool.query("DELETE FROM ingest_roots WHERE id=$1", [
-    test.ingestRootId,
+  await test.pool.query("DELETE FROM library_watch_roots WHERE id=$1", [
+    test.watchRootId,
   ]);
   await test.app.close();
   await fs.rm(test.libraryRoot, { recursive: true, force: true });
@@ -304,7 +304,6 @@ it("changes effective session and queued-task authorization immediately", async 
       test.ctx.jobs.execution.registry,
       "system.updates.check",
       {},
-      [],
       id,
     ),
   ).toBeNull();
@@ -318,7 +317,6 @@ it("changes effective session and queued-task authorization immediately", async 
       test.ctx.jobs.execution.registry,
       "system.updates.check",
       {},
-      [],
       id,
     ),
   ).toBe("actor_permission_revoked");
@@ -329,7 +327,6 @@ it("changes effective session and queued-task authorization immediately", async 
       test.ctx.jobs.execution.registry,
       "system.updates.check",
       {},
-      [],
       id,
     ),
   ).toBe("actor_permission_revoked");

@@ -66,13 +66,17 @@ const SHARED_INFRA = [
 ];
 
 const INGESTION = [
-  /^src\/server\/modules\/ingest\//,
-  /^src\/shared\/ingestion/,
-  /^src\/shared\/ingest/,
-  /^src\/shared\/audio-ingest/,
+  /^src\/server\/modules\/intake\//,
+  /^src\/server\/modules\/media-extraction\//,
+  /^src\/server\/modules\/media-processing\//,
+  /^src\/shared\/intake/,
+  /^src\/shared\/media-processing/,
   /^src\/shared\/media-formats/,
-  /^tests\/ingest(?!-identity-resolution)/,
-  /^tests\/ingestion/,
+  /^tests\/intake-/,
+  /^tests\/ingest-/,
+  /^tests\/ingestion-/,
+  /^tests\/media-processing/,
+  /^tests\/worker-idle-budget/,
   /^tests\/movies-ingest/,
   /^tests\/job-/,
   /^tests\/jobs-/,
@@ -81,8 +85,8 @@ const INGESTION = [
 ];
 
 const MEDIA_DOMAIN = [
-  /^src\/server\/modules\/(books|audiobooks|music|movies|tv|podcasts|metadata|people|physical|playback|shelves|epub|publications|media)\//,
-  /^tests\/(books-|audiobooks-|music-|movies-|tv-|podcasts-|metadata-|people-|physical-|playback-|shelves|epub-|goodreads-|ingest-identity-resolution|mp4-|m3u-|media-|isbn-|hardcover-|open-library-|publication-|custom-metadata-)/,
+  /^src\/server\/modules\/(books|audiobooks|music|movies|tv|podcasts|metadata|people|physical|playback|shelves|epub|publications|media|ttrpg)\//,
+  /^tests\/(books-|audiobooks-|music-|movies-|tv-|podcasts-|metadata-|people-|physical-|playback-|shelves|epub-|goodreads-|mp4-|m3u-|media-|isbn-|hardcover-|open-library-|publication-|custom-metadata-)/,
   /^tests\/providers\//,
 ];
 
@@ -93,8 +97,8 @@ const USER_DOMAIN = [
 
 const CORE_DOMAIN = [
   /^src\/server\/http\//,
-  /^src\/server\/modules\/(admin|administration|auth|oidc|maintenance|notifications|fonts|privacy|downloads|settings|orders|processing|storage|system|libraries)\//,
-  /^tests\/(admin|administration|auth-|oidc|maintenance|notification|fonts-|privacy-|downloads|library-settings|orders|processing-|foundation|rbac-|system-|application-config|production-config|demo-seed|disabled-module-storage)/,
+  /^src\/server\/modules\/(admin|administration|auth|oidc|maintenance|notifications|fonts|privacy|downloads|settings|orders|storage|system|libraries)\//,
+  /^tests\/(admin|administration|auth-|oidc|maintenance|notification|fonts-|privacy-|downloads|library-settings|orders|foundation|rbac-|system-|application-config|production-config|demo-seed|disabled-module-storage|baseline-schema-seed)/,
 ];
 
 const FRONTEND = [

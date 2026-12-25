@@ -370,18 +370,14 @@ it("bounds child fan-out, pauses descendants and stops queued remainder without 
   expect((await test.ctx.jobs.getJob(childIds[0]!))?.status).toBe("cancelled");
   expect((await test.ctx.jobs.getJob(parent))?.controlState).toBe("stopped");
 });
-it("blocks unavailable bundled capabilities and reports queued-only cancellation honestly", async () => {
-  const capabilities = test.ctx.ingest.capabilities.list(),
-    capability = capabilities.find((c) => c.available)!;
-  expect(capability).toBeTruthy();
-  const key = task + ".capability";
+it("reports queued-only cancellation honestly while a task is running", async () => {
+  const key = task + ".queuedonly";
   let release: () => void = () => {};
   test.ctx.jobs.execution.registry.register({
     key,
     version: 1,
     queue: key,
     owner: "test",
-    capability: capability.id,
     input: z.object({ subject: z.uuid() }),
     configuration: z.object({}).strict(),
     manualPermission: PERMISSIONS.JOBS_ENQUEUE,
@@ -396,25 +392,7 @@ it("blocks unavailable bundled capabilities and reports queued-only cancellation
       release = resolve;
     });
   });
-  await pause(true);
   const run = await test.ctx.jobs.enqueue(key, { subject: randomUUID() });
-  test.ctx.jobs.execution.setCapabilities(() =>
-    capabilities.map((c) =>
-      c.id === capability.id ? { ...c, available: false } : c,
-    ),
-  );
-  await pause(false);
-  try {
-    await until(
-      async () =>
-        (await test.ctx.jobs.getJob(run))?.blockedReason ===
-        "capability_unavailable",
-    );
-  } finally {
-    test.ctx.jobs.execution.setCapabilities(() =>
-      test.ctx.ingest.capabilities.list(),
-    );
-  }
   await until(
     async () => (await test.ctx.jobs.getJob(run))?.status === "running",
   );

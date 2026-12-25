@@ -74,9 +74,6 @@ const envSchema = z.object({
     .positive()
     .default(500 * 1024 * 1024),
   MAX_UPLOAD_FILES: z.coerce.number().int().min(1).max(1000).default(10),
-  INGEST_DISPATCH_WINDOW: z.coerce.number().int().min(1).max(1000).default(32),
-  INGEST_STABILITY_MS: z.coerce.number().int().min(20).default(2000),
-  INGEST_RECONCILE_MS: z.coerce.number().int().min(100).default(60000),
   INGEST_ARCHIVE_MAX_BYTES: z.coerce
     .number()
     .int()

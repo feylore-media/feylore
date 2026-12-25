@@ -4,7 +4,7 @@ import { MaintenanceReporting } from "./maintenance-reporting.js";
 import type { MaintenanceScope } from "../../../shared/maintenance.js";
 import { AuthorizationService } from "../authorization/service.js";
 
-import { identityLock } from "../ingest/identity.js";
+import { identityLockKey as identityLock } from "../intake/identity-utils.js";
 
 export function maintenanceIndexers(ctx: AppContext) {
   return [
@@ -161,7 +161,7 @@ export class LibraryMaintenance {
       },
       {
         key: "orphan_file_record",
-        sql: "SELECT f.id::text id,'file' kind FROM files f WHERE NOT EXISTS(SELECT 1 FROM representation_files r WHERE r.file_id=f.id) AND NOT EXISTS(SELECT 1 FROM ingestion_artifacts a WHERE a.storage_id=f.storage_location_id AND a.relative_path=f.relative_path AND a.lifecycle<>'retired') AND f.media_type NOT LIKE 'image/%'",
+        sql: "SELECT f.id::text id,'file' kind FROM files f WHERE NOT EXISTS(SELECT 1 FROM representation_files r WHERE r.file_id=f.id) AND f.media_type NOT LIKE 'image/%'",
       },
       ...maintenanceIndexers(this.ctx)
         .filter((e) =>

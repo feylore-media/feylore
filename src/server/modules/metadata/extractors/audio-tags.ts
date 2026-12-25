@@ -1,6 +1,10 @@
 import { parseBuffer, type IAudioMetadata } from "music-metadata";
 import type { FileService } from "../../files/service.js";
-import { detectAsinFromText } from "../../../../shared/audio-ingest.js";
+
+export function detectAsinFromText(text: string): string | undefined {
+  const match = /\b(B0[A-Z0-9]{8})\b/i.exec(text);
+  return match ? match[1]!.toUpperCase() : undefined;
+}
 
 export const EXTRACTOR_AUDIO_TAGS = "embedded.audio.tags";
 

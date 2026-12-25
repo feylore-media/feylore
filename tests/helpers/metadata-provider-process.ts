@@ -18,12 +18,15 @@ registry.register({
   contractVersion: provider.contractVersion,
   provider,
 });
-globalThis.fetch = async () => {
-  process.send?.({ event: "request" });
-  if (process.env.FEYLORE_PROVIDER_HANG === "true") await new Promise(() => {});
-  await delay(300);
-  return new Response(JSON.stringify({ title: "From worker" }));
-};
+globalThis.fetch = Object.assign(
+  async function spy() {
+    process.send?.({ event: "request" });
+    if (process.env.FEYLORE_PROVIDER_HANG === "true") await new Promise(() => {});
+    await delay(300);
+    return new Response(JSON.stringify({ title: "From worker" }));
+  },
+  { mock: true },
+) as typeof globalThis.fetch;
 try {
   const results = await registry.lookup([provider.key], {
     mediaModule: "books",

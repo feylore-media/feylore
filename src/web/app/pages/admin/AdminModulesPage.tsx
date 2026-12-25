@@ -4,7 +4,6 @@ import { Link, useParams } from "react-router";
 import { usePermission } from "../../auth-context";
 import { useModules } from "../../modules-context";
 import { PERMISSIONS } from "@shared/permissions";
-import type { CapabilityDescriptor } from "@shared/ingestion-capabilities";
 import { api } from "../../api";
 import { Button } from "../../../components/primitives";
 import { ForbiddenPage, NotFoundPage } from "../../../components/StatusPage";
@@ -33,22 +32,17 @@ export function AdminModulesPage() {
     write = usePermission(PERMISSIONS.SYSTEM_SETTINGS_WRITE);
   const [saved, setSaved] = useState<ModuleRow[]>(),
     [draft, setDraft] = useState<ModuleRow[]>(),
-    [caps, setCaps] = useState<CapabilityDescriptor[]>([]),
     [impact, setImpact] = useState<Impact>(),
     [message, setMessage] = useState(""),
     [busy, setBusy] = useState(false);
   useEffect(() => {
     if (!read) return;
     let active = true;
-    void Promise.all([
-      api<{ data: ModuleRow[] }>("/admin/system/modules"),
-      api<{ data: CapabilityDescriptor[] }>("/ingest/capabilities"),
-    ])
-      .then(([rows, cap]) => {
+    void api<{ data: ModuleRow[] }>("/admin/system/modules")
+      .then((rows) => {
         if (active) {
           setSaved(rows.data);
           setDraft(rows.data);
-          setCaps(cap.data);
         }
       })
       .catch((e) => setMessage(e.message));
@@ -84,15 +78,7 @@ export function AdminModulesPage() {
         <Link to="/admin/library/modules">{t("admin:waveA.back")}</Link>
       )}
       <ul className={styles.list}>
-        {selected.map((m) => {
-          const moduleCaps = caps.filter(
-            (c) =>
-              c.modules.includes(m.id) ||
-              (m.id === "video" &&
-                c.modules.some((v) => ["movies", "tv"].includes(v))) ||
-              (m.id === "audiobooks" && c.modules.includes("podcasts")),
-          );
-          return (
+        {selected.map((m) => (
             <li key={m.id}>
               <label>
                 <input
@@ -122,29 +108,14 @@ export function AdminModulesPage() {
                   {t("admin:waveA.details")}
                 </Link>
               ) : (
-                <>
-                  <Link
-                    to={`/admin/ingestion/pipeline?module=${m.id === "video" ? "movies" : m.id}&format=${m.id === "books" ? "epub" : m.id === "comics" ? "cbz" : m.id === "music" ? "flac" : "mp3"}`}
-                  >
-                    {t("admin:pipeline")}
-                  </Link>
-                  <ul>
-                    {moduleCaps.map((c) => (
-                      <li key={c.id}>
-                        {c.id}:{" "}
-                        {c.available
-                          ? t("admin:waveA.available")
-                          : (c.unavailableReason ??
-                            t("admin:waveA.unavailable"))}
-                      </li>
-                    ))}
-                  </ul>
-                  {!moduleCaps.length && <p>{t("admin:waveA.planned")}</p>}
-                </>
+                <Link to="/admin/processing">
+                  {t("admin:processingSettings", {
+                    defaultValue: "Media processing & presets",
+                  })}
+                </Link>
               )}
             </li>
-          );
-        })}
+          ))}
       </ul>
       <div className={styles.actions}>
         <Button

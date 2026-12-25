@@ -25,14 +25,12 @@ export async function configureIndexedImport(
     storageLocationId: storageId,
     organizationPolicy: { mode: "managed", template: "{author}/{title}" },
   });
-  const rootId = await ctx.ingest.createRoot({
-    name: "Owned indexed source",
-    storageLocationId: sourceStorageId,
-    ownerUserId: ownerId,
-    defaultLibraryId: libraryId,
-    contentTypeHint: module,
-    recursive: true,
-  });
+  const rootId = randomUUID();
+  await ctx.db.$client.query(
+    `INSERT INTO library_watch_roots(id, owner_user_id, storage_location_id, target_library_id, relative_path, mode, enabled)
+     VALUES($1, $2, $3, $4, '', 'scan', true)`,
+    [rootId, ownerId, sourceStorageId, libraryId],
+  );
   await ctx.files.loadStorageLocations();
   return { libraryId, rootId, destinationRoot };
 }

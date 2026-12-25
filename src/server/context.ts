@@ -72,7 +72,11 @@ import { MetadataPersistenceSyncService } from "./modules/metadata/metadata-pers
 import { ApplicationConfigService } from "./modules/settings/application-config-service.js";
 import { CoverPipeline } from "./modules/metadata/cover.js";
 import { LibraryService } from "./modules/libraries/service.js";
-import { IngestService } from "./modules/ingest/service.js";
+import { IntakeService } from "./modules/intake/service.js";
+import { IntakeWatcher } from "./modules/intake/watcher.js";
+import { MediaConversionService } from "./modules/media-processing/conversion/service.js";
+import { MediaAlignmentService } from "./modules/media-processing/alignment.js";
+import { MediaOrganizationService } from "./modules/media-processing/organization.js";
 import { ActivityService } from "./modules/activity/service.js";
 import { PlaybackService } from "./modules/playback/service.js";
 import { ReadingProgressService } from "./modules/reading-progress/service.js";
@@ -96,9 +100,6 @@ import { UserAdminService } from "./modules/users/admin-service.js";
 import { RoleAdminService } from "./modules/authorization/role-admin-service.js";
 import { MailService } from "./modules/mail/service.js";
 import { PasswordResetService } from "./modules/auth/password-reset.js";
-import { ProcessingPolicyService } from "./modules/processing/policy-service.js";
-import { ProcessingPolicyResolver } from "./modules/processing/policy-resolver.js";
-import { createBundledCapabilities } from "./modules/ingest/bundled-capabilities.js";
 import { ApplicationUpdates } from "./modules/settings/application-updates.js";
 import { PeopleService } from "./modules/people/service.js";
 import { PersonCanonicalService } from "./modules/people/person-canonical.js";
@@ -195,7 +196,11 @@ export interface AppContext {
   settings: SettingsService;
   coverPipeline: CoverPipeline;
   libraries: LibraryService;
-  ingest: IngestService;
+  intake: IntakeService;
+  intakeWatcher: IntakeWatcher;
+  conversion: MediaConversionService;
+  alignment: MediaAlignmentService;
+  organization: MediaOrganizationService;
   activity: ActivityService;
   playback: PlaybackService;
   readingProgress: ReadingProgressService;
@@ -210,8 +215,6 @@ export interface AppContext {
   roleAdmin: RoleAdminService;
   mail: MailService;
   passwordReset: PasswordResetService;
-  processing: ProcessingPolicyService;
-  processingPolicyResolver: ProcessingPolicyResolver;
   people: PeopleService;
   personCanonical: PersonCanonicalService;
   presence: PresenceService;
@@ -255,18 +258,8 @@ export function createContext(config: AppConfig, db: Database): AppContext {
   const storage = new StorageService();
   const fileRegistry = new FileReferenceRegistry();
   const files = new FileService(db, storage, fileRegistry);
-  const ingestionCapabilities = createBundledCapabilities();
-  ingestionCapabilities.setAvailability(
-    async () =>
-      (
-        await db.$client.query(
-          "SELECT value FROM system_settings WHERE key='plugins.disabled-capabilities.v1'",
-        )
-      ).rows[0]?.value?.ids ?? [],
-  );
   const encryptionSecret = getConfigEncryptionSecret(config.SESSION_SECRET);
   const metadataRegistry = new MetadataProviderRegistry(
-    ingestionCapabilities,
     new MetadataProviderInfrastructure(db, encryptionSecret),
   );
   bootstrapMetadataProviders(metadataRegistry);
@@ -285,23 +278,12 @@ export function createContext(config: AppConfig, db: Database): AppContext {
   const systemSettings = new SystemSettingsService(db);
   const metadataPersistence = new MetadataPersistenceService(db);
   const applicationConfig = new ApplicationConfigService(db, files);
-  const processing = new ProcessingPolicyService(
-    db,
-    systemSettings,
-    ingestionCapabilities,
-  );
-  const processingPolicyResolver = new ProcessingPolicyResolver(
-    processing,
-    ingestionCapabilities,
-  );
   const jobs = new JobService(
     db,
     config.DATABASE_URL,
     undefined,
     config.JOB_ATTEMPT_RETENTION_DAYS,
-    config.INGEST_DISPATCH_WINDOW,
   );
-  jobs.execution.setCapabilities(() => ingestionCapabilities.list());
   const search = new PostgresSearchIndex(db);
   const downloads = new DownloadService(db);
   const profiles = new ProfileService(db, files);
@@ -627,17 +609,19 @@ export function createContext(config: AppConfig, db: Database): AppContext {
       canonical: metadataCanonical,
     },
   );
-  const ingest = new IngestService(
-    db,
-    config,
-    jobs,
-    files,
-    libraries,
-    processingPolicyResolver,
-    ingestionCapabilities,
-    metadata,
-    notifications,
+  const conversion = new MediaConversionService(db, config, files);
+  const alignment = new MediaAlignmentService(db, config, files);
+  const organization = new MediaOrganizationService(db, files);
+  const intake = new IntakeService(db, config, files, libraries, jobs);
+  intake.setPreConvertHook((inputPath, format, workDir, signal) =>
+    conversion.convertFileToEpub(
+      inputPath,
+      format as "epub" | "fb2" | "mobi" | "azw" | "azw3",
+      workDir,
+      signal,
+    ),
   );
+  const intakeWatcher = new IntakeWatcher(db, files, intake);
 
   const ratingsConfig = new RatingConfigService(db);
   const clubUpcoming = new ClubUpcomingService(db, clubs);
@@ -754,7 +738,11 @@ export function createContext(config: AppConfig, db: Database): AppContext {
     settings,
     coverPipeline,
     libraries,
-    ingest,
+    intake,
+    intakeWatcher,
+    conversion,
+    alignment,
+    organization,
     activity,
     playback,
     readingProgress,
@@ -769,8 +757,6 @@ export function createContext(config: AppConfig, db: Database): AppContext {
     roleAdmin,
     mail,
     passwordReset,
-    processing,
-    processingPolicyResolver,
     people,
     personCanonical,
     presence,

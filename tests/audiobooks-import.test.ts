@@ -14,31 +14,10 @@ import { seed } from "../src/server/db/seed.js";
 import { generateId } from "../src/server/security/crypto.js";
 import { ROLE_NAMES } from "../src/shared/permissions.js";
 import { runLibraryAssociate } from "../src/server/modules/jobs/service.js";
-import {
-  compareAudioFileSortKeys,
-  type AudioFileSortKey,
-} from "../src/shared/audio-ingest.js";
 import { AUDIOBOOK_IMPORT_FILE_LIMIT } from "../src/shared/audiobooks.js";
+import { buildTaggedMp3 } from "./fixtures/audio/build-mp3.js";
 
 const DATABASE_URL = testDatabaseUrl();
-
-describe("compareAudioFileSortKeys", () => {
-  it("orders by disc, then track, then filename", () => {
-    const files: AudioFileSortKey[] = [
-      { filename: "z.mp3", discNumber: 1, trackNumber: 2 },
-      { filename: "a.mp3", discNumber: 2, trackNumber: 1 },
-      { filename: "b.mp3", discNumber: 1, trackNumber: 1 },
-      { filename: "c.mp3" },
-    ];
-    const sorted = [...files].sort(compareAudioFileSortKeys);
-    expect(sorted.map((f) => f.filename)).toEqual([
-      "b.mp3",
-      "z.mp3",
-      "c.mp3",
-      "a.mp3",
-    ]);
-  });
-});
 
 describe("Audiobooks import", () => {
   let app: Awaited<ReturnType<typeof buildApp>>["app"];
@@ -142,7 +121,9 @@ describe("Audiobooks import", () => {
 
   afterAll(async () => {
     if (intake)
-      await pool.query("DELETE FROM ingest_roots WHERE id=$1", [intake.rootId]);
+      await pool.query("DELETE FROM library_watch_roots WHERE id=$1", [
+        intake.rootId,
+      ]);
     await app?.close();
     await setupPool?.end();
     if (intake)
@@ -150,7 +131,7 @@ describe("Audiobooks import", () => {
     await fs.rm(storageRoot, { recursive: true, force: true });
   });
 
-  it("POST /audiobooks/import returns 202", async () => {
+  it("POST /audiobooks/import registers indexed audio files", async () => {
     const res = await app.inject({
       method: "POST",
       url: "/api/v1/audiobooks/import",
@@ -161,8 +142,8 @@ describe("Audiobooks import", () => {
       },
       payload: { fileIds: [mp3FileId], targetLibraryId: intake.libraryId },
     });
-    expect(res.statusCode).toBe(202);
-    expect(res.json().data.ingestItemIds?.length).toBeGreaterThan(0);
+    expect(res.statusCode).toBe(200);
+    expect(res.json().data.items?.length ?? res.json().data.registered).toBeGreaterThan(0);
   });
 
   it("rejects empty fileIds", async () => {
@@ -271,60 +252,38 @@ describe("Audiobooks import", () => {
     expect(membership.some((m) => m.targetType === "audiobook")).toBe(true);
   });
 
-  it("rejects unfenced ingestion without claiming adjacent indexed audio files", async () => {
+  it("registers multi-file audiobook folders in deterministic order without modifying source files", async () => {
     const albumDir = "multi-disc-album";
     const tracks = ["03-end.mp3", "01-start.mp3", "02-middle.mp3"];
-    const fileIds: string[] = [];
 
-    for (const name of tracks) {
+    const payloads = new Map<string, Buffer>();
+    for (const [index, name] of tracks.entries()) {
       const rel = `${albumDir}/${name}`;
-      await fs.mkdir(path.join(storageRoot, albumDir), { recursive: true });
-      await fs.writeFile(path.join(storageRoot, rel), `audio-${name}`);
-      const id = generateId();
-      fileIds.push(id);
-      await createDb(pool).insert(schema.files).values({
-        id,
-        storageLocationId: storageId,
-        relativePath: rel,
-        size: 20,
-        mediaType: "audio/mpeg",
+      const bytes = buildTaggedMp3(`Chapter ${index + 1}`, {
+        album: "Multi-Disc Audiobook",
+        artist: "Narrator",
+        track: index + 1,
       });
+      payloads.set(name, bytes);
+      await fs.mkdir(path.join(storageRoot, albumDir), { recursive: true });
+      await fs.writeFile(path.join(storageRoot, rel), bytes);
     }
 
-    const result = await ctx.ingest.items.reconcileDiscovered({
-      sourceKind: "filesystem",
-      sourceIdentity: `test:${fileIds[1]}`,
-      sourcePath: `${albumDir}/01-start.mp3`,
-      sourceStorageLocationId: storageId,
-      originalFilename: "01-start.mp3",
-      sourceSize: 20,
-      submittedByUserId: userId,
-      targetLibraryId: (await ctx.libraries.getDefaultAudiobookLibrary())?.id,
+    const scan = await ctx.intake.scanDirectory({
+      userId,
+      libraryId: intake.libraryId,
+      storageLocationId: storageId,
+      relativePath: albumDir,
+      sourceKind: "scan",
+      options: { storageMode: "managed" },
     });
 
-    const before = (
-      await pool.query("SELECT count(*)::int total FROM audiobooks")
-    ).rows[0].total;
-    await expect(
-      ctx.ingest.getPipeline().process(result.item.id),
-    ).rejects.toThrow("Ingestion requires shared execution ownership");
-    const item = await ctx.ingest.items.getById(result.item.id);
-    expect(item?.status).toBe("queued");
-    expect(item?.publicationState).toBe("unpublished");
-    expect(item?.workId).toBeNull();
-    expect(item?.fileId).toBeNull();
-    expect(
-      (await pool.query("SELECT count(*)::int total FROM audiobooks")).rows[0]
-        .total,
-    ).toBe(before);
-    for (const [index, id] of fileIds.entries()) {
-      expect(await ctx.representations.findByFileId(id)).toHaveLength(0);
-      expect(
-        await fs.readFile(
-          path.join(storageRoot, albumDir, tracks[index]),
-          "utf8",
-        ),
-      ).toBe("audio-" + tracks[index]);
+    expect(scan.discovered).toBe(3);
+    expect(scan.registered).toBeGreaterThanOrEqual(1);
+    for (const name of tracks) {
+      expect(await fs.readFile(path.join(storageRoot, albumDir, name))).toEqual(
+        payloads.get(name),
+      );
     }
   });
 

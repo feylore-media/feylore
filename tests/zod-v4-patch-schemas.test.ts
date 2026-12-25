@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { applicationGeneralUpdateSchema } from "../src/shared/application-config.js";
 import { goalUpdateSchema } from "../src/shared/goals.js";
-import { updateLibrarySchema } from "../src/shared/ingest.js";
+import { updateWatchRootSchema } from "../src/shared/intake.js";
 import {
   updateMatchingRulesSchema,
   providerConfigPatchSchema,
@@ -16,8 +16,10 @@ describe("Zod v4 patch schemas", () => {
     expect(goalUpdateSchema.parse({ title: "My goal" })).toEqual({
       title: "My goal",
     });
-    expect(updateLibrarySchema.parse({ name: "Books" })).toEqual({
-      name: "Books",
+    expect(
+      updateWatchRootSchema.parse({ mode: "scan" }),
+    ).toEqual({
+      mode: "scan",
     });
     expect(updateMatchingRulesSchema.parse({})).toEqual({});
     expect(updateMetadataFormattingSettingsSchema.parse({})).toEqual({});

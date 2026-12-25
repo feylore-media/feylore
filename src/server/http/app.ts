@@ -12,7 +12,7 @@ import { createPool, createDb } from "../db/client.js";
 import { bootstrapRbac } from "../db/bootstrap.js";
 import { initializeDemoData } from "../db/demo-seed.js";
 import { createContext } from "../context.js";
-import { bootstrapIngestStorage } from "../modules/ingest/service.js";
+import { bootstrapStorageLocations } from "../modules/intake/bootstrap.js";
 import { ensureDefaultMetadataProviders } from "../modules/metadata/ensure-default-providers.js";
 import { registerAuthHooks } from "./auth-hooks.js";
 import { registerRoutes } from "./routes.js";
@@ -32,7 +32,7 @@ export async function buildApp(options: { rateLimitMax?: number } = {}) {
   await ensureDefaultMetadataProviders(ctx.metadata, ctx.metadataRegistry);
   await ctx.files.loadStorageLocations();
   if (config.NODE_ENV === "production") await ctx.jobs.start();
-  await bootstrapIngestStorage(db, config, ctx.files, ctx.libraries);
+  await bootstrapStorageLocations(db, config, ctx.files, ctx.libraries);
   await ctx.files.loadStorageLocations();
 
   const app = Fastify({

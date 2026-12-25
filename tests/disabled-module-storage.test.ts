@@ -10,7 +10,7 @@ import { createContext } from "../src/server/context.js";
 import { createDb, createPool } from "../src/server/db/client.js";
 import { applyStartupMigrations } from "../src/server/db/startup-migrations.js";
 import * as schema from "../src/server/db/schema.js";
-import { bootstrapIngestStorage } from "../src/server/modules/ingest/service.js";
+import { bootstrapStorageLocations } from "../src/server/modules/intake/bootstrap.js";
 
 const databaseUrl = testDatabaseUrl();
 
@@ -64,7 +64,7 @@ describe("disabled module storage", () => {
       STORAGE_ROOT: path.join(root, "storage"),
     });
     const ctx = createContext(config, db);
-    await bootstrapIngestStorage(db, config, ctx.files, ctx.libraries);
+    await bootstrapStorageLocations(db, config, ctx.files, ctx.libraries);
     await expect(fs.access(config.LIBRARY_BOOKS_ROOT)).rejects.toMatchObject({
       code: "ENOENT",
     });

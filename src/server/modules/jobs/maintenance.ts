@@ -11,13 +11,8 @@ import { StorageMaintenance } from "../storage/maintenance.js";
 import { LibraryMaintenance } from "./library-maintenance.js";
 import { MetadataMaintenance } from "../metadata/maintenance.js";
 import { DatabaseBackups } from "./backups.js";
-import { IngestArchiveService } from "../ingest/archive.js";
-import { IngestionConversionService } from "../ingest/conversion.js";
-import { IngestionStateService } from "../ingest/state-service.js";
-import { recoverIncompleteIngestItems } from "../ingest/recovery.js";
 import { runStatsBackfill } from "../stats/backfill.js";
 import { retainTaskHistory } from "./retention.js";
-import { IngestWatcher } from "../ingest/watcher.js";
 
 export class MaintenanceService {
   readonly reports: MaintenanceReporting;
@@ -67,41 +62,9 @@ export class MaintenanceService {
     try {
       switch (task) {
         case "maintenance.staging": {
-          const state = new IngestionStateService(this.ctx.db);
-          await state.recoverAbandonedAttempts();
-          await state.reconcileCleanupDispatch();
-          await recoverIncompleteIngestItems(this.ctx.ingest.items, (id) =>
-            this.ctx.ingest.enqueueProcess(id),
-          );
-          const watcher = new IngestWatcher(
-            this.ctx.ingest,
-            this.ctx.db,
-            this.ctx.files,
-          );
-          const result = await watcher.reconcileNow(signal);
-          if (result) {
-            await this.reports.save(
-              {},
-              { examined: result.examined, updated: result.submitted },
-            );
-            for (const id of result.unavailable)
-              await this.reports.finding(
-                id,
-                "staging_mount_unavailable",
-                "storage",
-                id,
-              );
-            if (result.missing)
-              await this.reports.finding(
-                "staging-missing",
-                "staging_media_missing",
-              );
-            if (result.changed)
-              await this.reports.finding(
-                "staging-changed",
-                "staging_media_changed",
-              );
-          }
+          const removed = await this.ctx.intake.cleanupStaleTemp();
+          await this.ctx.intakeWatcher.sync().catch(() => {});
+          await this.reports.save({}, { examined: removed, updated: removed });
           break;
         }
         case "maintenance.filesystem":
@@ -111,40 +74,9 @@ export class MaintenanceService {
           await storage.reconcile(scope, signal, true);
           break;
         case "maintenance.cleanup": {
-          const archive = new IngestArchiveService(
-            this.ctx.db,
-            this.ctx.config,
-          );
-          await this.reports.phase("archives", async () => {
-            let cursor = String((await this.reports.checkpoint()).cursor ?? "");
-            for (;;) {
-              signal.throwIfAborted();
-              const result = await archive.reclaimAbandoned(128, cursor);
-              await this.reports.save(
-                { cursor: result.nextCursor ?? cursor },
-                { examined: result.examined, updated: result.retired },
-              );
-              if (result.review)
-                await this.reports.finding(
-                  "archives",
-                  "archive_ownership_review",
-                );
-              if (!result.nextCursor) break;
-              cursor = result.nextCursor;
-            }
-          });
-          const rows = await this.ctx.db.$client.query(
-            "SELECT DISTINCT a.item_id FROM ingestion_artifacts a WHERE artifact_key LIKE 'conversion:workspace:%' AND lifecycle<>'retired' AND NOT EXISTS(SELECT 1 FROM job_runs j WHERE j.correlation_id=a.item_id AND j.status IN ('queued','running')) AND NOT EXISTS(SELECT 1 FROM files f WHERE f.storage_location_id=a.storage_id AND f.relative_path LIKE a.relative_path||'/%') ORDER BY a.item_id LIMIT 128",
-          );
-          for (const row of rows.rows) {
-            signal.throwIfAborted();
-            await new IngestionConversionService(
-              this.ctx.db,
-              this.ctx.ingest.capabilities,
-              this.ctx.config,
-            ).cleanup(row.item_id);
-            await this.reports.save({}, { examined: 1 });
-          }
+          const removedTemp = await this.ctx.intake.cleanupStaleTemp();
+          const prunedActivity =
+            await this.ctx.intake.activity.pruneOlderThanDays(30);
           await backups.retain(signal);
           const retained = (
             await this.ctx.db.$client.query(
@@ -156,8 +88,8 @@ export class MaintenanceService {
             retained?.historyDays ?? 30,
           );
           await this.reports.save(await this.reports.checkpoint(), {
-            examined: deleted,
-            updated: deleted,
+            examined: removedTemp + prunedActivity + deleted,
+            updated: removedTemp + prunedActivity + deleted,
           });
           break;
         }

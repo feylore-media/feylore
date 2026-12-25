@@ -107,7 +107,7 @@ export async function listStorageLocationsForAdmin(
   ).rows;
   const intake = (
     await db.$client.query(
-      "SELECT storage_location_id id FROM ingest_roots WHERE storage_location_id=ANY($1::uuid[])",
+      "SELECT storage_location_id id FROM library_watch_roots WHERE storage_location_id=ANY($1::uuid[])",
       [rows.map((r) => r.id)],
     )
   ).rows;
@@ -215,7 +215,7 @@ export async function patchStorageLocation(
     throw new ConflictError("Mount changed; reload before saving");
   if (changes.processingEnabled === false)
     await db.$client.query(
-      "UPDATE ingest_roots SET enabled=false WHERE storage_location_id=$1",
+      "UPDATE library_watch_roots SET enabled=false WHERE storage_location_id=$1",
       [id],
     );
 }

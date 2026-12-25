@@ -185,13 +185,9 @@ const AdminModulesPage = lazyPage(
   () => import("./pages/admin/AdminModulesPage"),
   "AdminModulesPage",
 );
-const AdminPipelinePage = lazyPage(
-  () => import("./pages/admin/AdminPipelinePage"),
-  "AdminPipelinePage",
-);
-const AdminImportPoliciesPage = lazyPage(
-  () => import("./pages/admin/AdminImportPoliciesPage"),
-  "AdminImportPoliciesPage",
+const AdminConversionSettings = lazyPage(
+  () => import("./pages/admin/AdminConversionSettings"),
+  "AdminConversionSettings",
 );
 const AdminResourcesPage = lazyPage(
   () => import("./pages/admin/AdminResourcesPage"),
@@ -796,26 +792,10 @@ function Bootstrap() {
             }
           />
           <Route
-            path="ingestion/pipeline"
+            path="processing"
             element={
-              <AdminSectionRoute sectionId="pipeline">
-                <AdminPipelinePage />
-              </AdminSectionRoute>
-            }
-          />
-          <Route
-            path="ingestion/policies"
-            element={
-              <AdminSectionRoute sectionId="importPolicies">
-                <AdminImportPoliciesPage />
-              </AdminSectionRoute>
-            }
-          />
-          <Route
-            path="ingestion/stages/:stage"
-            element={
-              <AdminSectionRoute sectionId="pipeline">
-                <AdminPipelinePage />
+              <AdminSectionRoute sectionId="processing">
+                <AdminConversionSettings />
               </AdminSectionRoute>
             }
           />

@@ -15,7 +15,7 @@ import { registerMetadataDatasetRoutes } from "./metadata-dataset-routes.js";
 import { registerMetadataEnrichmentRoutes } from "./metadata-enrichment-routes.js";
 import { queueBookMetadataRefresh } from "../modules/metadata/refresh.js";
 import { ttrpgPublicationsQuery } from "../../shared/ttrpg.js";
-import { listTtrpgPublications } from "../modules/ingest/ttrpg-service.js";
+import { listTtrpgPublications } from "../modules/ttrpg/service.js";
 import { z } from "zod";
 import { eq, inArray, and, asc } from "drizzle-orm";
 import type { AppContext } from "../context.js";
@@ -209,8 +209,8 @@ import {
   MAX_SHELF_ARTWORK_BYTES,
   validateShelfArtwork,
 } from "../modules/shelves/artwork-validation.js";
-import { registerIngestRoutes } from "./ingest-routes.js";
-import { registerProcessingRoutes } from "./processing-routes.js";
+import { registerIntakeRoutes } from "./intake-routes.js";
+import { registerMediaProcessingRoutes } from "./media-processing-routes.js";
 import { registerGoodreadsImportRoutes } from "./goodreads-import-routes.js";
 import { registerTaskPlatformRoutes } from "./task-platform-routes.js";
 import { safeReason, TaskOperations } from "../modules/jobs/operations.js";
@@ -985,14 +985,13 @@ export async function registerRoutes(app: FastifyInstance, ctx: AppContext) {
       body.targetLibraryId ?? (await ctx.libraries.getDefaultBookLibrary())?.id;
     if (!libraryId)
       throw new ValidationError("Select an enabled books destination library");
-    const ingestItemIds = await ctx.ingest.importIndexedFiles(
+    const items = await ctx.intake.importIndexedFileIds(
       user.id,
       libraryId,
-      "books",
       body.fileIds,
     );
-    reply.status(202);
-    return { data: { ingestItemIds } };
+    reply.status(200);
+    return { data: { items } };
   });
 
   app.get("/api/v1/books/:slug", async (request) => {
@@ -2349,14 +2348,13 @@ export async function registerRoutes(app: FastifyInstance, ctx: AppContext) {
       throw new ValidationError(
         "Select an enabled audiobooks destination library",
       );
-    const ingestItemIds = await ctx.ingest.importIndexedFiles(
+    const items = await ctx.intake.importIndexedFileIds(
       user.id,
       libraryId,
-      "audiobooks",
       body.fileIds,
     );
-    reply.status(202);
-    return { data: { ingestItemIds } };
+    reply.status(200);
+    return { data: { items } };
   });
 
   app.get("/api/v1/audiobooks/:slug", async (request) => {
@@ -2727,14 +2725,13 @@ export async function registerRoutes(app: FastifyInstance, ctx: AppContext) {
       (await ctx.libraries.getDefaultMusicLibrary())?.id;
     if (!libraryId)
       throw new ValidationError("Select an enabled music destination library");
-    const ingestItemIds = await ctx.ingest.importIndexedFiles(
+    const items = await ctx.intake.importIndexedFileIds(
       user.id,
       libraryId,
-      "music",
       body.fileIds,
     );
-    reply.status(202);
-    return { data: { ingestItemIds } };
+    reply.status(200);
+    return { data: { items } };
   });
 
   // Save opaque IDs only. Restoring still requests an authorized manifest for every track.
@@ -3191,14 +3188,13 @@ export async function registerRoutes(app: FastifyInstance, ctx: AppContext) {
     const user = requireAuth(request);
     ctx.authz.require(user, PERMISSIONS.MOVIES_WRITE);
     const body = movieImportSchema.parse(request.body);
-    const ingestItemIds = await ctx.ingest.importIndexedFiles(
+    const items = await ctx.intake.importIndexedFileIds(
       user.id,
       body.targetLibraryId,
-      "movies",
       body.fileIds,
     );
-    reply.status(202);
-    return { data: { ingestItemIds } };
+    reply.status(200);
+    return { data: { items } };
   });
 
   app.get("/api/v1/movies/people/:slug", async (request) => {
@@ -3459,14 +3455,13 @@ export async function registerRoutes(app: FastifyInstance, ctx: AppContext) {
     const user = requireAuth(request);
     ctx.authz.require(user, PERMISSIONS.PODCASTS_WRITE);
     const body = podcastImportSchema.parse(request.body);
-    const ingestItemIds = await ctx.ingest.importIndexedFiles(
+    const items = await ctx.intake.importIndexedFileIds(
       user.id,
       body.targetLibraryId,
-      "podcasts",
       body.fileIds,
     );
-    reply.status(202);
-    return { data: { ingestItemIds } };
+    reply.status(200);
+    return { data: { items } };
   });
 
   app.post("/api/v1/podcasts/subscribe", async (request, reply) => {
@@ -5467,8 +5462,8 @@ export async function registerRoutes(app: FastifyInstance, ctx: AppContext) {
     };
   });
 
-  await registerIngestRoutes(app, ctx);
-  await registerProcessingRoutes(app, ctx);
+  await registerIntakeRoutes(app, ctx);
+  await registerMediaProcessingRoutes(app, ctx);
   registerTaskPlatformRoutes(app, ctx);
   registerSecurityAdministrationRoutes(app, ctx);
   registerPluginAdministrationRoutes(app, ctx);

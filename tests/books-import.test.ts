@@ -119,7 +119,9 @@ describe("Books import", () => {
 
   afterAll(async () => {
     if (intake)
-      await pool.query("DELETE FROM ingest_roots WHERE id=$1", [intake.rootId]);
+      await pool.query("DELETE FROM library_watch_roots WHERE id=$1", [
+        intake.rootId,
+      ]);
     await app?.close();
     await setupPool?.end();
     if (intake)
@@ -143,7 +145,7 @@ describe("Books import", () => {
     }
   });
 
-  it("POST /books/import returns 202 with ingest items", async () => {
+  it("POST /books/import registers indexed book files", async () => {
     const res = await app.inject({
       method: "POST",
       url: "/api/v1/books/import",
@@ -154,8 +156,8 @@ describe("Books import", () => {
       },
       payload: { fileIds: [epubFileId], targetLibraryId: intake.libraryId },
     });
-    expect(res.statusCode).toBe(202);
-    expect(res.json().data.ingestItemIds?.length).toBeGreaterThan(0);
+    expect(res.statusCode).toBe(200);
+    expect(res.json().data.items?.length).toBeGreaterThan(0);
   });
 
   it("rejects empty fileIds", async () => {

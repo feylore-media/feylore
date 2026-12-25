@@ -274,7 +274,7 @@ export class TaskOperations {
   ): Promise<{ data: TaskRunPublic[]; nextCursor: string | null }> {
     const q = taskPageSchema.parse(raw);
     const rows = await this.db.$client.query(
-      `SELECT j.*,(SELECT batch_id FROM ingest_items i WHERE i.id=j.correlation_id) ingestion_batch_id,coalesce((SELECT count(*)::int FROM job_runs child WHERE child.parent_run_id=j.id),0) children FROM job_runs j WHERE ($1::uuid IS NULL OR (created_at,id)<(SELECT created_at,id FROM job_runs WHERE id=$1)) AND ($2::text IS NULL OR type=$2) AND ($3::text IS NULL OR status::text=$3) AND ($4::bool=false OR status='failed') AND ($6::uuid IS NULL OR id=$6) AND ($7::uuid IS NULL OR parent_run_id=$7) ORDER BY created_at DESC,id DESC LIMIT $5`,
+      `SELECT j.*, NULL::uuid AS ingestion_batch_id, coalesce((SELECT count(*)::int FROM job_runs child WHERE child.parent_run_id=j.id),0) children FROM job_runs j WHERE ($1::uuid IS NULL OR (created_at,id)<(SELECT created_at,id FROM job_runs WHERE id=$1)) AND ($2::text IS NULL OR type=$2) AND ($3::text IS NULL OR status::text=$3) AND ($4::bool=false OR status='failed') AND ($6::uuid IS NULL OR id=$6) AND ($7::uuid IS NULL OR parent_run_id=$7) ORDER BY created_at DESC,id DESC LIMIT $5`,
       [
         q.cursor ?? null,
         q.task ?? null,
@@ -289,7 +289,6 @@ export class TaskOperations {
       data: rows.rows.slice(0, q.limit).map((r) => ({
         retryEligible:
           ["failed", "cancelled"].includes(r.status) &&
-          !r.type.startsWith("ingest.") &&
           !r.type.startsWith("metadata.enrichment.") &&
           !!this.jobs.execution.registry.find(r.type)?.manualPermission,
         id: r.id,

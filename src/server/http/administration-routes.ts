@@ -53,32 +53,17 @@ export function registerAdministrationRoutes(
     );
     const tasks = ctx.jobs.execution.registry
       .list()
-      .filter(
-        (d) =>
-          d.modules?.some((m) => disabled.includes(m as never)) ||
-          d.key.startsWith("ingest."),
-      );
+      .filter((d) => d.modules?.some((m) => disabled.includes(m as never)));
     const schedules = await ctx.db.$client.query(
       "SELECT id,name,task,revision FROM task_schedules WHERE enabled AND task=ANY($1::text[]) ORDER BY id LIMIT 101",
       [tasks.map((t) => t.key)],
     );
     const active = await ctx.db.$client.query(
-      "SELECT count(*)::int count FROM job_runs j LEFT JOIN ingest_items i ON i.id=j.correlation_id WHERE j.status IN ('queued','running') AND (i.policy_snapshot->>'module'=ANY($1::text[]) OR j.type=ANY($2::text[]))",
-      [
-        mapped,
-        tasks.filter((d) => !d.key.startsWith("ingest.")).map((t) => t.key),
-      ],
+      "SELECT count(*)::int count FROM job_runs j WHERE j.status IN ('queued','running') AND j.type=ANY($1::text[])",
+      [tasks.map((t) => t.key)],
     );
-    const profiles = (await ctx.processing.getProfiles()).profiles
-      .filter(
-        (p) =>
-          p.enabled &&
-          (!p.modules.length || p.modules.some((m) => mapped.includes(m))),
-      )
-      .map((p) => ({ id: p.id, version: p.version }));
     const state = {
       modules,
-      profiles,
       disabled,
       requested: [...enabled].sort(),
       schedules: schedules.rows,
@@ -89,14 +74,14 @@ export function registerAdministrationRoutes(
       activeOperations: active.rows[0].count,
       schedules: schedules.rows.slice(0, 100),
       moreSchedules: schedules.rows.length > 100,
-      profiles,
-      capabilities: ctx.ingest.capabilities
+      profiles: [],
+      capabilities: ctx.metadataRegistry.capabilities
         .list()
         .filter((c) => c.modules.some((m) => mapped.includes(m)))
         .map((c) => ({
           id: c.id,
           available: c.available,
-          reason: c.unavailableReason ?? null,
+          reason: null,
         })),
     };
   };
@@ -155,21 +140,9 @@ export function registerAdministrationRoutes(
     await ctx.audit.log(user.id, "system.modules.updated", {
       enabled: body.enabled,
     });
+    ctx.jobs.execution.invalidateSettingsCache("modules.enabled");
     await ctx.presenceRealtime.publishAllWatched("module_disabled");
     return { data: await ctx.systemSettings.listModulesWithState() };
-  });
-  app.put("/api/v1/ingest/upload-limits", async (request) => {
-    const user = authorize(request, true);
-    const body = z
-      .object({ maxUploadFiles: z.number().int().min(1).max(1000) })
-      .strict()
-      .parse(request.body);
-    await ctx.db.$client.query(
-      "INSERT INTO system_settings(key,value) VALUES('ingest.browser-upload',$1) ON CONFLICT(key) DO UPDATE SET value=excluded.value,updated_at=now()",
-      [body],
-    );
-    await ctx.audit.log(user.id, "ingest.browser-limit.updated", body);
-    return { data: await ctx.ingest.getUploadLimits() };
   });
   app.get("/api/v1/admin/system/timezone", async (request) => {
     authorize(request);
@@ -225,13 +198,11 @@ export function registerAdministrationRoutes(
       );
       if (count) references.push({ kind: c.relation, count });
     }
-    const profiles = (await ctx.processing.getProfiles()).profiles
-      .filter((p) => JSON.stringify(p).includes(id))
-      .map((p) => ({ id: p.id, version: p.version }));
+    const profiles: Array<{ id: string; version: number }> = [];
     const settings = Number(
       (
         await executor.query(
-          "SELECT count(*) count FROM system_settings WHERE key<>'ingestion.profiles.v1' AND value::text LIKE '%'||$1||'%'",
+          "SELECT count(*) count FROM system_settings WHERE value::text LIKE '%'||$1||'%'",
           [id],
         )
       ).rows[0].count,
@@ -272,7 +243,7 @@ export function registerAdministrationRoutes(
     ).rows;
     const sources = (
       await ctx.db.$client.query(
-        "SELECT id,name,enabled,recursive FROM ingest_roots WHERE storage_location_id=$1 LIMIT 100",
+        "SELECT id,relative_path AS name,enabled,mode FROM library_watch_roots WHERE storage_location_id=$1 LIMIT 100",
         [id],
       )
     ).rows;

@@ -22,7 +22,7 @@ export type IngestTestContext = {
   cookie: string;
   userId: string;
   libraryId: string;
-  ingestRootId: string;
+  watchRootId: string;
   libraryStorageId: string;
   ingestStorageId: string;
   libraryRoot: string;
@@ -33,14 +33,17 @@ let ingestSetupChain: Promise<unknown> = Promise.resolve();
 
 export async function createIngestTestContext(
   email = "ingest@test.local",
-  runIngestWorker = false,
+  registerProcessingHandlers = false,
 ): Promise<IngestTestContext> {
   const { applyDefaultTestTimingProfile } =
     await import("../../src/server/modules/jobs/timing-profile.js");
   applyDefaultTestTimingProfile();
   let result!: IngestTestContext;
   ingestSetupChain = ingestSetupChain.then(async () => {
-    result = await createIngestTestContextInner(email, runIngestWorker);
+    result = await createIngestTestContextInner(
+      email,
+      registerProcessingHandlers,
+    );
   });
   await ingestSetupChain;
   return result;
@@ -48,7 +51,7 @@ export async function createIngestTestContext(
 
 async function createIngestTestContextInner(
   email = "ingest@test.local",
-  runIngestWorker = false,
+  registerProcessingHandlers = false,
 ): Promise<IngestTestContext> {
   process.env.DATABASE_URL = INGEST_TEST_DATABASE_URL;
   process.env.NODE_ENV = "test";
@@ -56,7 +59,7 @@ async function createIngestTestContextInner(
 
   const libraryRoot = await fs.mkdtemp(path.join(os.tmpdir(), "feylore-lib-"));
   const ingestRoot = await fs.mkdtemp(
-    path.join(os.tmpdir(), "feylore-ingest-"),
+    path.join(os.tmpdir(), "feylore-intake-"),
   );
 
   const pool = createPool(INGEST_TEST_DATABASE_URL);
@@ -75,7 +78,7 @@ async function createIngestTestContextInner(
     },
     {
       id: ingestStorageId,
-      name: "Ingest",
+      name: "Intake Source",
       kind: "managed",
       rootPath: ingestRoot,
     },
@@ -93,13 +96,27 @@ async function createIngestTestContextInner(
     },
   });
 
-  const ingestRootId = generateId();
-  await db.insert(schema.ingestRoots).values({
-    id: ingestRootId,
-    name: "Test Ingest",
-    storageLocationId: ingestStorageId,
-    defaultLibraryId: libraryId,
+  const adminRole = await db.query.roles.findFirst({
+    where: eq(schema.roles.name, ROLE_NAMES.ADMIN),
   });
+  const userId = await ensureTestUser(db, email, {
+    username: email.replace(/[@.+]/g, "-"),
+    displayName: "Intake User",
+    roleId: adminRole?.id,
+  });
+
+  const watchRootId = generateId();
+  await db.insert(schema.libraryWatchRoots).values({
+    id: watchRootId,
+    ownerUserId: userId,
+    storageLocationId: ingestStorageId,
+    targetLibraryId: libraryId,
+    relativePath: "",
+    mode: "scan",
+    enabled: true,
+  });
+
+  await pool.end();
 
   const built = await buildApp();
   const { app, ctx } = built;
@@ -109,7 +126,6 @@ async function createIngestTestContextInner(
   await ctx.files.loadStorageLocations();
   await ctx.jobs.start();
 
-  const pipeline = ctx.ingest.getPipeline();
   const { registerJobHandlers } =
     await import("../../src/server/modules/jobs/service.js");
   await registerJobHandlers(
@@ -134,21 +150,39 @@ async function createIngestTestContextInner(
     ctx.epubPublication,
     ctx.playback,
     ctx.search,
-    runIngestWorker ? pipeline : undefined,
+    registerProcessingHandlers
+      ? {
+          scan: async (payload, signal) => {
+            await ctx.intake.scanDirectory({
+              userId: String(payload.userId),
+              libraryId: String(payload.libraryId),
+              storageLocationId: String(payload.storageLocationId),
+              relativePath:
+                typeof payload.relativePath === "string"
+                  ? payload.relativePath
+                  : undefined,
+              signal,
+            });
+          },
+          convert: async (payload, signal) => {
+            await ctx.conversion.convertRepresentation(
+              String(payload.representationId),
+              { signal },
+            );
+          },
+          organize: async (payload, signal) => {
+            await ctx.organization.organizeRepresentation({
+              representationId: String(payload.representationId),
+              template:
+                typeof payload.template === "string"
+                  ? payload.template
+                  : undefined,
+              signal,
+            });
+          },
+        }
+      : undefined,
   );
-
-  const adminRole = await db.query.roles.findFirst({
-    where: eq(schema.roles.name, ROLE_NAMES.ADMIN),
-  });
-  const userId = await ensureTestUser(db, email, {
-    username: email.replace(/[@.+]/g, "-"),
-    displayName: "Ingest User",
-    roleId: adminRole?.id,
-  });
-  await db
-    .update(schema.ingestRoots)
-    .set({ ownerUserId: userId })
-    .where(eq(schema.ingestRoots.id, ingestRootId));
 
   const login = await app.inject({
     method: "POST",
@@ -174,7 +208,7 @@ async function createIngestTestContextInner(
     cookie,
     userId,
     libraryId,
-    ingestRootId,
+    watchRootId,
     libraryStorageId,
     ingestStorageId,
     libraryRoot,
@@ -187,8 +221,10 @@ export async function destroyIngestTestContext(
 ): Promise<void> {
   if (!testCtx) return;
   await testCtx.ctx.jobs.stop();
-  await testCtx.pool.query("DELETE FROM ingest_roots WHERE id=$1", [
-    testCtx.ingestRootId,
+  await testCtx.pool.query("DELETE FROM library_watch_roots WHERE id=$1", [
+    testCtx.watchRootId,
   ]);
   await testCtx.pool.end();
+  await fs.rm(testCtx.libraryRoot, { recursive: true, force: true }).catch(() => {});
+  await fs.rm(testCtx.ingestRoot, { recursive: true, force: true }).catch(() => {});
 }

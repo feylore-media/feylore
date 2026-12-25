@@ -561,17 +561,20 @@ it("cancels active HTTP without accepting a result or creating a negative cache 
   const started = new Promise<void>((resolve) => {
     reached = resolve;
   });
-  vi.stubGlobal("fetch", async (_url: unknown, options: RequestInit) => {
-    reached();
-    await new Promise((_resolve, reject) =>
-      options.signal?.addEventListener(
-        "abort",
-        () => reject(new Error("cancelled")),
-        { once: true },
-      ),
-    );
-    return new Response("{}");
-  });
+  vi.stubGlobal(
+    "fetch",
+    vi.fn(async (_url: unknown, options: RequestInit) => {
+      reached();
+      await new Promise((_resolve, reject) =>
+        options.signal?.addEventListener(
+          "abort",
+          () => reject(new Error("cancelled")),
+          { once: true },
+        ),
+      );
+      return new Response("{}");
+    }),
+  );
   const pending = f.lookup("cancelled", { signal: controller.signal });
   await started;
   controller.abort();

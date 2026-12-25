@@ -42,18 +42,6 @@ const item = (
 ): AdminSection => ({ id, path, navKey: id, icon, permission });
 const setting = PERMISSIONS.SYSTEM_SETTINGS_READ;
 const metadata = PERMISSIONS.METADATA_PROVIDERS_READ;
-const stages = [
-  "discovery",
-  "validation",
-  "extraction",
-  "identification",
-  "metadata",
-  "conversion",
-  "enhancement",
-  "organization",
-  "storage",
-  "publication",
-];
 
 export const ADMIN_NAV_GROUPS: AdminNavGroup[] = [
   {
@@ -83,27 +71,7 @@ export const ADMIN_NAV_GROUPS: AdminNavGroup[] = [
         "storage",
         PERMISSIONS.STORAGE_READ,
       ),
-    ],
-  },
-  {
-    id: "ingestion",
-    labelKey: "navGroups.ingestion",
-    items: [
-      item("pipeline", "/admin/ingestion/pipeline", "processing", setting),
-      item(
-        "importPolicies",
-        "/admin/ingestion/policies",
-        "processing",
-        setting,
-      ),
-      ...stages.map((id, index) =>
-        item(
-          `stage${String(index + 1).padStart(2, "0")}`,
-          `/admin/ingestion/stages/${id}`,
-          index === 5 ? "conversion" : "processing",
-          setting,
-        ),
-      ),
+      item("processing", "/admin/processing", "conversion", setting),
     ],
   },
   {

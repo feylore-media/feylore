@@ -167,10 +167,11 @@ describe("test partitions", () => {
     }
   });
 
-  it("keeps ingestion-workload opt-in and out of Backend CI", () => {
-    expect(optInTestFiles).toContain("tests/ingestion-workload.test.ts");
-    expect(backend).not.toContain("tests/ingestion-workload.test.ts");
-    expect(api).not.toContain("tests/ingestion-workload.test.ts");
-    expect(integration).not.toContain("tests/ingestion-workload.test.ts");
+  it("keeps any opt-in benchmark files out of Backend CI", () => {
+    for (const file of optInTestFiles) {
+      expect(backend).not.toContain(file);
+      expect(api).not.toContain(file);
+      expect(integration).not.toContain(file);
+    }
   });
 });

@@ -343,29 +343,12 @@ export class MetadataMaintenance {
 }
 
 export async function scheduleImportDeferredRetries(db: AppContext["db"]) {
-  const client = await db.$client.connect();
-  try {
-    await client.query("BEGIN");
-    const batches = await client.query(
-      "SELECT id FROM ingestion_batches b WHERE discovery_closed AND deferred_retry_checked_at IS NULL AND NOT EXISTS(SELECT 1 FROM ingest_items i WHERE i.batch_id=b.id AND i.execution_state<>'settled') AND NOT EXISTS(SELECT 1 FROM ingest_items i JOIN metadata_enrichment_subjects s ON s.subject_type=i.work_type AND s.subject_id=i.work_id WHERE i.batch_id=b.id AND (s.needs_apply OR s.state='processing')) ORDER BY created_at LIMIT 32 FOR UPDATE SKIP LOCKED",
-    );
-    for (const batch of batches.rows) {
-      // One end-of-import eligibility pass. No immediate remote dispatch or random-cycle reset.
-      await client.query(
-        "UPDATE metadata_enrichment_subjects s SET state='pending',eligible_at=greatest(eligible_at,now()+interval '31 minutes'),reason='end_of_import_retry' WHERE state='failed' AND attempts<3 AND reason IN ('provider_unavailable','processing_failed','optional_metadata') AND policy->>'effectiveMode' IN ('remote','deferred-remote') AND EXISTS(SELECT 1 FROM ingest_items i WHERE i.batch_id=$1 AND i.work_type=s.subject_type AND i.work_id=s.subject_id)",
-        [batch.id],
-      );
-      await client.query(
-        "UPDATE ingestion_batches SET deferred_retry_checked_at=now() WHERE id=$1",
-        [batch.id],
-      );
-    }
-    await client.query("COMMIT");
-    return batches.rowCount ?? 0;
-  } catch (error) {
-    await client.query("ROLLBACK");
-    throw error;
-  } finally {
-    client.release();
-  }
+  const res = await db.$client.query(
+    `UPDATE metadata_enrichment_subjects
+     SET state='pending', eligible_at=greatest(eligible_at, now() + interval '31 minutes'), reason='deferred_retry'
+     WHERE state='failed' AND attempts < 3
+       AND reason IN ('provider_unavailable', 'processing_failed', 'optional_metadata')
+       AND policy->>'effectiveMode' IN ('remote', 'deferred-remote')`,
+  );
+  return res.rowCount ?? 0;
 }

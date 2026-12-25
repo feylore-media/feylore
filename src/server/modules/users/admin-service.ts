@@ -398,7 +398,7 @@ export class UserAdminService {
 
     if (disabled) {
       await this.db.execute(
-        sql`UPDATE job_runs SET cancel_requested_at=now() WHERE status='running' AND (actor_user_id=${id} OR correlation_id IN(SELECT id FROM ingest_items WHERE submitted_by_user_id=${id}))`,
+        sql`UPDATE job_runs SET cancel_requested_at=now() WHERE status='running' AND actor_user_id=${id}`,
       );
     }
 

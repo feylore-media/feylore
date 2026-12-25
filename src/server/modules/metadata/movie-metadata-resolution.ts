@@ -6,7 +6,7 @@ import type { MetadataPolicyService } from "./policy.js";
 import type { MetadataFormattingService } from "./formatting.js";
 import { applyIngestFormatting } from "./apply-ingest-formatting.js";
 import { titleFromPath } from "../../../shared/subject.js";
-import { parseMovieFilename } from "../ingest/organizers/movies.js";
+import { parseMovieFilename } from "../media-extraction/video.js";
 
 export async function runMovieMetadataResolution(
   files: FileService,

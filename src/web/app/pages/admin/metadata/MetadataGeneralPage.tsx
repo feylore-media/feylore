@@ -371,8 +371,10 @@ export function MetadataGeneralPage() {
             <Link to="/admin/metadata/aggregation">Priority & aggregation</Link>
             <Link to="/admin/metadata/cache">Cache & API limits</Link>
             <Link to="/admin/library/storage">{t("waveB.mounts")}</Link>
-            <Link to="/admin/ingestion/policies">
-              {t("waveB.profileOverrides")}
+            <Link to="/admin/processing">
+              {t("waveB.profileOverrides", {
+                defaultValue: "Processing & presets",
+              })}
             </Link>
             <Link to="/admin/metadata/formatting">{t("waveB.vocabulary")}</Link>
           </div>

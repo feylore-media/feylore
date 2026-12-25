@@ -31,7 +31,7 @@ describe("PostgreSQL SQL quality configuration and baseline", () => {
       readFileSync("scripts/sql-lint-baseline.json", "utf8"),
     ) as { migrations: Record<string, string> };
     const entries = Object.entries(baseline.migrations);
-    expect(entries.length).toBeGreaterThanOrEqual(101);
+    expect(entries.length).toBeGreaterThanOrEqual(2);
     for (const [file, expectedHash] of entries) {
       expect(existsSync(file), `missing baselined migration: ${file}`).toBe(
         true,

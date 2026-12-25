@@ -1,17 +1,20 @@
 import { registerMaintenanceTasks } from "./maintenance-registry.js";
 import { registerUpdateTask } from "./update-check.js";
-import { registerPublicationProcessingTasks } from "../ingest/task-definitions.js";
 import { z } from "zod";
 import { PERMISSIONS, type Permission } from "../../../shared/permissions.js";
 import { JOB_TYPES } from "./types.js";
-import { reprocessingTaskSchema } from "../../../shared/ingestion-reprocessing.js";
 import {
   TASK_TRIGGERS,
   type TaskPriority,
 } from "../../../shared/task-platform.js";
 
 export type Outcome =
-  "success" | "transient" | "permanent" | "blocked" | "cancelled";
+  | "success"
+  | "transient"
+  | "permanent"
+  | "blocked"
+  | "cancelled";
+
 export type TaskDefinition = {
   implementation?: { id: string; version: string; contractVersion: 1 };
   key: string;
@@ -33,7 +36,6 @@ export type TaskDefinition = {
   concurrency: number;
   priority: TaskPriority;
   cancellation: "cooperative" | "queued";
-  // Only repeat handlers whose side effects can safely be replayed.
   maxAttempts: number;
 };
 
@@ -59,21 +61,24 @@ export class TaskRegistry {
       !definition.resource ||
       this.definitions.has(definition.key) ||
       this.definitions.size >= 512
-    )
+    ) {
       throw new Error("Invalid task definition");
+    }
     for (const other of this.definitions.values()) {
       if (
         other.queue === definition.queue ||
         (other.resource === definition.resource &&
           other.concurrency !== definition.concurrency)
-      )
+      ) {
         throw new Error("Conflicting queue or resource definition");
+      }
     }
     if (
       definition.triggers?.some((t) => !TASK_TRIGGERS.includes(t)) ||
       definition.dependencies?.includes(definition.key)
-    )
+    ) {
       throw new Error("Invalid task eligibility");
+    }
     this.definitions.set(
       definition.key,
       Object.freeze({
@@ -109,6 +114,7 @@ export function builtInTasks() {
   const registry = new TaskRegistry();
   const id = z.string().uuid();
   const workId = z.string().length(6);
+
   const inputs: Record<string, z.ZodRawShape> = {
     [JOB_TYPES.METADATA_ENRICHMENT_CYCLE]: {},
     [JOB_TYPES.METADATA_ENRICHMENT_APPLY]: {
@@ -121,6 +127,7 @@ export function builtInTasks() {
         "podcast_episode",
       ]),
       subjectId: z.string().min(1).max(64),
+      mode: z.string().max(64).optional(),
     },
     [JOB_TYPES.METADATA_DATASET_IMPORT]: { versionId: id },
     [JOB_TYPES.METADATA_DATASET_CHECK]: {
@@ -134,9 +141,29 @@ export function builtInTasks() {
       storageLocationId: id.optional(),
       fileIds: z.array(id).optional(),
     },
-    [JOB_TYPES.INGEST_PROCESS]: { ingestItemId: id },
-    [JOB_TYPES.INGEST_REPROCESS]: reprocessingTaskSchema.shape,
-    [JOB_TYPES.INGEST_CLEANUP]: { ingestItemId: id },
+    [JOB_TYPES.INTAKE_SCAN]: {
+      storageLocationId: id,
+      libraryId: id,
+      relativePath: z.string().optional(),
+      presetId: z.string().max(64).optional(),
+      options: z.record(z.string(), z.unknown()).optional(),
+    },
+    [JOB_TYPES.MEDIA_CONVERT]: {
+      representationId: id,
+      targetFormat: z.enum(["epub"]).default("epub"),
+      validateOutput: z.boolean().optional(),
+    },
+    [JOB_TYPES.MEDIA_ALIGN]: {
+      bookId: workId,
+      audiobookId: workId,
+      bookRepresentationId: id.optional(),
+      audiobookRepresentationId: id.optional(),
+    },
+    [JOB_TYPES.MEDIA_ORGANIZE]: {
+      representationId: id,
+      destinationStorageId: id.optional(),
+      template: z.string().max(256).optional(),
+    },
     [JOB_TYPES.METADATA_INGEST]: {
       refreshCache: z.boolean().optional(),
       fileId: id,
@@ -177,15 +204,15 @@ export function builtInTasks() {
       fileId: id.optional(),
     },
   };
+
   for (const [key, shape] of Object.entries(inputs)) {
     const bulk = [
       JOB_TYPES.LIBRARY_SCAN,
+      JOB_TYPES.INTAKE_SCAN,
       JOB_TYPES.SEARCH_INDEX,
-      JOB_TYPES.INGEST_PROCESS,
-      JOB_TYPES.INGEST_CONVERT,
-      JOB_TYPES.INGEST_ALIGN,
-      JOB_TYPES.INGEST_CLEANUP,
-      JOB_TYPES.INGEST_REPROCESS,
+      JOB_TYPES.MEDIA_CONVERT,
+      JOB_TYPES.MEDIA_ALIGN,
+      JOB_TYPES.MEDIA_ORGANIZE,
       JOB_TYPES.STATS_BACKFILL,
       JOB_TYPES.METADATA_DATASET_IMPORT,
       JOB_TYPES.METADATA_DATASET_REMOVE,
@@ -194,11 +221,9 @@ export function builtInTasks() {
       key,
       owner: key.startsWith("metadata.")
         ? "metadata"
-        : key.startsWith("ingest.")
-          ? "ingestion"
+        : key.startsWith("intake.")
+          ? "intake"
           : key.split(".")[0],
-      capability:
-        key === JOB_TYPES.INGEST_ALIGN ? "feylore.storyteller.ctc" : undefined,
       modules: key.startsWith("podcast.")
         ? ["audiobooks"]
         : key === JOB_TYPES.PERSON_METADATA_FETCH
@@ -225,18 +250,13 @@ export function builtInTasks() {
       input: z.object({ userId: id.optional(), ...shape }),
       manualPermission: key.startsWith("metadata.dataset.")
         ? PERMISSIONS.METADATA_PROVIDERS_WRITE
-        : key.startsWith("metadata.enrichment.") ||
-            key === JOB_TYPES.INGEST_PROCESS ||
-            key === JOB_TYPES.INGEST_CONVERT ||
-            key === JOB_TYPES.INGEST_ALIGN ||
-            key === JOB_TYPES.INGEST_CLEANUP ||
-            key === JOB_TYPES.INGEST_REPROCESS
+        : key.startsWith("metadata.enrichment.")
           ? undefined
           : PERMISSIONS.JOBS_ENQUEUE,
       resource:
-        key === JOB_TYPES.INGEST_ALIGN
+        key === JOB_TYPES.MEDIA_ALIGN
           ? "publication-alignment"
-          : key === JOB_TYPES.INGEST_CONVERT
+          : key === JOB_TYPES.MEDIA_CONVERT
             ? "publication-conversion"
             : key === JOB_TYPES.METADATA_ENRICHMENT_CYCLE
               ? "metadata-enrichment"
@@ -244,9 +264,9 @@ export function builtInTasks() {
                 ? "library"
                 : "general",
       concurrency:
-        key === JOB_TYPES.INGEST_ALIGN ||
+        key === JOB_TYPES.MEDIA_ALIGN ||
         key === JOB_TYPES.METADATA_ENRICHMENT_CYCLE ||
-        key === JOB_TYPES.INGEST_CONVERT
+        key === JOB_TYPES.MEDIA_CONVERT
           ? 1
           : 2,
       priority:
@@ -260,18 +280,16 @@ export function builtInTasks() {
         ? "queued"
         : "cooperative",
       maxAttempts:
-        key === JOB_TYPES.INGEST_ALIGN ||
+        key === JOB_TYPES.MEDIA_ALIGN ||
         key === JOB_TYPES.SEARCH_INDEX ||
-        key === JOB_TYPES.INGEST_PROCESS ||
-        key === JOB_TYPES.INGEST_CONVERT ||
-        key === JOB_TYPES.INGEST_CLEANUP ||
-        key === JOB_TYPES.INGEST_REPROCESS ||
+        key === JOB_TYPES.MEDIA_CONVERT ||
         key === JOB_TYPES.METADATA_DATASET_IMPORT ||
         key.startsWith("metadata.enrichment.")
           ? 3
           : 1,
     });
   }
+
   registry.register({
     key: JOB_TYPES.GOODREADS_IMPORT,
     owner: "books",
@@ -287,7 +305,7 @@ export function builtInTasks() {
     cancellation: "cooperative",
     maxAttempts: 1,
   });
-  registerPublicationProcessingTasks(registry);
+
   registerMaintenanceTasks(registry);
   registerUpdateTask(registry);
   return registry;

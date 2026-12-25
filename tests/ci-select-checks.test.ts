@@ -39,7 +39,7 @@ describe("CI change-aware selection", () => {
 
   it("selects quality-only for documentation and CodeRabbit config", () => {
     const result = selectRoutineChecks([
-      "docs/INGESTION.md",
+      "docs/ARCHITECTURE.md",
       "docs/todo.md",
       "AGENTS.md",
       ".coderabbit.yaml",
@@ -48,11 +48,11 @@ describe("CI change-aware selection", () => {
     expect(result.jobs).toEqual(["quality"]);
   });
 
-  it("selects ingestion and recovery jobs for ingestion-focused changes", () => {
+  it("selects intake and recovery jobs for intake and media-processing changes", () => {
     const result = selectRoutineChecks([
-      "src/server/modules/ingest/pipeline.ts",
-      "tests/ingestion-automatic-groups.test.ts",
-      "docs/INGESTION-CROSS-MODULE.md",
+      "src/server/modules/intake/service.ts",
+      "src/server/modules/media-extraction/archive.ts",
+      "tests/intake-registration.test.ts",
     ]);
     expect(result.changeClass).toBe("ingestion");
     expect(result.jobs).toEqual([
@@ -74,10 +74,10 @@ describe("CI change-aware selection", () => {
     expect(result.jobs).toContain("backend-unit");
   });
 
-  it("selects frontend on ingestion-focused shared module changes", () => {
+  it("selects frontend on intake-focused shared module changes", () => {
     const result = selectRoutineChecks([
-      "src/shared/media-formats.ts",
-      "docs/INGESTION.md",
+      "src/shared/intake.ts",
+      "docs/ARCHITECTURE.md",
     ]);
     expect(result.changeClass).toBe("ingestion");
     expect(result.jobs).toContain("integration-ingestion-core");
@@ -91,7 +91,7 @@ describe("CI change-aware selection", () => {
     const result = selectRoutineChecks([
       "src/server/modules/books/service.ts",
       "tests/music-ingest.test.ts",
-      "tests/metadata-ingest.test.ts",
+      "tests/metadata-enrichment.test.ts",
     ]);
     expect(result.jobs).toEqual([
       "quality",
@@ -117,7 +117,7 @@ describe("CI change-aware selection", () => {
 
   it("selects core integration for http and admin changes", () => {
     const result = selectRoutineChecks([
-      "src/server/http/ingest-routes.ts",
+      "src/server/http/intake-routes.ts",
       "tests/admin-users-roles.test.ts",
     ]);
     expect(result.jobs).toEqual([

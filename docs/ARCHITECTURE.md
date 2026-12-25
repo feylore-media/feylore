@@ -117,47 +117,31 @@ Path containment uses a two-layer model:
 
 File IDs are opaque; the API never returns absolute storage paths.
 
-### Scan lifecycle (library scan — not ingestion)
+### Scan lifecycle (library scan)
 
 - Present on disk → upsert file, clear `missing_at`
 - Absent → set `missing_at`; do not delete DB rows or filesystem content
-- **Library scans discover Files only** — they must not create `ingest_items` or move files
+- **Library scans discover Files only** — they do not modify or move source files
 - **Association jobs** (`library.associate`) connect Files to Representations for in-place indexing
-- **Metadata resolution** (during association) establishes/enriches WEM identity
+- **Metadata resolution** (optional/deferred) enriches canonical WEM identity without blocking registration
 
-## Ingest architecture
+## Lightweight intake & domain-owned registration
 
-Ingest is how new content enters Feylore. Libraries are where managed content lives after processing.
+New content enters Feylore through a single lightweight registration path (`src/server/modules/intake/`) shared by browser uploads, folder scans, watched folders (`IntakeWatcher`), and indexed imports:
 
-| Concept              | Role                                                                                          |
-| -------------------- | --------------------------------------------------------------------------------------------- |
-| **Library**          | Persistent destination (`libraries` + storage location + organization/normalization policies) |
-| **Ingest root**      | Watched incoming source tree (nested directories supported)                                   |
-| **Upload**           | Browser transport into staging; creates the same `ingest_items` records                       |
-| **`ingest_items`**   | Durable ingestion state (source of truth for UI and recovery)                                 |
-| **`ingest.process`** | pg-boss execution only; status lives on `ingest_items`                                        |
+| Concept | Role |
+| --- | --- |
+| **Library** | Persistent destination (`libraries` + storage location + organization template) |
+| **`library_watch_roots`** | Configured folder scan & live watched folder roots (zero idle DB polling) |
+| **`IntakeService`** | Single-pass SHA-256 hash, DB-free extraction (`media-extraction/`), safe storage placement (`managed` hardlink/atomic copy or `reference`), and delegation to domain-owned `*/registration.ts` |
+| **`import_activity`** | Concise user-facing registration outcomes (accessible to ordinary users without admin access; zero stage-attempt or intent tables) |
+| **Independent Processing** | Optional non-blocking metadata enrichment (`metadata/enrichment.ts`), format conversion + EPUBCheck (`media-processing/conversion/`), Storyteller CTC alignment (`media-processing/alignment.ts`), and managed file organization (`media-processing/organization.ts`) invocable on both new and existing items |
 
-Pipeline (Books V1): discover → queue → analyze → identify → metadata → optional EPUB normalization → organize → library.
-
-Library scan and ingest are distinct operations. Scan indexes existing library files in place; ingest moves or copies new files through the pipeline.
-
-Upload limits (`MAX_UPLOAD_BYTES`, `MAX_UPLOAD_FILES`) apply to browser transport only, not filesystem ingest capability.
-
-### Processing administration
-
-Ingestion → Pipeline (`/admin/ingestion/pipeline`) presents effective policy by module, file type and optional source mount. Applicable stage pages edit module defaults; named import profiles provide validated overrides. Resource limits are configured under Operations, independently from the job monitor.
-
-- **Persistence:** `system_settings.processing.policies`
-- **Resolution:** `ProcessingPolicyResolver` combines module defaults with a deterministic file-type/module/mount profile and authorized batch overrides, then snapshots the effective selection at intake. `ProcessingDestinationResolver` maps destination/archive intents to mounted storage (mono-directory fallback; ambiguous/unresolved states never guess a mount)
-- **Templates:** shared `processing-templates.ts` renders title vs path separately; server validates fields per module
-- **Library bridge:** saving policy syncs organization/normalization fields on the default library for the content type (migration aid; policy stores intent only)
-- **Lifecycle:** verify destination → `destination_verified` → `retireSource()` → remove empty `.ingest-uploads/{uploadId}/` staging directories
-
-Books-only capabilities in V1: EPUB 3.3 conversion policy, Read Along policy flag (engine not implemented), tar.gz original retention when archive mount resolves.
+Browser upload limits (`maxFileBytes`, `maxFilesPerRequest` at `/api/v1/intake/upload-limits`) apply to browser transport only. Simple flat options and user-defined presets (`/api/v1/intake/presets`) replace the retired 10-stage ingestion pipeline and policy matrix. Processing & conversion settings live at `/admin/processing`.
 
 ## Job architecture
 
-pg-boss delivers bounded work admitted from the shared task registry and durable application records. Fenced execution attempts, resource admission, schedules, worker heartbeats and task/domain reports remain authoritative independently of queue retention. `media.process` retains its domain processor registry. Cancellation capabilities are task-specific; cancelled and failed remain distinct. Explicit authorized retry of eligible ordinary failed/cancelled work creates a new execution; ingestion uses its owning item/group recovery operations. [Task contracts](TASK-SCHEDULING-IMPLEMENTATION.md), [Wave C monitoring, logging and bundled lifecycle](ADMINISTRATION-WAVE-C.md).
+pg-boss delivers bounded work through a single shared dispatch queue (`feylore.dispatch`) paired with PostgreSQL `LISTEN/NOTIFY` (`feylore_jobs`) immediate wakeup and `ADR-05` idle resource budgets (`10s` queue poll fallback, `20s` reconcile interval with idle fast-path skip, cached settings, `< 1 tx/s` sustained idle). Fenced execution attempts, resource admission, schedules, worker heartbeats, and task/domain reports remain authoritative independently of queue retention. Cancellation capabilities are task-specific; cancelled and failed remain distinct. [Task contracts](TASK-SCHEDULING-IMPLEMENTATION.md), [Wave C monitoring, logging and bundled lifecycle](ADMINISTRATION-WAVE-C.md).
 
 ## Realtime communication & event distribution
 

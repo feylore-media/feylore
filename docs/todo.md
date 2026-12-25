@@ -47,6 +47,7 @@ The browser script was narrowed to a production-built shell/Home smoke; it is no
 
 
 - [ ] Establish a real Books vertical slice: install → import or catalog physical book → browse/search → open EPUB → read → resume → history.
+  - [ ] **Outstanding Platform Defect (Next Cycle):** Global IP rate limit (`200 req/min` in `src/server/http/app.ts`) triggers `429 Too Many Requests` on bootstrap endpoints (`/api/v1/auth/me`, `/api/v1/instance`, `/api/v1/presence/*`) during rapid authenticated navigation or full-page reloads from a single IP; separate authenticated/bootstrap read traffic from unauthenticated/mutation rate limits (`ADR-06`).
   - [ ] Reader CSP security review (`NODE_ENV=production`): `productionContentSecurityPolicy` (`script-src 'self'` / `base-uri 'self'`) currently blocks Readium Web's `blob:` navigator script inside `readium-navigator-iframe`, keeping `/read/book/:slug` on `"Opening book..."` in production builds; design a scoped sandbox/origin strategy without weakening application-wide `script-src 'self'`.
   - [ ] User-facing documentation updates in the separate documentation repository (Files & Editions, edition bibliographic inheritance, representation lifecycle, Series & Release Tracking, History analytics).
 
@@ -82,39 +83,15 @@ The browser script was narrowed to a production-built shell/Home smoke; it is no
 
 
 
-### 2.2 Ingest 1.0 — shared pipeline and operational experience
+### 2.2 Lightweight Intake & Processing (Closed — 2026-12-24)
 
+The legacy 10-stage mandatory ingestion pipeline (`IngestPipelineService`, 10 legacy tables, `CapabilityRegistry`, and `todo_ingestion.md`) has been retired and replaced by lightweight intake (`src/server/modules/intake/`), domain-owned registration (`*/registration.ts`), independent optional processing (`src/server/modules/media-processing/`), consolidated pre-release baseline migrations, and `ADR-05` idle worker optimization. See [INGESTION-CLEANUP-TRACKER.md](./audit/INGESTION-CLEANUP-TRACKER.md) for final benchmarks, test dispositions, and verified acceptance evidence.
 
-
-Existing discovery, jobs, storage services and domain processors are foundations, not a completed ingest product. Treat this as a substantive feature pass. Inventory and reuse existing behavior before replacing it.
-
-
-
-## Ingestion and background processing
-
-
-
-- [ ] Complete ingestion architecture requirements.
-
-      See todo_ingestion.md.
-
-
-
-- [ ] Complete Tasks & Jobs platform requirements.
-
-      See todo_tasks.md.
-
-
-
-- [ ] Pass cross-module ingestion acceptance tests.
-
-
-
-- [ ] Pass large-library stress and recovery tests.
-
-
-
-- [ ] Reconcile ingestion implementation with V1-SCOPE.md.
+- [x] Retire mandatory 10-stage ingestion pipeline and replace with lightweight intake + domain-owned registration (`ADR-04`).
+- [x] Separate optional metadata enrichment, conversion, alignment, and organization operations from registration.
+- [x] Optimize idle server/worker DB churn (`ADR-05`, `< 1 tx/s` sustained idle) and consolidate pre-release baseline migrations (`ADR-11`).
+- [x] Consolidate and reduce ingestion test portfolio (`ADR-10`) and verify 100-EPUB + 10,000-file workloads.
+- [ ] Complete remaining Tasks & Jobs platform requirements (`todo_tasks.md`) as part of upcoming module maturity cycles.
 
 
 

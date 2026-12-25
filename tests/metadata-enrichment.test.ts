@@ -97,13 +97,17 @@ afterAll(async () => {
   await fs.rm(test.libraryRoot, { recursive: true, force: true });
   await fs.rm(test.ingestRoot, { recursive: true, force: true });
 });
-async function until(check: () => Promise<boolean>, timeout = 30000) {
+async function until(
+  check: () => Promise<boolean>,
+  timeout = 30000,
+  label = "Enrichment acceptance",
+) {
   const end = Date.now() + timeout;
   while (Date.now() < end) {
     if (await check()) return;
     await delay(30);
   }
-  throw new Error("Enrichment acceptance timed out");
+  throw new Error(`${label} timed out`);
 }
 const service = () => test.ctx.metadata.enrichment!;
 async function configure(mode: EnrichmentMode, enabled = true) {
@@ -129,22 +133,54 @@ async function intake(title: string, isbn?: string, duplicate?: string) {
           description: null,
         });
   await fs.writeFile(path.join(test.ingestRoot, filename), bytes);
-  const { item } = await test.ctx.ingest.reconcileFilesystemFile({
-    ingestRootId: test.ingestRootId,
-    storageLocationId: test.ingestStorageId,
-    relativePath: filename,
+  const reg = await test.ctx.intake.registerFile({
+    userId: test.userId,
+    libraryId: test.libraryId,
+    sourceKind: "scan",
+    sourceStorageLocationId: test.ingestStorageId,
+    sourceRelativePath: filename,
     originalFilename: filename,
-    size: bytes.length,
+    options: {
+      storageMode: "managed",
+      duplicateHandling: "skip",
+      metadataMode: "embedded-only",
+    },
   });
-  return { id: item.id, filename };
-}
-async function published(id: string) {
-  await until(
-    async () =>
-      (await test.ctx.ingest.items.getById(id))?.publicationState ===
-      "published",
+  const workId = reg.workId!;
+  const policy = (await service().registerSubject({
+    subjectType: "book",
+    subjectId: workId,
+    module: "books",
+    userId: test.userId,
+    libraryId: test.libraryId,
+    rootId: test.watchRootId,
+    embedded: {
+      title,
+      authors: ["Embedded Author"],
+      language: "en",
+      ...(isbn ? { isbn13: isbn } : {}),
+    },
+  }))!;
+  const applyJobId = await test.ctx.jobs.enqueue(
+    JOB_TYPES.METADATA_ENRICHMENT_APPLY,
+    {
+      subjectType: "book",
+      subjectId: workId,
+    },
   );
-  return (await test.ctx.ingest.items.getById(id))!;
+  await until(async () =>
+    ["completed", "failed", "cancelled"].includes(
+      (await test.ctx.jobs.getJob(applyJobId))?.status ?? "",
+    ),
+  );
+  return { workId, filename, policy };
+}
+async function published(item: {
+  workId: string;
+  filename: string;
+  policy: Awaited<ReturnType<MetadataEnrichmentService["intakePolicy"]>>;
+}) {
+  return item;
 }
 async function subject(id: string) {
   return (
@@ -173,29 +209,17 @@ it("declares module thresholds and the fixed inclusive scheduling range", async 
   expect(enrichmentDelay()).toBeLessThanOrEqual(150 * 60_000);
 });
 
-it("enriches an ordinary EPUB through the actual metadata stage and canonical publication", async () => {
+it("enriches an ordinary EPUB through independent metadata enrichment and canonical publication", async () => {
   await configure("remote");
   const http = mockHttp();
   const input = await intake("Ordinary remote");
-  const item = await published(input.id);
-  expect(
-    (item.policySnapshot!.enrichment as { effectiveMode: string })
-      .effectiveMode,
-  ).toBe("remote");
+  const item = await published(input);
+  expect(item.policy.effectiveMode).toBe("remote");
+  expect((await settled(item.workId)).state).toBe("completed");
   expect(http).toHaveBeenCalledTimes(1);
-  expect((await settled(item.workId!)).state).toBe("completed");
-  expect((await test.ctx.books.getBook(item.workId!)).description).toBe(
+  expect((await test.ctx.books.getBook(item.workId)).description).toBe(
     "Provider description",
   );
-  const attempt = (
-    await test.pool.query(
-      "SELECT checkpoint FROM ingestion_stage_attempts WHERE item_id=$1 AND stage='metadata' AND outcome='completed'",
-      [input.id],
-    )
-  ).rows[0];
-  expect(
-    attempt.checkpoint.result.enrichment.providers[0].payload.$provider.key,
-  ).toBe(provider.key);
   expect(
     await fs.stat(path.join(test.ingestRoot, input.filename)),
   ).toBeTruthy();
@@ -218,24 +242,24 @@ it("retains completed lookup evidence when canonical application fails and retri
       new Error("Simulated canonical persistence failure"),
     );
   const input = await intake("Retry canonical application"),
-    item = await published(input.id);
-  await until(async () => (await subject(item.workId!))?.state === "failed");
-  expect(await subject(item.workId!)).toMatchObject({
+    item = await published(input);
+  await until(async () => (await subject(item.workId))?.state === "failed");
+  expect(await subject(item.workId)).toMatchObject({
     needs_apply: true,
     attempts: 1,
     reason: "processing_failed",
   });
   writer.mockRestore();
-  await service().retry("book", item.workId!, test.userId);
-  expect((await settled(item.workId!)).state).toBe("completed");
-  expect((await test.ctx.books.getBook(item.workId!)).description).toBe(
+  await service().retry("book", item.workId, test.userId);
+  expect((await settled(item.workId)).state).toBe("completed");
+  expect((await test.ctx.books.getBook(item.workId)).description).toBe(
     "Retry application description",
   );
   expect(http).toHaveBeenCalledTimes(1);
 });
 
 it.each(["embedded-only", "local-only", "local-cache"] as const)(
-  "keeps %s ingestion network-free",
+  "keeps %s enrichment network-free",
   async (mode) => {
     await configure(mode);
     const settings = await service().settings();
@@ -246,12 +270,9 @@ it.each(["embedded-only", "local-only", "local-cache"] as const)(
     });
     vi.stubGlobal("fetch", http);
     const input = await intake(`Offline ${mode}`),
-      item = await published(input.id);
-    await settled(item.workId!);
-    expect(
-      (item.policySnapshot!.enrichment as { effectiveMode: string })
-        .effectiveMode,
-    ).toBe(mode);
+      item = await published(input);
+    await settled(item.workId);
+    expect(item.policy.effectiveMode).toBe(mode);
     expect(http).not.toHaveBeenCalled();
   },
 );
@@ -276,9 +297,9 @@ it("publishes provider candidates from the persistent cache without remote acces
   });
   vi.stubGlobal("fetch", http);
   const input = await intake("Cached ingestion"),
-    item = await published(input.id);
-  await settled(item.workId!);
-  expect((await test.ctx.books.getBook(item.workId!)).description).toBe(
+    item = await published(input);
+  await settled(item.workId);
+  expect((await test.ctx.books.getBook(item.workId)).description).toBe(
     "Cached description",
   );
   expect(http).not.toHaveBeenCalled();
@@ -348,9 +369,9 @@ it("uses an activated Open Library dataset in production local-only ingestion", 
       },
     ]);
     const input = await intake("Local ingestion", "9780306406157"),
-      item = await published(input.id);
-    await settled(item.workId!);
-    expect((await test.ctx.books.getBook(item.workId!)).description).toBe(
+      item = await published(input);
+    await settled(item.workId);
+    expect((await test.ctx.books.getBook(item.workId)).description).toBe(
       "Dataset description",
     );
     const records = (
@@ -376,11 +397,12 @@ it("uses an activated Open Library dataset in production local-only ingestion", 
 it("rechecks user protection when an edit races the provider response", async () => {
   await configure("deferred-remote");
   const input = await intake("Concurrent protected subject"),
-    item = await published(input.id);
+    item = await published(input);
   await until(
     async () =>
-      (await subject(item.workId!))?.state === "pending" &&
-      !(await subject(item.workId!)).needs_apply,
+      (await subject(item.workId))?.state === "pending" &&
+      !(await subject(item.workId)).needs_apply &&
+      Boolean((await subject(item.workId))?.outcomes?.length || (await subject(item.workId))?.reason === "optional_metadata"),
   );
   let release!: () => void;
   const held = new Promise<void>((resolve) => {
@@ -420,20 +442,20 @@ it("publishes before deferred lookup, deduplicates subjects and protects a subse
   await configure("deferred-remote");
   const http = mockHttp();
   const first = await intake("Deferred protected", "9780140328721"),
-    item = await published(first.id);
+    item = await published(first);
   await until(
     async () =>
-      (await subject(item.workId!))?.state === "pending" &&
-      !(await subject(item.workId!)).needs_apply,
+      (await subject(item.workId))?.state === "pending" &&
+      !(await subject(item.workId)).needs_apply,
   );
   expect(http).not.toHaveBeenCalled();
-  expect((await test.ctx.books.getBook(item.workId!)).description).toBeNull();
+  expect((await test.ctx.books.getBook(item.workId)).description).toBeNull();
   const second = await intake(
     "Deferred protected",
     "9780140328721",
     first.filename,
   );
-  await published(second.id);
+  await published(second);
   await test.ctx.metadataCanonical.setBookFieldsFromEdit(
     item.workId!,
     test.userId,
@@ -471,24 +493,22 @@ it("switches queued bulk arrivals to local/cache with deferred remote work", asy
   settings.modules.books.mode = "remote";
   const count = (
     await test.pool.query(
-      "SELECT count(*)::int AS count FROM ingest_items WHERE submitted_by_user_id=$1 AND target_library_id=$2 AND source_ingest_root_id=$3 AND created_at>=now()-interval '1 hour'",
-      [test.userId, test.libraryId, test.ingestRootId],
+      "SELECT count(*)::int AS count FROM import_activity WHERE user_id=$1 AND created_at>=now()-interval '1 hour'",
+      [test.userId],
     )
   ).rows[0].count;
   settings.modules.books.bulkThreshold = count + 1;
   await service().configure(settings);
   const http = mockHttp();
   const input = await intake("Bulk deferred"),
-    item = await published(input.id);
+    item = await published(input);
   await until(
     async () =>
-      (await subject(item.workId!))?.state === "pending" &&
-      !(await subject(item.workId!)).needs_apply,
+      (await subject(item.workId))?.state === "pending" &&
+      !(await subject(item.workId)).needs_apply,
   );
-  expect((item.policySnapshot!.enrichment as { bulk: boolean }).bulk).toBe(
-    true,
-  );
-  expect(item.policySnapshot!.metadata).toBe("deferred-remote");
+  expect(item.policy.bulk).toBe(true);
+  expect(item.policy.effectiveMode).toBe("deferred-remote");
   expect(http).not.toHaveBeenCalled();
 });
 
@@ -559,18 +579,18 @@ it("executes deferred enrichment, preserves provider backoff and reserves intera
     [provider.key],
   );
   const failed = await intake("Provider outage");
-  const item = await published(failed.id);
+  const item = await published(failed);
   await until(
     async () =>
-      (await subject(item.workId!))?.state === "pending" &&
-      !(await subject(item.workId!)).needs_apply,
+      (await subject(item.workId))?.state === "pending" &&
+      !(await subject(item.workId)).needs_apply,
   );
   const another = await intake("Provider outage companion subject"),
-    otherItem = await published(another.id);
+    otherItem = await published(another);
   await until(
     async () =>
-      (await subject(otherItem.workId!))?.state === "pending" &&
-      !(await subject(otherItem.workId!)).needs_apply,
+      (await subject(otherItem.workId))?.state === "pending" &&
+      !(await subject(otherItem.workId)).needs_apply,
   );
   const beforeCalls = http.mock.calls.length;
   http.mockImplementation(async () => new Response("outage", { status: 503 }));
@@ -595,7 +615,7 @@ it("completes a valid no-match and retains bounded retry/manual recovery state",
     [provider.key],
   );
   const input = await intake("Valid no match"),
-    item = await published(input.id);
+    item = await published(input);
   await until(
     async () =>
       (await subject(item.workId!))?.state === "pending" &&
@@ -669,24 +689,6 @@ it("bounds each cycle and gives all modules an oldest-first share", async () => 
   }
 });
 
-it("routes missing required identity to review without publishing", async () => {
-  const settings = await configure("embedded-only");
-  settings.modules.books.requiredIdentity = ["publisher"];
-  await service().configure(settings);
-  const http = mockHttp();
-  const input = await intake("Identity incomplete");
-  await until(
-    async () =>
-      (await test.ctx.ingest.items.getById(input.id))?.terminalState ===
-      "needs_attention",
-  );
-  expect(await test.ctx.ingest.items.getById(input.id)).toMatchObject({
-    workId: null,
-    publicationState: "unpublished",
-  });
-  expect(http).not.toHaveBeenCalled();
-});
-
 it("supports authorized controls without exposing a configurable interval", async () => {
   expect(
     (
@@ -735,7 +737,7 @@ it("supports authorized controls without exposing a configurable interval", asyn
 it("recovers a deferred cycle after actual worker termination and rejects the stale owner", async () => {
   await configure("deferred-remote");
   const input = await intake("Recovered deferred subject"),
-    item = await published(input.id);
+    item = await published(input);
   await until(
     async () =>
       (await subject(item.workId!))?.state === "pending" &&
@@ -765,12 +767,12 @@ it("recovers a deferred cycle after actual worker termination and rejects the st
     child.on("message", (message: { event: string }) =>
       events.add(message.event),
     );
-    await until(async () => events.has("ready"));
+    await until(async () => events.has("ready"), 8000, "worker ready");
     return { child, events };
   }
   const first = await worker(true),
     cycle = await service().tick(true);
-  await until(async () => first.events.has("request"));
+  await until(async () => first.events.has("request"), 15000, "first request");
   const stale = (
     await test.pool.query("SELECT execution_id FROM job_runs WHERE id=$1", [
       cycle,
@@ -793,6 +795,8 @@ it("recovers a deferred cycle after actual worker termination and rejects the st
   const second = await worker(false);
   await until(
     async () => (await test.ctx.jobs.getJob(cycle!))?.status === "completed",
+    8000,
+    "second completed",
   );
   expect((await test.ctx.books.getBook(item.workId!)).description).toBe(
     "Recovered enrichment",

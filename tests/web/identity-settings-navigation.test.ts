@@ -171,10 +171,10 @@ describe("navigation module filtering", () => {
 });
 
 describe("admin route guard section ids", () => {
-  it("resolves metadataProviders, metadataFormatting, and stage06 with explicit permissions", () => {
+  it("resolves metadataProviders, metadataFormatting, and processing with explicit permissions", () => {
     expect(getAdminSection("metadataProviders")?.permission).toBeTruthy();
     expect(getAdminSection("metadataFormatting")?.permission).toBeTruthy();
-    expect(getAdminSection("stage06")?.permission).toBeTruthy();
+    expect(getAdminSection("processing")?.permission).toBeTruthy();
   });
 });
 

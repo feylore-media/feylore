@@ -3,7 +3,7 @@ import { Readable } from "node:stream";
 import { pipeline } from "node:stream/promises";
 import { createGunzip } from "node:zlib";
 import tar from "tar-stream";
-import { readerOutput } from "../ingest/archive-reader.js";
+import { readerOutput } from "../media-extraction/archive-reader.js";
 
 /** Bounded lines: readline's unbounded partial-line buffer is inappropriate for dumps. */
 export async function* datasetLines(

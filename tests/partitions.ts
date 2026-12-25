@@ -3,14 +3,6 @@ import { join } from "node:path";
 
 /**
  * Single source of truth for CI test partitions.
- *
- * Frontend unit review (2026-12-11): every former root unit test that imported
- * `src/web` exercises web modules (routes, playback, theme, account UI,
- * admin metadata UI, or React identity presentation). Those files live under
- * `tests/web/` so the web partition is directory-derived.
- *
- * `application-updates` and `user-identity` also cover shared/server helpers,
- * but each includes intentional web-module assertions, so they stay in web.
  */
 
 /** Frontend unit tests: everything under tests/web/. */
@@ -20,10 +12,10 @@ export function webUnitTestFiles(): string[] {
 
 /**
  * Server/shared unit tests that run without PostgreSQL.
- * Explicit list (excluding tests/web and opt-in directories).
  */
 export const serverUnitTestFiles = [
   "tests/mp4-chapters.test.ts",
+  "tests/intake-archive-safety.test.ts",
   "tests/reader-security-policy.test.ts",
   "tests/isbn-registration.test.ts",
   "tests/test-database.test.ts",
@@ -38,10 +30,6 @@ export const serverUnitTestFiles = [
   "tests/harness-isolation.test.ts",
   "tests/sql-lint.test.ts",
   "tests/challenges.test.ts",
-  "tests/ingestion-concurrent-lock-order.test.ts",
-  "tests/ingestion-failure-class.test.ts",
-  "tests/ingestion-locking-contract.test.ts",
-  "tests/item-settlement.test.ts",
   "tests/job-timing-profile.test.ts",
   "tests/club-discussion-anchors.test.ts",
   "tests/club-overview.test.ts",
@@ -60,9 +48,7 @@ export const serverUnitTestFiles = [
   "tests/hardcover-auth.test.ts",
   "tests/hardcover-edition-selection.test.ts",
   "tests/hardcover-parser.test.ts",
-  "tests/ingestion-capabilities.test.ts",
   "tests/ingestion-formats.test.ts",
-  "tests/publication-validation.test.ts",
   "tests/m3u-parser.test.ts",
   "tests/media-identity.test.ts",
   "tests/metadata-canonical.test.ts",
@@ -89,7 +75,6 @@ export const serverUnitTestFiles = [
   "tests/podcasts-enclosure-validation.test.ts",
   "tests/podcasts-feed-parser.test.ts",
   "tests/podcasts-feed-sync.test.ts",
-  "tests/processing-templates.test.ts",
   "tests/ratings-calculation.test.ts",
   "tests/ratings-draft.test.ts",
   "tests/reading-position.test.ts",
@@ -109,30 +94,21 @@ export const serverUnitTestFiles = [
   "tests/shelf-artwork-validation.test.ts",
 ] as const;
 
-/** Combined unit selection (matches historical `pnpm test:unit`). */
 export function unitTestFiles(): string[] {
   return [...webUnitTestFiles(), ...serverUnitTestFiles].sort();
 }
 
 /**
- * Migration and upgrade-path integration tests.
+ * Migration and baseline schema integration tests.
  * Runs under CI / Database migrations.
  */
 export const migrationIntegrationTestFiles = [
-  "tests/administration-migration.test.ts",
-  "tests/administration-wave-c-migration.test.ts",
-  "tests/administration-wave-d-migration.test.ts",
-  "tests/clubs-revision-migration.test.ts",
-  "tests/maintenance-migration.test.ts",
-  "tests/populated-migration-upgrade.test.ts",
-  "tests/reading-progress-migration.test.ts",
+  "tests/baseline-schema-seed.test.ts",
   "tests/startup-migrations.test.ts",
 ] as const;
 
 /**
- * Media domain integration tests (books, audiobooks, music, movies, TV,
- * podcasts, metadata, people, physical media, playback, shelves).
- * Runs under CI / Media domain integration.
+ * Media domain integration tests.
  */
 export const mediaIntegrationTestFiles = [
   "tests/audiobooks-api.test.ts",
@@ -151,12 +127,10 @@ export const mediaIntegrationTestFiles = [
   "tests/books-search.test.ts",
   "tests/epub-publication.test.ts",
   "tests/goodreads-import.test.ts",
-  "tests/ingest-identity-resolution.test.ts",
   "tests/metadata-custom-fields.test.ts",
   "tests/metadata-datasets.test.ts",
   "tests/metadata-enrichment.test.ts",
   "tests/metadata-formatting-service.test.ts",
-  "tests/metadata-ingest.test.ts",
   "tests/metadata-policies.test.ts",
   "tests/metadata-provider-infrastructure.test.ts",
   "tests/metadata-providers.test.ts",
@@ -181,7 +155,6 @@ export const mediaIntegrationTestFiles = [
 
 /**
  * User, social, reading-progress, clubs, ratings, stats, and profile integration tests.
- * Runs under CI / User features integration.
  */
 export const userIntegrationTestFiles = [
   "tests/achievements.test.ts",
@@ -217,55 +190,25 @@ export const userIntegrationTestFiles = [
 ] as const;
 
 /**
- * Core ingestion, worker, jobs, and task-platform integration tests (shard 1).
- * Runs under CI / Ingestion core & workers.
+ * Lightweight intake, worker, jobs, and task-platform integration tests (shard 1).
  */
 export const ingestionCoreIntegrationTestFiles = [
-  "tests/ingest-default-library.test.ts",
-  "tests/ingest-duplicate.test.ts",
-  "tests/ingest-failure.test.ts",
-  "tests/ingest-filesystem.test.ts",
-  "tests/ingest-library-scan.test.ts",
-  "tests/ingest-offline-source.test.ts",
-  "tests/ingest-pipeline.test.ts",
-  "tests/ingest-recovery.test.ts",
+  "tests/intake-registration.test.ts",
   "tests/ingest-storage-containment.test.ts",
-  "tests/ingest-upload.test.ts",
-  "tests/ingest-watcher.test.ts",
-  "tests/ingestion-intake-safety.test.ts",
-  "tests/ingestion-state.test.ts",
+  "tests/worker-idle-budget.test.ts",
   "tests/job-execution.test.ts",
   "tests/jobs-handlers.test.ts",
   "tests/task-platform.test.ts",
 ] as const;
 
 /**
- * Heavy media/group/conversion/storage ingestion integration tests (shard 2).
- * Runs under CI / Ingestion media & storage.
+ * Independent media processing & storage integration tests (shard 2).
  */
 export const ingestionMediaIntegrationTestFiles = [
-  "tests/ingestion-audio-artwork.test.ts",
-  "tests/ingestion-automatic-groups.test.ts",
-  "tests/ingestion-conversion.test.ts",
-  "tests/ingestion-groups.test.ts",
-  "tests/ingestion-indexed-domains.test.ts",
-  "tests/ingestion-local-domains.test.ts",
-  "tests/ingestion-module-eligibility.test.ts",
-  "tests/ingestion-native-archives.test.ts",
-  "tests/ingestion-profile-snapshot.test.ts",
-  "tests/ingestion-reporting.test.ts",
-  "tests/ingestion-storage-independence.test.ts",
-  "tests/ingestion-storage-policies.test.ts",
-  "tests/ingestion-transfer-recovery.test.ts",
-  "tests/ingestion-transport.test.ts",
-  "tests/ingestion-video.test.ts",
-  "tests/ingestion-watched-media.test.ts",
+  "tests/media-processing.test.ts",
 ] as const;
 
-/**
- * Combined worker, jobs, ingestion and task-platform integration tests.
- * Preserved as union for local `pnpm test:integration:backend`.
- */
+/** Combined worker, jobs, intake and task-platform integration tests. */
 export const backendIntegrationTestFiles = [
   ...ingestionCoreIntegrationTestFiles,
   ...ingestionMediaIntegrationTestFiles,
@@ -273,19 +216,12 @@ export const backendIntegrationTestFiles = [
 
 /**
  * Intentional production-timing reruns (`FEYLORE_JOB_TIMING=production`).
- * Runs in the dedicated `integration-recovery` CI job so shortened test leases
- * cannot mask stale-worker fencing or crash-recovery defects.
- * Every entry MUST also belong to a primary integration partition.
  */
 export const productionTimingRecoveryTestFiles = [
   "tests/job-execution.test.ts",
-  "tests/ingest-recovery.test.ts",
 ] as const;
 
-/**
- * Opt-in suites excluded from normal CI partitions.
- * Documented in DEVELOPMENT.md as capability/environment gated.
- */
+/** Opt-in suites excluded from normal CI partitions. */
 export const optInTestDirectories = [
   {
     directory: "tests/acceptance",
@@ -294,13 +230,8 @@ export const optInTestDirectories = [
   },
 ] as const;
 
-/**
- * Individual opt-in files excluded from normal CI partitions.
- * Heavy or environment-gated workloads that should not block Backend CI.
- */
-export const optInTestFiles = ["tests/ingestion-workload.test.ts"] as const;
+export const optInTestFiles = [] as const;
 
-/** Recursively discover `*.test.ts` files under `tests/`. */
 export function discoverTestFiles(root = "tests"): string[] {
   const results: string[] = [];
   walk(root, results);
@@ -325,12 +256,6 @@ function listTestFiles(dir: string): string[] {
     .map((name) => `${dir}/${name}`.replaceAll("\\", "/"));
 }
 
-/**
- * Core backend integration tests (auth, RBAC, OIDC, admin, maintenance,
- * downloads, notifications, fonts, privacy, settings, config, orders) plus
- * any newly discovered integration test not explicitly claimed by another partition.
- * Runs under CI / Backend core integration.
- */
 export function coreIntegrationTestFiles(): string[] {
   const claimed = new Set<string>([
     ...unitTestFiles(),
@@ -349,10 +274,6 @@ export function coreIntegrationTestFiles(): string[] {
   });
 }
 
-/**
- * Integration files outside the ingestion/worker partitions (preserved for
- * backward-compatible `pnpm test:integration:api`).
- */
 export function apiIntegrationTestFiles(): string[] {
   return [
     ...migrationIntegrationTestFiles,
@@ -362,7 +283,6 @@ export function apiIntegrationTestFiles(): string[] {
   ].sort();
 }
 
-/** All normal integration files (union of every primary integration partition). */
 export function integrationTestFiles(): string[] {
   return [
     ...migrationIntegrationTestFiles,

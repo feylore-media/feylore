@@ -83,14 +83,13 @@ export async function registerTvRoutes(app: FastifyInstance, ctx: AppContext) {
     const user = requireAuth(request);
     ctx.authz.require(user, PERMISSIONS.TV_WRITE);
     const body = tvImportSchema.parse(request.body);
-    const ingestItemIds = await ctx.ingest.importIndexedFiles(
+    const items = await ctx.intake.importIndexedFileIds(
       user.id,
       body.targetLibraryId,
-      "tv",
       body.fileIds,
     );
-    reply.status(202);
-    return { data: { ingestItemIds } };
+    reply.status(200);
+    return { data: { items } };
   });
 
   app.get("/api/v1/tv/live/playlists", async (request) => {

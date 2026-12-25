@@ -12,6 +12,9 @@ coverage/
 data/
 *.log
 
+docs/audit/
+docs/reference/
+
 # Environment and secrets
 .env
 .env.*

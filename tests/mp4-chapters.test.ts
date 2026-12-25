@@ -5,7 +5,7 @@ vi.mock("node:child_process", () => ({
     [Symbol.for("nodejs.util.promisify.custom")]: probe,
   }),
 }));
-import { readMp4Chapters } from "../src/server/modules/ingest/processors/mp4-chapters.js";
+import { readMp4Chapters } from "../src/server/modules/media-extraction/audio.js";
 
 beforeEach(() => probe.mockReset());
 describe("MP4 chapter extraction", () => {

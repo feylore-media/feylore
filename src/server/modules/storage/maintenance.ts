@@ -488,7 +488,7 @@ export class StorageMaintenance {
             );
           else if (entry.isFile()) {
             const known = await db.query(
-              "SELECT 1 FROM files WHERE storage_location_id=$1 AND relative_path=$2 UNION ALL SELECT 1 FROM ingestion_artifacts WHERE storage_id=$1 AND relative_path=$2 AND lifecycle<>'retired' UNION ALL SELECT 1 FROM ingestion_transfer_intents WHERE destination_storage_id=$1 AND destination_path=$2 LIMIT 1",
+              "SELECT 1 FROM files WHERE storage_location_id=$1 AND relative_path=$2 LIMIT 1",
               [loc.id, relative],
             );
             if (!known.rowCount)

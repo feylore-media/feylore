@@ -778,36 +778,10 @@ describe("profile platform API", () => {
     const pool2 = createPool(DATABASE_URL);
     const db2 = createDb(pool2);
 
-    // 1. Simulate legacy installation with untouched hardcover enabled: false
-    const legacyRow = {
-      mode: "advanced",
-      allowHalfStars: true,
-      calculation: { rounding: "nearest" },
-      externalPosting: {
-        providers: [
-          {
-            key: "hardcover",
-            enabled: false,
-            label: "Hardcover",
-            description:
-              "Publish your final rating and review to your Hardcover profile.",
-          },
-        ],
-      },
-    };
+    // 1. Fresh baseline enables personal Hardcover posting by default without legacy migration 0100
     await db2
-      .insert(schema.systemSettings)
-      .values({ key: "ratings.system", value: legacyRow })
-      .onConflictDoUpdate({
-        target: schema.systemSettings.key,
-        set: { value: legacyRow },
-      });
-
-    const migrationSql = await fs.readFile(
-      path.resolve("drizzle/0100_enable_personal_hardcover_default.sql"),
-      "utf8",
-    );
-    await pool2.query(migrationSql);
+      .delete(schema.systemSettings)
+      .where(eq(schema.systemSettings.key, "ratings.system"));
 
     const afterUpgrade = await app.inject({
       method: "GET",

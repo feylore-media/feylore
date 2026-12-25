@@ -1,18 +1,13 @@
-import { beforeAll, afterAll, it, expect, vi } from "vitest";
+import { beforeAll, afterAll, it, expect } from "vitest";
 import fs from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { randomUUID } from "node:crypto";
-import { z } from "zod";
 import {
   createIngestTestContext,
   destroyIngestTestContext,
   type IngestTestContext,
 } from "./helpers/ingest-setup.js";
-import { createDefaultPolicy } from "../src/shared/processing-policy.js";
-import { processingPolicyToken } from "../src/server/modules/processing/policy-service.js";
-import { buildMinimalEpub } from "./fixtures/epub/build-minimal-epub.js";
-import { setTimeout as delay } from "node:timers/promises";
 let test: IngestTestContext;
 const roots: string[] = [];
 beforeAll(async () => {
@@ -37,7 +32,12 @@ async function request(
   return test.app.inject({
     method,
     url: "/api/v1" + url,
-    headers: { cookie: test.cookie, "content-type": "application/json" },
+    headers: {
+      cookie: test.cookie,
+      ...(payload === undefined
+        ? {}
+        : { "content-type": "application/json" }),
+    },
     ...(payload === undefined ? {} : { payload: JSON.stringify(payload) }),
   });
 }
@@ -263,230 +263,50 @@ it("uses the authoritative timezone revision and stores browser-only upload limi
       })
     ).statusCode,
   ).toBe(409);
-  const limits = (await request("/ingest/upload-limits")).json().data;
+  const limits = (await request("/intake/upload-limits")).json().data;
   expect(
-    (await request("/ingest/upload-limits", "PUT", { maxUploadFiles: 23 }))
-      .statusCode,
+    (
+      await request("/intake/upload-limits", "PUT", {
+        maxFileBytes: limits.maxFileBytes,
+        maxFilesPerRequest: 23,
+      })
+    ).statusCode,
   ).toBe(200);
   expect(
-    (await request("/ingest/upload-limits")).json().data.maxUploadFiles,
+    (await request("/intake/upload-limits")).json().data.maxFilesPerRequest,
   ).toBe(23);
   expect(
-    (await request("/ingest/upload-limits", "PUT", { maxUploadFiles: 0 }))
-      .statusCode,
-  ).toBe(400);
-  await request("/ingest/upload-limits", "PUT", {
-    maxUploadFiles: limits.maxUploadFiles,
-  });
-});
-it("rejects ambiguous profile activation, preserves versions and validates operation compatibility", async () => {
-  const current = (await request("/processing/profiles")).json().data;
-  const profile = {
-    id: "wave-a-profile",
-    name: "Wave A EPUB",
-    version: 1,
-    enabled: true,
-    priority: 701,
-    formats: ["epub"],
-    modules: ["books"],
-    mountIds: [],
-    overrides: {
-      operationSelections: {
-        "opf-metadata": { primary: "feylore.epub.opf", before: [], after: [] },
-      },
-    },
-  };
-  const saved = await request("/processing/profiles", "PUT", {
-    ...current,
-    profiles: [...current.profiles, profile],
-  });
-  expect(saved.statusCode, saved.body).toBe(200);
-  expect(
     (
-      await request("/processing/profiles", "PUT", {
-        ...saved.json().data,
-        profiles: [
-          ...saved.json().data.profiles,
-          { ...profile, id: "wave-a-ambiguous" },
-        ],
-      })
-    ).statusCode,
-  ).toBe(422);
-  expect(
-    (
-      await request("/processing/profiles", "PUT", {
-        ...saved.json().data,
-        profiles: [{ ...profile, id: "wave-a-pdf", formats: ["pdf"] }],
-      })
-    ).statusCode,
-  ).toBe(422);
-  expect(
-    (
-      await request("/processing/policies/books", "PATCH", {
-        mandatoryChecks: false,
+      await request("/intake/upload-limits", "PUT", {
+        maxFileBytes: limits.maxFileBytes,
+        maxFilesPerRequest: 0,
       })
     ).statusCode,
   ).toBe(400);
-  expect(
-    (
-      await request("/processing/policies/books", "PATCH", {
-        operationSelections: {
-          "opf-metadata": {
-            primary: "feylore.epub.opf",
-            before: ["feylore.epub.opf"],
-            after: [],
-          },
-        },
-      })
-    ).statusCode,
-  ).toBe(422);
-  const defaults = (await request("/processing/policies"))
-    .json()
-    .data.find((p: { moduleId: string }) => p.moduleId === "books");
-  const patched = await request("/processing/policies/books", "PATCH", {
-    expectedToken: defaults.token,
-    automaticGrouping: false,
-  });
-  expect(patched.statusCode, patched.body).toBe(200);
-  expect(
-    (
-      await request("/processing/policies/books", "PATCH", {
-        expectedToken: defaults.token,
-        automaticGrouping: true,
-      })
-    ).statusCode,
-  ).toBe(409);
-  await request("/processing/policies/books", "PATCH", {
-    expectedToken: patched.json().token,
-    automaticGrouping: true,
-  });
-  await request("/processing/profiles", "PUT", {
-    ...current,
-    revision: saved.json().data.revision,
-  });
+  await request("/intake/upload-limits", "PUT", limits);
 });
-it("executes configured registered replacements and ordered hooks in an actual ingestion run", async () => {
-  const called: string[] = [];
-  let release = () => {};
-  let started = false;
-  const gate = new Promise<void>((resolve) => {
-    release = resolve;
-  });
-  const config = z.object({ label: z.string() }).strict();
-  const shape = z
-    .object({
-      title: z.string(),
-      authors: z.array(z.string()),
-      subjects: z.array(z.string()),
-    })
-    .passthrough();
-  for (const [id, position] of [
-    ["wave-a.before", "before"],
-    ["wave-a.primary", "primary"],
-    ["wave-a.after", "after"],
-  ] as const)
-    test.ctx.ingest.capabilities.register({
-      descriptor: {
-        id,
-        pluginId: "wave-a.fixture",
-        implementationVersion: "1.0.0",
-        contractVersion: 1,
-        stage: "extraction",
-        operation: "opf-metadata",
-        modules: ["books"],
-        formats: ["epub"],
-        positions: [position],
-        dependencies: position === "after" ? ["wave-a.primary"] : [],
-        incompatibilities: [],
-        permissions: [],
-        resource: "library",
-        cancellation: "cooperative",
-        available: true,
-        configuration: { label: id },
-      },
-      input: z.unknown(),
-      output: shape,
-      configuration: config,
-      async execute(_input, configuration) {
-        called.push((configuration as { label: string }).label);
-        if (id === "wave-a.before") {
-          started = true;
-          await gate;
-        }
-        return { title: "Registered route fixture", authors: [], subjects: [] };
-      },
-    });
-  const policy = await test.ctx.processing.getPolicy("books");
-  await test.ctx.processing.updatePolicy(
-    "books",
-    {
-      ...createDefaultPolicy("books"),
-      storage: {
-        operation: "copy",
-        destinationStorageLocationId: test.libraryStorageId,
-        retention: { mode: "preserve" },
-      },
-      operationSelections: {
-        "opf-metadata": {
-          primary: "wave-a.primary",
-          before: ["wave-a.before"],
-          after: ["wave-a.after"],
-        },
-      },
+it("manages custom intake presets without legacy pipeline profiles", async () => {
+  const before = (await request("/intake/presets")).json().data;
+  expect(before.some((p: { builtIn?: boolean }) => p.builtIn)).toBe(true);
+  const created = await request("/intake/presets/wave-a-custom", "PUT", {
+    name: "Wave A Custom Preset",
+    description: "Test preset",
+    options: {
+      storageMode: "managed",
+      duplicateHandling: "skip",
+      metadataMode: "embedded-only",
+      convertBeforeRegister: false,
+      alignAfterRegister: false,
     },
-    processingPolicyToken(policy),
+  });
+  expect(created.statusCode, created.body).toBe(200);
+  const listed = (await request("/intake/presets")).json().data;
+  expect(listed.some((p: { id: string }) => p.id === "wave-a-custom")).toBe(
+    true,
   );
-  const network = vi
-    .spyOn(globalThis, "fetch")
-    .mockRejectedValue(new Error("Remote requests forbidden"));
-  try {
-    const dry = await request(
-      "/processing/effective?moduleId=books&filename=fixture.epub",
-    );
-    expect(dry.statusCode).toBe(200);
-    expect(called).toEqual([]);
-    expect(network).not.toHaveBeenCalled();
-    const data = await buildMinimalEpub();
-    await fs.writeFile(path.join(test.ingestRoot, "wave-a.epub"), data);
-    const { item: input } = await test.ctx.ingest.reconcileFilesystemFile({
-      ingestRootId: test.ingestRootId,
-      storageLocationId: test.ingestStorageId,
-      relativePath: "wave-a.epub",
-      originalFilename: "wave-a.epub",
-      size: data.length,
-    });
-    for (let n = 0; n < 250 && !started; n++) await delay(100);
-    expect(started).toBe(true);
-    // Live configuration changes affect future intake, not this captured selection.
-    await test.ctx.processing.updatePolicy("books", {
-      operationSelections: {},
-    });
-    release();
-    for (let n = 0; n < 250; n++) {
-      const row = await test.ctx.ingest.items.getById(input.id);
-      if (row?.status === "completed") break;
-      await delay(100);
-    }
-    expect(called).toEqual(["wave-a.before", "wave-a.primary", "wave-a.after"]);
-    expect(
-      (
-        await test.pool.query(
-          "SELECT implementation FROM ingestion_stage_attempts WHERE item_id=$1 AND stage='extraction' ORDER BY started_at DESC LIMIT 1",
-          [input.id],
-        )
-      ).rows[0].implementation,
-    ).toBe("wave-a.primary");
-    expect((await test.ctx.ingest.items.getById(input.id))?.status).toBe(
-      "completed",
-    );
-    expect(network).not.toHaveBeenCalled();
-  } finally {
-    release();
-    network.mockRestore();
-    await test.ctx.processing.updatePolicy("books", {
-      operationSelections: {},
-    });
-  }
+  expect(
+    (await request("/intake/presets/wave-a-custom", "DELETE")).statusCode,
+  ).toBe(200);
 });
 it("keeps administration mutations behind backend authorization", async () => {
   for (const url of [

@@ -5,7 +5,6 @@ import {
 } from "../src/server/modules/jobs/scheduling.js";
 import { temporaryAdmission } from "../src/server/modules/jobs/temporary-admission.js";
 import { DEFAULT_RESOURCE_POLICY } from "../src/shared/resource-policy.js";
-import type pg from "pg";
 vi.mock("node:fs/promises", () => ({
   statfs: vi.fn(async () => ({ bavail: 1000000000, bsize: 4096 })),
 }));
@@ -59,25 +58,12 @@ it("uses stable nested scope identities without collapsing different subjects", 
     taskOverlapKey("test.scope", { a: { x: 2 } }),
   );
 });
-it("blocks exhausted temporary budgets and insufficient free space", async () => {
-  const client = {
-    query: vi.fn(async () => ({
-      rows: [
-        { bytes: String(DEFAULT_RESOURCE_POLICY.temporaryStorage.maxBytes) },
-      ],
-    })),
-  } as unknown as pg.PoolClient;
-  expect(await temporaryAdmission(client, DEFAULT_RESOURCE_POLICY)).toBe(
-    "temporary_storage_budget",
-  );
+it("blocks insufficient free space before heavy temporary processing", async () => {
   const { statfs } = await import("node:fs/promises");
   vi.mocked(statfs).mockResolvedValueOnce({ bavail: 1, bsize: 4096 } as Awaited<
     ReturnType<typeof statfs>
   >);
-  client.query = vi.fn(async () => ({
-    rows: [{ bytes: "0" }],
-  })) as unknown as pg.PoolClient["query"];
-  expect(await temporaryAdmission(client, DEFAULT_RESOURCE_POLICY)).toBe(
+  expect(await temporaryAdmission(DEFAULT_RESOURCE_POLICY)).toBe(
     "temporary_free_space",
   );
 });

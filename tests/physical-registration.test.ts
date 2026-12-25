@@ -8,10 +8,8 @@ import { buildApp } from "../src/server/http/app.js";
 import { createDb, createPool } from "../src/server/db/client.js";
 import * as schema from "../src/server/db/schema.js";
 import { generateId } from "../src/server/security/crypto.js";
-import {
-  matchIdentity,
-  IdentityReviewError,
-} from "../src/server/modules/ingest/identity.js";
+import { IdentityReviewError } from "../src/server/modules/media-extraction/errors.js";
+import { registerBookFile } from "../src/server/modules/books/registration.js";
 import { METADATA_PROVIDER_CONTRACT } from "../src/shared/metadata-contract/index.js";
 import { testDatabaseUrl } from "./helpers/test-database.js";
 
@@ -146,7 +144,7 @@ describe("Wave C physical registration", () => {
     const counts = async () =>
       (
         await db.execute(
-          sql`select (select count(*) from files) files,(select count(*) from representations) representations,(select count(*) from ingest_items) ingest,(select count(*) from job_runs) jobs`,
+          sql`select (select count(*) from files) files,(select count(*) from representations) representations,(select count(*) from import_activity) ingest,(select count(*) from job_runs) jobs`,
         )
       ).rows[0];
     const before = await counts();
@@ -277,7 +275,7 @@ describe("Wave C physical registration", () => {
         })
       ).statusCode,
     ).toBe(403);
-    expect((await post("/ingest/upload", member, {})).statusCode).toBe(403);
+    expect((await post("/intake/upload", member, {})).statusCode).toBe(403);
   });
 
   it("keeps manual registration usable when a provider fails", async () => {
@@ -437,23 +435,62 @@ describe("Wave C physical registration", () => {
     expect(history[0].returnedAt).not.toBeNull();
   });
   it("reconciles subsequent digital identity with only the uploader's own physical Work", async () => {
-    const evidence = {
+    const metadata = {
       title: "Wave C Older Novel",
       authors: ["A. Author"],
       identifiers: [{ scheme: "isbn", value: "9780306406157" }],
     };
-    expect(
-      await matchIdentity(db, memberId, evidence, "new-checksum", {}),
-    ).toMatchObject({ decision: "edition", workId: bookId });
+    const storageId = generateId();
+    await db.insert(schema.storageLocations).values({
+      id: storageId,
+      name: "Wave C Physical Test Storage",
+      kind: "managed",
+      rootPath: root,
+    });
+    const libId = generateId();
+    await db.insert(schema.libraries).values({
+      id: libId,
+      name: "Wave C Books",
+      contentType: "book",
+      storageLocationId: storageId,
+    });
+    const mkFile = (suffix: string) => ({
+      storageLocationId: storageId,
+      relativePath: `wave-c-reconcile-${suffix}.epub`,
+      size: 128,
+      checksum: `new-checksum-${suffix}`,
+      mediaType: "application/epub+zip",
+    });
+
     const otherUser = await db.query.users.findFirst({
       where: eq(schema.users.username, "wavecother"),
     });
-    expect(
-      await matchIdentity(db, otherUser!.id, evidence, "new-checksum", {}),
-    ).toMatchObject({ decision: "new" });
+    const otherReg = await registerBookFile(db, built.ctx.files, {
+      userId: otherUser!.id,
+      libraryId: libId,
+      module: "books",
+      format: "epub",
+      file: mkFile("other"),
+      metadata,
+      duplicateHandling: "skip",
+    });
+    expect(otherReg.decision).toBe("registered");
+    expect(otherReg.workId).not.toBe(bookId);
+
+    const memberReg = await registerBookFile(db, built.ctx.files, {
+      userId: memberId,
+      libraryId: libId,
+      module: "books",
+      format: "epub",
+      file: mkFile("member"),
+      metadata,
+      duplicateHandling: "skip",
+    });
+    expect(memberReg).toMatchObject({ decision: "edition", workId: bookId });
+
     const duplicate = await post("/books/physical-registration", admin, {
       copyId: generateId(),
-      reference: { title: evidence.title, authors: evidence.authors },
+      reference: { title: metadata.title, authors: metadata.authors },
       copy: {},
     });
     expect(duplicate.statusCode).toBe(201);
@@ -461,7 +498,15 @@ describe("Wave C physical registration", () => {
       where: eq(schema.users.username, "wavecadmin"),
     });
     await expect(
-      matchIdentity(db, adminUser!.id, evidence, "new-checksum", {}),
+      registerBookFile(db, built.ctx.files, {
+        userId: adminUser!.id,
+        libraryId: libId,
+        module: "books",
+        format: "epub",
+        file: mkFile("admin"),
+        metadata,
+        duplicateHandling: "skip",
+      }),
     ).rejects.toBeInstanceOf(IdentityReviewError);
   });
   it("enforces permission revocation on the next registration and loan mutation", async () => {

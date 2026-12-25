@@ -4,18 +4,11 @@ import { z } from "zod";
 import { requireAuth } from "./auth-hooks.js";
 import { PERMISSIONS } from "../../shared/permissions.js";
 import { NotFoundError } from "../../shared/errors.js";
-import { PluginAdministration } from "../modules/ingest/plugin-administration.js";
 
 export function registerPluginAdministrationRoutes(
   app: FastifyInstance,
   ctx: AppContext,
 ) {
-  const service = new PluginAdministration(
-    ctx.db,
-    ctx.ingest.capabilities,
-    ctx.jobs.execution.registry,
-    ctx.metadata,
-  );
   function authorize(
     request: Parameters<typeof requireAuth>[0],
     write = false,
@@ -28,33 +21,50 @@ export function registerPluginAdministrationRoutes(
     }
     return user;
   }
+
   app.get("/api/v1/admin/plugins", async (request) => {
     authorize(request);
-    return { data: await service.inventory() };
+    const providers = ctx.metadataRegistry.listDescriptors().map((d) => ({
+      id: d.id,
+      pluginId: d.id,
+      name: d.name,
+      category: "metadata",
+      modules: d.mediaModules,
+      available: d.implemented !== false,
+      enabled: true,
+    }));
+    const processors = [
+      {
+        id: "feylore.convert.foliate",
+        pluginId: "feylore.foliate",
+        name: "Foliate & Storyteller EPUB Conversion",
+        category: "conversion",
+        modules: ["books", "ttrpg"],
+        available: true,
+        enabled: true,
+      },
+      {
+        id: "feylore.validate.epubcheck-standalone",
+        pluginId: "feylore.epubcheck-standalone",
+        name: "EPUBCheck Standalone Validator",
+        category: "validation",
+        modules: ["books", "ttrpg"],
+        available: ctx.conversion.isEpubcheckAvailable(),
+        enabled: true,
+      },
+      {
+        id: "feylore.storyteller.ctc",
+        pluginId: "feylore.storyteller",
+        name: "Storyteller CTC Alignment",
+        category: "alignment",
+        modules: ["books", "audiobooks"],
+        available: ctx.alignment.getStatus().installed,
+        enabled: true,
+      },
+    ];
+    return { data: [...providers, ...processors] };
   });
-  app.get("/api/v1/admin/plugins/:id/impact", async (request) => {
-    authorize(request);
-    const { id } = z.object({ id: z.string().max(120) }).parse(request.params);
-    return { data: await service.impact(id) };
-  });
-  app.put("/api/v1/admin/plugins/:id", async (request) => {
-    const user = authorize(request, true),
-      { id } = z.object({ id: z.string().max(120) }).parse(request.params),
-      input = z
-        .object({ enabled: z.boolean(), token: z.string().length(64) })
-        .strict()
-        .parse(request.body);
-    const data = await service.setEnabled(id, input.enabled, input.token);
-    await ctx.audit.log(
-      user.id,
-      "capability.availability.updated",
-      { capabilityId: id, enabled: input.enabled },
-      undefined,
-      "plugins",
-      id,
-    );
-    return { data };
-  });
+
   app.get("/api/v1/admin/integration-catalog", async (request) => {
     authorize(request);
     const providers = await ctx.externalPosting.listProviders();
@@ -71,16 +81,18 @@ export function registerPluginAdministrationRoutes(
       })),
     };
   });
+
   app.put("/api/v1/admin/integration-catalog/:key", async (request) => {
-    const user = authorize(request, true),
-      { key } = z.object({ key: z.string().max(100) }).parse(request.params),
-      { enabled } = z
-        .object({ enabled: z.boolean() })
-        .strict()
-        .parse(request.body);
+    const user = authorize(request, true);
+    const { key } = z.object({ key: z.string().max(100) }).parse(request.params);
+    const { enabled } = z
+      .object({ enabled: z.boolean() })
+      .strict()
+      .parse(request.body);
     const providers = await ctx.externalPosting.listProviders();
-    if (!providers.some((p) => p.key === key))
+    if (!providers.some((p) => p.key === key)) {
       throw new NotFoundError("Integration not implemented");
+    }
     const settings = await ctx.ratingsConfig.getSettings();
     const configured = settings.externalPosting.providers.filter(
       (p) => p.key !== key,
@@ -99,8 +111,17 @@ export function registerPluginAdministrationRoutes(
     });
     return { data: { key, enabled } };
   });
+
   app.get("/api/v1/account/connections", async (request) => {
     const user = requireAuth(request);
-    return { data: await ctx.externalPosting.listProviders(user.id) };
+    const providers = await ctx.externalPosting.listProviders(user.id);
+    return {
+      data: providers.map((p) => ({
+        key: p.key,
+        label: p.label,
+        enabled: p.enabled,
+        userAuthorized: p.userAuthorized,
+      })),
+    };
   });
 }

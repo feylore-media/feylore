@@ -24,13 +24,18 @@ interface FileRow {
 
 export function IndexedImport() {
   const { t } = useTranslation("ingest");
+  const canStorageRead = usePermission(PERMISSIONS.STORAGE_READ);
+  const canIngestWrite = usePermission(PERMISSIONS.INGEST_WRITE);
+  const canIngestRead = usePermission(PERMISSIONS.INGEST_READ);
+  const canReadIndexed = canStorageRead && canIngestWrite && canIngestRead;
   const [roots, setRoots] = useState<Source[]>([]);
   const [id, setId] = useState("");
   const [failed, setFailed] = useState(false);
   const [retry, setRetry] = useState(0);
   useEffect(() => {
+    if (!canReadIndexed) return;
     const abort = new AbortController();
-    void api<{ data: Source[] }>("/ingest/indexed", { signal: abort.signal })
+    void api<{ data: Source[] }>("/intake/indexed", { signal: abort.signal })
       .then(({ data }) => {
         if (!abort.signal.aborted) {
           setRoots(data);
@@ -42,7 +47,8 @@ export function IndexedImport() {
         if (!abort.signal.aborted) setFailed(true);
       });
     return () => abort.abort();
-  }, [retry]);
+  }, [canReadIndexed, retry]);
+  if (!canReadIndexed) return null;
   const root = roots.find((r) => r.id === id);
   if (failed)
     return (
@@ -107,7 +113,7 @@ function Picker({ root }: { root: Source }) {
       const params = new URLSearchParams({ rootId: root.id, q });
       if (after) params.set("after", after);
       void api<{ data: FileRow[]; next: string | null }>(
-        "/ingest/indexed?" + params,
+        "/intake/indexed?" + params,
         { signal: abort.signal },
       )
         .then((result) => {
@@ -144,7 +150,7 @@ function Picker({ root }: { root: Source }) {
         );
         setScan(result.data.jobId);
       } else {
-        const result = await api<{ data: { ingestItemIds: string[] } }>(
+        const result = await api<{ data: { items: unknown[] } }>(
           "/" + root.route + "/import",
           {
             method: "POST",
@@ -154,7 +160,7 @@ function Picker({ root }: { root: Source }) {
             }),
           },
         );
-        setCount(result.data.ingestItemIds.length);
+        setCount(result.data.items.length);
         setChosen([]);
         reload();
       }

@@ -250,18 +250,6 @@ export function AdminStoragePage() {
                   </li>
                 ))}
               </ul>
-              <h3>{t("waveA.profiles")}</h3>
-              <ul>
-                {draft.impact.profiles.map((p) => (
-                  <li key={p.id}>
-                    <Link
-                      to={`/admin/ingestion/policies?mount=${id}&profile=${p.id}`}
-                    >
-                      {p.id} v{p.version}
-                    </Link>
-                  </li>
-                ))}
-              </ul>
               <h3>{t("waveA.routes")}</h3>
               <ul>
                 {draft.sources.map((s) => (
@@ -305,11 +293,10 @@ export function AdminStoragePage() {
                 </section>
               )}
               <div className={styles.actions}>
-                <Link to={`/admin/ingestion/pipeline?mount=${id}`}>
-                  {t("pipeline")}
-                </Link>
-                <Link to={`/admin/ingestion/stages/organization?mount=${id}`}>
-                  {t("waveA.restrictions")}
+                <Link to="/admin/processing">
+                  {t("processingSettings", {
+                    defaultValue: "Processing & presets",
+                  })}
                 </Link>
                 <Link to="/admin/operations/tasks">
                   {t("waveA.operations")}
@@ -439,9 +426,7 @@ export function AdminStoragePage() {
               storageLocations={rows.map((r) => ({ id: r.id, name: r.name }))}
             />
           )}
-          <Link to="/admin/ingestion/stages/discovery">
-            {t("waveA.uploadLimit")}
-          </Link>
+          <Link to="/admin/processing">{t("waveA.uploadLimit")}</Link>
         </>
       )}
     </AdminPage>

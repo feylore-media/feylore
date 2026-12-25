@@ -92,7 +92,6 @@ describe("Job handlers", () => {
       ctx.epubPublication,
       ctx.playback,
       ctx.search,
-      ctx.ingest.getPipeline(),
     );
 
     const userId = await ensureTestUser(db, "jobs@test.local", {

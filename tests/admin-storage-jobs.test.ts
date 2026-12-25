@@ -141,24 +141,37 @@ describe("Admin storage and jobs APIs", () => {
     expect(row?.name).toBe("Application Storage (test)");
   });
 
-  it("creates, lists, and deletes ingest roots", async () => {
-    const createRes = await app.inject({
+  it("creates, lists, and deletes watch roots", async () => {
+    const libRes = await app.inject({
       method: "POST",
-      url: "/api/v1/ingest/roots",
+      url: "/api/v1/libraries",
       headers: { cookie },
       payload: {
-        name: "Test ingest source",
+        name: "Admin Watch Root Books",
+        contentType: "book",
         storageLocationId,
-        enabled: true,
-        recursive: true,
       },
     });
-    expect(createRes.statusCode).toBe(201);
+    expect(libRes.statusCode).toBe(200);
+    const targetLibraryId = libRes.json().data.id as string;
+
+    const createRes = await app.inject({
+      method: "POST",
+      url: "/api/v1/intake/watch-roots",
+      headers: { cookie },
+      payload: {
+        storageLocationId,
+        targetLibraryId,
+        mode: "watch",
+        enabled: true,
+      },
+    });
+    expect(createRes.statusCode).toBe(200);
     ingestRootId = createRes.json().data.id as string;
 
     const listRes = await app.inject({
       method: "GET",
-      url: "/api/v1/ingest/roots",
+      url: "/api/v1/intake/watch-roots",
       headers: { cookie },
     });
     expect(
@@ -169,7 +182,7 @@ describe("Admin storage and jobs APIs", () => {
 
     const deleteRes = await app.inject({
       method: "DELETE",
-      url: `/api/v1/ingest/roots/${ingestRootId}`,
+      url: `/api/v1/intake/watch-roots/${ingestRootId}`,
       headers: { cookie },
     });
     expect(deleteRes.statusCode).toBe(200);

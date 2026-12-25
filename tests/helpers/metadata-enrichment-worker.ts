@@ -2,7 +2,9 @@ import { createContext } from "../../src/server/context.js";
 import { createDb, createPool } from "../../src/server/db/client.js";
 import { loadConfig } from "../../src/server/config.js";
 import { JOB_TYPES } from "../../src/server/modules/jobs/types.js";
+import { applyDefaultTestTimingProfile } from "../../src/server/modules/jobs/timing-profile.js";
 import { enrichmentProvider } from "./enrichment-provider.js";
+applyDefaultTestTimingProfile();
 const url = process.env.TEST_DATABASE_URL!;
 if (!url || !new URL(url).pathname.includes("test"))
   throw new Error("Isolated test database required");
@@ -14,11 +16,16 @@ ctx.metadataRegistry.register({
   contractVersion: provider.contractVersion,
   provider,
 });
-globalThis.fetch = async () => {
-  process.send?.({ event: "request" });
-  if (process.env.ENRICHMENT_HOLD === "true") await new Promise(() => {});
-  return new Response(JSON.stringify({ description: "Recovered enrichment" }));
-};
+globalThis.fetch = Object.assign(
+  async function spy() {
+    process.send?.({ event: "request" });
+    if (process.env.ENRICHMENT_HOLD === "true") await new Promise(() => {});
+    return new Response(
+      JSON.stringify({ description: "Recovered enrichment" }),
+    );
+  },
+  { mock: true },
+) as typeof globalThis.fetch;
 await ctx.jobs.start();
 await ctx.jobs.execution.register(
   JOB_TYPES.METADATA_ENRICHMENT_CYCLE,

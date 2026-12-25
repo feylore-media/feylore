@@ -13,7 +13,7 @@ import {
   normalizeRelativePath,
 } from "../../security/paths.js";
 import { StorageReadOnlyError } from "../../../shared/errors.js";
-import { INGEST_STAGING_DIRECTORIES } from "../../../shared/ingest.js";
+import { INTAKE_STAGING_DIRECTORIES as INGEST_STAGING_DIRECTORIES } from "../../../shared/intake.js";
 
 export type StorageKind = "managed" | "external" | "read_only";
 
@@ -224,7 +224,12 @@ export class StorageAdapter {
     }
 
     for (const entry of entries) {
-      if (INGEST_STAGING_DIRECTORIES.has(entry.name.toLowerCase())) continue;
+      if (
+        (INGEST_STAGING_DIRECTORIES as readonly string[]).includes(
+          entry.name.toLowerCase(),
+        )
+      )
+        continue;
       const rel = path.posix.join(
         normalizeRelativePath(relativeDir === "." ? "" : relativeDir),
         entry.name,
@@ -284,6 +289,10 @@ export class StorageService {
     const adapter = this.adapters.get(locationId);
     if (!adapter) throw new Error(`Storage location not found: ${locationId}`);
     return adapter;
+  }
+
+  get(locationId: string): StorageAdapter {
+    return this.getAdapter(locationId);
   }
 
   clear() {

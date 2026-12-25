@@ -10,7 +10,6 @@ import {
   type MetadataFetchContext,
   type MetadataLookupOutcome,
 } from "../../../shared/metadata-contract/index.js";
-import { CapabilityRegistry } from "../ingest/capability-registry.js";
 import { metadataRequestScope, OutboundFetchError } from "./outbound-fetch.js";
 import { executionScope } from "../../db/execution-fence.js";
 import { MEDIA_MODULE_IDS } from "../../../shared/media-modules.js";
@@ -53,9 +52,11 @@ const payloadSchema = z
     seriesPosition: z.number().finite().nullish(),
   })
   .catchall(z.json());
+
 const resultSchema = z
   .object({ externalId: z.string().optional(), payload: payloadSchema })
   .nullable();
+
 const contextSchema = z
   .object({
     hints: z.record(z.string(), z.unknown()).optional(),
@@ -64,6 +65,23 @@ const contextSchema = z
     signal: z.instanceof(AbortSignal).optional(),
   })
   .passthrough();
+
+export interface ProviderOperationDescriptor {
+  id: string;
+  pluginId: string;
+  implementationVersion: string;
+  contractVersion: 1;
+  stage: "metadata";
+  operation:
+    | "metadata-lookup"
+    | "metadata-artwork"
+    | "metadata-ratings"
+    | "metadata-local-dataset";
+  modules: string[];
+  permissions: string[];
+  resource: "io" | "network";
+  available: boolean;
+}
 
 function configurationFor(provider: MetadataProvider) {
   return (
@@ -82,10 +100,21 @@ function configurationFor(provider: MetadataProvider) {
 export class MetadataProviderRegistry {
   datasets?: MetadataDatasetService;
   private providers = new Map<string, MetadataProviderRegistration>();
+  private descriptors = new Map<string, ProviderOperationDescriptor>();
+  readonly infrastructure?: MetadataProviderInfrastructure;
+
+  /** Light read-only descriptor view (no CapabilityRegistry or z.toJSONSchema cloning). */
+  readonly capabilities = {
+    list: () => [...this.descriptors.values()],
+  };
+
   constructor(
-    readonly capabilities = new CapabilityRegistry(),
-    readonly infrastructure?: MetadataProviderInfrastructure,
-  ) {}
+    first?: MetadataProviderInfrastructure | unknown,
+    second?: MetadataProviderInfrastructure,
+  ) {
+    this.infrastructure =
+      first instanceof MetadataProviderInfrastructure ? first : second;
+  }
 
   register(registration: MetadataProviderRegistration) {
     const provider = registration.provider;
@@ -102,8 +131,9 @@ export class MetadataProviderRegistry {
         }),
       )
       .parse(provider.datasets ?? []);
-    if (new Set(datasets.map((dataset) => dataset.id)).size !== datasets.length)
+    if (new Set(datasets.map((dataset) => dataset.id)).size !== datasets.length) {
       throw new Error("Duplicate provider dataset descriptor");
+    }
     metadataProviderPolicyPatchSchema.parse(provider.infrastructure ?? {});
     z.enum(["configuration", "user"]).optional().parse(provider.cacheScope);
     z.object({
@@ -123,73 +153,42 @@ export class MetadataProviderRegistry {
       registration.contractVersion !== METADATA_PROVIDER_CONTRACT ||
       provider.contractVersion !== METADATA_PROVIDER_CONTRACT ||
       this.providers.has(provider.key)
-    )
+    ) {
       throw new Error("Invalid or duplicate metadata plugin");
-    const configuration = configurationFor(provider);
+    }
+
     const operations = [
-      ["metadata-lookup", undefined],
-      ["metadata-artwork", provider.artwork],
-      ["metadata-ratings", provider.ratings],
+      ["metadata-lookup", provider.plugin.lookupMethods.length > 0],
+      ["metadata-artwork", Boolean(provider.artwork)],
+      ["metadata-ratings", Boolean(provider.ratings)],
       [
         "metadata-local-dataset",
-        provider.localDataset ??
-          (provider.datasets?.length
-            ? (context: MetadataFetchContext) =>
-                this.datasets?.lookup(provider, context) ??
-                Promise.resolve(null)
-            : undefined),
+        Boolean(provider.localDataset || provider.datasets?.length),
       ],
     ] as const;
-    for (const [operation, handler] of operations) {
-      if (operation !== "metadata-lookup" && !handler) continue;
-      if (
-        operation === "metadata-lookup" &&
-        !provider.plugin.lookupMethods.length
-      )
-        continue;
-      // Credentials are supplied per invocation; descriptors must never contain them.
-      this.capabilities.register({
-        descriptor: {
-          id: this.capabilityId(provider.key, operation),
-          pluginId: provider.key,
-          implementationVersion: provider.plugin.version,
-          contractVersion: 1,
-          stage: "metadata",
-          operation,
-          modules: provider.descriptor.mediaModules,
-          formats: ["metadata"],
-          positions: ["primary"],
-          dependencies: [],
-          incompatibilities: [],
-          permissions: [
-            operation === "metadata-local-dataset" ||
-            ["embedded", "local"].includes(provider.descriptor.sourceType)
-              ? "metadata.read"
-              : "network.outbound",
-          ],
-          resource: operation === "metadata-local-dataset" ? "io" : "network",
-          cancellation: "cooperative",
-          available: provider.descriptor.implemented !== false,
-          configuration: {},
-        },
-        input: contextSchema,
-        output: resultSchema,
-        // Required credentials are validated in execute; an unconfigured installed plugin is valid.
-        configuration: z.record(z.string(), z.unknown()),
-        async execute(input, config, signal) {
-          const parsedConfig = configuration.parse(config);
-          const context = { ...(input as MetadataFetchContext), signal };
-          return metadataRequestScope.run(signal, async () => {
-            if (handler) return handler.call(provider, context, parsedConfig);
-            if (context.lookupMethod === "search" && provider.search)
-              return (await provider.search(context, parsedConfig))[0] ?? null;
-            if (context.lookupMethod === "identifier" && provider.lookup)
-              return provider.lookup(context, parsedConfig);
-            return provider.fetch(context, parsedConfig);
-          });
-        },
+
+    for (const [operation, enabled] of operations) {
+      if (!enabled) continue;
+      const id = this.capabilityId(provider.key, operation);
+      this.descriptors.set(id, {
+        id,
+        pluginId: provider.key,
+        implementationVersion: provider.plugin.version,
+        contractVersion: 1,
+        stage: "metadata",
+        operation,
+        modules: [...provider.descriptor.mediaModules],
+        permissions: [
+          operation === "metadata-local-dataset" ||
+          ["embedded", "local"].includes(provider.descriptor.sourceType)
+            ? "metadata.read"
+            : "network.outbound",
+        ],
+        resource: operation === "metadata-local-dataset" ? "io" : "network",
+        available: provider.descriptor.implemented !== false,
       });
     }
+
     this.providers.set(registration.key, registration);
     this.infrastructure?.declare(provider);
   }
@@ -219,14 +218,59 @@ export class MetadataProviderRegistry {
     }));
   }
 
+  private async runProviderOperation(
+    provider: MetadataProvider,
+    operation:
+      | "metadata-lookup"
+      | "metadata-artwork"
+      | "metadata-ratings"
+      | "metadata-local-dataset",
+    context: MetadataFetchContext,
+    parsedConfig: Record<string, unknown>,
+    signal: AbortSignal,
+  ) {
+    const validatedContext = {
+      ...(contextSchema.parse(context) as MetadataFetchContext),
+      signal,
+    };
+    signal.throwIfAborted();
+    const res = await metadataRequestScope.run(signal, async () => {
+      if (operation === "metadata-local-dataset") {
+        if (provider.localDataset) {
+          return provider.localDataset(validatedContext, parsedConfig);
+        }
+        if (provider.datasets?.length) {
+          return this.datasets?.lookup(provider, validatedContext) ?? null;
+        }
+        return null;
+      }
+      if (operation === "metadata-artwork" && provider.artwork) {
+        return provider.artwork(validatedContext, parsedConfig);
+      }
+      if (operation === "metadata-ratings" && provider.ratings) {
+        return provider.ratings(validatedContext, parsedConfig);
+      }
+      if (validatedContext.lookupMethod === "search" && provider.search) {
+        return (await provider.search(validatedContext, parsedConfig))[0] ?? null;
+      }
+      if (validatedContext.lookupMethod === "identifier" && provider.lookup) {
+        return provider.lookup(validatedContext, parsedConfig);
+      }
+      return provider.fetch(validatedContext, parsedConfig);
+    });
+    signal.throwIfAborted();
+    return res;
+  }
+
   async fetchFromEnabled(
     enabledKeys: string[],
     context: Parameters<MetadataProvider["fetch"]>[0],
     configs: Map<string, Record<string, unknown>> = new Map(),
   ) {
     const outcomes = await this.lookup(enabledKeys, context, configs);
-    if (outcomes.some((outcome) => outcome.outcome === "cancelled"))
+    if (outcomes.some((outcome) => outcome.outcome === "cancelled")) {
       throw new Error("Metadata lookup cancelled");
+    }
     return outcomes.flatMap((outcome) =>
       outcome.result
         ? [{ providerKey: outcome.providerKey, ...outcome.result }]
@@ -282,11 +326,7 @@ export class MetadataProviderRegistry {
       }
       const operation = context.operation ?? "metadata-lookup";
       const capabilityId = this.capabilityId(key, operation);
-      if (
-        !this.capabilities
-          .list()
-          .some((capability) => capability.id === capabilityId)
-      ) {
+      if (!this.descriptors.has(capabilityId)) {
         outcomes.push({ providerKey: key, outcome: "unavailable" });
         continue;
       }
@@ -313,23 +353,14 @@ export class MetadataProviderRegistry {
             localOnly) &&
           (provider.datasets?.length || provider.localDataset)
         ) {
-          const local = await this.capabilities.execute(
-            {
-              module:
-                context.mediaModule ?? provider.descriptor.mediaModules[0]!,
-              format: "metadata",
-              operation: "metadata-local-dataset",
-              before: [],
-              primary: this.capabilityId(key, "metadata-local-dataset"),
-              after: [],
-              configuration: {
-                [this.capabilityId(key, "metadata-local-dataset")]: config.data,
-              },
-            },
+          const rawLocal = await this.runProviderOperation(
+            provider,
+            "metadata-local-dataset",
             context,
+            config.data as Record<string, unknown>,
             signal,
           );
-          const result = resultSchema.parse(local.at(-1)?.value);
+          const result = resultSchema.parse(rawLocal);
           if (result) {
             result.payload.$provider = {
               key,
@@ -357,22 +388,15 @@ export class MetadataProviderRegistry {
           continue;
         }
         const invoke = async (invocationSignal: AbortSignal) => {
-          const results = await this.capabilities.execute(
-            {
-              module:
-                context.mediaModule ?? provider.descriptor.mediaModules[0]!,
-              format: "metadata",
-              operation,
-              before: [],
-              primary: capabilityId,
-              after: [],
-              configuration: { [capabilityId]: config.data },
-            },
+          const raw = await this.runProviderOperation(
+            provider,
+            operation,
             context,
+            config.data as Record<string, unknown>,
             invocationSignal,
           );
-          const result = resultSchema.parse(results.at(-1)?.value);
-          if (result)
+          const result = resultSchema.parse(raw);
+          if (result) {
             result.payload.$provider = {
               key,
               upstreamId: provider.plugin.upstreamId,
@@ -381,13 +405,14 @@ export class MetadataProviderRegistry {
               externalId: result.externalId ?? null,
               retrievedAt: new Date().toISOString(),
             };
+          }
           return result;
         };
         const candidate = this.infrastructure
           ? await this.infrastructure.lookup(
               provider,
               { ...context, signal, retrievalPolicy: effectiveRetrieval },
-              config.data,
+              config.data as Record<string, unknown>,
               invoke,
             )
           : retrievalPolicy === "local-cache"

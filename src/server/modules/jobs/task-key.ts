@@ -24,9 +24,15 @@ export function deriveTaskKey(
   jobId: string,
 ): string {
   switch (type) {
-    case JOB_TYPES.INGEST_PROCESS:
-    case JOB_TYPES.INGEST_CLEANUP:
-      return stringField(payload, "ingestItemId") ?? jobId;
+    case JOB_TYPES.INTAKE_SCAN:
+      return stringField(payload, "libraryId") ?? jobId;
+
+    case JOB_TYPES.MEDIA_CONVERT:
+    case JOB_TYPES.MEDIA_ORGANIZE:
+      return stringField(payload, "representationId") ?? jobId;
+
+    case JOB_TYPES.MEDIA_ALIGN:
+      return stringField(payload, "bookId") ?? jobId;
 
     case JOB_TYPES.LIBRARY_SCAN:
       return stringField(payload, "storageLocationId") ?? jobId;

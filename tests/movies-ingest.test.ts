@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { parseMovieFilename } from "../src/server/modules/ingest/organizers/movies.js";
+import { parseMovieFilename } from "../src/server/modules/media-extraction/video.js";
 
 describe("parseMovieFilename", () => {
   it("parses Title (Year).ext", () => {

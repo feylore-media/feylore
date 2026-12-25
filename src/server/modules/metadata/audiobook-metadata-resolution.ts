@@ -9,6 +9,7 @@ import { applyIngestFormatting } from "./apply-ingest-formatting.js";
 import { inferFormatFromPath } from "../../../shared/subject.js";
 import {
   EXTRACTOR_AUDIO_TAGS,
+  detectAsinFromText,
   extractAudioTagsFromFile,
   type AudioTagBibliographic,
 } from "./extractors/audio-tags.js";
@@ -17,7 +18,6 @@ import {
   extractFilenameMetadata,
 } from "./extractors/filename.js";
 import { filenameToPayload } from "./merge.js";
-import { detectAsinFromText } from "../../../shared/audio-ingest.js";
 
 function extractRemoteCoverUrl(cover: unknown): string | undefined {
   if (typeof cover !== "object" || cover === null || !("url" in cover)) {

@@ -1,5 +1,4 @@
 import { randomInt, randomUUID } from "node:crypto";
-import type pg from "pg";
 import type { Database } from "../../db/client.js";
 import { executionScope } from "../../db/execution-fence.js";
 import type { MetadataService } from "./service.js";
@@ -121,15 +120,12 @@ export class MetadataEnrichmentService {
     const observed = (
       await this.db.$client.query(
         `SELECT count(*)::int AS count FROM (
-      SELECT id FROM ingest_items WHERE batch_id=$1 OR (submitted_by_user_id IS NOT DISTINCT FROM $2::uuid AND target_library_id IS NOT DISTINCT FROM $3::uuid
-      AND source_ingest_root_id IS NOT DISTINCT FROM $4::uuid AND created_at>=now()-interval '1 hour') LIMIT $5) observed`,
-        [
-          scope.batchId,
-          scope.userId,
-          scope.libraryId,
-          scope.rootId,
-          policy.bulkThreshold,
-        ],
+           SELECT id FROM import_activity
+           WHERE user_id IS NOT DISTINCT FROM $1::uuid
+             AND created_at >= now() - interval '1 hour'
+           LIMIT $2
+         ) observed`,
+        [scope.userId, policy.bulkThreshold],
       )
     ).rows[0].count;
     const bulk = observed >= policy.bulkThreshold;
@@ -303,90 +299,51 @@ export class MetadataEnrichmentService {
     };
   }
 
-  async registerPublication(
-    client: Pick<pg.PoolClient, "query">,
-    itemId: string,
-  ) {
-    const row = (
-      await client.query(
-        `SELECT i.*,a.checkpoint->'result' AS evidence FROM ingest_items i LEFT JOIN LATERAL
-      (SELECT checkpoint FROM ingestion_stage_attempts WHERE item_id=i.id AND stage='metadata' AND outcome='completed' ORDER BY started_at DESC LIMIT 1) a ON true
-      WHERE i.id=$1 AND i.publication_state='published' AND i.work_id IS NOT NULL`,
-        [itemId],
-      )
-    ).rows[0];
-    if (!row || !tables[row.work_type] || row.evidence?.companion === true)
-      return;
-    const policy = row.policy_snapshot?.enrichment as
-      EffectiveEnrichmentPolicy | undefined;
-    const evidence = row.evidence?.enrichment;
-    if (!policy || !evidence) return;
+  async registerSubject(input: {
+    subjectType: string;
+    subjectId: string;
+    module: EnrichmentModule;
+    userId: string | null;
+    embedded?: Record<string, unknown>;
+    mode?: string;
+    libraryId?: string | null;
+    rootId?: string | null;
+  }): Promise<EffectiveEnrichmentPolicy | undefined> {
+    if (!tables[input.subjectType]) return undefined;
     const settings = await this.settings();
-    const remoteFailed = evidence.outcomes.some(
-      (outcome: MetadataLookupOutcome) =>
-        ["failed", "unavailable"].includes(outcome.outcome),
-    );
-    const pending =
-      evidence.missing.length > 0 &&
-      (policy.effectiveMode === "deferred-remote" ||
-        (policy.effectiveMode === "remote" && remoteFailed));
-    const state = "pending";
-    const inserted = await client.query(
+    const effectivePolicy = await this.intakePolicy(input.module, {
+      userId: input.userId,
+      libraryId: input.libraryId ?? null,
+      rootId: input.rootId ?? null,
+      batchId: randomUUID(),
+    });
+    if (
+      input.mode &&
+      ["embedded-only", "local-only", "local-cache", "deferred-remote", "remote"].includes(
+        input.mode,
+      )
+    ) {
+      effectivePolicy.effectiveMode =
+        input.mode as EffectiveEnrichmentPolicy["effectiveMode"];
+    }
+    await this.db.$client.query(
       `INSERT INTO metadata_enrichment_subjects(subject_type,subject_id,module,requested_by,state,policy,embedded,evidence,needs_apply,reason)
-      VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10) ON CONFLICT(subject_type,subject_id) DO NOTHING RETURNING subject_id`,
+       VALUES($1,$2,$3,$4,'pending',$5,$6,'{}',false,$7)
+       ON CONFLICT(subject_type,subject_id) DO UPDATE SET
+         policy=EXCLUDED.policy,
+         embedded=CASE WHEN metadata_enrichment_subjects.embedded='{}'::jsonb THEN EXCLUDED.embedded ELSE metadata_enrichment_subjects.embedded END,
+         updated_at=now()`,
       [
-        row.work_type,
-        row.work_id,
-        policy.module,
-        row.submitted_by_user_id,
-        state,
-        JSON.stringify(policy),
-        JSON.stringify(evidence.values),
-        JSON.stringify(evidence),
-        true,
-        pending && !settings.enabled
-          ? "enrichment_disabled"
-          : pending
-            ? "optional_metadata"
-            : "publication_metadata",
+        input.subjectType,
+        input.subjectId,
+        input.module,
+        input.userId,
+        JSON.stringify(effectivePolicy),
+        JSON.stringify(input.embedded ?? {}),
+        settings.enabled ? "optional_metadata" : "enrichment_disabled",
       ],
     );
-    if (inserted.rowCount)
-      for (const provider of evidence.providers)
-        await client.query(
-          `INSERT INTO metadata_records(id,provider_key,external_id,subject_type,subject_id,payload)
-      SELECT gen_random_uuid(),$1,$2,$3,$4,$5 WHERE NOT EXISTS(SELECT 1 FROM metadata_records WHERE provider_key=$1 AND subject_type=$3 AND subject_id=$4)`,
-          [
-            provider.key,
-            provider.externalId ?? null,
-            row.work_type,
-            row.work_id,
-            JSON.stringify(provider.payload),
-          ],
-        );
-    if (inserted.rowCount)
-      await client.query(
-        `INSERT INTO job_runs(id,type,task_key,operation_key,singleton_key,resource,priority,payload)
-      VALUES(gen_random_uuid(),'metadata.enrichment.apply',$1,$2,$2,'general','bulk',$3) ON CONFLICT DO NOTHING`,
-        [
-          `${row.work_type}:${row.work_id}`,
-          `enrichment-apply:${row.work_type}:${row.work_id}`,
-          JSON.stringify({
-            subjectType: row.work_type,
-            subjectId: row.work_id,
-          }),
-        ],
-      );
-    const projection = (
-      await client.query(
-        "SELECT state FROM metadata_enrichment_subjects WHERE subject_type=$1 AND subject_id=$2",
-        [row.work_type, row.work_id],
-      )
-    ).rows[0];
-    await client.query(
-      "UPDATE ingest_items SET enrichment_state=$2 WHERE id=$1",
-      [itemId, projection.state],
-    );
+    return effectivePolicy;
   }
 
   async tick(manual = false) {
@@ -528,6 +485,8 @@ export class MetadataEnrichmentService {
       )
     ).rows[0];
     if (!row) return "unchanged";
+    let resolvedResult: Awaited<ReturnType<MetadataEnrichmentService["resolve"]>> | null =
+      null;
     try {
       signal.throwIfAborted();
       const current = await this.current(row);
@@ -544,7 +503,7 @@ export class MetadataEnrichmentService {
         await this.setState(row, "completed", "sufficient_metadata", {});
         return "completed";
       }
-      if (!result)
+      if (!result) {
         result = await this.resolve(
           {
             ...policy,
@@ -558,6 +517,8 @@ export class MetadataEnrichmentService {
           { type, id, userId: row.requested_by },
           [...blocked],
         );
+        resolvedResult = result;
+      }
       for (const outcome of result.outcomes as MetadataLookupOutcome[])
         if (
           outcome.outcome === "failed" ||
@@ -646,13 +607,28 @@ export class MetadataEnrichmentService {
         error instanceof ForbiddenError || error instanceof NotFoundError
           ? "disabled"
           : "failed";
+      const preserveEvidence = Boolean(
+        row.needs_apply || (state === "failed" && resolvedResult),
+      );
+      if (state === "failed" && resolvedResult) {
+        await this.db.$client.query(
+          "UPDATE metadata_enrichment_subjects SET evidence=$3::jsonb WHERE subject_type=$1 AND subject_id=$2 AND run_id=$4 AND execution_id=$5",
+          [
+            row.subject_type,
+            row.subject_id,
+            JSON.stringify(resolvedResult),
+            execution.runId,
+            execution.attemptId,
+          ],
+        );
+      }
       await this.setState(
         row,
         state,
         state === "disabled" ? "subject_unavailable" : "processing_failed",
         {},
         state === "failed",
-        !!row.needs_apply,
+        preserveEvidence,
       );
       return state;
     }
@@ -701,10 +677,6 @@ export class MetadataEnrichmentService {
       ],
     );
     if (!result.rowCount) throw new Error("Enrichment ownership lost");
-    await this.db.$client.query(
-      "UPDATE ingest_items SET enrichment_state=$3 WHERE work_type=$1 AND work_id=$2 AND publication_state='published'",
-      [row.subject_type, row.subject_id, state],
-    );
   }
   private async current(row: {
     subject_type: string;

@@ -1,10 +1,13 @@
-import { lookup } from "node:dns/promises";
-import { isIP } from "node:net";
 import { AsyncLocalStorage } from "node:async_hooks";
 import {
   providerRequestControls,
   ProviderUnavailableError,
 } from "./provider-infrastructure.js";
+import {
+  pinnedFetch,
+  resolveSafeUrl,
+  SsrfValidationError,
+} from "../../security/ssrf.js";
 
 /** Carries a bundled provider's cancellation through its existing HTTP client. */
 export const metadataRequestScope = new AsyncLocalStorage<AbortSignal>();
@@ -35,51 +38,16 @@ export class OutboundFetchError extends Error {
   }
 }
 
-function isPrivateIp(ip: string): boolean {
-  if (ip === "127.0.0.1" || ip === "::1" || ip === "0.0.0.0") return true;
-  if (ip.startsWith("10.")) return true;
-  if (ip.startsWith("192.168.")) return true;
-  if (ip.startsWith("169.254.")) return true;
-  if (ip.startsWith("172.")) {
-    const second = Number.parseInt(ip.split(".")[1] ?? "0", 10);
-    if (second >= 16 && second <= 31) return true;
-  }
-  if (ip.startsWith("fc") || ip.startsWith("fd") || ip.startsWith("fe80:"))
-    return true;
-  return false;
-}
-
 export async function assertSafeUrl(urlString: string): Promise<URL> {
-  let url: URL;
   try {
-    url = new URL(urlString);
-  } catch {
-    throw new OutboundFetchError("Invalid URL", "invalid_url");
-  }
-  if (url.protocol !== "https:") {
-    throw new OutboundFetchError("Only HTTPS URLs are allowed", "scheme");
-  }
-  const hostname = url.hostname.toLowerCase();
-  if (
-    hostname === "localhost" ||
-    hostname.endsWith(".local") ||
-    hostname.endsWith(".internal")
-  ) {
-    throw new OutboundFetchError("Blocked hostname", "hostname");
-  }
-  if (isIP(hostname)) {
-    if (isPrivateIp(hostname)) {
-      throw new OutboundFetchError("Blocked IP range", "ip");
-    }
+    const { url } = await resolveSafeUrl(urlString);
     return url;
-  }
-  const resolved = await lookup(hostname, { all: true });
-  for (const entry of resolved) {
-    if (isPrivateIp(entry.address)) {
-      throw new OutboundFetchError("Blocked resolved IP", "dns");
+  } catch (err) {
+    if (err instanceof SsrfValidationError) {
+      throw new OutboundFetchError(err.message, err.code);
     }
+    throw err;
   }
-  return url;
 }
 
 function redirectTarget(response: Response, currentUrl: URL): string {
@@ -113,19 +81,27 @@ async function outboundFetchResponse(
   try {
     for (;;) {
       signal.throwIfAborted();
-      const url = await assertSafeUrl(currentUrl);
+      let url: URL;
+      let resolvedAddresses;
+      try {
+        ({ url, resolvedAddresses } = await resolveSafeUrl(currentUrl));
+      } catch (err) {
+        if (err instanceof SsrfValidationError) {
+          throw new OutboundFetchError(err.message, err.code);
+        }
+        throw err;
+      }
       const controls = providerRequestControls.getStore();
       const admission = await controls?.acquire(signal);
       const requestSignal = admission?.signal ?? signal;
       const release = admission?.release ?? (async () => {});
       let received = false;
       try {
-        const response = await fetch(url.toString(), {
+        const response = await pinnedFetch(url, resolvedAddresses, {
           method: options.method ?? "GET",
           headers: options.headers,
           body: options.body,
           signal: requestSignal,
-          redirect: "manual",
         });
         received = true;
         await admission?.verify();

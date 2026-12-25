@@ -16,7 +16,6 @@ import { execFile } from "node:child_process";
 import { promisify } from "node:util";
 import { createPool } from "../src/server/db/client.js";
 import { enrichmentSettingsSchema } from "../src/shared/metadata-enrichment.js";
-import { scheduleImportDeferredRetries } from "../src/server/modules/metadata/maintenance.js";
 let test: IngestTestContext, reports: MaintenanceReporting;
 beforeAll(async () => {
   test = await createIngestTestContext(
@@ -113,7 +112,7 @@ it("reconciles known media without ingestion, protects unavailable mounts and ho
     [test.libraryStorageId],
   );
   const before = (
-    await test.pool.query("SELECT count(*) count FROM ingest_items")
+    await test.pool.query("SELECT count(*) count FROM import_activity")
   ).rows[0].count;
   const report = await run("maintenance.filesystem");
   expect(report.reasons.some((r) => r.reason === "mount_unavailable")).toBe(
@@ -124,7 +123,7 @@ it("reconciles known media without ingestion, protects unavailable mounts and ho
       .rows[0].missing_at,
   ).toBeNull();
   expect(
-    (await test.pool.query("SELECT count(*) count FROM ingest_items")).rows[0]
+    (await test.pool.query("SELECT count(*) count FROM import_activity")).rows[0]
       .count,
   ).toBe(before);
   const integrity = await run("maintenance.integrity", {
@@ -162,72 +161,19 @@ it("detects unregistered files and missing media without deleting canonical reco
     await fs.readFile(path.join(test.libraryRoot, "unregistered.bin"), "utf8"),
   ).toBe("unowned");
 });
-it("reclaims only identity-proven abandoned archive artifacts and preserves uncertain and referenced files", async () => {
-  const item = randomUUID(),
-    base = `.ingest-extract/${item}-${randomUUID()}`;
-  await fs.mkdir(path.join(test.ingestRoot, base), { recursive: true });
-  await test.pool.query(
-    "INSERT INTO ingest_items(id,source_kind,source_identity,source_path,source_storage_location_id,original_filename,status,execution_state,terminal_state) VALUES($1,'upload',$2,'source.zip',$3,'source.zip','completed','settled','failed')",
-    [item, item, test.ingestStorageId],
-  );
-  const identities = [];
-  for (const [name, confirmed, linked] of [
-    ["partial.bin", true, false],
-    ["uncertain.bin", false, false],
-    ["published.bin", true, true],
-  ] as const) {
-    const relative = `${base}/${name}`,
-      id = randomUUID();
-    await fs.writeFile(path.join(test.ingestRoot, relative), "partial");
-    const stat = await fs.stat(path.join(test.ingestRoot, relative));
-    const evidence = confirmed
-      ? {
-          ino: String(stat.ino),
-          dev: String(stat.dev),
-          birthtimeMs: stat.birthtimeMs,
-        }
-      : {};
-    await test.pool.query(
-      "INSERT INTO ingestion_artifacts(id,item_id,artifact_key,owner,lifecycle,storage_id,relative_path,evidence) VALUES($1,$2,$3,'temporary','prepared',$4,$5,$6)",
-      [
-        id,
-        item,
-        "extract:" + relative,
-        test.ingestStorageId,
-        relative,
-        evidence,
-      ],
-    );
-    if (linked)
-      await test.pool.query(
-        "INSERT INTO files(id,storage_location_id,relative_path,size) VALUES($1,$2,$3,7)",
-        [randomUUID(), test.ingestStorageId, relative],
-      );
-    identities.push(id);
-  }
-  const report = await run("maintenance.cleanup");
-  expect(report.updated).toBeGreaterThan(0);
-  expect(
-    report.reasons.some((r) => r.reason === "archive_ownership_review"),
-  ).toBe(true);
-  expect(
-    await fs.stat(path.join(test.ingestRoot, base, "partial.bin")).then(
-      () => true,
-      () => false,
-    ),
-  ).toBe(false);
-  for (const name of ["uncertain.bin", "published.bin"])
-    expect(
-      await fs.readFile(path.join(test.ingestRoot, base, name), "utf8"),
-    ).toBe("partial");
-  expect(
-    (
-      await test.pool.query(
-        "SELECT lifecycle FROM ingestion_artifacts WHERE id=$1",
-        [identities[1]],
-      )
-    ).rows[0].lifecycle,
-  ).toBe("retained");
+it("reclaims stale intake temporary staging files without touching registered files", async () => {
+  const keepFile = path.join(test.ingestRoot, "keep-media.bin");
+  await fs.writeFile(keepFile, "keep");
+  const staging = path.join(test.ingestRoot, ".feylore-tmp");
+  await fs.mkdir(staging, { recursive: true });
+  const stale = path.join(staging, `stale-${randomUUID()}.tmp`);
+  await fs.writeFile(stale, "abandoned");
+  const old = new Date(Date.now() - 48 * 3600 * 1000);
+  await fs.utimes(stale, old, old);
+  const removed = await test.ctx.intake.cleanupStaleTemp();
+  expect(removed).toBeGreaterThanOrEqual(1);
+  await expect(fs.stat(stale)).rejects.toThrow();
+  expect(await fs.readFile(keepFile, "utf8")).toBe("keep");
 });
 it("reclaims only proven generated artwork and preserves canonical references and uncertain legacy files", async () => {
   const ids = [] as string[];
@@ -1013,65 +959,6 @@ it("activates a real local dataset and drains only eligible local enrichment wit
     network.mockRestore();
   }
 });
-it("performs one eligible end-of-import retry pass without resetting cadence or provider backoff", async () => {
-  const book = await test.ctx.books.createBook({
-      title: "Deferred end-of-import fixture",
-    }),
-    batch = randomUUID(),
-    item = randomUUID();
-  const settings = enrichmentSettingsSchema.parse({ enabled: true });
-  settings.modules.books.mode = "deferred-remote";
-  const effective = {
-    ...settings.modules.books,
-    version: 1,
-    module: "books",
-    bulk: true,
-    observedCount: 501,
-    effectiveMode: "deferred-remote",
-  };
-  await test.pool.query(
-    "INSERT INTO ingestion_batches(id,owner_id,discovery_closed) VALUES($1,$2,true)",
-    [batch, test.userId],
-  );
-  await test.pool.query(
-    "INSERT INTO ingest_items(id,source_kind,source_identity,source_path,source_storage_location_id,original_filename,batch_id,work_type,work_id,status,execution_state,publication_state) VALUES($1,'upload',$2,'deferred.epub',$3,'deferred.epub',$4,'book',$5,'completed','settled','published')",
-    [item, item, test.ingestStorageId, batch, book],
-  );
-  await test.pool.query(
-    "INSERT INTO metadata_enrichment_subjects(subject_type,subject_id,module,requested_by,state,policy,embedded,evidence,needs_apply,reason,attempts,eligible_at) VALUES('book',$1,'books',$2,'failed',$3,'{}','{}',false,'provider_unavailable',1,now()+interval '2 hours')",
-    [book, test.userId, effective],
-  );
-  const control = (
-    await test.pool.query(
-      "SELECT next_run_at FROM metadata_enrichment_control WHERE id=true",
-    )
-  ).rows[0].next_run_at;
-  const before = (
-    await test.pool.query(
-      "SELECT eligible_at FROM metadata_enrichment_subjects WHERE subject_id=$1",
-      [book],
-    )
-  ).rows[0].eligible_at;
-  expect(await scheduleImportDeferredRetries(test.ctx.db)).toBe(1);
-  expect(await scheduleImportDeferredRetries(test.ctx.db)).toBe(0);
-  const after = (
-    await test.pool.query(
-      "SELECT state,eligible_at,attempts FROM metadata_enrichment_subjects WHERE subject_id=$1",
-      [book],
-    )
-  ).rows[0];
-  expect(after.state).toBe("pending");
-  expect(after.attempts).toBe(1);
-  expect(after.eligible_at).toEqual(before);
-  expect(
-    (
-      await test.pool.query(
-        "SELECT next_run_at FROM metadata_enrichment_control WHERE id=true",
-      )
-    ).rows[0].next_run_at,
-  ).toEqual(control);
-});
-
 it("coordinates conflicts by storage scope while unrelated work completes and cancellation releases admission", async () => {
   await configure((p) => {
     p.backup.enabled = true;

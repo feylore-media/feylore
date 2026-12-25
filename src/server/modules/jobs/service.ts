@@ -15,7 +15,7 @@ import {
 } from "../../../shared/task-platform.js";
 import { ValidationError } from "../../../shared/errors.js";
 import { builtInTasks, type TaskRegistry } from "./registry.js";
-import { JobExecution, TaskFailure } from "./execution.js";
+import { JobExecution } from "./execution.js";
 import PgBoss from "pg-boss";
 import { and, desc, eq, isNull, lt, or, sql } from "drizzle-orm";
 import type { Database } from "../../db/client.js";
@@ -78,15 +78,18 @@ export class JobService {
     connectionString: string,
     registry: TaskRegistry = builtInTasks(),
     historyDays = 30,
-    ingestionWindow = 32,
   ) {
-    this.boss = new PgBoss(connectionString);
+    this.boss = new PgBoss({
+      connectionString,
+      maintenanceIntervalSeconds: 600,
+      monitorStateIntervalSeconds: 600,
+    });
     this.execution = new JobExecution(
       db.$client,
       this.boss,
       registry,
       historyDays,
-      ingestionWindow,
+      connectionString,
     );
   }
 
@@ -266,7 +269,10 @@ export class JobService {
               return insert(tx);
             })
           : await insert(this.db);
-      if (inserted.length) return id;
+      if (inserted.length) {
+        void this.execution.notifyJobActivity();
+        return id;
+      }
       const existing = await this.db.query.jobRuns.findFirst({
         where: and(
           eq(schema.jobRuns.type, type),
@@ -360,19 +366,9 @@ export class JobService {
   }
 
   async retry(id: string, actorUserId?: string) {
-    if (
-      [JOB_TYPES.INGEST_PROCESS, JOB_TYPES.INGEST_CONVERT].includes(
-        (await this.getJob(id))?.type as typeof JOB_TYPES.INGEST_PROCESS,
-      )
-    )
-      return null;
     const prior = await this.getJob(id);
     if (!prior || !["failed", "cancelled"].includes(prior.status)) return null;
-    if (
-      prior.type.startsWith("ingest.") ||
-      prior.type.startsWith("metadata.enrichment.")
-    )
-      return null;
+    if (prior.type.startsWith("metadata.enrichment.")) return null;
     const payload = { ...prior.payload };
     delete payload.feyloreJobId;
     return this.enqueue(prior.type, payload, {
@@ -435,17 +431,12 @@ export class JobService {
 
   async cancel(id: string) {
     const result = await this.db.$client.query(
-      `
-      WITH cancelled AS (UPDATE job_runs SET cancel_requested_at=now(),updated_at=now(),
+      `UPDATE job_runs SET cancel_requested_at=now(),updated_at=now(),
         status=CASE WHEN status='queued' THEN 'cancelled'::job_status ELSE status END,
         outcome=CASE WHEN status='queued' THEN 'cancelled' ELSE outcome END,
         completed_at=CASE WHEN status='queued' THEN now() ELSE completed_at END
-      WHERE id=$1 AND (status='queued' OR (status='running' AND type=ANY($2))) AND cancel_requested_at IS NULL RETURNING id,type,status,operation_key),
-      item AS (UPDATE ingest_items i SET status='completed',terminal_state='needs_attention',
-        error='cancel_requested',completed_at=now(),updated_at=now() FROM cancelled c
-        WHERE c.type IN ('ingest.process','ingest.convert') AND c.status='cancelled' AND c.operation_key=i.dispatch_key::text
-        AND i.status <> 'completed')
-      SELECT id FROM cancelled`,
+      WHERE id=$1 AND (status='queued' OR (status='running' AND type=ANY($2))) AND cancel_requested_at IS NULL
+      RETURNING id`,
       [
         id,
         this.execution.registry
@@ -615,15 +606,15 @@ export async function runLibraryAssociate(
           intendedDomain: schema.libraries.intendedDomain,
           enabled: schema.libraries.enabled,
           libraryId: schema.libraries.id,
-          rootId: schema.ingestRoots.id,
-          rootEnabled: schema.ingestRoots.enabled,
-          ownerId: schema.ingestRoots.ownerUserId,
+          rootId: schema.libraryWatchRoots.id,
+          rootEnabled: schema.libraryWatchRoots.enabled,
+          ownerId: schema.libraryWatchRoots.ownerUserId,
         })
         .from(schema.files)
         .leftJoin(
-          schema.ingestRoots,
+          schema.libraryWatchRoots,
           eq(
-            schema.ingestRoots.storageLocationId,
+            schema.libraryWatchRoots.storageLocationId,
             schema.files.storageLocationId,
           ),
         )
@@ -634,7 +625,7 @@ export async function runLibraryAssociate(
               schema.libraries.storageLocationId,
               schema.files.storageLocationId,
             ),
-            eq(schema.libraries.id, schema.ingestRoots.defaultLibraryId),
+            eq(schema.libraries.id, schema.libraryWatchRoots.targetLibraryId),
           ),
         )
         .where(eq(schema.files.id, fileId));
@@ -708,11 +699,23 @@ export async function registerJobHandlers(
   epubPublication: EpubPublicationService,
   playback: PlaybackService,
   search: PostgresSearchIndex,
-  ingestPipeline?: {
-    process: (id: string) => Promise<void>;
-    align?: (payload: unknown) => Promise<void>;
-    reprocess?: (payload: unknown) => Promise<void>;
-    cleanup?: (id: string) => Promise<void>;
+  processingHandlers?: {
+    scan?: (
+      payload: Record<string, unknown>,
+      signal: AbortSignal,
+    ) => Promise<void>;
+    convert?: (
+      payload: Record<string, unknown>,
+      signal: AbortSignal,
+    ) => Promise<void>;
+    align?: (
+      payload: Record<string, unknown>,
+      signal: AbortSignal,
+    ) => Promise<void>;
+    organize?: (
+      payload: Record<string, unknown>,
+      signal: AbortSignal,
+    ) => Promise<void>;
   },
   metadataPersistenceSync?: MetadataPersistenceSyncService,
   mail?: MailService,
@@ -918,61 +921,31 @@ export async function registerJobHandlers(
     },
   );
 
-  if (ingestPipeline) {
-    if (ingestPipeline.reprocess)
+  if (processingHandlers) {
+    if (processingHandlers.scan) {
       await jobService.execution.register(
-        JOB_TYPES.INGEST_REPROCESS,
-        (payload) =>
-          ingestPipeline.reprocess!({
-            ingestItemId: payload.ingestItemId,
-            userId: payload.userId,
-            operation: payload.operation,
-            policy: payload.policy,
-          }),
+        JOB_TYPES.INTAKE_SCAN,
+        processingHandlers.scan,
       );
-    if (ingestPipeline.align)
-      await jobService.execution.register(JOB_TYPES.INGEST_ALIGN, (payload) =>
-        ingestPipeline.align!(payload),
-      );
-    if (ingestPipeline.cleanup)
+    }
+    if (processingHandlers.convert) {
       await jobService.execution.register(
-        JOB_TYPES.INGEST_CLEANUP,
-        async (payload) => {
-          await ingestPipeline.cleanup!(String(payload.ingestItemId));
-        },
+        JOB_TYPES.MEDIA_CONVERT,
+        processingHandlers.convert,
       );
-    for (const task of [JOB_TYPES.INGEST_PROCESS, JOB_TYPES.INGEST_CONVERT])
-      await jobService.execution.register(task, async (payload) => {
-        if (payload.reprocessing && ingestPipeline.reprocess) {
-          await ingestPipeline.reprocess(payload.reprocessing);
-          return;
-        }
-        const data = payload as { ingestItemId?: string; feyloreJobId: string };
-        if (data.ingestItemId) {
-          const run = await jobService.getJob(data.feyloreJobId);
-          const input = await db.query.ingestItems.findFirst({
-            where: eq(schema.ingestItems.id, data.ingestItemId),
-          });
-          if (!input || input.dispatchKey !== run?.operationKey)
-            throw new TaskFailure("blocked");
-          await ingestPipeline.process(data.ingestItemId);
-          const item = await db.query.ingestItems.findFirst({
-            where: eq(schema.ingestItems.id, data.ingestItemId),
-          });
-          if (
-            item?.terminalState === "failed" ||
-            item?.terminalState === "unsupported"
-          )
-            throw new TaskFailure("permanent");
-          if (item?.executionState === "waiting" && !item.terminalState) return;
-          if (
-            !item ||
-            item.status !== "completed" ||
-            item.terminalState === "needs_attention"
-          )
-            throw new TaskFailure("blocked");
-        }
-      });
+    }
+    if (processingHandlers.align) {
+      await jobService.execution.register(
+        JOB_TYPES.MEDIA_ALIGN,
+        processingHandlers.align,
+      );
+    }
+    if (processingHandlers.organize) {
+      await jobService.execution.register(
+        JOB_TYPES.MEDIA_ORGANIZE,
+        processingHandlers.organize,
+      );
+    }
   }
 
   await jobService.execution.register(
