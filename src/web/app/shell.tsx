@@ -91,6 +91,9 @@ export function AppShell() {
   const { t } = useTranslation(["nav", "common"]);
   const displayName = useInstanceDisplayName();
   const [collapsed, setCollapsed] = useState(false);
+  const [mobileSheet, setMobileSheet] = useState<"library" | "more" | null>(
+    null,
+  );
   const [searchQuery, setSearchQuery] = useState("");
   const {
     enabledModules,
@@ -108,6 +111,19 @@ export function AppShell() {
   useEffect(() => {
     if (inCompactNav) setCollapsed(true);
   }, [inCompactNav]);
+
+  useEffect(() => {
+    setMobileSheet(null);
+  }, [location.pathname]);
+
+  useEffect(() => {
+    if (!mobileSheet) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") setMobileSheet(null);
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [mobileSheet]);
 
   const visibleMediaNav = useMemo(
     () =>
@@ -218,6 +234,91 @@ export function AppShell() {
             </AppErrorBoundary>
           </main>
 
+          {mobileSheet && (
+            <div
+              className={styles.mobileSheetBackdrop}
+              role="presentation"
+              onClick={() => setMobileSheet(null)}
+            >
+              <div
+                className={styles.mobileSheet}
+                role="dialog"
+                aria-modal="true"
+                aria-label={
+                  mobileSheet === "library" ? "Library" : "More destinations"
+                }
+                onClick={(e) => e.stopPropagation()}
+              >
+                <div className={styles.mobileSheetHeader}>
+                  <span className={styles.mobileSheetTitle}>
+                    {mobileSheet === "library" ? "Library" : "More"}
+                  </span>
+                  <button
+                    type="button"
+                    className={styles.mobileSheetClose}
+                    onClick={() => setMobileSheet(null)}
+                    aria-label="Close"
+                  >
+                    ✕
+                  </button>
+                </div>
+                <div className={styles.mobileSheetGrid}>
+                  {mobileSheet === "library" ? (
+                    visibleMediaNav.map((item) => (
+                      <NavLink
+                        key={item.to}
+                        to={item.to}
+                        className={({ isActive }) =>
+                          `${styles.mobileSheetItem} ${isActive ? styles.mobileActive : ""}`
+                        }
+                        onClick={() => setMobileSheet(null)}
+                      >
+                        <NavIcon name={item.icon} />
+                        <span>{t(`nav:${item.key}`)}</span>
+                      </NavLink>
+                    ))
+                  ) : (
+                    <>
+                      <NavLink
+                        to="/universes"
+                        className={({ isActive }) =>
+                          `${styles.mobileSheetItem} ${isActive ? styles.mobileActive : ""}`
+                        }
+                        onClick={() => setMobileSheet(null)}
+                      >
+                        <NavIcon name="universes" />
+                        <span>{t("nav:universes")}</span>
+                      </NavLink>
+                      {visibleSecondaryNav.map((item) => (
+                        <NavLink
+                          key={item.to}
+                          to={item.to}
+                          className={({ isActive }) =>
+                            `${styles.mobileSheetItem} ${isActive ? styles.mobileActive : ""}`
+                          }
+                          onClick={() => setMobileSheet(null)}
+                        >
+                          <NavIcon name={item.icon} />
+                          <span>{t(`nav:${item.key}`)}</span>
+                        </NavLink>
+                      ))}
+                      <NavLink
+                        to="/settings"
+                        className={({ isActive }) =>
+                          `${styles.mobileSheetItem} ${isActive ? styles.mobileActive : ""}`
+                        }
+                        onClick={() => setMobileSheet(null)}
+                      >
+                        <Icon icon={UiSettingsIcon} size="md" />
+                        <span>{t("common:settings")}</span>
+                      </NavLink>
+                    </>
+                  )}
+                </div>
+              </div>
+            </div>
+          )}
+
           <nav className={styles.mobileNav} aria-label="Mobile navigation">
             <NavLink
               to="/"
@@ -229,6 +330,24 @@ export function AppShell() {
               <NavIcon name="home" />
               {t("nav:home")}
             </NavLink>
+            <button
+              type="button"
+              className={`${styles.mobileNavButton} ${
+                mobileSheet === "library" ||
+                visibleMediaNav.some((m) => location.pathname.startsWith(m.to))
+                  ? styles.mobileActive
+                  : ""
+              }`}
+              aria-expanded={mobileSheet === "library"}
+              onClick={() =>
+                setMobileSheet((prev) =>
+                  prev === "library" ? null : "library",
+                )
+              }
+            >
+              <NavIcon name="books" />
+              Library
+            </button>
             <NavLink
               to="/shelves"
               className={({ isActive }) =>
@@ -247,24 +366,23 @@ export function AppShell() {
               <Icon icon={UiSearchIcon} size="md" />
               {t("common:search")}
             </NavLink>
-            <NavLink
-              to="/downloads"
-              className={({ isActive }) =>
-                isActive ? styles.mobileActive : undefined
-              }
-            >
-              <NavIcon name="downloads" />
-              {t("nav:downloads")}
-            </NavLink>
-            <NavLink
-              to="/settings"
-              className={({ isActive }) =>
-                isActive ? styles.mobileActive : undefined
+            <button
+              type="button"
+              className={`${styles.mobileNavButton} ${
+                mobileSheet === "more" ||
+                location.pathname.startsWith("/settings") ||
+                location.pathname.startsWith("/downloads")
+                  ? styles.mobileActive
+                  : ""
+              }`}
+              aria-expanded={mobileSheet === "more"}
+              onClick={() =>
+                setMobileSheet((prev) => (prev === "more" ? null : "more"))
               }
             >
               <Icon icon={UiSettingsIcon} size="md" />
-              {t("common:settings")}
-            </NavLink>
+              More
+            </button>
           </nav>
 
           <ShellMiniPlayer />

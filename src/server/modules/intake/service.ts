@@ -2,6 +2,8 @@ import fs from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { randomUUID } from "node:crypto";
+import { eq } from "drizzle-orm";
+import * as schema from "../../db/schema.js";
 import type { Database } from "../../db/client.js";
 import type { AppConfig } from "../../config.js";
 import type { FileService } from "../files/service.js";
@@ -50,6 +52,10 @@ import {
   readEmbeddedAudioArtworkBuffer,
 } from "../media-extraction/audio.js";
 import { extractLocalVideo } from "../media-extraction/video.js";
+import {
+  discoverLocalVideoSidecars,
+  readAndParseNfoFile,
+} from "../video/local-media.js";
 import { registerBookFile } from "../books/registration.js";
 import { registerAudiobookFiles } from "../audiobooks/registration.js";
 import { registerMusicAlbum } from "../music/registration.js";
@@ -895,14 +901,19 @@ export class IntakeService {
       };
     }
 
-    // Movies & TV
+    // Movies & TV — enrich with local NFO & sidecars (missing-only, never overrides user edits)
     const videoMod = lib.module as "movies" | "tv";
-    const extracted = await extractLocalVideo(
-      activeFullPath,
-      activeFilename,
-      videoMod,
-      signal,
-    );
+    const [extracted, sidecars] = await Promise.all([
+      extractLocalVideo(activeFullPath, activeFilename, videoMod, signal),
+      discoverLocalVideoSidecars(
+        path.dirname(activeFullPath),
+        activeFilename,
+      ).catch(() => null),
+    ]);
+    const nfo = sidecars?.nfoPath
+      ? await readAndParseNfoFile(sidecars.nfoPath).catch(() => null)
+      : null;
+
     if (
       "identityUnavailable" in extracted &&
       extracted.identityUnavailable
@@ -916,9 +927,24 @@ export class IntakeService {
       { identityUnavailable: boolean }
     >;
 
+    const movieNfo = nfo?.kind === "movie" ? nfo : null;
+    const episodeNfo = nfo?.kind === "episode" ? nfo : null;
+
+    const resolvedTitle =
+      (videoMod === "movies" ? movieNfo?.title : episodeNfo?.title) ??
+      videoMeta.title;
+    const resolvedReleaseDate =
+      (videoMod === "movies"
+        ? movieNfo?.releaseDate ?? (movieNfo?.year ? `${movieNfo.year}-01-01` : undefined)
+        : undefined) ?? videoMeta.releaseDate;
+    const resolvedDuration =
+      (videoMod === "movies"
+        ? movieNfo?.runtimeSeconds
+        : episodeNfo?.runtimeSeconds) ?? videoMeta.durationSeconds;
+
     const fileRecord = await place({
-      title: videoMeta.title,
-      year: videoMeta.releaseDate,
+      title: resolvedTitle,
+      year: resolvedReleaseDate,
       show: videoMeta.showTitle,
       season: videoMeta.seasonNumber,
       mediaType: videoMeta.mediaType,
@@ -930,11 +956,53 @@ export class IntakeService {
         libraryId: lib.id,
         format: videoMeta.extension,
         file: fileRecord,
-        title: videoMeta.title,
-        releaseDate: videoMeta.releaseDate,
-        durationSeconds: videoMeta.durationSeconds,
+        title: resolvedTitle,
+        releaseDate: resolvedReleaseDate,
+        durationSeconds: resolvedDuration,
         duplicateHandling: options.duplicateHandling,
       });
+
+      if (movieNfo && reg.decision !== "duplicate") {
+        const existingMovie = await this.db.query.movies.findFirst({
+          where: eq(schema.movies.id, reg.workId),
+        });
+        if (existingMovie) {
+          await this.db
+            .update(schema.movies)
+            .set({
+              tagline: existingMovie.tagline ?? movieNfo.tagline ?? null,
+              originalTitle:
+                existingMovie.originalTitle ?? movieNfo.originalTitle ?? null,
+              description:
+                existingMovie.description ?? movieNfo.description ?? null,
+              contentRating:
+                existingMovie.contentRating ?? movieNfo.contentRating ?? null,
+              studio: existingMovie.studio ?? movieNfo.studio ?? null,
+              updatedAt: new Date(),
+            })
+            .where(eq(schema.movies.id, reg.workId));
+        }
+        for (const genreName of movieNfo.genres) {
+          await this.db
+            .insert(schema.movieGenres)
+            .values({ id: randomUUID(), movieId: reg.workId, name: genreName })
+            .onConflictDoNothing();
+        }
+        for (const [idType, idVal] of Object.entries(movieNfo.externalIds)) {
+          await this.db
+            .insert(schema.creativeWorkIdentifiers)
+            .values({
+              id: randomUUID(),
+              subjectType: "movie",
+              subjectId: reg.workId,
+              identifierType: idType,
+              value: idVal,
+              source: "local.nfo",
+            })
+            .onConflictDoNothing();
+        }
+      }
+
       return {
         outcome: reg.decision === "duplicate" ? "duplicate" : "registered",
         workType: reg.workType,
@@ -950,13 +1018,34 @@ export class IntakeService {
       libraryId: lib.id,
       format: videoMeta.extension,
       file: fileRecord,
-      showTitle: videoMeta.showTitle ?? "",
-      seasonNumber: videoMeta.seasonNumber ?? 1,
-      episodeNumbers: videoMeta.episodeNumbers ?? [],
-      title: videoMeta.title,
-      durationSeconds: videoMeta.durationSeconds,
+      showTitle: episodeNfo?.showTitle ?? videoMeta.showTitle ?? "",
+      seasonNumber: episodeNfo?.seasonNumber ?? videoMeta.seasonNumber ?? 1,
+      episodeNumbers:
+        videoMeta.episodeNumbers?.length
+          ? videoMeta.episodeNumbers
+          : episodeNfo?.episodeNumber != null
+            ? [episodeNfo.episodeNumber]
+            : [],
+      title: resolvedTitle,
+      durationSeconds: resolvedDuration,
       duplicateHandling: options.duplicateHandling,
     });
+    if (episodeNfo && reg.decision !== "duplicate") {
+      const existingEp = await this.db.query.tvEpisodes.findFirst({
+        where: eq(schema.tvEpisodes.id, reg.workId),
+      });
+      if (existingEp) {
+        await this.db
+          .update(schema.tvEpisodes)
+          .set({
+            description:
+              existingEp.description ?? episodeNfo.description ?? null,
+            airDate: existingEp.airDate ?? episodeNfo.airDate ?? null,
+            updatedAt: new Date(),
+          })
+          .where(eq(schema.tvEpisodes.id, reg.workId));
+      }
+    }
     return {
       outcome: reg.decision === "duplicate" ? "duplicate" : "registered",
       workType: reg.workType,

@@ -29,6 +29,13 @@
       "when": 1798157000000,
       "tag": "0003_connected_accounts",
       "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "7",
+      "when": 1798158000000,
+      "tag": "0004_shared_rating_system",
+      "breakpoints": true
     }
   ]
 }

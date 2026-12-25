@@ -37,6 +37,16 @@
   --space-8: 2rem;
   --settings-section-gap: var(--space-5);
 
+  /* Shared UI 1.0 density & control sizing tokens (Comfortable default) */
+  --control-height-sm: 1.75rem;
+  --control-height: 2rem;
+  --control-height-lg: 2.25rem;
+  --control-padding-x: 0.75rem;
+  --control-padding-x-lg: 0.875rem;
+  --control-font-size: 0.875rem;
+  --card-padding: var(--space-4);
+  --form-gap: var(--space-3);
+
   --text-sm: 0.875rem;
   --text-base: 1rem;
 
@@ -66,6 +76,34 @@ body {
 
 html[data-density="compact"] {
   --settings-section-gap: var(--space-3);
+  --control-height-sm: 1.5rem;
+  --control-height: 1.75rem;
+  --control-height-lg: 2rem;
+  --control-padding-x: 0.625rem;
+  --control-padding-x-lg: 0.75rem;
+  --control-font-size: 0.8125rem;
+  --card-padding: var(--space-3);
+  --form-gap: var(--space-2);
+}
+
+html[data-density="spacious"] {
+  --settings-section-gap: var(--space-6);
+  --control-height-sm: 2rem;
+  --control-height: 2.375rem;
+  --control-height-lg: 2.625rem;
+  --control-padding-x: 0.9375rem;
+  --control-padding-x-lg: 1.125rem;
+  --control-font-size: 0.9375rem;
+  --card-padding: var(--space-5);
+  --form-gap: var(--space-4);
+}
+
+@media (max-width: 767px), (pointer: coarse) {
+  :root {
+    --control-height-sm: 2.25rem;
+    --control-height: 2.5rem;
+    --control-height-lg: 2.75rem;
+  }
 }
 
 html[data-decorative-motion="disabled"] {

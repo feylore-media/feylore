@@ -431,7 +431,7 @@ export function registerVideoDomainRoutes(
       const show = await ctx.tv.getShowByRef(showRef);
       await ctx.tv.getEpisode(show.id, episodeId);
       const { rating } = z
-        .object({ rating: z.number().int().min(1).max(5).nullable() })
+        .object({ rating: z.number().min(0.5).max(5).nullable() })
         .parse(request.body);
       if (rating === null) {
         await ctx.userState.setRating(user.id, "tv_episode", episodeId, null);

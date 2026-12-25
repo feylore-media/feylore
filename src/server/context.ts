@@ -31,6 +31,7 @@ import { MetadataFormattingService } from "./modules/metadata/formatting.js";
 import { bootstrapMetadataProviders } from "./modules/metadata/bootstrap.js";
 import { getConfigEncryptionSecret } from "./security/secrets.js";
 import { RatingConfigService } from "./modules/ratings/config-service.js";
+import { UserRatingService } from "./modules/ratings/user-rating-service.js";
 import { ReviewService } from "./modules/ratings/review-service.js";
 import {
   ExternalPostingService,
@@ -223,6 +224,7 @@ export interface AppContext {
   presence: PresenceService;
   presenceRealtime: PresenceRealtimeHub;
   ratingsConfig: RatingConfigService;
+  userRatings: UserRatingService;
   reviews: ReviewService;
   externalPosting: ExternalPostingService;
   domainEvents: DomainEventBus;
@@ -630,6 +632,7 @@ export function createContext(config: AppConfig, db: Database): AppContext {
   const intakeWatcher = new IntakeWatcher(db, files, intake);
 
   const ratingsConfig = new RatingConfigService(db);
+  const userRatings = new UserRatingService(db, statsRecorder);
   const clubUpcoming = new ClubUpcomingService(db, clubs);
   const calendar = new CalendarService(db, clubUpcoming);
   const clubExperience = new ClubExperienceService(
@@ -771,6 +774,7 @@ export function createContext(config: AppConfig, db: Database): AppContext {
     presence,
     presenceRealtime,
     ratingsConfig,
+    userRatings,
     reviews,
     externalPosting,
     domainEvents,

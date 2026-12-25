@@ -145,9 +145,24 @@ export async function syncTraktPersonalAccount(deps: {
           item.movie.title,
           item.movie.year,
         );
-        // Trakt uses 1-10 integer scale -> Feylore 1-5 integer star scale
-        const stars = Math.min(5, Math.max(1, Math.round(item.rating / 2)));
-        await deps.userState.setRating(deps.userId, "movie", movieId, stars);
+        // Preserve exact Trakt 1-10 rating with provenance and never overwrite more precise local Feylore ratings
+        await deps.userState.setRating(
+          deps.userId,
+          "movie",
+          movieId,
+          item.rating / 2,
+          {
+            sourceScale: "10_point",
+            sourceValue: item.rating,
+            externalProvenance: {
+              provider: "trakt",
+              originalValue: item.rating,
+              originalScale: "10_point",
+              syncedAt: new Date().toISOString(),
+            },
+            preserveMorePreciseLocal: true,
+          },
+        );
         importedRatings++;
       }
     }

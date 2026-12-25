@@ -19,6 +19,7 @@ import {
   SettingsPageHeader,
   SettingsPageShell,
 } from "../../components/settings/SettingsScaffold";
+import { PersonalSyncAccountsSection } from "../../components/settings/PersonalSyncAccountsSection";
 
 const PROVIDER_BRAND_MARKS: Record<string, string> = {
   hardcover: "H",
@@ -173,11 +174,11 @@ export function SettingsConnectionsPage() {
                 <StatusIndicator
                   role={p.userAuthorized ? "success" : "neutral"}
                   variant="dot"
-                  label={t(
+                  label={
                     p.userAuthorized
-                      ? "admin:waveC.connected"
-                      : "admin:waveC.disconnected",
-                  )}
+                      ? t("connected", { defaultValue: "Connected" })
+                      : t("disconnected", { defaultValue: "Disconnected" })
+                  }
                 />
               </div>
 
@@ -256,6 +257,7 @@ export function SettingsConnectionsPage() {
           );
         })
       )}
+      <PersonalSyncAccountsSection />
       <ConfirmDialog
         open={confirmRevokeKey !== null}
         onOpenChange={(open) => {

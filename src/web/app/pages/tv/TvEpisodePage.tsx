@@ -1,23 +1,27 @@
-import { ItemTags } from "../ItemTags";
-import { useCallback, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { Link, useParams } from "react-router";
 import { useTranslation } from "react-i18next";
 import type { PlaybackManifest } from "@shared/playback";
 import type { TvEpisodeDetail } from "@shared/tv";
+import type {
+  VideoMarkerPublic,
+  WatchOccurrencePublic,
+} from "@shared/video-domain";
 import { api } from "../../api";
 import { useTvEpisode } from "../../../hooks/tv/useTvEpisode";
-import { TvCover } from "../../../components/tv/TvCover";
-import { Button } from "../../../components/primitives";
+import { Button, ButtonLink } from "../../../components/primitives";
+import { StatusIndicator } from "../../../components/ui";
 import { ErrorState, LoadingState } from "../../../components/states";
 import {
   isActivePlaybackSubject,
   usePlayback,
 } from "../../../playback/context/PlaybackContext";
 import { useDownloads } from "../../../downloads/useDownloads";
+import { ItemTags } from "../ItemTags";
 import { WorkShelfDiscovery } from "../../../components/work-detail/WorkShelfDiscovery";
-import { VideoPersonalStateBar } from "../../../components/video/VideoPersonalStateBar";
-import { tvEpisodePath, tvSeasonPath, tvShowPath } from "../../../routes/paths";
-import styles from "../../../components/tv/tv.module.css";
+import { SubjectRatingControl } from "../../../components/ratings/SubjectRatingControl";
+import { tvEpisodePath, tvShowPath } from "../../../routes/paths";
+import styles from "../../../components/video/video-experience.module.css";
 
 function formatRuntime(seconds: number | null | undefined): string | null {
   if (seconds == null || seconds <= 0) return null;
@@ -25,6 +29,12 @@ function formatRuntime(seconds: number | null | undefined): string | null {
   const m = Math.floor((seconds % 3600) / 60);
   if (h > 0) return `${h}h ${m}m`;
   return `${m}m`;
+}
+
+function formatTimestamp(seconds: number): string {
+  const m = Math.floor(seconds / 60);
+  const s = Math.floor(seconds % 60);
+  return `${m}:${String(s).padStart(2, "0")}`;
 }
 
 function selectPrimaryRepresentationId(
@@ -75,9 +85,35 @@ export function TvEpisodePage() {
   );
   const { playManifest, state: playbackState, pause, resume } = usePlayback();
   const { getDownloadForFile, startDownload, activeProgress } = useDownloads();
+
   const [startingPlayback, setStartingPlayback] = useState(false);
   const [playError, setPlayError] = useState<string | null>(null);
-  const [descExpanded, setDescExpanded] = useState(false);
+  const [watches, setWatches] = useState<WatchOccurrencePublic[]>([]);
+  const [markers, setMarkers] = useState<VideoMarkerPublic[]>([]);
+  const [busy, setBusy] = useState(false);
+  const [statusMessage, setStatusMessage] = useState<string | null>(null);
+
+  const loadMeta = useCallback(async () => {
+    if (!episode) return;
+    try {
+      const [watchRes, markerRes] = await Promise.all([
+        api<{
+          data: { watchCount: number; occurrences: WatchOccurrencePublic[] };
+        }>(`/video/tv_episode/${episode.id}/watches`),
+        api<{ data: VideoMarkerPublic[] }>(
+          `/video/tv_episode/${episode.id}/markers`,
+        ),
+      ]);
+      setWatches(watchRes.data?.occurrences ?? []);
+      setMarkers(markerRes.data ?? []);
+    } catch {
+      // Non-blocking
+    }
+  }, [episode]);
+
+  useEffect(() => {
+    void loadMeta();
+  }, [loadMeta]);
 
   const primaryRepresentationId = useMemo(
     () => (episode ? selectPrimaryRepresentationId(episode) : null),
@@ -112,7 +148,6 @@ export function TvEpisodePage() {
 
   const handlePlay = useCallback(async () => {
     if (!episode) return;
-
     if (
       isThisEpisodeActive &&
       playbackState.status === "paused" &&
@@ -121,7 +156,6 @@ export function TvEpisodePage() {
       resume();
       return;
     }
-
     if (
       isThisEpisodeActive &&
       (playbackState.status === "playing" || playbackState.status === "loading")
@@ -129,7 +163,6 @@ export function TvEpisodePage() {
       pause();
       return;
     }
-
     setPlayError(null);
     setStartingPlayback(true);
     try {
@@ -165,23 +198,45 @@ export function TvEpisodePage() {
     await startDownload(primaryFileId, primaryRep.id);
   }
 
+  async function logWatch() {
+    setBusy(true);
+    setStatusMessage(null);
+    try {
+      await api(`/video/tv_episode/${episode!.id}/watches`, {
+        method: "POST",
+        body: JSON.stringify({ source: "manual" }),
+      });
+      await loadMeta();
+      setStatusMessage("Watch logged");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function resetProgress() {
+    setBusy(true);
+    setStatusMessage(null);
+    try {
+      await api(`/video/tv_episode/${episode!.id}/progress/reset`, {
+        method: "POST",
+      });
+      setStatusMessage("Resume position reset (watch history preserved)");
+    } finally {
+      setBusy(false);
+    }
+  }
+
   function renderDownloadLabel() {
     if (!primaryRep || !primaryFileId) return td("download");
-
     if (videoDownload?.status === "available") return td("downloaded");
     if (
       videoDownload?.status === "queued" ||
       videoDownload?.status === "in_progress"
     ) {
-      const progress = videoDownload.id
-        ? activeProgress[videoDownload.id]
-        : undefined;
-      if (progress != null && videoDownload.bytesTotal) {
+      const p = videoDownload.id ? activeProgress[videoDownload.id] : undefined;
+      if (p != null && videoDownload.bytesTotal) {
         return td("progress", {
-          percent: Math.min(
-            100,
-            Math.round((progress / videoDownload.bytesTotal) * 100),
-          ),
+          percent: Math.min(100, Math.round((p / videoDownload.bytesTotal) * 100)),
         });
       }
       return td("downloading");
@@ -202,8 +257,11 @@ export function TvEpisodePage() {
       : null;
   const hasProgress = progressPct != null && progressPct > 0;
   const runtime = formatRuntime(episode.runtimeSeconds);
-  const longDescription = (episode.description?.length ?? 0) > 400;
   const nextEp = episode.nextEpisode;
+  const epCode = `S${String(episode.seasonNumber).padStart(2, "0")}E${String(episode.episodeNumber).padStart(2, "0")}`;
+  const stillSrc = episode.coverFileId
+    ? `/api/v1/files/${episode.coverFileId}/content`
+    : null;
 
   function playButtonLabel(): string {
     if (isThisEpisodeActive && isThisEpisodePlaying) return t("pause");
@@ -214,57 +272,63 @@ export function TvEpisodePage() {
   }
 
   return (
-    <div>
-      <nav className={styles.backLink}>
-        <Link to={tvShowPath(slug)}>{episode.showTitle}</Link>
-        {" · "}
-        <Link to={tvSeasonPath(slug, episode.seasonNumber)}>
-          {t("seasonLabel", { number: episode.seasonNumber })}
-        </Link>
-      </nav>
-
-      {playError && (
-        <div className={styles.errorBanner} role="alert">
-          {playError}
-        </div>
-      )}
-
-      <div className={styles.detailHero}>
-        <div className={styles.detailHeroCover}>
-          <TvCover coverFileId={episode.coverFileId} title={episode.title} />
-        </div>
-        <div className={styles.detailInfo}>
-          <h1 className={styles.detailTitle}>
-            {t("episodeLabel", { number: episode.episodeNumber })}:{" "}
-            {episode.title}
-          </h1>
-          <ItemTags type="tv_episode" id={episode.id} title={episode.title} />
-          <WorkShelfDiscovery subjectType="tv_episode" subjectId={episode.id} />
-
-          {episode.airDate && (
-            <p className={styles.detailMeta}>{episode.airDate}</p>
+    <div className={styles.page}>
+      <section className={styles.heroCard} aria-label={episode.title}>
+        <div className={styles.backdropWrap}>
+          {stillSrc && (
+            <img
+              src={stillSrc}
+              alt=""
+              className={styles.backdropImg}
+              aria-hidden="true"
+            />
           )}
-          {runtime && (
-            <p className={styles.detailMeta}>
-              {t("runtime")}: {runtime}
-            </p>
-          )}
-          {progressPct != null && (
-            <div className={styles.detailMeta}>
-              <span>{t("progressPercent", { percent: progressPct })}</span>
-              <div
-                className={styles.progressBar}
-                style={{ marginTop: "var(--space-2)", position: "static" }}
-              >
-                <div
-                  className={styles.progressFill}
-                  style={{ width: `${progressPct}%` }}
-                />
-              </div>
+          <div className={styles.backdropScrim} aria-hidden="true" />
+          <Link to={tvShowPath(slug)} className={styles.heroBreadcrumb}>
+            ← {episode.showTitle} · Season {episode.seasonNumber}
+          </Link>
+        </div>
+
+        <div
+          className={styles.heroMetaCol}
+          style={{ padding: "var(--space-5) var(--space-6)" }}
+        >
+          <div className={styles.titleRow}>
+            <h1 className={styles.title}>
+              {epCode}: {episode.title}
+            </h1>
+            {episode.userState.completed ? (
+              <StatusIndicator role="success" label="Watched" />
+            ) : hasProgress ? (
+              <StatusIndicator
+                role="warning"
+                label={`In Progress · ${progressPct}%`}
+              />
+            ) : null}
+          </div>
+
+          <div className={styles.metaStrip}>
+            <span>{episode.showTitle}</span>
+            <span className={styles.metaDot}>
+              Season {episode.seasonNumber}, Episode {episode.episodeNumber}
+            </span>
+            {episode.airDate && (
+              <span className={styles.metaDot}>{episode.airDate}</span>
+            )}
+            {runtime && <span className={styles.metaDot}>{runtime}</span>}
+            {watches.length > 0 && (
+              <span className={styles.metaDot}>Watched {watches.length}×</span>
+            )}
+          </div>
+
+          {playError && (
+            <div className={styles.statusToast} role="alert">
+              {playError}
             </div>
           )}
-          <div className={styles.detailActions}>
-            {primaryRepresentationId && (
+
+          <div className={styles.actionBar}>
+            {primaryRepresentationId ? (
               <Button
                 variant="primary"
                 type="button"
@@ -273,7 +337,27 @@ export function TvEpisodePage() {
               >
                 {startingPlayback ? t("loading") : playButtonLabel()}
               </Button>
+            ) : (
+              <Button
+                variant="primary"
+                type="button"
+                disabled={busy}
+                onClick={() => void logWatch()}
+              >
+                {watches.length > 0 ? "Log Rewatch" : "Mark Watched"}
+              </Button>
             )}
+
+            {primaryRepresentationId && (
+              <Button
+                type="button"
+                disabled={busy}
+                onClick={() => void logWatch()}
+              >
+                {watches.length > 0 ? "Log Rewatch" : "Mark Watched"}
+              </Button>
+            )}
+
             {primaryFileId && (
               <Button
                 type="button"
@@ -283,46 +367,128 @@ export function TvEpisodePage() {
                 {renderDownloadLabel()}
               </Button>
             )}
+
+            {hasProgress && (
+              <Button
+                type="button"
+                disabled={busy}
+                onClick={() => void resetProgress()}
+              >
+                Reset Progress
+              </Button>
+            )}
+          </div>
+
+          {statusMessage && (
+            <div className={styles.statusToast} role="status">
+              {statusMessage}
+            </div>
+          )}
+        </div>
+      </section>
+
+      <div className={styles.twoColGrid}>
+        <div className={styles.section}>
+          {episode.description && (
+            <section className={styles.section}>
+              <h2 className={styles.sectionTitle}>{t("description")}</h2>
+              <p className={styles.synopsis}>{episode.description}</p>
+            </section>
+          )}
+
+          {nextEp && (
+            <section className={styles.section}>
+              <h2 className={styles.sectionTitle}>Up Next</h2>
+              <div className={styles.itemCard}>
+                <div className={styles.itemCardMain}>
+                  <span className={styles.itemCardTitle}>
+                    S{String(nextEp.seasonNumber).padStart(2, "0")}E
+                    {String(nextEp.episodeNumber).padStart(2, "0")} ·{" "}
+                    {nextEp.title}
+                  </span>
+                  <span className={styles.itemCardSub}>
+                    Next episode in {episode.showTitle}
+                  </span>
+                </div>
+                <ButtonLink
+                  to={tvEpisodePath(
+                    slug,
+                    nextEp.seasonNumber,
+                    nextEp.episodeNumber,
+                  )}
+                  variant="primary"
+                >
+                  Open Episode
+                </ButtonLink>
+              </div>
+            </section>
+          )}
+
+          {markers.length > 0 && (
+            <section className={styles.section}>
+              <h2 className={styles.sectionTitle}>Skip Markers</h2>
+              <div className={styles.cardList}>
+                {markers.map((m) => (
+                  <div key={m.id} className={styles.itemCard}>
+                    <div className={styles.itemCardMain}>
+                      <span className={styles.itemCardTitle}>
+                        {m.label ?? m.markerType.replace(/_/g, " ")}
+                      </span>
+                      <span className={styles.itemCardSub}>
+                        {formatTimestamp(m.startSeconds)} –{" "}
+                        {formatTimestamp(m.endSeconds)} · {m.source}
+                      </span>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </section>
+          )}
+
+          {episode.representations.length > 0 && (
+            <section className={styles.section}>
+              <h2 className={styles.sectionTitle}>Technical Versions</h2>
+              <div className={styles.cardList}>
+                {episode.representations.map((rep) => (
+                  <div key={rep.id} className={styles.itemCard}>
+                    <div className={styles.itemCardMain}>
+                      <span className={styles.itemCardTitle}>
+                        {rep.format.toUpperCase()}
+                      </span>
+                      <span className={styles.itemCardSub}>
+                        {rep.files.length} file(s)
+                        {rep.runtimeSeconds
+                          ? ` · ${formatRuntime(rep.runtimeSeconds)}`
+                          : ""}
+                      </span>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </section>
+          )}
+
+          <div className={styles.section}>
+            <ItemTags
+              type="tv_episode"
+              id={episode.id}
+              title={episode.title}
+            />
+            <WorkShelfDiscovery
+              subjectType="tv_episode"
+              subjectId={episode.id}
+            />
           </div>
         </div>
+
+        <div className={styles.section}>
+          <SubjectRatingControl
+            subjectType="tv_episode"
+            subjectId={episode.id}
+            moduleId="tv"
+          />
+        </div>
       </div>
-
-      {episode.description ? (
-        <section className={styles.detailSection}>
-          <h2 className={styles.detailSectionTitle}>{t("description")}</h2>
-          <p
-            className={`${styles.detailDescription} ${!descExpanded && longDescription ? styles.detailDescriptionCollapsed : ""}`}
-          >
-            {episode.description}
-          </p>
-          {longDescription && (
-            <button
-              type="button"
-              className={styles.expandBtn}
-              onClick={() => setDescExpanded((e) => !e)}
-            >
-              {descExpanded ? t("showLess") : t("showMore")}
-            </button>
-          )}
-        </section>
-      ) : null}
-
-      <VideoPersonalStateBar subjectType="tv_episode" subjectId={episode.id} />
-
-      {nextEp && (
-        <section className={styles.detailSection}>
-          <Link
-            to={tvEpisodePath(slug, nextEp.seasonNumber, nextEp.episodeNumber)}
-            className={styles.cardMeta}
-          >
-            {t("nextEpisode", {
-              season: nextEp.seasonNumber,
-              episode: nextEp.episodeNumber,
-              title: nextEp.title,
-            })}
-          </Link>
-        </section>
-      )}
     </div>
   );
 }

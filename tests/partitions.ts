@@ -182,6 +182,7 @@ export const userIntegrationTestFiles = [
   "tests/presence.test.ts",
   "tests/profile-platform.test.ts",
   "tests/ratings-api.test.ts",
+  "tests/user-ratings-system.test.ts",
   "tests/reading-activity-service.test.ts",
   "tests/reading-progress-api.test.ts",
   "tests/reading-progress-service.test.ts",

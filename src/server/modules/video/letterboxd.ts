@@ -174,8 +174,17 @@ export async function importLetterboxdCsv(deps: {
     }
 
     if (row.rating !== undefined) {
-      const intRating = Math.min(5, Math.max(1, Math.round(row.rating)));
-      await deps.userState.setRating(deps.userId, "movie", movie.id, intRating);
+      await deps.userState.setRating(deps.userId, "movie", movie.id, row.rating, {
+        sourceScale: "5_star_half",
+        sourceValue: row.rating,
+        externalProvenance: {
+          provider: "letterboxd",
+          originalValue: row.rating,
+          originalScale: "5_star_half",
+          syncedAt: new Date().toISOString(),
+        },
+        preserveMorePreciseLocal: true,
+      });
       updatedRatings++;
     }
 

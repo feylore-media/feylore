@@ -85,6 +85,12 @@ export class UserStateService {
     subjectType: string,
     subjectId: string,
     rating: number | null,
+    options?: {
+      sourceScale?: "5_star_half" | "5_star_whole" | "10_point" | "advanced";
+      sourceValue?: number;
+      externalProvenance?: Record<string, unknown> | null;
+      preserveMorePreciseLocal?: boolean;
+    },
   ) {
     if (rating === null) {
       await this.db
@@ -99,24 +105,81 @@ export class UserStateService {
       await this.statsRecorder?.deleteRated(userId, subjectType, subjectId);
       return;
     }
+
+    const sourceScale = options?.sourceScale ?? "5_star_half";
+    const sourceValue = options?.sourceValue ?? rating;
+    const canonicalScore =
+      sourceScale === "10_point"
+        ? Math.round(Math.max(0, Math.min(100, sourceValue * 10)) * 100) / 100
+        : Math.round(Math.max(0, Math.min(100, rating * 20)) * 100) / 100;
+    const starValue = Math.round((canonicalScore / 20) * 100) / 100;
+
+    if (options?.preserveMorePreciseLocal) {
+      const existing = await this.db.query.userRatings.findFirst({
+        where: and(
+          eq(schema.userRatings.userId, userId),
+          eq(schema.userRatings.subjectType, subjectType),
+          eq(schema.userRatings.subjectId, subjectId),
+        ),
+      });
+      if (existing) {
+        const localCanonical = existing.canonicalScore ?? existing.rating * 20;
+        const incomingAs10 = canonicalScore / 10;
+        const localAs10 = localCanonical / 10;
+        if (
+          sourceScale === "10_point" &&
+          Math.round(localAs10) === Math.round(incomingAs10) &&
+          Math.abs(localAs10 - Math.round(localAs10)) > 0.001
+        ) {
+          return;
+        }
+        if (
+          sourceScale === "5_star_half" &&
+          Math.abs(Math.round((localCanonical / 20) * 2) / 2 - starValue) <
+            0.001 &&
+          Math.abs(localCanonical - canonicalScore) > 0.01
+        ) {
+          return;
+        }
+      }
+    }
+
+    const now = new Date();
     await this.db
       .insert(schema.userRatings)
-      .values({ userId, subjectType, subjectId, rating })
+      .values({
+        userId,
+        subjectType,
+        subjectId,
+        rating: starValue,
+        canonicalScore,
+        sourceScale,
+        sourceValue,
+        externalProvenanceJson: options?.externalProvenance ?? null,
+        updatedAt: now,
+      })
       .onConflictDoUpdate({
         target: [
           schema.userRatings.userId,
           schema.userRatings.subjectType,
           schema.userRatings.subjectId,
         ],
-        set: { rating },
+        set: {
+          rating: starValue,
+          canonicalScore,
+          sourceScale,
+          sourceValue,
+          externalProvenanceJson: options?.externalProvenance ?? null,
+          updatedAt: now,
+        },
       });
     await this.statsRecorder?.recordRated({
       userId,
       kind: "rated",
       subjectType,
       subjectId,
-      occurredAt: new Date(),
-      value: rating,
+      occurredAt: now,
+      value: starValue,
       unit: "stars",
       ratingScale: 5,
       source: "user_ratings",

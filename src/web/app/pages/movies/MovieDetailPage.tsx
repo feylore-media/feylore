@@ -1,27 +1,35 @@
-import { ItemTags } from "../ItemTags";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { Link, useParams } from "react-router";
-import { NavBackLink } from "../../../components/icons/NavLinks";
 import { useTranslation } from "react-i18next";
 import type { MovieDetail } from "@shared/movies";
 import type { PlaybackManifest } from "@shared/playback";
+import type {
+  PlannedItemPublic,
+  VideoEditionPublic,
+  VideoExtraPublic,
+  VideoPhysicalCopyPublic,
+  WatchOccurrencePublic,
+} from "@shared/video-domain";
+import { api } from "../../api";
 import { useAccountApi } from "../../useAccountApi";
 import { useMovieDetail } from "../../../hooks/movies/useMovieDetail";
 import { MovieCover } from "../../../components/movies/MovieCover";
-import { Button } from "../../../components/primitives";
+import { Button, Input, Select } from "../../../components/primitives";
 import { ErrorState, LoadingState } from "../../../components/states";
-import { WorkIdentity } from "../../../components/work-detail/WorkIdentity";
-import { WorkShelfDiscovery } from "../../../components/work-detail/WorkShelfDiscovery";
-import { VideoPersonalStateBar } from "../../../components/video/VideoPersonalStateBar";
-import { MediaProgress } from "../../../components/ui/MediaProgress";
 import { StatusIndicator } from "../../../components/ui";
+import { MediaProgress } from "../../../components/ui/MediaProgress";
+import { SubjectRatingControl } from "../../../components/ratings/SubjectRatingControl";
+import { WorkShelfDiscovery } from "../../../components/work-detail/WorkShelfDiscovery";
 import {
   isActivePlaybackSubject,
   usePlayback,
 } from "../../../playback/context/PlaybackContext";
 import { useDownloads } from "../../../downloads/useDownloads";
 import { movieCollectionPath, moviePersonPath } from "../../../routes/paths";
-import styles from "../../../components/movies/movies.module.css";
+import { ItemTags } from "../ItemTags";
+import vx from "../../../components/video/video-experience.module.css";
+
+type MovieTab = "overview" | "versions" | "physical" | "history";
 
 function formatRuntime(seconds: number | null | undefined): string | null {
   if (seconds == null || seconds <= 0) return null;
@@ -49,21 +57,75 @@ export function MovieDetailPage() {
   const { slug } = useParams<{ slug: string }>();
   const { movie, loading, error, updateUserState } = useMovieDetail(slug);
   const { playManifest, state: playbackState, pause, resume } = usePlayback();
-  const { getDownloadForFile, startDownload, activeProgress } = useDownloads();
-  const [rating, setRating] = useState<number | null>(null);
+  const { getDownloadForFile, startDownload } = useDownloads();
+
+  const [activeTab, setActiveTab] = useState<MovieTab>("overview");
   const [startingPlayback, setStartingPlayback] = useState(false);
   const [playError, setPlayError] = useState<string | null>(null);
   const [descExpanded, setDescExpanded] = useState(false);
+  const [moreOpen, setMoreOpen] = useState(false);
+  const [statusMessage, setStatusMessage] = useState<string | null>(null);
+
+  // Wave 2 personal state & ownership data
+  const [inWatchlist, setInWatchlist] = useState(false);
+  const [inAcquisitionWishlist, setInAcquisitionWishlist] = useState(false);
+  const [watches, setWatches] = useState<WatchOccurrencePublic[]>([]);
+  const [editions, setEditions] = useState<VideoEditionPublic[]>([]);
+  const [selectedEditionId, setSelectedEditionId] = useState<string>("");
+  const [extras, setExtras] = useState<VideoExtraPublic[]>([]);
+  const [physicalCopies, setPhysicalCopies] = useState<
+    VideoPhysicalCopyPublic[]
+  >([]);
+  const [showAddPhysical, setShowAddPhysical] = useState(false);
+  const [newCopyFormat, setNewCopyFormat] = useState("4k_uhd");
+  const [newCopyEdition, setNewCopyEdition] = useState("");
+  const [newCopyLocation, setNewCopyLocation] = useState("");
+  const [busyAction, setBusyAction] = useState(false);
+
+  const loadDomainState = useCallback(async (movieId: string) => {
+    try {
+      const [plannedRes, watchRes, edRes, exRes, physRes] = await Promise.all([
+        api<{ data: PlannedItemPublic[] }>("/planned?subjectType=movie"),
+        api<{
+          data: { watchCount: number; occurrences: WatchOccurrencePublic[] };
+        }>(`/video/movie/${movieId}/watches`),
+        api<{ data: VideoEditionPublic[] }>(`/video/movie/${movieId}/editions`),
+        api<{ data: VideoExtraPublic[] }>(`/video/movie/${movieId}/extras`),
+        api<{ data: VideoPhysicalCopyPublic[] }>(
+          `/video/movie/${movieId}/physical`,
+        ),
+      ]);
+      const planned = plannedRes.data ?? [];
+      setInWatchlist(
+        planned.some((p) => p.subjectId === movieId && p.intent === "planned"),
+      );
+      setInAcquisitionWishlist(
+        planned.some(
+          (p) => p.subjectId === movieId && p.intent === "acquisition_wishlist",
+        ),
+      );
+      setWatches(watchRes.data?.occurrences ?? []);
+      const eds = edRes.data ?? [];
+      setEditions(eds);
+      if (eds.length > 0) {
+        const def = eds.find((e) => e.isDefault) ?? eds[0]!;
+        setSelectedEditionId((prev) => prev || def.id);
+      }
+      setExtras(exRes.data ?? []);
+      setPhysicalCopies(physRes.data ?? []);
+    } catch {
+      // Graceful fallback
+    }
+  }, []);
 
   useEffect(() => {
-    if (movie) setRating(movie.userState.rating);
-  }, [movie]);
+    if (movie?.id) void loadDomainState(movie.id);
+  }, [movie?.id, loadDomainState]);
 
   const primaryRepresentationId = useMemo(
     () => (movie ? selectPrimaryRepresentationId(movie) : null),
     [movie],
   );
-
   const primaryRep = movie?.representations.find(
     (r) => r.id === primaryRepresentationId,
   );
@@ -73,24 +135,19 @@ export function MovieDetailPage() {
   const videoDownload = primaryFileId
     ? getDownloadForFile(primaryFileId)
     : undefined;
+  const hasPlayableFile = Boolean(primaryFileId);
 
   const isThisMovieActive = useMemo(
     () =>
       movie ? isActivePlaybackSubject(playbackState, "movie", movie.id) : false,
     [movie, playbackState],
   );
-
-  const isThisMoviePlaying = useMemo(
-    () =>
-      isThisMovieActive &&
-      (playbackState.status === "playing" ||
-        playbackState.status === "loading"),
-    [isThisMovieActive, playbackState.status],
-  );
+  const isThisMoviePlaying =
+    isThisMovieActive &&
+    (playbackState.status === "playing" || playbackState.status === "loading");
 
   const handlePlay = useCallback(async () => {
     if (!movie) return;
-
     if (
       isThisMovieActive &&
       playbackState.status === "paused" &&
@@ -99,46 +156,37 @@ export function MovieDetailPage() {
       resume();
       return;
     }
-
-    if (
-      isThisMovieActive &&
-      (playbackState.status === "playing" || playbackState.status === "loading")
-    ) {
+    if (isThisMoviePlaying) {
       pause();
       return;
     }
-
     setPlayError(null);
     setStartingPlayback(true);
     try {
-      let manifest: PlaybackManifest;
-      if (primaryRepresentationId) {
-        const manifestRes = await accountApi<{ data: PlaybackManifest }>(
-          `/representations/${primaryRepresentationId}/playback`,
-        );
-        manifest = manifestRes.data;
-      } else {
-        const manifestRes = await accountApi<{ data: PlaybackManifest }>(
-          `/movies/${movie.slug}/playback`,
-        );
-        manifest = manifestRes.data;
-      }
-      await playManifest({ ...manifest, sessionMode: "persistent" });
+      const manifestRes = primaryRepresentationId
+        ? await accountApi<{ data: PlaybackManifest }>(
+            `/representations/${primaryRepresentationId}/playback`,
+          )
+        : await accountApi<{ data: PlaybackManifest }>(
+            `/movies/${movie.slug}/playback`,
+          );
+      await playManifest({ ...manifestRes.data, sessionMode: "persistent" });
     } catch (err) {
-      setPlayError(err instanceof Error ? err.message : t("playError"));
+      setPlayError(err instanceof Error ? err.message : t("playbackError"));
     } finally {
       setStartingPlayback(false);
     }
   }, [
-    isThisMovieActive,
-    accountApi,
     movie,
-    pause,
-    playManifest,
-    playbackState.currentItem?.representationId,
+    isThisMovieActive,
+    isThisMoviePlaying,
     playbackState.status,
+    playbackState.currentItem?.representationId,
     primaryRepresentationId,
     resume,
+    pause,
+    accountApi,
+    playManifest,
     t,
   ]);
 
@@ -147,290 +195,640 @@ export function MovieDetailPage() {
     return <ErrorState message={error ?? t("movieNotFound")} />;
   }
 
-  async function toggleFavorite() {
-    const next = !movie!.userState.favorite;
-    await accountApi(`/movies/${movie!.slug}/favorite`, {
+  const toggleFavorite = async () => {
+    const next = !movie.userState.favorite;
+    await accountApi(`/movies/${movie.slug}/favorite`, {
       method: "PUT",
       body: JSON.stringify({ favorite: next }),
     });
     updateUserState({ favorite: next });
-  }
+  };
 
-  async function handleDownload() {
-    if (!primaryRep || !primaryFileId) return;
-    await startDownload(primaryFileId, primaryRep.id);
-  }
-
-  async function setMovieRating(value: number) {
-    await accountApi(`/movies/${movie!.slug}/rating`, {
-      method: "PUT",
-      body: JSON.stringify({ rating: value }),
-    });
-    setRating(value);
-    updateUserState({ rating: value });
-  }
-
-  async function clearMovieRating() {
-    await accountApi(`/movies/${movie!.slug}/rating`, {
-      method: "PUT",
-      body: JSON.stringify({ rating: null }),
-    });
-    setRating(null);
-    updateUserState({ rating: null });
-  }
-
-  function renderDownloadLabel() {
-    if (!primaryRep || !primaryFileId) return td("download");
-
-    if (videoDownload?.status === "available") return td("downloaded");
-    if (
-      videoDownload?.status === "queued" ||
-      videoDownload?.status === "in_progress"
-    ) {
-      const progress = videoDownload.id
-        ? activeProgress[videoDownload.id]
-        : undefined;
-      if (progress != null && videoDownload.bytesTotal) {
-        return td("progress", {
-          percent: Math.min(
-            100,
-            Math.round((progress / videoDownload.bytesTotal) * 100),
-          ),
+  const togglePlanned = async (intent: "planned" | "acquisition_wishlist") => {
+    setBusyAction(true);
+    setMoreOpen(false);
+    const active =
+      intent === "planned" ? inWatchlist : inAcquisitionWishlist;
+    try {
+      if (active) {
+        await api(`/planned/movie/${movie.id}?intent=${intent}`, {
+          method: "DELETE",
+        });
+      } else {
+        await api(`/planned/movie/${movie.id}`, {
+          method: "PUT",
+          body: JSON.stringify({ intent }),
         });
       }
-      return td("downloading");
+      await loadDomainState(movie.id);
+    } finally {
+      setBusyAction(false);
     }
-    if (videoDownload?.status === "failed") return td("retry");
-    return td("download");
-  }
+  };
 
-  const downloadDisabled =
-    videoDownload?.status === "queued" ||
-    videoDownload?.status === "in_progress" ||
-    videoDownload?.status === "available";
+  const logWatch = async () => {
+    setBusyAction(true);
+    setMoreOpen(false);
+    try {
+      await api(`/video/movie/${movie.id}/watches`, {
+        method: "POST",
+        body: JSON.stringify({
+          source: "manual",
+          editionId: selectedEditionId || null,
+        }),
+      });
+      await loadDomainState(movie.id);
+      setStatusMessage(watches.length > 0 ? "Rewatch logged" : "Marked as watched");
+    } finally {
+      setBusyAction(false);
+    }
+  };
+
+  const resetProgress = async () => {
+    setBusyAction(true);
+    setMoreOpen(false);
+    try {
+      await api(`/video/movie/${movie.id}/progress/reset`, { method: "POST" });
+      setStatusMessage("Resume position reset (watch history preserved)");
+    } finally {
+      setBusyAction(false);
+    }
+  };
+
+  const addPhysicalCopy = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setBusyAction(true);
+    try {
+      await api(`/video/movie/${movie.id}/physical`, {
+        method: "POST",
+        body: JSON.stringify({
+          format: newCopyFormat,
+          edition: newCopyEdition.trim() || null,
+          location: newCopyLocation.trim() || null,
+        }),
+      });
+      setNewCopyEdition("");
+      setNewCopyLocation("");
+      setShowAddPhysical(false);
+      await loadDomainState(movie.id);
+      setStatusMessage("Physical copy added");
+    } finally {
+      setBusyAction(false);
+    }
+  };
 
   const progress = movie.userState.progress;
   const progressPct =
     progress?.durationSeconds && progress.positionSeconds > 0
       ? Math.round((progress.positionSeconds / progress.durationSeconds) * 100)
       : null;
-  const hasProgress = progressPct != null && progressPct > 0;
+  const hasProgress = progressPct != null && progressPct > 0 && progressPct < 98;
   const runtime = formatRuntime(movie.runtimeSeconds);
+  const year = movie.releaseDate?.slice(0, 4);
   const directors = movie.credits.filter((c) =>
     c.role.toLowerCase().includes("director"),
   );
-  const longDescription = (movie.description?.length ?? 0) > 400;
-
-  function playButtonLabel(): string {
-    if (isThisMovieActive && isThisMoviePlaying) return t("pause");
-    if (isThisMovieActive && playbackState.status === "paused") {
-      return t("continueWatching");
-    }
-    return hasProgress ? t("continueWatching") : t("watch");
-  }
+  const cast = movie.credits.filter(
+    (c) => !c.role.toLowerCase().includes("director"),
+  );
+  const backdropFileId =
+    (movie as MovieDetail & { backdropFileId?: string | null }).backdropFileId ??
+    movie.coverFileId;
+  const availabilityLabel = hasPlayableFile
+    ? null
+    : physicalCopies.length > 0
+      ? "Physical Copy Only"
+      : "Tracked · No local file";
 
   return (
-    <div>
-      <NavBackLink to="/movies/browse">{t("backToLibrary")}</NavBackLink>
-
+    <div className={vx.page}>
       {playError && (
-        <div className={styles.errorBanner} role="alert">
+        <div role="alert" className={vx.statusToast}>
           {playError}
         </div>
       )}
 
-      <WorkIdentity
-        className={styles.detailHero}
-        artworkClassName={styles.detailHeroCover}
-        bodyClassName={styles.detailInfo}
-        artwork={
-          <MovieCover coverFileId={movie.coverFileId} title={movie.title} />
-        }
-      >
-        <h1 className={styles.detailTitle}>{movie.title}</h1>
-        <ItemTags type="movie" id={movie.id} title={movie.title} />
-
-        {movie.subtitle && (
-          <p className={styles.detailSubtitle}>{movie.subtitle}</p>
-        )}
-        {directors.length > 0 && (
-          <p className={styles.detailMeta}>
-            {directors.map((d, i) => (
-              <span key={d.id}>
-                {i > 0 ? ", " : ""}
-                <Link to={moviePersonPath(d.personSlug)}>{d.name}</Link>
-              </span>
-            ))}
-          </p>
-        )}
-        {movie.releaseDate && (
-          <p className={styles.detailMeta}>
-            {t("releaseDate", { date: movie.releaseDate })}
-          </p>
-        )}
-        {runtime && (
-          <p className={styles.detailMeta}>
-            {t("runtime")}: {runtime}
-          </p>
-        )}
-        {movie.contentRating && (
-          <p className={styles.detailMeta}>
-            {t("contentRating")}: {movie.contentRating}
-          </p>
-        )}
-        {movie.studio && (
-          <p className={styles.detailMeta}>
-            {t("studio")}: {movie.studio}
-          </p>
-        )}
-        {movie.genres.length > 0 && (
-          <p className={styles.detailMeta}>{movie.genres.join(", ")}</p>
-        )}
-        {progressPct != null && (
-          <div className={styles.detailMeta}>
-            <StatusIndicator
-              label={t("progressPercent", { percent: progressPct })}
-              role="active"
-              variant="dot"
+      {/* Responsive Height-Constrained Artwork Hero */}
+      <section className={vx.heroCard}>
+        <div className={vx.backdropWrap}>
+          {backdropFileId && (
+            <img
+              src={`/api/v1/files/${backdropFileId}/content`}
+              alt=""
+              className={vx.backdropImg}
             />
-            <MediaProgress
-              fraction={progressPct / 100}
-              label={t("progressPercent", { percent: progressPct })}
-              className={styles.progressBar}
-              fillClassName={styles.progressFill}
-            />
-          </div>
-        )}
-        <div className={styles.detailActions}>
-          {primaryRepresentationId && (
-            <Button
-              variant="primary"
-              type="button"
-              disabled={startingPlayback}
-              onClick={() => void handlePlay()}
-            >
-              {startingPlayback ? t("loading") : playButtonLabel()}
-            </Button>
           )}
-          {primaryFileId && (
-            <Button
-              type="button"
-              onClick={() => void handleDownload()}
-              disabled={downloadDisabled}
-            >
-              {renderDownloadLabel()}
-            </Button>
-          )}
-          <Button type="button" onClick={() => void toggleFavorite()}>
-            {movie.userState.favorite ? t("unfavorite") : t("favorite")}
-          </Button>
+          <div className={vx.backdropScrim} aria-hidden="true" />
+          <Link to="/movies/browse" className={vx.heroBreadcrumb}>
+            ← {t("title")}
+          </Link>
         </div>
-      </WorkIdentity>
 
-      <WorkShelfDiscovery subjectType="movie" subjectId={movie.id} />
+        <div className={vx.heroBody}>
+          <div className={vx.posterFrame}>
+            <MovieCover coverFileId={movie.coverFileId} title={movie.title} />
+          </div>
 
-      {movie.description ? (
-        <section className={styles.detailSection}>
-          <h2 className={styles.detailSectionTitle}>{t("description")}</h2>
-          <p
-            className={`${styles.detailDescription} ${!descExpanded && longDescription ? styles.detailDescriptionCollapsed : ""}`}
-          >
-            {movie.description}
-          </p>
-          {longDescription && (
-            <button
-              type="button"
-              className={styles.expandBtn}
-              onClick={() => setDescExpanded((e) => !e)}
-            >
-              {descExpanded ? t("showLess") : t("showMore")}
-            </button>
-          )}
-        </section>
-      ) : (
-        <p className={styles.cardMeta}>{t("noDescription")}</p>
-      )}
-
-      {movie.collections.length > 0 && (
-        <section className={styles.detailSection}>
-          <h2 className={styles.detailSectionTitle}>{t("collections")}</h2>
-          <ul className={styles.genreList}>
-            {movie.collections.map((collection) => (
-              <li key={collection.id}>
-                <Link
-                  to={movieCollectionPath(collection.slug)}
-                  className={styles.genreLink}
-                >
-                  {collection.title}
-                </Link>
-              </li>
-            ))}
-          </ul>
-        </section>
-      )}
-
-      {movie.credits.length > 0 && (
-        <section className={styles.detailSection}>
-          <h2 className={styles.detailSectionTitle}>{t("credits")}</h2>
-          <ul className={styles.creditList}>
-            {movie.credits.map((credit) => (
-              <li key={credit.id} className={styles.creditRow}>
-                <Link to={moviePersonPath(credit.personSlug)}>
-                  {credit.name}
-                </Link>
-                <span className={styles.creditRole}>
-                  {" "}
-                  — {credit.role}
-                  {credit.character ? ` (${credit.character})` : ""}
-                </span>
-              </li>
-            ))}
-          </ul>
-        </section>
-      )}
-
-      {movie.representations.length > 0 && (
-        <section className={styles.detailSection}>
-          <h2 className={styles.detailSectionTitle}>{t("representations")}</h2>
-          {movie.representations.map((rep) => (
-            <div key={rep.id} className={styles.formatRow}>
-              <span className={styles.formatBadge}>
-                {rep.format.toUpperCase()}
-              </span>
-              {formatRuntime(rep.runtimeSeconds) && (
-                <span className={styles.cardMeta}>
-                  {formatRuntime(rep.runtimeSeconds)}
-                </span>
+          <div className={vx.heroMetaCol}>
+            <div className={vx.titleRow}>
+              <h1 className={vx.title}>{movie.title}</h1>
+              {availabilityLabel && (
+                <StatusIndicator role="neutral" label={availabilityLabel} />
+              )}
+              {watches.length > 0 && (
+                <StatusIndicator
+                  role="success"
+                  label={`Watched ${watches.length}×`}
+                />
               )}
             </div>
-          ))}
+
+            {movie.subtitle && <p className={vx.tagline}>{movie.subtitle}</p>}
+
+            <div className={vx.metaStrip}>
+              {year && <span>{year}</span>}
+              {runtime && <span className={vx.metaDot}>{runtime}</span>}
+              {movie.contentRating && (
+                <span className={vx.metaPill}>{movie.contentRating}</span>
+              )}
+              {movie.genres.length > 0 && (
+                <span className={vx.metaDot}>
+                  {movie.genres.slice(0, 3).join(", ")}
+                </span>
+              )}
+              {movie.studio && (
+                <span className={vx.metaDot}>{movie.studio}</span>
+              )}
+            </div>
+
+            {directors.length > 0 && (
+              <p className={vx.directorLine}>
+                Directed by{" "}
+                {directors.map((d, i) => (
+                  <span key={d.id}>
+                    {i > 0 ? ", " : ""}
+                    <Link to={moviePersonPath(d.personSlug)}>{d.name}</Link>
+                  </span>
+                ))}
+              </p>
+            )}
+
+            {hasProgress && progressPct != null && (
+              <MediaProgress
+                fraction={progressPct / 100}
+                label={`${progressPct}% watched`}
+                className={vx.progressBar}
+                fillClassName={vx.progressFill}
+              />
+            )}
+          </div>
+
+          <div className={vx.actionBar}>
+              {hasPlayableFile ? (
+                <Button
+                  type="button"
+                  variant="primary"
+                  disabled={startingPlayback}
+                  onClick={() => void handlePlay()}
+                >
+                  {isThisMoviePlaying
+                    ? t("pause")
+                    : hasProgress
+                      ? `${t("continueWatching")} (${progressPct}%)`
+                      : t("watch")}
+                </Button>
+              ) : (
+                <Button
+                  type="button"
+                  variant="primary"
+                  disabled={busyAction}
+                  onClick={() => void logWatch()}
+                >
+                  {watches.length > 0 ? "Log Rewatch" : "Mark Watched"}
+                </Button>
+              )}
+
+              {editions.length > 1 && (
+                <select
+                  aria-label="Creative edition"
+                  className={vx.editionSelect}
+                  value={selectedEditionId}
+                  onChange={(e) => setSelectedEditionId(e.target.value)}
+                >
+                  {editions.map((ed) => (
+                    <option key={ed.id} value={ed.id}>
+                      {ed.title}
+                    </option>
+                  ))}
+                </select>
+              )}
+
+              <Button
+                type="button"
+                disabled={busyAction}
+                aria-pressed={inWatchlist}
+                onClick={() => void togglePlanned("planned")}
+              >
+                {inWatchlist ? "In Watchlist" : "+ Watchlist"}
+              </Button>
+
+              <Button
+                type="button"
+                aria-pressed={movie.userState.favorite}
+                onClick={() => void toggleFavorite()}
+              >
+                {movie.userState.favorite ? "★ Favorited" : "☆ Favorite"}
+              </Button>
+
+              <ItemTags type="movie" id={movie.id} title={movie.title} />
+
+              <div className={vx.overflowWrap}>
+                <Button
+                  type="button"
+                  aria-expanded={moreOpen}
+                  aria-haspopup="menu"
+                  onClick={() => setMoreOpen((v) => !v)}
+                >
+                  ···
+                </Button>
+                {moreOpen && (
+                  <div className={vx.overflowMenu} role="menu">
+                    {hasPlayableFile && (
+                      <button
+                        type="button"
+                        role="menuitem"
+                        className={vx.overflowItem}
+                        onClick={() => void logWatch()}
+                      >
+                        {watches.length > 0 ? "Log Rewatch" : "Mark Watched"}
+                      </button>
+                    )}
+                    <button
+                      type="button"
+                      role="menuitem"
+                      className={vx.overflowItem}
+                      onClick={() => void togglePlanned("acquisition_wishlist")}
+                    >
+                      {inAcquisitionWishlist
+                        ? "Remove from Buy Wishlist"
+                        : "Add to Acquisition Wishlist"}
+                    </button>
+                    <button
+                      type="button"
+                      role="menuitem"
+                      className={vx.overflowItem}
+                      onClick={() => void resetProgress()}
+                    >
+                      Reset Resume Progress
+                    </button>
+                    {primaryFileId && primaryRep && (
+                      <button
+                        type="button"
+                        role="menuitem"
+                        className={vx.overflowItem}
+                        disabled={videoDownload?.status === "available"}
+                        onClick={() => {
+                          setMoreOpen(false);
+                          void startDownload(primaryFileId, primaryRep.id);
+                        }}
+                      >
+                        {videoDownload?.status === "available"
+                          ? td("downloaded")
+                          : td("download")}
+                      </button>
+                    )}
+                    <button
+                      type="button"
+                      role="menuitem"
+                      className={vx.overflowItem}
+                      onClick={() => {
+                        setMoreOpen(false);
+                        setStatusMessage(
+                          "Recommendation link copied to clipboard",
+                        );
+                        void navigator.clipboard?.writeText(
+                          window.location.href,
+                        );
+                      }}
+                    >
+                      Recommend / Share Link
+                    </button>
+                  </div>
+                )}
+              </div>
+            </div>
+
+            {statusMessage && (
+              <div
+                role="status"
+                className={vx.statusToast}
+                style={{ gridColumn: "1 / -1" }}
+              >
+                {statusMessage}
+              </div>
+            )}
+        </div>
+      </section>
+
+      {/* Progressive Disclosure Tabs */}
+      <nav className={vx.tabStrip} role="tablist" aria-label="Movie sections">
+        {(
+          [
+            ["overview", "Overview"],
+            [
+              "versions",
+              `Versions & Extras (${movie.representations.length + extras.length})`,
+            ],
+            ["physical", `Physical & Ownership (${physicalCopies.length})`],
+            ["history", `History & Reviews (${watches.length})`],
+          ] as const
+        ).map(([id, label]) => (
+          <button
+            key={id}
+            type="button"
+            role="tab"
+            aria-selected={activeTab === id}
+            className={`${vx.tabBtn} ${activeTab === id ? vx.tabBtnActive : ""}`}
+            onClick={() => setActiveTab(id)}
+          >
+            {label}
+          </button>
+        ))}
+      </nav>
+
+      {activeTab === "overview" && (
+        <div className={vx.twoColGrid}>
+          <div className={vx.page}>
+            {movie.description && (
+              <section className={vx.section}>
+                <h2 className={vx.sectionTitle}>Synopsis</h2>
+                <p
+                  className={`${vx.synopsis} ${!descExpanded && movie.description.length > 320 ? vx.synopsisClamped : ""}`}
+                >
+                  {movie.description}
+                </p>
+                {movie.description.length > 320 && (
+                  <div>
+                    <Button
+                      type="button"
+                      onClick={() => setDescExpanded((v) => !v)}
+                    >
+                      {descExpanded ? t("showLess") : t("showMore")}
+                    </Button>
+                  </div>
+                )}
+              </section>
+            )}
+
+            {cast.length > 0 && (
+              <section className={vx.section}>
+                <h2 className={vx.sectionTitle}>Cast &amp; Crew</h2>
+                <div className={vx.castRail}>
+                  {cast.map((c) => (
+                    <Link
+                      key={c.id}
+                      to={moviePersonPath(c.personSlug)}
+                      className={vx.castCard}
+                    >
+                      <div className={vx.castAvatar}>
+                        {c.name
+                          .split(" ")
+                          .map((p) => p[0])
+                          .join("")
+                          .slice(0, 2)
+                          .toUpperCase()}
+                      </div>
+                      <span className={vx.castName}>{c.name}</span>
+                      <span className={vx.castRole}>
+                        {c.character || c.role}
+                      </span>
+                    </Link>
+                  ))}
+                </div>
+              </section>
+            )}
+
+            {movie.collections.length > 0 && (
+              <section className={vx.section}>
+                <h2 className={vx.sectionTitle}>Collections &amp; Franchises</h2>
+                <div className={vx.cardList}>
+                  {movie.collections.map((col) => (
+                    <Link
+                      key={col.id}
+                      to={movieCollectionPath(col.slug)}
+                      className={vx.itemCard}
+                      style={{ textDecoration: "none" }}
+                    >
+                      <div className={vx.itemCardMain}>
+                        <span className={vx.itemCardTitle}>{col.title}</span>
+                        <span className={vx.itemCardSub}>
+                          View collection →
+                        </span>
+                      </div>
+                    </Link>
+                  ))}
+                </div>
+              </section>
+            )}
+
+            <WorkShelfDiscovery subjectType="movie" subjectId={movie.id} />
+          </div>
+
+          <div>
+            <SubjectRatingControl
+              subjectType="movie"
+              subjectId={movie.id}
+              moduleId="movies"
+            />
+          </div>
+        </div>
+      )}
+
+      {activeTab === "versions" && (
+        <div className={vx.page}>
+          {editions.length > 0 && (
+            <section className={vx.section}>
+              <h2 className={vx.sectionTitle}>Creative Editions &amp; Cuts</h2>
+              <div className={vx.cardList}>
+                {editions.map((ed) => (
+                  <div key={ed.id} className={vx.itemCard}>
+                    <div className={vx.itemCardMain}>
+                      <span className={vx.itemCardTitle}>
+                        {ed.title}
+                        {ed.releaseYear ? ` (${ed.releaseYear})` : ""}
+                      </span>
+                      <span className={vx.itemCardSub}>
+                        {ed.editionKind.replace(/_/g, " ")} ·{" "}
+                        {formatRuntime(ed.runtimeSeconds) ?? "Runtime n/a"} ·{" "}
+                        {ed.representationCount} technical encode(s)
+                      </span>
+                    </div>
+                    {ed.isDefault && (
+                      <StatusIndicator role="neutral" label="Default Cut" />
+                    )}
+                  </div>
+                ))}
+              </div>
+            </section>
+          )}
+
+          <section className={vx.section}>
+            <h2 className={vx.sectionTitle}>Technical Representations</h2>
+            {movie.representations.length === 0 ? (
+              <p className={vx.itemCardSub}>
+                No local video files attached. This title is tracked filelessly.
+              </p>
+            ) : (
+              <div className={vx.cardList}>
+                {movie.representations.map((rep, idx) => (
+                  <div key={rep.id} className={vx.itemCard}>
+                    <div className={vx.itemCardMain}>
+                      <span className={vx.itemCardTitle}>
+                        {rep.format.toUpperCase()} Encode #{idx + 1}
+                      </span>
+                      <span className={vx.itemCardSub}>
+                        {rep.files
+                          .map((f) => `${f.mediaType ?? "video"} (${Math.round((f.size ?? 0) / (1024 * 1024))} MB)`)
+                          .join(" · ")}
+                      </span>
+                    </div>
+                    <Button type="button" onClick={() => void handlePlay()}>
+                      Play
+                    </Button>
+                  </div>
+                ))}
+              </div>
+            )}
+          </section>
+
+          <section className={vx.section}>
+            <h2 className={vx.sectionTitle}>Extras &amp; Trailers</h2>
+            {extras.length === 0 ? (
+              <p className={vx.itemCardSub}>No extras or trailers linked yet.</p>
+            ) : (
+              <div className={vx.cardList}>
+                {extras.map((ex) => (
+                  <div key={ex.id} className={vx.itemCard}>
+                    <div className={vx.itemCardMain}>
+                      <span className={vx.itemCardTitle}>{ex.title}</span>
+                      <span className={vx.itemCardSub}>
+                        {ex.extraKind.replace(/_/g, " ")}
+                        {ex.runtimeSeconds
+                          ? ` · ${formatRuntime(ex.runtimeSeconds)}`
+                          : ""}
+                      </span>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )}
+          </section>
+        </div>
+      )}
+
+      {activeTab === "physical" && (
+        <section className={vx.section}>
+          <div className={vx.seasonHeader}>
+            <h2 className={vx.sectionTitle}>Physical Media &amp; Box Sets</h2>
+            <Button
+              type="button"
+              onClick={() => setShowAddPhysical((v) => !v)}
+            >
+              {showAddPhysical ? "Cancel" : "+ Add Physical Copy"}
+            </Button>
+          </div>
+
+          {showAddPhysical && (
+            <form onSubmit={(e) => void addPhysicalCopy(e)} className={vx.inlineForm}>
+              <Select
+                aria-label="Physical format"
+                value={newCopyFormat}
+                onChange={(e) => setNewCopyFormat(e.target.value)}
+              >
+                <option value="4k_uhd">4K UHD Blu-ray</option>
+                <option value="blu_ray">Blu-ray</option>
+                <option value="steelbook">Steelbook</option>
+                <option value="dvd">DVD</option>
+                <option value="box_set">Box Set</option>
+              </Select>
+              <Input
+                placeholder="Edition (e.g. Criterion, Collector's)"
+                value={newCopyEdition}
+                onChange={(e) => setNewCopyEdition(e.target.value)}
+              />
+              <Input
+                placeholder="Shelf location"
+                value={newCopyLocation}
+                onChange={(e) => setNewCopyLocation(e.target.value)}
+              />
+              <Button type="submit" variant="primary" disabled={busyAction}>
+                Save Copy
+              </Button>
+            </form>
+          )}
+
+          {physicalCopies.length === 0 ? (
+            <p className={vx.itemCardSub}>No physical copies recorded.</p>
+          ) : (
+            <div className={vx.cardList}>
+              {physicalCopies.map((copy) => (
+                <div key={copy.id} className={vx.itemCard}>
+                  <div className={vx.itemCardMain}>
+                    <span className={vx.itemCardTitle}>
+                      {copy.format?.replace(/_/g, " ").toUpperCase() ?? "DISC"}
+                      {copy.edition ? ` — ${copy.edition}` : ""}
+                      {copy.boxSetTitle ? ` (${copy.boxSetTitle})` : ""}
+                    </span>
+                    <span className={vx.itemCardSub}>
+                      {[copy.regionCode, copy.location, copy.condition, copy.upcEan]
+                        .filter(Boolean)
+                        .join(" · ") || "Owned copy"}
+                    </span>
+                  </div>
+                </div>
+              ))}
+            </div>
+          )}
         </section>
       )}
 
-      <VideoPersonalStateBar subjectType="movie" subjectId={movie.id} />
-
-      <section className={styles.detailSection}>
-        <h2 className={styles.detailSectionTitle}>{t("rate")}</h2>
-        <div className={styles.starRating} role="group" aria-label={t("rate")}>
-          {[1, 2, 3, 4, 5].map((n) => (
+      {activeTab === "history" && (
+        <section className={vx.section}>
+          <div className={vx.seasonHeader}>
+            <h2 className={vx.sectionTitle}>Watch History &amp; Rewatches</h2>
             <Button
-              key={n}
               type="button"
-              className={`${styles.starButton} ${rating != null && n <= rating ? styles.starFilled : ""}`}
-              onClick={() => void setMovieRating(n)}
-              aria-pressed={rating === n}
-              aria-label={`${n} stars`}
+              disabled={busyAction}
+              onClick={() => void logWatch()}
             >
-              ★
+              {watches.length > 0 ? "+ Log Rewatch" : "+ Log Watch"}
             </Button>
-          ))}
-          {rating != null && (
-            <Button type="button" onClick={() => void clearMovieRating()}>
-              {t("clearRating")}
-            </Button>
+          </div>
+          {watches.length === 0 ? (
+            <p className={vx.itemCardSub}>
+              No watches recorded yet. Log a watch or finish playing to start your
+              diary.
+            </p>
+          ) : (
+            <div className={vx.cardList}>
+              {watches.map((w) => (
+                <div key={w.id} className={vx.itemCard}>
+                  <div className={vx.itemCardMain}>
+                    <span className={vx.itemCardTitle}>
+                      {new Date(w.watchedAt).toLocaleDateString()}
+                      {w.isRewatch ? " · Rewatch" : " · First watch"}
+                    </span>
+                    <span className={vx.itemCardSub}>
+                      Source: {w.source}
+                      {w.notes ? ` · ${w.notes}` : ""}
+                    </span>
+                  </div>
+                </div>
+              ))}
+            </div>
           )}
-        </div>
-      </section>
+        </section>
+      )}
     </div>
   );
 }

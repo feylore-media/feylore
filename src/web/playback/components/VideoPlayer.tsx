@@ -2,6 +2,17 @@ import { useCallback, useEffect, useReducer, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import type { VideoMarkerPublic } from "@shared/video-domain";
 import { api } from "../../app/api";
+import { Icon } from "../../components/icons/Icon";
+import {
+  UiCloseIcon,
+  UiDesktopIcon,
+  UiExpandIcon,
+  UiMutedIcon,
+  UiPauseIcon,
+  UiPlayIcon,
+  UiSettingsIcon,
+  UiVolumeIcon,
+} from "../../components/icons/ui-icons";
 import { Slider } from "../../components/ui/Slider";
 import { UpNext } from "./UpNext";
 import { sidecars, subtitleBlob } from "../subtitles";
@@ -48,6 +59,7 @@ export function VideoPlayer() {
   const [muted, setMuted] = useState(false);
   const [volume, setVolume] = useState(1);
   const [playbackRate, setPlaybackRate] = useState(1);
+  const [settingsOpen, setSettingsOpen] = useState(false);
   const [markers, setMarkers] = useState<VideoMarkerPublic[]>([]);
 
   const currentItem = state.currentItem;
@@ -301,10 +313,12 @@ export function VideoPlayer() {
         </div>
         <button
           type="button"
-          className={styles.playerButton}
+          className={styles.videoIconButton}
           onClick={() => stopPlayback()}
+          aria-label={t("close")}
+          title={t("close")}
         >
-          {t("close")}
+          <Icon icon={UiCloseIcon} size="md" />
         </button>
       </div>
 
@@ -338,133 +352,183 @@ export function VideoPlayer() {
       )}
 
       <div
-        className={`${styles.videoPlayerControls} ${!controlsVisible ? styles.videoChromeHidden : ""}`}
+        className={`${styles.videoPlayerControls} ${!controlsVisible && !settingsOpen ? styles.videoChromeHidden : ""}`}
       >
         {!isLive && (
-          <div className={styles.videoPlayerProgressRow}>
-            <span className={styles.timeLabel}>
-              {formatPlaybackTime(state.positionSeconds)}
-            </span>
-            <div className={styles.videoSliderWrap}>
-              <Slider
-                aria-label={t("seek")}
-                minValue={0}
-                maxValue={duration > 0 ? duration : 100}
-                step={0.5}
-                value={Math.min(state.positionSeconds, duration || 100)}
-                onChange={(val) => seek(val)}
-              />
-            </div>
-            <span className={styles.timeLabel}>
-              {formatPlaybackTime(duration)}
-            </span>
+          <div className={styles.videoSeekBarFull}>
+            <Slider
+              aria-label={t("seek")}
+              minValue={0}
+              maxValue={duration > 0 ? duration : 100}
+              step={0.5}
+              value={Math.min(state.positionSeconds, duration || 100)}
+              onChange={(val) => seek(val)}
+            />
           </div>
         )}
 
-        <div className={styles.videoPlayerActions}>
-          <button
-            type="button"
-            className={styles.playerButtonPrimary}
-            onClick={handleToggle}
-          >
-            {state.status === "error"
-              ? t("retry")
-              : playing
-                ? t("pause")
-                : t("play")}
-          </button>
-
-          {!isLive && (
-            <>
-              <button
-                type="button"
-                className={styles.playerButton}
-                onClick={() => seekBy(-10)}
-                aria-label="Seek back 10 seconds"
-              >
-                -10s
-              </button>
-              <button
-                type="button"
-                className={styles.playerButton}
-                onClick={() => seekBy(30)}
-                aria-label="Seek forward 30 seconds"
-              >
-                +30s
-              </button>
-            </>
-          )}
-
-          <button
-            type="button"
-            className={styles.playerButton}
-            onClick={toggleMute}
-            aria-label={muted ? "Unmute" : "Mute"}
-          >
-            {muted ? "Muted" : "Audio"}
-          </button>
-
-          <div className={styles.videoVolumeSlider}>
-            <Slider
-              aria-label="Volume"
-              minValue={0}
-              maxValue={1}
-              step={0.05}
-              value={muted ? 0 : volume}
-              onChange={applyVolume}
-            />
-          </div>
-
-          {!isLive && (
-            <label className={styles.videoSelectLabel}>
-              <span className="sr-only">Playback speed</span>
-              <select
-                aria-label="Playback speed"
-                className={styles.videoSelect}
-                value={playbackRate}
-                onChange={(e) => applyPlaybackRate(Number(e.target.value))}
-              >
-                {PLAYBACK_RATES.map((rate) => (
-                  <option key={rate} value={rate}>
-                    {rate}×
-                  </option>
-                ))}
-              </select>
-            </label>
-          )}
-
-          <span role="status" className={styles.playerStatus}>
-            {statusText}
-          </span>
-
-          <VideoTracks
-            key={currentItem.id}
-            cached={!!currentItem.downloadId}
-            files={sidecars(currentItem)}
-            video={videoEngine?.getMediaElement() ?? null}
-            captionsEnabledByDefault={preferences.captionsEnabledByDefault}
-            preferredCaptionLanguage={preferences.preferredCaptionLanguage}
-          />
-
-          {pipSupported && (
+        <div className={styles.videoControlBar}>
+          <div className={styles.videoControlGroup}>
             <button
               type="button"
-              className={styles.playerButton}
-              onClick={togglePictureInPicture}
-              aria-label="Picture in Picture"
+              className={styles.videoPrimaryIconBtn}
+              onClick={handleToggle}
+              aria-label={
+                state.status === "error"
+                  ? t("retry")
+                  : playing
+                    ? t("pause")
+                    : t("play")
+              }
+              title={
+                state.status === "error"
+                  ? t("retry")
+                  : playing
+                    ? t("pause")
+                    : t("play")
+              }
             >
-              PiP
+              <Icon icon={playing ? UiPauseIcon : UiPlayIcon} size="md" />
             </button>
-          )}
 
-          <button
-            type="button"
-            className={styles.playerButton}
-            onClick={toggleFullscreen}
-            aria-label={isFullscreen ? "Exit fullscreen" : "Fullscreen"}
-          >
-            {isFullscreen ? "Exit FS" : "Fullscreen"}
-          </button>
+            {!isLive && (
+              <>
+                <button
+                  type="button"
+                  className={styles.videoSkipBtn}
+                  onClick={() => seekBy(-10)}
+                  aria-label="Seek back 10 seconds"
+                  title="Seek back 10s"
+                >
+                  -10s
+                </button>
+                <button
+                  type="button"
+                  className={styles.videoSkipBtn}
+                  onClick={() => seekBy(30)}
+                  aria-label="Seek forward 30 seconds"
+                  title="Seek forward 30s"
+                >
+                  +30s
+                </button>
+              </>
+            )}
+
+            <div className={styles.videoVolumeGroup}>
+              <button
+                type="button"
+                className={styles.videoIconButton}
+                onClick={toggleMute}
+                aria-label={muted ? "Unmute" : "Mute"}
+                title={muted ? "Unmute" : "Mute"}
+              >
+                <Icon
+                  icon={muted || volume === 0 ? UiMutedIcon : UiVolumeIcon}
+                  size="sm"
+                />
+              </button>
+              <div className={styles.videoVolumeSlider}>
+                <Slider
+                  aria-label="Volume"
+                  minValue={0}
+                  maxValue={1}
+                  step={0.05}
+                  value={muted ? 0 : volume}
+                  onChange={applyVolume}
+                />
+              </div>
+            </div>
+
+            {!isLive && (
+              <span className={styles.videoTimeReadout}>
+                {formatPlaybackTime(state.positionSeconds)} /{" "}
+                {formatPlaybackTime(duration)}
+              </span>
+            )}
+          </div>
+
+          <div className={styles.videoControlGroup}>
+            <span role="status" className={styles.videoStatusPill}>
+              {statusText}
+            </span>
+
+            <div className={styles.videoSettingsWrap}>
+              <button
+                type="button"
+                className={styles.videoIconButton}
+                aria-label="Playback settings"
+                title="Playback settings"
+                aria-expanded={settingsOpen}
+                aria-haspopup="menu"
+                onClick={() => setSettingsOpen((o) => !o)}
+              >
+                <Icon icon={UiSettingsIcon} size="sm" />
+              </button>
+
+              {settingsOpen && (
+                <div
+                  className={styles.videoSettingsMenu}
+                  role="dialog"
+                  aria-label="Playback settings"
+                >
+                  {!isLive && (
+                    <label className={styles.videoSettingsRow}>
+                      <span>Speed</span>
+                      <select
+                        aria-label="Playback speed"
+                        className={styles.videoSelect}
+                        value={playbackRate}
+                        onChange={(e) =>
+                          applyPlaybackRate(Number(e.target.value))
+                        }
+                      >
+                        {PLAYBACK_RATES.map((rate) => (
+                          <option key={rate} value={rate}>
+                            {rate}×
+                          </option>
+                        ))}
+                      </select>
+                    </label>
+                  )}
+
+                  <VideoTracks
+                    key={currentItem.id}
+                    cached={!!currentItem.downloadId}
+                    files={sidecars(currentItem)}
+                    video={videoEngine?.getMediaElement() ?? null}
+                    captionsEnabledByDefault={
+                      preferences.captionsEnabledByDefault
+                    }
+                    preferredCaptionLanguage={
+                      preferences.preferredCaptionLanguage
+                    }
+                  />
+                </div>
+              )}
+            </div>
+
+            {pipSupported && (
+              <button
+                type="button"
+                className={styles.videoIconButton}
+                onClick={togglePictureInPicture}
+                aria-label="Picture in Picture"
+                title="Picture in Picture"
+              >
+                <Icon icon={UiDesktopIcon} size="sm" />
+              </button>
+            )}
+
+            <button
+              type="button"
+              className={styles.videoIconButton}
+              onClick={toggleFullscreen}
+              aria-label={isFullscreen ? "Exit fullscreen" : "Fullscreen"}
+              title={isFullscreen ? "Exit fullscreen" : "Fullscreen"}
+            >
+              <Icon icon={UiExpandIcon} size="sm" />
+            </button>
+          </div>
         </div>
       </div>
     </div>

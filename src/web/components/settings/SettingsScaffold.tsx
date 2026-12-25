@@ -29,6 +29,7 @@ const NAV_ICON_MAP: Record<SettingsNavIconKey, typeof UiSettingsIcon> = {
   appearance: UiGridViewIcon,
   language: UiInfoIcon,
   library: UiBookmarkIcon,
+  ratings: UiBookmarkIcon,
   reader: UiNotesIcon,
   playback: UiPlayIcon,
   downloads: UiBookmarkIcon,

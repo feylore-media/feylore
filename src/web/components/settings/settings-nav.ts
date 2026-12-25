@@ -8,6 +8,7 @@ export type SettingsNavIconKey =
   | "appearance"
   | "language"
   | "library"
+  | "ratings"
   | "reader"
   | "playback"
   | "downloads"
@@ -109,6 +110,14 @@ export const SETTINGS_NAV_GROUPS: readonly SettingsNavGroup[] = [
         defaultLabel: "Library Preferences",
         defaultDescription:
           "Default layout, sorting, availability, physical copies, and edition metadata.",
+      },
+      {
+        key: "ratings",
+        to: "/settings/ratings",
+        icon: "ratings",
+        defaultLabel: "Ratings",
+        defaultDescription:
+          "Personal rating scale, per-module overrides, and CAWPILE templates.",
       },
       {
         key: "notifications",

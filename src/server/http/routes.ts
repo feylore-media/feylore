@@ -234,6 +234,7 @@ import { registerFontRoutes } from "./font-routes.js";
 import { registerVideoRoutes } from "./video-routes.js";
 import { registerVideoDomainRoutes } from "./video-domain-routes.js";
 import { registerConnectedAccountsRoutes } from "./connected-accounts-routes.js";
+import { registerUserRatingRoutes } from "./user-rating-routes.js";
 import { ensureProgressSyncEnabled } from "../modules/reading-progress/sync-preference.js";
 
 export async function registerRoutes(app: FastifyInstance, ctx: AppContext) {
@@ -244,6 +245,7 @@ export async function registerRoutes(app: FastifyInstance, ctx: AppContext) {
   registerVideoRoutes(app, ctx);
   registerVideoDomainRoutes(app, ctx);
   registerConnectedAccountsRoutes(app, ctx);
+  registerUserRatingRoutes(app, ctx);
   await registerMetadataDatasetRoutes(app, ctx);
   await registerMetadataEnrichmentRoutes(app, ctx);
   app.get("/api/v1/ttrpg/publications", async (request) => {

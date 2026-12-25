@@ -1,37 +1,30 @@
-import { NavLink, Outlet } from "react-router";
 import { useTranslation } from "react-i18next";
-import styles from "../../../components/tv/tv.module.css";
+import { ModuleNavShell } from "../../../components/layout/ModuleNavShell";
 
-const SUBNAV = [
-  { to: "/tv", end: true, key: "home" },
-  { to: "/tv/browse", key: "browse" },
-  { to: "/tv/live", key: "live" },
-  { to: "/tv/history", key: "playbackHistory" },
-] as const;
+const SHOW_HEADER_PATHS = [
+  "/tv",
+  "/tv/browse",
+  "/tv/continue",
+  "/tv/recent",
+  "/tv/favorites",
+  "/tv/live",
+  "/tv/history",
+];
 
 export function TvLayout() {
   const { t } = useTranslation("tv");
 
   return (
-    <div className={styles.moduleShell}>
-      <nav className={styles.moduleSidebar} aria-label={t("title")}>
-        <div className={styles.moduleSidebarTitle}>{t("title")}</div>
-        {SUBNAV.map((link) => (
-          <NavLink
-            key={link.to}
-            to={link.to}
-            end={"end" in link ? link.end : false}
-            className={({ isActive }) =>
-              isActive ? styles.moduleSubnavActive : undefined
-            }
-          >
-            {t(link.key)}
-          </NavLink>
-        ))}
-      </nav>
-      <div className={styles.moduleContent}>
-        <Outlet />
-      </div>
-    </div>
+    <ModuleNavShell
+      title={t("title")}
+      ariaLabel={t("title")}
+      showHeaderPaths={SHOW_HEADER_PATHS}
+      items={[
+        { to: "/tv", label: t("home"), end: true },
+        { to: "/tv/browse", label: t("browse") },
+        { to: "/tv/live", label: t("live") },
+        { to: "/tv/history", label: t("playbackHistory") },
+      ]}
+    />
   );
 }

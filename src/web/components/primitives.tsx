@@ -18,7 +18,9 @@ export { SegmentedControl } from "./ui/SegmentedControl";
 type NativeClick = React.MouseEventHandler<HTMLButtonElement>;
 
 export interface ButtonProps {
-  variant?: "default" | "primary";
+  variant?: "default" | "primary" | "subtle";
+  size?: "sm" | "md" | "lg";
+  iconOnly?: boolean;
   className?: string;
   style?: React.CSSProperties;
   title?: string;
@@ -59,6 +61,8 @@ export interface ButtonProps {
  */
 export function Button({
   variant = "default",
+  size = "md",
+  iconOnly = false,
   className = "",
   onClick,
   onPress,
@@ -68,7 +72,21 @@ export function Button({
   children,
   ...props
 }: ButtonProps) {
-  const cls = variant === "primary" ? styles.buttonPrimary : styles.button;
+  const variantCls =
+    variant === "primary"
+      ? styles.buttonPrimary
+      : variant === "subtle"
+        ? styles.buttonSubtle
+        : styles.button;
+  const sizeCls =
+    size === "sm"
+      ? styles.buttonSm
+      : size === "lg"
+        ? styles.buttonLg
+        : "";
+  const cls = [variantCls, sizeCls, iconOnly ? styles.buttonIcon : ""]
+    .filter(Boolean)
+    .join(" ");
   const buttonRef = useRef<HTMLButtonElement | null>(null);
   const onClickRef = useRef(onClick);
   onClickRef.current = onClick;
@@ -102,11 +120,28 @@ export function Button({
 
 export function ButtonLink({
   variant = "default",
+  size = "md",
   className = "",
   ...props
-}: LinkProps & { variant?: "default" | "primary" }) {
-  const cls = variant === "primary" ? styles.buttonPrimary : styles.button;
-  return <Link className={`${cls} ${className}`} {...props} />;
+}: LinkProps & {
+  variant?: "default" | "primary" | "subtle";
+  size?: "sm" | "md" | "lg";
+}) {
+  const variantCls =
+    variant === "primary"
+      ? styles.buttonPrimary
+      : variant === "subtle"
+        ? styles.buttonSubtle
+        : styles.button;
+  const sizeCls =
+    size === "sm"
+      ? styles.buttonSm
+      : size === "lg"
+        ? styles.buttonLg
+        : "";
+  return (
+    <Link className={`${variantCls} ${sizeCls} ${className}`.trim()} {...props} />
+  );
 }
 
 export function TextField({

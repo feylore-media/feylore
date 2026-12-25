@@ -11,6 +11,7 @@ import type {
   ExternalProviderInfo,
   RatingSystemSettings,
 } from "../../../shared/ratings.js";
+import { DEFAULT_SYNC_PREFERENCES } from "../../../shared/connected-accounts.js";
 import type { RatingConfigService } from "./config-service.js";
 
 const HARDCOVER_API = "https://api.hardcover.app/v1/graphql";
@@ -97,14 +98,13 @@ export class ExternalPostingService {
     userId: string,
     providerKey: string,
   ): Promise<boolean> {
-    const credential =
-      await this.db.query.userExternalPostCredentials.findFirst({
-        where: and(
-          eq(schema.userExternalPostCredentials.userId, userId),
-          eq(schema.userExternalPostCredentials.providerKey, providerKey),
-        ),
-      });
-    return !!credential && credential.status === "authorized";
+    const account = await this.db.query.connectedAccounts.findFirst({
+      where: and(
+        eq(schema.connectedAccounts.userId, userId),
+        eq(schema.connectedAccounts.providerKey, providerKey),
+      ),
+    });
+    return !!account && account.status === "active";
   }
 
   async setCredential(
@@ -118,35 +118,47 @@ export class ExternalPostingService {
         `Unknown external posting provider: ${providerKey}`,
       );
     }
-    const encrypted = encryptConfig(this.encryptionSecret, { token });
-    const existing = await this.db.query.userExternalPostCredentials.findFirst({
+    const encrypted = encryptConfig(this.encryptionSecret, {
+      accessToken: token,
+    });
+    const existing = await this.db.query.connectedAccounts.findFirst({
       where: and(
-        eq(schema.userExternalPostCredentials.userId, userId),
-        eq(schema.userExternalPostCredentials.providerKey, providerKey),
+        eq(schema.connectedAccounts.userId, userId),
+        eq(schema.connectedAccounts.providerKey, providerKey),
       ),
     });
+    const now = new Date();
     if (existing) {
       await this.db
-        .update(schema.userExternalPostCredentials)
-        .set({ tokenEncrypted: encrypted, updatedAt: new Date() })
-        .where(eq(schema.userExternalPostCredentials.id, existing.id));
+        .update(schema.connectedAccounts)
+        .set({
+          encryptedCredentials: encrypted,
+          socialPublishEnabled: true,
+          status: "active",
+          lastError: null,
+          updatedAt: now,
+        })
+        .where(eq(schema.connectedAccounts.id, existing.id));
     } else {
-      await this.db.insert(schema.userExternalPostCredentials).values({
+      await this.db.insert(schema.connectedAccounts).values({
         id: randomUUID(),
         userId,
         providerKey,
-        tokenEncrypted: encrypted,
+        encryptedCredentials: encrypted,
+        syncPreferencesJson: DEFAULT_SYNC_PREFERENCES,
+        socialPublishEnabled: true,
+        status: "active",
       });
     }
   }
 
   async removeCredential(userId: string, providerKey: string): Promise<void> {
     await this.db
-      .delete(schema.userExternalPostCredentials)
+      .delete(schema.connectedAccounts)
       .where(
         and(
-          eq(schema.userExternalPostCredentials.userId, userId),
-          eq(schema.userExternalPostCredentials.providerKey, providerKey),
+          eq(schema.connectedAccounts.userId, userId),
+          eq(schema.connectedAccounts.providerKey, providerKey),
         ),
       );
   }
@@ -155,23 +167,27 @@ export class ExternalPostingService {
     userId: string,
     providerKey: string,
   ): Promise<string> {
-    const credential =
-      await this.db.query.userExternalPostCredentials.findFirst({
-        where: and(
-          eq(schema.userExternalPostCredentials.userId, userId),
-          eq(schema.userExternalPostCredentials.providerKey, providerKey),
-        ),
-      });
-    if (!credential || credential.status !== "authorized") {
+    const account = await this.db.query.connectedAccounts.findFirst({
+      where: and(
+        eq(schema.connectedAccounts.userId, userId),
+        eq(schema.connectedAccounts.providerKey, providerKey),
+      ),
+    });
+    if (!account || account.status !== "active") {
       throw new ValidationError(
         `External posting is not authorized for ${providerKey}`,
       );
     }
     const config = decryptConfig(
       this.encryptionSecret,
-      credential.tokenEncrypted,
+      account.encryptedCredentials,
     );
-    const token = typeof config.token === "string" ? config.token : null;
+    const token =
+      typeof config.accessToken === "string"
+        ? config.accessToken
+        : typeof config.token === "string"
+          ? config.token
+          : null;
     if (!token) {
       throw new ValidationError(
         `Stored credential for ${providerKey} is invalid`,
@@ -182,12 +198,12 @@ export class ExternalPostingService {
 
   async hasCredential(providerKey: string): Promise<boolean> {
     const rows = await this.db
-      .select({ id: schema.userExternalPostCredentials.id })
-      .from(schema.userExternalPostCredentials)
+      .select({ id: schema.connectedAccounts.id })
+      .from(schema.connectedAccounts)
       .where(
         and(
-          eq(schema.userExternalPostCredentials.providerKey, providerKey),
-          eq(schema.userExternalPostCredentials.status, "authorized"),
+          eq(schema.connectedAccounts.providerKey, providerKey),
+          eq(schema.connectedAccounts.status, "active"),
         ),
       )
       .limit(1);

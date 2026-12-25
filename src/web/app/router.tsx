@@ -144,6 +144,7 @@ import {
 import { UserProfilePage } from "./pages/UserProfilePage";
 import { StatsPage, StatsRedirect } from "./pages/stats/StatsPage";
 import { SettingsProfilePage } from "./pages/SettingsProfilePage";
+import { SettingsRatingsPage } from "./pages/SettingsRatingsPage";
 import { fetchSetupRequired } from "./api";
 import {
   lazy,
@@ -739,6 +740,7 @@ function Bootstrap() {
           <Route path="progress-sync" element={<SettingsProgressSyncPage />} />
           <Route path="devices" element={<SettingsDevicesPage />} />
           <Route path="library" element={<SettingsLibraryPage />} />
+          <Route path="ratings" element={<SettingsRatingsPage />} />
           <Route
             path="metadata"
             element={<Navigate to="/settings/library#metadata" replace />}

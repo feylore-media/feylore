@@ -963,13 +963,122 @@ export const userRatings = pgTable(
       .references(() => users.id, { onDelete: "cascade" }),
     subjectType: text("subject_type").notNull(),
     subjectId: text("subject_id").notNull(),
-    rating: bigint("rating", { mode: "number" }).notNull(),
+    rating: doublePrecision("rating").notNull(),
+    canonicalScore: doublePrecision("canonical_score"),
+    sourceScale: text("source_scale").notNull().default("5_star_half"),
+    sourceValue: doublePrecision("source_value"),
+    externalProvenanceJson: jsonb("external_provenance_json").$type<Record<
+      string,
+      unknown
+    > | null>(),
     createdAt: timestamp("created_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+    updatedAt: timestamp("updated_at", { withTimezone: true })
       .notNull()
       .defaultNow(),
   },
   (t) => [
     uniqueIndex("user_rating_unique").on(t.userId, t.subjectType, t.subjectId),
+  ],
+);
+
+export const ratingTemplates = pgTable(
+  "rating_templates",
+  {
+    id: uuid("id").primaryKey(),
+    ownerUserId: uuid("owner_user_id").references(() => users.id, {
+      onDelete: "cascade",
+    }),
+    moduleId: text("module_id").notNull(),
+    name: text("name").notNull(),
+    description: text("description"),
+    isDefault: boolean("is_default").notNull().default(false),
+    currentRevisionId: uuid("current_revision_id"),
+    createdAt: timestamp("created_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+    updatedAt: timestamp("updated_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+  },
+  (t) => [
+    index("rating_templates_owner_module_idx").on(t.ownerUserId, t.moduleId),
+  ],
+);
+
+export const ratingTemplateRevisions = pgTable(
+  "rating_template_revisions",
+  {
+    id: uuid("id").primaryKey(),
+    templateId: uuid("template_id")
+      .notNull()
+      .references(() => ratingTemplates.id, { onDelete: "cascade" }),
+    versionNumber: integer("version_number").notNull(),
+    criteriaJson: jsonb("criteria_json")
+      .$type<
+        Array<{
+          key: string;
+          name: string;
+          description?: string | null;
+          weight: number;
+          minScore: number;
+          maxScore: number;
+          displayOrder: number;
+        }>
+      >()
+      .notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+  },
+  (t) => [
+    uniqueIndex("rating_template_revision_version_unique").on(
+      t.templateId,
+      t.versionNumber,
+    ),
+  ],
+);
+
+export const userAdvancedRatings = pgTable(
+  "user_advanced_ratings",
+  {
+    id: uuid("id").primaryKey(),
+    userId: uuid("user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    subjectType: text("subject_type").notNull(),
+    subjectId: text("subject_id").notNull(),
+    templateId: uuid("template_id")
+      .notNull()
+      .references(() => ratingTemplates.id, { onDelete: "restrict" }),
+    templateRevisionId: uuid("template_revision_id")
+      .notNull()
+      .references(() => ratingTemplateRevisions.id, { onDelete: "restrict" }),
+    criteriaScoresJson: jsonb("criteria_scores_json")
+      .$type<Record<string, number>>()
+      .notNull(),
+    calculatedCanonicalScore: doublePrecision(
+      "calculated_canonical_score",
+    ).notNull(),
+    manualOverrideCanonicalScore: doublePrecision(
+      "manual_override_canonical_score",
+    ),
+    notes: text("notes"),
+    createdAt: timestamp("created_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+    updatedAt: timestamp("updated_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+  },
+  (t) => [
+    uniqueIndex("user_advanced_rating_unique").on(
+      t.userId,
+      t.subjectType,
+      t.subjectId,
+    ),
+    index("user_advanced_ratings_subject_idx").on(t.subjectType, t.subjectId),
   ],
 );
 
