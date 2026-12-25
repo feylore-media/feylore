@@ -169,6 +169,13 @@ export function registerPodcastDomainRoutes(
   });
 
   // --- SSRF-safe Discovery Artwork Proxy (preserves strict img-src 'self' CSP) ---
+  const ALLOWED_ARTWORK_MIME = new Set([
+    "image/jpeg",
+    "image/png",
+    "image/webp",
+    "image/avif",
+    "image/gif",
+  ]);
 
   app.get("/api/v1/podcasts/discover/artwork", async (request, reply) => {
     const user = requireAuth(request);
@@ -186,14 +193,15 @@ export function registerPodcastDomainRoutes(
       const res = await outboundFetchBuffer(url, {
         maxBytes: 1_500_000,
         timeoutMs: 8_000,
+        maxRedirects: 3,
         headers: { accept: "image/avif,image/webp,image/png,image/jpeg,*/*;q=0.5" },
       });
-      const ct = (res.mediaType ?? "").toLowerCase();
-      if (!ct.startsWith("image/")) {
+      const mime = (res.mediaType ?? "").toLowerCase().split(";")[0]?.trim() ?? "";
+      if (!ALLOWED_ARTWORK_MIME.has(mime)) {
         return reply.status(404).send();
       }
       return reply
-        .header("content-type", ct.split(";")[0]!)
+        .header("content-type", mime)
         .header("cache-control", "private, max-age=86400")
         .header("x-content-type-options", "nosniff")
         .send(res.data);

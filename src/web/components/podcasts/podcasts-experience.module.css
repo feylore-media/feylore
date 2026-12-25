@@ -226,17 +226,16 @@
   line-height: 1.55;
 }
 
-/* Compact inline rating strip (no oversized nested card border) */
+/* Compact full-width inline rating strip (no oversized nested card border, no vertical title wrapping) */
 .compactRatingRow {
-  display: flex;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: var(--space-2);
+  display: block;
+  width: 100%;
   padding-top: var(--space-2);
   border-top: 1px solid var(--color-divider, var(--color-border));
 }
 
 .compactRatingRow > * {
+  width: 100%;
   border: 0 !important;
   padding: 0 !important;
   background: transparent !important;

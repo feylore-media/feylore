@@ -78,8 +78,17 @@
     font-size: 1.25rem;
   }
 
+  .tabs {
+    padding-right: var(--space-5);
+    mask-image: linear-gradient(
+      to right,
+      #000 calc(100% - 1.75rem),
+      transparent 100%
+    );
+  }
+
   .tab {
-    min-height: 2.5rem;
+    min-height: 2.75rem;
     padding: var(--space-1) var(--space-3);
     font-size: 0.875rem;
   }

@@ -400,3 +400,10 @@
   border-color: var(--color-accent);
   color: var(--color-accent);
 }
+
+.mobileSheetItem.mobileActive {
+  border-color: var(--color-accent);
+  background: var(--color-accent-subtle);
+  color: var(--color-accent);
+  font-weight: 600;
+}

@@ -107,6 +107,7 @@ import { PodcastsHomePage } from "./pages/podcasts/PodcastsHomePage";
 import { PodcastInboxPage } from "./pages/podcasts/PodcastInboxPage";
 import { PodcastShowsPage } from "./pages/podcasts/PodcastShowsPage";
 import { PodcastDownloadsPage } from "./pages/podcasts/PodcastDownloadsPage";
+import { PodcastHistoryPage } from "./pages/podcasts/PodcastHistoryPage";
 import { PodcastDiscoverPage } from "./pages/podcasts/PodcastShowPage";
 import { PodcastShowRoutePage } from "./pages/podcasts/PodcastShowRoutePage";
 import { PodcastEpisodePage } from "./pages/podcasts/PodcastEpisodePage";
@@ -436,10 +437,7 @@ function Bootstrap() {
           <Route path="shows" element={<PodcastShowsPage />} />
           <Route path="discover" element={<PodcastDiscoverPage />} />
           <Route path="downloads" element={<PodcastDownloadsPage />} />
-          <Route
-            path="history"
-            element={<PlaybackHistoryPage key="podcasts" domain="podcasts" />}
-          />
+          <Route path="history" element={<PodcastHistoryPage />} />
           <Route path=":slug" element={<PodcastShowRoutePage />} />
           <Route path=":slug/:episodeSlug" element={<PodcastEpisodePage />} />
         </Route>

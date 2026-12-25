@@ -59,7 +59,9 @@ import px from "../../../components/podcasts/podcasts-experience.module.css";
 
 export function PodcastDiscoverPage() {
   const [query, setQuery] = useState("");
-  const [activeQueryLabel, setActiveQueryLabel] = useState("Popular & Featured");
+  const [activeQueryLabel, setActiveQueryLabel] = useState(
+    "Directory Results · Technology",
+  );
   const [categories, setCategories] = useState<string[]>([]);
   const [results, setResults] = useState<PodcastDiscoveryResult[]>([]);
   const [providers, setProviders] = useState<{
@@ -115,7 +117,7 @@ export function PodcastDiscoverPage() {
       .then((r) => setCategories(r.data ?? []))
       .catch(() => {});
     // Populate initial discovery catalog (local + Apple Podcasts / Podcast Index)
-    void runSearch("technology", "Popular & Featured");
+    void runSearch("technology", "Directory Results · Technology");
   }, [runSearch]);
 
   async function subscribeFromDiscovery(item: PodcastDiscoveryResult) {
@@ -1039,18 +1041,6 @@ export function PodcastShowPage({ slug }: { slug: string }) {
         </div>
       )}
 
-      {show.subscribed &&
-        !show.local &&
-        user?.permissions.includes(PERMISSIONS.DOWNLOADS_MANAGE) &&
-        user.permissions.includes(PERMISSIONS.FILES_STREAM) && (
-          <PodcastDownloads
-            key={user.id + ":" + show.id}
-            userId={user.id}
-            showId={show.id}
-            slug={show.slug}
-          />
-        )}
-
       <section className={mx.section} aria-label="Episodes">
         <div className={px.filterToolbar}>
           <div
@@ -1427,6 +1417,25 @@ export function PodcastShowPage({ slug }: { slug: string }) {
                 </Button>
               </div>
             </form>
+
+            {show.subscribed &&
+              !show.local &&
+              user?.permissions.includes(PERMISSIONS.DOWNLOADS_MANAGE) &&
+              user.permissions.includes(PERMISSIONS.FILES_STREAM) && (
+                <div
+                  style={{
+                    paddingTop: "var(--space-3)",
+                    borderTop: "1px solid var(--color-border)",
+                  }}
+                >
+                  <PodcastDownloads
+                    key={user.id + ":" + show.id}
+                    userId={user.id}
+                    showId={show.id}
+                    slug={show.slug}
+                  />
+                </div>
+              )}
 
             {show.feedHealth && (
               <div
