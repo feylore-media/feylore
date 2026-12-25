@@ -160,7 +160,7 @@ export const GOAL_METRIC_DEFINITIONS: readonly GoalMetricDefinition[] = [
     valueType: "number",
     supportedDomains: ["music"],
     supportedActivities: ["completed"],
-    candidateValue: () => 1,
+    candidateValue: (candidate) => (candidate.workType === "album" ? 1 : null),
   },
   {
     id: "tracks",
@@ -168,8 +168,8 @@ export const GOAL_METRIC_DEFINITIONS: readonly GoalMetricDefinition[] = [
     aggregation: "count",
     valueType: "number",
     supportedDomains: ["music"],
-    supportedActivities: ["completed"],
-    candidateValue: () => 1,
+    supportedActivities: ["completed", "consumed"],
+    candidateValue: (candidate) => (candidate.workType === "track" ? 1 : null),
   },
 ];
 

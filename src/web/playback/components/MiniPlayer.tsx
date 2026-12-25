@@ -8,6 +8,8 @@ import { Icon } from "../../components/icons/Icon";
 import {
   UiPlayIcon,
   UiPauseIcon,
+  UiPreviousIcon,
+  UiNextIcon,
   UiCloseIcon,
   UiExpandIcon,
   UiMusicPlaceholderIcon,
@@ -27,6 +29,8 @@ export function MiniPlayer() {
     pause,
     resume,
     seek,
+    next,
+    previous,
     setExpanded,
     stopPlayback,
     replay,
@@ -94,6 +98,16 @@ export function MiniPlayer() {
       </div>
 
       <div className={styles.controls}>
+        {state.queue.length > 1 && (
+          <button
+            type="button"
+            className={`${styles.playerButton} ${styles.desktopControl}`}
+            onClick={previous}
+            aria-label={t("previous")}
+          >
+            <Icon icon={UiPreviousIcon} aria-hidden />
+          </button>
+        )}
         <button
           type="button"
           className={styles.playerButton}
@@ -103,6 +117,17 @@ export function MiniPlayer() {
         >
           <Icon icon={playing ? UiPauseIcon : UiPlayIcon} aria-hidden />
         </button>
+        {state.queue.length > 1 && (
+          <button
+            type="button"
+            className={`${styles.playerButton} ${styles.desktopControl}`}
+            onClick={next}
+            disabled={state.queueIndex >= state.queue.length - 1}
+            aria-label={t("next")}
+          >
+            <Icon icon={UiNextIcon} aria-hidden />
+          </button>
+        )}
         <div className={styles.desktopControl}>
           <VolumeControl volume={volume} onVolumeChange={setVolume} compact />
         </div>

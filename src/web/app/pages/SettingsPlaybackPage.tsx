@@ -35,6 +35,9 @@ const DEFAULT_PLAYBACK_SETTINGS: PlaybackSettings = {
   defaultSpokenSpeed: 1,
   defaultVolume: 1,
   gaplessPlayback: true,
+  replayGainMode: "off",
+  replayGainPreampDb: 0,
+  crossfadeSeconds: 0,
   autoplayNextEpisode: true,
   captionsEnabledByDefault: false,
   preferredCaptionLanguage: null,
@@ -196,6 +199,78 @@ export function SettingsPlaybackPage() {
           onChange={(checked) =>
             void patchPlayback({ gaplessPlayback: checked })
           }
+        />
+
+        <SettingsRow
+          label={t("replayGainMode", {
+            defaultValue: "ReplayGain volume normalization",
+          })}
+          htmlFor="playback-replaygain-mode"
+        >
+          <Select
+            id="playback-replaygain-mode"
+            value={settings.replayGainMode}
+            disabled={saving}
+            onChange={(e) =>
+              void patchPlayback({
+                replayGainMode: e.target.value as PlaybackSettings["replayGainMode"],
+              })
+            }
+          >
+            <option value="off">
+              {t("replayGainOff", { defaultValue: "Off" })}
+            </option>
+            <option value="track">
+              {t("replayGainTrack", { defaultValue: "Track gain (playlists & mixes)" })}
+            </option>
+            <option value="album">
+              {t("replayGainAlbum", { defaultValue: "Album gain (preserve album dynamics)" })}
+            </option>
+          </Select>
+        </SettingsRow>
+
+        {settings.replayGainMode !== "off" && (
+          <Slider
+            id="playback-replaygain-preamp"
+            label={t("replayGainPreamp", {
+              defaultValue: "ReplayGain preamp",
+            })}
+            minValue={-12}
+            maxValue={12}
+            step={1}
+            value={Math.round(settings.replayGainPreampDb)}
+            isDisabled={saving}
+            formatValue={(v) => `${v > 0 ? `+${v}` : v} dB`}
+            onChange={(value) => {
+              setSettings((prev) => ({ ...prev, replayGainPreampDb: value }));
+            }}
+            onChangeEnd={(value) => {
+              void patchPlayback({ replayGainPreampDb: value });
+            }}
+          />
+        )}
+
+        <Slider
+          id="playback-crossfade"
+          label={t("crossfadeSeconds", {
+            defaultValue: "Track crossfade",
+          })}
+          minValue={0}
+          maxValue={12}
+          step={1}
+          value={Math.round(settings.crossfadeSeconds)}
+          isDisabled={saving}
+          formatValue={(v) =>
+            v === 0
+              ? t("crossfadeOff", { defaultValue: "Off" })
+              : `${v}s`
+          }
+          onChange={(value) => {
+            setSettings((prev) => ({ ...prev, crossfadeSeconds: value }));
+          }}
+          onChangeEnd={(value) => {
+            void patchPlayback({ crossfadeSeconds: value });
+          }}
         />
       </FormSection>
 

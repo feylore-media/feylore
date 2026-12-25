@@ -6,6 +6,7 @@ const CONSUMPTION_LABEL_KEYS: Record<ClubContext, string> = {
   general: "currentWorkLabel",
   book: "currentlyReading",
   video: "currentlyWatching",
+  music: "currentlyListening",
   ttrpg: "currentCampaign",
 };
 

@@ -168,6 +168,223 @@ type CompletedPlaybackDomain = {
   title: string;
 };
 
+export function createMusicListeningProvider(
+  db: Database,
+): GoalCandidateProvider {
+  return {
+    id: "completed-music",
+    domains: ["music"],
+    activities: ["completed"],
+    async getCandidates({ userId, period }) {
+      const [events, progressRows, allTracks, allAlbums, allGenres, allAlbumArtists, allArtists] =
+        await Promise.all([
+          db
+            .select()
+            .from(schema.musicListeningEvents)
+            .where(eq(schema.musicListeningEvents.userId, userId)),
+          db
+            .select()
+            .from(schema.userProgress)
+            .where(eq(schema.userProgress.userId, userId)),
+          db.select().from(schema.musicTracks),
+          db.select().from(schema.albums),
+          db.select().from(schema.albumGenres),
+          db.select().from(schema.albumArtists),
+          db.select().from(schema.musicArtists),
+        ]);
+
+      const trackById = new Map(allTracks.map((t) => [t.id, t]));
+      const albumById = new Map(allAlbums.map((a) => [a.id, a]));
+      const artistById = new Map(allArtists.map((a) => [a.id, a]));
+
+      const genresByAlbum = new Map<string, string[]>();
+      for (const g of allGenres) {
+        const list = genresByAlbum.get(g.albumId) ?? [];
+        list.push(g.name);
+        genresByAlbum.set(g.albumId, list);
+      }
+
+      const peopleByAlbum = new Map<string, string[]>();
+      for (const aa of allAlbumArtists) {
+        const artist = artistById.get(aa.artistId);
+        if (!artist?.peopleId) continue;
+        const list = peopleByAlbum.get(aa.albumId) ?? [];
+        if (!list.includes(artist.peopleId)) list.push(artist.peopleId);
+        peopleByAlbum.set(aa.albumId, list);
+      }
+
+      const tracksByAlbum = new Map<string, string[]>();
+      for (const t of allTracks) {
+        const list = tracksByAlbum.get(t.albumId) ?? [];
+        list.push(t.id);
+        tracksByAlbum.set(t.albumId, list);
+      }
+
+      const candidates: GoalCandidate[] = [];
+      const playedTracksByAlbum = new Map<string, { trackIds: Set<string>; latestAt: Date; totalMinutes: number }>();
+
+      // 1. Qualifying listening events
+      const manualCompletedAlbumIds = new Set<string>();
+      for (const ev of events) {
+        if (!ev.qualifying || !inPeriod(ev.playedAt, period)) continue;
+        const track = ev.trackId ? trackById.get(ev.trackId) : undefined;
+        const albumId = ev.albumId ?? track?.albumId ?? null;
+        const album = albumId ? albumById.get(albumId) : undefined;
+        const minutes = ev.listenedSeconds / 60;
+
+        if (!ev.trackId && albumId) {
+          manualCompletedAlbumIds.add(albumId);
+          candidates.push({
+            workType: "album",
+            workId: albumId,
+            occurredAt: ev.playedAt,
+            distinctKey: `album:${albumId}`,
+            attributes: {
+              mediaType: "album",
+              finished: true,
+              title: album?.title ?? "Untitled album",
+              genre: genresByAlbum.get(albumId) ?? [],
+              creatorPersonIds: peopleByAlbum.get(albumId) ?? [],
+              consumedDurationMinutes: minutes > 0 ? minutes : null,
+            },
+          });
+          continue;
+        }
+
+        candidates.push({
+          workType: "track",
+          workId: ev.trackId ?? ev.id,
+          occurredAt: ev.playedAt,
+          distinctKey: ev.recordingId
+            ? `recording:${ev.recordingId}`
+            : `track:${ev.trackId ?? ev.id}`,
+          attributes: {
+            mediaType: "track",
+            finished: true,
+            title: track?.title ?? album?.title ?? "Untitled track",
+            genre: albumId ? (genresByAlbum.get(albumId) ?? []) : [],
+            creatorPersonIds: albumId ? (peopleByAlbum.get(albumId) ?? []) : [],
+            consumedDurationMinutes: minutes,
+          },
+        });
+
+        if (albumId && ev.trackId) {
+          const entry = playedTracksByAlbum.get(albumId) ?? {
+            trackIds: new Set<string>(),
+            latestAt: ev.playedAt,
+            totalMinutes: 0,
+          };
+          entry.trackIds.add(ev.trackId);
+          if (ev.playedAt > entry.latestAt) entry.latestAt = ev.playedAt;
+          entry.totalMinutes += minutes;
+          playedTracksByAlbum.set(albumId, entry);
+        }
+      }
+
+      // 2. Completed track progress rows (when not already covered by listening events)
+      const coveredTrackIds = new Set(
+        events
+          .filter((e) => e.qualifying && inPeriod(e.playedAt, period) && e.trackId)
+          .map((e) => e.trackId!),
+      );
+      for (const row of progressRows) {
+        if (row.subjectType !== "track" || !inPeriod(row.updatedAt, period)) continue;
+        const locator = row.locatorJson as Record<string, unknown>;
+        if (!playbackCompleted(locator)) continue;
+        const track = trackById.get(row.subjectId);
+        if (!track) continue;
+        const durationSec =
+          typeof locator.durationSeconds === "number"
+            ? locator.durationSeconds
+            : (track.durationSeconds ?? 0);
+        const minutes = durationSec > 0 ? durationSec / 60 : null;
+
+        if (!coveredTrackIds.has(track.id)) {
+          candidates.push({
+            workType: "track",
+            workId: track.id,
+            occurredAt: row.updatedAt,
+            distinctKey: track.recordingId
+              ? `recording:${track.recordingId}`
+              : `track:${track.id}`,
+            attributes: {
+              mediaType: "track",
+              finished: true,
+              title: track.title,
+              genre: genresByAlbum.get(track.albumId) ?? [],
+              creatorPersonIds: peopleByAlbum.get(track.albumId) ?? [],
+              consumedDurationMinutes: minutes,
+            },
+          });
+        }
+
+        const entry = playedTracksByAlbum.get(track.albumId) ?? {
+          trackIds: new Set<string>(),
+          latestAt: row.updatedAt,
+          totalMinutes: 0,
+        };
+        entry.trackIds.add(track.id);
+        if (row.updatedAt > entry.latestAt) entry.latestAt = row.updatedAt;
+        if (minutes) entry.totalMinutes += minutes;
+        playedTracksByAlbum.set(track.albumId, entry);
+      }
+
+      // 3. Completed albums (>= 80% of album tracks played in period, or explicit album progress)
+      const completedAlbumIds = new Set<string>();
+      for (const [albumId, stats] of playedTracksByAlbum.entries()) {
+        const albumTrackList = tracksByAlbum.get(albumId) ?? [];
+        if (albumTrackList.length === 0) continue;
+        const ratio = stats.trackIds.size / albumTrackList.length;
+        if (ratio >= 0.8) {
+          completedAlbumIds.add(albumId);
+          const album = albumById.get(albumId);
+          candidates.push({
+            workType: "album",
+            workId: albumId,
+            occurredAt: stats.latestAt,
+            distinctKey: `album:${albumId}`,
+            attributes: {
+              mediaType: "album",
+              finished: true,
+              title: album?.title ?? "Untitled album",
+              genre: genresByAlbum.get(albumId) ?? [],
+              creatorPersonIds: peopleByAlbum.get(albumId) ?? [],
+            },
+          });
+        }
+      }
+
+      for (const row of progressRows) {
+        if (
+          row.subjectType !== "album" ||
+          completedAlbumIds.has(row.subjectId) ||
+          !inPeriod(row.updatedAt, period)
+        ) {
+          continue;
+        }
+        const locator = row.locatorJson as Record<string, unknown>;
+        if (!playbackCompleted(locator)) continue;
+        const album = albumById.get(row.subjectId);
+        candidates.push({
+          workType: "album",
+          workId: row.subjectId,
+          occurredAt: row.updatedAt,
+          distinctKey: `album:${row.subjectId}`,
+          attributes: {
+            mediaType: "album",
+            finished: true,
+            title: album?.title ?? "Untitled album",
+            genre: genresByAlbum.get(row.subjectId) ?? [],
+            creatorPersonIds: peopleByAlbum.get(row.subjectId) ?? [],
+          },
+        });
+      }
+
+      return candidates;
+    },
+  };
+}
+
 export function createCompletedPlaybackProvider(
   db: Database,
   config: CompletedPlaybackDomain,

@@ -6,6 +6,7 @@ const CONTEXT_KEYS: Record<ClubContext, string> = {
   general: "contextGeneral",
   book: "contextBook",
   video: "contextVideo",
+  music: "contextMusic",
   ttrpg: "contextTtrpg",
 };
 

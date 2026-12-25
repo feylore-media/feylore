@@ -1,8 +1,55 @@
+import {
+  computeReplayGainLinear,
+  type ReplayGainMode,
+} from "@shared/playback";
 import type { PlaybackState } from "../context/playbackReducer";
 import type { EngineState, PlaybackEngine } from "./PlaybackEngine";
 import { isAuthenticatedFileContentUrl } from "../../lib/urls";
 
 type Song = NonNullable<PlaybackState["currentItem"]>;
+
+/**
+ * Bounded gapless decode thresholds: up to 15 minutes (900s), 48 MiB encoded
+ * download, and 48 MiB decoded float32 PCM (`samples * channels * 4`) per
+ * track, plus a 96 MiB aggregate decoded PCM ceiling across ALL simultaneously
+ * retained and in-flight track buffers. Larger/longer tracks or concurrent
+ * decodes that would exceed the aggregate budget fall back cleanly to the
+ * streaming `<audio>` element.
+ */
+export const GAPLESS_MAX_DURATION_SECONDS = 900;
+export const GAPLESS_MAX_BYTES = 48 * 1024 * 1024;
+export const GAPLESS_MAX_DECODED_PCM_BYTES = 48 * 1024 * 1024;
+export const GAPLESS_MAX_TOTAL_DECODED_PCM_BYTES = 96 * 1024 * 1024;
+
+let retainedDecodedPcmBytes = 0;
+let inFlightDecodedPcmBytes = 0;
+
+export function estimateDecodedPcmBytes(
+  buffer: Pick<AudioBuffer, "length" | "numberOfChannels">,
+): number {
+  return buffer.length * buffer.numberOfChannels * 4;
+}
+
+export function getGaplessDecodedPcmUsage(): {
+  retainedBytes: number;
+  inFlightBytes: number;
+  totalBytes: number;
+  limitBytes: number;
+} {
+  return {
+    retainedBytes: retainedDecodedPcmBytes,
+    inFlightBytes: inFlightDecodedPcmBytes,
+    totalBytes: retainedDecodedPcmBytes + inFlightDecodedPcmBytes,
+    limitBytes: GAPLESS_MAX_TOTAL_DECODED_PCM_BYTES,
+  };
+}
+
+function estimateInFlightPcmReservation(durationSeconds: number): number {
+  // Conservative stereo 48 kHz float32 estimate, capped at per-track max.
+  const est = Math.ceil(durationSeconds * 48_000 * 2 * 4);
+  return Math.max(1024, Math.min(GAPLESS_MAX_DECODED_PCM_BYTES, est));
+}
+
 export function canSchedule(item: Song) {
   const source = item.sources[0];
   return (
@@ -14,43 +61,67 @@ export function canSchedule(item: Song) {
     !!source &&
     isAuthenticatedFileContentUrl(source.url) &&
     !!source.durationSeconds &&
-    source.durationSeconds <= 300
+    source.durationSeconds <= GAPLESS_MAX_DURATION_SECONDS
   );
 }
 
-// Only two short, single-file tracks are held at once. Unknown sizes, unsupported
-// codecs and slow transfers fall back to the regular media element.
 export async function decodeSong(
   context: AudioContext,
   item: Song,
   signal: AbortSignal,
+  replayGainMode: ReplayGainMode = "off",
+  replayGainPreampDb = 0,
 ) {
   if (!canSchedule(item) || context.state !== "running") return;
-  const response = await fetch(item.sources[0]!.url, {
-    signal: AbortSignal.any([signal, AbortSignal.timeout(12000)]),
-    credentials: "same-origin",
-    redirect: "error",
-  });
-  const bytes = Number(response.headers.get("content-length"));
+  const durationHint = item.sources[0]?.durationSeconds ?? 0;
+  const reservation = estimateInFlightPcmReservation(durationHint);
   if (
-    response.status !== 200 ||
-    !(bytes > 0 && bytes <= 8 * 1024 * 1024) ||
-    response.headers.has("content-encoding")
+    retainedDecodedPcmBytes + inFlightDecodedPcmBytes + reservation >
+    GAPLESS_MAX_TOTAL_DECODED_PCM_BYTES
   ) {
-    await response.body?.cancel();
     return;
   }
-  const encoded = await response.arrayBuffer();
-  if (encoded.byteLength !== bytes || signal.aborted) return;
-  const buffer = await context.decodeAudioData(encoded);
-  if (
-    signal.aborted ||
-    !buffer.duration ||
-    buffer.duration > 300 ||
-    buffer.numberOfChannels > 2
-  )
-    return;
-  return new ScheduledSong(context, item, buffer);
+  inFlightDecodedPcmBytes += reservation;
+  try {
+    const response = await fetch(item.sources[0]!.url, {
+      signal: AbortSignal.any([signal, AbortSignal.timeout(20000)]),
+      credentials: "same-origin",
+      redirect: "error",
+    });
+    const bytes = Number(response.headers.get("content-length"));
+    if (
+      response.status !== 200 ||
+      !(bytes > 0 && bytes <= GAPLESS_MAX_BYTES) ||
+      response.headers.has("content-encoding")
+    ) {
+      await response.body?.cancel();
+      return;
+    }
+    const encoded = await response.arrayBuffer();
+    if (encoded.byteLength !== bytes || signal.aborted) return;
+    const buffer = await context.decodeAudioData(encoded);
+    const actualPcmBytes = estimateDecodedPcmBytes(buffer);
+    if (
+      signal.aborted ||
+      !buffer.duration ||
+      buffer.duration > GAPLESS_MAX_DURATION_SECONDS ||
+      buffer.numberOfChannels > 2 ||
+      actualPcmBytes > GAPLESS_MAX_DECODED_PCM_BYTES ||
+      retainedDecodedPcmBytes +
+        (inFlightDecodedPcmBytes - reservation) +
+        actualPcmBytes >
+        GAPLESS_MAX_TOTAL_DECODED_PCM_BYTES
+    )
+      return;
+    const rgLinear = computeReplayGainLinear(
+      item.sources[0]?.replaygain,
+      replayGainMode,
+      replayGainPreampDb,
+    );
+    return new ScheduledSong(context, item, buffer, rgLinear, actualPcmBytes);
+  } finally {
+    inFlightDecodedPcmBytes = Math.max(0, inFlightDecodedPcmBytes - reservation);
+  }
 }
 
 export class ScheduledSong implements PlaybackEngine {
@@ -62,13 +133,21 @@ export class ScheduledSong implements PlaybackEngine {
   private next?: ScheduledSong;
   private listener?: (state: EngineState) => void;
   private finished = false;
+  private userVolume = 1;
+  private released = false;
+  private readonly pcmBytes: number;
 
   constructor(
     private context: AudioContext,
     readonly item: Song,
     private buffer: AudioBuffer,
+    private readonly replayGainMultiplier = 1,
+    pcmBytes?: number,
   ) {
+    this.pcmBytes = pcmBytes ?? estimateDecodedPcmBytes(buffer);
+    retainedDecodedPcmBytes += this.pcmBytes;
     this.output = context.createGain();
+    this.output.gain.value = this.userVolume * this.replayGainMultiplier;
     this.output.connect(context.destination);
   }
   private emit(status: EngineState["status"]) {
@@ -100,10 +179,11 @@ export class ScheduledSong implements PlaybackEngine {
     );
   }
   getVolume() {
-    return this.output.gain.value;
+    return this.userVolume;
   }
   setVolume(value: number) {
-    this.output.gain.value = value;
+    this.userVolume = Math.max(0, Math.min(1, value));
+    this.output.gain.value = this.userVolume * this.replayGainMultiplier;
     this.next?.setVolume(value);
   }
   private stop() {
@@ -181,5 +261,12 @@ export class ScheduledSong implements PlaybackEngine {
     this.replaceNext();
     this.listener = undefined;
     this.output.disconnect();
+    if (!this.released) {
+      this.released = true;
+      retainedDecodedPcmBytes = Math.max(
+        0,
+        retainedDecodedPcmBytes - this.pcmBytes,
+      );
+    }
   }
 }

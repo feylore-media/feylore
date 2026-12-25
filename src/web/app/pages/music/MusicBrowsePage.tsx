@@ -74,6 +74,52 @@ export function MusicBrowsePage({
         onLayoutChange={setLayout}
       />
 
+      <div
+        style={{
+          display: "flex",
+          flexWrap: "wrap",
+          gap: "var(--space-2)",
+          alignItems: "center",
+          marginBottom: "var(--space-3)",
+        }}
+      >
+        {(["", "album", "ep", "single", "live", "compilation"] as const).map(
+          (rt) => (
+            <Button
+              key={rt || "all"}
+              type="button"
+              size="sm"
+              variant={(filters.releaseType ?? "") === rt ? "primary" : "default"}
+              onClick={() => setFilter({ releaseType: rt || undefined })}
+            >
+              {rt === ""
+                ? "All releases"
+                : rt === "ep"
+                  ? "EPs"
+                  : rt === "live"
+                    ? "Live"
+                    : rt.charAt(0).toUpperCase() + rt.slice(1) + "s"}
+            </Button>
+          ),
+        )}
+        <Button
+          type="button"
+          size="sm"
+          variant={filters.groupByReleaseGroup === false ? "primary" : "subtle"}
+          aria-pressed={filters.groupByReleaseGroup === false}
+          onClick={() =>
+            setFilter({
+              groupByReleaseGroup:
+                filters.groupByReleaseGroup === false ? true : false,
+            })
+          }
+        >
+          {filters.groupByReleaseGroup === false
+            ? "Showing all pressings"
+            : "Show all pressings"}
+        </Button>
+      </div>
+
       {error && (
         <div className={styles.errorBanner} role="alert">
           <span>{t("loadError")}</span>
@@ -106,8 +152,13 @@ export function MusicBrowsePage({
           items={albums}
           label={t(pageTitleKey)}
           getItemKey={(album) => album.id}
-          resetKey={`${filters.q ?? ""}:${filters.sort}:${filters.order}:${filters.artist ?? ""}:${filters.genre ?? ""}`}
-          renderItem={(album) => <AlbumCard album={album} />}
+          resetKey={`${filters.q ?? ""}:${filters.sort}:${filters.order}:${filters.artist ?? ""}:${filters.genre ?? ""}:${filters.releaseType ?? ""}:${String(filters.groupByReleaseGroup ?? true)}`}
+          renderItem={(album) => (
+            <AlbumCard
+              album={album}
+              showEditionLabel={filters.groupByReleaseGroup === false}
+            />
+          )}
         />
       ) : (
         <VirtualizedList

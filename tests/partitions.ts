@@ -138,6 +138,7 @@ export const mediaIntegrationTestFiles = [
   "tests/metadata-providers.test.ts",
   "tests/movies-api.test.ts",
   "tests/music-api.test.ts",
+  "tests/music-maturity.test.ts",
   "tests/music-ingest.test.ts",
   "tests/music-media-model.test.ts",
   "tests/music-playback.test.ts",

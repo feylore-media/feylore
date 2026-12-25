@@ -137,7 +137,11 @@ export function aggregateGoalCandidates(
   candidates: GoalCandidate[],
 ): GoalProgress {
   const aggregation = aggregationFor(goal);
-  const qualifying = candidates;
+  const definition = getGoalMetricDefinition(goal.metric);
+  const qualifying =
+    aggregation.kind === "count" && definition
+      ? candidates.filter((c) => definition.candidateValue(c) != null)
+      : candidates;
   const distinct = new Map<string, GoalCandidate>();
 
   for (const candidate of qualifying) {
@@ -151,7 +155,6 @@ export function aggregateGoalCandidates(
   if (aggregation.kind === "count") {
     current = distinct.size;
   } else if (aggregation.kind === "sum") {
-    const definition = getGoalMetricDefinition(goal.metric);
     current = 0;
     contributingItems = 0;
     for (const candidate of candidates) {

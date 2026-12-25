@@ -17,6 +17,7 @@ export const SYNC_CATEGORIES = [
   "watchlist",
   "collections",
   "scrobble",
+  "now_playing",
 ] as const;
 
 export type SyncCategory = (typeof SYNC_CATEGORIES)[number];
@@ -29,6 +30,7 @@ export const PERSONAL_INTEGRATION_PROVIDERS = [
   "anilist",
   "mal",
   "lastfm",
+  "listenbrainz",
 ] as const;
 
 export type PersonalIntegrationProviderKey =
@@ -42,6 +44,7 @@ export const syncPreferencesSchema = z.object({
   watchlist: z.enum(SYNC_DIRECTIONS).default("disabled"),
   collections: z.enum(SYNC_DIRECTIONS).default("disabled"),
   scrobble: z.enum(SYNC_DIRECTIONS).default("disabled"),
+  now_playing: z.enum(SYNC_DIRECTIONS).default("disabled"),
 });
 
 export type SyncPreferences = z.infer<typeof syncPreferencesSchema>;
@@ -58,6 +61,7 @@ export const DEFAULT_SYNC_PREFERENCES: SyncPreferences = {
   watchlist: "disabled",
   collections: "disabled",
   scrobble: "disabled",
+  now_playing: "disabled",
 };
 
 export const connectPersonalAccountSchema = z.object({

@@ -317,4 +317,18 @@ export const BUILTIN_RATING_TEMPLATES: Array<{
       { key: "enjoyment", name: "Enjoyment", description: "Personal satisfaction and emotional resonance", weight: 1, minScore: 1, maxScore: 10, displayOrder: 6 },
     ],
   },
+  {
+    moduleId: "music",
+    name: "Album & Track Breakdown (CAWPILE-Inspired)",
+    description:
+      "Optional multidimensional music rubric covering songwriting, production, instrumentation, vocals/performance, sequencing, atmosphere, and replay value.",
+    criteria: [
+      { key: "songwriting", name: "Songwriting & Melody", description: "Composition, hooks, and lyrical craft", weight: 1, minScore: 1, maxScore: 10, displayOrder: 0 },
+      { key: "production", name: "Production & Mix", description: "Sonic clarity, dynamics, and mastering", weight: 1, minScore: 1, maxScore: 10, displayOrder: 1 },
+      { key: "instrumentation", name: "Instrumentation & Arrangement", description: "Musicianship, arrangement, and texture", weight: 1, minScore: 1, maxScore: 10, displayOrder: 2 },
+      { key: "performance", name: "Vocals & Performance", description: "Delivery, expression, and energy", weight: 1, minScore: 1, maxScore: 10, displayOrder: 3 },
+      { key: "cohesion", name: "Cohesion & Sequencing", description: "Track flow, pacing, and album arc", weight: 1, minScore: 1, maxScore: 10, displayOrder: 4 },
+      { key: "replay", name: "Replay Value", description: "Desire to revisit and return to tracks", weight: 1, minScore: 1, maxScore: 10, displayOrder: 5 },
+    ],
+  },
 ];

@@ -83,6 +83,22 @@ export class SettingsService {
         : 1;
     const gaplessPlayback =
       typeof json.gaplessPlayback === "boolean" ? json.gaplessPlayback : true;
+    const replayGainMode =
+      json.replayGainMode === "track" || json.replayGainMode === "album"
+        ? json.replayGainMode
+        : "off";
+    const replayGainPreampDb =
+      typeof json.replayGainPreampDb === "number" &&
+      json.replayGainPreampDb >= -12 &&
+      json.replayGainPreampDb <= 12
+        ? json.replayGainPreampDb
+        : 0;
+    const crossfadeSeconds =
+      typeof json.crossfadeSeconds === "number" &&
+      json.crossfadeSeconds >= 0 &&
+      json.crossfadeSeconds <= 12
+        ? json.crossfadeSeconds
+        : 0;
     const autoplayNextEpisode =
       typeof json.autoplayNextEpisode === "boolean"
         ? json.autoplayNextEpisode
@@ -102,6 +118,9 @@ export class SettingsService {
       defaultSpokenSpeed,
       defaultVolume,
       gaplessPlayback,
+      replayGainMode,
+      replayGainPreampDb,
+      crossfadeSeconds,
       autoplayNextEpisode,
       captionsEnabledByDefault,
       preferredCaptionLanguage,
@@ -126,6 +145,30 @@ export class SettingsService {
         userId,
         "defaultSpokenSpeed",
         update.defaultSpokenSpeed,
+      );
+    }
+    if (update.replayGainMode !== undefined) {
+      await setUserPreferenceJsonKey(
+        this.db,
+        userId,
+        "replayGainMode",
+        update.replayGainMode,
+      );
+    }
+    if (update.replayGainPreampDb !== undefined) {
+      await setUserPreferenceJsonKey(
+        this.db,
+        userId,
+        "replayGainPreampDb",
+        update.replayGainPreampDb,
+      );
+    }
+    if (update.crossfadeSeconds !== undefined) {
+      await setUserPreferenceJsonKey(
+        this.db,
+        userId,
+        "crossfadeSeconds",
+        update.crossfadeSeconds,
       );
     }
     if (update.defaultVolume !== undefined) {

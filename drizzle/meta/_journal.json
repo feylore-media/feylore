@@ -36,6 +36,13 @@
       "when": 1798158000000,
       "tag": "0004_shared_rating_system",
       "breakpoints": true
+    },
+    {
+      "idx": 5,
+      "version": "7",
+      "when": 1798159000000,
+      "tag": "0005_music_maturity",
+      "breakpoints": true
     }
   ]
 }

@@ -16,7 +16,14 @@ import { SimpleRatingInput } from "./SimpleRatingInput";
 import styles from "./subject-rating.module.css";
 
 interface SubjectRatingControlProps {
-  subjectType: "movie" | "show" | "tv_episode" | "book" | "audiobook";
+  subjectType:
+    | "movie"
+    | "show"
+    | "tv_episode"
+    | "book"
+    | "audiobook"
+    | "album"
+    | "track";
   subjectId: string;
   moduleId: RatingModuleId;
 }

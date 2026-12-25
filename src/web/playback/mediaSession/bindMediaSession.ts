@@ -71,9 +71,15 @@ export function bindMediaSession(binding: MediaSessionBinding): () => void {
   register("nexttrack", onNext);
   if (typeof MediaMetadata !== "undefined") {
     const artwork = playerArtwork(item);
-    const metadata = {
+    const artist = item.creators?.length
+      ? item.creators.join(", ")
+      : (item.subtitle ?? "Feylore");
+    const album =
+      item.subject.type === "track" && item.subtitle ? item.subtitle : undefined;
+    const metadata: MediaMetadataInit = {
       title: item.title,
-      artist: item.subtitle ?? "Feylore",
+      artist,
+      ...(album ? { album } : {}),
     };
     try {
       session.metadata = new MediaMetadata(

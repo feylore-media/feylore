@@ -5,9 +5,10 @@ import { api } from "../../api";
 import { Button, TextField } from "../../../components/primitives";
 
 const CONTEXT_TYPES: Record<ClubContext, string[]> = {
-  general: ["book", "show", "movie"],
+  general: ["book", "show", "movie", "album"],
   book: ["book"],
   video: ["show", "movie"],
+  music: ["album", "track"],
   ttrpg: [],
 };
 

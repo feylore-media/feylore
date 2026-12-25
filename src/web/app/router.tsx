@@ -110,6 +110,7 @@ import { AudiobookEditPage } from "./pages/audiobooks/AudiobookEditPage";
 import { MusicLayout } from "./pages/music/MusicLayout";
 import { MusicHomePage } from "./pages/music/MusicHomePage";
 import { MusicBrowsePage } from "./pages/music/MusicBrowsePage";
+import { MusicTracksPage } from "./pages/music/MusicTracksPage";
 import { MusicArtistsPage } from "./pages/music/MusicArtistsPage";
 import { MusicGenresPage } from "./pages/music/MusicGenresPage";
 import { PlaylistsPage } from "./pages/music/PlaylistsPage";
@@ -450,6 +451,7 @@ function Bootstrap() {
             element={<PlaybackHistoryPage key="music" domain="music" />}
           />
           <Route path="albums" element={<MusicBrowsePage />} />
+          <Route path="tracks" element={<MusicTracksPage />} />
           <Route path="artists" element={<MusicArtistsPage />} />
           <Route path="genres" element={<MusicGenresPage />} />
           <Route path="playlists" element={<PlaylistsPage />} />

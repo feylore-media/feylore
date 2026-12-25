@@ -67,6 +67,8 @@ const COMPILED_TEXT_TYPES: WorkSubjectType[] = [
   "movie",
   "show",
   "tv_episode",
+  "album",
+  "track",
 ];
 
 export const SHELF_RULE_FIELDS: ShelfRuleFieldDefinition[] = [
@@ -80,14 +82,14 @@ export const SHELF_RULE_FIELDS: ShelfRuleFieldDefinition[] = [
   {
     id: "creator",
     label: "Creator",
-    applicableSubjectTypes: ["book", "movie", "show", "tv_episode"],
+    applicableSubjectTypes: ["book", "movie", "show", "tv_episode", "album", "track"],
     operators: TEXT_OPS,
     context: "media_metadata",
   },
   {
     id: "genre",
     label: "Genre",
-    applicableSubjectTypes: ["book", "movie", "show", "tv_episode"],
+    applicableSubjectTypes: ["book", "movie", "show", "tv_episode", "album", "track"],
     operators: ["eq", "contains", "in"],
     context: "media_metadata",
   },
@@ -150,35 +152,35 @@ export const SHELF_RULE_FIELDS: ShelfRuleFieldDefinition[] = [
   {
     id: "physicalOwned",
     label: "Physical copy owned",
-    applicableSubjectTypes: ["book"],
+    applicableSubjectTypes: ["book", "album"],
     operators: ["eq"],
     context: "ownership",
   },
   {
     id: "physicalFormat",
     label: "Physical format",
-    applicableSubjectTypes: ["book"],
+    applicableSubjectTypes: ["book", "album"],
     operators: TEXT_OPS,
     context: "ownership",
   },
   {
     id: "physicalLocation",
     label: "Physical location",
-    applicableSubjectTypes: ["book"],
+    applicableSubjectTypes: ["book", "album"],
     operators: TEXT_OPS,
     context: "ownership",
   },
   {
     id: "onLoan",
     label: "On loan",
-    applicableSubjectTypes: ["book"],
+    applicableSubjectTypes: ["book", "album"],
     operators: ["eq"],
     context: "ownership",
   },
   {
     id: "signed",
     label: "Signed copy",
-    applicableSubjectTypes: ["book"],
+    applicableSubjectTypes: ["book", "album"],
     operators: ["eq"],
     context: "ownership",
   },

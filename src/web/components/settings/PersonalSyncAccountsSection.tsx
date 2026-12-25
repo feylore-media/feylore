@@ -15,6 +15,9 @@ interface ImplementedSyncProvider {
   mark: string;
   label: string;
   description: string;
+  credentialLabel: string;
+  credentialHelp: string;
+  credentialPlaceholder: string;
   capabilities: string[];
   categories: Array<{
     key: SyncCategory;
@@ -34,6 +37,10 @@ const IMPLEMENTED_SYNC_PROVIDERS: ImplementedSyncProvider[] = [
     label: "Trakt",
     description:
       "Import your personal movie & TV watch history, ratings, and watchlist from Trakt. Credentials belong exclusively to your account and are separate from instance metadata providers.",
+    credentialLabel: "Personal OAuth Access Token",
+    credentialHelp:
+      "Paste your personal Trakt OAuth access token from your authorized Trakt account.",
+    credentialPlaceholder: "Trakt access token",
     capabilities: [
       "Watch history (import)",
       "Ratings (import)",
@@ -57,7 +64,65 @@ const IMPLEMENTED_SYNC_PROVIDERS: ImplementedSyncProvider[] = [
       },
     ],
   },
+  {
+    key: "listenbrainz",
+    mark: "LB",
+    label: "ListenBrainz",
+    description:
+      "Scrobble qualifying music plays and now-playing updates to your personal ListenBrainz account. Completely separate from instance MusicBrainz metadata lookups.",
+    credentialLabel: "ListenBrainz User Token",
+    credentialHelp:
+      "Copy your personal User Token from listenbrainz.org/settings. Stored encrypted and never exposed to other users.",
+    credentialPlaceholder: "ListenBrainz user token",
+    capabilities: ["Scrobbling (export)", "Now playing (export)"],
+    categories: [
+      {
+        key: "scrobble",
+        label: "Qualifying Scrobbles",
+        directions: ["disabled", "export_only"],
+      },
+      {
+        key: "now_playing",
+        label: "Now Playing Announcements",
+        directions: ["disabled", "export_only"],
+      },
+    ],
+  },
+  {
+    key: "lastfm",
+    mark: "LF",
+    label: "Last.fm",
+    description:
+      "Scrobble qualifying music plays and now-playing updates to your personal Last.fm account using Last.fm application authorization and your personal session key (sk).",
+    credentialLabel: "Last.fm Personal Session Key (sk)",
+    credentialHelp:
+      "Last.fm uses application API Key/Secret (configured at the instance level) plus a per-user Session Key (sk) obtained after authorizing the application — not a generic OAuth personal access token.",
+    credentialPlaceholder: "Last.fm session key (sk)",
+    capabilities: ["Scrobbling (export)", "Now playing (export)"],
+    categories: [
+      {
+        key: "scrobble",
+        label: "Qualifying Scrobbles",
+        directions: ["disabled", "export_only"],
+      },
+      {
+        key: "now_playing",
+        label: "Now Playing Announcements",
+        directions: ["disabled", "export_only"],
+      },
+    ],
+  },
 ];
+
+interface ClientAppCredentialItem {
+  id: string;
+  clientType: string;
+  label: string;
+  username: string;
+  lastUsedAt: string | null;
+  revokedAt: string | null;
+  createdAt: string;
+}
 
 export function PersonalSyncAccountsSection() {
   const [connections, setConnections] = useState<ConnectedAccountPublic[]>([]);
@@ -69,20 +134,66 @@ export function PersonalSyncAccountsSection() {
   const [busyKey, setBusyKey] = useState<string | null>(null);
   const [message, setMessage] = useState<string | null>(null);
 
+  const [appCreds, setAppCreds] = useState<ClientAppCredentialItem[]>([]);
+  const [newCredLabel, setNewCredLabel] = useState("");
+  const [createdSecret, setCreatedSecret] = useState<{
+    label: string;
+    username: string;
+    appPassword: string;
+  } | null>(null);
+
   const load = useCallback(async () => {
     try {
-      const res = await api<{
-        data: {
-          connections: ConnectedAccountPublic[];
-          enabledProviders: PersonalIntegrationProviderKey[];
-        };
-      }>("/account/connected-accounts");
+      const [res, credRes] = await Promise.all([
+        api<{
+          data: {
+            connections: ConnectedAccountPublic[];
+            enabledProviders: PersonalIntegrationProviderKey[];
+          };
+        }>("/account/connected-accounts"),
+        api<{ data: ClientAppCredentialItem[] }>("/account/client-credentials")
+          .catch(() => ({ data: [] })),
+      ]);
       setConnections(res.data.connections ?? []);
       setEnabledProviders(res.data.enabledProviders ?? []);
+      setAppCreds((credRes.data ?? []).filter((c) => !c.revokedAt));
     } catch {
       // Non-blocking
     }
   }, []);
+
+  const createOpenSubsonicCred = async () => {
+    const label = newCredLabel.trim();
+    if (!label) return;
+    setBusyKey("opensubsonic");
+    try {
+      const res = await api<{
+        data: ClientAppCredentialItem & { appPassword: string };
+      }>("/account/client-credentials", {
+        method: "POST",
+        body: JSON.stringify({ label, clientType: "opensubsonic" }),
+      });
+      setCreatedSecret({
+        label: res.data.label,
+        username: res.data.username,
+        appPassword: res.data.appPassword,
+      });
+      setNewCredLabel("");
+      await load();
+    } finally {
+      setBusyKey(null);
+    }
+  };
+
+  const revokeOpenSubsonicCred = async (id: string) => {
+    setBusyKey("opensubsonic");
+    try {
+      await api(`/account/client-credentials/${id}`, { method: "DELETE" });
+      await load();
+    } finally {
+      setBusyKey(null);
+    }
+  };
 
   useEffect(() => {
     void load();
@@ -269,9 +380,9 @@ export function PersonalSyncAccountsSection() {
             {instanceEnabled && (
               <div style={{ display: "grid", gap: "var(--space-3)" }}>
                 <FormField
-                  label="Personal Access Token"
+                  label={meta.credentialLabel}
                   htmlFor={`conn-token-${meta.key}`}
-                  description="Paste your personal OAuth access token from your account settings on this service."
+                  description={meta.credentialHelp}
                 >
                   <Input
                     id={`conn-token-${meta.key}`}
@@ -280,8 +391,8 @@ export function PersonalSyncAccountsSection() {
                     disabled={busy}
                     placeholder={
                       conn
-                        ? "Enter a new token to replace"
-                        : "Personal access token"
+                        ? `Enter a new ${meta.credentialLabel.toLowerCase()} to replace`
+                        : meta.credentialPlaceholder
                     }
                     value={tokens[meta.key] ?? ""}
                     onChange={(e) =>
@@ -372,7 +483,11 @@ export function PersonalSyncAccountsSection() {
                     >
                       {cat.directions.map((dir) => (
                         <option key={dir} value={dir}>
-                          {dir === "disabled" ? "Disabled" : "Import only"}
+                          {dir === "disabled"
+                            ? "Disabled"
+                            : dir === "export_only"
+                              ? "Export only"
+                              : "Import only"}
                         </option>
                       ))}
                     </Select>
@@ -383,6 +498,78 @@ export function PersonalSyncAccountsSection() {
           </FormSection>
         );
       })}
+
+      <FormSection
+        title="OpenSubsonic External Music Players"
+        description="Generate revocable app passwords for native music clients (such as Symfonium, Amperfy, Feishin, or Supersonic) connecting to /rest. Primary account passwords are never accepted by OpenSubsonic."
+      >
+        <div style={{ display: "flex", flexWrap: "wrap", gap: "var(--space-2)", alignItems: "end" }}>
+          <FormField label="Client Label" htmlFor="opensubsonic-cred-label">
+            <Input
+              id="opensubsonic-cred-label"
+              placeholder="e.g. Symfonium on Phone"
+              value={newCredLabel}
+              onChange={(e) => setNewCredLabel(e.target.value)}
+            />
+          </FormField>
+          <Button
+            type="button"
+            variant="primary"
+            disabled={busyKey === "opensubsonic" || !newCredLabel.trim()}
+            onClick={() => void createOpenSubsonicCred()}
+          >
+            Generate App Password
+          </Button>
+        </div>
+
+        {createdSecret && (
+          <Notice
+            tone="warning"
+            title={`App password created for ${createdSecret.label} (shown once)`}
+          >
+            Username: <code>{createdSecret.username}</code> · App Password:{" "}
+            <code>{createdSecret.appPassword}</code>
+          </Notice>
+        )}
+
+        {appCreds.length > 0 && (
+          <div style={{ display: "grid", gap: "var(--space-2)" }}>
+            {appCreds.map((cred) => (
+              <div
+                key={cred.id}
+                style={{
+                  display: "flex",
+                  flexWrap: "wrap",
+                  justifyContent: "space-between",
+                  alignItems: "center",
+                  gap: "var(--space-2)",
+                  padding: "var(--space-2) var(--space-3)",
+                  borderRadius: "var(--radius-sm)",
+                  border: "1px solid var(--color-border)",
+                }}
+              >
+                <div>
+                  <strong>{cred.label}</strong>{" "}
+                  <span style={{ fontSize: "0.8125rem", color: "var(--color-text-muted)" }}>
+                    ({cred.username})
+                    {cred.lastUsedAt
+                      ? ` · Last used ${cred.lastUsedAt.slice(0, 10)}`
+                      : " · Never used"}
+                  </span>
+                </div>
+                <Button
+                  type="button"
+                  size="sm"
+                  disabled={busyKey === "opensubsonic"}
+                  onClick={() => void revokeOpenSubsonicCred(cred.id)}
+                >
+                  Revoke
+                </Button>
+              </div>
+            ))}
+          </div>
+        )}
+      </FormSection>
     </>
   );
 }

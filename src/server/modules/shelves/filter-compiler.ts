@@ -320,9 +320,9 @@ export function buildCandidateValuesCtes(
     SELECT subject_type, subject_id, added_at FROM ranked_candidates WHERE row_num = 1
   ), candidate_values AS (
     SELECT c.subject_type, c.subject_id, c.added_at,
-      ${required("title") ? "CASE c.subject_type WHEN 'book' THEN b.title WHEN 'movie' THEN m.title WHEN 'track' THEN track.title WHEN 'artist' THEN artist.name WHEN 'show' THEN tv_show.title WHEN 'tv_episode' THEN tv_episode.title WHEN 'podcast' THEN podcast_show.title WHEN 'podcast_episode' THEN podcast_episode.title ELSE NULL END" : "NULL::text"} AS title,
-      ${includeAuthors ? "CASE c.subject_type WHEN 'book' THEN ba.names WHEN 'movie' THEN md.names WHEN 'show' THEN tvc.names WHEN 'tv_episode' THEN tvc.names ELSE NULL END" : "NULL::text"} AS creator,
-      ${includeGenres ? "CASE c.subject_type WHEN 'book' THEN bg.names WHEN 'movie' THEN mg.names WHEN 'show' THEN tvg.names WHEN 'tv_episode' THEN tvg.names ELSE NULL END" : "NULL::text[]"} AS genre,
+      ${required("title") ? "CASE c.subject_type WHEN 'book' THEN b.title WHEN 'movie' THEN m.title WHEN 'album' THEN album.title WHEN 'track' THEN track.title WHEN 'artist' THEN artist.name WHEN 'show' THEN tv_show.title WHEN 'tv_episode' THEN tv_episode.title WHEN 'podcast' THEN podcast_show.title WHEN 'podcast_episode' THEN podcast_episode.title ELSE NULL END" : "NULL::text"} AS title,
+      ${includeAuthors ? "CASE c.subject_type WHEN 'book' THEN ba.names WHEN 'movie' THEN md.names WHEN 'album' THEN aa.names WHEN 'track' THEN aa.names WHEN 'show' THEN tvc.names WHEN 'tv_episode' THEN tvc.names ELSE NULL END" : "NULL::text"} AS creator,
+      ${includeGenres ? "CASE c.subject_type WHEN 'book' THEN bg.names WHEN 'movie' THEN mg.names WHEN 'album' THEN ag.names WHEN 'track' THEN ag.names WHEN 'show' THEN tvg.names WHEN 'tv_episode' THEN tvg.names ELSE NULL END" : "NULL::text[]"} AS genre,
       ${required("favorite") ? `EXISTS (SELECT 1 FROM user_favorites f WHERE f.user_id=${userParam} AND f.subject_type=c.subject_type AND f.subject_id=c.subject_id)` : "false"} AS favorite,
       ${
         required("status")
@@ -339,8 +339,8 @@ export function buildCandidateValuesCtes(
       ${includeCollections ? "CASE c.subject_type WHEN 'book' THEN bs.name WHEN 'movie' THEN mc.title ELSE NULL END" : "NULL::text"} AS collection,
       ${includeBookSeriesIds ? "coalesce(bs.series_ids, ARRAY[]::text[])" : "ARRAY[]::text[]"} AS book_series_ids,
       ${includeMovieCollectionIds ? "coalesce(mc.collection_ids, ARRAY[]::text[])" : "ARRAY[]::text[]"} AS movie_collection_ids,
-      ${required("updatedAt") ? "CASE c.subject_type WHEN 'book' THEN b.updated_at WHEN 'movie' THEN m.updated_at WHEN 'show' THEN tv_show.updated_at WHEN 'tv_episode' THEN tv_episode.updated_at ELSE NULL END" : "NULL::timestamptz"} AS updated_at,
-      ${required("releaseDate") ? "CASE c.subject_type WHEN 'movie' THEN m.release_date WHEN 'show' THEN tv_show.premiere_date WHEN 'tv_episode' THEN tv_episode.air_date ELSE NULL END" : "NULL::text"} AS release_date,
+      ${required("updatedAt") ? "CASE c.subject_type WHEN 'book' THEN b.updated_at WHEN 'movie' THEN m.updated_at WHEN 'album' THEN album.updated_at WHEN 'track' THEN track.updated_at WHEN 'show' THEN tv_show.updated_at WHEN 'tv_episode' THEN tv_episode.updated_at ELSE NULL END" : "NULL::timestamptz"} AS updated_at,
+      ${required("releaseDate") ? "CASE c.subject_type WHEN 'movie' THEN m.release_date WHEN 'album' THEN album.release_date WHEN 'show' THEN tv_show.premiere_date WHEN 'tv_episode' THEN tv_episode.air_date ELSE NULL END" : "NULL::text"} AS release_date,
       ${
         includeAvailability
           ? `EXISTS (
@@ -363,6 +363,7 @@ export function buildCandidateValuesCtes(
     FROM candidates c
     LEFT JOIN books b ON c.subject_type='book' AND b.id=c.subject_id
     LEFT JOIN movies m ON c.subject_type='movie' AND m.id=c.subject_id
+    LEFT JOIN albums album ON c.subject_type='album' AND album.id=c.subject_id
     LEFT JOIN music_tracks track ON c.subject_type='track' AND track.id::text=c.subject_id
     LEFT JOIN music_artists artist ON c.subject_type='artist' AND artist.id=c.subject_id
     LEFT JOIN tv_shows tv_show ON c.subject_type='show' AND tv_show.id=c.subject_id
@@ -380,6 +381,12 @@ export function buildCandidateValuesCtes(
       FROM movie_credits credit JOIN movie_people person ON person.id=credit.person_id
       WHERE c.subject_type='movie' AND credit.movie_id=c.subject_id AND credit.role='director'
     ) md ON true
+    LEFT JOIN LATERAL (
+      SELECT string_agg(ma.name, ', ' ORDER BY alar.sort_order, alar.id) AS names
+      FROM album_artists alar JOIN music_artists ma ON ma.id=alar.artist_id
+      WHERE c.subject_type IN ('album', 'track')
+        AND alar.album_id = CASE WHEN c.subject_type='album' THEN c.subject_id ELSE track.album_id END
+    ) aa ON true
     LEFT JOIN LATERAL (
       SELECT string_agg(person.name, ', ' ORDER BY credit.sort_order, credit.id) AS names
       FROM tv_credits credit JOIN tv_people person ON person.id=credit.person_id
@@ -399,6 +406,12 @@ export function buildCandidateValuesCtes(
       SELECT array_agg(g.name ORDER BY g.name) AS names
       FROM movie_genres g WHERE c.subject_type='movie' AND g.movie_id=c.subject_id
     ) mg ON true
+    LEFT JOIN LATERAL (
+      SELECT array_agg(g.name ORDER BY g.name) AS names
+      FROM album_genres g
+      WHERE c.subject_type IN ('album', 'track')
+        AND g.album_id = CASE WHEN c.subject_type='album' THEN c.subject_id ELSE track.album_id END
+    ) ag ON true
     LEFT JOIN LATERAL (
       SELECT array_agg(g.name ORDER BY g.name) AS names
       FROM tv_genres g
@@ -442,8 +455,8 @@ export function buildCandidateValuesCtes(
       FROM physical_holdings holding
       JOIN physical_copies copy ON copy.holding_id=holding.id
       LEFT JOIN physical_copy_loans loan ON loan.copy_id=copy.id AND loan.returned_at IS NULL
-      WHERE holding.user_id=${userParam} AND holding.work_type='book' AND holding.work_id=c.subject_id
-    ) physical ON c.subject_type='book'`
+      WHERE holding.user_id=${userParam} AND holding.work_type=c.subject_type AND holding.work_id=c.subject_id
+    ) physical ON c.subject_type IN ('book', 'movie', 'show', 'album')`
         : ""
     }
   )`;

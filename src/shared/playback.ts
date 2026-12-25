@@ -62,12 +62,49 @@ export const playbackChapterSchema = z.object({
   endSeconds: z.number().finite().min(0).optional(),
 });
 export const playbackChaptersSchema = z.array(playbackChapterSchema).max(10000);
+export const replayGainSchema = z.object({
+  trackGainDb: z.number().finite().min(-40).max(40).optional(),
+  trackPeak: z.number().finite().positive().max(4).optional(),
+  albumGainDb: z.number().finite().min(-40).max(40).optional(),
+  albumPeak: z.number().finite().positive().max(4).optional(),
+});
+
+export type ReplayGainData = z.infer<typeof replayGainSchema>;
+export type ReplayGainMode = "off" | "track" | "album";
+
+/**
+ * Computes linear gain multiplier (0..2) from ReplayGain dB + preamp with
+ * peak clipping prevention (`linear * peak <= 1.0`).
+ */
+export function computeReplayGainLinear(
+  rg: ReplayGainData | null | undefined,
+  mode: ReplayGainMode,
+  preampDb = 0,
+): number {
+  if (mode === "off" || !rg) return 1;
+  const gainDb =
+    mode === "album"
+      ? (rg.albumGainDb ?? rg.trackGainDb)
+      : (rg.trackGainDb ?? rg.albumGainDb);
+  if (typeof gainDb !== "number" || !Number.isFinite(gainDb)) return 1;
+  const peak =
+    mode === "album"
+      ? (rg.albumPeak ?? rg.trackPeak)
+      : (rg.trackPeak ?? rg.albumPeak);
+  let linear = Math.pow(10, (gainDb + preampDb) / 20);
+  if (typeof peak === "number" && Number.isFinite(peak) && peak > 0) {
+    linear = Math.min(linear, 1 / peak);
+  }
+  return Math.max(0.05, Math.min(2, linear));
+}
+
 export const playbackSourceSchema = z.object({
   fileId: z.string().min(1),
   url: z.union([z.string().startsWith("/api/v1/"), z.string().url()]),
   mimeType: z.string().optional(),
   durationSeconds: z.number().min(0).optional(),
   chapters: playbackChaptersSchema.optional(),
+  replaygain: replayGainSchema.optional(),
 });
 
 export type PlaybackSource = z.infer<typeof playbackSourceSchema>;

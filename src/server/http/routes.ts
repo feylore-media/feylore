@@ -233,6 +233,8 @@ import { registerChallengesRoutes } from "./challenges-routes.js";
 import { registerFontRoutes } from "./font-routes.js";
 import { registerVideoRoutes } from "./video-routes.js";
 import { registerVideoDomainRoutes } from "./video-domain-routes.js";
+import { registerMusicDomainRoutes } from "./music-domain-routes.js";
+import { registerOpenSubsonicRoutes } from "./opensubsonic-routes.js";
 import { registerConnectedAccountsRoutes } from "./connected-accounts-routes.js";
 import { registerUserRatingRoutes } from "./user-rating-routes.js";
 import { ensureProgressSyncEnabled } from "../modules/reading-progress/sync-preference.js";
@@ -244,6 +246,8 @@ export async function registerRoutes(app: FastifyInstance, ctx: AppContext) {
   registerFontRoutes(app, ctx);
   registerVideoRoutes(app, ctx);
   registerVideoDomainRoutes(app, ctx);
+  registerMusicDomainRoutes(app, ctx);
+  registerOpenSubsonicRoutes(app, ctx);
   registerConnectedAccountsRoutes(app, ctx);
   registerUserRatingRoutes(app, ctx);
   await registerMetadataDatasetRoutes(app, ctx);
@@ -2853,7 +2857,11 @@ export async function registerRoutes(app: FastifyInstance, ctx: AppContext) {
     ctx.authz.require(user, PERMISSIONS.MUSIC_WRITE);
     const { slug } = request.params as { slug: string };
     const body = playlistReorderSchema.parse(request.body);
-    await ctx.music.reorderPlaylistTracks(user.id, slug, body.trackIds);
+    if (body.entryIds?.length) {
+      await ctx.music.reorderPlaylistEntries(user.id, slug, body.entryIds);
+    } else if (body.trackIds?.length) {
+      await ctx.music.reorderPlaylistTracks(user.id, slug, body.trackIds);
+    }
     return { data: { ok: true } };
   });
 

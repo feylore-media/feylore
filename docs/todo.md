@@ -1027,11 +1027,11 @@ See [playback and import notes](PLAYBACK.md) for supported formats, import steps
 
 - [ ] Complete Podcasts within audio: feeds, shows, episodes, subscriptions, metadata, artwork, playback, progress/history, downloads and offline use; verify feed safety.
 
-- [ ] Complete Music: artists, albums, tracks, playlists, queue, genres, identifiers, artwork, metadata, search/filter/sort, favorites, history and offline playback.
+- [x] Complete Music (Waves 1–5 + final refinement pass accepted & closed): artists, release groups (default collapsing + individual editions), releases/pressings, multi-disc albums, canonical recordings, dedicated track browsing, physical holdings + manual physical listens, duplicate-safe playlists (Up/Down reorder, M3U8/XSPF), persistent queue + Save Queue as Playlist, Full Player with live synced lyrics, OS Media Session, ReplayGain, bounded gapless playback (`<= 96 MiB` aggregate retained + in-flight PCM with `<audio>` fallback), optional FFmpeg transcoding, MusicBrainz/Cover Art Archive/LRCLIB, OpenSubsonic (`/rest/*`) with revocable app passwords & library isolation, ListenBrainz/Last.fm personal scrobbling (independent `scrobble`/`now_playing` consent), Smart Shelves, Music Goals, Clubs, and UI 1.0 desktop/tablet/mobile polish. See [MUSIC-MATURITY-TRACKER.md](./audit/MUSIC-MATURITY-TRACKER.md) for reconciled limitations (manual Last.fm session-key entry, unverified third-party OpenSubsonic clients, unverified credentialed ListenBrainz/Last.fm, live MusicBrainz HTTP 503 during probe, deferred Discogs/AcoustID, and shared Stats/Calendar/Social/cross-device handoff follow-ups).
 
-- [ ] Complete Movies: cast/crew, collections, metadata, artwork, ratings/favorites, playback, history, downloads and search.
+- [x] Complete Movies (Waves 1–6 + UX redesign accepted at `585c4aa`): cast/crew, collections, creative editions vs. technical representations, physical ownership, metadata, artwork, user-owned simple & advanced ratings, favorites, watch history, playback/transcoding, and UI 1.0 desktop/tablet/mobile polish.
 
-- [ ] Complete TV: show/season/episode hierarchy, metadata, artwork, ratings/favorites, playback/progress, history, downloads and search.
+- [x] Complete TV (Waves 1–6 + UX redesign accepted at `585c4aa`): show/season/episode hierarchy, alternate episode orders, specials, metadata, artwork, series/episode ratings, favorites, Continue Watching & Next Up, playback/progress, history, and UI 1.0 desktop/tablet/mobile polish.
 
 - [ ] Complete Live TV under TV: channels, metadata, discovery, live playback and supported EPG/schedules.
 

@@ -31,6 +31,7 @@ import {
 import {
   createCompletedPlaybackProvider,
   createCompletedReadingProvider,
+  createMusicListeningProvider,
 } from "./providers.js";
 import type { ActivityService } from "../activity/service.js";
 import type { AchievementService } from "../achievements/service.js";
@@ -65,12 +66,7 @@ export class GoalService {
         subjectType: "podcast_episode",
         title: "Podcast episodes",
       }),
-      createCompletedPlaybackProvider(db, {
-        id: "albums",
-        domains: ["music"],
-        subjectType: "album",
-        title: "Albums",
-      }),
+      createMusicListeningProvider(db),
     ];
   }
 

@@ -81,6 +81,20 @@ export class MusicService {
     subtitle?: string;
     description?: string;
     releaseDate?: string;
+    releaseGroupId?: string;
+    releaseType?: string;
+    secondaryTypes?: string[];
+    editionLabel?: string;
+    releaseCountry?: string;
+    recordLabel?: string;
+    catalogNumber?: string;
+    barcode?: string;
+    mediaFormat?: string;
+    packaging?: string;
+    isCompilation?: boolean;
+    isVariousArtists?: boolean;
+    totalDiscs?: number;
+    musicbrainzReleaseId?: string;
     artistIds?: string[];
     artistNames?: string[];
     genres?: string[];
@@ -94,14 +108,45 @@ export class MusicService {
       ? { id, slug: canonicalSlug, slugStatus: "canonical" as const }
       : pendingAlbumIdentity(id);
 
+    let releaseGroupId = input.releaseGroupId ?? null;
+    if (!releaseGroupId) {
+      const rgId = await generateUniqueAlbumId(this.db);
+      const rgSlug = `${slugifyTitle(input.title) || "release"}-${rgId}`;
+      await this.db.insert(schema.musicReleaseGroups).values({
+        id: rgId,
+        slug: rgSlug,
+        slugStatus: "canonical",
+        title: input.title,
+        primaryType: input.releaseType ?? "album",
+        secondaryTypesJson: input.secondaryTypes ?? [],
+        firstReleaseDate: input.releaseDate ?? null,
+        description: input.description ?? null,
+      });
+      releaseGroupId = rgId;
+    }
+
     await this.db.insert(schema.albums).values({
       id: identity.id,
       slug: identity.slug,
       slugStatus: identity.slugStatus,
+      releaseGroupId,
       title: input.title,
       subtitle: input.subtitle,
       description: input.description,
       releaseDate: input.releaseDate,
+      releaseType: input.releaseType ?? "album",
+      secondaryTypesJson: input.secondaryTypes ?? [],
+      editionLabel: input.editionLabel ?? null,
+      releaseCountry: input.releaseCountry ?? null,
+      recordLabel: input.recordLabel ?? null,
+      catalogNumber: input.catalogNumber ?? null,
+      barcode: input.barcode ?? null,
+      mediaFormat: input.mediaFormat ?? null,
+      packaging: input.packaging ?? null,
+      isCompilation: input.isCompilation ?? false,
+      isVariousArtists: input.isVariousArtists ?? false,
+      totalDiscs: input.totalDiscs ?? 1,
+      musicbrainzReleaseId: input.musicbrainzReleaseId ?? null,
     });
 
     const artistIds = [...(input.artistIds ?? [])];
@@ -366,11 +411,119 @@ export class MusicService {
       );
     }
 
-    albums.sort((a, b) => a.title.localeCompare(b.title));
+    albums.sort((a, b) => {
+      const dateCmp = (b.releaseDate ?? "").localeCompare(a.releaseDate ?? "");
+      if (dateCmp !== 0) return dateCmp;
+      return a.title.localeCompare(b.title);
+    });
+
+    // Top / frequently played & favorited tracks across this artist's accessible albums
+    let topTracks: TrackListItem[] = [];
+    if (accessibleIds.length > 0) {
+      const allArtistTracks = await this.db
+        .select()
+        .from(schema.musicTracks)
+        .where(inArray(schema.musicTracks.albumId, accessibleIds));
+
+      const trackIds = allArtistTracks.map((t) => t.id);
+      const [playRows, favRows] =
+        trackIds.length > 0
+          ? await Promise.all([
+              this.db
+                .select({
+                  trackId: schema.musicListeningEvents.trackId,
+                  count: sql<number>`count(*)::int`,
+                })
+                .from(schema.musicListeningEvents)
+                .where(
+                  and(
+                    eq(schema.musicListeningEvents.userId, userId),
+                    eq(schema.musicListeningEvents.qualifying, true),
+                    inArray(schema.musicListeningEvents.trackId, trackIds),
+                  ),
+                )
+                .groupBy(schema.musicListeningEvents.trackId),
+              this.db
+                .select({ subjectId: schema.userFavorites.subjectId })
+                .from(schema.userFavorites)
+                .where(
+                  and(
+                    eq(schema.userFavorites.userId, userId),
+                    eq(schema.userFavorites.subjectType, "track"),
+                    inArray(schema.userFavorites.subjectId, trackIds),
+                  ),
+                ),
+            ])
+          : [[], []];
+
+      const playCountMap = new Map(
+        playRows
+          .filter((r) => r.trackId !== null)
+          .map((r) => [r.trackId as string, r.count]),
+      );
+      const favSet = new Set(favRows.map((r) => r.subjectId));
+
+      const ranked = [...allArtistTracks].sort((a, b) => {
+        const scoreA =
+          (playCountMap.get(a.id) ?? 0) * 10 +
+          (favSet.has(a.id) ? 5 : 0) +
+          (a.representationId ? 1 : 0);
+        const scoreB =
+          (playCountMap.get(b.id) ?? 0) * 10 +
+          (favSet.has(b.id) ? 5 : 0) +
+          (b.representationId ? 1 : 0);
+        if (scoreB !== scoreA) return scoreB - scoreA;
+        return (a.trackNumber ?? 999) - (b.trackNumber ?? 999);
+      });
+
+      topTracks = await Promise.all(
+        ranked.slice(0, 8).map(async (tr) => ({
+          ...(await this.toTrackListItem(tr)),
+          favorite: favSet.has(tr.id),
+          playCount: playCountMap.get(tr.id) ?? 0,
+        })),
+      );
+    }
+
+    // Related artists in user's library (sharing genres with this artist's albums)
+    const relatedArtists: NonNullable<ArtistDetail["relatedArtists"]> = [];
+    const artistGenres = [...new Set(albums.flatMap((a) => a.genres))];
+    if (artistGenres.length > 0 && memberships.length > 0) {
+      const accessibleAlbumIds = memberships.map((m) => m.targetId);
+      const genreAlbumRows = await this.db
+        .select({ albumId: schema.albumGenres.albumId })
+        .from(schema.albumGenres)
+        .where(
+          and(
+            inArray(schema.albumGenres.name, artistGenres),
+            inArray(schema.albumGenres.albumId, accessibleAlbumIds),
+          ),
+        );
+      const genreAlbumIds = [...new Set(genreAlbumRows.map((r) => r.albumId))];
+      if (genreAlbumIds.length > 0) {
+        const relArtistRows = await this.db
+          .select({ artist: schema.musicArtists })
+          .from(schema.albumArtists)
+          .innerJoin(
+            schema.musicArtists,
+            eq(schema.albumArtists.artistId, schema.musicArtists.id),
+          )
+          .where(inArray(schema.albumArtists.albumId, genreAlbumIds));
+        const seen = new Set<string>([artistId]);
+        for (const r of relArtistRows) {
+          if (seen.has(r.artist.id)) continue;
+          seen.add(r.artist.id);
+          relatedArtists.push(this.toArtistPublic(r.artist));
+          if (relatedArtists.length >= 6) break;
+        }
+      }
+    }
 
     return {
       ...this.toArtistPublic(artist),
       albums,
+      topTracks,
+      relatedArtists,
     };
   }
 
@@ -1062,7 +1215,7 @@ export class MusicService {
 
   async listAlbumsForUser(
     userId: string,
-    query: AlbumListQuery = {} as AlbumListQuery,
+    query: Partial<AlbumListQuery> = {},
   ) {
     const memberships = await this.libraryMembership.listForUser(
       userId,
@@ -1164,10 +1317,21 @@ export class MusicService {
       return { items: [] as AlbumListItem[], nextCursor: undefined };
     }
 
-    const albums = await this.db
+    let albums = await this.db
       .select()
       .from(schema.albums)
       .where(inArray(schema.albums.id, albumIds));
+
+    if (query.releaseType) {
+      const targetType = query.releaseType.toLowerCase();
+      albums = albums.filter(
+        (a) =>
+          a.releaseType.toLowerCase() === targetType ||
+          (a.secondaryTypesJson ?? []).some(
+            (s) => s.toLowerCase() === targetType,
+          ),
+      );
+    }
 
     const sortField = query.sort ?? "title";
     const sortOrder = query.order ?? "asc";
@@ -1210,6 +1374,54 @@ export class MusicService {
       });
     }
 
+    let editionCountByAlbumId: Map<string, number> | null = null;
+    if (query.groupByReleaseGroup) {
+      const trackCountRows =
+        albums.length > 0
+          ? await this.db
+              .select({
+                albumId: schema.musicTracks.albumId,
+                count: sql<number>`count(*)::int`,
+              })
+              .from(schema.musicTracks)
+              .where(
+                inArray(
+                  schema.musicTracks.albumId,
+                  albums.map((a) => a.id),
+                ),
+              )
+              .groupBy(schema.musicTracks.albumId)
+          : [];
+      const trackCounts = new Map(
+        trackCountRows.map((r) => [r.albumId, r.count]),
+      );
+      const groups = new Map<string, typeof albums>();
+      for (const a of albums) {
+        const key = a.releaseGroupId ?? `single:${a.id}`;
+        const list = groups.get(key) ?? [];
+        list.push(a);
+        groups.set(key, list);
+      }
+      editionCountByAlbumId = new Map<string, number>();
+      const collapsed: typeof albums = [];
+      for (const group of groups.values()) {
+        group.sort((a, b) => {
+          const tcDiff =
+            (trackCounts.get(b.id) ?? 0) - (trackCounts.get(a.id) ?? 0);
+          if (tcDiff !== 0) return tcDiff;
+          const covDiff = (b.coverFileId ? 1 : 0) - (a.coverFileId ? 1 : 0);
+          if (covDiff !== 0) return covDiff;
+          return (a.releaseDate ?? "9999").localeCompare(
+            b.releaseDate ?? "9999",
+          );
+        });
+        const primary = group[0]!;
+        collapsed.push(primary);
+        editionCountByAlbumId.set(primary.id, group.length);
+      }
+      albums = collapsed;
+    }
+
     const limit = query.limit ?? 50;
     const offset = query.cursor ? parseInt(query.cursor, 10) : 0;
     const page = albums.slice(offset, offset + limit + 1);
@@ -1217,15 +1429,131 @@ export class MusicService {
     const pageAlbums = hasMore ? page.slice(0, limit) : page;
 
     const items = await Promise.all(
-      pageAlbums.map((album) =>
-        this.toListItem(album, userId, membershipMap.get(album.id)),
-      ),
+      pageAlbums.map(async (album) => {
+        const item = await this.toListItem(
+          album,
+          userId,
+          membershipMap.get(album.id),
+        );
+        if (editionCountByAlbumId) {
+          item.editionCount = editionCountByAlbumId.get(album.id) ?? 1;
+        }
+        return item;
+      }),
     );
 
     return {
       items,
       nextCursor: hasMore ? String(offset + limit) : undefined,
     };
+  }
+
+  async listTracksForUser(
+    userId: string,
+    query: {
+      q?: string;
+      artist?: string;
+      genre?: string;
+      favorite?: boolean;
+      lossless?: boolean;
+      sort?: "title" | "artist" | "album" | "duration" | "addedAt";
+      order?: "asc" | "desc";
+      limit?: number;
+      offset?: number;
+    } = {},
+  ): Promise<{ items: TrackListItem[]; total: number }> {
+    const memberships = await this.libraryMembership.listForUser(
+      userId,
+      "album",
+    );
+    if (memberships.length === 0) return { items: [], total: 0 };
+    const albumIds = memberships.map((m) => m.targetId);
+
+    const [trackRows, favRows, genreRows] = await Promise.all([
+      this.db
+        .select()
+        .from(schema.musicTracks)
+        .where(inArray(schema.musicTracks.albumId, albumIds)),
+      this.db
+        .select({ subjectId: schema.userFavorites.subjectId })
+        .from(schema.userFavorites)
+        .where(
+          and(
+            eq(schema.userFavorites.userId, userId),
+            eq(schema.userFavorites.subjectType, "track"),
+          ),
+        ),
+      this.db
+        .select()
+        .from(schema.albumGenres)
+        .where(inArray(schema.albumGenres.albumId, albumIds)),
+    ]);
+
+    const favSet = new Set(favRows.map((f) => f.subjectId));
+    const genresByAlbum = new Map<string, string[]>();
+    for (const g of genreRows) {
+      const list = genresByAlbum.get(g.albumId) ?? [];
+      list.push(g.name.toLowerCase());
+      genresByAlbum.set(g.albumId, list);
+    }
+
+    let items = await Promise.all(
+      trackRows.map(async (tr) => ({
+        ...(await this.toTrackListItem(tr)),
+        favorite: favSet.has(tr.id),
+      })),
+    );
+
+    if (query.q) {
+      const needle = query.q.trim().toLowerCase();
+      items = items.filter(
+        (t) =>
+          t.title.toLowerCase().includes(needle) ||
+          t.albumTitle.toLowerCase().includes(needle) ||
+          t.artists.some((a) => a.toLowerCase().includes(needle)),
+      );
+    }
+    if (query.artist) {
+      const needle = query.artist.trim().toLowerCase();
+      items = items.filter((t) =>
+        t.artists.some((a) => a.toLowerCase().includes(needle)),
+      );
+    }
+    if (query.genre) {
+      const needle = query.genre.trim().toLowerCase();
+      items = items.filter((t) =>
+        (genresByAlbum.get(t.albumId) ?? []).some((g) => g.includes(needle)),
+      );
+    }
+    if (query.favorite === true) {
+      items = items.filter((t) => t.favorite);
+    }
+    if (query.lossless === true) {
+      items = items.filter((t) => Boolean(t.lossless));
+    }
+
+    const dir = query.order === "desc" ? -1 : 1;
+    const sortField = query.sort ?? "title";
+    items.sort((a, b) => {
+      if (sortField === "artist") {
+        return (a.artists[0] ?? "").localeCompare(b.artists[0] ?? "") * dir;
+      }
+      if (sortField === "album") {
+        return a.albumTitle.localeCompare(b.albumTitle) * dir;
+      }
+      if (sortField === "duration") {
+        return ((a.durationSeconds ?? 0) - (b.durationSeconds ?? 0)) * dir;
+      }
+      if (sortField === "addedAt") {
+        return a.createdAt.localeCompare(b.createdAt) * dir;
+      }
+      return a.title.localeCompare(b.title) * dir;
+    });
+
+    const total = items.length;
+    const offset = query.offset ?? 0;
+    const limit = query.limit ?? 50;
+    return { items: items.slice(offset, offset + limit), total };
   }
 
   async getAlbumDetail(albumId: string, userId?: string): Promise<AlbumDetail> {
@@ -1242,9 +1570,43 @@ export class MusicService {
 
     const genres = await this.getAlbumGenreNames(albumId);
     const trackRows = await this.listTracksForAlbum(albumId);
+    const favoriteTrackIds = userId
+      ? await this.userState.favoriteIds(userId, "track")
+      : new Set<string>();
     const tracks = await Promise.all(
-      trackRows.map((track) => this.toTrackListItem(track)),
+      trackRows.map(async (track) => ({
+        ...(await this.toTrackListItem(track)),
+        favorite: favoriteTrackIds.has(track.id),
+      })),
     );
+
+    const discRows = await this.db
+      .select()
+      .from(schema.musicDiscs)
+      .where(eq(schema.musicDiscs.albumId, albumId))
+      .orderBy(asc(schema.musicDiscs.discNumber));
+
+    let alternateReleases: AlbumDetail["alternateReleases"] = [];
+    if (album.releaseGroupId) {
+      const siblings = await this.db
+        .select()
+        .from(schema.albums)
+        .where(eq(schema.albums.releaseGroupId, album.releaseGroupId))
+        .orderBy(asc(schema.albums.releaseDate), asc(schema.albums.title));
+      alternateReleases = siblings
+        .filter((s) => s.id !== album.id)
+        .map((s) => ({
+          id: s.id,
+          slug: s.slug,
+          title: s.title,
+          editionLabel: s.editionLabel,
+          releaseDate: s.releaseDate,
+          releaseCountry: s.releaseCountry,
+          mediaFormat: s.mediaFormat,
+          recordLabel: s.recordLabel,
+          catalogNumber: s.catalogNumber,
+        }));
+    }
 
     const overrides = await this.metadata.getOverrides("album", albumId);
     const overrideMap: Record<string, unknown> = {};
@@ -1264,6 +1626,14 @@ export class MusicService {
       ...this.toPublic(effective),
       artists: artistRows.map((row) => this.toArtistPublic(row.artist)),
       genres,
+      discs: discRows.map((d) => ({
+        id: d.id,
+        discNumber: d.discNumber,
+        title: d.title,
+        format: d.format,
+        trackCount: d.trackCount,
+      })),
+      alternateReleases,
       tracks,
       userState,
     };
@@ -1564,7 +1934,10 @@ export class MusicService {
   ): Promise<PlaylistDetail> {
     const playlist = await this.getPlaylistByRef(userId, slug);
     const trackRows = await this.db
-      .select({ track: schema.musicTracks })
+      .select({
+        entryId: schema.musicPlaylistTracks.id,
+        track: schema.musicTracks,
+      })
       .from(schema.musicPlaylistTracks)
       .innerJoin(
         schema.musicTracks,
@@ -1573,8 +1946,13 @@ export class MusicService {
       .where(eq(schema.musicPlaylistTracks.playlistId, playlist.id))
       .orderBy(asc(schema.musicPlaylistTracks.position));
 
+    const favoriteTrackIds = await this.userState.favoriteIds(userId, "track");
     const tracks = await Promise.all(
-      trackRows.map((row) => this.toTrackListItem(row.track)),
+      trackRows.map(async (row) => ({
+        ...(await this.toTrackListItem(row.track)),
+        playlistEntryId: row.entryId,
+        favorite: favoriteTrackIds.has(row.track.id),
+      })),
     );
 
     return {
@@ -1592,14 +1970,6 @@ export class MusicService {
     const track = await this.getTrack(trackId);
     await this.ensureUserAccess(userId, track.albumId);
 
-    const existing = await this.db.query.musicPlaylistTracks.findFirst({
-      where: and(
-        eq(schema.musicPlaylistTracks.playlistId, playlist.id),
-        eq(schema.musicPlaylistTracks.trackId, trackId),
-      ),
-    });
-    if (existing) return;
-
     const maxPos = await this.db
       .select({
         max: sql<number>`coalesce(max(${schema.musicPlaylistTracks.position}), -1)`,
@@ -1607,12 +1977,34 @@ export class MusicService {
       .from(schema.musicPlaylistTracks)
       .where(eq(schema.musicPlaylistTracks.playlistId, playlist.id));
 
+    const entryId = generateId();
     await this.db.insert(schema.musicPlaylistTracks).values({
-      id: generateId(),
+      id: entryId,
       playlistId: playlist.id,
       trackId,
       position: (maxPos[0]?.max ?? -1) + 1,
     });
+    await this.db
+      .update(schema.musicPlaylists)
+      .set({ updatedAt: new Date() })
+      .where(eq(schema.musicPlaylists.id, playlist.id));
+    return entryId;
+  }
+
+  async removePlaylistEntry(
+    userId: string,
+    playlistSlug: string,
+    entryId: string,
+  ) {
+    const playlist = await this.getPlaylistByRef(userId, playlistSlug);
+    await this.db
+      .delete(schema.musicPlaylistTracks)
+      .where(
+        and(
+          eq(schema.musicPlaylistTracks.playlistId, playlist.id),
+          eq(schema.musicPlaylistTracks.id, entryId),
+        ),
+      );
     await this.db
       .update(schema.musicPlaylists)
       .set({ updatedAt: new Date() })
@@ -1639,6 +2031,44 @@ export class MusicService {
       .where(eq(schema.musicPlaylists.id, playlist.id));
   }
 
+  async reorderPlaylistEntries(
+    userId: string,
+    playlistSlug: string,
+    entryIds: string[],
+  ) {
+    const playlist = await this.getPlaylistByRef(userId, playlistSlug);
+    await this.db.transaction(async (tx) => {
+      const current = await tx
+        .select({ id: schema.musicPlaylistTracks.id })
+        .from(schema.musicPlaylistTracks)
+        .where(eq(schema.musicPlaylistTracks.playlistId, playlist.id))
+        .orderBy(asc(schema.musicPlaylistTracks.id))
+        .for("update");
+      const requested = new Set(entryIds);
+      if (
+        current.length !== entryIds.length ||
+        requested.size !== current.length ||
+        current.some(({ id }) => !requested.has(id))
+      ) {
+        throw new ValidationError(
+          "Reorder must contain every playlist entry exactly once",
+        );
+      }
+      await tx.execute(sql`
+        UPDATE music_playlist_tracks AS pt SET position = requested.n - 1
+        FROM unnest(ARRAY[${sql.join(
+          entryIds.map((id) => sql`${id}::uuid`),
+          sql`,`,
+        )}]) WITH ORDINALITY AS requested(id,n)
+        WHERE pt.playlist_id = ${playlist.id} AND pt.id = requested.id
+      `);
+      await tx
+        .update(schema.musicPlaylists)
+        .set({ updatedAt: new Date() })
+        .where(eq(schema.musicPlaylists.id, playlist.id));
+    });
+  }
+
   async reorderPlaylistTracks(
     userId: string,
     playlistSlug: string,
@@ -1647,28 +2077,42 @@ export class MusicService {
     const playlist = await this.getPlaylistByRef(userId, playlistSlug);
     await this.db.transaction(async (tx) => {
       const current = await tx
-        .select({ id: schema.musicPlaylistTracks.trackId })
+        .select({
+          entryId: schema.musicPlaylistTracks.id,
+          trackId: schema.musicPlaylistTracks.trackId,
+        })
         .from(schema.musicPlaylistTracks)
         .where(eq(schema.musicPlaylistTracks.playlistId, playlist.id))
-        .orderBy(asc(schema.musicPlaylistTracks.trackId))
+        .orderBy(asc(schema.musicPlaylistTracks.position))
         .for("update");
-      const requested = new Set(trackIds);
-      if (
-        current.length !== trackIds.length ||
-        requested.size !== current.length ||
-        current.some(({ id }) => !requested.has(id))
-      ) {
+      if (current.length !== trackIds.length) {
         throw new ValidationError(
           "Reorder must contain every playlist track exactly once",
         );
       }
+      const buckets = new Map<string, string[]>();
+      for (const row of current) {
+        const list = buckets.get(row.trackId) ?? [];
+        list.push(row.entryId);
+        buckets.set(row.trackId, list);
+      }
+      const orderedEntryIds: string[] = [];
+      for (const tid of trackIds) {
+        const list = buckets.get(tid);
+        if (!list || list.length === 0) {
+          throw new ValidationError(
+            "Reorder must contain every playlist track exactly once",
+          );
+        }
+        orderedEntryIds.push(list.shift()!);
+      }
       await tx.execute(sql`
         UPDATE music_playlist_tracks AS pt SET position = requested.n - 1
         FROM unnest(ARRAY[${sql.join(
-          trackIds.map((id) => sql`${id}::uuid`),
+          orderedEntryIds.map((id) => sql`${id}::uuid`),
           sql`,`,
         )}]) WITH ORDINALITY AS requested(id,n)
-        WHERE pt.playlist_id = ${playlist.id} AND pt.track_id = requested.id
+        WHERE pt.playlist_id = ${playlist.id} AND pt.id = requested.id
       `);
       await tx
         .update(schema.musicPlaylists)
@@ -1713,11 +2157,32 @@ export class MusicService {
           const chapters = playbackChaptersSchema.safeParse(
             technical?.payload?.chapters,
           );
+          const hasReplayGain =
+            track.replaygainTrackGainDb != null ||
+            track.replaygainAlbumGainDb != null;
           return {
             fileId: file.id,
             url: `/api/v1/files/${file.id}/content`,
             mimeType: file.mediaType ?? undefined,
             durationSeconds,
+            ...(hasReplayGain
+              ? {
+                  replaygain: {
+                    ...(track.replaygainTrackGainDb != null
+                      ? { trackGainDb: track.replaygainTrackGainDb }
+                      : {}),
+                    ...(track.replaygainTrackPeak != null
+                      ? { trackPeak: track.replaygainTrackPeak }
+                      : {}),
+                    ...(track.replaygainAlbumGainDb != null
+                      ? { albumGainDb: track.replaygainAlbumGainDb }
+                      : {}),
+                    ...(track.replaygainAlbumPeak != null
+                      ? { albumPeak: track.replaygainAlbumPeak }
+                      : {}),
+                  },
+                }
+              : {}),
             ...(chapters.success && chapters.data.length
               ? { chapters: chapters.data }
               : {}),
@@ -1815,17 +2280,37 @@ export class MusicService {
     return {
       id: track.id,
       albumId: track.albumId,
+      discId: track.discId,
+      recordingId: track.recordingId,
       slug: track.slug,
       title: track.title,
+      artistCreditText: track.artistCreditText,
       discNumber: track.discNumber,
       trackNumber: track.trackNumber,
       durationSeconds: track.durationSeconds,
+      isrc: track.isrc,
+      musicbrainzRecordingId: track.musicbrainzRecordingId,
+      replaygainTrackGainDb: track.replaygainTrackGainDb,
+      replaygainTrackPeak: track.replaygainTrackPeak,
+      replaygainAlbumGainDb: track.replaygainAlbumGainDb,
+      replaygainAlbumPeak: track.replaygainAlbumPeak,
+      lyrics: track.lyrics,
+      lyricsSynced: track.lyricsSynced,
+      codec: track.codec,
+      lossless: track.lossless,
+      sampleRate: track.sampleRate,
+      bitDepth: track.bitDepth,
+      bitrateKbps: track.bitrateKbps,
+      channels: track.channels,
       representationId: track.representationId,
       createdAt: track.createdAt.toISOString(),
       updatedAt: track.updatedAt.toISOString(),
       albumTitle: album.title,
       albumSlug: album.slug,
       artists,
+      artworkUrl: album.coverFileId
+        ? `/api/v1/files/${album.coverFileId}/content`
+        : undefined,
     };
   }
 
@@ -1897,23 +2382,68 @@ export class MusicService {
       id: album.id,
       slug: album.slug,
       slugStatus: album.slugStatus as "pending" | "canonical",
+      releaseGroupId: album.releaseGroupId,
       title: album.title,
       subtitle: album.subtitle,
       description: album.description,
       releaseDate: album.releaseDate,
+      releaseType: album.releaseType,
+      secondaryTypes: album.secondaryTypesJson ?? [],
+      editionLabel: album.editionLabel,
+      releaseCountry: album.releaseCountry,
+      recordLabel: album.recordLabel,
+      catalogNumber: album.catalogNumber,
+      barcode: album.barcode,
+      mediaFormat: album.mediaFormat,
+      packaging: album.packaging,
+      isCompilation: album.isCompilation,
+      isVariousArtists: album.isVariousArtists,
+      totalDiscs: album.totalDiscs,
+      musicbrainzReleaseId: album.musicbrainzReleaseId,
       coverFileId: album.coverFileId,
       createdAt: album.createdAt.toISOString(),
       updatedAt: album.updatedAt.toISOString(),
     };
   }
 
-  toArtistPublic(artist: typeof schema.musicArtists.$inferSelect) {
+  toArtistPublic(
+    artist: Pick<
+      typeof schema.musicArtists.$inferSelect,
+      | "id"
+      | "slug"
+      | "slugStatus"
+      | "name"
+      | "sortName"
+      | "peopleId"
+      | "createdAt"
+      | "updatedAt"
+    > &
+      Partial<
+        Pick<
+          typeof schema.musicArtists.$inferSelect,
+          | "bio"
+          | "country"
+          | "beginYear"
+          | "endYear"
+          | "artistType"
+          | "musicbrainzArtistId"
+          | "coverFileId"
+        >
+      >,
+  ) {
     return {
       id: artist.id,
       slug: artist.slug,
       slugStatus: artist.slugStatus as "pending" | "canonical",
       name: artist.name,
       sortName: artist.sortName,
+      bio: artist.bio ?? null,
+      country: artist.country ?? null,
+      beginYear: artist.beginYear ?? null,
+      endYear: artist.endYear ?? null,
+      artistType: artist.artistType ?? null,
+      musicbrainzArtistId: artist.musicbrainzArtistId ?? null,
+      coverFileId: artist.coverFileId ?? null,
       peopleId: artist.peopleId,
       createdAt: artist.createdAt.toISOString(),
       updatedAt: artist.updatedAt.toISOString(),

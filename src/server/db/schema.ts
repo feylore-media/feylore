@@ -168,6 +168,7 @@ export const clubContextEnum = pgEnum("club_context", [
   "general",
   "book",
   "video",
+  "music",
   "ttrpg",
 ]);
 export const clubMemberRoleEnum = pgEnum("club_member_role", [
@@ -2710,7 +2711,7 @@ export const physicalHoldings = pgTable(
     index("physical_holdings_manifestation_idx").on(t.manifestationId),
     check(
       "physical_holdings_work_type_check",
-      sql`${t.workType} IN ('book', 'movie', 'show', 'movie_collection')`,
+      sql`${t.workType} IN ('book', 'movie', 'show', 'movie_collection', 'album', 'release_group')`,
     ),
   ],
 );
@@ -2739,6 +2740,12 @@ export const physicalCopies = pgTable(
     regionCode: text("region_code"),
     upcEan: text("upc_ean"),
     boxSetTitle: text("box_set_title"),
+    catalogNumber: text("catalog_number"),
+    matrixRunout: text("matrix_runout"),
+    pressingCountry: text("pressing_country"),
+    pressingYear: integer("pressing_year"),
+    rpm: text("rpm"),
+    colorVariant: text("color_variant"),
     isSigned: boolean("is_signed").notNull().default(false),
     signer: text("signer"),
     copyNumber: integer("copy_number"),
@@ -3166,16 +3173,74 @@ export const podcastSubscriptions = pgTable(
 
 // --- Music domain ---
 
+export const musicReleaseGroups = pgTable(
+  "music_release_groups",
+  {
+    id: varchar("id", { length: 6 }).primaryKey(),
+    slug: text("slug").notNull().unique(),
+    slugStatus: text("slug_status").notNull().default("canonical"),
+    title: text("title").notNull(),
+    primaryType: text("primary_type").notNull().default("album"),
+    secondaryTypesJson: jsonb("secondary_types_json")
+      .$type<string[]>()
+      .notNull()
+      .default([]),
+    firstReleaseDate: text("first_release_date"),
+    description: text("description"),
+    coverFileId: uuid("cover_file_id").references(() => files.id, {
+      onDelete: "set null",
+    }),
+    musicbrainzReleaseGroupId: text("musicbrainz_release_group_id").unique(),
+    createdAt: timestamp("created_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+    updatedAt: timestamp("updated_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+  },
+  (t) => [
+    check("music_release_groups_id_format", sql`${t.id} ~ '^[a-z0-9]{6}$'`),
+    check(
+      "music_release_groups_slug_status_check",
+      sql`${t.slugStatus} IN ('pending', 'canonical')`,
+    ),
+    check(
+      "music_release_groups_primary_type_check",
+      sql`${t.primaryType} IN ('album', 'ep', 'single', 'broadcast', 'other')`,
+    ),
+  ],
+);
+
 export const albums = pgTable(
   "albums",
   {
     id: varchar("id", { length: 6 }).primaryKey(),
     slug: text("slug").notNull().unique(),
     slugStatus: text("slug_status").notNull(),
+    releaseGroupId: varchar("release_group_id", { length: 6 }).references(
+      () => musicReleaseGroups.id,
+      { onDelete: "set null" },
+    ),
     title: text("title").notNull(),
     subtitle: text("subtitle"),
     description: text("description"),
     releaseDate: text("release_date"),
+    releaseType: text("release_type").notNull().default("album"),
+    secondaryTypesJson: jsonb("secondary_types_json")
+      .$type<string[]>()
+      .notNull()
+      .default([]),
+    editionLabel: text("edition_label"),
+    releaseCountry: text("release_country"),
+    recordLabel: text("record_label"),
+    catalogNumber: text("catalog_number"),
+    barcode: text("barcode"),
+    mediaFormat: text("media_format"),
+    packaging: text("packaging"),
+    isCompilation: boolean("is_compilation").notNull().default(false),
+    isVariousArtists: boolean("is_various_artists").notNull().default(false),
+    totalDiscs: integer("total_discs").notNull().default(1),
+    musicbrainzReleaseId: text("musicbrainz_release_id"),
     coverFileId: uuid("cover_file_id").references(() => files.id, {
       onDelete: "set null",
     }),
@@ -3192,6 +3257,9 @@ export const albums = pgTable(
       "albums_slug_status_check",
       sql`${t.slugStatus} IN ('pending', 'canonical')`,
     ),
+    index("albums_release_group_idx").on(t.releaseGroupId),
+    index("albums_release_type_idx").on(t.releaseType),
+    index("albums_mb_release_idx").on(t.musicbrainzReleaseId),
   ],
 );
 
@@ -3203,6 +3271,15 @@ export const musicArtists = pgTable(
     slugStatus: text("slug_status").notNull(),
     name: text("name").notNull(),
     sortName: text("sort_name"),
+    bio: text("bio"),
+    country: text("country"),
+    beginYear: integer("begin_year"),
+    endYear: integer("end_year"),
+    artistType: text("artist_type"),
+    musicbrainzArtistId: text("musicbrainz_artist_id"),
+    coverFileId: uuid("cover_file_id").references(() => files.id, {
+      onDelete: "set null",
+    }),
     peopleId: varchar("people_id", { length: 6 }).references(() => people.id, {
       onDelete: "set null",
     }),
@@ -3220,6 +3297,7 @@ export const musicArtists = pgTable(
       sql`${t.slugStatus} IN ('pending', 'canonical')`,
     ),
     index("music_artists_people_idx").on(t.peopleId),
+    index("music_artists_mb_idx").on(t.musicbrainzArtistId),
   ],
 );
 
@@ -3234,6 +3312,8 @@ export const albumArtists = pgTable(
       .notNull()
       .references(() => musicArtists.id, { onDelete: "cascade" }),
     role: text("role").notNull().default("primary"),
+    creditName: text("credit_name"),
+    joinPhrase: text("join_phrase"),
     sortOrder: bigint("sort_order", { mode: "number" }).notNull().default(0),
   },
   (t) => [
@@ -3258,6 +3338,45 @@ export const albumGenres = pgTable(
   ],
 );
 
+export const musicDiscs = pgTable(
+  "music_discs",
+  {
+    id: uuid("id").primaryKey(),
+    albumId: varchar("album_id", { length: 6 })
+      .notNull()
+      .references(() => albums.id, { onDelete: "cascade" }),
+    discNumber: integer("disc_number").notNull(),
+    title: text("title"),
+    format: text("format"),
+    trackCount: integer("track_count"),
+    createdAt: timestamp("created_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+  },
+  (t) => [
+    uniqueIndex("music_discs_album_disc_unique").on(t.albumId, t.discNumber),
+  ],
+);
+
+export const musicRecordings = pgTable(
+  "music_recordings",
+  {
+    id: uuid("id").primaryKey(),
+    title: text("title").notNull(),
+    disambiguation: text("disambiguation"),
+    isrc: text("isrc"),
+    durationSeconds: integer("duration_seconds"),
+    musicbrainzRecordingId: text("musicbrainz_recording_id").unique(),
+    createdAt: timestamp("created_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+    updatedAt: timestamp("updated_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+  },
+  (t) => [index("music_recordings_isrc_idx").on(t.isrc)],
+);
+
 export const musicTracks = pgTable(
   "music_tracks",
   {
@@ -3265,11 +3384,32 @@ export const musicTracks = pgTable(
     albumId: varchar("album_id", { length: 6 })
       .notNull()
       .references(() => albums.id, { onDelete: "cascade" }),
+    discId: uuid("disc_id").references(() => musicDiscs.id, {
+      onDelete: "set null",
+    }),
+    recordingId: uuid("recording_id").references(() => musicRecordings.id, {
+      onDelete: "set null",
+    }),
     slug: text("slug").notNull(),
     title: text("title").notNull(),
+    artistCreditText: text("artist_credit_text"),
     discNumber: integer("disc_number"),
     trackNumber: integer("track_number"),
     durationSeconds: integer("duration_seconds"),
+    isrc: text("isrc"),
+    musicbrainzRecordingId: text("musicbrainz_recording_id"),
+    replaygainTrackGainDb: doublePrecision("replaygain_track_gain_db"),
+    replaygainTrackPeak: doublePrecision("replaygain_track_peak"),
+    replaygainAlbumGainDb: doublePrecision("replaygain_album_gain_db"),
+    replaygainAlbumPeak: doublePrecision("replaygain_album_peak"),
+    lyrics: text("lyrics"),
+    lyricsSynced: boolean("lyrics_synced").notNull().default(false),
+    codec: text("codec"),
+    lossless: boolean("lossless"),
+    sampleRate: integer("sample_rate"),
+    bitDepth: integer("bit_depth"),
+    bitrateKbps: integer("bitrate_kbps"),
+    channels: integer("channels"),
     representationId: uuid("representation_id").references(
       () => representations.id,
       { onDelete: "set null" },
@@ -3289,6 +3429,8 @@ export const musicTracks = pgTable(
       t.discNumber,
       t.trackNumber,
     ),
+    index("music_tracks_recording_idx").on(t.recordingId),
+    index("music_tracks_mb_recording_idx").on(t.musicbrainzRecordingId),
   ],
 );
 
@@ -3303,6 +3445,8 @@ export const trackArtists = pgTable(
       .notNull()
       .references(() => musicArtists.id, { onDelete: "cascade" }),
     role: text("role").notNull().default("primary"),
+    creditName: text("credit_name"),
+    joinPhrase: text("join_phrase"),
     sortOrder: bigint("sort_order", { mode: "number" }).notNull().default(0),
   },
   (t) => [
@@ -3350,8 +3494,73 @@ export const musicPlaylistTracks = pgTable(
       .defaultNow(),
   },
   (t) => [
-    uniqueIndex("music_playlist_track_unique").on(t.playlistId, t.trackId),
     index("music_playlist_tracks_playlist_idx").on(t.playlistId),
+    index("music_playlist_tracks_position_idx").on(t.playlistId, t.position),
+  ],
+);
+
+export const musicListeningEvents = pgTable(
+  "music_listening_events",
+  {
+    id: uuid("id").primaryKey(),
+    userId: uuid("user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    trackId: uuid("track_id").references(() => musicTracks.id, {
+      onDelete: "set null",
+    }),
+    recordingId: uuid("recording_id").references(() => musicRecordings.id, {
+      onDelete: "set null",
+    }),
+    albumId: varchar("album_id", { length: 6 }).references(() => albums.id, {
+      onDelete: "set null",
+    }),
+    listenedSeconds: integer("listened_seconds").notNull(),
+    durationSeconds: integer("duration_seconds"),
+    qualifying: boolean("qualifying").notNull().default(true),
+    source: text("source").notNull().default("web"),
+    deviceId: text("device_id"),
+    playedAt: timestamp("played_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+    scrobbleStateJson: jsonb("scrobble_state_json")
+      .$type<Record<string, unknown>>()
+      .notNull()
+      .default({}),
+    createdAt: timestamp("created_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+  },
+  (t) => [
+    index("music_listening_events_user_played_idx").on(t.userId, t.playedAt),
+    index("music_listening_events_user_album_idx").on(t.userId, t.albumId),
+    index("music_listening_events_user_recording_idx").on(
+      t.userId,
+      t.recordingId,
+    ),
+  ],
+);
+
+export const clientAppCredentials = pgTable(
+  "client_app_credentials",
+  {
+    id: uuid("id").primaryKey(),
+    userId: uuid("user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    clientType: text("client_type").notNull().default("opensubsonic"),
+    label: text("label").notNull(),
+    username: text("username").notNull(),
+    encryptedSecret: text("encrypted_secret").notNull(),
+    lastUsedAt: timestamp("last_used_at", { withTimezone: true }),
+    revokedAt: timestamp("revoked_at", { withTimezone: true }),
+    createdAt: timestamp("created_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+  },
+  (t) => [
+    index("client_app_credentials_user_idx").on(t.userId),
+    index("client_app_credentials_lookup_idx").on(t.clientType, t.username),
   ],
 );
 

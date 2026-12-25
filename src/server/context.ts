@@ -133,6 +133,9 @@ import { FontRegistryService } from "./modules/fonts/service.js";
 import { ReaderTypographyService } from "./modules/fonts/reader-typography.js";
 import { VideoTranscodeService } from "./modules/video/transcode.js";
 import { VideoDomainService } from "./modules/video/domain-service.js";
+import { MusicDomainService } from "./modules/music/music-domain-service.js";
+import { ClientAppCredentialsService } from "./modules/music/client-credentials.js";
+import { PersonalScrobbleService } from "./modules/connected-accounts/scrobbling.js";
 import { ConnectedAccountsService } from "./modules/connected-accounts/service.js";
 
 export interface AppContext {
@@ -235,6 +238,9 @@ export interface AppContext {
   readerTypography: ReaderTypographyService;
   videoTranscode: VideoTranscodeService;
   videoDomain: VideoDomainService;
+  musicDomain: MusicDomainService;
+  clientCredentials: ClientAppCredentialsService;
+  scrobbling: PersonalScrobbleService;
   connectedAccounts: ConnectedAccountsService;
 }
 
@@ -683,7 +689,13 @@ export function createContext(config: AppConfig, db: Database): AppContext {
   const readerTypography = new ReaderTypographyService(db);
   const videoTranscode = new VideoTranscodeService(db);
   const videoDomain = new VideoDomainService(db);
+  const musicDomain = new MusicDomainService(db);
   const connectedAccounts = new ConnectedAccountsService(db, encryptionSecret);
+  const clientCredentials = new ClientAppCredentialsService(
+    db,
+    encryptionSecret,
+  );
+  const scrobbling = new PersonalScrobbleService(db, connectedAccounts);
 
   return {
     updates: new ApplicationUpdates(db, jobs, notifications),
@@ -785,6 +797,9 @@ export function createContext(config: AppConfig, db: Database): AppContext {
     readerTypography,
     videoTranscode,
     videoDomain,
+    musicDomain,
+    clientCredentials,
+    scrobbling,
     connectedAccounts,
   };
 }

@@ -1,0 +1,518 @@
+.page {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-5);
+  min-width: 0;
+}
+
+/* Square artwork-led hero respecting light and dark themes with zero contrast overlap */
+.heroCard {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+  padding: var(--card-padding);
+  border-radius: var(--radius-lg, 0.75rem);
+  border: 1px solid var(--color-border);
+  background: var(--color-surface);
+}
+
+.breadcrumbRow {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+}
+
+.breadcrumbLink {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  font-size: 0.8125rem;
+  font-weight: 500;
+  color: var(--color-text-muted);
+  text-decoration: none;
+}
+
+.breadcrumbLink:hover {
+  color: var(--color-accent);
+}
+
+.heroGrid {
+  display: grid;
+  grid-template-columns: minmax(9.5rem, 13.5rem) minmax(0, 1fr);
+  column-gap: var(--space-5);
+  row-gap: var(--space-3);
+  align-items: start;
+}
+
+.artworkBox {
+  grid-row: 1 / span 2;
+  width: 100%;
+  aspect-ratio: 1 / 1;
+  border-radius: var(--cover-radius, var(--radius-md));
+  overflow: hidden;
+  border: 1px solid var(--color-border);
+  box-shadow: var(--cover-shadow, 0 8px 24px rgba(0, 0, 0, 0.16));
+  background: var(--color-surface-muted);
+}
+
+.artworkBox img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+
+.heroMeta {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  min-width: 0;
+}
+
+.badgeRow {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-1);
+}
+
+.pill {
+  display: inline-flex;
+  align-items: center;
+  padding: 0.125rem var(--space-2);
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--color-border);
+  background: var(--color-bg);
+  color: var(--color-text-muted);
+  font-size: 0.75rem;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+}
+
+.pillAccent {
+  border-color: var(--color-accent);
+  background: var(--color-accent-subtle, var(--color-surface-muted));
+  color: var(--color-accent);
+}
+
+.title {
+  margin: 0;
+  font-family: var(--font-display);
+  font-size: clamp(1.375rem, 2.5vw, 2rem);
+  font-weight: 700;
+  line-height: 1.18;
+  color: var(--color-text);
+}
+
+.artistLine {
+  margin: 0;
+  font-size: 0.9375rem;
+  color: var(--color-text-muted);
+}
+
+.artistLine a {
+  color: var(--color-text);
+  font-weight: 600;
+  text-decoration: none;
+}
+
+.artistLine a:hover {
+  color: var(--color-accent);
+  text-decoration: underline;
+}
+
+/* Natural flex-wrap metadata facts without orphaned leading dots */
+.factStrip {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-1) var(--space-3);
+  font-size: 0.8125rem;
+  color: var(--color-text-muted);
+}
+
+.factItem {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+}
+
+.actionBar {
+  grid-column: 2;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+/* Horizontal tabs with scroll affordance and keyboard focus */
+.tabStrip {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1);
+  border-bottom: 1px solid var(--color-border);
+  overflow-x: auto;
+  scroll-padding-inline: var(--space-3);
+  scrollbar-width: thin;
+  mask-image: linear-gradient(
+    to right,
+    #000 calc(100% - 1.25rem),
+    transparent 100%
+  );
+}
+
+.tabBtn {
+  min-height: var(--control-height-lg);
+  padding: 0 var(--control-padding-x-lg);
+  border: none;
+  border-bottom: 2px solid transparent;
+  background: transparent;
+  color: var(--color-text-muted);
+  font: inherit;
+  font-size: var(--control-font-size);
+  font-weight: 500;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.tabBtn:hover {
+  color: var(--color-text);
+}
+
+.tabBtn:focus-visible {
+  outline: 2px solid var(--color-accent);
+  outline-offset: -2px;
+}
+
+.tabBtnActive {
+  color: var(--color-accent);
+  border-bottom-color: var(--color-accent);
+  font-weight: 600;
+}
+
+.twoCol {
+  display: grid;
+  grid-template-columns: minmax(0, 1.65fr) minmax(17rem, 1fr);
+  gap: var(--space-5);
+  align-items: start;
+}
+
+.section {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  min-width: 0;
+}
+
+.sectionHeader {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+}
+
+.sectionTitle {
+  margin: 0;
+  font-family: var(--font-display);
+  font-size: 1.0625rem;
+  font-weight: 600;
+  color: var(--color-text);
+}
+
+/* Multi-disc tracklist */
+.discHeader {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  padding: var(--space-2) var(--space-3);
+  border-radius: var(--radius-sm);
+  background: var(--color-surface-muted);
+  font-size: 0.8125rem;
+  font-weight: 600;
+  color: var(--color-text-muted);
+}
+
+.trackTable {
+  display: flex;
+  flex-direction: column;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+  background: var(--color-surface);
+  overflow: hidden;
+}
+
+.trackRow {
+  display: grid;
+  grid-template-columns: 2.25rem minmax(0, 1fr) auto auto;
+  align-items: center;
+  gap: var(--space-2);
+  padding: var(--space-2) var(--space-3);
+  border-bottom: 1px solid var(--color-divider, var(--color-border));
+}
+
+.trackRow:last-child {
+  border-bottom: 0;
+}
+
+.trackRow:hover {
+  background: var(--color-surface-muted);
+}
+
+.trackRowActive {
+  background: var(--color-accent-subtle, var(--color-surface-muted));
+}
+
+.trackNum {
+  text-align: center;
+  font-size: 0.8125rem;
+  font-variant-numeric: tabular-nums;
+  color: var(--color-text-muted);
+}
+
+.trackInfo {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.trackTitle {
+  font-size: 0.875rem;
+  font-weight: 600;
+  color: var(--color-text);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.trackSub {
+  font-size: 0.75rem;
+  color: var(--color-text-muted);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.trackDuration {
+  font-size: 0.8125rem;
+  font-variant-numeric: tabular-nums;
+  color: var(--color-text-muted);
+}
+
+.trackActions {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+}
+
+/* Radio & Mix cards */
+.albumRow {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(10.5rem, 1fr));
+  gap: var(--space-4);
+}
+
+.mixGrid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(13.5rem, 1fr));
+  gap: var(--space-3);
+}
+
+.trackList {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+  background: var(--color-surface);
+  overflow: hidden;
+}
+
+.trackMain {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.mixCard {
+  position: relative;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: var(--space-3);
+  padding: var(--card-padding);
+  border-radius: var(--radius-md);
+  border: 1px solid var(--color-border);
+  background: var(--color-surface);
+  min-height: 132px;
+}
+
+.mixCardDiscovery {
+  background: linear-gradient(
+    135deg,
+    color-mix(in srgb, var(--color-accent) 16%, var(--color-surface)) 0%,
+    var(--color-surface) 78%
+  );
+  border-color: color-mix(in srgb, var(--color-accent) 32%, var(--color-border));
+}
+
+.mixCardFavorites {
+  background: linear-gradient(
+    135deg,
+    color-mix(in srgb, #e11d48 13%, var(--color-surface)) 0%,
+    var(--color-surface) 78%
+  );
+  border-color: color-mix(in srgb, #e11d48 26%, var(--color-border));
+}
+
+.mixCardRecent {
+  background: linear-gradient(
+    135deg,
+    color-mix(in srgb, #0ea5e9 13%, var(--color-surface)) 0%,
+    var(--color-surface) 78%
+  );
+  border-color: color-mix(in srgb, #0ea5e9 26%, var(--color-border));
+}
+
+.mixKicker {
+  display: block;
+  font-size: 0.7rem;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--color-text-muted);
+  margin-bottom: var(--space-1);
+}
+
+.mixTitle {
+  margin: 0;
+  font-size: 0.9375rem;
+  font-weight: 600;
+  color: var(--color-text);
+}
+
+.mixDesc {
+  margin: 0;
+  font-size: 0.8125rem;
+  color: var(--color-text-muted);
+}
+
+/* Structured cards for Pressings, Physical Copies, Lyrics */
+.cardList {
+  display: grid;
+  gap: var(--space-2);
+}
+
+.itemCard {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: var(--space-3);
+  padding: var(--space-3);
+  border-radius: var(--radius-md);
+  border: 1px solid var(--color-border);
+  background: var(--color-surface);
+}
+
+.itemCardMain {
+  display: flex;
+  flex-direction: column;
+  gap: 0.2rem;
+  min-width: 0;
+}
+
+.itemCardTitle {
+  font-size: 0.875rem;
+  font-weight: 600;
+  color: var(--color-text);
+}
+
+.itemCardSub {
+  font-size: 0.8125rem;
+  color: var(--color-text-muted);
+}
+
+.lyricsBox {
+  padding: var(--card-padding);
+  border-radius: var(--radius-md);
+  border: 1px solid var(--color-border);
+  background: var(--color-surface);
+  white-space: pre-wrap;
+  font-family: var(--font-reading, var(--font-ui));
+  font-size: 0.9375rem;
+  line-height: 1.7;
+  max-height: 22rem;
+  overflow-y: auto;
+}
+
+.inlineForm {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(10.5rem, 1fr));
+  gap: var(--space-2);
+  padding: var(--card-padding);
+  border-radius: var(--radius-md);
+  border: 1px solid var(--color-border);
+  background: var(--color-surface);
+}
+
+/* Playlist 2x2 mosaic */
+.mosaic {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  grid-template-rows: 1fr 1fr;
+  width: 100%;
+  height: 100%;
+  background: var(--color-surface-muted);
+}
+
+.mosaic img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+
+.statusToast {
+  padding: var(--space-2) var(--space-3);
+  border-radius: var(--radius-sm);
+  background: var(--color-surface-muted);
+  color: var(--color-text);
+  font-size: 0.8125rem;
+}
+
+@media (max-width: 900px) {
+  .twoCol {
+    grid-template-columns: 1fr;
+  }
+}
+
+@media (max-width: 767px) {
+  .heroGrid {
+    grid-template-columns: 6rem minmax(0, 1fr);
+    column-gap: var(--space-3);
+    row-gap: var(--space-3);
+  }
+
+  .artworkBox {
+    grid-row: 1;
+  }
+
+  .actionBar {
+    grid-column: 1 / -1;
+    padding-top: var(--space-2);
+    border-top: 1px solid var(--color-divider, var(--color-border));
+  }
+
+  .trackRow {
+    grid-template-columns: 1.75rem minmax(0, 1fr) auto;
+  }
+
+  .trackDuration {
+    display: none;
+  }
+}

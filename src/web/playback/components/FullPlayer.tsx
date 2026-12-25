@@ -20,6 +20,7 @@ import {
 import { Dialog, DialogContent } from "../../components/ui/Dialog";
 import { Disclosure } from "../../components/ui/Disclosure";
 import { useTranslation } from "react-i18next";
+import { api } from "../../app/api";
 import { usePlayback } from "../context/PlaybackContext";
 import { VolumeControl } from "./VolumeControl";
 import {
@@ -56,7 +57,76 @@ export function FullPlayer() {
     shuffle,
     setSpokenSpeed,
     volume,
+    preferences,
   } = usePlayback();
+
+  const [lyricsData, setLyricsData] = useState<{
+    trackId: string;
+    lyrics: string | null;
+    syncedLines: Array<{ timeSeconds: number; text: string }>;
+  } | null>(null);
+  const [savingPlaylist, setSavingPlaylist] = useState(false);
+  const [queueMsg, setQueueMsg] = useState<string | null>(null);
+
+  const activeTrackId =
+    state.expanded && state.currentItem?.subject.type === "track"
+      ? state.currentItem.subject.id
+      : null;
+
+  useEffect(() => {
+    if (!activeTrackId) return;
+    let active = true;
+    void api<{
+      data: {
+        lyrics: string | null;
+        lines?: Array<{ timeSeconds: number; text: string }>;
+        syncedLines?: Array<{ timeSeconds: number; text: string }>;
+      };
+    }>(`/music/tracks/${activeTrackId}/lyrics`)
+      .then((res) => {
+        if (!active) return;
+        setLyricsData({
+          trackId: activeTrackId,
+          lyrics: res.data.lyrics ?? null,
+          syncedLines: res.data.lines ?? res.data.syncedLines ?? [],
+        });
+      })
+      .catch(() => {
+        if (active) {
+          setLyricsData({ trackId: activeTrackId, lyrics: null, syncedLines: [] });
+        }
+      });
+    return () => {
+      active = false;
+    };
+  }, [activeTrackId]);
+
+  async function saveQueueAsPlaylist() {
+    const trackIds = state.queue
+      .filter((q) => q.subject.type === "track")
+      .map((q) => q.subject.id);
+    if (trackIds.length === 0) return;
+    setSavingPlaylist(true);
+    setQueueMsg(null);
+    try {
+      const name = `Queue · ${new Date().toLocaleDateString()}`;
+      const res = await api<{ data: { slug: string } }>("/music/playlists", {
+        method: "POST",
+        body: JSON.stringify({ name }),
+      });
+      for (const tid of trackIds) {
+        await api(`/music/playlists/${encodeURIComponent(res.data.slug)}/tracks`, {
+          method: "POST",
+          body: JSON.stringify({ trackId: tid }),
+        });
+      }
+      setQueueMsg(`Saved ${trackIds.length} tracks to "${name}".`);
+    } catch {
+      setQueueMsg("Could not save queue as playlist.");
+    } finally {
+      setSavingPlaylist(false);
+    }
+  }
 
   const artwork = playerArtwork(state.currentItem);
   const { failed, onError } = useArtworkFailure(artwork);
@@ -182,6 +252,28 @@ export function FullPlayer() {
             {stops[active] && (
               <p className={styles.currentChapter}>
                 {stops[active]!.title || t("chapter", { number: active + 1 })}
+              </p>
+            )}
+            {state.currentItem.subject.type === "track" && (
+              <p
+                style={{
+                  fontSize: "0.75rem",
+                  color: "var(--color-text-muted)",
+                  marginTop: "var(--space-1)",
+                }}
+              >
+                {[
+                  "Direct Play",
+                  preferences.replayGainMode !== "off"
+                    ? `ReplayGain: ${preferences.replayGainMode}`
+                    : "ReplayGain: Off",
+                  gapless ? "Gapless" : null,
+                  preferences.crossfadeSeconds > 0
+                    ? `Crossfade ${preferences.crossfadeSeconds}s`
+                    : null,
+                ]
+                  .filter(Boolean)
+                  .join(" · ")}
               </p>
             )}
           </div>
@@ -428,8 +520,94 @@ export function FullPlayer() {
             </div>
           ) : null}
 
+          {state.currentItem.subject.type === "track" &&
+            lyricsData?.trackId === state.currentItem.subject.id &&
+            lyricsData.lyrics && (
+              <div className={styles.playerSecondary}>
+                <Disclosure title="Lyrics" defaultExpanded>
+                  {lyricsData.syncedLines.length > 0 ? (
+                    <div
+                      style={{
+                        display: "flex",
+                        flexDirection: "column",
+                        gap: "6px",
+                        maxHeight: "180px",
+                        overflowY: "auto",
+                        padding: "var(--space-2) 0",
+                      }}
+                    >
+                      {lyricsData.syncedLines.map((line, i) => {
+                        const nextLine = lyricsData.syncedLines[i + 1];
+                        const isCurrent =
+                          state.positionSeconds >= line.timeSeconds &&
+                          (!nextLine ||
+                            state.positionSeconds < nextLine.timeSeconds);
+                        return (
+                          <div
+                            key={`${line.timeSeconds}-${i}`}
+                            style={{
+                              fontSize: isCurrent ? "0.95rem" : "0.85rem",
+                              fontWeight: isCurrent ? 700 : 400,
+                              color: isCurrent
+                                ? "var(--color-accent)"
+                                : "var(--color-text-muted)",
+                            }}
+                          >
+                            {line.text}
+                          </div>
+                        );
+                      })}
+                    </div>
+                  ) : (
+                    <pre
+                      style={{
+                        whiteSpace: "pre-wrap",
+                        fontFamily: "inherit",
+                        fontSize: "0.85rem",
+                        maxHeight: "180px",
+                        overflowY: "auto",
+                        margin: 0,
+                      }}
+                    >
+                      {lyricsData.lyrics}
+                    </pre>
+                  )}
+                </Disclosure>
+              </div>
+            )}
+
           <div className={styles.queue}>
             <Disclosure title={`${t("queue")} (${state.queue.length})`}>
+              {state.queue.some((q) => q.subject.type === "track") && (
+                <div
+                  style={{
+                    display: "flex",
+                    alignItems: "center",
+                    gap: "var(--space-2)",
+                    marginBottom: "var(--space-2)",
+                  }}
+                >
+                  <button
+                    type="button"
+                    className={styles.playerButton}
+                    disabled={savingPlaylist}
+                    onClick={() => void saveQueueAsPlaylist()}
+                  >
+                    {savingPlaylist ? "Saving…" : "Save Queue as Playlist"}
+                  </button>
+                  {queueMsg && (
+                    <span
+                      style={{
+                        fontSize: "0.75rem",
+                        color: "var(--color-text-muted)",
+                      }}
+                      role="status"
+                    >
+                      {queueMsg}
+                    </span>
+                  )}
+                </div>
+              )}
               {state.queue.map((item, index) => (
                 <div
                   key={item.id}

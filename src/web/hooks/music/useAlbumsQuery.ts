@@ -16,6 +16,8 @@ export interface AlbumsQueryFilters {
   view?: "all" | "recent";
   artist?: string;
   genre?: string;
+  releaseType?: string;
+  groupByReleaseGroup?: boolean;
   favorite?: boolean;
 }
 
@@ -49,6 +51,14 @@ function parseFilters(
   else if (favoriteParam === "false") favorite = false;
   else favorite = defaults.favorite;
 
+  const groupParam = params.get("groupByReleaseGroup");
+  const groupByReleaseGroup =
+    groupParam === "false"
+      ? false
+      : groupParam === "true"
+        ? true
+        : (defaults.groupByReleaseGroup ?? true);
+
   return {
     q: params.get("q") ?? defaults.q ?? undefined,
     sort,
@@ -56,6 +66,8 @@ function parseFilters(
     view,
     artist: params.get("artist") ?? defaults.artist ?? undefined,
     genre: params.get("genre") ?? defaults.genre ?? undefined,
+    releaseType: params.get("releaseType") ?? defaults.releaseType ?? undefined,
+    groupByReleaseGroup,
     favorite,
   };
 }
@@ -72,6 +84,12 @@ function buildQueryString(
   if (filters.view && filters.view !== "all") params.set("view", filters.view);
   if (filters.artist) params.set("artist", filters.artist);
   if (filters.genre) params.set("genre", filters.genre);
+  if (filters.releaseType) params.set("releaseType", filters.releaseType);
+  if (filters.groupByReleaseGroup === true) {
+    params.set("groupByReleaseGroup", "true");
+  } else if (filters.groupByReleaseGroup === false) {
+    params.set("groupByReleaseGroup", "false");
+  }
   if (filters.favorite === true) params.set("favorite", "true");
   else if (filters.favorite === false) params.set("favorite", "false");
   if (cursor) params.set("cursor", cursor);

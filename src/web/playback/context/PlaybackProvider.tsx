@@ -68,6 +68,9 @@ const DEFAULT_PLAYBACK_PREFERENCES: PlaybackSettings = {
   defaultSpokenSpeed: 1,
   defaultVolume: 1,
   gaplessPlayback: true,
+  replayGainMode: "off",
+  replayGainPreampDb: 0,
+  crossfadeSeconds: 0,
   autoplayNextEpisode: true,
   captionsEnabledByDefault: false,
   preferredCaptionLanguage: null,
@@ -463,7 +466,13 @@ export function PlaybackProvider({
       )
         return;
       const controller = new AbortController();
-      void decodeSong(audio, upcoming, controller.signal)
+      void decodeSong(
+        audio,
+        upcoming,
+        controller.signal,
+        preferences.replayGainMode,
+        preferences.replayGainPreampDb,
+      )
         .then((song) => {
           if (controller.signal.aborted || engine !== engineRef.current)
             song?.destroy();
@@ -594,7 +603,13 @@ export function PlaybackProvider({
       const song =
         inherited ??
         (context.current
-          ? await decodeSong(context.current, item, controller.signal).catch(
+          ? await decodeSong(
+              context.current,
+              item,
+              controller.signal,
+              preferences.replayGainMode,
+              preferences.replayGainPreampDb,
+            ).catch(
               () => undefined,
             )
           : undefined);

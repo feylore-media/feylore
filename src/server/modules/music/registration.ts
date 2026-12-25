@@ -28,8 +28,23 @@ export interface MusicTrackRegistrationInput {
   title: string;
   artists: string[];
   discNumber?: number;
+  discSubtitle?: string;
   trackNumber?: number;
   durationSeconds?: number;
+  isrc?: string;
+  musicbrainzRecordingId?: string;
+  replaygainTrackGainDb?: number;
+  replaygainTrackPeak?: number;
+  replaygainAlbumGainDb?: number;
+  replaygainAlbumPeak?: number;
+  lyrics?: string;
+  lyricsSynced?: boolean;
+  codec?: string;
+  lossless?: boolean;
+  sampleRate?: number;
+  bitDepth?: number;
+  bitrateKbps?: number;
+  channels?: number;
 }
 
 export interface MusicAlbumRegistrationInput {
@@ -38,7 +53,16 @@ export interface MusicAlbumRegistrationInput {
   albumTitle: string;
   albumArtists: string[];
   releaseDate?: string;
+  releaseType?: string;
+  secondaryTypes?: string[];
+  editionLabel?: string;
+  recordLabel?: string;
+  catalogNumber?: string;
+  barcode?: string;
+  isCompilation?: boolean;
+  totalDiscs?: number;
   musicbrainzReleaseId?: string;
+  musicbrainzReleaseGroupId?: string;
   genres?: string[];
   tracks: MusicTrackRegistrationInput[];
   coverBytes?: { buffer: Buffer; mediaType: string };
@@ -177,12 +201,56 @@ export async function registerMusicAlbum(
         (await allocateAlbumCanonicalSlug(txDb, input.albumTitle).catch(
           () => null,
         )) ?? pending.slug;
+
+      let releaseGroupId: string | null = null;
+      const rgMbid =
+        input.musicbrainzReleaseGroupId &&
+        /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(
+          input.musicbrainzReleaseGroupId,
+        )
+          ? input.musicbrainzReleaseGroupId.toLowerCase()
+          : null;
+      if (rgMbid) {
+        const existingRg = await txDb.query.musicReleaseGroups.findFirst({
+          where: eq(schema.musicReleaseGroups.musicbrainzReleaseGroupId, rgMbid),
+        });
+        releaseGroupId = existingRg?.id ?? null;
+      }
+      if (!releaseGroupId) {
+        const rgId = await generateUniqueAlbumId(txDb);
+        await txDb.insert(schema.musicReleaseGroups).values({
+          id: rgId,
+          slug: `${slug}-rg-${rgId}`,
+          slugStatus: "canonical",
+          title: input.albumTitle,
+          primaryType: input.releaseType ?? "album",
+          secondaryTypesJson: input.secondaryTypes ?? [],
+          firstReleaseDate: input.releaseDate ?? null,
+          musicbrainzReleaseGroupId: rgMbid,
+        });
+        releaseGroupId = rgId;
+      }
+
+      const maxDiscFromTracks = Math.max(
+        1,
+        ...input.tracks.map((t) => t.discNumber ?? 1),
+      );
       await txDb.insert(schema.albums).values({
         id: albumId,
         slug,
         slugStatus: slug === pending.slug ? "pending" : "canonical",
+        releaseGroupId,
         title: input.albumTitle,
         releaseDate: input.releaseDate ?? null,
+        releaseType: input.releaseType ?? "album",
+        secondaryTypesJson: input.secondaryTypes ?? [],
+        editionLabel: input.editionLabel ?? null,
+        recordLabel: input.recordLabel ?? null,
+        catalogNumber: input.catalogNumber ?? null,
+        barcode: input.barcode ?? null,
+        isCompilation: input.isCompilation ?? false,
+        totalDiscs: Math.max(input.totalDiscs ?? 1, maxDiscFromTracks),
+        musicbrainzReleaseId: releaseId ?? null,
       });
     }
 
@@ -297,11 +365,58 @@ export async function registerMusicAlbum(
         sortOrder: 0,
       });
 
+      let discId: string | null = null;
+      const discNum = track.discNumber ?? 1;
+      const existingDisc = await txDb.query.musicDiscs.findFirst({
+        where: sql`${schema.musicDiscs.albumId} = ${albumId} AND ${schema.musicDiscs.discNumber} = ${discNum}`,
+      });
+      if (existingDisc) {
+        discId = existingDisc.id;
+      } else if (discNum > 1 || track.discSubtitle) {
+        discId = randomUUID();
+        await txDb.insert(schema.musicDiscs).values({
+          id: discId,
+          albumId,
+          discNumber: discNum,
+          title: track.discSubtitle ?? null,
+        });
+      }
+
+      let recordingId: string | null = null;
+      const recMbid =
+        track.musicbrainzRecordingId &&
+        /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(
+          track.musicbrainzRecordingId,
+        )
+          ? track.musicbrainzRecordingId.toLowerCase()
+          : null;
+      if (recMbid) {
+        const foundRec = await txDb.query.musicRecordings.findFirst({
+          where: eq(schema.musicRecordings.musicbrainzRecordingId, recMbid),
+        });
+        recordingId = foundRec?.id ?? null;
+      }
+      if (!recordingId) {
+        recordingId = randomUUID();
+        await txDb.insert(schema.musicRecordings).values({
+          id: recordingId,
+          title: track.title,
+          isrc: track.isrc ?? null,
+          durationSeconds:
+            typeof track.durationSeconds === "number"
+              ? Math.ceil(track.durationSeconds)
+              : null,
+          musicbrainzRecordingId: recMbid,
+        });
+      }
+
       const trackId = randomUUID();
       trackIds.push(trackId);
       await txDb.insert(schema.musicTracks).values({
         id: trackId,
         albumId,
+        discId,
+        recordingId,
         representationId: repId,
         title: track.title,
         slug: await allocateTrackSlug(txDb, albumId, track.title),
@@ -311,6 +426,20 @@ export async function registerMusicAlbum(
           typeof track.durationSeconds === "number"
             ? Math.ceil(track.durationSeconds)
             : null,
+        isrc: track.isrc ?? null,
+        musicbrainzRecordingId: recMbid,
+        replaygainTrackGainDb: track.replaygainTrackGainDb ?? null,
+        replaygainTrackPeak: track.replaygainTrackPeak ?? null,
+        replaygainAlbumGainDb: track.replaygainAlbumGainDb ?? null,
+        replaygainAlbumPeak: track.replaygainAlbumPeak ?? null,
+        lyrics: track.lyrics ?? null,
+        lyricsSynced: track.lyricsSynced ?? false,
+        codec: track.codec ?? null,
+        lossless: track.lossless ?? null,
+        sampleRate: track.sampleRate ?? null,
+        bitDepth: track.bitDepth ?? null,
+        bitrateKbps: track.bitrateKbps ?? null,
+        channels: track.channels ?? null,
       });
 
       const trackArtists = uniqueNames(
