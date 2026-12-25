@@ -62,7 +62,12 @@ export interface ShelfRuleFieldDefinition {
 const TEXT_OPS: ShelfRuleOperator[] = ["contains", "eq"];
 const EQ_OPS: ShelfRuleOperator[] = ["eq", "neq"];
 const DATE_OPS: ShelfRuleOperator[] = ["eq", "gt", "gte", "lt", "lte"];
-const COMPILED_TEXT_TYPES: WorkSubjectType[] = ["book", "movie"];
+const COMPILED_TEXT_TYPES: WorkSubjectType[] = [
+  "book",
+  "movie",
+  "show",
+  "tv_episode",
+];
 
 export const SHELF_RULE_FIELDS: ShelfRuleFieldDefinition[] = [
   {
@@ -75,14 +80,14 @@ export const SHELF_RULE_FIELDS: ShelfRuleFieldDefinition[] = [
   {
     id: "creator",
     label: "Creator",
-    applicableSubjectTypes: ["book", "movie"],
+    applicableSubjectTypes: ["book", "movie", "show", "tv_episode"],
     operators: TEXT_OPS,
     context: "media_metadata",
   },
   {
     id: "genre",
     label: "Genre",
-    applicableSubjectTypes: ["book", "movie"],
+    applicableSubjectTypes: ["book", "movie", "show", "tv_episode"],
     operators: ["eq", "contains", "in"],
     context: "media_metadata",
   },

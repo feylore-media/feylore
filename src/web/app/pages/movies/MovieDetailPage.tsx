@@ -12,6 +12,7 @@ import { Button } from "../../../components/primitives";
 import { ErrorState, LoadingState } from "../../../components/states";
 import { WorkIdentity } from "../../../components/work-detail/WorkIdentity";
 import { WorkShelfDiscovery } from "../../../components/work-detail/WorkShelfDiscovery";
+import { VideoPersonalStateBar } from "../../../components/video/VideoPersonalStateBar";
 import { MediaProgress } from "../../../components/ui/MediaProgress";
 import { StatusIndicator } from "../../../components/ui";
 import {
@@ -405,6 +406,8 @@ export function MovieDetailPage() {
           ))}
         </section>
       )}
+
+      <VideoPersonalStateBar subjectType="movie" subjectId={movie.id} />
 
       <section className={styles.detailSection}>
         <h2 className={styles.detailSectionTitle}>{t("rate")}</h2>

@@ -1,4 +1,3 @@
-import { parseBuffer } from "music-metadata";
 import type {
   MediaDomainProcessor,
   MediaProcessContext,
@@ -7,18 +6,7 @@ import type {
 import * as schema from "../../../db/schema.js";
 import { eq } from "drizzle-orm";
 import type { FileService } from "../../files/service.js";
-
-async function readFileBuffer(
-  files: FileService,
-  fileId: string,
-): Promise<Buffer> {
-  const { stream } = await files.getStream(fileId);
-  const chunks: Buffer[] = [];
-  for await (const chunk of stream) {
-    chunks.push(Buffer.from(chunk));
-  }
-  return Buffer.concat(chunks);
-}
+import { probeVideoFile } from "../../video/probe.js";
 
 export class TvMediaProcessor implements MediaDomainProcessor {
   readonly domain = "tv";
@@ -40,19 +28,30 @@ export class TvMediaProcessor implements MediaDomainProcessor {
     }
 
     const file = await this.files.getFile(ctx.fileId);
-    const buffer = await readFileBuffer(this.files, ctx.fileId);
-    const metadata = await parseBuffer(buffer, {
-      mimeType: file.mediaType ?? undefined,
+    const adapter = this.files.getStorageService().get(file.storageLocationId);
+    const absolutePath = await adapter.resolve(file.relativePath);
+    const profile = await probeVideoFile(absolutePath, {
+      signal: ctx.signal,
     });
+    const source = profile.probedBy;
 
     const durationSeconds =
-      metadata.format.duration && metadata.format.duration > 0
-        ? Math.round(metadata.format.duration)
+      profile.durationSeconds && profile.durationSeconds > 0
+        ? Math.round(profile.durationSeconds)
         : undefined;
 
-    const payload: Record<string, unknown> = {};
+    const primaryVideo = profile.videoStreams[0];
+    const primaryAudio = profile.audioStreams[0];
+    const payload: Record<string, unknown> = {
+      videoProfile: profile,
+      probeSource: source,
+    };
     if (durationSeconds) payload.durationSeconds = durationSeconds;
-    if (metadata.common.title) payload.title = metadata.common.title;
+    if (primaryVideo?.width) payload.width = primaryVideo.width;
+    if (primaryVideo?.height) payload.height = primaryVideo.height;
+    if (primaryVideo?.codec) payload.videoCodec = primaryVideo.codec;
+    if (primaryAudio?.codec) payload.audioCodec = primaryAudio.codec;
+    if (profile.container) payload.container = profile.container;
 
     const existing = await ctx.db.query.fileTechnicalMetadata.findFirst({
       where: eq(schema.fileTechnicalMetadata.fileId, ctx.fileId),
@@ -109,8 +108,8 @@ export class TvMediaProcessor implements MediaDomainProcessor {
 
     return {
       logExcerpt: durationSeconds
-        ? `Probed TV episode duration ${durationSeconds}s`
-        : "TV video probe complete",
+        ? `Probed TV episode duration ${durationSeconds}s (${source})`
+        : `TV video probe complete (${source})`,
       technicalMetadata: [
         {
           fileId: ctx.fileId,

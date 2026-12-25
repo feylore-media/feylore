@@ -5,7 +5,8 @@ import { openLibraryProvider } from "../../../providers/open-library/provider.js
 import { hardcoverProvider } from "../../../providers/hardcover/provider.js";
 import { lubimyczytacProvider } from "../../../providers/lubimyczytac/provider.js";
 import { audibleProvider } from "../../../providers/audible/provider.js";
-import { imdbProvider } from "../../../providers/imdb/provider.js";
+import { tmdbProvider } from "../../../providers/tmdb/provider.js";
+import { tvmazeProvider } from "../../../providers/tvmaze/provider.js";
 import { appleBooksProvider } from "../../../providers/apple-books/provider.js";
 import { embeddedMusicTagsProvider } from "../../../providers/embedded.music.tags/provider.js";
 import { musicbrainzProvider } from "../../../providers/musicbrainz/provider.js";
@@ -21,7 +22,8 @@ const SOURCES = [
   lubimyczytacProvider,
   audibleProvider,
   musicbrainzProvider,
-  imdbProvider,
+  tmdbProvider,
+  tvmazeProvider,
   appleBooksProvider,
   wikidataProvider,
 ];

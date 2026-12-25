@@ -27,7 +27,9 @@ describe("metadata source registry", () => {
     const books = registry.listDescriptors("books");
     expect(books.every((d) => d.mediaModules.includes("books"))).toBe(true);
     const video = registry.listDescriptors("video");
-    expect(video.some((d) => d.id === "imdb")).toBe(true);
+    expect(video.some((d) => d.id === "tmdb")).toBe(true);
+    expect(video.some((d) => d.id === "tvmaze")).toBe(true);
+    expect(video.some((d) => d.id === "imdb")).toBe(false);
   });
 
   it("discovers independently registered source without UI changes", () => {

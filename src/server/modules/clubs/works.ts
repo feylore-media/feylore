@@ -92,6 +92,9 @@ export class ClubWorksService {
       case "show":
         await this.tv.getShow(workSubjectId);
         return;
+      case "tv_episode":
+        await this.tv.getEpisodeById(workSubjectId);
+        return;
       case "ttrpg":
         throw new ValidationError("TTRPG works are not yet supported");
       default:
@@ -140,7 +143,21 @@ export class ClubWorksService {
         return {
           title: show.title,
           coverFileId: show.coverFileId,
-          href: this.workHref(workSubjectType, workSubjectId),
+          href: `/tv/shows/${show.slug}`,
+        };
+      }
+      case "tv_episode": {
+        const episode = await this.tv.getEpisodeById(workSubjectId);
+        const show = await this.tv.getShow(episode.showId);
+        const season = episode.seasonId
+          ? await this.tv.getSeason(episode.showId, episode.seasonId)
+          : null;
+        const seasonNumber = season?.seasonNumber ?? 1;
+        const epCode = `S${String(seasonNumber).padStart(2, "0")}E${String(episode.episodeNumber).padStart(2, "0")}`;
+        return {
+          title: `${show.title} · ${epCode} ${episode.title}`,
+          coverFileId: episode.coverFileId ?? show.coverFileId,
+          href: `/tv/shows/${show.slug}/seasons/${seasonNumber}/episodes/${episode.episodeNumber}`,
         };
       }
       case "ttrpg":
@@ -290,6 +307,23 @@ export class ClubWorksService {
               episodeNumber: episode.episodeNumber,
               progressPercent,
             }),
+          );
+        }
+        break;
+      }
+      case "tv_episode": {
+        const progressRow = await this.userState.getProgress(
+          userId,
+          "tv_episode",
+          summary.workSubjectId,
+        );
+        if (
+          progressRow?.locator &&
+          isPlaybackProgressLocator(progressRow.locator)
+        ) {
+          Object.assign(
+            detail,
+            formatPlaybackProgressLabel(progressRow.locator),
           );
         }
         break;

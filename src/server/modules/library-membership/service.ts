@@ -62,7 +62,7 @@ export class LibraryMembershipService {
     targetIds: string[],
   ): Promise<Set<string>> {
     if (!targetIds.length) return new Set();
-    const rows = await this.db
+    const directRows = await this.db
       .select({ targetId: schema.libraryMemberships.targetId })
       .from(schema.libraryMemberships)
       .where(
@@ -72,7 +72,31 @@ export class LibraryMembershipService {
           inArray(schema.libraryMemberships.targetId, targetIds),
         ),
       );
-    return new Set(rows.map((row) => row.targetId));
+    const accessible = new Set(directRows.map((row) => row.targetId));
+
+    // TV episodes inherit library access from their parent show membership.
+    if (targetType === "tv_episode") {
+      const remaining = targetIds.filter((id) => !accessible.has(id));
+      if (remaining.length > 0) {
+        const derivedRows = await this.db
+          .select({ episodeId: schema.tvEpisodes.id })
+          .from(schema.tvEpisodes)
+          .innerJoin(
+            schema.libraryMemberships,
+            and(
+              eq(schema.libraryMemberships.userId, userId),
+              eq(schema.libraryMemberships.targetType, "show"),
+              eq(schema.libraryMemberships.targetId, schema.tvEpisodes.showId),
+            ),
+          )
+          .where(inArray(schema.tvEpisodes.id, remaining));
+        for (const row of derivedRows) {
+          accessible.add(row.episodeId);
+        }
+      }
+    }
+
+    return accessible;
   }
 
   async ensureWorkMembership(userId: string, workType: string, workId: string) {

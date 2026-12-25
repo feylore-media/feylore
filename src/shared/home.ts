@@ -1,6 +1,7 @@
 import type { ActivityEventPublic } from "./activity.js";
 import type { AudiobookListItem } from "./audiobooks.js";
 import type { MovieListItem } from "./movies.js";
+import type { TvShowListItem } from "./tv.js";
 import type { BookListItem } from "./books.js";
 import type { AlbumListItem, TrackListItem } from "./music.js";
 import type { PlaybackLocator } from "./playback.js";
@@ -18,7 +19,9 @@ export const HOME_LIMITS = {
 
 export type HomeLibraryItem =
   | { domain: "book"; item: BookListItem }
-  | { domain: "audiobook"; item: AudiobookListItem };
+  | { domain: "audiobook"; item: AudiobookListItem }
+  | { domain: "movie"; item: MovieListItem }
+  | { domain: "show"; item: TvShowListItem };
 
 export interface HomeShelfPreview {
   shelf: ShelfPublic;

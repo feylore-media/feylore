@@ -22,8 +22,8 @@ describe("metadata providers", () => {
   it("lists descriptor-only sources as not implemented", () => {
     const registry = new MetadataProviderRegistry();
     bootstrapMetadataProviders(registry);
-    const imdb = registry.getDescriptor("imdb");
-    expect(imdb?.implemented).toBe(false);
+    const appleBooks = registry.getDescriptor("apple-books");
+    expect(appleBooks?.implemented).toBe(false);
   });
 
   it("marks functional sources as implemented", () => {
@@ -78,13 +78,16 @@ describe("metadata providers", () => {
     const openLibrary = vi
       .spyOn(registry.get("open-library")!, "fetch")
       .mockResolvedValue(null);
-    const imdb = vi.spyOn(registry.get("imdb")!, "fetch");
-    const results = await registry.fetchFromEnabled(["imdb", "open-library"], {
-      hints: { title: "Test" },
-    });
+    const appleBooks = vi.spyOn(registry.get("apple-books")!, "fetch");
+    const results = await registry.fetchFromEnabled(
+      ["apple-books", "open-library"],
+      {
+        hints: { title: "Test" },
+      },
+    );
     expect(openLibrary).toHaveBeenCalledOnce();
-    expect(imdb).not.toHaveBeenCalled();
-    expect(results.every((r) => r.providerKey !== "imdb")).toBe(true);
+    expect(appleBooks).not.toHaveBeenCalled();
+    expect(results.every((r) => r.providerKey !== "apple-books")).toBe(true);
   });
 
   it("open-library provider maps ISBN lookup chain", async () => {

@@ -130,6 +130,9 @@ import {
 } from "./modules/achievements/source-guards.js";
 import { FontRegistryService } from "./modules/fonts/service.js";
 import { ReaderTypographyService } from "./modules/fonts/reader-typography.js";
+import { VideoTranscodeService } from "./modules/video/transcode.js";
+import { VideoDomainService } from "./modules/video/domain-service.js";
+import { ConnectedAccountsService } from "./modules/connected-accounts/service.js";
 
 export interface AppContext {
   updates: ApplicationUpdates;
@@ -228,6 +231,9 @@ export interface AppContext {
   statsRecorder: StatsFactRecorder;
   fonts: FontRegistryService;
   readerTypography: ReaderTypographyService;
+  videoTranscode: VideoTranscodeService;
+  videoDomain: VideoDomainService;
+  connectedAccounts: ConnectedAccountsService;
 }
 
 export function createContext(config: AppConfig, db: Database): AppContext {
@@ -672,6 +678,9 @@ export function createContext(config: AppConfig, db: Database): AppContext {
     audit,
   });
   const readerTypography = new ReaderTypographyService(db);
+  const videoTranscode = new VideoTranscodeService(db);
+  const videoDomain = new VideoDomainService(db);
+  const connectedAccounts = new ConnectedAccountsService(db, encryptionSecret);
 
   return {
     updates: new ApplicationUpdates(db, jobs, notifications),
@@ -770,5 +779,8 @@ export function createContext(config: AppConfig, db: Database): AppContext {
     statsRecorder,
     fonts,
     readerTypography,
+    videoTranscode,
+    videoDomain,
+    connectedAccounts,
   };
 }

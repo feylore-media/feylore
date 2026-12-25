@@ -84,6 +84,8 @@ export const serverUnitTestFiles = [
   "tests/test-partitions.test.ts",
   "tests/tv-episode-order.test.ts",
   "tests/tv-import-heuristics.test.ts",
+  "tests/video-metadata-providers.test.ts",
+  "tests/video-playback-foundation.test.ts",
   "tests/unit.test.ts",
   "tests/zod-v4-patch-schemas.test.ts",
   "tests/no-google-fonts.test.ts",
@@ -151,6 +153,9 @@ export const mediaIntegrationTestFiles = [
   "tests/podcasts-prepare.test.ts",
   "tests/shelves.test.ts",
   "tests/tv-api.test.ts",
+  "tests/connected-accounts-and-interop.test.ts",
+  "tests/video-domain-personal-state.test.ts",
+  "tests/video-foundation-api.test.ts",
 ] as const;
 
 /**

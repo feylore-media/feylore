@@ -15,6 +15,20 @@
       "when": 1798155008078,
       "tag": "0001_baseline_triggers_and_defaults",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1798156000000,
+      "tag": "0002_movies_tv_domain_and_personal_state",
+      "breakpoints": true
+    },
+    {
+      "idx": 3,
+      "version": "7",
+      "when": 1798157000000,
+      "tag": "0003_connected_accounts",
+      "breakpoints": true
     }
   ]
 }

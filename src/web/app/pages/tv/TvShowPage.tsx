@@ -10,6 +10,7 @@ import { Button, ButtonLink } from "../../../components/primitives";
 import { ErrorState, LoadingState } from "../../../components/states";
 import { WorkIdentity } from "../../../components/work-detail/WorkIdentity";
 import { WorkShelfDiscovery } from "../../../components/work-detail/WorkShelfDiscovery";
+import { VideoPersonalStateBar } from "../../../components/video/VideoPersonalStateBar";
 import { tvEpisodePath, tvSeasonPath } from "../../../routes/paths";
 import styles from "../../../components/tv/tv.module.css";
 
@@ -170,6 +171,12 @@ export function TvShowPage() {
           </ul>
         </section>
       )}
+
+      <VideoPersonalStateBar
+        subjectType="show"
+        subjectId={show.id}
+        showSlug={show.slug}
+      />
 
       <section className={styles.detailSection}>
         <h2 className={styles.detailSectionTitle}>{t("rate")}</h2>

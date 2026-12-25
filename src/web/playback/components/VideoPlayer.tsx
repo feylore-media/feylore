@@ -1,10 +1,11 @@
+import { useCallback, useEffect, useReducer, useRef, useState } from "react";
+import { useTranslation } from "react-i18next";
+import type { VideoMarkerPublic } from "@shared/video-domain";
+import { api } from "../../app/api";
+import { Slider } from "../../components/ui/Slider";
 import { UpNext } from "./UpNext";
 import { sidecars, subtitleBlob } from "../subtitles";
-import { useState } from "react";
-import { useEffect, useRef, useReducer } from "react";
-import { useTranslation } from "react-i18next";
 import { usePlayback } from "../context/PlaybackContext";
-
 import { formatPlaybackTime, playbackStatusLabel } from "./playbackUtils";
 import {
   isPlayToggleActive,
@@ -12,6 +13,17 @@ import {
   usePlayerKeyboard,
 } from "./usePlayerKeyboard";
 import styles from "../playback.module.css";
+
+const PLAYBACK_RATES = [0.5, 0.75, 1, 1.25, 1.5, 2] as const;
+const CONTROLS_IDLE_MS = 3200;
+
+const MARKER_LABELS: Record<VideoMarkerPublic["markerType"], string> = {
+  intro: "Skip Intro",
+  recap: "Skip Recap",
+  credits: "Skip Credits",
+  post_credits: "Jump to Post-Credits",
+  chapter: "Next Chapter",
+};
 
 export function VideoPlayer() {
   const { t } = useTranslation("playback");
@@ -27,46 +39,263 @@ export function VideoPlayer() {
     retry,
     preferences,
   } = usePlayback();
+  const overlayRef = useRef<HTMLDivElement>(null);
   const containerRef = useRef<HTMLDivElement>(null);
+  const idleTimerRef = useRef<number | null>(null);
+
+  const [controlsVisible, setControlsVisible] = useState(true);
+  const [isFullscreen, setIsFullscreen] = useState(false);
+  const [muted, setMuted] = useState(false);
+  const [volume, setVolume] = useState(1);
+  const [playbackRate, setPlaybackRate] = useState(1);
+  const [markers, setMarkers] = useState<VideoMarkerPublic[]>([]);
+
+  const currentItem = state.currentItem;
+  const isVideo = currentItem?.mediaKind === "video";
+  const subjectType = currentItem?.subject.type;
+  const subjectId = currentItem?.subject.id;
 
   useEffect(() => {
     const container = containerRef.current;
-    if (!container || state.currentItem?.mediaKind !== "video") return;
+    if (!container || !isVideo) return;
     videoEngine?.attachTo(container);
-  }, [videoEngine, state.currentItem]);
+  }, [videoEngine, currentItem, isVideo]);
 
-  const handleToggle = () => {
+  // Fetch skip markers (intro, recap, credits, post-credits) for movies & TV episodes
+  useEffect(() => {
+    if (
+      !isVideo ||
+      !subjectId ||
+      (subjectType !== "movie" && subjectType !== "tv_episode")
+    ) {
+      setMarkers([]);
+      return;
+    }
+    let cancelled = false;
+    void api<{ data: VideoMarkerPublic[] }>(
+      `/video/${subjectType}/${subjectId}/markers`,
+    )
+      .then((res) => {
+        if (!cancelled) setMarkers(res.data ?? []);
+      })
+      .catch(() => {
+        if (!cancelled) setMarkers([]);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [isVideo, subjectType, subjectId]);
+
+  // Sync fullscreen state
+  useEffect(() => {
+    const onFsChange = () => {
+      setIsFullscreen(Boolean(document.fullscreenElement));
+    };
+    document.addEventListener("fullscreenchange", onFsChange);
+    return () => document.removeEventListener("fullscreenchange", onFsChange);
+  }, []);
+
+  const playing = isPlayToggleActive(state.status);
+
+  const wakeControls = useCallback(() => {
+    setControlsVisible(true);
+    if (idleTimerRef.current !== null) {
+      window.clearTimeout(idleTimerRef.current);
+      idleTimerRef.current = null;
+    }
+    if (playing) {
+      idleTimerRef.current = window.setTimeout(() => {
+        setControlsVisible(false);
+      }, CONTROLS_IDLE_MS);
+    }
+  }, [playing]);
+
+  useEffect(() => {
+    if (!playing) {
+      setControlsVisible(true);
+      if (idleTimerRef.current !== null) {
+        window.clearTimeout(idleTimerRef.current);
+        idleTimerRef.current = null;
+      }
+      return;
+    }
+    wakeControls();
+    return () => {
+      if (idleTimerRef.current !== null) {
+        window.clearTimeout(idleTimerRef.current);
+      }
+    };
+  }, [playing, wakeControls]);
+
+  const handleToggle = useCallback(() => {
     if (state.status === "error") return retry();
     togglePlaybackAction(state.status, pause, resume, replay);
-  };
+  }, [state.status, retry, pause, resume, replay]);
 
-  const { handleKeyDown } = usePlayerKeyboard({
-    enabled: state.currentItem?.mediaKind === "video",
+  const seekBy = useCallback(
+    (delta: number) => {
+      const duration = state.durationSeconds ?? 0;
+      const next = Math.max(
+        0,
+        duration > 0
+          ? Math.min(duration, state.positionSeconds + delta)
+          : state.positionSeconds + delta,
+      );
+      seek(next);
+      wakeControls();
+    },
+    [state.durationSeconds, state.positionSeconds, seek, wakeControls],
+  );
+
+  const toggleFullscreen = useCallback(() => {
+    const el = overlayRef.current;
+    if (!el) return;
+    if (document.fullscreenElement) {
+      void document.exitFullscreen?.();
+    } else {
+      void el.requestFullscreen?.();
+    }
+  }, []);
+
+  const togglePictureInPicture = useCallback(() => {
+    const media = videoEngine?.getMediaElement() as
+      | (HTMLVideoElement & {
+          requestPictureInPicture?: () => Promise<unknown>;
+        })
+      | null;
+    if (!media) return;
+    if (document.pictureInPictureElement) {
+      void document.exitPictureInPicture?.();
+    } else {
+      void media.requestPictureInPicture?.();
+    }
+  }, [videoEngine]);
+
+  const applyVolume = useCallback(
+    (nextVolume: number) => {
+      const clamped = Math.max(0, Math.min(1, nextVolume));
+      setVolume(clamped);
+      const media = videoEngine?.getMediaElement();
+      if (media) {
+        media.volume = clamped;
+        media.muted = clamped === 0;
+      }
+      setMuted(clamped === 0);
+    },
+    [videoEngine],
+  );
+
+  const toggleMute = useCallback(() => {
+    const media = videoEngine?.getMediaElement();
+    const nextMuted = !muted;
+    setMuted(nextMuted);
+    if (media) {
+      media.muted = nextMuted;
+    }
+  }, [muted, videoEngine]);
+
+  const applyPlaybackRate = useCallback(
+    (rate: number) => {
+      setPlaybackRate(rate);
+      const media = videoEngine?.getMediaElement();
+      if (media) {
+        media.playbackRate = rate;
+      }
+    },
+    [videoEngine],
+  );
+
+  const { handleKeyDown: baseKeyDown } = usePlayerKeyboard({
+    enabled: Boolean(isVideo),
     onTogglePlayPause: handleToggle,
-    onEscape: () => setExpanded(false),
+    onEscape: () => {
+      if (document.fullscreenElement) {
+        void document.exitFullscreen?.();
+      } else {
+        setExpanded(false);
+      }
+    },
   });
 
-  if (state.currentItem?.mediaKind !== "video") return null;
+  const handleKeyDown = (event: React.KeyboardEvent<HTMLDivElement>) => {
+    const tag = (event.target as HTMLElement | null)?.tagName;
+    if (tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT") {
+      baseKeyDown(event);
+      return;
+    }
+    if (event.key === "ArrowLeft") {
+      event.preventDefault();
+      seekBy(-10);
+      return;
+    }
+    if (event.key === "ArrowRight") {
+      event.preventDefault();
+      seekBy(10);
+      return;
+    }
+    if (event.key === "j" || event.key === "J") {
+      event.preventDefault();
+      seekBy(-30);
+      return;
+    }
+    if (event.key === "l" || event.key === "L") {
+      event.preventDefault();
+      seekBy(30);
+      return;
+    }
+    if (event.key === "f" || event.key === "F") {
+      event.preventDefault();
+      toggleFullscreen();
+      return;
+    }
+    if (event.key === "m" || event.key === "M") {
+      event.preventDefault();
+      toggleMute();
+      return;
+    }
+    baseKeyDown(event);
+  };
+
+  if (!isVideo || !currentItem) return null;
 
   const duration = state.durationSeconds ?? 0;
-  const playing = isPlayToggleActive(state.status);
   const statusText = playbackStatusLabel(state.status, t);
+  const isLive = currentItem.subject.type === "live_tv_channel";
+
+  const activeSkipMarker = !isLive
+    ? markers.find(
+        (m) =>
+          m.markerType !== "chapter" &&
+          state.positionSeconds >= m.startSeconds &&
+          state.positionSeconds < m.endSeconds - 0.5,
+      )
+    : undefined;
+
+  const pipSupported =
+    typeof document !== "undefined" &&
+    "pictureInPictureEnabled" in document &&
+    Boolean(document.pictureInPictureEnabled);
 
   return (
     <div
-      className={styles.videoPlayerOverlay}
+      ref={overlayRef}
+      className={`${styles.videoPlayerOverlay} ${!controlsVisible ? styles.videoPlayerIdle : ""}`}
       role="dialog"
       aria-modal="true"
       aria-label={t("nowPlaying")}
       tabIndex={-1}
       onKeyDown={handleKeyDown}
+      onMouseMove={wakeControls}
+      onTouchStart={wakeControls}
     >
-      <div className={styles.videoPlayerHeader}>
+      <div
+        className={`${styles.videoPlayerHeader} ${!controlsVisible ? styles.videoChromeHidden : ""}`}
+      >
         <div className={styles.videoPlayerTitle}>
-          <div>{state.currentItem.title}</div>
-          {state.currentItem.subtitle ? (
+          <div>{currentItem.title}</div>
+          {currentItem.subtitle ? (
             <div className={styles.videoPlayerSubtitle}>
-              {state.currentItem.subtitle}
+              {currentItem.subtitle}
             </div>
           ) : null}
         </div>
@@ -78,39 +307,60 @@ export function VideoPlayer() {
           {t("close")}
         </button>
       </div>
-      {state.currentItem.subject.type === "tv_episode" &&
+
+      {currentItem.subject.type === "tv_episode" &&
         preferences.autoplayNextEpisode &&
-        !state.currentItem.downloadId &&
-        !state.currentItem.offlineOnly &&
+        !currentItem.downloadId &&
+        !currentItem.offlineOnly &&
         state.status === "ended" &&
         state.queueIndex === state.queue.length - 1 && (
-          <UpNext
-            key={state.currentItem.id}
-            episodeId={state.currentItem.subject.id}
-          />
+          <UpNext key={currentItem.id} episodeId={currentItem.subject.id} />
         )}
-      <div ref={containerRef} className={styles.videoPlayerSurface} />
-      <div className={styles.videoPlayerControls}>
-        {state.currentItem.subject.type !== "live_tv_channel" && (
+
+      <div
+        ref={containerRef}
+        className={styles.videoPlayerSurface}
+        onClick={handleToggle}
+        onDoubleClick={toggleFullscreen}
+      />
+
+      {activeSkipMarker && (
+        <button
+          type="button"
+          className={styles.skipMarkerButton}
+          onClick={() => {
+            seek(activeSkipMarker.endSeconds);
+            wakeControls();
+          }}
+        >
+          {activeSkipMarker.label || MARKER_LABELS[activeSkipMarker.markerType]}
+        </button>
+      )}
+
+      <div
+        className={`${styles.videoPlayerControls} ${!controlsVisible ? styles.videoChromeHidden : ""}`}
+      >
+        {!isLive && (
           <div className={styles.videoPlayerProgressRow}>
             <span className={styles.timeLabel}>
               {formatPlaybackTime(state.positionSeconds)}
             </span>
-            <input
-              type="range"
-              className={styles.seekBar}
-              min={0}
-              max={duration > 0 ? duration : 100}
-              step={0.1}
-              value={Math.min(state.positionSeconds, duration || 0)}
-              onChange={(e) => seek(parseFloat(e.target.value))}
-              aria-label={t("seek")}
-            />
+            <div className={styles.videoSliderWrap}>
+              <Slider
+                aria-label={t("seek")}
+                minValue={0}
+                maxValue={duration > 0 ? duration : 100}
+                step={0.5}
+                value={Math.min(state.positionSeconds, duration || 100)}
+                onChange={(val) => seek(val)}
+              />
+            </div>
             <span className={styles.timeLabel}>
               {formatPlaybackTime(duration)}
             </span>
           </div>
         )}
+
         <div className={styles.videoPlayerActions}>
           <button
             type="button"
@@ -123,24 +373,104 @@ export function VideoPlayer() {
                 ? t("pause")
                 : t("play")}
           </button>
+
+          {!isLive && (
+            <>
+              <button
+                type="button"
+                className={styles.playerButton}
+                onClick={() => seekBy(-10)}
+                aria-label="Seek back 10 seconds"
+              >
+                -10s
+              </button>
+              <button
+                type="button"
+                className={styles.playerButton}
+                onClick={() => seekBy(30)}
+                aria-label="Seek forward 30 seconds"
+              >
+                +30s
+              </button>
+            </>
+          )}
+
+          <button
+            type="button"
+            className={styles.playerButton}
+            onClick={toggleMute}
+            aria-label={muted ? "Unmute" : "Mute"}
+          >
+            {muted ? "Muted" : "Audio"}
+          </button>
+
+          <div className={styles.videoVolumeSlider}>
+            <Slider
+              aria-label="Volume"
+              minValue={0}
+              maxValue={1}
+              step={0.05}
+              value={muted ? 0 : volume}
+              onChange={applyVolume}
+            />
+          </div>
+
+          {!isLive && (
+            <label className={styles.videoSelectLabel}>
+              <span className="sr-only">Playback speed</span>
+              <select
+                aria-label="Playback speed"
+                className={styles.videoSelect}
+                value={playbackRate}
+                onChange={(e) => applyPlaybackRate(Number(e.target.value))}
+              >
+                {PLAYBACK_RATES.map((rate) => (
+                  <option key={rate} value={rate}>
+                    {rate}×
+                  </option>
+                ))}
+              </select>
+            </label>
+          )}
+
           <span role="status" className={styles.playerStatus}>
             {statusText}
           </span>
+
           <VideoTracks
-            key={state.currentItem.id}
-            cached={!!state.currentItem.downloadId}
-            files={sidecars(state.currentItem)}
+            key={currentItem.id}
+            cached={!!currentItem.downloadId}
+            files={sidecars(currentItem)}
             video={videoEngine?.getMediaElement() ?? null}
             captionsEnabledByDefault={preferences.captionsEnabledByDefault}
             preferredCaptionLanguage={preferences.preferredCaptionLanguage}
           />
+
+          {pipSupported && (
+            <button
+              type="button"
+              className={styles.playerButton}
+              onClick={togglePictureInPicture}
+              aria-label="Picture in Picture"
+            >
+              PiP
+            </button>
+          )}
+
+          <button
+            type="button"
+            className={styles.playerButton}
+            onClick={toggleFullscreen}
+            aria-label={isFullscreen ? "Exit fullscreen" : "Fullscreen"}
+          >
+            {isFullscreen ? "Exit FS" : "Fullscreen"}
+          </button>
         </div>
       </div>
     </div>
   );
 }
 
-// Native alternate audio is exposed by only some media implementations.
 type NativeAudioTracks = EventTarget &
   ArrayLike<{
     label: string;
@@ -167,6 +497,7 @@ function VideoTracks({
   const [failed, setFailed] = useState(false);
   const autoAppliedRef = useRef(false);
   const external = useRef<HTMLTrackElement | null>(null);
+
   useEffect(() => {
     if (!video || !file) return;
     const controller = new AbortController();
@@ -198,10 +529,12 @@ function VideoTracks({
       if (src) URL.revokeObjectURL(src);
     };
   }, [video, file, t, cached]);
+
   const text = video?.textTracks;
   const audio = (
     video as (HTMLVideoElement & { audioTracks?: NativeAudioTracks }) | null
   )?.audioTracks;
+
   useEffect(() => {
     const lists = [text, audio];
     const events = ["addtrack", "removetrack", "change"];
@@ -214,11 +547,13 @@ function VideoTracks({
       video?.removeEventListener("loadedmetadata", refresh);
     };
   }, [text, audio, video]);
+
   const captions = Array.from(text ?? []).filter(
     (track) =>
       track !== external.current?.track &&
       (track.kind === "captions" || track.kind === "subtitles"),
   );
+
   useEffect(() => {
     if (!captionsEnabledByDefault || autoAppliedRef.current) return;
     if (captions.length === 0 && files.length === 0) return;
@@ -247,19 +582,22 @@ function VideoTracks({
       autoAppliedRef.current = true;
     }
   }, [captionsEnabledByDefault, preferredCaptionLanguage, captions, files]);
+
   const languages = Array.from(audio ?? []);
   const option = (track: { label: string; language: string }, i: number) => (
     <option key={i} value={i}>
       {track.label || track.language || t("trackNumber", { number: i + 1 })}
     </option>
   );
+
   return (
     <>
       {failed && <span role="alert">{t("subtitleError")}</span>}
       {(captions.length > 0 || files.length > 0) && (
-        <label>
+        <label className={styles.videoSelectLabel}>
           {t("captions")}{" "}
           <select
+            className={styles.videoSelect}
             value={
               file ||
               String(captions.findIndex((track) => track.mode === "showing"))
@@ -287,9 +625,10 @@ function VideoTracks({
         </label>
       )}
       {languages.length > 1 && (
-        <label>
+        <label className={styles.videoSelectLabel}>
           {t("audioLanguage")}{" "}
           <select
+            className={styles.videoSelect}
             value={languages.findIndex((track) => track.enabled)}
             onChange={(event) => {
               languages.forEach((track, i) => {

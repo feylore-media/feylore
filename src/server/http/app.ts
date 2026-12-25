@@ -69,10 +69,79 @@ export async function buildApp(options: { rateLimitMax?: number } = {}) {
     credentials: true,
   });
   await app.register(cookie);
+  const rateLimitBaseMax =
+    config.NODE_ENV === "test" ? (options.rateLimitMax ?? 200) : 200;
+  const sessionCookieName = ctx.auth.cookieName;
+  const getRateLimitTier = (request: {
+    method: string;
+    url: string;
+    routeOptions: { url?: string };
+    cookies?: Record<string, string | undefined>;
+    headers: Record<string, string | string[] | undefined>;
+  }): "auth" | "media" | "read" | "write" | "anon" => {
+    const pathname = (
+      request.routeOptions.url ??
+      request.url.split("?")[0] ??
+      request.url
+    ).toLowerCase();
+    if (
+      pathname.startsWith("/api/v1/auth/login") ||
+      pathname.startsWith("/api/v1/auth/register") ||
+      pathname.startsWith("/api/v1/auth/forgot-password") ||
+      pathname.startsWith("/api/v1/auth/reset-password") ||
+      pathname.startsWith("/api/v1/auth/oidc")
+    ) {
+      return "auth";
+    }
+    const hasSession = Boolean(
+      request.cookies?.[sessionCookieName] || request.headers.authorization,
+    );
+    if (!hasSession) {
+      return "anon";
+    }
+    const isRead = request.method === "GET" || request.method === "HEAD";
+    if (
+      isRead &&
+      (pathname.startsWith("/api/v1/video/sessions/") ||
+        pathname.startsWith("/api/v1/video/files/") ||
+        pathname.startsWith("/api/v1/covers/") ||
+        (pathname.startsWith("/api/v1/files/") &&
+          (pathname.endsWith("/stream") || pathname.endsWith("/download"))) ||
+        (pathname.startsWith("/api/v1/people/") &&
+          pathname.endsWith("/photo")) ||
+        (pathname.startsWith("/api/v1/shelves/") &&
+          pathname.endsWith("/artwork")))
+    ) {
+      return "media";
+    }
+    if (
+      isRead ||
+      (request.method === "PUT" && pathname === "/api/v1/playback/progress")
+    ) {
+      return "read";
+    }
+    return "write";
+  };
+
   await app.register(rateLimit, {
     // Integration suites may use a larger budget to exercise many routes in
     // one process. Never allow that test seam to change production limits.
-    max: config.NODE_ENV === "test" ? (options.rateLimitMax ?? 200) : 200,
+    max: (request) => {
+      const tier = getRateLimitTier(request);
+      if (tier === "auth" || tier === "anon") return rateLimitBaseMax;
+      if (tier === "media") return Math.max(rateLimitBaseMax, 1800);
+      if (tier === "read") return Math.max(rateLimitBaseMax, 1200);
+      return Math.max(rateLimitBaseMax, 400);
+    },
+    keyGenerator: (request) => {
+      const tier = getRateLimitTier(request);
+      if (tier === "auth" || tier === "anon") {
+        return `${tier}:${request.ip}`;
+      }
+      const token = request.cookies?.[sessionCookieName];
+      const sessionHint = token ? token.slice(-16) : "auth";
+      return `${tier}:${request.ip}:${sessionHint}`;
+    },
     timeWindow: "1 minute",
     // The global budget protects API work. Built assets, SPA navigation and
     // health probes must not consume it or strand the client before API use.
@@ -183,6 +252,7 @@ export async function buildApp(options: { rateLimitMax?: number } = {}) {
   }
 
   app.addHook("onClose", async () => {
+    await ctx.videoTranscode.stopAll();
     await ctx.jobs.stop();
     await pool.end();
   });

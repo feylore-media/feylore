@@ -46,7 +46,7 @@ COPY --from=postgres-tools /opt/feylore-postgres /opt/feylore-postgres
 ENV PATH="/opt/feylore-postgres/bin:${PATH}" LD_LIBRARY_PATH="/opt/feylore-postgres/lib"
 COPY --from=production-dependencies /app/node_modules ./node_modules
 COPY --from=build /app/dist ./dist
-COPY --from=build /app/src/server/modules/ingest/converters/foliate/LICENSE ./licenses/foliate-js.LICENSE
+COPY --from=build /app/src/server/modules/media-processing/conversion/foliate/LICENSE ./licenses/foliate-js.LICENSE
 COPY package.json ./package.json
 COPY assets ./assets
 COPY drizzle ./drizzle

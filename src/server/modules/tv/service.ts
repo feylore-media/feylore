@@ -331,6 +331,33 @@ export class TvService {
     };
   }
 
+  async listShowsByIdsForUser(
+    userId: string,
+    showIds: string[],
+  ): Promise<TvShowListItem[]> {
+    if (showIds.length === 0) return [];
+    const memberships = await this.libraryMembership.listForUser(
+      userId,
+      "show",
+    );
+    const membershipMap = new Map(
+      memberships.map((m) => [m.targetId, m.addedAt]),
+    );
+    const allowedIds = showIds.filter((id) => membershipMap.has(id));
+    if (allowedIds.length === 0) return [];
+
+    const shows = await this.db
+      .select()
+      .from(schema.tvShows)
+      .where(inArray(schema.tvShows.id, allowedIds));
+
+    return Promise.all(
+      shows.map((show) =>
+        this.toListItem(show, userId, membershipMap.get(show.id)),
+      ),
+    );
+  }
+
   async getShowDetail(showId: string, userId?: string): Promise<TvShowDetail> {
     const show = await this.getShow(showId);
     const seasons = await this.listSeasonsForShow(showId);

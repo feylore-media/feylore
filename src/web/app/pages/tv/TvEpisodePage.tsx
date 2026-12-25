@@ -15,6 +15,7 @@ import {
 } from "../../../playback/context/PlaybackContext";
 import { useDownloads } from "../../../downloads/useDownloads";
 import { WorkShelfDiscovery } from "../../../components/work-detail/WorkShelfDiscovery";
+import { VideoPersonalStateBar } from "../../../components/video/VideoPersonalStateBar";
 import { tvEpisodePath, tvSeasonPath, tvShowPath } from "../../../routes/paths";
 import styles from "../../../components/tv/tv.module.css";
 
@@ -305,6 +306,8 @@ export function TvEpisodePage() {
           )}
         </section>
       ) : null}
+
+      <VideoPersonalStateBar subjectType="tv_episode" subjectId={episode.id} />
 
       {nextEp && (
         <section className={styles.detailSection}>

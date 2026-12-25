@@ -231,6 +231,9 @@ import { registerNotificationsRoutes } from "./notifications-routes.js";
 import { registerAchievementsRoutes } from "./achievements-routes.js";
 import { registerChallengesRoutes } from "./challenges-routes.js";
 import { registerFontRoutes } from "./font-routes.js";
+import { registerVideoRoutes } from "./video-routes.js";
+import { registerVideoDomainRoutes } from "./video-domain-routes.js";
+import { registerConnectedAccountsRoutes } from "./connected-accounts-routes.js";
 import { ensureProgressSyncEnabled } from "../modules/reading-progress/sync-preference.js";
 
 export async function registerRoutes(app: FastifyInstance, ctx: AppContext) {
@@ -238,6 +241,9 @@ export async function registerRoutes(app: FastifyInstance, ctx: AppContext) {
   registerPhysicalRegistrationRoutes(app, ctx);
   registerAdministrationRoutes(app, ctx);
   registerFontRoutes(app, ctx);
+  registerVideoRoutes(app, ctx);
+  registerVideoDomainRoutes(app, ctx);
+  registerConnectedAccountsRoutes(app, ctx);
   await registerMetadataDatasetRoutes(app, ctx);
   await registerMetadataEnrichmentRoutes(app, ctx);
   app.get("/api/v1/ttrpg/publications", async (request) => {

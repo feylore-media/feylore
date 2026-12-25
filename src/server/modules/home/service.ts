@@ -41,6 +41,7 @@ import type { BookListItem } from "../../../shared/books.js";
 import type { AudiobookListItem } from "../../../shared/audiobooks.js";
 import type { AlbumListItem, TrackListItem } from "../../../shared/music.js";
 import type { MovieListItem } from "../../../shared/movies.js";
+import type { TvShowListItem } from "../../../shared/tv.js";
 import type { BookListQuery } from "../../../shared/books.js";
 import type { AudiobookListQuery } from "../../../shared/audiobooks.js";
 import type { AlbumListQuery } from "../../../shared/music.js";
@@ -49,15 +50,17 @@ import type { MovieListQuery } from "../../../shared/movies.js";
 const FINISHED_ACTIVITY_TYPES = [
   ACTIVITY_TYPES.BOOK_READING_FINISHED,
   ACTIVITY_TYPES.LISTENING_FINISHED,
+  ACTIVITY_TYPES.WATCHING_FINISHED,
 ] as const;
 
 const LOW_VALUE_ACTIVITY_TYPES = new Set<string>([
   ACTIVITY_TYPES.BOOK_PROGRESS_UPDATED,
   ACTIVITY_TYPES.LISTENING_PROGRESS_UPDATED,
+  ACTIVITY_TYPES.WATCHING_PROGRESS_UPDATED,
 ]);
 
 type OrderedSubjectRef = {
-  domain: "book" | "audiobook";
+  domain: "book" | "audiobook" | "movie" | "show";
   id: string;
 };
 
@@ -122,6 +125,9 @@ export class HomeService {
       if (enabled === null) return true;
       if (entry.domain === "book") return enabled.has("books");
       if (entry.domain === "audiobook") return enabled.has("audiobooks");
+      if (entry.domain === "movie" || entry.domain === "show") {
+        return enabled.has("video");
+      }
       return true;
     };
 
@@ -435,30 +441,24 @@ export class HomeService {
   private async loadRecentlyAdded(userId: string): Promise<HomeLibraryItem[]> {
     const memberships = await this.libraryMembership.listForUser(userId);
     const relevant = memberships
-      .filter((m) => m.targetType === "book" || m.targetType === "audiobook")
+      .filter(
+        (m) =>
+          m.targetType === "book" ||
+          m.targetType === "audiobook" ||
+          m.targetType === "movie" ||
+          m.targetType === "show",
+      )
       .sort((a, b) => b.addedAt.getTime() - a.addedAt.getTime())
       .slice(0, HOME_LIMITS.recentlyAdded);
 
     if (relevant.length === 0) return [];
 
     const orderedRefs: OrderedSubjectRef[] = relevant.map((m) => ({
-      domain: m.targetType as "book" | "audiobook",
+      domain: m.targetType as OrderedSubjectRef["domain"],
       id: m.targetId,
     }));
 
-    const bookIds = orderedRefs
-      .filter((r) => r.domain === "book")
-      .map((r) => r.id);
-    const audiobookIds = orderedRefs
-      .filter((r) => r.domain === "audiobook")
-      .map((r) => r.id);
-
-    const [books, audiobooks] = await Promise.all([
-      this.books.listBooksByIdsForUser(userId, bookIds),
-      this.audiobooks.listAudiobooksByIdsForUser(userId, audiobookIds),
-    ]);
-
-    return this.orderLibraryItems(orderedRefs, books, audiobooks);
+    return this.resolveOrderedLibraryItems(userId, orderedRefs);
   }
 
   private async loadRecentlyFinished(
@@ -474,7 +474,12 @@ export class HomeService {
 
     for (const event of events) {
       if (!event.subjectId || !event.subjectType) continue;
-      if (event.subjectType !== "book" && event.subjectType !== "audiobook") {
+      if (
+        event.subjectType !== "book" &&
+        event.subjectType !== "audiobook" &&
+        event.subjectType !== "movie" &&
+        event.subjectType !== "show"
+      ) {
         continue;
       }
       const key = `${event.subjectType}:${event.subjectId}`;
@@ -489,19 +494,7 @@ export class HomeService {
 
     if (orderedRefs.length === 0) return [];
 
-    const bookIds = orderedRefs
-      .filter((r) => r.domain === "book")
-      .map((r) => r.id);
-    const audiobookIds = orderedRefs
-      .filter((r) => r.domain === "audiobook")
-      .map((r) => r.id);
-
-    const [books, audiobooks] = await Promise.all([
-      this.books.listBooksByIdsForUser(userId, bookIds),
-      this.audiobooks.listAudiobooksByIdsForUser(userId, audiobookIds),
-    ]);
-
-    return this.orderLibraryItems(orderedRefs, books, audiobooks);
+    return this.resolveOrderedLibraryItems(userId, orderedRefs);
   }
 
   private async loadFavorites(userId: string): Promise<HomeLibraryItem[]> {
@@ -511,7 +504,12 @@ export class HomeService {
       .where(
         and(
           eq(schema.userFavorites.userId, userId),
-          inArray(schema.userFavorites.subjectType, ["book", "audiobook"]),
+          inArray(schema.userFavorites.subjectType, [
+            "book",
+            "audiobook",
+            "movie",
+            "show",
+          ]),
         ),
       )
       .orderBy(desc(schema.userFavorites.createdAt))
@@ -520,23 +518,40 @@ export class HomeService {
     if (favRows.length === 0) return [];
 
     const orderedRefs: OrderedSubjectRef[] = favRows.map((row) => ({
-      domain: row.subjectType as "book" | "audiobook",
+      domain: row.subjectType as OrderedSubjectRef["domain"],
       id: row.subjectId,
     }));
 
+    return this.resolveOrderedLibraryItems(userId, orderedRefs);
+  }
+
+  private async resolveOrderedLibraryItems(
+    userId: string,
+    orderedRefs: OrderedSubjectRef[],
+  ): Promise<HomeLibraryItem[]> {
     const bookIds = orderedRefs
       .filter((r) => r.domain === "book")
       .map((r) => r.id);
     const audiobookIds = orderedRefs
       .filter((r) => r.domain === "audiobook")
       .map((r) => r.id);
+    const movieIds = orderedRefs
+      .filter((r) => r.domain === "movie")
+      .map((r) => r.id);
+    const showIds = orderedRefs
+      .filter((r) => r.domain === "show")
+      .map((r) => r.id);
 
-    const [books, audiobooks] = await Promise.all([
+    const [books, audiobooks, movies, shows] = await Promise.all([
       this.books.listBooksByIdsForUser(userId, bookIds),
       this.audiobooks.listAudiobooksByIdsForUser(userId, audiobookIds),
+      this.movies.listMoviesByIdsForUser(userId, movieIds),
+      this.tv
+        ? this.tv.listShowsByIdsForUser(userId, showIds)
+        : Promise.resolve([] as TvShowListItem[]),
     ]);
 
-    return this.orderLibraryItems(orderedRefs, books, audiobooks);
+    return this.orderLibraryItems(orderedRefs, books, audiobooks, movies, shows);
   }
 
   private async loadRecentActivity(userId: string) {
@@ -618,18 +633,28 @@ export class HomeService {
     orderedRefs: OrderedSubjectRef[],
     books: BookListItem[],
     audiobooks: AudiobookListItem[],
+    movies: MovieListItem[] = [],
+    shows: TvShowListItem[] = [],
   ): HomeLibraryItem[] {
     const bookMap = new Map(books.map((b) => [b.id, b]));
     const audiobookMap = new Map(audiobooks.map((a) => [a.id, a]));
+    const movieMap = new Map(movies.map((m) => [m.id, m]));
+    const showMap = new Map(shows.map((s) => [s.id, s]));
     const items: HomeLibraryItem[] = [];
 
     for (const ref of orderedRefs) {
       if (ref.domain === "book") {
         const item = bookMap.get(ref.id);
         if (item) items.push({ domain: "book", item });
-      } else {
+      } else if (ref.domain === "audiobook") {
         const item = audiobookMap.get(ref.id);
         if (item) items.push({ domain: "audiobook", item });
+      } else if (ref.domain === "movie") {
+        const item = movieMap.get(ref.id);
+        if (item) items.push({ domain: "movie", item });
+      } else if (ref.domain === "show") {
+        const item = showMap.get(ref.id);
+        if (item) items.push({ domain: "show", item });
       }
     }
 

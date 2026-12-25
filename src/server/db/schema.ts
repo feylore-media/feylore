@@ -22,6 +22,7 @@ import {
   jsonb,
   date,
   doublePrecision,
+  real,
   uniqueIndex,
   unique,
   index,
@@ -2577,9 +2578,7 @@ export const physicalHoldings = pgTable(
       .notNull()
       .references(() => users.id, { onDelete: "cascade" }),
     workType: text("work_type").notNull().default("book"),
-    workId: varchar("work_id", { length: 6 })
-      .notNull()
-      .references(() => books.id, { onDelete: "cascade" }),
+    workId: varchar("work_id", { length: 6 }).notNull(),
     manifestationId: uuid("manifestation_id").references(
       () => creativeWorkManifestations.id,
       { onDelete: "set null" },
@@ -2600,7 +2599,10 @@ export const physicalHoldings = pgTable(
     index("physical_holdings_user_idx").on(t.userId, t.workType, t.workId),
     index("physical_holdings_work_idx").on(t.workType, t.workId),
     index("physical_holdings_manifestation_idx").on(t.manifestationId),
-    check("physical_holdings_work_type_check", sql`${t.workType} IN ('book')`),
+    check(
+      "physical_holdings_work_type_check",
+      sql`${t.workType} IN ('book', 'movie', 'show', 'movie_collection')`,
+    ),
   ],
 );
 
@@ -2625,6 +2627,9 @@ export const physicalCopies = pgTable(
     edition: text("edition"),
     location: text("location"),
     condition: text("condition"),
+    regionCode: text("region_code"),
+    upcEan: text("upc_ean"),
+    boxSetTitle: text("box_set_title"),
     isSigned: boolean("is_signed").notNull().default(false),
     signer: text("signer"),
     copyNumber: integer("copy_number"),
@@ -3251,12 +3256,19 @@ export const movies = pgTable(
     slugStatus: text("slug_status").notNull(),
     title: text("title").notNull(),
     subtitle: text("subtitle"),
+    tagline: text("tagline"),
+    originalTitle: text("original_title"),
+    originalLanguage: text("original_language"),
+    status: text("status"),
     description: text("description"),
     releaseDate: text("release_date"),
     runtimeSeconds: integer("runtime_seconds"),
     studio: text("studio"),
     contentRating: text("content_rating"),
     coverFileId: uuid("cover_file_id").references(() => files.id, {
+      onDelete: "set null",
+    }),
+    backdropFileId: uuid("backdrop_file_id").references(() => files.id, {
       onDelete: "set null",
     }),
     createdAt: timestamp("created_at", { withTimezone: true })
@@ -3393,9 +3405,17 @@ export const tvShows = pgTable(
     subtitle: text("subtitle"),
     description: text("description"),
     premiereDate: text("premiere_date"),
+    status: text("status"),
+    network: text("network"),
+    airDayOfWeek: text("air_day_of_week"),
+    airTime: text("air_time"),
+    runtimeMinutes: integer("runtime_minutes"),
     studio: text("studio"),
     contentRating: text("content_rating"),
     coverFileId: uuid("cover_file_id").references(() => files.id, {
+      onDelete: "set null",
+    }),
+    backdropFileId: uuid("backdrop_file_id").references(() => files.id, {
       onDelete: "set null",
     }),
     createdAt: timestamp("created_at", { withTimezone: true })
@@ -3451,6 +3471,13 @@ export const tvEpisodes = pgTable(
       .notNull()
       .references(() => tvSeasons.id, { onDelete: "cascade" }),
     episodeNumber: integer("episode_number").notNull(),
+    endEpisodeNumber: integer("end_episode_number"),
+    partNumber: integer("part_number"),
+    partCount: integer("part_count"),
+    episodeType: text("episode_type").notNull().default("standard"),
+    airsBeforeSeason: integer("airs_before_season"),
+    airsBeforeEpisode: integer("airs_before_episode"),
+    airsAfterSeason: integer("airs_after_season"),
     sortOrder: bigint("sort_order", { mode: "number" }).notNull().default(0),
     title: text("title").notNull(),
     description: text("description"),
@@ -3540,6 +3567,313 @@ export const tvCredits = pgTable(
     uniqueIndex("tv_credit_unique").on(t.showId, t.personId, t.role),
     index("tv_credits_show_idx").on(t.showId),
     index("tv_credits_person_idx").on(t.personId),
+  ],
+);
+
+// --- Video Creative Editions, Supplementary Content, Alternate TV Orders, Watch History & Markers ---
+
+/**
+ * Creative version / cut (e.g. Theatrical Cut, Director's Cut, Extended Edition).
+ * Distinct from technical video representations (4K HDR REMUX, 1080p encode, etc.).
+ */
+export const videoEditions = pgTable(
+  "video_editions",
+  {
+    id: uuid("id").primaryKey(),
+    workType: text("work_type").notNull(),
+    workId: varchar("work_id", { length: 6 }).notNull(),
+    expressionId: uuid("expression_id")
+      .notNull()
+      .references(() => creativeWorkExpressions.id, { onDelete: "cascade" }),
+    editionKind: text("edition_kind").notNull().default("theatrical"),
+    title: text("title").notNull(),
+    runtimeSeconds: integer("runtime_seconds"),
+    releaseYear: integer("release_year"),
+    notes: text("notes"),
+    isDefault: boolean("is_default").notNull().default(false),
+    sortOrder: integer("sort_order").notNull().default(0),
+    createdAt: timestamp("created_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+    updatedAt: timestamp("updated_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+  },
+  (t) => [
+    index("video_editions_work_idx").on(t.workType, t.workId),
+    uniqueIndex("video_editions_expression_unique").on(t.expressionId),
+    check(
+      "video_editions_work_type_check",
+      sql`${t.workType} IN ('movie', 'tv_episode')`,
+    ),
+  ],
+);
+
+/**
+ * Supplementary content: trailers, teasers, deleted scenes, featurettes, commentary, bloopers.
+ */
+export const videoExtras = pgTable(
+  "video_extras",
+  {
+    id: uuid("id").primaryKey(),
+    workType: text("work_type").notNull(),
+    workId: text("work_id").notNull(),
+    editionId: uuid("edition_id").references(() => videoEditions.id, {
+      onDelete: "set null",
+    }),
+    extraKind: text("extra_kind").notNull().default("featurette"),
+    title: text("title").notNull(),
+    description: text("description"),
+    runtimeSeconds: integer("runtime_seconds"),
+    fileId: uuid("file_id").references(() => files.id, {
+      onDelete: "set null",
+    }),
+    externalUrl: text("external_url"),
+    sortOrder: integer("sort_order").notNull().default(0),
+    createdAt: timestamp("created_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+    updatedAt: timestamp("updated_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+  },
+  (t) => [
+    index("video_extras_work_idx").on(t.workType, t.workId),
+    index("video_extras_edition_idx").on(t.editionId),
+    check(
+      "video_extras_work_type_check",
+      sql`${t.workType} IN ('movie', 'show', 'tv_season', 'tv_episode')`,
+    ),
+  ],
+);
+
+/**
+ * Named and provider-defined alternate episode orders for TV shows.
+ * Stable episode identity (tv_episodes.id) is preserved independently of order selection.
+ */
+export const tvEpisodeOrders = pgTable(
+  "tv_episode_orders",
+  {
+    id: uuid("id").primaryKey(),
+    showId: varchar("show_id", { length: 6 })
+      .notNull()
+      .references(() => tvShows.id, { onDelete: "cascade" }),
+    slug: text("slug").notNull(),
+    name: text("name").notNull(),
+    orderKind: text("order_kind").notNull().default("custom"),
+    provider: text("provider"),
+    externalOrderId: text("external_order_id"),
+    description: text("description"),
+    isDefault: boolean("is_default").notNull().default(false),
+    createdAt: timestamp("created_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+    updatedAt: timestamp("updated_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+  },
+  (t) => [
+    uniqueIndex("tv_episode_orders_show_slug_unique").on(t.showId, t.slug),
+    index("tv_episode_orders_show_idx").on(t.showId),
+  ],
+);
+
+export const tvEpisodeOrderEntries = pgTable(
+  "tv_episode_order_entries",
+  {
+    id: uuid("id").primaryKey(),
+    orderId: uuid("order_id")
+      .notNull()
+      .references(() => tvEpisodeOrders.id, { onDelete: "cascade" }),
+    episodeId: varchar("episode_id", { length: 6 })
+      .notNull()
+      .references(() => tvEpisodes.id, { onDelete: "cascade" }),
+    groupNumber: integer("group_number").notNull().default(1),
+    groupTitle: text("group_title"),
+    position: integer("position").notNull(),
+    absolutePosition: integer("absolute_position"),
+  },
+  (t) => [
+    uniqueIndex("tv_episode_order_entry_unique").on(t.orderId, t.episodeId),
+    index("tv_episode_order_entries_order_idx").on(
+      t.orderId,
+      t.groupNumber,
+      t.position,
+    ),
+  ],
+);
+
+/**
+ * Shared planned-consumption (Watchlist / TBR) and acquisition wishlist table.
+ * Explicitly distinguishes planned consumption from acquisition wishlist, ownership,
+ * favorites, playback progress, and watch history. Works with or without local files.
+ */
+export const userPlannedItems = pgTable(
+  "user_planned_items",
+  {
+    id: uuid("id").primaryKey(),
+    userId: uuid("user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    subjectType: text("subject_type").notNull(),
+    subjectId: text("subject_id").notNull(),
+    intent: text("intent").notNull().default("planned"),
+    priority: integer("priority"),
+    notes: text("notes"),
+    addedAt: timestamp("added_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+  },
+  (t) => [
+    uniqueIndex("user_planned_item_unique").on(
+      t.userId,
+      t.subjectType,
+      t.subjectId,
+      t.intent,
+    ),
+    index("user_planned_items_user_intent_idx").on(
+      t.userId,
+      t.intent,
+      t.addedAt,
+    ),
+    check(
+      "user_planned_items_intent_check",
+      sql`${t.intent} IN ('planned', 'acquisition_wishlist')`,
+    ),
+  ],
+);
+
+/**
+ * Explicit watch occurrences and rewatches for movies and TV episodes.
+ * Separate from live playback progress so intentional progress resets do not erase history.
+ */
+export const watchOccurrences = pgTable(
+  "watch_occurrences",
+  {
+    id: uuid("id").primaryKey(),
+    userId: uuid("user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    subjectType: text("subject_type").notNull(),
+    subjectId: varchar("subject_id", { length: 6 }).notNull(),
+    editionId: uuid("edition_id").references(() => videoEditions.id, {
+      onDelete: "set null",
+    }),
+    watchedAt: timestamp("watched_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+    isRewatch: boolean("is_rewatch").notNull().default(false),
+    source: text("source").notNull().default("playback"),
+    notes: text("notes"),
+    createdAt: timestamp("created_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+  },
+  (t) => [
+    index("watch_occurrences_user_subject_idx").on(
+      t.userId,
+      t.subjectType,
+      t.subjectId,
+      t.watchedAt,
+    ),
+    index("watch_occurrences_user_watched_idx").on(t.userId, t.watchedAt),
+    check(
+      "watch_occurrences_subject_type_check",
+      sql`${t.subjectType} IN ('movie', 'tv_episode')`,
+    ),
+    check(
+      "watch_occurrences_source_check",
+      sql`${t.source} IN ('playback', 'manual', 'import', 'sync')`,
+    ),
+  ],
+);
+
+/**
+ * Video markers for intro, recap, credits, post-credits, and chapter skip points.
+ */
+export const videoMarkers = pgTable(
+  "video_markers",
+  {
+    id: uuid("id").primaryKey(),
+    subjectType: text("subject_type").notNull(),
+    subjectId: varchar("subject_id", { length: 6 }).notNull(),
+    representationId: uuid("representation_id").references(
+      () => representations.id,
+      { onDelete: "cascade" },
+    ),
+    markerType: text("marker_type").notNull(),
+    label: text("label"),
+    startSeconds: real("start_seconds").notNull(),
+    endSeconds: real("end_seconds").notNull(),
+    source: text("source").notNull().default("manual"),
+    createdAt: timestamp("created_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+  },
+  (t) => [
+    index("video_markers_subject_idx").on(t.subjectType, t.subjectId),
+    index("video_markers_rep_idx").on(t.representationId),
+    check(
+      "video_markers_subject_type_check",
+      sql`${t.subjectType} IN ('movie', 'tv_episode')`,
+    ),
+    check(
+      "video_markers_type_check",
+      sql`${t.markerType} IN ('intro', 'recap', 'credits', 'post_credits', 'chapter')`,
+    ),
+    check(
+      "video_markers_range_check",
+      sql`${t.startSeconds} >= 0 AND ${t.endSeconds} > ${t.startSeconds}`,
+    ),
+  ],
+);
+
+/**
+ * User-scoped Personal Connected Accounts (cross-module: Movies, TV, Books, Music, etc.).
+ * Strictly separated from instance-level metadata_providers credentials.
+ */
+export const connectedAccounts = pgTable(
+  "connected_accounts",
+  {
+    id: uuid("id").primaryKey(),
+    userId: uuid("user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    providerKey: text("provider_key").notNull(),
+    externalAccountId: text("external_account_id"),
+    externalUsername: text("external_username"),
+    encryptedCredentials: text("encrypted_credentials").notNull(),
+    syncPreferencesJson: jsonb("sync_preferences_json")
+      .$type<Record<string, string>>()
+      .notNull()
+      .default({}),
+    socialPublishEnabled: boolean("social_publish_enabled")
+      .notNull()
+      .default(false),
+    syncCursorsJson: jsonb("sync_cursors_json")
+      .$type<Record<string, unknown>>()
+      .notNull()
+      .default({}),
+    status: text("status").notNull().default("active"),
+    lastSyncedAt: timestamp("last_synced_at", { withTimezone: true }),
+    lastError: text("last_error"),
+    createdAt: timestamp("created_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+    updatedAt: timestamp("updated_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+  },
+  (t) => [
+    uniqueIndex("connected_accounts_user_provider_unique").on(
+      t.userId,
+      t.providerKey,
+    ),
+    index("connected_accounts_user_idx").on(t.userId),
+    check(
+      "connected_accounts_status_check",
+      sql`${t.status} IN ('active', 'paused', 'revoked', 'error')`,
+    ),
   ],
 );
 

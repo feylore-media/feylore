@@ -39,9 +39,9 @@ export const CLUB_WORK_SUBJECT_TYPES_BY_CONTEXT: Record<
   ClubContext,
   readonly WorkSubjectType[]
 > = {
-  general: ["book", "show", "movie", "ttrpg"],
+  general: ["book", "show", "tv_episode", "movie", "ttrpg"],
   book: ["book"],
-  video: ["show", "movie"],
+  video: ["show", "tv_episode", "movie"],
   ttrpg: ["ttrpg"],
 };
 
@@ -467,7 +467,7 @@ export const createClubPollSchema = z.object({
 });
 
 export const addClubPollOptionSchema = z.object({
-  workSubjectType: z.enum(["book", "show", "movie", "ttrpg"]),
+  workSubjectType: z.enum(["book", "show", "tv_episode", "movie", "ttrpg"]),
   workSubjectId: z.string().min(1),
 });
 
@@ -518,7 +518,7 @@ const consumptionTargetSchema = z.discriminatedUnion("kind", [
 ]);
 
 export const createClubWorkSchema = z.object({
-  workSubjectType: z.enum(["book", "show", "movie", "ttrpg"]),
+  workSubjectType: z.enum(["book", "show", "tv_episode", "movie", "ttrpg"]),
   workSubjectId: z.string().min(1),
   status: z
     .enum(["current", "queued", "completed", "associated"])
