@@ -24,10 +24,83 @@ interface CollectiveGuidePayload {
   }>;
 }
 
+interface GuidePresentationCell {
+  key: string;
+  startsAt: string;
+  endsAt: string;
+  title: string;
+  subtitle: string | null;
+  authorized: boolean;
+  trackDetails: string | null;
+}
+
 function formatClock(iso: string): string {
   const d = new Date(iso);
   if (!Number.isFinite(d.getTime())) return "";
   return d.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+}
+
+/**
+ * Presentation-only aggregation for dense short-duration audio/radio tracks:
+ * combines consecutive authorized slots from the same programming block into
+ * a readable block cell with track-level details in the tooltip, without altering
+ * the underlying authoritative schedule or playback timing.
+ */
+function aggregateGuideSlotsForDisplay(
+  channelKind: FeyloreChannelPublic["channelKind"],
+  slots: FeyloreChannelSlotPublic[],
+): GuidePresentationCell[] {
+  if (slots.length === 0) return [];
+  const cells: GuidePresentationCell[] = [];
+
+  for (const slot of slots) {
+    const durMin = slot.durationSeconds / 60;
+    const isDenseShort =
+      (channelKind === "audio" || durMin < 10) &&
+      slot.authorized &&
+      !slot.isIntermission &&
+      durMin < 15;
+
+    const prev = cells[cells.length - 1];
+    if (
+      isDenseShort &&
+      prev &&
+      prev.trackDetails !== null &&
+      prev.key.startsWith(`${slot.blockId}:`)
+    ) {
+      prev.endsAt = slot.endsAt;
+      const lines = prev.trackDetails.split("\n");
+      if (lines.length < 12) {
+        lines.push(`${formatClock(slot.startsAt)} ${slot.title}`);
+        prev.trackDetails = lines.join("\n");
+      } else if (lines.length === 12) {
+        lines.push("…");
+        prev.trackDetails = lines.join("\n");
+      }
+      const countMatch = prev.subtitle?.match(/^(\d+) tracks/);
+      const nextCount = (countMatch ? Number.parseInt(countMatch[1]!, 10) : 1) + 1;
+      prev.subtitle = `${nextCount} tracks · Now/Next: ${prev.subtitle?.split("Now/Next: ")[1] ?? slot.title}`;
+      continue;
+    }
+
+    cells.push({
+      key: `${slot.blockId}:${slot.slotId}`,
+      startsAt: slot.startsAt,
+      endsAt: slot.endsAt,
+      title: isDenseShort ? slot.blockName : slot.title,
+      subtitle: isDenseShort
+        ? `1 track · Now/Next: ${slot.title}`
+        : slot.authorized
+          ? slot.subtitle
+          : null,
+      authorized: slot.authorized,
+      trackDetails: isDenseShort
+        ? `${formatClock(slot.startsAt)} ${slot.title}`
+        : null,
+    });
+  }
+
+  return cells;
 }
 
 export function ChannelsGuidePage() {
@@ -92,8 +165,7 @@ export function ChannelsGuidePage() {
     <div className={styles.pageWrap}>
       <div className={styles.topBar}>
         <p className={styles.pageSubtitle}>
-          Authoritative programming lineup across all Feylore Channels in your
-          view.
+          Upcoming lineup across all channels in your library view.
         </p>
         <div className={styles.toolbarRow}>
           <Select
@@ -126,8 +198,8 @@ export function ChannelsGuidePage() {
         <div className={styles.panelCard}>
           <strong>No channels in this guide view</strong>
           <p className={styles.pageSubtitle}>
-            Create or follow a Feylore Channel to see its continuous programming
-            schedule here.
+            Create or follow a Feylore Channel to see its upcoming schedule
+            here.
           </p>
           <div>
             <ButtonLink to="/channels" variant="primary" size="sm">
@@ -170,6 +242,13 @@ export function ChannelsGuidePage() {
               >
                 +2h
               </Button>
+              <Button
+                type="button"
+                size="sm"
+                onClick={() => setOffsetHours((h) => h + 24)}
+              >
+                +1d
+              </Button>
             </div>
           </div>
 
@@ -189,6 +268,10 @@ export function ChannelsGuidePage() {
               {guide.channels.map(({ channel, slots }) => {
                 const spanMs = bounds.endMs - bounds.startMs;
                 const nowMs = Date.now();
+                const displayCells = aggregateGuideSlotsForDisplay(
+                  channel.channelKind,
+                  slots,
+                );
                 return (
                   <div key={channel.id} className={styles.epgRow}>
                     <Link
@@ -210,7 +293,9 @@ export function ChannelsGuidePage() {
                         </span>
                         <span className={styles.epgChannelSub}>
                           {channel.callsign ? `${channel.callsign} · ` : ""}
-                          {channel.channelKind}
+                          {channel.channelKind === "audio"
+                            ? "Radio"
+                            : channel.channelKind}
                         </span>
                       </div>
                     </Link>
@@ -222,14 +307,14 @@ export function ChannelsGuidePage() {
                           style={{ left: `${nowPct}%` }}
                         />
                       )}
-                      {slots.map((slot) => {
+                      {displayCells.map((cell) => {
                         const s = Math.max(
                           bounds.startMs,
-                          Date.parse(slot.startsAt),
+                          Date.parse(cell.startsAt),
                         );
                         const e = Math.min(
                           bounds.endMs,
-                          Date.parse(slot.endsAt),
+                          Date.parse(cell.endsAt),
                         );
                         if (e <= s) return null;
                         const leftPct = ((s - bounds.startMs) / spanMs) * 100;
@@ -238,17 +323,18 @@ export function ChannelsGuidePage() {
                           ((e - s) / spanMs) * 100,
                         );
                         const isNow =
-                          Date.parse(slot.startsAt) <= nowMs &&
-                          Date.parse(slot.endsAt) > nowMs;
+                          Date.parse(cell.startsAt) <= nowMs &&
+                          Date.parse(cell.endsAt) > nowMs;
+                        const fullTitle = `${cell.title} (${formatClock(cell.startsAt)}–${formatClock(cell.endsAt)})${cell.trackDetails ? `\n${cell.trackDetails}` : ""}`;
 
                         return (
                           <Link
-                            key={slot.slotId}
+                            key={cell.key}
                             to={channelDetailPath(channel.slug)}
                             className={`${styles.epgProgramBlock} ${
                               isNow ? styles.epgProgramActive : ""
                             } ${
-                              !slot.authorized
+                              !cell.authorized
                                 ? styles.epgProgramUnauthorized
                                 : ""
                             }`}
@@ -256,17 +342,16 @@ export function ChannelsGuidePage() {
                               left: `${leftPct}%`,
                               width: `calc(${widthPct}% - 3px)`,
                             }}
-                            title={`${slot.title} (${formatClock(slot.startsAt)}–${formatClock(slot.endsAt)})`}
+                            title={fullTitle}
+                            aria-label={`${channel.name}: ${cell.title}`}
                           >
                             <span className={styles.epgProgramTitle}>
-                              {slot.title}
+                              {cell.title}
                             </span>
                             <span className={styles.epgProgramTime}>
-                              {formatClock(slot.startsAt)}–
-                              {formatClock(slot.endsAt)}
-                              {slot.subtitle && slot.authorized
-                                ? ` · ${slot.subtitle}`
-                                : ""}
+                              {formatClock(cell.startsAt)}–
+                              {formatClock(cell.endsAt)}
+                              {cell.subtitle ? ` · ${cell.subtitle}` : ""}
                             </span>
                           </Link>
                         );

@@ -31,6 +31,26 @@ import {
 import { api } from "../../api";
 import styles from "../../../components/channels/channels.module.css";
 
+function computeSlotProgressPct(startsAt?: string, endsAt?: string): number {
+  if (!startsAt || !endsAt) return 0;
+  const s = Date.parse(startsAt);
+  const e = Date.parse(endsAt);
+  if (!Number.isFinite(s) || !Number.isFinite(e) || e <= s) return 0;
+  return Math.max(
+    0,
+    Math.min(100, Math.round(((Date.now() - s) / (e - s)) * 100)),
+  );
+}
+
+function accentClassFor(preset?: string): string {
+  if (preset === "violet") return styles.accent_violet;
+  if (preset === "amber") return styles.accent_amber;
+  if (preset === "emerald") return styles.accent_emerald;
+  if (preset === "rose") return styles.accent_rose;
+  if (preset === "sky") return styles.accent_sky;
+  return "";
+}
+
 export function ChannelsBrowsePage({
   scope,
 }: {
@@ -146,8 +166,7 @@ export function ChannelsBrowsePage({
       <div className={styles.topBar}>
         <div className={styles.titleGroup}>
           <p className={styles.pageSubtitle}>
-            Zero-idle virtual broadcast channels programmed from your Shelves,
-            Orders, Playlists, Shows, and Albums.
+            Live video, radio, and themed channels curated from your library.
           </p>
         </div>
         <div className={styles.toolbarRow}>
@@ -212,9 +231,8 @@ export function ChannelsBrowsePage({
                 : "No Feylore Channels found"}
           </strong>
           <p className={styles.pageSubtitle}>
-            Launch a themed movie marathon network, Saturday morning cartoon
-            block, Club watch channel, or 24/7 library radio station in Channel
-            Studio.
+            Launch a themed movie marathon network, weekly series block, Club
+            watch channel, or 24/7 library radio station in Channel Studio.
           </p>
           <div>
             <Button
@@ -229,95 +247,157 @@ export function ChannelsBrowsePage({
         </div>
       ) : (
         <div className={styles.channelGrid}>
-          {channels.map((ch) => (
-            <div key={ch.id} className={styles.channelCard}>
-              <div className={styles.channelCardHeader}>
+          {channels.map((ch) => {
+            const bannerImg =
+              ch.branding.bannerUrl ||
+              (ch.nowPlaying?.authorized ? ch.nowPlaying.artworkUrl : null);
+            const progressPct = computeSlotProgressPct(
+              ch.nowPlaying?.startsAt,
+              ch.nowPlaying?.endsAt,
+            );
+            const accentCls = accentClassFor(ch.branding.accentPreset);
+
+            return (
+              <div key={ch.id} className={`${styles.channelCard} ${accentCls}`}>
                 <Link
                   to={channelDetailPath(ch.slug)}
-                  className={styles.channelIdentity}
+                  className={styles.channelBanner}
+                  style={{ textDecoration: "none" }}
                 >
-                  <span className={styles.channelLogoThumb}>
-                    {ch.channelNumber ??
-                      (ch.callsign
-                        ? ch.callsign.slice(0, 4)
-                        : ch.name.slice(0, 2).toUpperCase())}
-                  </span>
-                  <div className={styles.epgChannelMeta}>
-                    <span className={styles.epgChannelName}>
-                      {ch.channelNumber ? `${ch.channelNumber} · ` : ""}
-                      {ch.name}
-                    </span>
-                    <span className={styles.epgChannelSub}>
-                      {ch.callsign ? `${ch.callsign} · ` : ""}
-                      {ch.channelKind === "audio"
-                        ? "Radio / Audio"
-                        : ch.channelKind === "mixed"
-                          ? "Mixed Media"
-                          : "Video"}
-                      {" · "}
-                      {ch.visibility}
+                  {bannerImg && (
+                    <img
+                      src={bannerImg}
+                      alt=""
+                      className={styles.channelBannerImg}
+                    />
+                  )}
+                  <div className={styles.channelBannerScrim} />
+                  <div className={styles.channelBannerContent}>
+                    <div className={styles.channelIdentity} style={{ color: "#f8fafc" }}>
+                      {ch.branding.avatarUrl ? (
+                        <img
+                          src={ch.branding.avatarUrl}
+                          alt=""
+                          className={styles.channelLogoThumb}
+                        />
+                      ) : (
+                        <span
+                          className={styles.channelLogoThumb}
+                          style={{
+                            background: "rgba(255,255,255,0.16)",
+                            color: "#f8fafc",
+                          }}
+                        >
+                          {ch.channelNumber ??
+                            (ch.callsign
+                              ? ch.callsign.slice(0, 4)
+                              : ch.name.slice(0, 2).toUpperCase())}
+                        </span>
+                      )}
+                      <div className={styles.epgChannelMeta}>
+                        <span className={styles.epgChannelName}>
+                          {ch.channelNumber ? `${ch.channelNumber} · ` : ""}
+                          {ch.name}
+                        </span>
+                        <span
+                          className={styles.epgChannelSub}
+                          style={{ color: "rgba(248,250,252,0.8)" }}
+                        >
+                          {ch.callsign ? `${ch.callsign} · ` : ""}
+                          {ch.channelKind === "audio"
+                            ? "Radio"
+                            : ch.channelKind === "mixed"
+                              ? "Mixed"
+                              : "Video"}
+                        </span>
+                      </div>
+                    </div>
+
+                    <span
+                      className={styles.callsignBadge}
+                      style={{
+                        background: "rgba(15, 23, 42, 0.72)",
+                        color: "#f8fafc",
+                        border: "1px solid rgba(255,255,255,0.22)",
+                      }}
+                    >
+                      <span className={styles.liveDot} />
+                      {ch.viewerCount > 0
+                        ? `${ch.viewerCount} ${ch.channelKind === "audio" ? "LISTENING" : "WATCHING"}`
+                        : "ON AIR"}
                     </span>
                   </div>
                 </Link>
 
-                <span className={styles.callsignBadge}>
-                  <span className={styles.liveDot} />
-                  {ch.viewerCount > 0 ? `${ch.viewerCount} LIVE` : "ON AIR"}
-                </span>
-              </div>
-
-              {ch.description && (
-                <p
-                  className={styles.pageSubtitle}
-                  style={{
-                    display: "-webkit-box",
-                    WebkitLineClamp: 2,
-                    WebkitBoxOrient: "vertical",
-                    overflow: "hidden",
-                  }}
-                >
-                  {ch.description}
-                </p>
-              )}
-
-              <div className={styles.nowBox}>
-                <span className={styles.nowLabel}>Now On Air</span>
-                <span className={styles.nowTitle}>
-                  {ch.nowPlaying?.title ?? "Stand By"}
-                </span>
-                {ch.whatsNext && (
-                  <span className={styles.nowNext}>
-                    Up Next: {ch.whatsNext.title}
-                  </span>
-                )}
-              </div>
-
-              <div className={styles.cardActions}>
-                <div className={styles.toolbarRow}>
-                  <ButtonLink
-                    to={channelDetailPath(ch.slug)}
-                    variant="primary"
-                    size="sm"
-                  >
-                    {ch.channelKind === "audio" ? "Tune In" : "Watch Live"}
-                  </ButtonLink>
-                  {ch.canEdit && (
-                    <ButtonLink to={channelStudioPath(ch.slug)} size="sm">
-                      Studio
-                    </ButtonLink>
+                <div className={styles.channelCardBody}>
+                  {ch.description && (
+                    <p
+                      className={styles.pageSubtitle}
+                      style={{
+                        display: "-webkit-box",
+                        WebkitLineClamp: 2,
+                        WebkitBoxOrient: "vertical",
+                        overflow: "hidden",
+                      }}
+                    >
+                      {ch.description}
+                    </p>
                   )}
+
+                  <div className={styles.nowBox}>
+                    <span className={styles.nowLabel}>
+                      {ch.nowPlaying?.authorized === false
+                        ? "Scheduled Slot"
+                        : "Now On Air"}
+                    </span>
+                    <span className={styles.nowTitle}>
+                      {ch.nowPlaying?.title ?? "Stand By"}
+                    </span>
+                    {ch.nowPlaying && (
+                      <div className={styles.slotProgressTrack} aria-hidden>
+                        <div
+                          className={styles.slotProgressFill}
+                          style={{ width: `${progressPct}%` }}
+                        />
+                      </div>
+                    )}
+                    {ch.whatsNext && (
+                      <span className={styles.nowNext}>
+                        Up Next: {ch.whatsNext.title}
+                      </span>
+                    )}
+                  </div>
+
+                  <div className={styles.cardActions}>
+                    <div className={styles.toolbarRow}>
+                      <ButtonLink
+                        to={channelDetailPath(ch.slug)}
+                        variant="primary"
+                        size="sm"
+                      >
+                        {ch.channelKind === "audio" ? "Tune In" : "Watch Live"}
+                      </ButtonLink>
+                      {scope === "mine" && ch.canEdit && (
+                        <ButtonLink to={channelStudioPath(ch.slug)} size="sm">
+                          Studio
+                        </ButtonLink>
+                      )}
+                    </div>
+                    {scope !== "mine" && (
+                      <Button
+                        type="button"
+                        size="sm"
+                        disabled={busyId === ch.id}
+                        onClick={() => void toggleFollow(ch)}
+                      >
+                        {ch.following ? "Following" : "Follow"}
+                      </Button>
+                    )}
+                  </div>
                 </div>
-                <Button
-                  type="button"
-                  size="sm"
-                  disabled={busyId === ch.id}
-                  onClick={() => void toggleFollow(ch)}
-                >
-                  {ch.following ? "Following" : "Follow"}
-                </Button>
               </div>
-            </div>
-          ))}
+            );
+          })}
         </div>
       )}
 
@@ -326,9 +406,8 @@ export function ChannelsBrowsePage({
           <DialogHeader>
             <DialogTitle>Create Feylore Channel</DialogTitle>
             <DialogDescription>
-              Channels compute their current broadcast position from a
-              deterministic virtual schedule—consuming zero CPU or FFmpeg
-              resources when unattended.
+              Build a personal, Club, or shared channel programmed from your
+              library collections and playlists.
             </DialogDescription>
           </DialogHeader>
           <DialogBody>

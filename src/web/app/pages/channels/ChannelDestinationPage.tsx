@@ -60,7 +60,11 @@ export function ChannelDestinationPage() {
   const [error, setError] = useState<string | null>(null);
   const [viewerCount, setViewerCount] = useState(0);
   const [layoutMode, setLayoutMode] = useState<FeyloreLayoutPreset>("standard");
-  const [hideOverlays, setHideOverlays] = useState(false);
+  const [showWatermark, setShowWatermark] = useState(true);
+  const [showTicker, setShowTicker] = useState(true);
+  const [showAnnouncements, setShowAnnouncements] = useState(true);
+  const [showWhatsNextStrip, setShowWhatsNextStrip] = useState(true);
+  const [overlayMenuOpen, setOverlayMenuOpen] = useState(false);
   const [sideTab, setSideTab] = useState<"chat" | "schedule">("chat");
   const [muted, setMuted] = useState(false);
   const [playStatus, setPlayStatus] = useState<
@@ -222,7 +226,15 @@ export function ChannelDestinationPage() {
         targetOffsetSec > 0 &&
         nowPlaying.workType !== "live_tv_channel"
       ) {
-        engineRef.current.seek(targetOffsetSec);
+        const media = engineRef.current.getMediaElement();
+        if (
+          media &&
+          Number.isFinite(media.duration) &&
+          media.duration > 2 &&
+          targetOffsetSec < media.duration - 1
+        ) {
+          engineRef.current.seek(targetOffsetSec);
+        }
       }
       await engineRef.current.play();
     },
@@ -470,6 +482,14 @@ export function ChannelDestinationPage() {
     return "";
   }, [channel?.branding.accentPreset]);
 
+  const slotProgressPct = useMemo(() => {
+    const slot = tune?.nowPlaying;
+    if (!slot) return 0;
+    const dur = Math.max(1, slot.durationSeconds);
+    const elapsed = Math.max(0, dur - liveCountdownSec);
+    return Math.max(0, Math.min(100, Math.round((elapsed / dur) * 100)));
+  }, [liveCountdownSec, tune?.nowPlaying]);
+
   if (loading) return <LoadingState />;
   if (error || !channel || !tune) {
     return <ErrorState message={error ?? "Channel not found"} />;
@@ -545,7 +565,8 @@ export function ChannelDestinationPage() {
                 )}
                 <span className={styles.callsignBadge}>
                   <span className={styles.liveDot} />
-                  {viewerCount} watching
+                  {viewerCount}{" "}
+                  {channel.channelKind === "audio" ? "listening" : "watching"}
                 </span>
               </div>
               {layoutMode === "standard" && channel.description && (
@@ -584,8 +605,8 @@ export function ChannelDestinationPage() {
       >
         <div style={{ display: "flex", flexDirection: "column", gap: "var(--space-3)", minWidth: 0 }}>
           <div ref={stageRef} className={styles.stageFrame}>
-            {/* Client-side Channel Overlays (Viewer-toggleable) */}
-            {!hideOverlays &&
+            {/* Client-side Channel Overlays (Individually suppressible by viewer) */}
+            {showWatermark &&
               channel.branding.watermarkEnabled &&
               (channel.branding.watermarkText || channel.callsign) && (
                 <div className={styles.stageWatermark}>
@@ -593,7 +614,7 @@ export function ChannelDestinationPage() {
                 </div>
               )}
 
-            {!hideOverlays && topAnnouncement && (
+            {showAnnouncements && topAnnouncement && (
               <div className={styles.stageAnnouncementBanner}>
                 {topAnnouncement.message}
               </div>
@@ -669,77 +690,131 @@ export function ChannelDestinationPage() {
               <div ref={videoMountRef} className={styles.videoMount} />
             )}
 
-            {!hideOverlays && tickerText && (
+            {showTicker && tickerText && (
               <div className={styles.stageTicker}>{tickerText}</div>
             )}
           </div>
 
           <div className={styles.stageControlBar}>
-            <div className={styles.toolbarRow}>
-              {nowSlot && nowSlot.authorized && !nowSlot.isIntermission && (
-                <>
-                  <Button
-                    type="button"
-                    variant="primary"
-                    size="sm"
-                    onClick={togglePlayPause}
-                  >
-                    {playStatus === "playing" ? "Pause" : "Play"}
-                  </Button>
-                  <Button type="button" size="sm" onClick={toggleMute}>
-                    {muted ? "Unmute" : "Mute"}
-                  </Button>
-                  <Button
-                    type="button"
-                    size="sm"
-                    onClick={() => {
-                      void refreshTuneIn().then(() =>
-                        mountCurrentSlotMedia(true),
-                      );
-                    }}
-                  >
-                    Sync to Live Edge
-                  </Button>
-                </>
-              )}
-              <Button
-                type="button"
-                size="sm"
-                onClick={() => setHideOverlays((v) => !v)}
-              >
-                {hideOverlays ? "Show Overlays" : "Hide Overlays"}
-              </Button>
+            {nowSlot && (
+              <div className={styles.slotProgressTrack} aria-hidden>
+                <div
+                  className={styles.slotProgressFill}
+                  style={{ width: `${slotProgressPct}%` }}
+                />
+              </div>
+            )}
+            <div className={styles.stageControlRow}>
+              <div className={styles.mediaControlGroup}>
+                {nowSlot && nowSlot.authorized && !nowSlot.isIntermission && (
+                  <>
+                    <Button
+                      type="button"
+                      variant="primary"
+                      size="sm"
+                      onClick={togglePlayPause}
+                    >
+                      {playStatus === "playing" ? "Pause" : "Play"}
+                    </Button>
+                    <Button type="button" size="sm" onClick={toggleMute}>
+                      {muted ? "Unmute" : "Mute"}
+                    </Button>
+                    <Button
+                      type="button"
+                      size="sm"
+                      onClick={() => {
+                        void refreshTuneIn().then(() =>
+                          mountCurrentSlotMedia(true),
+                        );
+                      }}
+                    >
+                      Sync to Live
+                    </Button>
+                  </>
+                )}
+              </div>
+
+              <div className={styles.mediaControlGroup}>
+                <Button
+                  type="button"
+                  size="sm"
+                  onClick={() => setOverlayMenuOpen((v) => !v)}
+                  aria-expanded={overlayMenuOpen}
+                >
+                  Overlays
+                </Button>
+                {nowSlot?.mediaKind === "audio" &&
+                  nowSlot.authorized &&
+                  nowSlot.playbackManifest && (
+                    <Button
+                      type="button"
+                      size="sm"
+                      onClick={() => void handleDockToMiniPlayer()}
+                    >
+                      Dock to Mini-Player
+                    </Button>
+                  )}
+                <Button
+                  type="button"
+                  size="sm"
+                  onClick={() => {
+                    if (document.fullscreenElement) {
+                      void document.exitFullscreen?.();
+                    } else {
+                      void stageRef.current?.requestFullscreen?.();
+                    }
+                  }}
+                >
+                  Fullscreen
+                </Button>
+              </div>
             </div>
 
-            <div className={styles.toolbarRow}>
-              {nowSlot?.mediaKind === "audio" &&
-                nowSlot.authorized &&
-                nowSlot.playbackManifest && (
-                  <Button
-                    type="button"
-                    size="sm"
-                    onClick={() => void handleDockToMiniPlayer()}
-                  >
-                    Dock to Mini-Player
-                  </Button>
-                )}
-              <Button
-                type="button"
-                size="sm"
-                onClick={() => {
-                  if (document.fullscreenElement) {
-                    void document.exitFullscreen?.();
-                  } else {
-                    void stageRef.current?.requestFullscreen?.();
-                  }
+            {overlayMenuOpen && (
+              <div
+                className={styles.toolbarRow}
+                style={{
+                  paddingTop: "var(--space-1)",
+                  borderTop: "1px solid var(--color-border)",
                 }}
               >
-                Fullscreen
-              </Button>
-            </div>
+                <Button
+                  type="button"
+                  size="sm"
+                  variant={showWatermark ? "primary" : "default"}
+                  onClick={() => setShowWatermark((v) => !v)}
+                >
+                  Watermark: {showWatermark ? "On" : "Off"}
+                </Button>
+                <Button
+                  type="button"
+                  size="sm"
+                  variant={showTicker ? "primary" : "default"}
+                  onClick={() => setShowTicker((v) => !v)}
+                >
+                  Ticker: {showTicker ? "On" : "Off"}
+                </Button>
+                <Button
+                  type="button"
+                  size="sm"
+                  variant={showAnnouncements ? "primary" : "default"}
+                  onClick={() => setShowAnnouncements((v) => !v)}
+                >
+                  Announcements: {showAnnouncements ? "On" : "Off"}
+                </Button>
+                <Button
+                  type="button"
+                  size="sm"
+                  variant={showWhatsNextStrip ? "primary" : "default"}
+                  onClick={() => setShowWhatsNextStrip((v) => !v)}
+                >
+                  Up Next: {showWhatsNextStrip ? "On" : "Off"}
+                </Button>
+              </div>
+            )}
           </div>
 
-          {!hideOverlays &&
+          {showWhatsNextStrip &&
             channel.branding.showWhatsNext &&
             (nowSlot || tune.whatsNext) && (
               <div className={styles.nowBox}>
@@ -751,11 +826,16 @@ export function ChannelDestinationPage() {
                       {formatRemaining(liveCountdownSec)} left
                     </span>
                     <div className={styles.nowTitle}>{nowSlot.title}</div>
+                    {nowSlot.subtitle && nowSlot.authorized && (
+                      <div className={styles.nowNext}>{nowSlot.subtitle}</div>
+                    )}
                   </div>
                 )}
                 {tune.whatsNext && (
                   <div className={styles.nowNext}>
-                    <strong>Up Next ({formatClock(tune.whatsNext.startsAt)}):</strong>{" "}
+                    <strong>
+                      Up Next ({formatClock(tune.whatsNext.startsAt)}):
+                    </strong>{" "}
                     {tune.whatsNext.title}
                   </div>
                 )}

@@ -784,27 +784,33 @@ export function TvLivePage() {
                   </span>
                 </div>
 
-                <div className={styles.nowBox}>
+                  <div className={styles.nowBox}>
                   <span className={styles.nowNext}>
-                    Auth: {pl.authType ?? "none"}
-                    {pl.hasCredentials ? " (Encrypted)" : ""} · Max Conns:{" "}
-                    {pl.maxConnections ?? 2}
+                    Playlist Sync:{" "}
+                    {(pl.consecutiveFailures ?? 0) > 0
+                      ? "Sync Error (retrying)"
+                      : pl.lastSyncedAt
+                        ? "Synced"
+                        : "Pending"}
+                    {" · "}Max Streams: {pl.maxConnections ?? 2}
                   </span>
                   <span className={styles.nowNext}>
-                    Last Sync:{" "}
+                    Last Updated:{" "}
                     {pl.lastSyncedAt
                       ? new Date(pl.lastSyncedAt).toLocaleString()
                       : "Never"}
-                    {pl.lastHttpStatus ? ` (HTTP ${pl.lastHttpStatus})` : ""}
                   </span>
                   {(pl.epgUrl || pl.autoDiscoveredEpgUrl) && (
                     <span className={styles.nowNext}>
-                      XMLTV:{" "}
+                      Program Guide:{" "}
                       {pl.epgUrl
                         ? "Configured"
-                        : "Auto-discovered from M3U header"}
+                        : "Auto-discovered from playlist"}
                     </span>
                   )}
+                  <span className={styles.nowNext}>
+                    Individual stream availability is checked when tuning in.
+                  </span>
                   {pl.lastError && (
                     <span
                       style={{
@@ -813,7 +819,7 @@ export function TvLivePage() {
                         marginTop: 4,
                       }}
                     >
-                      Error: {pl.lastError}
+                      Sync issue: {pl.lastError}
                     </span>
                   )}
                 </div>

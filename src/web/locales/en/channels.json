@@ -1,6 +1,6 @@
 {
   "title": "Feylore Channels",
-  "subtitle": "Programmed linear video, radio, and mixed-media channels powered by your library.",
+  "subtitle": "Live video, radio, and themed channels curated from your library.",
   "discover": "Discover",
   "guide": "Guide",
   "following": "Following",
@@ -30,6 +30,7 @@
   "hideOverlays": "Hide overlays",
   "showOverlays": "Show overlays",
   "listenInMiniPlayer": "Dock to Mini-Player",
-  "resyncLive": "Sync to Live Edge",
-  "viewersCount": "{{count}} watching"
+  "resyncLive": "Sync to Live",
+  "viewersCount": "{{count}} watching",
+  "listenersCount": "{{count}} listening"
 }

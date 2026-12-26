@@ -7,6 +7,7 @@ import type {
   FeyloreChannelKind,
   FeyloreChannelManualItemInput,
   FeyloreChannelStudioDetail,
+  FeyloreChannelTuneInResponse,
   FeyloreChannelVisibility,
   FeyloreChannelWorkType,
   FeyloreLayoutPreset,
@@ -49,6 +50,14 @@ export function ChannelStudioPage() {
 
   const [studio, setStudio] = useState<FeyloreChannelStudioDetail | null>(null);
   const [sources, setSources] = useState<StudioPickerSources | null>(null);
+  const [schedulePreview, setSchedulePreview] =
+    useState<FeyloreChannelTuneInResponse | null>(null);
+  const [expandedBlocks, setExpandedBlocks] = useState<Record<number, boolean>>(
+    {},
+  );
+  const [pickerFilterByBlock, setPickerFilterByBlock] = useState<
+    Record<number, string>
+  >({});
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [statusNotice, setStatusNotice] = useState<string | null>(null);
@@ -160,12 +169,16 @@ export function ChannelStudioPage() {
     setLoading(true);
     setError(null);
     try {
-      const [detailRes, srcRes] = await Promise.all([
+      const [detailRes, srcRes, tuneRes] = await Promise.all([
         api<{ data: FeyloreChannelStudioDetail }>(`/channels/${slug}/studio`),
         api<{ data: StudioPickerSources }>("/channels/studio/sources"),
+        api<{ data: FeyloreChannelTuneInResponse }>(
+          `/channels/${slug}/tune-in`,
+        ).catch(() => ({ data: null })),
       ]);
       hydrateFromDetail(detailRes.data);
       setSources(srcRes.data);
+      setSchedulePreview(tuneRes.data);
     } catch (err) {
       setError(err instanceof Error ? err.message : "Could not load Studio");
     } finally {
@@ -178,21 +191,25 @@ export function ChannelStudioPage() {
   }, [loadStudio]);
 
   function addBlock() {
-    setBlocks((prev) => [
-      ...prev,
-      {
-        name: `Program Block ${prev.length + 1}`,
-        blockKind: "rotation",
-        playbackOrder: "sequential",
-        repeatAvoidanceWindow: 2,
-        sourceKind: "manual_items",
-        sourceId: null,
-        manualItems: [],
-        scheduleRule: {},
-        weight: 1,
-        isIntermission: false,
-      },
-    ]);
+    setBlocks((prev) => {
+      const nextIdx = prev.length;
+      setExpandedBlocks((exp) => ({ ...exp, [nextIdx]: true }));
+      return [
+        ...prev,
+        {
+          name: `Program Block ${prev.length + 1}`,
+          blockKind: "rotation",
+          playbackOrder: "sequential",
+          repeatAvoidanceWindow: 2,
+          sourceKind: "manual_items",
+          sourceId: null,
+          manualItems: [],
+          scheduleRule: {},
+          weight: 1,
+          isIntermission: false,
+        },
+      ];
+    });
   }
 
   function updateBlock(
@@ -277,10 +294,14 @@ export function ChannelStudioPage() {
         },
       );
       hydrateFromDetail(res.data);
+      const tuneRes = await api<{ data: FeyloreChannelTuneInResponse }>(
+        `/channels/${studio.slug}/tune-in`,
+      ).catch(() => ({ data: null }));
+      setSchedulePreview(tuneRes.data);
       setStatusNotice(
         immediateEffective
-          ? "Programming revision published immediately."
-          : "Programming revision saved—takes effect cleanly at the next slot boundary without interrupting active viewers.",
+          ? "Schedule updated and applied immediately."
+          : "Schedule saved — takes effect cleanly after the current program finishes.",
       );
     } catch (err) {
       setError(
@@ -446,8 +467,12 @@ export function ChannelStudioPage() {
           </NavBackLink>
           <h1 className={styles.pageTitle}>Channel Studio · {studio.name}</h1>
           <p className={styles.pageSubtitle}>
-            Revision #{studio.currentRevision} · Timezone {studio.timezone} ·{" "}
-            {studio.channelKind.toUpperCase()}
+            Schedule v{studio.currentRevision} · Timezone {studio.timezone} ·{" "}
+            {studio.channelKind === "audio"
+              ? "Radio"
+              : studio.channelKind === "mixed"
+                ? "Mixed"
+                : "Video"}
           </p>
         </div>
         <div className={styles.toolbarRow}>
@@ -545,8 +570,12 @@ export function ChannelStudioPage() {
               </p>
             ) : (
               blocks.map((block, idx) => {
+                const isExpanded = Boolean(expandedBlocks[idx]);
                 const pickType = pickerTypeByBlock[idx] ?? "movie";
-                const candidateOptions =
+                const filterTerm = (pickerFilterByBlock[idx] ?? "")
+                  .trim()
+                  .toLowerCase();
+                const rawOptions =
                   pickType === "movie"
                     ? (sources?.movies ?? []).map((m) => ({
                         id: m.id,
@@ -566,14 +595,57 @@ export function ChannelStudioPage() {
                             id: l.id,
                             label: `${l.name} (${l.mediaKind})`,
                           }));
+                const candidateOptions = filterTerm
+                  ? rawOptions.filter((o) =>
+                      o.label.toLowerCase().includes(filterTerm),
+                    )
+                  : rawOptions;
+
+                const kindSummary =
+                  block.blockKind === "rotation"
+                    ? "24/7 Rotation"
+                    : block.blockKind === "recurring_slot"
+                      ? "Weekly Slot"
+                      : block.blockKind === "time_of_day"
+                        ? "Time-of-Day"
+                        : block.blockKind === "fixed_event"
+                          ? "Fixed Event"
+                          : "Filler";
+                const sourceSummary =
+                  block.sourceKind === "manual_items"
+                    ? `${block.manualItems.length} item(s)`
+                    : `${block.sourceKind} source`;
 
                 return (
                   <div key={block.id ?? idx} className={styles.blockCard}>
-                    <div className={styles.topBar}>
-                      <strong>
-                        #{idx + 1} · {block.name}
-                      </strong>
+                    <div className={styles.blockSummaryHeader}>
+                      <div className={styles.blockSummaryMeta}>
+                        <strong>
+                          #{idx + 1} · {block.name}
+                        </strong>
+                        <span className={styles.epgChannelSub}>
+                          {kindSummary} ·{" "}
+                          {block.playbackOrder === "seeded_shuffle"
+                            ? "Shuffled"
+                            : block.playbackOrder === "weighted"
+                              ? "Weighted"
+                              : "Sequential"}{" "}
+                          · {sourceSummary}
+                        </span>
+                      </div>
                       <div className={styles.toolbarRow}>
+                        <Button
+                          type="button"
+                          size="sm"
+                          onClick={() =>
+                            setExpandedBlocks((prev) => ({
+                              ...prev,
+                              [idx]: !isExpanded,
+                            }))
+                          }
+                        >
+                          {isExpanded ? "Collapse" : "Edit Block"}
+                        </Button>
                         <Button
                           type="button"
                           size="sm"
@@ -600,6 +672,8 @@ export function ChannelStudioPage() {
                       </div>
                     </div>
 
+                    {isExpanded && (
+                      <>
                     <div className={styles.formGrid}>
                       <div className={styles.fieldGroup}>
                         <label className={styles.fieldLabel}>Block Name</label>
@@ -738,6 +812,18 @@ export function ChannelStudioPage() {
                     ) : (
                       <div style={{ display: "flex", flexDirection: "column", gap: "var(--space-2)" }}>
                         <div className={styles.toolbarRow}>
+                          <Input
+                            aria-label={`Filter media for block ${idx + 1}`}
+                            placeholder="Filter library items…"
+                            value={pickerFilterByBlock[idx] ?? ""}
+                            onChange={(e) =>
+                              setPickerFilterByBlock((p) => ({
+                                ...p,
+                                [idx]: e.target.value,
+                              }))
+                            }
+                            style={{ width: 170 }}
+                          />
                           <Select
                             aria-label="Item type"
                             value={pickType}
@@ -923,6 +1009,8 @@ export function ChannelStudioPage() {
                         </div>
                       </div>
                     )}
+                      </>
+                    )}
                   </div>
                 );
               })
@@ -933,8 +1021,8 @@ export function ChannelStudioPage() {
                 isSelected={immediateEffective}
                 onChange={(checked) => setImmediateEffective(checked)}
               >
-                Apply immediately (interrupt currently playing slot instead of
-                waiting for slot boundary)
+                Switch immediately (interrupts current program; leave unchecked
+                to apply after the current program finishes)
               </Checkbox>
               <Button
                 type="button"
@@ -946,6 +1034,60 @@ export function ChannelStudioPage() {
               </Button>
             </div>
           </div>
+
+          {schedulePreview && (
+            <div className={styles.panelCard}>
+              <strong>Upcoming Lineup Preview</strong>
+              <p className={styles.pageSubtitle}>
+                Live preview of what airs now and next on this channel.
+              </p>
+              {schedulePreview.nowPlaying && (
+                <div className={styles.nowBox}>
+                  <span className={styles.nowLabel}>
+                    On Air Now ·{" "}
+                    {new Date(
+                      schedulePreview.nowPlaying.startsAt,
+                    ).toLocaleTimeString([], {
+                      hour: "2-digit",
+                      minute: "2-digit",
+                    })}
+                    –
+                    {new Date(
+                      schedulePreview.nowPlaying.endsAt,
+                    ).toLocaleTimeString([], {
+                      hour: "2-digit",
+                      minute: "2-digit",
+                    })}
+                  </span>
+                  <span className={styles.nowTitle}>
+                    {schedulePreview.nowPlaying.title}
+                  </span>
+                </div>
+              )}
+              {schedulePreview.upcoming.slice(0, 6).map((slot) => (
+                <div
+                  key={slot.slotId}
+                  style={{
+                    display: "flex",
+                    justifyContent: "space-between",
+                    gap: "var(--space-2)",
+                    fontSize: "0.82rem",
+                    paddingBottom: 4,
+                    borderBottom: "1px solid var(--color-border)",
+                  }}
+                >
+                  <span style={{ fontWeight: 600 }}>{slot.title}</span>
+                  <span style={{ color: "var(--color-text-muted)" }}>
+                    {new Date(slot.startsAt).toLocaleTimeString([], {
+                      hour: "2-digit",
+                      minute: "2-digit",
+                    })}{" "}
+                    · {slot.blockName}
+                  </span>
+                </div>
+              ))}
+            </div>
+          )}
 
           <div className={styles.panelCard}>
             <strong>Live Manual Override</strong>
@@ -1244,6 +1386,42 @@ export function ChannelStudioPage() {
             <Switch isSelected={enabled} onChange={(v) => setEnabled(v)}>
               Channel Enabled (On Air)
             </Switch>
+          </div>
+
+          <div
+            className={`${styles.stageFrame} ${
+              accentPreset === "violet"
+                ? styles.accent_violet
+                : accentPreset === "amber"
+                  ? styles.accent_amber
+                  : accentPreset === "emerald"
+                    ? styles.accent_emerald
+                    : accentPreset === "rose"
+                      ? styles.accent_rose
+                      : accentPreset === "sky"
+                        ? styles.accent_sky
+                        : ""
+            }`}
+            style={{ maxHeight: 210 }}
+          >
+            {watermarkEnabled && (watermarkText || callsign) && (
+              <div className={styles.stageWatermark}>
+                {watermarkText || callsign}
+              </div>
+            )}
+            <div className={styles.intermissionStage}>
+              <span className={styles.callsignBadge}>PREVIEW</span>
+              <strong style={{ fontSize: "1.05rem" }}>
+                {intermissionTitle || name || "Channel Preview"}
+              </strong>
+              <span style={{ fontSize: "0.8rem", opacity: 0.8 }}>
+                {intermissionSubtitle ||
+                  "Accent, watermark, and ticker preview"}
+              </span>
+            </div>
+            {tickerEnabled && tickerText && (
+              <div className={styles.stageTicker}>{tickerText}</div>
+            )}
           </div>
 
           <div className={styles.topBar}>

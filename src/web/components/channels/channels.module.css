@@ -322,12 +322,79 @@
   border: 1px solid var(--color-border);
   border-radius: var(--radius-md);
   background: var(--color-surface);
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  min-width: 0;
+}
+
+.channelCardBody {
   padding: var(--space-3);
   display: flex;
   flex-direction: column;
   justify-content: space-between;
   gap: var(--space-3);
-  min-width: 0;
+  flex: 1;
+}
+
+.channelBanner {
+  position: relative;
+  height: 112px;
+  background: linear-gradient(
+    135deg,
+    color-mix(in srgb, var(--ch-accent, #6366f1) 35%, #111827),
+    #0f172a 85%
+  );
+  overflow: hidden;
+  display: flex;
+  align-items: flex-end;
+  padding: var(--space-2) var(--space-3);
+}
+
+.channelBannerImg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  opacity: 0.55;
+}
+
+.channelBannerScrim {
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(
+    to top,
+    rgba(10, 12, 18, 0.9) 0%,
+    rgba(10, 12, 18, 0.25) 70%
+  );
+}
+
+.channelBannerContent {
+  position: relative;
+  z-index: 1;
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+  color: #f8fafc;
+}
+
+.slotProgressTrack {
+  height: 4px;
+  border-radius: 999px;
+  background: rgba(128, 128, 128, 0.2);
+  overflow: hidden;
+  margin-top: 4px;
+}
+
+.slotProgressFill {
+  height: 100%;
+  border-radius: 999px;
+  background: var(--ch-accent, var(--color-accent, #6366f1));
+  transition: width 300ms ease;
 }
 
 .channelCardHeader {
@@ -503,6 +570,13 @@
   gap: var(--space-5);
 }
 
+.audioStage .callsignBadge,
+.intermissionStage .callsignBadge {
+  background: rgba(255, 255, 255, 0.16);
+  border: 1px solid rgba(255, 255, 255, 0.25);
+  color: #f8fafc;
+}
+
 .audioArtworkBox {
   width: 156px;
   height: 156px;
@@ -595,14 +669,42 @@
 
 .stageControlBar {
   display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
+  flex-direction: column;
   gap: var(--space-2);
   padding: var(--space-2) var(--space-3);
   border: 1px solid var(--color-border);
   border-radius: var(--radius-md);
   background: var(--color-surface);
+}
+
+.stageControlRow {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+}
+
+.mediaControlGroup {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.blockSummaryHeader {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+}
+
+.blockSummaryMeta {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
 }
 
 /* --- Chat & Schedule Sidebar --- */
@@ -729,7 +831,14 @@
     padding: var(--space-3);
     gap: var(--space-3);
   }
-  .audioArtworkBox {
+  .audioStage .callsignBadge,
+.intermissionStage .callsignBadge {
+  background: rgba(255, 255, 255, 0.16);
+  border: 1px solid rgba(255, 255, 255, 0.25);
+  color: #f8fafc;
+}
+
+.audioArtworkBox {
     width: 96px;
     height: 96px;
   }
