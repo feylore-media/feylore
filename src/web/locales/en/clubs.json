@@ -12,6 +12,7 @@
   "contextBook": "Book club",
   "contextVideo": "Watch club",
   "contextTtrpg": "TTRPG campaign",
+  "contextComics": "Comics",
   "members": "Members",
   "memberCount": "{{count}} members",
   "memberCount_one": "{{count}} member",

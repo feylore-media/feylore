@@ -380,6 +380,10 @@ Do not create a hierarchy where deleting the EPUB deletes the book Work or delet
 
 Podcasts is a first-class standalone subscription-driven audio module alongside Audiobooks and Music rather than nested under Audiobooks.
 
+### Comics
+
+Comics is a first-class library domain with a distinct `comic` Work and publication-series model. Do not route comic archive or Comics-library PDF registration through Books. A series is not a readable Work; comic pages and scan corrections are scoped to a specific Representation. Comics, Books and Audiobooks use the singular Reading Progress Server and shared ReaderSession/ReaderAdapter architecture. See [V1-SCOPE.md](docs/V1-SCOPE.md) and the Comics maturity tracker for the approved Comics cycle and current acceptance state.
+
 ---
 
 ### EPUB and Reader

@@ -1,6 +1,7 @@
 /** Domain Work types (schema.org CreativeWork subclasses). */
 export const WORK_SUBJECT_TYPES = [
   "book",
+  "comic",
   "audiobook",
   "podcast",
   "podcast_episode",

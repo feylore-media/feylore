@@ -83,6 +83,14 @@ export class ClubWorksService {
     workSubjectId: string,
   ) {
     switch (workSubjectType) {
+      case "comic": {
+        const comic = await this.db.query.comics.findFirst({
+          where: eq(schema.comics.id, workSubjectId),
+          columns: { id: true },
+        });
+        if (!comic) throw new NotFoundError("Comic not found");
+        return;
+      }
       case "book":
         await this.books.getBook(workSubjectId);
         return;

@@ -4,6 +4,7 @@ import path from "node:path";
 import { DOMParser } from "@xmldom/xmldom";
 import { normalizeRelativePath } from "../../security/paths.js";
 import { titleFromPath } from "../../../shared/subject.js";
+import { parseComicNumber } from "../../../shared/comic-number.js";
 import { parseOpf, type EpubOpfBibliographic } from "../metadata/extractors/epub-opf.js";
 import {
   ArchiveSafetyError,
@@ -328,22 +329,55 @@ export function parseComicInfo(xml: string, filename: string) {
   const text = (name: string) =>
     doc.documentElement!.getElementsByTagName(name)[0]?.textContent?.trim() ||
     undefined;
+  const list = (name: string) =>
+    (text(name) ?? "")
+      .split(",")
+      .map((value) => value.trim())
+      .filter(Boolean);
+  const number = text("Number");
+  const ageRating = text("AgeRating");
+  const countValue = text("PageCount");
+  const pageCount = countValue && /^\d+$/.test(countValue) ? Number(countValue) : undefined;
+  const pages = Array.from(doc.documentElement!.getElementsByTagName("Page"))
+    .map((page) => {
+      const pageNumber = page.getAttribute("Image");
+      return {
+        image: pageNumber && /^\d+$/.test(pageNumber) ? Number(pageNumber) : undefined,
+        type: page.getAttribute("Type") ?? undefined,
+        bookmark: page.getAttribute("Bookmark") ?? undefined,
+      };
+    })
+    .filter((page) => page.image !== undefined || page.type || page.bookmark);
   return {
     title: text("Title") ?? titleFromPath(filename),
-    authors: (text("Writer") ?? text("Penciller") ?? "")
-      .split(",")
-      .map((v) => v.trim())
-      .filter(Boolean),
-    subjects: (text("Genre") ?? "")
-      .split(",")
-      .map((v) => v.trim())
-      .filter(Boolean),
+    authors: [...list("Writer"), ...list("Penciller"), ...list("Inker"), ...list("Colorist"), ...list("Letterer"), ...list("CoverArtist"), ...list("Editor"), ...list("Translator")],
+    subjects: list("Genre"),
     series: text("Series"),
-    seriesNumber: text("Number"),
+    seriesNumber: number,
+    issueSortKey: number ? parseComicNumber(number).sortKey : undefined,
+    volume: text("Volume"),
+    year: text("Year"),
+    month: text("Month"),
+    day: text("Day"),
     publisher: text("Publisher"),
+    imprint: text("Imprint"),
     description: text("Summary"),
     language: text("LanguageISO"),
     identifiers: text("GTIN") ? [{ scheme: "isbn", value: text("GTIN")! }] : [],
+    ageRating,
+    format: text("Format"),
+    manga: text("Manga"),
+    blackAndWhite: text("BlackAndWhite"),
+    pageCount,
+    pages,
+    alternateSeries: text("AlternateSeries"),
+    alternateNumber: text("AlternateNumber"),
+    storyArcs: list("StoryArc"),
+    teams: list("Teams"),
+    locations: list("Locations"),
+    characters: list("Characters"),
+    web: text("Web"),
+    scanInformation: text("ScanInformation"),
     provenance: "embedded.comicinfo" as const,
   };
 }
@@ -363,10 +397,30 @@ export async function extractComicMetadata(
     subjects: [],
     series: undefined,
     seriesNumber: undefined,
+    issueSortKey: undefined,
+    volume: undefined,
+    year: undefined,
+    month: undefined,
+    day: undefined,
     publisher: undefined,
+    imprint: undefined,
     description: undefined,
     language: undefined,
     identifiers: [],
+    ageRating: undefined,
+    format: undefined,
+    manga: undefined,
+    blackAndWhite: undefined,
+    pageCount: undefined,
+    pages: [],
+    alternateSeries: undefined,
+    alternateNumber: undefined,
+    storyArcs: [],
+    teams: [],
+    locations: [],
+    characters: [],
+    web: undefined,
+    scanInformation: undefined,
     provenance: "embedded.comicinfo",
   };
   if (comicInfo) {

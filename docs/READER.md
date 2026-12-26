@@ -65,7 +65,7 @@ ReaderAdapter (Readium implementation)
 
 ## ReadingLocator
 
-Feylore's representation-independent locator ([`shared/books.ts`](../src/shared/books.ts)):
+Feylore's shared reader locator ([`shared/reading-progress.ts`](../src/shared/reading-progress.ts)): EPUB CFI and page identity remain format-specific evidence; the common contract does not claim those positions are equivalent across Representations.
 
 | Field | Purpose |
 |-------|---------|
@@ -74,6 +74,11 @@ Feylore's representation-independent locator ([`shared/books.ts`](../src/shared/
 | `href` | Spine resource href |
 | `progression` | 0–1 within resource |
 | `totalProgression` | 0–1 within publication |
+| `pageIndex` | Zero-based canonical page index within the selected representation |
+| `resourceFingerprint` | Optional stable page-byte identity for verified conversion mapping |
+| `pageLabel` | Optional printed page label, separate from the reader's display count |
+| `contentRevision` | Source revision used to qualify saved positional evidence |
+| `viewportOffsetY` | Normalized position within a page, independent of reader layout |
 | `title` | Optional chapter/section label |
 | `locatorText` | Optional `{ before, highlight, after }` for annotation recovery |
 
@@ -226,4 +231,4 @@ Playback starts only on explicit user gesture (browser autoplay policy).
 
 ## Definition of done
 
-Reader V1 provides a coherent EPUB reading session with persisted location, configured reader preferences, TOC navigation, bookmark management, text annotations, and EPUB Media Overlay playback when supplied by the publication. Unsupported PDF/CBZ formats are explicitly communicated without in-reader rendering. Reader state, errors, accessibility, and responsive behavior are handled without exposing implementation details. **No reader feature maintains an independent navigation/location model.**
+Reader V1 provides a coherent EPUB reading session with persisted location, configured reader preferences, TOC navigation, bookmark management, text annotations, and EPUB Media Overlay playback when supplied by the publication. The approved Comics maturity plan extends this contract to authenticated archive pages and PDF through separate adapters; those capabilities remain under implementation and are not yet acceptance-complete. **No reader feature maintains an independent navigation/location model.**

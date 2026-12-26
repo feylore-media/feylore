@@ -12,7 +12,9 @@ coverage/
 data/
 *.log
 
-docs/audit/
+docs/audit/*
+!docs/audit/CAPABILITY-MATRIX.md
+!docs/audit/COMICS-MATURITY-TRACKER.md
 docs/reference/
 
 # Environment and secrets

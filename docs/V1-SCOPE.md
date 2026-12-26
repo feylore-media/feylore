@@ -352,8 +352,7 @@ Examples include:
 
 - EPUB
 - PDF
-- CBZ
-- other supported ebook/comic formats
+- other supported ebook formats
 
 Deleting one file must not implicitly delete unrelated representations.
 
@@ -366,6 +365,14 @@ Deleting one file must not implicitly delete unrelated representations.
 - Physical copy data is private and user-scoped. Books are the first supported domain. Wave C adds local-first ISBN/title registration, manual fileless reference creation, optional identifier scanning, edition confirmation, and private per-copy checkout/return through existing permissions and services.
 - Digital upload and existing-Work physical registration have independent permissions. Creating global references requires `media.reference.create`; shared edition creation requires `books.write`. Manual registration remains available without camera access or ISBN.
 - Goodreads CSV collection import is a V1 Wave D feature under user Settings. It uses local-first identity resolution, existing metadata and personal-state services, background tasks, and the collection-import permission. Physical ownership import defaults off and is distinct from registering an unmatched Work as a physical book; neither path requires digital upload permission.
+
+### Comics (approved maturity scope)
+
+Comics is a first-class V1 library domain alongside Books. Its Works and publication series remain separate from Books, while both use the shared WEM, Representation, File, library membership, people, physical ownership, and Reading Progress foundations. A comic series is not a readable Work.
+
+The approved Comics maturity cycle includes issue and chapter numbering (including fractional and alphanumeric values), collected editions, physical-only and external-only publications, publication follows and release subscriptions, representation-scoped archive/PDF page delivery, a shared reader adapter architecture, page-based reading progress, portability, and shared OPDS catalog services. EPUB remains the Books reader format and must retain its existing Readium behavior. Provider and external-content access must honor published APIs, licensing, and authorization; opening an external link does not create reading activity.
+
+The cycle must preserve separate confirmed publications, inferred numbering gaps, personal ownership gaps, and acquisition wishes. Deleting or replacing a representation must not delete its Comic Work or unrelated representations. Full generalized external sync remains outside this Comics cycle.
 - Shelf §4.5 implementation proceeds in Waves A–E: Waves A–C provide access, hierarchy and saved-view/query foundations; Wave D completes functional V1 gaps; Wave E covers performance, UI acceptance and release readiness. The dedicated Universe roadmap is tracked separately in [todo_universes.md](./todo_universes.md). Fictional Shared Timelines and dependent Club/TTRPG timeline behavior are V2. Additional media-list import sources, TTRPG expansion, shared collections, wishlist/acquisition, managed locations, printable labels, and lending notifications remain deferred.
 
 ---
@@ -1224,7 +1231,7 @@ Integration capabilities may include importing history, synchronizing status/pro
 - **Books: News / RSS.**
 - **Expanded podcast features.**
 - **CBX conversion.**
-- **Non-EPUB in-reader formats**, including PDF and CBZ rendering.
+- Non-EPUB reader formats for Books and TTRPG beyond the approved Comics reader scope.
 - **Advanced synchronization** across devices and clients.
 - **Full offline sophistication** beyond the V1 download/read/play boundaries.
 - Additional media integrations and formats as the shared media model matures.

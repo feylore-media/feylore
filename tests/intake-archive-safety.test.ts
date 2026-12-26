@@ -305,6 +305,20 @@ describe("Intake archive & format safety (DB-free unit)", () => {
       ),
     ).toThrow(ArchiveSafetyError);
 
+    const comicInfo = parseComicInfo(
+      `<ComicInfo><Series>Example</Series><Number>Annual 1</Number><Volume>2</Volume><Writer>A. Writer, B. Writer</Writer><StoryArc>First, Second</StoryArc><PageCount>24</PageCount><AgeRating>Teen</AgeRating><Pages><Page Image="0" Type="FrontCover"/><Page Image="12" Type="Story" Bookmark="Chapter 1"/></Pages></ComicInfo>`,
+      "example.cbz",
+    );
+    expect(comicInfo.series).toBe("Example");
+    expect(comicInfo.issueSortKey).toBeDefined();
+    expect(comicInfo.authors).toEqual(["A. Writer", "B. Writer"]);
+    expect(comicInfo.storyArcs).toEqual(["First", "Second"]);
+    expect(comicInfo.pageCount).toBe(24);
+    expect(comicInfo.pages).toEqual([
+      { image: 0, type: "FrontCover", bookmark: undefined },
+      { image: 12, type: "Story", bookmark: "Chapter 1" },
+    ]);
+
     const badMp3 = path.join(dir, "fake.mp3");
     await fs.writeFile(badMp3, "PLAIN TEXT NOT AUDIO DATA");
     await expect(inspectAudio(badMp3, "fake.mp3", "music")).rejects.toThrow(

@@ -16,6 +16,7 @@ export function webUnitTestFiles(): string[] {
 export const serverUnitTestFiles = [
   "tests/mp4-chapters.test.ts",
   "tests/intake-archive-safety.test.ts",
+  "tests/comic-number.test.ts",
   "tests/reader-security-policy.test.ts",
   "tests/isbn-registration.test.ts",
   "tests/test-database.test.ts",

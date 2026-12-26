@@ -11,6 +11,7 @@ const CONTEXT_TYPES: Record<ClubContext, string[]> = {
   music: ["album", "track"],
   podcast: ["podcast", "podcast_episode"],
   ttrpg: [],
+  comics: ["comic"],
 };
 
 interface SearchHit {

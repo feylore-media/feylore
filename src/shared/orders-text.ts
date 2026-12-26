@@ -12,6 +12,8 @@ export interface PlainTextOrderParseResult {
 }
 
 const DOMAIN_ALIASES: Record<string, WorkSubjectType> = {
+  comic: "comic",
+  comics: "comic",
   book: "book",
   books: "book",
   audiobook: "audiobook",
@@ -35,6 +37,7 @@ const DOMAIN_ALIASES: Record<string, WorkSubjectType> = {
 
 const DOMAIN_LABELS: Record<WorkSubjectType, string> = {
   book: "Book",
+  comic: "Comic",
   audiobook: "Audiobook",
   podcast: "Podcast",
   podcast_episode: "Podcast episode",

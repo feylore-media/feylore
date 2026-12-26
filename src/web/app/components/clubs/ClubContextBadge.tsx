@@ -9,6 +9,7 @@ const CONTEXT_KEYS: Record<ClubContext, string> = {
   music: "contextMusic",
   podcast: "contextPodcast",
   ttrpg: "contextTtrpg",
+  comics: "contextComics",
 };
 
 export function ClubContextBadge({ context }: { context: ClubContext }) {
@@ -27,10 +28,15 @@ export function ClubContextSelect({
 }) {
   const { t } = useTranslation("clubs");
   const { isModuleEnabled } = useModules();
-  const contexts: ClubContext[] =
-    isModuleEnabled("ttrpg") || value === "ttrpg"
-      ? ["general", "book", "video", "ttrpg"]
-      : ["general", "book", "video"];
+  const contexts: ClubContext[] = [
+    "general",
+    "book",
+    "video",
+    ...(isModuleEnabled("music") || value === "music" ? ["music" as const] : []),
+    ...(value === "podcast" ? ["podcast" as const] : []),
+    ...(isModuleEnabled("ttrpg") || value === "ttrpg" ? ["ttrpg" as const] : []),
+    ...(isModuleEnabled("comics") || value === "comics" ? ["comics" as const] : []),
+  ];
   return (
     <select
       id={id}

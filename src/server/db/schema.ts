@@ -171,6 +171,7 @@ export const clubContextEnum = pgEnum("club_context", [
   "music",
   "podcast",
   "ttrpg",
+  "comics",
 ]);
 export const clubMemberRoleEnum = pgEnum("club_member_role", [
   "owner",
@@ -258,6 +259,7 @@ export const jobStatusEnum = pgEnum("job_status", [
 
 export const libraryContentTypeEnum = pgEnum("library_content_type", [
   "book",
+  "comics",
   "audiobook",
   "music",
   "movies",
@@ -2712,7 +2714,7 @@ export const physicalHoldings = pgTable(
     index("physical_holdings_manifestation_idx").on(t.manifestationId),
     check(
       "physical_holdings_work_type_check",
-      sql`${t.workType} IN ('book', 'movie', 'show', 'movie_collection', 'album', 'release_group')`,
+      sql`${t.workType} IN ('book', 'comic', 'comic_series', 'movie', 'show', 'movie_collection', 'album', 'release_group')`,
     ),
   ],
 );
@@ -2837,6 +2839,96 @@ export const books = pgTable(
     index("books_updated_id_idx").on(t.updatedAt, t.id),
   ],
 );
+
+// --- Comics domain (canonical publication Works and publication runs) ---
+
+export const comicSeries = pgTable(
+  "comic_series",
+  {
+    id: uuid("id").primaryKey(),
+    slug: text("slug").notNull().unique(),
+    title: text("title").notNull(),
+    sortTitle: text("sort_title").notNull(),
+    publisher: text("publisher"),
+    imprint: text("imprint"),
+    startYear: integer("start_year"),
+    endYear: integer("end_year"),
+    status: text("status").notNull().default("unknown"),
+    publicationTradition: text("publication_tradition").notNull().default("western"),
+    defaultReadingDirection: text("default_reading_direction").notNull().default("ltr"),
+    expectedIssueCount: integer("expected_issue_count"),
+    coverFileId: uuid("cover_file_id").references(() => files.id, { onDelete: "set null" }),
+    ageRating: text("age_rating"),
+    language: text("language"),
+    description: text("description"),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    check("comic_series_status_check", sql`${t.status} IN ('ongoing', 'completed', 'hiatus', 'discontinued', 'unknown')`),
+    check("comic_series_tradition_check", sql`${t.publicationTradition} IN ('western', 'manga', 'european', 'indie', 'webcomic', 'graphic_novel')`),
+    check("comic_series_direction_check", sql`${t.defaultReadingDirection} IN ('ltr', 'rtl')`),
+    index("comic_series_sort_title_idx").on(t.sortTitle, t.id),
+  ],
+);
+
+export const comics = pgTable(
+  "comics",
+  {
+    id: varchar("id", { length: 6 }).primaryKey(),
+    slug: text("slug").notNull().unique(),
+    title: text("title").notNull(),
+    sortTitle: text("sort_title").notNull(),
+    description: text("description"),
+    seriesId: uuid("series_id").references(() => comicSeries.id, { onDelete: "set null" }),
+    publicationKind: text("publication_kind").notNull().default("issue"),
+    issueNumberText: text("issue_number_text"),
+    issueSortKey: text("issue_sort_key"),
+    volumeNumber: text("volume_number"),
+    manualOrderIndex: integer("manual_order_index"),
+    coverDate: date("cover_date"),
+    releaseDate: date("release_date"),
+    readingDirection: text("reading_direction").notNull().default("inherit"),
+    isCollectedEdition: boolean("is_collected_edition").notNull().default(false),
+    coverFileId: uuid("cover_file_id").references(() => files.id, { onDelete: "set null" }),
+    publisher: text("publisher"),
+    imprint: text("imprint"),
+    ageRating: text("age_rating"),
+    language: text("language"),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    check("comics_id_format", sql`${t.id} ~ '^[a-z0-9]{6}$'`),
+    check("comics_publication_kind_check", sql`${t.publicationKind} IN ('issue', 'annual', 'special', 'one_shot', 'graphic_novel', 'trade_paperback', 'hardcover', 'omnibus', 'tankobon', 'volume', 'chapter')`),
+    check("comics_reading_direction_check", sql`${t.readingDirection} IN ('inherit', 'ltr', 'rtl')`),
+    index("comics_series_order_idx").on(t.seriesId, t.issueSortKey, t.id),
+    index("comics_lower_title_id_idx").on(sql`lower(${t.title})`, t.id),
+  ],
+);
+
+export const comicRepresentationDetails = pgTable("comic_representation_details", {
+  representationId: uuid("representation_id").primaryKey().references(() => representations.id, { onDelete: "cascade" }),
+  pageCount: integer("page_count"),
+  excludedPageIndices: jsonb("excluded_page_indices").$type<number[]>().notNull().default([]),
+  manualCoverPageIndex: integer("manual_cover_page_index"),
+  contentRevision: text("content_revision"),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+}, (t) => [
+  check("comic_representation_page_count_check", sql`${t.pageCount} IS NULL OR ${t.pageCount} >= 0`),
+  check("comic_representation_cover_index_check", sql`${t.manualCoverPageIndex} IS NULL OR ${t.manualCoverPageIndex} >= 0`),
+]);
+
+export const comicExternalSources = pgTable("comic_external_sources", {
+  id: uuid("id").primaryKey(),
+  comicId: varchar("comic_id", { length: 6 }).notNull().references(() => comics.id, { onDelete: "cascade" }),
+  provider: text("provider").notNull(),
+  externalId: text("external_id"),
+  url: text("url").notNull(),
+  language: text("language"),
+  translationGroup: text("translation_group"),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+}, (t) => [uniqueIndex("comic_external_source_identity_unique").on(t.provider, t.externalId), index("comic_external_source_comic_idx").on(t.comicId)]);
 
 export const bookAuthors = pgTable(
   "book_authors",

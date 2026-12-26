@@ -10,7 +10,7 @@ import type {
 } from "./club-spoiler.js";
 
 export type ClubVisibility = "private" | "public";
-export type ClubContext = "general" | "book" | "video" | "music" | "podcast" | "ttrpg";
+export type ClubContext = "general" | "book" | "video" | "music" | "podcast" | "ttrpg" | "comics";
 export type ClubMemberRole = "owner" | "moderator" | "member";
 export type ClubInviteStatus = "pending" | "accepted" | "revoked" | "expired";
 export type ClubTopicKind = "discussion" | "announcement";
@@ -45,6 +45,7 @@ export const CLUB_WORK_SUBJECT_TYPES_BY_CONTEXT: Record<
   music: ["album", "track"],
   podcast: ["podcast", "podcast_episode"],
   ttrpg: ["ttrpg"],
+  comics: ["comic"],
 };
 
 export type ClubFeedItemType =
@@ -410,14 +411,14 @@ export const createClubSchema = z.object({
   name: z.string().min(1).max(200),
   description: z.string().max(5000).optional(),
   visibility: z.enum(["private", "public"]).default("private"),
-  context: z.enum(["general", "book", "video", "music", "podcast", "ttrpg"]).default("general"),
+  context: z.enum(["general", "book", "video", "music", "podcast", "ttrpg", "comics"]).default("general"),
 });
 
 export const updateClubSchema = z.object({
   name: z.string().min(1).max(200).optional(),
   description: z.string().max(5000).nullable().optional(),
   visibility: z.enum(["private", "public"]).optional(),
-  context: z.enum(["general", "book", "video", "music", "podcast", "ttrpg"]).optional(),
+  context: z.enum(["general", "book", "video", "music", "podcast", "ttrpg", "comics"]).optional(),
   coverFileId: z.string().uuid().nullable().optional(),
 });
 export const clubReadDefaultsSchema = z.object({

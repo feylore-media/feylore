@@ -9,6 +9,7 @@ const CONSUMPTION_LABEL_KEYS: Record<ClubContext, string> = {
   music: "currentlyListening",
   podcast: "currentlyListening",
   ttrpg: "currentCampaign",
+  comics: "currentlyReading",
 };
 
 export function clubWorkSectionLabel(

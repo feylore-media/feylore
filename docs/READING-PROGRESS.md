@@ -67,6 +67,7 @@ Positions may retain:
 - Text anchors and normalized text offsets.
 - Structural references.
 - Page and temporal positions.
+- For page positions: the zero-based representation page index, resource ID, optional byte fingerprint, printed page label, source content revision, and normalized within-page offset. Display page number and total remain presentation values.
 - Content revision information.
 
 Fields are optional according to source capabilities.

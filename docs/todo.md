@@ -2,7 +2,7 @@
 
 
 
-**Updated:** 2026-12-15
+**Updated:** 2026-12-26
 
 
 
@@ -15,6 +15,10 @@
 
 
 V1 is not yet a working end-to-end product. Reader implementation is outstanding. This backlog combines implementation, defect repair and acceptance verification; unchecked does not mean absent code. Existing checked tasks below are historical reported completions, not fresh verification. No release dates are assigned. Reconcile with the repository and feature specifications before implementation.
+
+### Comics maturity cycle — in progress
+
+The approved Comics cycle is tracked in [COMICS-MATURITY-TRACKER.md](audit/COMICS-MATURITY-TRACKER.md) and [CAPABILITY-MATRIX.md](audit/CAPABILITY-MATRIX.md). Initial domain schema, Comics intake registration, ComicInfo extraction, numbering, and shared page-locator contracts have started. No wave is accepted yet; complete Waves A–F and stop before TTRPG.
 
 
 

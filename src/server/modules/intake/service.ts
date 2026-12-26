@@ -57,6 +57,7 @@ import {
   readAndParseNfoFile,
 } from "../video/local-media.js";
 import { registerBookFile } from "../books/registration.js";
+import { registerComicFile } from "../comics/registration.js";
 import { registerAudiobookFiles } from "../audiobooks/registration.js";
 import { registerMusicAlbum } from "../music/registration.js";
 import { registerMovieFile } from "../movies/registration.js";
@@ -659,6 +660,9 @@ export class IntakeService {
       let seriesNumber: string | undefined;
       let identifiers: Array<{ scheme?: string; value: string }> = [];
       let coverBytes: { buffer: Buffer; mediaType: string } | undefined;
+      let comicIssueSortKey: string | undefined;
+      let comicVolume: string | undefined;
+      let comicAgeRating: string | undefined;
 
       if (inspected.format === "epub" && inspected.entries) {
         const epub = await extractEpubMetadata(
@@ -695,6 +699,9 @@ export class IntakeService {
         subjects = comic.subjects;
         series = comic.series;
         seriesNumber = comic.seriesNumber;
+        comicIssueSortKey = comic.issueSortKey;
+        comicVolume = comic.volume;
+        comicAgeRating = comic.ageRating;
         publisher = comic.publisher;
         description = comic.description;
         language = comic.language;
@@ -708,28 +715,57 @@ export class IntakeService {
         mediaType: inspected.mediaType,
       });
 
-      const reg = await registerBookFile(this.db, this.files, {
-        userId: input.userId,
-        libraryId: lib.id,
-        module: lib.module as "books" | "comics" | "ttrpg",
-        format: inspected.format,
-        file: fileRecord,
-        metadata: {
-          title,
-          subtitle,
-          description,
-          authors,
-          subjects,
-          language,
-          publisher,
-          series,
-          seriesNumber,
-          identifiers,
-        },
-        coverBytes,
-        duplicateHandling: options.duplicateHandling,
-        ttrpgMetadata: options.ttrpgMetadata,
-      });
+      const reg =
+        lib.module === "comics"
+          ? await registerComicFile(this.db, this.files, {
+              userId: input.userId,
+              format: inspected.format,
+              file: fileRecord,
+              metadata: {
+                title,
+                authors,
+                subjects,
+                language,
+                publisher,
+                imprint: undefined,
+                series,
+                seriesNumber:
+                  seriesNumber == null ? undefined : String(seriesNumber),
+                issueSortKey: comicIssueSortKey,
+                volume: comicVolume,
+                description,
+                identifiers,
+                ageRating: comicAgeRating,
+              },
+              pageCount:
+                inspected.entries?.filter((entry) =>
+                  /\.(png|jpe?g|webp|avif)$/i.test(entry.name),
+                ).length ?? undefined,
+              coverBytes,
+              duplicateHandling: options.duplicateHandling,
+            })
+          : await registerBookFile(this.db, this.files, {
+              userId: input.userId,
+              libraryId: lib.id,
+              module: lib.module as "books" | "ttrpg",
+              format: inspected.format,
+              file: fileRecord,
+              metadata: {
+                title,
+                subtitle,
+                description,
+                authors,
+                subjects,
+                language,
+                publisher,
+                series,
+                seriesNumber,
+                identifiers,
+              },
+              coverBytes,
+              duplicateHandling: options.duplicateHandling,
+              ttrpgMetadata: options.ttrpgMetadata,
+            });
 
       return {
         outcome: reg.decision === "duplicate" ? "duplicate" : "registered",

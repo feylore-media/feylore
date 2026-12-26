@@ -21,11 +21,18 @@ export const readingPositionAnchorSchema = z.discriminatedUnion("kind", [
     resourceId: z.string().min(1).max(2048),
     fragment: z.string().max(4096).optional(),
     normalizedProgression: progressionSchema.optional(),
+    contentRevision: z.string().max(256).optional(),
   }),
   z.object({
     kind: z.literal("page"),
     page: z.number().int().positive(),
+    pageIndex: z.number().int().min(0).optional(),
     totalPages: z.number().int().positive().optional(),
+    resourceId: z.string().min(1).max(2048).optional(),
+    resourceFingerprint: z.string().min(1).max(256).optional(),
+    pageLabel: z.string().max(256).optional(),
+    contentRevision: z.string().max(256).optional(),
+    viewportOffsetY: progressionSchema.optional(),
     normalizedProgression: progressionSchema.optional(),
   }),
   z.object({

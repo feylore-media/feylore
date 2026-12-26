@@ -132,8 +132,8 @@ export async function attachCoverIfUnprotected(
   client: pg.PoolClient,
   files: FileService,
   input: {
-    table: "books" | "audiobooks" | "albums" | "movies" | "tv_episodes" | "podcast_episodes";
-    subjectType: "book" | "audiobook" | "album" | "movie" | "tv_episode" | "podcast_episode";
+    table: "books" | "comics" | "audiobooks" | "albums" | "movies" | "tv_episodes" | "podcast_episodes";
+    subjectType: "book" | "comic" | "audiobook" | "album" | "movie" | "tv_episode" | "podcast_episode";
     workId: string;
     representationId?: string;
     coverBytes?: { buffer: Buffer; mediaType: string };
