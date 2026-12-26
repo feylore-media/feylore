@@ -7,6 +7,7 @@ import { registerJobHandlers } from "./modules/jobs/service.js";
 import { bootstrapStorageLocations } from "./modules/intake/bootstrap.js";
 import { ensureDefaultMetadataProviders } from "./modules/metadata/ensure-default-providers.js";
 import { startPodcastFeedSweep } from "./modules/podcasts/worker-sweep.js";
+import { startLiveTvRefreshSweep } from "./modules/tv/live-tv/worker-sweep.js";
 import { startClubScheduleSweep } from "./modules/clubs/worker-sweep.js";
 import { startChallengeSweep } from "./modules/challenges/worker-sweep.js";
 import { applyStartupMigrations } from "./db/startup-migrations.js";
@@ -142,6 +143,9 @@ async function main() {
   const stopPodcastSweep = enabledModules.includes("audiobooks")
     ? startPodcastFeedSweep(ctx.podcasts, ctx.jobs.execution.logs)
     : () => {};
+  const stopLiveTvSweep = enabledModules.includes("video")
+    ? startLiveTvRefreshSweep(ctx.liveTv, ctx.jobs.execution.logs)
+    : () => {};
   const stopClubScheduleSweep = startClubScheduleSweep(
     ctx.clubSchedules,
     ctx.clubSelection,
@@ -187,6 +191,9 @@ async function main() {
       health.close((error) => (error ? reject(error) : resolve())),
     );
     stopPodcastSweep();
+    stopLiveTvSweep();
+    await ctx.liveTv.close();
+    ctx.channelRealtime.closeAll();
     stopClubScheduleSweep();
     stopChallengeSweep();
     stopGoodreadsImportCleanup();

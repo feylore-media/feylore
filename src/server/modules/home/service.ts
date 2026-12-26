@@ -611,23 +611,38 @@ export class HomeService {
   }
 
   private async loadShortcuts(userId: string): Promise<HomeShortcut[]> {
-    const [memberships, podcastSub, localPodcast] = await Promise.all([
-      this.libraryMembership.listForUser(userId),
-      this.db.query.podcastSubscriptions.findFirst({
-        where: eq(schema.podcastSubscriptions.userId, userId),
-        columns: { showId: true },
-      }),
-      this.db.query.podcastShows.findFirst({
-        where: eq(schema.podcastShows.localOwnerId, userId),
-        columns: { id: true },
-      }),
-    ]);
+    const [memberships, podcastSub, localPodcast, visibleChannel] =
+      await Promise.all([
+        this.libraryMembership.listForUser(userId),
+        this.db.query.podcastSubscriptions.findFirst({
+          where: eq(schema.podcastSubscriptions.userId, userId),
+          columns: { showId: true },
+        }),
+        this.db.query.podcastShows.findFirst({
+          where: eq(schema.podcastShows.localOwnerId, userId),
+          columns: { id: true },
+        }),
+        this.db.query.feyloreChannels.findFirst({
+          where: and(
+            eq(schema.feyloreChannels.enabled, true),
+            inArray(schema.feyloreChannels.visibility, ["instance"]),
+          ),
+          columns: { id: true },
+        }),
+      ]);
+    const ownChannel = visibleChannel
+      ? visibleChannel
+      : await this.db.query.feyloreChannels.findFirst({
+          where: eq(schema.feyloreChannels.ownerUserId, userId),
+          columns: { id: true },
+        });
     const hasBooks = memberships.some((m) => m.targetType === "book");
     const hasAudiobooks = memberships.some((m) => m.targetType === "audiobook");
     const hasPodcasts = Boolean(podcastSub || localPodcast);
     const hasMusic = memberships.some((m) => m.targetType === "album");
     const hasMovies = memberships.some((m) => m.targetType === "movie");
     const hasShows = memberships.some((m) => m.targetType === "show");
+    const hasChannels = Boolean(ownChannel);
 
     const shortcuts: HomeShortcut[] = [{ key: "search", href: "/search" }];
     if (hasBooks) shortcuts.push({ key: "books", href: "/books" });
@@ -637,6 +652,7 @@ export class HomeService {
     if (hasMusic) shortcuts.push({ key: "music", href: "/music" });
     if (hasMovies) shortcuts.push({ key: "movies", href: "/movies" });
     if (hasShows) shortcuts.push({ key: "tv", href: "/tv" });
+    if (hasChannels) shortcuts.push({ key: "channels", href: "/channels" });
     shortcuts.push({ key: "shelves", href: "/shelves" });
     return shortcuts;
   }

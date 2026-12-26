@@ -138,6 +138,9 @@ import { PodcastDomainService } from "./modules/podcasts/podcast-domain-service.
 import { ClientAppCredentialsService } from "./modules/music/client-credentials.js";
 import { PersonalScrobbleService } from "./modules/connected-accounts/scrobbling.js";
 import { ConnectedAccountsService } from "./modules/connected-accounts/service.js";
+import { LiveTvService } from "./modules/tv/live-tv/service.js";
+import { ChannelRealtimeHub } from "./modules/channels/realtime-hub.js";
+import { FeyloreChannelsService } from "./modules/channels/service.js";
 
 export interface AppContext {
   updates: ApplicationUpdates;
@@ -244,6 +247,9 @@ export interface AppContext {
   clientCredentials: ClientAppCredentialsService;
   scrobbling: PersonalScrobbleService;
   connectedAccounts: ConnectedAccountsService;
+  liveTv: LiveTvService;
+  channelRealtime: ChannelRealtimeHub;
+  feyloreChannels: FeyloreChannelsService;
 }
 
 export function createContext(config: AppConfig, db: Database): AppContext {
@@ -708,6 +714,17 @@ export function createContext(config: AppConfig, db: Database): AppContext {
     encryptionSecret,
   );
   const scrobbling = new PersonalScrobbleService(db, connectedAccounts);
+  const liveTv = new LiveTvService(db, encryptionSecret);
+  const channelRealtime = new ChannelRealtimeHub();
+  const feyloreChannels = new FeyloreChannelsService(
+    db,
+    libraryMembership,
+    playback,
+    liveTv,
+    channelRealtime,
+    userState,
+    search,
+  );
 
   return {
     updates: new ApplicationUpdates(db, jobs, notifications),
@@ -814,5 +831,8 @@ export function createContext(config: AppConfig, db: Database): AppContext {
     clientCredentials,
     scrobbling,
     connectedAccounts,
+    liveTv,
+    channelRealtime,
+    feyloreChannels,
   };
 }

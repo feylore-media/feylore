@@ -136,9 +136,9 @@ export function PersonalSyncAccountsSection() {
 
   const [appCreds, setAppCreds] = useState<ClientAppCredentialItem[]>([]);
   const [newCredLabel, setNewCredLabel] = useState("");
-  const [newCredType, setNewCredType] = useState<"opensubsonic" | "gpodder">(
-    "opensubsonic",
-  );
+  const [newCredType, setNewCredType] = useState<
+    "opensubsonic" | "gpodder" | "iptv"
+  >("opensubsonic");
   const [createdSecret, setCreatedSecret] = useState<{
     label: string;
     clientType: string;
@@ -166,7 +166,9 @@ export function PersonalSyncAccountsSection() {
     }
   }, []);
 
-  const createClientCred = async (clientType: "opensubsonic" | "gpodder") => {
+  const createClientCred = async (
+    clientType: "opensubsonic" | "gpodder" | "iptv",
+  ) => {
     const label = newCredLabel.trim();
     if (!label) return;
     setBusyKey("client-creds");
@@ -505,8 +507,8 @@ export function PersonalSyncAccountsSection() {
       })}
 
       <FormSection
-        title="External Client App Passwords (OpenSubsonic & gPodder)"
-        description="Generate revocable, protocol-scoped app passwords for native music players (OpenSubsonic at /rest: Symfonium, Amperfy, Feishin, Supersonic) and podcast apps (gPodder API v2 at /api/2: AntennaPod, Kasts, gPodder). Primary account passwords are never accepted, and private podcast feeds are never exported over gPodder."
+        title="External Client App Passwords (OpenSubsonic, gPodder & IPTV)"
+        description="Generate revocable, protocol-scoped app passwords for music players (OpenSubsonic at /rest), podcast apps (gPodder API v2 at /api/2), and IPTV / EPG clients (M3U8 at /api/iptv/channels.m3u & XMLTV at /api/iptv/xmltv.xml). Primary account passwords are never accepted."
       >
         <div style={{ display: "flex", flexWrap: "wrap", gap: "var(--space-2)", alignItems: "end" }}>
           <FormField label="Protocol" htmlFor="client-cred-type">
@@ -514,11 +516,14 @@ export function PersonalSyncAccountsSection() {
               id="client-cred-type"
               value={newCredType}
               onChange={(e) =>
-                setNewCredType(e.target.value as "opensubsonic" | "gpodder")
+                setNewCredType(
+                  e.target.value as "opensubsonic" | "gpodder" | "iptv",
+                )
               }
             >
               <option value="opensubsonic">OpenSubsonic (Music · /rest)</option>
               <option value="gpodder">gPodder v2 (Podcasts · /api/2)</option>
+              <option value="iptv">IPTV M3U & XMLTV (/api/iptv)</option>
             </Select>
           </FormField>
           <FormField label="Client Label" htmlFor="opensubsonic-cred-label">
@@ -527,7 +532,9 @@ export function PersonalSyncAccountsSection() {
               placeholder={
                 newCredType === "gpodder"
                   ? "e.g. AntennaPod on Pixel"
-                  : "e.g. Symfonium on Phone"
+                  : newCredType === "iptv"
+                    ? "e.g. Kodi / TiviMate Living Room"
+                    : "e.g. Symfonium on Phone"
               }
               value={newCredLabel}
               onChange={(e) => setNewCredLabel(e.target.value)}
@@ -546,10 +553,21 @@ export function PersonalSyncAccountsSection() {
         {createdSecret && (
           <Notice
             tone="warning"
-            title={`${createdSecret.clientType === "gpodder" ? "gPodder" : "OpenSubsonic"} app password created for ${createdSecret.label} (shown once)`}
+            title={`${
+              createdSecret.clientType === "gpodder"
+                ? "gPodder"
+                : createdSecret.clientType === "iptv"
+                  ? "IPTV M3U/XMLTV"
+                  : "OpenSubsonic"
+            } app password created for ${createdSecret.label} (shown once)`}
           >
             Username: <code>{createdSecret.username}</code> · App Password:{" "}
             <code>{createdSecret.appPassword}</code>
+            {createdSecret.clientType === "iptv" && (
+              <div style={{ marginTop: "var(--space-1)", fontSize: "0.8125rem" }}>
+                Playlist: <code>{`/api/iptv/channels.m3u?u=${encodeURIComponent(createdSecret.username)}&p=${encodeURIComponent(createdSecret.appPassword)}`}</code>
+              </div>
+            )}
           </Notice>
         )}
 
@@ -571,7 +589,11 @@ export function PersonalSyncAccountsSection() {
               >
                 <div>
                   <Badge role="info">
-                    {cred.clientType === "gpodder" ? "gPodder" : "OpenSubsonic"}
+                    {cred.clientType === "gpodder"
+                      ? "gPodder"
+                      : cred.clientType === "iptv"
+                        ? "IPTV"
+                        : "OpenSubsonic"}
                   </Badge>{" "}
                   <strong>{cred.label}</strong>{" "}
                   <span style={{ fontSize: "0.8125rem", color: "var(--color-text-muted)" }}>

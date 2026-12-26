@@ -50,6 +50,13 @@
       "when": 1798160000000,
       "tag": "0006_podcasts_maturity",
       "breakpoints": true
+    },
+    {
+      "idx": 7,
+      "version": "7",
+      "when": 1798161000000,
+      "tag": "0007_live_tv_channels",
+      "breakpoints": true
     }
   ]
 }

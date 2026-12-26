@@ -92,7 +92,9 @@ export const logMusicListeningEventSchema = z.object({
 
 export const createClientAppCredentialSchema = z.object({
   label: z.string().trim().min(1).max(120),
-  clientType: z.enum(["opensubsonic", "gpodder"]).default("opensubsonic"),
+  clientType: z
+    .enum(["opensubsonic", "gpodder", "iptv"])
+    .default("opensubsonic"),
 });
 
 export interface MusicReleaseGroupPublic {

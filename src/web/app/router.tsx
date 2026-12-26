@@ -138,6 +138,11 @@ import { TvSeasonPage } from "./pages/tv/TvSeasonPage";
 import { TvEpisodePage } from "./pages/tv/TvEpisodePage";
 import { TvLivePage } from "./pages/tv/TvLivePage";
 import { TvLiveChannelPage } from "./pages/tv/TvLiveChannelPage";
+import { ChannelsLayout } from "./pages/channels/ChannelsLayout";
+import { ChannelsBrowsePage } from "./pages/channels/ChannelsBrowsePage";
+import { ChannelsGuidePage } from "./pages/channels/ChannelsGuidePage";
+import { ChannelDestinationPage } from "./pages/channels/ChannelDestinationPage";
+import { ChannelStudioPage } from "./pages/channels/ChannelStudioPage";
 import { PeopleEntityPage } from "./pages/people/PeopleEntityPage";
 import { PeopleEditPage } from "./pages/people/PeopleEditPage";
 import { ContextualPeoplePage } from "./pages/people/ContextualPeoplePage";
@@ -550,6 +555,20 @@ function Bootstrap() {
             path="shows/:slug/s/:season/e/:episode"
             element={<TvEpisodePage />}
           />
+        </Route>
+        <Route path="channels" element={<ChannelsLayout />}>
+          <Route index element={<ChannelsBrowsePage scope="discover" />} />
+          <Route path="guide" element={<ChannelsGuidePage />} />
+          <Route
+            path="following"
+            element={<ChannelsBrowsePage scope="following" />}
+          />
+          <Route
+            path="mine"
+            element={<ChannelsBrowsePage scope="mine" />}
+          />
+          <Route path=":slug" element={<ChannelDestinationPage />} />
+          <Route path=":slug/edit" element={<ChannelStudioPage />} />
         </Route>
         <Route
           path="photos/*"

@@ -46,6 +46,7 @@ export const SHELL_NAV_TO_MEDIA_MODULE: Record<string, MediaModuleId | null> = {
   music: "music",
   movies: "video",
   tv: "video",
+  channels: null,
   people: "people",
   photos: null,
   ttrpg: null,

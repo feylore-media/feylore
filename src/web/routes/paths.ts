@@ -40,6 +40,11 @@ export const tvEpisodePath = (
 ) => `/tv/shows/${slug}/s/${season}/e/${episode}`;
 export const tvLiveChannelPath = (channelId: string) => `/tv/live/${channelId}`;
 
+export const channelsPath = () => `/channels`;
+export const channelsGuidePath = () => `/channels/guide`;
+export const channelDetailPath = (slug: string) => `/channels/${slug}`;
+export const channelStudioPath = (slug: string) => `/channels/${slug}/edit`;
+
 export const peopleEntityPath = (slug: string) => `/people/${slug}`;
 export const peopleEditPath = (slug: string) => `/people/${slug}/edit`;
 

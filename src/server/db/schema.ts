@@ -4440,12 +4440,29 @@ export const liveTvPlaylists = pgTable(
   "live_tv_playlists",
   {
     id: uuid("id").primaryKey(),
+    ownerUserId: uuid("owner_user_id").references(() => users.id, {
+      onDelete: "cascade",
+    }),
+    visibility: text("visibility").notNull().default("instance"),
     name: text("name").notNull(),
     sourceKind: text("source_kind").notNull(),
     sourceUrl: text("source_url"),
     epgUrl: text("epg_url"),
+    autoDiscoveredEpgUrl: text("auto_discovered_epg_url"),
+    authType: text("auth_type").notNull().default("none"),
+    maxConnections: integer("max_connections").notNull().default(2),
+    refreshIntervalMinutes: integer("refresh_interval_minutes")
+      .notNull()
+      .default(360),
     sourceConfig: jsonb("source_config").$type<Record<string, unknown>>(),
     credentialsEncrypted: text("credentials_encrypted"),
+    etag: text("etag"),
+    lastModified: text("last_modified"),
+    epgEtag: text("epg_etag"),
+    epgLastModified: text("epg_last_modified"),
+    consecutiveFailures: integer("consecutive_failures").notNull().default(0),
+    lastHttpStatus: integer("last_http_status"),
+    nextFetchAt: timestamp("next_fetch_at", { withTimezone: true }),
     syncInProgress: boolean("sync_in_progress").notNull().default(false),
     lastSyncedAt: timestamp("last_synced_at", { withTimezone: true }),
     lastError: text("last_error"),
@@ -4461,6 +4478,16 @@ export const liveTvPlaylists = pgTable(
       "live_tv_playlists_source_kind_check",
       sql`${t.sourceKind} IN ('m3u', 'manual')`,
     ),
+    check(
+      "live_tv_playlists_visibility_check",
+      sql`${t.visibility} IN ('instance', 'personal')`,
+    ),
+    check(
+      "live_tv_playlists_auth_type_check",
+      sql`${t.authType} IN ('none', 'basic', 'bearer', 'header')`,
+    ),
+    index("live_tv_playlists_owner_idx").on(t.ownerUserId),
+    index("live_tv_playlists_due_idx").on(t.nextFetchAt),
   ],
 );
 
@@ -4472,9 +4499,16 @@ export const liveTvChannels = pgTable(
       .notNull()
       .references(() => liveTvPlaylists.id, { onDelete: "cascade" }),
     name: text("name").notNull(),
+    channelNumber: integer("channel_number"),
+    tvgName: text("tvg_name"),
     groupTitle: text("group_title"),
     logoUrl: text("logo_url"),
     streamUrl: text("stream_url").notNull(),
+    mediaKind: text("media_kind").notNull().default("video"),
+    streamFormat: text("stream_format").notNull().default("unknown"),
+    catchupMode: text("catchup_mode"),
+    catchupDays: integer("catchup_days"),
+    catchupSource: text("catchup_source"),
     tvgId: text("tvg_id"),
     sortOrder: bigint("sort_order", { mode: "number" }).notNull().default(0),
     enabled: boolean("enabled").notNull().default(true),
@@ -4486,8 +4520,14 @@ export const liveTvChannels = pgTable(
       .defaultNow(),
   },
   (t) => [
+    check(
+      "live_tv_channels_media_kind_check",
+      sql`${t.mediaKind} IN ('video', 'audio')`,
+    ),
     index("live_tv_channels_playlist_idx").on(t.playlistId),
     index("live_tv_channels_playlist_sort_idx").on(t.playlistId, t.sortOrder),
+    index("live_tv_channels_group_idx").on(t.playlistId, t.groupTitle),
+    index("live_tv_channels_media_kind_idx").on(t.mediaKind),
   ],
 );
 
@@ -4500,6 +4540,9 @@ export const liveTvPrograms = pgTable(
       .references(() => liveTvChannels.id, { onDelete: "cascade" }),
     title: text("title").notNull(),
     description: text("description"),
+    category: text("category"),
+    episodeNum: text("episode_num"),
+    iconUrl: text("icon_url"),
     startsAt: timestamp("starts_at", { withTimezone: true }).notNull(),
     endsAt: timestamp("ends_at", { withTimezone: true }).notNull(),
     createdAt: timestamp("created_at", { withTimezone: true })
@@ -4509,6 +4552,297 @@ export const liveTvPrograms = pgTable(
   (t) => [
     index("live_tv_programs_channel_idx").on(t.channelId),
     index("live_tv_programs_channel_starts_idx").on(t.channelId, t.startsAt),
+    index("live_tv_programs_ends_idx").on(t.endsAt),
+    index("live_tv_programs_window_idx").on(
+      t.channelId,
+      t.startsAt,
+      t.endsAt,
+    ),
+  ],
+);
+
+export const feyloreChannels = pgTable(
+  "feylore_channels",
+  {
+    id: uuid("id").primaryKey(),
+    slug: text("slug").notNull().unique(),
+    ownerUserId: uuid("owner_user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    clubId: uuid("club_id").references(() => clubs.id, {
+      onDelete: "set null",
+    }),
+    name: text("name").notNull(),
+    callsign: text("callsign"),
+    channelNumber: integer("channel_number"),
+    description: text("description"),
+    visibility: text("visibility").notNull().default("private"),
+    channelKind: text("channel_kind").notNull().default("video"),
+    timezone: text("timezone").notNull().default("UTC"),
+    epochAt: timestamp("epoch_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+    currentRevision: integer("current_revision").notNull().default(1),
+    enabled: boolean("enabled").notNull().default(true),
+    brandingJson: jsonb("branding_json")
+      .$type<Record<string, unknown>>()
+      .notNull()
+      .default({}),
+    chatSettingsJson: jsonb("chat_settings_json")
+      .$type<Record<string, unknown>>()
+      .notNull()
+      .default({}),
+    manualOverrideJson: jsonb("manual_override_json").$type<Record<
+      string,
+      unknown
+    > | null>(),
+    createdAt: timestamp("created_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+    updatedAt: timestamp("updated_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+  },
+  (t) => [
+    check(
+      "feylore_channels_visibility_check",
+      sql`${t.visibility} IN ('private', 'shared', 'club', 'instance')`,
+    ),
+    check(
+      "feylore_channels_kind_check",
+      sql`${t.channelKind} IN ('video', 'audio', 'mixed')`,
+    ),
+    index("feylore_channels_owner_idx").on(t.ownerUserId),
+    index("feylore_channels_visibility_idx").on(t.visibility),
+    index("feylore_channels_club_idx").on(t.clubId),
+  ],
+);
+
+export const feyloreChannelBlocks = pgTable(
+  "feylore_channel_blocks",
+  {
+    id: uuid("id").primaryKey(),
+    channelId: uuid("channel_id")
+      .notNull()
+      .references(() => feyloreChannels.id, { onDelete: "cascade" }),
+    sortOrder: integer("sort_order").notNull().default(0),
+    name: text("name").notNull(),
+    blockKind: text("block_kind").notNull().default("rotation"),
+    playbackOrder: text("playback_order").notNull().default("sequential"),
+    repeatAvoidanceWindow: integer("repeat_avoidance_window")
+      .notNull()
+      .default(2),
+    sourceKind: text("source_kind").notNull().default("manual_items"),
+    sourceId: text("source_id"),
+    manualItemsJson: jsonb("manual_items_json")
+      .$type<Array<Record<string, unknown>>>()
+      .notNull()
+      .default([]),
+    scheduleRuleJson: jsonb("schedule_rule_json")
+      .$type<Record<string, unknown>>()
+      .notNull()
+      .default({}),
+    weight: integer("weight").notNull().default(1),
+    isIntermission: boolean("is_intermission").notNull().default(false),
+    createdAt: timestamp("created_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+    updatedAt: timestamp("updated_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+  },
+  (t) => [
+    check(
+      "feylore_channel_blocks_kind_check",
+      sql`${t.blockKind} IN ('rotation', 'fixed_event', 'recurring_slot', 'time_of_day', 'filler')`,
+    ),
+    check(
+      "feylore_channel_blocks_order_check",
+      sql`${t.playbackOrder} IN ('sequential', 'seeded_shuffle', 'weighted')`,
+    ),
+    check(
+      "feylore_channel_blocks_source_check",
+      sql`${t.sourceKind} IN ('manual_items', 'shelf', 'order', 'playlist', 'show', 'album')`,
+    ),
+    index("feylore_channel_blocks_channel_sort_idx").on(
+      t.channelId,
+      t.sortOrder,
+    ),
+  ],
+);
+
+export const feyloreChannelScheduleRevisions = pgTable(
+  "feylore_channel_schedule_revisions",
+  {
+    id: uuid("id").primaryKey(),
+    channelId: uuid("channel_id")
+      .notNull()
+      .references(() => feyloreChannels.id, { onDelete: "cascade" }),
+    revisionNumber: integer("revision_number").notNull(),
+    effectiveAt: timestamp("effective_at", { withTimezone: true }).notNull(),
+    epochAt: timestamp("epoch_at", { withTimezone: true }).notNull(),
+    timezone: text("timezone").notNull(),
+    seed: text("seed").notNull(),
+    sourceSyncedAt: timestamp("source_synced_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+    snapshotJson: jsonb("snapshot_json")
+      .$type<Record<string, unknown>>()
+      .notNull(),
+    accessibilityWarningsJson: jsonb("accessibility_warnings_json")
+      .$type<string[]>()
+      .notNull()
+      .default([]),
+    createdAt: timestamp("created_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+  },
+  (t) => [
+    uniqueIndex("feylore_channel_revisions_unique_idx").on(
+      t.channelId,
+      t.revisionNumber,
+    ),
+    index("feylore_channel_revisions_effective_idx").on(
+      t.channelId,
+      t.effectiveAt,
+    ),
+  ],
+);
+
+export const feyloreChannelMembers = pgTable(
+  "feylore_channel_members",
+  {
+    channelId: uuid("channel_id")
+      .notNull()
+      .references(() => feyloreChannels.id, { onDelete: "cascade" }),
+    userId: uuid("user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    role: text("role").notNull().default("viewer"),
+    mutedUntil: timestamp("muted_until", { withTimezone: true }),
+    createdAt: timestamp("created_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+  },
+  (t) => [
+    primaryKey({ columns: [t.channelId, t.userId] }),
+    check(
+      "feylore_channel_members_role_check",
+      sql`${t.role} IN ('viewer', 'moderator')`,
+    ),
+    index("feylore_channel_members_user_idx").on(t.userId),
+  ],
+);
+
+export const feyloreChannelFollowers = pgTable(
+  "feylore_channel_followers",
+  {
+    channelId: uuid("channel_id")
+      .notNull()
+      .references(() => feyloreChannels.id, { onDelete: "cascade" }),
+    userId: uuid("user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    createdAt: timestamp("created_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+  },
+  (t) => [
+    primaryKey({ columns: [t.channelId, t.userId] }),
+    index("feylore_channel_followers_user_idx").on(t.userId),
+  ],
+);
+
+export const feyloreChannelAnnouncements = pgTable(
+  "feylore_channel_announcements",
+  {
+    id: uuid("id").primaryKey(),
+    channelId: uuid("channel_id")
+      .notNull()
+      .references(() => feyloreChannels.id, { onDelete: "cascade" }),
+    createdByUserId: uuid("created_by_user_id").references(() => users.id, {
+      onDelete: "set null",
+    }),
+    kind: text("kind").notNull().default("pinned"),
+    message: text("message").notNull(),
+    startsAt: timestamp("starts_at", { withTimezone: true }),
+    endsAt: timestamp("ends_at", { withTimezone: true }),
+    repeatIntervalMinutes: integer("repeat_interval_minutes"),
+    active: boolean("active").notNull().default(true),
+    createdAt: timestamp("created_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+  },
+  (t) => [
+    check(
+      "feylore_channel_announcements_kind_check",
+      sql`${t.kind} IN ('pinned', 'scheduled', 'repeating', 'ticker')`,
+    ),
+    index("feylore_channel_announcements_channel_idx").on(
+      t.channelId,
+      t.active,
+    ),
+  ],
+);
+
+export const feyloreChannelMessages = pgTable(
+  "feylore_channel_messages",
+  {
+    id: uuid("id").primaryKey(),
+    channelId: uuid("channel_id")
+      .notNull()
+      .references(() => feyloreChannels.id, { onDelete: "cascade" }),
+    userId: uuid("user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    body: text("body").notNull(),
+    deletedAt: timestamp("deleted_at", { withTimezone: true }),
+    deletedByUserId: uuid("deleted_by_user_id").references(() => users.id, {
+      onDelete: "set null",
+    }),
+    createdAt: timestamp("created_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+  },
+  (t) => [
+    index("feylore_channel_messages_channel_created_idx").on(
+      t.channelId,
+      t.createdAt,
+    ),
+  ],
+);
+
+export const liveConsumptionEvents = pgTable(
+  "live_consumption_events",
+  {
+    id: uuid("id").primaryKey(),
+    userId: uuid("user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    sourceType: text("source_type").notNull(),
+    sourceId: uuid("source_id").notNull(),
+    underlyingWorkType: text("underlying_work_type"),
+    underlyingWorkId: text("underlying_work_id"),
+    actualSeconds: integer("actual_seconds").notNull(),
+    mediaKind: text("media_kind").notNull().default("video"),
+    clientSessionId: text("client_session_id"),
+    occurredAt: timestamp("occurred_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+  },
+  (t) => [
+    check(
+      "live_consumption_source_type_check",
+      sql`${t.sourceType} IN ('live_tv_channel', 'feylore_channel')`,
+    ),
+    check(
+      "live_consumption_media_kind_check",
+      sql`${t.mediaKind} IN ('video', 'audio')`,
+    ),
+    index("live_consumption_events_user_occurred_idx").on(
+      t.userId,
+      t.occurredAt,
+    ),
   ],
 );
 

@@ -1,3 +1,4 @@
+import { Readable } from "node:stream";
 import type { FastifyInstance } from "fastify";
 import { z } from "zod";
 import { inArray } from "drizzle-orm";
@@ -19,10 +20,15 @@ import {
   createLiveTvChannelSchema,
   updateLiveTvChannelSchema,
 } from "../../shared/tv.js";
-import { LiveTvService } from "../modules/tv/live-tv/service.js";
+import {
+  liveTvGuideQuerySchema,
+  liveTvSearchQuerySchema,
+  logLiveConsumptionSchema,
+  testLiveTvSourceSchema,
+} from "../../shared/live-tv-channels.js";
 
 export async function registerTvRoutes(app: FastifyInstance, ctx: AppContext) {
-  const liveTv = new LiveTvService(ctx.db);
+  const liveTv = ctx.liveTv;
 
   async function showFromSlug(userId: string, slug: string) {
     const show = await ctx.tv.getShowByRef(slug);
@@ -92,19 +98,73 @@ export async function registerTvRoutes(app: FastifyInstance, ctx: AppContext) {
     return { data: { items } };
   });
 
+  function liveTvActor(user: ReturnType<typeof requireAuth>) {
+    return {
+      userId: user.id,
+      canManageInstance: ctx.authz.can(user, PERMISSIONS.TV_WRITE),
+    };
+  }
+
+  app.get("/api/v1/tv/live/guide", async (request) => {
+    const user = requireAuth(request);
+    ctx.authz.require(user, PERMISSIONS.TV_READ);
+    const query = liveTvGuideQuerySchema.parse(request.query);
+    const favorites = await ctx.userState.favoriteIds(
+      user.id,
+      "live_tv_channel",
+    );
+    const guide = await liveTv.getGuideWindow(user.id, query, favorites);
+    return { data: guide };
+  });
+
+  app.get("/api/v1/tv/live/search", async (request) => {
+    const user = requireAuth(request);
+    ctx.authz.require(user, PERMISSIONS.TV_READ);
+    const query = liveTvSearchQuerySchema.parse(request.query);
+    const results = await liveTv.searchProgramsAndChannels(
+      user.id,
+      query.q,
+      query.limit,
+    );
+    return { data: results };
+  });
+
+  app.post("/api/v1/tv/live/sources/test", async (request) => {
+    const user = requireAuth(request);
+    ctx.authz.require(user, PERMISSIONS.TV_READ);
+    const body = testLiveTvSourceSchema.parse(request.body);
+    const result = await liveTv.testSource(body);
+    return { data: result };
+  });
+
+  app.post("/api/v1/tv/live/consumption", async (request) => {
+    const user = requireAuth(request);
+    ctx.authz.require(user, PERMISSIONS.TV_READ);
+    const body = logLiveConsumptionSchema.parse(request.body);
+    if (body.sourceType === "feylore_channel") {
+      await ctx.feyloreChannels.requireChannelViewById(body.sourceId, user);
+    }
+    const result = await liveTv.logConsumptionEvent(user.id, body);
+    return { data: result };
+  });
+
   app.get("/api/v1/tv/live/playlists", async (request) => {
     const user = requireAuth(request);
     ctx.authz.require(user, PERMISSIONS.TV_READ);
-    const playlists = await liveTv.listPlaylists();
+    const playlists = await liveTv.listPlaylists(liveTvActor(user));
     return { data: playlists };
   });
 
   app.post("/api/v1/tv/live/playlists", async (request, reply) => {
     const user = requireAuth(request);
-    ctx.authz.require(user, PERMISSIONS.TV_WRITE);
+    ctx.authz.require(user, PERMISSIONS.TV_READ);
     const body = createLiveTvPlaylistSchema.parse(request.body);
-    const id = await liveTv.createPlaylist(body);
-    const playlist = await liveTv.getPlaylist(id);
+    if (body.visibility !== "personal") {
+      ctx.authz.require(user, PERMISSIONS.TV_WRITE);
+    }
+    const actor = liveTvActor(user);
+    const id = await liveTv.createPlaylist(body, actor);
+    const playlist = await liveTv.getPlaylist(id, user.id);
     reply.status(201);
     return { data: playlist };
   });
@@ -113,32 +173,32 @@ export async function registerTvRoutes(app: FastifyInstance, ctx: AppContext) {
     const user = requireAuth(request);
     ctx.authz.require(user, PERMISSIONS.TV_READ);
     const { id } = z.object({ id: z.string().uuid() }).parse(request.params);
-    const playlist = await liveTv.getPlaylist(id);
+    const playlist = await liveTv.getPlaylist(id, user.id);
     return { data: playlist };
   });
 
   app.patch("/api/v1/tv/live/playlists/:id", async (request) => {
     const user = requireAuth(request);
-    ctx.authz.require(user, PERMISSIONS.TV_WRITE);
+    ctx.authz.require(user, PERMISSIONS.TV_READ);
     const { id } = z.object({ id: z.string().uuid() }).parse(request.params);
     const body = updateLiveTvPlaylistSchema.parse(request.body);
-    await liveTv.updatePlaylist(id, body);
+    await liveTv.updatePlaylist(id, body, liveTvActor(user));
     return { data: { ok: true } };
   });
 
   app.delete("/api/v1/tv/live/playlists/:id", async (request) => {
     const user = requireAuth(request);
-    ctx.authz.require(user, PERMISSIONS.TV_WRITE);
+    ctx.authz.require(user, PERMISSIONS.TV_READ);
     const { id } = z.object({ id: z.string().uuid() }).parse(request.params);
-    await liveTv.deletePlaylist(id);
+    await liveTv.deletePlaylist(id, liveTvActor(user));
     return { data: { ok: true } };
   });
 
   app.post("/api/v1/tv/live/playlists/:id/sync", async (request, reply) => {
     const user = requireAuth(request);
-    ctx.authz.require(user, PERMISSIONS.TV_WRITE);
+    ctx.authz.require(user, PERMISSIONS.TV_READ);
     const { id } = z.object({ id: z.string().uuid() }).parse(request.params);
-    const channelCount = await liveTv.syncPlaylist(id);
+    const channelCount = await liveTv.syncPlaylist(id, liveTvActor(user));
     reply.status(202);
     return { data: { channelCount } };
   });
@@ -148,7 +208,7 @@ export async function registerTvRoutes(app: FastifyInstance, ctx: AppContext) {
     ctx.authz.require(user, PERMISSIONS.TV_READ);
     const { id } = z.object({ id: z.string().uuid() }).parse(request.params);
     const [channels, favorites] = await Promise.all([
-      liveTv.listChannels(id),
+      liveTv.listChannels(id, user.id),
       ctx.userState.favoriteIds(user.id, "live_tv_channel"),
     ]);
     return {
@@ -161,11 +221,11 @@ export async function registerTvRoutes(app: FastifyInstance, ctx: AppContext) {
 
   app.post("/api/v1/tv/live/playlists/:id/channels", async (request, reply) => {
     const user = requireAuth(request);
-    ctx.authz.require(user, PERMISSIONS.TV_WRITE);
+    ctx.authz.require(user, PERMISSIONS.TV_READ);
     const { id } = z.object({ id: z.string().uuid() }).parse(request.params);
     const body = createLiveTvChannelSchema.parse(request.body);
-    const channelId = await liveTv.createChannel(id, body);
-    const channel = await liveTv.getChannel(channelId);
+    const channelId = await liveTv.createChannel(id, body, liveTvActor(user));
+    const channel = await liveTv.getChannel(channelId, user.id);
     reply.status(201);
     return { data: channel };
   });
@@ -174,7 +234,7 @@ export async function registerTvRoutes(app: FastifyInstance, ctx: AppContext) {
     const user = requireAuth(request);
     ctx.authz.require(user, PERMISSIONS.TV_READ);
     const { id } = z.object({ id: z.string().uuid() }).parse(request.params);
-    const channel = await liveTv.getChannel(id);
+    const channel = await liveTv.getChannel(id, user.id);
     const favorite = await ctx.userState.getFavorite(
       user.id,
       "live_tv_channel",
@@ -188,35 +248,172 @@ export async function registerTvRoutes(app: FastifyInstance, ctx: AppContext) {
     ctx.authz.require(user, PERMISSIONS.TV_READ);
     const { id } = z.object({ id: z.string().uuid() }).parse(request.params);
     const { favorite } = favoriteUpdateSchema.parse(request.body);
-    await liveTv.getChannel(id);
+    await liveTv.getChannel(id, user.id);
     await ctx.userState.setFavorite(user.id, "live_tv_channel", id, favorite);
     return { data: { favorite } };
   });
 
   app.patch("/api/v1/tv/live/channels/:id", async (request) => {
     const user = requireAuth(request);
-    ctx.authz.require(user, PERMISSIONS.TV_WRITE);
+    ctx.authz.require(user, PERMISSIONS.TV_READ);
     const { id } = z.object({ id: z.string().uuid() }).parse(request.params);
     const body = updateLiveTvChannelSchema.parse(request.body);
-    await liveTv.updateChannel(id, body);
+    await liveTv.updateChannel(id, body, liveTvActor(user));
     return { data: { ok: true } };
   });
 
   app.delete("/api/v1/tv/live/channels/:id", async (request) => {
     const user = requireAuth(request);
-    ctx.authz.require(user, PERMISSIONS.TV_WRITE);
+    ctx.authz.require(user, PERMISSIONS.TV_READ);
     const { id } = z.object({ id: z.string().uuid() }).parse(request.params);
-    await liveTv.deleteChannel(id);
+    await liveTv.deleteChannel(id, liveTvActor(user));
     return { data: { ok: true } };
+  });
+
+  app.get("/api/v1/tv/live/channels/:id/logo", async (request, reply) => {
+    const user = requireAuth(request);
+    ctx.authz.require(user, PERMISSIONS.TV_READ);
+    const { id } = z.object({ id: z.string().uuid() }).parse(request.params);
+    const { buffer, contentType } = await liveTv.getProxiedChannelLogo(
+      id,
+      user.id,
+    );
+    reply.header("Content-Type", contentType);
+    reply.header("Cache-Control", "private, max-age=1800");
+    return reply.send(buffer);
   });
 
   app.get("/api/v1/tv/live/channels/:id/playback", async (request) => {
     const user = requireAuth(request);
     ctx.authz.require(user, PERMISSIONS.TV_READ);
     const { id } = z.object({ id: z.string().uuid() }).parse(request.params);
-    const manifest = await liveTv.getPlaybackManifest(id);
+    const manifest = await liveTv.getPlaybackManifest(id, user.id);
     return { data: manifest };
   });
+
+  app.get(
+    "/api/v1/tv/live/channels/:id/programs/:programId/catchup",
+    async (request) => {
+      const user = requireAuth(request);
+      ctx.authz.require(user, PERMISSIONS.TV_READ);
+      const { id, programId } = z
+        .object({ id: z.string().uuid(), programId: z.string().uuid() })
+        .parse(request.params);
+      const manifest = await liveTv.getCatchupPlaybackManifest(
+        id,
+        programId,
+        user.id,
+      );
+      return { data: manifest };
+    },
+  );
+
+  app.get("/api/v1/tv/live/channels/:id/hls.m3u8", async (request, reply) => {
+    const user = requireAuth(request);
+    ctx.authz.require(user, PERMISSIONS.TV_READ);
+    const { id } = z.object({ id: z.string().uuid() }).parse(request.params);
+    const manifest = await liveTv.fetchProxiedHlsEntryManifest(id, user.id);
+    reply.header("Content-Type", "application/vnd.apple.mpegurl");
+    reply.header("Cache-Control", "no-store");
+    return reply.send(manifest);
+  });
+
+  app.get(
+    "/api/v1/tv/live/channels/:id/hls-resource",
+    async (request, reply) => {
+      const user = requireAuth(request);
+      ctx.authz.require(user, PERMISSIONS.TV_READ);
+      const { id } = z.object({ id: z.string().uuid() }).parse(request.params);
+      const { token } = z
+        .object({ token: z.string().min(10).max(4096) })
+        .parse(request.query);
+      const abort = new AbortController();
+      request.raw.on("close", () => abort.abort());
+      const res = await liveTv.fetchProxiedHlsNestedResource(
+        id,
+        token,
+        user.id,
+        abort.signal,
+      );
+      if (res.kind === "manifest") {
+        reply.header("Content-Type", "application/vnd.apple.mpegurl");
+        reply.header("Cache-Control", "no-store");
+        return reply.send(res.body);
+      }
+      reply.header("Content-Type", res.contentType);
+      reply.header("Cache-Control", "no-store");
+      if (!res.response.body) return reply.send(Buffer.alloc(0));
+      return reply.send(
+        Readable.fromWeb(
+          res.response.body as import("node:stream/web").ReadableStream,
+        ),
+      );
+    },
+  );
+
+  app.get(
+    "/api/v1/tv/live/channels/:id/audio-stream",
+    async (request, reply) => {
+      const user = requireAuth(request);
+      ctx.authz.require(user, PERMISSIONS.TV_READ);
+      const { id } = z.object({ id: z.string().uuid() }).parse(request.params);
+      const abort = new AbortController();
+      const opened = await liveTv.openProxiedAudioStream(
+        id,
+        user.id,
+        abort.signal,
+      );
+      request.raw.on("close", () => {
+        abort.abort();
+        opened.release();
+      });
+      reply.header("Content-Type", opened.contentType);
+      reply.header("Cache-Control", "no-store");
+      const stream = Readable.fromWeb(
+        opened.response.body as import("node:stream/web").ReadableStream,
+      );
+      stream.on("end", opened.release);
+      stream.on("error", opened.release);
+      return reply.send(stream);
+    },
+  );
+
+  app.get(
+    "/api/v1/tv/live/channels/:id/remux/index.m3u8",
+    async (request, reply) => {
+      const user = requireAuth(request);
+      ctx.authz.require(user, PERMISSIONS.TV_READ);
+      const { id } = z.object({ id: z.string().uuid() }).parse(request.params);
+      const manifest = await liveTv.getRemuxManifest(id, user.id);
+      reply.header("Content-Type", "application/vnd.apple.mpegurl");
+      reply.header("Cache-Control", "no-store");
+      return reply.send(manifest);
+    },
+  );
+
+  app.get(
+    "/api/v1/tv/live/channels/:id/remux/:sessionId/:segmentName",
+    async (request, reply) => {
+      const user = requireAuth(request);
+      ctx.authz.require(user, PERMISSIONS.TV_READ);
+      const { id, sessionId, segmentName } = z
+        .object({
+          id: z.string().uuid(),
+          sessionId: z.string().uuid(),
+          segmentName: z.string().max(64),
+        })
+        .parse(request.params);
+      const bytes = await liveTv.getRemuxSegmentBytes(
+        id,
+        sessionId,
+        segmentName,
+        user.id,
+      );
+      reply.header("Content-Type", "video/mp2t");
+      reply.header("Cache-Control", "no-store");
+      return reply.send(bytes);
+    },
+  );
 
   app.get("/api/v1/tv/episodes/:id/next", async (request) => {
     const user = requireAuth(request);

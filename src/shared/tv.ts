@@ -101,21 +101,30 @@ export const LIVE_TV_SOURCE_KINDS = ["m3u", "manual"] as const;
 export type LiveTvSourceKind = (typeof LIVE_TV_SOURCE_KINDS)[number];
 
 export const createLiveTvPlaylistSchema = z.object({
-  name: z.string().min(1),
+  name: z.string().min(1).max(160),
   sourceKind: z.enum(LIVE_TV_SOURCE_KINDS),
-  sourceUrl: z.string().url().optional(),
-  epgUrl: z.string().url().optional(),
+  visibility: z.enum(["instance", "personal"]).default("instance"),
+  sourceUrl: z.string().url().max(2048).optional(),
+  epgUrl: z.string().url().max(2048).optional(),
+  authType: z.enum(["none", "basic", "bearer", "header"]).default("none"),
+  authUsername: z.string().max(256).optional(),
+  authSecret: z.string().max(2048).optional(),
+  authHeaderName: z.string().max(128).optional(),
+  maxConnections: z.number().int().min(1).max(32).default(2),
+  refreshIntervalMinutes: z.number().int().min(15).max(10080).default(360),
   sourceConfig: z.record(z.string(), z.unknown()).optional(),
 });
 
 export const updateLiveTvPlaylistSchema = createLiveTvPlaylistSchema.partial();
 
 export const createLiveTvChannelSchema = z.object({
-  name: z.string().min(1),
-  groupTitle: z.string().optional(),
-  logoUrl: z.string().url().optional(),
-  streamUrl: z.string().url(),
-  tvgId: z.string().optional(),
+  name: z.string().min(1).max(200),
+  channelNumber: z.number().int().min(1).max(99999).nullable().optional(),
+  groupTitle: z.string().max(160).optional(),
+  logoUrl: z.string().url().max(2048).optional(),
+  streamUrl: z.string().url().max(2048),
+  mediaKind: z.enum(["video", "audio"]).default("video"),
+  tvgId: z.string().max(200).optional(),
   sortOrder: z.number().int().min(0).optional(),
   enabled: z.boolean().optional(),
 });
@@ -275,13 +284,26 @@ export interface TvPersonDetail extends TvPersonPublic {
 
 export interface LiveTvPlaylistPublic {
   id: string;
+  ownerUserId?: string | null;
+  visibility?: "instance" | "personal";
   name: string;
   sourceKind: LiveTvSourceKind;
+  hasSourceUrl?: boolean;
   epgUrl: string | null;
+  autoDiscoveredEpgUrl?: string | null;
+  authType?: "none" | "basic" | "bearer" | "header";
+  hasCredentials?: boolean;
+  maxConnections?: number;
+  refreshIntervalMinutes?: number;
+  activeConnections?: number;
+  consecutiveFailures?: number;
+  lastHttpStatus?: number | null;
+  nextFetchAt?: string | null;
   syncInProgress: boolean;
   lastSyncedAt: string | null;
   lastError: string | null;
   channelCount?: number;
+  canEdit?: boolean;
   createdAt: string;
   updatedAt: string;
 }
@@ -290,13 +312,19 @@ export interface LiveTvChannelPublic {
   favorite?: boolean;
   id: string;
   playlistId: string;
+  playlistVisibility?: "instance" | "personal";
   name: string;
+  channelNumber?: number | null;
   groupTitle: string | null;
   logoUrl: string | null;
+  mediaKind?: "video" | "audio";
+  streamFormat?: "hls" | "mpegts" | "audio" | "unknown";
+  catchupDays?: number | null;
   tvgId: string | null;
   sortOrder: number;
   enabled: boolean;
   currentProgram?: LiveTvProgramPublic | null;
+  whatsNextProgram?: LiveTvProgramPublic | null;
   upcomingPrograms?: LiveTvProgramPublic[];
 }
 
@@ -305,6 +333,10 @@ export interface LiveTvProgramPublic {
   channelId: string;
   title: string;
   description: string | null;
+  category?: string | null;
+  episodeNum?: string | null;
+  iconUrl?: string | null;
   startsAt: string;
   endsAt: string;
+  catchupAvailable?: boolean;
 }

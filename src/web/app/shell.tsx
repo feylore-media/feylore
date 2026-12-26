@@ -39,6 +39,7 @@ const MEDIA_NAV: NavItem[] = [
   { to: "/music", key: "music", icon: "music" },
   { to: "/movies", key: "movies", icon: "movies" },
   { to: "/tv", key: "tv", icon: "tv" },
+  { to: "/channels", key: "channels", icon: "channels" },
   { to: "/ttrpg", key: "ttrpg", icon: "ttrpg" },
 ];
 

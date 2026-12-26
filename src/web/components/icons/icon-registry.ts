@@ -42,6 +42,7 @@ export type NavIconName =
   | "music"
   | "movies"
   | "tv"
+  | "channels"
   | "people"
   | "photos"
   | "ttrpg"
@@ -66,6 +67,7 @@ export const NAV_ICONS: Record<NavIconName, IconPair> = {
   music: { outline: MusicNoteOutlineIcon, identity: MusicNoteDuotoneIcon },
   movies: { outline: VideoFrameOutlineIcon, identity: VideoFrameDuotoneIcon },
   tv: { outline: TvOutlineIcon, identity: TvDuotoneIcon },
+  channels: { outline: TvOutlineIcon, identity: TvDuotoneIcon },
   people: {
     outline: UsersGroupOutlineIcon,
     identity: UsersGroupDuotoneIcon,

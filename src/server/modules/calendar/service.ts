@@ -1,4 +1,4 @@
-import { and, asc, eq, gte, inArray, lte } from "drizzle-orm";
+import { and, asc, eq, gte, inArray, lte, or } from "drizzle-orm";
 import type { Database } from "../../db/client.js";
 import * as schema from "../../db/schema.js";
 import type { AuthUser } from "../authorization/service.js";
@@ -226,7 +226,10 @@ export class CalendarService {
       }
       if (media.includes("music")) jobs.push(this.albums(user, from, to));
       if (media.includes("movie")) jobs.push(this.movies(user, from, to));
-      if (media.includes("tv")) jobs.push(this.tv(user, from, to));
+      if (media.includes("tv")) {
+        jobs.push(this.tv(user, from, to));
+        jobs.push(this.feyloreChannelEvents(user, from, to));
+      }
       if (media.includes("podcast")) jobs.push(this.podcasts(user, from, to));
       const results = await Promise.all(jobs);
       for (const group of results) events.push(...group);
@@ -885,6 +888,85 @@ export class CalendarService {
           source: "library.episode",
         }),
       );
+    }
+    return events;
+  }
+
+  private async feyloreChannelEvents(
+    user: AuthUser,
+    from: string,
+    to: string,
+  ): Promise<UpcomingEvent[]> {
+    const followed = await this.db
+      .select({ channelId: schema.feyloreChannelFollowers.channelId })
+      .from(schema.feyloreChannelFollowers)
+      .where(eq(schema.feyloreChannelFollowers.userId, user.id));
+    const followedIds = followed.map((f) => f.channelId);
+
+    const visibleClauses = [
+      eq(schema.feyloreChannels.ownerUserId, user.id),
+      eq(schema.feyloreChannels.visibility, "instance"),
+    ];
+    if (followedIds.length > 0) {
+      visibleClauses.push(
+        and(
+          inArray(schema.feyloreChannels.id, followedIds),
+          inArray(schema.feyloreChannels.visibility, ["instance", "shared"]),
+        )!,
+      );
+    }
+
+    const blockRows = await this.db
+      .select({
+        block: schema.feyloreChannelBlocks,
+        channel: schema.feyloreChannels,
+      })
+      .from(schema.feyloreChannelBlocks)
+      .innerJoin(
+        schema.feyloreChannels,
+        eq(schema.feyloreChannels.id, schema.feyloreChannelBlocks.channelId),
+      )
+      .where(
+        and(
+          eq(schema.feyloreChannels.enabled, true),
+          eq(schema.feyloreChannelBlocks.blockKind, "fixed_event"),
+          or(...visibleClauses),
+        ),
+      );
+
+    const events: UpcomingEvent[] = [];
+    const now = new Date();
+    for (const { block, channel } of blockRows) {
+      const rule = (block.scheduleRuleJson ?? {}) as {
+        fixedStartAt?: string;
+        fixedEndAt?: string;
+      };
+      if (!rule.fixedStartAt) continue;
+      const day = rule.fixedStartAt.slice(0, 10);
+      if (day < from || day > to) continue;
+      const release = parseReleaseDate(day);
+      if (release.precision === "unknown") continue;
+      const ev = releaseEvent({
+        domain: "tv",
+        kind: "channel_event",
+        release,
+        label: `${channel.name}: ${block.name}`,
+        title: block.name,
+        href: `/channels/${channel.slug}`,
+        description: channel.description,
+        artworkFileId: null,
+        workId: channel.id,
+        expressionId: null,
+        discoveredAt: dayStr(now),
+        updatedAt: channel.updatedAt.toISOString(),
+        reasons: ["following"],
+        source: "channels.fixed_event",
+      });
+      events.push({
+        ...ev,
+        startsAt: rule.fixedStartAt,
+        endsAt: rule.fixedEndAt ?? null,
+      });
     }
     return events;
   }

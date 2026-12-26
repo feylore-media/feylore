@@ -1,4 +1,4 @@
-import { and, eq, gte, lte, type SQL } from "drizzle-orm";
+import { and, eq, gte, isNull, lte, type SQL } from "drizzle-orm";
 import {
   isAllTimeRange,
   isStatsMediaType,
@@ -225,7 +225,44 @@ export class StatsService {
       .from(schema.userStatFacts)
       .where(and(...where));
 
-    return rows as unknown as FactRow[];
+    const facts = rows as unknown as FactRow[];
+
+    // Include actual non-double-counted live stream consumption (only when underlyingWorkId is null,
+    // since local Movies/TV/Music/Podcasts already record progress/sessions via PlaybackProvider,
+    // and strictly owner-only so personal IPTV / private channel sessions never leak).
+    if (isOwner) {
+      const liveWhere: SQL[] = [
+        eq(schema.liveConsumptionEvents.userId, userId),
+        isNull(schema.liveConsumptionEvents.underlyingWorkId),
+        gte(schema.liveConsumptionEvents.occurredAt, fromDate),
+      ];
+      if (toDate !== null) {
+        liveWhere.push(lte(schema.liveConsumptionEvents.occurredAt, toDate));
+      }
+      const liveRows = await this.db
+        .select()
+        .from(schema.liveConsumptionEvents)
+        .where(and(...liveWhere));
+
+      for (const lr of liveRows) {
+        const mappedMediaType: StatsMediaType =
+          lr.mediaKind === "audio" ? "music" : "tv";
+        if (mediaType !== null && mediaType !== mappedMediaType) continue;
+        facts.push({
+          kind: "session",
+          mediaType: mappedMediaType,
+          subjectType: lr.sourceType,
+          subjectId: lr.sourceId,
+          occurredAt: lr.occurredAt,
+          value: lr.actualSeconds,
+          unit: "seconds",
+          ratingScale: null,
+          snapshot: {},
+        });
+      }
+    }
+
+    return facts;
   }
 }
 

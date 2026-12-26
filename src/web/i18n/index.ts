@@ -23,6 +23,7 @@ import enPodcasts from "../locales/en/podcasts.json";
 import enMusic from "../locales/en/music.json";
 import enMovies from "../locales/en/movies.json";
 import enTv from "../locales/en/tv.json";
+import enChannels from "../locales/en/channels.json";
 import enProfile from "../locales/en/profile.json";
 import enNotifications from "../locales/en/notifications.json";
 import enPeople from "../locales/en/people.json";
@@ -53,6 +54,7 @@ void i18n
       "music",
       "movies",
       "tv",
+      "channels",
       "downloads",
       "shelves",
       "clubs",
@@ -88,6 +90,7 @@ void i18n
         music: enMusic,
         movies: enMovies,
         tv: enTv,
+        channels: enChannels,
         downloads: enDownloads,
         shelves: enShelves,
         clubs: enClubs,
@@ -121,6 +124,7 @@ void i18n
         music: enMusic,
         movies: enMovies,
         tv: enTv,
+        channels: enChannels,
         downloads: enDownloads,
         shelves: enShelves,
         clubs: enClubs,
