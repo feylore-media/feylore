@@ -141,6 +141,7 @@ import { ConnectedAccountsService } from "./modules/connected-accounts/service.j
 import { LiveTvService } from "./modules/tv/live-tv/service.js";
 import { ChannelRealtimeHub } from "./modules/channels/realtime-hub.js";
 import { FeyloreChannelsService } from "./modules/channels/service.js";
+import { ComicsService } from "./modules/comics/service.js";
 
 export interface AppContext {
   updates: ApplicationUpdates;
@@ -196,6 +197,7 @@ export interface AppContext {
   libraryMembership: LibraryMembershipService;
   physicalHoldings: PhysicalHoldingService;
   books: BooksService;
+  comics: ComicsService;
   audiobooks: AudiobooksService;
   music: MusicService;
   movies: MoviesService;
@@ -347,6 +349,7 @@ export function createContext(config: AppConfig, db: Database): AppContext {
     editions,
     releaseTracks,
   );
+  const comics = new ComicsService(db);
   const metadataPersistenceSync = new MetadataPersistenceSyncService(
     db,
     files,
@@ -780,6 +783,7 @@ export function createContext(config: AppConfig, db: Database): AppContext {
     libraryMembership,
     physicalHoldings,
     books,
+    comics,
     audiobooks,
     music,
     movies,

@@ -64,6 +64,20 @@
       "when": 1798318200000,
       "tag": "0008_comics_foundation",
       "breakpoints": true
+    },
+    {
+      "idx": 9,
+      "version": "7",
+      "when": 1798318800000,
+      "tag": "0009_comics_publication_relationships",
+      "breakpoints": true
+    },
+    {
+      "idx": 10,
+      "version": "7",
+      "when": 1798319400000,
+      "tag": "0010_comicinfo_page_hints",
+      "breakpoints": true
     }
   ]
 }

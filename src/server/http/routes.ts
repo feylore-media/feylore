@@ -235,6 +235,7 @@ import { registerFontRoutes } from "./font-routes.js";
 import { registerVideoRoutes } from "./video-routes.js";
 import { registerVideoDomainRoutes } from "./video-domain-routes.js";
 import { registerMusicDomainRoutes } from "./music-domain-routes.js";
+import { registerComicsRoutes } from "./comics-routes.js";
 import { registerOpenSubsonicRoutes } from "./opensubsonic-routes.js";
 import { registerPodcastDomainRoutes } from "./podcast-domain-routes.js";
 import { registerGpodderRoutes } from "./gpodder-routes.js";
@@ -250,6 +251,7 @@ export async function registerRoutes(app: FastifyInstance, ctx: AppContext) {
   registerVideoRoutes(app, ctx);
   registerVideoDomainRoutes(app, ctx);
   registerMusicDomainRoutes(app, ctx);
+  registerComicsRoutes(app, ctx);
   registerOpenSubsonicRoutes(app, ctx);
   registerPodcastDomainRoutes(app, ctx);
   registerGpodderRoutes(app, ctx);

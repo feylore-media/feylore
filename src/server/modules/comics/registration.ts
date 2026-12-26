@@ -28,6 +28,7 @@ export interface ComicRegistrationInput {
     description?: string;
     identifiers?: Array<{ scheme?: string; value: string }>;
     ageRating?: string;
+    pageHints?: Array<{ image?: number; type?: string; bookmark?: string }>;
   };
   pageCount?: number;
   coverBytes?: { buffer: Buffer; mediaType: string };
@@ -161,6 +162,12 @@ export async function registerComicFile(
       ageRating: input.metadata.ageRating ?? null,
       language: input.metadata.language ?? null,
     });
+    const genres = [...new Set((input.metadata.subjects ?? []).map((value) => value.trim()).filter(Boolean))];
+    if (genres.length > 0) {
+      await txDb.insert(schema.comicGenres).values(
+        genres.map((name) => ({ comicId: id, name })),
+      ).onConflictDoNothing();
+    }
     await attachCoverIfUnprotected(client, files, {
       table: "comics",
       subjectType: "comic",
@@ -196,6 +203,7 @@ export async function registerComicFile(
     await txDb.insert(schema.comicRepresentationDetails).values({
       representationId,
       pageCount: input.pageCount ?? null,
+      pageHintsJson: input.metadata.pageHints ?? [],
     });
     await txDb.insert(schema.libraryMemberships).values({
       userId: input.userId,

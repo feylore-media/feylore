@@ -41,6 +41,7 @@ export function isMediaModuleId(value: string): value is MediaModuleId {
 /** Maps shell nav keys to metadata module IDs where they differ. */
 export const SHELL_NAV_TO_MEDIA_MODULE: Record<string, MediaModuleId | null> = {
   books: "books",
+  comics: "comics",
   audiobooks: "audiobooks",
   podcasts: null,
   music: "music",

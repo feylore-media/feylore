@@ -17,12 +17,14 @@ import { OfflineDownloads } from "./pages/DownloadsPage";
 import { AuthProvider } from "./AuthProvider";
 import { ModulesProvider } from "./ModulesProvider";
 import { useAuth } from "./auth-context";
+import { PERMISSIONS } from "@shared/permissions";
 import { AnimationPolicyProvider } from "../animation/AnimationPolicy";
 import {
   AdminSectionRoute,
   RequireAdminAccess,
   RequireAuth,
   RequireMetadataAccess,
+  RequirePermission,
   RequireModuleEnabled,
 } from "./route-guards";
 import { ThemeSync } from "../theme/ThemeSync";
@@ -79,6 +81,11 @@ import { ClubDetailPage } from "./pages/ClubDetailPage";
 import { ClubTopicDetailPage } from "./pages/ClubTopicDetailPage";
 import { SearchPage } from "./pages/SearchPage";
 import { BooksLayout } from "./pages/books/BooksLayout";
+import { ComicsLayout } from "./pages/comics/ComicsLayout";
+import { ComicsBrowsePage } from "./pages/comics/ComicsBrowsePage";
+import { ComicDetailPage } from "./pages/comics/ComicDetailPage";
+import { ComicsSeriesPage } from "./pages/comics/ComicsSeriesPage";
+import { ComicSeriesDetailPage } from "./pages/comics/ComicSeriesDetailPage";
 import { BooksHomePage } from "./pages/books/BooksHomePage";
 import { BooksBrowsePage } from "./pages/books/BooksBrowsePage";
 import { BooksAuthorsPage } from "./pages/books/BooksAuthorsPage";
@@ -344,6 +351,22 @@ function Bootstrap() {
         <Route path="shelves/:id" element={<ShelfDetailPage />} />
         <Route path="universes" element={<UniversesPage />} />
         <Route path="universes/:id" element={<UniverseDetailPage />} />
+        <Route
+          path="comics"
+          element={
+            <RequireModuleEnabled moduleId="comics">
+              <RequirePermission permission={PERMISSIONS.COMICS_READ}>
+                <ComicsLayout />
+              </RequirePermission>
+            </RequireModuleEnabled>
+          }
+        >
+          <Route index element={<ComicsBrowsePage home />} />
+          <Route path="library" element={<ComicsBrowsePage />} />
+          <Route path="series" element={<ComicsSeriesPage />} />
+          <Route path="series/:ref" element={<ComicSeriesDetailPage />} />
+          <Route path=":ref" element={<ComicDetailPage />} />
+        </Route>
         <Route
           path="books"
           element={

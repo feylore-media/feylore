@@ -663,6 +663,7 @@ export class IntakeService {
       let comicIssueSortKey: string | undefined;
       let comicVolume: string | undefined;
       let comicAgeRating: string | undefined;
+      let comicPageHints: Array<{ image?: number; type?: string; bookmark?: string }> = [];
 
       if (inspected.format === "epub" && inspected.entries) {
         const epub = await extractEpubMetadata(
@@ -702,6 +703,7 @@ export class IntakeService {
         comicIssueSortKey = comic.issueSortKey;
         comicVolume = comic.volume;
         comicAgeRating = comic.ageRating;
+        comicPageHints = comic.pages;
         publisher = comic.publisher;
         description = comic.description;
         language = comic.language;
@@ -736,6 +738,7 @@ export class IntakeService {
                 description,
                 identifiers,
                 ageRating: comicAgeRating,
+                pageHints: comicPageHints,
               },
               pageCount:
                 inspected.entries?.filter((entry) =>

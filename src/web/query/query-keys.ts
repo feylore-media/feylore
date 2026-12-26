@@ -25,6 +25,15 @@ export const queryKeys = {
     journal: (scope: AccountQueryScope, slug: string) =>
       [...scope, "books", "journal", slug] as const,
   },
+  comics: {
+    list: (search: string, page: number) =>
+      ["account", "comics", "list", search, page] as const,
+    detail: (ref: string) => ["account", "comics", "detail", ref] as const,
+    series: (search: string, following: boolean, page: number) =>
+      ["account", "comics", "series", search, following, page] as const,
+    seriesDetail: (ref: string, page: number) =>
+      ["account", "comics", "series-detail", ref, page] as const,
+  },
   audiobooks: {
     root: (scope: AccountQueryScope) => [...scope, "audiobooks"] as const,
     listRoot: (scope: AccountQueryScope) =>

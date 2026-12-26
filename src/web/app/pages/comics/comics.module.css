@@ -1,0 +1,230 @@
+.moduleShell {
+  display: grid;
+  grid-template-columns: minmax(10rem, 13rem) minmax(0, 1fr);
+  gap: var(--space-6);
+  min-width: 0;
+}
+
+.moduleNav {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  align-self: start;
+  position: sticky;
+  top: var(--space-4);
+}
+
+.moduleTitle {
+  color: var(--color-text);
+  font-family: var(--font-display);
+  font-size: 1rem;
+  font-weight: 700;
+  margin: 0 0 var(--space-2);
+}
+
+.navLink,
+.navActive,
+.backLink {
+  border-radius: var(--radius-md);
+  color: var(--color-text-muted);
+  padding: var(--space-2) var(--space-3);
+  text-decoration: none;
+}
+
+.navLink:hover,
+.navActive {
+  background: var(--color-surface-raised);
+  color: var(--color-text);
+}
+
+.content,
+.page {
+  min-width: 0;
+}
+
+.page {
+  display: grid;
+  gap: var(--space-5);
+}
+
+.header {
+  align-items: end;
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-4);
+  justify-content: space-between;
+}
+
+.header h1,
+.detailBody h1 {
+  color: var(--color-text);
+  font-family: var(--font-display);
+  font-size: 1.5rem;
+  font-weight: 700;
+  margin: 0;
+}
+
+.header p,
+.detailBody p {
+  color: var(--color-text-muted);
+  margin: var(--space-2) 0 0;
+}
+
+.search {
+  display: grid;
+  gap: var(--space-1);
+  max-width: 24rem;
+  min-width: min(100%, 16rem);
+  width: 100%;
+}
+
+.search span {
+  color: var(--color-text-muted);
+  font-size: 0.85rem;
+  font-weight: 600;
+}
+
+.grid {
+  display: grid;
+  gap: var(--space-4);
+  grid-template-columns: repeat(auto-fill, minmax(9rem, 1fr));
+}
+
+.card {
+  color: var(--color-text);
+  display: grid;
+  gap: var(--space-2);
+  min-width: 0;
+  text-decoration: none;
+}
+
+.cardTitle {
+  font-size: 0.95rem;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.cardMeta {
+  color: var(--color-text-muted);
+  font-size: 0.85rem;
+}
+
+.detail {
+  align-items: start;
+  display: grid;
+  gap: var(--space-5);
+  grid-template-columns: minmax(10rem, 15rem) minmax(0, 1fr);
+}
+
+.detailBody {
+  min-width: 0;
+}
+
+.detailBody h2 {
+  color: var(--color-text);
+  font-family: var(--font-display);
+  font-size: 1.1rem;
+  font-weight: 650;
+  margin: var(--space-5) 0 var(--space-2);
+}
+
+.representationList {
+  display: grid;
+  gap: var(--space-2);
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.representationList li {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-3);
+}
+
+.representationList li span + span {
+  color: var(--color-text-muted);
+}
+
+.seriesList {
+  display: grid;
+  gap: var(--space-2);
+}
+
+.seriesRow {
+  align-items: center;
+  border-bottom: 1px solid var(--color-border);
+  display: flex;
+  gap: var(--space-3);
+  justify-content: space-between;
+  padding: var(--space-3) 0;
+}
+
+.seriesInfo {
+  min-width: 0;
+}
+
+.seriesInfo h2 {
+  color: var(--color-text);
+  font-family: var(--font-display);
+  font-size: 1rem;
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.seriesInfo p {
+  color: var(--color-text-muted);
+  font-size: 0.85rem;
+  margin: var(--space-1) 0 0;
+}
+
+.seriesHeader {
+  align-items: start;
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-3);
+  justify-content: space-between;
+}
+
+.seriesHeader h1 {
+  color: var(--color-text);
+  font-family: var(--font-display);
+  font-size: 1.5rem;
+  margin: 0;
+}
+
+.seriesHeader p {
+  color: var(--color-text-muted);
+  margin: var(--space-2) 0 0;
+}
+
+.sectionHeading {
+  color: var(--color-text);
+  font-family: var(--font-display);
+  font-size: 1.1rem;
+  margin: 0;
+}
+
+@media (max-width: 48rem) {
+  .moduleShell {
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--space-3);
+  }
+
+  .moduleNav {
+    flex-direction: row;
+    overflow-x: auto;
+    position: static;
+    white-space: nowrap;
+  }
+
+  .moduleTitle {
+    align-self: center;
+    flex: 0 0 auto;
+    margin: 0 var(--space-2) 0 0;
+  }
+
+  .detail {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

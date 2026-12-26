@@ -2911,6 +2911,10 @@ export const comicRepresentationDetails = pgTable("comic_representation_details"
   representationId: uuid("representation_id").primaryKey().references(() => representations.id, { onDelete: "cascade" }),
   pageCount: integer("page_count"),
   excludedPageIndices: jsonb("excluded_page_indices").$type<number[]>().notNull().default([]),
+  pageHintsJson: jsonb("page_hints_json")
+    .$type<Array<{ image?: number; type?: string; bookmark?: string }>>()
+    .notNull()
+    .default([]),
   manualCoverPageIndex: integer("manual_cover_page_index"),
   contentRevision: text("content_revision"),
   updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
@@ -2929,6 +2933,140 @@ export const comicExternalSources = pgTable("comic_external_sources", {
   translationGroup: text("translation_group"),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
 }, (t) => [uniqueIndex("comic_external_source_identity_unique").on(t.provider, t.externalId), index("comic_external_source_comic_idx").on(t.comicId)]);
+
+export const comicCollectionEntries = pgTable(
+  "comic_collection_entries",
+  {
+    id: uuid("id").primaryKey(),
+    collectionComicId: varchar("collection_comic_id", { length: 6 })
+      .notNull()
+      .references(() => comics.id, { onDelete: "cascade" }),
+    collectedComicId: varchar("collected_comic_id", { length: 6 }).references(
+      () => comics.id,
+      { onDelete: "cascade" },
+    ),
+    seriesTitle: text("series_title"),
+    issueNumberText: text("issue_number_text"),
+    coverageType: text("coverage_type").notNull().default("full"),
+    pageStart: integer("page_start"),
+    pageEnd: integer("page_end"),
+    notes: text("notes"),
+    sortOrder: integer("sort_order").notNull().default(0),
+    createdAt: timestamp("created_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+  },
+  (t) => [
+    check(
+      "comic_collection_entry_target_check",
+      sql`(${t.collectedComicId} IS NOT NULL) OR (${t.seriesTitle} IS NOT NULL AND ${t.issueNumberText} IS NOT NULL)`,
+    ),
+    check(
+      "comic_collection_entry_coverage_check",
+      sql`${t.coverageType} IN ('full', 'partial', 'excerpt')`,
+    ),
+    check(
+      "comic_collection_entry_page_range_check",
+      sql`(${t.pageStart} IS NULL AND ${t.pageEnd} IS NULL) OR (${t.pageStart} IS NOT NULL AND ${t.pageEnd} IS NOT NULL AND ${t.pageStart} >= 0 AND ${t.pageEnd} >= ${t.pageStart})`,
+    ),
+    uniqueIndex("comic_collection_entry_resolved_unique")
+      .on(t.collectionComicId, t.collectedComicId)
+      .where(sql`${t.collectedComicId} IS NOT NULL`),
+    index("comic_collection_entries_order_idx").on(t.collectionComicId, t.sortOrder),
+    index("comic_collection_entries_member_idx").on(t.collectedComicId),
+  ],
+);
+
+export const comicStoryArcs = pgTable(
+  "comic_story_arcs",
+  {
+    id: uuid("id").primaryKey(),
+    slug: text("slug").notNull().unique(),
+    title: text("title").notNull(),
+    description: text("description"),
+    startDate: date("start_date"),
+    endDate: date("end_date"),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [index("comic_story_arcs_sort_title_idx").on(t.title, t.id)],
+);
+
+export const comicStoryArcMembers = pgTable(
+  "comic_story_arc_members",
+  {
+    storyArcId: uuid("story_arc_id").notNull().references(() => comicStoryArcs.id, { onDelete: "cascade" }),
+    comicId: varchar("comic_id", { length: 6 }).notNull().references(() => comics.id, { onDelete: "cascade" }),
+    sortOrder: integer("sort_order").notNull().default(0),
+    notes: text("notes"),
+  },
+  (t) => [
+    primaryKey({ columns: [t.storyArcId, t.comicId] }),
+    index("comic_story_arc_members_comic_idx").on(t.comicId),
+    index("comic_story_arc_members_order_idx").on(t.storyArcId, t.sortOrder),
+  ],
+);
+
+export const comicSeriesRelationships = pgTable(
+  "comic_series_relationships",
+  {
+    id: uuid("id").primaryKey(),
+    sourceSeriesId: uuid("source_series_id").notNull().references(() => comicSeries.id, { onDelete: "cascade" }),
+    targetSeriesId: uuid("target_series_id").notNull().references(() => comicSeries.id, { onDelete: "cascade" }),
+    relationshipType: text("relationship_type").notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    check("comic_series_relationship_type_check", sql`${t.relationshipType} IN ('relaunch', 'sequel', 'spin_off', 'companion')`),
+    check("comic_series_relationship_self_check", sql`${t.sourceSeriesId} <> ${t.targetSeriesId}`),
+    uniqueIndex("comic_series_relationship_unique").on(t.sourceSeriesId, t.targetSeriesId, t.relationshipType),
+    index("comic_series_relationship_target_idx").on(t.targetSeriesId),
+  ],
+);
+
+export const comicSeriesFollows = pgTable(
+  "comic_series_follows",
+  {
+    userId: uuid("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+    seriesId: uuid("series_id").notNull().references(() => comicSeries.id, { onDelete: "cascade" }),
+    notificationsEnabled: boolean("notifications_enabled").notNull().default(true),
+    languageFilter: text("language_filter"),
+    translationGroupFilter: text("translation_group_filter"),
+    followedAt: timestamp("followed_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    primaryKey({ columns: [t.userId, t.seriesId] }),
+    index("comic_series_follows_user_followed_idx").on(t.userId, t.followedAt),
+    index("comic_series_follows_series_idx").on(t.seriesId),
+  ],
+);
+
+export const comicMissingIssues = pgTable(
+  "comic_missing_issues",
+  {
+    id: uuid("id").primaryKey(),
+    seriesId: uuid("series_id").notNull().references(() => comicSeries.id, { onDelete: "cascade" }),
+    issueNumberText: text("issue_number_text").notNull(),
+    issueSortKey: text("issue_sort_key").notNull(),
+    publicationKind: text("publication_kind").notNull().default("issue"),
+    releaseDate: date("release_date"),
+    source: text("source").notNull().default("manual"),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    uniqueIndex("comic_missing_issue_series_number_unique").on(t.seriesId, t.issueSortKey),
+    index("comic_missing_issue_series_order_idx").on(t.seriesId, t.issueSortKey),
+  ],
+);
+
+export const comicGenres = pgTable(
+  "comic_genres",
+  {
+    comicId: varchar("comic_id", { length: 6 }).notNull().references(() => comics.id, { onDelete: "cascade" }),
+    name: text("name").notNull(),
+  },
+  (t) => [primaryKey({ columns: [t.comicId, t.name] }), index("comic_genres_name_idx").on(t.name)],
+);
 
 export const bookAuthors = pgTable(
   "book_authors",

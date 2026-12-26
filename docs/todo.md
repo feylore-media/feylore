@@ -18,7 +18,7 @@ V1 is not yet a working end-to-end product. Reader implementation is outstanding
 
 ### Comics maturity cycle — in progress
 
-The approved Comics cycle is tracked in [COMICS-MATURITY-TRACKER.md](audit/COMICS-MATURITY-TRACKER.md) and [CAPABILITY-MATRIX.md](audit/CAPABILITY-MATRIX.md). Initial domain schema, Comics intake registration, ComicInfo extraction, numbering, and shared page-locator contracts have started. No wave is accepted yet; complete Waves A–F and stop before TTRPG.
+The approved Comics cycle is tracked in [COMICS-MATURITY-TRACKER.md](audit/COMICS-MATURITY-TRACKER.md) and [CAPABILITY-MATRIX.md](audit/CAPABILITY-MATRIX.md). Initial domain schema, Comics intake registration, ComicInfo extraction, numbering, shared page-locator contracts, membership-scoped catalog API and basic `/comics/*` UI have started. No wave is accepted yet; complete Waves A–F and stop before TTRPG.
 
 
 

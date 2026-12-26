@@ -8,6 +8,7 @@ import enSettings from "../locales/en/settings.json";
 import enEmpty from "../locales/en/empty.json";
 import enTtrpg from "../locales/en/ttrpg.json";
 import enBooks from "../locales/en/books.json";
+import enComics from "../locales/en/comics.json";
 import enAudiobooks from "../locales/en/audiobooks.json";
 import enDownloads from "../locales/en/downloads.json";
 import enShelves from "../locales/en/shelves.json";
@@ -48,6 +49,7 @@ void i18n
       "admin",
       "empty",
       "books",
+      "comics",
       "ttrpg",
       "audiobooks",
       "podcasts",
@@ -84,6 +86,7 @@ void i18n
         admin: enAdmin,
         empty: enEmpty,
         books: enBooks,
+        comics: enComics,
         ttrpg: enTtrpg,
         audiobooks: enAudiobooks,
         podcasts: enPodcasts,
@@ -118,6 +121,7 @@ void i18n
         admin: enAdmin,
         empty: enEmpty,
         books: enBooks,
+        comics: enComics,
         ttrpg: enTtrpg,
         audiobooks: enAudiobooks,
         podcasts: enPodcasts,

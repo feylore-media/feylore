@@ -2,6 +2,8 @@ import { useEffect, useMemo, useState } from "react";
 import { NavLink, Outlet, Link, useNavigate, useLocation } from "react-router";
 import { useTranslation } from "react-i18next";
 import { isNavKeyEnabled, useModules } from "./modules-context";
+import { useAuth } from "./auth-context";
+import { PERMISSIONS } from "@shared/permissions";
 import { AppErrorBoundary } from "../components/StatusPage";
 import styles from "./shell.module.css";
 import { HeaderAddButton } from "../components/HeaderAddButton";
@@ -34,6 +36,7 @@ const PRIMARY_NAV: NavItem[] = [
 
 const MEDIA_NAV: NavItem[] = [
   { to: "/books", key: "books", icon: "books" },
+  { to: "/comics", key: "comics", icon: "comics" },
   { to: "/audiobooks", key: "audiobooks", icon: "audiobooks" },
   { to: "/podcasts", key: "podcasts", icon: "podcasts" },
   { to: "/music", key: "music", icon: "music" },
@@ -92,6 +95,7 @@ function ShellMiniPlayer() {
 export function AppShell() {
   const { t } = useTranslation(["nav", "common"]);
   const displayName = useInstanceDisplayName();
+  const { user } = useAuth();
   const [collapsed, setCollapsed] = useState(false);
   const [mobileSheet, setMobileSheet] = useState<"library" | "more" | null>(
     null,
@@ -107,6 +111,7 @@ export function AppShell() {
   const location = useLocation();
   const inCompactNav =
     location.pathname.startsWith("/books") ||
+    location.pathname.startsWith("/comics") ||
     location.pathname.startsWith("/settings") ||
     location.pathname.startsWith("/admin");
 
@@ -130,9 +135,11 @@ export function AppShell() {
   const visibleMediaNav = useMemo(
     () =>
       MEDIA_NAV.filter((item) =>
-        isNavKeyEnabled(item.key, enabledModules, enabledFeatureModules),
+        isNavKeyEnabled(item.key, enabledModules, enabledFeatureModules) &&
+        (item.key !== "comics" ||
+          user?.permissions.includes(PERMISSIONS.COMICS_READ) === true),
       ),
-    [enabledModules, enabledFeatureModules],
+    [enabledModules, enabledFeatureModules, user],
   );
   const visibleSecondaryNav = useMemo(
     () =>
