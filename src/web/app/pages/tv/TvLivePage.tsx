@@ -420,12 +420,14 @@ export function TvLivePage() {
 
       {activeTab !== "sources" && (
         <div className={styles.toolbarRow}>
-          <SearchField
-            value={query}
-            onChange={setQuery}
-            label="Search channels, groups, or programs"
-            clearLabel="Clear search"
-          />
+          <div className={styles.searchFieldBox}>
+            <SearchField
+              value={query}
+              onChange={setQuery}
+              label="Search channels, groups, or programs"
+              clearLabel="Clear search"
+            />
+          </div>
           <Checkbox
             isSelected={favoritesOnly}
             onChange={(checked) => setFavoritesOnly(checked)}
@@ -611,7 +613,8 @@ export function TvLivePage() {
                                   left: `${leftPct}%`,
                                   width: `calc(${widthPct}% - 3px)`,
                                 }}
-                                title={`${prog.title} (${formatShortTime(prog.startsAt)}–${formatShortTime(prog.endsAt)})`}
+                                title={`${prog.title} (${formatShortTime(prog.startsAt)}–${formatShortTime(prog.endsAt)})${prog.category ? ` · ${prog.category}` : ""}`}
+                                aria-label={`${prog.title}, ${formatShortTime(prog.startsAt)} to ${formatShortTime(prog.endsAt)}${prog.category ? `, ${prog.category}` : ""}`}
                               >
                                 <span className={styles.epgProgramTitle}>
                                   {prog.catchupAvailable ? "↺ " : ""}
@@ -651,7 +654,7 @@ export function TvLivePage() {
         ) : (
           <div className={styles.channelGrid}>
             {filteredChannels.map((ch) => (
-              <div key={ch.id} className={styles.channelCard}>
+              <div key={ch.id} className={`${styles.channelCard} ${styles.channelCardPadded}`}>
                 <div className={styles.channelCardHeader}>
                   <Link
                     to={tvLiveChannelPath(ch.id)}
@@ -767,7 +770,7 @@ export function TvLivePage() {
             </div>
           ) : (
             playlists.map((pl) => (
-              <div key={pl.id} className={styles.channelCard}>
+              <div key={pl.id} className={`${styles.channelCard} ${styles.channelCardPadded}`}>
                 <div className={styles.channelCardHeader}>
                   <div className={styles.epgChannelMeta}>
                     <span className={styles.epgChannelName}>{pl.name}</span>

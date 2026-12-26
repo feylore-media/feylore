@@ -73,8 +73,24 @@
 }
 
 .subTabActive {
-  color: var(--color-text);
+  color: var(--color-accent, var(--color-primary, #6366f1));
   border-bottom-color: var(--color-accent, var(--color-primary, #6366f1));
+  background: rgba(99, 102, 241, 0.08);
+  border-radius: var(--radius-sm) var(--radius-sm) 0 0;
+}
+
+.searchFieldBox {
+  flex: 1 1 240px;
+  max-width: 400px;
+  min-width: 0;
+}
+
+@media (max-width: 640px) {
+  .searchFieldBox {
+    flex: 1 1 100%;
+    max-width: 100%;
+    width: 100%;
+  }
 }
 
 .groupPills {
@@ -327,6 +343,11 @@
   flex-direction: column;
   justify-content: space-between;
   min-width: 0;
+}
+
+.channelCardPadded {
+  padding: var(--space-3);
+  gap: var(--space-3);
 }
 
 .channelCardBody {

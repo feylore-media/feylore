@@ -192,12 +192,14 @@ export function ChannelsBrowsePage({
       </div>
 
       <div className={styles.toolbarRow}>
-        <SearchField
-          value={query}
-          onChange={setQuery}
-          label="Search channels or callsigns"
-          clearLabel="Clear search"
-        />
+        <div className={styles.searchFieldBox}>
+          <SearchField
+            value={query}
+            onChange={setQuery}
+            label="Search channels or callsigns"
+            clearLabel="Clear search"
+          />
+        </div>
         <Select
           aria-label="Channel media kind"
           value={kindFilter}

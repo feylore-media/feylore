@@ -880,7 +880,9 @@ export function ChannelDestinationPage() {
                     </p>
                   ) : messages.length === 0 ? (
                     <p className={styles.pageSubtitle}>
-                      No messages yet. Start the conversation while watching!
+                      {channel.channelKind === "audio"
+                        ? "No messages yet. Start the conversation while listening!"
+                        : "No messages yet. Start the conversation while watching!"}
                     </p>
                   ) : (
                     messages.map((msg) => (

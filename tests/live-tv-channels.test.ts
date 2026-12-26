@@ -585,6 +585,18 @@ https://cdn.example.com/seg_ssrf_redirect.ts`;
     });
     expect(listChat.json().data).toHaveLength(0);
 
+    // Search integration must NOT leak restricted media titles via channel results
+    const searchRes = await app.inject({
+      method: "GET",
+      url: "/api/v1/search?q=Archive",
+      headers: memberHeaders,
+    });
+    expect(searchRes.statusCode).toBe(200);
+    const channelHits = (searchRes.json().data as Array<{ type: string; snippet?: string }>).filter(
+      (item) => item.type === "feylore_channel" || item.type === "live_tv_channel",
+    );
+    expect(JSON.stringify(channelHits)).not.toContain("Vault Restricted Cut");
+
     // External IPTV M3U8 & XMLTV Interoperability via revocable client_app_credentials
     // Primary password MUST be rejected!
     const primaryPwAttempt = await app.inject({

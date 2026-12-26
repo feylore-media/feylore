@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
-import { useNavigate, useParams } from "react-router";
+import { useNavigate, useParams, useSearchParams } from "react-router";
 import type {
   FeyloreAccentPreset,
   FeyloreBlockKind,
@@ -63,9 +63,22 @@ export function ChannelStudioPage() {
   const [statusNotice, setStatusNotice] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
 
-  const [activeTab, setActiveTab] = useState<
-    "programming" | "branding" | "announcements" | "moderation"
-  >("programming");
+  const [searchParams, setSearchParams] = useSearchParams();
+  const rawTab = searchParams.get("tab");
+  const activeTab: "programming" | "branding" | "announcements" | "moderation" =
+    rawTab === "branding" ||
+    rawTab === "announcements" ||
+    rawTab === "moderation"
+      ? rawTab
+      : "programming";
+  const setActiveTab = (
+    tab: "programming" | "branding" | "announcements" | "moderation",
+  ) => {
+    const next = new URLSearchParams(searchParams);
+    if (tab === "programming") next.delete("tab");
+    else next.set("tab", tab);
+    setSearchParams(next, { replace: true });
+  };
 
   // Identity & Branding form state
   const [name, setName] = useState("");
@@ -79,6 +92,11 @@ export function ChannelStudioPage() {
   const [timezone, setTimezone] = useState("UTC");
   const [enabled, setEnabled] = useState(true);
 
+  const [avatarUrl, setAvatarUrl] = useState("");
+  const [bannerUrl, setBannerUrl] = useState("");
+  const [backgroundPreset, setBackgroundPreset] = useState<
+    "default" | "slate" | "midnight" | "warm" | "studio"
+  >("default");
   const [accentPreset, setAccentPreset] =
     useState<FeyloreAccentPreset>("default");
   const [layoutPreset, setLayoutPreset] =
@@ -88,6 +106,8 @@ export function ChannelStudioPage() {
   const [showWhatsNext, setShowWhatsNext] = useState(true);
   const [tickerEnabled, setTickerEnabled] = useState(false);
   const [tickerText, setTickerText] = useState("");
+  const [offlineTitle, setOfflineTitle] = useState("");
+  const [offlineSubtitle, setOfflineSubtitle] = useState("");
   const [intermissionTitle, setIntermissionTitle] = useState("");
   const [intermissionSubtitle, setIntermissionSubtitle] = useState("");
 
@@ -132,6 +152,9 @@ export function ChannelStudioPage() {
     setTimezone(d.timezone);
     setEnabled(d.enabled);
 
+    setAvatarUrl(d.branding.avatarUrl ?? "");
+    setBannerUrl(d.branding.bannerUrl ?? "");
+    setBackgroundPreset(d.branding.backgroundPreset ?? "default");
     setAccentPreset(d.branding.accentPreset ?? "default");
     setLayoutPreset(d.branding.layoutPreset ?? "standard");
     setWatermarkEnabled(d.branding.watermarkEnabled ?? false);
@@ -139,6 +162,8 @@ export function ChannelStudioPage() {
     setShowWhatsNext(d.branding.showWhatsNext ?? true);
     setTickerEnabled(d.branding.tickerEnabled ?? false);
     setTickerText(d.branding.tickerText ?? "");
+    setOfflineTitle(d.branding.offlineTitle ?? "");
+    setOfflineSubtitle(d.branding.offlineSubtitle ?? "");
     setIntermissionTitle(d.branding.intermissionTitle ?? "");
     setIntermissionSubtitle(d.branding.intermissionSubtitle ?? "");
 
@@ -337,7 +362,9 @@ export function ChannelStudioPage() {
             timezone: timezone.trim() || "UTC",
             enabled,
             branding: {
-              backgroundPreset: "default",
+              avatarUrl: avatarUrl.trim() || null,
+              bannerUrl: bannerUrl.trim() || null,
+              backgroundPreset,
               accentPreset,
               layoutPreset,
               watermarkEnabled,
@@ -345,6 +372,8 @@ export function ChannelStudioPage() {
               showWhatsNext,
               tickerEnabled,
               tickerText: tickerText.trim() || null,
+              offlineTitle: offlineTitle.trim() || null,
+              offlineSubtitle: offlineSubtitle.trim() || null,
               intermissionTitle: intermissionTitle.trim() || null,
               intermissionSubtitle: intermissionSubtitle.trim() || null,
             },
@@ -1353,6 +1382,56 @@ export function ChannelStudioPage() {
 
           <div className={styles.formGrid}>
             <div className={styles.fieldGroup}>
+              <label className={styles.fieldLabel} htmlFor="st-avatar-url">
+                Channel Avatar URL
+              </label>
+              <Input
+                id="st-avatar-url"
+                placeholder="/api/v1/files/..."
+                value={avatarUrl}
+                onChange={(e) => setAvatarUrl(e.target.value)}
+              />
+            </div>
+            <div className={styles.fieldGroup}>
+              <label className={styles.fieldLabel} htmlFor="st-banner-url">
+                Channel Banner URL
+              </label>
+              <Input
+                id="st-banner-url"
+                placeholder="/api/v1/files/..."
+                value={bannerUrl}
+                onChange={(e) => setBannerUrl(e.target.value)}
+              />
+            </div>
+            <div className={styles.fieldGroup}>
+              <label className={styles.fieldLabel} htmlFor="st-bg-preset">
+                Stage Background Preset
+              </label>
+              <Select
+                id="st-bg-preset"
+                value={backgroundPreset}
+                onChange={(e) =>
+                  setBackgroundPreset(
+                    e.target.value as
+                      | "default"
+                      | "slate"
+                      | "midnight"
+                      | "warm"
+                      | "studio",
+                  )
+                }
+              >
+                <option value="default">Default</option>
+                <option value="slate">Slate</option>
+                <option value="midnight">Midnight</option>
+                <option value="warm">Warm</option>
+                <option value="studio">Studio</option>
+              </Select>
+            </div>
+          </div>
+
+          <div className={styles.formGrid}>
+            <div className={styles.fieldGroup}>
               <label className={styles.fieldLabel} htmlFor="st-int-title">
                 Intermission Card Title
               </label>
@@ -1372,6 +1451,28 @@ export function ChannelStudioPage() {
                 placeholder="Next feature starts shortly"
                 value={intermissionSubtitle}
                 onChange={(e) => setIntermissionSubtitle(e.target.value)}
+              />
+            </div>
+            <div className={styles.fieldGroup}>
+              <label className={styles.fieldLabel} htmlFor="st-off-title">
+                Offline Card Title
+              </label>
+              <Input
+                id="st-off-title"
+                placeholder="Channel Currently Off Air"
+                value={offlineTitle}
+                onChange={(e) => setOfflineTitle(e.target.value)}
+              />
+            </div>
+            <div className={styles.fieldGroup}>
+              <label className={styles.fieldLabel} htmlFor="st-off-sub">
+                Offline Card Subtitle
+              </label>
+              <Input
+                id="st-off-sub"
+                placeholder="Check the programming guide for upcoming airings"
+                value={offlineSubtitle}
+                onChange={(e) => setOfflineSubtitle(e.target.value)}
               />
             </div>
           </div>
@@ -1404,13 +1505,30 @@ export function ChannelStudioPage() {
             }`}
             style={{ maxHeight: 210 }}
           >
+            {bannerUrl.trim() && (
+              <img
+                src={bannerUrl.trim()}
+                alt=""
+                className={styles.channelBannerImg}
+                style={{ opacity: 0.35 }}
+              />
+            )}
             {watermarkEnabled && (watermarkText || callsign) && (
               <div className={styles.stageWatermark}>
                 {watermarkText || callsign}
               </div>
             )}
             <div className={styles.intermissionStage}>
-              <span className={styles.callsignBadge}>PREVIEW</span>
+              <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
+                {avatarUrl.trim() && (
+                  <img
+                    src={avatarUrl.trim()}
+                    alt=""
+                    className={styles.channelLogoThumb}
+                  />
+                )}
+                <span className={styles.callsignBadge}>PREVIEW</span>
+              </div>
               <strong style={{ fontSize: "1.05rem" }}>
                 {intermissionTitle || name || "Channel Preview"}
               </strong>
