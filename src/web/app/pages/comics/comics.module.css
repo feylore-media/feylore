@@ -84,6 +84,39 @@
   font-weight: 600;
 }
 
+.createForm {
+  display: grid;
+  gap: var(--space-4);
+  max-width: 42rem;
+}
+
+.createRow {
+  display: grid;
+  gap: var(--space-4);
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+.createActions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  justify-content: end;
+}
+
+.createHint {
+  color: var(--color-text-muted);
+  margin: 0;
+  max-width: 45rem;
+}
+
+.createLink {
+  align-self: start;
+  color: var(--color-text);
+  font-weight: 600;
+  text-decoration: underline;
+  text-underline-offset: 0.2em;
+}
+
 .grid {
   display: grid;
   gap: var(--space-4);
@@ -226,5 +259,56 @@
 
   .detail {
     grid-template-columns: minmax(0, 1fr);
+  }
+
+  .createRow {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+.gapForm {
+  display: flex;
+  align-items: end;
+  gap: var(--space-3);
+  max-width: 42rem;
+  margin-block: var(--space-3);
+}
+
+.gapForm label {
+  color: var(--color-text-secondary);
+}
+
+.gapRow {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  max-width: 42rem;
+  padding-block: var(--space-2);
+  border-bottom: 1px solid var(--color-border-subtle);
+}
+
+.physicalSection {
+  display: grid;
+  gap: var(--space-3);
+}
+
+.physicalSection h2 {
+  margin: 0;
+}
+
+.borrowerField {
+  display: grid;
+  gap: var(--space-2);
+  max-width: 24rem;
+}
+
+.copyActions {
+  display: flex;
+  gap: var(--space-2);
+}
+
+@media (max-width: 40rem) {
+  .gapForm {
+    align-items: stretch;
+    flex-direction: column;
   }
 }

@@ -663,7 +663,11 @@ export class IntakeService {
       let comicIssueSortKey: string | undefined;
       let comicVolume: string | undefined;
       let comicAgeRating: string | undefined;
-      let comicPageHints: Array<{ image?: number; type?: string; bookmark?: string }> = [];
+      let comicPageHints: Array<{ image?: number; imageSize?: number; imageWidth?: number; imageHeight?: number; type?: string; bookmark?: string }> = [];
+      let comicTags: Array<{ type: "character" | "team" | "location" | "tag"; name: string }> = [];
+      let comicStoryArcs: Array<{ title: string; issueNumber?: string }> = [];
+      let comicCreatorCredits: Array<{ name: string; role: string }> = [];
+      let comicInfoJson: Record<string, unknown> | undefined;
 
       if (inspected.format === "epub" && inspected.entries) {
         const epub = await extractEpubMetadata(
@@ -704,6 +708,16 @@ export class IntakeService {
         comicVolume = comic.volume;
         comicAgeRating = comic.ageRating;
         comicPageHints = comic.pages;
+        comicCreatorCredits = comic.creatorCredits;
+        comicInfoJson = comic.comicInfoJson;
+        comicTags = [
+          ...comic.characters.map((name) => ({ type: "character" as const, name })),
+          ...comic.teams.map((name) => ({ type: "team" as const, name })),
+          ...comic.locations.map((name) => ({ type: "location" as const, name })),
+          ...(comic.mainCharacterOrTeam ? [{ type: "character" as const, name: comic.mainCharacterOrTeam }] : []),
+          ...comic.tags.map((name) => ({ type: "tag" as const, name })),
+        ];
+        comicStoryArcs = comic.storyArcs.map((title, index) => ({ title, issueNumber: comic.storyArcNumbers[index] }));
         publisher = comic.publisher;
         description = comic.description;
         language = comic.language;
@@ -726,6 +740,8 @@ export class IntakeService {
               metadata: {
                 title,
                 authors,
+                creatorCredits: comicCreatorCredits,
+                comicInfoJson,
                 subjects,
                 language,
                 publisher,
@@ -739,6 +755,8 @@ export class IntakeService {
                 identifiers,
                 ageRating: comicAgeRating,
                 pageHints: comicPageHints,
+                tags: comicTags,
+                storyArcs: comicStoryArcs,
               },
               pageCount:
                 inspected.entries?.filter((entry) =>

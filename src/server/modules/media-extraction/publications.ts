@@ -336,26 +336,49 @@ export function parseComicInfo(xml: string, filename: string) {
       .filter(Boolean);
   const number = text("Number");
   const ageRating = text("AgeRating");
+  const integer = (name: string) => {
+    const value = text(name);
+    return value && /^\d+$/.test(value) ? Number(value) : undefined;
+  };
+  const ratingText = text("CommunityRating");
+  const communityRating = ratingText && /^\d+(?:\.\d+)?$/.test(ratingText)
+    ? Number(ratingText)
+    : undefined;
   const countValue = text("PageCount");
   const pageCount = countValue && /^\d+$/.test(countValue) ? Number(countValue) : undefined;
+  const creatorRoles = ["Writer", "Penciller", "Inker", "Colorist", "Letterer", "CoverArtist", "Editor", "Translator"] as const;
+  const creatorCredits = creatorRoles.flatMap((role) => list(role).map((name) => ({ name, role: role.toLocaleLowerCase("en") })));
   const pages = Array.from(doc.documentElement!.getElementsByTagName("Page"))
     .map((page) => {
       const pageNumber = page.getAttribute("Image");
+      const numericAttribute = (name: string) => {
+        const value = page.getAttribute(name);
+        return value && /^\d+$/.test(value) ? Number(value) : undefined;
+      };
       return {
         image: pageNumber && /^\d+$/.test(pageNumber) ? Number(pageNumber) : undefined,
+        imageSize: numericAttribute("ImageSize"),
+        imageWidth: numericAttribute("ImageWidth"),
+        imageHeight: numericAttribute("ImageHeight"),
         type: page.getAttribute("Type") ?? undefined,
         bookmark: page.getAttribute("Bookmark") ?? undefined,
       };
     })
-    .filter((page) => page.image !== undefined || page.type || page.bookmark);
+    .filter((page) => page.image !== undefined || page.type || page.bookmark || page.imageSize !== undefined || page.imageWidth !== undefined || page.imageHeight !== undefined);
   return {
     title: text("Title") ?? titleFromPath(filename),
-    authors: [...list("Writer"), ...list("Penciller"), ...list("Inker"), ...list("Colorist"), ...list("Letterer"), ...list("CoverArtist"), ...list("Editor"), ...list("Translator")],
+    authors: creatorCredits.map((credit) => credit.name),
+    creatorCredits,
     subjects: list("Genre"),
     series: text("Series"),
     seriesNumber: number,
     issueSortKey: number ? parseComicNumber(number).sortKey : undefined,
     volume: text("Volume"),
+    count: integer("Count"),
+    alternateSeriesCount: integer("AlternateCount"),
+    alternateSeries: text("AlternateSeries"),
+    alternateNumber: text("AlternateNumber"),
+    seriesGroup: text("SeriesGroup"),
     year: text("Year"),
     month: text("Month"),
     day: text("Day"),
@@ -370,12 +393,16 @@ export function parseComicInfo(xml: string, filename: string) {
     blackAndWhite: text("BlackAndWhite"),
     pageCount,
     pages,
-    alternateSeries: text("AlternateSeries"),
-    alternateNumber: text("AlternateNumber"),
     storyArcs: list("StoryArc"),
+    storyArcNumbers: list("StoryArcNumber"),
     teams: list("Teams"),
     locations: list("Locations"),
     characters: list("Characters"),
+    mainCharacterOrTeam: text("MainCharacterOrTeam"),
+    notes: text("Notes"),
+    review: text("Review"),
+    communityRating,
+    tags: list("Tags"),
     web: text("Web"),
     scanInformation: text("ScanInformation"),
     provenance: "embedded.comicinfo" as const,
@@ -394,11 +421,17 @@ export async function extractComicMetadata(
   let meta: ReturnType<typeof parseComicInfo> = {
     title: titleFromPath(filename),
     authors: [],
+    creatorCredits: [],
     subjects: [],
     series: undefined,
     seriesNumber: undefined,
     issueSortKey: undefined,
     volume: undefined,
+    count: undefined,
+    alternateSeriesCount: undefined,
+    alternateSeries: undefined,
+    alternateNumber: undefined,
+    seriesGroup: undefined,
     year: undefined,
     month: undefined,
     day: undefined,
@@ -413,12 +446,16 @@ export async function extractComicMetadata(
     blackAndWhite: undefined,
     pageCount: undefined,
     pages: [],
-    alternateSeries: undefined,
-    alternateNumber: undefined,
     storyArcs: [],
+    storyArcNumbers: [],
     teams: [],
     locations: [],
     characters: [],
+    mainCharacterOrTeam: undefined,
+    notes: undefined,
+    review: undefined,
+    communityRating: undefined,
+    tags: [],
     web: undefined,
     scanInformation: undefined,
     provenance: "embedded.comicinfo",
@@ -428,7 +465,7 @@ export async function extractComicMetadata(
     meta = parseComicInfo(xml, filename);
   }
   const firstImage = [...entries]
-    .filter((e) => /\.(png|jpe?g|webp)$/i.test(e.name))
+    .filter((e) => /\.(png|jpe?g|webp|avif)$/i.test(e.name))
     .sort((a, b) => a.name.localeCompare(b.name))[0];
   let coverBytes: { buffer: Buffer; mediaType: string; href: string } | undefined;
   if (firstImage && firstImage.size > 0 && firstImage.size <= MAX_COVER_BYTES) {
@@ -448,5 +485,5 @@ export async function extractComicMetadata(
       // Non-fatal
     }
   }
-  return { ...meta, coverBytes };
+  return { ...meta, comicInfoJson: comicInfo ? meta : undefined, coverBytes };
 }

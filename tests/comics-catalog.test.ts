@@ -4,6 +4,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import * as schema from "../src/server/db/schema.js";
 import { createDb, createPool } from "../src/server/db/client.js";
 import { ComicsService } from "../src/server/modules/comics/service.js";
+import { PhysicalHoldingService } from "../src/server/modules/books/physical-holdings.js";
 import { migrate } from "drizzle-orm/node-postgres/migrator";
 import { seed } from "../src/server/db/seed.js";
 import { generateId } from "../src/server/security/crypto.js";
@@ -14,11 +15,15 @@ describe("Comics catalog membership boundary", () => {
   const pool = createPool(testDatabaseUrl());
   const db = createDb(pool);
   const comics = new ComicsService(db);
+  const physical = new PhysicalHoldingService(db);
   const suffix = randomUUID();
   let ownerId = "";
   let otherId = "";
   let comicId = "";
   let seriesId = "";
+  let externalComicId = "";
+  let storyArcId = "";
+  let collectionComicId = "";
 
   beforeAll(async () => {
     await migrate(db, { migrationsFolder: "./drizzle" });
@@ -49,6 +54,9 @@ describe("Comics catalog membership boundary", () => {
 
   afterAll(async () => {
     if (comicId) await db.delete(schema.comics).where(eq(schema.comics.id, comicId));
+    if (externalComicId) await db.delete(schema.comics).where(eq(schema.comics.id, externalComicId));
+    if (collectionComicId) await db.delete(schema.comics).where(eq(schema.comics.id, collectionComicId));
+    if (storyArcId) await db.delete(schema.comicStoryArcs).where(eq(schema.comicStoryArcs.id, storyArcId));
     if (seriesId) await db.delete(schema.comicSeries).where(eq(schema.comicSeries.id, seriesId));
     if (ownerId) await db.delete(schema.users).where(eq(schema.users.id, ownerId));
     if (otherId) await db.delete(schema.users).where(eq(schema.users.id, otherId));
@@ -107,5 +115,105 @@ describe("Comics catalog membership boundary", () => {
       limit: 20,
     });
     expect(afterUnfollow.items).toHaveLength(0);
+  });
+
+  it("creates fileless external chapters and deduplicates a release by provider identity", async () => {
+    const input = {
+      title: "External chapter 1",
+      publicationKind: "chapter" as const,
+      readingDirection: "rtl" as const,
+      isCollectedEdition: false,
+      tags: [],
+      storyArcs: [],
+      externalSources: [{ provider: "fixture-feed", externalId: `release-${suffix}`, url: "https://example.test/chapter/1" }],
+    };
+    const first = await comics.createForUser(ownerId, input);
+    externalComicId = first.id;
+    expect(first.deduplicated).toBe(false);
+    const detail = await comics.getForUser(ownerId, first.id);
+    expect(detail.representations).toEqual([]);
+    expect(detail.externalSources).toHaveLength(1);
+    await expect(comics.getForUser(otherId, first.id)).rejects.toThrow();
+
+    const second = await comics.createForUser(otherId, { ...input, title: "Duplicate feed chapter" });
+    expect(second.id).toBe(first.id);
+    expect(second.deduplicated).toBe(true);
+    expect((await comics.getForUser(otherId, first.id)).externalSources).toHaveLength(1);
+  });
+
+  it("scopes story arc listings and member issues to library membership", async () => {
+    storyArcId = randomUUID();
+    await db.insert(schema.comicStoryArcs).values({
+      id: storyArcId,
+      slug: `catalog-arc-${suffix}`,
+      title: "Catalog fixture arc",
+    });
+    await db.insert(schema.comicStoryArcMembers).values({ storyArcId, comicId });
+    const ownerArcs = await comics.listStoryArcsForUser(ownerId, { page: 1, limit: 20 });
+    const otherArcs = await comics.listStoryArcsForUser(otherId, { page: 1, limit: 20 });
+    expect(ownerArcs.items.map((arc) => arc.id)).toContain(storyArcId);
+    expect(otherArcs.items.map((arc) => arc.id)).not.toContain(storyArcId);
+    await expect(comics.getStoryArcForUser(otherId, storyArcId, { page: 1, limit: 20 })).rejects.toThrow("Comic story arc not found");
+    await expect(comics.getStoryArcForUser(ownerId, storyArcId, { page: 1, limit: 20 })).resolves.toMatchObject({
+      comics: [{ id: comicId }],
+    });
+  });
+
+  it("keeps confirmed missing publication entries distinct and series-scoped", async () => {
+    const created = await comics.addMissingIssueForUser(ownerId, seriesId, {
+      issueNumberText: "1A",
+      publicationKind: "issue",
+      source: "manual",
+    });
+    await expect(comics.listMissingIssuesForUser(ownerId, seriesId)).resolves.toContainEqual(
+      expect.objectContaining({ id: created.id, issueNumberText: "1A", source: "manual" }),
+    );
+    await expect(comics.listMissingIssuesForUser(otherId, seriesId)).rejects.toThrow("Comic series not found");
+    await expect(comics.addMissingIssueForUser(ownerId, seriesId, {
+      issueNumberText: "1a",
+      publicationKind: "issue",
+      source: "manual",
+    })).rejects.toThrow("confirmed publication already exists");
+    await comics.removeMissingIssueForUser(ownerId, seriesId, created.id);
+    await expect(comics.listMissingIssuesForUser(ownerId, seriesId)).resolves.toEqual([]);
+  });
+
+  it("keeps comic physical ownership user-scoped and uses shared copy and loan records", async () => {
+    const { holding, created } = await physical.markComicOwned(ownerId, comicId, { format: "Variant cover" });
+    expect(created).toBe(true);
+    expect(holding.workType).toBe("comic");
+    const copies = await physical.listCopiesForHolding(holding.id);
+    expect(copies).toHaveLength(1);
+    expect(copies[0]?.format).toBe("Variant cover");
+    expect(await physical.getComicHoldingForUser(otherId, comicId)).toBeUndefined();
+    const loan = await physical.lendCopy(copies[0]!.id, { borrowerName: "Test borrower" });
+    expect(loan.borrowerName).toBe("Test borrower");
+    await expect(physical.deleteCopy(copies[0]!.id)).rejects.toThrow("on loan");
+    await physical.returnCopy(copies[0]!.id);
+    await expect(physical.deleteCopy(copies[0]!.id)).resolves.toBe(true);
+    await expect(physical.getComicHoldingForUser(ownerId, comicId)).resolves.toBeUndefined();
+  });
+
+  it("keeps collected-edition coverage scoped and distinguishes unresolved references", async () => {
+    const collection = await comics.createForUser(ownerId, {
+      title: "Fixture collected edition",
+      publicationKind: "trade_paperback",
+      isCollectedEdition: true,
+      readingDirection: "inherit",
+      tags: [], storyArcs: [], externalSources: [],
+    });
+    collectionComicId = collection.id;
+    const unresolved = await comics.addCollectionEntryForUser(ownerId, collection.id, {
+      seriesTitle: "Catalog fixture series", issueNumberText: "1A", coverageType: "partial", sortOrder: 0,
+    });
+    const resolved = await comics.addCollectionEntryForUser(ownerId, collection.id, {
+      collectedComicId: comicId, coverageType: "full", sortOrder: 1,
+    });
+    await expect(comics.listCollectionEntriesForUser(ownerId, collection.id)).resolves.toEqual([
+      expect.objectContaining({ id: unresolved.id, collectedComicId: null, coverageType: "partial" }),
+      expect.objectContaining({ id: resolved.id, collectedComicId: comicId, comic: { id: comicId } }),
+    ]);
+    await expect(comics.listCollectionEntriesForUser(otherId, collection.id)).rejects.toThrow("Comic not found");
+    await expect(comics.removeCollectionEntryForUser(ownerId, collection.id, unresolved.id)).resolves.toBeUndefined();
   });
 });

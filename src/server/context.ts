@@ -349,7 +349,7 @@ export function createContext(config: AppConfig, db: Database): AppContext {
     editions,
     releaseTracks,
   );
-  const comics = new ComicsService(db);
+  const comics = new ComicsService(db, files, config);
   const metadataPersistenceSync = new MetadataPersistenceSyncService(
     db,
     files,

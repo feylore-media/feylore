@@ -18,10 +18,96 @@ async function bookForUser(ctx: AppContext, userId: string, slug: string) {
   return book;
 }
 
+async function comicForUser(ctx: AppContext, userId: string, ref: string) {
+  return ctx.comics.getForUser(userId, ref);
+}
+
 export async function registerReadingHistoryRoutes(
   app: FastifyInstance,
   ctx: AppContext,
 ) {
+  app.get("/api/v1/comics/:ref/reading-history", async (request) => {
+    const user = requireAuth(request);
+    requireExpectedAccountMatch(request, user.id);
+    ctx.authz.require(user, PERMISSIONS.COMICS_READ);
+    const { ref } = request.params as { ref: string };
+    const comic = await comicForUser(ctx, user.id, ref);
+    return { data: await ctx.readingHistory.getHistory(user.id, "comic", comic.id) };
+  });
+
+  app.put("/api/v1/comics/:ref/reading-status", async (request) => {
+    const user = requireAuth(request);
+    requireExpectedAccountMatch(request, user.id);
+    ctx.authz.require(user, PERMISSIONS.COMICS_WRITE);
+    const { ref } = request.params as { ref: string };
+    const comic = await comicForUser(ctx, user.id, ref);
+    const body = readingStatusUpdateSchema.parse(request.body);
+    return { data: await ctx.readingHistory.setStatus(user.id, { workType: "comic", workId: comic.id }, body.status) };
+  });
+
+  app.post("/api/v1/comics/:ref/reading-history/occurrences", async (request, reply) => {
+    const user = requireAuth(request);
+    requireExpectedAccountMatch(request, user.id);
+    ctx.authz.require(user, PERMISSIONS.COMICS_WRITE);
+    const { ref } = request.params as { ref: string };
+    const comic = await comicForUser(ctx, user.id, ref);
+    const body = readingOccurrenceCreateSchema.parse(request.body);
+    const data = await ctx.readingHistory.createOccurrence(user.id, { workType: "comic", workId: comic.id }, body);
+    reply.status(201);
+    return { data };
+  });
+
+  app.post("/api/v1/comics/:ref/reading-positions", async (request) => {
+    const user = requireAuth(request);
+    requireExpectedAccountMatch(request, user.id);
+    ctx.authz.require(user, PERMISSIONS.COMICS_WRITE);
+    const { ref } = request.params as { ref: string };
+    const comic = await comicForUser(ctx, user.id, ref);
+    const body = manualReadingPositionSchema.parse(request.body);
+    return { data: await ctx.readingHistory.recordManualPosition(user.id, { workType: "comic", workId: comic.id }, body) };
+  });
+
+  app.get("/api/v1/comics/:ref/journal-entries", async (request) => {
+    const user = requireAuth(request);
+    requireExpectedAccountMatch(request, user.id);
+    ctx.authz.require(user, PERMISSIONS.COMICS_READ);
+    const { ref } = request.params as { ref: string };
+    const comic = await comicForUser(ctx, user.id, ref);
+    return { data: await ctx.readingJournal.list(user.id, { workType: "comic", workId: comic.id }) };
+  });
+
+  app.post("/api/v1/comics/:ref/journal-entries", async (request, reply) => {
+    const user = requireAuth(request);
+    requireExpectedAccountMatch(request, user.id);
+    ctx.authz.require(user, PERMISSIONS.COMICS_WRITE);
+    const { ref } = request.params as { ref: string };
+    const comic = await comicForUser(ctx, user.id, ref);
+    const body = readingJournalEntryCreateSchema.parse(request.body);
+    const data = await ctx.readingJournal.create(user.id, { workType: "comic", workId: comic.id }, body);
+    reply.status(201);
+    return { data };
+  });
+
+  app.patch("/api/v1/comics/:ref/journal-entries/:entryId", async (request) => {
+    const user = requireAuth(request);
+    requireExpectedAccountMatch(request, user.id);
+    ctx.authz.require(user, PERMISSIONS.COMICS_WRITE);
+    const { ref, entryId } = request.params as { ref: string; entryId: string };
+    const comic = await comicForUser(ctx, user.id, ref);
+    const body = readingJournalEntryUpdateSchema.parse(request.body);
+    return { data: await ctx.readingJournal.update(user.id, { workType: "comic", workId: comic.id }, entryId, body) };
+  });
+
+  app.delete("/api/v1/comics/:ref/journal-entries/:entryId", async (request) => {
+    const user = requireAuth(request);
+    requireExpectedAccountMatch(request, user.id);
+    ctx.authz.require(user, PERMISSIONS.COMICS_WRITE);
+    const { ref, entryId } = request.params as { ref: string; entryId: string };
+    const comic = await comicForUser(ctx, user.id, ref);
+    await ctx.readingJournal.delete(user.id, { workType: "comic", workId: comic.id }, entryId);
+    return { data: { ok: true } };
+  });
+
   app.get("/api/v1/books/:slug/reading-history", async (request) => {
     const user = requireAuth(request);
     requireExpectedAccountMatch(request, user.id);

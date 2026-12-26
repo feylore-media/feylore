@@ -2895,6 +2895,7 @@ export const comics = pgTable(
     imprint: text("imprint"),
     ageRating: text("age_rating"),
     language: text("language"),
+    comicInfoJson: jsonb("comic_info_json").$type<Record<string, unknown> | null>(),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
     updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
   },
@@ -2912,7 +2913,7 @@ export const comicRepresentationDetails = pgTable("comic_representation_details"
   pageCount: integer("page_count"),
   excludedPageIndices: jsonb("excluded_page_indices").$type<number[]>().notNull().default([]),
   pageHintsJson: jsonb("page_hints_json")
-    .$type<Array<{ image?: number; type?: string; bookmark?: string }>>()
+    .$type<Array<{ image?: number; imageSize?: number; imageWidth?: number; imageHeight?: number; type?: string; bookmark?: string }>>()
     .notNull()
     .default([]),
   manualCoverPageIndex: integer("manual_cover_page_index"),
@@ -3066,6 +3067,21 @@ export const comicGenres = pgTable(
     name: text("name").notNull(),
   },
   (t) => [primaryKey({ columns: [t.comicId, t.name] }), index("comic_genres_name_idx").on(t.name)],
+);
+
+export const comicMetadataTags = pgTable(
+  "comic_metadata_tags",
+  {
+    comicId: varchar("comic_id", { length: 6 }).notNull().references(() => comics.id, { onDelete: "cascade" }),
+    tagType: text("tag_type").notNull(),
+    name: text("name").notNull(),
+    provenance: text("provenance").notNull().default("user"),
+  },
+  (t) => [
+    primaryKey({ columns: [t.comicId, t.tagType, t.name] }),
+    check("comic_metadata_tags_type_check", sql`${t.tagType} IN ('character', 'team', 'location', 'tag')`),
+    index("comic_metadata_tags_type_name_idx").on(t.tagType, t.name),
+  ],
 );
 
 export const bookAuthors = pgTable(

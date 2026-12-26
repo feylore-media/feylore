@@ -86,6 +86,11 @@ import { ComicsBrowsePage } from "./pages/comics/ComicsBrowsePage";
 import { ComicDetailPage } from "./pages/comics/ComicDetailPage";
 import { ComicsSeriesPage } from "./pages/comics/ComicsSeriesPage";
 import { ComicSeriesDetailPage } from "./pages/comics/ComicSeriesDetailPage";
+import { ComicCreatePage } from "./pages/comics/ComicCreatePage";
+import { ComicsStoryArcsPage } from "./pages/comics/ComicsStoryArcsPage";
+const ComicReaderPage = lazy(() =>
+  import("./pages/comics/ComicReaderPage").then((module) => ({ default: module.ComicReaderPage })),
+);
 import { BooksHomePage } from "./pages/books/BooksHomePage";
 import { BooksBrowsePage } from "./pages/books/BooksBrowsePage";
 import { BooksAuthorsPage } from "./pages/books/BooksAuthorsPage";
@@ -365,6 +370,9 @@ function Bootstrap() {
           <Route path="library" element={<ComicsBrowsePage />} />
           <Route path="series" element={<ComicsSeriesPage />} />
           <Route path="series/:ref" element={<ComicSeriesDetailPage />} />
+          <Route path="story-arcs" element={<ComicsStoryArcsPage />} />
+          <Route path="story-arcs/:ref" element={<ComicsStoryArcsPage />} />
+          <Route path="new" element={<ComicCreatePage />} />
           <Route path=":ref" element={<ComicDetailPage />} />
         </Route>
         <Route
@@ -417,6 +425,18 @@ function Bootstrap() {
               <Suspense fallback={<LoadingState />}>
                 <BookReaderPage />
               </Suspense>
+            </RequireModuleEnabled>
+          }
+        />
+        <Route
+          path="read/comic/:ref"
+          element={
+            <RequireModuleEnabled moduleId="comics">
+              <RequirePermission permission={PERMISSIONS.COMICS_READ}>
+                <Suspense fallback={<LoadingState />}>
+                  <ComicReaderPage />
+                </Suspense>
+              </RequirePermission>
             </RequireModuleEnabled>
           }
         />

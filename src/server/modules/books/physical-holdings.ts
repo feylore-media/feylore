@@ -67,6 +67,36 @@ export class PhysicalHoldingService {
     return book;
   }
 
+  async markComicOwned(userId: string, comicId: string, firstCopy: {
+    format?: string; edition?: string; location?: string; condition?: string;
+    isSigned?: boolean; signer?: string; copyNumber?: number; notes?: string;
+  } = {}) {
+    const comic = await this.db.query.comics.findFirst({ where: eq(schema.comics.id, comicId) });
+    if (!comic) throw new NotFoundError("Comic not found");
+    const existing = await this.db.query.physicalHoldings.findFirst({
+      where: and(eq(schema.physicalHoldings.userId, userId), eq(schema.physicalHoldings.workType, "comic"), eq(schema.physicalHoldings.workId, comicId)),
+    });
+    if (existing) return { holding: { id: existing.id, workType: "comic" as const, workId: existing.workId, manifestationId: existing.manifestationId, createdAt: existing.createdAt.toISOString(), updatedAt: existing.updatedAt.toISOString() }, created: false };
+    const holdingId = generateId();
+    const [holding] = await this.db.insert(schema.physicalHoldings).values({
+      id: holdingId, userId, workType: "comic", workId: comicId,
+    }).returning();
+    await this.db.insert(schema.physicalCopies).values({
+      id: generateId(), holdingId, format: firstCopy.format ?? null,
+      edition: firstCopy.edition ?? null, location: firstCopy.location ?? null,
+      condition: firstCopy.condition ?? null, isSigned: firstCopy.isSigned ?? false,
+      signer: firstCopy.signer ?? null, copyNumber: firstCopy.copyNumber ?? null,
+      notes: firstCopy.notes ?? null,
+    });
+    return { holding: { id: holding!.id, workType: "comic" as const, workId: holding!.workId, manifestationId: holding!.manifestationId, createdAt: holding!.createdAt.toISOString(), updatedAt: holding!.updatedAt.toISOString() }, created: true };
+  }
+
+  async getComicHoldingForUser(userId: string, comicId: string) {
+    return this.db.query.physicalHoldings.findFirst({
+      where: and(eq(schema.physicalHoldings.userId, userId), eq(schema.physicalHoldings.workType, "comic"), eq(schema.physicalHoldings.workId, comicId)),
+    });
+  }
+
   /** Manifestations of a book Work, ordered deterministically. */
   async manifestationsForBook(workId: string) {
     const expressions = await this.db

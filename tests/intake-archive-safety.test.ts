@@ -306,17 +306,32 @@ describe("Intake archive & format safety (DB-free unit)", () => {
     ).toThrow(ArchiveSafetyError);
 
     const comicInfo = parseComicInfo(
-      `<ComicInfo><Series>Example</Series><Number>Annual 1</Number><Volume>2</Volume><Writer>A. Writer, B. Writer</Writer><StoryArc>First, Second</StoryArc><PageCount>24</PageCount><AgeRating>Teen</AgeRating><Pages><Page Image="0" Type="FrontCover"/><Page Image="12" Type="Story" Bookmark="Chapter 1"/></Pages></ComicInfo>`,
+      `<ComicInfo><Series>Example</Series><Number>Annual 1</Number><Volume>2</Volume><Count>12</Count><AlternateCount>8</AlternateCount><AlternateSeries>Example Alt</AlternateSeries><AlternateNumber>12A</AlternateNumber><SeriesGroup>Example Universe</SeriesGroup><Writer>A. Writer, B. Writer</Writer><StoryArc>First, Second</StoryArc><StoryArcNumber>2, 4</StoryArcNumber><Characters>Hero, Villain</Characters><Teams>Team A</Teams><Locations>City</Locations><MainCharacterOrTeam>Hero</MainCharacterOrTeam><Tags>Signed, Variant</Tags><Notes>Preserve these notes</Notes><Review>Review text</Review><CommunityRating>8.25</CommunityRating><PageCount>24</PageCount><AgeRating>Teen</AgeRating><Pages><Page Image="0" Type="FrontCover" ImageSize="3000" ImageWidth="600" ImageHeight="900"/><Page Image="12" Type="Story" Bookmark="Chapter 1"/></Pages></ComicInfo>`,
       "example.cbz",
     );
     expect(comicInfo.series).toBe("Example");
     expect(comicInfo.issueSortKey).toBeDefined();
     expect(comicInfo.authors).toEqual(["A. Writer", "B. Writer"]);
+    expect(comicInfo.creatorCredits).toContainEqual({ name: "A. Writer", role: "writer" });
     expect(comicInfo.storyArcs).toEqual(["First", "Second"]);
+    expect(comicInfo.storyArcNumbers).toEqual(["2", "4"]);
+    expect(comicInfo.count).toBe(12);
+    expect(comicInfo.alternateSeriesCount).toBe(8);
+    expect(comicInfo.alternateSeries).toBe("Example Alt");
+    expect(comicInfo.alternateNumber).toBe("12A");
+    expect(comicInfo.seriesGroup).toBe("Example Universe");
+    expect(comicInfo.characters).toEqual(["Hero", "Villain"]);
+    expect(comicInfo.teams).toEqual(["Team A"]);
+    expect(comicInfo.locations).toEqual(["City"]);
+    expect(comicInfo.mainCharacterOrTeam).toBe("Hero");
+    expect(comicInfo.tags).toEqual(["Signed", "Variant"]);
+    expect(comicInfo.notes).toBe("Preserve these notes");
+    expect(comicInfo.review).toBe("Review text");
+    expect(comicInfo.communityRating).toBe(8.25);
     expect(comicInfo.pageCount).toBe(24);
     expect(comicInfo.pages).toEqual([
-      { image: 0, type: "FrontCover", bookmark: undefined },
-      { image: 12, type: "Story", bookmark: "Chapter 1" },
+      { image: 0, imageSize: 3000, imageWidth: 600, imageHeight: 900, type: "FrontCover", bookmark: undefined },
+      { image: 12, imageSize: undefined, imageWidth: undefined, imageHeight: undefined, type: "Story", bookmark: "Chapter 1" },
     ]);
 
     const badMp3 = path.join(dir, "fake.mp3");

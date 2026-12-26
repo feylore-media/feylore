@@ -6,6 +6,7 @@ const LINKS = [
   { to: "/comics", key: "home", end: true },
   { to: "/comics/library", key: "library", end: false },
   { to: "/comics/series", key: "series", end: false },
+  { to: "/comics/story-arcs", key: "storyArcs", end: false },
   { to: "/comics/series?following=true", key: "following", end: false },
 ] as const;
 

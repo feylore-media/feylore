@@ -38,6 +38,7 @@ export function ComicsBrowsePage({ home = false }: { home?: boolean }) {
           <h1>{t(home ? "yourComics" : "library")}</h1>
           <p>{t("title")}</p>
         </div>
+        <Link className={styles.createLink} to="/comics/new">{t("addComic")}</Link>
         <label className={styles.search}>
           <span>{t("searchLabel")}</span>
           <Input

@@ -30,6 +30,12 @@ Acceptance closure adds a separate Readium decoration group for the currently sy
 
 ---
 
+## Comics page delivery (in progress)
+
+CBZ, CBR and CB7 pages are delivered through authenticated routes scoped to a Comic Work and an active Representation. The page manifest uses natural archive-entry ordering and stable zero-based representation page indices. Representation exclusions are reported as presentation metadata and do not renumber pages. Archive paths remain relative identifiers and are validated by the shared archive inspector; each extracted page is size bounded. A process-local LRU is bounded by both entry count and total bytes and is consulted only after membership authorization.
+
+`ImagePublicationAdapter` and `PdfJsAdapter` render through the existing ReaderAdapter boundary. The current Comics reader resumes and records page locators through the shared representation reading-progress API. The current reader UI does not yet use the full shared ReaderSession chrome and inherited visual preference model. Lazy fingerprints or dimensions, download/offline integration, conversion and reversible metadata operations remain Comics acceptance work.
+
 ## Reader contract
 
 ```text

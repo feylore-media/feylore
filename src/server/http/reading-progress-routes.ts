@@ -17,24 +17,32 @@ const readingProgressPutSchema = readingProgressUpdateSchema.extend({
   representationId: z.string().uuid(),
 });
 
+function readingPermission(workType: string, write: boolean) {
+  if (workType === "comic") return write ? PERMISSIONS.COMICS_WRITE : PERMISSIONS.COMICS_READ;
+  if (workType === "book") return write ? PERMISSIONS.BOOKS_WRITE : PERMISSIONS.BOOKS_READ;
+  if (workType === "audiobook") return write ? PERMISSIONS.AUDIOBOOKS_WRITE : PERMISSIONS.AUDIOBOOKS_READ;
+  throw new ValidationError("Reading progress is not available for this work type");
+}
+
 export async function registerReadingProgressRoutes(
   app: FastifyInstance,
   ctx: AppContext,
 ) {
   app.get("/api/v1/representations/:id/reading-progress", async (request) => {
     const user = requireAuth(request);
-    ctx.authz.require(user, PERMISSIONS.BOOKS_READ);
     const { id } = request.params as { id: string };
-    await ctx.readingProgress.ensureRepresentationAccess(user.id, id);
+    const work = await ctx.readingProgress.ensureRepresentationAccess(user.id, id);
+    ctx.authz.require(user, readingPermission(work.workType, false));
     const progress = await ctx.readingProgress.getProgress(user.id, id);
     return { data: progress };
   });
 
   app.put("/api/v1/representations/:id/reading-progress", async (request) => {
     const user = requireAuth(request);
-    ctx.authz.require(user, PERMISSIONS.BOOKS_WRITE);
     await ensureProgressSyncEnabled(ctx.db, user.id);
     const { id } = request.params as { id: string };
+    const work = await ctx.readingProgress.ensureRepresentationAccess(user.id, id);
+    ctx.authz.require(user, readingPermission(work.workType, true));
     const body = readingProgressUpdateSchema.parse(request.body);
     const result = await ctx.readingProgress.setProgress(user.id, id, body);
     if (!result.accepted) {
@@ -53,13 +61,13 @@ export async function registerReadingProgressRoutes(
 
   app.get("/api/v1/reading-progress", async (request) => {
     const user = requireAuth(request);
-    ctx.authz.require(user, PERMISSIONS.BOOKS_READ);
     const query = readingProgressQuerySchema.parse(request.query);
     if (query.representationId) {
-      await ctx.readingProgress.ensureRepresentationAccess(
+      const work = await ctx.readingProgress.ensureRepresentationAccess(
         user.id,
         query.representationId,
       );
+      ctx.authz.require(user, readingPermission(work.workType, false));
       const progress = await ctx.readingProgress.getProgress(
         user.id,
         query.representationId,
@@ -67,6 +75,7 @@ export async function registerReadingProgressRoutes(
       return { data: progress };
     }
     if (query.workType && query.workId) {
+      ctx.authz.require(user, readingPermission(query.workType, false));
       const items = await ctx.readingProgress.listProgressForWork(
         user.id,
         query.workType,
@@ -81,9 +90,10 @@ export async function registerReadingProgressRoutes(
 
   app.put("/api/v1/reading-progress", async (request) => {
     const user = requireAuth(request);
-    ctx.authz.require(user, PERMISSIONS.BOOKS_WRITE);
     await ensureProgressSyncEnabled(ctx.db, user.id);
     const body = readingProgressPutSchema.parse(request.body);
+    const work = await ctx.readingProgress.ensureRepresentationAccess(user.id, body.representationId);
+    ctx.authz.require(user, readingPermission(work.workType, true));
     const { representationId, ...update } = body;
     const result = await ctx.readingProgress.setProgress(
       user.id,
