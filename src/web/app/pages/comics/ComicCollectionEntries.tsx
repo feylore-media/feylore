@@ -47,6 +47,7 @@ export function ComicCollectionEntries({ comicRef }: { comicRef: string }) {
       </form> : null}
       {query.data?.data.map((entry) => <div className={styles.gapRow} key={entry.id}>
         {entry.comic ? <Link to={`/comics/${entry.comic.slug}`}>{entry.comic.title}</Link> : <span>{entry.collectedComicId ? t("collectedPublicationUnavailable") : `${entry.seriesTitle} #${entry.issueNumberText}`}</span>}
+        <span>{t(`coverage.${entry.readingCoverage}`)}{entry.coverageSource === "collected-edition" ? t("coverage.collectedSource") : ""}</span>
         {canWrite ? <Button variant="subtle" isDisabled={remove.isPending} onPress={() => remove.mutate(entry.id)}>{t("remove")}</Button> : null}
       </div>)}
       {query.data?.data.length === 0 ? <p>{t("noCollectedContents")}</p> : null}

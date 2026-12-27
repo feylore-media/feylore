@@ -24,15 +24,17 @@ import type { JobService } from "../jobs/service.js";
 import type { CoverPipeline } from "../metadata/cover.js";
 import { JOB_TYPES } from "../jobs/types.js";
 import {
-  outboundFetch,
+
   OutboundFetchError,
 } from "../metadata/outbound-fetch.js";
 import { plainTextFromHtml } from "../../../shared/plain-text.js";
+import { discoverFeed } from "../subscriptions/feed.js";
+import { listDueSources } from "../subscriptions/sync.js";
+import type { NotificationService } from "../notifications/service.js";
 import { parsePodcastFeed } from "./feed-parser.js";
 import {
   findOrCreateShowForFeedUrl,
-  listDueSubscribedFeeds,
-  MAX_FEED_BYTES,
+
   runPodcastFeedSync,
 } from "./feed-sync.js";
 import { runPodcastEnclosureFetch } from "./enclosure.js";
@@ -65,7 +67,7 @@ function podcastFeedFetchErrorMessage(err: OutboundFetchError): string {
 
 async function fetchPodcastFeed(feedUrl: string) {
   try {
-    const response = await outboundFetch(feedUrl, { maxBytes: MAX_FEED_BYTES });
+    const response = await discoverFeed(feedUrl);
     if (response.status < 200 || response.status >= 300) {
       throw new ValidationError(`Feed fetch failed: HTTP ${response.status}`);
     }
@@ -521,6 +523,7 @@ export class PodcastsService {
               sub.autoDownloadMode as "off" | "latest_n" | "all_new",
             keepLatestCount: sub.keepLatestCount,
             deleteAfterPlayed: sub.deleteAfterPlayed,
+            notifyReleases: sub.notifyReleases,
             autoQueue: sub.autoQueue,
             playbackSpeedOverride: sub.playbackSpeedOverride ?? null,
             customSortOrder:
@@ -708,9 +711,9 @@ export class PodcastsService {
     const response = await fetchPodcastFeed(feedUrl);
     const parsed = await parsePodcastFeed(response.body);
 
-    const { showId, feedId } = await findOrCreateShowForFeedUrl(
+    const { showId, feedId, created } = await findOrCreateShowForFeedUrl(
       this.db,
-      feedUrl,
+      response.feedUrl,
       parsed.title,
       this.search,
     );
@@ -720,9 +723,18 @@ export class PodcastsService {
       .values({ userId, showId })
       .onConflictDoNothing();
 
-    await this.enqueueFeedSync(feedId);
+    if(created) await this.syncSource(feedId,false,response);
 
     const show = await this.getShow(showId);
+    return this.toShowListItem(show, true);
+  }
+
+  /** Follow a catalog show without introducing or fetching a new publication source. */
+  async followExistingShow(userId: string, showRef: string) {
+    const show = await this.getShowByRef(showRef, userId);
+    await this.db.insert(schema.podcastSubscriptions)
+      .values({ userId, showId: show.id })
+      .onConflictDoNothing();
     return this.toShowListItem(show, true);
   }
 
@@ -738,20 +750,21 @@ export class PodcastsService {
       );
   }
 
-  async enqueueFeedSync(feedId: string) {
+  private notifications?: NotificationService;
+  setNotifications(service:NotificationService){this.notifications=service;}
+
+  syncSource(feedId:string,scheduled=false,initial?:Awaited<ReturnType<typeof discoverFeed>>){
+    return runPodcastFeedSync(this.db,feedId,this.search,this.coverPipeline,this.encryptionSecret,this.notifications,initial,scheduled);
+  }
+
+  async enqueueFeedSync(feedId: string, scheduled=false) {
     if (!this.jobs || process.env.NODE_ENV === "test") {
-      await runPodcastFeedSync(
-        this.db,
-        feedId,
-        this.search,
-        this.coverPipeline,
-        this.encryptionSecret,
-      );
+      await this.syncSource(feedId,scheduled);
       return;
     }
     await this.jobs.enqueue(
       JOB_TYPES.PODCAST_FEED_SYNC,
-      { feedId },
+      { feedId, scheduled },
       { singletonKey: `podcast-feed-${feedId}` },
     );
   }
@@ -994,10 +1007,10 @@ export class PodcastsService {
     return rows.map((r) => r.id);
   }
 
-  async syncDueSubscribedFeeds(limit = 20): Promise<number> {
-    const due = await listDueSubscribedFeeds(this.db, limit);
+  async syncDueSubscribedFeeds(limit = 20, comics = false): Promise<number> {
+    const due = await listDueSources(this.db, limit,new Date(),comics);
     for (const { id: feedId } of due) {
-      await this.enqueueFeedSync(feedId);
+      await this.enqueueFeedSync(feedId,true);
     }
     return due.length;
   }

@@ -78,6 +78,7 @@ function ReaderContent({
   return (
     <div
       className={styles.readerShell}
+      data-reader-shell
       data-reader-appearance={state.typography.theme ?? "light"}
       data-reader-layout={
         state.capabilities?.isReflowable === false ? "fixed" : "reflowable"

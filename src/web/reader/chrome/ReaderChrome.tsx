@@ -1,9 +1,11 @@
-import { useEffect, useRef, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import type { ReadingLocator } from "@shared/books";
 import type { TocEntry } from "../adapter/types";
 import type { BookmarkItem, AnnotationItem } from "../session/types";
-import { Button } from "../../components/primitives";
+import type { ReaderPreferenceScope } from "../session/ReaderSessionContext";
+import { Button, Select, Switch } from "../../components/primitives";
+import { Slider } from "../../components/ui/Slider";
 import { FontPicker } from "../../fonts/FontPicker";
 import type { FontSelection } from "../../fonts/types";
 import { Icon } from "../../components/icons/Icon";
@@ -48,9 +50,34 @@ interface ReaderChromeProps {
     margins?: number;
     fontMode?: string;
     fontFamilyId?: string | null;
+    comicLayout?: "single" | "spread" | "continuous_horizontal" | "continuous_vertical" | "webtoon";
+    comicBackground?: "black" | "dark" | "sepia" | "light";
+    comicDirection?: "ltr" | "rtl";
+    comicFit?: "contain" | "width" | "height" | "original" | "custom_zoom";
+    comicZoom?: number;
+    comicBrightness?: number;
+    comicContrast?: number;
+    comicGrayscale?: boolean;
+    comicPageGap?: number;
+    comicSplitWidePages?: boolean;
+    comicCrop?: "none" | "auto" | "manual";
+    comicCropPercent?: number;
+    comicTapZones?: boolean;
+    comicGestureNavigation?: boolean;
+    comicScrollSensitivity?: number;
+    comicShowPageNumbers?: boolean;
+    comicControlsAutoHideSeconds?: number;
+    comicPrefetchPages?: number;
+    comicDataSaver?: boolean;
+    comicCompletionThreshold?: number;
+    comicContinueBehavior?: "off" | "button" | "automatic";
   };
   selectionVisible: boolean;
   selectionClubActions?: ReactNode;
+  fixedPageControls?: boolean;
+  supportsContinuousScroll?: boolean;
+  preferenceScope?: ReaderPreferenceScope;
+  onPreferenceScopeChange?: (scope: ReaderPreferenceScope) => void;
   onToggleControls: () => void;
   onSetPanel: (
     panel: "toc" | "bookmarks" | "annotations" | "typography" | null,
@@ -96,6 +123,7 @@ function TocList({
               onGoTo({ type: "epub-cfi", href: entry.href, title: entry.title })
             }
           >
+            {entry.thumbnailUrl ? <img className={styles.tocThumbnail} src={entry.thumbnailUrl} alt="" loading="lazy" decoding="async" /> : null}
             {entry.title}
           </button>
           {entry.children && entry.children.length > 0 && (
@@ -114,6 +142,12 @@ function TocList({
 export function ReaderChrome(props: ReaderChromeProps) {
   const { t } = useTranslation("books");
   const panelRef = useRef<HTMLDivElement>(null);
+  const [fullscreen, setFullscreen] = useState(false);
+  useEffect(() => {
+    const update = () => setFullscreen(document.fullscreenElement != null);
+    document.addEventListener("fullscreenchange", update);
+    return () => document.removeEventListener("fullscreenchange", update);
+  }, []);
   const { activePanel, onSetPanel, isBookmarked, bookmarks, currentLocator } =
     props;
   const resourcePath = (href: string) =>
@@ -136,11 +170,22 @@ export function ReaderChrome(props: ReaderChromeProps) {
     function onKey(e: KeyboardEvent) {
       if (e.key === "Escape" && activePanel) {
         onSetPanel(null);
+        return;
+      }
+      if (e.defaultPrevented || e.altKey || e.ctrlKey || e.metaKey) return;
+      const target = e.target;
+      if (target instanceof HTMLElement && (target.isContentEditable || /^(INPUT|TEXTAREA|SELECT|BUTTON)$/.test(target.tagName))) return;
+      if (e.key === "ArrowRight" || e.key === "ArrowLeft" || (props.fixedPageControls && (e.key === "ArrowDown" || e.key === "ArrowUp"))) {
+        e.preventDefault();
+        const forward = e.key === "ArrowRight" || e.key === "ArrowDown";
+        const rtl = props.fixedPageControls && props.typography.comicDirection === "rtl";
+        if (forward !== !!rtl) props.onGoNext();
+        else props.onGoPrevious();
       }
     }
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [activePanel, onSetPanel]);
+  }, [activePanel, onSetPanel, props]);
 
   const bookmarkAtLocation = isBookmarked
     ? bookmarks.find(
@@ -233,6 +278,18 @@ export function ReaderChrome(props: ReaderChromeProps) {
                 <Icon icon={UiSettingsIcon} aria-hidden />
               </Button>
             </Tooltip>
+            <Tooltip content={fullscreen ? t("exitFullscreen") : t("fullscreen")}>
+              <Button
+                type="button"
+                aria-label={fullscreen ? t("exitFullscreen") : t("fullscreen")}
+                onPress={() => {
+                  if (document.fullscreenElement) void document.exitFullscreen();
+                  else void document.querySelector<HTMLElement>("[data-reader-shell]")?.requestFullscreen();
+                }}
+              >
+                {fullscreen ? t("exitFullscreen") : t("fullscreen")}
+              </Button>
+            </Tooltip>
             <Tooltip
               content={props.isBookmarked ? t("bookmarked") : t("bookmark")}
             >
@@ -267,6 +324,11 @@ export function ReaderChrome(props: ReaderChromeProps) {
                 <Icon icon={UiListViewIcon} aria-hidden />
               </Button>
             </Tooltip>
+            {props.fixedPageControls && <Tooltip content={t("addNote")}>
+              <Button type="button" aria-label={t("addNote")} onPress={props.onAddNote}>
+                <Icon icon={UiNotesIcon} aria-hidden />
+              </Button>
+            </Tooltip>}
             <Tooltip content={t("annotations")}>
               <Button
                 type="button"
@@ -431,8 +493,76 @@ export function ReaderChrome(props: ReaderChromeProps) {
               ))}
             {props.activePanel === "typography" && (
               <div className={styles.typographyPanel}>
+                {props.fixedPageControls && (
+                  <>
+                    {props.onPreferenceScopeChange ? <>
+                      <label htmlFor="readerPreferenceScope">{t("preferenceScope")}</label>
+                      <Select id="readerPreferenceScope" value={props.preferenceScope ?? "work"} onChange={(event) => props.onPreferenceScopeChange?.(event.target.value as ReaderPreferenceScope)}>
+                      <option value="global">{t("globalReaderPreferences")}</option>
+                      <option value="comics">{t("comicsReaderPreferences")}</option>
+                        <option value="series">{t("seriesReaderPreferences")}</option>
+                        <option value="work">{t("publicationReaderPreferences")}</option>
+                      <option value="session">{t("temporarySessionPreferences")}</option>
+                      </Select>
+                    </> : null}
+                    <label htmlFor="comicReaderLayout">{t("pageLayout")}</label>
+                    <Select id="comicReaderLayout" value={props.typography.comicLayout ?? "single"} onChange={(event) => props.onTypographyChange({ comicLayout: event.target.value })}>
+                      <option value="single">{t("singlePage")}</option>
+                      <option value="spread">{t("twoPageSpread")}</option>
+                      {props.supportsContinuousScroll ? <>
+                        <option value="continuous_horizontal">{t("continuousHorizontal")}</option>
+                        <option value="continuous_vertical">{t("continuousVertical")}</option>
+                        <option value="webtoon">{t("webtoon")}</option>
+                      </> : null}
+                    </Select>
+                    <label htmlFor="comicReaderDirection">{t("readingDirection")}</label>
+                    <Select id="comicReaderDirection" value={props.typography.comicDirection ?? "ltr"} onChange={(event) => props.onTypographyChange({ comicDirection: event.target.value })}>
+                      <option value="ltr">{t("leftToRight")}</option>
+                      <option value="rtl">{t("rightToLeft")}</option>
+                    </Select>
+                    <label htmlFor="comicReaderFit">{t("pageFit")}</label>
+                    <Select id="comicReaderFit" value={props.typography.comicFit ?? "contain"} onChange={(event) => props.onTypographyChange({ comicFit: event.target.value })}>
+                      <option value="contain">{t("fitPage")}</option>
+                      <option value="width">{t("fitWidth")}</option>
+                      <option value="height">{t("fitHeight")}</option>
+                      <option value="original">{t("actualSize")}</option>
+                      <option value="custom_zoom">{t("customZoom")}</option>
+                    </Select>
+                    <label htmlFor="comicReaderZoom">{t("zoom")}</label>
+                    <Select id="comicReaderZoom" value={props.typography.comicZoom ?? 100} onChange={(event) => props.onTypographyChange({ comicZoom: Number(event.target.value) })}>
+                      {[50, 75, 90, 100, 110, 125, 150, 175, 200, 250, 300].map((zoom) => <option key={zoom} value={zoom}>{zoom}%</option>)}
+                    </Select>
+                    <Slider id="comicBrightness" label={t("brightness")} value={props.typography.comicBrightness ?? 100} minValue={50} maxValue={150} onChange={(value) => props.onTypographyChange({ comicBrightness: value })} />
+                    <Slider id="comicContrast" label={t("contrast")} value={props.typography.comicContrast ?? 100} minValue={50} maxValue={150} onChange={(value) => props.onTypographyChange({ comicContrast: value })} />
+                    <Slider id="comicPageGap" label={t("pageGap")} value={props.typography.comicPageGap ?? 16} minValue={0} maxValue={64} step={4} formatValue={(value) => `${value}px`} onChange={(value) => props.onTypographyChange({ comicPageGap: value })} />
+                    <Switch isSelected={props.typography.comicGrayscale ?? false} onChange={(value) => props.onTypographyChange({ comicGrayscale: value })}>{t("grayscale")}</Switch>
+                    <label htmlFor="comicBackground">{t("readerBackground")}</label>
+                    <Select id="comicBackground" value={props.typography.comicBackground ?? "black"} onChange={(event) => props.onTypographyChange({ comicBackground: event.target.value })}>
+                      <option value="black">{t("backgroundBlack")}</option><option value="dark">{t("backgroundDark")}</option><option value="sepia">{t("backgroundSepia")}</option><option value="light">{t("backgroundLight")}</option>
+                    </Select>
+                    <label htmlFor="comicCrop">{t("pageCrop")}</label>
+                    <Select id="comicCrop" value={props.typography.comicCrop ?? "none"} onChange={(event) => props.onTypographyChange({ comicCrop: event.target.value })}>
+                      <option value="none">{t("cropNone")}</option><option value="auto">{t("cropAuto")}</option><option value="manual">{t("cropManual")}</option>
+                    </Select>
+                    {props.typography.comicCrop === "manual" ? <Slider id="comicCropPercent" label={t("cropAmount")} value={props.typography.comicCropPercent ?? 0} minValue={0} maxValue={20} onChange={(value) => props.onTypographyChange({ comicCropPercent: value })} /> : null}
+                    <Switch isSelected={props.typography.comicSplitWidePages ?? false} onChange={(value) => props.onTypographyChange({ comicSplitWidePages: value })}>{t("splitWidePages")}</Switch>
+                    <Switch isSelected={props.typography.comicTapZones ?? true} onChange={(value) => props.onTypographyChange({ comicTapZones: value })}>{t("tapZones")}</Switch>
+                    <Switch isSelected={props.typography.comicGestureNavigation ?? true} onChange={(value) => props.onTypographyChange({ comicGestureNavigation: value })}>{t("gestureNavigation")}</Switch>
+                    <Switch isSelected={props.typography.comicShowPageNumbers ?? true} onChange={(value) => props.onTypographyChange({ comicShowPageNumbers: value })}>{t("showPageNumbers")}</Switch>
+                    <Slider id="comicPrefetchPages" label={t("prefetchPages")} value={props.typography.comicPrefetchPages ?? 1} minValue={0} maxValue={3} onChange={(value) => props.onTypographyChange({ comicPrefetchPages: value })} />
+                    <Switch isSelected={props.typography.comicDataSaver ?? false} onChange={(value) => props.onTypographyChange({ comicDataSaver: value })}>{t("dataSaver")}</Switch>
+                    <Slider id="comicScrollSensitivity" label={t("scrollSensitivity")} value={props.typography.comicScrollSensitivity ?? 100} minValue={50} maxValue={200} onChange={(value) => props.onTypographyChange({ comicScrollSensitivity: value })} />
+                    <Slider id="comicControlsAutoHideSeconds" label={t("controlsAutoHide")} value={props.typography.comicControlsAutoHideSeconds ?? 5} minValue={0} maxValue={30} onChange={(value) => props.onTypographyChange({ comicControlsAutoHideSeconds: value })} />
+                    <Slider id="comicCompletionThreshold" label={t("completionThreshold")} value={props.typography.comicCompletionThreshold ?? 99} minValue={80} maxValue={100} onChange={(value) => props.onTypographyChange({ comicCompletionThreshold: value })} />
+                    <label htmlFor="comicContinueBehavior">{t("continueBehavior")}</label>
+                    <Select id="comicContinueBehavior" value={props.typography.comicContinueBehavior ?? "button"} onChange={(event) => props.onTypographyChange({ comicContinueBehavior: event.target.value })}>
+                      <option value="off">{t("continueOff")}</option><option value="button">{t("continueButton")}</option><option value="automatic">{t("continueAutomatic")}</option>
+                    </Select>
+                  </>
+                )}
+                {!props.fixedPageControls && <>
                 <label htmlFor="readerFontMode">{t("fontFamily")}</label>
-                <select
+                <Select
                   id="readerFontMode"
                   value={props.typography.fontMode ?? "default"}
                   onChange={(e) => {
@@ -467,7 +597,7 @@ export function ReaderChrome(props: ReaderChromeProps) {
                   <option value="family">
                     {t("chooseFont", { defaultValue: "Choose font…" })}
                   </option>
-                </select>
+                </Select>
                 {props.typography.fontMode === "family" && (
                   <FontPicker
                     id="readerFontFamily"
@@ -483,20 +613,14 @@ export function ReaderChrome(props: ReaderChromeProps) {
                     }}
                   />
                 )}
-                <label htmlFor="readerFontSize">
-                  {t("fontSize")}: {props.typography.fontSize ?? 100}%
-                </label>
-                <input
+                <Slider
                   id="readerFontSize"
-                  type="range"
-                  min={80}
-                  max={200}
+                  label={t("fontSize")}
+                  minValue={80}
+                  maxValue={200}
                   value={props.typography.fontSize ?? 100}
-                  onChange={(e) =>
-                    props.onTypographyChange({
-                      fontSize: Number(e.target.value),
-                    })
-                  }
+                  formatValue={(value) => `${value}%`}
+                  onChange={(fontSize) => props.onTypographyChange({ fontSize })}
                 />
                 <label htmlFor="readerLineHeight">
                   {t("lineHeight", { defaultValue: "Line height" })}:{" "}
@@ -532,7 +656,7 @@ export function ReaderChrome(props: ReaderChromeProps) {
                   }
                 />
                 <label htmlFor="readerTheme">{t("theme")}</label>
-                <select
+                <Select
                   id="readerTheme"
                   value={props.typography.theme ?? "light"}
                   onChange={(e) =>
@@ -542,7 +666,8 @@ export function ReaderChrome(props: ReaderChromeProps) {
                   <option value="light">{t("themeLight")}</option>
                   <option value="dark">{t("themeDark")}</option>
                   <option value="sepia">{t("themeSepia")}</option>
-                </select>
+                </Select>
+                </>}
               </div>
             )}
           </div>

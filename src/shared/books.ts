@@ -509,6 +509,14 @@ export interface PhysicalCopyPublic {
   isSigned: boolean;
   signer: string | null;
   copyNumber: number | null;
+  printing: string | null;
+  variantDescription: string | null;
+  gradingAuthority: string | null;
+  grade: string | null;
+  slabCertNumber: string | null;
+  acquiredFrom: string | null;
+  acquiredAt: string | null;
+  purchasePriceCents: number | null;
   notes: string | null;
   activeLoan: PhysicalCopyLoanPublic | null;
   createdAt: string;

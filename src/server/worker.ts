@@ -6,7 +6,7 @@ import { createContext } from "./context.js";
 import { registerJobHandlers } from "./modules/jobs/service.js";
 import { bootstrapStorageLocations } from "./modules/intake/bootstrap.js";
 import { ensureDefaultMetadataProviders } from "./modules/metadata/ensure-default-providers.js";
-import { startPodcastFeedSweep } from "./modules/podcasts/worker-sweep.js";
+import { startPublicationFeedSweep } from "./modules/subscriptions/worker-sweep.js";
 import { startLiveTvRefreshSweep } from "./modules/tv/live-tv/worker-sweep.js";
 import { startClubScheduleSweep } from "./modules/clubs/worker-sweep.js";
 import { startChallengeSweep } from "./modules/challenges/worker-sweep.js";
@@ -140,9 +140,7 @@ async function main() {
   const enabledModules = await ctx.systemSettings
     .getEnabledModules()
     .catch(() => ["books", "audiobooks", "music", "video"] as string[]);
-  const stopPodcastSweep = enabledModules.includes("audiobooks")
-    ? startPodcastFeedSweep(ctx.podcasts, ctx.jobs.execution.logs)
-    : () => {};
+  const stopPodcastSweep = startPublicationFeedSweep(ctx.podcasts, ctx.jobs.execution.logs, enabledModules.includes("comics"));
   const stopLiveTvSweep = enabledModules.includes("video")
     ? startLiveTvRefreshSweep(ctx.liveTv, ctx.jobs.execution.logs)
     : () => {};

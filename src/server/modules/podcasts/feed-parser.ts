@@ -11,7 +11,8 @@ import type {
   PodcastTranscriptLink,
 } from "../../../shared/podcast-domain.js";
 
-export const MAX_FEED_XML_BYTES = 8 * 1024 * 1024;
+import { assertSafeXmlInput } from "../subscriptions/feed.js";
+export { assertSafeXmlInput, MAX_FEED_BYTES as MAX_FEED_XML_BYTES } from "../subscriptions/feed.js";
 
 const parser = new Parser<
   Record<string, unknown>,
@@ -29,6 +30,7 @@ const parser = new Parser<
       ["podcast:liveItem", "podcastLiveItem", { keepArray: true }],
     ] as never,
     item: [
+      ["link", "atomLinks", { keepArray: true }],
       ["itunes:duration", "itunesDuration"],
       ["itunes:episode", "itunesEpisode"],
       ["itunes:season", "itunesSeason"],
@@ -90,19 +92,6 @@ export interface ParsedPodcastEpisode {
   liveStartAt?: Date;
   liveEndAt?: Date;
   extensions?: Record<string, unknown>;
-}
-
-/**
- * Reject DOCTYPE / ENTITY declarations before passing untrusted XML to the
- * parser so XXE and entity-expansion (billion-laughs) payloads cannot run.
- */
-export function assertSafeXmlInput(xml: string): void {
-  if (Buffer.byteLength(xml, "utf8") > MAX_FEED_XML_BYTES) {
-    throw new Error("Feed XML exceeds maximum allowed size");
-  }
-  if (/<!\s*(DOCTYPE|ENTITY)\b/i.test(xml)) {
-    throw new Error("Unsafe XML DOCTYPE/ENTITY declarations are not allowed");
-  }
 }
 
 function parseDuration(value: unknown): number | undefined {
@@ -407,7 +396,9 @@ export async function parsePodcastFeed(xml: string): Promise<ParsedPodcastFeed> 
         };
       };
 
-      const enclosure = raw.enclosure;
+      const atomLinks = (raw as {atomLinks?:Array<{$?:{rel?:string;href?:string;type?:string;length?:string}}>}).atomLinks;
+      const audio = atomLinks?.find(link=>link.$?.rel==="enclosure")?.$;
+      const enclosure = raw.enclosure ?? (audio?.href ? {url:audio.href,type:audio.type,length:audio.length} : undefined);
       const itemImage =
         typeof raw.itunes?.image === "string"
           ? raw.itunes.image

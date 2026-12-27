@@ -53,6 +53,22 @@ Session cookie (`feylore_session`): httpOnly, SameSite=Lax, Secure in production
 
 State-changing requests require valid Origin/Referer (CSRF protection).
 
+## Comics discovery
+
+Under `/api/v1`, `GET /comics/discovery` returns personal discovery wishes and source capabilities. `POST /comics/discovery` accepts a provider, query and action. Search, detail, chapters and wishlist actions require Comics read access. Metron uses a personal bearer token supplied in the POST body. Do not put credentials in URLs. `POST /comics/discovery/preview` reads a bounded RSS or Atom preview without registration.
+
+Identify an accessible publication with the identify action. Read or edit its source evidence through `GET` or `PATCH /comics/:ref/evidence`. Edits require Comics write and protect the specified fields. Acquisition and new chapter subscriptions also require Add Media. The server resolves selections against provider results. Existing source follows and alerts use the series feed endpoints.
+
+## Comics reader and collection
+
+Comic reading endpoints require an accessible Comics library membership and the corresponding Comics permission. `GET /comics/:comicId/representations/:representationId/pages` returns a bounded page manifest; `GET .../pages/:pageIndex` streams one authorized page. `PUT .../page-corrections` requires `comics.write` and accepts excluded page indices and a manual cover index. `POST .../download` requires `comics.read` plus `downloads.manage` and enqueues the representation's original files. `GET /comics/:ref/next` returns the next accessible publication in the same series. Reading progress, activity, bookmarks and annotations use the shared representation/user-state contracts. Fileless Comic creation and new Podcast source acquisition additionally require Add Media (`ingest.write`); following an already accessible Podcast show does not.
+
+`GET /api/v1/comics/:ref/comicinfo.xml` exports the supported ComicInfo v2 metadata snapshot for a Comics library member. It requires `comics.read` and library membership, escapes values as XML, and emits fields represented by the stored parsed snapshot.
+
+Reader preference routes use the shared versioned user preference store: `GET|PUT|DELETE /api/v1/comics/:ref/reader-preferences` for a publication and `/api/v1/comic-series/:ref/reader-preferences` for a visible series. They require `comics.read`, are user-scoped, and do not require Add Media or catalog write access.
+
+Collected-edition entry responses include derived `readingCoverage` and `coverageSource`. Only a finished collected edition with `full` coverage derives a constituent read indicator; partial/excerpt entries remain partial. These indicators are not written to constituent reading records and do not increase unique completion statistics.
+
 See [AUTHENTICATION.md](./AUTHENTICATION.md) for OIDC configuration, recovery policy, and account linking.
 
 ## Pagination
@@ -367,7 +383,11 @@ Audiobooks are a separate Work domain from Books. Listening progress uses the sh
 | GET    | `/podcasts`                                     | `podcasts.read`  | User's subscribed shows                                         |
 | GET    | `/podcasts/discover`                            | `podcasts.read`  | Instance catalog (play without subscribe)                       |
 | GET    | `/podcasts/continue-listening`                  | `podcasts.read`  | Episodes with in-progress playback                              |
-| POST   | `/podcasts/subscribe`                           | `podcasts.write` | Subscribe to feed URL (`202` on create)                         |
+| POST   | `/podcasts/subscribe-feed`                      | `podcasts.write` + `ingest.write` | Introduce a public or private feed and subscribe               |
+| POST   | `/podcasts/subscribe`                           | `podcasts.write` + `ingest.write` | Legacy feed acquisition endpoint                                |
+| POST   | `/podcasts/import`                              | `podcasts.write` + `ingest.write` | Import indexed podcast files                                    |
+| POST   | `/podcasts/local`                               | `podcasts.write` + `ingest.write` | Create a feedless local show                                    |
+| POST   | `/podcasts/opml/import`                         | `podcasts.write` + `ingest.write` | Introduce feed subscriptions from OPML                          |
 | DELETE | `/podcasts/:slug/subscribe`                     | `podcasts.write` | Unsubscribe                                                     |
 | GET    | `/podcasts/:slug`                               | `podcasts.read`  | Show detail + recent episodes                                   |
 | GET    | `/podcasts/:slug/episodes`                      | `podcasts.read`  | Paginated episodes                                              |

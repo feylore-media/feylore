@@ -43,6 +43,7 @@ function toServerTypography(
     lineHeight: prefs.lineHeight ?? DEFAULT_TYPOGRAPHY.lineHeight,
     theme: prefs.theme ?? DEFAULT_TYPOGRAPHY.theme,
     margins: prefs.margins ?? DEFAULT_TYPOGRAPHY.margins,
+    comicDefaults: Object.fromEntries(Object.entries(prefs).filter(([key]) => key.startsWith("comic"))),
   };
 }
 
@@ -64,6 +65,7 @@ function fromServerTypography(
     lineHeight: typography.lineHeight,
     theme: typography.theme,
     margins: typography.margins,
+    ...typography.comicDefaults,
     revision,
     updatedAt,
   };

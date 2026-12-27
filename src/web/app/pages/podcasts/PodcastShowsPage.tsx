@@ -7,8 +7,11 @@ import { Button, Checkbox, Input, Select } from "../../../components/primitives"
 import { LoadingState } from "../../../components/states";
 import { podcastShowPath } from "../../../routes/paths";
 import mx from "../../../components/music/music-experience.module.css";
+import { PERMISSIONS } from "@shared/permissions";
+import { usePermission } from "../../auth-context";
 
 export function PodcastShowsPage() {
+  const canAddMedia = usePermission(PERMISSIONS.INGEST_WRITE);
   const [shows, setShows] = useState<PodcastShowListItem[]>([]);
   const [loading, setLoading] = useState(true);
   const [showAddFeed, setShowAddFeed] = useState(false);
@@ -102,6 +105,7 @@ export function PodcastShowsPage() {
       <div className={mx.sectionHeader}>
         <h1 className={mx.sectionTitle}>Subscribed &amp; Local Shows ({shows.length})</h1>
         <div className={mx.trackActions}>
+          {canAddMedia ? <>
           <Button
             type="button"
             variant="primary"
@@ -123,6 +127,7 @@ export function PodcastShowsPage() {
           >
             {showCreateLocal ? "Cancel" : "+ Local Show"}
           </Button>
+          </> : null}
         </div>
       </div>
 
@@ -132,7 +137,7 @@ export function PodcastShowsPage() {
         </div>
       )}
 
-      {showAddFeed && (
+      {canAddMedia && showAddFeed && (
         <form onSubmit={subscribeFeed} className={mx.inlineForm}>
           <Input
             type="url"
@@ -182,7 +187,7 @@ export function PodcastShowsPage() {
         </form>
       )}
 
-      {showCreateLocal && (
+      {canAddMedia && showCreateLocal && (
         <form onSubmit={createLocalShow} className={mx.inlineForm}>
           <Input
             required

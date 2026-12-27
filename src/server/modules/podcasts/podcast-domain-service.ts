@@ -24,8 +24,8 @@ import {
   buildFeedAuthHeaders,
   encryptFeedAuthSecret,
   findOrCreateShowForFeedUrl,
-  MAX_FEED_BYTES,
-  runPodcastFeedSync,
+
+
 } from "./feed-sync.js";
 import { parsePodcastFeed } from "./feed-parser.js";
 import {
@@ -33,7 +33,8 @@ import {
   fetchPodcastTranscript,
   selectBestTranscriptLink,
 } from "./podcasting2.js";
-import { outboundFetch, OutboundFetchError } from "../metadata/outbound-fetch.js";
+import { discoverFeed } from "../subscriptions/feed.js";
+import { OutboundFetchError } from "../metadata/outbound-fetch.js";
 import {
   allocatePodcastShowCanonicalSlug,
   generateUniquePodcastShowId,
@@ -89,6 +90,7 @@ export class PodcastDomainService {
     },
   ) {
     const authType = input.authType ?? "none";
+    if(authType!=="none"&&!input.authSecret)throw new ValidationError("Feed credentials required");
     const isPrivate = Boolean(input.isPrivate) || authType !== "none";
     const encryptedAuthSecret = encryptFeedAuthSecret(
       authType,
@@ -101,13 +103,10 @@ export class PodcastDomainService {
       this.encryptionSecret,
     );
 
+    let response;
     let parsedTitle = "Untitled Podcast";
     try {
-      const response = await outboundFetch(input.feedUrl, {
-        maxBytes: MAX_FEED_BYTES,
-        maxRedirects: 5,
-        headers: authHeaders,
-      });
+      response = await discoverFeed(input.feedUrl,authHeaders);
       if (response.status < 200 || response.status >= 300) {
         throw new ValidationError(`Feed fetch failed: HTTP ${response.status}`);
       }
@@ -121,9 +120,9 @@ export class PodcastDomainService {
       throw new ValidationError("Could not fetch or parse podcast feed");
     }
 
-    const { showId, feedId } = await findOrCreateShowForFeedUrl(
+    const { showId, feedId, created } = await findOrCreateShowForFeedUrl(
       this.db,
-      input.feedUrl,
+      response.feedUrl,
       parsedTitle,
       this.search,
       {
@@ -140,13 +139,7 @@ export class PodcastDomainService {
       .values({ userId, showId })
       .onConflictDoNothing();
 
-    await runPodcastFeedSync(
-      this.db,
-      feedId,
-      this.search,
-      this.coverPipeline,
-      this.encryptionSecret,
-    );
+    if(created || authType!=="none") await this.podcasts.syncSource(feedId,false,response);
 
     return this.podcasts.getShowDetailById(showId, userId);
   }
@@ -214,6 +207,7 @@ export class PodcastDomainService {
         (existing.autoDownloadMode as PodcastSubscriptionPreferences["autoDownloadMode"]),
       keepLatestCount: patch.keepLatestCount ?? existing.keepLatestCount,
       deleteAfterPlayed: patch.deleteAfterPlayed ?? existing.deleteAfterPlayed,
+      notifyReleases:patch.notifyReleases ?? existing.notifyReleases,
       autoQueue: patch.autoQueue ?? existing.autoQueue,
       playbackSpeedOverride:
         patch.playbackSpeedOverride !== undefined
@@ -866,7 +860,7 @@ export class PodcastDomainService {
               ),
         });
 
-        if (existingFeed) {
+        if (existingFeed?.showId) {
           const sub = await this.db.query.podcastSubscriptions.findFirst({
             where: and(
               eq(schema.podcastSubscriptions.userId, userId),

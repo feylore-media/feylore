@@ -988,9 +988,7 @@ export async function registerJobHandlers(
     async (payload) => {
       await runPodcastFeedSyncJob(
         jobService,
-        db,
-        search,
-        coverPipeline,
+        podcastsService,
         payload as { feedId: string; feyloreJobId: string },
       );
     },

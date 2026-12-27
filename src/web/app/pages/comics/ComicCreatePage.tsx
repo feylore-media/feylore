@@ -6,9 +6,12 @@ import { FormField } from "../../../components/ui";
 import { ErrorState } from "../../../components/states";
 import { api } from "../../api";
 import styles from "./comics.module.css";
+import { usePermission } from "../../auth-context";
+import { PERMISSIONS } from "@shared/permissions";
 
 export function ComicCreatePage() {
   const { t } = useTranslation("comics");
+  const canAddMedia = usePermission(PERMISSIONS.INGEST_WRITE);
   const navigate = useNavigate();
   const [title, setTitle] = useState("");
   const [seriesTitle, setSeriesTitle] = useState("");
@@ -19,6 +22,8 @@ export function ComicCreatePage() {
   const [description, setDescription] = useState("");
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState(false);
+
+  if (!canAddMedia) return <ErrorState message={t("addMediaPermissionRequired")} />;
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();

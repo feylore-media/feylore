@@ -1,8 +1,9 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { SeriesFeeds } from "./SeriesFeeds";
 import { useState } from "react";
 import { Link, useParams, useSearchParams } from "react-router";
 import { useTranslation } from "react-i18next";
-import type { ComicMissingIssue, ComicSeriesDetail } from "@shared/comics";
+import type { ComicInferredGap, ComicMissingIssue, ComicSeriesDetail } from "@shared/comics";
 import { api } from "../../api";
 import { Button, Input } from "../../../components/primitives";
 import { BookCover } from "../../../components/books/BookCover";
@@ -10,6 +11,8 @@ import { EmptyState, ErrorState, LoadingState } from "../../../components/states
 import { Pagination } from "../../../components/ui";
 import { queryKeys } from "../../../query/query-keys";
 import styles from "./comics.module.css";
+import { usePermission } from "../../auth-context";
+import { PERMISSIONS } from "@shared/permissions";
 
 export function ComicSeriesDetailPage() {
   const { ref = "" } = useParams();
@@ -17,6 +20,7 @@ export function ComicSeriesDetailPage() {
   const [searchParams, setSearchParams] = useSearchParams();
   const queryClient = useQueryClient();
   const [missingNumber, setMissingNumber] = useState("");
+  const canWrite = usePermission(PERMISSIONS.COMICS_WRITE);
   const requestedPage = Number(searchParams.get("page") ?? "1");
   const page = Number.isSafeInteger(requestedPage) && requestedPage > 0 ? requestedPage : 1;
   const query = useQuery({
@@ -41,6 +45,11 @@ export function ComicSeriesDetailPage() {
   const gapsQuery = useQuery({
     queryKey: ["account", "comics", "missing-issues", ref],
     queryFn: ({ signal }) => api<{ data: ComicMissingIssue[] }>(`/comics/series/${encodeURIComponent(ref)}/missing-issues`, { signal }),
+    enabled: !!ref,
+  });
+  const inferredGapsQuery = useQuery({
+    queryKey: ["account", "comics", "inferred-gaps", ref],
+    queryFn: ({ signal }) => api<{ data: ComicInferredGap[] }>(`/comics/series/${encodeURIComponent(ref)}/inferred-gaps`, { signal }),
     enabled: !!ref,
   });
   const gapMutation = useMutation({
@@ -80,6 +89,7 @@ export function ComicSeriesDetailPage() {
           {t(series.isFollowing ? "unfollow" : "follow")}
         </Button>
       </header>
+      <SeriesFeeds key={series.id} seriesId={series.id} />
       <h2 className={styles.sectionHeading}>{t("issues")}</h2>
       {followMutation.isError ? <ErrorState message={t("followError")} /> : null}
       {comics.length ? (
@@ -108,18 +118,24 @@ export function ComicSeriesDetailPage() {
       ) : <EmptyState ns="comics" titleKey="noIssues" detailKey="noIssuesDetail" />}
       <section aria-labelledby="confirmed-gaps-heading">
         <h2 id="confirmed-gaps-heading" className={styles.sectionHeading}>{t("confirmedMissingIssues")}</h2>
-        <form className={styles.gapForm} onSubmit={(event) => { event.preventDefault(); if (missingNumber.trim()) gapMutation.mutate(missingNumber.trim()); }}>
+        {canWrite ? <form className={styles.gapForm} onSubmit={(event) => { event.preventDefault(); if (missingNumber.trim()) gapMutation.mutate(missingNumber.trim()); }}>
           <label htmlFor="comic-missing-number">{t("issueNumber")}</label>
           <Input id="comic-missing-number" value={missingNumber} onChange={(event) => setMissingNumber(event.currentTarget.value)} maxLength={100} />
           <Button type="submit" isDisabled={!missingNumber.trim() || gapMutation.isPending}>{t("addConfirmedMissingIssue")}</Button>
-        </form>
+        </form> : null}
         {gapsQuery.isError || gapMutation.isError || removeGapMutation.isError ? <ErrorState message={t("missingIssuesError")} /> : null}
         {gapsQuery.data?.data.map((gap) => (
           <div className={styles.gapRow} key={gap.id}>
-            <span>#{gap.issueNumberText} · {t("confirmedPublication")}</span>
-            <Button variant="subtle" isDisabled={removeGapMutation.isPending} onPress={() => removeGapMutation.mutate(gap.id)}>{t("remove")}</Button>
+            <span>#{gap.issueNumberText} · {t("confirmedPublication")}{gap.comic ? ` · ${gap.comic.title}` : ""}{gap.ownershipGap === true ? ` · ${t("personalOwnershipGap")}` : gap.ownershipGap === false ? ` · ${t("ownedPublication")}` : ""}</span>
+            {canWrite ? <Button variant="subtle" isDisabled={removeGapMutation.isPending} onPress={() => removeGapMutation.mutate(gap.id)}>{t("remove")}</Button> : null}
           </div>
         ))}
+      </section>
+      <section className={styles.physicalSection} aria-labelledby="inferred-gaps-heading">
+        <h2 id="inferred-gaps-heading" className={styles.sectionHeading}>{t("inferredNumberingGaps")}</h2>
+        <p>{t("inferredGapDisclaimer")}</p>
+        {inferredGapsQuery.isError ? <ErrorState message={t("inferredGapsError")} /> : null}
+        {inferredGapsQuery.data?.data.length ? <p>{inferredGapsQuery.data.data.map((gap) => `#${gap.issueNumber}`).join(", ")}</p> : <p>{t("noInferredGaps")}</p>}
       </section>
     </section>
   );

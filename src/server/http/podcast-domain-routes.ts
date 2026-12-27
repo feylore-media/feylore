@@ -32,9 +32,10 @@ export function registerPodcastDomainRoutes(
 ) {
   // --- Public & Private Authenticated Feed Subscription ---
 
-  app.post("/api/v1/podcasts/subscribe-feed", async (request, reply) => {
+  app.post("/api/v1/podcasts/subscribe-feed", {config:{rateLimit:{max:12,timeWindow:"1 minute"}}}, async (request, reply) => {
     const user = requireAuth(request);
     ctx.authz.require(user, PERMISSIONS.PODCASTS_WRITE);
+    ctx.authz.require(user, PERMISSIONS.INGEST_WRITE);
     const body = subscribePrivateOrPublicFeedSchema.parse(request.body);
     const data = await ctx.podcastDomain.subscribeFeed(user.id, body);
     return reply.status(201).send({ data });
@@ -45,6 +46,7 @@ export function registerPodcastDomainRoutes(
   app.post("/api/v1/podcasts/local", async (request, reply) => {
     const user = requireAuth(request);
     ctx.authz.require(user, PERMISSIONS.PODCASTS_WRITE);
+    ctx.authz.require(user, PERMISSIONS.INGEST_WRITE);
     const body = createLocalPodcastShowSchema.parse(request.body);
     const data = await ctx.podcastDomain.createLocalShow(user.id, body);
     return reply.status(201).send({ data });
@@ -240,6 +242,7 @@ export function registerPodcastDomainRoutes(
   app.post("/api/v1/podcasts/opml/import", async (request, reply) => {
     const user = requireAuth(request);
     ctx.authz.require(user, PERMISSIONS.PODCASTS_WRITE);
+    ctx.authz.require(user, PERMISSIONS.INGEST_WRITE);
     const body = opmlImportSchema.parse(request.body);
     const data = await ctx.podcastDomain.importOpmlForUser(
       user.id,
@@ -341,6 +344,7 @@ export function registerPodcastDomainRoutes(
       ctx.search,
       ctx.coverPipeline,
       getConfigEncryptionSecret(ctx.config.SESSION_SECRET),
+      ctx.notifications,
     );
     return { data: result };
   });

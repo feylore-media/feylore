@@ -3,6 +3,7 @@ import type { AudiobookListItem } from "./audiobooks.js";
 import type { MovieListItem } from "./movies.js";
 import type { TvShowListItem } from "./tv.js";
 import type { BookListItem } from "./books.js";
+import type { ComicListItem } from "./comics.js";
 import type { AlbumListItem, TrackListItem } from "./music.js";
 import type { PlaybackLocator } from "./playback.js";
 import type { ShelfPublic } from "./shelves.js";
@@ -21,7 +22,8 @@ export type HomeLibraryItem =
   | { domain: "book"; item: BookListItem }
   | { domain: "audiobook"; item: AudiobookListItem }
   | { domain: "movie"; item: MovieListItem }
-  | { domain: "show"; item: TvShowListItem };
+  | { domain: "show"; item: TvShowListItem }
+  | { domain: "comic"; item: ComicListItem };
 
 export interface HomeShelfPreview {
   shelf: ShelfPublic;

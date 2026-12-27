@@ -194,7 +194,7 @@ export function registerGpodderRoutes(app: FastifyInstance, ctx: AppContext) {
             isNull(schema.podcastFeeds.ownerUserId),
           ),
         });
-        if (existingFeed) {
+        if (existingFeed?.showId) {
           await ctx.db
             .insert(schema.podcastSubscriptions)
             .values({ userId: auth.userId, showId: existingFeed.showId })
@@ -209,7 +209,7 @@ export function registerGpodderRoutes(app: FastifyInstance, ctx: AppContext) {
             isNull(schema.podcastFeeds.ownerUserId),
           ),
         });
-        if (existingFeed) {
+        if (existingFeed?.showId) {
           await ctx.db
             .delete(schema.podcastSubscriptions)
             .where(
@@ -316,7 +316,7 @@ export function registerGpodderRoutes(app: FastifyInstance, ctx: AppContext) {
           isNull(schema.podcastFeeds.ownerUserId),
         ),
       });
-      if (!feed) continue;
+      if (!feed?.showId) continue;
 
       const episodes = await ctx.db
         .select()

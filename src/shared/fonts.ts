@@ -183,6 +183,31 @@ export type FontUploadBatchResult = z.infer<typeof fontUploadBatchResultSchema>;
 export const readerFontModeSchema = z.enum(["default", "publisher", "family"]);
 export type ReaderFontMode = z.infer<typeof readerFontModeSchema>;
 
+export const comicReaderPreferencesSchema = z.object({
+  comicBackground: z.enum(["black", "dark", "sepia", "light"]).optional(),
+  comicLayout: z.enum(["single", "spread", "continuous_horizontal", "continuous_vertical", "webtoon"]).optional(),
+  comicDirection: z.enum(["ltr", "rtl"]).optional(),
+  comicFit: z.enum(["contain", "width", "height", "original", "custom_zoom"]).optional(),
+  comicZoom: z.number().int().min(50).max(300).optional(),
+  comicSplitWidePages: z.boolean().optional(),
+  comicCrop: z.enum(["none", "auto", "manual"]).optional(),
+  comicCropPercent: z.number().int().min(0).max(20).optional(),
+  comicBrightness: z.number().int().min(50).max(150).optional(),
+  comicContrast: z.number().int().min(50).max(150).optional(),
+  comicGrayscale: z.boolean().optional(),
+  comicPageGap: z.number().int().min(0).max(64).optional(),
+  comicTapZones: z.boolean().optional(),
+  comicGestureNavigation: z.boolean().optional(),
+  comicScrollSensitivity: z.number().int().min(50).max(200).optional(),
+  comicShowPageNumbers: z.boolean().optional(),
+  comicControlsAutoHideSeconds: z.number().int().min(0).max(30).optional(),
+  comicPrefetchPages: z.number().int().min(0).max(3).optional(),
+  comicDataSaver: z.boolean().optional(),
+  comicCompletionThreshold: z.number().int().min(80).max(100).optional(),
+  comicContinueBehavior: z.enum(["off", "button", "automatic"]).optional(),
+});
+export type ComicReaderPreferences = z.infer<typeof comicReaderPreferencesSchema>;
+
 export const readerTypographyPreferencesV1Schema = z.object({
   /** Schema version. Must be 1 for this schema. */
   v: z.literal(1),
@@ -195,6 +220,7 @@ export const readerTypographyPreferencesV1Schema = z.object({
   lineHeight: z.number().positive().default(1.5),
   theme: z.enum(["light", "dark", "sepia"]).default("light"),
   margins: z.number().int().min(0).max(100).default(20),
+  comicDefaults: comicReaderPreferencesSchema.optional(),
 });
 export type ReaderTypographyPreferencesV1 = z.infer<
   typeof readerTypographyPreferencesV1Schema
@@ -238,6 +264,7 @@ export const workReaderPreferencesV1Schema = z
     fontMode: readerFontModeSchema.default("default"),
     /** UUID of the font family when fontMode is "family". */
     fontFamilyId: z.string().uuid().nullable().default(null),
+    ...comicReaderPreferencesSchema.shape,
   })
   .strict();
 export type WorkReaderPreferencesV1 = z.infer<

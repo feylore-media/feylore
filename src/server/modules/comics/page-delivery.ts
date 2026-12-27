@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { and, eq } from "drizzle-orm";
 import type { AppConfig } from "../../config.js";
 import type { Database } from "../../db/client.js";
@@ -30,22 +31,25 @@ export class ComicPageDeliveryService {
   async getManifest(userId: string, comicId: string, representationId: string) {
     const source = await this.getSource(userId, comicId, representationId);
     const entries = await this.inspect(source.file.fullPath, source.format);
-    const pages = entries
-      .filter((entry) => PAGE_IMAGE_RE.test(entry.name))
-      .sort((a, b) => naturalCompare(a.name, b.name))
+    const pageEntries = entries.filter((entry) => PAGE_IMAGE_RE.test(entry.name)).sort((a, b) => naturalCompare(a.name, b.name));
+    const revision = createHash("sha256")
+      .update(JSON.stringify(pageEntries.map((entry) => [entry.name, entry.size, entry.crc])))
+      .digest("hex");
+    const correctionsMatchContent = source.details.contentRevision === revision;
+    const pages = pageEntries
       .map((entry, pageIndex) => ({
         pageIndex,
         href: entry.name,
         size: entry.size,
         contentType: contentTypeFor(entry.name),
-        excluded: source.details.excludedPageIndices.includes(pageIndex),
+        excluded: correctionsMatchContent && source.details.excludedPageIndices.includes(pageIndex),
       }));
     return {
       comicId,
       representationId,
       pageCount: pages.length,
-      manualCoverPageIndex: source.details.manualCoverPageIndex,
-      contentRevision: source.details.contentRevision ?? source.file.checksum ?? null,
+      manualCoverPageIndex: correctionsMatchContent ? source.details.manualCoverPageIndex : null,
+      contentRevision: revision,
       pages,
     };
   }
@@ -60,7 +64,7 @@ export class ComicPageDeliveryService {
     if (!entry) throw new NotFoundError("Comic page not found");
 
     const contentType = contentTypeFor(entry.name);
-    const cacheKey = `${representationId}:${source.file.checksum ?? source.file.mtime ?? source.file.size}:${pageIndex}`;
+    const cacheKey = `${representationId}:${entry.name}:${entry.size}:${entry.crc}:${pageIndex}`;
     const cached = this.cache.get(cacheKey);
     if (cached) {
       this.cache.delete(cacheKey);

@@ -106,6 +106,7 @@ export interface PodcastSubscriptionPreferences {
   autoDownloadMode: PodcastAutoDownloadMode;
   keepLatestCount: number;
   deleteAfterPlayed: boolean;
+  notifyReleases?:boolean;
   autoQueue: boolean;
   playbackSpeedOverride: number | null;
   customSortOrder: "newest" | "oldest" | null;
@@ -136,6 +137,7 @@ export const updateSubscriptionPreferencesSchema = z.object({
   autoDownloadMode: z.enum(PODCAST_AUTO_DOWNLOAD_MODES).optional(),
   keepLatestCount: z.number().int().min(0).max(100).optional(),
   deleteAfterPlayed: z.boolean().optional(),
+  notifyReleases:z.boolean().optional(),
   autoQueue: z.boolean().optional(),
   playbackSpeedOverride: z.number().min(0.5).max(3).nullable().optional(),
   customSortOrder: z.enum(["newest", "oldest"]).nullable().optional(),

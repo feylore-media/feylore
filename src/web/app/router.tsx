@@ -81,6 +81,7 @@ import { ClubDetailPage } from "./pages/ClubDetailPage";
 import { ClubTopicDetailPage } from "./pages/ClubTopicDetailPage";
 import { SearchPage } from "./pages/SearchPage";
 import { BooksLayout } from "./pages/books/BooksLayout";
+import { ComicDiscovery } from "./pages/comics/ComicDiscovery";
 import { ComicsLayout } from "./pages/comics/ComicsLayout";
 import { ComicsBrowsePage } from "./pages/comics/ComicsBrowsePage";
 import { ComicDetailPage } from "./pages/comics/ComicDetailPage";
@@ -368,6 +369,7 @@ function Bootstrap() {
         >
           <Route index element={<ComicsBrowsePage home />} />
           <Route path="library" element={<ComicsBrowsePage />} />
+          <Route path="discover" element={<ComicDiscovery />} />
           <Route path="series" element={<ComicsSeriesPage />} />
           <Route path="series/:ref" element={<ComicSeriesDetailPage />} />
           <Route path="story-arcs" element={<ComicsStoryArcsPage />} />

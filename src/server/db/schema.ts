@@ -2749,6 +2749,14 @@ export const physicalCopies = pgTable(
     pressingYear: integer("pressing_year"),
     rpm: text("rpm"),
     colorVariant: text("color_variant"),
+    printing: text("printing"),
+    variantDescription: text("variant_description"),
+    gradingAuthority: text("grading_authority"),
+    grade: text("grade"),
+    slabCertNumber: text("slab_cert_number"),
+    acquiredFrom: text("acquired_from"),
+    acquiredAt: timestamp("acquired_at", { withTimezone: true }),
+    purchasePriceCents: integer("purchase_price_cents"),
     isSigned: boolean("is_signed").notNull().default(false),
     signer: text("signer"),
     copyNumber: integer("copy_number"),
@@ -2872,6 +2880,13 @@ export const comicSeries = pgTable(
   ],
 );
 
+type ComicCandidate = import("../../shared/comic-discovery.js").Candidate;
+export const comicSeriesIdentifiers=pgTable("comic_series_identifiers",{
+ provider:text("provider").notNull(),identifier:text("identifier").notNull(),seriesId:uuid("series_id").notNull().references(()=>comicSeries.id,{onDelete:"cascade"})
+},t=>[primaryKey({columns:[t.provider,t.identifier]}),index("comic_series_identifiers_series_idx").on(t.seriesId)]);
+export const comicDiscoveryWishes=pgTable("comic_discovery_wishes",{
+ userId:uuid("user_id").notNull().references(()=>users.id,{onDelete:"cascade"}),provider:text("provider").notNull(),identifier:text("identifier").notNull(),candidate:jsonb("candidate").$type<ComicCandidate>().notNull()
+},t=>[primaryKey({columns:[t.userId,t.provider,t.identifier]})]);
 export const comics = pgTable(
   "comics",
   {
@@ -2895,6 +2910,7 @@ export const comics = pgTable(
     imprint: text("imprint"),
     ageRating: text("age_rating"),
     language: text("language"),
+    providerEvidence:jsonb("provider_evidence").$type<{sources:Record<string,ComicCandidate>;manual:string[];selected:Record<string,string>}>(),
     comicInfoJson: jsonb("comic_info_json").$type<Record<string, unknown> | null>(),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
     updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
@@ -3357,13 +3373,14 @@ export const podcastShows = pgTable(
   ],
 );
 
-export const podcastFeeds = pgTable(
+export const publicationSources = pgTable(
   "podcast_feeds",
   {
     id: uuid("id").primaryKey(),
-    showId: varchar("show_id", { length: 6 })
-      .notNull()
-      .references(() => podcastShows.id, { onDelete: "cascade" }),
+    showId: varchar("show_id", { length: 6 }).references(() => podcastShows.id, { onDelete: "cascade" }),
+    comicSeriesId: uuid("comic_series_id").references(() => comicSeries.id, { onDelete: "cascade" }),
+    publicationKind: text("publication_kind").$type<"issue" | "chapter">(),
+    feedTitle: text("feed_title"),
     ownerUserId: uuid("owner_user_id").references(() => users.id, {
       onDelete: "cascade",
     }),
@@ -3390,6 +3407,7 @@ export const podcastFeeds = pgTable(
       .defaultNow(),
   },
   (t) => [
+    check("publication_source_binding",sql`(${t.showId} is not null and ${t.comicSeriesId} is null and ${t.publicationKind} is null) or (${t.showId} is null and ${t.comicSeriesId} is not null and ${t.publicationKind} is not null and ${t.publicationKind} in ('issue','chapter'))`),
     index("podcast_feeds_show_idx").on(t.showId),
     uniqueIndex("podcast_feeds_public_url_unique")
       .on(t.feedUrl)
@@ -3402,6 +3420,26 @@ export const podcastFeeds = pgTable(
       .where(sql`${t.syncInProgress} = false`),
   ],
 );
+
+export const podcastFeeds = publicationSources;
+
+export const publicationFollows = pgTable("publication_follows", {
+  feedId: uuid("feed_id").notNull().references(() => publicationSources.id, { onDelete: "cascade" }),
+  userId: uuid("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+  notifyReleases: boolean("notify_releases").notNull().default(false),
+}, t => [primaryKey({ columns: [t.feedId, t.userId] })]);
+
+export const publicationReleases = pgTable("publication_releases", {
+  chapterDetails:jsonb("chapter_details").$type<import("../../shared/comic-discovery.js").Chapter>(),
+  id: uuid("id").primaryKey(),
+  feedId: uuid("feed_id").notNull().references(() => publicationSources.id, { onDelete: "cascade" }),
+  releaseKey: text("release_key").notNull(),
+  title: text("title").notNull(),
+  destination: text("destination").notNull(),
+  publishedAt: timestamp("published_at", { withTimezone: true }),
+  discoveredAt: timestamp("discovered_at", { withTimezone: true }).notNull().defaultNow(),
+}, t => [uniqueIndex("publication_releases_feed_id_release_key_key").on(t.feedId,t.releaseKey),
+index("publication_history_idx").on(t.feedId,t.publishedAt.desc(),t.discoveredAt.desc())]);
 
 export const podcastEpisodes = pgTable(
   "podcast_episodes",
@@ -3524,6 +3562,7 @@ export const podcastSubscriptions = pgTable(
     showId: varchar("show_id", { length: 6 })
       .notNull()
       .references(() => podcastShows.id, { onDelete: "cascade" }),
+    notifyReleases: boolean("notify_releases").notNull().default(false),
     autoDownloadMode: text("auto_download_mode").notNull().default("off"),
     keepLatestCount: integer("keep_latest_count").notNull().default(3),
     deleteAfterPlayed: boolean("delete_after_played").notNull().default(true),

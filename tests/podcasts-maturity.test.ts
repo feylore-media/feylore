@@ -1,7 +1,8 @@
+import { listDueSources } from "../src/server/modules/subscriptions/sync.js";
 import { testDatabaseUrl } from "./helpers/test-database.js";
 import { describe, it, expect, beforeAll, afterAll, vi } from "vitest";
 import { hash } from "@node-rs/argon2";
-import { eq } from "drizzle-orm";
+import { eq, inArray } from "drizzle-orm";
 import fs from "node:fs/promises";
 import path from "node:path";
 import os from "node:os";
@@ -11,7 +12,7 @@ import { migrate } from "drizzle-orm/node-postgres/migrator";
 import * as schema from "../src/server/db/schema.js";
 import { seed } from "../src/server/db/seed.js";
 import { generateId } from "../src/server/security/crypto.js";
-import { ROLE_NAMES } from "../src/shared/permissions.js";
+import { PERMISSIONS, ROLE_NAMES } from "../src/shared/permissions.js";
 import { parsePodcastFeed } from "../src/server/modules/podcasts/feed-parser.js";
 import {
   parsePodcastJsonChapters,
@@ -36,6 +37,9 @@ vi.mock("node:dns/promises", async (importOriginal) => ({
         "feeds.example.com",
         "private.example.com",
         "cdn.example.com",
+        "api.mangadex.org",
+        "graphql.anilist.co",
+        "metron.cloud",
       ].includes(hostname)
     ) {
       throw new Error(`Unexpected fixture host: ${hostname}`);
@@ -113,14 +117,18 @@ const PRIVATE_FEED_XML = `<?xml version="1.0" encoding="UTF-8"?>
 </rss>`;
 
 describe("Podcasts Maturity — Parser, Security, Domain State, gPodder & Cross-Module", () => {
+  let ctx: Awaited<ReturnType<typeof buildApp>>["ctx"];
   let app: Awaited<ReturnType<typeof buildApp>>["app"];
   let pool: Awaited<ReturnType<typeof buildApp>>["pool"];
   let db: ReturnType<typeof createDb>;
   let storageRoot = "";
   let cookieA = "";
   let cookieB = "";
+  let cookieNoAdd = "";
   let userAId = "";
   let userBId = "";
+  let userNoAddId = "";
+  let noAddRoleId = "";
 
   beforeAll(async () => {
     process.env.DATABASE_URL = DATABASE_URL;
@@ -138,6 +146,7 @@ describe("Podcasts Maturity — Parser, Security, Domain State, gPodder & Cross-
     await setupPool.end();
 
     const built = await buildApp();
+    ctx = built.ctx;
     app = built.app;
     pool = built.pool;
     db = createDb(pool);
@@ -151,6 +160,8 @@ describe("Podcasts Maturity — Parser, Security, Domain State, gPodder & Cross-
 
     userAId = generateId();
     userBId = generateId();
+    userNoAddId = generateId();
+    noAddRoleId = generateId();
     await db.insert(schema.users).values([
       {
         id: userAId,
@@ -166,13 +177,46 @@ describe("Podcasts Maturity — Parser, Security, Domain State, gPodder & Cross-
         displayName: "Pod User B",
         passwordHash: await hash("PasswordB123!"),
       },
+      {
+        id: userNoAddId,
+        email: "pod-no-add@test.local",
+        username: "podusernoadd",
+        displayName: "Podcast Follow Only",
+        passwordHash: await hash("PasswordC123!"),
+      },
     ]);
     await db
       .insert(schema.userPreferences)
-      .values([{ userId: userAId }, { userId: userBId }]);
+      .values([
+        { userId: userAId },
+        { userId: userBId },
+        { userId: userNoAddId },
+      ]);
+    await db.insert(schema.roles).values({
+      id: noAddRoleId,
+      name: `podcast-follow-only-${noAddRoleId.slice(0, 8)}`,
+    });
+    const noAddPermissions = await db
+      .select({ id: schema.permissions.id, key: schema.permissions.key })
+      .from(schema.permissions)
+      .where(
+        inArray(schema.permissions.key, [
+          PERMISSIONS.PODCASTS_READ,
+          PERMISSIONS.PODCASTS_WRITE,
+          PERMISSIONS.COMICS_READ,
+          PERMISSIONS.COMICS_WRITE,
+        ]),
+      );
+    await db.insert(schema.rolePermissions).values(
+      noAddPermissions.map((permission) => ({
+        roleId: noAddRoleId,
+        permissionId: permission.id,
+      })),
+    );
     await db.insert(schema.userRoles).values([
       { userId: userAId, roleId: adminRole!.id },
       { userId: userBId, roleId: memberRole!.id },
+      { userId: userNoAddId, roleId: noAddRoleId },
     ]);
 
     const loginA = await app.inject({
@@ -188,10 +232,20 @@ describe("Podcasts Maturity — Parser, Security, Domain State, gPodder & Cross-
       payload: { email: "pod-b@test.local", password: "PasswordB123!" },
     });
     cookieB = loginB.headers["set-cookie"] as string;
+    const loginNoAdd = await app.inject({
+      method: "POST",
+      url: "/api/v1/auth/login",
+      payload: { email: "pod-no-add@test.local", password: "PasswordC123!" },
+    });
+    cookieNoAdd = loginNoAdd.headers["set-cookie"] as string;
   });
 
   afterAll(async () => {
     vi.restoreAllMocks();
+    if (userNoAddId)
+      await db.delete(schema.users).where(eq(schema.users.id, userNoAddId));
+    if (noAddRoleId)
+      await db.delete(schema.roles).where(eq(schema.roles.id, noAddRoleId));
     await app.close();
     if (storageRoot) {
       await fs.rm(storageRoot, { recursive: true, force: true });
@@ -307,6 +361,60 @@ describe("Podcasts Maturity — Parser, Security, Domain State, gPodder & Cross-
     });
     expect(subPub.statusCode).toBe(201);
     const pubShowSlug = subPub.json().data.slug as string;
+
+    const requestsBeforeFollowingExisting = fetchSpy.mock.calls.length;
+    const followedExisting = await app.inject({
+      method: "POST",
+      url: `/api/v1/podcasts/${pubShowSlug}/subscribe`,
+      headers: { cookie: cookieNoAdd },
+    });
+    expect(followedExisting.statusCode).toBe(200);
+    expect(fetchSpy.mock.calls).toHaveLength(requestsBeforeFollowingExisting);
+    const deniedFeedImport = await app.inject({
+      method: "POST",
+      url: "/api/v1/podcasts/subscribe-feed",
+      headers: { cookie: cookieNoAdd },
+      payload: {
+        feedUrl: "https://feeds.example.com/signal.xml",
+        isPrivate: false,
+      },
+    });
+    expect(deniedFeedImport.statusCode).toBe(403);
+    const deniedLocalShow = await app.inject({
+      method: "POST",
+      url: "/api/v1/podcasts/local",
+      headers: { cookie: cookieNoAdd },
+      payload: { title: "Unauthorized local show" },
+    });
+    expect(deniedLocalShow.statusCode).toBe(403);
+    const deniedOpmlImport = await app.inject({
+      method: "POST",
+      url: "/api/v1/podcasts/opml/import",
+      headers: { cookie: cookieNoAdd },
+      payload: { content: "<opml version='2.0'><body/></opml>" },
+    });
+    expect(deniedOpmlImport.statusCode).toBe(403);
+    const deniedIndexedPodcastImport = await app.inject({
+      method: "POST",
+      url: "/api/v1/podcasts/import",
+      headers: { cookie: cookieNoAdd },
+      payload: {},
+    });
+    expect(deniedIndexedPodcastImport.statusCode).toBe(403);
+    const deniedLegacyFeedImport = await app.inject({
+      method: "POST",
+      url: "/api/v1/podcasts/subscribe",
+      headers: { cookie: cookieNoAdd },
+      payload: { feedUrl: "https://feeds.example.com/signal.xml" },
+    });
+    expect(deniedLegacyFeedImport.statusCode).toBe(403);
+    const deniedComicCreation = await app.inject({
+      method: "POST",
+      url: "/api/v1/comics",
+      headers: { cookie: cookieNoAdd },
+      payload: { title: "Unauthorized comic" },
+    });
+    expect(deniedComicCreation.statusCode).toBe(403);
 
     // Subscribe private Bearer-authenticated feed as User A
     const subPriv = await app.inject({
@@ -544,6 +652,18 @@ describe("Podcasts Maturity — Parser, Security, Domain State, gPodder & Cross-
       headers: { cookie: cookieA },
       payload: { keepLatestCount: 0, deleteAfterPlayed: true },
     });
+    const retained = await app.inject({
+      method: "POST",
+      url: `/api/v1/podcasts/${signalShow.slug}/retention`,
+      headers: { cookie: cookieA },
+    });
+    expect(retained.json().data.trimmedCount).toBe(0);
+    const leave = await app.inject({
+      method: "DELETE",
+      url: `/api/v1/podcasts/${signalShow.slug}/subscribe`,
+      headers: { cookie: cookieNoAdd },
+    });
+    expect(leave.statusCode).toBe(200);
     const retRes = await app.inject({
       method: "POST",
       url: `/api/v1/podcasts/${signalShow.slug}/retention`,
@@ -716,5 +836,477 @@ describe("Podcasts Maturity — Parser, Security, Domain State, gPodder & Cross-
       subjectType: string;
     }>;
     expect(items.some((i) => i.subjectType === "podcast")).toBe(true);
+  });
+  it("discovers provider releases without acquisition and reconciles linked manga and translations", async () => {
+    const id = generateId(),
+      one = generateId(),
+      two = generateId(),
+      author = generateId(),
+      title = "Harbor " + id.slice(-7);
+    const url = "/api/v1/comics/discovery";
+    const request = (
+      cookie: string,
+      action: string,
+      extra: Record<string, unknown> = {},
+    ) =>
+      app.inject({
+        method: "POST",
+        url,
+        headers: { cookie },
+        payload: { provider: "mangadex", query: title, id, action, ...extra },
+      });
+    const fetch = vi
+      .spyOn(globalThis, "fetch")
+      .mockImplementation(async (input, init) => {
+        const u = String(input);
+        if (u.includes("graphql.anilist.co"))
+          return Response.json({
+            data: {
+              Page: {
+                media: [
+                  {
+                    id: 1234,
+                    title: { english: title, native: "Port" },
+                    staff: {
+                      edges: [
+                        {
+                          role: "Author",
+                          node: { id: 12, name: { full: title + " Creator" } },
+                        },
+                      ],
+                    },
+                    description: "Another description",
+                  },
+                ],
+              },
+            },
+          });
+        if (u.includes("metron.cloud")) {
+          expect(new Headers(init?.headers).get("authorization")).toBe(
+            "Bearer fixture-token",
+          );
+          return Response.json({
+            id: 44,
+            issue: "Harbor #2B",
+            number: "2B",
+            series: { id: 52, name: "Harbor", volume: 3 },
+            publisher: { name: "Press" },
+            arcs: [{ name: "Spring" }],
+            credits: [
+              { id: 44, creator: "Test Writer", role: [{ name: "Writer" }] },
+            ],
+          });
+        }
+        if (u.includes("/feed"))
+          return Response.json({
+            data: [one, two].map((id, i) => ({
+              id,
+              type: "chapter",
+              attributes: {
+                chapter: "1.5",
+                translatedLanguage: i ? "de" : "en",
+                publishAt: "2026-02-10T00:00:00Z",
+              },
+              relationships: [
+                { type: "scanlation_group", attributes: { name: "Team " + i } },
+              ],
+            })),
+          });
+        if (u.includes("throttled"))
+          return new Response(null, {
+            status: 429,
+            headers: { "retry-after": "1" },
+          });
+        return Response.json({
+          data: [
+            {
+              id,
+              attributes: {
+                title: { en: title },
+                description: { en: "A voyage" },
+                links: { al: "1234" },
+                contentRating: "safe",
+                originalLanguage: "ja",
+                tags: [
+                  { attributes: { group: "genre", name: { en: "Adventure" } } },
+                ],
+              },
+              relationships: [
+                {
+                  type: "author",
+                  id: author,
+                  attributes: { name: title + " Creator" },
+                },
+              ],
+            },
+          ],
+        });
+      });
+    try {
+      const search = await request(cookieNoAdd, "search");
+      expect(search.statusCode, search.body).toBe(200);
+      expect(search.json().data[0].match).toBeUndefined();
+      expect(
+        (await request(cookieNoAdd, "acquire", { chapter: one })).statusCode,
+      ).toBe(403);
+      expect((await request(cookieNoAdd, "subscribe")).statusCode).toBe(403);
+      expect((await request(cookieNoAdd, "wish")).statusCode).toBe(200);
+      expect((await request(cookieA, "search")).json().data[0].wish).toBe(
+        false,
+      );
+      expect((await request(cookieNoAdd, "search")).json().data[0].wish).toBe(
+        true,
+      );
+      expect(fetch).toHaveBeenCalledTimes(1);
+      const a = await request(cookieA, "acquire", { chapter: one });
+      expect(a.statusCode, a.body).toBe(200);
+      const comicId = a.json().data.id;
+      const b = await request(cookieA, "acquire", { chapter: two });
+      expect(b.json().data.id).toBe(comicId);
+      const comic = await ctx.comics.getForUser(userAId, comicId);
+      expect(comic.issueNumberText).toBe("1.5");
+      expect(comic.externalSources.map((s) => s.language).sort()).toEqual([
+        "de",
+        "en",
+      ]);
+      expect(
+        (await request(cookieNoAdd, "search")).json().data[0].match,
+      ).toBeUndefined();
+      const sub = await request(cookieA, "subscribe");
+      expect(sub.statusCode, sub.body).toBe(200);
+      expect(
+        await db
+          .select()
+          .from(schema.publicationReleases)
+          .where(eq(schema.publicationReleases.feedId, sub.json().data.id)),
+      ).toHaveLength(2);
+      const ani = { provider: "anilist", id: "1234" };
+      expect(
+        (await request(cookieA, "search", ani)).json().data[0].match.id,
+      ).toBe(comicId);
+      expect(
+        (await request(cookieNoAdd, "identify", { ...ani, target: comicId }))
+          .statusCode,
+      ).toBe(404);
+      const location = generateId(),
+        cover = generateId();
+      await db
+        .insert(schema.storageLocations)
+        .values({
+          id: location,
+          name: "Fixture-" + location,
+          rootPath: path.join(os.tmpdir(), location),
+        });
+      await db
+        .insert(schema.files)
+        .values({
+          id: cover,
+          storageLocationId: location,
+          relativePath: "cover.png",
+          mediaType: "image/png",
+        });
+      await db
+        .update(schema.comics)
+        .set({ coverFileId: cover })
+        .where(eq(schema.comics.id, comicId));
+      await db
+        .insert(schema.fieldOverrides)
+        .values({
+          id: generateId(),
+          subjectType: "comic",
+          subjectId: comicId,
+          field: "cover",
+          value: cover,
+          setByUserId: userAId,
+        });
+      const manual = await app.inject({
+        method: "PATCH",
+        url: "/api/v1/comics/" + comicId + "/evidence",
+        headers: { cookie: cookieA },
+        payload: { description: "Protected" },
+      });
+      expect(manual.statusCode, manual.body).toBe(204);
+      const apply = await request(cookieA, "identify", {
+        ...ani,
+        target: comicId,
+      });
+      expect(apply.statusCode, apply.body).toBe(200);
+      const saved = await db.query.comics.findFirst({
+        where: eq(schema.comics.id, comicId),
+      });
+      expect(saved?.description).toBe("Protected");
+      expect(saved?.coverFileId).toBe(cover);
+      expect(saved?.providerEvidence?.selected.description).toBe("manual");
+      expect(saved?.providerEvidence?.sources.anilist?.aliases).toContain(
+        "Port",
+      );
+      expect(
+        await db
+          .select()
+          .from(schema.personCredits)
+          .where(eq(schema.personCredits.targetId, comicId)),
+      ).toHaveLength(1);
+      const western = await request(cookieA, "acquire", {
+        provider: "metron",
+        id: "44",
+        token: "fixture-token",
+      });
+      expect(western.statusCode, western.body).toBe(200);
+      expect(
+        (await ctx.comics.getForUser(userAId, western.json().data.id))
+          .issueNumberText,
+      ).toBe("2B");
+      await db
+        .update(schema.podcastFeeds)
+        .set({ nextFetchAt: new Date(0) })
+        .where(eq(schema.podcastFeeds.id, sub.json().data.id));
+      expect(
+        (await ctx.podcasts.syncSource(sub.json().data.id, true)).status,
+      ).toBe(200);
+      const releases = await db
+        .select()
+        .from(schema.publicationReleases)
+        .where(eq(schema.publicationReleases.feedId, sub.json().data.id));
+      expect(releases).toHaveLength(2);
+      expect(
+        releases.map((r) => r.chapterDetails?.translationGroup).sort(),
+      ).toEqual(["Team 0", "Team 1"]);
+      const checked = await app.inject({
+        method: "POST",
+        headers: { cookie: cookieA },
+        url:
+          "/api/v1/comics/series/" +
+          comic.series!.id +
+          "/feeds/" +
+          sub.json().data.id +
+          "/releases/" +
+          releases[0]!.id,
+      });
+      expect(checked.json().data.id).toBe(comicId);
+      expect(
+        (await request(cookieA, "search", { query: "throttled" })).statusCode,
+      ).toBe(422);
+      const count = fetch.mock.calls.length;
+      expect(
+        (await request(cookieA, "search", { query: "backoff" })).statusCode,
+      ).toBe(422);
+      expect(fetch).toHaveBeenCalledTimes(count);
+      expect((await ctx.comics.getForUser(userAId, comicId)).description).toBe(
+        "Protected",
+      );
+      await db.$client.query(
+        "UPDATE metadata_provider_control SET retry_at=now()-interval '1 second' WHERE upstream_id='mangadex'",
+      );
+      expect(
+        (await request(cookieA, "search", { query: "recovered" })).statusCode,
+      ).toBe(200);
+      await db
+        .update(schema.metadataProviders)
+        .set({ enabled: false })
+        .where(eq(schema.metadataProviders.key, "mangadex"));
+      try {
+        expect((await request(cookieA, "search")).statusCode).toBe(422);
+      } finally {
+        await db
+          .update(schema.metadataProviders)
+          .set({ enabled: true })
+          .where(eq(schema.metadataProviders.key, "mangadex"));
+      }
+      await db
+        .delete(schema.storageLocations)
+        .where(eq(schema.storageLocations.id, location));
+    } finally {
+      fetch.mockRestore();
+    }
+  }, 30000);
+  it("shares authenticated series feeds and isolates acquisition, history and alerts", async () => {
+    const seriesId = generateId(),
+      comicId = generateId().replaceAll("-", "").slice(0, 6);
+    await db.insert(schema.comicSeries).values({
+      id: seriesId,
+      slug: seriesId,
+      title: "Creator",
+      sortTitle: "Creator",
+    });
+    await db.insert(schema.comics).values({
+      id: comicId,
+      seriesId,
+      title: "Pilot",
+      sortTitle: "Pilot",
+      slug: "pilot-" + comicId,
+    });
+    await db.insert(schema.libraryMemberships).values(
+      [userAId, userNoAddId].map((userId) => ({
+        userId,
+        targetType: "comic" as const,
+        targetId: comicId,
+      })),
+    );
+    const root = "/api/v1/comics/series/" + seriesId + "/feeds";
+    const request = (
+      cookie: string,
+      path = "",
+      method: "POST" | "GET" | "PUT" = "GET",
+      payload?: Record<string, unknown>,
+    ) => app.inject({ method, url: root + path, headers: { cookie }, payload });
+    const url = "https://feeds.example.com/creator";
+    const entry =
+      '<entry><id>one</id><title>First</title><published>2035-01-02T00:00:00Z</published><link href="/read/1"/></entry>';
+    let mode = 200;
+    let extra = "";
+    const fetchSpy = vi
+      .spyOn(globalThis, "fetch")
+      .mockImplementation(async (input, init) => {
+        if (String(input) === url)
+          return new Response(
+            '<html><head><link rel="alternate" type="application/atom+xml" href="/atom"></head></html>',
+            { headers: { "content-type": "text/html" } },
+          );
+        if (String(input).endsWith("/rss"))
+          return new Response(
+            '<rss version="2.0"><channel><title>Print</title><item><guid>i</guid><title>Issue</title><link>https://example.com/i</link></item></channel></rss>',
+          );
+        if (mode === 304) {
+          expect(new Headers(init?.headers).get("if-none-match")).toBe('"one"');
+          expect(new Headers(init?.headers).get("if-modified-since")).toBe(
+            "Tue, 01 Dec 2026 00:00:00 GMT",
+          );
+        }
+        return new Response(
+          mode === 200
+            ? '<feed xmlns="http://www.w3.org/2005/Atom"><title>Strip</title>' +
+                entry +
+                extra +
+                "</feed>"
+            : null,
+          {
+            status: mode,
+            headers: {
+              etag: '"one"',
+              "last-modified": "Tue, 01 Dec 2026 00:00:00 GMT",
+            },
+          },
+        );
+      });
+    try {
+      const data = { url, kind: "chapter" };
+      expect((await request(cookieNoAdd, "", "POST", data)).statusCode).toBe(
+        403,
+      );
+      expect(
+        (
+          await request(cookieA, "", "POST", {
+            ...data,
+            url: "https://127.0.0.1/feed",
+          })
+        ).statusCode,
+      ).toBe(422);
+      expect(fetchSpy).not.toHaveBeenCalled();
+      const registration = await request(cookieA, "", "POST", data);
+      expect(registration.statusCode, registration.body).toBe(200);
+      const id = registration.json().data.id as string;
+      expect(
+        (
+          await request(cookieA, "", "POST", {
+            ...data,
+            url: "https://FEEDS.example.com/atom#top",
+          })
+        ).json().data,
+      ).toEqual({ id, created: false });
+      const path = "/" + id;
+      expect((await request(cookieB, path + "/releases")).statusCode).toBe(404);
+      fetchSpy.mockClear();
+      expect(
+        (
+          await request(cookieNoAdd, path + "/follow", "PUT", {
+            following: true,
+            notify: true,
+          })
+        ).statusCode,
+      ).toBe(204);
+      expect((await request(cookieA)).json().data[0].notify).toBe(false);
+      expect((await request(cookieNoAdd)).json().data[0].notify).toBe(true);
+      expect(fetchSpy).not.toHaveBeenCalled();
+      const due = async () =>
+        db
+          .update(schema.podcastFeeds)
+          .set({ nextFetchAt: new Date(0) })
+          .where(eq(schema.podcastFeeds.id, id));
+      await due();
+      expect(
+        (await listDueSources(db)).filter((r) => r.id === id),
+      ).toHaveLength(1);
+      mode = 304;
+      const poll = () => ctx.podcasts.syncSource(id, true);
+      await Promise.all([poll(), poll()]);
+      expect(fetchSpy).toHaveBeenCalledTimes(1);
+      expect((await poll()).status).toBe(0);
+      await due();
+      mode = 503;
+      await expect(poll()).rejects.toThrow();
+      expect((await request(cookieA)).json().data[0].failed).toBe(true);
+      expect((await poll()).status).toBe(0);
+      await due();
+      mode = 200;
+      extra = entry
+        .replace("one", "two")
+        .replace("First", "Second")
+        .replace("/1", "/2");
+      await poll();
+      const beforeCorrection = (
+        await request(cookieA, path + "/releases")
+      ).json().data;
+      extra = extra.replace("/2", "/2#chapter").replace("2035", "2036");
+      await due();
+      await poll();
+      expect((await request(cookieA)).json().data[0].failed).toBe(false);
+      const alerts = await db
+        .select()
+        .from(schema.notifications)
+        .where(eq(schema.notifications.type, "publication.release"));
+      expect(alerts.map((row) => row.recipientUserId)).toEqual([userNoAddId]);
+      const history = (await request(cookieA, path + "/releases")).json().data;
+      expect(history).toHaveLength(2);
+      expect(history[0].publishedAt).toContain("2036");
+      expect(history[0].id).toBe(
+        beforeCorrection.find(
+          (item: { title: string }) => item.title === "Second",
+        ).id,
+      );
+      expect(
+        history.map((item: { destination: string }) => item.destination).sort(),
+      ).toEqual([
+        "https://feeds.example.com/read/1",
+        "https://feeds.example.com/read/2#chapter",
+      ]);
+      const target = path + "/releases/" + history[0].id;
+      expect((await request(cookieNoAdd, target, "POST")).statusCode).toBe(403);
+      const added = await request(cookieA, target, "POST");
+      expect(added.statusCode, added.body).toBe(200);
+      const work = await ctx.comics.getForUser(userAId, added.json().data.id);
+      expect(work.publicationKind).toBe("chapter");
+      expect((await request(cookieA, target, "POST")).json().data.id).toBe(
+        work.id,
+      );
+      expect(
+        (
+          await request(cookieA, "", "POST", {
+            url: "https://feeds.example.com/rss",
+            kind: "issue",
+            private: true,
+          })
+        ).statusCode,
+      ).toBe(200);
+      expect((await request(cookieNoAdd)).json().data).toHaveLength(1);
+      for (const cookie of [cookieA, cookieNoAdd])
+        expect(
+          (await request(cookie, path + "/follow", "PUT", { following: false }))
+            .statusCode,
+        ).toBe(204);
+      await due();
+      expect((await poll()).status).toBe(0);
+    } finally {
+      fetchSpy.mockRestore();
+    }
   });
 });

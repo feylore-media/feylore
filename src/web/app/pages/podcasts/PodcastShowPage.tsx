@@ -11,7 +11,7 @@ import type {
 import type { PlaybackManifest } from "@shared/playback";
 import { PERMISSIONS } from "@shared/permissions";
 import { api, formatApiError } from "../../api";
-import { useAuth } from "../../auth-context";
+import { useAuth, usePermission } from "../../auth-context";
 import {
   isActivePlaybackSubject,
   usePlayback,
@@ -58,6 +58,7 @@ import mx from "../../../components/music/music-experience.module.css";
 import px from "../../../components/podcasts/podcasts-experience.module.css";
 
 export function PodcastDiscoverPage() {
+  const canAddMedia = usePermission(PERMISSIONS.INGEST_WRITE);
   const [query, setQuery] = useState("");
   const [activeQueryLabel, setActiveQueryLabel] = useState(
     "Directory Results · Technology",
@@ -252,14 +253,14 @@ export function PodcastDiscoverPage() {
             )}
           </div>
           <div className={mx.trackActions}>
-            <Button
+            {canAddMedia ? <Button
               type="button"
               size="sm"
               variant="subtle"
               onClick={() => setFeedDialogOpen(true)}
             >
               + Add RSS / Private Feed
-            </Button>
+            </Button> : null}
             <Button
               type="button"
               size="sm"
@@ -385,7 +386,7 @@ export function PodcastDiscoverPage() {
                       <span className={`${mx.pill} ${mx.pillAccent}`}>
                         Subscribed
                       </span>
-                    ) : item.feedUrl ? (
+                    ) : item.feedUrl && canAddMedia ? (
                       <Button
                         type="button"
                         variant="primary"
@@ -500,7 +501,7 @@ export function PodcastDiscoverPage() {
               gap: "var(--space-4)",
             }}
           >
-            <form
+            {canAddMedia ? <form
               onSubmit={submitOpmlImport}
               style={{
                 display: "flex",
@@ -532,7 +533,7 @@ export function PodcastDiscoverPage() {
                   {opmlBusy ? "Importing…" : "Import OPML"}
                 </Button>
               </div>
-            </form>
+            </form> : <p>{"Adding podcast feeds requires Add Media access."}</p>}
 
             <div
               style={{
@@ -605,6 +606,7 @@ export function PodcastShowPage({ slug }: { slug: string }) {
     autoDownloadMode: "off",
     keepLatestCount: 3,
     deleteAfterPlayed: false,
+    notifyReleases:false,
     autoQueue: false,
     playbackSpeedOverride: null,
     customSortOrder: null,
@@ -708,10 +710,9 @@ export function PodcastShowPage({ slug }: { slug: string }) {
         setStatusMsg(
           "Unsubscribed. Your listening history and ratings are preserved.",
         );
-      } else if (show.feedUrl) {
-        await api("/podcasts/subscribe-feed", {
+      } else {
+        await api(`/podcasts/${encodeURIComponent(show.slug)}/subscribe`, {
           method: "POST",
-          body: JSON.stringify({ feedUrl: show.feedUrl, isPrivate: false }),
         });
         setStatusMsg("Subscribed to show.");
       }
@@ -1395,6 +1396,7 @@ export function PodcastShowPage({ slug }: { slug: string }) {
                 Prune temporary server cache after played (protects saved,
                 queued, and local files)
               </Checkbox>
+              <Checkbox isSelected={prefs.notifyReleases ?? false} onChange={(notifyReleases)=>setPrefs({...prefs,notifyReleases})}>Notify me about new episodes</Checkbox>
               <Checkbox
                 isSelected={prefs.autoQueue}
                 onChange={(checked) => setPrefs({ ...prefs, autoQueue: checked })}

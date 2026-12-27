@@ -9,11 +9,7 @@ import {
 } from "../../../shared/task-platform.js";
 
 export type Outcome =
-  | "success"
-  | "transient"
-  | "permanent"
-  | "blocked"
-  | "cancelled";
+  "success" | "transient" | "permanent" | "blocked" | "cancelled";
 
 export type TaskDefinition = {
   implementation?: { id: string; version: string; contractVersion: 1 };
@@ -190,7 +186,10 @@ export function builtInTasks() {
       fileId: id,
       representationId: id.optional(),
     },
-    [JOB_TYPES.PODCAST_FEED_SYNC]: { feedId: id },
+    [JOB_TYPES.PODCAST_FEED_SYNC]: {
+      feedId: id,
+      scheduled: z.boolean().optional(),
+    },
     [JOB_TYPES.PODCAST_ENCLOSURE_FETCH]: { episodeId: id },
     [JOB_TYPES.NOTIFICATION_EMAIL]: { notificationId: id },
     [JOB_TYPES.SEARCH_INDEX]: {
@@ -219,27 +218,33 @@ export function builtInTasks() {
     ] as string[];
     registry.register({
       key,
-      owner: key.startsWith("metadata.")
-        ? "metadata"
-        : key.startsWith("intake.")
-          ? "intake"
-          : key.split(".")[0],
-      modules: key.startsWith("podcast.")
-        ? ["audiobooks"]
-        : key === JOB_TYPES.PERSON_METADATA_FETCH
-          ? ["people"]
-          : undefined,
+      owner:
+        key === JOB_TYPES.PODCAST_FEED_SYNC
+          ? "subscriptions"
+          : key.startsWith("metadata.")
+            ? "metadata"
+            : key.startsWith("intake.")
+              ? "intake"
+              : key.split(".")[0],
+      modules:
+        key === JOB_TYPES.PODCAST_ENCLOSURE_FETCH
+          ? ["audiobooks"]
+          : key === JOB_TYPES.PERSON_METADATA_FETCH
+            ? ["people"]
+            : undefined,
       triggers:
-        key === JOB_TYPES.METADATA_ENRICHMENT_CYCLE
-          ? ["adaptive"]
-          : [
-              "event",
-              ...(key === JOB_TYPES.METADATA_CACHE_CLEANUP ||
-              key === JOB_TYPES.STATS_BACKFILL ||
-              key === JOB_TYPES.SEARCH_INDEX
-                ? ["manual" as const, "cron" as const, "interval" as const]
-                : ["manual" as const]),
-            ],
+        key === JOB_TYPES.PODCAST_FEED_SYNC
+          ? ["event"]
+          : key === JOB_TYPES.METADATA_ENRICHMENT_CYCLE
+            ? ["adaptive"]
+            : [
+                "event",
+                ...(key === JOB_TYPES.METADATA_CACHE_CLEANUP ||
+                key === JOB_TYPES.STATS_BACKFILL ||
+                key === JOB_TYPES.SEARCH_INDEX
+                  ? ["manual" as const, "cron" as const, "interval" as const]
+                  : ["manual" as const]),
+              ],
       unattended: [
         JOB_TYPES.METADATA_CACHE_CLEANUP,
         JOB_TYPES.SEARCH_INDEX,
@@ -248,11 +253,14 @@ export function builtInTasks() {
       version: 1,
       queue: key,
       input: z.object({ userId: id.optional(), ...shape }),
-      manualPermission: key.startsWith("metadata.dataset.")
-        ? PERMISSIONS.METADATA_PROVIDERS_WRITE
-        : key.startsWith("metadata.enrichment.")
+      manualPermission:
+        key === JOB_TYPES.PODCAST_FEED_SYNC
           ? undefined
-          : PERMISSIONS.JOBS_ENQUEUE,
+          : key.startsWith("metadata.dataset.")
+            ? PERMISSIONS.METADATA_PROVIDERS_WRITE
+            : key.startsWith("metadata.enrichment.")
+              ? undefined
+              : PERMISSIONS.JOBS_ENQUEUE,
       resource:
         key === JOB_TYPES.MEDIA_ALIGN
           ? "publication-alignment"

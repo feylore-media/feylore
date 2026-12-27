@@ -4,6 +4,7 @@ import styles from "./comics.module.css";
 
 const LINKS = [
   { to: "/comics", key: "home", end: true },
+  { to: "/comics/discover", key: "discover", end: true },
   { to: "/comics/library", key: "library", end: false },
   { to: "/comics/series", key: "series", end: false },
   { to: "/comics/story-arcs", key: "storyArcs", end: false },

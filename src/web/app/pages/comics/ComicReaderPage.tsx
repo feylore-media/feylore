@@ -1,120 +1,248 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { readingLocatorSchema, type ReadingLocator } from "@shared/books";
+import type { ComicDetail } from "@shared/comics";
+import { useEffect, useMemo, useRef, useState, type RefObject } from "react";
 import { useNavigate, useParams, useSearchParams } from "react-router";
 import { useQuery } from "@tanstack/react-query";
 import { useTranslation } from "react-i18next";
-import type { ComicDetail } from "@shared/comics";
-import type { ReadingLocator } from "@shared/books";
 import { api } from "../../api";
 import { Button } from "../../../components/primitives";
 import { ErrorState, LoadingState } from "../../../components/states";
 import { PdfJsAdapter } from "../../../reader/adapter/PdfJsAdapter";
 import { ImagePublicationAdapter } from "../../../reader/adapter/ImagePublicationAdapter";
 import type { ReaderAdapter } from "../../../reader/adapter/types";
+import {
+  ReaderSessionProvider,
+  type ReaderPreferenceScope,
+  useReaderSession,
+} from "../../../reader/session/ReaderSessionContext";
+import {
+  ReaderChrome,
+  ReaderErrorState,
+} from "../../../reader/chrome/ReaderChrome";
 import readerStyles from "../../../reader/reader.module.css";
 import styles from "./comics.module.css";
+
+function ComicReaderContent({ comic, containerRef }: { comic: ComicDetail; containerRef: RefObject<HTMLDivElement | null> }) {
+  const { t } = useTranslation("comics");
+  const navigate = useNavigate();
+  const {
+    state,
+    goTo,
+    goNext,
+    goPrevious,
+    setPanel,
+    toggleControls,
+    setTypography,
+    loadPreferenceScope,
+    addBookmark,
+    completeReading,
+    removeBookmark,
+    createAnnotation,
+    deleteAnnotation,
+    clearSelection,
+  } = useReaderSession();
+  const jumped = useRef(false);
+  const completed = useRef(false);
+  const touchStart = useRef<{ x: number; y: number } | null>(null);
+  const [completionError, setCompletionError] = useState(false);
+  const [preferenceScope, setPreferenceScope] = useState<ReaderPreferenceScope>("work");
+  const isFinished = (state.currentLocator?.totalProgression ?? 0) >= (state.typography.comicCompletionThreshold ?? 99) / 100;
+  const continueBehavior = state.typography.comicContinueBehavior ?? "button";
+  const nextQuery = useQuery({
+    queryKey: ["account", "comics", "next", comic.id],
+    queryFn: ({ signal }) => api<{ data: { slug: string; title: string; issueNumberText: string | null } | null }>(`/comics/${encodeURIComponent(comic.id)}/next`, { signal }),
+    enabled: isFinished && !!comic.series,
+  });
+
+  useEffect(() => {
+    if (state.loading || !state.capabilities || jumped.current) return;
+    jumped.current = true;
+    const raw = new URLSearchParams(location.search).get("locator");
+    if (!raw) return;
+    try {
+      const locator = readingLocatorSchema.parse(JSON.parse(raw));
+      if (locator.pageIndex != null || locator.href) void goTo(locator);
+    } catch {
+      // Ignore malformed external locators.
+    }
+  }, [state.loading, state.capabilities, goTo]);
+
+  useEffect(() => {
+    if (!state.showControls || state.typography.comicControlsAutoHideSeconds === 0) return;
+    const timeout = window.setTimeout(toggleControls, (state.typography.comicControlsAutoHideSeconds ?? 5) * 1000);
+    return () => window.clearTimeout(timeout);
+  }, [state.showControls, state.typography.comicControlsAutoHideSeconds, toggleControls]);
+
+  useEffect(() => {
+    if (!isFinished || completed.current) return;
+    completed.current = true;
+    void completeReading().catch(() => setCompletionError(true));
+  }, [isFinished, completeReading]);
+
+  useEffect(() => {
+    if (!isFinished || continueBehavior !== "automatic" || !nextQuery.data?.data) return;
+    navigate(`/read/comic/${encodeURIComponent(nextQuery.data.data.slug)}`);
+  }, [isFinished, continueBehavior, nextQuery.data, navigate]);
+
+  if (state.error && state.error !== "loading" && !state.capabilities) {
+    return (
+      <ReaderErrorState
+        code={state.error}
+        message={state.errorMessage}
+        onBack={() => navigate(`/comics/${comic.slug}`)}
+      />
+    );
+  }
+
+  const page = state.currentLocator?.pageIndex;
+  const progressLabel = page == null || state.typography.comicShowPageNumbers === false
+    ? t("openingReader")
+    : t("pagePosition", { page: page + 1, total: comic.representations.find((rep) => rep.id === state.representationId)?.pageCount ?? "—" });
+
+  return (
+    <div
+      className={readerStyles.readerShell}
+      data-reader-shell
+      data-reader-appearance={state.typography.theme ?? "dark"}
+      data-reader-layout="fixed"
+      data-reader-comic-background={state.typography.comicBackground ?? "black"}
+    >
+      <ReaderChrome
+        bookId={comic.id}
+        bookTitle={comic.title}
+        showControls={state.showControls}
+        capabilities={state.capabilities}
+        activePanel={state.activePanel}
+        toc={state.toc}
+        bookmarks={state.bookmarks}
+        annotations={state.annotations}
+        isBookmarked={state.isCurrentLocationBookmarked}
+        currentLocator={state.currentLocator}
+        overlayPlayback={state.overlayState.playback}
+        ttsEnabled={state.ttsEnabled}
+        progressLabel={progressLabel}
+        typography={state.typography}
+        selectionVisible={false}
+        fixedPageControls
+        supportsContinuousScroll
+        preferenceScope={preferenceScope}
+        onPreferenceScopeChange={(scope) => { setPreferenceScope(scope); loadPreferenceScope(scope); }}
+        onToggleControls={toggleControls}
+        onSetPanel={setPanel}
+        onGoBack={() => navigate(`/comics/${comic.slug}`)}
+        onGoTo={(locator: ReadingLocator) => void goTo(locator)}
+        onGoPrevious={() => void goPrevious()}
+        onGoNext={() => void goNext()}
+        onAddBookmark={() => void addBookmark()}
+        onRemoveBookmark={(id) => void removeBookmark(id)}
+        onDeleteAnnotation={(id) => void deleteAnnotation(id)}
+        onHighlight={() => void createAnnotation({ highlightOnly: true })}
+        onAddNote={() => {
+          const note = window.prompt(t("annotationNotePrompt"));
+          if (note?.trim()) void createAnnotation({ note: note.trim() });
+        }}
+        onClearSelection={clearSelection}
+        onTypographyChange={(update) => setTypography(update as Partial<typeof state.typography>, preferenceScope)}
+        onPlayOverlay={() => undefined}
+        onPauseOverlay={() => undefined}
+        onOverlayNext={() => undefined}
+        onOverlayPrevious={() => undefined}
+        onToggleTts={() => undefined}
+      />
+      {state.loading ? <p className={readerStyles.readerError} role="status">{t("readerLoading")}</p> : null}
+      {state.error && state.capabilities ? <p className={styles.readerError} role="alert">{state.errorMessage ?? t("readerError")}</p> : null}
+      <div
+        ref={containerRef}
+        className={readerStyles.readerViewport}
+        aria-label={t("readerViewport")}
+        onClick={(event) => {
+          if (!state.typography.comicTapZones) { toggleControls(); return; }
+          const rect = event.currentTarget.getBoundingClientRect();
+          const forward = (event.clientX - rect.left) / rect.width >= 0.5;
+          const isNext = (state.typography.comicDirection ?? "ltr") === "rtl" ? !forward : forward;
+          if (isNext) void goNext(); else void goPrevious();
+        }}
+        onTouchStart={(event) => { touchStart.current = { x: event.touches[0]?.clientX ?? 0, y: event.touches[0]?.clientY ?? 0 }; }}
+        onTouchEnd={(event) => {
+          const start = touchStart.current;
+          touchStart.current = null;
+          if (!start || !state.typography.comicGestureNavigation) return;
+          const delta = (event.changedTouches[0]?.clientX ?? start.x) - start.x;
+          if (Math.abs(delta) < 48) return;
+          const forward = (state.typography.comicDirection ?? "ltr") === "rtl" ? delta > 0 : delta < 0;
+          if (forward) void goNext(); else void goPrevious();
+        }}
+        onWheel={(event) => {
+          const sensitivity = state.typography.comicScrollSensitivity ?? 100;
+          if (sensitivity === 100 || !["continuous_vertical", "continuous_horizontal", "webtoon"].includes(state.typography.comicLayout ?? "")) return;
+          event.preventDefault();
+          if (state.typography.comicLayout === "continuous_horizontal") event.currentTarget.scrollLeft += event.deltaY * sensitivity / 100;
+          else event.currentTarget.scrollTop += event.deltaY * sensitivity / 100;
+        }}
+      />
+      {isFinished && continueBehavior === "button" && nextQuery.data?.data ? <Button className={styles.readerNextPublication} onPress={() => {
+        void completeReading().then(() => navigate(`/read/comic/${encodeURIComponent(nextQuery.data!.data!.slug)}`)).catch(() => setCompletionError(true));
+      }}>
+        {t("continueWithPublication", { title: nextQuery.data.data.title, number: nextQuery.data.data.issueNumberText ? ` #${nextQuery.data.data.issueNumberText}` : "" })}
+      </Button> : null}
+      {completionError ? <p className={styles.readerError} role="alert">{t("completionSaveError")}</p> : null}
+    </div>
+  );
+}
 
 export function ComicReaderPage() {
   const { ref = "" } = useParams();
   const { t } = useTranslation("comics");
-  const navigate = useNavigate();
   const [searchParams] = useSearchParams();
   const containerRef = useRef<HTMLDivElement>(null);
-  const adapterRef = useRef<ReaderAdapter | null>(null);
-  const progressTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const pendingLocator = useRef<ReadingLocator | null>(null);
-  const [locator, setLocator] = useState<ReadingLocator | null>(null);
-  const [readerError, setReaderError] = useState(false);
   const query = useQuery({
     queryKey: ["account", "comics", "detail", ref],
     queryFn: ({ signal }) => api<{ data: ComicDetail }>(`/comics/${encodeURIComponent(ref)}`, { signal }),
     enabled: !!ref,
   });
+  const comic = query.data?.data;
+  const readable = useMemo(
+    () => (comic?.representations ?? []).filter((rep) => rep.fileCount > 0 && rep.status === "active" && ["cbz", "cbr", "cb7", "pdf"].includes(rep.format.toLowerCase())),
+    [comic],
+  );
   const selected = useMemo(() => {
-    const representations = query.data?.data.representations ?? [];
     const wanted = searchParams.get("representation");
-    return representations.find((rep) => rep.id === wanted && rep.fileCount > 0 && rep.status === "active") ??
-      representations.find((rep) => rep.fileCount > 0 && rep.status === "active" && ["cbz", "cbr", "cb7", "pdf"].includes(rep.format.toLowerCase()));
-  }, [query.data, searchParams]);
-
-  useEffect(() => {
-    const container = containerRef.current;
-    const comic = query.data?.data;
-    if (!container || !comic || !selected) return;
-    const format = selected.format.toLowerCase();
-    const isPdf = format === "pdf";
-    if (!isPdf && !["cbz", "cbr", "cb7"].includes(format)) return;
-    const root = `/api/v1/comics/${encodeURIComponent(comic.id)}/representations/${encodeURIComponent(selected.id)}`;
-    const adapter: ReaderAdapter = isPdf ? new PdfJsAdapter(container) : new ImagePublicationAdapter(container);
-    adapterRef.current = adapter;
-    adapter.onLocatorChange((next) => {
-      setLocator(next);
-      pendingLocator.current = next;
-      if (progressTimer.current) clearTimeout(progressTimer.current);
-      progressTimer.current = setTimeout(() => {
-        void api(`/representations/${encodeURIComponent(selected.id)}/reading-progress`, {
-          method: "PUT",
-          body: JSON.stringify({ locator: next, clientId: `feylore-comic-reader-${selected.id}` }),
-        }).catch(() => undefined).finally(() => {
-          if (pendingLocator.current === next) pendingLocator.current = null;
-        });
-      }, 700);
-    });
-    setReaderError(false);
-    const openUrl = isPdf ? `${root}/content` : `${root}/pages`;
-    void api<{ data: { locator: ReadingLocator } | null }>(`/representations/${encodeURIComponent(selected.id)}/reading-progress`)
-      .catch(() => ({ data: null }))
-      .then(({ data }) => adapter.open(openUrl, data?.locator))
-      .then(() => setLocator(adapter.getLocator()))
-      .catch(() => setReaderError(true));
-    return () => {
-      if (progressTimer.current) {
-        clearTimeout(progressTimer.current);
-        const pending = pendingLocator.current;
-        if (pending) {
-          void api(`/representations/${encodeURIComponent(selected.id)}/reading-progress`, {
-            method: "PUT",
-            body: JSON.stringify({ locator: pending, clientId: `feylore-comic-reader-${selected.id}` }),
-          }).catch(() => undefined);
-        }
-      }
-      adapter.destroy();
-      if (adapterRef.current === adapter) adapterRef.current = null;
-    };
-  }, [query.data, selected]);
-
-  useEffect(() => {
-    const handleKey = (event: KeyboardEvent) => {
-      if (event.key === "ArrowRight") void adapterRef.current?.goNext();
-      if (event.key === "ArrowLeft") void adapterRef.current?.goPrevious();
-    };
-    window.addEventListener("keydown", handleKey);
-    return () => window.removeEventListener("keydown", handleKey);
-  }, []);
+    return readable.find((rep) => rep.id === wanted) ?? readable[0];
+  }, [readable, searchParams]);
+  const readerRepresentations = useMemo(
+    () => readable.map((rep) => ({ id: rep.id, format: rep.format.toLowerCase() })),
+    [readable],
+  );
 
   if (query.isPending) return <LoadingState />;
-  if (query.isError) return <ErrorState onRetry={() => void query.refetch()} />;
+  if (query.isError || !comic) return <ErrorState onRetry={() => void query.refetch()} />;
   if (!selected) return <ErrorState message={t("noReadableRepresentation")} />;
-
-  const count = selected.pageCount;
-  const page = locator?.pageIndex == null ? null : locator.pageIndex + 1;
+  const root = `/api/v1/comics/${encodeURIComponent(comic.id)}/representations/${encodeURIComponent(selected.id)}`;
+  const format = selected.format.toLowerCase();
+  const isPdf = format === "pdf";
+  const repUrl = `/representations/${encodeURIComponent(selected.id)}/reading-progress`;
   return (
-    <main className={readerStyles.readerShell} data-reader-layout="fixed">
-      <header className={readerStyles.readerToolbar}>
-        <Button variant="subtle" onPress={() => navigate(`/comics/${query.data.data.slug}`)}>{t("closeReader")}</Button>
-        <div className={readerStyles.readerIdentity}>
-          <strong className={readerStyles.readerChapter}>{query.data.data.title}</strong>
-          <span className={readerStyles.readerChapter}>{selected.format.toUpperCase()}</span>
-        </div>
-        <span className={readerStyles.readerProgress} aria-live="polite">
-          {page != null ? t("pagePosition", { page, total: count ?? "—" }) : t("openingReader")}
-        </span>
-        <div className={readerStyles.readerControls}>
-          <Button variant="subtle" aria-label={t("previousPage")} isDisabled={page === 1} onPress={() => void adapterRef.current?.goPrevious()}>‹</Button>
-          <Button variant="subtle" aria-label={t("nextPage")} isDisabled={page != null && count != null && page >= count} onPress={() => void adapterRef.current?.goNext()}>›</Button>
-        </div>
-      </header>
-      <div ref={containerRef} className={readerStyles.readerViewport} aria-label={t("readerViewport")} />
-      {readerError ? <div className={styles.readerError}><ErrorState message={t("readerError")} /></div> : null}
-    </main>
+    <ReaderSessionProvider
+      bookSlug={comic.slug}
+      book={null}
+      workType="comic"
+      workId={comic.id}
+      workTitle={comic.title}
+      representations={readerRepresentations}
+      initialRepresentationId={selected.id}
+      containerRef={containerRef}
+      bookmarkUrl={`/comics/${encodeURIComponent(comic.id)}/bookmarks`}
+      annotationUrl={`/comics/${encodeURIComponent(comic.id)}/annotations`}
+      progressReadUrl={repUrl}
+      progressWriteUrl={repUrl}
+      publicationUrl={isPdf ? `${root}/content` : `${root}/pages`}
+      seriesPreferencesUrl={comic.series ? `/comic-series/${encodeURIComponent(comic.series.id)}/reader-preferences` : undefined}
+      workPreferencesUrl={`/comics/${encodeURIComponent(comic.id)}/reader-preferences`}
+      adapterFactory={(container, selectedFormat): ReaderAdapter => selectedFormat === "pdf"
+        ? new PdfJsAdapter(container)
+        : new ImagePublicationAdapter(container)}
+    >
+      <ComicReaderContent comic={comic} containerRef={containerRef} />
+    </ReaderSessionProvider>
   );
 }

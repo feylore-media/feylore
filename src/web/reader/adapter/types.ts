@@ -24,6 +24,27 @@ export interface TypographyPreferences {
   resolvedCssFamily?: string | null;
   /** Registry faces to inject for the selected family. */
   faces?: ReaderFontFaceDescriptor[];
+  comicLayout?: "single" | "spread" | "continuous_horizontal" | "continuous_vertical" | "webtoon";
+  comicBackground?: "black" | "dark" | "sepia" | "light";
+  comicDirection?: "ltr" | "rtl";
+  comicFit?: "contain" | "width" | "height" | "original" | "custom_zoom";
+  comicZoom?: number;
+  comicSplitWidePages?: boolean;
+  comicCrop?: "none" | "auto" | "manual";
+  comicCropPercent?: number;
+  comicBrightness?: number;
+  comicContrast?: number;
+  comicGrayscale?: boolean;
+  comicPageGap?: number;
+  comicTapZones?: boolean;
+  comicGestureNavigation?: boolean;
+  comicScrollSensitivity?: number;
+  comicShowPageNumbers?: boolean;
+  comicControlsAutoHideSeconds?: number;
+  comicPrefetchPages?: number;
+  comicDataSaver?: boolean;
+  comicCompletionThreshold?: number;
+  comicContinueBehavior?: "off" | "button" | "automatic";
 }
 
 export interface PublicationCapabilities {
@@ -38,6 +59,7 @@ export interface TocEntry {
   href: string;
   title: string;
   children?: TocEntry[];
+  thumbnailUrl?: string;
 }
 
 export interface TextSelectionPayload {

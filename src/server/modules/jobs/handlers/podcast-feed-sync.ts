@@ -1,19 +1,14 @@
 import type { JobService } from "../service.js";
-import type { Database } from "../../../db/client.js";
-import type { PostgresSearchIndex } from "../../search/index.js";
-import type { CoverPipeline } from "../../metadata/cover.js";
-import { runPodcastFeedSync } from "../../podcasts/feed-sync.js";
-
+import type { PodcastsService } from "../../podcasts/service.js";
 export interface PodcastFeedSyncPayload {
   feedId: string;
+  scheduled?: boolean;
   feyloreJobId: string;
 }
 
 export async function runPodcastFeedSyncJob(
   jobService: JobService,
-  db: Database,
-  search: PostgresSearchIndex,
-  coverPipeline: CoverPipeline,
+  subscriptions: PodcastsService,
   payload: PodcastFeedSyncPayload,
 ) {
   const { feedId, feyloreJobId } = payload;
@@ -25,16 +20,16 @@ export async function runPodcastFeedSyncJob(
       await jobService.updateStatus(feyloreJobId, "cancelled");
       return;
     }
-    await runPodcastFeedSync(db, feedId, search, coverPipeline);
+    await subscriptions.syncSource(feedId, payload.scheduled);
     await jobService.updateStatus(feyloreJobId, "completed", {
-      logExcerpt: `Synced podcast feed ${feedId}`,
+      logExcerpt: `Synced publication feed ${feedId}`,
     });
-  } catch (err) {
+  } catch {
     if (jobService.isCancelled(signal)) {
       await jobService.updateStatus(feyloreJobId, "cancelled");
     } else {
       await jobService.updateStatus(feyloreJobId, "failed", {
-        error: err instanceof Error ? err.message : "Unknown error",
+        error: "Publication feed refresh failed",
       });
     }
   } finally {

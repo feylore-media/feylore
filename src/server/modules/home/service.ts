@@ -3,6 +3,7 @@ import type { Database } from "../../db/client.js";
 import * as schema from "../../db/schema.js";
 import { ValidationError } from "../../../shared/errors.js";
 import type { BooksService } from "../books/service.js";
+import type { ComicsService } from "../comics/service.js";
 import type { AudiobooksService } from "../audiobooks/service.js";
 import type { MusicService } from "../music/service.js";
 import type { MoviesService } from "../movies/service.js";
@@ -38,6 +39,7 @@ import {
   userPreferenceJsonKeyExists,
 } from "../settings/user-preference-json.js";
 import type { BookListItem } from "../../../shared/books.js";
+import type { ComicListItem } from "../../../shared/comics.js";
 import type { AudiobookListItem } from "../../../shared/audiobooks.js";
 import type { AlbumListItem, TrackListItem } from "../../../shared/music.js";
 import type { MovieListItem } from "../../../shared/movies.js";
@@ -60,7 +62,7 @@ const LOW_VALUE_ACTIVITY_TYPES = new Set<string>([
 ]);
 
 type OrderedSubjectRef = {
-  domain: "book" | "audiobook" | "movie" | "show";
+  domain: "book" | "audiobook" | "movie" | "show" | "comic";
   id: string;
 };
 
@@ -68,6 +70,7 @@ export class HomeService {
   constructor(
     private readonly db: Database,
     private readonly books: BooksService,
+    private readonly comics: ComicsService,
     private readonly audiobooks: AudiobooksService,
     private readonly music: MusicService,
     private readonly movies: MoviesService,
@@ -128,6 +131,9 @@ export class HomeService {
       if (entry.domain === "movie" || entry.domain === "show") {
         return enabled.has("video");
       }
+      if (entry.domain === "comic") {
+        return enabled.has("comics") && user.permissions.has(PERMISSIONS.COMICS_READ);
+      }
       return true;
     };
 
@@ -140,6 +146,7 @@ export class HomeService {
       if (shortcut.href.startsWith("/audiobooks"))
         return enabled.has("audiobooks");
       if (shortcut.href.startsWith("/music")) return enabled.has("music");
+      if (shortcut.href.startsWith("/comics")) return enabled.has("comics") && user.permissions.has(PERMISSIONS.COMICS_READ);
       if (
         shortcut.href.startsWith("/movies") ||
         shortcut.href.startsWith("/tv")
@@ -148,6 +155,9 @@ export class HomeService {
       }
       return true;
     });
+    const filteredRecentActivity = recentActivity.filter(
+      (event) => event.subjectType !== "comic" || (isEnabled("comics") && user.permissions.has(PERMISSIONS.COMICS_READ)),
+    );
 
     const sections: HomeSections = {
       continueReading,
@@ -158,7 +168,7 @@ export class HomeService {
       recentlyAdded: filteredRecentlyAdded,
       recentlyFinished: filteredRecentlyFinished,
       favorites: filteredFavorites,
-      recentActivity,
+      recentActivity: filteredRecentActivity,
       shelves,
       shortcuts: filteredShortcuts,
       recommendations: [],
@@ -173,7 +183,7 @@ export class HomeService {
       filteredRecentlyAdded.length === 0 &&
       filteredRecentlyFinished.length === 0 &&
       filteredFavorites.length === 0 &&
-      recentActivity.length === 0 &&
+      filteredRecentActivity.length === 0 &&
       shelves.filter((s) => s.shelf.ownerUserId === user.id).length === 0;
 
     return { sections, isEmpty };
@@ -446,7 +456,8 @@ export class HomeService {
           m.targetType === "book" ||
           m.targetType === "audiobook" ||
           m.targetType === "movie" ||
-          m.targetType === "show",
+          m.targetType === "show" ||
+          m.targetType === "comic",
       )
       .sort((a, b) => b.addedAt.getTime() - a.addedAt.getTime())
       .slice(0, HOME_LIMITS.recentlyAdded);
@@ -478,7 +489,8 @@ export class HomeService {
         event.subjectType !== "book" &&
         event.subjectType !== "audiobook" &&
         event.subjectType !== "movie" &&
-        event.subjectType !== "show"
+        event.subjectType !== "show" &&
+        event.subjectType !== "comic"
       ) {
         continue;
       }
@@ -509,6 +521,7 @@ export class HomeService {
             "audiobook",
             "movie",
             "show",
+            "comic",
           ]),
         ),
       )
@@ -541,9 +554,13 @@ export class HomeService {
     const showIds = orderedRefs
       .filter((r) => r.domain === "show")
       .map((r) => r.id);
+    const comicIds = orderedRefs
+      .filter((r) => r.domain === "comic")
+      .map((r) => r.id);
 
-    const [books, audiobooks, movies, shows] = await Promise.all([
+    const [books, comics, audiobooks, movies, shows] = await Promise.all([
       this.books.listBooksByIdsForUser(userId, bookIds),
+      this.comics.listComicsByIdsForUser(userId, comicIds),
       this.audiobooks.listAudiobooksByIdsForUser(userId, audiobookIds),
       this.movies.listMoviesByIdsForUser(userId, movieIds),
       this.tv
@@ -551,7 +568,7 @@ export class HomeService {
         : Promise.resolve([] as TvShowListItem[]),
     ]);
 
-    return this.orderLibraryItems(orderedRefs, books, audiobooks, movies, shows);
+    return this.orderLibraryItems(orderedRefs, books, comics, audiobooks, movies, shows);
   }
 
   private async loadRecentActivity(userId: string) {
@@ -642,6 +659,7 @@ export class HomeService {
     const hasMusic = memberships.some((m) => m.targetType === "album");
     const hasMovies = memberships.some((m) => m.targetType === "movie");
     const hasShows = memberships.some((m) => m.targetType === "show");
+    const hasComics = memberships.some((m) => m.targetType === "comic");
     const hasChannels = Boolean(ownChannel);
 
     const shortcuts: HomeShortcut[] = [{ key: "search", href: "/search" }];
@@ -652,6 +670,7 @@ export class HomeService {
     if (hasMusic) shortcuts.push({ key: "music", href: "/music" });
     if (hasMovies) shortcuts.push({ key: "movies", href: "/movies" });
     if (hasShows) shortcuts.push({ key: "tv", href: "/tv" });
+    if (hasComics) shortcuts.push({ key: "comics", href: "/comics" });
     if (hasChannels) shortcuts.push({ key: "channels", href: "/channels" });
     shortcuts.push({ key: "shelves", href: "/shelves" });
     return shortcuts;
@@ -660,11 +679,13 @@ export class HomeService {
   private orderLibraryItems(
     orderedRefs: OrderedSubjectRef[],
     books: BookListItem[],
+    comics: ComicListItem[],
     audiobooks: AudiobookListItem[],
     movies: MovieListItem[] = [],
     shows: TvShowListItem[] = [],
   ): HomeLibraryItem[] {
     const bookMap = new Map(books.map((b) => [b.id, b]));
+    const comicMap = new Map(comics.map((comic) => [comic.id, comic]));
     const audiobookMap = new Map(audiobooks.map((a) => [a.id, a]));
     const movieMap = new Map(movies.map((m) => [m.id, m]));
     const showMap = new Map(shows.map((s) => [s.id, s]));
@@ -674,6 +695,9 @@ export class HomeService {
       if (ref.domain === "book") {
         const item = bookMap.get(ref.id);
         if (item) items.push({ domain: "book", item });
+      } else if (ref.domain === "comic") {
+        const item = comicMap.get(ref.id);
+        if (item) items.push({ domain: "comic", item });
       } else if (ref.domain === "audiobook") {
         const item = audiobookMap.get(ref.id);
         if (item) items.push({ domain: "audiobook", item });

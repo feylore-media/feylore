@@ -349,7 +349,7 @@ export function createContext(config: AppConfig, db: Database): AppContext {
     editions,
     releaseTracks,
   );
-  const comics = new ComicsService(db, files, config);
+  const comics = new ComicsService(db, files, config, search);
   const metadataPersistenceSync = new MetadataPersistenceSyncService(
     db,
     files,
@@ -547,6 +547,7 @@ export function createContext(config: AppConfig, db: Database): AppContext {
   audiobooks.setJobService(jobs);
   music.setJobService(jobs);
   movies.setJobService(jobs);
+  podcasts.setNotifications(notifications);
   podcasts.setJobService(jobs);
   podcasts.setCoverPipeline(coverPipeline);
   podcasts.setEncryptionSecret(encryptionSecret);
@@ -611,6 +612,7 @@ export function createContext(config: AppConfig, db: Database): AppContext {
   const home = new HomeService(
     db,
     books,
+    comics,
     audiobooks,
     music,
     movies,

@@ -18,7 +18,7 @@ function canTag(userId: string) {
         WHEN 'track' THEN (SELECT album_id::text FROM music_tracks WHERE id::text=${doc.entityId})
         WHEN 'tv_episode' THEN (SELECT show_id::text FROM tv_episodes WHERE id::text=${doc.entityId})
         ELSE ${doc.entityId} END
-      AND ${doc.entityType} IN ('book','audiobook','album','track','movie','show','tv_episode'))
+      AND ${doc.entityType} IN ('book','audiobook','album','track','movie','show','tv_episode','comic'))
     OR (${doc.entityType}='book' AND EXISTS (SELECT 1 FROM physical_holdings ph
       WHERE ph.user_id=${userId} AND ph.work_type='book' AND ph.work_id=${doc.entityId}))
     OR (${doc.entityType} IN ('podcast','podcast_episode') AND EXISTS (
@@ -28,6 +28,10 @@ function canTag(userId: string) {
       AND (ps.local_owner_id=${userId} OR (ps.local_owner_id IS NULL AND EXISTS (
         SELECT 1 FROM podcast_subscriptions sub WHERE sub.show_id=ps.id AND sub.user_id=${userId}
       )))
+    ))
+    OR (${doc.entityType}='comic' AND EXISTS (
+      SELECT 1 FROM library_memberships lm WHERE lm.user_id=${userId}
+        AND lm.target_type='comic' AND lm.target_id=${doc.entityId}
     ))
   )`;
 }
@@ -88,9 +92,10 @@ export class PostgresSearchIndex implements SearchIndex {
         personalTags: sql<
           string[]
         >`ARRAY(SELECT unnest(pt.tags) FROM personal_tags pt WHERE pt.user_id=${userId} AND pt.subject_type=${doc.entityType} AND pt.subject_id=${doc.entityId})`,
-        catalogTags: sql<
-          string[]
-        >`ARRAY(SELECT name FROM book_tags WHERE ${doc.entityType}='book' AND book_id=${doc.entityId} ORDER BY name)`,
+        catalogTags: sql<string[]>`CASE
+          WHEN ${doc.entityType}='book' THEN ARRAY(SELECT name FROM book_tags WHERE book_id=${doc.entityId} ORDER BY name)
+          WHEN ${doc.entityType}='comic' THEN ARRAY(SELECT name FROM comic_metadata_tags WHERE comic_id=${doc.entityId} ORDER BY name)
+          ELSE ARRAY[]::text[] END`,
       })
       .from(doc)
       .where(
@@ -104,6 +109,7 @@ export class PostgresSearchIndex implements SearchIndex {
       WITH labels AS (
         SELECT subject_type kind,subject_id subject,unnest(tags) label FROM personal_tags WHERE user_id=${userId}
         UNION ALL SELECT 'book',book_id,name FROM book_tags
+        UNION ALL SELECT 'comic',comic_id,name FROM comic_metadata_tags
       )
       SELECT min(label) AS name,count(DISTINCT (kind,subject))::int AS count
       FROM labels JOIN search_documents ON entity_type=kind AND entity_id=subject
@@ -315,6 +321,7 @@ export class PostgresSearchIndex implements SearchIndex {
        (${doc.entityType},${doc.entityId}) IN (SELECT pt.subject_type,pt.subject_id FROM personal_tags pt
         WHERE pt.user_id=${query.userId ?? null} AND EXISTS (SELECT 1 FROM unnest(pt.tags) tag WHERE strpos(lower(tag),lower(${label}))>0))
        OR (${doc.entityType}='book' AND ${doc.entityId} IN (SELECT book_id FROM book_tags WHERE strpos(lower(name),lower(${label}))>0))
+       OR (${doc.entityType}='comic' AND ${doc.entityId} IN (SELECT comic_id FROM comic_metadata_tags WHERE strpos(lower(name),lower(${label}))>0))
       ))`;
     const labels = tagsOnly ? tagLabels(term) : [needle];
     if (!labels.length || labels.length > 8) return { results: [] };
@@ -323,6 +330,7 @@ export class PostgresSearchIndex implements SearchIndex {
     const textQuery = sql`plainto_tsquery('english', ${term})`;
     const conditions = [
       sql`NOT EXISTS(SELECT 1 FROM podcast_shows ps WHERE ps.local_owner_id IS NOT NULL AND ps.local_owner_id IS DISTINCT FROM ${query.userId ?? null}::uuid AND ((${schema.searchDocuments.entityType}='podcast' AND ps.id=${schema.searchDocuments.entityId}) OR (${schema.searchDocuments.entityType}='podcast_episode' AND EXISTS(SELECT 1 FROM podcast_episodes pe WHERE pe.show_id=ps.id AND pe.id::text=${schema.searchDocuments.entityId}))))`,
+      sql`(${schema.searchDocuments.entityType}<>'comic' OR EXISTS(SELECT 1 FROM library_memberships lm WHERE lm.user_id=${query.userId ?? null}::uuid AND lm.target_type='comic' AND lm.target_id=${schema.searchDocuments.entityId}))`,
       tagsOnly
         ? tagged
         : sql`(${vector} @@ ${textQuery} OR strpos(lower(${doc.title}),lower(${term}))>0 OR ${tagged})`,

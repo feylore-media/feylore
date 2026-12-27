@@ -3,24 +3,30 @@ import { Link, useSearchParams } from "react-router";
 import { useTranslation } from "react-i18next";
 import type { ComicListItem } from "@shared/comics";
 import { api } from "../../api";
-import { Input } from "../../../components/primitives";
+import { Input, Select } from "../../../components/primitives";
 import { BookCover } from "../../../components/books/BookCover";
 import { EmptyState, ErrorState, LoadingState } from "../../../components/states";
 import { Pagination } from "../../../components/ui";
 import { queryKeys } from "../../../query/query-keys";
 import styles from "./comics.module.css";
+import { usePermission } from "../../auth-context";
+import { PERMISSIONS } from "@shared/permissions";
 
 export function ComicsBrowsePage({ home = false }: { home?: boolean }) {
   const { t } = useTranslation("comics");
+  const canAddMedia = usePermission(PERMISSIONS.INGEST_WRITE);
   const [searchParams, setSearchParams] = useSearchParams();
   const search = searchParams.get("q") ?? "";
+  const readingValue = searchParams.get("reading");
+  const readingStatus = readingValue === "read" || readingValue === "unread" ? readingValue : "all";
   const requestedPage = Number(searchParams.get("page") ?? "1");
   const page = Number.isSafeInteger(requestedPage) && requestedPage > 0 ? requestedPage : 1;
   const query = useQuery({
-    queryKey: queryKeys.comics.list(search, page),
+    queryKey: queryKeys.comics.list(search, page, readingStatus),
     queryFn: ({ signal }) => {
       const params = new URLSearchParams({ page: String(page), limit: "42" });
       if (search.trim()) params.set("q", search.trim());
+      if (readingStatus !== "all") params.set("readingStatus", readingStatus);
       return api<{ data: ComicListItem[]; page: { total: number; totalPages: number } }>(
         `/comics?${params.toString()}`,
         { signal },
@@ -38,7 +44,7 @@ export function ComicsBrowsePage({ home = false }: { home?: boolean }) {
           <h1>{t(home ? "yourComics" : "library")}</h1>
           <p>{t("title")}</p>
         </div>
-        <Link className={styles.createLink} to="/comics/new">{t("addComic")}</Link>
+        {canAddMedia ? <Link className={styles.createLink} to="/comics/new">{t("addComic")}</Link> : null}
         <label className={styles.search}>
           <span>{t("searchLabel")}</span>
           <Input
@@ -54,6 +60,20 @@ export function ComicsBrowsePage({ home = false }: { home?: boolean }) {
               setSearchParams(next, { replace: true });
             }}
           />
+        </label>
+        <label className={styles.search}>
+          <span>{t("readingStatus")}</span>
+          <Select value={readingStatus} onChange={(event) => {
+            const next = new URLSearchParams(searchParams);
+            if (event.target.value === "all") next.delete("reading");
+            else next.set("reading", event.target.value);
+            next.delete("page");
+            setSearchParams(next, { replace: true });
+          }}>
+            <option value="all">{t("readingAll")}</option>
+            <option value="unread">{t("unread")}</option>
+            <option value="read">{t("read")}</option>
+          </Select>
         </label>
       </header>
       {query.data.data.length === 0 ? (

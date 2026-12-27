@@ -1,4 +1,4 @@
-import { and, asc, eq, ilike, or, sql } from "drizzle-orm";
+import { and, asc, eq, ilike, inArray, or, sql } from "drizzle-orm";
 import { randomUUID } from "node:crypto";
 import type { Database } from "../../db/client.js";
 import type { AppConfig } from "../../config.js";
@@ -21,15 +21,104 @@ import type {
   ComicMissingIssueCreateInput,
   ComicCollectionEntry,
   ComicCollectionEntryCreateInput,
+  ComicInferredGap,
+  ComicPageCorrectionInput,
 } from "../../../shared/comics.js";
 import { generateUniqueEntityId } from "../../platform/media-identity/index.js";
 import { parseComicNumber } from "../../../shared/comic-number.js";
+import type { SearchIndex } from "../search/types.js";
+import { deriveComicCollectionCoverage } from "./collection-coverage.js";
 
+import {attachEvidence,resolveSeries} from "./evidence.js";
+import type {Candidate} from "../../../shared/comic-discovery.js";
 export class ComicsService {
   private readonly pageDelivery: ComicPageDeliveryService | null;
 
-  constructor(private readonly db: Database, files?: FileService, config?: AppConfig) {
+  constructor(private readonly db: Database, files?: FileService, config?: AppConfig, private readonly search?: SearchIndex) {
     this.pageDelivery = files && config ? new ComicPageDeliveryService(db, files, config) : null;
+  }
+
+  async getComicInfoForUser(userId: string, ref: string): Promise<Record<string, unknown>> {
+    const [row] = await this.db.select({ metadata: schema.comics.comicInfoJson })
+      .from(schema.comics)
+      .innerJoin(schema.libraryMemberships, and(
+        eq(schema.libraryMemberships.targetType, "comic"),
+        eq(schema.libraryMemberships.targetId, schema.comics.id),
+        eq(schema.libraryMemberships.userId, userId),
+      ))
+      .where(or(eq(schema.comics.id, ref), eq(schema.comics.slug, ref)))
+      .limit(1);
+    if (!row) throw new NotFoundError("Comic not found");
+    return row.metadata ?? {};
+  }
+
+  async ensureRepresentationAccess(userId: string, representationId: string): Promise<void> {
+    const [row] = await this.db.select({ id: schema.representations.id }).from(schema.comics)
+      .innerJoin(schema.libraryMemberships, and(
+        eq(schema.libraryMemberships.targetType, "comic"),
+        eq(schema.libraryMemberships.targetId, schema.comics.id),
+        eq(schema.libraryMemberships.userId, userId),
+      ))
+      .innerJoin(schema.creativeWorkExpressions, and(
+        eq(schema.creativeWorkExpressions.workType, "comic"),
+        eq(schema.creativeWorkExpressions.workId, schema.comics.id),
+      ))
+      .innerJoin(schema.creativeWorkManifestations, eq(schema.creativeWorkManifestations.expressionId, schema.creativeWorkExpressions.id))
+      .innerJoin(schema.representations, eq(schema.representations.manifestationId, schema.creativeWorkManifestations.id))
+      .where(and(eq(schema.representations.id, representationId), eq(schema.representations.status, "active")))
+      .limit(1);
+    if (!row) throw new NotFoundError("Comic representation not found");
+  }
+
+  async listDownloadFilesForUser(userId: string, comicId: string, representationId: string) {
+    const rows = await this.db.select({ fileId: schema.files.id, missingAt: schema.files.missingAt })
+      .from(schema.comics)
+      .innerJoin(schema.libraryMemberships, and(
+        eq(schema.libraryMemberships.targetType, "comic"),
+        eq(schema.libraryMemberships.targetId, schema.comics.id),
+        eq(schema.libraryMemberships.userId, userId),
+      ))
+      .innerJoin(schema.creativeWorkExpressions, and(
+        eq(schema.creativeWorkExpressions.workType, "comic"),
+        eq(schema.creativeWorkExpressions.workId, schema.comics.id),
+      ))
+      .innerJoin(schema.creativeWorkManifestations, eq(schema.creativeWorkManifestations.expressionId, schema.creativeWorkExpressions.id))
+      .innerJoin(schema.representations, eq(schema.representations.manifestationId, schema.creativeWorkManifestations.id))
+      .innerJoin(schema.representationFiles, eq(schema.representationFiles.representationId, schema.representations.id))
+      .innerJoin(schema.files, eq(schema.files.id, schema.representationFiles.fileId))
+      .where(and(eq(schema.comics.id, comicId), eq(schema.representations.id, representationId), eq(schema.representations.status, "active")));
+    const files = rows.filter((row) => !row.missingAt).map((row) => row.fileId);
+    if (!files.length) throw new NotFoundError("Comic representation not found");
+    return files;
+  }
+
+  async updatePageCorrectionsForUser(userId: string, comicId: string, representationId: string, input: ComicPageCorrectionInput) {
+    if (!this.pageDelivery) throw new Error("Comic page delivery is not configured");
+    const manifest = await this.pageDelivery.getManifest(userId, comicId, representationId);
+    const valid = (index: number) => Number.isSafeInteger(index) && index >= 0 && index < manifest.pageCount;
+    if (input.excludedPageIndices.some((index) => !valid(index))) throw new NotFoundError("Comic page not found");
+    if (input.manualCoverPageIndex != null && !valid(input.manualCoverPageIndex)) throw new NotFoundError("Comic cover page not found");
+    if (input.manualCoverPageIndex != null && input.excludedPageIndices.includes(input.manualCoverPageIndex)) {
+      throw new ConflictError("The selected cover page cannot also be excluded");
+    }
+    const [row] = await this.db.insert(schema.comicRepresentationDetails).values({
+      representationId,
+      pageCount: manifest.pageCount,
+      excludedPageIndices: input.excludedPageIndices,
+      manualCoverPageIndex: input.manualCoverPageIndex,
+      contentRevision: manifest.contentRevision,
+      updatedAt: new Date(),
+    }).onConflictDoUpdate({
+      target: schema.comicRepresentationDetails.representationId,
+      set: {
+        pageCount: manifest.pageCount,
+        excludedPageIndices: input.excludedPageIndices,
+        manualCoverPageIndex: input.manualCoverPageIndex,
+        contentRevision: manifest.contentRevision,
+        updatedAt: new Date(),
+      },
+    }).returning();
+    return row;
   }
 
   getPageManifest(userId: string, comicId: string, representationId: string) {
@@ -42,8 +131,21 @@ export class ComicsService {
     return this.pageDelivery.getPage(userId, comicId, representationId, pageIndex);
   }
 
-  async createForUser(userId: string, input: ComicCreateInput) {
-    return this.db.transaction(async (tx) => {
+  async getCoverPage(userId: string, comicId: string, representationId: string) {
+    if (!this.pageDelivery) throw new Error("Comic page delivery is not configured");
+    const manifest = await this.pageDelivery.getManifest(userId, comicId, representationId);
+    const pageIndex = manifest.manualCoverPageIndex ?? manifest.pages.find((page) => !page.excluded)?.pageIndex;
+    if (pageIndex == null) throw new NotFoundError("Comic cover page not found");
+    return this.pageDelivery.getPage(userId, comicId, representationId, pageIndex);
+  }
+
+  async createForUser(userId: string, input: ComicCreateInput, boundSeriesId?:string,candidate?:Candidate) {
+    if(boundSeriesId)await this.visibleSeries(userId,boundSeriesId);
+    const result = await this.db.transaction(async (tx) => {
+      const identified=candidate?await resolveSeries(tx,candidate):undefined;
+      if (boundSeriesId || candidate) {
+        await tx.execute(sql`select pg_advisory_xact_lock(hashtextextended(${input.externalSources[0]!.externalId!},0))`);
+      }
       for (const source of input.externalSources) {
         if (!source.externalId) continue;
         const existing = await tx.query.comicExternalSources.findFirst({
@@ -75,14 +177,16 @@ export class ComicsService {
       const id = await generateUniqueEntityId(async (candidate) =>
         (await tx.select({ id: schema.comics.id }).from(schema.comics).where(eq(schema.comics.id, candidate)).limit(1)).length > 0,
       );
-      let seriesId: string | null = null;
-      if (input.seriesTitle) {
+      let seriesId: string | null = boundSeriesId ?? identified ?? null;
+      if (input.seriesTitle && !seriesId) {
         const normalized = input.seriesTitle.normalize("NFKC").trim().toLocaleLowerCase("en");
+        await tx.execute(sql`select pg_advisory_xact_lock(hashtextextended(${"series:"+normalized},0))`);
         const existingSeries = await tx
           .select({ id: schema.comicSeries.id })
           .from(schema.comicSeries)
-          .where(sql`lower(trim(${schema.comicSeries.title})) = ${normalized}`)
-          .limit(1);
+          .where(and(sql`lower(trim(${schema.comicSeries.title})) = ${normalized}`,candidate?sql`not exists(select 1 from comic_series_identifiers i where i.series_id=${schema.comicSeries.id})`:undefined,candidate?.year?sql`(${schema.comicSeries.startYear} is null or ${schema.comicSeries.startYear}=${candidate.year})`:undefined))
+          .limit(2);
+        if(candidate&&existingSeries.length>1)throw new ConflictError("Ambiguous publication run");
         seriesId = existingSeries[0]?.id ?? randomUUID();
         if (!existingSeries[0]) {
           const seriesSlugBase = input.seriesTitle.normalize("NFKD").toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "") || "series";
@@ -91,6 +195,8 @@ export class ComicsService {
             slug: `${seriesSlugBase}-${seriesId.slice(0, 8)}`,
             title: input.seriesTitle,
             sortTitle: input.seriesTitle,
+            startYear:candidate?.year,
+            publicationTradition:candidate&&candidate.provider!=="metron"?"manga":"western",
             publisher: input.publisher ?? null,
             imprint: input.imprint ?? null,
             language: input.language ?? null,
@@ -98,6 +204,17 @@ export class ComicsService {
         }
       }
       const issueNumber = input.issueNumberText?.trim() || null;
+      if(seriesId&&issueNumber&&(candidate||boundSeriesId)){
+        await tx.execute(sql`select pg_advisory_xact_lock(hashtextextended(${seriesId+":"+input.publicationKind+":"+issueNumber},0))`);
+        const matches=await tx.select({id:schema.comics.id}).from(schema.comics).where(and(eq(schema.comics.seriesId,seriesId),eq(schema.comics.publicationKind,input.publicationKind),eq(schema.comics.issueNumberText,issueNumber))).limit(2);
+        if(matches.length>1)throw new ConflictError("Ambiguous publication");
+        if(matches[0]){
+          const comicId=matches[0].id;
+          await tx.insert(schema.libraryMemberships).values({userId,targetType:"comic",targetId:comicId}).onConflictDoNothing();
+          for(const source of input.externalSources)await tx.insert(schema.comicExternalSources).values({...source,id:randomUUID(),comicId}).onConflictDoNothing();
+          return {id:comicId,deduplicated:true};
+        }
+      }
       const issueSortKey = issueNumber ? parseComicNumber(issueNumber).sortKey : null;
       const slugBase = input.title.normalize("NFKD").toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "") || "comic";
       const slug = `${slugBase}-${id}`;
@@ -106,6 +223,7 @@ export class ComicsService {
         slug,
         title: input.title,
         sortTitle: input.title,
+        providerEvidence:candidate?{manual:[],sources:{[candidate.provider]:candidate},selected:{...(input.description?{description:candidate.provider}:{}),...(input.publisher?{publisher:candidate.provider}:{}),...(input.language?{language:candidate.provider}:{}),...(candidate.number?{title:candidate.provider}:{}),...(input.releaseDate?{publicationDate:candidate.provider}:{})}}:undefined,
         seriesId,
         publicationKind: input.publicationKind,
         issueNumberText: issueNumber,
@@ -121,6 +239,7 @@ export class ComicsService {
         coverDate: input.coverDate ?? null,
         isCollectedEdition: input.isCollectedEdition,
       });
+      if(candidate)await attachEvidence(tx,id,seriesId,candidate);
       if (input.tags.length) {
         await tx.insert(schema.comicMetadataTags).values(
           input.tags.map((tag) => ({ comicId: id, tagType: tag.type, name: tag.name, provenance: "user" })),
@@ -155,6 +274,23 @@ export class ComicsService {
       await tx.insert(schema.libraryMemberships).values({ userId, targetType: "comic", targetId: id }).onConflictDoNothing();
       return { id, slug, deduplicated: false };
     });
+    await this.refreshSearch(result.id);
+    return result;
+  }
+
+  async refreshSearch(id:string) {
+    const comic = await this.db.query.comics.findFirst({ where: eq(schema.comics.id, id) });
+    if (comic) {
+      const tags = await this.db.select({ name: schema.comicMetadataTags.name })
+        .from(schema.comicMetadataTags)
+        .where(eq(schema.comicMetadataTags.comicId, comic.id));
+      await this.search?.upsert({
+        entityType: "comic",
+        entityId: comic.id,
+        title: comic.title,
+        body: [comic.description, comic.issueNumberText, comic.publisher, ...Object.values(comic.providerEvidence?.sources??{}).flatMap(source=>[source.series,...source.aliases,...source.credits.map(c=>c.name),...source.genres,...source.arcs]), ...tags.map((tag) => tag.name)].filter(Boolean).join(" "),
+      });
+    }
   }
 
   async getPdfFile(userId: string, comicId: string, representationId: string) {
@@ -323,7 +459,7 @@ export class ComicsService {
       .limit(1);
     const arc = rows[0]?.arc;
     if (!arc) throw new NotFoundError("Comic story arc not found");
-    const listing = await this.listForUser(userId, { ...query, storyArcId: arc.id });
+    const listing = await this.listForUser(userId, { ...query, readingStatus: "all", storyArcId: arc.id });
     return {
       id: arc.id,
       slug: arc.slug,
@@ -374,13 +510,13 @@ export class ComicsService {
           eq(schema.libraryMemberships.userId, userId),
         ),
       )
-      .where(or(eq(schema.comicSeries.id, ref), eq(schema.comicSeries.slug, ref)))
+      .where(or(sql`${schema.comicSeries.id}::text = ${ref}`, eq(schema.comicSeries.slug, ref)))
       .limit(1);
     const found = rows[0]?.series;
     if (!found) throw new NotFoundError("Comic series not found");
 
     const [listed, follows] = await Promise.all([
-      this.listForUser(userId, { seriesId: found.id, ...query }),
+      this.listForUser(userId, { seriesId: found.id, readingStatus: "all", ...query }),
       this.db
         .select({ seriesId: schema.comicSeriesFollows.seriesId })
         .from(schema.comicSeriesFollows)
@@ -431,15 +567,51 @@ export class ComicsService {
 
   async listMissingIssuesForUser(userId: string, seriesRef: string): Promise<ComicMissingIssue[]> {
     const series = await this.visibleSeries(userId, seriesRef);
-    const rows = await this.db.query.comicMissingIssues.findMany({
-      where: eq(schema.comicMissingIssues.seriesId, series.id),
-      orderBy: [asc(schema.comicMissingIssues.issueSortKey)],
-    });
-    return rows.map((row) => ({
-      id: row.id, seriesId: row.seriesId, issueNumberText: row.issueNumberText,
-      publicationKind: row.publicationKind, releaseDate: row.releaseDate,
-      source: row.source, createdAt: row.createdAt.toISOString(),
+    const rows = await this.db.select({
+      missing: schema.comicMissingIssues,
+      comic: schema.comics,
+      hasDigital: sql<boolean>`EXISTS (SELECT 1 FROM library_memberships lm WHERE lm.user_id = ${userId} AND lm.target_type = 'comic' AND lm.target_id = ${schema.comics.id})`,
+      hasPhysical: sql<boolean>`EXISTS (SELECT 1 FROM physical_holdings ph WHERE ph.user_id = ${userId} AND ph.work_type = 'comic' AND ph.work_id = ${schema.comics.id})`,
+    }).from(schema.comicMissingIssues)
+      .leftJoin(schema.comics, and(
+        eq(schema.comics.seriesId, schema.comicMissingIssues.seriesId),
+        eq(schema.comics.issueSortKey, schema.comicMissingIssues.issueSortKey),
+      ))
+      .where(eq(schema.comicMissingIssues.seriesId, series.id))
+      .orderBy(asc(schema.comicMissingIssues.issueSortKey));
+    return rows.map(({ missing, comic, hasDigital, hasPhysical }) => ({
+      id: missing.id, seriesId: missing.seriesId, issueNumberText: missing.issueNumberText,
+      publicationKind: missing.publicationKind, releaseDate: missing.releaseDate,
+      source: missing.source, createdAt: missing.createdAt.toISOString(),
+      comic: comic && (hasDigital || hasPhysical) ? { id: comic.id, slug: comic.slug, title: comic.title } : null,
+      ownershipGap: comic ? !hasDigital && !hasPhysical : null,
     }));
+  }
+
+  async listInferredGapsForUser(userId: string, seriesRef: string): Promise<ComicInferredGap[]> {
+    const series = await this.visibleSeries(userId, seriesRef);
+    const result = await this.db.execute(sql`
+      WITH issue_numbers AS (
+        SELECT DISTINCT c.issue_number_text::integer AS n
+        FROM comics c
+        INNER JOIN library_memberships lm
+          ON lm.target_type = 'comic' AND lm.target_id = c.id AND lm.user_id = ${userId}
+        WHERE c.series_id = ${series.id}
+          AND c.publication_kind = 'issue'
+          AND c.issue_number_text ~ '^[0-9]{1,6}$'
+      ), bounds AS (
+        SELECT min(n) AS first_number, max(n) AS last_number FROM issue_numbers
+      )
+      SELECT gaps.issue_number
+      FROM bounds
+      CROSS JOIN LATERAL generate_series(first_number + 1, last_number - 1) AS gaps(issue_number)
+      WHERE first_number IS NOT NULL
+        AND last_number - first_number <= 10000
+        AND NOT EXISTS (SELECT 1 FROM issue_numbers observed WHERE observed.n = gaps.issue_number)
+      ORDER BY gaps.issue_number
+      LIMIT 500
+    `);
+    return result.rows.map((row) => ({ issueNumber: Number(row.issue_number), kind: "inferred" as const }));
   }
 
   async addMissingIssueForUser(userId: string, seriesRef: string, input: ComicMissingIssueCreateInput): Promise<ComicMissingIssue> {
@@ -460,6 +632,7 @@ export class ComicsService {
       id: row.id, seriesId: row.seriesId, issueNumberText: row.issueNumberText,
       publicationKind: row.publicationKind, releaseDate: row.releaseDate,
       source: row.source, createdAt: row.createdAt.toISOString(),
+      comic: null, ownershipGap: null,
     };
   }
 
@@ -482,13 +655,47 @@ export class ComicsService {
       ))
       .where(eq(schema.comicCollectionEntries.collectionComicId, collection.id))
       .orderBy(asc(schema.comicCollectionEntries.sortOrder), asc(schema.comicCollectionEntries.id));
-    return rows.map(({ entry, comic }) => ({
-      id: entry.id, collectedComicId: entry.collectedComicId,
-      comic: comic ? { id: comic.id, slug: comic.slug, title: comic.title, issueNumberText: comic.issueNumberText } : null,
-      seriesTitle: entry.seriesTitle, issueNumberText: entry.issueNumberText,
-      coverageType: entry.coverageType as "full" | "partial" | "excerpt",
-      pageStart: entry.pageStart, pageEnd: entry.pageEnd, notes: entry.notes, sortOrder: entry.sortOrder,
-    }));
+    const unresolvedEntries = rows.filter(({ entry, comic }) => !comic && !entry.collectedComicId && entry.seriesTitle && entry.issueNumberText);
+    const unresolvedMatches = unresolvedEntries.length ? await this.db.select({
+      entryId: schema.comicCollectionEntries.id,
+      comicId: schema.comics.id,
+    }).from(schema.comicCollectionEntries)
+      .innerJoin(schema.comicSeries, sql`lower(trim(${schema.comicSeries.title})) = lower(trim(${schema.comicCollectionEntries.seriesTitle}))`)
+      .innerJoin(schema.comics, and(
+        eq(schema.comics.seriesId, schema.comicSeries.id),
+        eq(schema.comics.issueNumberText, schema.comicCollectionEntries.issueNumberText),
+      ))
+      .innerJoin(schema.libraryMemberships, and(
+        eq(schema.libraryMemberships.targetType, "comic"),
+        eq(schema.libraryMemberships.targetId, schema.comics.id),
+        eq(schema.libraryMemberships.userId, userId),
+      ))
+      .where(inArray(schema.comicCollectionEntries.id, unresolvedEntries.map(({ entry }) => entry.id))) : [];
+    const entryComicIds = new Map(rows.map(({ entry, comic }) => [entry.id, comic?.id ?? unresolvedMatches.find((match) => match.entryId === entry.id)?.comicId ?? null]));
+    const comicIds = [...new Set([...rows.flatMap(({ comic }) => comic ? [comic.id] : []), ...unresolvedMatches.map((match) => match.comicId), collection.id])];
+    const records = await this.db.select({ workId: schema.workReadingRecords.workId, status: schema.workReadingRecords.status })
+      .from(schema.workReadingRecords)
+      .where(and(eq(schema.workReadingRecords.userId, userId), eq(schema.workReadingRecords.workType, "comic"), inArray(schema.workReadingRecords.workId, comicIds)));
+    const finished = new Set(records.filter((record) => record.status === "finished").map((record) => record.workId));
+    const collectionRead = finished.has(collection.id);
+    return rows.map(({ entry, comic }) => {
+      const resolvedId = entryComicIds.get(entry.id) ?? null;
+      const constituentRead = resolvedId !== null && finished.has(resolvedId);
+      const coverage = deriveComicCollectionCoverage({
+        resolved: resolvedId !== null,
+        coverageType: entry.coverageType as "full" | "partial" | "excerpt",
+        constituentFinished: constituentRead,
+        collectionFinished: collectionRead,
+      });
+      return {
+        id: entry.id, collectedComicId: entry.collectedComicId,
+        comic: comic ? { id: comic.id, slug: comic.slug, title: comic.title, issueNumberText: comic.issueNumberText } : null,
+        seriesTitle: entry.seriesTitle, issueNumberText: entry.issueNumberText,
+        coverageType: entry.coverageType as "full" | "partial" | "excerpt",
+        pageStart: entry.pageStart, pageEnd: entry.pageEnd, notes: entry.notes, sortOrder: entry.sortOrder,
+        ...coverage,
+      };
+    });
   }
 
   async addCollectionEntryForUser(userId: string, collectionRef: string, input: ComicCollectionEntryCreateInput): Promise<ComicCollectionEntry> {
@@ -514,6 +721,7 @@ export class ComicsService {
       seriesTitle: entry.seriesTitle, issueNumberText: entry.issueNumberText,
       coverageType: entry.coverageType as "full" | "partial" | "excerpt",
       pageStart: entry.pageStart, pageEnd: entry.pageEnd, notes: entry.notes, sortOrder: entry.sortOrder,
+      ...deriveComicCollectionCoverage({ resolved: collectedComic !== null, coverageType: entry.coverageType as "full" | "partial" | "excerpt", constituentFinished: false, collectionFinished: false }),
     };
   }
 
@@ -526,7 +734,7 @@ export class ComicsService {
     ));
   }
 
-  private async visibleSeries(userId: string, ref: string) {
+  async visibleSeries(userId: string, ref: string) {
     const [row] = await this.db.select({ series: schema.comicSeries }).from(schema.comicSeries)
       .innerJoin(schema.comics, eq(schema.comics.seriesId, schema.comicSeries.id))
       .innerJoin(schema.libraryMemberships, and(
@@ -534,7 +742,7 @@ export class ComicsService {
         eq(schema.libraryMemberships.targetType, "comic"),
         eq(schema.libraryMemberships.userId, userId),
       ))
-      .where(or(eq(schema.comicSeries.id, ref), eq(schema.comicSeries.slug, ref))).limit(1);
+      .where(or(sql`${schema.comicSeries.id}::text = ${ref}`, eq(schema.comicSeries.slug, ref))).limit(1);
     if (!row) throw new NotFoundError("Comic series not found");
     return row.series;
   }
@@ -546,12 +754,36 @@ export class ComicsService {
     total: number;
     totalPages: number;
   }> {
+    const isRead = sql`(
+      EXISTS (
+        SELECT 1 FROM work_reading_records wr
+        WHERE wr.user_id = ${userId} AND wr.work_type = 'comic'
+          AND wr.work_id = ${schema.comics.id} AND wr.status = 'finished'
+      ) OR EXISTS (
+        SELECT 1
+        FROM comic_collection_entries ce
+        INNER JOIN comics collected_edition ON collected_edition.id = ce.collection_comic_id
+        INNER JOIN library_memberships collection_membership
+          ON collection_membership.user_id = ${userId}
+          AND collection_membership.target_type = 'comic'
+          AND collection_membership.target_id = collected_edition.id
+        INNER JOIN work_reading_records collection_record
+          ON collection_record.user_id = ${userId}
+          AND collection_record.work_type = 'comic'
+          AND collection_record.work_id = collected_edition.id
+          AND collection_record.status = 'finished'
+        WHERE ce.collected_comic_id = ${schema.comics.id}
+          AND ce.coverage_type = 'full'
+      )
+    )`;
     const filters = [
       eq(schema.libraryMemberships.userId, userId),
       eq(schema.libraryMemberships.targetType, "comic"),
       ...(query.seriesId ? [eq(schema.comics.seriesId, query.seriesId)] : []),
       ...(query.storyArcId ? [sql`EXISTS (SELECT 1 FROM comic_story_arc_members am WHERE am.comic_id = ${schema.comics.id} AND am.story_arc_id = ${query.storyArcId})`] : []),
       ...(query.publicationKind ? [eq(schema.comics.publicationKind, query.publicationKind)] : []),
+      ...(query.readingStatus === "read" ? [isRead] : []),
+      ...(query.readingStatus === "unread" ? [sql`NOT ${isRead}`] : []),
       ...(query.q ? [ilike(schema.comics.title, `%${query.q}%`)] : []),
     ];
     const where = and(...filters);
@@ -646,6 +878,7 @@ export class ComicsService {
         format: schema.representations.format,
         status: schema.representations.status,
         pageCount: schema.comicRepresentationDetails.pageCount,
+        manualCoverPageIndex: schema.comicRepresentationDetails.manualCoverPageIndex,
         fileCount: sql<number>`count(${schema.representationFiles.fileId})::int`,
       })
       .from(schema.creativeWorkExpressions)
@@ -654,7 +887,7 @@ export class ComicsService {
       .leftJoin(schema.comicRepresentationDetails, eq(schema.comicRepresentationDetails.representationId, schema.representations.id))
       .leftJoin(schema.representationFiles, eq(schema.representationFiles.representationId, schema.representations.id))
       .where(and(eq(schema.creativeWorkExpressions.workType, "comic"), eq(schema.creativeWorkExpressions.workId, found.comic.id)))
-      .groupBy(schema.representations.id, schema.comicRepresentationDetails.pageCount)
+      .groupBy(schema.representations.id, schema.comicRepresentationDetails.pageCount, schema.comicRepresentationDetails.manualCoverPageIndex)
       .orderBy(asc(schema.representations.createdAt)),
       this.db
         .select()
@@ -684,8 +917,61 @@ export class ComicsService {
           ? comic.readingDirection
           : "inherit",
       isCollectedEdition: comic.isCollectedEdition,
+      hasComicInfo: comic.comicInfoJson !== null,
       representations: reps,
       externalSources,
     };
+  }
+
+  async getNextForUser(userId: string, ref: string): Promise<ComicListItem | null> {
+    const current = await this.getForUser(userId, ref);
+    if (!current.series) return null;
+    const currentRow = await this.db.query.comics.findFirst({ where: eq(schema.comics.id, current.id) });
+    if (!currentRow) return null;
+    const [next] = await this.db.select({ comic: schema.comics, membership: schema.libraryMemberships })
+      .from(schema.comics)
+      .innerJoin(schema.libraryMemberships, and(
+        eq(schema.libraryMemberships.targetType, "comic"),
+        eq(schema.libraryMemberships.targetId, schema.comics.id),
+        eq(schema.libraryMemberships.userId, userId),
+      ))
+      .where(and(
+        eq(schema.comics.seriesId, current.series.id),
+        sql`(${schema.comics.issueSortKey}, ${schema.comics.id}) > (${currentRow.issueSortKey}, ${currentRow.id})`,
+      ))
+      .orderBy(asc(schema.comics.issueSortKey), asc(schema.comics.id))
+      .limit(1);
+    if (!next) return null;
+    const detail = await this.getForUser(userId, next.comic.id);
+    return {
+      id: detail.id, slug: detail.slug, title: detail.title, sortTitle: detail.sortTitle,
+      publicationKind: detail.publicationKind, issueNumberText: detail.issueNumberText,
+      coverFileId: detail.coverFileId, series: detail.series,
+      representationCount: detail.representationCount, addedAt: detail.addedAt,
+    };
+  }
+
+  async listComicsByIdsForUser(userId: string, comicIds: string[]): Promise<ComicListItem[]> {
+    const uniqueIds = [...new Set(comicIds)];
+    if (!uniqueIds.length) return [];
+    const details = await Promise.all(uniqueIds.map((id) => this.getForUser(userId, id).catch(() => null)));
+    return details.filter((detail): detail is ComicDetail => detail !== null).map((detail) => ({
+      id: detail.id, slug: detail.slug, title: detail.title, sortTitle: detail.sortTitle,
+      publicationKind: detail.publicationKind, issueNumberText: detail.issueNumberText,
+      coverFileId: detail.coverFileId, series: detail.series,
+      representationCount: detail.representationCount, addedAt: detail.addedAt,
+    }));
+  }
+
+  async visibleComicIds(userId: string, comicIds: string[]): Promise<Set<string>> {
+    if (comicIds.length === 0) return new Set();
+    const rows = await this.db.select({ id: schema.comics.id }).from(schema.comics)
+      .innerJoin(schema.libraryMemberships, and(
+        eq(schema.libraryMemberships.targetType, "comic"),
+        eq(schema.libraryMemberships.targetId, schema.comics.id),
+        eq(schema.libraryMemberships.userId, userId),
+      ))
+      .where(inArray(schema.comics.id, comicIds));
+    return new Set(rows.map((row) => row.id));
   }
 }

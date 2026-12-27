@@ -198,3 +198,7 @@ Disabling revokes sessions and requests cooperative actor-owned cancellation; pa
 Wave C adds no permission identifiers or default grants. Existing-Work registration and identifier/candidate lookup require `books.read` and `media.physical.manage`; creating a fileless global reference additionally requires `media.reference.create`, while creating shared edition metadata requires `books.write`. Digital upload separately requires `ingest.write`. Managing copies does not grant any global metadata authority.
 
 Locations, copy attributes, borrower details, loan notes and history remain owner-scoped. Checkout/return uses `media.physical.manage` plus copy ownership. Current backend grants are checked on every request, including after role revocation. Disabling physical-management preferences does not delete records. See [PHYSICAL-MEDIA.md](./PHYSICAL-MEDIA.md) for current contracts and [todo_physical_media.md](./todo_physical_media.md) for evidence.
+
+## Adding media and following existing sources
+
+Introducing new media through feed subscription, feedless Podcast creation, OPML subscription import, or fileless Comic creation requires the existing Add Media capability (`ingest.write`) in addition to the owning domain's write permission. Following or unfollowing an already accessible Podcast source and changing personal playback/reading state do not require `ingest.write`. Copy ownership and permitted organization remain under their existing permissions. Backend checks are authoritative; UI controls mirror them.

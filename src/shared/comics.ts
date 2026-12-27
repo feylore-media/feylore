@@ -55,6 +55,7 @@ export const comicListQuerySchema = z.object({
     "volume",
     "chapter",
   ]).optional(),
+  readingStatus: z.enum(["all", "unread", "read"]).default("all"),
   page: z.coerce.number().int().min(1).default(1),
   limit: z.coerce.number().int().min(1).max(100).default(42),
 });
@@ -94,6 +95,13 @@ export interface ComicMissingIssue {
   releaseDate: string | null;
   source: string;
   createdAt: string;
+  comic: { id: string; slug: string; title: string } | null;
+  ownershipGap: boolean | null;
+}
+
+export interface ComicInferredGap {
+  issueNumber: number;
+  kind: "inferred";
 }
 
 export interface ComicStoryArcListItem {
@@ -155,6 +163,7 @@ export interface ComicRepresentationSummary {
   status: string;
   pageCount: number | null;
   fileCount: number;
+  manualCoverPageIndex?: number | null;
 }
 
 export interface ComicExternalSourceSummary {
@@ -173,6 +182,7 @@ export interface ComicDetail extends ComicListItem {
   language: string | null;
   readingDirection: "inherit" | "ltr" | "rtl";
   isCollectedEdition: boolean;
+  hasComicInfo: boolean;
   representations: ComicRepresentationSummary[];
   externalSources: ComicExternalSourceSummary[];
 }
@@ -196,6 +206,16 @@ export const comicCollectionEntryCreateSchema = z.object({
     context.addIssue({ code: "custom", message: "Page range must include an ordered start and end" });
   }
 });
+
+export const comicPageCorrectionSchema = z.object({
+  excludedPageIndices: z.array(z.number().int().min(0)).max(10000),
+  manualCoverPageIndex: z.number().int().min(0).nullable(),
+}).superRefine((value, ctx) => {
+  if (new Set(value.excludedPageIndices).size !== value.excludedPageIndices.length) {
+    ctx.addIssue({ code: "custom", path: ["excludedPageIndices"], message: "Excluded page indices must be unique" });
+  }
+});
+export type ComicPageCorrectionInput = z.infer<typeof comicPageCorrectionSchema>;
 export type ComicCollectionEntryCreateInput = z.infer<typeof comicCollectionEntryCreateSchema>;
 
 export interface ComicCollectionEntry {
@@ -209,4 +229,6 @@ export interface ComicCollectionEntry {
   pageEnd: number | null;
   notes: string | null;
   sortOrder: number;
+  readingCoverage: "unread" | "read" | "partial" | "unresolved";
+  coverageSource: "none" | "constituent" | "collected-edition";
 }

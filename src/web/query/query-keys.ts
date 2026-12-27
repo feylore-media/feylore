@@ -26,8 +26,8 @@ export const queryKeys = {
       [...scope, "books", "journal", slug] as const,
   },
   comics: {
-    list: (search: string, page: number) =>
-      ["account", "comics", "list", search, page] as const,
+    list: (search: string, page: number, readingStatus = "all") =>
+      ["account", "comics", "list", search, readingStatus, page] as const,
     detail: (ref: string) => ["account", "comics", "detail", ref] as const,
     series: (search: string, following: boolean, page: number) =>
       ["account", "comics", "series", search, following, page] as const,

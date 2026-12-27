@@ -3,6 +3,7 @@ import styles from "./books.module.css";
 
 export interface BookCoverProps {
   coverFileId: string | null;
+  coverUrl?: string | null;
   title: string;
   size?: "default" | "small";
   loading?: boolean;
@@ -17,12 +18,14 @@ function coverInitial(title: string): string {
 
 export function BookCover({
   coverFileId,
+  coverUrl,
   title,
   size = "default",
   loading = false,
   className,
 }: BookCoverProps) {
-  const { failed: imgError, onError } = useArtworkFailure(coverFileId);
+  const artworkKey = coverUrl ?? coverFileId;
+  const { failed: imgError, onError } = useArtworkFailure(artworkKey);
   const wrapClass = [
     styles.coverWrap,
     size === "small" ? styles.coverWrapSmall : "",
@@ -39,11 +42,11 @@ export function BookCover({
     );
   }
 
-  if (coverFileId && !imgError) {
+  if (artworkKey && !imgError) {
     return (
       <div className={wrapClass}>
         <img
-          src={`/api/v1/files/${coverFileId}/content`}
+          src={coverUrl ?? `/api/v1/files/${coverFileId}/content`}
           alt={title}
           className={styles.coverImg}
           loading="lazy"

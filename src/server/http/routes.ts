@@ -3477,6 +3477,7 @@ export async function registerRoutes(app: FastifyInstance, ctx: AppContext) {
   app.post("/api/v1/podcasts/import", async (request, reply) => {
     const user = requireAuth(request);
     ctx.authz.require(user, PERMISSIONS.PODCASTS_WRITE);
+    ctx.authz.require(user, PERMISSIONS.INGEST_WRITE);
     const body = podcastImportSchema.parse(request.body);
     const items = await ctx.intake.importIndexedFileIds(
       user.id,
@@ -3487,13 +3488,22 @@ export async function registerRoutes(app: FastifyInstance, ctx: AppContext) {
     return { data: { items } };
   });
 
-  app.post("/api/v1/podcasts/subscribe", async (request, reply) => {
+  app.post("/api/v1/podcasts/subscribe", {config:{rateLimit:{max:12,timeWindow:"1 minute"}}}, async (request, reply) => {
     const user = requireAuth(request);
     ctx.authz.require(user, PERMISSIONS.PODCASTS_WRITE);
+    ctx.authz.require(user, PERMISSIONS.INGEST_WRITE);
     const body = subscribePodcastSchema.parse(request.body);
     const show = await ctx.podcasts.subscribe(user.id, body.feedUrl);
     reply.status(201);
     return { data: show };
+  });
+
+  app.post("/api/v1/podcasts/:slug/subscribe", async (request, reply) => {
+    const user = requireAuth(request);
+    ctx.authz.require(user, PERMISSIONS.PODCASTS_WRITE);
+    const { slug } = z.object({ slug: z.string().min(1).max(250) }).parse(request.params);
+    const show = await ctx.podcasts.followExistingShow(user.id, slug);
+    return reply.status(200).send({ data: show });
   });
 
   app.delete("/api/v1/podcasts/:slug/subscribe", async (request) => {
@@ -4564,6 +4574,10 @@ export async function registerRoutes(app: FastifyInstance, ctx: AppContext) {
       const rep = await ctx.representations.get(body.representationId);
       if (rep.domainModule === "books")
         await ctx.books.ensureRepresentationAccess(user.id, rep.id);
+      else if (rep.domainModule === "comics") {
+        ctx.authz.require(user, PERMISSIONS.COMICS_READ);
+        await ctx.comics.ensureRepresentationAccess(user.id, rep.id);
+      }
       else await ctx.playback.ensureRepresentationAccess(user.id, rep.id);
       const fileLinks = await ctx.representations.listFilesForRepresentation(
         body.representationId,
@@ -4577,6 +4591,10 @@ export async function registerRoutes(app: FastifyInstance, ctx: AppContext) {
       if (bookRep) {
         if (bookRep.domainModule === "books")
           await ctx.books.ensureRepresentationAccess(user.id, bookRep.id);
+        else if (bookRep.domainModule === "comics") {
+          ctx.authz.require(user, PERMISSIONS.COMICS_READ);
+          await ctx.comics.ensureRepresentationAccess(user.id, bookRep.id);
+        }
         else await ctx.playback.ensureRepresentationAccess(user.id, bookRep.id);
       } else {
         ctx.authz.require(user, PERMISSIONS.FILES_STREAM);
@@ -4701,6 +4719,7 @@ export async function registerRoutes(app: FastifyInstance, ctx: AppContext) {
     PERMISSIONS.MUSIC_READ,
     PERMISSIONS.MOVIES_READ,
     PERMISSIONS.TV_READ,
+    PERMISSIONS.COMICS_READ,
   ];
   const PERSONAL_TAG_SUBJECT_PERMISSIONS: Record<string, Permission> = {
     book: PERMISSIONS.BOOKS_READ,
@@ -4711,6 +4730,7 @@ export async function registerRoutes(app: FastifyInstance, ctx: AppContext) {
     movie: PERMISSIONS.MOVIES_READ,
     show: PERMISSIONS.TV_READ,
     episode: PERMISSIONS.TV_READ,
+    comic: PERMISSIONS.COMICS_READ,
   };
   const requirePersonalTagsAccess = (
     user: Parameters<typeof ctx.authz.require>[0],
@@ -4852,6 +4872,9 @@ export async function registerRoutes(app: FastifyInstance, ctx: AppContext) {
       if (type === "movie" || type === "show" || type === "episode") {
         return enabledModules.has("video");
       }
+      if (type === "comic") {
+        return enabledModules.has("comics") && ctx.authz.can(user, PERMISSIONS.COMICS_READ);
+      }
       if (type === "person") {
         return enabledModules.has("people");
       }
@@ -4893,12 +4916,16 @@ export async function registerRoutes(app: FastifyInstance, ctx: AppContext) {
     const movieIds = result.results
       .filter((r) => r.type === "movie")
       .map((r) => r.id);
+    const comicIds = result.results
+      .filter((r) => r.type === "comic")
+      .map((r) => r.id);
     const slugByBookId = new Map<string, string>();
     const slugByAudiobookId = new Map<string, string>();
     const slugByPodcastId = new Map<string, string>();
     const slugByAlbumId = new Map<string, string>();
     const slugByArtistId = new Map<string, string>();
     const slugByMovieId = new Map<string, string>();
+    const slugByComicId = new Map<string, string>();
     const hrefByPodcastEpisodeId = new Map<string, string>();
     if (bookIds.length > 0) {
       const bookRows = await ctx.db
@@ -4974,6 +5001,18 @@ export async function registerRoutes(app: FastifyInstance, ctx: AppContext) {
         slugByMovieId.set(row.id, row.slug);
       }
     }
+    if (comicIds.length > 0) {
+      const comicRows = await ctx.db
+        .select({ id: schema.comics.id, slug: schema.comics.slug })
+        .from(schema.comics)
+        .innerJoin(schema.libraryMemberships, and(
+          eq(schema.libraryMemberships.targetType, "comic"),
+          eq(schema.libraryMemberships.targetId, schema.comics.id),
+          eq(schema.libraryMemberships.userId, user.id),
+        ))
+        .where(inArray(schema.comics.id, comicIds));
+      for (const row of comicRows) slugByComicId.set(row.id, row.slug);
+    }
 
     const enriched = result.results.map((r) => {
       if (r.type === "book") {
@@ -5035,6 +5074,10 @@ export async function registerRoutes(app: FastifyInstance, ctx: AppContext) {
           slug,
           href: slug ? `/movies/${slug}` : undefined,
         };
+      }
+      if (r.type === "comic") {
+        const slug = slugByComicId.get(r.id);
+        return { ...r, slug, href: slug ? `/comics/${slug}` : undefined };
       }
       return r;
     });

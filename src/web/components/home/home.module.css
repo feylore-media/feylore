@@ -88,6 +88,36 @@
   gap: var(--space-4);
 }
 
+.comicHomeCard {
+  width: 9.5rem;
+  flex: 0 0 9.5rem;
+}
+
+.comicHomeCardLink {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  color: var(--color-text);
+  text-decoration: none;
+}
+
+.comicHomeCardLink:focus-visible {
+  outline: 2px solid var(--color-accent);
+  outline-offset: 3px;
+}
+
+.comicHomeCardLink strong {
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
+
+.comicHomeCardLink span {
+  color: var(--color-text-muted);
+  font-size: var(--text-sm);
+}
+
 .shelfRowTitle {
   font-family: var(--font-display);
   font-size: 1.25rem;

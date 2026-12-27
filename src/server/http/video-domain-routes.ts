@@ -245,7 +245,13 @@ export function registerVideoDomainRoutes(
         subjectType: z.string().min(1).max(40).optional(),
       })
       .parse(request.query);
-    const data = await ctx.videoDomain.listPlannedItems(user.id, query);
+    if (query.subjectType === "comic") ctx.authz.require(user, PERMISSIONS.COMICS_READ);
+    let data = await ctx.videoDomain.listPlannedItems(user.id, query);
+    if (!query.subjectType) {
+      const comicIds = data.filter((item) => item.subjectType === "comic").map((item) => item.subjectId);
+      const visible = await ctx.comics.visibleComicIds(user.id, comicIds);
+      data = data.filter((item) => item.subjectType !== "comic" || visible.has(item.subjectId));
+    }
     return { data };
   });
 
@@ -257,6 +263,10 @@ export function registerVideoDomainRoutes(
         subjectId: z.string().min(1).max(64),
       })
       .parse(request.params);
+    if (params.subjectType === "comic") {
+      ctx.authz.require(user, PERMISSIONS.COMICS_READ);
+      await ctx.comics.getForUser(user.id, params.subjectId);
+    }
     const body = upsertPlannedItemSchema.parse(request.body ?? {});
     const data = await ctx.videoDomain.upsertPlannedItem(
       user.id,
@@ -277,6 +287,10 @@ export function registerVideoDomainRoutes(
           subjectId: z.string().min(1).max(64),
         })
         .parse(request.params);
+      if (params.subjectType === "comic") {
+        ctx.authz.require(user, PERMISSIONS.COMICS_READ);
+        await ctx.comics.getForUser(user.id, params.subjectId);
+      }
       const query = z
         .object({ intent: z.enum(PLANNED_INTENTS).default("planned") })
         .parse(request.query);

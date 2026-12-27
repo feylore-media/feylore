@@ -70,6 +70,9 @@ export class PhysicalHoldingService {
   async markComicOwned(userId: string, comicId: string, firstCopy: {
     format?: string; edition?: string; location?: string; condition?: string;
     isSigned?: boolean; signer?: string; copyNumber?: number; notes?: string;
+    printing?: string; variantDescription?: string; gradingAuthority?: string;
+    grade?: string; slabCertNumber?: string; acquiredFrom?: string;
+    acquiredAt?: string; purchasePriceCents?: number;
   } = {}) {
     const comic = await this.db.query.comics.findFirst({ where: eq(schema.comics.id, comicId) });
     if (!comic) throw new NotFoundError("Comic not found");
@@ -86,6 +89,11 @@ export class PhysicalHoldingService {
       edition: firstCopy.edition ?? null, location: firstCopy.location ?? null,
       condition: firstCopy.condition ?? null, isSigned: firstCopy.isSigned ?? false,
       signer: firstCopy.signer ?? null, copyNumber: firstCopy.copyNumber ?? null,
+      printing: firstCopy.printing ?? null, variantDescription: firstCopy.variantDescription ?? null,
+      gradingAuthority: firstCopy.gradingAuthority ?? null, grade: firstCopy.grade ?? null,
+      slabCertNumber: firstCopy.slabCertNumber ?? null, acquiredFrom: firstCopy.acquiredFrom ?? null,
+      acquiredAt: firstCopy.acquiredAt ? new Date(firstCopy.acquiredAt) : null,
+      purchasePriceCents: firstCopy.purchasePriceCents ?? null,
       notes: firstCopy.notes ?? null,
     });
     return { holding: { id: holding!.id, workType: "comic" as const, workId: holding!.workId, manifestationId: holding!.manifestationId, createdAt: holding!.createdAt.toISOString(), updatedAt: holding!.updatedAt.toISOString() }, created: true };
@@ -514,6 +522,14 @@ export class PhysicalHoldingService {
       isSigned: row.isSigned,
       signer: row.signer,
       copyNumber: row.copyNumber,
+      printing: row.printing,
+      variantDescription: row.variantDescription,
+      gradingAuthority: row.gradingAuthority,
+      grade: row.grade,
+      slabCertNumber: row.slabCertNumber,
+      acquiredFrom: row.acquiredFrom,
+      acquiredAt: row.acquiredAt?.toISOString() ?? null,
+      purchasePriceCents: row.purchasePriceCents,
       notes: row.notes,
       activeLoan,
       createdAt: row.createdAt.toISOString(),
@@ -569,6 +585,14 @@ export class PhysicalHoldingService {
       isSigned?: boolean;
       signer?: string | null;
       copyNumber?: number | null;
+      printing?: string | null;
+      variantDescription?: string | null;
+      gradingAuthority?: string | null;
+      grade?: string | null;
+      slabCertNumber?: string | null;
+      acquiredFrom?: string | null;
+      acquiredAt?: string | null;
+      purchasePriceCents?: number | null;
       notes?: string | null;
     },
   ): Promise<PhysicalCopyPublic> {
@@ -592,6 +616,14 @@ export class PhysicalHoldingService {
         isSigned: data.isSigned ?? false,
         signer: data.signer ?? null,
         copyNumber: data.copyNumber ?? null,
+        printing: data.printing ?? null,
+        variantDescription: data.variantDescription ?? null,
+        gradingAuthority: data.gradingAuthority ?? null,
+        grade: data.grade ?? null,
+        slabCertNumber: data.slabCertNumber ?? null,
+        acquiredFrom: data.acquiredFrom ?? null,
+        acquiredAt: data.acquiredAt ? new Date(data.acquiredAt) : null,
+        purchasePriceCents: data.purchasePriceCents ?? null,
         notes: data.notes ?? null,
       })
       .returning();
@@ -661,6 +693,14 @@ export class PhysicalHoldingService {
       isSigned?: boolean;
       signer?: string | null;
       copyNumber?: number | null;
+      printing?: string | null;
+      variantDescription?: string | null;
+      gradingAuthority?: string | null;
+      grade?: string | null;
+      slabCertNumber?: string | null;
+      acquiredFrom?: string | null;
+      acquiredAt?: string | null;
+      purchasePriceCents?: number | null;
       notes?: string | null;
     },
   ): Promise<PhysicalCopyPublic> {
@@ -685,6 +725,14 @@ export class PhysicalHoldingService {
     if (data.isSigned !== undefined) updates.isSigned = data.isSigned;
     if (data.signer !== undefined) updates.signer = data.signer;
     if (data.copyNumber !== undefined) updates.copyNumber = data.copyNumber;
+    if (data.printing !== undefined) updates.printing = data.printing;
+    if (data.variantDescription !== undefined) updates.variantDescription = data.variantDescription;
+    if (data.gradingAuthority !== undefined) updates.gradingAuthority = data.gradingAuthority;
+    if (data.grade !== undefined) updates.grade = data.grade;
+    if (data.slabCertNumber !== undefined) updates.slabCertNumber = data.slabCertNumber;
+    if (data.acquiredFrom !== undefined) updates.acquiredFrom = data.acquiredFrom;
+    if (data.acquiredAt !== undefined) updates.acquiredAt = data.acquiredAt ? new Date(data.acquiredAt) : null;
+    if (data.purchasePriceCents !== undefined) updates.purchasePriceCents = data.purchasePriceCents;
     if (data.notes !== undefined) updates.notes = data.notes;
     const [updated] = await this.db
       .update(schema.physicalCopies)

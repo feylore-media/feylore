@@ -1,4 +1,5 @@
 export const NOTIFICATION_TYPES = {
+  PUBLICATION_RELEASE: "publication.release",
   MAINTENANCE_REPORT: "maintenance.report",
   INGESTION_REPORT: "ingestion.report",
   SYSTEM_ANNOUNCEMENT: "system.announcement",
@@ -47,6 +48,14 @@ export const NOTIFICATION_TYPE_CATALOG: Record<
   NotificationType,
   NotificationTypeDefinition
 > = {
+  [NOTIFICATION_TYPES.PUBLICATION_RELEASE]: {
+    key: NOTIFICATION_TYPES.PUBLICATION_RELEASE,
+    labelKey: "publicationRelease",
+    nameKey: "publicationRelease",
+    category: "library",
+    description: "New releases from feeds you follow with alerts enabled.",
+    defaultEnabled: true,
+  },
   [NOTIFICATION_TYPES.MAINTENANCE_REPORT]: {
     key: NOTIFICATION_TYPES.MAINTENANCE_REPORT,
     labelKey: "typeMaintenanceReport",

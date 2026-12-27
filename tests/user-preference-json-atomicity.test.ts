@@ -51,6 +51,7 @@ describe("user preference JSON atomicity", () => {
       {} as never,
       {} as never,
       {} as never,
+      {} as never,
     );
     presence = new PresenceService(db, {
       usersShareClub: async () => false,

@@ -31,6 +31,10 @@
   --reader-foreground: #302b24;
   color-scheme: light;
 }
+.readerShell[data-reader-comic-background="black"] { --reader-background: #000; --reader-foreground: #eee; color-scheme: dark; }
+.readerShell[data-reader-comic-background="dark"] { --reader-background: #1a1a1a; --reader-foreground: #e8e8e8; color-scheme: dark; }
+.readerShell[data-reader-comic-background="sepia"] { --reader-background: #f4ecd8; --reader-foreground: #302b24; color-scheme: light; }
+.readerShell[data-reader-comic-background="light"] { --reader-background: #fff; --reader-foreground: #202020; color-scheme: light; }
 .readerIdentity {
   display: grid;
   min-width: 0;
@@ -162,6 +166,16 @@
   cursor: pointer;
   color: inherit;
   font: inherit;
+}
+
+.tocThumbnail {
+  width: 3.5rem;
+  height: 4.75rem;
+  object-fit: contain;
+  background: var(--color-surface-raised);
+  border-radius: var(--radius-sm);
+  vertical-align: middle;
+  margin-inline-end: var(--space-2);
 }
 
 .panelListButton:hover {
