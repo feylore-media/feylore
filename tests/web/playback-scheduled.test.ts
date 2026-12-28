@@ -23,6 +23,12 @@ afterEach(() => {
 });
 it("keeps large, multi-part, external and offline tracks on the regular player", async () => {
   expect(canSchedule(item)).toBe(true);
+  expect(
+    canSchedule({
+      ...item,
+      sources: [{ ...song.sources[0], durationSeconds: 900 }],
+    }),
+  ).toBe(true);
   expect(canSchedule({ ...item, downloadId: "local" })).toBe(false);
   expect(
     canSchedule({ ...item, sources: [...item.sources, ...item.sources] }),
@@ -30,7 +36,7 @@ it("keeps large, multi-part, external and offline tracks on the regular player",
   expect(
     canSchedule({
       ...item,
-      sources: [{ ...song.sources[0], durationSeconds: 301 }],
+      sources: [{ ...song.sources[0], durationSeconds: 901 }],
     }),
   ).toBe(false);
   expect(
@@ -48,7 +54,7 @@ it("keeps large, multi-part, external and offline tracks on the regular player",
     "fetch",
     vi.fn(
       async () =>
-        new Response("data", { headers: { "Content-Length": "10000000" } }),
+        new Response("data", { headers: { "Content-Length": "50331649" } }),
     ),
   );
   expect(

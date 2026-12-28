@@ -146,7 +146,10 @@ export function builtInTasks() {
     },
     [JOB_TYPES.MEDIA_CONVERT]: {
       representationId: id,
-      targetFormat: z.enum(["epub"]).default("epub"),
+      targetFormat: z.enum(["epub","cbz"]).default("epub"),
+      comicId: workId.optional(),
+      archiveAction: z.enum(["convert","write","restore"]).optional(),
+      preview: z.string().regex(/^[a-f0-9]{64}$/).optional(),
       validateOutput: z.boolean().optional(),
     },
     [JOB_TYPES.MEDIA_ALIGN]: {

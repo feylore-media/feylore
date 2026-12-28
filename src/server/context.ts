@@ -587,7 +587,7 @@ export function createContext(config: AppConfig, db: Database): AppContext {
   );
 
   const readingSessionPolicy = getReadingSessionPolicy(config);
-  const readingHistory = new ReadingHistoryService(db);
+  const readingHistory = new ReadingHistoryService(db, statsRecorder);
   const readingJournal = new ReadingJournalService(db);
   const readingProgress = new ReadingProgressService(
     db,

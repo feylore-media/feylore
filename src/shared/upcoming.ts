@@ -6,6 +6,7 @@ export type CalendarDomain =
   | "movie"
   | "tv"
   | "podcast"
+  | "comic"
   | "ttrpg";
 
 export type DatePrecision =

@@ -255,3 +255,28 @@
   flex-direction: column;
   gap: var(--section-gap);
 }
+.comicContinueCard {
+  display: grid;
+  gap: var(--space-2);
+  min-width: 8rem;
+  width: 9rem;
+  color: var(--color-text-primary);
+  text-decoration: none;
+}
+
+.comicContinueCard img {
+  width: 100%;
+  aspect-ratio: 2 / 3;
+  object-fit: cover;
+  border-radius: var(--radius-md);
+}
+
+.comicContinueTitle {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.comicContinueMeta {
+  color: var(--color-text-secondary);
+}

@@ -10,7 +10,8 @@ import type {
 } from "./club-spoiler.js";
 
 export type ClubVisibility = "private" | "public";
-export type ClubContext = "general" | "book" | "video" | "music" | "podcast" | "ttrpg" | "comics";
+export type ClubContext =
+  "general" | "book" | "video" | "music" | "podcast" | "ttrpg" | "comics";
 export type ClubMemberRole = "owner" | "moderator" | "member";
 export type ClubInviteStatus = "pending" | "accepted" | "revoked" | "expired";
 export type ClubTopicKind = "discussion" | "announcement";
@@ -411,14 +412,18 @@ export const createClubSchema = z.object({
   name: z.string().min(1).max(200),
   description: z.string().max(5000).optional(),
   visibility: z.enum(["private", "public"]).default("private"),
-  context: z.enum(["general", "book", "video", "music", "podcast", "ttrpg", "comics"]).default("general"),
+  context: z
+    .enum(["general", "book", "video", "music", "podcast", "ttrpg", "comics"])
+    .default("general"),
 });
 
 export const updateClubSchema = z.object({
   name: z.string().min(1).max(200).optional(),
   description: z.string().max(5000).nullable().optional(),
   visibility: z.enum(["private", "public"]).optional(),
-  context: z.enum(["general", "book", "video", "music", "podcast", "ttrpg", "comics"]).optional(),
+  context: z
+    .enum(["general", "book", "video", "music", "podcast", "ttrpg", "comics"])
+    .optional(),
   coverFileId: z.string().uuid().nullable().optional(),
 });
 export const clubReadDefaultsSchema = z.object({
@@ -472,6 +477,7 @@ export const createClubPollSchema = z.object({
 export const addClubPollOptionSchema = z.object({
   workSubjectType: z.enum([
     "book",
+    "comic",
     "show",
     "tv_episode",
     "movie",
@@ -531,6 +537,7 @@ const consumptionTargetSchema = z.discriminatedUnion("kind", [
 export const createClubWorkSchema = z.object({
   workSubjectType: z.enum([
     "book",
+    "comic",
     "show",
     "tv_episode",
     "movie",

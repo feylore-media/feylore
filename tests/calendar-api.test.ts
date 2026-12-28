@@ -113,10 +113,14 @@ describe("Calendar API", () => {
       { table: schema.movies, slug: "calendar-movie" },
       { table: schema.tvShows, slug: "calendar-show" },
       { table: schema.podcastShows, slug: "calendar-podcast" },
+      { table: schema.comics, slug: "calendar-comic" },
     ] as const;
     for (const target of cleanupTargets) {
       await db.delete(target.table).where(eq(target.table.slug, target.slug));
     }
+    await db
+      .delete(schema.comicSeries)
+      .where(eq(schema.comicSeries.slug, "calendar-comic-series"));
 
     const bookId = shortId();
     const audiobookId = shortId();
@@ -124,6 +128,8 @@ describe("Calendar API", () => {
     const movieId = shortId();
     const showId = shortId();
     const podcastShowId = shortId();
+    const comicId = shortId();
+    const comicSeriesId = generateId();
     const seasonId = generateId();
     const episodeId = shortId();
 
@@ -221,12 +227,55 @@ describe("Calendar API", () => {
       showId: podcastShowId,
     });
 
+    await db.insert(schema.comicSeries).values({
+      id: comicSeriesId,
+      slug: "calendar-comic-series",
+      title: "Calendar Comic Series",
+      sortTitle: "Calendar Comic Series",
+    });
+    await db.insert(schema.comics).values({
+      id: comicId,
+      slug: "calendar-comic",
+      title: "Calendar Comic Issue",
+      sortTitle: "Calendar Comic Issue",
+      seriesId: comicSeriesId,
+      publicationKind: "issue",
+      issueNumberText: "2A",
+      releaseDate: "2027-08-12",
+    });
+    const feedId = generateId();
+    await db.insert(schema.publicationSources).values({
+      id: feedId,
+      comicSeriesId,
+      publicationKind: "chapter",
+      feedUrl: `https://calendar.test/${feedId}.xml`,
+    });
+    await db.insert(schema.publicationFollows).values({ feedId, userId });
+    await db.insert(schema.publicationReleases).values({
+      id: generateId(),
+      feedId,
+      releaseKey: "chapter-8-en",
+      title: "Calendar Comic Chapter 8",
+      destination: "https://calendar.test/chapter-8",
+      publishedAt: new Date("2027-08-14T12:00:00.000Z"),
+      chapterDetails: {
+        releaseKey: "chapter-8-en",
+        title: "Calendar Comic Chapter 8",
+        destination: "https://calendar.test/chapter-8",
+        publishedAt: "2027-08-14T12:00:00.000Z",
+        issueNumber: "8",
+        language: "en",
+        translationGroup: "team-blue",
+      },
+    });
+
     await db.insert(schema.libraryMemberships).values([
       { userId, targetType: "book", targetId: bookId },
       { userId, targetType: "audiobook", targetId: audiobookId },
       { userId, targetType: "album", targetId: albumId },
       { userId, targetType: "movie", targetId: movieId },
       { userId, targetType: "show", targetId: showId },
+      { userId, targetType: "comic", targetId: comicId },
     ]);
 
     const login = await app.inject({
@@ -271,6 +320,8 @@ describe("Calendar API", () => {
       reasons: string[];
       startsAt: string | null;
       title: string | null;
+      href?: string | null;
+      description?: string | null;
     }>;
 
     const key = (e: {
@@ -286,6 +337,8 @@ describe("Calendar API", () => {
     expect(present.has("music:release:2027-05-20")).toBe(true);
     expect(present.has("tv:episode:2027-06-30")).toBe(true);
     expect(present.has("podcast:episode:2027-07-05")).toBe(true);
+    expect(present.has("comic:issue:2027-08-12")).toBe(true);
+    expect(present.has("comic:chapter:2027-08-14")).toBe(true);
     expect(present.has("club:club_read_start:2027-03-05")).toBe(true);
 
     const book = present.get("book:release:2027-06-15");
@@ -295,6 +348,12 @@ describe("Calendar API", () => {
 
     const episode = present.get("tv:episode:2027-06-30");
     expect(episode?.title).toBe("Calendar Episode");
+    const comicIssue = present.get("comic:issue:2027-08-12");
+    expect(comicIssue?.title).toBe("Calendar Comic Issue");
+    expect(comicIssue?.href).toBe("/comics/calendar-comic");
+    const chapter = present.get("comic:chapter:2027-08-14");
+    expect(chapter?.description).toContain("Language: en");
+    expect(chapter?.href).toBe("/comics/series/calendar-comic-series");
   });
 
   it("treats a user override as authoritative over provider payload", async () => {

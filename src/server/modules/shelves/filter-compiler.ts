@@ -265,6 +265,9 @@ export function buildCandidateValuesCtes(
     SELECT 'book'::text, work_id::text, created_at, 1
     FROM physical_holdings WHERE user_id = ${userParam} AND work_type = 'book'${targetFilter("work_type", "work_id")}
     UNION ALL
+    SELECT 'comic'::text, work_id::text, created_at, 1
+    FROM physical_holdings WHERE user_id = ${userParam} AND work_type = 'comic'${targetFilter("work_type", "work_id")}
+    UNION ALL
     SELECT 'track'::text, track.id::text, album_membership.added_at, 0
     FROM music_tracks track
     JOIN library_memberships album_membership
@@ -303,6 +306,7 @@ export function buildCandidateValuesCtes(
     CROSS JOIN enabled_media_modules enabled
     WHERE CASE reference.subject_type
       WHEN 'book' THEN enabled.ids ? 'books'
+      WHEN 'comic' THEN enabled.ids ? 'comics'
       WHEN 'audiobook' THEN enabled.ids ? 'audiobooks'
       WHEN 'album' THEN enabled.ids ? 'music'
       WHEN 'track' THEN enabled.ids ? 'music'
@@ -322,13 +326,27 @@ export function buildCandidateValuesCtes(
     SELECT subject_type, subject_id, added_at FROM ranked_candidates WHERE row_num = 1
   ), candidate_values AS (
     SELECT c.subject_type, c.subject_id, c.added_at,
-      ${required("title") ? "CASE c.subject_type WHEN 'book' THEN b.title WHEN 'movie' THEN m.title WHEN 'album' THEN album.title WHEN 'track' THEN track.title WHEN 'artist' THEN artist.name WHEN 'show' THEN tv_show.title WHEN 'tv_episode' THEN tv_episode.title WHEN 'podcast' THEN podcast_show.title WHEN 'podcast_episode' THEN podcast_episode.title ELSE NULL END" : "NULL::text"} AS title,
-      ${includeAuthors ? "CASE c.subject_type WHEN 'book' THEN ba.names WHEN 'movie' THEN md.names WHEN 'album' THEN aa.names WHEN 'track' THEN aa.names WHEN 'show' THEN tvc.names WHEN 'tv_episode' THEN tvc.names WHEN 'podcast' THEN podcast_show.author WHEN 'podcast_episode' THEN podcast_ep_show.author ELSE NULL END" : "NULL::text"} AS creator,
-      ${includeGenres ? "CASE c.subject_type WHEN 'book' THEN bg.names WHEN 'movie' THEN mg.names WHEN 'album' THEN ag.names WHEN 'track' THEN ag.names WHEN 'show' THEN tvg.names WHEN 'tv_episode' THEN tvg.names WHEN 'podcast' THEN ARRAY(SELECT jsonb_array_elements_text(coalesce(podcast_show.categories_json, '[]'::jsonb))) WHEN 'podcast_episode' THEN ARRAY(SELECT jsonb_array_elements_text(coalesce(podcast_ep_show.categories_json, '[]'::jsonb))) ELSE NULL END" : "NULL::text[]"} AS genre,
+      ${required("title") ? "CASE c.subject_type WHEN 'book' THEN b.title WHEN 'comic' THEN comic.title WHEN 'movie' THEN m.title WHEN 'album' THEN album.title WHEN 'track' THEN track.title WHEN 'artist' THEN artist.name WHEN 'show' THEN tv_show.title WHEN 'tv_episode' THEN tv_episode.title WHEN 'podcast' THEN podcast_show.title WHEN 'podcast_episode' THEN podcast_episode.title ELSE NULL END" : "NULL::text"} AS title,
+      ${includeAuthors ? "CASE c.subject_type WHEN 'book' THEN ba.names WHEN 'comic' THEN comic_people.names WHEN 'movie' THEN md.names WHEN 'album' THEN aa.names WHEN 'track' THEN aa.names WHEN 'show' THEN tvc.names WHEN 'tv_episode' THEN tvc.names WHEN 'podcast' THEN podcast_show.author WHEN 'podcast_episode' THEN podcast_ep_show.author ELSE NULL END" : "NULL::text"} AS creator,
+      ${includeGenres ? "CASE c.subject_type WHEN 'book' THEN bg.names WHEN 'comic' THEN comic_genres.names WHEN 'movie' THEN mg.names WHEN 'album' THEN ag.names WHEN 'track' THEN ag.names WHEN 'show' THEN tvg.names WHEN 'tv_episode' THEN tvg.names WHEN 'podcast' THEN ARRAY(SELECT jsonb_array_elements_text(coalesce(podcast_show.categories_json, '[]'::jsonb))) WHEN 'podcast_episode' THEN ARRAY(SELECT jsonb_array_elements_text(coalesce(podcast_ep_show.categories_json, '[]'::jsonb))) ELSE NULL END" : "NULL::text[]"} AS genre,
       ${required("favorite") ? `EXISTS (SELECT 1 FROM user_favorites f WHERE f.user_id=${userParam} AND f.subject_type=c.subject_type AND f.subject_id=c.subject_id)` : "false"} AS favorite,
       ${
         required("status")
-          ? `CASE WHEN c.subject_type='book' THEN
+          ? `CASE WHEN c.subject_type='comic' THEN
+             CASE
+               WHEN EXISTS (SELECT 1 FROM reading_progress reading WHERE reading.user_id=${userParam} AND reading.work_type='comic' AND reading.work_id=c.subject_id AND reading.completed_at IS NOT NULL)
+                 OR EXISTS (SELECT 1 FROM work_reading_records record WHERE record.user_id=${userParam} AND record.work_type='comic' AND record.work_id=c.subject_id AND record.status='finished') THEN 'completed'
+               WHEN EXISTS (
+                 SELECT 1 FROM comic_collection_entries entry
+                 JOIN library_memberships collected_membership ON collected_membership.user_id=${userParam} AND collected_membership.target_type='comic' AND collected_membership.target_id=entry.collection_comic_id
+                 WHERE entry.coverage_type='full'
+                   AND (entry.collected_comic_id=c.subject_id OR (entry.collected_comic_id IS NULL AND entry.issue_number_text=comic.issue_number_text AND EXISTS (SELECT 1 FROM comic_series source_series WHERE source_series.id=comic.series_id AND lower(trim(source_series.title))=lower(trim(entry.series_title)))))
+                   AND (EXISTS (SELECT 1 FROM reading_occurrences occurrence WHERE occurrence.user_id=${userParam} AND occurrence.work_type='comic' AND occurrence.work_id=entry.collection_comic_id AND occurrence.status='completed') OR EXISTS (SELECT 1 FROM work_reading_records record WHERE record.user_id=${userParam} AND record.work_type='comic' AND record.work_id=entry.collection_comic_id AND record.status='finished'))
+               ) THEN 'completed'
+               WHEN EXISTS (SELECT 1 FROM reading_progress reading WHERE reading.user_id=${userParam} AND reading.work_type='comic' AND reading.work_id=c.subject_id) THEN 'in_progress'
+               WHEN EXISTS (SELECT 1 FROM work_reading_records record WHERE record.user_id=${userParam} AND record.work_type='comic' AND record.work_id=c.subject_id) THEN 'in_progress'
+               ELSE 'unread' END
+           WHEN c.subject_type='book' THEN
              CASE WHEN EXISTS (
                SELECT 1 FROM reading_progress reading
                WHERE reading.user_id=${userParam} AND reading.work_type='book' AND reading.work_id=c.subject_id
@@ -338,11 +356,11 @@ export function buildCandidateValuesCtes(
            ELSE 'in_progress' END`
           : "NULL::text"
       } AS status,
-      ${includeCollections ? "CASE c.subject_type WHEN 'book' THEN bs.name WHEN 'movie' THEN mc.title ELSE NULL END" : "NULL::text"} AS collection,
+      ${includeCollections ? "CASE c.subject_type WHEN 'book' THEN bs.name WHEN 'comic' THEN comic_series.title WHEN 'movie' THEN mc.title ELSE NULL END" : "NULL::text"} AS collection,
       ${includeBookSeriesIds ? "coalesce(bs.series_ids, ARRAY[]::text[])" : "ARRAY[]::text[]"} AS book_series_ids,
       ${includeMovieCollectionIds ? "coalesce(mc.collection_ids, ARRAY[]::text[])" : "ARRAY[]::text[]"} AS movie_collection_ids,
-      ${required("updatedAt") ? "CASE c.subject_type WHEN 'book' THEN b.updated_at WHEN 'movie' THEN m.updated_at WHEN 'album' THEN album.updated_at WHEN 'track' THEN track.updated_at WHEN 'show' THEN tv_show.updated_at WHEN 'tv_episode' THEN tv_episode.updated_at ELSE NULL END" : "NULL::timestamptz"} AS updated_at,
-      ${required("releaseDate") ? "CASE c.subject_type WHEN 'movie' THEN m.release_date WHEN 'album' THEN album.release_date WHEN 'show' THEN tv_show.premiere_date WHEN 'tv_episode' THEN tv_episode.air_date ELSE NULL END" : "NULL::text"} AS release_date,
+      ${required("updatedAt") ? "CASE c.subject_type WHEN 'book' THEN b.updated_at WHEN 'comic' THEN comic.updated_at WHEN 'movie' THEN m.updated_at WHEN 'album' THEN album.updated_at WHEN 'track' THEN track.updated_at WHEN 'show' THEN tv_show.updated_at WHEN 'tv_episode' THEN tv_episode.updated_at ELSE NULL END" : "NULL::timestamptz"} AS updated_at,
+      ${required("releaseDate") ? "CASE c.subject_type WHEN 'comic' THEN comic.release_date::text WHEN 'movie' THEN m.release_date WHEN 'album' THEN album.release_date WHEN 'show' THEN tv_show.premiere_date WHEN 'tv_episode' THEN tv_episode.air_date ELSE NULL END" : "NULL::text"} AS release_date,
       ${
         includeAvailability
           ? `EXISTS (
@@ -350,11 +368,11 @@ export function buildCandidateValuesCtes(
         JOIN creative_work_manifestations manifestation ON manifestation.expression_id=e.id
         JOIN representations representation ON representation.manifestation_id=manifestation.id
         JOIN representation_files representation_file ON representation_file.representation_id=representation.id
-        WHERE e.work_type='book' AND e.work_id=c.subject_id AND representation.unavailable_at IS NULL
+        WHERE ((c.subject_type='book' AND e.work_type='book') OR (c.subject_type='comic' AND e.work_type='comic')) AND e.work_id=c.subject_id AND representation.unavailable_at IS NULL
           AND EXISTS (
             SELECT 1 FROM library_memberships digital_membership
             WHERE digital_membership.user_id=${userParam}
-              AND digital_membership.target_type='book'
+              AND digital_membership.target_type=c.subject_type
               AND digital_membership.target_id=c.subject_id
           )
       )`
@@ -364,6 +382,8 @@ export function buildCandidateValuesCtes(
       ${includePhysical ? "coalesce(jsonb_array_length(physical.copies) > 0, false)" : "false"} AS physical_owned
     FROM candidates c
     LEFT JOIN books b ON c.subject_type='book' AND b.id=c.subject_id
+    LEFT JOIN comics comic ON c.subject_type='comic' AND comic.id=c.subject_id
+    LEFT JOIN comic_series comic_series ON comic_series.id=comic.series_id
     LEFT JOIN movies m ON c.subject_type='movie' AND m.id=c.subject_id
     LEFT JOIN albums album ON c.subject_type='album' AND album.id=c.subject_id
     LEFT JOIN music_tracks track ON c.subject_type='track' AND track.id::text=c.subject_id
@@ -379,6 +399,11 @@ export function buildCandidateValuesCtes(
       SELECT string_agg(a.name, ', ' ORDER BY a.sort_order, a.id) AS names
       FROM book_authors a WHERE c.subject_type='book' AND a.book_id=c.subject_id
     ) ba ON true
+    LEFT JOIN LATERAL (
+      SELECT string_agg(person.name, ', ' ORDER BY credit.sort_order, credit.id) AS names
+      FROM person_credits credit JOIN people person ON person.id=credit.people_id
+      WHERE c.subject_type='comic' AND credit.target_type='comic' AND credit.target_id=c.subject_id
+    ) comic_people ON true
     LEFT JOIN LATERAL (
       SELECT string_agg(person.name, ', ' ORDER BY credit.sort_order, credit.id) AS names
       FROM movie_credits credit JOIN movie_people person ON person.id=credit.person_id
@@ -405,6 +430,10 @@ export function buildCandidateValuesCtes(
       SELECT array_agg(g.name ORDER BY g.name) AS names
       FROM book_genres g WHERE c.subject_type='book' AND g.book_id=c.subject_id
     ) bg ON true
+    LEFT JOIN LATERAL (
+      SELECT array_agg(g.name ORDER BY g.name) AS names
+      FROM comic_genres g WHERE c.subject_type='comic' AND g.comic_id=c.subject_id
+    ) comic_genres ON true
     LEFT JOIN LATERAL (
       SELECT array_agg(g.name ORDER BY g.name) AS names
       FROM movie_genres g WHERE c.subject_type='movie' AND g.movie_id=c.subject_id
@@ -459,7 +488,7 @@ export function buildCandidateValuesCtes(
       JOIN physical_copies copy ON copy.holding_id=holding.id
       LEFT JOIN physical_copy_loans loan ON loan.copy_id=copy.id AND loan.returned_at IS NULL
       WHERE holding.user_id=${userParam} AND holding.work_type=c.subject_type AND holding.work_id=c.subject_id
-    ) physical ON c.subject_type IN ('book', 'movie', 'show', 'album')`
+    ) physical ON c.subject_type IN ('book', 'comic', 'movie', 'show', 'album')`
         : ""
     }
   )`;

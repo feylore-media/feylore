@@ -1,4 +1,4 @@
-import { and, eq, gte, isNull, lte, type SQL } from "drizzle-orm";
+import { and, eq, gte, isNull, lte, or, type SQL } from "drizzle-orm";
 import {
   isAllTimeRange,
   isStatsMediaType,
@@ -201,7 +201,17 @@ export class StatsService {
       gte(schema.userStatFacts.occurredAt, fromDate),
     ];
     if (mediaType !== null) {
-      where.push(eq(schema.userStatFacts.mediaType, mediaType));
+      where.push(
+        mediaType === "comics"
+          ? or(
+              eq(schema.userStatFacts.mediaType, "comics"),
+              and(
+                eq(schema.userStatFacts.mediaType, "books"),
+                eq(schema.userStatFacts.subjectType, "comic"),
+              ),
+            )!
+          : eq(schema.userStatFacts.mediaType, mediaType),
+      );
     }
     if (toDate !== null) {
       where.push(lte(schema.userStatFacts.occurredAt, toDate));
@@ -225,7 +235,11 @@ export class StatsService {
       .from(schema.userStatFacts)
       .where(and(...where));
 
-    const facts = rows as unknown as FactRow[];
+    const facts = (rows as unknown as FactRow[]).map((fact) =>
+      fact.subjectType === "comic"
+        ? { ...fact, mediaType: "comics" as const }
+        : fact,
+    );
 
     // Include actual non-double-counted live stream consumption (only when underlyingWorkId is null,
     // since local Movies/TV/Music/Podcasts already record progress/sessions via PlaybackProvider,
@@ -260,6 +274,74 @@ export class StatsService {
           snapshot: {},
         });
       }
+
+      // Full collected-edition coverage contributes one unique publication
+      // completion in stats. This is a live projection of actual collection
+      // completion and is intentionally owner-only; it does not create a
+      // persisted completion fact or an activity/session record.
+      if (mediaType === null || mediaType === "comics") {
+        const { rows: coveredComics } = await this.db.$client.query<{
+          id: string;
+          title: string;
+          slug: string;
+          completedAt: Date;
+        }>(
+          `SELECT DISTINCT ON (c.id) c.id, c.title, c.slug,
+             source.completed_at AS "completedAt"
+           FROM comics c
+           JOIN library_memberships target_lm ON target_lm.user_id = $1
+             AND target_lm.target_type = 'comic' AND target_lm.target_id = c.id
+           JOIN comic_collection_entries ce ON ce.coverage_type = 'full'
+             AND (
+               ce.collected_comic_id = c.id OR (
+                 ce.collected_comic_id IS NULL AND ce.issue_number_text = c.issue_number_text
+                 AND EXISTS (SELECT 1 FROM comic_series s WHERE s.id = c.series_id
+                   AND lower(trim(s.title)) = lower(trim(ce.series_title)))
+               )
+             )
+           JOIN library_memberships source_lm ON source_lm.user_id = $1
+             AND source_lm.target_type = 'comic' AND source_lm.target_id = ce.collection_comic_id
+           JOIN LATERAL (
+             SELECT ro.completed_at FROM reading_occurrences ro
+             WHERE ro.user_id = $1 AND ro.work_type = 'comic'
+               AND ro.work_id = ce.collection_comic_id AND ro.status = 'completed'
+             UNION ALL
+             SELECT wrr.updated_at FROM work_reading_records wrr
+             WHERE wrr.user_id = $1 AND wrr.work_type = 'comic'
+               AND wrr.work_id = ce.collection_comic_id AND wrr.status = 'finished'
+               AND NOT EXISTS (SELECT 1 FROM reading_occurrences ro
+                 WHERE ro.user_id = $1 AND ro.work_type = 'comic'
+                   AND ro.work_id = wrr.work_id AND ro.status = 'completed')
+           ) source ON ($2::timestamptz IS NULL OR source.completed_at >= $2)
+             AND ($3::timestamptz IS NULL OR source.completed_at < $3)
+           WHERE NOT EXISTS (
+             SELECT 1 FROM reading_occurrences ro WHERE ro.user_id = $1
+               AND ro.work_type = 'comic' AND ro.work_id = c.id AND ro.status = 'completed'
+           ) AND NOT EXISTS (
+             SELECT 1 FROM work_reading_records wrr WHERE wrr.user_id = $1
+               AND wrr.work_type = 'comic' AND wrr.work_id = c.id AND wrr.status = 'finished'
+           )
+           ORDER BY c.id, source.completed_at DESC, ce.collection_comic_id`,
+          [userId, fromDate, toDate],
+        );
+        for (const covered of coveredComics) {
+          facts.push({
+            kind: "completed",
+            mediaType: "comics",
+            subjectType: "comic",
+            subjectId: covered.id,
+            occurredAt: covered.completedAt,
+            value: 1,
+            unit: "count",
+            ratingScale: null,
+            snapshot: {
+              title: covered.title,
+              href: `/comics/${covered.slug}`,
+              derivedCoverage: true,
+            },
+          });
+        }
+      }
     }
 
     return facts;
@@ -286,10 +368,22 @@ export function aggregateFacts(
   const rated = rows.filter((r) => r.kind === "rated");
   const sessions = rows.filter((r) => r.kind === "session");
 
-  const domainCounts = STATS_MEDIA_TYPES.map((mediaType) => ({
-    mediaType,
-    count: completed.filter((r) => r.mediaType === mediaType).length,
-  })).filter((d) => d.count > 0);
+  const domainCounts = STATS_MEDIA_TYPES.map((mediaType) => {
+    const domainCompletions = completed.filter(
+      (fact) => fact.mediaType === mediaType,
+    );
+    return {
+      mediaType,
+      count: domainCompletions.length,
+      ...(mediaType === "comics"
+        ? {
+            uniqueCount: new Set(
+              domainCompletions.map((fact) => fact.subjectId),
+            ).size,
+          }
+        : {}),
+    };
+  }).filter((domain) => domain.count > 0);
 
   const totalCompleted = completed.length;
   const readingSeconds = sessions.reduce((sum, r) => sum + (r.value || 0), 0);

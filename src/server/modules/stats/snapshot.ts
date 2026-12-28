@@ -1,4 +1,4 @@
-import { eq } from "drizzle-orm";
+import { and, eq } from "drizzle-orm";
 import type { Database } from "../../db/client.js";
 import * as schema from "../../db/schema.js";
 
@@ -43,10 +43,7 @@ interface SnapshotRow {
 export class SnapshotResolver {
   constructor(private readonly db: Database) {}
 
-  async resolve(
-    subjectType: string,
-    subjectId: string,
-  ): Promise<SnapshotRow> {
+  async resolve(subjectType: string, subjectId: string): Promise<SnapshotRow> {
     const mediaType = mediaTypeForSubjectType(subjectType);
     const snapshot = await this.resolveSnapshot(subjectType, subjectId);
     const fallback: StatSnapshot = {
@@ -68,6 +65,8 @@ export class SnapshotResolver {
     switch (subjectType) {
       case "book":
         return this.resolveBook(subjectId);
+      case "comic":
+        return this.resolveComic(subjectId);
       case "audiobook":
         return this.resolveAudiobook(subjectId);
       case "album":
@@ -113,12 +112,64 @@ export class SnapshotResolver {
       title: book.title,
       subtitle: book.subtitle,
       href: `/books/${book.slug}`,
-      creators: authors.map((a) => ({ role: "author", name: a.name, peopleId: a.peopleId })),
+      creators: authors.map((a) => ({
+        role: "author",
+        name: a.name,
+        peopleId: a.peopleId,
+      })),
       genres: genres.map((g) => ({ name: g.name, termId: null })),
       releaseYear: null,
       pages: null,
       durationSeconds: null,
       coverFileId: book.coverFileId,
+    };
+  }
+
+  private async resolveComic(comicId: string): Promise<StatSnapshot | null> {
+    const [comic] = await this.db
+      .select()
+      .from(schema.comics)
+      .where(eq(schema.comics.id, comicId))
+      .limit(1);
+    if (!comic) return null;
+
+    const [creators, genres] = await Promise.all([
+      this.db
+        .select({
+          role: schema.personCredits.role,
+          name: schema.people.name,
+          peopleId: schema.personCredits.peopleId,
+        })
+        .from(schema.personCredits)
+        .innerJoin(
+          schema.people,
+          eq(schema.people.id, schema.personCredits.peopleId),
+        )
+        .where(
+          and(
+            eq(schema.personCredits.targetType, "comic"),
+            eq(schema.personCredits.targetId, comicId),
+          ),
+        )
+        .orderBy(schema.personCredits.sortOrder),
+      this.db
+        .select({ name: schema.comicGenres.name })
+        .from(schema.comicGenres)
+        .where(eq(schema.comicGenres.comicId, comicId)),
+    ]);
+    const releaseDate = comic.releaseDate ?? comic.coverDate;
+    return {
+      snapshotVersion: 1,
+      title: comic.title,
+      subtitle: comic.issueNumberText,
+      href: `/comics/${comic.slug}`,
+      creators: creators.map((creator) => ({
+        ...creator,
+        peopleId: creator.peopleId ?? null,
+      })),
+      genres: genres.map((genre) => ({ name: genre.name, termId: null })),
+      releaseYear: releaseDate ? Number(releaseDate.slice(0, 4)) : null,
+      coverFileId: comic.coverFileId,
     };
   }
 
@@ -131,7 +182,10 @@ export class SnapshotResolver {
     if (!row) return null;
     const [authors, narrators, genres] = await Promise.all([
       this.db
-        .select({ name: schema.audiobookAuthors.name, peopleId: schema.audiobookAuthors.peopleId })
+        .select({
+          name: schema.audiobookAuthors.name,
+          peopleId: schema.audiobookAuthors.peopleId,
+        })
         .from(schema.audiobookAuthors)
         .where(eq(schema.audiobookAuthors.audiobookId, id as never))
         .orderBy(schema.audiobookAuthors.sortOrder),
@@ -154,8 +208,16 @@ export class SnapshotResolver {
       subtitle: row.subtitle,
       href: `/audiobooks/${row.slug}`,
       creators: [
-        ...authors.map((a) => ({ role: "author", name: a.name, peopleId: a.peopleId })),
-        ...narrators.map((n) => ({ role: "narrator", name: n.name, peopleId: n.peopleId })),
+        ...authors.map((a) => ({
+          role: "author",
+          name: a.name,
+          peopleId: a.peopleId,
+        })),
+        ...narrators.map((n) => ({
+          role: "narrator",
+          name: n.name,
+          peopleId: n.peopleId,
+        })),
       ],
       genres: genres.map((g) => ({ name: g.name, termId: null })),
       releaseYear: null,
@@ -180,7 +242,10 @@ export class SnapshotResolver {
           peopleId: schema.musicArtists.peopleId,
         })
         .from(schema.albumArtists)
-        .innerJoin(schema.musicArtists, eq(schema.albumArtists.artistId, schema.musicArtists.id))
+        .innerJoin(
+          schema.musicArtists,
+          eq(schema.albumArtists.artistId, schema.musicArtists.id),
+        )
         .where(eq(schema.albumArtists.albumId, id as never))
         .orderBy(schema.albumArtists.sortOrder),
       this.db
@@ -229,7 +294,10 @@ export class SnapshotResolver {
           peopleId: schema.musicArtists.peopleId,
         })
         .from(schema.trackArtists)
-        .innerJoin(schema.musicArtists, eq(schema.trackArtists.artistId, schema.musicArtists.id))
+        .innerJoin(
+          schema.musicArtists,
+          eq(schema.trackArtists.artistId, schema.musicArtists.id),
+        )
         .where(eq(schema.trackArtists.trackId, id))
         .orderBy(schema.trackArtists.sortOrder),
       this.db
@@ -271,7 +339,10 @@ export class SnapshotResolver {
           name: schema.moviePeople.name,
         })
         .from(schema.movieCredits)
-        .innerJoin(schema.moviePeople, eq(schema.movieCredits.personId, schema.moviePeople.id))
+        .innerJoin(
+          schema.moviePeople,
+          eq(schema.movieCredits.personId, schema.moviePeople.id),
+        )
         .where(eq(schema.movieCredits.movieId, id as never))
         .orderBy(schema.movieCredits.sortOrder),
       this.db
@@ -284,7 +355,11 @@ export class SnapshotResolver {
       title: row.title,
       subtitle: row.subtitle,
       href: `/movies/${row.slug}`,
-      creators: creditRows.map((c) => ({ role: c.role, name: c.name, peopleId: null })),
+      creators: creditRows.map((c) => ({
+        role: c.role,
+        name: c.name,
+        peopleId: null,
+      })),
       genres: genres.map((g) => ({ name: g.name, termId: null })),
       releaseYear: parseYear(row.releaseDate),
       pages: null,
@@ -304,7 +379,10 @@ export class SnapshotResolver {
       this.db
         .select({ role: schema.tvCredits.role, name: schema.tvPeople.name })
         .from(schema.tvCredits)
-        .innerJoin(schema.tvPeople, eq(schema.tvCredits.personId, schema.tvPeople.id))
+        .innerJoin(
+          schema.tvPeople,
+          eq(schema.tvCredits.personId, schema.tvPeople.id),
+        )
         .where(eq(schema.tvCredits.showId, id as never))
         .orderBy(schema.tvCredits.sortOrder),
       this.db
@@ -317,7 +395,11 @@ export class SnapshotResolver {
       title: row.title,
       subtitle: row.subtitle,
       href: `/tv/${row.slug}`,
-      creators: creditRows.map((c) => ({ role: c.role, name: c.name, peopleId: null })),
+      creators: creditRows.map((c) => ({
+        role: c.role,
+        name: c.name,
+        peopleId: null,
+      })),
       genres: genres.map((g) => ({ name: g.name, termId: null })),
       releaseYear: parseYear(row.premiereDate),
       pages: null,
@@ -335,7 +417,11 @@ export class SnapshotResolver {
     if (!row) return null;
     const [show, genres] = await Promise.all([
       this.db
-        .select({ title: schema.tvShows.title, slug: schema.tvShows.slug, coverFileId: schema.tvShows.coverFileId })
+        .select({
+          title: schema.tvShows.title,
+          slug: schema.tvShows.slug,
+          coverFileId: schema.tvShows.coverFileId,
+        })
         .from(schema.tvShows)
         .where(eq(schema.tvShows.id, row.showId as never))
         .limit(1),
@@ -358,7 +444,9 @@ export class SnapshotResolver {
     };
   }
 
-  private async resolvePodcastEpisode(id: string): Promise<StatSnapshot | null> {
+  private async resolvePodcastEpisode(
+    id: string,
+  ): Promise<StatSnapshot | null> {
     const [row] = await this.db
       .select()
       .from(schema.podcastEpisodes)
@@ -379,9 +467,7 @@ export class SnapshotResolver {
         ? [{ role: "author", name: show.author, peopleId: null }]
         : [],
       genres: [],
-      releaseYear: row.publishedAt
-        ? row.publishedAt.getUTCFullYear()
-        : null,
+      releaseYear: row.publishedAt ? row.publishedAt.getUTCFullYear() : null,
       pages: null,
       durationSeconds: row.durationSeconds,
       coverFileId: show?.coverFileId ?? null,
@@ -393,6 +479,8 @@ export function mediaTypeForSubjectType(subjectType: string): string {
   switch (subjectType) {
     case "book":
       return "books";
+    case "comic":
+      return "comics";
     case "audiobook":
       return "audiobooks";
     case "album":

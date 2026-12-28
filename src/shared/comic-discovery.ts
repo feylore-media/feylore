@@ -75,6 +75,7 @@ export interface Candidate {
   credits: { name: string; role: string; id?: string }[];
   identifiers: Record<string, string>;
   match?: { id: string; slug: string; seriesId: string | null };
+  feed?: { id: string; following: boolean; notify: boolean };
   wish?: boolean;
 }
 export interface Chapter {

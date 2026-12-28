@@ -199,6 +199,16 @@ Wave C adds no permission identifiers or default grants. Existing-Work registrat
 
 Locations, copy attributes, borrower details, loan notes and history remain owner-scoped. Checkout/return uses `media.physical.manage` plus copy ownership. Current backend grants are checked on every request, including after role revocation. Disabling physical-management preferences does not delete records. See [PHYSICAL-MEDIA.md](./PHYSICAL-MEDIA.md) for current contracts and [todo_physical_media.md](./todo_physical_media.md) for evidence.
 
+## OPDS reader access
+
+OPDS uses revocable, protocol-specific app passwords through the existing account client-credentials API. HTTP Basic must be protected by HTTPS outside local testing. Keep the password out of catalog URLs. The application accepts neither a browser session alone nor a primary password for catalog access. Revocation is available under Settings > Connections.
+
+The Comics contributor requires the enabled module and Comics read capability. Every request checks the credential and current account permissions. Work membership applies to search, artwork, acquisition, pages and progression, including cached pages. Personal shelves and supported owned orders require Shelves read. Original files require Downloads manage. Covers, manifests and page delivery require Files stream. Progression additionally requires enabled personal sync, and writes require Comics write. No OPDS route introduces media or grants library membership. Add Media is independent of these reading permissions.
+
+Comic series, publication and representation reader-preference routes require Comics read and accessible library membership; representation preferences also verify that the representation is active and belongs to that accessible Comic. Preference rows remain private to the authenticated user. Global and Comics preferences are personal settings and do not modify canonical publication metadata or page corrections.
+
+Comic reading state on a shared Order is resolved for the viewing user and only for their accessible Comic memberships. The Comics continuation endpoint first applies shared Order visibility, then skips unavailable or unresolved entries without returning target metadata. Collected-edition substitution requires the user to own/access the collected edition and have a readable representation. Derived coverage and its Stats projection are user-scoped; public Stats do not include private live coverage.
+
 ## Adding media and following existing sources
 
 Introducing new media through feed subscription, feedless Podcast creation, OPML subscription import, or fileless Comic creation requires the existing Add Media capability (`ingest.write`) in addition to the owning domain's write permission. Following or unfollowing an already accessible Podcast source and changing personal playback/reading state do not require `ingest.write`. Copy ownership and permitted organization remain under their existing permissions. Backend checks are authoritative; UI controls mirror them.

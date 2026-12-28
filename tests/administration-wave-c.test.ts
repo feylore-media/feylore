@@ -293,7 +293,7 @@ it("separates instance availability and personal credentials without returning t
   expect(
     (
       await test.pool.query(
-        "SELECT token_encrypted FROM user_external_post_credentials WHERE user_id=$1",
+        "SELECT encrypted_credentials FROM connected_accounts WHERE user_id=$1 AND provider_key='hardcover' AND encrypted_credentials IS NOT NULL",
         [test.userId],
       )
     ).rowCount,

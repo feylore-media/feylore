@@ -55,6 +55,12 @@ await page.getByRole('button',{name:'Search source'}).click();
 await page.getByRole('heading',{name:title}).waitFor();
 await page.getByRole('button',{name:width===1366?/add to acquisition wishlist/i:/remove from acquisition wishlist/i}).first().click();
 await page.getByText("Saved.",{exact:true}).waitFor();
+if(width===390){
+await page.getByRole('button',{name:'Follow MangaDex releases'}).click();
+await page.getByRole('button',{name:'Unfollow feed'}).click();
+await page.getByRole('button',{name:'Follow feed',exact:true}).click();
+await page.getByRole('button',{name:'Unfollow feed'}).waitFor();
+}
 await page.getByRole('button',{name:'View chapter releases'}).click();
 await page.getByRole('link',{name:'First crossing'}).waitFor();
 if(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth+1))throw Error('overflow '+width);

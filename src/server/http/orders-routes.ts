@@ -1,3 +1,5 @@
+import { comicOrderContinuation } from "../modules/comics/order-continuation.js";
+import { PERMISSIONS } from "../../shared/permissions.js";
 import type { FastifyInstance } from "fastify";
 import { z } from "zod";
 import { ConflictError, ValidationError } from "../../shared/errors.js";
@@ -23,6 +25,26 @@ export async function registerOrdersRoutes(
   app: FastifyInstance,
   ctx: AppContext,
 ) {
+  app.get("/api/v1/orders/:id/comics/next", async (request) => {
+    const user = requireAuth(request);
+    ctx.authz.require(user, PERMISSIONS.COMICS_READ);
+    const { id } = z.object({ id: z.string().uuid() }).parse(request.params);
+    const query = z
+      .object({
+        entry: z.string().max(128).optional(),
+        includeOptional: z.enum(["true", "false"]).optional(),
+      })
+      .parse(request.query);
+    return {
+      data: await comicOrderContinuation(
+        ctx,
+        user,
+        id,
+        query.entry,
+        query.includeOptional === "true",
+      ),
+    };
+  });
   app.get("/api/v1/orders", async (request) => {
     const user = requireAuth(request);
     const query = listOrdersQuerySchema.parse(request.query);

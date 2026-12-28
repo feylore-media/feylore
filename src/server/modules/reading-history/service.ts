@@ -20,6 +20,7 @@ import {
   type WorkReadingHistoryPublic,
 } from "../../../shared/reading-history.js";
 import type { ReadingLocator } from "../../../shared/reading-progress.js";
+import type { StatsFactRecorder } from "../stats/facts.js";
 
 type ReadingDb = Pick<
   Database,
@@ -70,7 +71,10 @@ function normalizeAnchor(
 }
 
 export class ReadingHistoryService {
-  constructor(private readonly db: Database) {}
+  constructor(
+    private readonly db: Database,
+    private readonly statsRecorder?: StatsFactRecorder,
+  ) {}
 
   private async validateWorkReference(
     db: ReadingDb,
@@ -458,8 +462,8 @@ export class ReadingHistoryService {
     source?: { type: string; recordId?: string | null },
   ): Promise<WorkReadingHistoryPublic> {
     const parsed = readingOccurrenceCreateSchema.parse(input);
-    await this.db.transaction(async (tx) => {
-      await this.createOccurrenceInTransaction(
+    const occurrence = await this.db.transaction(async (tx) => {
+      return await this.createOccurrenceInTransaction(
         tx,
         userId,
         work,
@@ -467,6 +471,14 @@ export class ReadingHistoryService {
         source,
       );
     });
+    if (parsed.status === "completed") {
+      await this.recordComicCompletion(
+        userId,
+        work,
+        occurrence.id,
+        occurrence.completedAt ?? new Date(),
+      );
+    }
     return this.getHistory(userId, work.workType, work.workId);
   }
 
@@ -486,6 +498,7 @@ export class ReadingHistoryService {
     if (parsed.some((occurrence) => !occurrence.recordId))
       throw new ValidationError("Imported reading occurrence needs an ID");
 
+    const completedOccurrences: Array<{ id: string; completedAt: Date }> = [];
     await this.db.transaction(async (tx) => {
       const [previousRecord] = await tx
         .select()
@@ -498,9 +511,9 @@ export class ReadingHistoryService {
           ),
         )
         .limit(1);
-      let latest = null as
-        | Awaited<ReturnType<ReadingHistoryService["createOccurrenceInTransaction"]>>
-        | null;
+      let latest = null as Awaited<
+        ReturnType<ReadingHistoryService["createOccurrenceInTransaction"]>
+      > | null;
       for (const occurrence of parsed) {
         latest = await this.createOccurrenceInTransaction(
           tx,
@@ -509,6 +522,12 @@ export class ReadingHistoryService {
           occurrence.input,
           { type: sourceType, recordId: occurrence.recordId },
         );
+        if (latest.status === "completed" && latest.completedAt) {
+          completedOccurrences.push({
+            id: latest.id,
+            completedAt: latest.completedAt,
+          });
+        }
       }
 
       if (latest && (!preserveCurrent || !previousRecord)) {
@@ -519,7 +538,9 @@ export class ReadingHistoryService {
             userId,
             workType: work.workType,
             workId: work.workId,
-            status: statusForOccurrence(latest.status as ReadingOccurrencePublic["status"]),
+            status: statusForOccurrence(
+              latest.status as ReadingOccurrencePublic["status"],
+            ),
             currentOccurrenceId: latest.id,
           })
           .onConflictDoUpdate({
@@ -547,6 +568,14 @@ export class ReadingHistoryService {
           .where(eq(schema.workReadingRecords.id, previousRecord.id));
       }
     });
+    for (const occurrence of completedOccurrences) {
+      await this.recordComicCompletion(
+        userId,
+        work,
+        occurrence.id,
+        occurrence.completedAt,
+      );
+    }
     return this.getHistory(userId, work.workType, work.workId);
   }
 
@@ -556,6 +585,7 @@ export class ReadingHistoryService {
     rawStatus: ReadingStatus,
   ): Promise<WorkReadingHistoryPublic> {
     const status = readingStatusSchema.parse(rawStatus);
+    const completedOccurrences: Array<{ id: string; completedAt: Date }> = [];
     await this.db.transaction(async (tx) => {
       const [record] = await tx
         .select()
@@ -671,8 +701,50 @@ export class ReadingHistoryService {
         })
         .returning();
       if (!updatedRecord) throw new Error("Reading status could not be saved");
+      if (status === "finished" && currentOccurrenceId) {
+        const occurrence = await tx.query.readingOccurrences.findFirst({
+          where: and(
+            eq(schema.readingOccurrences.id, currentOccurrenceId),
+            eq(schema.readingOccurrences.userId, userId),
+          ),
+        });
+        if (occurrence?.completedAt)
+          completedOccurrences.push({
+            id: occurrence.id,
+            completedAt: occurrence.completedAt,
+          });
+      }
     });
+    const completedOccurrence = completedOccurrences[0];
+    if (completedOccurrence) {
+      await this.recordComicCompletion(
+        userId,
+        work,
+        completedOccurrence.id,
+        completedOccurrence.completedAt,
+      );
+    }
     return this.getHistory(userId, work.workType, work.workId);
+  }
+
+  private async recordComicCompletion(
+    userId: string,
+    work: WorkRef,
+    occurrenceId: string,
+    completedAt: Date,
+  ) {
+    if (work.workType !== "comic") return;
+    await this.statsRecorder?.record({
+      userId,
+      kind: "completed",
+      subjectType: work.workType,
+      subjectId: work.workId,
+      occurredAt: completedAt,
+      value: 1,
+      unit: "count",
+      source: "reading_occurrences",
+      sourceKey: occurrenceId,
+    });
   }
 
   async recordManualPosition(
@@ -897,6 +969,7 @@ export class ReadingHistoryService {
       representationId,
     );
     const now = options.observedAt ?? new Date();
+    let completedOccurrenceId: string | null = null;
     await this.db.transaction(async (tx) => {
       const [record] = await tx
         .select()
@@ -1036,6 +1109,22 @@ export class ReadingHistoryService {
             updatedAt: now,
           },
         });
+      if (work.workType === "comic" && options.completed && !options.replay) {
+        completedOccurrenceId = occurrence.id;
+      }
     });
+    if (completedOccurrenceId) {
+      await this.statsRecorder?.record({
+        userId,
+        kind: "completed",
+        subjectType: work.workType,
+        subjectId: work.workId,
+        occurredAt: now,
+        value: 1,
+        unit: "count",
+        source: "reading_occurrences",
+        sourceKey: completedOccurrenceId,
+      });
+    }
   }
 }

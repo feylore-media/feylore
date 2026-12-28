@@ -171,7 +171,7 @@ describe("Unified Shelf filter contract", () => {
     expect(sql).toContain("candidate.subject_type = ANY($1::text[])");
     expect(sql).toContain("candidate.subject_type = ANY($2::text[])");
     expect(sql).toContain("= $3::boolean");
-    expect(values).toEqual([["book"], ["book"], true]);
+    expect(values).toEqual([["book"], ["book", "comic", "album"], true]);
   });
 
   it("projects physical ownership and reader progress for saved availability and Continue rules", () => {
@@ -181,6 +181,19 @@ describe("Unified Shelf filter contract", () => {
     const progressCtes = buildCandidateValuesCtes("$1", new Set(["status"]));
     expect(progressCtes).toContain("FROM reading_progress reading");
     expect(progressCtes).toContain("reading.work_type='book'");
+  });
+
+  it("compiles Comics shelf candidates and completion from direct or full collected coverage", () => {
+    const ctes = buildCandidateValuesCtes(
+      "$1",
+      new Set(["status", "title", "creator", "genre", "collection"]),
+    );
+    expect(ctes).toContain("LEFT JOIN comics comic");
+    expect(ctes).toContain("comic_people.names");
+    expect(ctes).toContain("comic_genres.names");
+    expect(ctes).toContain("entry.coverage_type='full'");
+    expect(ctes).toContain("reading_occurrences occurrence");
+    expect(ctes).toContain("comic_collection_entries entry");
   });
 });
 

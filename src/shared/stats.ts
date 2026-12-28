@@ -1,5 +1,6 @@
 export const STATS_MEDIA_TYPES = [
   "books",
+  "comics",
   "audiobooks",
   "podcasts",
   "music",
@@ -21,12 +22,7 @@ export const STATS_FACT_KINDS = [
 
 export type StatsFactKind = (typeof STATS_FACT_KINDS)[number];
 
-export type StatsFactUnit =
-  | "count"
-  | "stars"
-  | "seconds"
-  | "pages"
-  | "plays";
+export type StatsFactUnit = "count" | "stars" | "seconds" | "pages" | "plays";
 
 export interface StatsRange {
   from: string | null;
@@ -40,6 +36,7 @@ export type StatsRatingScale = (typeof STATS_RATING_SCALES)[number];
 export interface StatsDomainCount {
   mediaType: StatsMediaType;
   count: number;
+  uniqueCount?: number;
 }
 
 export interface StatsTimeSeriesTick {
@@ -229,7 +226,10 @@ export function resolveAllTimeRange(): StatsRange {
   };
 }
 
-export function isAllTimeRange(from: string | null, to: string | null): boolean {
+export function isAllTimeRange(
+  from: string | null,
+  to: string | null,
+): boolean {
   return from === STATS_ALL_TIME_FROM && to === null;
 }
 
@@ -252,14 +252,18 @@ export function formatStatsRangeLabel(
 
   const sameYear = fromDate.getUTCFullYear() === toDate.getUTCFullYear();
 
-  if (startOfYear(fromDate).getTime() === fromDate.getTime() &&
-      endOfYear(fromDate).getTime() === toDate.getTime()) {
+  if (
+    startOfYear(fromDate).getTime() === fromDate.getTime() &&
+    endOfYear(fromDate).getTime() === toDate.getTime()
+  ) {
     return String(fromDate.getUTCFullYear());
   }
 
-  if (sameDay(startOfMonth(fromDate), fromDate) &&
-      sameDay(endOfMonth(toDate), toDate) &&
-      startOfMonth(fromDate).getTime() === startOfMonth(toDate).getTime()) {
+  if (
+    sameDay(startOfMonth(fromDate), fromDate) &&
+    sameDay(endOfMonth(toDate), toDate) &&
+    startOfMonth(fromDate).getTime() === startOfMonth(toDate).getTime()
+  ) {
     return formatMonthYear(fromDate);
   }
 
@@ -322,6 +326,13 @@ export const STATS_DOMAIN_META: Record<
     hasDuration: false,
     hrefBase: "/books",
   },
+  comics: {
+    plural: "Comics",
+    singular: "Comic",
+    unit: "publication completions",
+    hasDuration: true,
+    hrefBase: "/comics/library",
+  },
   audiobooks: {
     plural: "Audiobooks",
     singular: "Audiobook",
@@ -375,8 +386,9 @@ export function statsMediaTypeFromWorkType(
 ): StatsMediaType | null {
   switch (workType) {
     case "book":
-    case "comic":
       return "books";
+    case "comic":
+      return "comics";
     case "audiobook":
       return "audiobooks";
     case "podcast_episode":

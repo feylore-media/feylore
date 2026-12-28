@@ -27,6 +27,7 @@ import type { AudiobooksService } from "../audiobooks/service.js";
 import type { MusicService } from "../music/service.js";
 import type { MoviesService } from "../movies/service.js";
 import type { TvService } from "../tv/service.js";
+import type { ComicsService } from "../comics/service.js";
 import type { PodcastsService } from "../podcasts/service.js";
 import type { PeopleService } from "../people/service.js";
 import { runPersonMetadataResolution } from "../people/people-metadata-resolution.js";
@@ -684,6 +685,7 @@ export async function registerJobHandlers(
   audiobooksService: AudiobooksService,
   moviesService: MoviesService,
   tvService: TvService,
+  comicsService: ComicsService,
   podcastsService: PodcastsService,
   peopleService: PeopleService,
   musicService: MusicService,
@@ -975,6 +977,7 @@ export async function registerJobHandlers(
         musicService,
         moviesService,
         tvService,
+        comicsService,
         payload as {
           entityType?: string;
           feyloreJobId: string;

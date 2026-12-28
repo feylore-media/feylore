@@ -83,6 +83,30 @@ function mergePlainTextEntries(
   });
 }
 
+function OrderEntryState({ entry }: { entry: OrderEntry | undefined }) {
+  const { t } = useTranslation("shelves");
+  if (!entry) return null;
+  if (entry.resolution.state === "unavailable") return <p className={styles.entryState}>{t("orderComicUnavailable")}</p>;
+  if (entry.resolution.state !== "resolved") return <p className={styles.entryState}>{t("orderComicUnresolved")}</p>;
+  if (entry.resolution.subjectType !== "comic") return null;
+  const reading = entry.readingState;
+  const stateLabel = reading?.direct
+    ? "orderComicReadDirectly"
+    : reading?.derived
+      ? "orderComicReadThroughCollection"
+      : reading?.partial
+        ? "orderComicPartialCoverage"
+        : "orderComicUnread";
+  const availability = reading?.digital
+    ? null
+    : reading?.physical
+      ? "orderComicPhysicalOnly"
+      : reading?.external
+        ? "orderComicExternalOnly"
+        : "orderComicUnavailableDigitally";
+  return <p className={styles.entryState}>{t(stateLabel)}{availability ? ` · ${t(availability)}` : ""}</p>;
+}
+
 export function ShelfOrdersPanel({
   shelfId,
   canCreate,
@@ -585,6 +609,7 @@ export function ShelfOrdersPanel({
                   key={entry.id ?? `new-${index}`}
                 >
                   <legend>{t("orderEntry", { number: index + 1 })}</legend>
+                  <OrderEntryState entry={entry.id ? detail.entries.find((saved) => saved.id === entry.id) : undefined} />
                   <label>
                     {t("orderEntryTitle")}
                     <Input

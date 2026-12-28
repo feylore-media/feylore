@@ -988,37 +988,67 @@ describe("Podcasts Maturity — Parser, Security, Domain State, gPodder & Cross-
         (await request(cookieNoAdd, "identify", { ...ani, target: comicId }))
           .statusCode,
       ).toBe(404);
+      expect(
+        (await request(cookieNoAdd, "search")).json().data[0].feed,
+      ).toBeUndefined();
+      await db
+        .insert(schema.libraryMemberships)
+        .values({
+          userId: userNoAddId,
+          targetId: comicId,
+          targetType: "comic",
+        });
+      const existing = (await request(cookieNoAdd, "search")).json().data[0]
+        .feed;
+      expect(existing).toMatchObject({
+        id: sub.json().data.id,
+        following: false,
+      });
+      const beforeFollow = fetch.mock.calls.length;
+      const follow = await app.inject({
+        method: "PUT",
+        headers: { cookie: cookieNoAdd },
+        url:
+          "/api/v1/comics/series/" +
+          comic.series!.id +
+          "/feeds/" +
+          existing.id +
+          "/follow",
+        payload: { following: true, notify: true },
+      });
+      expect(follow.statusCode).toBe(204);
+      expect(
+        (await request(cookieNoAdd, "search")).json().data[0].feed.notify,
+      ).toBe(true);
+      expect(
+        (await request(cookieA, "search")).json().data[0].feed.notify,
+      ).toBe(false);
+      expect(fetch).toHaveBeenCalledTimes(beforeFollow);
       const location = generateId(),
         cover = generateId();
-      await db
-        .insert(schema.storageLocations)
-        .values({
-          id: location,
-          name: "Fixture-" + location,
-          rootPath: path.join(os.tmpdir(), location),
-        });
-      await db
-        .insert(schema.files)
-        .values({
-          id: cover,
-          storageLocationId: location,
-          relativePath: "cover.png",
-          mediaType: "image/png",
-        });
+      await db.insert(schema.storageLocations).values({
+        id: location,
+        name: "Fixture-" + location,
+        rootPath: path.join(os.tmpdir(), location),
+      });
+      await db.insert(schema.files).values({
+        id: cover,
+        storageLocationId: location,
+        relativePath: "cover.png",
+        mediaType: "image/png",
+      });
       await db
         .update(schema.comics)
         .set({ coverFileId: cover })
         .where(eq(schema.comics.id, comicId));
-      await db
-        .insert(schema.fieldOverrides)
-        .values({
-          id: generateId(),
-          subjectType: "comic",
-          subjectId: comicId,
-          field: "cover",
-          value: cover,
-          setByUserId: userAId,
-        });
+      await db.insert(schema.fieldOverrides).values({
+        id: generateId(),
+        subjectType: "comic",
+        subjectId: comicId,
+        field: "cover",
+        value: cover,
+        setByUserId: userAId,
+      });
       const manual = await app.inject({
         method: "PATCH",
         url: "/api/v1/comics/" + comicId + "/evidence",

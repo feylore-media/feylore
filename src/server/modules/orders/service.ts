@@ -1,3 +1,4 @@
+import { comicReadingStates } from "../comics/reading-relationships.js";
 import { and, asc, eq, inArray, isNull, sql } from "drizzle-orm";
 import type { AuthUser } from "../authorization/service.js";
 import type { Database } from "../../db/client.js";
@@ -160,11 +161,13 @@ export class OrderService {
       shelf_name: string;
       shelf_kind: string;
       position: number;
+      entry_id: string;
       entry_title: string | null;
     }>(
       `SELECT order_row.id AS order_id, revision.name AS order_name,
          shelf.id AS shelf_id, shelf.name AS shelf_name, shelf.kind AS shelf_kind,
-         entry.position, entry.content->>'title' AS entry_title
+         entry.position, stable_entry.stable_id AS entry_id,
+         entry.content->>'title' AS entry_title
        FROM shelf_orders association
        JOIN shelves shelf ON shelf.id=association.shelf_id
        JOIN media_orders order_row ON order_row.id=association.order_id AND order_row.archived_at IS NULL
@@ -173,6 +176,7 @@ export class OrderService {
        JOIN media_order_revision_entries entry
          ON entry.revision_id=revision.id AND entry.resolution='resolved'
          AND entry.resolved_subject_type=$2::text AND entry.resolved_subject_id=$3::text
+       JOIN media_order_entries stable_entry ON stable_entry.id=entry.order_entry_id
        WHERE association.shelf_id=ANY($1::uuid[])
        ORDER BY lower(revision.name), order_row.id, entry.position, shelf.id
        LIMIT 101`,
@@ -1163,6 +1167,9 @@ export class OrderService {
       );
     }
 
+    const comicStates = await comicReadingStates(this.db, userId, [
+      ...(accessibleByType.get("comic") ?? []),
+    ]);
     return entries.map((entry) => {
       const { state, subjectType, subjectId } = entry.resolution;
       if (
@@ -1180,7 +1187,9 @@ export class OrderService {
           },
         };
       }
-      return entry;
+      return subjectType === "comic" && subjectId
+        ? { ...entry, readingState: comicStates.get(subjectId) }
+        : entry;
     });
   }
 

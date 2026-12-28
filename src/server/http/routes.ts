@@ -238,6 +238,7 @@ import { registerMusicDomainRoutes } from "./music-domain-routes.js";
 import { registerComicsRoutes } from "./comics-routes.js";
 import { registerOpenSubsonicRoutes } from "./opensubsonic-routes.js";
 import { registerPodcastDomainRoutes } from "./podcast-domain-routes.js";
+import { registerOpdsRoutes } from "./opds-routes.js";
 import { registerGpodderRoutes } from "./gpodder-routes.js";
 import { registerConnectedAccountsRoutes } from "./connected-accounts-routes.js";
 import { registerUserRatingRoutes } from "./user-rating-routes.js";
@@ -255,6 +256,7 @@ export async function registerRoutes(app: FastifyInstance, ctx: AppContext) {
   registerOpenSubsonicRoutes(app, ctx);
   registerPodcastDomainRoutes(app, ctx);
   registerGpodderRoutes(app, ctx);
+  await registerOpdsRoutes(app,ctx);
   registerConnectedAccountsRoutes(app, ctx);
   registerUserRatingRoutes(app, ctx);
   await registerMetadataDatasetRoutes(app, ctx);
@@ -5555,7 +5557,18 @@ export async function registerRoutes(app: FastifyInstance, ctx: AppContext) {
 
   app.get("/api/v1/people", async (request) => {
     const user = requireAuth(request);
-    ctx.authz.require(user, PERMISSIONS.BOOKS_READ);
+    if (
+      ![
+        PERMISSIONS.BOOKS_READ,
+        PERMISSIONS.COMICS_READ,
+        PERMISSIONS.AUDIOBOOKS_READ,
+        PERMISSIONS.PODCASTS_READ,
+        PERMISSIONS.MUSIC_READ,
+        PERMISSIONS.MOVIES_READ,
+        PERMISSIONS.TV_READ,
+      ].some((permission) => user.permissions.has(permission))
+    )
+      throw new ForbiddenError();
     const enabledModules = await ctx.systemSettings.getEnabledModules();
     if (!enabledModules.includes("people")) {
       throw new ModuleDisabledError("people", "People module is disabled");
@@ -5575,13 +5588,24 @@ export async function registerRoutes(app: FastifyInstance, ctx: AppContext) {
 
   app.get("/api/v1/people/:slug", async (request) => {
     const user = requireAuth(request);
-    ctx.authz.require(user, PERMISSIONS.BOOKS_READ);
+    if (
+      ![
+        PERMISSIONS.BOOKS_READ,
+        PERMISSIONS.COMICS_READ,
+        PERMISSIONS.AUDIOBOOKS_READ,
+        PERMISSIONS.PODCASTS_READ,
+        PERMISSIONS.MUSIC_READ,
+        PERMISSIONS.MOVIES_READ,
+        PERMISSIONS.TV_READ,
+      ].some((permission) => user.permissions.has(permission))
+    )
+      throw new ForbiddenError();
     const enabledModules = await ctx.systemSettings.getEnabledModules();
     if (!enabledModules.includes("people")) {
       throw new ModuleDisabledError("people", "People module is disabled");
     }
     const { slug } = request.params as { slug: string };
-    const profile = await ctx.people.getProfile(slug);
+    const profile = await ctx.people.getProfile(slug, user.id);
     if (!profile) throw new NotFoundError("People entity not found");
     const [favorite, tracked] = await Promise.all([
       ctx.userState.getFavorite(user.id, "person", profile.id),

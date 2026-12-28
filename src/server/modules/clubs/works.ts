@@ -112,6 +112,8 @@ export class ClubWorksService {
 
   workHref(workSubjectType: WorkSubjectType, workSubjectId: string): string {
     switch (workSubjectType) {
+      case "comic":
+        return `/comics/${workSubjectId}`;
       case "book":
         return `/books/${workSubjectId}`;
       case "movie":
@@ -130,6 +132,18 @@ export class ClubWorksService {
     workSubjectId: string,
   ): Promise<Pick<ClubWorkSummary, "title" | "coverFileId" | "href">> {
     switch (workSubjectType) {
+      case "comic": {
+        const comic = await this.db.query.comics.findFirst({
+          where: eq(schema.comics.id, workSubjectId),
+          columns: { title: true, coverFileId: true },
+        });
+        if (!comic) throw new NotFoundError("Comic not found");
+        return {
+          title: comic.title,
+          coverFileId: comic.coverFileId,
+          href: this.workHref(workSubjectType, workSubjectId),
+        };
+      }
       case "book": {
         const book = await this.books.getBook(workSubjectId);
         return {
@@ -259,6 +273,25 @@ export class ClubWorksService {
     const detail: ClubWorkDetail = { ...summary };
 
     switch (summary.workSubjectType) {
+      case "comic": {
+        const progress = this.readingProgress
+          ? await this.readingProgress.getPrimaryProgressForWork(
+              userId,
+              "comic",
+              summary.workSubjectId,
+            )
+          : await this.userState
+              .getReadingProgress(userId, "comic", summary.workSubjectId)
+              .then((value) =>
+                value ? { progress: { locator: value.locator } } : null,
+              );
+        if (progress?.progress.locator)
+          Object.assign(
+            detail,
+            formatBookProgressLabel(progress.progress.locator),
+          );
+        break;
+      }
       case "book": {
         const authors = await this.books.getAuthorNames(summary.workSubjectId);
         if (authors.length > 0) {

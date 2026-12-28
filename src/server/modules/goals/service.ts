@@ -1,3 +1,4 @@
+import {comicGoalProvider} from "../comics/goal-provider.js";
 import { and, eq } from "drizzle-orm";
 import type { Database } from "../../db/client.js";
 import * as schema from "../../db/schema.js";
@@ -49,6 +50,7 @@ export class GoalService {
   constructor(private readonly db: Database) {
     this.providers = [
       createCompletedReadingProvider(db),
+      comicGoalProvider(db),
       createCompletedPlaybackProvider(db, {
         id: "movies",
         domains: ["movies"],

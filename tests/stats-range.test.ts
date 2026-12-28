@@ -154,7 +154,7 @@ describe("stats media types", () => {
 
   it("maps work types to stats media types", () => {
     expect(statsMediaTypeFromWorkType("book")).toBe("books");
-    expect(statsMediaTypeFromWorkType("comic")).toBe("books");
+    expect(statsMediaTypeFromWorkType("comic")).toBe("comics");
     expect(statsMediaTypeFromWorkType("audiobook")).toBe("audiobooks");
     expect(statsMediaTypeFromWorkType("podcast_episode")).toBe("podcasts");
     expect(statsMediaTypeFromWorkType("album")).toBe("music");

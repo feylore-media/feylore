@@ -1,6 +1,6 @@
 ﻿import { randomUUID } from "node:crypto";
 import { z } from "zod";
-import { and, eq, or, sql } from "drizzle-orm";
+import { and, eq, or, sql, inArray, isNull } from "drizzle-orm";
 import { comicCreateSchema } from "../../../shared/comics.js";
 import {
   discoveryInput,
@@ -9,7 +9,7 @@ import {
 import { ValidationError, NotFoundError } from "../../../shared/errors.js";
 import type { AppContext } from "../../context.js";
 import * as s from "../../db/schema.js";
-import { lookup } from "./providers.js";
+import { chapterUrl, lookup } from "./providers.js";
 import { enrich, identityPredicate } from "./evidence.js";
 import { SeriesSubscriptions } from "../subscriptions/series.js";
 
@@ -51,13 +51,49 @@ export class Discovery {
   async describe(userId: string, items: Candidate[]) {
     const db = this.ctx.db;
     if (!items.length) return [];
-    const [wishes, matches] = await Promise.all([
-      this.wishlist(userId),
+    const chapterUrls = items
+      .filter((item) => item.provider === "mangadex")
+      .map((item) => chapterUrl(item.id));
+    const feed = s.publicationSources,
+      follow = s.publicationFollows;
+    // Series-only searches need a single accessible representative, even for long runs.
+    const numbered = items.some((item) => !!item.number);
+    const [wishes, feeds, matches] = await Promise.all([
+      db
+        .select({ provider: w.provider, id: w.identifier })
+        .from(w)
+        .where(
+          and(
+            eq(w.userId, userId),
+            inArray(
+              w.identifier,
+              items.map((item) => item.id),
+            ),
+          ),
+        ),
+      chapterUrls.length
+        ? db
+            .select({
+              id: feed.id,
+              url: feed.feedUrl,
+              seriesId: feed.comicSeriesId,
+              user: follow.userId,
+              notify: follow.notifyReleases,
+            })
+            .from(feed)
+            .leftJoin(
+              follow,
+              and(eq(follow.feedId, feed.id), eq(follow.userId, userId)),
+            )
+            .where(
+              and(inArray(feed.feedUrl, chapterUrls), isNull(feed.ownerUserId)),
+            )
+        : [],
       db
         .selectDistinctOn(
           [
             s.comics.seriesId,
-            s.comics.issueNumberText,
+            ...(numbered ? [s.comics.issueNumberText] : []),
             s.comicSeriesIdentifiers.provider,
           ],
           {
@@ -120,8 +156,23 @@ export class Discovery {
         (new Set(similar.map((m) => m.seriesId)).size === 1
           ? similar[0]
           : undefined);
+      // A feed is visible only through a series already in this user's library.
+      const source =
+        row?.seriesId && item.provider === "mangadex"
+          ? feeds.find(
+              (f) =>
+                f.seriesId === row.seriesId && f.url === chapterUrl(item.id),
+            )
+          : undefined;
       return {
         ...item,
+        feed: source
+          ? {
+              id: source.id,
+              following: source.user === userId,
+              notify: source.notify ?? false,
+            }
+          : undefined,
         wish: wishes.some(
           (v) => v.provider === item.provider && v.id === item.id,
         ),

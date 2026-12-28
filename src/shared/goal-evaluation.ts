@@ -146,7 +146,9 @@ export function aggregateGoalCandidates(
   const distinct = new Map<string, GoalCandidate>();
 
   for (const candidate of qualifying) {
-    const key = candidate.distinctKey ?? `${candidate.workType}:${candidate.workId}`;
+    const key = goal.metric === "works"
+      ? `${candidate.workType}:${candidate.workId}`
+      : candidate.distinctKey ?? `${candidate.workType}:${candidate.workId}`;
     if (!distinct.has(key)) distinct.set(key, candidate);
   }
 

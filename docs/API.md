@@ -53,6 +53,31 @@ Session cookie (`feylore_session`): httpOnly, SameSite=Lax, Secure in production
 
 State-changing requests require valid Origin/Referer (CSRF protection).
 
+## OPDS external readers
+
+In Settings > Connections > External Client App Passwords, select OPDS, name the reader and generate a password. Copy the displayed username and one-time password into the reader's Basic authentication fields. Use HTTPS and configure APP_URL with the externally reachable origin. Without it, links are server-relative. In ComicCatcher, add a feed with Basic authentication and one of the following catalog URLs.
+
+| Reader contract | Catalog path | Behavior |
+|---|---|---|
+| [OPDS 1.2](https://specs.opds.io/opds-1.2.html) | `/api/opds/v1` | Atom navigation, OpenSearch, acquisition and [PSE](https://anansi-project.github.io/docs/opds-pse/specs/v1.2) for uniform JPEG, PNG or GIF archives |
+| [OPDS 2.0](https://specs.opds.io/opds-2.0.html) | `/api/opds/v2` | JSON navigation, templated search, acquisition, Divina manifests and compatible Progression clients |
+
+Follow catalog links from the root. Comics supports 16 works per page, title search, series runs, publication types, recent additions, continuation, unread, personal shelf entries and resolved entries in owned current reading orders. Reference-only works use related HTML links in Atom and HTML navigation in JSON. The work identifier remains stable across representations. Original CBZ, CBR, CB7 and PDF links support HEAD and single byte ranges. Image streaming uses corrected, zero-based page numbers. Mixed image types can use the Divina reading order. PDF is acquisition only.
+
+The [Readium Progression proposal](https://github.com/opds-community/drafts/discussions/67) is an extension. Follow the JSON publication link with relation `http://www.cantook.com/api/progression` for the chosen representation. GET returns 204 without a mapped position. PUT `application/vnd.readium.progression+json` with an ISO modified timestamp, device id and name, and a locator using the page href and MIME type from readingOrder. The optional position is one-based. A totalProgression of 1 indicates completion. An explicit completed flag is supported. Newer intentional rewinds can reopen progress. A stale update returns 409 with current progress. Fetching pages or an original never writes activity. PSE lastRead is a resume hint only.
+
+## Comics archive management
+
+Open Manage archive on a Comics detail page to preview and export ComicInfo, apply shared virtual page corrections, write managed CBZ metadata or restore a saved version. Canonical metadata edits never trigger file writes.
+
+Managed CBR and CB7 can create a CBZ alternative through the existing conversion queue. The configured 7-Zip 26.06 or newer reader is required. No RAR output is offered. Conversion verifies each member, preserves image bytes and keeps the same manifestation. Virtual corrections remain independent of embedded content.
+
+Write-back publishes a validated immutable file and atomically switches the representation link. Original files remain registered for restoration. A durable reservation identifies interrupted output for cleanup on retry. Ten saved versions are allowed before additional writes are disabled. External and read-only storage cannot be modified here.
+
+Preview, XML export, status and queue endpoints are under `/api/v1/comics/:comicId/representations/:representationId/archive`. POST accepts `archiveAction` (write, restore or convert) and the preview token. Publication requires Comics write, Files stream, Ingest write, Storage write and Jobs enqueue, plus membership. Worker execution rechecks current access and storage policy. Downloads remain independently authorized.
+
+Reorder, rotation, exclusion, split, cover, crop and solo-page corrections are representation-scoped. Entry evidence and content revision support bookmark and progress restoration. Verified conversion lineage shares canonical progress. Ambiguous evidence produces a reader error requiring review.
+
 ## Comics discovery
 
 Under `/api/v1`, `GET /comics/discovery` returns personal discovery wishes and source capabilities. `POST /comics/discovery` accepts a provider, query and action. Search, detail, chapters and wishlist actions require Comics read access. Metron uses a personal bearer token supplied in the POST body. Do not put credentials in URLs. `POST /comics/discovery/preview` reads a bounded RSS or Atom preview without registration.
@@ -61,13 +86,15 @@ Identify an accessible publication with the identify action. Read or edit its so
 
 ## Comics reader and collection
 
-Comic reading endpoints require an accessible Comics library membership and the corresponding Comics permission. `GET /comics/:comicId/representations/:representationId/pages` returns a bounded page manifest; `GET .../pages/:pageIndex` streams one authorized page. `PUT .../page-corrections` requires `comics.write` and accepts excluded page indices and a manual cover index. `POST .../download` requires `comics.read` plus `downloads.manage` and enqueues the representation's original files. `GET /comics/:ref/next` returns the next accessible publication in the same series. Reading progress, activity, bookmarks and annotations use the shared representation/user-state contracts. Fileless Comic creation and new Podcast source acquisition additionally require Add Media (`ingest.write`); following an already accessible Podcast show does not.
+Comic reading endpoints require an accessible Comics library membership and the corresponding Comics permission. `GET /comics/:comicId/representations/:representationId/pages` returns a bounded page manifest; `GET .../pages/:pageIndex` streams one authorized page. `PUT .../page-corrections` requires `comics.write` and accepts excluded page indices and a manual cover index. `POST .../download` requires `comics.read` plus `downloads.manage` and enqueues the representation's original files. `GET /comics/:ref/next` returns the next accessible unread publication in the same series; `GET /comics?view=continue` returns accessible Comics with unfinished progress for Home and the Comics library. Reading progress, activity, bookmarks and annotations use the shared representation/user-state contracts. Fileless Comic creation and new Podcast source acquisition additionally require Add Media (`ingest.write`); following an already accessible Podcast show does not.
 
 `GET /api/v1/comics/:ref/comicinfo.xml` exports the supported ComicInfo v2 metadata snapshot for a Comics library member. It requires `comics.read` and library membership, escapes values as XML, and emits fields represented by the stored parsed snapshot.
 
-Reader preference routes use the shared versioned user preference store: `GET|PUT|DELETE /api/v1/comics/:ref/reader-preferences` for a publication and `/api/v1/comic-series/:ref/reader-preferences` for a visible series. They require `comics.read`, are user-scoped, and do not require Add Media or catalog write access.
+Reader preference routes use the shared versioned user preference store: `GET|PUT|DELETE /api/v1/comics/:ref/reader-preferences` for a publication, `/api/v1/comics/:ref/representations/:representationId/reader-preferences` for a digital representation, and `/api/v1/comic-series/:ref/reader-preferences` for a visible series. They require `comics.read`, validate library and representation access, are user-scoped, and do not require Add Media or catalog write access. The reader merges global, Comics, series, publication and representation values in that order; session scope is temporary.
 
-Collected-edition entry responses include derived `readingCoverage` and `coverageSource`. Only a finished collected edition with `full` coverage derives a constituent read indicator; partial/excerpt entries remain partial. These indicators are not written to constituent reading records and do not increase unique completion statistics.
+Collected-edition entry responses include derived `readingCoverage` and `coverageSource`. Only a finished, user-accessible collected edition with `full` coverage derives a constituent read indicator; partial/excerpt and unresolved entries do not. Derived status is recalculated from the current mapping and does not write constituent reading records, sessions, pages or duration. `GET /orders/:id` includes user-scoped Comics reading and availability state on accessible entries. `GET /orders/:id/comics/next?entry=:stableEntryId` returns the next eligible Comic, skips optional entries by default, skips current direct or derived completion, and may substitute an accessible digital collected edition. Its original Order entry id is retained for the reader's next continuation request. Unavailable and unresolved entries are not resolved or acquired by this endpoint.
+
+Comics completions and actual reread occurrences appear in the Comics Stats tab. A reliable full collected-edition mapping contributes one live unique-publication completion for the owner when no direct completion exists; changing or removing that mapping changes the projection without creating or deleting a reading fact. Reading duration comes only from recorded reading activity. Page totals are not inferred from progress jumps or page corrections.
 
 See [AUTHENTICATION.md](./AUTHENTICATION.md) for OIDC configuration, recovery policy, and account linking.
 

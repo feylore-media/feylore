@@ -148,6 +148,7 @@ export type OrderEntryDraft = z.output<typeof orderEntrySchema>;
 export type PortableOrderDocument = z.infer<typeof portableOrderDocumentSchema>;
 export type PortableOrderEntry = z.infer<typeof portableOrderEntrySchema>;
 export type OrderEntry = z.output<typeof orderEntrySchema> & {
+  readingState?: import("./comics.js").ComicListItem["readingState"];
   id: string;
   position: number;
   resolution: {

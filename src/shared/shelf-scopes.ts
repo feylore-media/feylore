@@ -5,6 +5,7 @@ import { WORK_SUBJECT_TYPES } from "./subject.js";
 export const SHELF_SCOPE_IDS = [
   "global",
   "books",
+  "comics",
   "audiobooks",
   "music",
   "movies",
@@ -24,6 +25,7 @@ export interface ShelfScopeDefinition {
 }
 
 const BOOK_TYPES: WorkSubjectType[] = ["book"];
+const COMIC_TYPES: WorkSubjectType[] = ["comic"];
 const AUDIOBOOK_TYPES: WorkSubjectType[] = ["audiobook"];
 const MUSIC_TYPES: WorkSubjectType[] = ["album", "track", "artist"];
 const MOVIE_TYPES: WorkSubjectType[] = ["movie"];
@@ -44,6 +46,12 @@ export const SHELF_SCOPES: ShelfScopeDefinition[] = [
     i18nKey: "scopes.books",
     shellNavKey: "books",
     subjectTypes: BOOK_TYPES,
+  },
+  {
+    id: "comics",
+    i18nKey: "scopes.comics",
+    shellNavKey: "comics",
+    subjectTypes: COMIC_TYPES,
   },
   {
     id: "audiobooks",

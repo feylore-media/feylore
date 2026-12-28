@@ -200,10 +200,11 @@ describe("account-scoped playback local caches", () => {
 });
 
 describe("Grouped settings navigation (Wave 2 consolidated)", () => {
-  it("defines 5 semantic groups with 15 unique routes including Progress Sync and consolidates Language/Metadata", () => {
+  it("defines 5 semantic groups with 16 unique routes including Ratings and Progress Sync and consolidates Language/Metadata", () => {
     expect(SETTINGS_NAV_GROUPS).toHaveLength(5);
     const routes = SETTINGS_NAV_GROUPS.flatMap((g) => g.items.map((i) => i.to));
-    expect(routes).toHaveLength(15);
+    expect(routes).toHaveLength(16);
+    expect(routes).toContain("/settings/ratings");
     expect(new Set(routes).size).toBe(routes.length);
     expect(routes).toContain("/settings/security");
     expect(routes).toContain("/settings/progress-sync");
@@ -218,6 +219,7 @@ describe("Grouped settings navigation (Wave 2 consolidated)", () => {
     expect(personalExperienceGroup?.items.map((i) => i.to)).toEqual([
       "/settings/appearance",
       "/settings/library",
+      "/settings/ratings",
       "/settings/notifications",
     ]);
 

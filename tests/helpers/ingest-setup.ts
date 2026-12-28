@@ -135,6 +135,7 @@ async function createIngestTestContextInner(
     ctx.audiobooks,
     ctx.movies,
     ctx.tv,
+    ctx.comics,
     ctx.podcasts,
     ctx.people,
     ctx.music,

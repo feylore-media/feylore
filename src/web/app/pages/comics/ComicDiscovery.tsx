@@ -104,6 +104,28 @@ export function ComicDiscovery({ comic }: { comic?: ComicDetail }) {
       next?: number;
     }) => {
       setStatus("");
+      if (action === "follow" && item?.feed && item.match?.seriesId) {
+        const { id, following } = item.feed;
+        await api(
+          "/comics/series/" + item.match.seriesId + "/feeds/" + id + "/follow",
+          {
+            method: "PUT",
+            body: JSON.stringify({ following: !following, notify: false }),
+          },
+        );
+        setResults((old) =>
+          old?.map((v) =>
+            v.feed?.id === id
+              ? { ...v, feed: { id, following: !following, notify: false } }
+              : v,
+          ),
+        );
+        await client.invalidateQueries({
+          queryKey: ["account", "comics", "feeds", item.match.seriesId],
+        });
+        setStatus("ok");
+        return;
+      }
       if (action === "preview") {
         const data = await api<{ data: Chapter[] }>(root + "/preview", {
           method: "POST",
@@ -136,6 +158,16 @@ export function ComicDiscovery({ comic }: { comic?: ComicDetail }) {
         setSelected("");
         setChapters([]);
         return;
+      }
+      if (action === "subscribe" && !Array.isArray(response.data)) {
+        const id = response.data.id;
+        setResults((old) =>
+          old?.map((v) =>
+            v.id === item?.id
+              ? { ...v, feed: { id, following: true, notify: false } }
+              : v,
+          ),
+        );
       }
       if (action === "chapters") {
         setPage(next ?? 1);
@@ -278,7 +310,7 @@ export function ComicDiscovery({ comic }: { comic?: ComicDetail }) {
           <h2>{item.title}</h2>
           <Facts item={item} />
           <div className={styles.discovery}>
-            {item.match && (
+            {item.match && item.number && (
               <Link to={"/comics/" + item.match.slug}>
                 {t("openPublication")}
               </Link>
@@ -322,14 +354,25 @@ export function ComicDiscovery({ comic }: { comic?: ComicDetail }) {
                 {t("viewChapters")}
               </Button>
             )}
-            {provider === "mangadex" && item.match?.seriesId && add && (
+            {item.feed && write && (
               <Button
                 isDisabled={pending}
-                onPress={() => change.mutate({ action: "subscribe", item })}
+                onPress={() => change.mutate({ action: "follow", item })}
               >
-                {t("subscribeChapters")}
+                {t(item.feed.following ? "unfollowFeed" : "followFeed")}
               </Button>
             )}
+            {provider === "mangadex" &&
+              item.match?.seriesId &&
+              !item.feed &&
+              add && (
+                <Button
+                  isDisabled={pending}
+                  onPress={() => change.mutate({ action: "subscribe", item })}
+                >
+                  {t("subscribeChapters")}
+                </Button>
+              )}
           </div>
           {!comic && add && (provider !== "metron" || item.number) && (
             <details>

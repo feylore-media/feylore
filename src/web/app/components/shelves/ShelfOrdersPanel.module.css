@@ -266,3 +266,7 @@
     width: 100%;
   }
 }
+.entryState {
+  margin: 0;
+  color: var(--color-text-secondary);
+}

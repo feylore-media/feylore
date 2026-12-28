@@ -133,6 +133,8 @@ export function registerOpenSubsonicRoutes(
   app.post("/api/v1/account/client-credentials", async (request, reply) => {
     const user = requireAuth(request);
     const body = createClientAppCredentialSchema.parse(request.body);
+    if (body.clientType === "opds") ctx.authz.require(user, PERMISSIONS.COMICS_READ);
+    reply.header("Cache-Control", "no-store");
     const data = await ctx.clientCredentials.createForUser(
       user.id,
       user.username,

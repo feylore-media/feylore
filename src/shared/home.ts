@@ -52,13 +52,16 @@ export type HomeContinueWatchingItem =
   | { kind: "movie"; item: MovieListItem }
   | { kind: "tv_episode"; item: HomeTvContinueItem };
 
+export type HomeContinueReadingItem =
+  { kind: "book"; item: BookListItem } | { kind: "comic"; item: ComicListItem };
+
 /** Stub — populated when RecommendationProvider exists */
 export interface HomeRecommendation {
   id: string;
 }
 
 export interface HomeSections {
-  continueReading: BookListItem[];
+  continueReading: HomeContinueReadingItem[];
   continueListening: AudiobookListItem[];
   continueWatching: HomeContinueWatchingItem[];
   recentlyPlayedMusic: TrackListItem[];

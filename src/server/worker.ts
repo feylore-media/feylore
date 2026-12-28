@@ -36,6 +36,7 @@ async function main() {
     ctx.audiobooks,
     ctx.movies,
     ctx.tv,
+    ctx.comics,
     ctx.podcasts,
     ctx.people,
     ctx.music,
@@ -72,6 +73,11 @@ async function main() {
         });
       },
       convert: async (payload, signal) => {
+        if (payload.targetFormat === "cbz" || payload.archiveAction) {
+          const { runComicArchiveJob } =
+            await import("./modules/comics/archive-operations.js");
+          return runComicArchiveJob(ctx, payload, signal);
+        }
         await ctx.conversion.convertRepresentation(
           String(payload.representationId),
           {
@@ -140,7 +146,11 @@ async function main() {
   const enabledModules = await ctx.systemSettings
     .getEnabledModules()
     .catch(() => ["books", "audiobooks", "music", "video"] as string[]);
-  const stopPodcastSweep = startPublicationFeedSweep(ctx.podcasts, ctx.jobs.execution.logs, enabledModules.includes("comics"));
+  const stopPodcastSweep = startPublicationFeedSweep(
+    ctx.podcasts,
+    ctx.jobs.execution.logs,
+    enabledModules.includes("comics"),
+  );
   const stopLiveTvSweep = enabledModules.includes("video")
     ? startLiveTvRefreshSweep(ctx.liveTv, ctx.jobs.execution.logs)
     : () => {};

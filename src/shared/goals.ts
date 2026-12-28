@@ -7,6 +7,7 @@ export const GOAL_METRICS = [
     unit: "works",
     applicableDomains: [
       "books",
+      "comics",
       "audiobooks",
       "movies",
       "tv",
@@ -14,6 +15,12 @@ export const GOAL_METRICS = [
       "music",
       "global",
     ],
+  },
+  {
+    id: "publication_occurrences",
+    label: "Publication occurrences",
+    unit: "publications",
+    applicableDomains: ["comics"],
   },
   { id: "items", label: "Items", unit: "items", applicableDomains: ["global"] },
   { id: "pages", label: "Pages", unit: "pages", applicableDomains: ["books"] },
@@ -103,6 +110,7 @@ export const GOAL_RULE_FIELDS = [
     domains: [
       "global",
       "books",
+      "comics",
       "audiobooks",
       "movies",
       "tv",
@@ -117,6 +125,7 @@ export const GOAL_RULE_FIELDS = [
     domains: [
       "global",
       "books",
+      "comics",
       "audiobooks",
       "movies",
       "tv",
@@ -131,6 +140,7 @@ export const GOAL_RULE_FIELDS = [
     domains: [
       "global",
       "books",
+      "comics",
       "audiobooks",
       "movies",
       "tv",
@@ -145,6 +155,7 @@ export const GOAL_RULE_FIELDS = [
     domains: [
       "global",
       "books",
+      "comics",
       "audiobooks",
       "movies",
       "tv",
@@ -165,6 +176,7 @@ export const GOAL_RULE_FIELDS = [
     domains: [
       "global",
       "books",
+      "comics",
       "audiobooks",
       "movies",
       "tv",
@@ -179,6 +191,7 @@ export const GOAL_RULE_FIELDS = [
     domains: [
       "global",
       "books",
+      "comics",
       "audiobooks",
       "movies",
       "tv",

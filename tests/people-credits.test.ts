@@ -5,6 +5,7 @@ import { eq, and, count, sql } from "drizzle-orm";
 import fs from "node:fs/promises";
 import path from "node:path";
 import os from "node:os";
+import { randomBytes } from "node:crypto";
 import { buildApp } from "../src/server/http/app.js";
 import { createPool, createDb } from "../src/server/db/client.js";
 import { migrate } from "drizzle-orm/node-postgres/migrator";
@@ -317,5 +318,97 @@ describe("Creative identity credit sync", () => {
       where: eq(schema.audiobookNarrators.audiobookId, id),
     });
     expect(narratorRow?.peopleId).toBeTruthy();
+  });
+
+  it("projects accessible Comic creator roles through shared People", async () => {
+    const db = createDb(pool);
+    const user = await db.query.users.findFirst({
+      where: eq(schema.users.email, "admin@people.local"),
+      columns: { id: true },
+    });
+    expect(user).toBeTruthy();
+    const shortId = () => randomBytes(3).toString("hex");
+    const peopleId = shortId();
+    const comicId = shortId();
+    const hiddenComicId = shortId();
+    const slug = `comics-person-${peopleId.slice(0, 8)}`;
+    await db.insert(schema.people).values({
+      id: peopleId,
+      slug,
+      name: "Comics Person Fixture",
+      sortName: "Comics Person Fixture",
+    });
+    await db.insert(schema.comics).values([
+      {
+        id: comicId,
+        slug: `comic-person-visible-${comicId}`,
+        title: "Visible Comic Credit",
+        sortTitle: "Visible Comic Credit",
+      },
+      {
+        id: hiddenComicId,
+        slug: `comic-person-hidden-${hiddenComicId}`,
+        title: "Restricted Comic Credit",
+        sortTitle: "Restricted Comic Credit",
+      },
+    ]);
+    await db.insert(schema.libraryMemberships).values({
+      userId: user!.id,
+      targetType: "comic",
+      targetId: comicId,
+    });
+    await db.insert(schema.personCredits).values([
+      {
+        id: generateId(),
+        peopleId,
+        targetType: "comic",
+        targetId: comicId,
+        role: "penciller",
+      },
+      {
+        id: generateId(),
+        peopleId,
+        targetType: "comic",
+        targetId: hiddenComicId,
+        role: "writer",
+      },
+    ]);
+
+    const comicResponse = await app.inject({
+      method: "GET",
+      url: `/api/v1/comics/comic-person-visible-${comicId}`,
+      headers: { cookie: adminCookie, origin: "http://localhost:5173" },
+    });
+    expect(comicResponse.statusCode).toBe(200);
+    expect(comicResponse.json().data.creators).toContainEqual({
+      peopleId,
+      slug,
+      name: "Comics Person Fixture",
+      role: "penciller",
+    });
+
+    const profile = await app.inject({
+      method: "GET",
+      url: `/api/v1/people/${slug}`,
+      headers: { cookie: adminCookie, origin: "http://localhost:5173" },
+    });
+    expect(profile.statusCode).toBe(200);
+    expect(profile.json().data.credits).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({
+          targetType: "comic",
+          targetId: comicId,
+          targetSlug: `comic-person-visible-${comicId}`,
+          role: "penciller",
+        }),
+      ]),
+    );
+    expect(
+      profile
+        .json()
+        .data.credits.some(
+          (credit: { targetId: string }) => credit.targetId === hiddenComicId,
+        ),
+    ).toBe(false);
   });
 });

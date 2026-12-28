@@ -40,6 +40,12 @@ Progress synchronization is independent of session qualification.
 
 A brief reading period may update progress without producing a qualified session. Manual position changes, journal edits and imported progress do not create timed reading activity.
 
+### Comics publication coverage
+
+Comics uses the same representation-scoped progress and user-scoped occurrence records. Direct publication completion comes from the user's completed reading occurrence or finished Work status. Full, resolved collected-edition mappings derive read/unread state only for a user who can access the completed collected edition and the constituent. Partial, excerpt and unresolved entries never complete a constituent. A direct completion takes precedence in presentation, while the source collected edition remains available as evidence.
+
+Derived coverage is computed from current mappings. Adding, correcting or removing an entry changes completion, series summaries, unread filters, Orders and unique-publication statistics without writing a constituent occurrence or synthetic session. Progress equivalence between converted representations remains separate from publication coverage. Stored page ranges are not promoted to full coverage unless the collection entry explicitly has reliable `full` semantics; no page visits or duration are inferred from a range or locator jump.
+
 ## Publication identity
 
 Reading synchronization must distinguish Work, Expression, Manifestation and Representation identity.
@@ -68,6 +74,7 @@ Positions may retain:
 - Structural references.
 - Page and temporal positions.
 - For page positions: the zero-based representation page index, resource ID, optional byte fingerprint, printed page label, source content revision, and normalized within-page offset. Display page number and total remain presentation values.
+- For image/PDF comic positions: `pageHalf` identifies the left or right half of a wide page without creating a second page identity. Both halves retain one canonical page index and report fractional publication progression; `viewportOffsetY` restores the vertical position within a continuous page. A null half/offset explicitly clears a previous subpage position when navigating to a whole page.
 - Content revision information.
 
 Fields are optional according to source capabilities.

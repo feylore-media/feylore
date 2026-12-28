@@ -38,7 +38,7 @@ export class LibraryMembershipService {
     }
   }
 
-  async listForUser(userId: string, targetType?: string) {
+  async listForUser(userId: string, targetType?: string, targetId?: string) {
     if (targetType) {
       return this.db
         .select()
@@ -47,6 +47,7 @@ export class LibraryMembershipService {
           and(
             eq(schema.libraryMemberships.userId, userId),
             eq(schema.libraryMemberships.targetType, targetType),
+            targetId === undefined ? undefined : eq(schema.libraryMemberships.targetId, targetId),
           ),
         );
     }

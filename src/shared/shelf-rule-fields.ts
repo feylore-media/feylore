@@ -35,6 +35,7 @@ export type ShelfReadingStatus = (typeof SHELF_READING_STATUSES)[number];
 
 const PROGRESS_TYPES: WorkSubjectType[] = [
   "book",
+  "comic",
   "audiobook",
   "movie",
   "show",
@@ -64,6 +65,7 @@ const EQ_OPS: ShelfRuleOperator[] = ["eq", "neq"];
 const DATE_OPS: ShelfRuleOperator[] = ["eq", "gt", "gte", "lt", "lte"];
 const COMPILED_TEXT_TYPES: WorkSubjectType[] = [
   "book",
+  "comic",
   "movie",
   "show",
   "tv_episode",
@@ -86,6 +88,7 @@ export const SHELF_RULE_FIELDS: ShelfRuleFieldDefinition[] = [
     label: "Creator",
     applicableSubjectTypes: [
       "book",
+      "comic",
       "movie",
       "show",
       "tv_episode",
@@ -102,6 +105,7 @@ export const SHELF_RULE_FIELDS: ShelfRuleFieldDefinition[] = [
     label: "Genre",
     applicableSubjectTypes: [
       "book",
+      "comic",
       "movie",
       "show",
       "tv_episode",
@@ -137,7 +141,7 @@ export const SHELF_RULE_FIELDS: ShelfRuleFieldDefinition[] = [
   {
     id: "collection",
     label: "Collection",
-    applicableSubjectTypes: ["book", "movie"],
+    applicableSubjectTypes: ["book", "comic", "movie"],
     operators: TEXT_OPS,
     context: "media_metadata",
   },
@@ -165,42 +169,42 @@ export const SHELF_RULE_FIELDS: ShelfRuleFieldDefinition[] = [
   {
     id: "availability",
     label: "Availability",
-    applicableSubjectTypes: ["book"],
+    applicableSubjectTypes: ["book", "comic"],
     operators: ["eq"],
     context: "availability",
   },
   {
     id: "physicalOwned",
     label: "Physical copy owned",
-    applicableSubjectTypes: ["book", "album"],
+    applicableSubjectTypes: ["book", "comic", "album"],
     operators: ["eq"],
     context: "ownership",
   },
   {
     id: "physicalFormat",
     label: "Physical format",
-    applicableSubjectTypes: ["book", "album"],
+    applicableSubjectTypes: ["book", "comic", "album"],
     operators: TEXT_OPS,
     context: "ownership",
   },
   {
     id: "physicalLocation",
     label: "Physical location",
-    applicableSubjectTypes: ["book", "album"],
+    applicableSubjectTypes: ["book", "comic", "album"],
     operators: TEXT_OPS,
     context: "ownership",
   },
   {
     id: "onLoan",
     label: "On loan",
-    applicableSubjectTypes: ["book", "album"],
+    applicableSubjectTypes: ["book", "comic", "album"],
     operators: ["eq"],
     context: "ownership",
   },
   {
     id: "signed",
     label: "Signed copy",
-    applicableSubjectTypes: ["book", "album"],
+    applicableSubjectTypes: ["book", "comic", "album"],
     operators: ["eq"],
     context: "ownership",
   },

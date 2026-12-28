@@ -1,3 +1,4 @@
+import {comicEquivalence} from "../comics/equivalence.js";
 import { eq, and, desc } from "drizzle-orm";
 import type { Database } from "../../db/client.js";
 import * as schema from "../../db/schema.js";
@@ -39,6 +40,7 @@ export class ReadingProgressService {
     const memberships = await this.libraryMembership.listForUser(
       userId,
       work.workType,
+      work.workId,
     );
     if (!memberships.some((m) => m.targetId === work.workId)) {
       throw new ForbiddenError("Work not in your library");
@@ -77,13 +79,14 @@ export class ReadingProgressService {
     userId: string,
     representationId: string,
   ): Promise<ReadingProgressPublic | null> {
+    const anchor=(await comicEquivalence(this.db,representationId))?.source??representationId;
     const row = await this.db.query.readingProgress.findFirst({
       where: and(
         eq(schema.readingProgress.userId, userId),
-        eq(schema.readingProgress.representationId, representationId),
+        eq(schema.readingProgress.representationId, anchor),
       ),
     });
-    return row ? this.toPublic(row) : null;
+    return row ? {...this.toPublic(row),representationId} : null;
   }
 
   async listProgressForWork(
@@ -165,6 +168,13 @@ export class ReadingProgressService {
     await this.ensureRepresentationAccess(userId, representationId);
     const work = await resolveWorkFromRepresentation(this.db, representationId);
 
+    if(work.workType==="comic"){
+      const pair=await comicEquivalence(this.db,representationId);
+      if(pair&&pair.source!==representationId){
+        const result=await this.setProgress(userId,pair.source,update);
+        return result.accepted?{...result,progress:{...result.progress,representationId}}:{...result,current:{...result.current,representationId}};
+      }
+    }
     const locator = readingLocatorSchema.parse(update.locator);
     const clientUpdatedAt = update.clientUpdatedAt
       ? new Date(update.clientUpdatedAt)
@@ -238,7 +248,7 @@ export class ReadingProgressService {
         : null;
       const completionSource = nowCompleted ? completion.source : null;
 
-      if (eventType === "completed" && completedAt) {
+      if (work.workType !== "comic" && eventType === "completed" && completedAt) {
         await this.statsRecorder?.record({
           userId,
           kind: "completed",
@@ -309,7 +319,7 @@ export class ReadingProgressService {
     const id = generateId();
     const stored = toStoredReadingLocator(locator) as Record<string, unknown>;
 
-    if (completion.completed) {
+    if (completion.completed && work.workType !== "comic") {
       const completedAt = new Date();
       await this.statsRecorder?.record({
         userId,

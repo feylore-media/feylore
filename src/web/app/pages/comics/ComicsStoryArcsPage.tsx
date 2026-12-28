@@ -1,3 +1,5 @@
+import {usePermission} from "../../auth-context";
+import {PERMISSIONS} from "@shared/permissions";
 import { useQuery } from "@tanstack/react-query";
 import { Link, useParams, useSearchParams } from "react-router";
 import { useTranslation } from "react-i18next";
@@ -9,6 +11,7 @@ import { Pagination } from "../../../components/ui";
 import styles from "./comics.module.css";
 
 export function ComicsStoryArcsPage() {
+  const canStream=usePermission(PERMISSIONS.FILES_STREAM);
   const { ref } = useParams();
   const { t } = useTranslation("comics");
   const [searchParams, setSearchParams] = useSearchParams();
@@ -57,7 +60,7 @@ export function ComicsStoryArcsPage() {
           <div className={styles.grid}>
             {comics.map((comic) => (
               <Link className={styles.card} key={comic.id} to={`/comics/${comic.slug}`}>
-                <BookCover coverFileId={comic.coverFileId} title={comic.title} />
+                <BookCover coverUrl={canStream&&comic.correctedCoverId?`/api/v1/comics/${comic.id}/representations/${comic.correctedCoverId}/cover`:undefined} coverFileId={comic.coverFileId} title={comic.title} />
                 <span className={styles.cardTitle}>{comic.title}</span>
                 {comic.issueNumberText ? <span className={styles.cardMeta}>#{comic.issueNumberText}</span> : null}
               </Link>

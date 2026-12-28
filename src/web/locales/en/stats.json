@@ -9,6 +9,7 @@
   "daysActive": "{{count}} days active",
   "readingTime": "{{duration}} reading time",
   "unitCount": "{{count}} {{unit}}",
+  "uniquePublications": "{{count}} unique publications",
   "runtimeAverage": "Average runtime {{duration}}",
   "runtimeTotal": "{{duration}} of completed {{domain}} runtime",
   "sectionActivity": "Activity",

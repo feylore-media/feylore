@@ -113,6 +113,10 @@ All Stats data is derived from an append-oriented, user-scoped fact table,
 events happen. Facts are never computed lazily from live library state at page
 render time, because the live state does not always survive deletions
 (reading history currently cascade-deletes with representations, for example).
+One explicit exception is Comics' derived unique-publication count: an owner-only
+query projects reliable full collected-edition coverage from the current
+user-accessible mapping and the source edition's actual completion. It is not a
+fact and is never persisted. Mapping changes immediately alter that projection.
 
 ### 3.1 Fact semantics
 
@@ -122,7 +126,7 @@ A fact column definition, from `src/server/db/schema.ts`:
 | --- | --- |
 | `user_id` | Owner. FK cascade — deleting a user deletes their facts. |
 | `kind` | `completed` \| `rated` \| `progress` \| `session` \| `play` \| `page_read`. A measurable event, not a modality. The domain lives in `media_type`. |
-| `media_type` | `books` \| `audiobooks` \| `podcasts` \| `music` \| `movies` \| `tv` \| `ttrpg`. |
+| `media_type` | `books` \| `comics` \| `audiobooks` \| `podcasts` \| `music` \| `movies` \| `tv` \| `ttrpg`. |
 | `subject_type` / `subject_id` | Opaque subject identifier (e.g. `book`/id, `album`/id, `movie`/id). No filesystem paths. |
 | `occurred_at` | When the event happened (timestamptz). |
 | `value` / `unit` | What was measured. Units: `count`, `stars`, `seconds`, `pages`, `plays`. |
@@ -138,6 +142,9 @@ Kinds granted to V1:
 - `rated` — current rating state for a subject. `occurred_at` is the first
   rating date (V1 rating table has no re-rate date; documented in §7.2).
 - `session` — a bounded, recorded reading session (real observed time, seconds).
+- Comics completion facts use each actual reading occurrence as their idempotency
+  key. Rereads are separate occurrences; a converted representation or collected-
+  edition mapping never creates an additional activity fact.
 - `play` — a playback start (movie, TV episode, track, audiobook chapter,
   podcast episode). Provides play counts. Pass 2 extends the playback data to
   derive observed listening/watching time.
@@ -217,7 +224,7 @@ interface StatsResponse {
   profile: { username: string; displayName: string };
   range: { from: string | null; to: string | null; label: string };
   headline: {
-    domainCounts: { mediaType: StatsMediaType; count: number }[];
+    domainCounts: { mediaType: StatsMediaType; count: number; uniqueCount?: number }[];
     totalCompleted: number;
     activeDays: number;
     readingSeconds: number;          // observed reading time in range
@@ -245,6 +252,13 @@ interface StatsResponse {
   heatmap: { day: string; count: number }[]; // activity density, most recent year
 }
 ```
+
+For Comics, `count` reports actual completed occurrences plus unique live derived
+publication coverage in the requested range. `uniqueCount` deduplicates by Comic
+Work, so direct completion and collected-edition coverage never double-count a
+publication. The Comics domain page presents both figures. Reading duration is
+included only from recorded reading activity. Page totals are not produced from
+progress jumps or archive page corrections.
 
 The aggregate shapes are computed server-side from the pre-filtered fact set.
 The response is intentionally aggregated detail; facts themselves are not

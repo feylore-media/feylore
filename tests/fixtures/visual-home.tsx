@@ -173,7 +173,7 @@ applyVisualTheme(
 const data: HomeResponse = {
   isEmpty: empty,
   sections: {
-    continueReading: empty ? [] : books,
+    continueReading: empty ? [] : books.map((item) => ({ kind: "book", item })),
     continueListening: empty ? [] : audiobooks,
     continueWatching: empty
       ? []

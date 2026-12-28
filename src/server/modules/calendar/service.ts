@@ -1,4 +1,4 @@
-import { and, asc, eq, gte, inArray, lte, or } from "drizzle-orm";
+import { and, asc, eq, gte, inArray, isNotNull, lte, or } from "drizzle-orm";
 import type { Database } from "../../db/client.js";
 import * as schema from "../../db/schema.js";
 import type { AuthUser } from "../authorization/service.js";
@@ -219,6 +219,7 @@ export class CalendarService {
         "movie",
         "tv",
         "podcast",
+        "comic",
       ];
       const jobs: Promise<UpcomingEvent[]>[] = [];
       if (media.includes("book") || media.includes("audiobook")) {
@@ -231,6 +232,7 @@ export class CalendarService {
         jobs.push(this.feyloreChannelEvents(user, from, to));
       }
       if (media.includes("podcast")) jobs.push(this.podcasts(user, from, to));
+      if (media.includes("comic")) jobs.push(this.comics(user, from, to));
       const results = await Promise.all(jobs);
       for (const group of results) events.push(...group);
     }
@@ -304,6 +306,151 @@ export class CalendarService {
   }
 
   // --- Media release providers -------------------------------------------------
+
+  private async comics(
+    user: AuthUser,
+    from: string,
+    to: string,
+  ): Promise<UpcomingEvent[]> {
+    const memberships = await this.db
+      .select({
+        comic: schema.comics,
+        series: schema.comicSeries,
+        addedAt: schema.libraryMemberships.addedAt,
+      })
+      .from(schema.libraryMemberships)
+      .innerJoin(
+        schema.comics,
+        eq(schema.libraryMemberships.targetId, schema.comics.id),
+      )
+      .leftJoin(
+        schema.comicSeries,
+        eq(schema.comics.seriesId, schema.comicSeries.id),
+      )
+      .where(
+        and(
+          eq(schema.libraryMemberships.userId, user.id),
+          eq(schema.libraryMemberships.targetType, "comic"),
+        ),
+      );
+    const events: UpcomingEvent[] = [];
+    for (const { comic, series, addedAt } of memberships) {
+      const release = parseReleaseDate(comic.releaseDate);
+      if (!releaseInWindow(release, from, to)) continue;
+      events.push(
+        releaseEvent({
+          domain: "comic",
+          kind: comic.publicationKind,
+          release,
+          label: comic.issueNumberText
+            ? `${series?.title ?? comic.title} #${comic.issueNumberText}`
+            : comic.title,
+          title: comic.title,
+          href: `/comics/${comic.slug}`,
+          description: comic.description,
+          artworkFileId: comic.coverFileId ?? series?.coverFileId ?? null,
+          workId: comic.id,
+          expressionId: null,
+          discoveredAt: addedAt.toISOString(),
+          updatedAt: comic.updatedAt.toISOString(),
+          series: series ? [{ name: series.title, position: null }] : [],
+          reasons: ["library"],
+          source: "library.comic",
+        }),
+      );
+    }
+
+    const releases = await this.db
+      .select({
+        release: schema.publicationReleases,
+        kind: schema.publicationSources.publicationKind,
+        series: schema.comicSeries,
+        sourceId: schema.publicationSources.id,
+      })
+      .from(schema.publicationFollows)
+      .innerJoin(
+        schema.publicationSources,
+        eq(schema.publicationFollows.feedId, schema.publicationSources.id),
+      )
+      .innerJoin(
+        schema.publicationReleases,
+        eq(schema.publicationReleases.feedId, schema.publicationSources.id),
+      )
+      .innerJoin(
+        schema.comicSeries,
+        eq(schema.comicSeries.id, schema.publicationSources.comicSeriesId),
+      )
+      .where(
+        and(
+          eq(schema.publicationFollows.userId, user.id),
+          isNotNull(schema.publicationSources.publicationKind),
+          isNotNull(schema.publicationReleases.publishedAt),
+          gte(
+            schema.publicationReleases.publishedAt,
+            new Date(`${from}T00:00:00.000Z`),
+          ),
+          lte(
+            schema.publicationReleases.publishedAt,
+            new Date(`${to}T23:59:59.999Z`),
+          ),
+        ),
+      )
+      .orderBy(asc(schema.publicationReleases.publishedAt))
+      .limit(400);
+    const seen = new Set<string>();
+    for (const { release: item, kind, series, sourceId } of releases) {
+      if (!item.publishedAt || !kind) continue;
+      const details = item.chapterDetails;
+      const identity = [
+        series.id,
+        kind,
+        item.releaseKey,
+        details?.language ?? "",
+      ].join(":");
+      if (seen.has(identity)) continue;
+      seen.add(identity);
+      const day = dayStr(item.publishedAt);
+      events.push({
+        id: `comic-feed:${item.id}`,
+        domain: "comic",
+        kind,
+        startsAt: null,
+        endsAt: null,
+        datePrecision: "day",
+        releaseDate: day,
+        releaseEndDate: null,
+        releaseBucket: day,
+        releaseWindowLabel: null,
+        timezone: null,
+        label: item.title,
+        title: item.title,
+        href: `/comics/series/${series.slug}`,
+        description:
+          [
+            details?.issueNumber ? `#${details.issueNumber}` : null,
+            details?.language ? `Language: ${details.language}` : null,
+            details?.translationGroup
+              ? `Translation group: ${details.translationGroup}`
+              : null,
+          ]
+            .filter(Boolean)
+            .join(" · ") || null,
+        artworkFileId: series.coverFileId,
+        workId: series.id,
+        expressionId: null,
+        manifestationId: null,
+        people: [],
+        series: [{ name: series.title, position: null }],
+        reasons: ["follow"],
+        userIntent: null,
+        status: "confirmed",
+        source: `publication-feed:${sourceId}`,
+        discoveredAt: item.discoveredAt.toISOString(),
+        updatedAt: item.discoveredAt.toISOString(),
+      });
+    }
+    return events;
+  }
 
   private async booksAndAudiobooks(
     user: AuthUser,

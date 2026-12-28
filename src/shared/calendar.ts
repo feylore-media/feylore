@@ -10,6 +10,7 @@ export const CALENDAR_DOMAINS: readonly CalendarDomain[] = [
   "movie",
   "tv",
   "podcast",
+  "comic",
   "club",
   "ttrpg",
 ];
@@ -27,6 +28,7 @@ export const CALENDAR_DEFAULT_DOMAINS: readonly CalendarDomain[] = [
   "movie",
   "tv",
   "podcast",
+  "comic",
 ];
 
 export const CALENDAR_DEFAULT_SOURCES: readonly CalendarSourceId[] = [
@@ -141,12 +143,15 @@ function isValidDay(value: string): boolean {
  * Returns `precision: "unknown"` for empty, "TBA", or unparseable values.
  */
 export function parseReleaseDate(value: unknown): ParsedReleaseDate {
-  if (typeof value !== "string") return { precision: "unknown", day: null, bucket: null, label: null };
+  if (typeof value !== "string")
+    return { precision: "unknown", day: null, bucket: null, label: null };
   const trimmed = value.trim();
-  if (!trimmed) return { precision: "unknown", day: null, bucket: null, label: null };
+  if (!trimmed)
+    return { precision: "unknown", day: null, bucket: null, label: null };
 
   const tba = /^(tba|tbd|unknown|to be announced|n\/a|null)$/i;
-  if (tba.test(trimmed)) return { precision: "unknown", day: null, bucket: null, label: null };
+  if (tba.test(trimmed))
+    return { precision: "unknown", day: null, bucket: null, label: null };
 
   const dayMatch = /^(\d{4})-(\d{2})-(\d{2})(?:T.*)?$/.exec(trimmed);
   if (dayMatch) {
@@ -165,12 +170,17 @@ export function parseReleaseDate(value: unknown): ParsedReleaseDate {
     }
   }
 
-  const seasonMatch = /^(spring|summer|fall|autumn|winter)\s+(\d{4})$/i.exec(trimmed);
+  const seasonMatch = /^(spring|summer|fall|autumn|winter)\s+(\d{4})$/i.exec(
+    trimmed,
+  );
   if (seasonMatch) {
     const season = seasonMatch[1].toLowerCase();
     const year = seasonMatch[2];
     const month = SEASON_MONTH[season];
-    const label = season === "autumn" ? `Fall ${year}` : `${season[0]!.toUpperCase()}${season.slice(1)} ${year}`;
+    const label =
+      season === "autumn"
+        ? `Fall ${year}`
+        : `${season[0]!.toUpperCase()}${season.slice(1)} ${year}`;
     return {
       precision: "season",
       day: null,

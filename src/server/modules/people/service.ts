@@ -40,9 +40,22 @@ const MOVIE_PEOPLE_ROLES = ["actor", "director", "writer", "producer", "cast"];
 const TV_PEOPLE_ROLES = ["actor", "director", "writer", "producer", "cast"];
 const PODCAST_PEOPLE_ROLES = ["host", "cast", "guest"];
 const MUSIC_PEOPLE_ROLES = ["artist", "performer", "producer", "composer"];
+const COMIC_PEOPLE_ROLES = [
+  "writer",
+  "penciller",
+  "inker",
+  "colorist",
+  "letterer",
+  "coverartist",
+  "editor",
+  "translator",
+  "artist",
+  "creator",
+];
 
 const TARGET_TYPE_ROLES: Record<string, string[]> = {
   book: BOOK_PEOPLE_ROLES,
+  comic: COMIC_PEOPLE_ROLES,
   audiobook: AUDIOBOOK_PEOPLE_ROLES,
   movie: MOVIE_PEOPLE_ROLES,
   tvShow: TV_PEOPLE_ROLES,
@@ -65,6 +78,7 @@ function deriveRoleLabels(
     labels.push("Actor");
   if ((byType.get("album") ?? 0) > 0) labels.push("Artist");
   if ((byType.get("podcast") ?? 0) > 0) labels.push("Podcast");
+  if ((byType.get("comic") ?? 0) > 0) labels.push("Comics");
 
   return labels.length > 0 ? labels : ["Contributor"];
 }
@@ -201,7 +215,10 @@ export class PeopleService {
     };
   }
 
-  async getProfile(slug: string): Promise<PeopleEntityProfile> {
+  async getProfile(
+    slug: string,
+    userId?: string,
+  ): Promise<PeopleEntityProfile> {
     const person = await this.db.query.people.findFirst({
       where: eq(schema.people.slug, slug),
     });
@@ -233,7 +250,7 @@ export class PeopleService {
         .orderBy(asc(schema.personLinks.sortOrder)),
     ]);
 
-    const credits = await this.buildCreditItems(person.id);
+    const credits = await this.buildCreditItems(person.id, userId);
 
     const creditCounts: Record<string, number> = {};
     for (const credit of credits) {
@@ -286,6 +303,7 @@ export class PeopleService {
 
   private async buildCreditItems(
     personId: string,
+    userId?: string,
   ): Promise<PeopleCreditItem[]> {
     const creditRows = await this.db
       .select({
@@ -309,6 +327,10 @@ export class PeopleService {
         albumSlug: schema.albums.slug,
         albumCoverFileId: schema.albums.coverFileId,
         albumReleaseDate: schema.albums.releaseDate,
+        comicTitle: schema.comics.title,
+        comicSlug: schema.comics.slug,
+        comicCoverFileId: schema.comics.coverFileId,
+        comicReleaseDate: schema.comics.releaseDate,
       })
       .from(schema.personCredits)
       .leftJoin(
@@ -339,7 +361,25 @@ export class PeopleService {
           eq(schema.personCredits.targetId, schema.albums.id),
         ),
       )
-      .where(eq(schema.personCredits.peopleId, personId))
+      .leftJoin(
+        schema.comics,
+        and(
+          eq(schema.personCredits.targetType, "comic"),
+          eq(schema.personCredits.targetId, schema.comics.id),
+        ),
+      )
+      .where(
+        and(
+          eq(schema.personCredits.peopleId, personId),
+          userId
+            ? or(
+                ne(schema.personCredits.targetType, "comic"),
+                sql`EXISTS (SELECT 1 FROM library_memberships lm WHERE lm.user_id=${userId} AND lm.target_type='comic' AND lm.target_id=${schema.personCredits.targetId})`,
+                sql`EXISTS (SELECT 1 FROM physical_holdings ph WHERE ph.user_id=${userId} AND ph.work_type='comic' AND ph.work_id=${schema.personCredits.targetId})`,
+              )
+            : undefined,
+        ),
+      )
       .orderBy(asc(schema.personCredits.sortOrder));
 
     const bookTargetIds = creditRows
@@ -348,9 +388,16 @@ export class PeopleService {
     const audiobookTargetIds = creditRows
       .filter((r) => r.targetType === "audiobook")
       .map((r) => r.targetId);
+    const comicTargetIds = creditRows
+      .filter((r) => r.targetType === "comic")
+      .map((r) => r.targetId);
 
     const [seriesMap, releaseDates] = await Promise.all([
-      this.resolveSeriesForTargets(bookTargetIds, audiobookTargetIds),
+      this.resolveSeriesForTargets(
+        bookTargetIds,
+        audiobookTargetIds,
+        comicTargetIds,
+      ),
       this.resolveWorkReleaseDates(bookTargetIds, audiobookTargetIds),
     ]);
 
@@ -360,6 +407,7 @@ export class PeopleService {
         row.audiobookTitle ??
         row.movieTitle ??
         row.albumTitle ??
+        row.comicTitle ??
         null;
       if (!libraryTitle) return [];
 
@@ -368,12 +416,14 @@ export class PeopleService {
         row.audiobookSlug ??
         row.movieSlug ??
         row.albumSlug ??
+        row.comicSlug ??
         null;
       const libraryCover =
         row.bookCoverFileId ??
         row.audiobookCoverFileId ??
         row.movieCoverFileId ??
         row.albumCoverFileId ??
+        row.comicCoverFileId ??
         null;
 
       let releaseDate: string | null = null;
@@ -383,6 +433,8 @@ export class PeopleService {
         releaseDate = normalizeReleaseDate(row.movieReleaseDate);
       } else if (row.targetType === "album") {
         releaseDate = normalizeReleaseDate(row.albumReleaseDate);
+      } else if (row.targetType === "comic") {
+        releaseDate = normalizeReleaseDate(row.comicReleaseDate);
       }
 
       const series = seriesMap.get(row.targetId);
@@ -409,8 +461,9 @@ export class PeopleService {
   private async resolveSeriesForTargets(
     bookTargetIds: string[],
     audiobookTargetIds: string[],
+    comicTargetIds: string[],
   ): Promise<Map<string, { name: string; position: number | null }>> {
-    const [bookSeries, audiobookSeries] = await Promise.all([
+    const [bookSeries, audiobookSeries, comicSeries] = await Promise.all([
       bookTargetIds.length > 0
         ? this.db
             .select({
@@ -447,16 +500,36 @@ export class PeopleService {
               ),
             )
         : Promise.resolve([]),
+      comicTargetIds.length > 0
+        ? this.db
+            .select({
+              targetId: schema.comics.id,
+              seriesName: schema.comicSeries.title,
+              position: schema.comics.issueNumberText,
+            })
+            .from(schema.comics)
+            .innerJoin(
+              schema.comicSeries,
+              eq(schema.comics.seriesId, schema.comicSeries.id),
+            )
+            .where(inArray(schema.comics.id, comicTargetIds))
+        : Promise.resolve([]),
     ]);
 
     const seriesByTarget = new Map<
       string,
       { name: string; position: number | null }
     >();
-    for (const s of [...bookSeries, ...audiobookSeries]) {
+    for (const s of [...bookSeries, ...audiobookSeries, ...comicSeries]) {
       seriesByTarget.set(s.targetId, {
         name: s.seriesName,
-        position: s.position ?? null,
+        position:
+          typeof s.position === "number"
+            ? s.position
+            : typeof s.position === "string" &&
+                /^\d+(?:\.\d+)?$/.test(s.position)
+              ? Number(s.position)
+              : null,
       });
     }
     return seriesByTarget;
@@ -549,17 +622,22 @@ export class PeopleService {
         : eq(schema.personCredits.targetType, mediaType);
 
     const creditedPeopleIds =
-      userId && mediaType === "book"
+      userId && (mediaType === "book" || mediaType === "comic")
         ? this.db
             .selectDistinct({ peopleId: schema.personCredits.peopleId })
             .from(schema.personCredits)
             .where(
               and(
                 baseCreditPred,
-                sql`(
-                  EXISTS (SELECT 1 FROM library_memberships lm WHERE lm.user_id = ${userId} AND lm.target_type = 'book' AND lm.target_id = ${schema.personCredits.targetId})
-                  OR EXISTS (SELECT 1 FROM physical_holdings ph WHERE ph.user_id = ${userId} AND ph.work_type = 'book' AND ph.work_id = ${schema.personCredits.targetId})
-                )`,
+                mediaType === "comic"
+                  ? sql`(
+                    EXISTS (SELECT 1 FROM library_memberships lm WHERE lm.user_id = ${userId} AND lm.target_type = 'comic' AND lm.target_id = ${schema.personCredits.targetId})
+                    OR EXISTS (SELECT 1 FROM physical_holdings ph WHERE ph.user_id = ${userId} AND ph.work_type = 'comic' AND ph.work_id = ${schema.personCredits.targetId})
+                  )`
+                  : sql`(
+                    EXISTS (SELECT 1 FROM library_memberships lm WHERE lm.user_id = ${userId} AND lm.target_type = 'book' AND lm.target_id = ${schema.personCredits.targetId})
+                    OR EXISTS (SELECT 1 FROM physical_holdings ph WHERE ph.user_id = ${userId} AND ph.work_type = 'book' AND ph.work_id = ${schema.personCredits.targetId})
+                  )`,
               ),
             )
         : this.db

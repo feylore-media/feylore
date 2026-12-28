@@ -2932,6 +2932,11 @@ export const comicRepresentationDetails = pgTable("comic_representation_details"
     .$type<Array<{ image?: number; imageSize?: number; imageWidth?: number; imageHeight?: number; type?: string; bookmark?: string }>>()
     .notNull()
     .default([]),
+  layout: jsonb("page_layout").$type<import("../../shared/comics.js").ComicLayout>(),
+  archive: jsonb("archive_state").$type<{
+    backups?:string[]; source?:string; converted?:string; operation?:string;
+    pending?:{token:string;location:string}; revision?:string;
+  }>(),
   manualCoverPageIndex: integer("manual_cover_page_index"),
   contentRevision: text("content_revision"),
   updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),

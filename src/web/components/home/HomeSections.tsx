@@ -1,6 +1,10 @@
 import type { BookListItem } from "@shared/books";
 import type { AudiobookListItem } from "@shared/audiobooks";
 import type { HomeContinueWatchingItem, HomeLibraryItem } from "@shared/home";
+import type { HomeContinueReadingItem } from "@shared/home";
+import type { ComicListItem } from "@shared/comics";
+import { Link } from "react-router";
+import { BookCover } from "../books/BookCover";
 import { BookCard } from "../books/BookCard";
 import { AudiobookCard } from "../audiobooks/AudiobookCard";
 import { MovieCard } from "../movies/MovieCard";
@@ -8,9 +12,11 @@ import { TvContinueCard } from "../tv/TvContinueCard";
 import { ShelfRow } from "./ShelfRow";
 import { HomeLibraryCard } from "./HomeLibraryCard";
 import { useTranslation } from "react-i18next";
+import styles from "./home.module.css";
 
 type ContinueEntry =
   | { kind: "book"; item: BookListItem }
+  | { kind: "comic"; item: ComicListItem }
   | { kind: "audiobook"; item: AudiobookListItem }
   | { kind: "watching"; item: HomeContinueWatchingItem };
 
@@ -19,13 +25,17 @@ export function HomeContinueSection({
   listening,
   watching,
 }: {
-  reading: BookListItem[];
+  reading: HomeContinueReadingItem[];
   listening: AudiobookListItem[];
   watching: HomeContinueWatchingItem[];
 }) {
   const { t } = useTranslation("home");
   const groups: ContinueEntry[][] = [
-    reading.map((item) => ({ kind: "book", item })),
+    reading.map((entry) =>
+      entry.kind === "book"
+        ? { kind: "book" as const, item: entry.item }
+        : { kind: "comic" as const, item: entry.item },
+    ),
     listening.map((item) => ({ kind: "audiobook", item })),
     watching.map((item) => ({ kind: "watching", item })),
   ];
@@ -45,6 +55,13 @@ export function HomeContinueSection({
       {entries.map((entry, index) => {
         if (entry.kind === "book")
           return <BookCard key={`book-${entry.item.id}`} book={entry.item} />;
+        if (entry.kind === "comic")
+          return (
+            <ComicContinueCard
+              key={`comic-${entry.item.id}`}
+              comic={entry.item}
+            />
+          );
         if (entry.kind === "audiobook")
           return (
             <AudiobookCard
@@ -69,7 +86,7 @@ export function HomeContinueSection({
 }
 
 interface HomeContinueReadingProps {
-  items: BookListItem[];
+  items: HomeContinueReadingItem[];
   title: string;
   seeAllHref: string;
   seeAllLabel: string;
@@ -84,10 +101,36 @@ export function HomeContinueReading({
   if (items.length === 0) return null;
   return (
     <ShelfRow title={title} seeAllHref={seeAllHref} seeAllLabel={seeAllLabel}>
-      {items.map((book) => (
-        <BookCard key={book.id} book={book} />
-      ))}
+      {items.map((entry) =>
+        entry.kind === "book" ? (
+          <BookCard key={entry.item.id} book={entry.item} />
+        ) : (
+          <ComicContinueCard key={entry.item.id} comic={entry.item} />
+        ),
+      )}
     </ShelfRow>
+  );
+}
+
+function ComicContinueCard({ comic }: { comic: ComicListItem }) {
+  const { t } = useTranslation("home");
+  const href = comic.readingState?.digital
+    ? `/read/comic/${encodeURIComponent(comic.slug)}`
+    : `/comics/${encodeURIComponent(comic.slug)}`;
+  return (
+    <Link
+      className={styles.comicContinueCard}
+      to={href}
+      aria-label={t("continueComic", { title: comic.title })}
+    >
+      <BookCover coverFileId={comic.coverFileId} title={comic.title} />
+      <span className={styles.comicContinueTitle}>{comic.title}</span>
+      {comic.issueNumberText ? (
+        <span className={styles.comicContinueMeta}>
+          #{comic.issueNumberText}
+        </span>
+      ) : null}
+    </Link>
   );
 }
 

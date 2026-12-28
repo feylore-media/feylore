@@ -42,7 +42,10 @@ interface ReaderSessionContextValue {
   goPrevious: () => Promise<void>;
   setPanel: (panel: ReaderPanel) => void;
   toggleControls: () => void;
-  setTypography: (update: Partial<ReaderSessionState["typography"]>, scope?: ReaderPreferenceScope) => void;
+  setTypography: (
+    update: Partial<ReaderSessionState["typography"]>,
+    scope?: ReaderPreferenceScope,
+  ) => void;
   loadPreferenceScope: (scope: ReaderPreferenceScope) => void;
   addBookmark: (label?: string) => Promise<void>;
   completeReading: () => Promise<void>;
@@ -65,22 +68,41 @@ interface ReaderSessionContextValue {
   selectRepresentation: (representationId: string) => void;
 }
 
-export type ReaderPreferenceScope = "global" | "comics" | "series" | "work" | "session";
+export type ReaderPreferenceScope =
+  "global" | "comics" | "series" | "work" | "representation" | "session";
 
 const ReaderSessionContext = createContext<ReaderSessionContextValue | null>(
   null,
 );
 
 const comicPreferenceFields = [
-  "comicLayout", "comicBackground", "comicDirection", "comicFit", "comicZoom", "comicSplitWidePages",
-  "comicCrop", "comicCropPercent", "comicBrightness", "comicContrast", "comicGrayscale",
-  "comicPageGap", "comicTapZones", "comicGestureNavigation", "comicScrollSensitivity",
-  "comicShowPageNumbers", "comicControlsAutoHideSeconds", "comicPrefetchPages",
-  "comicDataSaver", "comicCompletionThreshold", "comicContinueBehavior",
+  "comicLayout",
+  "comicBackground",
+  "comicDirection",
+  "comicFit",
+  "comicZoom",
+  "comicSplitWidePages",
+  "comicCrop",
+  "comicCropPercent",
+  "comicBrightness",
+  "comicContrast",
+  "comicGrayscale",
+  "comicPageGap",
+  "comicTapZones",
+  "comicGestureNavigation",
+  "comicScrollSensitivity",
+  "comicShowPageNumbers",
+  "comicControlsAutoHideSeconds",
+  "comicPrefetchPages",
+  "comicDataSaver",
+  "comicCompletionThreshold",
+  "comicContinueBehavior",
 ] as const;
 
 function comicOverrides(value: object) {
-  return Object.fromEntries(Object.entries(value).filter(([key]) => key.startsWith("comic")));
+  return Object.fromEntries(
+    Object.entries(value).filter(([key]) => key.startsWith("comic")),
+  );
 }
 
 export function useReaderSession(): ReaderSessionContextValue {
@@ -107,6 +129,7 @@ interface ReaderSessionProviderProps {
   adapterFactory?: (container: HTMLElement, format: string) => ReaderAdapter;
   seriesPreferencesUrl?: string;
   workPreferencesUrl?: string;
+  representationPreferencesUrl?: string;
 }
 
 export function ReaderSessionProvider({
@@ -127,6 +150,7 @@ export function ReaderSessionProvider({
   adapterFactory,
   seriesPreferencesUrl,
   workPreferencesUrl,
+  representationPreferencesUrl,
 }: ReaderSessionProviderProps) {
   const { user } = useAuth();
   const userId = user?.id ?? null;
@@ -142,7 +166,9 @@ export function ReaderSessionProvider({
   const relayoutLocatorRef = useRef<ReadingLocator | null>(null);
   const relayoutRestoredGenerationRef = useRef(0);
   const preferenceRevisionsRef = useRef(new Map<string, number | null>());
-  const preferenceValuesRef = useRef(new Map<string, WorkReaderPreferencesV1>());
+  const preferenceValuesRef = useRef(
+    new Map<string, WorkReaderPreferencesV1>(),
+  );
   const globalTypographyRef = useRef<TypographyPreferences | null>(null);
   const preferenceWriteQueueRef = useRef(Promise.resolve());
 
@@ -219,7 +245,9 @@ export function ReaderSessionProvider({
 
   const refreshBookmarks = useCallback(async () => {
     try {
-      const r = await api<{ data: BookmarkItem[] }>(bookmarkUrl ?? `/books/${bookSlug}/bookmarks`);
+      const r = await api<{ data: BookmarkItem[] }>(
+        bookmarkUrl ?? `/books/${bookSlug}/bookmarks`,
+      );
       dispatch({ type: "SET_BOOKMARKS", bookmarks: r.data });
     } catch {
       dispatch({ type: "SET_ERROR", error: "bookmarks_failure" });
@@ -228,7 +256,9 @@ export function ReaderSessionProvider({
 
   const refreshAnnotations = useCallback(async () => {
     try {
-      const r = await api<{ data: AnnotationItem[] }>(annotationUrl ?? `/books/${bookSlug}/annotations`);
+      const r = await api<{ data: AnnotationItem[] }>(
+        annotationUrl ?? `/books/${bookSlug}/annotations`,
+      );
       dispatch({ type: "SET_ANNOTATIONS", annotations: r.data });
     } catch {
       dispatch({ type: "SET_ERROR", error: "annotations_failure" });
@@ -265,7 +295,13 @@ export function ReaderSessionProvider({
         });
       }, 1500);
     },
-    [bookSlug, progressWriteUrl, representationId, state.progressSyncEnabled, touchPresence],
+    [
+      bookSlug,
+      progressWriteUrl,
+      representationId,
+      state.progressSyncEnabled,
+      touchPresence,
+    ],
   );
 
   const recordActivity = useCallback(
@@ -322,7 +358,8 @@ export function ReaderSessionProvider({
 
   useEffect(() => {
     const container = containerRef.current;
-    const availableRepresentations = representations ?? book?.representations ?? [];
+    const availableRepresentations =
+      representations ?? book?.representations ?? [];
     if (!representationId || !container || (!book && !representations)) return;
     if (openedRepRef.current === representationId && adapterRef.current) return;
 
@@ -352,9 +389,17 @@ export function ReaderSessionProvider({
     void (async () => {
       let prefs = await syncTypographyFromServer(userId);
       globalTypographyRef.current = prefs;
-      const overlay = async (scope: "series" | "work", url?: string) => {
+      const overlay = async (
+        scope: "series" | "work" | "representation",
+        url?: string,
+      ) => {
         if (!url) return;
-        const response = await api<{ data: { preferences: WorkReaderPreferencesV1 | null; revision: number | null } }>(url);
+        const response = await api<{
+          data: {
+            preferences: WorkReaderPreferencesV1 | null;
+            revision: number | null;
+          };
+        }>(url);
         const key = `${scope}:${url}`;
         preferenceRevisionsRef.current.set(key, response.data.revision);
         if (response.data.preferences) {
@@ -363,7 +408,9 @@ export function ReaderSessionProvider({
           prefs = {
             ...prefs,
             ...(value.fontMode ? { fontMode: value.fontMode } : {}),
-            ...(value.fontFamilyId !== undefined ? { fontFamilyId: value.fontFamilyId } : {}),
+            ...(value.fontFamilyId !== undefined
+              ? { fontFamilyId: value.fontFamilyId }
+              : {}),
             ...comicOverrides(value),
           };
         }
@@ -371,6 +418,7 @@ export function ReaderSessionProvider({
       try {
         await overlay("series", seriesPreferencesUrl);
         await overlay("work", workPreferencesUrl);
+        await overlay("representation", representationPreferencesUrl);
       } catch {
         dispatch({ type: "SET_ERROR", error: "preferences_failure" });
       }
@@ -426,7 +474,9 @@ export function ReaderSessionProvider({
       dispatch({ type: "SET_OVERLAY_STATE", state: overlayState });
     });
 
-    const manifestUrl = publicationUrl ?? `/api/v1/representations/${representationId}/publication/manifest`;
+    const manifestUrl =
+      publicationUrl ??
+      `/api/v1/representations/${representationId}/publication/manifest`;
     const onPolicyViolation = (event: SecurityPolicyViolationEvent) => {
       if (
         event.blockedURI.startsWith("blob") &&
@@ -442,9 +492,10 @@ export function ReaderSessionProvider({
       }
     };
     document.addEventListener("securitypolicyviolation", onPolicyViolation);
-    const initial = book?.userState.progressRepresentationId === representationId
-      ? (book.userState.progress ?? undefined)
-      : undefined;
+    const initial =
+      book?.userState.progressRepresentationId === representationId
+        ? (book.userState.progress ?? undefined)
+        : undefined;
 
     void (async () => {
       if (!navigator.onLine) {
@@ -458,7 +509,11 @@ export function ReaderSessionProvider({
 
       try {
         const saved = progressReadUrl
-          ? await api<{ data: { locator: ReadingLocator } | null }>(progressReadUrl).then((response) => response.data?.locator ?? undefined).catch(() => undefined)
+          ? await api<{ data: { locator: ReadingLocator } | null }>(
+              progressReadUrl,
+            )
+              .then((response) => response.data?.locator ?? undefined)
+              .catch(() => undefined)
           : initial;
         await adapter.open(manifestUrl, saved);
         dispatch({
@@ -522,6 +577,7 @@ export function ReaderSessionProvider({
     progressReadUrl,
     seriesPreferencesUrl,
     workPreferencesUrl,
+    representationPreferencesUrl,
   ]);
 
   const goTo = useCallback(
@@ -554,7 +610,10 @@ export function ReaderSessionProvider({
   }, [state.showControls]);
 
   const setTypography = useCallback(
-    (update: Partial<ReaderSessionState["typography"]>, scope: ReaderPreferenceScope = workType === "comic" ? "work" : "global") => {
+    (
+      update: Partial<ReaderSessionState["typography"]>,
+      scope: ReaderPreferenceScope = workType === "comic" ? "work" : "global",
+    ) => {
       const currentLocator = adapterRef.current?.getLocator() ?? null;
       if (currentLocator) {
         relayoutLocatorRef.current = currentLocator;
@@ -567,26 +626,51 @@ export function ReaderSessionProvider({
         saveTypographyPreferences(next, userId);
         persistTypographyToServer(next, userId);
       } else if (scope !== "session") {
-        const url = scope === "series" ? seriesPreferencesUrl : workPreferencesUrl;
+        const url =
+          scope === "series"
+            ? seriesPreferencesUrl
+            : scope === "representation"
+              ? representationPreferencesUrl
+              : workPreferencesUrl;
         if (url) {
-          preferenceWriteQueueRef.current = preferenceWriteQueueRef.current.catch(() => undefined).then(async () => {
-            const key = `${scope}:${url}`;
-            const preferences: WorkReaderPreferencesV1 = {
-              v: 1,
-              fontMode: preferenceValuesRef.current.get(key)?.fontMode ?? next.fontMode ?? "default",
-              fontFamilyId: preferenceValuesRef.current.get(key)?.fontFamilyId ?? next.fontFamilyId ?? null,
-              ...(preferenceValuesRef.current.get(key) ?? {}),
-            };
-            for (const field of ["fontMode", "fontFamilyId", ...comicPreferenceFields] as const) {
-              if (field in update) Object.assign(preferences, { [field]: update[field] });
-            }
-            const response = await api<{ data: { revision: number | null } }>(url, {
-              method: "PUT",
-              body: JSON.stringify({ preferences, expectedRevision: preferenceRevisionsRef.current.get(key) ?? undefined }),
+          preferenceWriteQueueRef.current = preferenceWriteQueueRef.current
+            .catch(() => undefined)
+            .then(async () => {
+              const key = `${scope}:${url}`;
+              const preferences: WorkReaderPreferencesV1 = {
+                v: 1,
+                fontMode:
+                  preferenceValuesRef.current.get(key)?.fontMode ??
+                  next.fontMode ??
+                  "default",
+                fontFamilyId:
+                  preferenceValuesRef.current.get(key)?.fontFamilyId ??
+                  next.fontFamilyId ??
+                  null,
+                ...(preferenceValuesRef.current.get(key) ?? {}),
+              };
+              for (const field of [
+                "fontMode",
+                "fontFamilyId",
+                ...comicPreferenceFields,
+              ] as const) {
+                if (field in update)
+                  Object.assign(preferences, { [field]: update[field] });
+              }
+              const response = await api<{ data: { revision: number | null } }>(
+                url,
+                {
+                  method: "PUT",
+                  body: JSON.stringify({
+                    preferences,
+                    expectedRevision:
+                      preferenceRevisionsRef.current.get(key) ?? undefined,
+                  }),
+                },
+              );
+              preferenceRevisionsRef.current.set(key, response.data.revision);
+              preferenceValuesRef.current.set(key, preferences);
             });
-            preferenceRevisionsRef.current.set(key, response.data.revision);
-            preferenceValuesRef.current.set(key, preferences);
-          });
         }
       }
       // Do not stop media overlays during typography relayout.
@@ -602,28 +686,58 @@ export function ReaderSessionProvider({
         }
       }, 800);
     },
-    [state.typography, userId, workType, seriesPreferencesUrl, workPreferencesUrl],
+    [
+      state.typography,
+      userId,
+      workType,
+      seriesPreferencesUrl,
+      workPreferencesUrl,
+      representationPreferencesUrl,
+    ],
   );
 
-  const loadPreferenceScope = useCallback((scope: ReaderPreferenceScope) => {
-    if (scope === "session") return;
-    const base = globalTypographyRef.current;
-    if (!base) return;
-    let preferences = { ...base };
-    const merge = (value: WorkReaderPreferencesV1 | undefined) => {
-      if (!value) return;
-      preferences = {
-        ...preferences,
-        ...(value.fontMode ? { fontMode: value.fontMode } : {}),
-        ...(value.fontFamilyId !== undefined ? { fontFamilyId: value.fontFamilyId } : {}),
-        ...comicOverrides(value),
+  const loadPreferenceScope = useCallback(
+    (scope: ReaderPreferenceScope) => {
+      if (scope === "session") return;
+      const base = globalTypographyRef.current;
+      if (!base) return;
+      let preferences = { ...base };
+      const merge = (value: WorkReaderPreferencesV1 | undefined) => {
+        if (!value) return;
+        preferences = {
+          ...preferences,
+          ...(value.fontMode ? { fontMode: value.fontMode } : {}),
+          ...(value.fontFamilyId !== undefined
+            ? { fontFamilyId: value.fontFamilyId }
+            : {}),
+          ...comicOverrides(value),
+        };
       };
-    };
-    if (["series", "work"].includes(scope) && seriesPreferencesUrl) merge(preferenceValuesRef.current.get(`series:${seriesPreferencesUrl}`));
-    if (scope === "work" && workPreferencesUrl) merge(preferenceValuesRef.current.get(`work:${workPreferencesUrl}`));
-    dispatch({ type: "SET_TYPOGRAPHY", typography: preferences });
-    adapterRef.current?.setTypography(preferences);
-  }, [seriesPreferencesUrl, workPreferencesUrl]);
+      if (["series", "work"].includes(scope) && seriesPreferencesUrl)
+        merge(
+          preferenceValuesRef.current.get(`series:${seriesPreferencesUrl}`),
+        );
+      if (scope === "work" && workPreferencesUrl)
+        merge(preferenceValuesRef.current.get(`work:${workPreferencesUrl}`));
+      if (scope === "representation") {
+        if (seriesPreferencesUrl)
+          merge(
+            preferenceValuesRef.current.get(`series:${seriesPreferencesUrl}`),
+          );
+        if (workPreferencesUrl)
+          merge(preferenceValuesRef.current.get(`work:${workPreferencesUrl}`));
+        if (representationPreferencesUrl)
+          merge(
+            preferenceValuesRef.current.get(
+              `representation:${representationPreferencesUrl}`,
+            ),
+          );
+      }
+      dispatch({ type: "SET_TYPOGRAPHY", typography: preferences });
+      adapterRef.current?.setTypography(preferences);
+    },
+    [seriesPreferencesUrl, workPreferencesUrl, representationPreferencesUrl],
+  );
 
   const addBookmark = useCallback(async () => {
     const locator = adapterRef.current?.getLocator();
@@ -634,22 +748,36 @@ export function ReaderSessionProvider({
     });
     void touchPresence();
     await refreshBookmarks();
-  }, [bookSlug, bookmarkUrl, representationId, refreshBookmarks, touchPresence]);
+  }, [
+    bookSlug,
+    bookmarkUrl,
+    representationId,
+    refreshBookmarks,
+    touchPresence,
+  ]);
 
   const completeReading = useCallback(async () => {
     const locator = adapterRef.current?.getLocator();
     if (!locator || !representationId) return;
     await api(progressWriteUrl ?? `/books/${bookSlug}/progress`, {
       method: "PUT",
-      body: JSON.stringify({ locator, representationId, completed: true, clientId: clientIdRef.current }),
+      body: JSON.stringify({
+        locator,
+        representationId,
+        completed: true,
+        clientId: clientIdRef.current,
+      }),
     });
   }, [bookSlug, progressWriteUrl, representationId]);
 
   const removeBookmark = useCallback(
     async (bookmarkId: string) => {
-      await api(`${bookmarkUrl ?? `/books/${bookSlug}/bookmarks`}/${bookmarkId}`, {
-        method: "DELETE",
-      });
+      await api(
+        `${bookmarkUrl ?? `/books/${bookSlug}/bookmarks`}/${bookmarkId}`,
+        {
+          method: "DELETE",
+        },
+      );
       await refreshBookmarks();
     },
     [bookSlug, bookmarkUrl, refreshBookmarks],
@@ -662,7 +790,9 @@ export function ReaderSessionProvider({
       highlightOnly?: boolean;
     }) => {
       const sel = state.selection;
-      const locator = sel?.locator ?? (workType === "comic" ? adapterRef.current?.getLocator() : null);
+      const locator =
+        sel?.locator ??
+        (workType === "comic" ? adapterRef.current?.getLocator() : null);
       if (!locator || !representationId) return;
       await api(annotationUrl ?? `/books/${bookSlug}/annotations`, {
         method: "POST",
@@ -691,9 +821,12 @@ export function ReaderSessionProvider({
 
   const deleteAnnotation = useCallback(
     async (annotationId: string) => {
-      await api(`${annotationUrl ?? `/books/${bookSlug}/annotations`}/${annotationId}`, {
-        method: "DELETE",
-      });
+      await api(
+        `${annotationUrl ?? `/books/${bookSlug}/annotations`}/${annotationId}`,
+        {
+          method: "DELETE",
+        },
+      );
       await refreshAnnotations();
     },
     [bookSlug, annotationUrl, refreshAnnotations],
@@ -741,7 +874,10 @@ export function ReaderSessionProvider({
 
   const value = useMemo(
     () => ({
-      state: { ...state, bookTitle: workTitle ?? book?.title ?? state.bookTitle },
+      state: {
+        ...state,
+        bookTitle: workTitle ?? book?.title ?? state.bookTitle,
+      },
       goTo,
       goNext,
       goPrevious,

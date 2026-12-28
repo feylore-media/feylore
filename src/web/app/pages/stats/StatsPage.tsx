@@ -204,12 +204,19 @@ export function StatsPage() {
           <WidgetContainer title={t("title")}>
             <section aria-label={t("title")} className={styles.headline}>
               {mediaType && meta ? (
-                <p className={styles.num}>
-                  {t("unitCount", {
-                    count: data.headline.totalCompleted,
-                    unit: meta.unit,
-                  })}
-                </p>
+                <>
+                  <p className={styles.num}>
+                    {t("unitCount", {
+                      count: data.headline.totalCompleted,
+                      unit: meta.unit,
+                    })}
+                  </p>
+                  {mediaType === "comics" ? (
+                    <p className={styles.headlineMeta}>{t("uniquePublications", {
+                      count: data.headline.domainCounts.find((domain) => domain.mediaType === "comics")?.uniqueCount ?? 0,
+                    })}</p>
+                  ) : null}
+                </>
               ) : (
                 <p className={styles.num}>
                   {[

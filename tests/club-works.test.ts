@@ -209,4 +209,56 @@ describe("Club works API", () => {
     });
     expect(res.statusCode).toBe(403);
   });
+
+  it("resolves Comic club reads to the Comics route and publication details", async () => {
+    const comicId = generateId().replaceAll("-", "").slice(0, 6);
+    await db.insert(schema.comics).values({
+      id: comicId,
+      slug: `club-comic-${comicId}`,
+      title: "Club Comic Issue 4",
+      sortTitle: "Club Comic Issue 4",
+      issueNumberText: "4",
+    });
+    const createClub = await app.inject({
+      method: "POST",
+      url: "/api/v1/clubs",
+      headers: {
+        cookie: ownerCookie,
+        origin: "http://localhost:5173",
+        "content-type": "application/json",
+      },
+      payload: {
+        name: `Comic Club ${comicId}`,
+        visibility: "private",
+        context: "comics",
+      },
+    });
+    expect(createClub.statusCode).toBe(201);
+    const comicClubId = createClub.json().data.id as string;
+    const add = await app.inject({
+      method: "POST",
+      url: `/api/v1/clubs/${comicClubId}/works`,
+      headers: {
+        cookie: ownerCookie,
+        origin: "http://localhost:5173",
+        "content-type": "application/json",
+      },
+      payload: {
+        workSubjectType: "comic",
+        workSubjectId: comicId,
+        status: "current",
+      },
+    });
+    expect(add.statusCode).toBe(201);
+    const detail = await app.inject({
+      method: "GET",
+      url: `/api/v1/clubs/${comicClubId}`,
+      headers: { cookie: ownerCookie },
+    });
+    expect(detail.json().data.currentWork).toMatchObject({
+      workSubjectType: "comic",
+      title: "Club Comic Issue 4",
+      href: `/comics/${comicId}`,
+    });
+  });
 });

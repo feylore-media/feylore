@@ -25,6 +25,7 @@ import {
   albumPath,
   audiobookPath,
   bookPath,
+  comicPath,
   moviePath,
   peopleEditPath,
   tvShowPath,
@@ -39,6 +40,7 @@ const ENTITY_TYPE_KEYS: Record<PeopleEntityType, string> = {
 
 const TAB_ORDER = [
   "book",
+  "comic",
   "audiobook",
   "album",
   "track",
@@ -49,6 +51,7 @@ const TAB_ORDER = [
 
 const TAB_LABEL_KEYS: Record<string, string> = {
   book: "tabBooks",
+  comic: "tabComics",
   audiobook: "tabAudiobooks",
   album: "tabMusic",
   track: "tabMusic",
@@ -66,6 +69,8 @@ function mediaPath(targetType: string, slug: string): string | null {
   switch (targetType) {
     case "book":
       return bookPath(slug);
+    case "comic":
+      return comicPath(slug);
     case "audiobook":
       return audiobookPath(slug);
     case "movie":
@@ -85,6 +90,7 @@ function roleLabelsFor(
 ): string[] {
   const labels: string[] = [];
   if ((creditCounts["book"] ?? 0) > 0) labels.push(t("roleLabel_author"));
+  if ((creditCounts["comic"] ?? 0) > 0) labels.push(t("roleLabel_comic"));
   if ((creditCounts["audiobook"] ?? 0) > 0)
     labels.push(t("roleLabel_narrator"));
   if ((creditCounts["movie"] ?? 0) + (creditCounts["tvShow"] ?? 0) > 0) {

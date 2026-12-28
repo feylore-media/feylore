@@ -251,6 +251,7 @@
     "lte": "is on or before"
   },
   "scopes": {
+    "comics": "Comics",
     "global": "Global",
     "books": "Books",
     "audiobooks": "Audiobooks",
@@ -264,6 +265,7 @@
   "scopeDescriptions": {
     "global": "Available across your library.",
     "books": "Only appears in Books.",
+    "comics": "Only appears in Comics.",
     "audiobooks": "Only appears in Audiobooks.",
     "music": "Only appears in Music.",
     "movies": "Only appears in Movies.",
@@ -315,6 +317,15 @@
   "orderEntryNote": "Note",
   "orderDomainAny": "Any domain",
   "optionalOrderEntry": "Optional entry",
+  "orderComicReadDirectly": "Read directly",
+  "orderComicReadThroughCollection": "Completed through a collected edition",
+  "orderComicPartialCoverage": "Partially covered; still unread",
+  "orderComicUnread": "Unread",
+  "orderComicUnavailable": "Unavailable in your library",
+  "orderComicUnresolved": "Unresolved publication",
+  "orderComicPhysicalOnly": "No digital copy; physically owned",
+  "orderComicExternalOnly": "No digital copy; original source available",
+  "orderComicUnavailableDigitally": "No readable digital copy",
   "moveOrderEntryUp": "Move up",
   "moveOrderEntryDown": "Move down",
   "removeOrderEntry": "Remove",

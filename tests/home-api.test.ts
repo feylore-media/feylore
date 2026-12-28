@@ -258,6 +258,17 @@ describe("Home API", () => {
     });
     const bookA = await createBook(app, user2Cookie, "Continue Alpha");
     const bookB = await createBook(app, user2Cookie, "Continue Beta");
+    const unreadComic = await app.inject({
+      method: "POST",
+      url: "/api/v1/comics",
+      headers: {
+        cookie: user2Cookie,
+        origin: "http://localhost:5173",
+        "content-type": "application/json",
+      },
+      payload: { title: "Unread comic stays out of Continue Reading" },
+    });
+    expect(unreadComic.statusCode, unreadComic.body).toBe(201);
     const repA = await createAccessibleBookRepresentation(
       db,
       bookA.id,
@@ -308,8 +319,10 @@ describe("Home API", () => {
     });
     const continueReading = home.json().data.sections.continueReading;
     expect(continueReading.length).toBe(2);
-    expect(continueReading[0].id).toBe(bookB.id);
-    expect(continueReading[1].id).toBe(bookA.id);
+    expect(continueReading[0].kind).toBe("book");
+    expect(continueReading[0].item.id).toBe(bookB.id);
+    expect(continueReading[1].kind).toBe("book");
+    expect(continueReading[1].item.id).toBe(bookA.id);
   });
 
   it("recently finished preserves event order after dedup", async () => {

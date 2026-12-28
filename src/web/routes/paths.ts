@@ -25,6 +25,7 @@ export const playlistPath = (slug: string) => `/music/playlists/${slug}`;
 export const musicArtistsPeoplePath = () => `/music/artists/people`;
 
 export const moviePath = (slug: string) => `/movies/${slug}`;
+export const comicPath = (slug: string) => `/comics/${slug}`;
 export const movieCollectionPath = (slug: string) =>
   `/movies/collections/${slug}`;
 export const moviePersonPath = (slug: string) => `/movies/people/${slug}`;

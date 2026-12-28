@@ -5,6 +5,7 @@ import type { PodcastsService } from "../../podcasts/service.js";
 import type { MusicService } from "../../music/service.js";
 import type { MoviesService } from "../../movies/service.js";
 import type { TvService } from "../../tv/service.js";
+import type { ComicsService } from "../../comics/service.js";
 
 export interface SearchIndexPayload {
   entityType?: string;
@@ -19,6 +20,7 @@ export async function runSearchIndex(
   music: MusicService,
   movies: MoviesService,
   tv: TvService,
+  comics: ComicsService,
   payload: SearchIndexPayload,
 ) {
   const { entityType, feyloreJobId } = payload;
@@ -163,6 +165,23 @@ export async function runSearchIndex(
       return;
     }
 
+    if (entityType === "comic") {
+      const comicIds = await comics.listAllComicIds();
+      let indexed = 0;
+      for (const comicId of comicIds) {
+        if (jobService.isCancelled(signal)) {
+          await jobService.updateStatus(feyloreJobId, "cancelled");
+          return;
+        }
+        await comics.refreshSearch(comicId);
+        indexed++;
+      }
+      await jobService.updateStatus(feyloreJobId, "completed", {
+        logExcerpt: `Indexed ${indexed} comics`,
+      });
+      return;
+    }
+
     const knownTypes = new Set([
       "book",
       "audiobook",
@@ -173,6 +192,7 @@ export async function runSearchIndex(
       "movie",
       "show",
       "tv_episode",
+      "comic",
     ]);
     if (entityType && !knownTypes.has(entityType)) {
       await jobService.updateStatus(feyloreJobId, "completed", {

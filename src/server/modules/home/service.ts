@@ -16,6 +16,7 @@ import { PERMISSIONS } from "../../../shared/permissions.js";
 import { ACTIVITY_TYPES } from "../../../shared/activity.js";
 import {
   HOME_LIMITS,
+  type HomeContinueReadingItem,
   type HomeContinueWatchingItem,
   type HomeLibraryItem,
   type HomeResponse,
@@ -132,7 +133,9 @@ export class HomeService {
         return enabled.has("video");
       }
       if (entry.domain === "comic") {
-        return enabled.has("comics") && user.permissions.has(PERMISSIONS.COMICS_READ);
+        return (
+          enabled.has("comics") && user.permissions.has(PERMISSIONS.COMICS_READ)
+        );
       }
       return true;
     };
@@ -146,7 +149,10 @@ export class HomeService {
       if (shortcut.href.startsWith("/audiobooks"))
         return enabled.has("audiobooks");
       if (shortcut.href.startsWith("/music")) return enabled.has("music");
-      if (shortcut.href.startsWith("/comics")) return enabled.has("comics") && user.permissions.has(PERMISSIONS.COMICS_READ);
+      if (shortcut.href.startsWith("/comics"))
+        return (
+          enabled.has("comics") && user.permissions.has(PERMISSIONS.COMICS_READ)
+        );
       if (
         shortcut.href.startsWith("/movies") ||
         shortcut.href.startsWith("/tv")
@@ -156,7 +162,9 @@ export class HomeService {
       return true;
     });
     const filteredRecentActivity = recentActivity.filter(
-      (event) => event.subjectType !== "comic" || (isEnabled("comics") && user.permissions.has(PERMISSIONS.COMICS_READ)),
+      (event) =>
+        event.subjectType !== "comic" ||
+        (isEnabled("comics") && user.permissions.has(PERMISSIONS.COMICS_READ)),
     );
 
     const sections: HomeSections = {
@@ -289,12 +297,59 @@ export class HomeService {
     return cloneDefaultHomeLayoutDto();
   }
 
-  private async loadContinueReading(userId: string): Promise<BookListItem[]> {
-    const { items } = await this.books.listBooksForUser(userId, {
-      view: "continue",
-      limit: HOME_LIMITS.continue,
-    } as BookListQuery);
-    return items;
+  private async loadContinueReading(
+    userId: string,
+  ): Promise<HomeContinueReadingItem[]> {
+    const [books, comics] = await Promise.all([
+      this.books.listBooksForUser(userId, {
+        view: "continue",
+        limit: HOME_LIMITS.continue,
+      } as BookListQuery),
+      this.comics.listForUser(
+        userId,
+        {
+          readingStatus: "all",
+          page: 1,
+          limit: HOME_LIMITS.continue,
+        },
+        { view: "continue" },
+      ),
+    ]);
+    const entries: HomeContinueReadingItem[] = [
+      ...books.items.map((item) => ({ kind: "book" as const, item })),
+      ...comics.items.map((item) => ({ kind: "comic" as const, item })),
+    ];
+    if (entries.length <= 1) return entries;
+    const { rows: progress } = await this.db.$client.query<{
+      workType: string;
+      workId: string;
+      updatedAt: Date;
+    }>(
+      `SELECT work_type AS "workType", work_id AS "workId", max(updated_at) AS "updatedAt"
+       FROM reading_progress
+       WHERE user_id = $1 AND completed_at IS NULL
+         AND ((work_type = 'comic' AND work_id = ANY($2::text[]))
+           OR (work_type = 'book' AND work_id = ANY($3::text[])))
+       GROUP BY work_type, work_id`,
+      [
+        userId,
+        comics.items.map((item) => item.id),
+        books.items.map((item) => item.id),
+      ],
+    );
+    const times = new Map(
+      progress.map((row) => [
+        `${row.workType}:${row.workId}`,
+        row.updatedAt.getTime(),
+      ]),
+    );
+    return entries
+      .sort((a, b) => {
+        const time = (entry: HomeContinueReadingItem) =>
+          times.get(`${entry.kind}:${entry.item.id}`) ?? 0;
+        return time(b) - time(a);
+      })
+      .slice(0, HOME_LIMITS.continue);
   }
 
   private async loadContinueListening(
@@ -568,7 +623,14 @@ export class HomeService {
         : Promise.resolve([] as TvShowListItem[]),
     ]);
 
-    return this.orderLibraryItems(orderedRefs, books, comics, audiobooks, movies, shows);
+    return this.orderLibraryItems(
+      orderedRefs,
+      books,
+      comics,
+      audiobooks,
+      movies,
+      shows,
+    );
   }
 
   private async loadRecentActivity(userId: string) {

@@ -2,6 +2,7 @@ import type { GoalCandidate } from "./goal-evaluation.js";
 import type { GoalAggregation } from "./goals.js";
 
 export type MediaDomain =
+  | "comics"
   | "books"
   | "audiobooks"
   | "movies"
@@ -60,6 +61,7 @@ export type GoalCapability = {
 };
 
 const allDomains: readonly MediaDomain[] = [
+  "comics",
   "books",
   "audiobooks",
   "movies",
@@ -77,6 +79,15 @@ export const GOAL_METRIC_DEFINITIONS: readonly GoalMetricDefinition[] = [
     supportedDomains: allDomains,
     supportedActivities: ["completed"],
     candidateValue: () => 1,
+  },
+  {
+    id: "publication_occurrences",
+    label: "Publication occurrences",
+    aggregation: "count",
+    valueType: "number",
+    supportedDomains: ["comics"],
+    supportedActivities: ["completed"],
+    candidateValue: (candidate) => candidate.attributes.derivedCoverage === true ? null : 1,
   },
   {
     id: "pages",
@@ -201,7 +212,7 @@ export const GOAL_DIMENSION_DEFINITIONS: readonly GoalDimensionDefinition[] = [
   {
     id: "series",
     label: "Series",
-    supportedDomains: ["books", "audiobooks", "tv"],
+    supportedDomains: ["books", "comics", "audiobooks", "tv"],
     valueType: "string",
     candidateValues: (candidate) => candidate.attributes.seriesIds as unknown[] ?? [],
   },

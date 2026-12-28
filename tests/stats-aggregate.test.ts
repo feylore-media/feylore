@@ -123,6 +123,15 @@ describe("aggregateFacts headline", () => {
     expect(result.headline.activeDays).toBe(5);
   });
 
+  it("keeps comic occurrence counts separate from unique publication completions", () => {
+    const result = aggregateFacts([
+      row({ kind: "completed", mediaType: "comics", subjectType: "comic", subjectId: "comic-a" }),
+      row({ kind: "completed", mediaType: "comics", subjectType: "comic", subjectId: "comic-a", occurredAt: new Date("2026-03-11T12:00:00.000Z") }),
+      row({ kind: "completed", mediaType: "comics", subjectType: "comic", subjectId: "comic-b", snapshot: { derivedCoverage: true } }),
+    ], RANGE);
+    expect(result.headline.domainCounts).toContainEqual({ mediaType: "comics", count: 3, uniqueCount: 2 });
+  });
+
   it("lists only media types that have facts", () => {
     const result = aggregateFacts(fixtureRows(), RANGE);
     expect(result.media).toEqual([

@@ -4832,4 +4832,50 @@ describe("Shelves API", () => {
     });
     expect(revokedSelection.json().data.shelf.artworkFileId).toBeNull();
   });
+
+  it("evaluates Comic completion in a Comics scoped dynamic Shelf", async () => {
+    const comicId = generateId().replaceAll("-", "").slice(-6);
+    await database.insert(schema.comics).values({
+      id: comicId,
+      slug: `shelf-comic-${comicId}`,
+      title: "Completed Shelf Comic",
+      sortTitle: "Completed Shelf Comic",
+    });
+    await database.insert(schema.libraryMemberships).values({
+      userId: ownerId,
+      targetType: "comic",
+      targetId: comicId,
+    });
+    await database.insert(schema.workReadingRecords).values({
+      id: generateId(),
+      userId: ownerId,
+      workType: "comic",
+      workId: comicId,
+      status: "finished",
+    });
+
+    const shelfId = await createTestShelf(`Completed Comics ${comicId}`, {
+      scope: "comics",
+      membershipExpression: {
+        type: "rule",
+        field: "status",
+        operator: "eq",
+        value: "completed",
+      },
+    });
+    const response = await app.inject({
+      method: "GET",
+      url: `/api/v1/shelves/${shelfId}`,
+      headers: { cookie: ownerCookie },
+    });
+    expect(response.statusCode).toBe(200);
+    expect(
+      response
+        .json()
+        .data.items.some(
+          (item: { subjectType: string; subjectId: string }) =>
+            item.subjectType === "comic" && item.subjectId === comicId,
+        ),
+    ).toBe(true);
+  });
 });

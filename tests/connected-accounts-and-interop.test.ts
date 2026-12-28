@@ -1,5 +1,13 @@
 import { testDatabaseUrl } from "./helpers/test-database.js";
-import { afterEach, describe, it, expect, beforeAll, afterAll, vi } from "vitest";
+import {
+  afterEach,
+  describe,
+  it,
+  expect,
+  beforeAll,
+  afterAll,
+  vi,
+} from "vitest";
 import { hash } from "@node-rs/argon2";
 import { eq } from "drizzle-orm";
 import fs from "node:fs/promises";
@@ -153,6 +161,7 @@ describe("Wave 5 Personal Connected Accounts, Credential Isolation, Letterboxd &
       watchlist: "disabled",
       collections: "disabled",
       scrobble: "disabled",
+      now_playing: "disabled",
     });
     // Secret must NEVER appear in API responses
     expect(connectRes.body).not.toContain("USER_A_PERSONAL_TRAKT_TOKEN");
