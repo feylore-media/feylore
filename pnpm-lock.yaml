@@ -63,8 +63,8 @@ importers:
         specifier: 0.1.0
         version: 0.1.0
       '@storyteller/epub':
-        specifier: 1.1.1
-        version: 1.1.1
+        specifier: 1.1.3
+        version: 1.1.3
       '@tanstack/react-query':
         specifier: ^5.108.7
         version: 5.108.7(@types/react@19.2.18)(react@19.2.8)
@@ -2144,8 +2144,8 @@ packages:
   '@storyteller-platform/uri-fragment@0.1.0':
     resolution: {integrity: sha512-vattvmk/2pzjZFH+tt0/JV1+AnSLhI1/Q9O54RTARMCiUz5vD+qlPVSXYxYA9igNGnhAUsdLtWrNFxS1+kLYvQ==}
 
-  '@storyteller/epub@1.1.1':
-    resolution: {integrity: sha512-kQJH+u8OMFC4yqhOn2kYAQzR9iDDg4ZoihOS2MZlB7E9My+Kzh7UKv3HS0013MPQ8ndCKOJR2VnWg+awwfd+tA==}
+  '@storyteller/epub@1.1.3':
+    resolution: {integrity: sha512-PExEl2lo2n0O/RLI6mMH1HG5OH+rTlrwb1bLCkjOiD396BU7DsCPRyXJeBZvDySJNKwvtZV2UU1GAlqM2VkEiw==}
 
   '@storyteller/fs@0.3.2':
     resolution: {integrity: sha512-3su9CromwxBObsMnInnWN4Dk4wDsH1Rcix3W6I1wTaSR+XkwDHdqtpkBQRPPKG2LL06GdrrmbX3XGWOVqdNkKw==}
@@ -6366,7 +6366,7 @@ snapshots:
 
   '@storyteller-platform/uri-fragment@0.1.0': {}
 
-  '@storyteller/epub@1.1.1':
+  '@storyteller/epub@1.1.3':
     dependencies:
       '@esfx/async-readerwriterlock': 1.0.0
       '@storyteller/fs': 0.3.2
@@ -7472,7 +7472,7 @@ snapshots:
       '@petamoriken/float16': 3.9.3
       debug: 4.4.3(supports-color@11.0.0)
       env-paths: 3.0.0
-      semver: 7.8.5
+      semver: 7.8.6
       shell-quote: 1.12.0
       which: 4.0.0
     transitivePeerDependencies:
