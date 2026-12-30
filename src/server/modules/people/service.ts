@@ -194,7 +194,7 @@ export class PeopleService {
     if (q) {
       const pattern = `%${q}%`;
       conditions.push(
-        sql`(${schema.people.name} ILIKE ${pattern} OR ${schema.people.sortName} ILIKE ${pattern} OR EXISTS (SELECT 1 FROM unnest(${schema.people.alternateNames}) a WHERE a ILIKE ${pattern}))`,
+        sql`(${schema.people.name} ILIKE ${pattern} OR ${schema.people.sortName} ILIKE ${pattern})`,
       );
     }
 
@@ -536,9 +536,9 @@ export class PeopleService {
       for (const r of trackRows) trackedIds.add(r.subjectId);
     }
 
-    // Compute available letters ignoring the active `letter` filter; skip full 100k scan on huge unfiltered directories
+    // Compute available letters for personal/bounded scopes; avoid 100k full-directory rescan
     let availableLetters: string[];
-    if (scope === "all" && total > 5000 && !q) {
+    if (scope === "all" && total > 500) {
       availableLetters = "ABCDEFGHIJKLMNOPQRSTUVWXYZ".split("");
     } else {
       const letterConditions = conditions.filter((_, idx) => {
@@ -2078,6 +2078,7 @@ export class PeopleService {
     for (const identifier of identifiers) {
       const existing = await this.db.query.personProviderIdentifiers.findFirst({
         where: and(
+          eq(schema.personProviderIdentifiers.peopleId, targetPersonId),
           eq(schema.personProviderIdentifiers.provider, identifier.provider),
           eq(
             schema.personProviderIdentifiers.identifier,
@@ -2086,13 +2087,10 @@ export class PeopleService {
         ),
       });
       if (existing) continue;
-      await this.db.insert(schema.personProviderIdentifiers).values({
-        id: crypto.randomUUID(),
-        peopleId: targetPersonId,
-        provider: identifier.provider,
-        identifier: identifier.identifier,
-        provenance: identifier.provenance,
-      });
+      await this.db
+        .update(schema.personProviderIdentifiers)
+        .set({ peopleId: targetPersonId })
+        .where(eq(schema.personProviderIdentifiers.id, identifier.id));
     }
 
     const records = await this.db
