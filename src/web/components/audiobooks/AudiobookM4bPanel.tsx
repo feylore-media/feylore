@@ -141,7 +141,9 @@ export function AudiobookM4bPanel({
 
   return (
     <section className={styles.detailSection}>
-      <h2 className={styles.detailSectionTitle}>M4B Packaging &amp; Chapters</h2>
+      <h2 className={styles.detailSectionTitle}>
+        M4B Packaging &amp; Chapters
+      </h2>
       <div className={styles.formatRow}>
         <Badge role="neutral" variant="soft">
           {status.format.toUpperCase()} · {status.fileCount} file(s)

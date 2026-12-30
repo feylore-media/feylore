@@ -263,7 +263,7 @@ export async function registerRoutes(app: FastifyInstance, ctx: AppContext) {
   registerOpenSubsonicRoutes(app, ctx);
   registerPodcastDomainRoutes(app, ctx);
   registerGpodderRoutes(app, ctx);
-  await registerOpdsRoutes(app,ctx);
+  await registerOpdsRoutes(app, ctx);
   registerConnectedAccountsRoutes(app, ctx);
   registerUserRatingRoutes(app, ctx);
   await registerMetadataDatasetRoutes(app, ctx);
@@ -1980,11 +1980,7 @@ export async function registerRoutes(app: FastifyInstance, ctx: AppContext) {
     const { slug } = request.params as { slug: string };
     const book = await bookFromSlug(user.id, slug);
     const body = sharedRelationshipCreateSchema.parse(request.body);
-    await ensureRelationshipTargetAccess(
-      user,
-      body.targetType,
-      body.targetId,
-    );
+    await ensureRelationshipTargetAccess(user, body.targetType, body.targetId);
     const relId = await ctx.relationships.create({
       sourceType: "book",
       sourceId: book.id,
@@ -1994,22 +1990,19 @@ export async function registerRoutes(app: FastifyInstance, ctx: AppContext) {
     return { data: { id: relId } };
   });
 
-  app.patch(
-    "/api/v1/books/:slug/relationships/:relId",
-    async (request) => {
-      const user = requireAuth(request);
-      ctx.authz.require(user, PERMISSIONS.BOOKS_WRITE);
-      const { slug } = request.params as { slug: string };
-      const book = await bookFromSlug(user.id, slug);
-      const { relId } = request.params as { relId: string };
-      const body = sharedRelationshipUpdateSchema.parse(request.body);
-      await ctx.relationships.update(relId, body.relationshipType, {
-        type: "book",
-        id: book.id,
-      });
-      return { data: { ok: true } };
-    },
-  );
+  app.patch("/api/v1/books/:slug/relationships/:relId", async (request) => {
+    const user = requireAuth(request);
+    ctx.authz.require(user, PERMISSIONS.BOOKS_WRITE);
+    const { slug } = request.params as { slug: string };
+    const book = await bookFromSlug(user.id, slug);
+    const { relId } = request.params as { relId: string };
+    const body = sharedRelationshipUpdateSchema.parse(request.body);
+    await ctx.relationships.update(relId, body.relationshipType, {
+      type: "book",
+      id: book.id,
+    });
+    return { data: { ok: true } };
+  });
 
   app.delete("/api/v1/books/:slug/relationships/:relId", async (request) => {
     const user = requireAuth(request);
@@ -2627,11 +2620,7 @@ export async function registerRoutes(app: FastifyInstance, ctx: AppContext) {
     const { slug } = request.params as { slug: string };
     const audiobook = await audiobookFromSlug(user.id, slug);
     const body = sharedRelationshipCreateSchema.parse(request.body);
-    await ensureRelationshipTargetAccess(
-      user,
-      body.targetType,
-      body.targetId,
-    );
+    await ensureRelationshipTargetAccess(user, body.targetType, body.targetId);
     const relId = await ctx.relationships.create({
       sourceType: "audiobook",
       sourceId: audiobook.id,
@@ -3582,20 +3571,26 @@ export async function registerRoutes(app: FastifyInstance, ctx: AppContext) {
     return { data: { items } };
   });
 
-  app.post("/api/v1/podcasts/subscribe", {config:{rateLimit:{max:12,timeWindow:"1 minute"}}}, async (request, reply) => {
-    const user = requireAuth(request);
-    ctx.authz.require(user, PERMISSIONS.PODCASTS_WRITE);
-    ctx.authz.require(user, PERMISSIONS.INGEST_WRITE);
-    const body = subscribePodcastSchema.parse(request.body);
-    const show = await ctx.podcasts.subscribe(user.id, body.feedUrl);
-    reply.status(201);
-    return { data: show };
-  });
+  app.post(
+    "/api/v1/podcasts/subscribe",
+    { config: { rateLimit: { max: 12, timeWindow: "1 minute" } } },
+    async (request, reply) => {
+      const user = requireAuth(request);
+      ctx.authz.require(user, PERMISSIONS.PODCASTS_WRITE);
+      ctx.authz.require(user, PERMISSIONS.INGEST_WRITE);
+      const body = subscribePodcastSchema.parse(request.body);
+      const show = await ctx.podcasts.subscribe(user.id, body.feedUrl);
+      reply.status(201);
+      return { data: show };
+    },
+  );
 
   app.post("/api/v1/podcasts/:slug/subscribe", async (request, reply) => {
     const user = requireAuth(request);
     ctx.authz.require(user, PERMISSIONS.PODCASTS_WRITE);
-    const { slug } = z.object({ slug: z.string().min(1).max(250) }).parse(request.params);
+    const { slug } = z
+      .object({ slug: z.string().min(1).max(250) })
+      .parse(request.params);
     const show = await ctx.podcasts.followExistingShow(user.id, slug);
     return reply.status(200).send({ data: show });
   });
@@ -4671,8 +4666,7 @@ export async function registerRoutes(app: FastifyInstance, ctx: AppContext) {
       else if (rep.domainModule === "comics") {
         ctx.authz.require(user, PERMISSIONS.COMICS_READ);
         await ctx.comics.ensureRepresentationAccess(user.id, rep.id);
-      }
-      else await ctx.playback.ensureRepresentationAccess(user.id, rep.id);
+      } else await ctx.playback.ensureRepresentationAccess(user.id, rep.id);
       const fileLinks = await ctx.representations.listFilesForRepresentation(
         body.representationId,
       );
@@ -4688,8 +4682,8 @@ export async function registerRoutes(app: FastifyInstance, ctx: AppContext) {
         else if (bookRep.domainModule === "comics") {
           ctx.authz.require(user, PERMISSIONS.COMICS_READ);
           await ctx.comics.ensureRepresentationAccess(user.id, bookRep.id);
-        }
-        else await ctx.playback.ensureRepresentationAccess(user.id, bookRep.id);
+        } else
+          await ctx.playback.ensureRepresentationAccess(user.id, bookRep.id);
       } else {
         ctx.authz.require(user, PERMISSIONS.FILES_STREAM);
         await ctx.shelves.requireUploadedArtworkAccess(user, body.fileId);
@@ -4967,7 +4961,10 @@ export async function registerRoutes(app: FastifyInstance, ctx: AppContext) {
         return enabledModules.has("video");
       }
       if (type === "comic") {
-        return enabledModules.has("comics") && ctx.authz.can(user, PERMISSIONS.COMICS_READ);
+        return (
+          enabledModules.has("comics") &&
+          ctx.authz.can(user, PERMISSIONS.COMICS_READ)
+        );
       }
       if (type === "person") {
         return enabledModules.has("people");
@@ -5099,11 +5096,14 @@ export async function registerRoutes(app: FastifyInstance, ctx: AppContext) {
       const comicRows = await ctx.db
         .select({ id: schema.comics.id, slug: schema.comics.slug })
         .from(schema.comics)
-        .innerJoin(schema.libraryMemberships, and(
-          eq(schema.libraryMemberships.targetType, "comic"),
-          eq(schema.libraryMemberships.targetId, schema.comics.id),
-          eq(schema.libraryMemberships.userId, user.id),
-        ))
+        .innerJoin(
+          schema.libraryMemberships,
+          and(
+            eq(schema.libraryMemberships.targetType, "comic"),
+            eq(schema.libraryMemberships.targetId, schema.comics.id),
+            eq(schema.libraryMemberships.userId, user.id),
+          ),
+        )
         .where(inArray(schema.comics.id, comicIds));
       for (const row of comicRows) slugByComicId.set(row.id, row.slug);
     }

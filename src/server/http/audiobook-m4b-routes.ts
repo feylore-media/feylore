@@ -129,7 +129,12 @@ export function registerAudiobookMaturityRoutes(
     const ab = await ctx.audiobooks.getAudiobookByRef(slug);
     await ctx.audiobooks.ensureUserAccess(user.id, ab.id);
     const body = editionPatchSchema.parse(request.body);
-    const id = await ctx.editions.createEdition("audiobook", ab.id, user.id, body);
+    const id = await ctx.editions.createEdition(
+      "audiobook",
+      ab.id,
+      user.id,
+      body,
+    );
     reply.status(201);
     return { data: { id } };
   });

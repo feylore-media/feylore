@@ -37,9 +37,7 @@ describe("Audiobooks M4B conversion, reversible write-back, recovery, and owners
     process.env.DATABASE_URL = DATABASE_URL;
     process.env.NODE_ENV = "test";
     process.env.SESSION_SECRET = "test-session-secret-min-16-chars";
-    storageRoot = await fs.mkdtemp(
-      path.join(os.tmpdir(), "feylore-ab-m4b-"),
-    );
+    storageRoot = await fs.mkdtemp(path.join(os.tmpdir(), "feylore-ab-m4b-"));
     process.env.STORAGE_ROOT = storageRoot;
 
     pool = createPool(DATABASE_URL);
@@ -302,9 +300,8 @@ describe("Audiobooks M4B conversion, reversible write-back, recovery, and owners
       ),
     ).rejects.toThrow("simulated_ffmpeg_crash");
 
-    const sourceFilesAfterCrash = await ctx.representations.listFilesForRepresentation(
-      sourceRepId,
-    );
+    const sourceFilesAfterCrash =
+      await ctx.representations.listFilesForRepresentation(sourceRepId);
     expect(sourceFilesAfterCrash).toHaveLength(2);
 
     // 2. Successful conversion
