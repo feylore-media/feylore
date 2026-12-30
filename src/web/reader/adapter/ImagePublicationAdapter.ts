@@ -191,7 +191,9 @@ export class ImagePublicationAdapter implements ReaderAdapter {
       this.locator = this.makeLocator(oldLocator.pageIndex, this.firstHalf());
     }
     this.render();
-    if (this.locator && oldLocator?.pageHalf) this.callback?.(this.locator);
+    // Fixed-page relayout preserves the locator. Report completion even when
+    // no split half changed so ReaderSession does not restore over navigation.
+    if (this.locator) this.callback?.(this.locator);
   }
 
   getCapabilities(): PublicationCapabilities {

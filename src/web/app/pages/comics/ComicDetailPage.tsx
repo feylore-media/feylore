@@ -11,6 +11,7 @@ import { Button } from "../../../components/primitives";
 import { queryKeys } from "../../../query/query-keys";
 import styles from "./comics.module.css";
 import { ComicPhysicalCopies } from "./ComicPhysicalCopies";
+import { ComicEditions } from "./ComicEditions";
 import { ComicCollectionEntries } from "./ComicCollectionEntries";
 import { ComicWishlistButton } from "./ComicWishlistButton";
 import { usePermission } from "../../auth-context";
@@ -235,6 +236,7 @@ export function ComicDetailPage() {
               ))}
           {downloadMessage ? <p role="status">{downloadMessage}</p> : null}
           <ComicEvidence key={comic.id} comic={comic} />
+          <ComicEditions comicRef={comic.id} />
           <ComicPhysicalCopies comicRef={comic.id} />
           <ComicOrdersPanel
             comicId={comic.id}

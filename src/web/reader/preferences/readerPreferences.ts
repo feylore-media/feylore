@@ -43,7 +43,9 @@ function toServerTypography(
     lineHeight: prefs.lineHeight ?? DEFAULT_TYPOGRAPHY.lineHeight,
     theme: prefs.theme ?? DEFAULT_TYPOGRAPHY.theme,
     margins: prefs.margins ?? DEFAULT_TYPOGRAPHY.margins,
-    comicDefaults: Object.fromEntries(Object.entries(prefs).filter(([key]) => key.startsWith("comic"))),
+    comicDefaults: Object.fromEntries(
+      Object.entries(prefs).filter(([key]) => key.startsWith("comic")),
+    ),
   };
 }
 
@@ -121,7 +123,23 @@ function loadLocalCache(userId?: string | null): LocalTypographyCache | null {
  * the local `updatedAt` is strictly newer than the server's. After sync,
  * the server value wins and localStorage becomes an offline cache.
  */
-export async function syncTypographyFromServer(
+const pendingSyncs = new Map<string, Promise<TypographyPreferences>>();
+
+export function syncTypographyFromServer(
+  userId?: string | null,
+): Promise<TypographyPreferences> {
+  const key = revisionKey(userId);
+  const pending = pendingSyncs.get(key);
+  if (pending) return pending;
+  // Multiple reader mounts can otherwise import the same offline revision twice.
+  const request = syncTypography(userId).finally(() => {
+    if (pendingSyncs.get(key) === request) pendingSyncs.delete(key);
+  });
+  pendingSyncs.set(key, request);
+  return request;
+}
+
+async function syncTypography(
   userId?: string | null,
 ): Promise<TypographyPreferences> {
   const local = loadLocalCache(userId);
@@ -197,6 +215,7 @@ function revisionKey(userId?: string | null): string {
 
 /** Cancel pending debounced typography writes and reset in-memory revisions on logout/switch. */
 export function clearReaderPreferenceSession(): void {
+  pendingSyncs.clear();
   if (persistTimer) {
     clearTimeout(persistTimer);
     persistTimer = null;

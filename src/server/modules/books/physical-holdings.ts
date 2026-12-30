@@ -67,41 +67,109 @@ export class PhysicalHoldingService {
     return book;
   }
 
-  async markComicOwned(userId: string, comicId: string, firstCopy: {
-    format?: string; edition?: string; location?: string; condition?: string;
-    isSigned?: boolean; signer?: string; copyNumber?: number; notes?: string;
-    printing?: string; variantDescription?: string; gradingAuthority?: string;
-    grade?: string; slabCertNumber?: string; acquiredFrom?: string;
-    acquiredAt?: string; purchasePriceCents?: number;
-  } = {}) {
-    const comic = await this.db.query.comics.findFirst({ where: eq(schema.comics.id, comicId) });
-    if (!comic) throw new NotFoundError("Comic not found");
-    const existing = await this.db.query.physicalHoldings.findFirst({
-      where: and(eq(schema.physicalHoldings.userId, userId), eq(schema.physicalHoldings.workType, "comic"), eq(schema.physicalHoldings.workId, comicId)),
+  async markComicOwned(
+    userId: string,
+    comicId: string,
+    firstCopy: {
+      manifestationId?: string | null;
+      format?: string;
+      edition?: string;
+      location?: string;
+      condition?: string;
+      isSigned?: boolean;
+      signer?: string;
+      copyNumber?: number;
+      notes?: string;
+      printing?: string;
+      variantDescription?: string;
+      gradingAuthority?: string;
+      grade?: string;
+      slabCertNumber?: string;
+      acquiredFrom?: string;
+      acquiredAt?: string;
+      purchasePriceCents?: number;
+    } = {},
+  ) {
+    const comic = await this.db.query.comics.findFirst({
+      where: eq(schema.comics.id, comicId),
     });
-    if (existing) return { holding: { id: existing.id, workType: "comic" as const, workId: existing.workId, manifestationId: existing.manifestationId, createdAt: existing.createdAt.toISOString(), updatedAt: existing.updatedAt.toISOString() }, created: false };
+    if (!comic) throw new NotFoundError("Comic not found");
+    if (firstCopy.manifestationId)
+      await this.requireCopyEdition(
+        "comic",
+        comicId,
+        firstCopy.manifestationId,
+      );
+    const existing = await this.db.query.physicalHoldings.findFirst({
+      where: and(
+        eq(schema.physicalHoldings.userId, userId),
+        eq(schema.physicalHoldings.workType, "comic"),
+        eq(schema.physicalHoldings.workId, comicId),
+      ),
+    });
+    if (existing)
+      return {
+        holding: {
+          id: existing.id,
+          workType: "comic" as const,
+          workId: existing.workId,
+          manifestationId: existing.manifestationId,
+          createdAt: existing.createdAt.toISOString(),
+          updatedAt: existing.updatedAt.toISOString(),
+        },
+        created: false,
+      };
     const holdingId = generateId();
-    const [holding] = await this.db.insert(schema.physicalHoldings).values({
-      id: holdingId, userId, workType: "comic", workId: comicId,
-    }).returning();
+    const [holding] = await this.db
+      .insert(schema.physicalHoldings)
+      .values({
+        id: holdingId,
+        userId,
+        workType: "comic",
+        workId: comicId,
+      })
+      .returning();
     await this.db.insert(schema.physicalCopies).values({
-      id: generateId(), holdingId, format: firstCopy.format ?? null,
-      edition: firstCopy.edition ?? null, location: firstCopy.location ?? null,
-      condition: firstCopy.condition ?? null, isSigned: firstCopy.isSigned ?? false,
-      signer: firstCopy.signer ?? null, copyNumber: firstCopy.copyNumber ?? null,
-      printing: firstCopy.printing ?? null, variantDescription: firstCopy.variantDescription ?? null,
-      gradingAuthority: firstCopy.gradingAuthority ?? null, grade: firstCopy.grade ?? null,
-      slabCertNumber: firstCopy.slabCertNumber ?? null, acquiredFrom: firstCopy.acquiredFrom ?? null,
+      id: generateId(),
+      holdingId,
+      manifestationId: firstCopy.manifestationId ?? null,
+      format: firstCopy.format ?? null,
+      edition: firstCopy.edition ?? null,
+      location: firstCopy.location ?? null,
+      condition: firstCopy.condition ?? null,
+      isSigned: firstCopy.isSigned ?? false,
+      signer: firstCopy.signer ?? null,
+      copyNumber: firstCopy.copyNumber ?? null,
+      printing: firstCopy.printing ?? null,
+      variantDescription: firstCopy.variantDescription ?? null,
+      gradingAuthority: firstCopy.gradingAuthority ?? null,
+      grade: firstCopy.grade ?? null,
+      slabCertNumber: firstCopy.slabCertNumber ?? null,
+      acquiredFrom: firstCopy.acquiredFrom ?? null,
       acquiredAt: firstCopy.acquiredAt ? new Date(firstCopy.acquiredAt) : null,
       purchasePriceCents: firstCopy.purchasePriceCents ?? null,
       notes: firstCopy.notes ?? null,
     });
-    return { holding: { id: holding!.id, workType: "comic" as const, workId: holding!.workId, manifestationId: holding!.manifestationId, createdAt: holding!.createdAt.toISOString(), updatedAt: holding!.updatedAt.toISOString() }, created: true };
+    return {
+      holding: {
+        id: holding!.id,
+        workType: "comic" as const,
+        workId: holding!.workId,
+        manifestationId: holding!.manifestationId,
+        createdAt: holding!.createdAt.toISOString(),
+        updatedAt: holding!.updatedAt.toISOString(),
+      },
+      created: true,
+    };
   }
 
   async getComicHoldingForUser(userId: string, comicId: string) {
     return this.db.query.physicalHoldings.findFirst({
-      where: and(eq(schema.physicalHoldings.userId, userId), eq(schema.physicalHoldings.workType, "comic"), eq(schema.physicalHoldings.workId, comicId)),
+      where: and(
+        eq(schema.physicalHoldings.userId, userId),
+        eq(schema.physicalHoldings.workType, "comic"),
+        eq(schema.physicalHoldings.workId, comicId),
+      ),
     });
   }
 
@@ -138,6 +206,33 @@ export class PhysicalHoldingService {
       throw new ValidationError("Manifestation does not belong to this book");
     }
     return match;
+  }
+
+  private async requireCopyEdition(
+    workType: string,
+    workId: string,
+    manifestationId: string,
+  ) {
+    const rows = await this.db
+      .select({ id: schema.creativeWorkManifestations.id })
+      .from(schema.creativeWorkManifestations)
+      .innerJoin(
+        schema.creativeWorkExpressions,
+        eq(
+          schema.creativeWorkExpressions.id,
+          schema.creativeWorkManifestations.expressionId,
+        ),
+      )
+      .where(
+        and(
+          eq(schema.creativeWorkManifestations.id, manifestationId),
+          eq(schema.creativeWorkExpressions.workType, workType),
+          eq(schema.creativeWorkExpressions.workId, workId),
+        ),
+      )
+      .limit(1);
+    if (!rows.length)
+      throw new ValidationError("Edition does not belong to this publication");
   }
 
   async getForUser(
@@ -598,7 +693,8 @@ export class PhysicalHoldingService {
   ): Promise<PhysicalCopyPublic> {
     const holding = await this.requireHolding(holdingId);
     if (data.manifestationId) {
-      await this.requireManifestationForBook(
+      await this.requireCopyEdition(
+        holding.workType,
         holding.workId,
         data.manifestationId,
       );
@@ -707,7 +803,8 @@ export class PhysicalHoldingService {
     const copy = await this.requireCopy(copyId);
     const holding = await this.requireHolding(copy.holdingId);
     if (data.manifestationId) {
-      await this.requireManifestationForBook(
+      await this.requireCopyEdition(
+        holding.workType,
         holding.workId,
         data.manifestationId,
       );
@@ -726,13 +823,19 @@ export class PhysicalHoldingService {
     if (data.signer !== undefined) updates.signer = data.signer;
     if (data.copyNumber !== undefined) updates.copyNumber = data.copyNumber;
     if (data.printing !== undefined) updates.printing = data.printing;
-    if (data.variantDescription !== undefined) updates.variantDescription = data.variantDescription;
-    if (data.gradingAuthority !== undefined) updates.gradingAuthority = data.gradingAuthority;
+    if (data.variantDescription !== undefined)
+      updates.variantDescription = data.variantDescription;
+    if (data.gradingAuthority !== undefined)
+      updates.gradingAuthority = data.gradingAuthority;
     if (data.grade !== undefined) updates.grade = data.grade;
-    if (data.slabCertNumber !== undefined) updates.slabCertNumber = data.slabCertNumber;
-    if (data.acquiredFrom !== undefined) updates.acquiredFrom = data.acquiredFrom;
-    if (data.acquiredAt !== undefined) updates.acquiredAt = data.acquiredAt ? new Date(data.acquiredAt) : null;
-    if (data.purchasePriceCents !== undefined) updates.purchasePriceCents = data.purchasePriceCents;
+    if (data.slabCertNumber !== undefined)
+      updates.slabCertNumber = data.slabCertNumber;
+    if (data.acquiredFrom !== undefined)
+      updates.acquiredFrom = data.acquiredFrom;
+    if (data.acquiredAt !== undefined)
+      updates.acquiredAt = data.acquiredAt ? new Date(data.acquiredAt) : null;
+    if (data.purchasePriceCents !== undefined)
+      updates.purchasePriceCents = data.purchasePriceCents;
     if (data.notes !== undefined) updates.notes = data.notes;
     const [updated] = await this.db
       .update(schema.physicalCopies)

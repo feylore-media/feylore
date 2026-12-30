@@ -34,6 +34,33 @@ describe("Presence 1.0", () => {
   let bookY = "";
   let audioY = "";
 
+  it("resolves Comics reader presence only for accessible publications", async () => {
+    const db = createDb(pool);
+    await db
+      .insert(schema.comics)
+      .values({
+        id: "cpres1",
+        slug: "comic-presence",
+        title: "Comic presence",
+        sortTitle: "Comic presence",
+      });
+    await db
+      .insert(schema.libraryMemberships)
+      .values({ userId: userAId, targetType: "comic", targetId: "cpres1" });
+    expect(
+      await ctx.presence.resolveWorkDisplay("comic", "cpres1"),
+    ).toMatchObject({
+      title: "Comic presence",
+      href: "/comics/comic-presence",
+    });
+    expect(
+      await ctx.presence.canUserAccessWork(userAId, "comic", "cpres1"),
+    ).toBe(true);
+    expect(
+      await ctx.presence.canUserAccessWork(userBId, "comic", "cpres1"),
+    ).toBe(false);
+  });
+
   beforeAll(async () => {
     process.env.DATABASE_URL = DATABASE_URL;
     process.env.NODE_ENV = "test";

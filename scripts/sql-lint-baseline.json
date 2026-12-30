@@ -2,6 +2,2078 @@
   "description": "SHA-256 baseline of historical Drizzle PostgreSQL migrations. Historical migrations must not be reformatted or altered after commit; new migrations not listed here are strictly linted by SQLFluff and Squawk.",
   "migrations": {
     "drizzle/0000_baseline.sql": "ad7f99de61c1e070fbb7a012b1d1a583fea93fbb3c5a13b8f9b4f2630f4276be",
-    "drizzle/0001_baseline_triggers_and_defaults.sql": "e633b19dfb06d08157d0006a559808567fc2affbc4d7849f24300edfafa624fe"
+    "drizzle/0001_baseline_triggers_and_defaults.sql": "e633b19dfb06d08157d0006a559808567fc2affbc4d7849f24300edfafa624fe",
+    "drizzle/0002_movies_tv_domain_and_personal_state.sql": "e044341ce521e1773da24954cbb31005d43c82a5092c2fa5d02706bf8161d973",
+    "drizzle/0003_connected_accounts.sql": "937344efeb24b84d43238d7ccfd07ada0b5373b21e70feb2918ed08a49d52293",
+    "drizzle/0004_shared_rating_system.sql": "fbe9f33ae02d492314b8505a3f612b6082d9d07277c84ff28f22461b2867d0df",
+    "drizzle/0005_music_maturity.sql": "81c6e0eb181a5843ce3a017e3069f74421504754e7f04d74072236e4cd93ebbf",
+    "drizzle/0006_podcasts_maturity.sql": "9028ae6c1948d58cfe9a86c175953972ea8d1f0a53b7f9a2ecbf09152e77aa30",
+    "drizzle/0007_live_tv_channels.sql": "7fc2fcf2d6f1fdf23a2798a1a8bca772dc743f0b0f223c11d3b08396dc410841",
+    "drizzle/0008_comics_foundation.sql": "47b2a5d731fff5b846217f514f027c0014232a44124b4a917cc443c21379e94e",
+    "drizzle/0009_comics_publication_relationships.sql": "a1f4994a000262385a67772d9e4865b392ae6d7c7ab3d36d1ea74e4bcea5ae3d",
+    "drizzle/0010_comicinfo_page_hints.sql": "f0039e176482c1517d369a80290b6180420053dd3cf4f960b61eabf7664c21c6",
+    "drizzle/0011_comic_metadata_tags.sql": "d60c04af3e089ae1aa7cc00a7743af5c6afde1683afd55be4456c432e411d663",
+    "drizzle/0012_comicinfo_snapshot.sql": "e93fb20c5156f85f163d3ae10e0138ec07330dc37ad12c183ebdc1820a660359",
+    "drizzle/0013_physical_comic_copy_details.sql": "1d7e8a3d7de7992b2b99288be7a0d6857917786d8848c28dc7d78ef8ea7b05cd",
+    "drizzle/0016_comic_archive_state.sql": "aed89d77c1557afefba2d156973772bbbf09e2d022addbf87b99d07061ce1bfe"
+  },
+  "reviews": {
+    "drizzle/0002_movies_tv_domain_and_personal_state.sql": {
+      "revision": "30489895766c93adfee94bc3fea9a70d5ed6348c",
+      "reason": "Immutable committed migration: retain exact applied SQL. Formatting findings are historical style; safety findings concern transaction-time locking, constraint/index deployment, enum ordering, or bounded domain field types. These findings are retained below, not disabled as global rules. PostgreSQL parsing remains mandatory. Future schema changes require forward migrations and strict lint.",
+      "formatting": [
+        {
+          "rule": "RF06",
+          "line": 1,
+          "column": 13
+        },
+        {
+          "rule": "RF06",
+          "line": 3,
+          "column": 13
+        },
+        {
+          "rule": "RF06",
+          "line": 5,
+          "column": 13
+        },
+        {
+          "rule": "RF06",
+          "line": 5,
+          "column": 48
+        },
+        {
+          "rule": "RF06",
+          "line": 5,
+          "column": 91
+        },
+        {
+          "rule": "RF06",
+          "line": 5,
+          "column": 111
+        },
+        {
+          "rule": "RF06",
+          "line": 7,
+          "column": 13
+        },
+        {
+          "rule": "RF06",
+          "line": 7,
+          "column": 56
+        },
+        {
+          "rule": "RF06",
+          "line": 9,
+          "column": 13
+        },
+        {
+          "rule": "RF06",
+          "line": 9,
+          "column": 56
+        },
+        {
+          "rule": "RF06",
+          "line": 11,
+          "column": 13
+        },
+        {
+          "rule": "RF06",
+          "line": 11,
+          "column": 56
+        },
+        {
+          "rule": "RF06",
+          "line": 13,
+          "column": 13
+        },
+        {
+          "rule": "RF06",
+          "line": 13,
+          "column": 47
+        },
+        {
+          "rule": "RF06",
+          "line": 15,
+          "column": 13
+        },
+        {
+          "rule": "RF06",
+          "line": 15,
+          "column": 47
+        },
+        {
+          "rule": "RF06",
+          "line": 17,
+          "column": 13
+        },
+        {
+          "rule": "RF06",
+          "line": 17,
+          "column": 47
+        },
+        {
+          "rule": "RF06",
+          "line": 19,
+          "column": 13
+        },
+        {
+          "rule": "RF06",
+          "line": 19,
+          "column": 47
+        },
+        {
+          "rule": "RF06",
+          "line": 21,
+          "column": 13
+        },
+        {
+          "rule": "RF06",
+          "line": 21,
+          "column": 47
+        },
+        {
+          "rule": "RF06",
+          "line": 21,
+          "column": 82
+        },
+        {
+          "rule": "LT01",
+          "line": 21,
+          "column": 89
+        },
+        {
+          "rule": "RF06",
+          "line": 21,
+          "column": 90
+        },
+        {
+          "rule": "RF06",
+          "line": 23,
+          "column": 13
+        },
+        {
+          "rule": "RF06",
+          "line": 23,
+          "column": 49
+        },
+        {
+          "rule": "RF06",
+          "line": 25,
+          "column": 13
+        },
+        {
+          "rule": "RF06",
+          "line": 25,
+          "column": 49
+        },
+        {
+          "rule": "RF06",
+          "line": 27,
+          "column": 13
+        },
+        {
+          "rule": "RF06",
+          "line": 27,
+          "column": 49
+        },
+        {
+          "rule": "RF06",
+          "line": 29,
+          "column": 13
+        },
+        {
+          "rule": "RF06",
+          "line": 29,
+          "column": 49
+        },
+        {
+          "rule": "RF06",
+          "line": 31,
+          "column": 13
+        },
+        {
+          "rule": "RF06",
+          "line": 31,
+          "column": 49
+        },
+        {
+          "rule": "RF06",
+          "line": 33,
+          "column": 13
+        },
+        {
+          "rule": "RF06",
+          "line": 33,
+          "column": 49
+        },
+        {
+          "rule": "RF06",
+          "line": 33,
+          "column": 84
+        },
+        {
+          "rule": "LT01",
+          "line": 33,
+          "column": 91
+        },
+        {
+          "rule": "RF06",
+          "line": 33,
+          "column": 92
+        },
+        {
+          "rule": "RF06",
+          "line": 35,
+          "column": 13
+        },
+        {
+          "rule": "RF06",
+          "line": 35,
+          "column": 52
+        },
+        {
+          "rule": "RF06",
+          "line": 37,
+          "column": 13
+        },
+        {
+          "rule": "RF06",
+          "line": 37,
+          "column": 52
+        },
+        {
+          "rule": "RF06",
+          "line": 39,
+          "column": 13
+        },
+        {
+          "rule": "RF06",
+          "line": 39,
+          "column": 52
+        },
+        {
+          "rule": "RF06",
+          "line": 41,
+          "column": 13
+        },
+        {
+          "rule": "RF06",
+          "line": 41,
+          "column": 52
+        },
+        {
+          "rule": "RF06",
+          "line": 43,
+          "column": 13
+        },
+        {
+          "rule": "RF06",
+          "line": 43,
+          "column": 52
+        },
+        {
+          "rule": "RF06",
+          "line": 45,
+          "column": 13
+        },
+        {
+          "rule": "RF06",
+          "line": 45,
+          "column": 52
+        },
+        {
+          "rule": "RF06",
+          "line": 47,
+          "column": 13
+        },
+        {
+          "rule": "RF06",
+          "line": 47,
+          "column": 52
+        },
+        {
+          "rule": "RF06",
+          "line": 49,
+          "column": 28
+        },
+        {
+          "rule": "RF06",
+          "line": 50,
+          "column": 3
+        },
+        {
+          "rule": "RF06",
+          "line": 51,
+          "column": 3
+        },
+        {
+          "rule": "RF06",
+          "line": 52,
+          "column": 3
+        },
+        {
+          "rule": "RF06",
+          "line": 53,
+          "column": 3
+        },
+        {
+          "rule": "RF06",
+          "line": 53,
+          "column": 44
+        },
+        {
+          "rule": "LT01",
+          "line": 53,
+          "column": 71
+        },
+        {
+          "rule": "RF06",
+          "line": 53,
+          "column": 72
+        },
+        {
+          "rule": "RF06",
+          "line": 54,
+          "column": 3
+        },
+        {
+          "rule": "RF06",
+          "line": 55,
+          "column": 3
+        },
+        {
+          "rule": "RF06",
+          "line": 56,
+          "column": 3
+        },
+        {
+          "rule": "RF06",
+          "line": 57,
+          "column": 3
+        },
+        {
+          "rule": "RF06",
+          "line": 58,
+          "column": 3
+        },
+        {
+          "rule": "RF06",
+          "line": 59,
+          "column": 3
+        },
+        {
+          "rule": "RF06",
+          "line": 60,
+          "column": 3
+        },
+        {
+          "rule": "RF06",
+          "line": 61,
+          "column": 3
+        },
+        {
+          "rule": "RF06",
+          "line": 62,
+          "column": 3
+        },
+        {
+          "rule": "RF06",
+          "line": 63,
+          "column": 14
+        },
+        {
+          "rule": "RF06",
+          "line": 63,
+          "column": 54
+        },
+        {
+          "rule": "RF06",
+          "line": 66,
+          "column": 28
+        },
+        {
+          "rule": "RF06",
+          "line": 66,
+          "column": 57
+        },
+        {
+          "rule": "RF06",
+          "line": 66,
+          "column": 75
+        },
+        {
+          "rule": "RF06",
+          "line": 66,
+          "column": 88
+        },
+        {
+          "rule": "RF06",
+          "line": 68,
+          "column": 35
+        },
+        {
+          "rule": "RF06",
+          "line": 68,
+          "column": 73
+        },
+        {
+          "rule": "RF06",
+          "line": 68,
+          "column": 91
+        },
+        {
+          "rule": "RF06",
+          "line": 70,
+          "column": 28
+        },
+        {
+          "rule": "RF06",
+          "line": 71,
+          "column": 3
+        },
+        {
+          "rule": "RF06",
+          "line": 72,
+          "column": 3
+        },
+        {
+          "rule": "RF06",
+          "line": 73,
+          "column": 3
+        },
+        {
+          "rule": "RF06",
+          "line": 74,
+          "column": 3
+        },
+        {
+          "rule": "RF06",
+          "line": 74,
+          "column": 32
+        },
+        {
+          "rule": "LT01",
+          "line": 74,
+          "column": 48
+        },
+        {
+          "rule": "RF06",
+          "line": 74,
+          "column": 49
+        },
+        {
+          "rule": "RF06",
+          "line": 75,
+          "column": 3
+        },
+        {
+          "rule": "RF06",
+          "line": 76,
+          "column": 3
+        },
+        {
+          "rule": "RF06",
+          "line": 77,
+          "column": 3
+        },
+        {
+          "rule": "RF06",
+          "line": 78,
+          "column": 3
+        },
+        {
+          "rule": "RF06",
+          "line": 79,
+          "column": 3
+        },
+        {
+          "rule": "RF06",
+          "line": 79,
+          "column": 29
+        },
+        {
+          "rule": "LT01",
+          "line": 79,
+          "column": 36
+        },
+        {
+          "rule": "RF06",
+          "line": 79,
+          "column": 37
+        },
+        {
+          "rule": "RF06",
+          "line": 80,
+          "column": 3
+        },
+        {
+          "rule": "RF06",
+          "line": 81,
+          "column": 3
+        },
+        {
+          "rule": "RF06",
+          "line": 82,
+          "column": 3
+        },
+        {
+          "rule": "RF06",
+          "line": 83,
+          "column": 3
+        },
+        {
+          "rule": "RF06",
+          "line": 84,
+          "column": 14
+        },
+        {
+          "rule": "RF06",
+          "line": 84,
+          "column": 52
+        },
+        {
+          "rule": "RF06",
+          "line": 87,
+          "column": 28
+        },
+        {
+          "rule": "RF06",
+          "line": 87,
+          "column": 55
+        },
+        {
+          "rule": "RF06",
+          "line": 87,
+          "column": 71
+        },
+        {
+          "rule": "RF06",
+          "line": 87,
+          "column": 84
+        },
+        {
+          "rule": "RF06",
+          "line": 89,
+          "column": 28
+        },
+        {
+          "rule": "RF06",
+          "line": 89,
+          "column": 58
+        },
+        {
+          "rule": "RF06",
+          "line": 89,
+          "column": 74
+        },
+        {
+          "rule": "RF06",
+          "line": 91,
+          "column": 28
+        },
+        {
+          "rule": "RF06",
+          "line": 92,
+          "column": 3
+        },
+        {
+          "rule": "RF06",
+          "line": 93,
+          "column": 3
+        },
+        {
+          "rule": "RF06",
+          "line": 93,
+          "column": 44
+        },
+        {
+          "rule": "LT01",
+          "line": 93,
+          "column": 54
+        },
+        {
+          "rule": "RF06",
+          "line": 93,
+          "column": 55
+        },
+        {
+          "rule": "RF06",
+          "line": 94,
+          "column": 3
+        },
+        {
+          "rule": "RF06",
+          "line": 95,
+          "column": 3
+        },
+        {
+          "rule": "RF06",
+          "line": 96,
+          "column": 3
+        },
+        {
+          "rule": "RF06",
+          "line": 97,
+          "column": 3
+        },
+        {
+          "rule": "RF06",
+          "line": 98,
+          "column": 3
+        },
+        {
+          "rule": "RF06",
+          "line": 99,
+          "column": 3
+        },
+        {
+          "rule": "RF06",
+          "line": 100,
+          "column": 3
+        },
+        {
+          "rule": "RF06",
+          "line": 101,
+          "column": 3
+        },
+        {
+          "rule": "RF06",
+          "line": 102,
+          "column": 3
+        },
+        {
+          "rule": "RF06",
+          "line": 105,
+          "column": 35
+        },
+        {
+          "rule": "RF06",
+          "line": 105,
+          "column": 75
+        },
+        {
+          "rule": "RF06",
+          "line": 105,
+          "column": 96
+        },
+        {
+          "rule": "RF06",
+          "line": 105,
+          "column": 107
+        },
+        {
+          "rule": "RF06",
+          "line": 107,
+          "column": 28
+        },
+        {
+          "rule": "RF06",
+          "line": 107,
+          "column": 60
+        },
+        {
+          "rule": "RF06",
+          "line": 107,
+          "column": 81
+        },
+        {
+          "rule": "RF06",
+          "line": 109,
+          "column": 28
+        },
+        {
+          "rule": "RF06",
+          "line": 110,
+          "column": 3
+        },
+        {
+          "rule": "RF06",
+          "line": 111,
+          "column": 3
+        },
+        {
+          "rule": "RF06",
+          "line": 111,
+          "column": 39
+        },
+        {
+          "rule": "LT01",
+          "line": 111,
+          "column": 58
+        },
+        {
+          "rule": "RF06",
+          "line": 111,
+          "column": 59
+        },
+        {
+          "rule": "RF06",
+          "line": 112,
+          "column": 3
+        },
+        {
+          "rule": "RF06",
+          "line": 112,
+          "column": 47
+        },
+        {
+          "rule": "LT01",
+          "line": 112,
+          "column": 60
+        },
+        {
+          "rule": "RF06",
+          "line": 112,
+          "column": 61
+        },
+        {
+          "rule": "RF06",
+          "line": 113,
+          "column": 3
+        },
+        {
+          "rule": "RF06",
+          "line": 114,
+          "column": 3
+        },
+        {
+          "rule": "RF06",
+          "line": 115,
+          "column": 3
+        },
+        {
+          "rule": "RF06",
+          "line": 116,
+          "column": 3
+        },
+        {
+          "rule": "RF06",
+          "line": 119,
+          "column": 35
+        },
+        {
+          "rule": "RF06",
+          "line": 119,
+          "column": 70
+        },
+        {
+          "rule": "RF06",
+          "line": 119,
+          "column": 98
+        },
+        {
+          "rule": "RF06",
+          "line": 119,
+          "column": 110
+        },
+        {
+          "rule": "RF06",
+          "line": 121,
+          "column": 28
+        },
+        {
+          "rule": "RF06",
+          "line": 121,
+          "column": 68
+        },
+        {
+          "rule": "RF06",
+          "line": 121,
+          "column": 96
+        },
+        {
+          "rule": "RF06",
+          "line": 121,
+          "column": 108
+        },
+        {
+          "rule": "RF06",
+          "line": 121,
+          "column": 124
+        },
+        {
+          "rule": "RF06",
+          "line": 123,
+          "column": 28
+        },
+        {
+          "rule": "RF06",
+          "line": 124,
+          "column": 3
+        },
+        {
+          "rule": "RF06",
+          "line": 125,
+          "column": 3
+        },
+        {
+          "rule": "RF06",
+          "line": 125,
+          "column": 38
+        },
+        {
+          "rule": "LT01",
+          "line": 125,
+          "column": 45
+        },
+        {
+          "rule": "RF06",
+          "line": 125,
+          "column": 46
+        },
+        {
+          "rule": "RF06",
+          "line": 126,
+          "column": 3
+        },
+        {
+          "rule": "RF06",
+          "line": 127,
+          "column": 3
+        },
+        {
+          "rule": "RF06",
+          "line": 128,
+          "column": 3
+        },
+        {
+          "rule": "RF06",
+          "line": 129,
+          "column": 3
+        },
+        {
+          "rule": "RF06",
+          "line": 130,
+          "column": 3
+        },
+        {
+          "rule": "RF06",
+          "line": 131,
+          "column": 3
+        },
+        {
+          "rule": "RF06",
+          "line": 132,
+          "column": 14
+        },
+        {
+          "rule": "RF06",
+          "line": 132,
+          "column": 55
+        },
+        {
+          "rule": "RF06",
+          "line": 135,
+          "column": 35
+        },
+        {
+          "rule": "RF06",
+          "line": 135,
+          "column": 65
+        },
+        {
+          "rule": "RF06",
+          "line": 135,
+          "column": 87
+        },
+        {
+          "rule": "RF06",
+          "line": 135,
+          "column": 98
+        },
+        {
+          "rule": "RF06",
+          "line": 135,
+          "column": 114
+        },
+        {
+          "rule": "RF06",
+          "line": 135,
+          "column": 128
+        },
+        {
+          "rule": "RF06",
+          "line": 137,
+          "column": 28
+        },
+        {
+          "rule": "RF06",
+          "line": 137,
+          "column": 68
+        },
+        {
+          "rule": "RF06",
+          "line": 137,
+          "column": 90
+        },
+        {
+          "rule": "RF06",
+          "line": 137,
+          "column": 101
+        },
+        {
+          "rule": "RF06",
+          "line": 137,
+          "column": 111
+        },
+        {
+          "rule": "RF06",
+          "line": 139,
+          "column": 28
+        },
+        {
+          "rule": "RF06",
+          "line": 140,
+          "column": 3
+        },
+        {
+          "rule": "RF06",
+          "line": 141,
+          "column": 3
+        },
+        {
+          "rule": "RF06",
+          "line": 141,
+          "column": 38
+        },
+        {
+          "rule": "LT01",
+          "line": 141,
+          "column": 45
+        },
+        {
+          "rule": "RF06",
+          "line": 141,
+          "column": 46
+        },
+        {
+          "rule": "RF06",
+          "line": 142,
+          "column": 3
+        },
+        {
+          "rule": "RF06",
+          "line": 143,
+          "column": 3
+        },
+        {
+          "rule": "RF06",
+          "line": 144,
+          "column": 3
+        },
+        {
+          "rule": "RF06",
+          "line": 144,
+          "column": 32
+        },
+        {
+          "rule": "LT01",
+          "line": 144,
+          "column": 48
+        },
+        {
+          "rule": "RF06",
+          "line": 144,
+          "column": 49
+        },
+        {
+          "rule": "RF06",
+          "line": 145,
+          "column": 3
+        },
+        {
+          "rule": "RF06",
+          "line": 146,
+          "column": 3
+        },
+        {
+          "rule": "RF06",
+          "line": 147,
+          "column": 3
+        },
+        {
+          "rule": "RF06",
+          "line": 148,
+          "column": 3
+        },
+        {
+          "rule": "RF06",
+          "line": 149,
+          "column": 3
+        },
+        {
+          "rule": "RF06",
+          "line": 150,
+          "column": 14
+        },
+        {
+          "rule": "RF06",
+          "line": 150,
+          "column": 60
+        },
+        {
+          "rule": "RF06",
+          "line": 151,
+          "column": 14
+        },
+        {
+          "rule": "RF06",
+          "line": 151,
+          "column": 54
+        },
+        {
+          "rule": "RF06",
+          "line": 154,
+          "column": 28
+        },
+        {
+          "rule": "RF06",
+          "line": 154,
+          "column": 68
+        },
+        {
+          "rule": "RF06",
+          "line": 154,
+          "column": 89
+        },
+        {
+          "rule": "RF06",
+          "line": 154,
+          "column": 100
+        },
+        {
+          "rule": "RF06",
+          "line": 154,
+          "column": 116
+        },
+        {
+          "rule": "RF06",
+          "line": 154,
+          "column": 130
+        },
+        {
+          "rule": "RF06",
+          "line": 156,
+          "column": 28
+        },
+        {
+          "rule": "RF06",
+          "line": 156,
+          "column": 68
+        },
+        {
+          "rule": "RF06",
+          "line": 156,
+          "column": 89
+        },
+        {
+          "rule": "RF06",
+          "line": 156,
+          "column": 100
+        },
+        {
+          "rule": "RF06",
+          "line": 158,
+          "column": 28
+        },
+        {
+          "rule": "RF06",
+          "line": 159,
+          "column": 3
+        },
+        {
+          "rule": "RF06",
+          "line": 160,
+          "column": 3
+        },
+        {
+          "rule": "RF06",
+          "line": 161,
+          "column": 3
+        },
+        {
+          "rule": "RF06",
+          "line": 162,
+          "column": 3
+        },
+        {
+          "rule": "RF06",
+          "line": 162,
+          "column": 39
+        },
+        {
+          "rule": "LT01",
+          "line": 162,
+          "column": 56
+        },
+        {
+          "rule": "RF06",
+          "line": 162,
+          "column": 57
+        },
+        {
+          "rule": "RF06",
+          "line": 163,
+          "column": 3
+        },
+        {
+          "rule": "RF06",
+          "line": 164,
+          "column": 3
+        },
+        {
+          "rule": "RF06",
+          "line": 165,
+          "column": 3
+        },
+        {
+          "rule": "RF06",
+          "line": 166,
+          "column": 3
+        },
+        {
+          "rule": "RF06",
+          "line": 167,
+          "column": 3
+        },
+        {
+          "rule": "RF06",
+          "line": 168,
+          "column": 3
+        },
+        {
+          "rule": "RF06",
+          "line": 169,
+          "column": 14
+        },
+        {
+          "rule": "RF06",
+          "line": 169,
+          "column": 56
+        },
+        {
+          "rule": "RF06",
+          "line": 170,
+          "column": 14
+        },
+        {
+          "rule": "RF06",
+          "line": 170,
+          "column": 48
+        },
+        {
+          "rule": "RF06",
+          "line": 171,
+          "column": 14
+        },
+        {
+          "rule": "RF06",
+          "line": 171,
+          "column": 49
+        },
+        {
+          "rule": "RF06",
+          "line": 171,
+          "column": 74
+        },
+        {
+          "rule": "RF06",
+          "line": 171,
+          "column": 90
+        },
+        {
+          "rule": "RF06",
+          "line": 174,
+          "column": 28
+        },
+        {
+          "rule": "RF06",
+          "line": 174,
+          "column": 59
+        },
+        {
+          "rule": "RF06",
+          "line": 174,
+          "column": 76
+        },
+        {
+          "rule": "RF06",
+          "line": 174,
+          "column": 92
+        },
+        {
+          "rule": "RF06",
+          "line": 176,
+          "column": 28
+        },
+        {
+          "rule": "RF06",
+          "line": 176,
+          "column": 55
+        },
+        {
+          "rule": "RF06",
+          "line": 176,
+          "column": 72
+        }
+      ],
+      "safety": [
+        {
+          "rule": "require-lock-timeout",
+          "line": 1,
+          "column": 1
+        },
+        {
+          "rule": "require-statement-timeout",
+          "line": 1,
+          "column": 1
+        },
+        {
+          "rule": "ban-drop-constraint",
+          "line": 1,
+          "column": 33
+        },
+        {
+          "rule": "ban-drop-constraint",
+          "line": 3,
+          "column": 33
+        },
+        {
+          "rule": "constraint-missing-not-valid",
+          "line": 5,
+          "column": 33
+        },
+        {
+          "rule": "adding-foreign-key-constraint",
+          "line": 21,
+          "column": 71
+        },
+        {
+          "rule": "prefer-bigint-over-int",
+          "line": 31,
+          "column": 67
+        },
+        {
+          "rule": "adding-foreign-key-constraint",
+          "line": 33,
+          "column": 73
+        },
+        {
+          "rule": "prefer-bigint-over-int",
+          "line": 35,
+          "column": 73
+        },
+        {
+          "rule": "prefer-bigint-over-int",
+          "line": 37,
+          "column": 66
+        },
+        {
+          "rule": "prefer-bigint-over-int",
+          "line": 39,
+          "column": 65
+        },
+        {
+          "rule": "prefer-bigint-over-int",
+          "line": 43,
+          "column": 73
+        },
+        {
+          "rule": "prefer-bigint-over-int",
+          "line": 45,
+          "column": 74
+        },
+        {
+          "rule": "prefer-bigint-over-int",
+          "line": 47,
+          "column": 72
+        },
+        {
+          "rule": "prefer-text-field",
+          "line": 52,
+          "column": 13
+        },
+        {
+          "rule": "prefer-bigint-over-int",
+          "line": 56,
+          "column": 21
+        },
+        {
+          "rule": "prefer-bigint-over-int",
+          "line": 57,
+          "column": 18
+        },
+        {
+          "rule": "prefer-bigint-over-int",
+          "line": 60,
+          "column": 16
+        },
+        {
+          "rule": "prefer-bigint-over-int",
+          "line": 78,
+          "column": 21
+        },
+        {
+          "rule": "prefer-bigint-over-int",
+          "line": 81,
+          "column": 16
+        },
+        {
+          "rule": "prefer-text-field",
+          "line": 93,
+          "column": 13
+        },
+        {
+          "rule": "prefer-text-field",
+          "line": 112,
+          "column": 16
+        },
+        {
+          "rule": "prefer-bigint-over-int",
+          "line": 113,
+          "column": 18
+        },
+        {
+          "rule": "prefer-bigint-over-int",
+          "line": 115,
+          "column": 14
+        },
+        {
+          "rule": "prefer-bigint-over-int",
+          "line": 116,
+          "column": 23
+        },
+        {
+          "rule": "prefer-bigint-over-int",
+          "line": 129,
+          "column": 14
+        },
+        {
+          "rule": "prefer-text-field",
+          "line": 143,
+          "column": 16
+        },
+        {
+          "rule": "prefer-text-field",
+          "line": 161,
+          "column": 16
+        }
+      ]
+    },
+    "drizzle/0003_connected_accounts.sql": {
+      "revision": "30489895766c93adfee94bc3fea9a70d5ed6348c",
+      "reason": "Immutable committed migration: retain exact applied SQL. Formatting findings are historical style; safety findings concern transaction-time locking, constraint/index deployment, enum ordering, or bounded domain field types. These findings are retained below, not disabled as global rules. PostgreSQL parsing remains mandatory. Future schema changes require forward migrations and strict lint.",
+      "formatting": [],
+      "safety": [
+        {
+          "rule": "require-lock-timeout",
+          "line": 1,
+          "column": 1
+        },
+        {
+          "rule": "require-statement-timeout",
+          "line": 1,
+          "column": 1
+        }
+      ]
+    },
+    "drizzle/0004_shared_rating_system.sql": {
+      "revision": "30489895766c93adfee94bc3fea9a70d5ed6348c",
+      "reason": "Immutable committed migration: retain exact applied SQL. Formatting findings are historical style; safety findings concern transaction-time locking, constraint/index deployment, enum ordering, or bounded domain field types. These findings are retained below, not disabled as global rules. PostgreSQL parsing remains mandatory. Future schema changes require forward migrations and strict lint.",
+      "formatting": [],
+      "safety": [
+        {
+          "rule": "require-lock-timeout",
+          "line": 1,
+          "column": 1
+        },
+        {
+          "rule": "require-statement-timeout",
+          "line": 1,
+          "column": 1
+        },
+        {
+          "rule": "changing-column-type",
+          "line": 1,
+          "column": 46
+        },
+        {
+          "rule": "prefer-bigint-over-int",
+          "line": 33,
+          "column": 18
+        }
+      ]
+    },
+    "drizzle/0005_music_maturity.sql": {
+      "revision": "30489895766c93adfee94bc3fea9a70d5ed6348c",
+      "reason": "Immutable committed migration: retain exact applied SQL. Formatting findings are historical style; safety findings concern transaction-time locking, constraint/index deployment, enum ordering, or bounded domain field types. These findings are retained below, not disabled as global rules. PostgreSQL parsing remains mandatory. Future schema changes require forward migrations and strict lint.",
+      "formatting": [],
+      "safety": [
+        {
+          "rule": "require-lock-timeout",
+          "line": 7,
+          "column": 1
+        },
+        {
+          "rule": "require-statement-timeout",
+          "line": 7,
+          "column": 1
+        },
+        {
+          "rule": "prefer-text-field",
+          "line": 8,
+          "column": 6
+        },
+        {
+          "rule": "prefer-text-field",
+          "line": 27,
+          "column": 43
+        },
+        {
+          "rule": "adding-foreign-key-constraint",
+          "line": 27,
+          "column": 54
+        },
+        {
+          "rule": "prefer-bigint-over-int",
+          "line": 39,
+          "column": 38
+        },
+        {
+          "rule": "require-concurrent-index-creation",
+          "line": 43,
+          "column": 1
+        },
+        {
+          "rule": "require-concurrent-index-creation",
+          "line": 45,
+          "column": 1
+        },
+        {
+          "rule": "require-concurrent-index-creation",
+          "line": 47,
+          "column": 1
+        },
+        {
+          "rule": "prefer-bigint-over-int",
+          "line": 53,
+          "column": 37
+        },
+        {
+          "rule": "prefer-bigint-over-int",
+          "line": 54,
+          "column": 35
+        },
+        {
+          "rule": "adding-foreign-key-constraint",
+          "line": 57,
+          "column": 45
+        },
+        {
+          "rule": "require-concurrent-index-creation",
+          "line": 60,
+          "column": 1
+        },
+        {
+          "rule": "prefer-text-field",
+          "line": 75,
+          "column": 12
+        },
+        {
+          "rule": "prefer-bigint-over-int",
+          "line": 76,
+          "column": 15
+        },
+        {
+          "rule": "prefer-bigint-over-int",
+          "line": 79,
+          "column": 15
+        },
+        {
+          "rule": "prefer-bigint-over-int",
+          "line": 92,
+          "column": 20
+        },
+        {
+          "rule": "adding-foreign-key-constraint",
+          "line": 103,
+          "column": 39
+        },
+        {
+          "rule": "adding-foreign-key-constraint",
+          "line": 104,
+          "column": 44
+        },
+        {
+          "rule": "prefer-bigint-over-int",
+          "line": 116,
+          "column": 38
+        },
+        {
+          "rule": "prefer-bigint-over-int",
+          "line": 117,
+          "column": 36
+        },
+        {
+          "rule": "prefer-bigint-over-int",
+          "line": 118,
+          "column": 39
+        },
+        {
+          "rule": "prefer-bigint-over-int",
+          "line": 119,
+          "column": 35
+        },
+        {
+          "rule": "require-concurrent-index-creation",
+          "line": 122,
+          "column": 1
+        },
+        {
+          "rule": "require-concurrent-index-creation",
+          "line": 124,
+          "column": 1
+        },
+        {
+          "rule": "require-concurrent-index-deletion",
+          "line": 128,
+          "column": 1
+        },
+        {
+          "rule": "require-concurrent-index-creation",
+          "line": 130,
+          "column": 1
+        },
+        {
+          "rule": "ban-drop-constraint",
+          "line": 134,
+          "column": 31
+        },
+        {
+          "rule": "constraint-missing-not-valid",
+          "line": 137,
+          "column": 1
+        },
+        {
+          "rule": "prefer-bigint-over-int",
+          "line": 145,
+          "column": 40
+        },
+        {
+          "rule": "prefer-text-field",
+          "line": 156,
+          "column": 12
+        },
+        {
+          "rule": "prefer-bigint-over-int",
+          "line": 157,
+          "column": 20
+        },
+        {
+          "rule": "prefer-bigint-over-int",
+          "line": 158,
+          "column": 20
+        },
+        {
+          "rule": "require-enum-value-ordering",
+          "line": 195,
+          "column": 25
+        }
+      ]
+    },
+    "drizzle/0006_podcasts_maturity.sql": {
+      "revision": "30489895766c93adfee94bc3fea9a70d5ed6348c",
+      "reason": "Immutable committed migration: retain exact applied SQL. Formatting findings are historical style; safety findings concern transaction-time locking, constraint/index deployment, enum ordering, or bounded domain field types. These findings are retained below, not disabled as global rules. PostgreSQL parsing remains mandatory. Future schema changes require forward migrations and strict lint.",
+      "formatting": [],
+      "safety": [
+        {
+          "rule": "require-lock-timeout",
+          "line": 6,
+          "column": 1
+        },
+        {
+          "rule": "require-statement-timeout",
+          "line": 6,
+          "column": 1
+        },
+        {
+          "rule": "require-enum-value-ordering",
+          "line": 6,
+          "column": 25
+        },
+        {
+          "rule": "adding-foreign-key-constraint",
+          "line": 26,
+          "column": 45
+        },
+        {
+          "rule": "prefer-bigint-over-int",
+          "line": 29,
+          "column": 51
+        },
+        {
+          "rule": "prefer-bigint-over-int",
+          "line": 30,
+          "column": 47
+        },
+        {
+          "rule": "prefer-bigint-over-int",
+          "line": 32,
+          "column": 43
+        },
+        {
+          "rule": "ban-drop-constraint",
+          "line": 38,
+          "column": 27
+        },
+        {
+          "rule": "require-concurrent-index-deletion",
+          "line": 40,
+          "column": 1
+        },
+        {
+          "rule": "require-concurrent-index-creation",
+          "line": 42,
+          "column": 1
+        },
+        {
+          "rule": "require-concurrent-index-creation",
+          "line": 45,
+          "column": 1
+        },
+        {
+          "rule": "require-concurrent-index-creation",
+          "line": 48,
+          "column": 1
+        },
+        {
+          "rule": "prefer-bigint-over-int",
+          "line": 74,
+          "column": 44
+        },
+        {
+          "rule": "prefer-bigint-over-int",
+          "line": 89,
+          "column": 14
+        },
+        {
+          "rule": "prefer-text-field",
+          "line": 105,
+          "column": 11
+        },
+        {
+          "rule": "prefer-bigint-over-int",
+          "line": 108,
+          "column": 27
+        },
+        {
+          "rule": "prefer-bigint-over-int",
+          "line": 109,
+          "column": 26
+        },
+        {
+          "rule": "prefer-bigint-over-int",
+          "line": 110,
+          "column": 20
+        },
+        {
+          "rule": "prefer-bigint-over-int",
+          "line": 131,
+          "column": 20
+        },
+        {
+          "rule": "prefer-bigint-over-int",
+          "line": 146,
+          "column": 12
+        }
+      ]
+    },
+    "drizzle/0007_live_tv_channels.sql": {
+      "revision": "30489895766c93adfee94bc3fea9a70d5ed6348c",
+      "reason": "Immutable committed migration: retain exact applied SQL. Formatting findings are historical style; safety findings concern transaction-time locking, constraint/index deployment, enum ordering, or bounded domain field types. These findings are retained below, not disabled as global rules. PostgreSQL parsing remains mandatory. Future schema changes require forward migrations and strict lint.",
+      "formatting": [],
+      "safety": [
+        {
+          "rule": "require-lock-timeout",
+          "line": 4,
+          "column": 1
+        },
+        {
+          "rule": "require-statement-timeout",
+          "line": 4,
+          "column": 1
+        },
+        {
+          "rule": "adding-foreign-key-constraint",
+          "line": 5,
+          "column": 45
+        },
+        {
+          "rule": "prefer-bigint-over-int",
+          "line": 8,
+          "column": 42
+        },
+        {
+          "rule": "prefer-bigint-over-int",
+          "line": 9,
+          "column": 51
+        },
+        {
+          "rule": "prefer-bigint-over-int",
+          "line": 14,
+          "column": 47
+        },
+        {
+          "rule": "prefer-bigint-over-int",
+          "line": 15,
+          "column": 43
+        },
+        {
+          "rule": "ban-drop-constraint",
+          "line": 20,
+          "column": 1
+        },
+        {
+          "rule": "constraint-missing-not-valid",
+          "line": 22,
+          "column": 1
+        },
+        {
+          "rule": "ban-drop-constraint",
+          "line": 26,
+          "column": 1
+        },
+        {
+          "rule": "constraint-missing-not-valid",
+          "line": 28,
+          "column": 1
+        },
+        {
+          "rule": "require-concurrent-index-creation",
+          "line": 31,
+          "column": 1
+        },
+        {
+          "rule": "require-concurrent-index-creation",
+          "line": 32,
+          "column": 1
+        },
+        {
+          "rule": "prefer-bigint-over-int",
+          "line": 36,
+          "column": 41
+        },
+        {
+          "rule": "prefer-bigint-over-int",
+          "line": 41,
+          "column": 39
+        },
+        {
+          "rule": "ban-drop-constraint",
+          "line": 45,
+          "column": 1
+        },
+        {
+          "rule": "constraint-missing-not-valid",
+          "line": 47,
+          "column": 1
+        },
+        {
+          "rule": "require-concurrent-index-creation",
+          "line": 50,
+          "column": 1
+        },
+        {
+          "rule": "require-concurrent-index-creation",
+          "line": 51,
+          "column": 1
+        },
+        {
+          "rule": "require-concurrent-index-creation",
+          "line": 59,
+          "column": 1
+        },
+        {
+          "rule": "require-concurrent-index-creation",
+          "line": 60,
+          "column": 1
+        },
+        {
+          "rule": "prefer-bigint-over-int",
+          "line": 70,
+          "column": 18
+        },
+        {
+          "rule": "prefer-bigint-over-int",
+          "line": 76,
+          "column": 20
+        },
+        {
+          "rule": "prefer-bigint-over-int",
+          "line": 94,
+          "column": 14
+        },
+        {
+          "rule": "prefer-bigint-over-int",
+          "line": 98,
+          "column": 27
+        },
+        {
+          "rule": "prefer-bigint-over-int",
+          "line": 103,
+          "column": 10
+        },
+        {
+          "rule": "prefer-bigint-over-int",
+          "line": 117,
+          "column": 19
+        },
+        {
+          "rule": "prefer-bigint-over-int",
+          "line": 160,
+          "column": 27
+        },
+        {
+          "rule": "prefer-bigint-over-int",
+          "line": 188,
+          "column": 18
+        }
+      ]
+    },
+    "drizzle/0008_comics_foundation.sql": {
+      "revision": "30489895766c93adfee94bc3fea9a70d5ed6348c",
+      "reason": "Immutable committed migration: retain exact applied SQL. Formatting findings are historical style; safety findings concern transaction-time locking, constraint/index deployment, enum ordering, or bounded domain field types. These findings are retained below, not disabled as global rules. PostgreSQL parsing remains mandatory. Future schema changes require forward migrations and strict lint.",
+      "formatting": [],
+      "safety": [
+        {
+          "rule": "require-lock-timeout",
+          "line": 2,
+          "column": 1
+        },
+        {
+          "rule": "require-statement-timeout",
+          "line": 2,
+          "column": 1
+        },
+        {
+          "rule": "require-enum-value-ordering",
+          "line": 2,
+          "column": 25
+        },
+        {
+          "rule": "require-enum-value-ordering",
+          "line": 3,
+          "column": 33
+        },
+        {
+          "rule": "ban-drop-constraint",
+          "line": 6,
+          "column": 1
+        },
+        {
+          "rule": "constraint-missing-not-valid",
+          "line": 8,
+          "column": 1
+        },
+        {
+          "rule": "prefer-bigint-over-int",
+          "line": 18,
+          "column": 14
+        },
+        {
+          "rule": "prefer-bigint-over-int",
+          "line": 19,
+          "column": 12
+        },
+        {
+          "rule": "prefer-bigint-over-int",
+          "line": 23,
+          "column": 24
+        },
+        {
+          "rule": "prefer-text-field",
+          "line": 37,
+          "column": 6
+        },
+        {
+          "rule": "prefer-bigint-over-int",
+          "line": 47,
+          "column": 22
+        },
+        {
+          "rule": "prefer-bigint-over-int",
+          "line": 68,
+          "column": 14
+        },
+        {
+          "rule": "prefer-bigint-over-int",
+          "line": 70,
+          "column": 27
+        },
+        {
+          "rule": "prefer-text-field",
+          "line": 79,
+          "column": 12
+        }
+      ]
+    },
+    "drizzle/0009_comics_publication_relationships.sql": {
+      "revision": "30489895766c93adfee94bc3fea9a70d5ed6348c",
+      "reason": "Immutable committed migration: retain exact applied SQL. Formatting findings are historical style; safety findings concern transaction-time locking, constraint/index deployment, enum ordering, or bounded domain field types. These findings are retained below, not disabled as global rules. PostgreSQL parsing remains mandatory. Future schema changes require forward migrations and strict lint.",
+      "formatting": [],
+      "safety": [
+        {
+          "rule": "require-lock-timeout",
+          "line": 2,
+          "column": 1
+        },
+        {
+          "rule": "require-statement-timeout",
+          "line": 2,
+          "column": 1
+        },
+        {
+          "rule": "prefer-text-field",
+          "line": 4,
+          "column": 23
+        },
+        {
+          "rule": "prefer-text-field",
+          "line": 5,
+          "column": 22
+        },
+        {
+          "rule": "prefer-bigint-over-int",
+          "line": 9,
+          "column": 14
+        },
+        {
+          "rule": "prefer-bigint-over-int",
+          "line": 10,
+          "column": 12
+        },
+        {
+          "rule": "prefer-bigint-over-int",
+          "line": 12,
+          "column": 14
+        },
+        {
+          "rule": "prefer-text-field",
+          "line": 36,
+          "column": 12
+        },
+        {
+          "rule": "prefer-bigint-over-int",
+          "line": 37,
+          "column": 14
+        },
+        {
+          "rule": "prefer-text-field",
+          "line": 82,
+          "column": 12
+        }
+      ]
+    },
+    "drizzle/0010_comicinfo_page_hints.sql": {
+      "revision": "30489895766c93adfee94bc3fea9a70d5ed6348c",
+      "reason": "Immutable committed migration: retain exact applied SQL. Formatting findings are historical style; safety findings concern transaction-time locking, constraint/index deployment, enum ordering, or bounded domain field types. These findings are retained below, not disabled as global rules. PostgreSQL parsing remains mandatory. Future schema changes require forward migrations and strict lint.",
+      "formatting": [],
+      "safety": [
+        {
+          "rule": "require-lock-timeout",
+          "line": 2,
+          "column": 1
+        },
+        {
+          "rule": "require-statement-timeout",
+          "line": 2,
+          "column": 1
+        }
+      ]
+    },
+    "drizzle/0011_comic_metadata_tags.sql": {
+      "revision": "30489895766c93adfee94bc3fea9a70d5ed6348c",
+      "reason": "Immutable committed migration: retain exact applied SQL. Formatting findings are historical style; safety findings concern transaction-time locking, constraint/index deployment, enum ordering, or bounded domain field types. These findings are retained below, not disabled as global rules. PostgreSQL parsing remains mandatory. Future schema changes require forward migrations and strict lint.",
+      "formatting": [],
+      "safety": [
+        {
+          "rule": "require-lock-timeout",
+          "line": 1,
+          "column": 1
+        },
+        {
+          "rule": "require-statement-timeout",
+          "line": 1,
+          "column": 1
+        },
+        {
+          "rule": "prefer-text-field",
+          "line": 2,
+          "column": 12
+        }
+      ]
+    },
+    "drizzle/0012_comicinfo_snapshot.sql": {
+      "revision": "30489895766c93adfee94bc3fea9a70d5ed6348c",
+      "reason": "Immutable committed migration: retain exact applied SQL. Formatting findings are historical style; safety findings concern transaction-time locking, constraint/index deployment, enum ordering, or bounded domain field types. These findings are retained below, not disabled as global rules. PostgreSQL parsing remains mandatory. Future schema changes require forward migrations and strict lint.",
+      "formatting": [],
+      "safety": [
+        {
+          "rule": "require-lock-timeout",
+          "line": 1,
+          "column": 1
+        },
+        {
+          "rule": "require-statement-timeout",
+          "line": 1,
+          "column": 1
+        }
+      ]
+    },
+    "drizzle/0013_physical_comic_copy_details.sql": {
+      "revision": "30489895766c93adfee94bc3fea9a70d5ed6348c",
+      "reason": "Immutable committed migration: retain exact applied SQL. Formatting findings are historical style; safety findings concern transaction-time locking, constraint/index deployment, enum ordering, or bounded domain field types. These findings are retained below, not disabled as global rules. PostgreSQL parsing remains mandatory. Future schema changes require forward migrations and strict lint.",
+      "formatting": [],
+      "safety": [
+        {
+          "rule": "require-lock-timeout",
+          "line": 1,
+          "column": 1
+        },
+        {
+          "rule": "require-statement-timeout",
+          "line": 1,
+          "column": 1
+        },
+        {
+          "rule": "prefer-bigint-over-int",
+          "line": 9,
+          "column": 47
+        },
+        {
+          "rule": "constraint-missing-not-valid",
+          "line": 12,
+          "column": 1
+        }
+      ]
+    },
+    "drizzle/0016_comic_archive_state.sql": {
+      "revision": "30489895766c93adfee94bc3fea9a70d5ed6348c",
+      "reason": "Immutable committed migration: retain exact applied SQL. Formatting findings are historical style; safety findings concern transaction-time locking, constraint/index deployment, enum ordering, or bounded domain field types. These findings are retained below, not disabled as global rules. PostgreSQL parsing remains mandatory. Future schema changes require forward migrations and strict lint.",
+      "formatting": [],
+      "safety": [
+        {
+          "rule": "require-lock-timeout",
+          "line": 1,
+          "column": 1
+        },
+        {
+          "rule": "require-statement-timeout",
+          "line": 1,
+          "column": 1
+        }
+      ]
+    }
   }
 }

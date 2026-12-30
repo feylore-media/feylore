@@ -212,8 +212,7 @@ export class PdfJsAdapter implements ReaderAdapter {
       );
     }
     void this.renderCurrentPage().then(() => {
-      if (this.locator && current?.pageHalf)
-        this.locatorCallback?.(this.locator);
+      if (this.locator) this.locatorCallback?.(this.locator);
     });
   }
 

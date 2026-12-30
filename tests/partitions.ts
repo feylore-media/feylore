@@ -119,6 +119,7 @@ export const migrationIntegrationTestFiles = [
  */
 export const mediaIntegrationTestFiles = [
   "tests/comics-catalog.test.ts",
+  "tests/comic-editions.test.ts",
   "tests/comic-archive.test.ts",
   "tests/opds.test.ts",
   "tests/audiobooks-api.test.ts",

@@ -210,4 +210,38 @@ describe("Job handlers", () => {
     const job = await waitForJob(app, cookie, enqueue.json().data.id);
     expect(job.status).toBe("failed");
   });
+
+  it("executes queued Comic reindex work and restores an absent search document", async () => {
+    const headers = {
+      cookie,
+      origin: "http://localhost:5173",
+      "content-type": "application/json",
+    };
+    const created = await app.inject({
+      method: "POST",
+      url: "/api/v1/comics",
+      headers,
+      payload: { title: "Queued Comic Reindex" },
+    });
+    expect(created.statusCode, created.body).toBe(201);
+    const comic = created.json().data;
+    await ctx.search.remove("comic", comic.id);
+    const queued = await app.inject({
+      method: "POST",
+      url: "/api/v1/jobs",
+      headers,
+      payload: { type: "search.index", payload: { entityType: "comic" } },
+    });
+    expect(queued.statusCode, queued.body).toBe(202);
+    const job = await waitForJob(app, cookie, queued.json().data.id);
+    expect(job.status, job.error).toBe("completed");
+    const search = await app.inject({
+      method: "GET",
+      url: "/api/v1/search?q=Queued+Comic+Reindex",
+      headers: { cookie },
+    });
+    expect(search.json().data).toContainEqual(
+      expect.objectContaining({ id: comic.id, href: `/comics/${comic.slug}` }),
+    );
+  });
 });

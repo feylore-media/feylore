@@ -26,6 +26,10 @@ feylore.code-workspace
 # Local database tooling
 .drizzle/
 
+# Generated local tooling, downloads and validation artifacts.
+# Already tracked fixtures/scripts remain tracked until intentionally relocated.
+/.cache/
+
 # Operating system
 .DS_Store
 Thumbs.db

@@ -177,6 +177,8 @@ describe("ImagePublicationAdapter", () => {
     adapter.onLocatorChange((locator) => changes.push(locator.pageIndex ?? -1));
     await adapter.open("/pages");
     adapter.setTypography({ comicLayout: "spread", comicDirection: "rtl" });
+    // Relayout must settle before a subsequent user navigation is reported.
+    expect(changes).toEqual([0]);
     await adapter.goNext();
     const spread = (container as unknown as FakeNode).children[0]!;
     expect(spread.style.flexDirection).toBe("row-reverse");
@@ -184,7 +186,7 @@ describe("ImagePublicationAdapter", () => {
       "/pages/1",
       "/pages/3",
     ]);
-    expect(changes).toEqual([1]);
+    expect(changes).toEqual([0, 1]);
     await adapter.goNext();
     expect(adapter.getLocator()?.pageIndex).toBe(1);
     adapter.destroy();

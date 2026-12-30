@@ -582,6 +582,8 @@ export function ReaderSessionProvider({
 
   const goTo = useCallback(
     async (locator: ReadingLocator) => {
+      relayoutActiveRef.current = false;
+      relayoutLocatorRef.current = null;
       adapterRef.current?.stopOverlay();
       await adapterRef.current?.goTo(locator);
       void touchPresence();
@@ -590,12 +592,16 @@ export function ReaderSessionProvider({
   );
 
   const goNext = useCallback(async () => {
+    relayoutActiveRef.current = false;
+    relayoutLocatorRef.current = null;
     adapterRef.current?.stopOverlay();
     await adapterRef.current?.goNext();
     void touchPresence();
   }, [touchPresence]);
 
   const goPrevious = useCallback(async () => {
+    relayoutActiveRef.current = false;
+    relayoutLocatorRef.current = null;
     adapterRef.current?.stopOverlay();
     await adapterRef.current?.goPrevious();
     void touchPresence();

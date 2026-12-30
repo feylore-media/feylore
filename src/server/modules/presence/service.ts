@@ -109,6 +109,8 @@ export class PresenceService implements PresenceSnapshotResolver {
     switch (workType) {
       case "book":
         return { kind: "media", id: "books" };
+      case "comic":
+        return { kind: "media", id: "comics" };
       case "audiobook":
         return { kind: "media", id: "audiobooks" };
       case "podcast_episode":
@@ -176,6 +178,16 @@ export class PresenceService implements PresenceSnapshotResolver {
       return false;
     }
     try {
+      if (workType === "comic") {
+        const comic =
+          (await this.db.query.comics.findFirst({
+            where: eq(schema.comics.id, workId),
+          })) ??
+          (await this.db.query.comics.findFirst({
+            where: eq(schema.comics.slug, workId),
+          }));
+        return !!comic && this.hasMembership(userId, "comic", comic.id);
+      }
       if (workType === "book") {
         const book =
           (await this.db.query.books.findFirst({
@@ -1462,6 +1474,22 @@ export class PresenceService implements PresenceSnapshotResolver {
     const coverUrl = (fileId: string | null | undefined) =>
       fileId ? `/api/v1/files/${fileId}/content` : undefined;
     try {
+      if (workType === "comic") {
+        const comic =
+          (await this.db.query.comics.findFirst({
+            where: eq(schema.comics.id, workId),
+          })) ??
+          (await this.db.query.comics.findFirst({
+            where: eq(schema.comics.slug, workId),
+          }));
+        return comic
+          ? {
+              title: comic.title,
+              href: `/comics/${comic.slug}`,
+              coverUrl: coverUrl(comic.coverFileId),
+            }
+          : null;
+      }
       if (workType === "book") {
         const book =
           (await this.db.query.books.findFirst({

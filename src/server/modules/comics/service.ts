@@ -1069,7 +1069,15 @@ export class ComicsService {
       .select({
         missing: schema.comicMissingIssues,
         comic: schema.comics,
-        hasDigital: sql<boolean>`EXISTS (SELECT 1 FROM library_memberships lm WHERE lm.user_id = ${userId} AND lm.target_type = 'comic' AND lm.target_id = ${schema.comics.id})`,
+        hasAccess: sql<boolean>`EXISTS (SELECT 1 FROM library_memberships lm WHERE lm.user_id = ${userId} AND lm.target_type = 'comic' AND lm.target_id = ${schema.comics.id})`,
+        hasDigital: sql<boolean>`EXISTS (
+          SELECT 1 FROM library_memberships lm
+          JOIN creative_work_expressions e ON e.work_type='comic' AND e.work_id=lm.target_id
+          JOIN creative_work_manifestations m ON m.expression_id=e.id
+          JOIN representations r ON r.manifestation_id=m.id AND r.status='active' AND r.removed_at IS NULL AND r.unavailable_at IS NULL
+          JOIN representation_files rf ON rf.representation_id=r.id
+          JOIN files f ON f.id=rf.file_id AND f.missing_at IS NULL
+          WHERE lm.user_id=${userId} AND lm.target_type='comic' AND lm.target_id=${schema.comics.id})`,
         hasPhysical: sql<boolean>`EXISTS (SELECT 1 FROM physical_holdings ph WHERE ph.user_id = ${userId} AND ph.work_type = 'comic' AND ph.work_id = ${schema.comics.id})`,
       })
       .from(schema.comicMissingIssues)
@@ -1085,7 +1093,7 @@ export class ComicsService {
       )
       .where(eq(schema.comicMissingIssues.seriesId, series.id))
       .orderBy(asc(schema.comicMissingIssues.issueSortKey));
-    return rows.map(({ missing, comic, hasDigital, hasPhysical }) => ({
+    return rows.map(({ missing, comic, hasAccess, hasDigital, hasPhysical }) => ({
       id: missing.id,
       seriesId: missing.seriesId,
       issueNumberText: missing.issueNumberText,
@@ -1094,7 +1102,7 @@ export class ComicsService {
       source: missing.source,
       createdAt: missing.createdAt.toISOString(),
       comic:
-        comic && (hasDigital || hasPhysical)
+        comic && (hasAccess || hasPhysical)
           ? { id: comic.id, slug: comic.slug, title: comic.title }
           : null,
       ownershipGap: comic ? !hasDigital && !hasPhysical : null,

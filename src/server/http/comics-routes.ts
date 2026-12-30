@@ -19,6 +19,7 @@ import {
 import { PERMISSIONS } from "../../shared/permissions.js";
 import { NotFoundError, ValidationError } from "../../shared/errors.js";
 import {
+  editionPatchSchema,
   annotationCreateSchema,
   annotationUpdateSchema,
   bookmarkCreateSchema,
@@ -969,7 +970,6 @@ export function registerComicsRoutes(app: FastifyInstance, ctx: AppContext) {
   app.post("/api/v1/comics/:ref/physical-copies", async (request, reply) => {
     const user = requireAuth(request);
     ctx.authz.require(user, PERMISSIONS.COMICS_READ);
-    ctx.authz.require(user, PERMISSIONS.COMICS_READ);
     ctx.authz.require(user, PERMISSIONS.MEDIA_PHYSICAL_MANAGE);
     const { ref } = z
       .object({ ref: z.string().min(1).max(250) })
@@ -977,6 +977,7 @@ export function registerComicsRoutes(app: FastifyInstance, ctx: AppContext) {
     const comic = await ctx.comics.getForUser(user.id, ref);
     const body = z
       .object({
+        manifestationId: z.string().uuid().nullable().optional(),
         format: z.string().trim().min(1).max(80).optional(),
         edition: z.string().max(500).optional(),
         location: z.string().max(500).optional(),
@@ -1018,6 +1019,63 @@ export function registerComicsRoutes(app: FastifyInstance, ctx: AppContext) {
     return reply.status(201).send({ data: copy });
   });
 
+  app.get("/api/v1/comics/:ref/editions", async (request) => {
+    const user = requireAuth(request);
+    ctx.authz.require(user, PERMISSIONS.COMICS_READ);
+    const { ref } = z
+      .object({ ref: z.string().min(1).max(250) })
+      .parse(request.params);
+    const comic = await ctx.comics.getForUser(user.id, ref);
+    return {
+      data: await ctx.editions.resolveEditionsForWork("comic", comic.id, {
+        title: comic.title,
+        subtitle: null,
+        coverFileId: comic.coverFileId,
+        language: null,
+        contributors: [],
+      }),
+    };
+  });
+  app.post("/api/v1/comics/:ref/editions", async (request, reply) => {
+    const user = requireAuth(request);
+    ctx.authz.require(user, PERMISSIONS.COMICS_READ);
+    ctx.authz.require(user, PERMISSIONS.COMICS_WRITE);
+    const { ref } = z
+      .object({ ref: z.string().min(1).max(250) })
+      .parse(request.params);
+    const comic = await ctx.comics.getForUser(user.id, ref);
+    const body = editionPatchSchema.parse(request.body);
+    return reply
+      .code(201)
+      .send({
+        data: {
+          id: await ctx.editions.createEdition(
+            "comic",
+            comic.id,
+            user.id,
+            body,
+          ),
+        },
+      });
+  });
+  app.patch("/api/v1/comics/:ref/editions/:editionId", async (request) => {
+    const user = requireAuth(request);
+    ctx.authz.require(user, PERMISSIONS.COMICS_READ);
+    ctx.authz.require(user, PERMISSIONS.COMICS_WRITE);
+    const { ref, editionId } = z
+      .object({ ref: z.string().min(1).max(250), editionId: z.string().uuid() })
+      .parse(request.params);
+    const comic = await ctx.comics.getForUser(user.id, ref);
+    await ctx.editions.updateEdition(
+      "comic",
+      comic.id,
+      editionId,
+      user.id,
+      editionPatchSchema.parse(request.body),
+    );
+    return { data: { ok: true } };
+  });
+
   app.patch("/api/v1/comics/:ref/physical-copies/:copyId", async (request) => {
     const user = requireAuth(request);
     ctx.authz.require(user, PERMISSIONS.COMICS_READ);
@@ -1035,6 +1093,7 @@ export function registerComicsRoutes(app: FastifyInstance, ctx: AppContext) {
       throw new NotFoundError("Physical copy not found");
     const body = z
       .object({
+        manifestationId: z.string().uuid().nullable().optional(),
         format: z.string().trim().min(1).max(80).nullable().optional(),
         edition: z.string().max(500).nullable().optional(),
         location: z.string().max(500).nullable().optional(),
