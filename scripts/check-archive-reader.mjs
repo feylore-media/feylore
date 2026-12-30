@@ -4,7 +4,7 @@ import {
   archiveReaderAvailability,
   inspectNativeArchive,
   nativeArchiveChunks,
-} from "../dist/server/server/modules/ingest/archive-reader.js";
+} from "../dist/server/server/modules/media-extraction/archive-reader.js";
 
 const signal = AbortSignal.timeout(60000),
   version = await archiveReaderAvailability(signal);

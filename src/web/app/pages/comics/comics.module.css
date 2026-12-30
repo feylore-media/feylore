@@ -258,7 +258,18 @@
   }
 
   .detail {
-    grid-template-columns: minmax(0, 1fr);
+    grid-template-columns: minmax(9rem, 12.5rem) minmax(0, 1fr);
+    gap: var(--space-4);
+  }
+
+  @media (max-width: 34rem) {
+    .detail {
+      grid-template-columns: minmax(0, 1fr);
+    }
+
+    .detail > div:first-child {
+      max-width: 13rem;
+    }
   }
 
   .createRow {
@@ -389,13 +400,16 @@
   color: var(--color-text-muted);
 }
 
-.discovery, .releases li {
+.discovery,
+.releases li {
   display: flex;
   flex-wrap: wrap;
   gap: var(--space-3);
   align-items: end;
 }
-.discovery label, .discoveryResult, .releases {
+.discovery label,
+.discoveryResult,
+.releases {
   min-width: 0;
   display: grid;
   gap: var(--space-3);
@@ -405,15 +419,51 @@
   border-top: 1px solid var(--color-border);
   padding-block: var(--space-4);
 }
-.discoveryResult h2, .facts p { margin: 0; }
-.facts p { margin-block: var(--space-2); }
-.discoveryResult summary { cursor: pointer; }
-.releases { padding: 0; }
-.coverPreview { max-width: 10rem; max-height: 15rem; object-fit: contain; }
+.discoveryResult h2,
+.facts p {
+  margin: 0;
+}
+.facts p {
+  margin-block: var(--space-2);
+}
+.discoveryResult summary {
+  cursor: pointer;
+}
+.releases {
+  padding: 0;
+}
+.coverPreview {
+  max-width: 10rem;
+  max-height: 15rem;
+  object-fit: contain;
+}
 
-.archive { padding-block: var(--space-3); border-block-start: 1px solid var(--color-border); min-width: 0; }
-.archive summary { cursor: pointer; padding-block: var(--space-2); }
-.archive pre { max-height: 16rem; overflow: auto; white-space: pre-wrap; overflow-wrap: anywhere; }
-.archiveActions { display: flex; flex-wrap: wrap; align-items: end; gap: var(--space-3); margin-block: var(--space-3); }
-.archiveActions > * { min-width: 0; max-width: 100%; }
-.archiveActions input { max-width: 9rem; }
+.archive {
+  padding-block: var(--space-3);
+  border-block-start: 1px solid var(--color-border);
+  min-width: 0;
+}
+.archive summary {
+  cursor: pointer;
+  padding-block: var(--space-2);
+}
+.archive pre {
+  max-height: 16rem;
+  overflow: auto;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.archiveActions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: end;
+  gap: var(--space-3);
+  margin-block: var(--space-3);
+}
+.archiveActions > * {
+  min-width: 0;
+  max-width: 100%;
+}
+.archiveActions input {
+  max-width: 9rem;
+}

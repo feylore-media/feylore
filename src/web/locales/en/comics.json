@@ -273,6 +273,7 @@
   "noStoryArcs": "No story arcs found",
   "noStoryArcsDetail": "Story arcs appear when a local comic identifies an arc or you add one.",
   "backToStoryArcs": "Back to story arcs",
+  "backToComic": "Back to comic",
   "noStoryArcIssues": "No issues in this story arc",
   "noStoryArcIssuesDetail": "Arc issues appear here when they are in your library."
 }

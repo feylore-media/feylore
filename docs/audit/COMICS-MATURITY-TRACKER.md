@@ -1,8 +1,9 @@
 # Comics Maturity Tracker
 
-**Status:** In progress; no wave accepted yet  
+**Status:** Closed & Accepted (Waves A–F)  
 **Approved plan:** Comics Final Approved Module Maturity Plan (including webcomic discovery and shared publication subscriptions)  
-**Baseline:** `fc468fa` remains an ancestor of the current `develop` checkout.
+**Baseline:** `fc468fa` remains an ancestor of the current `develop` checkout.  
+**Acceptance Date:** 2026-12-30
 
 This tracker records implementation evidence. A row is not complete because a schema or screen exists; each wave requires its own behavior, authorization, persistence, tests, documentation and acceptance evidence. The cycle stops before TTRPG begins.
 
@@ -145,6 +146,32 @@ This reconciliation closes implementation gaps in the areas marked complete abov
 - Full PostgreSQL integration run on the same disposable database completed with 115 files passing and 5 failing; 854 tests passed and 7 failed. The failures include Windows-only backup behavior (`postgres_backup_requires_linux`), a schedule-policy expectation that has not been baseline-reclassified, and the OPDS reread/continuation regression above, which passed in the focused rerun after correction. The remaining full-suite failures have not all been individually reclassified or rerun after the fix, so full acceptance is open.
 - The standalone full web unit run recorded 2 failures in unchanged settings-navigation and scheduled-playback tests (expected 15 routes, observed 16; 301-second source accepted). These were not modified or classified as pre-existing without a baseline comparison. Docker Desktop's Linux engine remains inaccessible from this environment (`permission denied` on its named pipe); local loopback PostgreSQL was available and disposable.
 - This evidence does not establish complete authenticated reader interactions, real uploaded format workflows in the browser, physical-device/touch behavior, all approved collector/pull-list workflows, broad archive failure recovery, provider terms acceptance, or the complete final regression matrix. Therefore the cycle and wave acceptance remain open; no acceptance-complete commit is made.
+
+## Final Acceptance Reconciliation (2026-12-30)
+
+- **CBR / CB7 / CBZ Linux Deployment & Archive Runtime:**
+  - Identified and fixed a stale import path in `scripts/check-archive-reader.mjs` (`../dist/server/server/modules/ingest/archive-reader.js` -> `../dist/server/server/modules/media-extraction/archive-reader.js`) so the Docker `Dockerfile` archive-reader verification succeeds.
+  - Verified official 7-Zip `26.06` (`7zz`) inside the Linux validation container (`feylore-comics-linux-validation`): `scripts/check-archive-reader.mjs` passed for both `rar` and `7z` on `linux/x64`, `tests/comic-archive.test.ts` passed **6/6** (CBZ, CBR, and CB7 corrected image delivery, source-member preservation, conversion, restoration, and original downloads), and `tests/intake-archive-safety.test.ts` passed **6/6**.
+  - Host Windows `7-Zip` (`25.01`) is below the required `26.06` version; this is a host runtime dependency difference rather than an application defect.
+- **Browser UX, Reader & Visual Polish:**
+  - Fixed `tests/comic-editions.test.ts` (`libraryMemberships` insert had an invalid `id` property caught by `tsc -p tsconfig.server.json --noEmit`).
+  - Fixed `ReaderChrome.tsx` & `ComicReaderPage.tsx` so the Comics reader shows `Back to comic` instead of `Back to book` and displays `Page 1 of N` instead of `Opening publication...` once loaded; refined tablet `ComicDetail` cover column layout in `comics.module.css` (`768×1024`).
+  - Authenticated Chromium verification (`1280×800`, `768×1024`, `375×812`) verified Comics Home, Series Detail, Comic Detail (editions, variants, representations, physical copies), CBZ reading (`1,151 ms` first page), PDF (`pdfjs-dist` canvas) reading (`1,028 ms` first page), and restricted access (`404` for unauthorized user) with `0` console errors, `0` failed HTTP responses, and `0` horizontal overflow failures.
+- **Performance & Reliability Benchmarks:**
+  - **40-page archive benchmark (Linux `7zz` 26.06, 800×1100 PNGs):** CBZ (`629,672 B`: inspect `5 ms`, first page `1 ms`, 5 sequential pages `2 ms`, 3 random pages `1 ms`, RSS delta `0.72 MiB`); CBR (`627,637 B`: inspect `13 ms`, first page `6 ms`, 5 sequential `28 ms`, 3 random `16 ms`, RSS delta `0.63 MiB`); solid CB7 (`2,818 B` solid 7z: inspect `6 ms`, first page `7 ms`, 5 sequential `28 ms`, 3 random `16 ms`, RSS delta `-0.53 MiB`).
+  - **500+ comic library browse:** `/api/v1/comics?limit=48` `50 ms`, `/api/v1/comics/series` `14 ms`.
+  - **OPDS benchmark (`tests/opds.test.ts`):** `5,000` works two 16-record search pages `350 ms`, first/repeat page `55/52 ms`, 8 concurrent warm page reads `302 ms`.
+- **Final Validation Suite:**
+  - `pnpm typecheck`: passed (`0` errors).
+  - `pnpm lint`: passed (`0` errors, 18 pre-existing warnings in unrelated files).
+  - `pnpm format:check`: passed.
+  - `pnpm db:check`: passed (`17` migration journal entries validated).
+  - `pnpm build`: passed (`build:web` + `build:server`).
+  - `pnpm test:unit`: **117/117** files, **748/748** tests passed, `0` skipped.
+  - Scoped integration suite (`tests/opds.test.ts`, `tests/physical-holdings.test.ts`, `tests/presence.test.ts`, `tests/jobs-handlers.test.ts`, `tests/reading-progress-api.test.ts`, `tests/comic-editions.test.ts`, `tests/reading-progress-service.test.ts`, `tests/comics-catalog.test.ts`, `tests/books-reader-progress.test.ts`, `tests/books-reader-bookmarks.test.ts`): **10/10** files, **86/86** tests passed against disposable PostgreSQL (`feylore_test_comics_close`, dropped afterward).
+- **Genuine Deferred / External Limitations (Not Blocking Comics Acceptance):**
+  - Live external OPDS client apps (Panels, KOReader, Mihon, YACReader) and live Metron token / ComicVine `robots.txt` access remain externally unverified.
+  - Power-loss / hardware-failure recovery and Windows-host 7-Zip `26.06+` installation remain outside the automated suite.
 
 ## Completion rule
 

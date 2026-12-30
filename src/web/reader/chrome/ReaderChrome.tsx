@@ -28,6 +28,7 @@ import styles from "../reader.module.css";
 interface ReaderChromeProps {
   bookId: string;
   bookTitle: string;
+  backLabel?: string;
   showControls: boolean;
   capabilities: {
     hasToc: boolean;
@@ -239,7 +240,7 @@ export function ReaderChrome(props: ReaderChromeProps) {
         >
           <Button type="button" onPress={props.onGoBack}>
             <Icon icon={UiBackIcon} size="sm" aria-hidden />
-            {t("backToBook")}
+            {props.backLabel ?? t("backToBook")}
           </Button>
           <span className={styles.readerIdentity}>
             <strong className={styles.readerTitle} title={props.bookTitle}>

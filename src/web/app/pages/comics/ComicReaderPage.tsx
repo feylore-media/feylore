@@ -162,17 +162,19 @@ function ComicReaderContent({
 
   const page = state.currentLocator?.pageIndex;
   const progressLabel =
-    page == null || state.typography.comicShowPageNumbers === false
+    state.loading && page == null
       ? t("openingReader")
-      : t("pagePosition", {
-          page: state.currentLocator?.position ?? page + 1,
-          total:
-            state.currentLocator?.displayTotalPages ??
-            comic.representations.find(
-              (rep) => rep.id === state.representationId,
-            )?.pageCount ??
-            "—",
-        });
+      : state.typography.comicShowPageNumbers === false
+        ? ""
+        : t("pagePosition", {
+            page: state.currentLocator?.position ?? (page ?? 0) + 1,
+            total:
+              state.currentLocator?.displayTotalPages ??
+              comic.representations.find(
+                (rep) => rep.id === state.representationId,
+              )?.pageCount ??
+              "—",
+          });
 
   return (
     <div
@@ -185,6 +187,7 @@ function ComicReaderContent({
       <ReaderChrome
         bookId={comic.id}
         bookTitle={comic.title}
+        backLabel={t("backToComic", "Back to comic")}
         showControls={state.showControls}
         capabilities={state.capabilities}
         activePanel={state.activePanel}

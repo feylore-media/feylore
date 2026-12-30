@@ -15,27 +15,62 @@ beforeAll(async () => {
 });
 
 it("separates shared edition editing from personal copies and enforces membership", async () => {
-  const id = (await request("/comics", "POST", { title: "Private collector fixture" })).json().data.id;
+  const id = (
+    await request("/comics", "POST", { title: "Private collector fixture" })
+  ).json().data.id;
   const roleId = randomUUID();
-  await test.ctx.db.insert(schema.roles).values({ id: roleId, name: `collector-${roleId}` });
-  for (const key of [PERMISSIONS.COMICS_READ, PERMISSIONS.MEDIA_PHYSICAL_MANAGE]) {
-    const permission = await test.ctx.db.query.permissions.findFirst({ where: eq(schema.permissions.key, key) });
-    await test.ctx.db.insert(schema.rolePermissions).values({ roleId, permissionId: permission!.id });
+  await test.ctx.db
+    .insert(schema.roles)
+    .values({ id: roleId, name: `collector-${roleId}` });
+  for (const key of [
+    PERMISSIONS.COMICS_READ,
+    PERMISSIONS.MEDIA_PHYSICAL_MANAGE,
+  ]) {
+    const permission = await test.ctx.db.query.permissions.findFirst({
+      where: eq(schema.permissions.key, key),
+    });
+    await test.ctx.db
+      .insert(schema.rolePermissions)
+      .values({ roleId, permissionId: permission!.id });
   }
   const email = `collector-${randomUUID()}@test.local`;
   const userId = await ensureTestUser(test.ctx.db, email, { roleId });
-  const login = await test.app.inject({ method: "POST", url: "/api/v1/auth/login", payload: { email, password: "password123" }, headers: { origin: "http://localhost:5173" } });
+  const login = await test.app.inject({
+    method: "POST",
+    url: "/api/v1/auth/login",
+    payload: { email, password: "password123" },
+    headers: { origin: "http://localhost:5173" },
+  });
   expect(login.statusCode).toBe(200);
   const cookie = login.headers["set-cookie"]!.toString().split(";")[0]!;
-  const personal = (suffix: string, method: "GET" | "POST" = "GET", payload?: object) => test.app.inject({ method, url: `/api/v1/comics/${id}/${suffix}`, headers: { cookie, origin: "http://localhost:5173" }, payload });
+  const personal = (
+    suffix: string,
+    method: "GET" | "POST" = "GET",
+    payload?: object,
+  ) =>
+    test.app.inject({
+      method,
+      url: `/api/v1/comics/${id}/${suffix}`,
+      headers: { cookie, origin: "http://localhost:5173" },
+      payload,
+    });
   expect((await personal("editions")).statusCode).toBe(404);
   expect((await personal("physical-copies", "POST", {})).statusCode).toBe(404);
-  await test.ctx.db.insert(schema.libraryMemberships).values({ id: randomUUID(), userId, targetType: "comic", targetId: id });
+  await test.ctx.db
+    .insert(schema.libraryMemberships)
+    .values({ userId, targetType: "comic", targetId: id });
   expect((await personal("editions")).statusCode).toBe(200);
-  expect((await personal("editions", "POST", { label: "Blocked" })).statusCode).toBe(403);
-  expect((await personal("physical-copies", "POST", { printing: "Personal copy" })).statusCode).toBe(201);
+  expect(
+    (await personal("editions", "POST", { label: "Blocked" })).statusCode,
+  ).toBe(403);
+  expect(
+    (await personal("physical-copies", "POST", { printing: "Personal copy" }))
+      .statusCode,
+  ).toBe(201);
   expect((await personal("physical-copies")).json().data).toHaveLength(1);
-  expect((await request(`/comics/${id}/physical-copies`)).json().data).toEqual([]);
+  expect((await request(`/comics/${id}/physical-copies`)).json().data).toEqual(
+    [],
+  );
 });
 afterAll(async () => {
   await destroyIngestTestContext(test);
