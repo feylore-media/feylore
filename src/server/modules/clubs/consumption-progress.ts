@@ -35,6 +35,13 @@ export async function batchViewerProgress(
   if (unique.size === 0) return result;
 
   const allIds = [...new Set([...unique.values()].map((w) => w.workSubjectId))];
+  const podcastEpisodeIds = [
+    ...new Set(
+      [...unique.values()]
+        .filter((w) => w.workSubjectType === "podcast_episode")
+        .map((w) => w.workSubjectId),
+    ),
+  ];
 
   const [rpRows, upRows, podRows] = await Promise.all([
     db
@@ -69,18 +76,20 @@ export async function batchViewerProgress(
           inArray(s.userProgress.subjectId, allIds),
         ),
       ),
-    db
-      .select({
-        episodeId: s.podcastEpisodeUserState.episodeId,
-        manualCompletedAt: s.podcastEpisodeUserState.manualCompletedAt,
-      })
-      .from(s.podcastEpisodeUserState)
-      .where(
-        and(
-          eq(s.podcastEpisodeUserState.userId, userId),
-          inArray(s.podcastEpisodeUserState.episodeId, allIds),
-        ),
-      ),
+    podcastEpisodeIds.length > 0
+      ? db
+          .select({
+            episodeId: s.podcastEpisodeUserState.episodeId,
+            manualCompletedAt: s.podcastEpisodeUserState.manualCompletedAt,
+          })
+          .from(s.podcastEpisodeUserState)
+          .where(
+            and(
+              eq(s.podcastEpisodeUserState.userId, userId),
+              inArray(s.podcastEpisodeUserState.episodeId, podcastEpisodeIds),
+            ),
+          )
+      : Promise.resolve([]),
   ]);
 
   // Seed with user_progress (legacy reading fallback + playback locators).
@@ -119,9 +128,7 @@ export async function batchViewerProgress(
       kind: "reading" as const,
       ...(row.locator as Record<string, unknown>),
     } as ProgressLocator;
-    const percent = row.completedAt
-      ? 100
-      : extractPercentFromLocator(locator);
+    const percent = row.completedAt ? 100 : extractPercentFromLocator(locator);
     result.set(key, {
       locator,
       percent,
@@ -150,7 +157,10 @@ export function extractPercentFromLocator(
   ) {
     return Math.min(
       100,
-      Math.max(0, Math.round((rec.positionSeconds / rec.durationSeconds) * 100)),
+      Math.max(
+        0,
+        Math.round((rec.positionSeconds / rec.durationSeconds) * 100),
+      ),
     );
   }
   return null;

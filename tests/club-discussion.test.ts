@@ -215,7 +215,7 @@ describe("Club discussion API", () => {
     expect(data.canReply).toBe(true);
   });
 
-  it("invalid mention rejected", async () => {
+  it("unresolved mention remains ordinary text without rejecting post", async () => {
     const res = await app.inject({
       method: "POST",
       url: `/api/v1/clubs/${clubId}/topics/${topicId}/posts`,
@@ -226,7 +226,7 @@ describe("Club discussion API", () => {
       },
       payload: { body: "Hi @discoutsider" },
     });
-    expect(res.statusCode).toBe(422);
+    expect(res.statusCode).toBe(201);
   });
 
   it("owner creates announcement", async () => {

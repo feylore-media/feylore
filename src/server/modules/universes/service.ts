@@ -1931,9 +1931,7 @@ export class UniverseService {
       contextId: shelf.id,
       body: input.body,
       href: `/universes/${shelf.id}`,
-      spoilerProtected: Boolean(
-        input.spoilerWarning || input.spoilerSubjectId,
-      ),
+      spoilerProtected: Boolean(input.spoilerWarning || input.spoilerSubjectId),
       contextLabel: shelf.name,
     };
     let notifyUserIds: string[] = [];
@@ -1958,14 +1956,17 @@ export class UniverseService {
         })
         .returning();
       if (this.mentions) {
-        const resolved = await this.mentions.resolveAndPersist(tx, mentionInput);
+        const resolved = await this.mentions.resolveAndPersist(
+          tx,
+          mentionInput,
+        );
         notifyUserIds = resolved.notifyUserIds;
       }
       return inserted;
     });
     if (!created) throw new Error("Failed to create contribution");
     if (this.mentions) {
-      this.mentions.emitMentionNotifications(mentionInput, notifyUserIds);
+      await this.mentions.emitMentionNotifications(mentionInput, notifyUserIds);
     }
     const list = await this.listContributions(user, shelfId, { limit: 100 });
     return list.items.find((item) => item.id === created.id)!;
@@ -2044,7 +2045,10 @@ export class UniverseService {
         })
         .where(eq(schema.universeContributions.id, contributionId));
       if (this.mentions && input.body !== undefined) {
-        const resolved = await this.mentions.resolveAndPersist(tx, mentionInput);
+        const resolved = await this.mentions.resolveAndPersist(
+          tx,
+          mentionInput,
+        );
         notifyUserIds = resolved.notifyUserIds;
       }
     });

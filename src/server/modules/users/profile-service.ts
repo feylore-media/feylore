@@ -141,6 +141,8 @@ export class ProfileService {
       locale?: string;
       bio?: string | null;
       profileVisibility?: ProfileVisibility;
+      socialVisibility?: "private" | "local" | "federated";
+      federationEnabled?: boolean;
       avatarFileId?: string | null;
       profileJson?: Record<string, unknown>;
     },
@@ -160,6 +162,16 @@ export class ProfileService {
     if (input.bio !== undefined) updates.bio = input.bio;
     if (input.profileVisibility !== undefined) {
       updates.profileVisibility = input.profileVisibility;
+    }
+    if (input.socialVisibility !== undefined) {
+      updates.socialVisibility = input.socialVisibility;
+    }
+    if (
+      input.federationEnabled !== undefined &&
+      input.federationEnabled !== existing.federationEnabled
+    ) {
+      updates.federationEnabled = input.federationEnabled;
+      updates.federationAuthzRevision = existing.federationAuthzRevision + 1;
     }
     if (input.profileJson !== undefined)
       updates.profileJson = input.profileJson;

@@ -96,7 +96,9 @@ export class PlaybackPartyService {
         coverFileId: ep.coverFileId ?? show?.coverFileId ?? null,
       };
     }
-    throw new ValidationError(`Unsupported watch-party work type: ${workSubjectType}`);
+    throw new ValidationError(
+      `Unsupported watch-party work type: ${workSubjectType}`,
+    );
   }
 
   /**
@@ -268,12 +270,14 @@ export class PlaybackPartyService {
       }
     }
 
-    const participant = await this.db.query.playbackPartyParticipants.findFirst({
-      where: and(
-        eq(schema.playbackPartyParticipants.partyId, partyId),
-        eq(schema.playbackPartyParticipants.userId, user.id),
-      ),
-    });
+    const participant = await this.db.query.playbackPartyParticipants.findFirst(
+      {
+        where: and(
+          eq(schema.playbackPartyParticipants.partyId, partyId),
+          eq(schema.playbackPartyParticipants.userId, user.id),
+        ),
+      },
+    );
 
     const isHost = party.hostUserId === user.id;
     const isCohost = participant?.role === "cohost";
@@ -353,7 +357,9 @@ export class PlaybackPartyService {
       const membership = await this.clubs.getMembership(input.clubId, user.id);
       if (!membership) throw new ForbiddenError("Club membership required");
       if (!(await this.clubs.canModerate(user, club))) {
-        throw new ForbiddenError("Moderator access required to host a club watch party");
+        throw new ForbiddenError(
+          "Moderator access required to host a club watch party",
+        );
       }
 
       if (input.clubReadId) {
@@ -574,7 +580,10 @@ export class PlaybackPartyService {
     };
   }
 
-  async getDetail(user: AuthUser, partyId: string): Promise<PlaybackPartyDetail> {
+  async getDetail(
+    user: AuthUser,
+    partyId: string,
+  ): Promise<PlaybackPartyDetail> {
     const { party } = await this.requirePartyAccess(user, partyId);
     const [summary, participants, hostDuration, viewerMediaAccess] =
       await Promise.all([
@@ -607,7 +616,9 @@ export class PlaybackPartyService {
     };
   }
 
-  private async getHostDurationSeconds(party: PartyRow): Promise<number | null> {
+  private async getHostDurationSeconds(
+    party: PartyRow,
+  ): Promise<number | null> {
     const row = await this.db
       .select({ payload: schema.fileTechnicalMetadata.payload })
       .from(schema.creativeWorkExpressions)
@@ -660,7 +671,8 @@ export class PlaybackPartyService {
   ): Promise<PlaybackPartyDetail> {
     const input = updatePlaybackPartySchema.parse(rawInput);
     const { party, canManage } = await this.requirePartyAccess(user, partyId);
-    if (!canManage) throw new ForbiddenError("Only host or moderator can update");
+    if (!canManage)
+      throw new ForbiddenError("Only host or moderator can update");
     if (party.status === "ended" || party.status === "cancelled") {
       throw new ValidationError("Cannot update a finished or cancelled party");
     }
@@ -695,7 +707,8 @@ export class PlaybackPartyService {
     partyId: string,
   ): Promise<PlaybackPartyDetail> {
     const { party, canManage } = await this.requirePartyAccess(user, partyId);
-    if (!canManage) throw new ForbiddenError("Only host or moderator can start");
+    if (!canManage)
+      throw new ForbiddenError("Only host or moderator can start");
     if (party.status === "ended" || party.status === "cancelled") {
       throw new ConflictError("Party has already ended or been cancelled");
     }
@@ -770,7 +783,10 @@ export class PlaybackPartyService {
     return this.getDetail(user, partyId);
   }
 
-  async joinParty(user: AuthUser, partyId: string): Promise<PlaybackPartyDetail> {
+  async joinParty(
+    user: AuthUser,
+    partyId: string,
+  ): Promise<PlaybackPartyDetail> {
     const { party } = await this.requirePartyAccess(user, partyId);
     if (party.status === "ended" || party.status === "cancelled") {
       throw new ConflictError("Party has ended or been cancelled");
@@ -886,7 +902,8 @@ export class PlaybackPartyService {
   ): Promise<PlaybackPartyDetail> {
     const { targetUserId } = playbackPartyTransferHostSchema.parse(rawInput);
     const { party, canManage } = await this.requirePartyAccess(user, partyId);
-    if (!canManage) throw new ForbiddenError("Only host or moderator can transfer host");
+    if (!canManage)
+      throw new ForbiddenError("Only host or moderator can transfer host");
 
     const target = await this.db.query.playbackPartyParticipants.findFirst({
       where: and(
@@ -932,7 +949,8 @@ export class PlaybackPartyService {
 
   async cancelParty(user: AuthUser, partyId: string): Promise<void> {
     const { party, canManage } = await this.requirePartyAccess(user, partyId);
-    if (!canManage) throw new ForbiddenError("Only host or moderator can cancel");
+    if (!canManage)
+      throw new ForbiddenError("Only host or moderator can cancel");
     if (party.status === "ended" || party.status === "cancelled") return;
 
     const now = new Date();
@@ -990,14 +1008,18 @@ export class PlaybackPartyService {
     const input = playbackPartyControlSchema.parse(rawInput);
     const { canControl } = await this.requirePartyAccess(user, partyId);
     if (!canControl) {
-      throw new ForbiddenError("Only host or co-host can control party playback");
+      throw new ForbiddenError(
+        "Only host or co-host can control party playback",
+      );
     }
 
     const updated = await this.db.transaction(async (tx) => {
-      const locked = await tx.execute<PartyRow>(
-        sql`SELECT * FROM playback_parties WHERE id = ${partyId} FOR UPDATE`,
-      );
-      const row = locked.rows[0];
+      const locked = await tx
+        .select()
+        .from(schema.playbackParties)
+        .where(eq(schema.playbackParties.id, partyId))
+        .for("update");
+      const row = locked[0];
       if (!row) throw new NotFoundError("Playback party not found");
       if (row.status !== "active") {
         throw new ConflictError("Playback party is not active");
@@ -1012,8 +1034,10 @@ export class PlaybackPartyService {
       const now = new Date();
       const elapsedSeconds =
         row.playbackState === "playing"
-          ? Math.max(0, (now.getTime() - new Date(row.stateUpdatedAt).getTime()) / 1000) *
-            row.playbackRate
+          ? Math.max(
+              0,
+              (now.getTime() - new Date(row.stateUpdatedAt).getTime()) / 1000,
+            ) * row.playbackRate
           : 0;
       const currentEffectivePos = row.positionSeconds + elapsedSeconds;
 
@@ -1178,7 +1202,7 @@ export class PlaybackPartyService {
       notifyUserIds = resolved.notifyUserIds;
     });
 
-    this.mentions.emitMentionNotifications(mentionInput, notifyUserIds);
+    await this.mentions.emitMentionNotifications(mentionInput, notifyUserIds);
 
     const profile = await this.db.query.userProfiles.findFirst({
       where: eq(schema.userProfiles.userId, user.id),

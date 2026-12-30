@@ -6,6 +6,7 @@ ALTER TABLE "clubs"
 --> statement-breakpoint
 ALTER TABLE "users"
   ADD COLUMN IF NOT EXISTS "social_visibility" text NOT NULL DEFAULT 'local',
+  ADD COLUMN IF NOT EXISTS "federation_enabled" boolean NOT NULL DEFAULT false,
   ADD COLUMN IF NOT EXISTS "federation_authz_revision" integer NOT NULL DEFAULT 1;
 --> statement-breakpoint
 DO $$

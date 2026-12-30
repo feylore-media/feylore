@@ -121,7 +121,10 @@ export function WatchPartyPage() {
     const video = videoRef.current;
     if (!video) return;
     const targetPos = computeEffectivePosition(sync);
-    if (Math.abs(video.currentTime - targetPos) > DRIFT_CORRECTION_THRESHOLD_SECONDS) {
+    if (
+      Math.abs(video.currentTime - targetPos) >
+      DRIFT_CORRECTION_THRESHOLD_SECONDS
+    ) {
       video.currentTime = targetPos;
     }
     if (video.playbackRate !== sync.playbackRate) {
@@ -150,7 +153,7 @@ export function WatchPartyPage() {
       hls.attachMedia(video);
       hlsRef.current = hls;
     } else {
-      video.src = plan.hlsPlaylistUrl ?? plan.directUrl;
+      video.src = plan.hlsPlaylistUrl ?? `/api/v1/files/${plan.fileId}/content`;
     }
     if (syncRef.current) {
       applySyncToVideo(syncRef.current);
@@ -213,9 +216,7 @@ export function WatchPartyPage() {
         PlaybackPartyRealtimeEvent,
         { type: "party.ended" }
       >;
-      setParty((prev) =>
-        prev ? { ...prev, status: evt.status } : prev,
-      );
+      setParty((prev) => (prev ? { ...prev, status: evt.status } : prev));
       es.close();
     };
 
@@ -242,13 +243,21 @@ export function WatchPartyPage() {
 
   // Auto-join active party once when opened.
   useEffect(() => {
-    if (!partyId || !party || party.status !== "active" || lastJoinedRef.current) {
+    if (
+      !partyId ||
+      !party ||
+      party.status !== "active" ||
+      lastJoinedRef.current
+    ) {
       return;
     }
     lastJoinedRef.current = true;
-    void api<{ data: PlaybackPartyDetail }>(`/playback/parties/${partyId}/join`, {
-      method: "POST",
-    })
+    void api<{ data: PlaybackPartyDetail }>(
+      `/playback/parties/${partyId}/join`,
+      {
+        method: "POST",
+      },
+    )
       .then((res) => setParty(res.data))
       .catch(() => {
         // Ignore if already joined or unauthorized.
@@ -305,7 +314,9 @@ export function WatchPartyPage() {
   if (error || !party) {
     return (
       <EmptyState
-        title={t("watchPartyNotFound", { defaultValue: "Watch party unavailable" })}
+        title={t("watchPartyNotFound", {
+          defaultValue: "Watch party unavailable",
+        })}
         detail={error || undefined}
       />
     );
@@ -484,7 +495,9 @@ export function WatchPartyPage() {
                 </div>
                 <div className={styles.controlsGroup}>
                   {buffering && (
-                    <Badge>{t("buffering", { defaultValue: "Buffering" })}</Badge>
+                    <Badge>
+                      {t("buffering", { defaultValue: "Buffering" })}
+                    </Badge>
                   )}
                   <span>
                     {formatPlaybackTime(computeEffectivePosition(party.sync))}
@@ -567,7 +580,11 @@ export function WatchPartyPage() {
                     defaultValue: "Message participants (@mention)...",
                   })}
                 />
-                <Button type="submit" size="sm" disabled={sendingChat || !chatBody.trim()}>
+                <Button
+                  type="submit"
+                  size="sm"
+                  disabled={sendingChat || !chatBody.trim()}
+                >
                   {t("send", { defaultValue: "Send" })}
                 </Button>
               </form>
@@ -585,9 +602,9 @@ export function WatchPartyPage() {
         })}
         confirmLabel={t("watchPartyEndAction", { defaultValue: "End party" })}
         onConfirm={() => {
-          void api(`/playback/parties/${party.id}/end`, { method: "POST" }).then(
-            () => void loadInitial(),
-          );
+          void api(`/playback/parties/${party.id}/end`, {
+            method: "POST",
+          }).then(() => void loadInitial());
         }}
       />
       <ConfirmDialog

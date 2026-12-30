@@ -96,13 +96,14 @@ export function registerProfileRoutes(app: FastifyInstance, ctx: AppContext) {
       ctx.federationPolicy.isInstanceEnabled(),
       ctx.db.query.users.findFirst({
         where: (u, { eq: eqFn }) => eqFn(u.id, user.id),
-        columns: { socialVisibility: true },
+        columns: { socialVisibility: true, federationEnabled: true },
       }),
     ]);
     return {
       data: {
         instanceEnabled,
         socialVisibility: row?.socialVisibility ?? "local",
+        federationEnabled: row?.federationEnabled ?? false,
       },
     };
   });
@@ -125,6 +126,7 @@ export function registerProfileRoutes(app: FastifyInstance, ctx: AppContext) {
         bio: profileBioSchema,
         profileVisibility: profileVisibilitySchema.optional(),
         socialVisibility: z.enum(["private", "local", "federated"]).optional(),
+        federationEnabled: z.boolean().optional(),
         avatarFileId: z.string().uuid().nullable().optional(),
         profileJson: z.record(z.string(), z.unknown()).optional(),
       })
@@ -132,25 +134,6 @@ export function registerProfileRoutes(app: FastifyInstance, ctx: AppContext) {
 
     const updated = await ctx.profiles.updateProfile(user.id, body);
     if (!updated) throw new UnauthorizedError("User not found");
-
-    if (body.socialVisibility !== undefined) {
-      const current = await ctx.db.query.users.findFirst({
-        where: (u, { eq: eqFn }) => eqFn(u.id, user.id),
-        columns: { socialVisibility: true },
-      });
-      if (current && current.socialVisibility !== body.socialVisibility) {
-        const { eq: eqFn, sql: sqlFn } = await import("drizzle-orm");
-        const schemaMod = await import("../db/schema.js");
-        await ctx.db
-          .update(schemaMod.users)
-          .set({
-            socialVisibility: body.socialVisibility,
-            federationAuthzRevision: sqlFn`${schemaMod.users.federationAuthzRevision} + 1`,
-            updatedAt: new Date(),
-          })
-          .where(eqFn(schemaMod.users.id, user.id));
-      }
-    }
 
     const sessionUser = await ctx.auth.resolveSession(
       request.cookies[ctx.auth.cookieName],

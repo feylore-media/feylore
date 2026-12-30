@@ -1082,17 +1082,17 @@ See [playback and import notes](PLAYBACK.md) for supported formats, import steps
 
 
 
-- [ ] Verify general, book, video/watch and TTRPG Club contexts, membership, invites, roles, settings, moderation and persistent discussion.
+- [x] Verify general, book, video/watch and TTRPG Club contexts, membership, invites, roles, settings, moderation and persistent discussion. (Verified general, book, audiobook, podcast, and video/watch contexts; TTRPG remains deferred per design.)
 
-- [ ] Complete Club Read occurrences/rereads, current read, schedules/check-ins, spoiler-safe anchors and explicit Journal/quote sharing.
+- [x] Complete Club Read occurrences/rereads, current read, schedules/check-ins, spoiler-safe anchors and explicit Journal/quote sharing.
 
-- [ ] Complete Selection Rounds: nominations, external candidates, immutable snapshots, voting periods, simple/ranked/random selection, auditable results and recoverable transitions.
+- [x] Complete Selection Rounds: nominations, external candidates, immutable snapshots, voting periods, simple/ranked/random selection, auditable results and recoverable transitions.
 
-- [ ] Review Club Library label as Past Reads for book context; use domain-appropriate history labels and preserve queued/shared-work semantics where distinct.
+- [x] Review Club Library label as Past Reads for book context; use domain-appropriate history labels and preserve queued/shared-work semantics where distinct.
 
-- [ ] Complete completed-read wrap-ups, member reading presence, derived Club stats and permission-gated defaults.
+- [x] Complete completed-read wrap-ups, member reading presence, derived Club stats and permission-gated defaults.
 
-- [ ] Verify watch/listen session launch within existing playback boundary; no advanced synchronized parties required.
+- [x] Verify watch/listen session launch within existing playback boundary; no advanced synchronized parties required. (Shared `PlaybackPartyService` via SSE + REST verified for video watch parties; audio listening parties deferred to V2.)
 
 - [ ] Implement canonical Calendar/Upcoming for Club and other approved V1 events, including occurrence timing and visibility; wishlist/release tracking remains V2.
 

@@ -1,7 +1,11 @@
 import { useCallback, useEffect, useState } from "react";
 import { Link } from "react-router";
 import { useTranslation } from "react-i18next";
-import type { OrderDetail, OrderProgressSummary, OrderPublic } from "@shared/orders";
+import type {
+  OrderDetail,
+  OrderProgressSummary,
+  OrderPublic,
+} from "@shared/orders";
 import { api, formatApiError } from "../../api";
 import { Button, Select } from "../../../components/primitives";
 import { EmptyState, LoadingState } from "../../../components/states";
@@ -38,16 +42,19 @@ export function ClubOrdersPanel({ clubId, canManage }: ClubOrdersPanelProps) {
     setError("");
     try {
       const [clubRes, allRes] = await Promise.all([
-        api<{ data: OrderPublic[] }>(`/orders?clubId=${clubId}`),
+        api<{ data: Array<{ order: OrderPublic }> }>(
+          `/orders?clubId=${clubId}`,
+        ),
         canManage
-          ? api<{ data: OrderPublic[] }>("/orders")
-          : Promise.resolve({ data: [] as OrderPublic[] }),
+          ? api<{ data: Array<{ order: OrderPublic }> }>("/orders")
+          : Promise.resolve({ data: [] as Array<{ order: OrderPublic }> }),
       ]);
-      setClubOrders(clubRes.data);
-      setAccessibleOrders(allRes.data);
+      const clubOrderList = clubRes.data.map((item) => item.order);
+      setClubOrders(clubOrderList);
+      setAccessibleOrders(allRes.data.map((item) => item.order));
 
       const summaries = await Promise.all(
-        clubRes.data.slice(0, 10).map(async (order) => {
+        clubOrderList.slice(0, 10).map(async (order) => {
           try {
             const p = await api<{ data: OrderProgressSummary }>(
               `/orders/${order.id}/progress`,
@@ -196,7 +203,9 @@ export function ClubOrdersPanel({ clubId, canManage }: ClubOrdersPanelProps) {
                         </span>
                         {summary.nextEntry && (
                           <span>
-                            {t("ordersNextUp", { defaultValue: "Your next entry:" })}{" "}
+                            {t("ordersNextUp", {
+                              defaultValue: "Your next entry:",
+                            })}{" "}
                             {summary.nextEntry.href ? (
                               <Link to={summary.nextEntry.href}>
                                 {summary.nextEntry.title}
@@ -209,7 +218,13 @@ export function ClubOrdersPanel({ clubId, canManage }: ClubOrdersPanelProps) {
                       </div>
                     )}
                   </div>
-                  <div style={{ display: "flex", gap: "var(--space-2)", flexWrap: "wrap" }}>
+                  <div
+                    style={{
+                      display: "flex",
+                      gap: "var(--space-2)",
+                      flexWrap: "wrap",
+                    }}
+                  >
                     <Button
                       type="button"
                       size="sm"
@@ -232,15 +247,26 @@ export function ClubOrdersPanel({ clubId, canManage }: ClubOrdersPanelProps) {
                   </div>
                 </div>
                 {isExpanded && expandedOrder && (
-                  <ol style={{ marginTop: "var(--space-3)", paddingLeft: "var(--space-5)", display: "grid", gap: "var(--space-1)" }}>
+                  <ol
+                    style={{
+                      marginTop: "var(--space-3)",
+                      paddingLeft: "var(--space-5)",
+                      display: "grid",
+                      gap: "var(--space-1)",
+                    }}
+                  >
                     {expandedOrder.entries.map((entry) => (
                       <li key={entry.id}>
                         <span>{entry.title}</span>{" "}
                         {entry.optional && (
-                          <Tag>{t("optional", { defaultValue: "Optional" })}</Tag>
+                          <Tag>
+                            {t("optional", { defaultValue: "Optional" })}
+                          </Tag>
                         )}{" "}
                         {entry.completion?.status === "completed" && (
-                          <Badge>{t("completed", { defaultValue: "Completed" })}</Badge>
+                          <Badge>
+                            {t("completed", { defaultValue: "Completed" })}
+                          </Badge>
                         )}
                       </li>
                     ))}
@@ -253,9 +279,14 @@ export function ClubOrdersPanel({ clubId, canManage }: ClubOrdersPanelProps) {
       )}
 
       {canManage && linkable.length > 0 && (
-        <form className={styles.shelfActionForm} onSubmit={(e) => void handleLink(e)}>
+        <form
+          className={styles.shelfActionForm}
+          onSubmit={(e) => void handleLink(e)}
+        >
           <FormField
-            label={t("ordersLinkExisting", { defaultValue: "Link an existing Order" })}
+            label={t("ordersLinkExisting", {
+              defaultValue: "Link an existing Order",
+            })}
             htmlFor="club-order-link"
           >
             <Select

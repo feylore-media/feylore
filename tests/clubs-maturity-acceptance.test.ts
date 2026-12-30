@@ -44,10 +44,13 @@ describe("Clubs maturity: universal mentions, watch parties, and federation read
 
   afterAll(async () => {
     await app.close();
-    await pool.end();
   });
 
-  async function setupUser(email: string, username: string) {
+  async function setupUser(
+    email: string,
+    username: string,
+    roleName: string = ROLE_NAMES.MEMBER,
+  ) {
     const userId = generateId();
     await db.delete(schema.users).where(eq(schema.users.email, email));
     await db.insert(schema.users).values({
@@ -59,7 +62,7 @@ describe("Clubs maturity: universal mentions, watch parties, and federation read
     });
     await db.insert(schema.userPreferences).values({ userId });
     const role = await db.query.roles.findFirst({
-      where: eq(schema.roles.name, ROLE_NAMES.MEMBER),
+      where: eq(schema.roles.name, roleName),
     });
     if (role) {
       await db.insert(schema.userRoles).values({ userId, roleId: role.id });
@@ -89,7 +92,11 @@ describe("Clubs maturity: universal mentions, watch parties, and federation read
   }
 
   it("enforces universal mentions, username changes, blocks, spoiler-safe notifications, and membership revocation", async () => {
-    const alice = await setupUser("alice_m@test.local", "alice_m");
+    const alice = await setupUser(
+      "alice_m@test.local",
+      "alice_m",
+      ROLE_NAMES.ADMIN,
+    );
     const bob = await setupUser("bob_m@test.local", "bob_m");
     await setupUser("carol_m@test.local", "carol_m");
 
@@ -106,11 +113,13 @@ describe("Clubs maturity: universal mentions, watch parties, and federation read
     expect(createClubRes.statusCode).toBe(201);
     const clubId = (createClubRes.json() as { data: { id: string } }).data.id;
 
-    await app.inject({
+    const joinRes = await app.inject({
       method: "POST",
       url: `/api/v1/clubs/${clubId}/join`,
       headers: authedHeaders(bob.cookie),
+      payload: {},
     });
+    expect(joinRes.statusCode).toBe(200);
 
     const candRes = await app.inject({
       method: "GET",
@@ -133,13 +142,18 @@ describe("Clubs maturity: universal mentions, watch parties, and federation read
         kind: "discussion",
         title: "Secret Spoiler Chapter 99",
         body: "Hey @bob_m and @unknown_user and @dave@remote.org! ||spoiler text||",
-        bodyFormat: "structured",
       },
     });
+    if (topicRes.statusCode !== 201) {
+      throw new Error(
+        `Topic create failed ${topicRes.statusCode}: ${topicRes.body}`,
+      );
+    }
     expect(topicRes.statusCode).toBe(201);
     const topicId = (topicRes.json() as { data: { id: string } }).data.id;
 
     // Bob's notification is spoiler-safe (no leaked title or excerpt).
+    await new Promise((resolve) => setTimeout(resolve, 100));
     const bobNotifs = await app.inject({
       method: "GET",
       url: "/api/v1/notifications",
@@ -148,9 +162,9 @@ describe("Clubs maturity: universal mentions, watch parties, and federation read
     expect(bobNotifs.statusCode).toBe(200);
     const items = (
       bobNotifs.json() as {
-        data: { items: Array<{ title: string; body: string | null }> };
+        data: Array<{ title: string; body: string | null }>;
       }
-    ).data.items;
+    ).data;
     expect(items.length).toBeGreaterThanOrEqual(1);
     expect(items[0]!.title).not.toContain("Secret Spoiler Chapter 99");
     expect(items[0]!.body).toBeNull();
@@ -192,16 +206,18 @@ describe("Clubs maturity: universal mentions, watch parties, and federation read
       url: `/api/v1/mentions/candidates?contextType=club&contextId=${clubId}&q=bob`,
       headers: authedHeaders(alice.cookie),
     });
-    expect(
-      (candAfterBlock.json() as { data: unknown[] }).data,
-    ).toHaveLength(0);
+    expect((candAfterBlock.json() as { data: unknown[] }).data).toHaveLength(0);
   });
 
   it("enforces watch-party sync, independent media auth, host transfer, and no progress mutation", async () => {
-    const host = await setupUser("wp_host@test.local", "wp_host");
+    const host = await setupUser(
+      "wp_host@test.local",
+      "wp_host",
+      ROLE_NAMES.ADMIN,
+    );
     const guestNoMedia = await setupUser("wp_guest@test.local", "wp_guest");
 
-    const movieId = generateId();
+    const movieId = `m${generateId().replace(/-/g, "").slice(0, 5)}`;
     const storageId = generateId();
     const fileId = generateId();
     const libId = generateId();
@@ -212,7 +228,7 @@ describe("Clubs maturity: universal mentions, watch parties, and federation read
     await db.insert(schema.movies).values({
       id: movieId,
       slug: `test-movie-${movieId.slice(0, 6)}`,
-      slugStatus: "active",
+      slugStatus: "canonical",
       title: "Adaptation Film",
     });
     await db.insert(schema.storageLocations).values({
@@ -295,6 +311,7 @@ describe("Clubs maturity: universal mentions, watch parties, and federation read
       method: "POST",
       url: `/api/v1/playback/parties/${partyId}/join`,
       headers: authedHeaders(guestNoMedia.cookie),
+      payload: {},
     });
     expect(guestJoin.statusCode).toBe(200);
     const guestDetail = (
@@ -333,6 +350,7 @@ describe("Clubs maturity: universal mentions, watch parties, and federation read
       method: "POST",
       url: `/api/v1/playback/parties/${partyId}/leave`,
       headers: authedHeaders(host.cookie),
+      payload: {},
     });
     expect(leaveRes.statusCode).toBe(200);
     expect(
@@ -387,12 +405,29 @@ describe("Clubs maturity: universal mentions, watch parties, and federation read
       }),
     ).toEqual({ allowed: false, reason: "user_opted_out" });
 
+    // Setting profileVisibility = 'public' and socialVisibility = 'local' must NOT enable federation.
     await app.inject({
       method: "PATCH",
       url: "/api/v1/auth/me",
       headers: authedHeaders(user.cookie),
-      payload: { socialVisibility: "federated" },
+      payload: { profileVisibility: "public", socialVisibility: "local" },
     });
+    expect(
+      await ctx.federationPolicy.evaluateOutbound({
+        actorUserId: user.userId,
+        clubId,
+        targetOrigin: "https://peer.example.org",
+      }),
+    ).toEqual({ allowed: false, reason: "user_opted_out" });
+
+    // Explicit user federation opt-in passes user check, but Club still disabled -> club_disabled.
+    const optInRes = await app.inject({
+      method: "PATCH",
+      url: "/api/v1/auth/me",
+      headers: authedHeaders(user.cookie),
+      payload: { federationEnabled: true },
+    });
+    expect(optInRes.statusCode).toBe(200);
     expect(
       await ctx.federationPolicy.evaluateOutbound({
         actorUserId: user.userId,

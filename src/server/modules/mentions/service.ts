@@ -31,6 +31,8 @@ export interface PersistMentionsInput {
   href: string;
   spoilerProtected?: boolean;
   contextLabel?: string | null;
+  subjectType?: string;
+  subjectId?: string;
 }
 
 export class MentionService {
@@ -466,12 +468,12 @@ export class MentionService {
     };
   }
 
-  emitMentionNotifications(
+  async emitMentionNotifications(
     input: PersistMentionsInput,
     notifyUserIds: string[],
-  ): void {
+  ): Promise<void> {
     if (!this.domainEvents || notifyUserIds.length === 0) return;
-    void this.domainEvents.publish(
+    await this.domainEvents.publish(
       "mention.created",
       {
         sourceType: input.sourceType,
@@ -484,6 +486,8 @@ export class MentionService {
         href: input.href,
         spoilerProtected: Boolean(input.spoilerProtected),
         contextLabel: input.contextLabel ?? null,
+        subjectType: input.subjectType ?? input.sourceType,
+        subjectId: input.subjectId ?? input.sourceId,
         excerpt: input.spoilerProtected ? null : input.body.slice(0, 160),
       },
       { actorUserId: input.authorUserId },

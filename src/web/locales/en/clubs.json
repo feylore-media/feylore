@@ -258,7 +258,7 @@
   "readNoDiscussions": "No discussions have been shared for this read.",
   "readEnterRoom": "View discussions",
   "readJournal": "From the Club Journal",
-  "whatsNext": "whats Next",
+  "whatsNext": "What's Next",
   "readSelectionNominations": "{{count}} candidates ? {{members}} nominators ? {{remaining}} nominations remaining",
   "readSelectionVoting": "{{count}} candidates ? {{voted}} voters",
   "readDeadline": "Deadline: {{date}}",

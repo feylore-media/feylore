@@ -286,6 +286,7 @@ export const users = pgTable("users", {
   }),
   profileVisibility: text("profile_visibility").notNull().default("public"),
   socialVisibility: text("social_visibility").notNull().default("local"),
+  federationEnabled: boolean("federation_enabled").notNull().default(false),
   federationAuthzRevision: integer("federation_authz_revision")
     .notNull()
     .default(1),
@@ -2731,11 +2732,7 @@ export const playbackPartyMessages = pgTable(
       .defaultNow(),
   },
   (t) => [
-    index("playback_party_messages_party_idx").on(
-      t.partyId,
-      t.createdAt,
-      t.id,
-    ),
+    index("playback_party_messages_party_idx").on(t.partyId, t.createdAt, t.id),
   ],
 );
 

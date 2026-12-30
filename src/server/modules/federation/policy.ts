@@ -50,11 +50,11 @@ export class FederationPolicyService implements FederationPolicyPort {
       where: eq(schema.users.id, input.actorUserId),
       columns: {
         id: true,
-        socialVisibility: true,
+        federationEnabled: true,
         disabledAt: true,
       },
     });
-    if (!user || user.disabledAt || user.socialVisibility !== "federated") {
+    if (!user || user.disabledAt || !user.federationEnabled) {
       return { allowed: false, reason: "user_opted_out" };
     }
 
@@ -95,16 +95,14 @@ export class FederationPolicyService implements FederationPolicyPort {
 
   /**
    * Checks whether a local user may be represented or contacted via federation.
-   * Never inferred from `profileVisibility = 'public'`.
+   * Never inferred from `profileVisibility` or `socialVisibility`.
    */
   async isUserFederationEligible(userId: string): Promise<boolean> {
     if (!(await this.isInstanceEnabled())) return false;
     const user = await this.db.query.users.findFirst({
       where: eq(schema.users.id, userId),
-      columns: { socialVisibility: true, disabledAt: true },
+      columns: { federationEnabled: true, disabledAt: true },
     });
-    return Boolean(
-      user && !user.disabledAt && user.socialVisibility === "federated",
-    );
+    return Boolean(user && !user.disabledAt && user.federationEnabled);
   }
 }

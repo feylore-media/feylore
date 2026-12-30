@@ -17,6 +17,8 @@ export interface UniversalMentionPayload {
   href?: unknown;
   spoilerProtected?: unknown;
   contextLabel?: unknown;
+  subjectType?: unknown;
+  subjectId?: unknown;
   excerpt?: unknown;
 }
 
@@ -187,8 +189,14 @@ export class MentionNotificationSource implements NotificationSource {
         body,
         href,
         actorUserId: event.actorUserId,
-        subjectType: payload.sourceType,
-        subjectId: payload.sourceId,
+        subjectType:
+          typeof payload.subjectType === "string"
+            ? payload.subjectType
+            : payload.sourceType,
+        subjectId:
+          typeof payload.subjectId === "string"
+            ? payload.subjectId
+            : payload.sourceId,
         payload: {
           sourceType: payload.sourceType,
           sourceId: payload.sourceId,

@@ -6,7 +6,6 @@ import { api } from "../../api";
 import { Button, TextField } from "../../../components/primitives";
 import { MentionTextArea } from "../../../components/mentions";
 import type { MediaLocation } from "@shared/media-location";
-import { useReaderPresence } from "../../../presence/useReaderPresence";
 import styles from "./clubs.module.css";
 type Index = {
   read: { id: string; title: string; status: string } | null;
@@ -54,12 +53,6 @@ export function ClubReadingRoom({
     [sharing, setSharing] = useState(false),
     [quote, setQuote] = useState<string | undefined>(),
     [busy, setBusy] = useState(false);
-  useReaderPresence({
-    workType: "club",
-    workId: clubId,
-    representationId: isMember ? clubId : null,
-    enabled: isMember,
-  });
   const path = `/clubs/${clubId}/topics/index?unread=${unread}${readId ? "&clubReadId=" + readId : ""}`;
   const load = () =>
     api<{ data: Index }>(path)

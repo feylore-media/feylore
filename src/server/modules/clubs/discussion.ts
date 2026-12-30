@@ -845,7 +845,7 @@ export class ClubDiscussionService {
       }
     });
     if (this.mentionsService) {
-      this.mentionsService.emitMentionNotifications(
+      await this.mentionsService.emitMentionNotifications(
         mentionInput,
         notifyUserIds,
       );
@@ -858,7 +858,9 @@ export class ClubDiscussionService {
           mentionedUserIds: fallbackMentions.map((m) => m.userId),
           actorUsername: user.username,
           actorDisplayName: user.displayName,
-          excerpt: spoilerProtected ? undefined : prepared.plainText.slice(0, 160),
+          excerpt: spoilerProtected
+            ? undefined
+            : prepared.plainText.slice(0, 160),
         },
         { actorUserId: user.id },
       );
@@ -1213,6 +1215,8 @@ export class ClubDiscussionService {
       href: `/clubs/${clubId}/topics/${topicId}`,
       spoilerProtected,
       contextLabel: club.name,
+      subjectType: "club_topic",
+      subjectId: topicId,
     };
 
     let notifyUserIds: string[] = [];
@@ -1246,7 +1250,7 @@ export class ClubDiscussionService {
         .where(eq(schema.clubTopics.id, topicId));
     });
     if (this.mentionsService) {
-      this.mentionsService.emitMentionNotifications(
+      await this.mentionsService.emitMentionNotifications(
         mentionInput,
         notifyUserIds,
       );
@@ -1260,7 +1264,9 @@ export class ClubDiscussionService {
           mentionedUserIds: fallbackMentions.map((m) => m.userId),
           actorUsername: user.username,
           actorDisplayName: user.displayName,
-          excerpt: spoilerProtected ? undefined : prepared.plainText.slice(0, 160),
+          excerpt: spoilerProtected
+            ? undefined
+            : prepared.plainText.slice(0, 160),
         },
         { actorUserId: user.id },
       );
