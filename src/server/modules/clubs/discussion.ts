@@ -211,100 +211,18 @@ export class ClubDiscussionService {
     }
   }
 
-  private async persistMentions(
-    mentions: ClubMention[],
-    options: { topicId?: string; postId?: string },
-    executor: Pick<Database, "insert"> = this.db,
-  ) {
-    if (mentions.length === 0) return;
-    await executor.insert(schema.clubContentMentions).values(
-      mentions.map((mention) => ({
-        id: generateId(),
-        topicId: options.topicId ?? null,
-        postId: options.postId ?? null,
-        mentionedUserId: mention.userId,
-      })),
-    );
-  }
-
   private async loadTopicMentions(topicIds: string[]) {
-    if (this.mentionsService) {
-      return this.mentionsService.loadForSources("club_topic", topicIds);
+    if (!this.mentionsService || topicIds.length === 0) {
+      return new Map<string, ClubMention[]>();
     }
-    const map = new Map<string, ClubMention[]>();
-    if (topicIds.length === 0) return map;
-
-    const rows = await this.db
-      .select({
-        topicId: schema.clubContentMentions.topicId,
-        userId: schema.users.id,
-        username: schema.users.username,
-        displayName: schema.users.displayName,
-        cosmetics: schema.userProfiles.cosmetics,
-      })
-      .from(schema.clubContentMentions)
-      .innerJoin(
-        schema.users,
-        eq(schema.clubContentMentions.mentionedUserId, schema.users.id),
-      )
-      .leftJoin(
-        schema.userProfiles,
-        eq(schema.userProfiles.userId, schema.users.id),
-      )
-      .where(inArray(schema.clubContentMentions.topicId, topicIds));
-
-    for (const row of rows) {
-      if (!row.topicId) continue;
-      const list = map.get(row.topicId) ?? [];
-      list.push({
-        userId: row.userId,
-        username: row.username,
-        displayName: row.displayName,
-        cosmetics: normalizeProfileCosmetics(row.cosmetics),
-      });
-      map.set(row.topicId, list);
-    }
-    return map;
+    return this.mentionsService.loadForSources("club_topic", topicIds);
   }
 
   private async loadPostMentions(postIds: string[]) {
-    if (this.mentionsService) {
-      return this.mentionsService.loadForSources("club_post", postIds);
+    if (!this.mentionsService || postIds.length === 0) {
+      return new Map<string, ClubMention[]>();
     }
-    const map = new Map<string, ClubMention[]>();
-    if (postIds.length === 0) return map;
-
-    const rows = await this.db
-      .select({
-        postId: schema.clubContentMentions.postId,
-        userId: schema.users.id,
-        username: schema.users.username,
-        displayName: schema.users.displayName,
-        cosmetics: schema.userProfiles.cosmetics,
-      })
-      .from(schema.clubContentMentions)
-      .innerJoin(
-        schema.users,
-        eq(schema.clubContentMentions.mentionedUserId, schema.users.id),
-      )
-      .leftJoin(
-        schema.userProfiles,
-        eq(schema.userProfiles.userId, schema.users.id),
-      )
-      .where(inArray(schema.clubContentMentions.postId, postIds));
-
-    for (const row of rows) {
-      if (!row.postId) continue;
-      const list = map.get(row.postId) ?? [];
-      list.push({
-        userId: row.userId,
-        username: row.username,
-        displayName: row.displayName,
-        cosmetics: normalizeProfileCosmetics(row.cosmetics),
-      });
-      map.set(row.postId, list);
-    }
-    return map;
+    return this.mentionsService.loadForSources("club_post", postIds);
   }
 
   private async loadPostReactions(postIds: string[], viewerUserId: string) {
@@ -819,7 +737,6 @@ export class ClubDiscussionService {
     };
 
     let notifyUserIds: string[] = [];
-    let fallbackMentions: ClubMention[] = [];
     await this.db.transaction(async (tx) => {
       await tx.insert(schema.clubTopics).values({
         id,
@@ -838,31 +755,12 @@ export class ClubDiscussionService {
           mentionInput,
         );
         notifyUserIds = resolved.notifyUserIds;
-      } else {
-        const memberMap = await this.getMemberUsernameMap(clubId);
-        fallbackMentions = this.resolveMentions(prepared.plainText, memberMap);
-        await this.persistMentions(fallbackMentions, { topicId: id }, tx);
       }
     });
     if (this.mentionsService) {
       await this.mentionsService.emitMentionNotifications(
         mentionInput,
         notifyUserIds,
-      );
-    } else if (this.domainEvents && fallbackMentions.length > 0) {
-      await this.domainEvents.publish(
-        "club.mention.created",
-        {
-          clubId,
-          topicId: id,
-          mentionedUserIds: fallbackMentions.map((m) => m.userId),
-          actorUsername: user.username,
-          actorDisplayName: user.displayName,
-          excerpt: spoilerProtected
-            ? undefined
-            : prepared.plainText.slice(0, 160),
-        },
-        { actorUserId: user.id },
       );
     }
     return id;
@@ -1220,7 +1118,6 @@ export class ClubDiscussionService {
     };
 
     let notifyUserIds: string[] = [];
-    let fallbackMentions: ClubMention[] = [];
     await this.db.transaction(async (tx) => {
       await tx.insert(schema.clubPosts).values({
         id,
@@ -1235,10 +1132,6 @@ export class ClubDiscussionService {
           mentionInput,
         );
         notifyUserIds = resolved.notifyUserIds;
-      } else {
-        const memberMap = await this.getMemberUsernameMap(clubId);
-        fallbackMentions = this.resolveMentions(prepared.plainText, memberMap);
-        await this.persistMentions(fallbackMentions, { postId: id }, tx);
       }
       await tx
         .update(schema.clubTopics)
@@ -1253,22 +1146,6 @@ export class ClubDiscussionService {
       await this.mentionsService.emitMentionNotifications(
         mentionInput,
         notifyUserIds,
-      );
-    } else if (this.domainEvents && fallbackMentions.length > 0) {
-      await this.domainEvents.publish(
-        "club.mention.created",
-        {
-          clubId,
-          topicId,
-          postId: id,
-          mentionedUserIds: fallbackMentions.map((m) => m.userId),
-          actorUsername: user.username,
-          actorDisplayName: user.displayName,
-          excerpt: spoilerProtected
-            ? undefined
-            : prepared.plainText.slice(0, 160),
-        },
-        { actorUserId: user.id },
       );
     }
     return id;

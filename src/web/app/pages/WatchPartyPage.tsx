@@ -53,6 +53,7 @@ export function WatchPartyPage() {
   const videoRef = useRef<HTMLVideoElement | null>(null);
   const hlsRef = useRef<Hls | null>(null);
   const syncRef = useRef<PlaybackPartySyncState | null>(null);
+  const roleKeyRef = useRef<string>("");
   const lastJoinedRef = useRef(false);
 
   const loadInitial = useCallback(async () => {
@@ -178,6 +179,10 @@ export function WatchPartyPage() {
         PlaybackPartyRealtimeEvent,
         { type: "party.snapshot" }
       >;
+      roleKeyRef.current = evt.party.participants
+        .map((p) => `${p.userId}:${p.role}`)
+        .sort()
+        .join(",");
       setParty(evt.party);
       syncRef.current = evt.party.sync;
       applySyncToVideo(evt.party.sync);
@@ -196,9 +201,19 @@ export function WatchPartyPage() {
         PlaybackPartyRealtimeEvent,
         { type: "party.participant" }
       >;
+      const roleKey = evt.participants
+        .map((p) => `${p.userId}:${p.role}`)
+        .sort()
+        .join(",");
+      const roleChanged =
+        Boolean(roleKeyRef.current) && roleKeyRef.current !== roleKey;
+      roleKeyRef.current = roleKey;
       setParty((prev) =>
         prev ? { ...prev, participants: evt.participants } : prev,
       );
+      if (roleChanged) {
+        void loadInitial();
+      }
     };
     const onMessage = (e: MessageEvent) => {
       const evt = JSON.parse(e.data) as Extract<
@@ -229,7 +244,7 @@ export function WatchPartyPage() {
     return () => {
       es.close();
     };
-  }, [partyId, applySyncToVideo]);
+  }, [partyId, applySyncToVideo, loadInitial]);
 
   // Periodic drift-correction check while playing (handles local buffering recovery).
   useEffect(() => {
