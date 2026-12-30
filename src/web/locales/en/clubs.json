@@ -579,5 +579,22 @@
   "statsOverTime": "Reads over time",
   "statsHighlights": "Notable reads",
   "statsHighestRated": "Highest average: {{title}} · {{rating}} stars",
-  "statsDivisive": "Largest rating spread: {{title}} · standard deviation {{deviation}}"
+  "statsDivisive": "Largest rating spread: {{title}} · standard deviation {{deviation}}",
+  "contextAudiobook": "Audiobooks",
+  "tabCurrentWatch": "Current Watch",
+  "tabCurrentListen": "Current Listen",
+  "tabCurrentSelection": "Current Selection",
+  "watchRoomTitle": "Watch Room",
+  "listeningRoomTitle": "Listening Room",
+  "readHistoryTitle": "Read history",
+  "watchHistoryTitle": "Watch history",
+  "listeningHistoryTitle": "Listening history",
+  "selectionHistoryTitle": "Selection history",
+  "finishedReading": "Finished reading",
+  "finishedWatching": "Finished watching",
+  "finishedListening": "Finished listening",
+  "watchPartyCreate": "Start or schedule a watch party",
+  "settingsFederation": "Federation readiness",
+  "settingsFederationToggle": "Allow federation for this club (when instance federation is enabled)",
+  "settingsFederationDisabledNote": "Instance federation is currently disabled. Enabling readiness here does not open cross-server communication or expose club data."
 }

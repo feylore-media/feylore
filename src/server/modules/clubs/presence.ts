@@ -14,6 +14,7 @@ import type {
 } from "../../../shared/club-presence.js";
 import { normalizeProfileCosmetics } from "../../../shared/profile-cosmetics.js";
 import { extractChapterNumber } from "../../../shared/club-spoiler.js";
+import { extractPercentFromLocator } from "./consumption-progress.js";
 import { normalizeVocabularyKey } from "../../../shared/metadata-formatting.js";
 import {
   aggregateParticipantRatings,
@@ -78,21 +79,34 @@ export class ClubPresenceService {
         .where(eq(s.clubMembers.clubId, clubId))
         .orderBy(s.users.displayName, s.users.id),
     ]);
-    const workId =
-      active?.workSubjectType === "book" ? active.workSubjectId : null;
-    const [canonical, legacy, history, target] = await Promise.all([
-      workId
+    const workType = active?.workSubjectType ?? null;
+    const workId = active?.workSubjectId ?? null;
+    const [canonical, legacy, podState, history, target] = await Promise.all([
+      workType && workId
         ? this.db.execute<ProgressRow>(
-            sql`SELECT DISTINCT ON (user_id) user_id AS "userId", locator_json AS locator, (completed_at IS NOT NULL) AS finished FROM reading_progress WHERE work_type='book' AND work_id=${workId} ORDER BY user_id,(completed_at IS NOT NULL),updated_at DESC,id DESC`,
+            sql`SELECT DISTINCT ON (user_id) user_id AS "userId", locator_json AS locator, (completed_at IS NOT NULL) AS finished FROM reading_progress WHERE work_type=${workType} AND work_id=${workId} ORDER BY user_id,(completed_at IS NOT NULL),updated_at DESC,id DESC`,
           )
         : Promise.resolve({ rows: [] as ProgressRow[] }),
-      workId
+      workType && workId
         ? this.db.execute<ProgressRow>(
-            sql`SELECT user_id AS "userId", locator_json AS locator,false AS finished FROM user_progress WHERE subject_type='book' AND subject_id=${workId}`,
+            sql`SELECT user_id AS "userId", locator_json AS locator,false AS finished FROM user_progress WHERE subject_type=${workType} AND subject_id=${workId}`,
           )
         : Promise.resolve({ rows: [] as ProgressRow[] }),
+      workType === "podcast_episode" && workId
+        ? this.db.execute<{
+            userId: string;
+            completed: boolean;
+          }>(
+            sql`SELECT user_id AS "userId", (manual_completed_at IS NOT NULL) AS completed FROM podcast_episode_user_state WHERE episode_id=${workId}`,
+          )
+        : Promise.resolve({
+            rows: [] as {
+              userId: string;
+              completed: boolean;
+            }[],
+          }),
       this.db.execute<{ userId: string; reads: number; completed: number }>(
-        sql`SELECT p.user_id AS "userId",count(*)::int AS reads,count(*) FILTER (WHERE r.status='completed' AND EXISTS(SELECT 1 FROM reading_progress rp WHERE rp.user_id=p.user_id AND rp.work_type=r.work_subject_type AND rp.work_id=r.work_subject_id AND rp.completed_at IS NOT NULL))::int AS completed FROM (${participantPairsForClub(clubId)}) p JOIN club_reads r ON r.id=p.read_id WHERE r.club_id=${clubId} GROUP BY p.user_id`,
+        sql`SELECT p.user_id AS "userId",count(*)::int AS reads,count(*) FILTER (WHERE r.status='completed' AND (EXISTS(SELECT 1 FROM reading_progress rp WHERE rp.user_id=p.user_id AND rp.work_type=r.work_subject_type AND rp.work_id=r.work_subject_id AND rp.completed_at IS NOT NULL) OR EXISTS(SELECT 1 FROM user_history uh WHERE uh.user_id=p.user_id AND uh.subject_type=r.work_subject_type AND uh.subject_id=r.work_subject_id)))::int AS completed FROM (${participantPairsForClub(clubId)}) p JOIN club_reads r ON r.id=p.read_id WHERE r.club_id=${clubId} GROUP BY p.user_id`,
       ),
       active
         ? this.db.query.clubScheduleOccurrences.findFirst({
@@ -111,6 +125,15 @@ export class ClubPresenceService {
         )
       : { rows: [] as { userId: string }[] };
     const current = new Map(legacy.rows.map((row) => [row.userId, row]));
+    for (const row of podState.rows) {
+      if (!row.completed) continue;
+      const existing = current.get(row.userId);
+      current.set(row.userId, {
+        userId: row.userId,
+        locator: existing?.locator ?? {},
+        finished: true,
+      });
+    }
     for (const row of canonical.rows) current.set(row.userId, row);
     const checked = new Set(checkIns.rows.map((row) => row.userId));
     const counts = new Map(history.rows.map((row) => [row.userId, row]));
@@ -123,12 +146,7 @@ export class ClubPresenceService {
           (member.visibility === "members" && !!viewerMembership);
         const row = visible ? current.get(member.userId) : undefined;
         const locator = row?.locator ?? {};
-        const fraction =
-          typeof locator.totalProgression === "number"
-            ? locator.totalProgression
-            : typeof locator.progression === "number"
-              ? locator.progression
-              : null;
+        const percent = row ? extractPercentFromLocator(locator) : null;
         const chapter =
           typeof locator.title === "string"
             ? extractChapterNumber(locator.title)
@@ -139,7 +157,7 @@ export class ClubPresenceService {
           ? "private"
           : !workId && active
             ? "unknown"
-            : row?.finished || (fraction !== null && fraction >= 0.99)
+            : row?.finished || (percent !== null && percent >= 99)
               ? "finished"
               : row
                 ? "reading"
@@ -157,7 +175,7 @@ export class ClubPresenceService {
           joinedAt: member.joinedAt.toISOString(),
           progress: {
             state,
-            percent: fraction === null ? null : Math.round(fraction * 100),
+            percent,
             chapter: chapter ? Number(chapter) : null,
             page,
           },

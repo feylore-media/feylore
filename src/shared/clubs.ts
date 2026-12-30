@@ -11,7 +11,14 @@ import type {
 
 export type ClubVisibility = "private" | "public";
 export type ClubContext =
-  "general" | "book" | "video" | "music" | "podcast" | "ttrpg" | "comics";
+  | "general"
+  | "book"
+  | "audiobook"
+  | "video"
+  | "music"
+  | "podcast"
+  | "ttrpg"
+  | "comics";
 export type ClubMemberRole = "owner" | "moderator" | "member";
 export type ClubInviteStatus = "pending" | "accepted" | "revoked" | "expired";
 export type ClubTopicKind = "discussion" | "announcement";
@@ -40,8 +47,21 @@ export const CLUB_WORK_SUBJECT_TYPES_BY_CONTEXT: Record<
   ClubContext,
   readonly WorkSubjectType[]
 > = {
-  general: ["book", "show", "tv_episode", "movie", "album", "track", "ttrpg"],
+  general: [
+    "book",
+    "audiobook",
+    "comic",
+    "show",
+    "tv_episode",
+    "movie",
+    "album",
+    "track",
+    "podcast",
+    "podcast_episode",
+    "ttrpg",
+  ],
   book: ["book"],
+  audiobook: ["audiobook"],
   video: ["show", "tv_episode", "movie"],
   music: ["album", "track"],
   podcast: ["podcast", "podcast_episode"],
@@ -59,6 +79,7 @@ export interface ClubPublic {
   coverFileId: string | null;
   visibility: ClubVisibility;
   context: ClubContext;
+  federationEnabled?: boolean;
   ownerUserId: string;
   memberCount: number;
   isMember?: boolean;
@@ -237,10 +258,15 @@ export interface ClubScheduleView {
 }
 
 export interface ClubMention {
+  id?: string;
   userId: string;
   username: string;
   displayName: string;
+  rawHandle?: string;
+  startOffset?: number;
+  endOffset?: number;
   cosmetics?: ProfileCosmetics | null;
+  remoteInstance?: string | null;
 }
 
 export interface ClubReactionSummary {
@@ -413,7 +439,16 @@ export const createClubSchema = z.object({
   description: z.string().max(5000).optional(),
   visibility: z.enum(["private", "public"]).default("private"),
   context: z
-    .enum(["general", "book", "video", "music", "podcast", "ttrpg", "comics"])
+    .enum([
+      "general",
+      "book",
+      "audiobook",
+      "video",
+      "music",
+      "podcast",
+      "ttrpg",
+      "comics",
+    ])
     .default("general"),
 });
 
@@ -422,9 +457,19 @@ export const updateClubSchema = z.object({
   description: z.string().max(5000).nullable().optional(),
   visibility: z.enum(["private", "public"]).optional(),
   context: z
-    .enum(["general", "book", "video", "music", "podcast", "ttrpg", "comics"])
+    .enum([
+      "general",
+      "book",
+      "audiobook",
+      "video",
+      "music",
+      "podcast",
+      "ttrpg",
+      "comics",
+    ])
     .optional(),
   coverFileId: z.string().uuid().nullable().optional(),
+  federationEnabled: z.boolean().optional(),
 });
 export const clubReadDefaultsSchema = z.object({
   durationDays: z.number().int().min(1).max(365).nullable().default(null),
@@ -477,12 +522,15 @@ export const createClubPollSchema = z.object({
 export const addClubPollOptionSchema = z.object({
   workSubjectType: z.enum([
     "book",
+    "audiobook",
     "comic",
     "show",
     "tv_episode",
     "movie",
     "album",
     "track",
+    "podcast",
+    "podcast_episode",
     "ttrpg",
   ]),
   workSubjectId: z.string().min(1),
@@ -537,12 +585,15 @@ const consumptionTargetSchema = z.discriminatedUnion("kind", [
 export const createClubWorkSchema = z.object({
   workSubjectType: z.enum([
     "book",
+    "audiobook",
     "comic",
     "show",
     "tv_episode",
     "movie",
     "album",
     "track",
+    "podcast",
+    "podcast_episode",
     "ttrpg",
   ]),
   workSubjectId: z.string().min(1),

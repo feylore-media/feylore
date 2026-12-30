@@ -4,6 +4,7 @@ import { useTranslation } from "react-i18next";
 import type { ClubTopic } from "@shared/clubs";
 import { api } from "../../api";
 import { Button } from "../../../components/primitives";
+import { MentionTextArea } from "../../../components/mentions";
 import pageStyles from "../../pages/pages.module.css";
 
 export function ClubTopicList({
@@ -90,9 +91,11 @@ export function ClubTopicList({
                 required
                 maxLength={300}
               />
-              <textarea
+              <MentionTextArea
+                contextType="club"
+                contextId={clubId}
                 value={body}
-                onChange={(e) => setBody(e.target.value)}
+                onChange={setBody}
                 placeholder={t("topicBody")}
                 required
                 rows={4}

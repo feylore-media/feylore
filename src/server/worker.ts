@@ -164,6 +164,7 @@ async function main() {
     ctx.clubSchedules,
     ctx.clubSelection,
     ctx.jobs.execution.logs,
+    ctx.playbackParties,
   );
   const stopChallengeSweep = startChallengeSweep(
     ctx.challenges,

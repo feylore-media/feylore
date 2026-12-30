@@ -1,0 +1,563 @@
+import { and, asc, eq, ilike, inArray, isNull, ne, or, sql } from "drizzle-orm";
+import type { Database } from "../../db/client.js";
+import * as schema from "../../db/schema.js";
+import { generateId } from "../../security/crypto.js";
+import { ForbiddenError, NotFoundError } from "../../../shared/errors.js";
+import {
+  parseMentionOccurrences,
+  type MentionCandidate,
+  type MentionContextType,
+  type MentionSourceType,
+  type ResolvedMention,
+} from "../../../shared/mentions.js";
+import { normalizeProfileCosmetics } from "../../../shared/profile-cosmetics.js";
+import type { AuthUser } from "../authorization/service.js";
+import type { ClubService } from "../clubs/service.js";
+import type { ShelfService } from "../shelves/service.js";
+import type { UserBlockService } from "../users/blocks-service.js";
+import type { DomainEventBus } from "../notifications/events.js";
+
+type DbExecutor = Pick<Database, "delete" | "insert" | "select" | "query">;
+
+export interface PersistMentionsInput {
+  authorUserId: string;
+  authorUsername: string;
+  authorDisplayName: string;
+  sourceType: MentionSourceType;
+  sourceId: string;
+  contextType: MentionContextType;
+  contextId: string;
+  body: string;
+  href: string;
+  spoilerProtected?: boolean;
+  contextLabel?: string | null;
+}
+
+export class MentionService {
+  private domainEvents?: DomainEventBus;
+
+  constructor(
+    private readonly db: Database,
+    private readonly clubs: ClubService,
+    private readonly shelves: ShelfService,
+    private readonly blocks: UserBlockService,
+  ) {}
+
+  setDomainEvents(events: DomainEventBus) {
+    this.domainEvents = events;
+  }
+
+  private async ensureContextAccess(
+    user: AuthUser,
+    contextType: MentionContextType,
+    contextId: string,
+  ): Promise<void> {
+    if (contextType === "club") {
+      await this.clubs.requireView(user, contextId);
+      const membership = await this.clubs.getMembership(contextId, user.id);
+      if (!membership) throw new ForbiddenError("Club membership required");
+      return;
+    }
+    if (contextType === "universe") {
+      await this.shelves.requireView(user, contextId);
+      return;
+    }
+    if (contextType === "playback_party") {
+      const party = await this.db.query.playbackParties.findFirst({
+        where: eq(schema.playbackParties.id, contextId),
+      });
+      if (!party) throw new NotFoundError("Playback party not found");
+      if (party.clubId) {
+        await this.clubs.requireView(user, party.clubId);
+        const membership = await this.clubs.getMembership(
+          party.clubId,
+          user.id,
+        );
+        if (!membership) throw new ForbiddenError("Club membership required");
+        return;
+      }
+      const participant =
+        await this.db.query.playbackPartyParticipants.findFirst({
+          where: and(
+            eq(schema.playbackPartyParticipants.partyId, contextId),
+            eq(schema.playbackPartyParticipants.userId, user.id),
+          ),
+        });
+      if (!participant && party.hostUserId !== user.id) {
+        throw new ForbiddenError("Playback party access required");
+      }
+      return;
+    }
+    throw new ForbiddenError("Unsupported mention context");
+  }
+
+  async searchCandidates(
+    viewer: AuthUser,
+    params: {
+      contextType: MentionContextType;
+      contextId: string;
+      q: string;
+      limit?: number;
+    },
+  ): Promise<MentionCandidate[]> {
+    await this.ensureContextAccess(
+      viewer,
+      params.contextType,
+      params.contextId,
+    );
+
+    const limit = Math.min(Math.max(params.limit ?? 8, 1), 10);
+    const query = params.q.trim().replace(/^@+/, "").toLowerCase();
+    const pattern = query ? `${query}%` : "%";
+    const blockedIds = await this.blocks.getBlockedPartnerIds(viewer.id);
+
+    if (params.contextType === "club") {
+      const rows = await this.db
+        .select({
+          userId: schema.users.id,
+          username: schema.users.username,
+          displayName: schema.users.displayName,
+          avatarFileId: schema.users.avatarFileId,
+          cosmetics: schema.userProfiles.cosmetics,
+        })
+        .from(schema.clubMembers)
+        .innerJoin(schema.users, eq(schema.users.id, schema.clubMembers.userId))
+        .leftJoin(
+          schema.userProfiles,
+          eq(schema.userProfiles.userId, schema.users.id),
+        )
+        .where(
+          and(
+            eq(schema.clubMembers.clubId, params.contextId),
+            isNull(schema.users.disabledAt),
+            query
+              ? or(
+                  ilike(schema.users.username, pattern),
+                  ilike(schema.users.displayName, pattern),
+                )
+              : undefined,
+          ),
+        )
+        .orderBy(asc(schema.users.username))
+        .limit(limit + blockedIds.size);
+
+      return rows
+        .filter((r) => !blockedIds.has(r.userId))
+        .slice(0, limit)
+        .map((r) => ({
+          userId: r.userId,
+          username: r.username,
+          displayName: r.displayName,
+          avatarUrl: r.avatarFileId
+            ? `/api/v1/files/${r.avatarFileId}/content`
+            : null,
+          cosmetics: normalizeProfileCosmetics(r.cosmetics),
+        }));
+    }
+
+    if (params.contextType === "universe") {
+      const rows = await this.db
+        .select({
+          userId: schema.users.id,
+          username: schema.users.username,
+          displayName: schema.users.displayName,
+          avatarFileId: schema.users.avatarFileId,
+          cosmetics: schema.userProfiles.cosmetics,
+        })
+        .from(schema.users)
+        .leftJoin(
+          schema.userProfiles,
+          eq(schema.userProfiles.userId, schema.users.id),
+        )
+        .where(
+          and(
+            isNull(schema.users.disabledAt),
+            ne(schema.users.profileVisibility, "private"),
+            query
+              ? or(
+                  ilike(schema.users.username, pattern),
+                  ilike(schema.users.displayName, pattern),
+                )
+              : undefined,
+          ),
+        )
+        .orderBy(asc(schema.users.username))
+        .limit(limit + blockedIds.size);
+
+      return rows
+        .filter((r) => !blockedIds.has(r.userId))
+        .slice(0, limit)
+        .map((r) => ({
+          userId: r.userId,
+          username: r.username,
+          displayName: r.displayName,
+          avatarUrl: r.avatarFileId
+            ? `/api/v1/files/${r.avatarFileId}/content`
+            : null,
+          cosmetics: normalizeProfileCosmetics(r.cosmetics),
+        }));
+    }
+
+    if (params.contextType === "playback_party") {
+      const party = await this.db.query.playbackParties.findFirst({
+        where: eq(schema.playbackParties.id, params.contextId),
+      });
+      if (!party) return [];
+
+      const rows = party.clubId
+        ? await this.db
+            .select({
+              userId: schema.users.id,
+              username: schema.users.username,
+              displayName: schema.users.displayName,
+              avatarFileId: schema.users.avatarFileId,
+              cosmetics: schema.userProfiles.cosmetics,
+            })
+            .from(schema.clubMembers)
+            .innerJoin(
+              schema.users,
+              eq(schema.users.id, schema.clubMembers.userId),
+            )
+            .leftJoin(
+              schema.userProfiles,
+              eq(schema.userProfiles.userId, schema.users.id),
+            )
+            .where(
+              and(
+                eq(schema.clubMembers.clubId, party.clubId),
+                isNull(schema.users.disabledAt),
+                query
+                  ? or(
+                      ilike(schema.users.username, pattern),
+                      ilike(schema.users.displayName, pattern),
+                    )
+                  : undefined,
+              ),
+            )
+            .orderBy(asc(schema.users.username))
+            .limit(limit + blockedIds.size)
+        : await this.db
+            .select({
+              userId: schema.users.id,
+              username: schema.users.username,
+              displayName: schema.users.displayName,
+              avatarFileId: schema.users.avatarFileId,
+              cosmetics: schema.userProfiles.cosmetics,
+            })
+            .from(schema.playbackPartyParticipants)
+            .innerJoin(
+              schema.users,
+              eq(schema.users.id, schema.playbackPartyParticipants.userId),
+            )
+            .leftJoin(
+              schema.userProfiles,
+              eq(schema.userProfiles.userId, schema.users.id),
+            )
+            .where(
+              and(
+                eq(schema.playbackPartyParticipants.partyId, params.contextId),
+                isNull(schema.users.disabledAt),
+                query
+                  ? or(
+                      ilike(schema.users.username, pattern),
+                      ilike(schema.users.displayName, pattern),
+                    )
+                  : undefined,
+              ),
+            )
+            .orderBy(asc(schema.users.username))
+            .limit(limit + blockedIds.size);
+
+      return rows
+        .filter((r) => !blockedIds.has(r.userId))
+        .slice(0, limit)
+        .map((r) => ({
+          userId: r.userId,
+          username: r.username,
+          displayName: r.displayName,
+          avatarUrl: r.avatarFileId
+            ? `/api/v1/files/${r.avatarFileId}/content`
+            : null,
+          cosmetics: normalizeProfileCosmetics(r.cosmetics),
+        }));
+    }
+
+    return [];
+  }
+
+  async resolveAndPersist(
+    executor: DbExecutor,
+    input: PersistMentionsInput,
+  ): Promise<{ mentions: ResolvedMention[]; notifyUserIds: string[] }> {
+    await executor
+      .delete(schema.userMentions)
+      .where(
+        and(
+          eq(schema.userMentions.sourceType, input.sourceType),
+          eq(schema.userMentions.sourceId, input.sourceId),
+        ),
+      );
+
+    const parsed = parseMentionOccurrences(input.body);
+    // Remote mentions remain plain text while federation is disabled.
+    const localOccurrences = parsed.filter((o) => !o.remoteInstance);
+    if (localOccurrences.length === 0) {
+      return { mentions: [], notifyUserIds: [] };
+    }
+
+    const candidateUsernames = [
+      ...new Set(localOccurrences.map((o) => o.username)),
+    ];
+
+    const userRows = await executor
+      .select({
+        userId: schema.users.id,
+        username: schema.users.username,
+        displayName: schema.users.displayName,
+        profileVisibility: schema.users.profileVisibility,
+        cosmetics: schema.userProfiles.cosmetics,
+      })
+      .from(schema.users)
+      .leftJoin(
+        schema.userProfiles,
+        eq(schema.userProfiles.userId, schema.users.id),
+      )
+      .where(
+        and(
+          inArray(schema.users.username, candidateUsernames),
+          isNull(schema.users.disabledAt),
+        ),
+      );
+
+    if (userRows.length === 0) {
+      return { mentions: [], notifyUserIds: [] };
+    }
+
+    const blockedIds = await this.blocks.getBlockedPartnerIds(
+      input.authorUserId,
+    );
+
+    let eligibleUserIds: Set<string>;
+    if (input.contextType === "club") {
+      const members = await executor
+        .select({ userId: schema.clubMembers.userId })
+        .from(schema.clubMembers)
+        .where(
+          and(
+            eq(schema.clubMembers.clubId, input.contextId),
+            inArray(
+              schema.clubMembers.userId,
+              userRows.map((u) => u.userId),
+            ),
+          ),
+        );
+      eligibleUserIds = new Set(members.map((m) => m.userId));
+    } else if (input.contextType === "universe") {
+      eligibleUserIds = new Set(
+        userRows
+          .filter(
+            (u) =>
+              u.userId === input.authorUserId ||
+              u.profileVisibility !== "private",
+          )
+          .map((u) => u.userId),
+      );
+    } else if (input.contextType === "playback_party") {
+      const party = await executor.query.playbackParties.findFirst({
+        where: eq(schema.playbackParties.id, input.contextId),
+      });
+      if (party?.clubId) {
+        const members = await executor
+          .select({ userId: schema.clubMembers.userId })
+          .from(schema.clubMembers)
+          .where(
+            and(
+              eq(schema.clubMembers.clubId, party.clubId),
+              inArray(
+                schema.clubMembers.userId,
+                userRows.map((u) => u.userId),
+              ),
+            ),
+          );
+        eligibleUserIds = new Set(members.map((m) => m.userId));
+      } else {
+        const participants = await executor
+          .select({ userId: schema.playbackPartyParticipants.userId })
+          .from(schema.playbackPartyParticipants)
+          .where(
+            and(
+              eq(schema.playbackPartyParticipants.partyId, input.contextId),
+              inArray(
+                schema.playbackPartyParticipants.userId,
+                userRows.map((u) => u.userId),
+              ),
+            ),
+          );
+        eligibleUserIds = new Set(participants.map((p) => p.userId));
+      }
+    } else {
+      eligibleUserIds = new Set(userRows.map((u) => u.userId));
+    }
+
+    const byUsername = new Map(
+      userRows
+        .filter(
+          (u) => eligibleUserIds.has(u.userId) && !blockedIds.has(u.userId),
+        )
+        .map((u) => [u.username.toLowerCase(), u]),
+    );
+
+    const toInsert: Array<{
+      id: string;
+      sourceType: string;
+      sourceId: string;
+      contextType: string;
+      contextId: string;
+      authorUserId: string;
+      mentionedUserId: string;
+      rawHandle: string;
+      startOffset: number;
+      endOffset: number;
+      remoteInstance: string | null;
+    }> = [];
+    const mentions: ResolvedMention[] = [];
+    const notifySet = new Set<string>();
+
+    for (const occ of localOccurrences) {
+      const target = byUsername.get(occ.username);
+      if (!target) continue;
+      const id = generateId();
+      toInsert.push({
+        id,
+        sourceType: input.sourceType,
+        sourceId: input.sourceId,
+        contextType: input.contextType,
+        contextId: input.contextId,
+        authorUserId: input.authorUserId,
+        mentionedUserId: target.userId,
+        rawHandle: occ.rawHandle,
+        startOffset: occ.startOffset,
+        endOffset: occ.endOffset,
+        remoteInstance: null,
+      });
+      mentions.push({
+        id,
+        userId: target.userId,
+        username: target.username,
+        displayName: target.displayName,
+        rawHandle: occ.rawHandle,
+        startOffset: occ.startOffset,
+        endOffset: occ.endOffset,
+        cosmetics: normalizeProfileCosmetics(target.cosmetics),
+        remoteInstance: null,
+      });
+      if (target.userId !== input.authorUserId) {
+        notifySet.add(target.userId);
+      }
+    }
+
+    if (toInsert.length > 0) {
+      await executor.insert(schema.userMentions).values(toInsert);
+    }
+
+    return {
+      mentions,
+      notifyUserIds: [...notifySet],
+    };
+  }
+
+  emitMentionNotifications(
+    input: PersistMentionsInput,
+    notifyUserIds: string[],
+  ): void {
+    if (!this.domainEvents || notifyUserIds.length === 0) return;
+    void this.domainEvents.publish(
+      "mention.created",
+      {
+        sourceType: input.sourceType,
+        sourceId: input.sourceId,
+        contextType: input.contextType,
+        contextId: input.contextId,
+        mentionedUserIds: notifyUserIds,
+        actorUsername: input.authorUsername,
+        actorDisplayName: input.authorDisplayName,
+        href: input.href,
+        spoilerProtected: Boolean(input.spoilerProtected),
+        contextLabel: input.contextLabel ?? null,
+        excerpt: input.spoilerProtected ? null : input.body.slice(0, 160),
+      },
+      { actorUserId: input.authorUserId },
+    );
+  }
+
+  async deleteForSource(
+    executor: DbExecutor,
+    sourceType: MentionSourceType,
+    sourceId: string,
+  ): Promise<void> {
+    await executor
+      .delete(schema.userMentions)
+      .where(
+        and(
+          eq(schema.userMentions.sourceType, sourceType),
+          eq(schema.userMentions.sourceId, sourceId),
+        ),
+      );
+  }
+
+  async loadForSources(
+    sourceType: MentionSourceType,
+    sourceIds: string[],
+  ): Promise<Map<string, ResolvedMention[]>> {
+    const map = new Map<string, ResolvedMention[]>();
+    if (sourceIds.length === 0) return map;
+
+    const rows = await this.db
+      .select({
+        id: schema.userMentions.id,
+        sourceId: schema.userMentions.sourceId,
+        userId: schema.users.id,
+        username: schema.users.username,
+        displayName: schema.users.displayName,
+        rawHandle: schema.userMentions.rawHandle,
+        startOffset: schema.userMentions.startOffset,
+        endOffset: schema.userMentions.endOffset,
+        remoteInstance: schema.userMentions.remoteInstance,
+        cosmetics: schema.userProfiles.cosmetics,
+      })
+      .from(schema.userMentions)
+      .innerJoin(
+        schema.users,
+        eq(schema.users.id, schema.userMentions.mentionedUserId),
+      )
+      .leftJoin(
+        schema.userProfiles,
+        eq(schema.userProfiles.userId, schema.users.id),
+      )
+      .where(
+        and(
+          eq(schema.userMentions.sourceType, sourceType),
+          inArray(schema.userMentions.sourceId, sourceIds),
+          sql`${schema.users.disabledAt} IS NULL`,
+        ),
+      )
+      .orderBy(asc(schema.userMentions.startOffset));
+
+    for (const row of rows) {
+      const list = map.get(row.sourceId) ?? [];
+      list.push({
+        id: row.id,
+        userId: row.userId,
+        username: row.username,
+        displayName: row.displayName,
+        rawHandle: row.rawHandle,
+        startOffset: row.startOffset,
+        endOffset: row.endOffset,
+        remoteInstance: row.remoteInstance,
+        cosmetics: normalizeProfileCosmetics(row.cosmetics),
+      });
+      map.set(row.sourceId, list);
+    }
+    return map;
+  }
+}

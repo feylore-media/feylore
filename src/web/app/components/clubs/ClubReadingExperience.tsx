@@ -10,6 +10,7 @@ import type {
 } from "@shared/club-experience";
 import { api } from "../../api";
 import { Button } from "../../../components/primitives";
+import { ProgressBar } from "../../../components/ui/ProgressBar";
 import { BookCover } from "../../../components/books/BookCover";
 import {
   OverviewAboutSection,
@@ -131,14 +132,13 @@ function ReadProgress({ item }: { item: ReadExperience }) {
     <section>
       <h3>{t("readYourProgress")}</h3>
       {item.progressPercent !== null ? (
-        <>
-          <progress
-            max={100}
+        <div style={{ display: "grid", gap: "var(--space-1)" }}>
+          <ProgressBar
             value={item.progressPercent}
-            aria-label={t("readYourProgress")}
+            label={t("readYourProgress")}
           />
-          <span> {item.progressPercent}%</span>
-        </>
+          <span>{item.progressPercent}%</span>
+        </div>
       ) : (
         <p>{t("readNoProgress")}</p>
       )}

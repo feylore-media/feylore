@@ -1,10 +1,13 @@
 import { useTranslation } from "react-i18next";
 import type { ClubContext } from "@shared/clubs";
+import { Select } from "../../../components/primitives";
+import { Tag } from "../../../components/ui";
 import { useModules } from "../../modules-context";
 
 const CONTEXT_KEYS: Record<ClubContext, string> = {
   general: "contextGeneral",
   book: "contextBook",
+  audiobook: "contextAudiobook",
   video: "contextVideo",
   music: "contextMusic",
   podcast: "contextPodcast",
@@ -14,7 +17,7 @@ const CONTEXT_KEYS: Record<ClubContext, string> = {
 
 export function ClubContextBadge({ context }: { context: ClubContext }) {
   const { t } = useTranslation("clubs");
-  return <span>{t(CONTEXT_KEYS[context])}</span>;
+  return <Tag>{t(CONTEXT_KEYS[context])}</Tag>;
 }
 
 export function ClubContextSelect({
@@ -31,14 +34,17 @@ export function ClubContextSelect({
   const contexts: ClubContext[] = [
     "general",
     "book",
+    ...(isModuleEnabled("audiobooks") || value === "audiobook"
+      ? ["audiobook" as const]
+      : []),
     "video",
     ...(isModuleEnabled("music") || value === "music" ? ["music" as const] : []),
-    ...(value === "podcast" ? ["podcast" as const] : []),
+    "podcast",
     ...(isModuleEnabled("ttrpg") || value === "ttrpg" ? ["ttrpg" as const] : []),
     ...(isModuleEnabled("comics") || value === "comics" ? ["comics" as const] : []),
   ];
   return (
-    <select
+    <Select
       id={id}
       value={value}
       onChange={(e) => onChange(e.target.value as ClubContext)}
@@ -48,6 +54,6 @@ export function ClubContextSelect({
           {t(CONTEXT_KEYS[ctx])}
         </option>
       ))}
-    </select>
+    </Select>
   );
 }

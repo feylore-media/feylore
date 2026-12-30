@@ -69,7 +69,13 @@ describe("groupNotificationTypesByCategory", () => {
     const groups = new Map(
       groupNotificationTypesByCategory(NOTIFICATION_TYPE_LIST),
     );
-    expect(groups.get("club")!.map((d) => d.key)).toEqual(["club.mention"]);
+    expect(groups.get("club")!.map((d) => d.key)).toEqual([
+      "club.mention",
+      "playback.party.invited",
+      "playback.party.started",
+      "playback.party.reminder",
+      "playback.party.cancelled",
+    ]);
   });
 
   it("defines display ordering for every category the registry may use", () => {

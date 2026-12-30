@@ -34,6 +34,11 @@ function membershipTimestamp(
 }
 
 export class ClubService {
+  private onMembershipRevoked?: (clubId: string, userId: string) => void;
+  setOnMembershipRevoked(cb: (clubId: string, userId: string) => void) {
+    this.onMembershipRevoked = cb;
+  }
+
   constructor(
     private readonly db: Database,
     private clubWorks?: ClubWorksService,
@@ -157,7 +162,15 @@ export class ClubService {
       name: string;
       description?: string;
       visibility: "private" | "public";
-      context: "general" | "book" | "video" | "music" | "podcast" | "ttrpg" | "comics";
+      context:
+        | "general"
+        | "book"
+        | "audiobook"
+        | "video"
+        | "music"
+        | "podcast"
+        | "ttrpg"
+        | "comics";
     },
   ) {
     if (
@@ -193,8 +206,17 @@ export class ClubService {
       name: string;
       description: string | null;
       visibility: "private" | "public";
-      context: "general" | "book" | "video" | "music" | "podcast" | "ttrpg" | "comics";
+      context:
+        | "general"
+        | "book"
+        | "audiobook"
+        | "video"
+        | "music"
+        | "podcast"
+        | "ttrpg"
+        | "comics";
       coverFileId: string | null;
+      federationEnabled: boolean;
     }>,
   ) {
     const club = await this.getClub(clubId);
@@ -214,9 +236,22 @@ export class ClubService {
       if (!file) throw new NotFoundError("Cover file not found");
     }
 
+    if (
+      input.federationEnabled !== undefined &&
+      !(await this.canAdmin(user, club))
+    ) {
+      throw new ForbiddenError("Only the club owner can change federation readiness");
+    }
+
+    const revisionBump =
+      input.federationEnabled !== undefined &&
+      input.federationEnabled !== club.federationEnabled
+        ? { federationAuthzRevision: sql`${schema.clubs.federationAuthzRevision} + 1` }
+        : {};
+
     await this.db
       .update(schema.clubs)
-      .set({ ...input, updatedAt: new Date() })
+      .set({ ...input, ...revisionBump, updatedAt: new Date() })
       .where(eq(schema.clubs.id, clubId));
   }
 
@@ -317,6 +352,7 @@ export class ClubService {
           eq(schema.clubMembers.userId, user.id),
         ),
       );
+    this.onMembershipRevoked?.(clubId, user.id);
   }
 
   async listMembers(clubId: string): Promise<ClubMember[]> {
@@ -371,6 +407,7 @@ export class ClubService {
           eq(schema.clubMembers.userId, targetUserId),
         ),
       );
+    this.onMembershipRevoked?.(clubId, targetUserId);
   }
 
   async removeMember(user: AuthUser, clubId: string, targetUserId: string) {
@@ -391,6 +428,7 @@ export class ClubService {
           eq(schema.clubMembers.userId, targetUserId),
         ),
       );
+    this.onMembershipRevoked?.(clubId, targetUserId);
   }
 
   async createInvite(
@@ -601,6 +639,7 @@ export class ClubService {
       coverFileId: club.coverFileId,
       visibility: club.visibility,
       context: club.context,
+      federationEnabled: club.federationEnabled,
       ownerUserId: club.ownerUserId,
       memberCount,
       isMember,

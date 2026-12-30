@@ -8,7 +8,8 @@ import type {
 } from "@shared/universes";
 import { UNIVERSE_CONTRIBUTION_KINDS } from "@shared/universes";
 import { api } from "../../app/api";
-import { Button, Input, Select, TextArea } from "../primitives";
+import { Button, Input, Select } from "../primitives";
+import { MentionText, MentionTextArea } from "../mentions";
 import { FormField, Tag } from "../ui";
 import styles from "./universes.module.css";
 
@@ -231,10 +232,12 @@ export function UniverseCommunityTab({
               </FormField>
             </div>
             <FormField label="Shared text">
-              <TextArea
+              <MentionTextArea
+                contextType="universe"
+                contextId={shelfId}
                 rows={3}
                 value={body}
-                onChange={(e) => setBody(e.target.value)}
+                onChange={setBody}
                 required
               />
             </FormField>
@@ -314,11 +317,17 @@ export function UniverseCommunityTab({
                       className={styles.quoteBlock}
                       style={{ whiteSpace: "pre-wrap" }}
                     >
-                      {item.body}
+                      <MentionText
+                        text={item.body}
+                        mentions={item.mentions}
+                      />
                     </blockquote>
                   ) : (
                     <p style={{ margin: 0, whiteSpace: "pre-wrap" }}>
-                      {item.body}
+                      <MentionText
+                        text={item.body}
+                        mentions={item.mentions}
+                      />
                     </p>
                   )}
                   {item.subjectTitle && item.subjectHref && (

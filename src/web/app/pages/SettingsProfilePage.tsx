@@ -25,7 +25,7 @@ import {
   Tabs,
 } from "../../components/ui";
 import { LoadingState } from "../../components/states";
-import { UserAvatar } from "../../components/users";
+import { UserAvatar, UserIdentity } from "../../components/users";
 import { BannerCropDialog } from "../../components/users/BannerCropDialog";
 import { ProfileName } from "../../components/profile/ProfileName";
 import { PublicIdentitySection } from "../../components/profile/PublicIdentitySection";
@@ -271,6 +271,7 @@ export function SettingsProfilePage() {
                   onSave={saveExtended}
                   onFeedback={setFeedback}
                 />
+                <BlockedUsersSection />
               </TabPanel>
               <TabPanel id="appearance">
                 <AppearanceSection
@@ -1415,6 +1416,140 @@ function GuestbookPrefsSection({
         disabled={saving}
         onChange={(checked) => onSave({ guestbookEnabled: checked })}
       />
+    </FormSection>
+  );
+}
+
+interface BlockedUserItem {
+  userId: string;
+  username: string;
+  displayName: string;
+  avatarFileId: string | null;
+  blockedAt: string;
+}
+
+function BlockedUsersSection() {
+  const { t } = useTranslation("settings");
+  const [blocked, setBlocked] = useState<BlockedUserItem[]>([]);
+  const [handle, setHandle] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+
+  const loadBlocks = useCallback(async () => {
+    try {
+      const res = await api<{ data: BlockedUserItem[] }>("/users/blocks");
+      setBlocked(res.data);
+    } catch {
+      setBlocked([]);
+    }
+  }, []);
+
+  useEffect(() => {
+    void loadBlocks();
+  }, [loadBlocks]);
+
+  async function handleBlock(e: React.FormEvent) {
+    e.preventDefault();
+    if (!handle.trim()) return;
+    setBusy(true);
+    setError("");
+    try {
+      await api("/users/blocks", {
+        method: "POST",
+        body: JSON.stringify({ username: handle.trim() }),
+      });
+      setHandle("");
+      await loadBlocks();
+    } catch (err) {
+      setError(
+        formatApiError(
+          err,
+          t("blockUserError", { defaultValue: "Could not block user." }),
+        ),
+      );
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function handleUnblock(userId: string) {
+    setBusy(true);
+    setError("");
+    try {
+      await api(`/users/blocks/${userId}`, { method: "DELETE" });
+      await loadBlocks();
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <FormSection
+      title={t("blockedUsers", { defaultValue: "Blocked users" })}
+      description={t("blockedUsersLead", {
+        defaultValue:
+          "Blocked users cannot mention you, appear in your mention suggestions, or send you mention notifications.",
+      })}
+    >
+      <form
+        onSubmit={(e) => void handleBlock(e)}
+        style={{ display: "flex", gap: "var(--space-2)", flexWrap: "wrap", alignItems: "flex-end" }}
+      >
+        <FormField
+          label={t("blockUsernameLabel", { defaultValue: "Username" })}
+          htmlFor="block-username-input"
+        >
+          <Input
+            id="block-username-input"
+            value={handle}
+            onChange={(e) => setHandle(e.target.value)}
+            placeholder="@username"
+          />
+        </FormField>
+        <Button type="submit" disabled={busy || !handle.trim()}>
+          {t("blockUserAction", { defaultValue: "Block user" })}
+        </Button>
+      </form>
+      {error && (
+        <p role="alert" style={{ color: "var(--color-danger)" }}>
+          {error}
+        </p>
+      )}
+      {blocked.length === 0 ? (
+        <p className={styles.lead}>
+          {t("noBlockedUsers", { defaultValue: "No blocked users." })}
+        </p>
+      ) : (
+        <ul className={styles.list}>
+          {blocked.map((entry) => (
+            <li
+              key={entry.userId}
+              className={styles.listItem}
+              style={{
+                display: "flex",
+                justifyContent: "space-between",
+                alignItems: "center",
+                gap: "var(--space-3)",
+              }}
+            >
+              <UserIdentity
+                user={{
+                  username: entry.username,
+                  displayName: entry.displayName,
+                }}
+              />
+              <Button
+                type="button"
+                size="sm"
+                disabled={busy}
+                onClick={() => void handleUnblock(entry.userId)}
+              >
+                {t("unblockUserAction", { defaultValue: "Unblock" })}
+              </Button>
+            </li>
+          ))}
+        </ul>
+      )}
     </FormSection>
   );
 }

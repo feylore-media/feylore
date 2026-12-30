@@ -70,6 +70,7 @@ import type {
   ShelfWorkSummary,
 } from "../../../shared/shelves.js";
 import type { ShelfExpression } from "../../../shared/shelf-expression.js";
+import type { MentionService } from "../mentions/service.js";
 
 type ProfileRow = typeof schema.universeProfiles.$inferSelect;
 type MapRow = typeof schema.universeMaps.$inferSelect;
@@ -189,6 +190,11 @@ function toResourcePublic(row: ResourceRow): UniverseResourcePublic {
 }
 
 export class UniverseService {
+  private mentions?: MentionService;
+  setMentions(service: MentionService) {
+    this.mentions = service;
+  }
+
   constructor(
     private readonly db: Database,
     private readonly shelves: ShelfService,
@@ -1837,6 +1843,13 @@ export class UniverseService {
       }
     }
 
+    const mentionMap = this.mentions
+      ? await this.mentions.loadForSources(
+          "universe_contribution",
+          rows.map((r) => r.contribution.id),
+        )
+      : new Map();
+
     const items: UniverseContributionPublic[] = rows.map(
       ({ contribution: c, authorDisplayName }) => {
         const work =
@@ -1868,6 +1881,7 @@ export class UniverseService {
           locatorLabel: c.locatorLabel,
           spoilerWarning: c.spoilerWarning,
           spoilerHiddenByProgress,
+          mentions: spoilerHiddenByProgress ? [] : (mentionMap.get(c.id) ?? []),
           isFeatured: c.isFeatured,
           canDelete: canEdit || c.userId === user.id,
           canFeature: canEdit,
@@ -1907,26 +1921,52 @@ export class UniverseService {
     }
 
     const id = generateId();
-    const [created] = await this.db
-      .insert(schema.universeContributions)
-      .values({
-        id,
-        shelfId: shelf.id,
-        userId: user.id,
-        kind: input.kind,
-        title: input.title ?? null,
-        body: input.body,
-        subjectType: input.subjectType ?? null,
-        subjectId: input.subjectId ?? null,
-        externalTitle: input.externalTitle ?? null,
-        externalUrl: input.externalUrl ?? null,
-        locatorLabel: input.locatorLabel ?? null,
-        spoilerSubjectType: input.spoilerSubjectType ?? null,
-        spoilerSubjectId: input.spoilerSubjectId ?? null,
-        spoilerWarning: input.spoilerWarning ?? null,
-      })
-      .returning();
+    const mentionInput = {
+      authorUserId: user.id,
+      authorUsername: user.username,
+      authorDisplayName: user.displayName,
+      sourceType: "universe_contribution" as const,
+      sourceId: id,
+      contextType: "universe" as const,
+      contextId: shelf.id,
+      body: input.body,
+      href: `/universes/${shelf.id}`,
+      spoilerProtected: Boolean(
+        input.spoilerWarning || input.spoilerSubjectId,
+      ),
+      contextLabel: shelf.name,
+    };
+    let notifyUserIds: string[] = [];
+    const [created] = await this.db.transaction(async (tx) => {
+      const inserted = await tx
+        .insert(schema.universeContributions)
+        .values({
+          id,
+          shelfId: shelf.id,
+          userId: user.id,
+          kind: input.kind,
+          title: input.title ?? null,
+          body: input.body,
+          subjectType: input.subjectType ?? null,
+          subjectId: input.subjectId ?? null,
+          externalTitle: input.externalTitle ?? null,
+          externalUrl: input.externalUrl ?? null,
+          locatorLabel: input.locatorLabel ?? null,
+          spoilerSubjectType: input.spoilerSubjectType ?? null,
+          spoilerSubjectId: input.spoilerSubjectId ?? null,
+          spoilerWarning: input.spoilerWarning ?? null,
+        })
+        .returning();
+      if (this.mentions) {
+        const resolved = await this.mentions.resolveAndPersist(tx, mentionInput);
+        notifyUserIds = resolved.notifyUserIds;
+      }
+      return inserted;
+    });
     if (!created) throw new Error("Failed to create contribution");
+    if (this.mentions) {
+      this.mentions.emitMentionNotifications(mentionInput, notifyUserIds);
+    }
     const list = await this.listContributions(user, shelfId, { limit: 100 });
     return list.items.find((item) => item.id === created.id)!;
   }
@@ -1962,26 +2002,55 @@ export class UniverseService {
       throw new ForbiddenError("Cannot edit another user's contribution");
     }
 
-    await this.db
-      .update(schema.universeContributions)
-      .set({
-        title: input.title !== undefined ? input.title : existing.title,
-        body: input.body ?? existing.body,
-        locatorLabel:
-          input.locatorLabel !== undefined
-            ? input.locatorLabel
-            : existing.locatorLabel,
-        spoilerWarning:
-          input.spoilerWarning !== undefined
-            ? input.spoilerWarning
-            : existing.spoilerWarning,
-        isFeatured:
-          input.isFeatured !== undefined
-            ? input.isFeatured
-            : existing.isFeatured,
-        updatedAt: new Date(),
-      })
-      .where(eq(schema.universeContributions.id, contributionId));
+    const nextBody = input.body ?? existing.body;
+    const spoilerProtected = Boolean(
+      (input.spoilerWarning !== undefined
+        ? input.spoilerWarning
+        : existing.spoilerWarning) || existing.spoilerSubjectId,
+    );
+    const mentionInput = {
+      authorUserId: user.id,
+      authorUsername: user.username,
+      authorDisplayName: user.displayName,
+      sourceType: "universe_contribution" as const,
+      sourceId: contributionId,
+      contextType: "universe" as const,
+      contextId: shelf.id,
+      body: nextBody,
+      href: `/universes/${shelf.id}`,
+      spoilerProtected,
+      contextLabel: shelf.name,
+    };
+    let notifyUserIds: string[] = [];
+    await this.db.transaction(async (tx) => {
+      await tx
+        .update(schema.universeContributions)
+        .set({
+          title: input.title !== undefined ? input.title : existing.title,
+          body: nextBody,
+          locatorLabel:
+            input.locatorLabel !== undefined
+              ? input.locatorLabel
+              : existing.locatorLabel,
+          spoilerWarning:
+            input.spoilerWarning !== undefined
+              ? input.spoilerWarning
+              : existing.spoilerWarning,
+          isFeatured:
+            input.isFeatured !== undefined
+              ? input.isFeatured
+              : existing.isFeatured,
+          updatedAt: new Date(),
+        })
+        .where(eq(schema.universeContributions.id, contributionId));
+      if (this.mentions && input.body !== undefined) {
+        const resolved = await this.mentions.resolveAndPersist(tx, mentionInput);
+        notifyUserIds = resolved.notifyUserIds;
+      }
+    });
+    if (this.mentions && input.body !== undefined) {
+      this.mentions.emitMentionNotifications(mentionInput, notifyUserIds);
+    }
 
     const list = await this.listContributions(user, shelfId, { limit: 100 });
     return list.items.find((item) => item.id === contributionId)!;
@@ -2004,9 +2073,18 @@ export class UniverseService {
     if (!canEdit && existing.userId !== user.id) {
       throw new ForbiddenError("Cannot delete another user's contribution");
     }
-    await this.db
-      .delete(schema.universeContributions)
-      .where(eq(schema.universeContributions.id, contributionId));
+    await this.db.transaction(async (tx) => {
+      if (this.mentions) {
+        await this.mentions.deleteForSource(
+          tx,
+          "universe_contribution",
+          contributionId,
+        );
+      }
+      await tx
+        .delete(schema.universeContributions)
+        .where(eq(schema.universeContributions.id, contributionId));
+    });
   }
 
   // --- Cross-Domain Canonical Relationships ---

@@ -1,5 +1,6 @@
 import type { ReadingLocator } from "../../../shared/books.js";
 import type { BooksService } from "../books/service.js";
+import type { MentionService } from "../mentions/service.js";
 import { canSeeClubLocation, safeLocationLabel } from "./safe-projection.js";
 import { ClubContentProjection } from "./content-projection.js";
 import type { ReadingProgressService } from "../reading-progress/service.js";
@@ -51,8 +52,12 @@ export class ClubDiscussionService {
   private projection: ClubContentProjection;
   private books?: BooksService;
   private domainEvents?: DomainEventBus;
+  private mentionsService?: MentionService;
   setDomainEvents(events: DomainEventBus) {
     this.domainEvents = events;
+  }
+  setMentions(service: MentionService) {
+    this.mentionsService = service;
   }
   setBooks(service: BooksService) {
     this.books = service;
@@ -223,6 +228,9 @@ export class ClubDiscussionService {
   }
 
   private async loadTopicMentions(topicIds: string[]) {
+    if (this.mentionsService) {
+      return this.mentionsService.loadForSources("club_topic", topicIds);
+    }
     const map = new Map<string, ClubMention[]>();
     if (topicIds.length === 0) return map;
 
@@ -260,6 +268,9 @@ export class ClubDiscussionService {
   }
 
   private async loadPostMentions(postIds: string[]) {
+    if (this.mentionsService) {
+      return this.mentionsService.loadForSources("club_post", postIds);
+    }
     const map = new Map<string, ClubMention[]>();
     if (postIds.length === 0) return map;
 
@@ -786,12 +797,29 @@ export class ClubDiscussionService {
       throw new ForbiddenError("Moderator access required");
     const association = await this.resolveAssociation(user, clubId, input);
     const prepared = prepareClubPostBody(input.body, input.bodyFormat);
-    const memberMap = await this.getMemberUsernameMap(clubId);
-    this.validateMentions(prepared.plainText, memberMap);
-    const mentions = this.resolveMentions(prepared.plainText, memberMap);
-
     const id = generateId();
     const now = new Date();
+    const spoilerProtected = Boolean(
+      association.clubReadId ||
+      association.spoilerBoundary ||
+      prepared.bodyFormat === "structured",
+    );
+    const mentionInput = {
+      authorUserId: user.id,
+      authorUsername: user.username,
+      authorDisplayName: user.displayName,
+      sourceType: "club_topic" as const,
+      sourceId: id,
+      contextType: "club" as const,
+      contextId: clubId,
+      body: prepared.plainText,
+      href: `/clubs/${clubId}/topics/${id}`,
+      spoilerProtected,
+      contextLabel: club.name,
+    };
+
+    let notifyUserIds: string[] = [];
+    let fallbackMentions: ClubMention[] = [];
     await this.db.transaction(async (tx) => {
       await tx.insert(schema.clubTopics).values({
         id,
@@ -804,18 +832,33 @@ export class ClubDiscussionService {
         bodyFormat: prepared.bodyFormat,
         lastActivityAt: now,
       });
-      await this.persistMentions(mentions, { topicId: id }, tx);
+      if (this.mentionsService) {
+        const resolved = await this.mentionsService.resolveAndPersist(
+          tx,
+          mentionInput,
+        );
+        notifyUserIds = resolved.notifyUserIds;
+      } else {
+        const memberMap = await this.getMemberUsernameMap(clubId);
+        fallbackMentions = this.resolveMentions(prepared.plainText, memberMap);
+        await this.persistMentions(fallbackMentions, { topicId: id }, tx);
+      }
     });
-    if (this.domainEvents && mentions.length > 0) {
+    if (this.mentionsService) {
+      this.mentionsService.emitMentionNotifications(
+        mentionInput,
+        notifyUserIds,
+      );
+    } else if (this.domainEvents && fallbackMentions.length > 0) {
       await this.domainEvents.publish(
         "club.mention.created",
         {
           clubId,
           topicId: id,
-          mentionedUserIds: mentions.map((m) => m.userId),
+          mentionedUserIds: fallbackMentions.map((m) => m.userId),
           actorUsername: user.username,
           actorDisplayName: user.displayName,
-          excerpt: prepared.plainText.slice(0, 160),
+          excerpt: spoilerProtected ? undefined : prepared.plainText.slice(0, 160),
         },
         { actorUserId: user.id },
       );
@@ -1135,7 +1178,7 @@ export class ClubDiscussionService {
     topicId: string,
     input: { body: string; bodyFormat?: ClubPostBodyFormat },
   ) {
-    await this.requireParticipate(user, clubId);
+    const { club } = await this.requireParticipate(user, clubId);
 
     const topic = await this.db.query.clubTopics.findFirst({
       where: and(
@@ -1151,12 +1194,29 @@ export class ClubDiscussionService {
     }
 
     const prepared = prepareClubPostBody(input.body, input.bodyFormat);
-    const memberMap = await this.getMemberUsernameMap(clubId);
-    this.validateMentions(prepared.plainText, memberMap);
-    const mentions = this.resolveMentions(prepared.plainText, memberMap);
-
     const id = generateId();
     const now = new Date();
+    const spoilerProtected = Boolean(
+      topic.clubReadId ||
+      topic.spoilerBoundary ||
+      prepared.bodyFormat === "structured",
+    );
+    const mentionInput = {
+      authorUserId: user.id,
+      authorUsername: user.username,
+      authorDisplayName: user.displayName,
+      sourceType: "club_post" as const,
+      sourceId: id,
+      contextType: "club" as const,
+      contextId: clubId,
+      body: prepared.plainText,
+      href: `/clubs/${clubId}/topics/${topicId}`,
+      spoilerProtected,
+      contextLabel: club.name,
+    };
+
+    let notifyUserIds: string[] = [];
+    let fallbackMentions: ClubMention[] = [];
     await this.db.transaction(async (tx) => {
       await tx.insert(schema.clubPosts).values({
         id,
@@ -1165,7 +1225,17 @@ export class ClubDiscussionService {
         body: prepared.storageBody,
         bodyFormat: prepared.bodyFormat,
       });
-      await this.persistMentions(mentions, { postId: id }, tx);
+      if (this.mentionsService) {
+        const resolved = await this.mentionsService.resolveAndPersist(
+          tx,
+          mentionInput,
+        );
+        notifyUserIds = resolved.notifyUserIds;
+      } else {
+        const memberMap = await this.getMemberUsernameMap(clubId);
+        fallbackMentions = this.resolveMentions(prepared.plainText, memberMap);
+        await this.persistMentions(fallbackMentions, { postId: id }, tx);
+      }
       await tx
         .update(schema.clubTopics)
         .set({
@@ -1175,17 +1245,22 @@ export class ClubDiscussionService {
         })
         .where(eq(schema.clubTopics.id, topicId));
     });
-    if (this.domainEvents && mentions.length > 0) {
+    if (this.mentionsService) {
+      this.mentionsService.emitMentionNotifications(
+        mentionInput,
+        notifyUserIds,
+      );
+    } else if (this.domainEvents && fallbackMentions.length > 0) {
       await this.domainEvents.publish(
         "club.mention.created",
         {
           clubId,
           topicId,
           postId: id,
-          mentionedUserIds: mentions.map((m) => m.userId),
+          mentionedUserIds: fallbackMentions.map((m) => m.userId),
           actorUsername: user.username,
           actorDisplayName: user.displayName,
-          excerpt: prepared.plainText.slice(0, 160),
+          excerpt: spoilerProtected ? undefined : prepared.plainText.slice(0, 160),
         },
         { actorUserId: user.id },
       );

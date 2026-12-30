@@ -4,7 +4,7 @@ import type {
   ClubPostBodyFormat,
   ClubPostBodySegment,
 } from "@shared/club-spoiler";
-import { renderBodyWithMentions } from "./renderMentions";
+import { MentionText } from "../../../components/mentions";
 import { ClubSpoiler } from "./ClubSpoiler";
 
 export function ClubPostBody({
@@ -27,7 +27,7 @@ export function ClubPostBody({
   let content: React.ReactNode;
   if (bodyFormat === "structured" && segments && segments.length > 0) {
     content = segments.map((segment, index) => {
-      const rendered = renderBodyWithMentions(segment.text, mentions);
+      const rendered = <MentionText text={segment.text} mentions={mentions} />;
       if (segment.type === "spoiler") {
         return (
           <ClubSpoiler key={index} reason={t("spoilerHidden")}>
@@ -38,7 +38,7 @@ export function ClubPostBody({
       return <span key={index}>{rendered}</span>;
     });
   } else {
-    content = renderBodyWithMentions(body, mentions);
+    content = <MentionText text={body} mentions={mentions} />;
   }
 
   if (autoHidden) {

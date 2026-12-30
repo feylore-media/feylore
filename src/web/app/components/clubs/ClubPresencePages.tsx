@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { api } from "../../api";
 import { UserIdentity } from "../../../components/users";
+import { ProgressBar } from "../../../components/ui/ProgressBar";
 import { RatingVisualization } from "../../../components/ratings/RatingVisualization";
 import type {
   ClubMemberExperience,
@@ -37,10 +38,9 @@ function Progress({ member }: { member: ClubMemberPresence }) {
             : ""}
       </p>
       {progress.percent != null && progress.state === "reading" && (
-        <progress
+        <ProgressBar
           value={progress.percent}
-          max={100}
-          aria-label={t("presenceReadingPercent", { count: progress.percent })}
+          label={t("presenceReadingPercent", { count: progress.percent })}
         />
       )}
       {member.checkIn && (

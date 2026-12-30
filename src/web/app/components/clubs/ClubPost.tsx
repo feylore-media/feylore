@@ -5,7 +5,8 @@ import {
   prepareClubPostBody,
   type ClubPostBodyFormat,
 } from "@shared/club-spoiler";
-import { Button } from "../../../components/primitives";
+import { Button, TextArea } from "../../../components/primitives";
+import { MentionTextArea } from "../../../components/mentions";
 import { UserIdentity } from "../../../components/users";
 import { formatUserHandle } from "@shared/user-identity";
 import { ClubPostBody } from "./ClubPostBody";
@@ -13,10 +14,12 @@ import pageStyles from "../../pages/pages.module.css";
 import { api } from "../../api";
 
 export function ClubPostComposer({
+  clubId,
   members,
   onSubmit,
   placeholder,
 }: {
+  clubId?: string;
   members: ClubMember[];
   onSubmit: (input: {
     body: string;
@@ -49,13 +52,25 @@ export function ClubPostComposer({
 
   return (
     <form className={pageStyles.form} onSubmit={handleSubmit}>
-      <textarea
-        value={body}
-        onChange={(e) => setBody(e.target.value)}
-        placeholder={placeholder}
-        rows={3}
-        maxLength={10000}
-      />
+      {clubId ? (
+        <MentionTextArea
+          contextType="club"
+          contextId={clubId}
+          value={body}
+          onChange={setBody}
+          placeholder={placeholder}
+          rows={3}
+          maxLength={10000}
+        />
+      ) : (
+        <TextArea
+          value={body}
+          onChange={(e) => setBody(e.target.value)}
+          placeholder={placeholder}
+          rows={3}
+          maxLength={10000}
+        />
+      )}
       <p className={pageStyles.lead}>{t("spoilerComposerHint")}</p>
       <p className={pageStyles.lead}>
         {members.map((m) => formatUserHandle(m.username)).join(" ")}

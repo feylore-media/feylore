@@ -65,7 +65,7 @@ The queue applies the selected item’s `sessionMode` on every transition. Remov
 |-------|-------|-------------|--------|
 | Personal playback progress | Server (`user_progress`, `user_history`, activity) | Cross-device, user-scoped | Implemented |
 | Client-session queue | `PlaybackProvider` | In-memory only (V1 audiobooks) | Implemented |
-| Shared / watch-party session | Future layer above `PlaybackProvider` | Ephemeral; not in personal user state | Not implemented |
+| Shared / watch-party session | `PlaybackPartyService` (SSE + REST, optional Club link) | `playback_parties` + `playback_party_participants` (separate from personal `user_progress`/`user_history`) | Implemented (video; audio engine-ready) |
 
 Watch-party state must never write to `user_progress` or personal `user_history`.
 

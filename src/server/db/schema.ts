@@ -167,6 +167,7 @@ export const clubVisibilityEnum = pgEnum("club_visibility", [
 export const clubContextEnum = pgEnum("club_context", [
   "general",
   "book",
+  "audiobook",
   "video",
   "music",
   "podcast",
@@ -284,6 +285,10 @@ export const users = pgTable("users", {
     onDelete: "set null",
   }),
   profileVisibility: text("profile_visibility").notNull().default("public"),
+  socialVisibility: text("social_visibility").notNull().default("local"),
+  federationAuthzRevision: integer("federation_authz_revision")
+    .notNull()
+    .default(1),
   profileJson: jsonb("profile_json")
     .$type<Record<string, unknown>>()
     .notNull()
@@ -1601,6 +1606,10 @@ export const clubs = pgTable("clubs", {
   }),
   visibility: clubVisibilityEnum("visibility").notNull().default("private"),
   context: clubContextEnum("context").notNull().default("general"),
+  federationEnabled: boolean("federation_enabled").notNull().default(false),
+  federationAuthzRevision: integer("federation_authz_revision")
+    .notNull()
+    .default(1),
   selectionDefaults: jsonb("selection_defaults")
     .$type<Record<string, unknown>>()
     .notNull()
@@ -2562,6 +2571,171 @@ export const clubContentMentions = pgTable(
   (t) => [
     index("club_content_mentions_topic_idx").on(t.topicId),
     index("club_content_mentions_post_idx").on(t.postId),
+  ],
+);
+
+export const userBlocks = pgTable(
+  "user_blocks",
+  {
+    blockerUserId: uuid("blocker_user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    blockedUserId: uuid("blocked_user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    createdAt: timestamp("created_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+  },
+  (t) => [
+    primaryKey({ columns: [t.blockerUserId, t.blockedUserId] }),
+    index("user_blocks_blocked_idx").on(t.blockedUserId),
+    check(
+      "user_blocks_not_self_check",
+      sql`${t.blockerUserId} <> ${t.blockedUserId}`,
+    ),
+  ],
+);
+
+export const userMentions = pgTable(
+  "user_mentions",
+  {
+    id: uuid("id").primaryKey(),
+    sourceType: text("source_type").notNull(),
+    sourceId: uuid("source_id").notNull(),
+    contextType: text("context_type").notNull(),
+    contextId: uuid("context_id").notNull(),
+    authorUserId: uuid("author_user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    mentionedUserId: uuid("mentioned_user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    rawHandle: text("raw_handle").notNull(),
+    startOffset: integer("start_offset").notNull().default(0),
+    endOffset: integer("end_offset").notNull().default(0),
+    remoteInstance: text("remote_instance"),
+    createdAt: timestamp("created_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+  },
+  (t) => [
+    index("user_mentions_source_idx").on(
+      t.sourceType,
+      t.sourceId,
+      t.startOffset,
+    ),
+    index("user_mentions_mentioned_idx").on(t.mentionedUserId, t.createdAt),
+    index("user_mentions_context_idx").on(t.contextType, t.contextId),
+  ],
+);
+
+export const playbackParties = pgTable(
+  "playback_parties",
+  {
+    id: uuid("id").primaryKey(),
+    hostUserId: uuid("host_user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    clubId: uuid("club_id").references(() => clubs.id, { onDelete: "cascade" }),
+    clubReadId: uuid("club_read_id").references(() => clubReads.id, {
+      onDelete: "set null",
+    }),
+    clubOccurrenceId: uuid("club_occurrence_id").references(
+      () => clubScheduleOccurrences.id,
+      { onDelete: "set null" },
+    ),
+    mediaKind: text("media_kind").$type<"video" | "audio">().notNull(),
+    workSubjectType: text("work_subject_type").notNull(),
+    workSubjectId: text("work_subject_id").notNull(),
+    title: text("title").notNull(),
+    status: text("status")
+      .$type<"scheduled" | "active" | "ended" | "cancelled">()
+      .notNull()
+      .default("scheduled"),
+    scheduledStartAt: timestamp("scheduled_start_at", { withTimezone: true }),
+    startedAt: timestamp("started_at", { withTimezone: true }),
+    endedAt: timestamp("ended_at", { withTimezone: true }),
+    cancelledAt: timestamp("cancelled_at", { withTimezone: true }),
+    playbackState: text("playback_state")
+      .$type<"playing" | "paused">()
+      .notNull()
+      .default("paused"),
+    positionSeconds: doublePrecision("position_seconds").notNull().default(0),
+    playbackRate: doublePrecision("playback_rate").notNull().default(1),
+    stateUpdatedAt: timestamp("state_updated_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+    syncRevision: integer("sync_revision").notNull().default(1),
+    reminderSentAt: timestamp("reminder_sent_at", { withTimezone: true }),
+    createdAt: timestamp("created_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+    updatedAt: timestamp("updated_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+  },
+  (t) => [
+    index("playback_parties_club_status_idx").on(
+      t.clubId,
+      t.status,
+      t.scheduledStartAt,
+    ),
+    index("playback_parties_host_status_idx").on(t.hostUserId, t.status),
+  ],
+);
+
+export const playbackPartyParticipants = pgTable(
+  "playback_party_participants",
+  {
+    partyId: uuid("party_id")
+      .notNull()
+      .references(() => playbackParties.id, { onDelete: "cascade" }),
+    userId: uuid("user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    role: text("role")
+      .$type<"host" | "cohost" | "participant">()
+      .notNull()
+      .default("participant"),
+    rsvpStatus: text("rsvp_status")
+      .$type<"invited" | "going" | "maybe" | "declined">()
+      .notNull()
+      .default("invited"),
+    joinedAt: timestamp("joined_at", { withTimezone: true }),
+    leftAt: timestamp("left_at", { withTimezone: true }),
+    lastSeenAt: timestamp("last_seen_at", { withTimezone: true }),
+    updatedAt: timestamp("updated_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+  },
+  (t) => [
+    primaryKey({ columns: [t.partyId, t.userId] }),
+    index("playback_party_participants_user_idx").on(t.userId, t.rsvpStatus),
+  ],
+);
+
+export const playbackPartyMessages = pgTable(
+  "playback_party_messages",
+  {
+    id: uuid("id").primaryKey(),
+    partyId: uuid("party_id")
+      .notNull()
+      .references(() => playbackParties.id, { onDelete: "cascade" }),
+    authorUserId: uuid("author_user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    body: text("body").notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+  },
+  (t) => [
+    index("playback_party_messages_party_idx").on(
+      t.partyId,
+      t.createdAt,
+      t.id,
+    ),
   ],
 );
 

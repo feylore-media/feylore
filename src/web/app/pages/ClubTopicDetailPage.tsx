@@ -194,6 +194,7 @@ export function ClubTopicDetailPage() {
 
       {canReply && clubDetail.isMember && (
         <ClubPostComposer
+          clubId={id}
           members={clubDetail.members}
           onSubmit={handleReply}
           placeholder={t("replyPlaceholder")}

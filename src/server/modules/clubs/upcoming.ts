@@ -104,6 +104,7 @@ export class ClubUpcomingService {
       nominationCloses,
       votingOpens,
       votingCloses,
+      watchParties,
     ] = await Promise.all([
       readWindow(s.clubReads.startDate),
       readWindow(s.clubReads.targetEndDate),
@@ -155,6 +156,21 @@ export class ClubUpcomingService {
         "nominations_closed",
         "voting_open",
       ]),
+      this.db
+        .select()
+        .from(s.playbackParties)
+        .where(
+          and(
+            inArray(s.playbackParties.clubId, ids),
+            inArray(s.playbackParties.status, ["scheduled", "active"]),
+            sql`COALESCE(${s.playbackParties.scheduledStartAt}, ${s.playbackParties.startedAt}) >= ${from} AND COALESCE(${s.playbackParties.scheduledStartAt}, ${s.playbackParties.startedAt}) <= ${to}`,
+          ),
+        )
+        .orderBy(
+          asc(s.playbackParties.scheduledStartAt),
+          asc(s.playbackParties.id),
+        )
+        .limit(limit),
     ]);
     const reads = [
       ...new Map(
@@ -269,6 +285,21 @@ export class ClubUpcomingService {
         "Voting closes",
         href,
         null,
+      );
+    }
+    for (const party of watchParties) {
+      if (!party.clubId) continue;
+      const partyAt = party.scheduledStartAt ?? party.startedAt;
+      add(
+        party.clubId,
+        `club_watch_party:${party.id}`,
+        "watch_party",
+        partyAt,
+        party.status === "active"
+          ? `Watch party live: ${party.title}`
+          : `Watch party: ${party.title}`,
+        `/clubs/${party.clubId}/watch-parties/${party.id}`,
+        party.clubReadId ?? null,
       );
     }
     return events

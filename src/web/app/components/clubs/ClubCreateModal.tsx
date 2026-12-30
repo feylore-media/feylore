@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import type { ClubContext } from "@shared/clubs";
-import { Button, TextField } from "../../../components/primitives";
+import { Button, Select, TextField } from "../../../components/primitives";
 import {
   Dialog,
   DialogBody,
@@ -9,7 +9,8 @@ import {
   DialogFooter,
   DialogHeader,
   DialogTitle,
-} from "../../../components/ui/Dialog";
+  FormField,
+} from "../../../components/ui";
 import { ClubContextSelect } from "./ClubContextBadge";
 import styles from "./clubs.module.css";
 
@@ -116,8 +117,7 @@ export function ClubCreateModal({
 
           {step === 1 && (
             <div className={styles.wizardField}>
-              <label className={styles.wizardLabel} htmlFor="clubCreateContext">
-                {t("context")}
+              <FormField label={t("context")} htmlFor="clubCreateContext">
                 <ClubContextSelect
                   id="clubCreateContext"
                   value={values.context}
@@ -125,15 +125,17 @@ export function ClubCreateModal({
                     setValues((v) => ({ ...v, context }))
                   }
                 />
-              </label>
+              </FormField>
             </div>
           )}
 
           {step === 2 && (
             <div className={styles.wizardField}>
-              <label className={styles.wizardLabel} htmlFor="clubCreateVisibility">
-                {t("visibility")}
-                <select
+              <FormField
+                label={t("visibility")}
+                htmlFor="clubCreateVisibility"
+              >
+                <Select
                   id="clubCreateVisibility"
                   value={values.visibility}
                   onChange={(e) =>
@@ -145,8 +147,8 @@ export function ClubCreateModal({
                 >
                   <option value="private">{t("visibilityPrivate")}</option>
                   <option value="public">{t("visibilityPublic")}</option>
-                </select>
-              </label>
+                </Select>
+              </FormField>
             </div>
           )}
 

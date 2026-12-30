@@ -28,7 +28,8 @@ export interface ClubEvent {
     | "nomination_close"
     | "voting_open"
     | "voting_close"
-    | "final_discussion";
+    | "final_discussion"
+    | "watch_party";
   startsAt: string;
   label: string;
   href: string;

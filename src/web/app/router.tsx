@@ -79,6 +79,7 @@ import { CalendarPage } from "./pages/CalendarPage";
 import { ClubsPage } from "./pages/ClubsPage";
 import { ClubDetailPage } from "./pages/ClubDetailPage";
 import { ClubTopicDetailPage } from "./pages/ClubTopicDetailPage";
+import { WatchPartyPage } from "./pages/WatchPartyPage";
 import { SearchPage } from "./pages/SearchPage";
 import { BooksLayout } from "./pages/books/BooksLayout";
 import { ComicDiscovery } from "./pages/comics/ComicDiscovery";
@@ -722,6 +723,14 @@ function Bootstrap() {
         <Route
           path="clubs/:id/challenges"
           element={<ClubDetailPage view="challenges" />}
+        />
+        <Route
+          path="clubs/:id/watch-parties/:partyId"
+          element={<WatchPartyPage />}
+        />
+        <Route
+          path="watch-parties/:partyId"
+          element={<WatchPartyPage />}
         />
         <Route path="clubs/:id" element={<ClubDetailPage />} />
         <Route path="clubs" element={<ClubsPage />} />

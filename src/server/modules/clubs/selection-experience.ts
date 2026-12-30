@@ -7,6 +7,7 @@ import type { BooksService } from "../books/service.js";
 import type { PostgresSearchIndex } from "../search/index.js";
 import { ForbiddenError, NotFoundError } from "../../../shared/errors.js";
 import { selectionConfigurationSchema } from "../../../shared/club-selection.js";
+import { CLUB_WORK_SUBJECT_TYPES_BY_CONTEXT } from "../../../shared/clubs.js";
 import { normalizeProfileCosmetics } from "../../../shared/profile-cosmetics.js";
 import type {
   SelectionAudit,
@@ -371,36 +372,94 @@ export class ClubSelectionExperienceService {
   }
   async search(user: AuthUser, clubId: string, query: string) {
     const club = await this.clubs.requireView(user, clubId);
-    if (club.context !== "book" || !user.permissions.has("books.read"))
-      return [];
-    // Uses the shared search index; ISBN falls through the bibliographic identity tables.
+    const contextTypes = CLUB_WORK_SUBJECT_TYPES_BY_CONTEXT[club.context] ?? [];
+    const permForType = (type: string): boolean => {
+      if (type === "book") return user.permissions.has("books.read");
+      if (type === "audiobook") return user.permissions.has("audiobooks.read");
+      if (type === "comic") return user.permissions.has("comics.read");
+      if (type === "movie") return user.permissions.has("movies.read");
+      if (type === "show" || type === "tv_episode") {
+        return user.permissions.has("tv.read");
+      }
+      if (type === "album" || type === "track") {
+        return user.permissions.has("music.read");
+      }
+      if (type === "podcast" || type === "podcast_episode") {
+        return user.permissions.has("podcasts.read");
+      }
+      return false;
+    };
+    const allowedTypes = contextTypes.filter(permForType);
+    if (allowedTypes.length === 0) return [];
+
+    // Uses the shared search index; ISBN falls through bibliographic identity for books.
     const normalized = query.replace(/[-\s]/g, "");
-    let ids: string[];
-    if (/^\d{9}[\dXx]$|^\d{13}$/.test(normalized)) {
+    if (
+      allowedTypes.includes("book") &&
+      /^\d{9}[\dXx]$|^\d{13}$/.test(normalized)
+    ) {
       const rows = await this.db.execute<{ id: string }>(
         sql`SELECT DISTINCT e.work_id id FROM creative_work_expressions e JOIN creative_work_manifestations m ON m.expression_id=e.id WHERE e.work_type='book' AND regexp_replace(COALESCE(m.external_id,''),'[-\s]','','g')=${normalized} LIMIT 20`,
       );
-      ids = rows.rows.map((row) => row.id);
-    } else
-      ids = (
-        await this.searchIndex.query({ q: query, types: ["book"], limit: 20 })
-      ).results.map((result) => result.id);
-    if (!ids.length) return [];
-    return this.db
-      .select({
-        id: s.books.id,
-        title: s.books.title,
-        coverFileId: s.books.coverFileId,
-        authors: sql<
-          string[]
-        >`ARRAY(SELECT name FROM book_authors WHERE book_id::text=${s.books.id}::text ORDER BY sort_order)`,
-        genres: sql<
-          string[]
-        >`ARRAY(SELECT name FROM book_genres WHERE book_id::text=${s.books.id}::text)`,
-      })
-      .from(s.books)
-      .where(inArray(s.books.id, ids))
-      .orderBy(asc(s.books.title), asc(s.books.id))
-      .limit(20);
+      const bookIds = rows.rows.map((row) => row.id);
+      if (bookIds.length > 0) {
+        const books = await this.db
+          .select({
+            id: s.books.id,
+            title: s.books.title,
+            coverFileId: s.books.coverFileId,
+            authors: sql<
+              string[]
+            >`ARRAY(SELECT name FROM book_authors WHERE book_id::text=${s.books.id}::text ORDER BY sort_order)`,
+            genres: sql<
+              string[]
+            >`ARRAY(SELECT name FROM book_genres WHERE book_id::text=${s.books.id}::text)`,
+          })
+          .from(s.books)
+          .where(inArray(s.books.id, bookIds))
+          .orderBy(asc(s.books.title), asc(s.books.id))
+          .limit(20);
+        return books.map((b) => ({ ...b, workSubjectType: "book" as const }));
+      }
+    }
+
+    const hits = (
+      await this.searchIndex.query({ q: query, types: allowedTypes, limit: 20 })
+    ).results;
+    if (!hits.length) return [];
+
+    const bookHits = hits.filter((h) => h.type === "book").map((h) => h.id);
+    const bookRows = bookHits.length
+      ? await this.db
+          .select({
+            id: s.books.id,
+            title: s.books.title,
+            coverFileId: s.books.coverFileId,
+            authors: sql<
+              string[]
+            >`ARRAY(SELECT name FROM book_authors WHERE book_id::text=${s.books.id}::text ORDER BY sort_order)`,
+            genres: sql<
+              string[]
+            >`ARRAY(SELECT name FROM book_genres WHERE book_id::text=${s.books.id}::text)`,
+          })
+          .from(s.books)
+          .where(inArray(s.books.id, bookHits))
+      : [];
+    const bookMap = new Map(bookRows.map((b) => [b.id, b]));
+
+    return hits.map((hit) => {
+      if (hit.type === "book") {
+        const b = bookMap.get(hit.id);
+        if (b) return { ...b, workSubjectType: "book" as const };
+      }
+      return {
+        id: hit.id,
+        workSubjectType: hit.type,
+        title: hit.title,
+        coverFileId: null as string | null,
+        authors: [] as string[],
+        genres: [] as string[],
+      };
+    });
   }
 }

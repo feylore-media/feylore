@@ -555,6 +555,7 @@ export interface UniverseContributionPublic {
   locatorLabel: string | null;
   spoilerWarning: string | null;
   spoilerHiddenByProgress: boolean;
+  mentions?: import("./mentions.js").ResolvedMention[];
   isFeatured: boolean;
   canDelete: boolean;
   canFeature: boolean;

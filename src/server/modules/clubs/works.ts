@@ -94,6 +94,46 @@ export class ClubWorksService {
       case "book":
         await this.books.getBook(workSubjectId);
         return;
+      case "audiobook": {
+        const ab = await this.db.query.audiobooks.findFirst({
+          where: eq(schema.audiobooks.id, workSubjectId),
+          columns: { id: true },
+        });
+        if (!ab) throw new NotFoundError("Audiobook not found");
+        return;
+      }
+      case "album": {
+        const album = await this.db.query.albums.findFirst({
+          where: eq(schema.albums.id, workSubjectId),
+          columns: { id: true },
+        });
+        if (!album) throw new NotFoundError("Album not found");
+        return;
+      }
+      case "track": {
+        const track = await this.db.query.musicTracks.findFirst({
+          where: eq(schema.musicTracks.id, workSubjectId),
+          columns: { id: true },
+        });
+        if (!track) throw new NotFoundError("Track not found");
+        return;
+      }
+      case "podcast": {
+        const show = await this.db.query.podcastShows.findFirst({
+          where: eq(schema.podcastShows.id, workSubjectId),
+          columns: { id: true },
+        });
+        if (!show) throw new NotFoundError("Podcast not found");
+        return;
+      }
+      case "podcast_episode": {
+        const ep = await this.db.query.podcastEpisodes.findFirst({
+          where: eq(schema.podcastEpisodes.id, workSubjectId),
+          columns: { id: true },
+        });
+        if (!ep) throw new NotFoundError("Podcast episode not found");
+        return;
+      }
       case "movie":
         await this.movies.getMovie(workSubjectId);
         return;
@@ -116,6 +156,16 @@ export class ClubWorksService {
         return `/comics/${workSubjectId}`;
       case "book":
         return `/books/${workSubjectId}`;
+      case "audiobook":
+        return `/audiobooks/${workSubjectId}`;
+      case "album":
+        return `/music/albums/${workSubjectId}`;
+      case "track":
+        return `/music/tracks/${workSubjectId}`;
+      case "podcast":
+        return `/podcasts/shows/${workSubjectId}`;
+      case "podcast_episode":
+        return `/podcasts/episodes/${workSubjectId}`;
       case "movie":
         return `/movies/${workSubjectId}`;
       case "show":
@@ -150,6 +200,74 @@ export class ClubWorksService {
           title: book.title,
           coverFileId: book.coverFileId,
           href: this.workHref(workSubjectType, workSubjectId),
+        };
+      }
+      case "audiobook": {
+        const ab = await this.db.query.audiobooks.findFirst({
+          where: eq(schema.audiobooks.id, workSubjectId),
+          columns: { title: true, coverFileId: true, slug: true },
+        });
+        if (!ab) throw new NotFoundError("Audiobook not found");
+        return {
+          title: ab.title,
+          coverFileId: ab.coverFileId,
+          href: `/audiobooks/${ab.slug}`,
+        };
+      }
+      case "album": {
+        const album = await this.db.query.albums.findFirst({
+          where: eq(schema.albums.id, workSubjectId),
+          columns: { title: true, coverFileId: true },
+        });
+        if (!album) throw new NotFoundError("Album not found");
+        return {
+          title: album.title,
+          coverFileId: album.coverFileId,
+          href: `/music/albums/${workSubjectId}`,
+        };
+      }
+      case "track": {
+        const track = await this.db.query.musicTracks.findFirst({
+          where: eq(schema.musicTracks.id, workSubjectId),
+          columns: { title: true, albumId: true },
+        });
+        if (!track) throw new NotFoundError("Track not found");
+        const album = await this.db.query.albums.findFirst({
+          where: eq(schema.albums.id, track.albumId),
+          columns: { coverFileId: true },
+        });
+        return {
+          title: track.title,
+          coverFileId: album?.coverFileId ?? null,
+          href: `/music/albums/${track.albumId}`,
+        };
+      }
+      case "podcast": {
+        const show = await this.db.query.podcastShows.findFirst({
+          where: eq(schema.podcastShows.id, workSubjectId),
+          columns: { title: true, coverFileId: true, slug: true },
+        });
+        if (!show) throw new NotFoundError("Podcast not found");
+        return {
+          title: show.title,
+          coverFileId: show.coverFileId,
+          href: `/podcasts/shows/${show.slug}`,
+        };
+      }
+      case "podcast_episode": {
+        const ep = await this.db.query.podcastEpisodes.findFirst({
+          where: eq(schema.podcastEpisodes.id, workSubjectId),
+          columns: { title: true, coverFileId: true, showId: true },
+        });
+        if (!ep) throw new NotFoundError("Podcast episode not found");
+        const show = await this.db.query.podcastShows.findFirst({
+          where: eq(schema.podcastShows.id, ep.showId),
+          columns: { coverFileId: true, slug: true },
+        });
+        return {
+          title: ep.title,
+          coverFileId: ep.coverFileId ?? show?.coverFileId ?? null,
+          href: show ? `/podcasts/shows/${show.slug}` : `/podcasts`,
         };
       }
       case "movie": {

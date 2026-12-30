@@ -247,6 +247,9 @@ import { registerReadingSessionRoutes } from "./reading-session-routes.js";
 import { registerRatingsRoutes } from "./ratings-routes.js";
 import { registerRatingConfigRoutes } from "./rating-config-routes.js";
 import { registerPresenceRoutes } from "./presence-routes.js";
+import { registerMentionsRoutes } from "./mentions-routes.js";
+import { registerUserBlocksRoutes } from "./user-blocks-routes.js";
+import { registerPlaybackPartyRoutes } from "./playback-party-routes.js";
 import { registerNotificationsRoutes } from "./notifications-routes.js";
 import { registerAchievementsRoutes } from "./achievements-routes.js";
 import { registerChallengesRoutes } from "./challenges-routes.js";
@@ -493,6 +496,7 @@ export async function registerRoutes(app: FastifyInstance, ctx: AppContext) {
     );
     if (body.disabled) {
       ctx.presenceRealtime.invalidateViewer(id);
+      ctx.playbackPartyRealtime.invalidateViewer(id);
       if (row?.username) {
         await ctx.presenceRealtime.publishForUsername(
           row.username,
@@ -5747,6 +5751,9 @@ export async function registerRoutes(app: FastifyInstance, ctx: AppContext) {
   await registerRatingsRoutes(app, ctx);
   await registerRatingConfigRoutes(app, ctx);
   registerPresenceRoutes(app, ctx);
+  registerMentionsRoutes(app, ctx);
+  registerUserBlocksRoutes(app, ctx);
+  registerPlaybackPartyRoutes(app, ctx);
   await registerNotificationsRoutes(app, ctx);
   await registerAchievementsRoutes(app, ctx);
   await registerChallengesRoutes(app, ctx);

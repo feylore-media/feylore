@@ -162,6 +162,7 @@ export function registerAuthRoutes(app: FastifyInstance, ctx: AppContext) {
     }
     if (request.user) {
       ctx.presenceRealtime.invalidateSession(request.user.sessionId);
+      ctx.playbackPartyRealtime.invalidateSession(request.user.sessionId);
     }
     if (token) await ctx.auth.logout(token);
     reply.clearCookie(ctx.auth.cookieName, { path: "/" });
@@ -230,6 +231,7 @@ export function registerAuthRoutes(app: FastifyInstance, ctx: AppContext) {
     const { id } = z.object({ id: z.string().uuid() }).parse(request.params);
     await ctx.auth.revokeSession(user.id, id);
     ctx.presenceRealtime.invalidateSession(id);
+    ctx.playbackPartyRealtime.invalidateSession(id);
     if (id === user.sessionId) {
       reply.clearCookie(ctx.auth.cookieName, { path: "/" });
     }

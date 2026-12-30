@@ -169,6 +169,13 @@
       "when": 1799059200000,
       "tag": "0023_order_entry_user_states",
       "breakpoints": true
+    },
+    {
+      "idx": 24,
+      "version": "7",
+      "when": 1799145600000,
+      "tag": "0024_clubs_maturity_foundations",
+      "breakpoints": true
     }
   ]
 }

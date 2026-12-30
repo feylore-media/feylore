@@ -5,6 +5,7 @@ import type { WorkSubjectType } from "@shared/subject";
 const CONSUMPTION_LABEL_KEYS: Record<ClubContext, string> = {
   general: "currentWorkLabel",
   book: "currentlyReading",
+  audiobook: "currentlyListening",
   video: "currentlyWatching",
   music: "currentlyListening",
   podcast: "currentlyListening",

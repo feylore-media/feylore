@@ -6,17 +6,28 @@ import {
   ClubStatsPage,
 } from "../components/clubs/ClubPresencePages";
 import { useCallback, useEffect, useState } from "react";
-import { useNavigate, useParams } from "react-router";
+import { Link, useNavigate, useParams } from "react-router";
 import { useTranslation } from "react-i18next";
 import type { ClubContext, ClubDetail, ClubInvitePublic } from "@shared/clubs";
 import type { ClubSelectionDefaults } from "@shared/club-selection";
+import type { PlaybackPartySummary } from "@shared/playback-party";
 import { api } from "../api";
-import { Button, TextField } from "../../components/primitives";
+import { Button, Checkbox, Select, Switch, TextField } from "../../components/primitives";
+import {
+  Badge,
+  ConfirmDialog,
+  FormField,
+  Notice,
+  StatusIndicator,
+} from "../../components/ui";
 import { UserIdentity } from "../../components/users";
 import { parseUsernameInput } from "@shared/user-identity";
 import { EmptyState, LoadingState } from "../../components/states";
 import { ClubFeed } from "../components/clubs/ClubFeed";
 import { ClubShelves } from "../components/clubs/ClubShelves";
+import { ClubOrdersPanel } from "../components/clubs/ClubOrdersPanel";
+import { ClubWatchPartyDialog } from "../components/clubs/ClubWatchPartyDialog";
+import { getClubTerminology } from "../components/clubs/club-terminology";
 import { ClubContextSelect } from "../components/clubs/ClubContextBadge";
 import { ClubSchedulePanel } from "../components/clubs/ClubSchedulePanel";
 import { ClubDetailBackLink, ClubHeader } from "../components/clubs/ClubHeader";
@@ -74,6 +85,13 @@ export function ClubDetailPage({
   const [selectionDefaults, setSelectionDefaults] =
     useState<ClubSelectionDefaults | null>(null);
   const [durationDays, setDurationDays] = useState<number | null>(null);
+  const [watchParties, setWatchParties] = useState<PlaybackPartySummary[]>([]);
+  const [watchPartyDialogOpen, setWatchPartyDialogOpen] = useState(false);
+  const [confirmDeleteOpen, setConfirmDeleteOpen] = useState(false);
+  const [removeMemberTarget, setRemoveMemberTarget] = useState<string | null>(
+    null,
+  );
+  const [federationEnabled, setFederationEnabled] = useState(false);
   const tab = view;
   const setTab = (next: ClubTab) =>
     void navigate(`/clubs/${id}${next === "overview" ? "" : `/${next}`}`);
@@ -91,6 +109,16 @@ export function ClubDetailPage({
         setEditContext(r.data.club.context);
         setSelectionDefaults(r.data.selectionDefaults ?? null);
         setDurationDays(r.data.readDefaults?.durationDays ?? null);
+        setFederationEnabled(Boolean(r.data.club.federationEnabled));
+        if (r.data.isMember) {
+          void api<{ data: PlaybackPartySummary[] }>(
+            `/clubs/${id}/watch-parties`,
+          )
+            .then((wp) => setWatchParties(wp.data))
+            .catch(() => setWatchParties([]));
+        } else {
+          setWatchParties([]);
+        }
         if (r.data.canModerate) {
           void api<{ data: ClubInvitePublic[] }>(`/clubs/${id}/invites`)
             .then((inv) => setInvites(inv.data))
@@ -119,7 +147,6 @@ export function ClubDetailPage({
 
   async function handleDelete() {
     if (!id) return;
-    if (!window.confirm(t("confirmDeleteClub"))) return;
     await api(`/clubs/${id}`, { method: "DELETE" });
     void navigate("/clubs");
   }
@@ -172,8 +199,17 @@ export function ClubDetailPage({
 
   async function handleRemoveMember(userId: string) {
     if (!id) return;
-    if (!window.confirm(t("confirmRemoveMember"))) return;
     await api(`/clubs/${id}/members/${userId}`, { method: "DELETE" });
+    load();
+  }
+
+  async function handleToggleFederation(next: boolean) {
+    if (!id) return;
+    setFederationEnabled(next);
+    await api(`/clubs/${id}`, {
+      method: "PATCH",
+      body: JSON.stringify({ federationEnabled: next }),
+    });
     load();
   }
 
@@ -204,10 +240,11 @@ export function ClubDetailPage({
       <EmptyState titleKey="notFound" ns="clubs" detailKey="backToClubs" />
     );
 
+  const terminology = getClubTerminology(club.context, t);
   const tabs: { key: ClubTab; label: string }[] = [
     { key: "overview", label: t("tabOverview") },
-    { key: "current-read", label: t("tabCurrentRead") },
-    { key: "discussions", label: t("tabDiscussions") },
+    { key: "current-read", label: terminology.currentSelectionTab },
+    { key: "discussions", label: terminology.discussionRoomTitle },
     { key: "nominations", label: t("tabNominations") },
     { key: "library", label: t("tabLibrary") },
     { key: "challenges", label: t("tabChallenges") },
@@ -258,7 +295,69 @@ export function ClubDetailPage({
       </nav>
 
       {tab === "overview" && (
-        <ClubReadingOverview clubId={id} isMember={isMember} />
+        <>
+          {(canModerate || watchParties.length > 0) && isMember && (
+            <section className={clubStyles.section} style={{ marginBottom: "var(--space-4)" }}>
+              <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: "var(--space-2)", flexWrap: "wrap" }}>
+                <h2 className={clubStyles.sectionTitle} style={{ margin: 0 }}>
+                  {t("watchPartiesTitle", { defaultValue: "Watch parties" })}
+                </h2>
+                {canModerate && (
+                  <Button
+                    type="button"
+                    size="sm"
+                    onClick={() => setWatchPartyDialogOpen(true)}
+                  >
+                    {t("watchPartyCreate", {
+                      defaultValue: "Start or schedule a watch party",
+                    })}
+                  </Button>
+                )}
+              </div>
+              {watchParties.length > 0 && (
+                <ul className={clubStyles.list} style={{ marginTop: "var(--space-2)" }}>
+                  {watchParties
+                    .filter((wp) => wp.status === "active" || wp.status === "scheduled")
+                    .slice(0, 4)
+                    .map((wp) => (
+                      <li key={wp.id} className={clubStyles.listItem}>
+                        <div className={clubStyles.listRow}>
+                          <div className={clubStyles.listRowBody}>
+                            <Link
+                              className={clubStyles.clubName}
+                              to={`/clubs/${id}/watch-parties/${wp.id}`}
+                            >
+                              {wp.title}
+                            </Link>
+                            <div style={{ display: "flex", gap: "var(--space-2)", flexWrap: "wrap", alignItems: "center" }}>
+                              <StatusIndicator
+                                role={wp.status === "active" ? "success" : "info"}
+                                label={wp.status}
+                              />
+                              {wp.scheduledStartAt && (
+                                <span className={pageStyles.lead}>
+                                  {new Date(wp.scheduledStartAt).toLocaleString()}
+                                </span>
+                              )}
+                              <Badge>{wp.goingCount} going</Badge>
+                            </div>
+                          </div>
+                          <Link to={`/clubs/${id}/watch-parties/${wp.id}`}>
+                            <Button type="button" size="sm" variant={wp.status === "active" ? "primary" : "default"}>
+                              {wp.status === "active"
+                                ? t("watchPartyJoin", { defaultValue: "Join" })
+                                : t("watchPartyView", { defaultValue: "View" })}
+                            </Button>
+                          </Link>
+                        </div>
+                      </li>
+                    ))}
+                </ul>
+              )}
+            </section>
+          )}
+          <ClubReadingOverview clubId={id} isMember={isMember} />
+        </>
       )}
       {(tab === "current-read" || tab === "read") && (
         <ClubReadPage clubId={id} readId={readId} isMember={isMember} />
@@ -268,6 +367,7 @@ export function ClubDetailPage({
       )}
       {tab === "library" && (
         <>
+          <ClubOrdersPanel clubId={id} canManage={canModerate} />
           <ClubShelves clubId={id} canManage={canModerate} />
           <ClubLibrary clubId={id} />
         </>
@@ -310,9 +410,9 @@ export function ClubDetailPage({
                   value={editDescription}
                   onChange={(e) => setEditDescription(e.target.value)}
                 />
-                <label className={pageStyles.lead}>
-                  {t("visibility")}
-                  <select
+                <FormField label={t("visibility")} htmlFor="editClubVisibility">
+                  <Select
+                    id="editClubVisibility"
                     value={editVisibility}
                     onChange={(e) =>
                       setEditVisibility(e.target.value as "private" | "public")
@@ -320,15 +420,15 @@ export function ClubDetailPage({
                   >
                     <option value="private">{t("visibilityPrivate")}</option>
                     <option value="public">{t("visibilityPublic")}</option>
-                  </select>
-                </label>
-                <label className={pageStyles.lead}>
-                  {t("context")}
+                  </Select>
+                </FormField>
+                <FormField label={t("context")} htmlFor="editClubContext">
                   <ClubContextSelect
+                    id="editClubContext"
                     value={editContext}
                     onChange={setEditContext}
                   />
-                </label>
+                </FormField>
                 <Button type="submit" variant="primary">
                   {t("save")}
                 </Button>
@@ -433,7 +533,7 @@ export function ClubDetailPage({
                       member.role !== "moderator" && (
                         <Button
                           type="button"
-                          onClick={() => void handleRemoveMember(member.userId)}
+                          onClick={() => setRemoveMemberTarget(member.userId)}
                         >
                           {t("removeMember")}
                         </Button>
@@ -443,7 +543,7 @@ export function ClubDetailPage({
                       !canAdmin && (
                         <Button
                           type="button"
-                          onClick={() => void handleRemoveMember(member.userId)}
+                          onClick={() => setRemoveMemberTarget(member.userId)}
                         >
                           {t("removeMember")}
                         </Button>
@@ -534,9 +634,9 @@ export function ClubDetailPage({
                   }
                   required
                 />
-                <label className={clubStyles.clubSettingsChoice}>
-                  {t("settingsMethod")}
-                  <select
+                <FormField label={t("settingsMethod")} htmlFor="selectionMethod">
+                  <Select
+                    id="selectionMethod"
                     value={selectionDefaults.method}
                     onChange={(e) => {
                       const method = e.target
@@ -564,12 +664,15 @@ export function ClubDetailPage({
                     <option value="random_draw">
                       {t("selectionMethod_random_draw")}
                     </option>
-                  </select>
-                </label>
+                  </Select>
+                </FormField>
                 {selectionDefaults.method !== "random_draw" && (
-                  <label className={clubStyles.clubSettingsChoice}>
-                    {t("settingsTieBehavior")}
-                    <select
+                  <FormField
+                    label={t("settingsTieBehavior")}
+                    htmlFor="selectionTieBehavior"
+                  >
+                    <Select
+                      id="selectionTieBehavior"
                       value={selectionDefaults.configuration.tieBehavior}
                       onChange={(e) =>
                         setSelectionDefaults({
@@ -587,31 +690,32 @@ export function ClubDetailPage({
                       </option>
                       <option value="runoff">{t("settingsTieRunoff")}</option>
                       <option value="random">{t("settingsTieRandom")}</option>
-                    </select>
-                  </label>
+                    </Select>
+                  </FormField>
                 )}
-                <label className={clubStyles.clubSettingsCheckbox}>
-                  <input
-                    type="checkbox"
-                    checked={
-                      selectionDefaults.configuration.excludePreviouslyRead
-                    }
-                    onChange={(e) =>
-                      setSelectionDefaults({
-                        ...selectionDefaults,
-                        configuration: {
-                          ...selectionDefaults.configuration,
-                          excludePreviouslyRead: e.target.checked,
-                        },
-                      })
-                    }
-                  />
+                <Checkbox
+                  isSelected={
+                    selectionDefaults.configuration.excludePreviouslyRead
+                  }
+                  onChange={(checked: boolean) =>
+                    setSelectionDefaults({
+                      ...selectionDefaults,
+                      configuration: {
+                        ...selectionDefaults.configuration,
+                        excludePreviouslyRead: checked,
+                      },
+                    })
+                  }
+                >
                   {t("settingsExcludeRead")}
-                </label>
+                </Checkbox>
                 {selectionDefaults.method !== "random_draw" && (
-                  <label className={clubStyles.clubSettingsChoice}>
-                    {t("settingsResultVisibility")}
-                    <select
+                  <FormField
+                    label={t("settingsResultVisibility")}
+                    htmlFor="selectionResultVisibility"
+                  >
+                    <Select
+                      id="selectionResultVisibility"
                       value={selectionDefaults.configuration.resultVisibility}
                       onChange={(e) =>
                         setSelectionDefaults({
@@ -630,8 +734,8 @@ export function ClubDetailPage({
                       <option value="during_voting">
                         {t("settingsResultsDuring")}
                       </option>
-                    </select>
-                  </label>
+                    </Select>
+                  </FormField>
                 )}
                 <Button type="submit" variant="primary">
                   {t("save")}
@@ -642,15 +746,67 @@ export function ClubDetailPage({
           {canAdmin && (
             <section className={clubStyles.clubSettingsBlock}>
               <h2 className={clubStyles.clubSettingsBlockTitle}>
+                {t("settingsFederation")}
+              </h2>
+              <Notice tone="info">
+                {t("settingsFederationDisabledNote")}
+              </Notice>
+              <Switch
+                isSelected={federationEnabled}
+                onChange={(checked) => void handleToggleFederation(checked)}
+              >
+                {t("settingsFederationToggle")}
+              </Switch>
+            </section>
+          )}
+          {canAdmin && (
+            <section className={clubStyles.clubSettingsBlock}>
+              <h2 className={clubStyles.clubSettingsBlockTitle}>
                 {t("settingsDanger")}
               </h2>
-              <Button type="button" onClick={() => void handleDelete()}>
+              <Button type="button" onClick={() => setConfirmDeleteOpen(true)}>
                 {t("delete")}
               </Button>
             </section>
           )}
         </div>
       )}
+
+      <ClubWatchPartyDialog
+        open={watchPartyDialogOpen}
+        onOpenChange={setWatchPartyDialogOpen}
+        clubId={id}
+        members={members}
+        initialWorkSubjectType={detail.currentWork?.workSubjectType ?? null}
+        initialWorkSubjectId={detail.currentWork?.workSubjectId ?? null}
+        initialWorkTitle={detail.currentWork?.title ?? null}
+        onCreated={() => load()}
+      />
+
+      <ConfirmDialog
+        open={confirmDeleteOpen}
+        onOpenChange={setConfirmDeleteOpen}
+        title={t("delete")}
+        description={t("confirmDeleteClub")}
+        confirmLabel={t("delete")}
+        onConfirm={() => void handleDelete()}
+      />
+
+      <ConfirmDialog
+        open={removeMemberTarget !== null}
+        onOpenChange={(open) => {
+          if (!open) setRemoveMemberTarget(null);
+        }}
+        title={t("removeMember")}
+        description={t("confirmRemoveMember")}
+        confirmLabel={t("removeMember")}
+        onConfirm={() => {
+          if (removeMemberTarget) {
+            void handleRemoveMember(removeMemberTarget);
+            setRemoveMemberTarget(null);
+          }
+        }}
+      />
     </div>
   );
 }

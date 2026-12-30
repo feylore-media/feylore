@@ -4,6 +4,7 @@ import { Link } from "react-router";
 import { useTranslation } from "react-i18next";
 import { api } from "../../api";
 import { Button, TextField } from "../../../components/primitives";
+import { MentionTextArea } from "../../../components/mentions";
 import type { MediaLocation } from "@shared/media-location";
 import { useReaderPresence } from "../../../presence/useReaderPresence";
 import styles from "./clubs.module.css";
@@ -442,12 +443,23 @@ export function RoomComposer({
       )}
       <label>
         {t(sharePassage ? "roomPassageText" : "roomBody")}
-        <textarea
-          value={body}
-          onChange={(e) => setBody(e.target.value)}
-          required
-          maxLength={sharePassage ? 5000 : 10000}
-        />
+        {sharePassage ? (
+          <textarea
+            value={body}
+            onChange={(e) => setBody(e.target.value)}
+            required
+            maxLength={5000}
+          />
+        ) : (
+          <MentionTextArea
+            contextType="club"
+            contextId={clubId}
+            value={body}
+            onChange={setBody}
+            required
+            maxLength={10000}
+          />
+        )}
       </label>
       {error && <p role="alert">{t("roomSaveError")}</p>}
       <div>

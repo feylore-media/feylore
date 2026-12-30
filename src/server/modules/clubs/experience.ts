@@ -65,37 +65,205 @@ export class ClubExperienceService {
       providerIdentifiers: {},
       provenance: [],
     };
-    if (read.workSubjectType !== "book" || !read.workSubjectId)
+    if (!read.workSubjectId)
       return { snapshot, workHref: null, readerHref: null };
-    const book = await this.db.query.books.findFirst({
-      where: eq(s.books.id, read.workSubjectId),
-    });
-    if (!book) return { snapshot, workHref: null, readerHref: null };
-    const [authors, genres, series, readable] = await Promise.all([
-      this.books.getAuthorNames(book.id),
-      this.books.getGenreNames(book.id),
-      this.books.getSeriesForBook(book.id),
-      this.books.canReadBook(user.id, book.id),
-    ]);
-    snapshot = {
-      ...snapshot,
-      title: book.title,
-      subtitle: book.subtitle ?? undefined,
-      description: book.description ?? undefined,
-      authors,
-      genres,
-      coverFileId: book.coverFileId,
-      series: series?.name,
-      seriesPosition: series?.position ?? undefined,
-    };
-    return {
-      snapshot,
-      workHref: `/books/${book.slug}`,
-      readerHref:
-        readable && user.permissions.has("books.read")
-          ? `/read/book/${book.slug}`
-          : null,
-    };
+
+    switch (read.workSubjectType) {
+      case "book": {
+        const book = await this.db.query.books.findFirst({
+          where: eq(s.books.id, read.workSubjectId),
+        });
+        if (!book) return { snapshot, workHref: null, readerHref: null };
+        const [authors, genres, series, readable] = await Promise.all([
+          this.books.getAuthorNames(book.id),
+          this.books.getGenreNames(book.id),
+          this.books.getSeriesForBook(book.id),
+          this.books.canReadBook(user.id, book.id),
+        ]);
+        snapshot = {
+          ...snapshot,
+          title: book.title,
+          subtitle: book.subtitle ?? undefined,
+          description: book.description ?? undefined,
+          authors,
+          genres,
+          coverFileId: book.coverFileId,
+          series: series?.name,
+          seriesPosition: series?.position ?? undefined,
+        };
+        return {
+          snapshot,
+          workHref: `/books/${book.slug}`,
+          readerHref:
+            readable && user.permissions.has("books.read")
+              ? `/read/book/${book.slug}`
+              : null,
+        };
+      }
+      case "comic": {
+        const comic = await this.db.query.comics.findFirst({
+          where: eq(s.comics.id, read.workSubjectId),
+        });
+        if (!comic) return { snapshot, workHref: null, readerHref: null };
+        snapshot = {
+          ...snapshot,
+          title: comic.title,
+          description: comic.description ?? undefined,
+          coverFileId: comic.coverFileId,
+        };
+        return {
+          snapshot,
+          workHref: `/comics/${comic.id}`,
+          readerHref: user.permissions.has("comics.read")
+            ? `/read/comic/${comic.id}`
+            : null,
+        };
+      }
+      case "movie": {
+        const movie = await this.db.query.movies.findFirst({
+          where: eq(s.movies.id, read.workSubjectId),
+        });
+        if (!movie) return { snapshot, workHref: null, readerHref: null };
+        snapshot = {
+          ...snapshot,
+          title: movie.title,
+          subtitle: movie.subtitle ?? undefined,
+          description: movie.description ?? undefined,
+          coverFileId: movie.coverFileId,
+        };
+        return {
+          snapshot,
+          workHref: user.permissions.has("movies.read")
+            ? `/movies/${movie.id}`
+            : null,
+          readerHref: null,
+        };
+      }
+      case "show": {
+        const show = await this.db.query.tvShows.findFirst({
+          where: eq(s.tvShows.id, read.workSubjectId),
+        });
+        if (!show) return { snapshot, workHref: null, readerHref: null };
+        snapshot = {
+          ...snapshot,
+          title: show.title,
+          description: show.description ?? undefined,
+          coverFileId: show.coverFileId,
+        };
+        return {
+          snapshot,
+          workHref: user.permissions.has("tv.read")
+            ? `/tv/shows/${show.slug}`
+            : null,
+          readerHref: null,
+        };
+      }
+      case "tv_episode": {
+        const ep = await this.db.query.tvEpisodes.findFirst({
+          where: eq(s.tvEpisodes.id, read.workSubjectId),
+        });
+        if (!ep) return { snapshot, workHref: null, readerHref: null };
+        const [show, season] = await Promise.all([
+          this.db.query.tvShows.findFirst({
+            where: eq(s.tvShows.id, ep.showId),
+          }),
+          this.db.query.tvSeasons.findFirst({
+            where: eq(s.tvSeasons.id, ep.seasonId),
+          }),
+        ]);
+        const sNum = season?.seasonNumber ?? 1;
+        const code = `S${String(sNum).padStart(2, "0")}E${String(ep.episodeNumber).padStart(2, "0")}`;
+        snapshot = {
+          ...snapshot,
+          title: show ? `${show.title} · ${code} ${ep.title}` : ep.title,
+          description: ep.description ?? undefined,
+          coverFileId: ep.coverFileId ?? show?.coverFileId ?? null,
+        };
+        return {
+          snapshot,
+          workHref:
+            show && user.permissions.has("tv.read")
+              ? `/tv/shows/${show.slug}/seasons/${sNum}/episodes/${ep.episodeNumber}`
+              : null,
+          readerHref: null,
+        };
+      }
+      case "audiobook": {
+        const ab = await this.db.query.audiobooks.findFirst({
+          where: eq(s.audiobooks.id, read.workSubjectId),
+        });
+        if (!ab) return { snapshot, workHref: null, readerHref: null };
+        const authors = await this.db
+          .select({ name: s.audiobookAuthors.name })
+          .from(s.audiobookAuthors)
+          .where(eq(s.audiobookAuthors.audiobookId, ab.id))
+          .orderBy(asc(s.audiobookAuthors.sortOrder));
+        snapshot = {
+          ...snapshot,
+          title: ab.title,
+          subtitle: ab.subtitle ?? undefined,
+          description: ab.description ?? undefined,
+          authors: authors.map((a) => a.name),
+          coverFileId: ab.coverFileId,
+        };
+        return {
+          snapshot,
+          workHref: user.permissions.has("audiobooks.read")
+            ? `/audiobooks/${ab.slug}`
+            : null,
+          readerHref: null,
+        };
+      }
+      case "album": {
+        const album = await this.db.query.albums.findFirst({
+          where: eq(s.albums.id, read.workSubjectId),
+        });
+        if (!album) return { snapshot, workHref: null, readerHref: null };
+        snapshot = {
+          ...snapshot,
+          title: album.title,
+          subtitle: album.subtitle ?? undefined,
+          coverFileId: album.coverFileId,
+        };
+        return {
+          snapshot,
+          workHref: user.permissions.has("music.read")
+            ? `/music/albums/${album.id}`
+            : null,
+          readerHref: null,
+        };
+      }
+      case "podcast":
+      case "podcast_episode": {
+        const showId =
+          read.workSubjectType === "podcast"
+            ? read.workSubjectId
+            : (
+                await this.db.query.podcastEpisodes.findFirst({
+                  where: eq(s.podcastEpisodes.id, read.workSubjectId),
+                  columns: { showId: true },
+                })
+              )?.showId;
+        const show = showId
+          ? await this.db.query.podcastShows.findFirst({
+              where: eq(s.podcastShows.id, showId),
+            })
+          : null;
+        if (!show) return { snapshot, workHref: null, readerHref: null };
+        snapshot = {
+          ...snapshot,
+          title: snapshot.title || show.title,
+          coverFileId: snapshot.coverFileId ?? show.coverFileId,
+        };
+        return {
+          snapshot,
+          workHref: `/podcasts/shows/${show.slug}`,
+          readerHref: null,
+        };
+      }
+      default:
+        return { snapshot, workHref: null, readerHref: null };
+    }
   }
   private engagedUsers(read: ReadRow) {
     return participantIds(read.id);
@@ -145,35 +313,33 @@ export class ClubExperienceService {
       genreValues: {} as Record<string, Record<string, number>>,
       trajectory: [] as { progress: number; rating: number }[],
     };
-    if (
-      read.status !== "completed" ||
-      !read.workSubjectId ||
-      read.workSubjectType !== "book"
-    )
-      return empty;
-    const rows = await this.db
-      .select({
-        userId: s.bookReviews.userId,
-        finalRating: s.bookReviews.finalRating,
-        recommendation: s.bookReviews.recommendation,
-        coreValues: s.bookReviews.coreValues,
-        genreValues: s.bookReviews.genreValues,
-        trajectory: s.bookReviews.trajectory,
-      })
-      .from(s.bookReviews)
-      .where(
-        and(
-          eq(s.bookReviews.bookId, read.workSubjectId),
-          eq(s.bookReviews.status, "completed"),
-          sql`${s.bookReviews.userId} IN (${this.engagedUsers(read)})`,
-        ),
-      );
+    if (read.status !== "completed" || !read.workSubjectId) return empty;
+    const rows =
+      read.workSubjectType === "book"
+        ? await this.db
+            .select({
+              userId: s.bookReviews.userId,
+              finalRating: s.bookReviews.finalRating,
+              recommendation: s.bookReviews.recommendation,
+              coreValues: s.bookReviews.coreValues,
+              genreValues: s.bookReviews.genreValues,
+              trajectory: s.bookReviews.trajectory,
+            })
+            .from(s.bookReviews)
+            .where(
+              and(
+                eq(s.bookReviews.bookId, read.workSubjectId),
+                eq(s.bookReviews.status, "completed"),
+                sql`${s.bookReviews.userId} IN (${this.engagedUsers(read)})`,
+              ),
+            )
+        : [];
     const stars = await this.db
       .select()
       .from(s.userRatings)
       .where(
         and(
-          eq(s.userRatings.subjectType, "book"),
+          eq(s.userRatings.subjectType, read.workSubjectType),
           eq(s.userRatings.subjectId, read.workSubjectId),
           sql`${s.userRatings.userId} IN (${this.engagedUsers(read)})`,
         ),

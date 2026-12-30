@@ -117,6 +117,13 @@ import { NotificationSourceRegistry } from "./modules/notifications/sources.js";
 import { PgBossEmailChannel } from "./modules/notifications/channels.js";
 import { SystemAnnouncementSource } from "./modules/notifications/sources/system-announcement.js";
 import { ClubMentionSource } from "./modules/notifications/sources/club-mention.js";
+import { MentionNotificationSource } from "./modules/notifications/sources/mention.js";
+import { UserBlockService } from "./modules/users/blocks-service.js";
+import { MentionService } from "./modules/mentions/service.js";
+import { PlaybackPartyRealtimeHub } from "./modules/playback/party-realtime.js";
+import { PlaybackPartyService } from "./modules/playback/parties.js";
+import { createWatchPartyNotificationSources } from "./modules/notifications/sources/playback-party.js";
+import { FederationPolicyService } from "./modules/federation/index.js";
 import { AchievementEarnedSource } from "./modules/notifications/sources/achievement-earned.js";
 import { ChallengeInviteSource } from "./modules/notifications/sources/challenge-invite.js";
 import {
@@ -194,6 +201,11 @@ export interface AppContext {
   clubPolls: ClubPollsService;
   clubQuotes: ClubQuotesService;
   clubOverview: ClubOverviewService;
+  userBlocks: UserBlockService;
+  mentions: MentionService;
+  playbackPartyRealtime: PlaybackPartyRealtimeHub;
+  playbackParties: PlaybackPartyService;
+  federationPolicy: FederationPolicyService;
   downloads: DownloadService;
   devices: DeviceService;
   audit: AuditService;
@@ -441,12 +453,28 @@ export function createContext(config: AppConfig, db: Database): AppContext {
     notifications,
     new SystemAnnouncementSource(),
   );
+  const userBlocks = new UserBlockService(db);
+  const federationPolicy = new FederationPolicyService(db, systemSettings);
   registerNotificationSource(
     domainEvents,
     notificationSourceRegistry,
     notifications,
     new ClubMentionSource(db),
   );
+  registerNotificationSource(
+    domainEvents,
+    notificationSourceRegistry,
+    notifications,
+    new MentionNotificationSource(db, userBlocks),
+  );
+  for (const source of createWatchPartyNotificationSources(db)) {
+    registerNotificationSource(
+      domainEvents,
+      notificationSourceRegistry,
+      notifications,
+      source,
+    );
+  }
   registerNotificationSource(
     domainEvents,
     notificationSourceRegistry,
@@ -503,6 +531,10 @@ export function createContext(config: AppConfig, db: Database): AppContext {
   challenges.setClubService(clubs);
   const clubDiscussion = new ClubDiscussionService(db, clubs, userState, tv);
   clubDiscussion.setDomainEvents(domainEvents);
+  const mentions = new MentionService(db, clubs, shelves, userBlocks);
+  mentions.setDomainEvents(domainEvents);
+  clubDiscussion.setMentions(mentions);
+  universes.setMentions(mentions);
   const clubWorks = new ClubWorksService(
     db,
     clubs,
@@ -600,6 +632,19 @@ export function createContext(config: AppConfig, db: Database): AppContext {
     activity,
     statsRecorder,
   );
+  const playbackPartyRealtime = new PlaybackPartyRealtimeHub();
+  const playbackParties = new PlaybackPartyService(
+    db,
+    clubs,
+    playback,
+    files,
+    playbackPartyRealtime,
+    mentions,
+  );
+  playbackParties.setDomainEvents(domainEvents);
+  clubs.setOnMembershipRevoked((clubId, userId) => {
+    playbackPartyRealtime.invalidateClubMember(clubId, userId);
+  });
 
   const readingSessionPolicy = getReadingSessionPolicy(config);
   const readingHistory = new ReadingHistoryService(db, statsRecorder);
@@ -795,6 +840,11 @@ export function createContext(config: AppConfig, db: Database): AppContext {
     clubPolls,
     clubQuotes,
     clubOverview,
+    userBlocks,
+    mentions,
+    playbackPartyRealtime,
+    playbackParties,
+    federationPolicy,
     downloads,
     devices,
     audit,

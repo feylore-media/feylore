@@ -3,7 +3,8 @@ import { Link } from "react-router";
 import { useTranslation } from "react-i18next";
 import type { ShelfPublic } from "@shared/shelves";
 import { api } from "../../api";
-import { Button } from "../../../components/primitives";
+import { Button, Input, Select } from "../../../components/primitives";
+import { FormField } from "../../../components/ui";
 import { ShelfArtworkView } from "../../../components/shelves/ShelfArtworkView";
 import { LoadingState } from "../../../components/states";
 import styles from "./clubs.module.css";
@@ -121,33 +122,36 @@ export function ClubShelves({
       {canManage && (
         <>
           <form className={styles.shelfActionForm} onSubmit={createClubShelf}>
-            <label htmlFor="club-shelf-name">{t("shelfCreateName")}</label>
-            <input
-              id="club-shelf-name"
-              value={name}
-              onChange={(event) => setName(event.target.value)}
-              maxLength={120}
-              required
-            />
+            <FormField label={t("shelfCreateName")} htmlFor="club-shelf-name">
+              <Input
+                id="club-shelf-name"
+                value={name}
+                onChange={(event) => setName(event.target.value)}
+                maxLength={120}
+                required
+              />
+            </FormField>
             <Button type="submit">{t("shelfCreate")}</Button>
           </form>
           {linkable.length > 0 && (
             <form className={styles.shelfActionForm} onSubmit={linkShelf}>
-              <label htmlFor="club-shelf-link">
-                {t("shelfLinkIndependent")}
-              </label>
-              <select
-                id="club-shelf-link"
-                value={selectedShelfId}
-                onChange={(event) => setSelectedShelfId(event.target.value)}
+              <FormField
+                label={t("shelfLinkIndependent")}
+                htmlFor="club-shelf-link"
               >
-                <option value="">{t("shelfChoose")}</option>
-                {linkable.map((shelf) => (
-                  <option key={shelf.id} value={shelf.id}>
-                    {shelf.name} · {t(`shelves:visibility_${shelf.visibility}`)}
-                  </option>
-                ))}
-              </select>
+                <Select
+                  id="club-shelf-link"
+                  value={selectedShelfId}
+                  onChange={(event) => setSelectedShelfId(event.target.value)}
+                >
+                  <option value="">{t("shelfChoose")}</option>
+                  {linkable.map((shelf) => (
+                    <option key={shelf.id} value={shelf.id}>
+                      {shelf.name} · {t(`shelves:visibility_${shelf.visibility}`)}
+                    </option>
+                  ))}
+                </Select>
+              </FormField>
               <Button type="submit" disabled={!selectedShelfId}>
                 {t("shelfLink")}
               </Button>
